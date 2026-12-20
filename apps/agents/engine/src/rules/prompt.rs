@@ -1,7 +1,7 @@
 //! What Banda tells an Agent as its session opens (ADR 0165): Banda's
 //! facts, then where its Task is.
 
-use crate::sending::{ArcSettings, Signs, Tells};
+use crate::sending::{ArcSettings, Signs};
 use banda_kernel::{ProjectCopy, hidden};
 
 /// Where a Task is, as its session is told: its Project's name, none in
@@ -97,16 +97,13 @@ pub fn told(at: &Where<'_>, signs: Signs, words: Option<&str>, project: Option<&
 /// day's bound on its turns, where one is set; as it was then, as the
 /// Person may change it while the session runs.
 fn arc_is(arc: ArcSettings) -> String {
-    let tells = match arc.tells() {
-        Tells::Needs => "needs",
-        Tells::All => "all",
-        Tells::Asked => "asked",
-    };
-    let mut line = format!("As this session opened, your Person's `[arc] tells` was `{tells}`");
-    if let Some(most) = arc.turns_a_day {
-        line.push_str(&format!(", and `turns-a-day` {most}"));
-    }
-    line + "."
+    let most = (arc.turns_a_day)
+        .map(|most| format!(", and `turns-a-day` {most}"))
+        .unwrap_or_default();
+    format!(
+        "As this session opened, your Person's `[arc] tells` was `{}`{most}.",
+        arc.tells().name()
+    )
 }
 
 /// A fence of backticks for `text`, at least `least` long: longer than any
@@ -135,6 +132,7 @@ pub(crate) fn quoted(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sending::Tells;
     use std::path::PathBuf;
 
     /// The line and the trailer are written where a Person or an Agent
