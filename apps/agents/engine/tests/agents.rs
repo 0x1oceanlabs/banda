@@ -222,7 +222,8 @@ impl World {
     }
 
     async fn new(root: &Path) -> World {
-        World::new_with(root, Agents::new(harnesses())).await
+        let agents = Agents::new(harnesses()).config_in(tells_all(root));
+        World::new_with(root, agents).await
     }
 
     async fn new_with(root: &Path, agents: Agents) -> World {
@@ -9485,8 +9486,28 @@ struct Switches {
 /// Two machines of one Person's network, each with a Project, joined by
 /// a road each way; and the switches of the road to the second one.
 async fn two_machines(arc: &Path, mac: &Path) -> (World, World, Switches) {
-    let (on_arc, on_mac, to_mac, _) = two_machines_with(arc, mac, named).await;
+    let (arc_config, mac_config) = (tells_all(arc), tells_all(mac));
+    let agents = |name: &str| {
+        let config = if name == "arc" {
+            &arc_config
+        } else {
+            &mac_config
+        };
+        named(name).config_in(config.clone())
+    };
+    let (on_arc, on_mac, to_mac, _) = two_machines_with(arc, mac, agents).await;
     (on_arc, on_mac, to_mac)
+}
+
+/// A folder under `root` whose `agents.toml` lets every news of a Task
+/// open an Arc's turn (`[arc] tells = "all"`): the tests of how a wake
+/// goes take a turn that ended well as their news. What `needs`, the
+/// default, lets in, a test of its own holds (ADR 0207, decision 2).
+fn tells_all(root: &Path) -> PathBuf {
+    let config = root.join("agents-config");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("agents.toml"), "[arc]\ntells = \"all\"\n").unwrap();
+    config
 }
 
 /// The same, each machine's module as `agents` makes it from its name,
@@ -22449,7 +22470,7 @@ async fn an_arc_is_not_woken_by_a_project_its_own_takes_no_word_from() {
 #[tokio::test]
 async fn an_arc_past_its_turns_a_day_opens_none_and_its_persons_message_still_does() {
     let (root, config) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let bound = "[arc]\nturns-a-day = 1\n";
+    let bound = "[arc]\nturns-a-day = 1\ntells = \"all\"\n";
     std::fs::write(config.path().join("agents.toml"), bound).unwrap();
     let agents = Agents::new(harnesses()).config_in(config.path().to_owned());
     let work = World::new_with(root.path(), agents).await;
