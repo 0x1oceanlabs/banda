@@ -141,8 +141,17 @@ test("the composer's right click cuts, copies and pastes, as plain text too", as
   await pick("Cut")
   await expect.poll(clipboard).toBe("hello")
   await expect(composer).toHaveText("")
-  // A tab's menu Paste does nothing yet (#4641): the rest waits for it.
-  if (atDoor()) return
+  if (atDoor()) {
+    // A tab pastes by its own keys alone (ADR 0063, decision 3): its menu
+    // shows them, and does not paste (#4641).
+    await composer.click({ button: "right" })
+    await expect(item("Paste")).toBeDisabled()
+    await expect(item("Paste as plain text")).toBeDisabled()
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("ControlOrMeta+V")
+    await expect(composer).toHaveText("hello")
+    return
+  }
   await pick("Paste")
   await expect(composer).toHaveText("hello")
   await pick("Select all")

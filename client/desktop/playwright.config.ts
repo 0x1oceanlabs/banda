@@ -12,8 +12,6 @@ import { defineConfig } from "@playwright/test"
  *   `asWindow`);
  * - `next-bar`: a tab offers Edit bar, and the engine keeps none of it,
  *   as the Bar is the machine's own window's (#4642).
- * `terminal` and `thread-menu` leave a menu's Paste out there until a
- * tab's does something (#4641).
  * Of those that hold the handle, `tiles`, `overview` (beside its glass),
  * `thread-save`, `remote-files`, `remote-panes` and `remote-terminal` do
  * so only in some tests.
