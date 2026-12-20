@@ -22,6 +22,7 @@ const AT_THE_DOOR = [
   "effort.spec.ts",
   "files-agent.spec.ts",
   "files-edit.spec.ts",
+  "files-ops.spec.ts",
   "files-preview.spec.ts",
   "files-views.spec.ts",
   "files.spec.ts",
