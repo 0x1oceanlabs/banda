@@ -202,8 +202,8 @@ function BrowserPane({
     const back = (id: string) => change(tabBack(now.current.args, id))
     return {
       project,
-      open: (url, { from, background = false } = {}) => {
-        const tab = { ...blankTab(newId()), url }
+      open: (url, { from, background = false, id = newId() } = {}) => {
+        const tab = { ...blankTab(id), url }
         pageOf(tab.id, url, from)
         const after = from === undefined ? undefined : at(from) + 1 || undefined
         change(withTab(now.current.args, tab, after, background))

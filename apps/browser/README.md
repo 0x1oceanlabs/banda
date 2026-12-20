@@ -127,8 +127,10 @@ PR.
     detaches. A tab with a client's session is told `driven`: it shows the
     Agent's mark and keeps drawing while hidden; a click on the mark sends
     `browser.stop`, which ends every session on it. A tab an extension
-    asks for with no browser Pane opens a new one, through the browser
-    module's `start`.
+    asks for goes to the browser the Person was in last, or opens a new
+    one, through the browser module's `start` (`openFromExtension`);
+    tabs asked for while that new Pane is not drawn yet wait for it and
+    go into it, each with the ID the extension was told (#4554).
   - `browser_open` opens a machine's tab (ADR 0132, slices 1 and 4),
     whichever window is open, so the tab lives on when the window
     closes; the Person's own `browser.open` does too. The window opens

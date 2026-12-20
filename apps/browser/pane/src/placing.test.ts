@@ -2,8 +2,8 @@ import type { ProjectId } from "@banda/contract"
 import type { WindowApi } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
-import { hold, type Holder } from "./pages"
-import { watchBeside, watchedBeside } from "./placing"
+import { hold, type Holder, type Opening } from "./pages"
+import { openFromExtension, watchBeside, watchedBeside } from "./placing"
 import { type BrowserArgs, machineTab } from "./tabs"
 
 const project = "01a28a05-0000-7000-8000-000000000001" as ProjectId
@@ -221,4 +221,25 @@ test("tabs that waited ten seconds for a Pane the window drew not are placed aga
   } finally {
     vi.useRealTimers()
   }
+})
+
+test("two tabs an extension opens at once open one Pane, and each keeps the ID the extension was told (#4554)", () => {
+  const opened: PaneState[] = []
+  const window = windowOf(opened)
+  const first = openFromExtension(window, "https://a.test/")
+  const second = openFromExtension(window, "https://b.test/")
+  expect(opened).toHaveLength(1)
+  const args = opened[0]!.args as BrowserArgs
+  expect(args.tabs[0]!.id).toBe(first)
+  // The window draws it: its Pane holds its first tab.
+  const asked: [string, Opening | undefined][] = []
+  const holder = {
+    ...holderOf(args),
+    open: (url: string, how?: Opening) => {
+      asked.push([url, how])
+      return how?.id ?? ""
+    },
+  }
+  hold([first], holder)()
+  expect(asked).toEqual([["https://b.test/", { id: second }]])
 })

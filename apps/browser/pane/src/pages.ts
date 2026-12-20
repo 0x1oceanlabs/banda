@@ -646,9 +646,14 @@ export function pageAt(id: string): Page | undefined {
   return pages.get(id)
 }
 
-/** Where a Pane opens a tab: beside the tab `from` when a page of its
- * tabs opened it, behind it when in the `background`. */
-export type Opening = { from?: string; background?: boolean }
+/** Where and as what a Pane opens a tab: beside the tab `from` when a
+ * page of its tabs opened it, behind it when in the `background`. */
+export type Opening = {
+  from?: string
+  background?: boolean
+  /** The ID the tab takes, as an extension was told it already (#4554). */
+  id?: string
+}
 
 /** What a browser Pane does with its tabs when a page or an extension
  * asks, or a machine's tab is to be watched. */

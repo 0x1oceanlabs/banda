@@ -22,6 +22,7 @@ import {
 } from "./pages"
 import {
   type BrowserArgs,
+  browserAt,
   browserWatching,
   type KeptArgs,
   readArgs,
@@ -72,8 +73,9 @@ function browserBeside(
  * Pane there (`browserBeside`, the one that shows `tab` where a neighbour
  * does), else a new Pane opens with `fresh`. Where a workspace shows
  * the Thread and the Pane it opened there for `agent` is not drawn yet,
- * `into` waits for it and runs as it is (#4294); elsewhere, as for an
- * extension's tab, which needs its ID at once, it runs now or never.
+ * `into` waits for it and runs as it is (#4294), as it does under
+ * `waits` with no Thread shown, as for an extension's tabs (#4554);
+ * elsewhere it runs now or never.
  * `own`, it is always a new Pane, with the focus, as on a phone, which
  * shows one Pane.
  */
@@ -82,13 +84,19 @@ export function placeBeside(
   agent: string | undefined,
   into: Into,
   fresh: BrowserArgs,
-  how: { project?: ProjectId; own?: boolean; tab?: number } = {}
+  how: {
+    project?: ProjectId
+    own?: boolean
+    tab?: number
+    /** What the tabs wait under where no Thread is shown. */
+    waits?: string
+  } = {}
 ): void {
-  const { project, own = false, tab } = how
+  const { project, own = false, tab, waits } = how
   const at = agent ? window.beside(agent) : null
   const found = own ? undefined : browserBeside(at, project, tab)
   if (found) return into(found)
-  const key = !own && at?.right ? agent : undefined
+  const key = own ? undefined : at?.right ? agent : waits
   const waiting = key && undrawn.get(key)
   if (waiting) {
     const again = () => placeBeside(window, agent, into, fresh, how)
@@ -100,6 +108,24 @@ export function placeBeside(
     focus: own,
     ...(agent ? { beside: agent } : {}),
   })
+}
+
+/** What the tabs an extension asks for wait under: no Agent's ID, which
+ * is a UUID. */
+const FROM_EXTENSION = "extension"
+
+/**
+ * Opens a tab at `url` an extension asks for, where `placeBeside` puts
+ * one with no Thread: in the browser the Person was in last, else a new
+ * one, which the tabs asked for meanwhile wait for (#4554). The tab's ID,
+ * which it keeps wherever it goes.
+ */
+export function openFromExtension(window: WindowApi, url: string): string {
+  const args = browserAt(url)
+  const id = args.tabs[0].id
+  const into = (holder: Holder) => void holder.open(url, { id })
+  placeBeside(window, undefined, into, args, { waits: FROM_EXTENSION })
+  return id
 }
 
 /** How long a Pane `placeBeside` opened is waited for: long past a slow
@@ -116,10 +142,10 @@ type Waiter = { into: Into; again: () => void }
 
 /** The tabs that wait for a browser Pane `placeBeside` opened and the
  * window draws not yet, by the Agent whose Thread it opened beside
- * (#4294). */
+ * (#4294), or `FROM_EXTENSION` (#4554). */
 const undrawn = new Map<string, Waiter[]>()
 
-/** Waits for the Pane opened beside the Thread of `key` whose first tab is `first`: as
+/** Waits for the Pane opened for `key` whose first tab is `first`: as
  * the tab is held, its holder takes the tabs that came for it meanwhile;
  * where it is not by `COMING_FOR`, each is placed again. Once: a holder
  * that comes as another is told of comes no more. */
