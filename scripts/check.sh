@@ -48,7 +48,7 @@ regex() { sed 's/[][\.*^$+?(){}|/]/\\&/g' <<<"$1"; }
 report() {
   [[ -n ${BANDA_REPORT:-} ]] || { cat >/dev/null; return 0; }
   mkdir -p "$BANDA_REPORT"
-  cat >>"$BANDA_REPORT/$part${BANDA_E2E_SHARD:+-${BANDA_E2E_SPECS}-${BANDA_E2E_SHARD/\//of}}.tsv"
+  cat >>"$BANDA_REPORT/$part${BANDA_E2E_SPECS:+-$BANDA_E2E_SPECS}${BANDA_E2E_SHARD:+-${BANDA_E2E_SHARD/\//of}}.tsv"
 }
 
 # The Rust tests that failed in cargo test's output $1, a name a line.
