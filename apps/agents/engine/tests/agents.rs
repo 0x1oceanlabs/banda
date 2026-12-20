@@ -8405,7 +8405,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
     let fields = read["schema"]["properties"].as_object().unwrap();
     let mut names: Vec<_> = fields.keys().map(String::as_str).collect();
     names.sort();
-    assert_eq!(names, ["before", "entry", "task"]);
+    assert_eq!(names, ["before", "entry", "project", "task"]);
     assert_eq!(read["schema"]["properties"]["task"], thread);
     assert_eq!(read["schema"]["required"], json!(["task"]));
 }
