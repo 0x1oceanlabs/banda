@@ -36,7 +36,7 @@ export function useBarEdit(engine: Engine | undefined) {
     // One toast however often it is asked.
     if (no) toast(no, { id: "bar.fixed" })
     else setEdit(to)
-    return no || undefined
+    return no
   }, [])
   return { edit, editBar, fixed: refused !== undefined }
 }
