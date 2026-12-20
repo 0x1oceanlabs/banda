@@ -270,6 +270,10 @@ function Tasks({
     !(chose && "task" in chose && chose.task === beside.task)
   )
     setChose({ project: beside.project, task: beside.task })
+  // One that started here is a Task as any other once the list has it:
+  // gone from the list later, it gives its place to the next.
+  if (chose && "task" in chose && chose.started && beside && "row" in beside)
+    setChose({ project: chose.project, task: chose.task })
   const turn = setFront
   const open = useCallback(
     ({ project, task }: Row) => {
