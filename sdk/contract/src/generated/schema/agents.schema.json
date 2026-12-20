@@ -199,9 +199,38 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "tells": {
+          "title": "Your Arc tells you by itself",
+          "description": "Which of your Tasks' news opens your Arc's turn. Your messages,\nand what your Arc waits for itself, always do.",
+          "x-person": true,
+          "$ref": "#/$defs/Tells"
         }
       },
       "additionalProperties": false
+    },
+    "Tells": {
+      "description": "What opens an Arc's turn by itself, of its Person's Tasks' news (ADR\n0207, decision 2).",
+      "oneOf": [
+        {
+          "title": "What needs me",
+          "description": "A Task that asks, waits for you on a step of its Plan or failed,\nand an account near its limit.",
+          "type": "string",
+          "const": "needs"
+        },
+        {
+          "title": "Everything that happens",
+          "description": "That, and a Task that ends its turn or wakes from Later.",
+          "type": "string",
+          "const": "all"
+        },
+        {
+          "title": "Nothing, only when I ask",
+          "description": "Nothing: your Arc reads your Tasks when you ask it.",
+          "type": "string",
+          "const": "asked"
+        }
+      ]
     },
     "DetailsLayout": {
       "description": "`agents.toml`'s `[details]`: the sections of a Task's details by their\nids, as `agents.plan`, `git.branch` or `pulls.linked`.",
