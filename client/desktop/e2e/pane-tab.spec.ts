@@ -138,7 +138,7 @@ test("at a door a Pane's tab whose window closed asks it nothing, says so, and b
   const canvas = screen.locator("canvas").first()
   await canvas.click({ button: "right", position: { x: 24, y: 8 } })
   await popped.getByRole("menuitem", { name: "Open in Banda" }).click()
-  await expect(popped.getByText("Its window has closed")).toBeVisible()
+  await expect(popped.getByText("Banda's window has closed")).toBeVisible()
   await popped.screenshot({ path: "test-results/pane-tab-left.png" })
   await popped.getByRole("button", { name: "Open Banda here" }).click()
   await expect(

@@ -31,7 +31,7 @@ export const BLOCKED = {
 /** Why a Pane's tab asks its window nothing: it went, and this tab may
  * become one. */
 export const LEFT = {
-  title: "Its window has closed",
+  title: "Banda's window has closed",
   action: "Open Banda here",
 }
 
