@@ -23063,8 +23063,8 @@ async fn an_arc_reads_a_task_of_a_project_it_hears_and_no_call_whole() {
 
 /// Of another Project's Tasks, only an Arc reads, of a Project it hears
 /// as its Person set it now, both trusted, and named out by neither
-/// Person; only those that work for its Person, and no Arc's (ADR 0207,
-/// decision 1); and no one asks `entries_for` but an Arc's engine.
+/// Person; no Arc's Task (ADR 0207, decision 1); and no one asks
+/// `entries_for` but an Arc's engine.
 #[tokio::test]
 async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out() {
     let root = tempfile::tempdir().unwrap();
@@ -23091,19 +23091,11 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
     let (far, _) = third.finish(None, "not heard").await;
     let refused = forbidden(read(reads, &far, third.project).await);
     assert!(refused.contains("hears this Project"), "{refused}");
-    // A Task of no Person's, and an Arc's.
-    let started = (work.write(work.agent(), None, "an Agent's own"))
-        .await
-        .unwrap();
+    // An Arc's Task.
     let (of_arc, _) = work.finish(None, "another Arc").await;
     make_arc(&work, &of_arc, Some(vec![third.project])).await;
-    for task in [&started["task"], &of_arc] {
-        let refused = forbidden(read(reads, task, work.project).await);
-        assert!(
-            refused.starts_with("Only a Task that works for"),
-            "{refused}"
-        );
-    }
+    let refused = forbidden(read(reads, &of_arc, work.project).await);
+    assert!(refused.starts_with("An Arc's Task"), "{refused}");
     // Asked of that Project straight, by no Arc's engine.
     let straight = json!({ "arc": arc, "task": task });
     forbidden(work.call(reads, "agents.entries_for", straight).await);
