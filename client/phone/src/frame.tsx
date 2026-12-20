@@ -34,7 +34,7 @@ import type { Link, Native } from "./link"
 import { look } from "./look"
 import { type Asking, forget, kept, pair, type Paired } from "./pairing"
 import { start } from "./start"
-import { type Chose, second, settled, startsIn, waiting } from "./screens"
+import { type Chose, second, asListed, startsIn, waiting } from "./screens"
 import { type Shown, Task } from "./task"
 import { followTasks, type Named, type Row } from "./tasks"
 import { linkSaid, notAsked, standSaid, startSaid, titleSaid } from "./words"
@@ -272,7 +272,7 @@ function Tasks({
     setChose({ project: beside.project, task: beside.task })
   // One that started here is a Task as any other once the list has it:
   // gone from the list later, it gives its place to the next.
-  if (settled(chose, beside) !== chose) setChose(settled(chose, beside))
+  if (asListed(chose, beside) !== chose) setChose(asListed(chose, beside))
   const turn = setFront
   const open = useCallback(
     ({ project, task }: Row) => {
