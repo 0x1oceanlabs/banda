@@ -25,10 +25,10 @@ import { Switch } from "@banda/ui/components/switch"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { MENU_KEY, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
-import type { Widget } from "@banda/ui/module"
+import type { Widget, WidgetProps } from "@banda/ui/module"
 import { useSlot } from "@banda/ui/slots"
 import { BellIcon, BellOffIcon } from "lucide-react"
-import { useState } from "react"
+import { type RefObject, useRef, useState } from "react"
 import {
   carriedLine,
   choicesAt,
@@ -38,15 +38,19 @@ import {
   useQuietCarried,
   useQuietHereOnly,
 } from "../../calls/quiet"
+import { PushAsk } from "../../devices/PushAsk"
+import { usePhone } from "../../phone"
 import { BELL } from "../widget-ids"
 
 /** The bell and the crossed bell crossfade (spec §2.1). */
 const FADES = "transition-opacity duration-(--dur-fast) ease-(--ease)"
 
-export function Bell() {
+export function Bell({ engine }: Pick<WidgetProps, "engine">) {
   const on = useQuiet()
+  const phone = usePhone()
   const keyFor = useKeyLabel()
   const [open, setOpen] = useState(false)
+  const quietAt = useRef<HTMLElement>(null)
   // When the card last opened: what its choices and words are of.
   const [now, setNow] = useState(Date.now)
   const quieted = on !== "off"
@@ -82,8 +86,24 @@ export function Bell() {
           className={cn("absolute", FADES, !quieted && "opacity-0")}
         />
       </PopoverTrigger>
-      <PopoverContent aria-label="Notifications" variant="menu">
-        <Quiet words={words} quieted={quieted} keyed={key} now={now} />
+      <PopoverContent
+        aria-label="Notifications"
+        variant="menu"
+        // Quiet's switch first, so no key put pushes aside by chance.
+        initialFocus={() =>
+          quietAt.current?.querySelector<HTMLElement>("[role=switch]") ?? true
+        }
+      >
+        {/* A wide tab's offer of pushes, while they are off here; a
+            phone's stands over its list (#4596). */}
+        {!phone && <PushAsk engine={engine} at="bell" />}
+        <Quiet
+          at={quietAt}
+          words={words}
+          quieted={quieted}
+          keyed={key}
+          now={now}
+        />
         <Notices close={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
@@ -92,11 +112,13 @@ export function Bell() {
 
 /** Quiet's part of the card: on or off, for how long, and where it holds. */
 function Quiet({
+  at,
   words,
   quieted,
   keyed,
   now,
 }: {
+  at: RefObject<HTMLElement | null>
   words: string
   quieted: boolean
   keyed: string | undefined
@@ -106,6 +128,7 @@ function Quiet({
   const carried = carriedLine(useQuietCarried())
   return (
     <section
+      ref={at}
       aria-label="Quiet"
       className="flex flex-col gap-1 px-2 pt-1.5 pb-2"
     >

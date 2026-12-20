@@ -37,6 +37,7 @@ const AT_THE_DOOR = [
   "next-waits-words.spec.ts",
   "next-widths.spec.ts",
   "projects.spec.ts",
+  "push-bell.spec.ts",
   "safe.spec.ts",
   "sidebar-panes.spec.ts",
   "thread-card.spec.ts",
