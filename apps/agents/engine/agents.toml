@@ -64,6 +64,12 @@
 # opens its turn, as it asked for it, and your messages are never
 # counted. By default no bound.
 # turns-a-day = 20
+# Which of your Tasks' news opens your Arc's turn by itself (ADR 0207):
+# "needs", a Task that asks, waits for you on its Plan or failed, and an
+# account near its limit; "all", that and every turn that ends and every
+# Task that wakes; "asked", none. Your messages, and what your Arc waits
+# for itself, open its turn whatever this says.
+# tells = "needs"
 
 # [details]
 # How the sections of a Task's details stand, by their ids, the same for

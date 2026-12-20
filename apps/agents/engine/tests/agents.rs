@@ -23201,10 +23201,9 @@ async fn an_arc_is_woken_only_for_the_news_its_person_said_it_tells() {
         task
     };
 
-    let (done, _) = work.finish(None, "all done").await;
+    let (first, _) = work.finish(None, "all done").await;
     let asked = asks().await;
-    let view_now = home.until(&arc, |v| woken_for(v, &asked) == 1).await;
-    assert_eq!(woken_for(&view_now, &done), 0, "a turn that ended well");
+    home.until(&arc, |v| woken_for(v, &asked) == 1).await;
 
     let file = config.path().join("agents.toml");
     std::fs::write(&file, "[arc]\ntells = \"asked\"\n").unwrap();
@@ -23217,7 +23216,9 @@ async fn an_arc_is_woken_only_for_the_news_its_person_said_it_tells() {
         .await
         .unwrap();
     let view = home.until(&arc, |v| v.turns.len() > turns).await;
-    assert_eq!((woken_for(&view, &done), woken_for(&view, &asked)), (0, 0));
+    // A turn that ended well, under `needs`, and anything under `asked`.
+    let told = [&first, &done, &asked].map(|task| woken_for(&view, task));
+    assert_eq!(told, [0, 0, 0]);
 }
 
 /// ADR 0187, #3186: a second main Arc in another Project of the machine,

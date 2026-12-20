@@ -183,7 +183,13 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Banda opened that many of the Arc's turns since midnight there, a
   wake's or catch-up's line is only posted, for its next turn
   (`waits::tell_within`); news the Arc waits on counts, but opens its
-  turn still, as it asked for it. With none, no bound. An account of
+  turn still, as it asked for it. With none, no bound. `[arc] tells`
+  there (ADR 0207, decision 2; `sending::Tells::lets`) says which news
+  opens a turn: `needs`, the default, a Task that asks, waits on its
+  Plan or failed, and an account near its limit; `all` also a turn that
+  ended well and a Task that woke; `asked` none. `woken` and the
+  catch-up keep the news left out as told all the same, so news let in
+  later is the next, not what passed. An account of
   this machine that passes `[limits] warn` wakes them too (#3449,
   `wakes/limits.rs`): the listener `arc-limits` hears the machine's
   `limits.warned` in each Project; one with a Task on that account, not

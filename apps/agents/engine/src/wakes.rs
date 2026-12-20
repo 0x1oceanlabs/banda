@@ -679,7 +679,7 @@ pub async fn wake<W: Wake>(call: Call, wake: W, rule: ArcSettings) -> Result<(),
 /// not archived (ADR 0185, decision 6), for news its Person's `[arc]
 /// tells` lets in (ADR 0207, decision 2), as many a day as their `[arc]
 /// turns-a-day` lets. Banda says the line itself: nothing of that Task's
-/// words comes with it. News not let in is not kept as told.
+/// words comes with it. News not let in is kept as told all the same.
 fn woken<W: Wake>(
     tx: &mut Tx<'_>,
     from: ProjectId,
@@ -689,8 +689,12 @@ fn woken<W: Wake>(
     rule: ArcSettings,
 ) -> Result<(), Error> {
     let arc = wake.arc();
-    let lets = rule.tells.unwrap_or_default().lets(wake.calls());
-    if !trusted || !lets || !live(tx.sql(), arc, person)? || !told(tx, arc, wake.once())? {
+    if !trusted || !live(tx.sql(), arc, person)? || !told(tx, arc, wake.once())? {
+        return Ok(());
+    }
+    // Kept as told though not let in: a Person who lets more in later is
+    // told of the next news, not of what passed (ADR 0207, decision 2).
+    if !rule.tells.unwrap_or_default().lets(wake.calls()) {
         return Ok(());
     }
     let (says, agent) = wake.says(from);
@@ -896,18 +900,18 @@ async fn catch_up(
         arcs.push(this);
     }
     let to = |one: &AtTurn| picked(&arcs, Some(one.task), one.project).0;
-    // Only what its Person's `[arc] tells` lets in, as a wake (ADR 0207).
-    let lets = |one: &AtTurn| rule.tells.unwrap_or_default().lets(Some(one.cause));
-    found.retain(|one| {
-        lets(one) && !out.contains(&one.project) && to(one).iter().any(|to| to.task == arc)
-    });
+    found.retain(|one| !out.contains(&one.project) && to(one).iter().any(|to| to.task == arc));
+    // Each is kept as told, and counted only where its Person's `[arc]
+    // tells` lets it in, as a wake (ADR 0207, decision 2).
+    let tells = rule.tells.unwrap_or_default();
     let caught = move |tx: &mut Tx<'_>| {
         if !live(tx.sql(), arc, person)? {
             return Ok(());
         }
         let mut new = 0;
         for one in found {
-            new += usize::from(told(tx, arc, by_turn(one.task, one.cause, one.mark))?);
+            let fresh = told(tx, arc, by_turn(one.task, one.cause, one.mark))?;
+            new += usize::from(fresh && tells.lets(Some(one.cause)));
         }
         // What stands no more is let go after a week, a limit after a
         // month: a whole read kept what still stands just now.
