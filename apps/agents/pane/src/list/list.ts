@@ -372,11 +372,11 @@ function applied(state: ThreadList, event: Event): ThreadList {
     case "thread.configured":
       return change(state, event, (thread) =>
         // Only Plan mode shows: a new model or effort changes no row.
-        fact.payload.settings.plan === (thread.plan_mode === true)
-          ? thread
-          : fact.payload.settings.plan
-            ? { ...thread, plan_mode: true }
-            : without(thread, "plan_mode")
+        !fact.payload.settings.plan
+          ? without(thread, "plan_mode")
+          : thread.plan_mode
+            ? thread
+            : { ...thread, plan_mode: true }
       )
     case "thread.planned": {
       // Its Plan moves nothing either: the row only says how far it is.
