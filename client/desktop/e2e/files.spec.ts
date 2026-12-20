@@ -5,6 +5,7 @@ import {
   bandaMenu,
   cardTask,
   draftTask,
+  hostOf,
   sidebarOf,
   startWindow,
   type Window,
@@ -85,8 +86,7 @@ test("a file opens in Files: code at a line, markdown and its source, an image t
   await picked.getByRole("button", { name: "Unpick the lines" }).click()
   await expect(picked).toBeHidden()
 
-  // The file host's address, or at a door the door's own road for bytes.
-  const fileHost = /^(app:\/\/files\/|http:\/\/127\.0\.0\.1:\d+\/b\/)/
+  const fileHost = hostOf("b")
   // Markdown is rendered, its source a toggle away; its picture comes
   // from the file host.
   pane = await openFromMenu(page, "guide.md", "guide.md")

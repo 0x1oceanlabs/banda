@@ -114,6 +114,13 @@ export const editorCaret = (composer: Locator) =>
 /** Whether this test's page is a browser's at a door, with no desktop. */
 export const atDoor = () => test.info().project.metadata.door === true
 
+/** The file host (`b`) or the sandbox host (`p`) main relays, or at a
+ * door the door's own road of that name: where a Pane's bytes come from. */
+export const hostOf = (road: "b" | "p") =>
+  atDoor()
+    ? new RegExp(`^http://127\\.0\\.0\\.1:\\d+/${road}/`)
+    : new RegExp(`^app://${road === "b" ? "files" : "preview"}/`)
+
 export type Window = {
   app: ElectronApplication
   page: Page
@@ -1499,8 +1506,8 @@ export async function openTerminal(page: Page): Promise<Locator> {
  * The URL a Pane makes for the file at `path` in Project `project` for
  * `use` (ADR 0106, decision 6): a token this machine's engine gives the
  * Person (`bytes.issue`), on the sandbox host for a page and the byte
- * host for the rest, which main relays to that engine. None where the
- * engine refuses it.
+ * host for the rest, which main relays to that engine; at a door, the
+ * door's own `/p/` and `/b/`. None where the engine refuses it.
  */
 export function bytesUrl(
   window: Window,
@@ -1520,6 +1527,12 @@ export function bytesUrl(
         params
       )
     ) as { ok: { token: string } }
+    // At a door, the door's own road for bytes (`/b/`, `/p/`).
+    if (atDoor())
+      return new URL(
+        `/${use === "page" ? "p" : "b"}/${ok.token}`,
+        window.page.url()
+      ).href
     return `app://${use === "page" ? "preview" : "files"}/${ok.token}`
   } catch {
     return null
