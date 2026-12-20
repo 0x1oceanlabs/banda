@@ -101,6 +101,14 @@ struct World {
 
 /// The engine on the data under `root`, with pulls reading through `gh`.
 async fn engine(root: &Path, owner: PersonId, gh: PathBuf) -> Arc<Kernel> {
+    open(root, owner, gh).await.unwrap()
+}
+
+async fn open(
+    root: &Path,
+    owner: PersonId,
+    gh: PathBuf,
+) -> Result<Arc<Kernel>, banda_kernel::Error> {
     Kernel::builder(root.join("projects"), root.join(".data"), owner)
         .machine(root.join(".data/machine"))
         .module(Pulls::new().gh(gh))
@@ -108,7 +116,6 @@ async fn engine(root: &Path, owner: PersonId, gh: PathBuf) -> Arc<Kernel> {
         .module(Desk)
         .open()
         .await
-        .unwrap()
 }
 
 /// GitHub's answer for one pull request, `r0.p0`: its checks failed.
@@ -210,21 +217,32 @@ impl World {
             data.join("machine/project.lock"),
         ];
         drop(self.kernel);
-        let free = || {
-            let free = |lock| std::fs::File::open(lock).is_ok_and(|file| file.try_lock().is_ok());
-            locks.iter().all(free)
-        };
+        let free = |lock| std::fs::File::open(lock).is_ok_and(|file| file.try_lock().is_ok());
+        let mut freed = false;
         for _ in 0..500 {
-            if free() {
+            freed = locks.iter().all(free);
+            if freed {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        assert!(free(), "the engine stopped, and its Project stayed open");
+        assert!(freed, "the engine stopped, and its Project stayed open");
         stopped();
-        let kernel = engine(self._root.path(), self.owner, self.gh.clone()).await;
-        assert!(kernel.project(self.project).await.is_ok());
-        World { kernel, ..self }
+        // A test beside this one that starts a program as a lock is let go,
+        // or probed, gives the child a copy of it until its program runs
+        // (#4614): the engine opens its Project again once the child has.
+        let mut refused = None;
+        for _ in 0..500 {
+            match open(self._root.path(), self.owner, self.gh.clone()).await {
+                Ok(kernel) => match kernel.project(self.project).await {
+                    Ok(_) => return World { kernel, ..self },
+                    Err(refusal) => refused = Some(refusal.to_string()),
+                },
+                Err(error) => refused = Some(error.to_string()),
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the engine started again without its Project: {refused:?}");
     }
 
     /// The engine started again as another's machine, and the one who had
