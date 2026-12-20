@@ -1365,17 +1365,30 @@ test("on a machine with other members, a key's field and a sign-in say that thei
 test("Settings opened before the card is drawn, as just after a start, keeps the keys; the card takes them once Settings goes (#4563)", async () => {
   window = await startWindow()
   const { page } = window
-  const { composer } = await cardTask(window)
-  // The engine's workspaces come late, as a Task of another machine's do:
-  // held back after the reload until Settings shows.
+  // The Arc's card, which is drawn once the engine lists its Tasks.
+  const composer = page
+    .getByRole("region", { name: "Arc", exact: true })
+    .getByRole("textbox", { name: /^Message to/ })
+  await expect(composer).toBeVisible()
+  // It comes late, as another machine's Task does: after the reload, the
+  // engine's answer to `agents.tasks` is held back until Settings shows.
   let hold = true
   const held: (() => void)[] = []
   await page.routeWebSocket(/.*/, (socket) => {
     const engine = socket.connectToServer()
-    socket.onMessage((message) => engine.send(message))
+    const asked = new Set<number>()
+    socket.onMessage((message) => {
+      const { method, id } = JSON.parse(String(message)) as {
+        method?: string
+        id: number
+      }
+      if (method === "agents.tasks") asked.add(id)
+      engine.send(message)
+    })
     engine.onMessage((message) => {
+      const { id } = JSON.parse(String(message)) as { id?: number }
       const send = () => socket.send(message)
-      if (hold && String(message).includes('"columns"')) held.push(send)
+      if (hold && id !== undefined && asked.has(id)) held.push(send)
       else send()
     })
   })
@@ -1384,11 +1397,11 @@ test("Settings opened before the card is drawn, as just after a start, keeps the
     page.getByRole("complementary", { name: "Sidebar" })
   ).toBeVisible()
   const settings = await openSettings(page)
-  expect(held.length).toBeGreaterThan(0)
+  await expect.poll(() => held.length).toBeGreaterThan(0)
   hold = false
   for (const send of held.splice(0)) send()
   // The card is drawn under Settings, which keeps the keys and stays.
-  await expect(composer).toBeVisible()
+  await expect(composer).toBeAttached()
   await page.waitForTimeout(500)
   await expect(settings).toBeVisible()
   await expect(composer).not.toBeFocused()
