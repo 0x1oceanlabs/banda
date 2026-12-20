@@ -21,6 +21,6 @@ before?: ItemId,
  */
 entry?: ItemId, 
 /**
- * Its Project, if not yours: an Arc reads one it hears (ADR 0207).
+ * Its Project, if not yours: an Arc reads one it hears.
  */
 project?: ProjectId, };
