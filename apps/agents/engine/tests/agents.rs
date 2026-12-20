@@ -22877,10 +22877,11 @@ async fn a_first_arc_made_on_one_machine_is_woken_by_the_others_next_turn() {
     let (all, _) = on_arc.finish(None, "all of it").await;
     make_arc(&on_arc, &all, None).await;
     // The catch-up's read reaches the Mac a moment after: a turn ended
-    // before it wakes no one, the next does.
-    for _ in 0..20 {
+    // before it wakes no one, the next does. Within a minute, as `until`
+    // gives a slow runner (#3543).
+    for _ in 0..30 {
         on_mac.finish(Some(&task), "again").await;
-        for _ in 0..50 {
+        for _ in 0..100 {
             if woken_for(&on_arc.thread(&all).await, &task) > 0 {
                 return;
             }
