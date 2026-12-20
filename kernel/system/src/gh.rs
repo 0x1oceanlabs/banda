@@ -200,9 +200,8 @@ fn names(hosts: &str, host: &str) -> bool {
 
 /// The token gh is signed in with on `host`, or why there is none, by the
 /// error's kind: `NotFound` signed out, `PermissionDenied` its keyring
-/// locked, and any other not read now (#4396). A token read is kept
-/// [`KEPT_FOR`], and none, or a token held while the keyring is slow,
-/// [`NONE_KEPT_FOR`] ([`settled`]).
+/// locked, and any other not read now (#4396). What is kept, and for how
+/// long, [`settled`] says.
 pub async fn token(host: &str) -> std::io::Result<String> {
     let host = host.to_ascii_lowercase();
     let last = KEPT.lock().unwrap().get(&host).cloned();
@@ -211,10 +210,14 @@ pub async fn token(host: &str) -> std::io::Result<String> {
     {
         return found.clone().map_err(|missing| missing.error());
     }
-    let (found, kept_for) = settled(read(&host).await, last.map(|(_, held)| held));
+    let read = read(&host).await;
+    if read.is_ok() {
+        forget_said(&host);
+    }
+    let (found, kept_for) = settled(read, last.map(|(_, held)| held));
     // Said only where its callers get none: a token held stands.
     if let Err(missing) = &found
-        && new_to_log(&host, &found)
+        && new_to_log(&host, missing)
     {
         tracing::warn!(
             host,
@@ -224,24 +227,28 @@ pub async fn token(host: &str) -> std::io::Result<String> {
              without it"
         );
     }
-    KEPT.lock()
-        .unwrap()
-        .insert(host, (Instant::now() + kept_for, found.clone()));
+    hold(host, found.clone(), kept_for);
     found.map_err(|missing| missing.error())
 }
 
-/// Whether `read`'s case for `host` is new to the log ([`SAID`]). A token
-/// read, or kept, forgets what was said of the host, so a keyring locked
-/// again later is said again (#4440).
-fn new_to_log(host: &str, read: &Found) -> bool {
-    let mut said = SAID.lock().unwrap();
-    match read {
-        Ok(_) => {
-            said.retain(|(of, _)| of != host);
-            false
-        }
-        Err(missing) => said.insert((host.to_owned(), missing.error().kind())),
-    }
+/// Whether `missing` is new to the log for `host` ([`SAID`]).
+fn new_to_log(host: &str, missing: &Missing) -> bool {
+    SAID.lock()
+        .unwrap()
+        .insert((host.to_owned(), missing.error().kind()))
+}
+
+/// Forgets what [`SAID`] holds of `host`, as a token is read or kept, so
+/// a keyring locked again later is said again (#4440).
+fn forget_said(host: &str) {
+    SAID.lock().unwrap().retain(|(of, _)| of != host);
+}
+
+/// Keeps `found` for `host` until `kept_for` from now.
+fn hold(host: String, found: Found, kept_for: Duration) {
+    KEPT.lock()
+        .unwrap()
+        .insert(host, (Instant::now() + kept_for, found));
 }
 
 /// What [`token`] keeps of a host after a read that found `read`, the
@@ -263,18 +270,11 @@ fn settled(read: Found, last: Option<Found>) -> (Found, Duration) {
 /// forget one GitHub refused.
 pub fn keep(host: &str, token: Option<String>) {
     let host = host.to_ascii_lowercase();
-    let kept_for = if token.is_some() {
-        KEPT_FOR
-    } else {
-        NONE_KEPT_FOR
-    };
-    let found = token.ok_or(Missing::SignedOut);
-    if found.is_ok() {
-        new_to_log(&host, &found);
+    if token.is_some() {
+        forget_said(&host);
     }
-    KEPT.lock()
-        .unwrap()
-        .insert(host, (Instant::now() + kept_for, found));
+    let (found, kept_for) = settled(token.ok_or(Missing::SignedOut), None);
+    hold(host, found, kept_for);
 }
 
 /// The token gh would use on `host`, read where gh keeps it.
@@ -506,10 +506,10 @@ mod tests {
     /// A host's case is said once, and again after a token was read.
     #[test]
     fn a_case_is_said_again_once_a_token_was_read() {
-        let (host, out) = ("said.test", Err(Missing::SignedOut));
+        let (host, out) = ("said.test", Missing::SignedOut);
         assert!(new_to_log(host, &out));
         assert!(!new_to_log(host, &out));
-        assert!(!new_to_log(host, &Ok("gho_t".to_owned())));
+        forget_said(host);
         assert!(new_to_log(host, &out));
     }
 
