@@ -4,6 +4,7 @@ import type { ItemId } from "./ItemId";
 import type { Stands } from "./Stands";
 import type { TaskKind } from "./TaskKind";
 import type { ThreadId } from "./ThreadId";
+import type { TurnId } from "./TurnId";
 
 /**
  * A Task of another Project of its Person, in few words, as Banda makes
@@ -30,6 +31,11 @@ stands?: Stands,
  * one another Task points at (`point`), whatever `stands` says.
  */
 asks?: ItemId, 
+/**
+ * Its latest turn that began, as its row's `latest` says: what an
+ * Arc that reads it is told of it by, as a wake is (#4583).
+ */
+turn?: TurnId, 
 /**
  * The step of its Plan that waits on its Person, else the one its
  * Agent does now (ADR 0163).
