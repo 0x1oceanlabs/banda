@@ -80,9 +80,12 @@ impl Wake for ArcWarning {
             WindowKind::Other => "usage",
         };
         // Which models, `limits` says: no word of theirs is carried.
-        let whose = match warned.some_models {
-            true => " for some models, maybe not this Task's",
-            false => "",
+        let (whose, theirs) = match warned.some_models {
+            true => (
+                " for some models, maybe not this Task's",
+                " for some models, maybe not the ones it works with",
+            ),
+            false => ("", ""),
         };
         let anew = (warned.resets_at)
             .map(|at| format!(", which starts anew {}", times::whole(at)))
@@ -95,10 +98,6 @@ impl Wake for ArcWarning {
              tell a Task of another to ask itself.",
             self.task,
         );
-        let theirs = match warned.some_models {
-            true => " for some models, maybe not the ones it works with",
-            false => "",
-        };
         let says = format!(
             "An account a Task of yours works on has spent {used}% of its {limit} \
              limit{theirs}{anew}."
