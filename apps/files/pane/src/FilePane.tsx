@@ -288,6 +288,7 @@ function FilePane({
         <OpenWith
           stat={file.stat}
           picks={mine}
+          alone={tab}
           pick={(extension, id) =>
             tab
               ? update({
@@ -343,10 +344,13 @@ function useEdits(project: ProjectId, path: string | null) {
 function OpenWith({
   stat,
   picks,
+  alone,
   pick,
 }: {
   stat: Stat
   picks?: Picks
+  /** The pick holds in this Pane alone, not for every file of its kind. */
+  alone: boolean
   pick: (extension: string, id: string) => void
 }) {
   const all = usePreviewers()
@@ -378,7 +382,9 @@ function OpenWith({
               onValueChange={(id: string) => pick(extension, id)}
             >
               <DropdownMenuLabel>
-                Open .{extension} files with
+                {alone
+                  ? "Open this file with"
+                  : `Open .${extension} files with`}
               </DropdownMenuLabel>
               {others.map((one: Previewer) => (
                 <DropdownMenuRadioItem key={one.id} value={one.id} closeOnClick>

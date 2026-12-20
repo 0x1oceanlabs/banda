@@ -378,6 +378,7 @@ test("Open with… draws markdown as code, and keeps the pick for the extension,
     await expect(
       menu.getByRole("menuitemradio", { name: "Code" })
     ).toHaveAttribute("aria-checked", "true")
+    await expect(menu).toContainText("Open this file with")
     await page.screenshot({ path: "test-results/files-open-with-door.png" })
     await page.keyboard.press("Escape")
     // Another markdown file draws as markdown: nothing kept the pick.
