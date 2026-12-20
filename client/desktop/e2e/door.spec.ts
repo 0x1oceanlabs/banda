@@ -745,6 +745,11 @@ test("Settings → Appearance in a browser at a machine's door says whose look i
   // The page takes the new form a moment after its size: a key pressed
   // before that goes to the phone's, which has no Settings to open.
   await expect(tab.locator("html[data-phone]")).toHaveCount(0)
+  // Its card's New Task takes the keys as it comes in, which takes away
+  // a Sheet shown before it (#4575): the Settings wait for it.
+  await expect(
+    tab.getByRole("region", { name: "New Task" }).getByRole("textbox")
+  ).toBeFocused({ timeout: 30_000 })
   await tab.keyboard.press("Alt+Comma")
   const settings = tab.getByRole("region", { name: "Settings", exact: true })
   await toSection(settings, "Appearance")
