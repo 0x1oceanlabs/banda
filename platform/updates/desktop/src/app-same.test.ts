@@ -30,7 +30,25 @@ vi.mock("electron-updater", () => ({
   autoUpdater: updater,
   Provider: class {},
 }))
-vi.mock("electron", () => ({ app: electron }))
+/** Squirrel.Mac, as Electron gives it: it takes the version and says so,
+ * or refuses it as a test says. */
+const squirrel = vi.hoisted(() => ({
+  refuses: undefined as Error | undefined,
+  listeners: new Map<string, (...args: unknown[]) => void>(),
+  once(event: string, listener: (...args: unknown[]) => void) {
+    squirrel.listeners.set(event, listener)
+  },
+  off(event: string) {
+    squirrel.listeners.delete(event)
+  },
+  checkForUpdates: vi.fn(() => {
+    const [event, arg] = squirrel.refuses
+      ? ["error", squirrel.refuses]
+      : ["update-downloaded", undefined]
+    queueMicrotask(() => squirrel.listeners.get(event)?.(arg))
+  }),
+}))
+vi.mock("electron", () => ({ app: electron, autoUpdater: squirrel }))
 const spawned = vi.hoisted(() =>
   vi.fn<(command: string, args: string[]) => { unref(): void }>(() => ({
     unref() {},
@@ -65,6 +83,10 @@ beforeEach(() => {
   events = new EventEmitter()
   Object.assign(updater, { on: events.on.bind(events) })
   updater.quitAndInstall.mockClear()
+  updater.downloadUpdate.mockClear()
+  squirrel.checkForUpdates.mockClear()
+  squirrel.refuses = undefined
+  spawned.mockClear()
   electron.quit.mockClear()
   folder = mkdtempSync(join(tmpdir(), "banda-same-update-"))
   electron.getPath = () => folder
@@ -202,9 +224,14 @@ it("a Mac packed with the Developer ID swaps itself, asks nothing of brew, and o
   const banda = on("macOS signed")
   await banda.offered()
   expect(updater.downloadUpdate).toHaveBeenCalled()
+  // Squirrel takes nothing until a restart installs: a quit before it
+  // swaps nothing.
+  expect(updater.autoInstallOnAppQuit).toBe(false)
   expect(updater.autoRunAppAfterInstall).toBe(false)
+  expect(squirrel.checkForUpdates).not.toHaveBeenCalled()
   alone = true
   await vi.advanceTimersByTimeAsync(61_000)
+  expect(squirrel.checkForUpdates).toHaveBeenCalledTimes(1)
   expect(updater.quitAndInstall).toHaveBeenCalled()
   expect(banda.brew.newest).not.toHaveBeenCalled()
   expect(banda.brew.upgrade).not.toHaveBeenCalled()
@@ -228,4 +255,16 @@ it("a Mac packed with the Developer ID swaps itself, asks nothing of brew, and o
     "--args",
     "--hidden",
   ])
+})
+
+it("a version Squirrel refuses is not installed, and Banda neither quits nor opens again", async () => {
+  const banda = on("macOS signed")
+  await banda.offered()
+  squirrel.refuses = new Error("Code signature did not match")
+  alone = true
+  await vi.advanceTimersByTimeAsync(61_000)
+  expect(squirrel.checkForUpdates).toHaveBeenCalled()
+  expect(updater.quitAndInstall).not.toHaveBeenCalled()
+  expect(spawned).not.toHaveBeenCalled()
+  expect(banda.update.current()).toMatchObject({ state: "failed" })
 })

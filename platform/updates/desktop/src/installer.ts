@@ -17,7 +17,7 @@
  *   upgrades while the window stays, and Banda opens again from the new
  *   app.
  */
-import { app } from "electron"
+import { app, autoUpdater as squirrel } from "electron"
 import { autoUpdater, type UpdateInfo } from "electron-updater"
 import { startAfter } from "./after"
 import type { App } from "./app"
@@ -125,16 +125,20 @@ export function windowsInstaller(mine: Pick<App, "quits">): Installer {
  */
 export const AFTER_SWAP = [
   "n=0",
-  'until [[ $(/usr/bin/defaults read "$1/Contents/Info" CFBundleShortVersionString 2>/dev/null) == "$2" ]] || ((n++ >= 150)); do sleep 0.2; done',
+  'until [[ $(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$1/Contents/Info.plist" 2>/dev/null) == "$2" ]] || ((n++ >= 150)); do sleep 0.2; done',
   "shift 2",
   'exec "$@"',
 ].join("; ")
 
-/** A Mac's installer where the app at `bundle` was packed with the
- * Developer ID (ADR 0205): electron-updater's, whose Squirrel.Mac swaps
- * the app as Banda quits. Banda opens itself again once it is swapped,
- * with no window where it had none, as brew's does (ADR 0121, decision
- * 3): Squirrel's own start would show one. */
+/**
+ * A Mac's installer where the app at `bundle` was packed with the
+ * Developer ID (ADR 0205): electron-updater downloads the zip, Squirrel.Mac
+ * takes it from there only as it installs, and swaps the app as Banda
+ * quits. Banda opens itself again once it is swapped, with no window
+ * where it had none, as brew's does (ADR 0121, decision 3): Squirrel's
+ * own start would show one. A quit installs only what a Restart began, as
+ * brew's: Squirrel swaps whatever it holds as Banda ends.
+ */
 export function squirrelInstaller(
   mine: Pick<App, "quits">,
   bundle: string
@@ -143,7 +147,8 @@ export function squirrelInstaller(
   let taking: Taking | undefined
   /** The version installed, which Banda opens again from. */
   let ready = ""
-  autoUpdater.autoInstallOnAppQuit = true
+  // Squirrel takes nothing until `install` asks it.
+  autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.autoRunAppAfterInstall = false
   autoUpdater.on("download-progress", (progress) =>
     taking?.progress(progressOf(progress))
@@ -159,9 +164,23 @@ export function squirrelInstaller(
       // The same error comes as an "error" event.
       autoUpdater.downloadUpdate().catch(() => {})
     },
+    // Squirrel takes the version electron-updater holds, and checks its
+    // signature is this app's.
     install(version) {
       ready = version
-      return Promise.resolve(true)
+      return new Promise((resolve, reject) => {
+        const taken = () => {
+          squirrel.off("error", refused)
+          resolve(true)
+        }
+        const refused = (error: Error) => {
+          squirrel.off("update-downloaded", taken)
+          reject(error)
+        }
+        squirrel.once("update-downloaded", taken)
+        squirrel.once("error", refused)
+        squirrel.checkForUpdates()
+      })
     },
     relaunch(hidden) {
       setTimeout(() => {
@@ -179,9 +198,7 @@ export function squirrelInstaller(
         autoUpdater.quitAndInstall()
       }, SAID)
     },
-    quitting(installs) {
-      autoUpdater.autoInstallOnAppQuit = installs
-    },
+    quitting() {},
   }
 }
 
