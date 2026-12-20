@@ -1041,8 +1041,10 @@ function Screen({
           if ("paths" in drop) return typed(drop.paths)
           // Its path comes once its bytes reached the machine: till then
           // the Person sees they go.
-          const sent = drop.keep.filter((one) => typeof one !== "string")
-          const id = `keep ${sent.map((one) => one.name).join(" ")}`
+          const sent = drop.keep.flatMap((one) =>
+            typeof one === "string" ? [] : [one.name]
+          )
+          const id = `keep ${sent.join(" ")}`
           toast.loading("Sending the file to the terminal's machine…", { id })
           const keeping = drop.keep.map((one) =>
             typeof one === "string" ? one : keepFile(engine, project, one)
