@@ -48,6 +48,12 @@ Not Disturb, and that a thing looked at is not told of. A word and the call
 it is about come to it by two roads, so a word waits for its call up to
 10 s (`pane/src/words.ts`).
 
+In a browser the notice is the push alone: the page's worker shows it
+(`client/web/public/sw.js`) as the machine pushes while the Person looks
+at no device, and the window toasts. No page code shows a notice of its
+own, which would tell twice of one call (the web's architecture test;
+#4596).
+
 What no machine says, the window decides by itself, all in
 `pane/src/itself.ts`: a terminal's calls, a browser's tab that waits for
 its Person, every call of a machine of an older build or not heard now,
