@@ -319,21 +319,43 @@ test("the caret comes back where it was in a text edited in place, though a fiel
   expect([caret?.startContainer, caret?.startOffset]).toEqual([text, 7])
 })
 
-test("a part that takes the keys, opened before a Pane ever had them, holds them from the Pane drawn after it until it goes; once a Pane had them, nothing is held (#4563)", () => {
+test("a part the Person opens with the keys before a Pane ever had them holds them from the Pane drawn after it until they come back to a Pane (#4563)", () => {
   const told = vi.fn()
-  stack.subscribe(told)
+  const stop = stack.subscribe(told)
   // Just after a start: Settings opens before the card is drawn.
   const sheet = show("sheet", { layer: "sheet" })
   expect(stack.held()).toBe(true)
-  // Quick Look takes no keys, and holds none.
-  const look = show("look", { keys: false })
-  look.hide()
+  // Quick Look over it takes no keys, and changes nothing.
+  show("look", { keys: false }).hide()
+  expect(stack.held()).toBe(true)
+  // Settings goes, and the keys go to the card's tile, drawn meanwhile:
+  // nothing is held any more.
+  const { tile } = pane()
+  told.mockClear()
   sheet.drop()
+  expect(document.activeElement).toBe(tile)
   expect(stack.held()).toBe(false)
   expect(told).toHaveBeenCalled()
-  // A Pane had the keys: a part opened after it holds nothing, so a Pane
-  // the Person asks for, as a Task "Ask an Agent" starts, takes them.
-  pane().message.focus()
+  // A Pane had the keys: Settings opened now holds nothing, so a Pane the
+  // Person asks for, as the Task "Ask an Agent" starts, takes them.
   show("sheet", { layer: "sheet" })
+  expect(stack.held()).toBe(false)
+  stop()
+})
+
+test("the keys gone from Settings to a field of the Sidebar stay held from the card until a Pane has them (#4563)", () => {
+  const sidebar = put(document.body, "aside", { "data-sidebar": "" })
+  const search = put(sidebar, "input")
+  const sheet = show("sheet", { layer: "sheet" })
+  search.focus()
+  sheet.drop()
+  expect(document.activeElement).toBe(search)
+  expect(stack.held()).toBe(true)
+  pane().message.focus()
+  expect(stack.held()).toBe(false)
+})
+
+test("the Drawer, which shows with the keys at a start, holds nothing from the Panes (#4563)", () => {
+  show("drawer", { layer: "drawer" })
   expect(stack.held()).toBe(false)
 })

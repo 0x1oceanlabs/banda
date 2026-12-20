@@ -1369,7 +1369,8 @@ test("Settings opened before the card is drawn, as just after a start, keeps the
   const composer = page
     .getByRole("region", { name: "Arc", exact: true })
     .getByRole("textbox", { name: /^Message to/ })
-  await expect(composer).toBeVisible()
+  // With nothing over it, the card drawn at the start takes the keys.
+  await expect(composer).toBeFocused()
   // It comes late, as another machine's Task does: after the reload, the
   // engine's answer to `agents.tasks` is held back until Settings shows.
   let hold = true
@@ -1377,16 +1378,20 @@ test("Settings opened before the card is drawn, as just after a start, keeps the
   await page.routeWebSocket(/.*/, (socket) => {
     const engine = socket.connectToServer()
     const asked = new Set<number>()
-    socket.onMessage((message) => {
-      const { method, id } = JSON.parse(String(message)) as {
-        method?: string
-        id: number
+    const said = (message: string | Buffer) => {
+      try {
+        return JSON.parse(String(message)) as { method?: string; id?: number }
+      } catch {
+        return {}
       }
-      if (method === "agents.tasks") asked.add(id)
+    }
+    socket.onMessage((message) => {
+      const { method, id } = said(message)
+      if (method === "agents.tasks" && id !== undefined) asked.add(id)
       engine.send(message)
     })
     engine.onMessage((message) => {
-      const { id } = JSON.parse(String(message)) as { id?: number }
+      const { id } = said(message)
       const send = () => socket.send(message)
       if (hold && id !== undefined && asked.has(id)) held.push(send)
       else send()
@@ -1400,9 +1405,13 @@ test("Settings opened before the card is drawn, as just after a start, keeps the
   await expect.poll(() => held.length).toBeGreaterThan(0)
   hold = false
   for (const send of held.splice(0)) send()
-  // The card is drawn under Settings, which keeps the keys and stays.
+  // The card is drawn under Settings, its tile the one in front, which
+  // keeps the keys and stays.
+  await expect(
+    page.locator('[data-next-card] [data-tile][data-focused="true"]')
+  ).toBeAttached()
   await expect(composer).toBeAttached()
-  await page.waitForTimeout(500)
+  await page.waitForTimeout(300)
   await expect(settings).toBeVisible()
   await expect(composer).not.toBeFocused()
   await toSection(settings, "Appearance")
