@@ -404,7 +404,6 @@ impl Live {
             program,
             pass,
             told,
-            memory: at.arc,
         };
         Some((reach, (kept, whole)))
     }

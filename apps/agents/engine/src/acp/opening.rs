@@ -116,9 +116,7 @@ struct Given {
     /// - `settings`: Claude Code takes no message from another of its
     ///   sessions ([`INBOUND`]): a Task is reached through Banda alone
     ///   (ADR 0166, decision 9). What it sends its own sub-agents and
-    ///   teammates is no such message, and stays. A session told a Memory
-    ///   of Banda's, an Arc's, keeps no memory of Claude Code's own
-    ///   ([`OWN_MEMORY`]), so what it learns lands in that one (#4474).
+    ///   teammates is no such message, and stays.
     meta: acp::Meta,
     /// What Banda tells the Agent, as its session's system prompt
     /// appended to its Harness's own (ADR 0165, decision 2): only with
@@ -132,21 +130,16 @@ struct Given {
 /// Person's own.
 const INBOUND: (&str, &str) = ("crossSessionInbound", "refuse");
 
-/// Claude Code's setting for its own memory of a session's folder, off.
-const OWN_MEMORY: (&str, bool) = ("autoMemoryEnabled", false);
-
 impl Given {
     /// `banda` is `banda mcp` and what Banda tells the session, by the
-    /// road `told` names; `memory`, that it is told a Memory of Banda's.
-    fn of(banda: Option<(Program, Told)>, memory: bool, trusted: bool) -> Given {
+    /// road `told` names.
+    fn of(banda: Option<(Program, Told)>, trusted: bool) -> Given {
         let mut options = serde_json::Map::new();
         let (setting, refuse) = INBOUND;
-        let mut settings = serde_json::json!({ setting: refuse });
-        if memory {
-            let (own, off) = OWN_MEMORY;
-            settings[own] = serde_json::json!(off);
-        }
-        options.insert("settings".to_owned(), settings);
+        options.insert(
+            "settings".to_owned(),
+            serde_json::json!({ setting: refuse }),
+        );
         if !trusted {
             options.insert("settingSources".to_owned(), serde_json::json!(["user"]));
         }
@@ -209,7 +202,7 @@ impl Connection {
     /// [`Session::close`]. It loads what the Project's folder names only
     /// as the Thread's own would.
     pub async fn aside(self: &Arc<Self>, folder: &Path) -> Result<Session, Ending> {
-        let given = Given::of(None, false, self.trusted);
+        let given = Given::of(None, self.trusted);
         let new = acp::NewSessionRequest::new(folder).meta(given.meta);
         let made = self.open(new, "open a session").await?;
         let options = made.config_options.unwrap_or_default();
@@ -247,9 +240,8 @@ impl Connection {
             return Ok((Session::new(self, session.clone()), Opened::Known));
         }
         let reach = banda(self.agreed.prompts);
-        let memory = reach.as_ref().is_some_and(|reach| reach.memory);
         let (banda, pass) = (reach.map(|r| ((r.program, r.told), r.pass))).unzip();
-        let given = Given::of(banda, memory, self.trusted).with_raw_frames();
+        let given = Given::of(banda, self.trusted).with_raw_frames();
         if let Some((
             earlier,
             ForkAt {
@@ -409,7 +401,7 @@ mod tests {
         ]);
         let mut banda = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
         banda.env = env.clone();
-        let given = Given::of(Some((banda, Told::Prompt("# Banda".into()))), false, true);
+        let given = Given::of(Some((banda, Told::Prompt("# Banda".into()))), true);
         let served: BTreeMap<_, _> = (stdio(&given).env.iter())
             .map(|v| (v.name.clone(), v.value.clone()))
             .collect();
@@ -425,19 +417,10 @@ mod tests {
         assert_eq!(forked["jetbrains"]["air"]["fork"]["messageId"], "m1");
 
         // With no pass too, it takes no message of another session.
-        let none = Given::of(None, false, true);
+        let none = Given::of(None, true);
         assert!(none.servers.is_empty());
         let only = json!({ "claudeCode": { "options": { "settings": refuses } } });
         assert_eq!(Value::Object(none.meta), only);
-    }
-
-    #[test]
-    fn a_session_told_a_memory_of_banda_s_keeps_none_of_claude_code_s_own() {
-        let banda = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
-        let arc = Given::of(Some((banda, Told::Prompt("# Banda".into()))), true, true);
-        let options = &Value::Object(arc.meta)["claudeCode"]["options"];
-        let both = json!({ "crossSessionInbound": "refuse", "autoMemoryEnabled": false });
-        assert_eq!(options["settings"], both);
     }
 
     /// The one MCP server `given` hands its session.
@@ -451,11 +434,7 @@ mod tests {
     #[test]
     fn what_banda_tells_goes_as_the_session_s_system_prompt_appended() {
         let banda = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
-        let given = Given::of(
-            Some((banda.clone(), Told::Prompt("# Banda".into()))),
-            false,
-            true,
-        );
+        let given = Given::of(Some((banda.clone(), Told::Prompt("# Banda".into()))), true);
         let prompt = serde_json::to_value(&given.prompt).unwrap();
         let appended =
             json!({ "mode": "append", "content": [{ "type": "text", "text": "# Banda" }] });
@@ -464,7 +443,7 @@ mod tests {
         assert!(stdio(&given).env.is_empty());
 
         // Without one, its `banda mcp` says it, and the shell never reads it.
-        let told = Given::of(Some((banda, Told::Mcp("## Where".into()))), false, true);
+        let told = Given::of(Some((banda, Told::Mcp("## Where".into()))), true);
         assert!(told.prompt.is_none());
         assert_eq!(stdio(&told).args, ["mcp"]);
         let served = &stdio(&told).env;
@@ -482,15 +461,11 @@ mod tests {
         let env = BTreeMap::from([("BANDA_TOKEN".to_owned(), "f00d".to_owned())]);
         let mut banda = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
         banda.env = env.clone();
-        let trusted = Given::of(
-            Some((banda.clone(), Told::Prompt("# Banda".into()))),
-            false,
-            true,
-        );
+        let trusted = Given::of(Some((banda.clone(), Told::Prompt("# Banda".into()))), true);
         let options = &Value::Object(trusted.meta)["claudeCode"]["options"];
         assert_eq!(options.get("settingSources"), None, "Claude Code's own");
 
-        let given = Given::of(Some((banda, Told::Prompt("# Banda".into()))), false, false);
+        let given = Given::of(Some((banda, Told::Prompt("# Banda".into()))), false);
         assert_eq!(given.servers.len(), 1, "it reaches Banda all the same");
         let meta = Value::Object(given.meta);
         let refuses = json!({ "crossSessionInbound": "refuse" });
@@ -503,7 +478,7 @@ mod tests {
             json!(["user"])
         );
 
-        let aside = Value::Object(Given::of(None, false, false).meta);
+        let aside = Value::Object(Given::of(None, false).meta);
         let options = json!({ "settingSources": ["user"], "settings": refuses });
         assert_eq!(
             aside,
