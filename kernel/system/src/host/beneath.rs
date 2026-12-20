@@ -161,7 +161,7 @@ fn copy_found(
         Found::File(file) => return Ok(copy_file(file, to, name, write)?),
         Found::Folder(folder) => folder,
     };
-    let into = to.map(|to| to.folder(name, write)).transpose()?.flatten();
+    let into = folder_in(to, name, write)?;
     // Each folder on the way down: the names in it still to copy, it,
     // where it is, and where they go.
     let names = folder.names().map_err(unread(&at))?;
@@ -184,11 +184,18 @@ fn copy_found(
             Some(Found::Folder(inner)) if deep < DEEPEST => inner,
             _ => continue,
         };
-        let inside = (into.as_ref())
-            .map(|into| into.folder(&name, write))
-            .transpose()?;
+        let inside = folder_in(into.as_ref(), &name, write)?;
         let names = inner.names().map_err(unread(&at))?;
-        open.push((names, inner, at, inside.flatten()));
+        open.push((names, inner, at, inside));
+    }
+}
+
+/// The folder `name` in `to`, made there when it `write`s; none with no
+/// folder `to`.
+fn folder_in(to: Option<&Dir>, name: &OsStr, write: bool) -> io::Result<Option<Dir>> {
+    match to {
+        Some(to) => to.folder(name, write),
+        None => Ok(None),
     }
 }
 
@@ -568,6 +575,8 @@ mod tests {
         // Looked at first, though none of it is there yet: nothing is
         // written (#4231).
         assert!(!to.join("s").exists());
+        let (_, at) = unread(&["s/b/shut"], &to);
+        assert_eq!(at.as_deref(), Some(Path::new("s/b/shut")));
         let (_, at) = unread(&["s/b"], &to);
         assert_eq!(at.as_deref(), Some(Path::new("s/b/shut")));
         assert!(!to.join("s").exists());
