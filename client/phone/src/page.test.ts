@@ -302,11 +302,17 @@ test("a page that says nothing of what was written leaves it unsent in time", as
     page.loaded("t1")
     const slow = page.written("hello", ROUTE)
     vi.advanceTimersByTime(15_000)
-    expect(await slow).toEqual({ unsent: expect.stringMatching(/^Not sure/) })
-    // Its late word changes nothing, and what the box has back is not
-    // told to a document that speaks only now.
-    heard("t1", { says: "sent", id: 1 })
+    // The document never spoke, so it was never told: it did not go.
+    expect(await slow).toEqual({ unsent: expect.stringMatching(/^Not sent/) })
+    // What the box has back is not told to a document that speaks only now.
+    heard("t1", { says: "title", title: "A Task" })
     expect(says()).toEqual([])
+    // One it was told and says nothing of may have gone all the same.
+    const told = page.written("again", ROUTE)
+    vi.advanceTimersByTime(15_000)
+    expect(await told).toEqual({ unsent: expect.stringMatching(/^Not sure/) })
+    // Its late word changes nothing.
+    heard("t1", { says: "sent", id: 2 })
   } finally {
     vi.useRealTimers()
   }
