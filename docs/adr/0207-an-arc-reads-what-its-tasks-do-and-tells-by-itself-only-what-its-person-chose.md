@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-20
 ---
 
@@ -26,7 +26,7 @@ Roma answered the question on #4582 in two steps:
 - Then, to central's Question with the pictures of three variants: «Одна
   строка, выбор из трёх».
 
-This ADR writes both down. Central and the Arc lead chose the rest
+This ADR writes both down. Roma accepted it on 2026-12-20: «Принять», to central's Question that named the read right (which Projects, whose Tasks, what, read only), the row's three answers, and how a goal moves. Central and the Arc lead chose the rest
 below, and each such choice says so.
 
 ## Decision
