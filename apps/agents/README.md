@@ -1816,8 +1816,10 @@ The bytes behind those URLs are in
   Task's kind, through `store::set_kind`. A context keeps its own
   rows (P5-2, #3118): a Task's rows for a move are `moving/rows.rs`'s,
   and no file outside `moving` names them; the store's own are split by
-  owner, the waits' in `store/waits.rs` and between Projects' (askers,
-  answers, what comes in, watchers) in `store/elsewhere.rs`, and no file of `store/` calls a
+  owner, the waits' in `store/waits.rs`, between Projects' (askers,
+  answers, what comes in, watchers) in `store/elsewhere.rs` and a
+  Person's own marks, read by Task or Person, in `store/views.rs` (the
+  list's queries join them through its `marks_at`), and no file of `store/` calls a
   rule either. A turn's row is the store's: no file outside it puts
   `agents_turns` in its SQL, but the few `agents-turns-sql` counts, a
   list that falls. A turn's state is named by its variants only in the
