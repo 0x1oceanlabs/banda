@@ -2332,6 +2332,9 @@ impl Agents {
     }
 
     async fn at_turn(&self, call: Call, _: Nothing) -> Result<Vec<wakes::AtTurn>, Refusal> {
+        // An Arc catches up, made now or its machine met again: this engine
+        // may not know it yet, so the Arcs are read again (#4580).
+        self.arcs.forget();
         wakes::at_turn(&call).await
     }
 

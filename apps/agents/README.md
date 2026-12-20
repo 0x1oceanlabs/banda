@@ -158,9 +158,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `agents.arcs`, on this machine and the Person's others, each Project
   answering for the caller's Person as it names them, none from a
   Project not trusted or archived; a read stands ten minutes, a minute
-  where a machine was away or the Person has no Arc yet, so a first Arc
-  made on another machine is heard within it (#4580), and a new Arc here
-  reads again. It carries
+  where a machine was away; a new Arc here reads again, and so does an
+  `agents.at_turn` asked, as an Arc of another machine, made now or met
+  again, catches up (#4580). It carries
   `agents.wake_arc` to those that name the Task's Project, else to those
   that hear every one, and to these too where one of the first is away.
   The Arc's engine (`wakes::woken`) opens a turn with Banda's own line,

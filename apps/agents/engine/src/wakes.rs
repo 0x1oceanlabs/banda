@@ -22,9 +22,9 @@
 //!
 //! What is read, and when: no card for a fact. Each engine keeps the Arcs
 //! of its Persons ([`Known`]), read again when one is made, archived or
-//! brought back here, and when ten minutes went by since it read them, a
-//! minute where none was found ([`stands`]), on this machine and the
-//! others (`agents.arcs`). One fact costs one carry
+//! brought back here, as one of another machine catches up (it asks
+//! `agents.at_turn`, #4580), and when ten minutes went by since it read them, on
+//! this machine and the others (`agents.arcs`). One fact costs one carry
 //! for each Arc it picks.
 //!
 //! An account of this machine that nears its end wakes them too, by the
@@ -73,8 +73,7 @@ pub const CATCH_UP_WAITS: Retry =
 /// How long the Arcs read stay the ones a fact goes to.
 const FRESH: Duration = Duration::from_secs(10 * 60);
 
-/// How long they stay where a Project did not answer, or none was found
-/// (#4580). A machine away is
+/// How long they stay where a Project did not answer. A machine away is
 /// read again with the ten minutes: no wake reaches it meanwhile, and
 /// those that hear every Project are woken instead.
 const AGAIN: Duration = Duration::from_secs(60);
@@ -482,7 +481,7 @@ impl Known {
         let (elsewhere, answered, _) = gathered::<ArcOf>(read);
         all.extend(elsewhere);
         all.retain(|arc| !arc.asleep);
-        let stands = stands(whole && answered, &all);
+        let stands = if whole && answered { FRESH } else { AGAIN };
         let mut known = self.0.lock().unwrap();
         if known.0 == began {
             known
@@ -490,18 +489,6 @@ impl Known {
                 .insert(person, (Instant::now() + stands, all.clone()));
         }
         all
-    }
-}
-
-/// How long the Arcs read stand: [`FRESH`] where every Project answered
-/// and one was found, else [`AGAIN`]. A Person with none yet reads again
-/// within the minute, so a first Arc made on another machine is heard as
-/// soon (#4580).
-fn stands(answered: bool, arcs: &[ArcOf]) -> Duration {
-    if answered && !arcs.is_empty() {
-        FRESH
-    } else {
-        AGAIN
     }
 }
 
@@ -879,15 +866,6 @@ mod tests {
 
     fn tasks(arcs: &[&ArcOf]) -> Vec<ThreadId> {
         arcs.iter().map(|arc| arc.task).collect()
-    }
-
-    /// A Person's Arcs read stand ten minutes, none found a minute, so a
-    /// first Arc made on another machine is heard within it (#4580).
-    #[test]
-    fn a_person_with_no_arc_yet_is_read_again_within_the_minute() {
-        assert_eq!(stands(true, &[arc(None)]), FRESH);
-        assert_eq!(stands(true, &[]), AGAIN);
-        assert_eq!(stands(false, &[arc(None)]), AGAIN);
     }
 
     #[test]
