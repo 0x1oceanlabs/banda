@@ -426,7 +426,7 @@ fn at_turn_in(sql: &Connection, here: ProjectId, person: PersonId) -> Result<Vec
             continue;
         };
         if starters::acts_for(sql, task)? == Some(person) {
-            let mark = store::latest_turn(sql, task)?.map(|(mark, _)| mark);
+            let mark = store::last_begun(sql, task)?.map(|latest| latest.turn);
             found.push(AtTurn {
                 task,
                 project: here,
@@ -690,10 +690,26 @@ fn woken<W: Wake>(
 
 /// Whether `arc` is an Arc of `person` here, not in the Archive.
 fn live(sql: &Connection, arc: ThreadId, person: PersonId) -> Result<bool, Error> {
+    Ok(open_arc(sql, arc)? && starters::acts_for(sql, arc)? == Some(person))
+}
+
+/// Whether `arc` is an Arc here, not in the Archive.
+fn open_arc(sql: &Connection, arc: ThreadId) -> Result<bool, Error> {
     let arc_here = store::thread(sql, arc)?.is_some_and(|task| task.kind == TaskKind::Arc);
-    Ok(arc_here
-        && store::archived(sql, arc)?.is_none()
-        && starters::acts_for(sql, arc)? == Some(person))
+    Ok(arc_here && store::archived(sql, arc)?.is_none())
+}
+
+/// The Arc whose Agent is `agent`, if it is one here, not in the
+/// Archive: one whose reading of `tasks` is a telling ([`shown`]).
+pub fn reading(sql: &Connection, agent: Option<AgentId>) -> Result<Option<ThreadId>, Error> {
+    let Some(arc) = agent
+        .map(|agent| store::thread_of(sql, agent))
+        .transpose()?
+        .flatten()
+    else {
+        return Ok(None);
+    };
+    Ok(open_arc(sql, arc)?.then_some(arc))
 }
 
 /// Keeps that `arc` was told by `once`, or that it still stands so:
@@ -716,13 +732,13 @@ fn told(tx: &mut Tx<'_>, arc: ThreadId, once: Once) -> Result<bool, Error> {
     Ok(true)
 }
 
-/// What an Arc's Agent read in `list` (`tasks`) is told it, as a wake
-/// tells it (#4583): each Task there at its Person's turn, by why and its
-/// latest turn, so a wake for it that comes after opens no turn of the
-/// Arc. A card from an engine before `turn` keeps nothing. A Person's
-/// reading, or another Agent's, keeps nothing either.
-pub async fn shown(call: &Call, list: &ThreadList) {
-    let Participant::Agent(agent) = call.participant() else {
+/// What `arc`, the Arc whose Agent read `list` (`tasks`, [`reading`]),
+/// read is told it, as a wake tells it (#4583): each Task there at its
+/// Person's turn, by why and its latest turn, so a wake for it that comes
+/// after opens no turn of the Arc. As a wake, only in a trusted Project.
+/// A card from an engine before `turn` keeps nothing.
+pub async fn shown(call: &Call, arc: Option<ThreadId>, list: &ThreadList) {
+    let Some(arc) = arc.filter(|_| call.project().trusted()) else {
         return;
     };
     let rows = (list.threads.iter()).map(|row| {
@@ -734,33 +750,22 @@ pub async fn shown(call: &Call, list: &ThreadList) {
     });
     let cards =
         (list.cards.iter().chain(&list.elsewhere)).map(|card| (card.task, card.stands, card.turn));
-    let seen: Vec<Once> = rows
-        .chain(cards)
-        .filter(|(_, stands, mark)| mark.is_some() && counts::for_person(*stands))
-        .filter_map(|(task, stands, mark)| Some(by_turn(task, stands?.calls?, mark)))
+    let seen: Vec<Once> = (rows.chain(cards))
+        .filter_map(|(task, stands, mark)| {
+            let cause = stands
+                .filter(|stands| counts::for_person(Some(*stands)))?
+                .calls?;
+            Some(by_turn(task, cause, Some(mark?)))
+        })
         .collect();
     if seen.is_empty() {
         return;
     }
-    let arc_of = move |sql: &Connection| {
-        let Some(arc) = store::thread_of(sql, agent)? else {
-            return Ok(None);
-        };
-        let is_arc = store::thread(sql, arc)?.is_some_and(|task| task.kind == TaskKind::Arc);
-        Ok(is_arc.then_some(arc))
+    let keep = move |tx: &mut Tx<'_>| {
+        seen.into_iter()
+            .try_for_each(|once| told(tx, arc, once).map(drop))
     };
-    let kept = match call.project().view(arc_of).await {
-        Ok((_, Some(arc))) => {
-            let keep = move |tx: &mut Tx<'_>| {
-                seen.into_iter()
-                    .try_for_each(|once| told(tx, arc, once).map(drop))
-            };
-            call.project().write(keep).await
-        }
-        Ok((_, None)) => return,
-        Err(error) => Err(error),
-    };
-    if let Err(error) = kept {
+    if let Err(error) = call.project().write(keep).await {
         tracing::warn!(%error, "what an Arc read was not kept as told");
     }
 }

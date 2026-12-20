@@ -717,21 +717,19 @@ pub fn turn(sql: &Connection, id: TurnId) -> Result<Option<Turn>, Error> {
 }
 
 /// `thread`'s latest turn that began, ended or not, and the news that
-/// opened it: what marks a wake. It is the turn its row's `latest` says
+/// opened it: what marks a wake. It is its row's `latest`
 /// ([`last_begun`]), so what an Arc read of it in `tasks` marks it so too
 /// (#4583).
 pub fn latest_turn(
     sql: &Connection,
     thread: ThreadId,
 ) -> Result<Option<(TurnId, Option<String>)>, Error> {
-    let last = "SELECT id, news FROM agents_turns
-         WHERE thread = ?1 AND state NOT IN (?2, ?3)
-         ORDER BY created_at DESC, id DESC LIMIT 1";
-    let row = |row: &Row<'_>| Ok((row.get(0)?, row.get(1)?));
-    let (queued, withdrawn) = (word(TurnState::Queued), word(TurnState::Withdrawn));
-    Ok(sql
-        .query_row(last, params![thread, queued, withdrawn], row)
-        .optional()?)
+    let Some(latest) = last_begun(sql, thread)? else {
+        return Ok(None);
+    };
+    let news = "SELECT news FROM agents_turns WHERE id = ?1";
+    let news = sql.query_row(news, params![latest.turn], |row| row.get(0))?;
+    Ok(Some((latest.turn, news)))
 }
 
 /// Every Thread's turns that run.

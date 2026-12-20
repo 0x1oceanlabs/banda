@@ -1552,9 +1552,10 @@ impl Agents {
             let asked = cards::asked(sql, &listing, author.agent())?;
             let reader = starters::reader(sql, by, only)?;
             let unread = arcs::unread(sql, by, queued::waiting_by(sql)?)?;
-            Ok((threads, went, (unread, reader), asked))
+            let arc = wakes::reading(sql, author.agent())?;
+            Ok((threads, went, (unread, reader), asked, arc))
         };
-        let (at, (mut threads, went, arcs, asked)) = call.project().view(listed).await?;
+        let (at, (mut threads, went, arcs, asked, arc)) = call.project().view(listed).await?;
         let mut cards = Vec::new();
         if short {
             let taken = std::mem::take(&mut threads);
@@ -1570,7 +1571,7 @@ impl Agents {
             threads.retain(|thread| !listing.waits || counts::for_person(thread.stands));
         }
         let list = cards::list(&call, &listing, at, threads, went, arcs, (cards, asked)).await;
-        wakes::shown(&call, &list).await;
+        wakes::shown(&call, arc, &list).await;
         Ok(list)
     }
 
