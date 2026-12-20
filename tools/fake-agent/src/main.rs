@@ -140,6 +140,9 @@
 //! milliseconds a sub-agent of `sub-agents outlive` goes on after its
 //! turn's answer.
 //!
+//! With `FAKE_AGENT_GOES_ON_AT` naming a file, the turn a restart cut
+//! goes on until that file is there.
+//!
 //! Each session has options as Claude Code's do: a `mode` with Claude
 //! Code's modes, a `model`, an `effort`, and `fast` and `brief`, on or off,
 //! for a client that shows such options. With `FAKE_AGENT_MINI` set its
@@ -314,6 +317,18 @@ fn select(values: &[(&str, &str)]) -> Vec<SessionConfigSelectOption> {
 }
 
 impl Fake {
+    /// Once `path` is there: false where `session`'s turn was cancelled
+    /// first.
+    async fn until_there(&self, session: &SessionId, path: &std::path::Path) -> bool {
+        while !path.exists() {
+            if self.cancelled(session) {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        true
+    }
+
     fn cancelled(&self, session: &SessionId) -> bool {
         self.cancelled.lock().unwrap().contains(session)
     }
@@ -905,6 +920,14 @@ async fn turn(
             .description("The Harness tries again.");
         say(&cx, &session, SessionUpdate::Notice(notice))?;
     }
+    // The turn a restart cut goes on until the file named is there: its
+    // prompt is the engine's `writer::RESTARTED`.
+    if words.starts_with("A restart of Banda cut your turn short")
+        && let Some(go) = std::env::var_os("FAKE_AGENT_GOES_ON_AT")
+        && !fake.until_there(&session, std::path::Path::new(&go)).await
+    {
+        return Ok(StopReason::Cancelled);
+    }
     if words.contains("unhearing") {
         say(
             &cx,
@@ -940,11 +963,8 @@ async fn turn(
     if words.contains("pages") {
         // A long run that ends while its Person is away (see the top).
         let go = fake.setup(&session).folder.join("go");
-        while !go.exists() {
-            if fake.cancelled(&session) {
-                return Ok(StopReason::Cancelled);
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+        if !fake.until_there(&session, &go).await {
+            return Ok(StopReason::Cancelled);
         }
         let _ = std::fs::remove_file(&go);
         let count = words

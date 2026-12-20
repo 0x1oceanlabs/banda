@@ -5704,6 +5704,52 @@ fn a_restart_goes_on_once_with_the_turn_it_cut_and_the_queue_after_it() {
     );
 }
 
+/// A turn a restart cut counts as at work while its Harness goes on with
+/// it, as any turn does, so no update moves the engine onto a copy under
+/// it. It holds what held in every try of #4441; the one move it saw while
+/// such a turn ran is not reproduced.
+#[test]
+fn a_turn_a_restart_cut_counts_as_at_work_while_it_goes_on() {
+    let root = tempfile::tempdir().unwrap();
+    let go = root.path().join("go");
+    let go_at = go.display().to_string();
+    // Only the engine after the restart counts here.
+    let (working, restarted) = (Working::new(), std::cell::Cell::new(false));
+    across_a_restart(
+        root.path(),
+        || {
+            let env = [("FAKE_AGENT_GOES_ON_AT", go_at.as_str())];
+            let agents = Agents::new(harnesses_with(&env));
+            match restarted.replace(true) {
+                true => agents.counted_in(working.clone()),
+                false => agents,
+            }
+        },
+        async |world| world.waiting(None).await,
+        async |world, wait| {
+            let line = "notice: A restart cut this turn short: Banda went on with it.";
+            (world.until(&wait["task"], |v| texts(v).iter().any(|t| t == line))).await;
+            // It goes on until `go` is there, counted the whole time.
+            let count = working.count();
+            let counted = |n: usize| {
+                let mut count = count.clone();
+                async move {
+                    let counted = count.wait_for(|count| *count == n);
+                    let counted = tokio::time::timeout(Duration::from_secs(10), counted);
+                    counted.await.expect("the count comes").map(|_| ()).unwrap()
+                }
+            };
+            counted(1).await;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert_eq!(*count.borrow(), 1, "it is at work still");
+            std::fs::write(&go, "").unwrap();
+            let view = world.ended(&wait).await;
+            assert_eq!(state(&view, &wait["turn"]), Some(TurnState::Done));
+            counted(0).await;
+        },
+    );
+}
+
 /// The Agent's own turn after `sent`'s, once it shows `what`.
 async fn went_on(world: &World, sent: &Value, what: &str) -> ThreadView {
     world

@@ -1,0 +1,185 @@
+//! What a turn's message tells its Harness (`effects.rs` sends it): who
+//! wrote it, when another Thread's Agent did; the skills it names, run as
+//! commands; the notices it takes before it and the machine its Person
+//! writes from; and its images, or why one could not go.
+
+use crate::acp::{Prompt, PromptImage, Running};
+use crate::effects::Message;
+use crate::images::Images;
+use crate::model::{Body, Item, ItemId, SlashCommand, ThreadId};
+use crate::rules::{self, to_thread::Wrote};
+use crate::{plain, store};
+use banda_kernel::{Error, ModuleProject};
+
+impl Message {
+    /// `item`'s message, if it is one.
+    pub fn read(sql: &rusqlite::Connection, item: ItemId) -> Result<Option<Message>, Error> {
+        Ok(match store::item(sql, item)? {
+            Some((
+                _,
+                Item {
+                    body: Body::Message { text, images, .. },
+                    ..
+                },
+            )) => Some(Message { text, images }),
+            _ => None,
+        })
+    }
+}
+
+/// Whose message a prompt sends: its Thread and item, and, when another
+/// Thread's Agent wrote it, that Thread and whether it answers.
+pub struct Whose {
+    pub thread: ThreadId,
+    pub item: ItemId,
+    pub from: Option<(ThreadId, Wrote)>,
+}
+
+impl Whose {
+    /// The message of `turn`.
+    pub(crate) fn of(turn: &store::Turn) -> Whose {
+        let wrote = Wrote::of(turn.opener);
+        Whose {
+            thread: turn.thread,
+            item: turn.message,
+            from: turn.from_thread.map(|from| (from, wrote)),
+        }
+    }
+}
+
+/// What `message` sends `harness`, in order: who wrote it, when another
+/// Thread's Agent did; the skills it names, run as commands; and, unless
+/// the Harness runs it as a command, the notices it takes before it and
+/// the machine the Person writes from, when that changed. And
+/// what Banda tells the Person it left out; why nothing of it can go, if
+/// nothing can.
+pub(crate) async fn prompt_of(
+    project: &ModuleProject,
+    harness: &str,
+    running: &Running,
+    Whose { thread, item, from }: Whose,
+    Message { mut text, images }: Message,
+) -> Result<(Prompt, Vec<String>), String> {
+    // Another Thread's Agent wrote it: the Harness reads which.
+    if let Some((from, wrote)) = from {
+        // Of another Project, its title came with it (ADR 0166): unless
+        // its Task is here too, as the two came together by a move (#3738).
+        let (title, elsewhere) = project
+            .read(move |sql| {
+                if let Some(title) = store::title(sql, from)? {
+                    return Ok((title, None));
+                }
+                let asker = store::asker_of_item(sql, thread, item)?;
+                let named = asker.map(|asker| {
+                    let project = (asker.project_name, asker.place.project);
+                    (asker.title, Some(project))
+                });
+                Ok(named.unwrap_or_default())
+            })
+            .await
+            .map_err(plain)?;
+        text = rules::to_thread::from_agent(
+            wrote,
+            from,
+            &title,
+            elsewhere.as_ref().map(|(name, id)| (name.as_str(), *id)),
+            &text,
+        );
+    }
+    let mut prompt = as_skill(
+        Prompt {
+            text,
+            command: None,
+            images: Vec::new(),
+        },
+        running,
+    );
+    // What the Person did meanwhile, as a commit from the Thread's card,
+    // goes before it.
+    if !runs_command(project, thread, running, &prompt).await? {
+        // And which machine the Person writes from, once it is not the
+        // one the session was told of (ADR 0122).
+        let text = std::mem::take(&mut prompt.text);
+        let (notices, now, told, text) = project
+            .write(move |tx| {
+                let text = crate::queue::read_by_agent(tx, thread, item, &text)?;
+                let notices = store::notices_of(tx.sql(), thread, item, true)?;
+                let now = store::written_from(tx.sql(), item)?;
+                let told = store::told_from(tx.sql(), thread)?;
+                if now.is_some() && now != told {
+                    store::set_told_from(tx.sql(), thread, now.as_ref())?;
+                }
+                Ok((notices, now, told, text))
+            })
+            .await
+            .map_err(plain)?;
+        prompt.text = crate::notices::before(&notices, &text);
+        prompt.text = rules::message::from_machine(now.as_ref(), told.as_ref(), &prompt.text);
+    }
+    let mut refused = Vec::new();
+    if running.offer.no_images && !images.is_empty() {
+        refused.push(rules::message::without_images(harness, &prompt.text)?);
+        return Ok((prompt, refused));
+    }
+    let files = Images::of(project.data());
+    for image in images {
+        match files.read(image.id).await {
+            Ok(bytes) => prompt.images.push(PromptImage {
+                mime: image.mime,
+                bytes,
+            }),
+            Err(_) => refused.push(format!(
+                "{} is gone, so {harness} got the message without it.",
+                image.name.as_deref().unwrap_or("An image"),
+            )),
+        }
+    }
+    Ok((prompt, refused))
+}
+
+/// Whether the Harness runs `prompt` as a command: a skill it starts
+/// with, or `/` and a slash command the session offers, or the Thread
+/// does while the session has said none.
+pub(crate) async fn runs_command(
+    project: &ModuleProject,
+    thread: ThreadId,
+    running: &Running,
+    prompt: &Prompt,
+) -> Result<bool, String> {
+    if prompt.command.is_some() && prompt.text.is_empty() {
+        return Ok(true);
+    }
+    let Some(rest) = prompt.text.strip_prefix('/') else {
+        return Ok(false);
+    };
+    let name = rest
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    let runs = |commands: &[SlashCommand]| commands.iter().any(|c| c.name == name);
+    Ok(match &running.commands {
+        Some(said) => runs(&said.slash_commands),
+        None => project
+            .read(move |sql| Ok(store::offer(sql, thread)?.slash_commands))
+            .await
+            .map(|offered| runs(&offered))
+            .map_err(plain)?,
+    })
+}
+
+/// The prompt with the skills it names that are slash commands run as
+/// one, as Claude Code runs its skills (issue #149).
+fn as_skill(prompt: Prompt, running: &Running) -> Prompt {
+    let Some(said) = &running.commands else {
+        return prompt;
+    };
+    match crate::skills::dispatch(&prompt.text, &said.slashed) {
+        Some((lead, command)) => Prompt {
+            text: lead,
+            command: Some(command),
+            ..prompt
+        },
+        None => prompt,
+    }
+}

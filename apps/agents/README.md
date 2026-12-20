@@ -748,7 +748,7 @@ PR.
   before it (`agents_notices.taken_by`); every turn of that message sends
   it again, for any Harness. It starts no turn; a slash command the
   Harness runs leaves it for the message after. One prompt step
-  (`effects::prompt_of`) puts who wrote a message, its skills as
+  (`effects::prompting::prompt_of`) puts who wrote a message, its skills as
   commands and its notices together.
 - **What a Task waits on, Banda tells its Agent** (ADR 0159; all of it
   is `waits.rs`, whose one entry hears the facts):
