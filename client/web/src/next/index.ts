@@ -12,6 +12,7 @@
  *   says    `sidesOf`, what is drawn beside the card by the room it has
  */
 export { Bar as NextBar, type BarEdit } from "./bar/Bar"
+export { useBarEdit } from "./bar/edit"
 export { Card } from "./Card"
 export { Overview } from "./Overview"
 export { Side } from "./Side"

@@ -100,6 +100,7 @@ export function Bar({
   off,
   listed,
   takenOff,
+  fixed,
   edit,
   onEdit,
   onArrange,
@@ -113,6 +114,9 @@ export function Bar({
    * Banda's own the Person took off (#3920) and by default the clock
    * (#2742, row 57). */
   takenOff: readonly string[]
+  /** It stays as its engine keeps it, which refuses its lists here: no
+   * widget is carried, and `onEdit` says why (#4642). */
+  fixed?: boolean
   edit: BarEdit | undefined
   onEdit: (edit: BarEdit | undefined) => void
   onArrange: (bar: Layout, off: readonly string[]) => void
@@ -168,7 +172,7 @@ export function Bar({
       "[data-widget]"
     )
     const id = thing?.dataset.widget
-    if (!root || !thing || !id || !inBar(thing)) return
+    if (fixed || !root || !thing || !id || !inBar(thing)) return
     if (event.button !== 0 || (event.pointerType === "touch" && !editing))
       return
     const zone = thing.closest<HTMLElement>("[data-zone]")!

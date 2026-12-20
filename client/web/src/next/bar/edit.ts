@@ -1,0 +1,31 @@
+/**
+ * Edit bar's state, which the Window keeps (`bar.edit` starts it too), and
+ * whether the Bar may be arranged here (#4642): its lists are this
+ * machine's own window's (ADR 0146, decision 4), so where its engine
+ * refuses them, as at a door, Edit bar starts not and says why in
+ * Settings' words.
+ *
+ *   in     engine   this machine's engine, which says what it refuses
+ *   gives  edit     Edit bar while it is on
+ *          editBar  starts, changes or ends it, or says why it may not
+ *          fixed    the Bar stays as its engine keeps it
+ */
+import type { Engine } from "@banda/contract"
+import { toast } from "@banda/ui/components/sonner"
+import { useCallback, useState } from "react"
+import { useMay } from "../../settings/machine-settings"
+import type { BarEdit } from "./Bar"
+
+/** The file the Bar's lists are in. */
+const FILES = ["look.toml"]
+
+export function useBarEdit(engine: Engine | undefined) {
+  const [edit, setEdit] = useState<BarEdit>()
+  const refused = useMay(engine, FILES)("look.toml", "bar")
+  const editBar = useCallback(
+    (to: BarEdit | undefined) =>
+      to && refused ? void toast(refused) : setEdit(to),
+    [refused]
+  )
+  return { edit, editBar, fixed: refused !== undefined }
+}

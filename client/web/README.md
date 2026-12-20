@@ -138,7 +138,9 @@ PR.
   tray of the widgets no list of `[bar]` names, and of those `[bar]`'s
   `off` names though a list does: Banda's update, problems and
   connection, which go there only so (#3920), and by default the clock,
-  which Banda's `right` keeps for the old window (#2742, row 57). A click on a widget there
+  which Banda's `right` keeps for the old window (#2742, row 57). Where
+  its engine refuses `[bar]`, as in a tab at a door, Edit bar starts not
+  and says why in Settings' words (`next/bar/edit.ts`, #4642). A click on a widget there
   opens its card (`next/bar/WidgetCard.tsx`, #3926): the keys it names as
   its own (`Widget.settings`), drawn as Settings draws them, and where it
   goes; a widget with settings ends its own card with the way to them

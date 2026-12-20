@@ -12,6 +12,7 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   addWork,
+  atDoor,
   cardTask,
   pictures,
   read,
@@ -35,6 +36,11 @@ const middleOf = async (one: Locator) => {
  * list of theirs names it (#2742, row 57). */
 const CLOCKED = `[bar]\nright = ["workspaces.aside", "terminal.ports", "harnesses.limits", "machines.awake", "notifications.recent", "clock.now"]\n`
 
+/** Why a tab at a door has no Edit bar: the Bar's lists are its machine's
+ * own window's (ADR 0146, decision 4), as the next test holds. */
+const FIXED =
+  "a tab has no Edit bar: the Bar is its machine's own window's (#4642)"
+
 /** Takes `thing` by the pointer to `to`, and holds it there. */
 async function carry(page: Page, thing: Locator, to: Locator) {
   const from = await middleOf(thing)
@@ -48,6 +54,7 @@ async function carry(page: Page, thing: Locator, to: Locator) {
 }
 
 test("by default the clock waits in Edit bar's tray, off the Bar, and put on it stands where it was dropped, written once (#2742, row 57)", async () => {
+  test.skip(atDoor(), FIXED)
   window = await startWindow()
   const { page, dir } = window
   await addWork(window)
@@ -83,6 +90,7 @@ test("by default the clock waits in Edit bar's tray, off the Bar, and put on it 
 })
 
 test("a right-click on the Bar starts Edit bar, a widget goes to the tray and back, one dragged starts it by itself, and Esc ends it (#3920)", async () => {
+  test.skip(atDoor(), FIXED)
   window = await startWindow({ look: CLOCKED })
   const { page, dir } = window
   await cardTask(window)
@@ -208,6 +216,7 @@ async function editing(page: Page) {
 }
 
 test("Banda's own stand on a right of the Person's own that names none of them, and are off only where the Person took them off: after a restart too, and given back, `off` names none (#3920)", async () => {
+  test.skip(atDoor(), FIXED)
   window = await startWindow({
     look: '[bar]\nright = ["clock.now"]\n',
   })
@@ -242,6 +251,7 @@ test("Banda's own stand on a right of the Person's own that names none of them, 
 })
 
 test("a click on a widget in Edit bar opens its card: its own settings, written to their file, and where it goes (#3926)", async () => {
+  test.skip(atDoor(), FIXED)
   window = await startWindow({ look: CLOCKED })
   const { page, dir } = window
   await addWork(window)
@@ -405,6 +415,7 @@ test("the cup keeps this machine awake by hand, for how long, and turns the two 
 })
 
 test("Done ends Edit bar, and where Banda draws the frame, as on macOS, the tray takes none of the Bar's drag, so a click reaches Done", async () => {
+  test.skip(atDoor(), FIXED)
   window = await startWindow({ look: CLOCKED })
   const { page } = window
   await addWork(window)
@@ -445,4 +456,32 @@ test("Done ends Edit bar, and where Banda draws the frame, as on macOS, the tray
   await expect(tray).toHaveCount(0)
   await page.waitForTimeout(500)
   await expect(tray).toHaveCount(0)
+})
+
+test("a tab at a door has no Edit bar: a right-click says why in Settings' words, a widget dragged stays, and look.toml is not written (#4642)", async () => {
+  test.skip(!atDoor(), "the machine's own window arranges its Bar, as above")
+  window = await startWindow({ look: CLOCKED })
+  const { page, dir } = window
+  await cardTask(window)
+  const bar = page.getByRole("banner")
+  const clock = bar.locator("[data-widget='clock.now']")
+  const tray = bar.getByRole("group", { name: "Edit bar" })
+  await expect(clock).toBeVisible()
+
+  await clock.click({ button: "right" })
+  await expect(
+    page.getByText("This belongs to the window on", { exact: false })
+  ).toBeVisible()
+  await expect(tray).toHaveCount(0)
+
+  const from = await middleOf(clock)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x - 200, from.y + 6, { steps: 8 })
+  await page.mouse.up()
+  await expect(tray).toHaveCount(0)
+  await expect(
+    bar.locator("[data-zone='right'] [data-widget='clock.now']")
+  ).toBeVisible()
+  expect(read(join(dir, "config/look.toml"))).toBe(CLOCKED)
 })
