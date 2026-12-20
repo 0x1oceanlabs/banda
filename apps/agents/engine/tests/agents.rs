@@ -23126,8 +23126,19 @@ async fn an_arc_reads_a_task_on_its_persons_other_machine() {
     make_arc(&on_arc, &all, None).await;
     let read = || read_across(&on_arc, agent_of(&view), &task, on_mac.project, json!({}));
 
-    let page = read().await.unwrap();
-    assert_eq!(page["entries"][0]["body"]["text"], "the word is heron");
+    // The Mac knows the Arc once its catch-up's read reaches it, a moment
+    // after; within a minute, as `until` gives a slow runner (#3543).
+    for _ in 0..3000 {
+        match read().await {
+            Ok(page) => {
+                assert_eq!(page["entries"][0]["body"]["text"], "the word is heron");
+                break;
+            }
+            Err(refused) => assert!(refused.message.starts_with("Only an Arc"), "{refused:?}"),
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    read().await.expect("the Mac knew the Arc within a minute");
     to_mac.away.store(true, SeqCst);
     assert!(read().await.is_err());
 }
