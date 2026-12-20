@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import {
+  atDoor,
   bandaMenu,
   besideTab,
   cardTab,
@@ -170,7 +171,10 @@ test("Files shows a folder as a tree: it opens folders, greys what git ignores, 
 
 test("a row goes into a Thread's message by its menu or a drag, opens in an editor, and shows in its folder; so does a file's header", async () => {
   window = await startWindow()
-  const { app, page, dir } = window
+  const { page, dir } = window
+  // A tab at a door has no editor, app or folder of the machine's, and
+  // drags nothing out to them: its files go into a Thread alone (#4678).
+  const door = atDoor()
   const { thread, composer } = await draftTask(window)
   const project = join(dir, "root", "Work")
   put(project, "src/main.ts", "export const one = 1\nexport const two = 2\n")
@@ -179,27 +183,29 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
   const main = join(project, "src/main.ts")
   const readme = join(project, "README.md")
   // The editors this machine has; what the system shows, opens and drags.
-  await editorsOn(app, [
-    { id: "zed", name: "Zed" },
-    { id: "vscode", name: "VS Code" },
-  ])
-  await app.evaluate(({ ipcMain, shell }) => {
-    const done: string[] = []
-    ;(globalThis as { outside?: string[] }).outside = done
-    shell.openPath = async (path) => {
-      done.push(`open ${path}`)
-      return ""
-    }
-    shell.showItemInFolder = (path) => {
-      done.push(`show ${path}`)
-    }
-    ipcMain.removeAllListeners("files.drag")
-    ipcMain.on("files.drag", (_event, paths: string[]) => {
-      done.push(`drag ${paths.join(" ")}`)
+  if (!door)
+    await editorsOn(window.app, [
+      { id: "zed", name: "Zed" },
+      { id: "vscode", name: "VS Code" },
+    ])
+  if (!door)
+    await window.app.evaluate(({ ipcMain, shell }) => {
+      const done: string[] = []
+      ;(globalThis as { outside?: string[] }).outside = done
+      shell.openPath = async (path) => {
+        done.push(`open ${path}`)
+        return ""
+      }
+      shell.showItemInFolder = (path) => {
+        done.push(`show ${path}`)
+      }
+      ipcMain.removeAllListeners("files.drag")
+      ipcMain.on("files.drag", (_event, paths: string[]) => {
+        done.push(`drag ${paths.join(" ")}`)
+      })
     })
-  })
   const outside = () =>
-    app.evaluate(() => (globalThis as { outside?: string[] }).outside)
+    window.app.evaluate(() => (globalThis as { outside?: string[] }).outside)
   const chips = composer.locator("[data-chip=file]")
 
   // The Thread first, as Files opens beside it.
@@ -223,10 +229,9 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
   await expect(menu.getByRole("menuitem")).toHaveText([
     /^Open/,
     /^Quick Look/,
-    "Open in Zed",
-    "Open in",
-    "Open with the system",
-    /^Reveal in /,
+    ...(door
+      ? []
+      : ["Open in Zed", "Open in", "Open with the system", /^Reveal in /]),
     "Add to chat",
     "Copy path",
     /^New file/,
@@ -238,20 +243,25 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
     /^Move to Trash/,
   ])
   await page.screenshot({ path: "test-results/files-row-menu.png" })
-  await menu.getByRole("menuitem", { name: "Open in Zed" }).click()
-  await expect.poll(() => openedIn(app)).toEqual([["zed", readme, null, null]])
-  await row("README.md").click({ button: "right" })
-  await menu.getByRole("menuitem", { name: "Open in", exact: true }).hover()
-  await page.getByRole("menuitem", { name: "VS Code" }).click()
-  await expect
-    .poll(() => openedIn(app))
-    .toEqual([
-      ["zed", readme, null, null],
-      ["vscode", readme, null, null],
-    ])
-  await row("README.md").click({ button: "right" })
-  await menu.getByRole("menuitem", { name: /^Reveal in / }).click()
-  await expect.poll(outside).toEqual([`show ${readme}`])
+  if (door) await page.keyboard.press("Escape")
+  else {
+    await menu.getByRole("menuitem", { name: "Open in Zed" }).click()
+    await expect
+      .poll(() => openedIn(window.app))
+      .toEqual([["zed", readme, null, null]])
+    await row("README.md").click({ button: "right" })
+    await menu.getByRole("menuitem", { name: "Open in", exact: true }).hover()
+    await page.getByRole("menuitem", { name: "VS Code" }).click()
+    await expect
+      .poll(() => openedIn(window.app))
+      .toEqual([
+        ["zed", readme, null, null],
+        ["vscode", readme, null, null],
+      ])
+    await row("README.md").click({ button: "right" })
+    await menu.getByRole("menuitem", { name: /^Reveal in / }).click()
+    await expect.poll(outside).toEqual([`show ${readme}`])
+  }
 
   // Add to chat names it in the Thread's message, from the Project's
   // folder, as `@` does; and the Thread gets the focus.
@@ -264,8 +274,10 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
 
   // A row dragged out is main's drag, of the file itself; dropped back on
   // the composer, it is named there, not copied in.
-  await row("main.ts").dragTo(composer)
-  await expect.poll(outside).toContain(`drag ${main}`)
+  if (!door) {
+    await row("main.ts").dragTo(composer)
+    await expect.poll(outside).toContain(`drag ${main}`)
+  }
   await dropOn(composer, { files: ["main.ts"] })
   await expect(chips).toHaveCount(2)
   await expect(chips.nth(1)).toHaveAttribute("data-value", "src/main.ts")
@@ -295,11 +307,19 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
     .click()
   const file = page.getByRole("region", { name: "main.ts", exact: true })
   await expect(file).toBeVisible()
+  if (door) {
+    await expect(
+      file.getByRole("button", {
+        name: /^Open in |^Open with the system$|^Reveal in /,
+      })
+    ).toHaveCount(0)
+    return
+  }
   const open = file.getByRole("button", { name: "Open in Zed" })
   await expect(open).toHaveAttribute("data-tip", "Open in Zed at line 2")
   await open.click()
   await expect
-    .poll(async () => (await openedIn(app))?.at(-1))
+    .poll(async () => (await openedIn(window.app))?.at(-1))
     .toEqual(["zed", main, 2, null])
   await file.getByRole("button", { name: /^Reveal in / }).click()
   await expect.poll(async () => (await outside())?.at(-1)).toBe(`show ${main}`)

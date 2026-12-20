@@ -145,6 +145,7 @@ import {
 import {
   localOf,
   nameOf,
+  outsideOf,
   parentOf,
   tilded,
   untilded,
@@ -1352,14 +1353,15 @@ function FolderView({
           {menu?.row != null && (
             <RowMenu
               whole={wholeOf(dir, menu.row)}
-              local={local(wholeOf(dir, menu.row))}
+              local={outsideOf(device, file, runs, wholeOf(dir, menu.row))}
               folder={menu.row.endsWith("/")}
               top={projectTop}
               pinned={pinned.includes(wholeOf(dir, menu.row))}
               onOpen={() => openRow(menu.row ?? "")}
               onPeek={() => peek(menu.row ?? "")}
               onShow={
-                local(wholeOf(dir, menu.row)) === undefined
+                outsideOf(device, file, runs, wholeOf(dir, menu.row)) ===
+                undefined
                   ? () => {
                       const whole = wholeOf(dir, menu.row ?? "")
                       onGo(parentOf(whole) ?? "/", nameOf(whole))

@@ -61,7 +61,7 @@ import { HeaderButton } from "./HeaderButton"
 import { peeking } from "./peek"
 import { Preview, usePicked } from "./Preview"
 import { type Shown, useFile } from "./read"
-import { localOf } from "./where"
+import { localOf, outsideOf } from "./where"
 import { showing, workedIn } from "./work"
 
 /** An Agent opens a file with its `path` and `line` alone: the rest are
@@ -184,9 +184,11 @@ function FilePane({
   const copy = file?.copy
   const engine = session.in(copy)
   // Only a file this computer holds has a way out to its apps; another
-  // machine's has none (ADR 0106, decision 3).
+  // machine's has none (ADR 0106, decision 3), nor has a tab at a door.
   const local = (whole: string) => localOf(device, stamp, whole)
-  const outside = file ? local(file.stat.path) : undefined
+  const outside = file
+    ? outsideOf(device, stamp, runs, file.stat.path)
+    : undefined
   // The path as the Person reads it: from the Project's folder, or its
   // Copy's, when it is inside, else whole.
   const path = file ? fromFolder(file.stat.path, file.root) : args.path

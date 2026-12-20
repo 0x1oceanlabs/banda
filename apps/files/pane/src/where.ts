@@ -5,6 +5,7 @@
  */
 import type { Entry } from "@banda/contract/files"
 import type { DeviceFile, PaneDevice, ProjectFile } from "@banda/core/react"
+import type { PaneProps } from "@banda/ui/pane"
 import { isFolder } from "./tree"
 
 /** `path` with `~` for `home` and what is under it. */
@@ -165,4 +166,21 @@ export function localOf(
   whole: string
 ): DeviceFile | undefined {
   return device && file ? device.local(file(whole)) : undefined
+}
+
+/**
+ * The file at `whole` as this computer holds it, where this device opens
+ * files outside Banda: what the ways out take (an editor, the system's
+ * app, the folder). None in a tab at a door, whose router refuses
+ * `file.outside` (#4678).
+ */
+export function outsideOf(
+  device: PaneDevice | undefined,
+  file: ((path: string) => ProjectFile) | undefined,
+  runs: PaneProps<unknown>["runs"],
+  whole: string
+): DeviceFile | undefined {
+  return runs?.("file.outside", { file: whole }).runs !== false
+    ? localOf(device, file, whole)
+    : undefined
 }
