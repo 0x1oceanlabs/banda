@@ -94,7 +94,7 @@ export function useSidebarKeys(
   const actOn = useActs()
   const doing = useDoing()
   const run = useRun()
-  const windows = useHere((here) => here.windows === true)
+  const windows = useHere((here) => here.windows)
   // What opens a Pane or a menu lets the Sidebar over the Strip go first,
   // as `useOpen` does for its parts: these keys run outside the Dismiss
   // they read, so by `onDismiss` itself.

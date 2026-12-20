@@ -9,6 +9,7 @@ import type { Route } from "@banda/core"
 import type { Args } from "@banda/ui/module"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { device } from "../boot"
+import { useOwnWindow } from "./here"
 import { identityOf, leads } from "../registry"
 import { groupsOf } from "../tiling/card"
 import { entries, focused, samePane, type Workspaces } from "../tiling/model"
@@ -49,6 +50,7 @@ export function usePoppedOut(
   workspaces: Workspaces,
   next: boolean
 ) {
+  const windows = useOwnWindow()
   const [own, setOwn] = useState<ReadonlySet<string>>(() => new Set())
   useEffect(() => device.popped.follow(setOwn), [])
   const { away, windowOf, closing } = useMemo(
@@ -100,13 +102,22 @@ export function usePoppedOut(
   // The Pane in focus goes to a window of its own, or comes back.
   const togglePopOut = useCallback(
     (task?: Args, pick?: (task: Args) => Promise<Route>) => {
+      // A phone has no window of a Pane's own: its key does nothing.
+      if (!windows) return
       const want = task && pickOf(task)
       if (want) {
         wanted.current = [...wanted.current, want]
         goes(drawnNow())
         // One drawn already goes as it is: no pick moves this card.
         if (!wanted.current.includes(want)) return
-        const forget = () => drop(want)
+        // A browser opens a tab only on the Person's click or key: one is
+        // readied now for the Pane that stands after the pick, and closed
+        // if none does (#4610).
+        const release = device.popped.prepare()
+        const forget = () => {
+          drop(want)
+          release()
+        }
         void pick?.(task).then(
           (route) => (route.runs ? setTimeout(forget, WAITED) : forget()),
           forget
@@ -119,7 +130,7 @@ export function usePoppedOut(
       if (window === undefined) popOut(entry)
       else device.popped.close(window)
     },
-    [popOut, drawnNow, goes, windowOf]
+    [popOut, drawnNow, goes, windowOf, windows]
   )
   return { away, awayNow, popOut, togglePopOut }
 }

@@ -14,6 +14,8 @@ const popped = {
   },
   close: (id: string) => closed.push(id),
 }
+// The desktop's, which has windows of their own.
+vi.mock("./here", () => ({ useOwnWindow: () => "window" }))
 vi.mock("../boot", () => ({ device: { popped } }))
 vi.mock("../registry", () => ({
   leads: (entry: Entry) => entry.id === "task",

@@ -26,8 +26,9 @@ import { inFront } from "@banda/ui/hooks/use-in-front"
 import { ItemsContext } from "@banda/ui/hooks/use-item"
 import { paneHost } from "@banda/ui/pane"
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react"
-import { type Readable, Store } from "@banda/core"
+import { type OwnWindow, type Readable, Store } from "@banda/core"
 import { device } from "../boot"
+import { usePhone } from "../phone"
 import { top } from "./top/stack"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
@@ -55,6 +56,14 @@ import {
 import { groupTasks } from "./shows"
 import { useSteady } from "./steady"
 
+/** What a Pane's window of its own is here, if this device opens one,
+ * as the width changes: the desktop's windows, a browser's tabs (#4610),
+ * and none on a phone. */
+export function useOwnWindow(): OwnWindow | undefined {
+  const phone = usePhone()
+  return device.has("webview") ? "window" : phone ? undefined : "tab"
+}
+
 /** What the Window and the device say besides the Tiling. */
 export type Around = {
   /** The Sidebar shows. */
@@ -62,7 +71,7 @@ export type Around = {
   /** This device draws the new window (`which.ts`). */
   next: boolean
   /** It opens a Task in a window of its own (`Here.windows`). */
-  windows?: boolean
+  windows?: OwnWindow
   /** The Window is in front. */
   front: boolean
   /** The Project where a Pane of no Project starts. */
@@ -116,7 +125,7 @@ export function hereOf(
     project: projectIn(state) ?? around.home,
     starts: startsIn(workspace, entry, around),
     ...(around.next && { next: true }),
-    ...(around.windows && { windows: true }),
+    ...(around.windows && { windows: around.windows }),
   }
 }
 
@@ -160,7 +169,8 @@ export function useKeptHere(
   shows: Shows
 ): KeptHere {
   const hosts = useContext(HostsContext)
-  const now = useSteady({ ...around, drawn, shows, hosts })
+  const own = useOwnWindow()
+  const now = useSteady({ ...around, own, drawn, shows, hosts })
   const [here] = useState(
     () =>
       new KeptHere(() =>
@@ -169,7 +179,7 @@ export function useKeptHere(
           {
             sidebar: now.sidebar,
             next: now.next,
-            windows: now.next && device.has("webview"),
+            windows: now.next ? now.own : undefined,
             front: inFront(),
             home: now.home,
             machine: now.machine,

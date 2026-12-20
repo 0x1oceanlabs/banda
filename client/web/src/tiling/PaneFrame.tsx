@@ -42,7 +42,7 @@ import {
   type Place,
   within,
 } from "@banda/ui/pane"
-import { withHost } from "@banda/core"
+import { type OwnWindow, withHost } from "@banda/core"
 import type { Args } from "@banda/ui/module"
 import { holdTile, TileBox, TileContext } from "@banda/ui/lib/tile"
 import {
@@ -112,6 +112,8 @@ export type Frame = {
   /** Opens the Pane in a window of its own, or brings that window to the
    * front (ADR 0025, decision 9); none where a Pane cannot pop out. */
   popOut?: (entry: string) => void
+  /** What `popOut` opens: the desktop's window, a browser's tab (#4610). */
+  own?: OwnWindow
   /** Where a Pane stands on its workspace, for the Pane menu (ADR 0066);
    * none where Panes stand on no workspace, as the drawer's. */
   stand?: (entry: string) => Stand | undefined
@@ -551,7 +553,7 @@ export const PaneFrame = memo(function PaneFrame({
                   <EmptyMedia>
                     <SquareArrowOutUpRightIcon />
                   </EmptyMedia>
-                  <EmptyTitle>In its own window</EmptyTitle>
+                  <EmptyTitle>In its own {frame.own}</EmptyTitle>
                 </EmptyHeader>
                 <EmptyContent>
                   <Button
@@ -704,7 +706,7 @@ export const menuOf = (
 ): MenuFrame => ({
   run: (action, args) =>
     void Promise.resolve(focus(entry)).then(() => frame.run(action, args)),
-  popOut: frame.popOut !== undefined,
+  popOut: frame.popOut && frame.own,
 })
 
 /**

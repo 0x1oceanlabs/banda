@@ -334,6 +334,10 @@ export interface Device extends Pick<PaneDevice, "has"> {
     open: (pane: string, width: number, height: number) => void
     close: (pane: string) => void
     follow: (take: (panes: ReadonlySet<string>) => void) => Stop
+    /** Readies a window for a Pane that stands a moment later, on the
+     * Person's click or key, where only those may open one; what it
+     * gives closes that window if no Pane took it. */
+    prepare: () => () => void
     ask: (asked: PoppedAsk) => void
     asked: (listener: (asked: PoppedAsk) => void) => Stop
   }

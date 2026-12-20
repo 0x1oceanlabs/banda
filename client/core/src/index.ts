@@ -33,7 +33,7 @@ export {
   projectFile,
   readProjectFiles,
 } from "./files"
-export type { Here, HereStore } from "./here"
+export type { Here, HereStore, OwnWindow } from "./here"
 export {
   asOfWords,
   awayFor,

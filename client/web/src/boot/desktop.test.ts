@@ -9,6 +9,17 @@ const tabAct = vi.hoisted(() => ({
   answer: vi.fn(),
 }))
 
+/** A browser's Panes in tabs of their own, as the test sees them. */
+const tabPanes = vi.hoisted(() => ({
+  open: vi.fn(),
+  close: vi.fn(),
+  follow: vi.fn(() => () => undefined),
+  prepare: vi.fn(),
+  ask: vi.fn(),
+  asked: vi.fn(() => () => undefined),
+}))
+vi.mock("./tabs", () => ({ browserPopped: () => tabPanes }))
+
 // A browser's own keeping is IndexedDB, which a test has none of.
 vi.mock("./browser", () => ({
   browser: {
@@ -26,8 +37,11 @@ afterEach(() => vi.unstubAllGlobals())
 
 test("without the desktop each part does nothing, and the settings say why they are not written", async () => {
   vi.stubGlobal("window", {})
-  expect(device.popped.follow(() => undefined)).toBeUndefined()
-  expect(device.popped.asked(() => undefined)).toBeUndefined()
+  // Panes go to tabs of their own (#4610).
+  device.popped.open("p1", 0, 0)
+  expect(tabPanes.open).toHaveBeenCalledWith("p1", 0, 0)
+  device.popped.follow(() => undefined)
+  expect(tabPanes.follow).toHaveBeenCalled()
   expect(() => device.act.answer({ id: 0 })).not.toThrow()
   // The menu opens in the page itself, at the route asked (#4447).
   const routes: string[] = []

@@ -110,7 +110,8 @@ export function Doors({
   frame: Frame
 }) {
   const keyOf = useKeyLabel()
-  const { run } = useMemo(() => menuOf(frame, entry), [frame, entry])
+  // A phone has no window of a Pane's own, a browser's is a tab (#4610).
+  const { run, popOut } = useMemo(() => menuOf(frame, entry), [frame, entry])
   return (
     <>
       <Tool
@@ -123,13 +124,15 @@ export function Doors({
       >
         {zoomed ? <ShrinkIcon /> : <ExpandIcon />}
       </Tool>
-      <Tool
-        says="In a window of its own"
-        pressed={false}
-        onClick={() => run("pane.pop-out")}
-      >
-        <SquareArrowOutUpRightIcon />
-      </Tool>
+      {popOut && (
+        <Tool
+          says={`In a ${popOut} of its own`}
+          pressed={false}
+          onClick={() => run("pane.pop-out")}
+        >
+          <SquareArrowOutUpRightIcon />
+        </Tool>
+      )}
     </>
   )
 }

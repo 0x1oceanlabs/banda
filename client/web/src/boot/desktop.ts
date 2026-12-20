@@ -28,11 +28,13 @@ import {
   type HostState,
   type HostTest,
   type PoppedAsk,
+  poppedOf,
   sameData,
 } from "@banda/core"
 import type { Host } from "@banda/desktop/bridge"
 import { servedAgain } from "../safe/starts"
 import { browser, browserAct, copyImageAt, download } from "./browser"
+import { browserPopped } from "./tabs"
 
 /** The host of `app://` main relays each byte URL by (`relay`). */
 const HOST: Readonly<Record<BytesUse, string>> = {
@@ -49,6 +51,15 @@ const desktop = (): Host | undefined => window.banda
  * desktop first holds it. */
 let holding: ReturnType<typeof browserAct> | undefined
 const tab = () => (holding ??= browserAct())
+
+/** The browser's Panes in tabs of their own, made as a page with no
+ * desktop first opens or follows one, and as a Pane's own tab starts:
+ * it says to its window that it is there. */
+let panes: ReturnType<typeof browserPopped> | undefined
+const tabs = () => (panes ??= browserPopped())
+if (poppedOf(globalThis.location?.hash ?? "") && !desktop()) tabs()
+/** Where Panes in windows of their own go: main's windows, or tabs. */
+const popped = () => desktop()?.popped ?? tabs()
 
 /** Why a host's part does nothing without the desktop, in the Person's
  * words, which Settings shows as they are. */
@@ -264,21 +275,22 @@ export const device = {
     },
   },
   /** Panes in windows of their own (ADR 0025, decision 9): main keeps
-   * which, and opens and closes their windows. */
+   * which, and opens and closes their windows; in a browser, tabs of
+   * their own (`tabs.ts`). */
   popped: {
     /** Opens Pane `pane` in a window of its own, `width` by `height`, or
      * brings that window to the front. */
     open: (pane: string, width: number, height: number): void =>
-      desktop()?.popped.open(pane, width, height),
+      popped().open(pane, width, height),
     /** Closes Pane `pane`'s window: it is back in its place. */
-    close: (pane: string): void => desktop()?.popped.close(pane),
+    close: (pane: string): void => popped().close(pane),
     /** Hands `take` the Panes in windows of their own now, then each time
      * they change, until it is stopped. Unlike `@banda/core`'s `follow`, a
      * first answer that comes after a change is still taken, as the
      * Window has always taken it. */
     follow: (take: (panes: ReadonlySet<string>) => void) => {
       const popped = desktop()?.popped
-      if (!popped) return undefined
+      if (!popped) return tabs().follow(take)
       let on = true
       void popped.current().then((ids) => on && take(new Set(ids)))
       const stop = popped.listen((ids) => take(new Set(ids)))
@@ -287,13 +299,18 @@ export const device = {
         stop()
       }
     },
+    /** Readies a window, on the Person's click or key, for a Pane that
+     * stands a moment later: a browser opens a tab only then. What it
+     * gives closes that tab if no Pane took it. The desktop's main needs
+     * none. */
+    prepare: (): (() => void) =>
+      desktop() ? () => undefined : tabs().prepare(),
     /** Asks the window, from a Pane in its own window, to open a Pane or
      * run an action: main hands it on. */
-    ask: (asked: PoppedAsk): void => desktop()?.popped.ask(asked),
+    ask: (asked: PoppedAsk): void => popped().ask(asked),
     /** Calls `listener` with each thing a popped Pane asks, until it is
      * stopped. */
-    asked: (listener: (asked: PoppedAsk) => void) =>
-      desktop()?.popped.asked(listener),
+    asked: (listener: (asked: PoppedAsk) => void) => popped().asked(listener),
   },
   /** Actions asked of the Window from outside the page (ADR 0127,
    * decision 2): by the engine, for `banda act` and an Agent's `act`

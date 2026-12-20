@@ -1,0 +1,71 @@
+import { expect, type Page, test } from "@playwright/test"
+import { cardTask, startWindow, type Window } from "./window"
+
+// A Pane in a window of its own, in the window and in a browser at a
+// door, where that window is a tab the page opens (#4610): the same
+// header button and the same Alt+W back.
+
+let window: Window
+test.afterEach(async () => window?.close())
+
+test("a Pane goes to a window of its own, a browser's tab, comes back by the card's Back here, and Alt+W there closes it", async () => {
+  window = await startWindow()
+  const { page } = window
+  const door = test.info().project.metadata.door === true
+  const own = door ? "tab" : "window"
+  const { card } = await cardTask(window)
+  const item = page.getByRole("menuitem", { name: "Terminal", exact: true })
+  await expect(async () => {
+    if (!(await item.isVisible()))
+      await card
+        .getByRole("button", { name: "Open beside the Agent" })
+        .click({ timeout: 2000 })
+    await item.click({ timeout: 2000 })
+  }).toPass()
+  const sh = card.getByRole("tab", { name: "sh" })
+  await expect(sh).toBeVisible()
+  const away = card.getByText(`In its own ${own}`)
+
+  /** The terminal in a window of its own, by its header's button, on the
+   * Person's click; that window. */
+  const popOut = async () => {
+    const opening: Promise<Page> = door
+      ? page.context().waitForEvent("page")
+      : window.app.waitForEvent("window")
+    await sh.click()
+    await card.getByRole("button", { name: `In a ${own} of its own` }).click()
+    const popped = await opening
+    await popped.waitForLoadState()
+    const there = popped.getByRole("region", { name: "Terminal screen" })
+    await expect(there).toHaveAttribute("data-state", "running")
+    await expect(away.first()).toBeVisible()
+    return { popped, there }
+  }
+
+  // Out, with no sidebar there, and back by the card's way back: its
+  // window closes.
+  const first = await popOut()
+  // Its pictures, the window's card and the Pane's own, as they read.
+  await page.screenshot({ path: `test-results/pane-tab-${own}.png` })
+  await first.popped.screenshot({
+    path: `test-results/pane-tab-${own}-own.png`,
+  })
+  await expect(
+    first.popped.getByRole("complementary", { name: "Sidebar" })
+  ).toHaveCount(0)
+  const gone = first.popped.waitForEvent("close")
+  await card.getByRole("button", { name: "Back here" }).click()
+  await gone
+  await expect(away).toHaveCount(0)
+  await expect(
+    card.getByRole("region", { name: "Terminal screen" })
+  ).toBeVisible()
+
+  // Out again, Alt+W there closes the Pane, and its window with it.
+  const second = await popOut()
+  const closed = second.popped.waitForEvent("close")
+  await second.there.click()
+  await second.popped.keyboard.press("Alt+KeyW").catch(() => undefined)
+  await closed
+  await expect(sh).toHaveCount(0)
+})

@@ -8,6 +8,7 @@
  * row. Plain data, so the window only draws it. It knows no module.
  */
 import type { Browsed, ProjectId, ProjectSummary } from "@banda/contract"
+import type { OwnWindow } from "@banda/core"
 import type { GroupBy } from "@banda/contract/sidebar"
 import { standOf } from "@banda/ui/status"
 import { type Key, keyLabel, keyText } from "@banda/ui/lib/keys"
@@ -307,7 +308,7 @@ export type Sources = {
   sections?: boolean
   /** Whether a Task's Shift+Enter opens it in a window of its own, in
    * place of beside: the new window, on the desktop (#4263). */
-  windows?: boolean
+  windows?: OwnWindow
   /** The theme in force, and the themes there are; none in a device
    * with no pick of a theme, which shows its machine's look and offers
    * no row that would only refuse (ADR 0146, decision 4). */
@@ -649,7 +650,9 @@ export function actsOf(row: Choice, sources: Sources): Act[] {
       return [
         { title: "Open", key: OPEN, row },
         {
-          title: sources.windows ? "Open in a new window" : "Open beside",
+          title: sources.windows
+            ? `Open in a new ${sources.windows}`
+            : "Open beside",
           key: BESIDE,
           row: { ...row, beside: sources.windows ? "window" : "here" },
         },

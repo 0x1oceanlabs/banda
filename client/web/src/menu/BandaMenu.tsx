@@ -485,7 +485,7 @@ function Menu({
       device.settings.own() ? { now: themeNowOf(look), listed } : undefined,
     [look, listed]
   )
-  const windows = useHere((here) => here.windows === true)
+  const windows = useHere((here) => here.windows)
   const sources: Sources = useMemo(
     () => ({
       lists,
