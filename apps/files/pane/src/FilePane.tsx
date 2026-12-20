@@ -287,16 +287,14 @@ function FilePane({
       {file && !peek && file.stat.kind === "file" && (
         <OpenWith
           stat={file.stat}
-          run={run}
           picks={mine}
-          pick={
+          pick={(extension, id) =>
             tab
-              ? (extension, id) =>
-                  update({
-                    ...args,
-                    previewers: { ...previewers, [extension]: id },
-                  })
-              : undefined
+              ? update({
+                  ...args,
+                  previewers: { ...previewers, [extension]: id },
+                })
+              : run?.("files.previewer", { extension, previewer: id })
           }
         />
       )}
@@ -340,18 +338,16 @@ function useEdits(project: ProjectId, path: string | null) {
 }
 
 /** "Open with…": the previewers that draw the file, the one that does now
- * picked; a pick is kept for its extension, in `files.toml`, or by `pick`
- * in this Pane alone where it is given, as `picks`. */
+ * picked, with the Pane's own `picks`; `pick` keeps a pick for its
+ * extension, where the Pane says. */
 function OpenWith({
   stat,
-  run,
   picks,
   pick,
 }: {
   stat: Stat
-  run: PaneProps<FileArgs>["run"]
   picks?: Picks
-  pick?: (extension: string, id: string) => void
+  pick: (extension: string, id: string) => void
 }) {
   const all = usePreviewers()
   // Only a file that its name or MIME type matches has more than one.
@@ -379,11 +375,7 @@ function OpenWith({
           <DropdownMenuContent align="end" className="min-w-44">
             <DropdownMenuRadioGroup
               value={picked.id}
-              onValueChange={(id: string) =>
-                pick
-                  ? pick(extension, id)
-                  : run?.("files.previewer", { extension, previewer: id })
-              }
+              onValueChange={(id: string) => pick(extension, id)}
             >
               <DropdownMenuLabel>
                 Open .{extension} files with
