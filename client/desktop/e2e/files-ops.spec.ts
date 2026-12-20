@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { cardTask, startWindow, textOf, type Window } from "./window"
+import { atDoor, cardTask, startWindow, textOf, type Window } from "./window"
 
 let window: Window
 
@@ -100,7 +100,7 @@ type Holding = { release: () => number }
 
 test("Files makes a file, renames in place, duplicates, pastes with a clash kept both, and moves a row dropped on a folder, each with Undo", async () => {
   window = await startWindow()
-  const { app, page, dir } = window
+  const { page, dir } = window
   const { composer } = await cardTask(window)
   const project = join(dir, "root", "Work")
   put(project, "docs/a.txt", "a")
@@ -180,14 +180,17 @@ test("Files makes a file, renames in place, duplicates, pastes with a clash kept
   await expect.poll(() => textOf(join(project, "lib/a 2.txt"))).toBe("a")
   expect(textOf(join(project, "lib/a.txt"))).toBe("the lib's a")
 
-  // A row dragged onto a folder moves there: main drags it out, and it
-  // drops back on the folder.
-  await app.evaluate(({ ipcMain }) => {
-    ipcMain.removeAllListeners("files.drag")
-    ipcMain.on("files.drag", () => {})
-  })
+  // A row dragged onto a folder moves there: on the desktop main drags it
+  // out, and it drops back on the folder; in a tab at a door the page's
+  // own drag carries it there.
+  const door = atDoor()
+  if (!door)
+    await window.app.evaluate(({ ipcMain }) => {
+      ipcMain.removeAllListeners("files.drag")
+      ipcMain.on("files.drag", () => {})
+    })
   await row("b.txt").dragTo(row("lib"))
-  await dropOn(row("lib"), ["b.txt"])
+  if (!door) await dropOn(row("lib"), ["b.txt"])
   await expect.poll(() => textOf(join(project, "lib/b.txt"))).toBe("b")
   expect(existsSync(join(project, "docs/b.txt"))).toBe(false)
   await expect(page.getByText("Moved “b.txt” to “lib”")).toBeVisible()
@@ -349,7 +352,7 @@ test("a row goes to the Trash and Undo puts it back; the Trash place puts back t
 
 test("names typed within one frame are drawn at once, and after many are pasted the next letter shows (#2918)", async () => {
   window = await startWindow()
-  const { app, page, dir } = window
+  const { page, dir } = window
   const { composer } = await cardTask(window)
   const project = join(dir, "root", "Work")
   put(project, "docs/a.txt", "a")
@@ -395,10 +398,7 @@ test("names typed within one frame are drawn at once, and after many are pasted 
   // More than the view draws at once: it goes to the caret, at their end.
   for (const count of [12, 60]) {
     const names = Array.from({ length: count }, (_, at) => `name${at + 1}`)
-    await app.evaluate(
-      ({ clipboard }, text) => clipboard.writeText(text),
-      names.join("\n")
-    )
+    await window.clipboard.write(names.join("\n"))
     await page.keyboard.press("Control+a")
     await page.keyboard.press("Control+v")
     await expect(lines.last()).toHaveText(`name${count}`)
