@@ -163,20 +163,18 @@ impl<'de> Deserialize<'de> for CardsOf {
 }
 
 /// What `cards` answers: the latest, as every engine does, or, asked
-/// with `waits` or for Tasks it names, those, saying what it sorted out;
-/// or, asked `named` with no Task to give, the Project itself, but in No
-/// Project.
+/// with `waits` or for Tasks it names, those, saying what it sorted out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(untagged)]
 #[ts(export, export_to = "agents/")]
 pub enum Cards {
-    Empty(EmptyProject),
     Waiting(WaitingCards),
     Latest(Vec<TaskCard>),
 }
 
 /// The Tasks of a Project that were asked for, the latest first: those
-/// that wait for their Person, those named, or those named that wait.
+/// that wait for their Person, those named, or those named that wait; or,
+/// asked `named` with no Task to give, none, and the Project itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct WaitingCards {
@@ -190,6 +188,11 @@ pub struct WaitingCards {
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chosen: bool,
+    /// The Project, asked `named` where it has no Task but archived ones,
+    /// but in No Project; in an answer a window of before reads too.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty: Option<EmptyProject>,
 }
 
 /// `threads`, the Tasks of `project`, as their cards, the latest of those
@@ -246,10 +249,18 @@ pub fn of(
         let cards: Vec<_> = kept.into_iter().map(card).collect();
         if asked.named && cards.is_empty() && !project.scratch() {
             let (project_name, machine) = (name, None);
-            return Cards::Empty(EmptyProject {
+            let empty = Some(EmptyProject {
                 project: id,
                 project_name,
                 machine,
+            });
+            let (waits, cut, chosen) = (false, false, false);
+            return Cards::Waiting(WaitingCards {
+                waits,
+                cards,
+                cut,
+                chosen,
+                empty,
             });
         }
         return Cards::Latest(cards);
@@ -265,6 +276,7 @@ pub fn of(
         cards,
         cut,
         chosen: asked.chosen(),
+        empty: None,
     })
 }
 
@@ -272,7 +284,6 @@ impl Cards {
     /// Its cards, whichever it is: none for a Project with none.
     pub fn into_cards(self) -> Vec<TaskCard> {
         match self {
-            Cards::Empty(_) => Vec::new(),
             Cards::Waiting(waiting) => waiting.cards,
             Cards::Latest(cards) => cards,
         }
@@ -282,8 +293,11 @@ impl Cards {
     /// read from another machine.
     pub fn on(&mut self, machine: Option<String>) {
         match self {
-            Cards::Empty(empty) => empty.machine = machine,
-            Cards::Waiting(WaitingCards { cards, .. }) | Cards::Latest(cards) => {
+            Cards::Waiting(WaitingCards { cards, empty, .. }) => {
+                (cards.iter_mut()).for_each(|card| card.machine = machine.clone());
+                (empty.iter_mut()).for_each(|empty| empty.machine = machine.clone());
+            }
+            Cards::Latest(cards) => {
                 (cards.iter_mut()).for_each(|card| card.machine = machine.clone())
             }
         }
@@ -354,14 +368,13 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
     let read_one = |read: Value| {
         let mut empty = None;
         let (cards, whole) = match decode::<Cards>(read) {
-            // One from before names none: none of its Projects is empty.
-            Ok(Cards::Empty(one)) => {
-                empty = Some(one).filter(|one| !shut(&one.project));
-                (Vec::new(), !asked.chosen())
-            }
             // One from before `chosen` sorted out none by name, and its
-            // cards say no parent: what it started may be missing.
-            Ok(Cards::Waiting(read)) => (read.cards, !read.cut && (read.chosen || !asked.chosen())),
+            // cards say no parent: what it started may be missing. One from
+            // before `named` names no Project empty.
+            Ok(Cards::Waiting(read)) => {
+                empty = read.empty.filter(|one| !shut(&one.project));
+                (read.cards, !read.cut && (read.chosen || !asked.chosen()))
+            }
             Ok(Cards::Latest(cards)) if waits => (
                 cards
                     .into_iter()
@@ -484,6 +497,7 @@ mod tests {
             cards: Vec::new(),
             cut: false,
             chosen: false,
+            empty: None,
         });
         let sent = serde_json::to_value(&waiting).unwrap();
         assert_eq!(sent, json!({ "waits": true, "cards": [], "cut": false }));
@@ -498,9 +512,13 @@ mod tests {
         let asked: CardsOf = serde_json::from_value(json!({ "named": true })).unwrap();
         assert!(asked.named && !asked.all());
         let project = ProjectId::new();
-        let named = json!({ "project": project, "project_name": "site" });
+        let empty = json!({ "project": project, "project_name": "site" });
+        let named = json!({ "waits": false, "cards": [], "cut": false, "empty": empty });
         let read = serde_json::from_value::<Cards>(named).unwrap();
-        let Cards::Empty(empty) = read else {
+        let Cards::Waiting(WaitingCards {
+            empty: Some(empty), ..
+        }) = read
+        else {
             panic!("{read:?}")
         };
         assert_eq!(
