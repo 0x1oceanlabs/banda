@@ -3,6 +3,7 @@ import {
   memo,
   type ReactNode,
   useCallback,
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -69,7 +70,7 @@ import {
   useWaitingFor,
 } from "@banda/core/react"
 import { sayComposer } from "../window/attach"
-import { top } from "../window/top/stack"
+import { KeysHeldContext } from "./kept"
 import { heightAt } from "./layout"
 import type { Change, Plan } from "./arrange"
 import { type Entry, focusEntry } from "./model"
@@ -198,8 +199,6 @@ const FRAME =
  * a Pane's, and the start an empty workspace shows (`Start`). */
 export const TILE = `${FRAME} ${SURFACE} after:pointer-events-none after:absolute after:inset-0 after:bg-black after:opacity-(--tile-dim) data-alone:rounded-none data-alone:border-0 data-alone:shadow-none data-alone:outline-none data-away:border-dashed data-away:bg-transparent data-away:shadow-none data-marked:border-attention data-zoomed:fixed data-zoomed:inset-0 data-zoomed:z-10 data-zoomed:rounded-none data-zoomed:border-0 data-zoomed:shadow-none data-zoomed:outline-none data-[selected=true]:border-focus data-[selected=true]:outline-[length:calc(var(--tile-border)+var(--focus-ring))] data-[selected=true]:outline-offset-[calc(-1*var(--tile-border))] data-[selected=true]:outline-focus data-[selected=true]:outline-solid data-[selected=true]:[--tile-shadow:var(--focus-shadow)] data-[selected=true]:after:opacity-0`
 
-/** Whether a part over the Panes keeps the keys from them (`held`). */
-const heldNow = () => top.held()
 const notHeld = () => false
 
 /**
@@ -357,7 +356,8 @@ export const PaneFrame = memo(function PaneFrame({
   // Focused, it takes the keys, and its Pane is told it has them; not
   // from a part the Person opened before any Pane had them, as Settings
   // just after a start, until it goes (#4563).
-  const held = useSyncExternalStore(top.subscribe, heldNow, notHeld)
+  const keys = useContext(KeysHeldContext)
+  const held = useSyncExternalStore(keys.subscribe, () => keys.held(), notHeld)
   const takes = focused && !held
   // As it is drawn focused, not a frame later: a key pressed meanwhile
   // would go to the tile that had the focus.
