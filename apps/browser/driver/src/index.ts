@@ -23,6 +23,7 @@ export {
   timedOut,
   waitFor,
 } from "./hands"
+export { readIcon } from "./icons"
 export {
   ANSWERING,
   during,
