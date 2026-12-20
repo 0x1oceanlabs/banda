@@ -1243,6 +1243,11 @@ function FolderView({
     // The filter's matches are a tree in every view.
     const shownAs = filtering ? "list" : view
     const empty = shownAs === "list" && !filtering && paths.length === 0
+    // The row the menu is on is another machine's: it shows in Files, and
+    // a copy of it is saved here.
+    const theirs =
+      menu?.row != null &&
+      localOf(device, file, wholeOf(dir, menu.row)) === undefined
     return (
       <ContextMenu
         onOpenChangeComplete={(isOpen) => {
@@ -1361,7 +1366,7 @@ function FolderView({
               onOpen={() => openRow(menu.row ?? "")}
               onPeek={() => peek(menu.row ?? "")}
               onShow={
-                localOf(device, file, wholeOf(dir, menu.row)) === undefined
+                theirs
                   ? () => {
                       const whole = wholeOf(dir, menu.row ?? "")
                       onGo(parentOf(whole) ?? "/", nameOf(whole))
@@ -1369,9 +1374,7 @@ function FolderView({
                   : undefined
               }
               onSaveCopy={
-                localOf(device, file, wholeOf(dir, menu.row)) === undefined &&
-                !menu.row.endsWith("/") &&
-                device?.has("save_file")
+                theirs && !menu.row.endsWith("/") && device?.has("save_file")
                   ? () =>
                       run?.("file.save-copy", {
                         file: wholeOf(dir, menu.row ?? ""),
