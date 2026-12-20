@@ -482,7 +482,12 @@ impl Known {
     /// stand no more: this Project's, and those of every other open
     /// Project, here and on the Person's other machines, each answering
     /// for its own Person.
-    async fn of(&self, project: &ModuleProject, agent: AgentId, person: PersonId) -> Vec<ArcOf> {
+    pub(crate) async fn of(
+        &self,
+        project: &ModuleProject,
+        agent: AgentId,
+        person: PersonId,
+    ) -> Vec<ArcOf> {
         let began = {
             let known = self.0.lock().unwrap();
             if let Some((until, arcs)) = known.1.get(&person)

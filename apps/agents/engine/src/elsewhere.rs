@@ -50,7 +50,7 @@ use ts_rs::TS;
 /// The methods another Project's engine carries here. Each word one of
 /// them takes is listed with the door it goes through, by the check
 /// `agents-carried-words` (#3035).
-pub const FROM_PROJECTS: [&str; 13] = [
+pub const FROM_PROJECTS: [&str; 14] = [
     "asked",
     "answered",
     "cards",
@@ -64,6 +64,7 @@ pub const FROM_PROJECTS: [&str; 13] = [
     "pointed",
     "pointer_watch",
     "pointed_moved",
+    "entries_for",
 ];
 
 /// Whether `call` is of an Agent of a Project its Person has not trusted:
