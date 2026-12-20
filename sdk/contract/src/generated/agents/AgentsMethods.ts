@@ -78,6 +78,7 @@ import type { PreviewVisual } from "./PreviewVisual";
 import type { Previewed } from "./Previewed";
 import type { React } from "./React";
 import type { ReadAsk } from "./ReadAsk";
+import type { ReadFor } from "./ReadFor";
 import type { Rename } from "./Rename";
 import type { SearchAsk } from "./SearchAsk";
 import type { SeeWokeAsk } from "./SeeWokeAsk";
@@ -156,13 +157,18 @@ task: CallMethod<TaskAsk, ThreadView>,
  */
 told: CallMethod<OneThread, string>, 
 /**
- * One Task of this Project, in few words: its latest messages
+ * One Task of this Project, or, for an Arc, of another it hears
+ * (`project`, ADR 0207), in few words: its latest messages
  * and replies whole, each call by its title and how it stands,
  * and how its turns stand. `earlier` in the answer says more came
  * before: pass it as `before`. `entry` reads one entry whole, as
  * a call with what its command printed.
  */
 entries: CallMethod<EntriesAsk, TaskEntries>, 
+/**
+ * A Task of this Project, read for an Arc of another that hears it (ADR 0207).
+ */
+entries_for: CallMethod<ReadFor, TaskEntries>, 
 /**
  * One sub-agent of a Thread, read only, as its Pane and its row
  * opened in place show it: its record, its own entries and the
