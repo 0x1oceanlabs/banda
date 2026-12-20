@@ -7,7 +7,7 @@
  * their other machines that the Task's lacks, each to sign in there (ADR
  * 0167, decision 2). It draws {@link Who} and says what was picked.
  */
-import { useState } from "react"
+import { useContext, useState } from "react"
 import type { Engine } from "@banda/contract"
 import type { LoginElsewhere } from "@banda/contract/harnesses"
 import { Button } from "@banda/ui/components/button"
@@ -24,7 +24,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { CheckIcon } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
 import type { Move } from "../thread/moves"
-import { FOOTER_CONTROL } from "./footer"
+import { FOOTER_CONTROL, FoldRow, Folded, foldSide } from "./footer"
 import { useAccounts } from "../harnesses"
 import { SignInHere, elsewhereEmblem, elsewhereKey } from "./SignInHere"
 import type { Who, WhoGroup, WhoRow } from "./who"
@@ -55,31 +55,51 @@ export function WhoPicker({
   const [signing, setSigning] = useState<LoginElsewhere>()
   const { now } = who
   const name = now.move.harness.name
+  const fold = useContext(Folded)
   const pick = (row: WhoRow) => {
     setOpen(false)
     onPick(row.move)
+    fold?.()
   }
+  const label = `Account: ${name}${now.warns ? `, ${now.used}% used` : ""}`
+  const used = now.warns && (
+    <span className="text-warning tabular-nums">{now.used}%</span>
+  )
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           disabled={disabled}
+          aria-label={label}
           render={
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn("min-w-0 px-1.5", FOOTER_CONTROL)}
-              aria-label={`Account: ${name}${now.warns ? `, ${now.used}% used` : ""}`}
-              title={[name, now.about].filter(Boolean).join(" · ")}
-            />
+            fold ? (
+              <FoldRow icon={<Emblem of={now.move.harness} />} name="Account" />
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                className={cn("min-w-0 px-1.5", FOOTER_CONTROL)}
+                title={[name, now.about].filter(Boolean).join(" · ")}
+              />
+            )
           }
         >
-          <Emblem of={now.move.harness} />
-          {now.warns && (
-            <span className="text-warning tabular-nums">{now.used}%</span>
+          {fold ? (
+            <>
+              {name} {used}
+            </>
+          ) : (
+            <>
+              <Emblem of={now.move.harness} />
+              {used}
+            </>
           )}
         </PopoverTrigger>
-        <PopoverContent side="top" align="end" className="w-80 gap-0 p-1">
+        <PopoverContent
+          side={foldSide(fold)}
+          align="end"
+          className="w-80 gap-0 p-1"
+        >
           <WhoMenu groups={who.groups} onPick={pick} />
           {away.length > 0 && (
             <AwayGroup
@@ -88,6 +108,7 @@ export function WhoPicker({
               onPick={(one) => {
                 setOpen(false)
                 setSigning(one)
+                fold?.()
               }}
             />
           )}

@@ -38,10 +38,10 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { notNow, PROJECT_CARD, useNotNow } from "@banda/ui/lib/not-now"
-import { useRef } from "react"
+import { useContext, useRef } from "react"
 import { cn } from "@banda/ui/lib/utils"
 import { Docked } from "../entries/parts/Card"
-import { FOOTER_CONTROL } from "../composer/footer"
+import { FOOTER_CONTROL, FoldRow, Folded, foldSide } from "../composer/footer"
 import { choose, chosen } from "../thread/state"
 import { fullAccessAbout, fullAccessIs, reasonOf, warns } from "./fence"
 
@@ -353,6 +353,10 @@ export function ModeMenu({
   // on the mode, which it then stands by.
   const ask = useAskTrust(fence.project)
   const asked = useRef(false)
+  // In the ⋯ of a narrow foot, a mode picked closes the ⋯ too, and a
+  // box ticked keeps it, as it keeps the menu (#4538).
+  const fold = useContext(Folded)
+  const label = `Mode: ${mode.name}${dot ? `, ${untrusted.name} isn't trusted` : ""}`
   return (
     <DropdownMenu
       onOpenChangeComplete={(open) => {
@@ -363,24 +367,35 @@ export function ModeMenu({
     >
       <DropdownMenuTrigger
         disabled={disabled}
+        aria-label={label}
         render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn(
-              FOOTER_CONTROL,
-              "relative px-[7px] @min-[40rem]/thread:px-2"
-            )}
-            aria-label={`Mode: ${mode.name}${dot ? `, ${untrusted.name} isn't trusted` : ""}`}
-            title={mode.name}
-            {...(untrusted && { [PROJECT_CARD]: fence.project })}
-          />
+          fold ? (
+            <FoldRow icon={<mode.icon />} name="Mode" />
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(
+                FOOTER_CONTROL,
+                "relative px-[7px] @min-[40rem]/thread:px-2"
+              )}
+              title={mode.name}
+              // The trust card stands by the mode; in the ⋯, by the line.
+              {...(untrusted && { [PROJECT_CARD]: fence.project })}
+            />
+          )
         }
       >
-        <mode.icon />
-        <span className={cn(!named && "hidden @min-[40rem]/thread:inline")}>
-          {mode.short ?? mode.name}
-        </span>
+        {fold ? (
+          mode.name
+        ) : (
+          <>
+            <mode.icon />
+            <span className={cn(!named && "hidden @min-[40rem]/thread:inline")}>
+              {mode.short ?? mode.name}
+            </span>
+          </>
+        )}
         {dot && (
           <span
             aria-hidden
@@ -389,19 +404,29 @@ export function ModeMenu({
           />
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" className="w-auto min-w-64">
+      <DropdownMenuContent
+        side={foldSide(fold)}
+        align="end"
+        className="w-auto min-w-64"
+      >
         {untrusted && (
           <Untrusted
             name={untrusted.name}
             words={untrustedWords(fence.fence)}
-            onTrust={() => (asked.current = true)}
+            onTrust={() => {
+              asked.current = true
+              fold?.()
+            }}
           />
         )}
         <ModeItems
           settings={settings}
           own={own}
           runs={runs}
-          onChange={onChange}
+          onChange={(next) => {
+            onChange(next)
+            fold?.()
+          }}
           fence={fence}
         />
         {(options.length > 0 || plans) && <DropdownMenuSeparator />}
