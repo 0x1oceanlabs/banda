@@ -855,10 +855,10 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
   /** `tab`'s Settings, at Devices. */
   const devices = async (tab: Page) => {
     await expect(tab.locator("html[data-phone]")).toHaveCount(0)
-    // Its New Task takes the keys as it comes in, and closes the Settings
-    // opened before it (#4575): they wait for it.
+    // Its first card's composer takes the keys as it comes in, and closes
+    // the Settings opened before it (#4575): they wait for it.
     await expect(
-      tab.getByRole("region", { name: "New Task" }).getByRole("textbox")
+      tab.getByRole("textbox", { name: /^Message to / }).first()
     ).toBeFocused({ timeout: 30_000 })
     const settings = tab.getByRole("region", { name: "Settings", exact: true })
     await expect(async () => {
@@ -964,10 +964,10 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
       timeout: 30_000,
     })
     await expect(tab.locator("html[data-phone]")).toHaveCount(0)
-    // Its New Task takes the keys as it comes in, and closes the Settings
-    // opened before it (#4575): they wait for it.
+    // Its first card's composer takes the keys as it comes in, and closes
+    // the Settings opened before it (#4575): they wait for it.
     await expect(
-      tab.getByRole("region", { name: "New Task" }).getByRole("textbox")
+      tab.getByRole("textbox", { name: /^Message to / }).first()
     ).toBeFocused({ timeout: 30_000 })
     const settings = tab.getByRole("region", { name: "Settings", exact: true })
     await expect(async () => {
