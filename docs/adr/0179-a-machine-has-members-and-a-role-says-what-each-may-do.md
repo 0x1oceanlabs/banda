@@ -165,6 +165,14 @@ the last comment). What was not chosen is said in a line.
       the owner's alone (`Call::as_owner`), an admin's no more than a
       member's. It supersedes the interim #4202 put the same day, under
       which a Person changed any file by `Administer`.
+      _Amended 2026-12-20 (Roma, 2026-12-20: «A. Участник сам, только
+      свой аккаунт.»):_ a member connects, signs in to, renames, turns
+      off, signs out of and removes the account kept for them (decision
+      18) themselves, and an admin is not needed for it:
+      `connect_account`, `update_account`, `remove_account`, `sign_out`
+      and a sign-in's methods ask `Write`, and the harnesses module lets
+      a member reach only the entry kept for them. Every other entry, and
+      `set_start` and `set_models`, still ask `Administer`.
 
     _Not chosen:_ leaving `settings_set` at `Write` until a team asks, so
     that a member could turn the relay off or rename the machine.
@@ -260,6 +268,11 @@ that an Agent changed through its tools, under `Write`. Roma decided:
     _As built 2026-12-18 (#4218):_ the refusal names the machine as it
     is called now and its owner: "Only the owner or an admin of arc
     changes this."
+    _Amended 2026-12-20 (Roma, 2026-12-20: «A. Участник сам, только свой
+    аккаунт.»):_ the accounts' tools ask `Administer` for every entry but
+    the one kept for the member who calls (decision 14, as amended that
+    day). It is the member's own to change, not their Agent's: a
+    member's Agent is refused it still.
     Until the Person a pass is for is written in it (S3, P3-9), an
     Agent's Person is the machine's owner, its one member.
 
