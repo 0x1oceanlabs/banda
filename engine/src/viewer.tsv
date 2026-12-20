@@ -66,6 +66,7 @@ git.rewindable	how many files a rewind would change	-
 git.status	the repository's branch, and the changed files of the Project's folder	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
 git.watch	the repository's status, as `git.status` says it	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
 harnesses.accounts	this machine's Accounts; a program's arguments, the logins of the owner's other machines and Omarchy's, only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done engine/tests/door.rs::a_viewer_is_answered_of_this_machine_alone
+harnesses.github_kept	whether the caller keeps a GitHub token of their own	-
 harnesses.limits	how much of each Account's limits is spent, as last read; its address only to one who works here	platform/harnesses/engine/tests/limits.rs::a_viewer_reads_the_limits_kept_and_starts_no_read
 harnesses.list	this machine's Accounts, with the names of their variables; a program's arguments only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 harnesses.secret	a gateway Account's key, only to an admin and to that Account's own Harness	engine/tests/door.rs::a_gateway_accounts_key_is_read_by_the_admin_not_by_a_member

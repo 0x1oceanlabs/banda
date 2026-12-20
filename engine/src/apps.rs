@@ -1609,6 +1609,11 @@ mod tests {
             ),
             (
                 Persons,
+                "a Person keeps a GitHub token of their own, and no Agent keeps it for them (ADR 0179, decision 21; #2950)",
+                &["harnesses.github_keep", "harnesses.github_forget"],
+            ),
+            (
+                Persons,
                 "a reaction is a Person's gesture; an Agent answers in words, and reacting is a right Roma gives later (#4146)",
                 &["agents.react"],
             ),

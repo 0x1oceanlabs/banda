@@ -1,5 +1,7 @@
-//! The machine's secrets (ADR 0078, decision 1): a gateway's key, the only
-//! secret Banda keeps. It goes in the system keyring where there is one:
+//! The machine's secrets (ADR 0078, decision 1): a gateway's key, kept by
+//! its Account's ID, and a Person's own GitHub token, kept by a name no
+//! Account's ID takes ([`crate::github`]). It goes in the system keyring
+//! where there is one:
 //! the Secret Service on Linux, the Keychain on macOS, the Credential
 //! Manager on Windows. A host with no keyring, a server with no screen,
 //! keeps it in a file of its own that only its owner reads.
@@ -161,6 +163,11 @@ impl Secrets {
                 }
             };
             this.knows(account, true);
+            // Kept again after it was let go of: the mark that forget left
+            // goes, so the next start keeps it.
+            if !new {
+                this.unmark(account);
+            }
             Ok(kept)
         });
         answered(kept).await
@@ -221,6 +228,22 @@ impl Secrets {
         }
     }
 
+    /// Forgets `account`'s secret, answered once it went: marked first,
+    /// so one a keyring keeps waiting goes as the engine next starts.
+    pub async fn forget(&self, account: &str) -> Result<(), Refusal> {
+        self.leaving(account);
+        let gone = self.queued(account, |this, account| match this.forgotten(account) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Refusal::conflict(
+                "The keyring is not here yet: the key goes once it is.",
+            )),
+            Err(error) => Err(Refusal::conflict(format!(
+                "The key could not be forgotten: {error}."
+            ))),
+        });
+        answered(gone).await
+    }
+
     /// What becomes of `account`'s marked key: it stays where the account
     /// is `in_use`, else it is forgotten, wherever it is, after all that was
     /// asked of it before, however long that takes. It is not waited for:
@@ -252,7 +275,8 @@ impl Secrets {
         }
     }
 
-    fn forgotten(&self, account: &str) {
+    /// Forgets `account`'s secret: whether it went, or why not.
+    fn forgotten(&self, account: &str) -> Result<bool, String> {
         let file = self.remove_file(account).map_err(|error| error.to_string());
         let gone = match self.entry(account).map(|entry| entry.delete_credential()) {
             Some(Ok(()) | Err(Error::NoEntry)) => Ok(true),
@@ -261,15 +285,16 @@ impl Secrets {
             None => Ok(!self.looks),
             Some(Err(error)) => Err(error.to_string()),
         };
-        match file.and(gone) {
-            Ok(gone) => {
+        let gone = file.and(gone);
+        match &gone {
+            Ok(true) => {
                 self.knows(account, false);
-                if gone {
-                    self.unmark(account);
-                }
+                self.unmark(account);
             }
+            Ok(false) => {}
             Err(error) => tracing::warn!(%error, account, "an Account's key is not forgotten"),
         }
+        gone
     }
 
     /// What is kept for `account`, as it was typed: in its file, else in the
@@ -445,7 +470,7 @@ fn system() -> Option<Arc<CredentialStore>> {
 
 /// The program that reads a reference, and its arguments: `op read` for
 /// 1Password's `op://`, `pass show` for `pass:`. None for a key itself.
-fn reader(value: &str) -> Option<(&'static str, Vec<String>)> {
+pub(crate) fn reader(value: &str) -> Option<(&'static str, Vec<String>)> {
     if value.starts_with("op://") {
         Some(("op", vec!["read".into(), value.into()]))
     } else {
