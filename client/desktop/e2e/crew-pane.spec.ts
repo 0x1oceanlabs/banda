@@ -14,7 +14,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test"
 import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { firstThread, startWindow, type Window } from "./window"
+import { firstThread, sized, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -34,19 +34,6 @@ function cued() {
     env: { FAKE_AGENT_CREW_CUE: path },
     go: () => writeFileSync(path, ""),
   }
-}
-
-/** The window at `width` by `height`, drawn at that size. */
-async function sized({ app, page }: Window, width: number, height = 900) {
-  await app.evaluate(
-    ({ BrowserWindow }, [width, height]) =>
-      BrowserWindow.getAllWindows()[0]!.setContentSize(width, height),
-    [width, height]
-  )
-  await page.setViewportSize({ width, height })
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
-  )
 }
 
 /** A picture of the window as it is now. */
