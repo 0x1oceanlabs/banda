@@ -34,7 +34,7 @@
 pub mod limits;
 
 use crate::counts;
-use crate::model::{ArcOf, Calls, Stands, TaskKind, ThreadId, ThreadList, TurnId, gathered};
+use crate::model::{ArcOf, Calls, Fact, Stands, TaskKind, ThreadId, ThreadList, TurnId, gathered};
 use crate::sending::ArcSettings;
 use crate::{elsewhere, starters, store, waits};
 use banda_kernel::{
@@ -310,8 +310,28 @@ async fn watch(mut heard: Listener, known: Arc<Known>) {
         };
         if MOVE_ARCS.contains(&event.kind.as_str()) {
             known.forget();
-            // The other machines read it again too, at once (#4606).
-            if let Some((arc, kind)) = moved(&event.kind, &event.payload)
+            // The other machines read it again too, at once (#4606): as
+            // an Arc's kind or what it hears changes, and as everyone's
+            // archive of one does. Not one Person's own archive, which
+            // leaves the Arcs as they are, nor a deletion, whose Agent is
+            // gone: the others read that after `FRESH`. An Arc made now is
+            // read so twice, by its `made` catch-up too: rarely, as the
+            // same fact says a change of what it hears or an election.
+            let moved = match Fact::read(&event) {
+                Some(Fact::ThreadKind { thread, .. }) => Some((thread, true)),
+                Some(
+                    Fact::ThreadArchived {
+                        thread,
+                        person: None,
+                    }
+                    | Fact::ThreadUnarchived {
+                        thread,
+                        person: None,
+                    },
+                ) => Some((thread, false)),
+                _ => None,
+            };
+            if let Some((arc, kind)) = moved
                 && let Some(project) = heard.project()
             {
                 let ack = heard.ack(&event);
@@ -353,28 +373,6 @@ async fn watch(mut heard: Listener, known: Arc<Known>) {
         }
         through = None;
     }
-}
-
-/// What a fact that changes which Arcs are here says.
-#[derive(Deserialize)]
-struct Moved {
-    thread: ThreadId,
-    #[serde(default)]
-    person: Option<PersonId>,
-}
-
-/// The Task a fact of [`MOVE_ARCS`] is of, where the other machines read
-/// what it changed, and whether it changed its kind or what it hears,
-/// which only an Arc's does: not one Person's own archive, which leaves
-/// the Arcs as they are, nor a deletion, whose Agent is gone and whose
-/// wakes the other machine's Arcs take after [`FRESH`].
-fn moved(kind: &str, payload: &serde_json::Value) -> Option<(ThreadId, bool)> {
-    if kind == "thread.deleted" {
-        return None;
-    }
-    let moved = Moved::deserialize(payload).ok()?;
-    let kinds = kind == "thread.kind";
-    moved.person.is_none().then_some((moved.thread, kinds))
 }
 
 /// Queues the wake of `thread`'s Arcs for `cause`, marked with its latest
@@ -829,7 +827,7 @@ pub async fn shown(call: &Call, arc: Option<ThreadId>, list: &ThreadList) {
 /// The [`CATCH_UP`] effect: `arc`, whose Agent is `agent`, reads what it
 /// was not told; `quiet` keeps it all as told, as an Arc is made, so it
 /// is not told of what stood before it; `back`, as a machine is met
-/// again, says so to it; `elsewhere` only reads, so the other machines
+/// again, says so to it; `only_read` reads alone, so the other machines
 /// read their Arcs again ([`read_elsewhere`]).
 #[derive(Deserialize, Serialize)]
 struct CatchUp {
@@ -839,7 +837,7 @@ struct CatchUp {
     #[serde(default)]
     back: bool,
     #[serde(default)]
-    elsewhere: bool,
+    only_read: bool,
 }
 
 /// Queues the catch-up of each Arc of this Project, as its engine opens
@@ -863,7 +861,7 @@ fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), Error> {
             agent,
             quiet: false,
             back,
-            elsewhere: false,
+            only_read: false,
         };
         tx.enqueue(CATCH_UP, &format!("catch-up:{arc}:{opened}"), &up)?;
     }
@@ -873,17 +871,7 @@ fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), Error> {
 /// Keeps, for `task` made an Arc now, what stands at its Person's turn
 /// as told, by a quiet catch-up.
 pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
-    let Some(agent) = store::agent_of(tx.sql(), task)? else {
-        return Ok(());
-    };
-    let up = CatchUp {
-        arc: task,
-        agent,
-        quiet: true,
-        back: false,
-        elsewhere: false,
-    };
-    tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
+    quietly(tx, task, false)
 }
 
 /// Makes the other machines read their Arcs again at once, not after
@@ -892,16 +880,20 @@ pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
 /// catch-up reads it, which keeps and tells nothing here. A machine not
 /// reached reads them again as it is met, by the catch-up then.
 fn read_elsewhere(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
+    quietly(tx, task, true)
+}
+
+/// Queues `task`'s quiet catch-up, or its read alone.
+fn quietly(tx: &mut Tx<'_>, task: ThreadId, only_read: bool) -> Result<(), Error> {
     let Some(agent) = store::agent_of(tx.sql(), task)? else {
         return Ok(());
     };
-    let (quiet, back, elsewhere) = (true, false, true);
     let up = CatchUp {
         arc: task,
         agent,
-        quiet,
-        back,
-        elsewhere,
+        quiet: true,
+        back: false,
+        only_read,
     };
     tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
 }
@@ -921,7 +913,7 @@ async fn catch_up(
         agent,
         quiet,
         back,
-        elsewhere,
+        only_read,
     }) = CatchUp::deserialize(&effect.payload)
     else {
         return Outcome::Fail("a catch-up of an Arc that reads amiss".into());
@@ -930,7 +922,7 @@ async fn catch_up(
         return Outcome::Done;
     }
     let author = Participant::Agent(agent);
-    if elsewhere {
+    if only_read {
         let read = project.read_everywhere("at_turn", author, serde_json::json!({}));
         read.await;
         return Outcome::Done;
