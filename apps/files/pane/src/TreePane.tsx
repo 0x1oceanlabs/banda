@@ -254,7 +254,7 @@ const PICTURED = 200
 const infoIn = (args: TreeArgs) => args.info ?? viewOf(args.view) === "columns"
 
 function TreePane(props: PaneProps<TreeArgs>) {
-  const { engine, project, args, update, label, device, file } = props
+  const { engine, project, args, update, label, device, file, runs } = props
   const places = useRead(
     useCallback(
       () => engine.call("files.places", {}, { project }),
@@ -347,8 +347,8 @@ function TreePane(props: PaneProps<TreeArgs>) {
     [here, finder.pinned, theirs, home]
   )
   const local = useCallback(
-    (whole: string) => localOf(device, file, whole),
-    [device, file]
+    (whole: string) => outsideOf(device, file, runs, whole),
+    [device, file, runs]
   )
 
   const shownList = useMemo(
@@ -445,7 +445,8 @@ type FolderViewProps = PaneProps<TreeArgs> & {
   onAttach: (wholes: readonly string[]) => void
   /** Pins a folder on the machine it is on, or unpins it. */
   onPin: (whole: string, on: boolean) => void
-  /** A whole path as this computer holds it; none for another machine's. */
+  /** A whole path as this computer holds it, for its ways out of Banda;
+   * none for another machine's, or in a tab at a door (#4678). */
   local: (whole: string) => DeviceFile | undefined
 }
 
@@ -1103,7 +1104,7 @@ function FolderView({
       copy: boolean
     ) => {
       if ("folder" in dropped) {
-        if (local(dir)) return false
+        if (localOf(device, file, dir)) return false
         if (dropped.folder) toast.warning(new Folder().message)
         else void bring(dropped.files.map(droppedFile), into)
         return
@@ -1115,7 +1116,7 @@ function FolderView({
         into
       )
     },
-    [far, bring, bringFar, transfer, local, dir]
+    [far, bring, bringFar, transfer, device, file, dir]
   )
 
   // The tree takes the keys once it is drawn, in the Pane that has the
@@ -1353,15 +1354,14 @@ function FolderView({
           {menu?.row != null && (
             <RowMenu
               whole={wholeOf(dir, menu.row)}
-              local={outsideOf(device, file, runs, wholeOf(dir, menu.row))}
+              local={local(wholeOf(dir, menu.row))}
               folder={menu.row.endsWith("/")}
               top={projectTop}
               pinned={pinned.includes(wholeOf(dir, menu.row))}
               onOpen={() => openRow(menu.row ?? "")}
               onPeek={() => peek(menu.row ?? "")}
               onShow={
-                outsideOf(device, file, runs, wholeOf(dir, menu.row)) ===
-                undefined
+                localOf(device, file, wholeOf(dir, menu.row)) === undefined
                   ? () => {
                       const whole = wholeOf(dir, menu.row ?? "")
                       onGo(parentOf(whole) ?? "/", nameOf(whole))
@@ -1369,7 +1369,7 @@ function FolderView({
                   : undefined
               }
               onSaveCopy={
-                local(wholeOf(dir, menu.row)) === undefined &&
+                localOf(device, file, wholeOf(dir, menu.row)) === undefined &&
                 !menu.row.endsWith("/") &&
                 device?.has("save_file")
                   ? () =>

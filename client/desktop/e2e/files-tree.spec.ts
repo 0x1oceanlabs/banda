@@ -308,6 +308,7 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
   const file = page.getByRole("region", { name: "main.ts", exact: true })
   await expect(file).toBeVisible()
   if (door) {
+    await page.screenshot({ path: "test-results/files-header.png" })
     await expect(
       file.getByRole("button", {
         name: /^Open in |^Open with the system$|^Reveal in /,
