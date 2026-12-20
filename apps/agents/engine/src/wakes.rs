@@ -169,12 +169,13 @@ impl Wake for ArcWake {
         let on = (self.told.as_deref())
             .map(|news| format!(", on Banda's news of {}", waits::label_of(news)))
             .unwrap_or_default();
+        let says = format!("A Task of yours {yours}{on}.");
         let agent = format!(
             "The Task {} of your Person's Project {from} {why}{on}. `tasks` with \
              `scope: person` shows it.",
             self.task
         );
-        (format!("A Task of yours {yours}{on}."), agent)
+        (says, agent)
     }
 }
 
@@ -853,22 +854,24 @@ async fn catch_up(
         if quiet || new == 0 {
             return Ok(());
         }
-        let when = if back {
-            "While this machine and your Person's others did not reach each other"
+        let (when, yours) = if back {
+            (
+                "While this machine and your Person's others did not reach each other",
+                "While your machines did not reach each other",
+            )
         } else {
-            "While Banda was off here"
+            (
+                "While Banda was off here",
+                "While Banda was off on this machine",
+            )
         };
         let agent = format!(
             "{when}, {new} of your Person's Tasks came to their turn. \
              `tasks` with `scope: person` shows them."
         );
-        let when = match back {
-            true => "While your machines did not reach each other",
-            false => "While Banda was off on this machine",
-        };
         let says = match new {
-            1 => format!("{when}, a Task of yours came to your turn."),
-            _ => format!("{when}, {new} of your Tasks came to your turn."),
+            1 => format!("{yours}, a Task of yours came to your turn."),
+            _ => format!("{yours}, {new} of your Tasks came to your turn."),
         };
         waits::tell_within(tx, arc, (&says, &agent), bound)
     };

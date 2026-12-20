@@ -563,20 +563,19 @@ pub(crate) fn tell_within(
     (says, agent): (&str, &str),
     bound: Option<u32>,
 ) -> Result<(), Error> {
-    let today = match bound {
-        Some(_) => store::told_since(tx.sql(), thread, midnight(tx.now()))?,
-        None => 0,
-    };
-    let Some(most) = bound.filter(|most| today >= *most) else {
+    let Some(most) = bound else {
         return tell_both(tx, thread, says, Some(agent), "", None);
     };
+    if store::told_since(tx.sql(), thread, midnight(tx.now()))? < most {
+        return tell_both(tx, thread, says, Some(agent), "", None);
+    }
     let Some((_, by)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
     };
-    let held = |says: &str, whom: &str| {
+    let held = |line: &str, whom: &str| {
         format!(
             "{} It waits: Banda opened as many turns of this Arc today as {whom} ({most}).",
-            short(says)
+            short(line)
         )
     };
     let (says, agent) = (held(says, "you let it"), held(agent, "its Person lets it"));
@@ -692,17 +691,17 @@ fn tell_news(
 /// News joined into a turn that waits leaves that turn's as it was.
 /// What its Agent meant to do as the wait ended, `meant` ([`meant`]),
 /// goes after `says` whole: `says` is cut, never its words. Where
-/// `agent` is given, the Agent reads it in place of `says` (#4129, #4581).
+/// `reads` is given, the Agent reads it in place of `says` (#4129, #4581).
 fn tell_both(
     tx: &mut Tx<'_>,
     thread: ThreadId,
     says: &str,
-    agent: Option<&str>,
+    reads: Option<&str>,
     meant: &str,
     news: Option<(&str, Vec<String>)>,
 ) -> Result<(), Error> {
     let says = &format!("{}{meant}", short(says));
-    let reads = agent.map(|agent| format!("{}{meant}", short(agent)));
+    let reads = reads.map(|reads| format!("{}{meant}", short(reads)));
     let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
     };
