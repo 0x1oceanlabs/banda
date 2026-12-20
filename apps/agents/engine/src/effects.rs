@@ -535,7 +535,9 @@ async fn work(
     // What it was told, kept for its details once it opened (ADR 0165,
     // decision 6).
     // An Arc is told its Memory too, and has its folder as a root.
-    let mut roots = kept::roots(project.data());
+    // Its kept files' folder is a root, which its Harness reads through
+    // the fence too (ADR 0083, decision 1).
+    let mut roots = vec![kept::folder(project.data())];
     roots.extend(arc.then(|| crate::memory::hole(project.data())).flatten());
     let mut read = None;
     let banda = |prompted| {

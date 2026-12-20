@@ -7,7 +7,7 @@ import {
 } from "@banda/core/react"
 import { PATHS } from "@banda/ui/lib/file-drag"
 import { expect, test } from "vitest"
-import { droppedOn, NO_PATH, NOT_HERE, quoted, typedOf } from "./dropped"
+import { droppedOn, quoted, typedOf } from "./dropped"
 
 const ARC = "arc" as ProjectId
 const MAC = "mac" as ProjectId
@@ -49,15 +49,16 @@ test("Files' rows of the terminal's machine type their paths", () => {
   })
 })
 
-test("another app's files type their paths only in a terminal on this computer", () => {
+test("another app's files type their paths in a terminal on this computer, and are kept on its machine first in another", () => {
   expect(droppedOn(drop([], ["/home/r/shot.png"]), ARC, at(ARC))).toEqual({
     paths: ["/home/r/shot.png"],
   })
-  expect(droppedOn(drop([], ["/home/r/shot.png"]), ARC, at(MAC))).toEqual({
-    why: NOT_HERE,
-  })
-  expect(droppedOn(drop([], ["/a"]), ARC, at(ARC, false))).toEqual({
-    why: NO_PATH,
+  const shot = drop([], ["/home/r/shot.png"])
+  expect(droppedOn(shot, ARC, at(MAC))).toEqual({ keep: [...shot.files] })
+  // A tab's file has no path on this computer.
+  const tabs = drop([], ["/a"])
+  expect(droppedOn(tabs, ARC, at(ARC, false))).toEqual({
+    keep: [...tabs.files],
   })
   expect(droppedOn(drop([]), ARC, at(ARC))).toBeNull()
 })

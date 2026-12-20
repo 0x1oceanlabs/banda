@@ -49,9 +49,6 @@ pub(crate) const LARGEST_IMAGE: usize = 10 * MB;
 const MOST_IMAGES: usize = 100;
 const MOST_IMAGE_BYTES: usize = 80 * MB;
 
-/// The largest file Banda keeps for a message to point at.
-const LARGEST_FILE: usize = 20 * MB;
-
 /// Refuses `size` bytes past `largest`, in words that say `what` they are.
 fn at_most(size: u64, largest: usize, what: &str) -> Result<(), Refusal> {
     if size > largest as u64 {
@@ -63,36 +60,11 @@ fn at_most(size: u64, largest: usize, what: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Whether a file of `size` bytes may be kept for a message.
-pub fn may_keep(size: u64) -> Result<(), Refusal> {
-    at_most(size, LARGEST_FILE, "A file")
-}
-
-/// The name a file Banda keeps for a message is given, from the name it
-/// came with: its last part, its spaces dashes, so `@` reads its path
-/// back whole; refused if it has no name left.
-pub fn kept_name(name: &str) -> Result<String, Refusal> {
-    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let kept: String = last
-        .chars()
-        .filter(|c| !c.is_control() && *c != '@')
-        .map(|c| if c.is_whitespace() { '-' } else { c })
-        .take(120)
-        .collect();
-    if kept.trim_matches('.').is_empty() {
-        return Err(Refusal::invalid("A file needs a name."));
-    }
-    Ok(kept)
-}
-
-/// Whether `size` bytes may go up for an image `attach` takes, or a file
-/// `keep` takes (`agents.upload`): at most what that command takes, so a
-/// ticket is never for more.
-pub fn may_upload(image: bool, size: u64) -> Result<(), Refusal> {
-    match image {
-        true => at_most(size, LARGEST_IMAGE, "An image"),
-        false => may_keep(size),
-    }
+/// Whether `size` bytes may go up for an image `attach` takes
+/// (`agents.upload`): at most what it takes, so a ticket is never for
+/// more.
+pub fn may_upload(size: u64) -> Result<(), Refusal> {
+    at_most(size, LARGEST_IMAGE, "An image")
 }
 
 /// The kind of image `bytes` are by their first bytes, of those a
@@ -310,17 +282,6 @@ mod tests {
             line(Some(&arc), Some(&mac)),
             "Your Person writes this from this machine, \"arc\", again.\n\nhi"
         );
-    }
-
-    #[test]
-    fn a_kept_file_is_named_so_its_path_reads_back_whole() {
-        let name = kept_name;
-        assert_eq!(name("notes.md").unwrap(), "notes.md");
-        assert_eq!(name("/home/me/My Notes.txt").unwrap(), "My-Notes.txt");
-        assert_eq!(name("C:\\work\\a@b.rs").unwrap(), "ab.rs");
-        assert!(name("..").is_err());
-        assert!(name("dir/").is_err());
-        assert!(may_keep(LARGEST_FILE as u64 + 1).is_err());
     }
 
     #[test]

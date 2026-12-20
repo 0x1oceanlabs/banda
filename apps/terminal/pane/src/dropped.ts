@@ -1,29 +1,28 @@
 /**
  * Files dropped on a terminal (#1833, step 5) type their paths, quoted
  * for a shell, as a paste: Files' rows of its machine, and another app's
- * files when the terminal runs on this computer.
+ * files when the terminal runs on this computer. Another app's file with
+ * no path on the terminal's machine, as any in a browser's tab or one
+ * dropped on a terminal of another machine, is kept there first, where a
+ * file dropped on a Thread is (`bytes.keep`, #4600), and its path there
+ * typed.
  */
 import type { ProjectId } from "@banda/contract"
 import type { ProjectFile } from "@banda/core/react"
 import type { PaneProps } from "@banda/ui/pane"
 import { droppedFiles } from "@banda/ui/lib/file-drag"
 
-/** What a drop on a terminal types: the paths, or why it types none. */
-export type Dropped = { paths: readonly string[] } | { why: string }
-
-/** Why another app's file goes to no terminal of another machine. */
-export const NOT_HERE =
-  "A file from another app goes only to a terminal on this computer"
-
-/** Why a dropped file that is on no disk, as an image from a web page,
- * or any in a browser, types nothing. */
-export const NO_PATH = "That file has no path on this computer"
+/** What a drop on a terminal types: the paths, the files to keep on its
+ * machine first, or why it types none. */
+export type Dropped =
+  { paths: readonly string[] } | { keep: readonly File[] } | { why: string }
 
 /**
  * What a drop of `data` on a terminal of `project` types: Files' rows of
  * the terminal's machine by their paths there, another app's files by
- * their paths on this computer while the terminal runs here; none for a
- * drop with no file.
+ * their paths on this computer while the terminal runs here, and kept on
+ * its machine first where it does not or they have none; none for a drop
+ * with no file.
  */
 export function droppedOn(
   data: DataTransfer,
@@ -33,15 +32,14 @@ export function droppedOn(
   const ours = droppedFiles(data)
   if (ours) return ofFiles(ours, project, device)
   if (data.files.length === 0) return null
-  const paths: string[] = []
-  for (const one of data.files) {
-    const path = device?.pathOf(one)
-    if (path === undefined) return { why: NO_PATH }
-    paths.push(path)
-  }
+  const files = [...data.files]
   // The terminal runs here when a path here is one of its Project's.
-  const here = (path: string) => file && device?.local(file(path))
-  return paths.every(here) ? { paths } : { why: NOT_HERE }
+  const here = (one: File) => {
+    const path = device?.pathOf(one)
+    return path !== undefined && file && device?.local(file(path)) ? path : null
+  }
+  const paths = files.map(here)
+  return paths.every((path) => path !== null) ? { paths } : { keep: files }
 }
 
 function ofFiles(

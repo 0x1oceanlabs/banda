@@ -1400,6 +1400,10 @@ mod tests {
             ),
             ("apps.export", "it reads what an App keeps in a Project"),
             (
+                "bytes.upload",
+                "it gives a window a token to send a dropped file up by and keeps nothing: `keep` acts as it takes it",
+            ),
+            (
                 "harnesses.account_profiles",
                 "it says the folders of the owner's logins to who works here",
             ),
@@ -1685,6 +1689,11 @@ mod tests {
                     "agents.attach",
                     "agents.keep",
                 ],
+            ),
+            (
+                Persons,
+                "a file the Person dropped, kept where every dropped file is: an Agent writes a file with `files.write`",
+                &["bytes.keep"],
             ),
             (
                 Persons,
