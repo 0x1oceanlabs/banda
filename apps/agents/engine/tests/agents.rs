@@ -23010,6 +23010,128 @@ async fn a_first_arc_made_on_one_machine_is_woken_by_the_others_next_turn() {
     panic!("the Arc on arc was never woken by the Mac's Task");
 }
 
+/// `read` of a Task of another Project, with `project`, by `who`.
+async fn read_across(
+    world: &World,
+    who: Participant,
+    task: &Value,
+    project: ProjectId,
+    more: Value,
+) -> Result<Value, banda_kernel::Refusal> {
+    let mut ask = json!({ "task": task, "project": project });
+    (ask.as_object_mut().unwrap()).extend(more.as_object().unwrap().clone());
+    world.call(who, "agents.entries", ask).await
+}
+
+/// The words of a refusal, which must be `Forbidden`.
+fn forbidden(read: Result<Value, banda_kernel::Refusal>) -> String {
+    let refused = read.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    refused.message
+}
+
+/// An Arc reads a Task of a Project it hears as `read` there reads it
+/// (ADR 0207, decision 1): a page, and a message whole, but not what a
+/// call printed; and its read writes nothing in that Task.
+#[tokio::test]
+async fn an_arc_reads_a_task_of_a_project_it_hears_and_no_call_whole() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (arc, view) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc, Some(vec![work.project])).await;
+    let reads = agent_of(&view);
+    let (task, before) = work.finish(None, "run the tests").await;
+    let read = |more| read_across(&home, reads, &task, work.project, more);
+
+    let page = read(json!({})).await.unwrap();
+    let there = json!({ "task": task });
+    let there = work.call(work.agent(), "agents.entries", there).await;
+    assert_eq!(page, there.unwrap(), "as its own Project reads it");
+
+    let entries = page["entries"].as_array().unwrap();
+    let whole = read(json!({ "entry": entries[0]["id"] })).await.unwrap();
+    assert_eq!(whole["whole"]["body"]["text"], "run the tests");
+    let call = (entries.iter())
+        .find(|entry| entry["body"]["kind"] == "tool")
+        .expect("its call");
+    let refused = forbidden(read(json!({ "entry": call["id"] })).await);
+    assert!(refused.contains("printed output stays there"), "{refused}");
+
+    let after = work.thread(&task).await;
+    assert_eq!(after.items, before.items, "the read writes nothing there");
+}
+
+/// Of another Project's Tasks, only an Arc reads, of a Project it hears,
+/// both trusted, and not named out by that Project's Person (ADR 0207,
+/// decision 1); and no one asks `entries_for` but an Arc's engine.
+#[tokio::test]
+async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (third, _) = work.beside("Third").await;
+    let (arc, view) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc, Some(vec![work.project])).await;
+    let reads = agent_of(&view);
+    let (task, _) = work.finish(None, "the word is heron").await;
+    let read = |who, task, project| read_across(&home, who, task, project, json!({}));
+    read(reads, &task, work.project).await.unwrap();
+
+    // An Agent of a Task that is no Arc.
+    let (_, other) = home.finish(None, "no Arc").await;
+    let refused = forbidden(read(agent_of(&other), &task, work.project).await);
+    assert!(refused.starts_with("Only an Arc"), "{refused}");
+    // A Project the Arc does not hear.
+    let (far, _) = third.finish(None, "not heard").await;
+    let refused = forbidden(read(reads, &far, third.project).await);
+    assert!(refused.contains("hears this Project"), "{refused}");
+    // Asked of that Project straight, by no Arc's engine.
+    let straight = json!({ "arc": arc, "task": task });
+    forbidden(work.call(reads, "agents.entries_for", straight).await);
+
+    // That Project's Person holds the Arc's Project's words by name.
+    let said = |says: Value| {
+        let said = json!({ "project": home.project, "says": says });
+        work.call(work.person(), "agents.set_inbound", said)
+    };
+    said(json!("hold")).await.unwrap();
+    let refused = forbidden(read(reads, &task, work.project).await);
+    assert!(refused.contains("not shown to yours"), "{refused}");
+    said(Value::Null).await.unwrap();
+    read(reads, &task, work.project).await.unwrap();
+
+    // Either Project not trusted.
+    for (untrusted, says) in [(&work, "That Project"), (&home, "This Project")] {
+        let trust = |trusted| {
+            let trust = json!({ "project": untrusted.project, "trusted": trusted });
+            work.call_in(None, work.person(), "projects.trust", trust)
+        };
+        trust(false).await.unwrap();
+        let refused = forbidden(read(reads, &task, work.project).await);
+        assert!(refused.starts_with(says), "{refused}");
+        trust(true).await.unwrap();
+    }
+    read(reads, &task, work.project).await.unwrap();
+}
+
+/// An Arc reads a Task of its Person's other machine, asked there (ADR
+/// 0207, decision 1); with that machine away, it is told so.
+#[tokio::test]
+async fn an_arc_reads_a_task_on_its_persons_other_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+    let (task, _) = on_mac.finish(None, "the word is heron").await;
+    let (all, view) = on_arc.finish(None, "all of it").await;
+    make_arc(&on_arc, &all, None).await;
+    let read = || read_across(&on_arc, agent_of(&view), &task, on_mac.project, json!({}));
+
+    let page = read().await.unwrap();
+    assert_eq!(page["entries"][0]["body"]["text"], "the word is heron");
+    to_mac.away.store(true, SeqCst);
+    assert!(read().await.is_err());
+}
+
 /// ADR 0187, #3186: a second main Arc in another Project of the machine,
 /// and a third beside the oldest in its own, as a move or an engine from
 /// before #3229 left them; at the next start, the oldest alone stays main.
