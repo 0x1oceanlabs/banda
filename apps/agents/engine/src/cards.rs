@@ -134,6 +134,7 @@ pub fn asked(
         waits: listing.waits,
         task: listing.task.filter(|_| short),
         started,
+        named: false,
     })
 }
 
@@ -182,6 +183,11 @@ pub struct NamedCards {
     /// Its name; empty in No Project.
     pub project_name: String,
     pub cards: Vec<TaskCard>,
+    /// The machine it is on, by the name it gives itself, where read
+    /// from another (`TaskCard.machine`).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
 }
 
 /// The Tasks of a Project that were asked for, the latest first: those
@@ -257,10 +263,12 @@ pub fn of(
             return Cards::Latest(cards);
         }
         let project_name = name.clone();
+        let machine = None;
         return Cards::Named(NamedCards {
             project: id,
             project_name,
             cards,
+            machine,
         });
     }
     // A card is made only for one asked for, and one more says a cut.
@@ -277,25 +285,18 @@ pub fn of(
     })
 }
 
-/// `read`, a Project's answer, with that Project where it has no Task:
+/// The Project that gave `read` where it has no Task but archived ones:
 /// one that named itself and gave no card, but No Project. One from
-/// before names none, so none of its Projects is found so. Named cards
-/// are the latest.
-fn emptied(read: Cards) -> (Cards, Option<EmptyProject>) {
-    let Cards::Named(NamedCards {
-        project,
-        project_name,
-        cards,
-    }) = read
-    else {
-        return (read, None);
+/// before names none, so none of its Projects is found so.
+fn empty_of(read: &Cards) -> Option<EmptyProject> {
+    let Cards::Named(named) = read else {
+        return None;
     };
-    let empty = (cards.is_empty() && !project_name.is_empty()).then(|| EmptyProject {
-        project,
-        project_name,
-        machine: None,
-    });
-    (Cards::Latest(cards), empty)
+    (named.cards.is_empty() && !named.project_name.is_empty()).then(|| EmptyProject {
+        project: named.project,
+        project_name: named.project_name.clone(),
+        machine: named.machine.clone(),
+    })
 }
 
 impl Cards {
@@ -348,7 +349,8 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
         };
     }
     // Each Project names itself where no cards mean no Task. An engine
-    // from before `waits` reads nothing but `null`, and so none of this.
+    // from before `waits` (#3447) read nothing but `null`, so gives no
+    // cards to this ask: every engine since 2026-12-14 reads it.
     let named = CardsOf {
         named: !asked.all(),
         ..asked
@@ -370,13 +372,8 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
     // than it gave. What an engine from before did not sort out by name
     // is sorted here, whatever it sent.
     let read_one = |read: Value| {
-        let (read, empty) = match decode::<Cards>(read) {
-            Ok(cards) => {
-                let (cards, empty) = emptied(cards);
-                (Ok(cards), empty.filter(|empty| !shut(&empty.project)))
-            }
-            Err(refusal) => (Err(refusal), None),
-        };
+        let read = decode::<Cards>(read);
+        let empty = (read.as_ref().ok().and_then(empty_of)).filter(|one| !shut(&one.project));
         let (cards, whole) = match read {
             // One from before `chosen` sorted out none by name, and its
             // cards say no parent: what it started may be missing.
@@ -388,7 +385,9 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
                     .collect(),
                 false,
             ),
-            Ok(Cards::Latest(cards)) => (cards, !asked.chosen()),
+            Ok(Cards::Latest(cards) | Cards::Named(NamedCards { cards, .. })) => {
+                (cards, !asked.chosen())
+            }
             Err(refusal) => {
                 tracing::info!(%refusal, "a Project gave no cards");
                 (Vec::new(), false)
@@ -415,7 +414,9 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
         for (cards, all, empty) in answers.into_iter().map(read_one) {
             whole &= all;
             if let Some(mut empty) = empty {
-                empty.machine = machine.clone();
+                if let Some(machine) = &machine {
+                    empty.machine = Some(machine_said(empty.machine).unwrap_or(machine.clone()));
+                }
                 found.empty.push(empty);
             }
             for mut card in cards {
@@ -435,6 +436,9 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
     if !asked.all() {
         cut(&mut found.cards, CARDS, |card| card.pinned.is_some());
     }
+    // By name, so a cut keeps the same ones each time.
+    (found.empty).sort_by(|a, b| a.project_name.cmp(&b.project_name));
+    found.empty.truncate(CARDS);
     found
 }
 
@@ -514,16 +518,15 @@ mod tests {
         let project = ProjectId::new();
         let named = |name: &str| json!({ "project": project, "project_name": name, "cards": [] });
         let read = serde_json::from_value::<Cards>(named("site")).unwrap();
-        let (cards, empty) = emptied(read);
-        assert_eq!(cards, Cards::Latest(Vec::new()));
-        let empty = empty.unwrap();
+        let empty = empty_of(&read).unwrap();
         assert_eq!(
             (empty.project, empty.project_name.as_str()),
             (project, "site")
         );
         let scratch = serde_json::from_value::<Cards>(named("")).unwrap();
-        assert_eq!(emptied(scratch).1, None);
+        assert_eq!(empty_of(&scratch), None);
         let before = serde_json::from_value::<Cards>(json!([])).unwrap();
-        assert_eq!(emptied(before), (Cards::Latest(Vec::new()), None));
+        assert_eq!(before, Cards::Latest(Vec::new()));
+        assert_eq!(empty_of(&before), None);
     }
 }
