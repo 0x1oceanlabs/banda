@@ -100,8 +100,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
 - **An Arc's Agent is told what an Arc is** (#4293): the Banda skill's
   topic `arc` (`skill/arc.md`) is the one text of it, in the glossary's
   words. As an Arc's session opens, it is told under where its Task is
-  that it is an Arc and to read that topic (`rules/prompt.rs`); a Task
-  made an Arc is told so with its Memory's path.
+  that it is an Arc and to read that topic (`rules/prompt.rs`), and its
+  Person's `[arc] tells` and `turns-a-day` as they are then (`arc_is`,
+  ADR 0207, decision 2), read where the signature is; a Task made an Arc
+  is told so with its Memory's path, and its `[arc]` at its next session.
 
 - **An Arc keeps a Memory of its own** (ADR 0185, decision 4; ADR 0156;
   `memory.rs`, #3626), its folder `memory/arcs/<arc>/` in the Project's

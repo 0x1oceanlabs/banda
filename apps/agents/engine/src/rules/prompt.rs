@@ -94,16 +94,17 @@ pub fn told(at: &Where<'_>, signs: Signs, words: Option<&str>, project: Option<&
 
 /// What an Arc's session is told of its Person's `[arc]` as it opens
 /// (ADR 0207, decision 2): which news opens its turn by itself, and the
-/// day's bound on its turns, where one is set.
+/// day's bound on its turns, where one is set; as it was then, as the
+/// Person may change it while the session runs.
 fn arc_is(arc: ArcSettings) -> String {
     let tells = match arc.tells() {
         Tells::Needs => "needs",
         Tells::All => "all",
         Tells::Asked => "asked",
     };
-    let mut line = format!("Your Person's `[arc] tells` is `{tells}`");
+    let mut line = format!("As this session opened, your Person's `[arc] tells` was `{tells}`");
     if let Some(most) = arc.turns_a_day {
-        line.push_str(&format!(", and `turns-a-day` is {most}"));
+        line.push_str(&format!(", and `turns-a-day` {most}"));
     }
     line + "."
 }
@@ -190,14 +191,15 @@ mod tests {
         };
         let told = |arc| told(&at(arc), Signs::NONE, None, None);
         assert!(told(ArcSettings::default()).contains(&format!(
-            "This Task is an Arc. {} Your Person's `[arc] tells` is `needs`.\n",
+            "This Task is an Arc. {} As this session opened, your Person's `[arc] tells` \
+             was `needs`.\n",
             crate::arcs::TOPIC
         )));
         let set = ArcSettings {
             turns_a_day: Some(20),
             tells: Some(Tells::Asked),
         };
-        assert!(told(set).contains("`[arc] tells` is `asked`, and `turns-a-day` is 20.\n"));
+        assert!(told(set).contains("`[arc] tells` was `asked`, and `turns-a-day` 20.\n"));
     }
 
     #[test]
