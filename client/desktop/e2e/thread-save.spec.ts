@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { cardTask, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -10,11 +10,10 @@ test.afterEach(async () => {
 })
 
 test("Quick Look's Save puts a reply's table, as CSV, and its diagram, as SVG, where the Person picks, none in the Project (#3673)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir, app } = window
-  const { thread, composer } = await firstThread(page)
+  const { card, composer } = await cardTask(window)
   const project = join(dir, "root", "Work")
-  mkdirSync(project, { recursive: true })
   await composer.fill(
     [
       "Two blocks:",
@@ -25,7 +24,7 @@ test("Quick Look's Save puts a reply's table, as CSV, and its diagram, as SVG, w
     ].join("\n\n")
   )
   await composer.press("Enter")
-  const reply = thread.locator("[data-quotable]").last()
+  const reply = card.locator("[data-quotable]").last()
   const looks = reply.getByRole("button", { name: "Quick Look", exact: true })
   await expect(looks).toHaveCount(2)
   const peek = page.locator("[data-peek]")
