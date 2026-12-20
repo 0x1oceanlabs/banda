@@ -13,7 +13,8 @@
 //! not told.
 
 use super::{Known, Once, Wake, to_arcs};
-use crate::model::ThreadId;
+use crate::model::{Calls, ThreadId};
+use crate::sending::ArcSettings;
 use crate::{starters, times};
 use banda_harnesses::Warned;
 use banda_harnesses::model::WindowKind;
@@ -69,6 +70,10 @@ impl Wake for ArcWarning {
             cause: LIMIT.to_owned(),
             mark: self.warned.id.to_string(),
         }
+    }
+
+    fn calls(&self) -> Option<Calls> {
+        None
     }
 
     fn says(&self, from: ProjectId) -> (String, String) {
@@ -168,7 +173,7 @@ pub(super) async fn carry(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
-    bound: Option<u32>,
+    rule: ArcSettings,
 ) -> Outcome {
     let Ok(near) = Near::deserialize(&effect.payload) else {
         return Outcome::Fail("a warning for Arcs that reads amiss".into());
@@ -180,7 +185,7 @@ pub(super) async fn carry(
     };
     // An Arc on that account is told too: it is near its end as well.
     let whose = (near.agent, near.person);
-    to_arcs(&project, known, whose, None, warning, bound).await;
+    to_arcs(&project, known, whose, None, warning, rule).await;
     Outcome::Done
 }
 

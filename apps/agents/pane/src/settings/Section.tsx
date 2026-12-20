@@ -105,6 +105,8 @@ export const agentsSection: Section = {
       tables: ["signature", "co-author"],
       title: "What your Agents publish",
     },
+    // What opens an Arc's turn by itself, read where the Arc runs (ADR 0207).
+    { name: "agents.toml", tables: ["arc"], title: "Your Arc" },
     // Whether Agents look at the machine's screen (ADR 0155, decision 5).
     { name: "screen.toml", title: "The screen" },
   ],

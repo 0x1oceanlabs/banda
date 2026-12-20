@@ -176,7 +176,7 @@ const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::A
             // A session reads whether it signs where its Harness runs.
             ("signature", banda_look::Class::Machine),
             ("co-author", banda_look::Class::Machine),
-            // An Arc's bound is read where the Arc runs (ADR 0185).
+            // What wakes an Arc is read where the Arc runs (ADR 0185, 0207).
             ("arc", banda_look::Class::Machine),
             ("enter", banda_look::Class::Shared),
             // The Person's words reach every Agent, wherever it runs.
@@ -477,10 +477,12 @@ impl Agents {
         self
     }
 
-    /// How many turns Banda opens for an Arc of this machine a day, as its
-    /// `agents.toml` says now: none, no bound.
-    fn turns_a_day(&self) -> Option<u32> {
-        (self.config.as_deref()).and_then(sending::turns_a_day)
+    /// What Banda does for an Arc of this machine, as its `agents.toml`
+    /// says now: how many turns it opens a day and for what news.
+    fn arc(&self) -> sending::ArcSettings {
+        (self.config.as_deref())
+            .map(sending::arc)
+            .unwrap_or_default()
     }
 
     /// Whom a Task calls of those who wrote in it, as its `agents.toml`
@@ -2296,11 +2298,11 @@ impl Agents {
     }
 
     async fn wake_arc(&self, call: Call, wake: wakes::ArcWake) -> Result<(), Refusal> {
-        wakes::wake(call, wake, self.turns_a_day()).await
+        wakes::wake(call, wake, self.arc()).await
     }
 
     async fn warn_arc(&self, call: Call, near: wakes::limits::ArcWarning) -> Result<(), Refusal> {
-        wakes::wake(call, near, self.turns_a_day()).await
+        wakes::wake(call, near, self.arc()).await
     }
 
     async fn arcs(&self, call: Call, _: Nothing) -> Result<Vec<model::ArcOf>, Refusal> {
@@ -2678,7 +2680,7 @@ impl Module for Agents {
             points::MOVED => points::carry_pointing(project, &effect, "pointed_moved").await,
             sent::SAID => sent::carry_said(project, &effect).await,
             wakes::WAKE | wakes::limits::WARN | wakes::CATCH_UP => {
-                wakes::run(project, &effect, &self.arcs, self.turns_a_day()).await
+                wakes::run(project, &effect, &self.arcs, self.arc()).await
             }
             arcs::ELECT => arcs::elect(project, &effect).await,
             memory::LOG => memory::carry(project, &effect).await,

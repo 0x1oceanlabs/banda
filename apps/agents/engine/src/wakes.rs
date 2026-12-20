@@ -35,6 +35,7 @@ pub mod limits;
 
 use crate::counts;
 use crate::model::{ArcOf, Calls, Stands, TaskKind, ThreadId, ThreadList, TurnId, gathered};
+use crate::sending::ArcSettings;
 use crate::{elsewhere, starters, store, waits};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, EventFilter, Listener, ModuleProject, Outcome,
@@ -132,6 +133,8 @@ pub trait Wake: Serialize + Send + 'static {
     fn arc(&self) -> ThreadId;
     /// What an Arc is told once by.
     fn once(&self) -> Once;
+    /// Why a Task calls its Person; none for an account near its limit.
+    fn calls(&self) -> Option<Calls>;
     /// Banda's line, of a fact of the Project `from`: what the Person
     /// reads, with no ID, and what the Agent reads (#4581).
     fn says(&self, from: ProjectId) -> (String, String);
@@ -146,6 +149,10 @@ impl Wake for ArcWake {
 
     fn once(&self) -> Once {
         by_turn(self.task, self.cause, self.mark)
+    }
+
+    fn calls(&self) -> Option<Calls> {
+        Some(self.cause)
     }
 
     fn says(&self, from: ProjectId) -> (String, String) {
@@ -257,12 +264,12 @@ pub async fn run(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
-    bound: Option<u32>,
+    rule: ArcSettings,
 ) -> Outcome {
     match effect.kind.as_str() {
-        limits::WARN => limits::carry(project, effect, known, bound).await,
-        CATCH_UP => catch_up(project, effect, known, bound).await,
-        WAKE => carry(project, effect, known, bound).await,
+        limits::WARN => limits::carry(project, effect, known, rule).await,
+        CATCH_UP => catch_up(project, effect, known, rule).await,
+        WAKE => carry(project, effect, known, rule).await,
         other => Outcome::Fail(format!("no effect of kind {other} wakes an Arc")),
     }
 }
@@ -536,7 +543,7 @@ async fn carry(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
-    bound: Option<u32>,
+    rule: ArcSettings,
 ) -> Outcome {
     let Ok(Woke {
         agent,
@@ -569,7 +576,7 @@ async fn carry(
         // too.
         told: told.clone().filter(|_| project.trusted()),
     };
-    to_arcs(&project, known, (agent, person), Some(task), wake, bound).await
+    to_arcs(&project, known, (agent, person), Some(task), wake, rule).await
 }
 
 /// Carries a fact of `project` to the Arcs of `person` it picks, as `wake`
@@ -581,7 +588,7 @@ async fn to_arcs<W: Wake>(
     (agent, person): (AgentId, PersonId),
     task: Option<ThreadId>,
     wake: impl Fn(ThreadId) -> W,
-    bound: Option<u32>,
+    rule: ArcSettings,
 ) -> Outcome {
     let mut arcs = known.of(project, agent, person).await;
     // An Arc of a Project whose words this one holds or refuses by name
@@ -594,11 +601,11 @@ async fn to_arcs<W: Wake>(
     let (first, then) = picked(&arcs, task, project.id());
     let mut silent = false;
     for arc in first {
-        silent |= !wake_one(project, agent, person, arc.project, wake(arc.task), bound).await;
+        silent |= !wake_one(project, agent, person, arc.project, wake(arc.task), rule).await;
     }
     if silent {
         for arc in then {
-            wake_one(project, agent, person, arc.project, wake(arc.task), bound).await;
+            wake_one(project, agent, person, arc.project, wake(arc.task), rule).await;
         }
     }
     Outcome::Done
@@ -614,11 +621,11 @@ async fn wake_one<W: Wake>(
     person: PersonId,
     to: ProjectId,
     wake: W,
-    bound: Option<u32>,
+    rule: ArcSettings,
 ) -> bool {
     if to == project.id() {
         let (from, trusted) = (project.id(), project.trusted());
-        let woken = project.write(move |tx| woken(tx, from, trusted, person, &wake, bound));
+        let woken = project.write(move |tx| woken(tx, from, trusted, person, &wake, rule));
         if let Err(error) = woken.await {
             tracing::warn!(%error, "an Arc of this Project was not woken");
         }
@@ -646,7 +653,7 @@ async fn named_out(project: &ModuleProject) -> Result<Vec<ProjectId>, Outcome> {
 /// Takes a wake carried from another Project (ADR 0185, decision 7): none
 /// of a Project whose words this one's Person holds or refuses by name
 /// (#3518).
-pub async fn wake<W: Wake>(call: Call, wake: W, bound: Option<u32>) -> Result<(), Refusal> {
+pub async fn wake<W: Wake>(call: Call, wake: W, rule: ArcSettings) -> Result<(), Refusal> {
     elsewhere::from_elsewhere(&call, None)?;
     let Some(from) = call.delivered_from() else {
         return Ok(());
@@ -661,7 +668,7 @@ pub async fn wake<W: Wake>(call: Call, wake: W, bound: Option<u32>) -> Result<()
         if elsewhere::named(tx.sql(), from)? {
             return Ok(());
         }
-        woken(tx, from, trusted, person, &wake, bound)
+        woken(tx, from, trusted, person, &wake, rule)
     })
     .await
 }
@@ -669,23 +676,25 @@ pub async fn wake<W: Wake>(call: Call, wake: W, bound: Option<u32>) -> Result<()
 /// Opens a turn of `wake`'s Arc, one of `person` in this Project, for a
 /// fact of the Project `from`, as news is told: once for the same
 /// ([`Wake::once`]), and only while this Project is `trusted` and the Arc
-/// not archived (ADR 0185, decision 6), as many a day as its Person's
-/// `bound` lets. Banda says the line itself: nothing of that Task's words
-/// comes with it.
+/// not archived (ADR 0185, decision 6), for news its Person's `[arc]
+/// tells` lets in (ADR 0207, decision 2), as many a day as their `[arc]
+/// turns-a-day` lets. Banda says the line itself: nothing of that Task's
+/// words comes with it. News not let in is not kept as told.
 fn woken<W: Wake>(
     tx: &mut Tx<'_>,
     from: ProjectId,
     trusted: bool,
     person: PersonId,
     wake: &W,
-    bound: Option<u32>,
+    rule: ArcSettings,
 ) -> Result<(), Error> {
     let arc = wake.arc();
-    if !trusted || !live(tx.sql(), arc, person)? || !told(tx, arc, wake.once())? {
+    let lets = rule.tells.unwrap_or_default().lets(wake.calls());
+    if !trusted || !lets || !live(tx.sql(), arc, person)? || !told(tx, arc, wake.once())? {
         return Ok(());
     }
     let (says, agent) = wake.says(from);
-    waits::tell_within(tx, arc, (&says, &agent), bound)
+    waits::tell_within(tx, arc, (&says, &agent), rule.turns_a_day)
 }
 
 /// Whether `arc` is an Arc of `person` here, not in the Archive.
@@ -833,7 +842,7 @@ async fn catch_up(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
-    bound: Option<u32>,
+    rule: ArcSettings,
 ) -> Outcome {
     let Ok(CatchUp {
         arc,
@@ -887,7 +896,11 @@ async fn catch_up(
         arcs.push(this);
     }
     let to = |one: &AtTurn| picked(&arcs, Some(one.task), one.project).0;
-    found.retain(|one| !out.contains(&one.project) && to(one).iter().any(|to| to.task == arc));
+    // Only what its Person's `[arc] tells` lets in, as a wake (ADR 0207).
+    let lets = |one: &AtTurn| rule.tells.unwrap_or_default().lets(Some(one.cause));
+    found.retain(|one| {
+        lets(one) && !out.contains(&one.project) && to(one).iter().any(|to| to.task == arc)
+    });
     let caught = move |tx: &mut Tx<'_>| {
         if !live(tx.sql(), arc, person)? {
             return Ok(());
@@ -928,7 +941,7 @@ async fn catch_up(
             1 => format!("{yours}, a Task of yours came to your turn."),
             _ => format!("{yours}, {new} of your Tasks came to your turn."),
         };
-        waits::tell_within(tx, arc, (&says, &agent), bound)
+        waits::tell_within(tx, arc, (&says, &agent), rule.turns_a_day)
     };
     match project.write(caught).await {
         Ok(()) => Outcome::Done,

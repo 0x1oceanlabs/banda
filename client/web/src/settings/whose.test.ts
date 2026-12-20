@@ -54,9 +54,20 @@ test("a file of two classes says its own, and each top-level key that differs it
   expect(
     group("agents", "What your Agents publish").rows.map((row) => row.key)
   ).toEqual(["signature", "co-author"])
+  // What opens an Arc's turn by itself is the machine's, where it runs
+  // (ADR 0207); how many a day is not drawn yet (#3300).
+  expect(marksOf(group("agents", "Your Arc"))).toEqual({
+    heading: "machine",
+    rows: new Map(),
+  })
+  expect(group("agents", "Your Arc").rows.map((row) => row.key)).toEqual([
+    "arc.tells",
+  ])
   const writing = group("agents", "Writing to an Agent").rows
   expect(
-    writing.filter((row) => ["signature", "co-author"].includes(row.key))
+    writing.filter((row) =>
+      ["signature", "co-author", "arc.tells"].includes(row.key)
+    )
   ).toEqual([])
   // A group of rows of two classes says it at the rows that differ: as
   // agents.toml's keys, were the file's all drawn (ADR 0149).
