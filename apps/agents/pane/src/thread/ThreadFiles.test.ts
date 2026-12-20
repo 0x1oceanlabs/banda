@@ -121,8 +121,8 @@ test("with no device, a path has no way out of Banda", () => {
 
 test("in a tab at a door, this computer's file has no way out of Banda: Ctrl opens it in Files", () => {
   const { files, ran, hands } = filesOn(true)
-  const tab = { ...hands.device!, has: () => false }
-  files.follow([], { ...hands, device: tab })
+  const runs = () => ({ runs: false as const, why: "app only" })
+  files.follow([], { ...hands, runs })
   expect(files.onDevice(at("/home/me/a.ts"))).toBe(false)
   files.open(at("/home/me/a.ts"), true)
   expect(edited).toEqual([])

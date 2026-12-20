@@ -36,8 +36,9 @@ export type FilesHost = {
    * its app when there is none. Another machine's opens in Banda either
    * way. */
   open: (file: FileAt, outside: boolean) => void
-  /** Whether it is on this computer, so Ctrl or ⌘ can take it out of
-   * Banda: another machine's has no app here (ADR 0106, decision 3). */
+  /** Whether Ctrl or ⌘, or a drag, can take it out of Banda: it is on
+   * this computer, which opens files outside, as a tab at a door does
+   * not. Another machine's has no app here (ADR 0106, decision 3). */
   onDevice: (file: Located) => boolean
 }
 
