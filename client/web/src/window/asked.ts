@@ -10,7 +10,7 @@
  * is now, and the Window answers: it ran, or why not.
  */
 import type { Engine, ProjectId } from "@banda/contract"
-import { type ActAsk, namedIn, UNKNOWN } from "@banda/core"
+import { type ActAsk, UNKNOWN } from "@banda/core"
 import { actInScope, scopesOf } from "@banda/ui/hooks/use-scope"
 import { useEffect } from "react"
 import { device } from "../boot"
@@ -76,7 +76,7 @@ function notReached(
   const host = hosts.hostOf(project as ProjectId)
   const shown = host && hosts.get().find((one) => one.name === host)
   if (!host || !shown || shown.state.state === "live") return
-  const machine = namedIn(hosts.get(), host, hosts.seen).name
+  const machine = shown.named.name
   return `That Project is on ${machine}, which cannot be reached right now. Try again once ${machine} is back.`
 }
 
