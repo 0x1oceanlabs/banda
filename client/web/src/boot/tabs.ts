@@ -67,9 +67,6 @@ export function browserPopped(
     channel.addEventListener("message", listener)
     return () => channel.removeEventListener("message", listener)
   }
-  // A Pane's tab says it is there, again when its window asks or it
-  // comes back from the browser's cache, and that it went as it closes;
-  // its window may close it.
   /** It says it went and becomes a window, so its Pane is back. */
   const windowHere = (mine: { by: string; pane: string }) => {
     say({ is: "gone", ...mine })
@@ -90,6 +87,9 @@ export function browserPopped(
     const { held = [] } = await locks.query()
     return held.some((lock) => lock.name === `${NAMED}:${by}`)
   }
+  // A Pane's tab says it is there, again when its window asks or it
+  // comes back from the browser's cache, and that it went as it closes;
+  // its window may close it.
   if (mine) {
     const here = () => say({ is: "here", ...mine })
     here()

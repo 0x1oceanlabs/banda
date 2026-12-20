@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test"
-import { cardTask, send, startWindow, type Window } from "./window"
+import { expect, type Locator, type Page, test } from "@playwright/test"
+import { atDoor, cardTask, send, startWindow, type Window } from "./window"
 
 // A Pane in a window of its own, in the window and in a browser at a
 // door, where that window is a tab the page opens (#4610): the same
@@ -8,12 +8,8 @@ import { cardTask, send, startWindow, type Window } from "./window"
 let window: Window
 test.afterEach(async () => window?.close())
 
-test("a Pane goes to a window of its own, a browser's tab, comes back by the card's Back here, and Alt+W there closes it", async () => {
-  window = await startWindow()
-  const { page } = window
-  const door = test.info().project.metadata.door === true
-  const own = door ? "tab" : "window"
-  const { card } = await cardTask(window)
+/** A terminal beside the Agent in its Task's `card`, by its menu. */
+async function besideTerminal(page: Page, card: Locator) {
   const item = page.getByRole("menuitem", { name: "Terminal", exact: true })
   await expect(async () => {
     if (!(await item.isVisible()))
@@ -22,6 +18,15 @@ test("a Pane goes to a window of its own, a browser's tab, comes back by the car
         .click({ timeout: 2000 })
     await item.click({ timeout: 2000 })
   }).toPass()
+}
+
+test("a Pane goes to a window of its own, a browser's tab, comes back by the card's Back here, and Alt+W there closes it", async () => {
+  window = await startWindow()
+  const { page } = window
+  const door = test.info().project.metadata.door === true
+  const own = door ? "tab" : "window"
+  const { card } = await cardTask(window)
+  await besideTerminal(page, card)
   const sh = card.getByRole("tab", { name: "sh" })
   await expect(sh).toBeVisible()
   const away = card.getByText(`In its own ${own}`)
@@ -111,21 +116,11 @@ test("at a door a Task's menu opens it in a new tab, readied on the click before
 })
 
 test("at a door a Pane's tab whose window closed asks it nothing, says so, and becomes a window of its own (#4624)", async () => {
-  test.skip(
-    test.info().project.metadata.door !== true,
-    "a browser's tabs: the desktop's main keeps its windows"
-  )
+  test.skip(!atDoor(), "a browser's tabs: the desktop's main keeps its windows")
   window = await startWindow()
   const { page } = window
   const { card } = await cardTask(window)
-  const item = page.getByRole("menuitem", { name: "Terminal", exact: true })
-  await expect(async () => {
-    if (!(await item.isVisible()))
-      await card
-        .getByRole("button", { name: "Open beside the Agent" })
-        .click({ timeout: 2000 })
-    await item.click({ timeout: 2000 })
-  }).toPass()
+  await besideTerminal(page, card)
   await card.getByRole("tab", { name: "sh" }).click()
   const opening = page.context().waitForEvent("page")
   await card.getByRole("button", { name: "In a tab of its own" }).click()
