@@ -72,9 +72,7 @@ pub async fn keep(data: &Path, name: String, bytes: Vec<u8>) -> io::Result<Strin
         .join(name);
     let written = path.clone();
     tokio::task::spawn_blocking(move || {
-        if let Some(folder) = written.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
+        // Its folder is made as it opens.
         let new = banda_system::host::NewFile::at(&written)?;
         new.writer()?.write_all(&bytes)?;
         new.keep().map(drop)

@@ -466,8 +466,9 @@ const NOT_AN_APP: [(&str, &str); 5] = [
     ("platform/git-cli/src/lib.rs", "\"git\""),
     // The theme's group of tokens for a terminal's colours.
     ("platform/theme/src/tokens.rs", "\"terminal\""),
-    // A folder named files, in the agents module's own data.
-    ("apps/agents/engine/src/kept.rs", "\"files\""),
+    // A folder named files, in the Project's data: where a dropped file
+    // is kept.
+    ("platform/bytes/engine/src/kept.rs", "\"files\""),
     // browser.toml's own table for Agents, and its sites.
     ("apps/browser/engine/src/settings.rs", "\"agents\""),
     ("apps/browser/engine/src/settings.rs", "\"agents."),
