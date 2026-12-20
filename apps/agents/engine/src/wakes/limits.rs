@@ -95,9 +95,13 @@ impl Wake for ArcWarning {
              tell a Task of another to ask itself.",
             self.task,
         );
+        let theirs = match warned.some_models {
+            true => " for some models, maybe not the ones it works with",
+            false => "",
+        };
         let says = format!(
             "An account a Task of yours works on has spent {used}% of its {limit} \
-             limit{whose}{anew}."
+             limit{theirs}{anew}."
         );
         (says, agent)
     }
