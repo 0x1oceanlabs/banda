@@ -55,7 +55,7 @@ use banda_kernel::{
     AgentId, AtWork, Holes, Listener, ModuleProject, Pass, ProjectId, Refusal, Working,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{Notify, oneshot};
@@ -380,8 +380,10 @@ impl Live {
             project: (!project.scratch()).then_some(name.as_str()),
             copy: project.copy(),
             machine: machine.as_deref(),
-            // Only an Arc is told a Memory.
-            arc: memory.is_some(),
+            // Only an Arc is told a Memory, and its Person's `[arc]`.
+            arc: memory
+                .is_some()
+                .then(|| crate::sending::arc(self.agents_file.as_deref().and_then(Path::parent))),
         };
         let (signs, words) = (self.agents_file.as_deref())
             .map_or((crate::sending::Signs::DEFAULT, None), crate::sending::told);
