@@ -22,6 +22,7 @@ import { writeLook } from "../menu/theme"
 import { sources } from "../registry"
 import { writeSidebar } from "../sidebar"
 import { runAction, type Shell } from "./actions"
+import { askedFrom } from "./asked-from"
 import { folderGone } from "@banda/ui/lib/projects"
 import { toast } from "@banda/ui/components/sonner"
 
@@ -149,7 +150,8 @@ export function useChosen(
         case "look":
           return writeLook(parts.writeSetting, row)
         case "found":
-          return row.row.run(parts)
+          // As the menu's other lines: where a key opens it (#4635).
+          return row.row.run(askedFrom(parts))
       }
     },
     [newThreadIn, parts, here]
