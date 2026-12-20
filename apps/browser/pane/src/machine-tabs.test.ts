@@ -1,6 +1,6 @@
 import type { Engine, ProjectId, Refusal } from "@banda/contract"
 import type { SeenTab } from "@banda/contract/browser"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import {
   followMachineTabs,
   iconed,
@@ -151,6 +151,50 @@ test("a machine that refuses the read too, as one from before it had any tabs, h
   expect(await readMachineTabs(old.engine, project)).toEqual([])
   stop()
   await settled()
+})
+
+test("a machine that refuses the stream and the read, as one with no browser part, is not read again for a Task shown within REASK; after it, or followed anew, it is (#4710)", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  try {
+    const project = "partless" as ProjectId
+    const bare = machine()
+    let reads = 0
+    bare.engine.call = (() => {
+      reads += 1
+      return Promise.reject(new Error("browser does not run in that Project."))
+    }) as unknown as Engine["call"]
+    const first = followMachineTabs(bare.engine, project)
+    bare.streams[0]!.end({
+      code: "app_unavailable",
+      message: "browser does not run in that Project.",
+    })
+    await settled()
+    expect(reads).toBe(1)
+    // More Tasks of the Project shown: no read.
+    const second = followMachineTabs(bare.engine, project)
+    vi.advanceTimersByTime(29_000)
+    const third = followMachineTabs(bare.engine, project)
+    await settled()
+    expect(reads).toBe(1)
+    // Later, it may answer: one read.
+    vi.advanceTimersByTime(2_000)
+    const fourth = followMachineTabs(bare.engine, project)
+    await settled()
+    expect(reads).toBe(2)
+    expect(bare.streams).toHaveLength(1)
+    for (const stop of [first, second, third, fourth]) stop()
+    await settled()
+    // Followed anew: a new stream, and once it is refused one read.
+    const again = followMachineTabs(bare.engine, project)
+    expect(bare.streams).toHaveLength(2)
+    bare.streams[1]!.end()
+    await settled()
+    expect(reads).toBe(3)
+    again()
+    await settled()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test("a tab lent from the window shows the Question its Agent's Task asks, until it is answered or the stream ends", async () => {
