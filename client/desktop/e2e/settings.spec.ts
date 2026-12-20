@@ -1327,6 +1327,15 @@ test("on a machine with other members, a key's field and a sign-in say that thei
   })
   await page.reload()
   await expect(sidebar).toBeVisible()
+  // The card drawn again takes the keys, as at a start; Settings opened
+  // before it would go as it does (#4427).
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.activeElement?.closest("[data-next-card]") != null
+      )
+    )
+    .toBe(true)
   const key = "Agents of this machine’s members can read this key."
   const signIn = "Agents of this machine’s members can read this sign-in."
   const look = async (says: boolean) => {
