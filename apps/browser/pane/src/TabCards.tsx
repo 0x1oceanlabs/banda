@@ -179,9 +179,6 @@ const ACTS: Record<Exclude<Act, "watch">, string> = {
   once: "Once",
 }
 
-/** `hearBeside` of the window now, for the card's store. */
-const hearing = (listener: () => void) => hearBeside(windowNow(), listener)
-
 /** The acts that answer what waits: drawn in the attention's colour. */
 const GOES: readonly Act[] = ["hand-back", "once"]
 
@@ -213,7 +210,7 @@ function TabCard({
   // Whether the Pane beside the Task shows the tab now: Watch has nothing
   // to open then; a Pane elsewhere is none (#4363). A phone shows one
   // Pane, so never both.
-  const shows = useSyncExternalStore(hearing, () => {
+  const shows = useSyncExternalStore(hearBeside, () => {
     const window = windowNow()
     return !!window && watchedBeside(window, agent, project, tab.id)
   })

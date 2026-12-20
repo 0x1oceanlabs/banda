@@ -29,6 +29,7 @@ import {
   type Watched,
   watchingAt,
 } from "./tabs"
+import { watchLists } from "./threads"
 
 /** The browser Panes among `panes`, by their first tab's page: of
  * `project` alone, where it is said, as a machine's tab is its Project's. */
@@ -185,18 +186,14 @@ export function watchedBeside(
   return !!holder && shows(holder, tab)
 }
 
-/** Calls `listener` as what `watchedBeside` reads may change: a browser
- * Pane, or the Tiling of `window`, as a Pane opens or moves (#4369);
- * returns how to stop. */
-export function hearBeside(
-  window: WindowApi | null,
-  listener: () => void
-): () => void {
-  const stopHolders = watchHolders(listener)
-  const stopTiled = window?.tiled.subscribe(listener)
+/** Calls `listener` as what `watchedBeside` reads of the module's
+ * window may change: a browser Pane; the window as it comes or goes, its
+ * Tiling as a Pane opens or moves (#4369), and its lists as a Thread is
+ * listed after a reload (#4587). Returns how to stop. */
+export function hearBeside(listener: () => void): () => void {
+  const stops = [watchLists(listener), watchHolders(listener)]
   return () => {
-    stopHolders()
-    stopTiled?.()
+    for (const stop of stops) stop()
   }
 }
 
