@@ -11,7 +11,8 @@ took twice another's time. A new test counts 5 seconds until
 runs the specs `client/desktop/playwright.config.ts` lists in
 `AT_THE_DOOR` once more, the page at the door of an engine no window
 started, in `BANDA_CHROMIUM`'s browser: a second client shows the same.
-It has three shards, shared out by the same times.
+It has three shards, shared out by the window's times of the same tests,
+which stand in for the door's.
 One status, `ci`, sums them up. A PR that changes only Markdown at the
 repository's top or in `docs/`, or banda.so's own files, passes it
 without running them. Any other Markdown runs them: a build or a test
