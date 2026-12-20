@@ -63,9 +63,9 @@ test("a terminal's right click copies, pastes, selects all, clears and acts on a
   await canvas.click({ button: "right", position: below })
   const paste = menu.getByRole("menuitem", { name: /^Paste/ })
   if (atDoor()) {
-    // A tab's menu Paste does nothing yet (#4641): offered, and the words
-    // are typed.
-    await expect(paste).toBeVisible()
+    // A tab pastes by its own keys alone (ADR 0063, decision 3): its menu
+    // shows them, and the words are typed here.
+    await expect(paste).toBeDisabled()
     await page.keyboard.press("Escape")
     await page.keyboard.type("pasted\n")
   } else {
