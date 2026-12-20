@@ -48,6 +48,7 @@ export function Preview({
   local,
   kept,
   keep,
+  picks,
   instead,
   after,
 }: {
@@ -63,6 +64,9 @@ export function Preview({
   local?: PreviewProps["local"]
   kept: Kept
   keep: (kept: Kept) => void
+  /** The previewers this Pane alone was picked, by extension, over those
+   * `files.toml` keeps (`usePicked`). */
+  picks?: Picks
   /** What shows where no previewer draws the file here; its facts when
    * none is given. */
   instead?: ReactNode
@@ -70,7 +74,7 @@ export function Preview({
   after?: ReactNode
 }) {
   const url = useFileUrl(engine, project, stat.path, stat.modified)
-  const previewer = usePicked(stat, url)
+  const previewer = usePicked(stat, url, picks)
   const signal = useSignal(`${stat.path}\0${stat.modified}`)
   const read = useCallback(
     (range?: Bytes) => readBytes(url, range, signal),
@@ -200,14 +204,21 @@ export function Look({
   )
 }
 
+/** Previewers by the extension they draw, as `files.toml`'s
+ * `[previewers]`. */
+export type Picks = { [extension: string]: string }
+
 /** The previewer that draws `stat`: undefined while the bytes it starts
- * with are read from `url` to tell, null when none draws it. */
+ * with are read from `url` to tell, null when none draws it. A pick of
+ * the Pane's own (`mine`) goes before the one `files.toml` keeps. */
 export function usePicked(
   stat: Pick<Stat, "path" | "mime">,
-  url: string | null | undefined
+  url: string | null | undefined,
+  mine?: Picks
 ): Previewer | null | undefined {
   const all = usePreviewers()
-  const picks = useLookFile(FILES_FILE).previewers
+  const kept = useLookFile(FILES_FILE).previewers
+  const picks = mine ? { ...kept, ...mine } : kept
   const known = { path: stat.path, mime: stat.mime ?? null }
   const wants = wantsHead(all, known)
   const head = useHead(wants ? url : null, headLength(all))

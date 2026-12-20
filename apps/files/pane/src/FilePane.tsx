@@ -59,7 +59,7 @@ import { draftKey, draftOf, hearDrafts } from "./draft"
 import { Card, Facts, Gone, Loading } from "./Facts"
 import { HeaderButton } from "./HeaderButton"
 import { peeking } from "./peek"
-import { Preview, usePicked } from "./Preview"
+import { type Picks, Preview, usePicked } from "./Preview"
 import { type Shown, useFile } from "./read"
 import { outsideOf } from "./where"
 import { showing, workedIn } from "./work"
@@ -78,6 +78,9 @@ export type FileArgs = {
   source?: boolean
   /** Its text is edited. */
   edit?: boolean
+  /** The previewers this Pane was picked, by extension, where the device
+   * keeps no pick in `files.toml`, as a tab at a door (#4676). */
+  previewers?: Picks
 }
 
 /** How long "Saved" shows by the title, in ms. */
@@ -256,9 +259,14 @@ function FilePane({
   }, [peek])
 
   // What the previewer keeps is the rest of the args.
-  const { path: asked, line, ...kept } = args
+  const { path: asked, line, previewers, ...kept } = args
   const keep = (next: Kept) =>
-    update({ path: asked, line, ...next } as FileArgs)
+    update({
+      path: asked,
+      line,
+      ...(previewers && { previewers }),
+      ...next,
+    } as FileArgs)
 
   return (
     // A key or a click here, and text picked here, keep Follow waiting.
@@ -270,7 +278,24 @@ function FilePane({
       onPointerDownCapture={() => workedIn(project)}
     >
       {file && !peek && file.stat.kind === "file" && (
-        <OpenWith stat={file.stat} run={run} />
+        <OpenWith
+          stat={file.stat}
+          run={run}
+          picks={previewers}
+          pick={
+            // Only the machine's own window keeps a pick in files.toml, a
+            // file of the device (ADR 0146, decision 4): the desktop, as
+            // it alone draws a webview (`device.settings.own`). A tab
+            // keeps it in this Pane.
+            device?.has("webview") === false
+              ? (extension, id) =>
+                  update({
+                    ...args,
+                    previewers: { ...previewers, [extension]: id },
+                  })
+              : undefined
+          }
+        />
       )}
       {file && outside && <Outside path={outside} line={args.line ?? null} />}
       <Body
@@ -285,6 +310,7 @@ function FilePane({
         local={local}
         kept={kept as Kept}
         keep={keep}
+        picks={previewers}
       />
     </div>
   )
@@ -311,17 +337,22 @@ function useEdits(project: ProjectId, path: string | null) {
 }
 
 /** "Open with…": the previewers that draw the file, the one that does now
- * picked; a pick is kept for its extension, in `files.toml`. */
+ * picked; a pick is kept for its extension, in `files.toml`, or by `pick`
+ * in this Pane alone where it is given, as `picks`. */
 function OpenWith({
   stat,
   run,
+  picks,
+  pick,
 }: {
   stat: Stat
   run: PaneProps<FileArgs>["run"]
+  picks?: Picks
+  pick?: (extension: string, id: string) => void
 }) {
   const all = usePreviewers()
   // Only a file that its name or MIME type matches has more than one.
-  const picked = usePicked(stat, null)
+  const picked = usePicked(stat, null, picks)
   const extension = extensionOf(stat.path)
   const others = previewersFor(all, { path: stat.path, mime: stat.mime })
   if (!picked || !extension || others.length < 2) return null
@@ -346,7 +377,9 @@ function OpenWith({
             <DropdownMenuRadioGroup
               value={picked.id}
               onValueChange={(id: string) =>
-                run?.("files.previewer", { extension, previewer: id })
+                pick
+                  ? pick(extension, id)
+                  : run?.("files.previewer", { extension, previewer: id })
               }
             >
               <DropdownMenuLabel>
@@ -414,13 +447,22 @@ function Body({
   local,
   kept,
   keep,
+  picks,
 }: {
   shown: Shown
   path: string
   peek: boolean
 } & Pick<
   Parameters<typeof Preview>[0],
-  "line" | "engine" | "project" | "run" | "runs" | "local" | "kept" | "keep"
+  | "line"
+  | "engine"
+  | "project"
+  | "run"
+  | "runs"
+  | "local"
+  | "kept"
+  | "keep"
+  | "picks"
 >) {
   switch (shown.state) {
     case "loading":
@@ -458,6 +500,7 @@ function Body({
       local={local}
       kept={kept}
       keep={keep}
+      picks={picks}
     />
   )
 }
