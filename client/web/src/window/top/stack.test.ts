@@ -318,3 +318,22 @@ test("the caret comes back where it was in a text edited in place, though a fiel
   const caret = document.getSelection()?.getRangeAt(0)
   expect([caret?.startContainer, caret?.startOffset]).toEqual([text, 7])
 })
+
+test("a part that takes the keys, opened before a Pane ever had them, holds them from the Pane drawn after it until it goes; once a Pane had them, nothing is held (#4563)", () => {
+  const told = vi.fn()
+  stack.subscribe(told)
+  // Just after a start: Settings opens before the card is drawn.
+  const sheet = show("sheet", { layer: "sheet" })
+  expect(stack.held()).toBe(true)
+  // Quick Look takes no keys, and holds none.
+  const look = show("look", { keys: false })
+  look.hide()
+  sheet.drop()
+  expect(stack.held()).toBe(false)
+  expect(told).toHaveBeenCalled()
+  // A Pane had the keys: a part opened after it holds nothing, so a Pane
+  // the Person asks for, as a Task "Ask an Agent" starts, takes them.
+  pane().message.focus()
+  show("sheet", { layer: "sheet" })
+  expect(stack.held()).toBe(false)
+})

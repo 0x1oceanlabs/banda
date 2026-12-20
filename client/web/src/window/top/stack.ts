@@ -98,6 +98,8 @@ export class Stack {
   #places = new Map<string, Place>()
   /** Where they last were under them all (`staysAt`). */
   #home: Place | undefined
+  /** Who hears `held` change. */
+  #told = new Set<() => void>()
 
   /** Follows the page for as long as the Window lives: where the keys
    * go, and Esc, which it hears last. Gives what stops it. */
@@ -121,11 +123,31 @@ export class Stack {
    * back where they were. */
   show(shown: Shown): () => void {
     this.#shown.push(shown)
+    this.#tell()
     return () => {
       this.#shown = this.#shown.filter((one) => one !== shown)
       this.#back(rootOf(shown.part))
       this.#places.delete(shown.part)
+      this.#tell()
     }
+  }
+
+  /** Whether a part that takes the keys shows, opened before they were
+   * ever under it since the Window started (#4563): the Pane in front,
+   * drawn after it, as a Task of another machine is, leaves the keys to
+   * it rather than take them from the Person, and takes them once it goes. */
+  held(): boolean {
+    return this.#home === undefined && this.#shown.some((one) => one.keys)
+  }
+
+  /** Hears `held` change; gives what stops it. */
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#told.add(listener)
+    return () => this.#told.delete(listener)
+  }
+
+  #tell() {
+    for (const listener of this.#told) listener()
   }
 
   /** The part on top: on the highest layer, the last that came there. */
@@ -182,7 +204,11 @@ export class Stack {
     }
     const part = target.closest(PART)?.getAttribute("data-top")
     if (part) this.#places.set(part, place)
-    else if (staysAt(target)) this.#home = place
+    else if (staysAt(target)) {
+      const first = this.#home === undefined
+      this.#home = place
+      if (first) this.#tell()
+    }
   }
 
   /** The focus leaves `target`: the place there keeps its caret. */

@@ -1327,15 +1327,6 @@ test("on a machine with other members, a key's field and a sign-in say that thei
   })
   await page.reload()
   await expect(sidebar).toBeVisible()
-  // The card drawn again takes the keys, as at a start; Settings opened
-  // before it would go as it does (#4427).
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => document.activeElement?.closest("[data-next-card]") != null
-      )
-    )
-    .toBe(true)
   const key = "Agents of this machine’s members can read this key."
   const signIn = "Agents of this machine’s members can read this sign-in."
   const look = async (says: boolean) => {
@@ -1369,4 +1360,41 @@ test("on a machine with other members, a key's field and a sign-in say that thei
   // A member, who may run Tasks.
   others = [{ ...ann, role: "member" }]
   await look(true)
+})
+
+test("Settings opened before the card is drawn, as just after a start, keeps the keys; the card takes them once Settings goes (#4563)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await cardTask(window)
+  // The engine's workspaces come late, as a Task of another machine's do:
+  // held back after the reload until Settings shows.
+  let hold = true
+  const held: (() => void)[] = []
+  await page.routeWebSocket(/.*/, (socket) => {
+    const engine = socket.connectToServer()
+    socket.onMessage((message) => engine.send(message))
+    engine.onMessage((message) => {
+      const send = () => socket.send(message)
+      if (hold && String(message).includes('"columns"')) held.push(send)
+      else send()
+    })
+  })
+  await page.reload()
+  await expect(
+    page.getByRole("complementary", { name: "Sidebar" })
+  ).toBeVisible()
+  const settings = await openSettings(page)
+  expect(held.length).toBeGreaterThan(0)
+  hold = false
+  for (const send of held.splice(0)) send()
+  // The card is drawn under Settings, which keeps the keys and stays.
+  await expect(composer).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(settings).toBeVisible()
+  await expect(composer).not.toBeFocused()
+  await toSection(settings, "Appearance")
+  // Gone, it leaves the keys to the card.
+  await page.keyboard.press("Escape")
+  await expect(settings).toBeHidden()
+  await expect(composer).toBeFocused()
 })
