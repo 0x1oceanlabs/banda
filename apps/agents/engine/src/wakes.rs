@@ -371,8 +371,8 @@ pub struct AtTurn {
 /// trusted or not, as such a Task wakes an Arc while its engine runs.
 /// None to a caller whose Person this machine does not know, nor to an
 /// Arc of a Project whose words this one's Person holds or refuses by
-/// name, as none of its Tasks wakes it (#3518). Answered, it makes this
-/// engine read its Arcs again ([`Known`]).
+/// name, as none of its Tasks wakes it (#3518). Answered to another
+/// machine, it makes this engine read its Arcs again ([`Known::forget`]).
 pub async fn at_turn(call: &Call, known: &Known) -> Result<Vec<AtTurn>, Refusal> {
     let Ok(person) = call.own(Right::Read).await else {
         return Ok(Vec::new());
@@ -389,9 +389,9 @@ pub async fn at_turn(call: &Call, known: &Known) -> Result<Vec<AtTurn>, Refusal>
     let Some(at_turn) = call.project().read(read).await? else {
         return Ok(Vec::new());
     };
-    // An Arc catches up, made now or its machine met again: this engine
-    // may not know it yet, so the Arcs are read again (#4580).
-    known.forget();
+    if call.delivered_from_machine().is_some() {
+        known.forget();
+    }
     Ok(at_turn)
 }
 
@@ -457,7 +457,8 @@ type Read = (Instant, Vec<ArcOf>);
 
 impl Known {
     /// Reads the Arcs again for the next fact: one was made here, or
-    /// turned back, archived or brought back.
+    /// turned back, archived or brought back, or one of another machine
+    /// catches up, made now or met again, and asks [`at_turn`] (#4580).
     pub fn forget(&self) {
         let mut known = self.0.lock().unwrap();
         known.0 += 1;
