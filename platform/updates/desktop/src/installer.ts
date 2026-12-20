@@ -9,14 +9,19 @@
  * - Windows: electron-updater downloads the installer, which runs once
  *   Banda is gone, shows its own window, and starts Banda again (ADR
  *   0090, step 6).
- * - macOS (ADR 0121): an app signed ad hoc cannot swap itself, so brew
- *   takes the cask's zip into its cache while Banda runs, upgrades while
- *   the window stays, and Banda opens again from the new app.
+ * - macOS packed with the Developer ID (ADR 0205): electron-updater
+ *   downloads the zip, Squirrel.Mac swaps the app as Banda quits, and
+ *   Banda opens again from it once it is swapped.
+ * - macOS signed ad hoc (ADR 0121): an app signed ad hoc cannot swap
+ *   itself, so brew takes the cask's zip into its cache while Banda runs,
+ *   upgrades while the window stays, and Banda opens again from the new
+ *   app.
  */
 import { app } from "electron"
 import { autoUpdater, type UpdateInfo } from "electron-updater"
+import { startAfter } from "./after"
 import type { App } from "./app"
-import type { Brew } from "./brew"
+import { type Brew, reopening } from "./brew"
 
 /** How long the page has to draw "Restarting" before Banda quits for
  * Windows' installer. */
@@ -105,6 +110,73 @@ export function windowsInstaller(mine: Pick<App, "quits">): Installer {
         // The installer shows Banda's card while it works, as Banda has
         // none then, and starts Banda itself (client/desktop/setup).
         autoUpdater.quitAndInstall(false, true)
+      }, SAID)
+    },
+    quitting(installs) {
+      autoUpdater.autoInstallOnAppQuit = installs
+    },
+  }
+}
+
+/**
+ * `bash -c <it> _ BUNDLE VERSION OPEN…`: once the app at BUNDLE is
+ * VERSION, as Squirrel.Mac's ShipIt swaps it after Banda is gone, runs
+ * OPEN…; after 30 s, the app as it is.
+ */
+export const AFTER_SWAP = [
+  "n=0",
+  'until [[ $(/usr/bin/defaults read "$1/Contents/Info" CFBundleShortVersionString 2>/dev/null) == "$2" ]] || ((n++ >= 150)); do sleep 0.2; done',
+  "shift 2",
+  'exec "$@"',
+].join("; ")
+
+/** A Mac's installer where the app at `bundle` was packed with the
+ * Developer ID (ADR 0205): electron-updater's, whose Squirrel.Mac swaps
+ * the app as Banda quits. Banda opens itself again once it is swapped,
+ * with no window where it had none, as brew's does (ADR 0121, decision
+ * 3): Squirrel's own start would show one. */
+export function squirrelInstaller(
+  mine: Pick<App, "quits">,
+  bundle: string
+): Installer {
+  /** What hears the download that runs. */
+  let taking: Taking | undefined
+  /** The version installed, which Banda opens again from. */
+  let ready = ""
+  autoUpdater.autoInstallOnAppQuit = true
+  autoUpdater.autoRunAppAfterInstall = false
+  autoUpdater.on("download-progress", (progress) =>
+    taking?.progress(progressOf(progress))
+  )
+  autoUpdater.on("update-downloaded", () => taking?.done(true))
+  return {
+    name: "Banda",
+    downloads: true,
+    unseen: true,
+    cannot: () => undefined,
+    take(_info, on) {
+      taking = on
+      // The same error comes as an "error" event.
+      autoUpdater.downloadUpdate().catch(() => {})
+    },
+    install(version) {
+      ready = version
+      return Promise.resolve(true)
+    },
+    relaunch(hidden) {
+      setTimeout(() => {
+        // Quit meanwhile, as the Person asked: that quit installs it.
+        if (mine.quits()) return
+        startAfter([
+          "/bin/bash",
+          "-c",
+          AFTER_SWAP,
+          "_",
+          bundle,
+          ready,
+          ...reopening(bundle, hidden),
+        ])
+        autoUpdater.quitAndInstall()
       }, SAID)
     },
     quitting(installs) {

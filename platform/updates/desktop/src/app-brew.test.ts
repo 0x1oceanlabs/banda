@@ -23,7 +23,10 @@ const electron = vi.hoisted(() => ({
 vi.mock("electron", () => ({ app: electron }))
 /** The cask that installed this Banda: none, unless a test says. */
 const cask = vi.hoisted(() => ({ brew: undefined as Brew | undefined }))
-vi.mock("./brew", () => ({ brewOf: () => cask.brew }))
+vi.mock("./brew", async (original) => ({
+  ...(await original<typeof import("./brew")>()),
+  brewOf: () => cask.brew,
+}))
 
 import { type App, type Updates, updates } from "./app"
 import type { Brew } from "./brew"

@@ -36,6 +36,10 @@ export default {
     version,
     description: DESCRIPTION,
     desktopName: `${channel.folder}.desktop`,
+    // Signed with the Developer ID, the Mac's app swaps itself, and one
+    // signed ad hoc goes through brew: the updater reads which here
+    // (platform/updates/desktop/src/app.ts, ADR 0205, decision 2).
+    ...(developerId ? { signed: "developer-id" } : {}),
   },
   // Main and its preload are bundled (build.mjs); the packages it leaves
   // out of the bundle come from node_modules.

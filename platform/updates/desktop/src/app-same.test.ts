@@ -16,11 +16,13 @@ const updater = vi.hoisted(() => ({
   setFeedURL: vi.fn(),
   quitAndInstall: vi.fn(),
   autoInstallOnAppQuit: false,
+  autoRunAppAfterInstall: true,
 }))
 const electron = vi.hoisted(() => ({
   isPackaged: true,
   getVersion: () => "0.1.0-dev.826",
   getPath: (): string => "/nowhere",
+  getAppPath: (): string => "/nowhere",
   quit: vi.fn(),
   on() {},
 }))
@@ -29,11 +31,18 @@ vi.mock("electron-updater", () => ({
   Provider: class {},
 }))
 vi.mock("electron", () => ({ app: electron }))
-vi.mock("node:child_process", () => ({ spawn: () => ({ unref() {} }) }))
+const spawned = vi.hoisted(() =>
+  vi.fn((_command: string, _args: string[]) => ({ unref() {} }))
+)
+vi.mock("node:child_process", () => ({ spawn: spawned }))
 const cask = vi.hoisted(() => ({ brew: undefined as Brew | undefined }))
-vi.mock("./brew", () => ({ brewOf: () => cask.brew }))
+vi.mock("./brew", async (original) => ({
+  ...(await original<typeof import("./brew")>()),
+  brewOf: () => cask.brew,
+}))
 
 import { type App, appOf, updates } from "./app"
+import { AFTER_SWAP } from "./installer"
 import type { Brew } from "./brew"
 
 const NEW = "0.1.0-dev.827"
@@ -43,6 +52,7 @@ const looked = (): UpdateState => ({
   looked: Date.now(),
 })
 const platform = process.platform
+const execPath = process.execPath
 let events: EventEmitter
 let folder: string
 let alone = false
@@ -61,13 +71,16 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(folder, { recursive: true, force: true })
   Object.defineProperty(process, "platform", { value: platform })
+  Object.defineProperty(process, "execPath", { value: execPath })
   vi.unstubAllEnvs()
   vi.clearAllTimers()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
-type System = "Linux" | "macOS" | "Windows"
+/** macOS's app signed ad hoc, which brew updates (ADR 0121), and one
+ * packed with the Developer ID, which swaps itself (ADR 0205). */
+type System = "Linux" | "macOS" | "macOS signed" | "Windows"
 
 /** Banda Dev on `system`, and whether it restarted into the new version. */
 function on(system: System) {
@@ -75,16 +88,28 @@ function on(system: System) {
   writeFileSync(image, "")
   vi.stubEnv("APPIMAGE", system === "Linux" ? image : "")
   vi.stubEnv("BANDA_UPDATES", "")
+  const mac = system.startsWith("macOS")
   Object.defineProperty(process, "platform", {
-    value: { Linux: "linux", macOS: "darwin", Windows: "win32" }[system],
+    value: system === "Linux" ? "linux" : mac ? "darwin" : "win32",
   })
+  // Where electron-builder put the app, and what it wrote of its signing.
+  const app = join(folder, "Banda Dev.app")
+  Object.defineProperty(process, "execPath", {
+    value: mac ? join(app, "Contents/MacOS/banda-dev") : execPath,
+  })
+  const packed = join(app, "Contents/Resources/app.asar")
+  mkdirSync(packed, { recursive: true })
+  const signed = system === "macOS signed" ? { signed: "developer-id" } : {}
+  writeFileSync(join(packed, "package.json"), JSON.stringify(signed))
+  electron.getAppPath = () => packed
   const brew = {
     newest: vi.fn(async () => NEW),
     fetch: vi.fn(async () => {}),
     upgrade: vi.fn(async () => true),
     reopen: vi.fn(),
   }
-  cask.brew = system === "macOS" ? brew : undefined
+  // brew installed both of a Mac's; the signed one takes no brew.
+  cask.brew = mac ? brew : undefined
   const mine: App = {
     name: "Banda Dev",
     folder: "banda-dev",
@@ -116,15 +141,17 @@ function on(system: System) {
       events.emit("update-downloaded", { version: NEW, downloadedFile })
       await vi.advanceTimersByTimeAsync(0)
     },
-    // Windows' installer quits Banda; the others quit by themselves.
+    // electron-updater's installers quit Banda; the others quit by
+    // themselves.
     restarted: () =>
-      system === "Windows"
+      system === "Windows" || system === "macOS signed"
         ? updater.quitAndInstall.mock.calls.length > 0
         : electron.quit.mock.calls.length > 0,
+    brew,
   }
 }
 
-const SYSTEMS: System[] = ["Linux", "macOS", "Windows"]
+const SYSTEMS: System[] = ["Linux", "macOS", "macOS signed", "Windows"]
 
 it.each(SYSTEMS)(
   "on %s, Update says Installing, then Restarting, and restarts",
@@ -161,10 +188,42 @@ it.each(SYSTEMS)(
     alone = true
     await vi.advanceTimersByTimeAsync(61_000)
     // A Mac's lives in the menu bar; the others have no tray yet (#1870).
-    expect(banda.restarted()).toBe(system === "macOS")
+    expect(banda.restarted()).toBe(system.startsWith("macOS"))
     expect(banda.said().filter((word) => word !== "downloading")).toEqual([
       "none",
       "ready",
     ])
   }
 )
+
+it("a Mac packed with the Developer ID swaps itself, asks nothing of brew, and opens again once swapped, as it was (ADR 0205)", async () => {
+  const banda = on("macOS signed")
+  await banda.offered()
+  expect(updater.downloadUpdate).toHaveBeenCalled()
+  expect(updater.autoRunAppAfterInstall).toBe(false)
+  alone = true
+  await vi.advanceTimersByTimeAsync(61_000)
+  expect(updater.quitAndInstall).toHaveBeenCalled()
+  expect(banda.brew.newest).not.toHaveBeenCalled()
+  expect(banda.brew.upgrade).not.toHaveBeenCalled()
+  // What opens it again waits for Squirrel's swap to the new version,
+  // then opens the app with no window, as it had none.
+  const [, args] = spawned.mock.calls.at(-1)!
+  expect(args).toEqual([
+    "-c",
+    expect.stringContaining('exec "$@"'),
+    String(process.pid),
+    "/bin/bash",
+    "-c",
+    AFTER_SWAP,
+    "_",
+    join(folder, "Banda Dev.app"),
+    NEW,
+    "/usr/bin/open",
+    "-g",
+    "-j",
+    join(folder, "Banda Dev.app"),
+    "--args",
+    "--hidden",
+  ])
+})

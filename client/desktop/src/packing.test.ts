@@ -28,6 +28,7 @@ type Config = {
   extraResources: Resource[]
   linux: { extraResources: Resource[] }
   mac: { extraResources: Resource[] } & Record<string, unknown>
+  extraMetadata: Record<string, unknown>
   electronFuses: Record<string, boolean>
   win: {
     target: { target: string; arch: string[] }[]
@@ -207,7 +208,13 @@ test("the Mac's app is signed with a Developer ID where the pack is given one, e
     hardenedRuntime: false,
     notarize: false,
   })
+  // The updater reads which way it was signed (ADR 0205).
+  vi.resetModules()
+  expect((await config()).extraMetadata).not.toHaveProperty("signed")
   const signed = await mac({ CSC_LINK: "developer-id.p12" })
+  expect((await config()).extraMetadata).toMatchObject({
+    signed: "developer-id",
+  })
   expect(signed).not.toHaveProperty("identity")
   expect(signed).toMatchObject({
     hardenedRuntime: true,
