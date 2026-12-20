@@ -40,6 +40,7 @@ import {
 } from "@banda/ui/components/context-menu"
 import { FindBar, round } from "@banda/ui/components/find-bar"
 import { MODS } from "@banda/ui/lib/keys"
+import { keepFile } from "@banda/ui/lib/upload"
 import { bringsFiles } from "@banda/ui/lib/file-drag"
 import { toast } from "@banda/ui/components/sonner"
 import { linkHint, outsideClick, outsideHint } from "@banda/ui/lib/links"
@@ -448,7 +449,8 @@ function Screen({
   files: boolean
   /** Pastes into what has the focus; none where no window does. */
   paste?: () => void
-  /** What files dropped on it type (`dropped.ts`). */
+  /** What files dropped on it type (`dropped.ts`); those to keep on its
+   * machine first are kept there, and their paths typed. */
   dropped: (data: DataTransfer) => Dropped | null
   /** This Pane picked its shell's ID as it opened: no shell has it yet. */
   fresh: boolean
@@ -1031,9 +1033,24 @@ function Screen({
             toast.warning(drop.why, { id: `drop ${drop.why}` })
             return
           }
-          setByAgent(false)
-          surface.current?.focus()
-          surface.current?.paste(typedOf(drop.paths))
+          const typed = (paths: readonly string[]) => {
+            setByAgent(false)
+            surface.current?.focus()
+            surface.current?.paste(typedOf(paths))
+          }
+          if ("paths" in drop) return typed(drop.paths)
+          // Its path comes once its bytes reached the machine: till then
+          // the Person sees they go.
+          const id = `keep ${drop.keep.map((one) => one.name).join(" ")}`
+          toast.loading("Sending the file to the terminal's machine…", { id })
+          const keeping = drop.keep.map((one) => keepFile(engine, project, one))
+          Promise.all(keeping).then(
+            (paths) => {
+              toast.dismiss(id)
+              typed(paths)
+            },
+            (error: unknown) => toast.error(words(error, "the file"), { id })
+          )
         }}
       >
         <ContextMenu>

@@ -48,7 +48,7 @@ import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import { useAgentsTold, useStartsOn } from "./starts-on"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
-import { bytesOf } from "../composer/upload"
+import { bytesOf, keepFile } from "@banda/ui/lib/upload"
 import { draftsProject, noProjectYet, useNewArc } from "./new-arc"
 import { useThreadQueue } from "./queued"
 import { mark, type PersonMark } from "../list/sent"
@@ -457,7 +457,12 @@ export function useThreadSession({
     attach: ({ mime, name, file }: Attaching) =>
       holdFor(async () => {
         const target = await ensureProject()
-        const bytes = await bytesOf(engine, target, "attach", file)
+        const bytes = await bytesOf(
+          engine,
+          target,
+          { method: "agents.upload", use: "attach" },
+          file
+        )
         const asked = { mime, ...(name && { name }), ...bytes }
         return engine.command("agents.attach", asked, target)
       }),
@@ -468,16 +473,7 @@ export function useThreadSession({
   const keep = (file: File) =>
     acting.act(
       named("the file", () =>
-        holdFor(async () => {
-          const target = await ensureProject()
-          const bytes = await bytesOf(engine, target, "keep", file)
-          const kept = await engine.command(
-            "agents.keep",
-            { name: file.name, ...bytes },
-            target
-          )
-          return kept.path
-        })
+        holdFor(async () => keepFile(engine, await ensureProject(), file))
       )
     )
   // The files `@` names come from the Project's folder, as the files

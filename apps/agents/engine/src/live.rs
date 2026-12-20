@@ -465,7 +465,7 @@ impl Live {
         // process may write: one process is the Project's (#3626). Only
         // in a trusted one, where an Arc may be.
         let holes = Holes {
-            reads: kept::roots(data),
+            reads: vec![kept::folder(data)],
             writes: (trusted
                 .then(|| crate::memory::hole(data))
                 .flatten()

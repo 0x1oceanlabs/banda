@@ -4,6 +4,8 @@ import type { CommandMethod } from "../CommandMethod";
 import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
 import type { Issued } from "../bytes/Issued";
+import type { Keep } from "../bytes/Keep";
+import type { Kept } from "../bytes/Kept";
 import type { AccountUse } from "./AccountUse";
 import type { Answer } from "./Answer";
 import type { AnswerIssue } from "./AnswerIssue";
@@ -39,9 +41,7 @@ import type { ImageData } from "./ImageData";
 import type { ImportMarks } from "./ImportMarks";
 import type { Imported } from "./Imported";
 import type { Inbounds } from "./Inbounds";
-import type { Keep } from "./Keep";
 import type { Keeps } from "./Keeps";
-import type { Kept } from "./Kept";
 import type { LaterAsk } from "./LaterAsk";
 import type { Leave } from "./Leave";
 import type { LinkVisual } from "./LinkVisual";
@@ -373,7 +373,8 @@ attach: CommandMethod<Attach, Image>,
 image: CallMethod<OneImage, ImageData>, 
 /**
  * A file a message points at, kept in the Project: one dropped on
- * the Thread, or a long text pasted.
+ * the Thread, or a long text pasted. `bytes.keep` under its old
+ * name, for a window from before it.
  */
 keep: CommandMethod<Keep, Kept>, 
 /**

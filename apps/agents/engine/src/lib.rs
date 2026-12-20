@@ -48,7 +48,7 @@ mod handoff;
 mod held;
 mod images;
 mod issues;
-mod kept;
+use banda_bytes::kept;
 mod lanes;
 mod laters;
 pub mod laying;
@@ -147,7 +147,7 @@ use to_machine::{
 use to_project::MoveThread;
 use touching::Touching;
 use ts_rs::TS;
-use upload::{Came, Upload, Uploaded};
+use upload::{Came, Upload};
 use visuals::{Inlined, Visuals};
 
 /// How long a turn at work says nothing before it shows stuck.
@@ -804,8 +804,9 @@ banda_kernel::methods! {
         /// An image's bytes.
         call image(OneImage) -> ImageData, Read;
         /// A file a message points at, kept in the Project: one dropped on
-        /// the Thread, or a long text pasted.
-        command keep(Keep) -> Kept, Write;
+        /// the Thread, or a long text pasted. `bytes.keep` under its old
+        /// name, for a window from before it.
+        command keep(kept::Keep) -> kept::Kept, Write;
         /// Shows your Person a finished HTML page in your Task, above
         /// your reply: a mockup, a chart, a diagram, how a feature works,
         /// an animation, a sound. Don't announce or describe it after;
@@ -1219,28 +1220,6 @@ struct Attach {
     #[serde(default)]
     #[ts(optional = nullable)]
     name: Option<String>,
-}
-
-/// A file for a message to point at: the name it came with, and its bytes
-/// in base64 as `data` or sent up by the token `bytes` (`agents.upload`).
-#[derive(Deserialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-struct Keep {
-    name: String,
-    #[serde(default)]
-    #[ts(optional)]
-    data: Option<String>,
-    #[serde(default)]
-    #[ts(optional)]
-    bytes: Option<String>,
-}
-
-/// Where a file kept for a message is: its path in the Project, which the
-/// message writes as `@path`.
-#[derive(Clone, Debug, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Kept {
-    pub path: String,
 }
 
 /// A page to show in your Task.
@@ -2156,11 +2135,10 @@ impl Agents {
     ) -> Result<Image, Refusal> {
         // Refused before bytes sent up are taken, so they are not lost.
         rules::message::may_carry_kind(&mime)?;
-        let (image, bytes) =
-            match upload::sent(&self.bytes, &call, data, bytes, Uploaded::Attach).await? {
-                Came::Up(bytes) => images::prepared(mime, bytes, name)?,
-                Came::Base64(data) => images::prepare(mime, &data, name)?,
-            };
+        let (image, bytes) = match upload::sent(&self.bytes, &call, data, bytes).await? {
+            Came::Up(bytes) => images::prepared(mime, bytes, name)?,
+            Came::Base64(data) => images::prepare(mime, &data, name)?,
+        };
         let project = call.project();
         let images = Images::of(project.data());
         // The file first: a row never names bytes that are not
@@ -2177,18 +2155,8 @@ impl Agents {
         kept
     }
 
-    async fn keep(&self, call: Call, Keep { name, data, bytes }: Keep) -> Result<Kept, Refusal> {
-        // Refused before bytes sent up are taken, so they are not lost.
-        let name = rules::message::kept_name(&name)?;
-        let bytes = match upload::sent(&self.bytes, &call, data, bytes, Uploaded::Keep).await? {
-            Came::Up(bytes) => bytes,
-            Came::Base64(data) => decoded(&data, "file")?,
-        };
-        rules::message::may_keep(bytes.len() as u64)?;
-        let path = kept::keep(call.project().data(), name, bytes)
-            .await
-            .map_err(Error::from)?;
-        Ok(Kept { path })
+    async fn keep(&self, call: Call, ask: kept::Keep) -> Result<kept::Kept, Refusal> {
+        self.bytes.keep(call, ask).await
     }
 
     async fn image(&self, call: Call, asked: OneImage) -> Result<ImageData, Refusal> {

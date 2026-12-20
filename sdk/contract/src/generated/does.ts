@@ -244,6 +244,8 @@ export const DOES = {
   "apps.set": "act",
   "apps.export": "read",
   "bytes.issue": "read",
+  "bytes.upload": "read",
+  "bytes.keep": "act",
   "harnesses.list": "read",
   "harnesses.accounts": "read",
   "harnesses.sign_ins": "read",

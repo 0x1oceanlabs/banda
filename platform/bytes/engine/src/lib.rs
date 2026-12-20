@@ -28,6 +28,7 @@
 //! holds it reads its file.
 
 mod file;
+pub mod kept;
 mod kinds;
 mod range;
 mod received;
@@ -379,6 +380,14 @@ banda_kernel::methods! {
         /// or SVG page at `/p/<token>`, into a frame alone and sandboxed. The token serves that file, as it
         /// is now, until `until`, an hour.
         call issue(Issue) -> Issued, Read;
+        /// A token for a window to send up a file of `size` bytes that
+        /// `keep` then keeps, at `PUT /u/<token>`; an Agent is given none.
+        call upload(kept::Upload) -> Issued, Write, read;
+        /// Keeps a file the Person dropped, on a Thread or a terminal, in
+        /// the Project's data, out of its folder and git, and answers its
+        /// absolute path: its bytes in base64, or sent up by `upload`'s
+        /// token. One place keeps every dropped file.
+        command keep(kept::Keep) -> kept::Kept, Write;
     }
 }
 

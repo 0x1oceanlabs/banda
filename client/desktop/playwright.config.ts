@@ -18,6 +18,7 @@ const AT_THE_DOOR = [
   "act.spec.ts",
   "app-view.spec.ts",
   "door-origin.spec.ts",
+  "drop.spec.ts",
   "effort.spec.ts",
   "files-agent.spec.ts",
   "files-edit.spec.ts",

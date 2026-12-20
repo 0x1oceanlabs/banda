@@ -34,44 +34,43 @@ pub(crate) enum Uploaded {
     Keep,
 }
 
-impl Uploaded {
-    fn name(self) -> &'static str {
-        match self {
-            Uploaded::Attach => "attach",
-            Uploaded::Keep => "keep",
-        }
-    }
-}
-
 /// What a call sent: bytes in base64, or bytes sent up and taken.
 pub(crate) enum Came {
     Base64(String),
     Up(Vec<u8>),
 }
 
+/// The use a ticket for `attach`'s bytes is for.
+const ATTACH: &str = "attach";
+
 /// A token for `call`'s window to send up to `size` bytes for `used`, at
-/// most what that command takes.
+/// most what that command takes: `keep`'s is `bytes.upload`'s, as
+/// `bytes.keep` takes them (#4600).
 pub(crate) async fn ticket(
     bytes: &Bytes,
     call: &Call,
     Upload { used, size }: Upload,
 ) -> Result<Issued, Refusal> {
-    crate::rules::message::may_upload(matches!(used, Uploaded::Attach), size)?;
-    bytes.ticket(call, used.name(), size).await
+    match used {
+        Uploaded::Attach => {
+            crate::rules::message::may_upload(size)?;
+            bytes.ticket(call, ATTACH, size).await
+        }
+        Uploaded::Keep => bytes.keep_ticket(call, size).await,
+    }
 }
 
-/// What `call` sends for `used`: bytes in base64 as `data`, or sent up by
-/// the token `token`, taken here. One of them.
+/// What `call` sends for `attach`: bytes in base64 as `data`, or sent up
+/// by the token `token`, taken here. One of them.
 pub(crate) async fn sent(
     bytes: &Bytes,
     call: &Call,
     data: Option<String>,
     token: Option<String>,
-    used: Uploaded,
 ) -> Result<Came, Refusal> {
     match (data, token) {
         (Some(data), None) => Ok(Came::Base64(data)),
-        (None, Some(token)) => Ok(Came::Up(bytes.take(call, &token, used.name()).await?)),
+        (None, Some(token)) => Ok(Came::Up(bytes.take(call, &token, ATTACH).await?)),
         _ => Err(Refusal::invalid(
             "The bytes come in base64 as `data`, or sent up as `bytes`: one of them.",
         )),
