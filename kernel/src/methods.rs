@@ -524,14 +524,13 @@ pub trait Declared {
 /// ```
 ///
 /// Each variant is one fact, its fields the payload: an Event's `kind` and
-/// `payload`. It makes, on the enum, `VERSION`; `emit(tx, subject,
-/// author)`, which writes the fact with its kind and version, so no part
-/// says them twice; `read(event)`, which reads one back by the same
-/// declaration; [`Declared`], by which [`Tx::say`](crate::Tx::say)
-/// writes it; and its TypeScript type, written in the folder after
-/// `in`, which the part's `methods!` names after `facts` so the contract
-/// lists it. Every fact is its part's own: none is published yet (ADR
-/// 0082, decision 5).
+/// `payload`. It makes, on the enum, `VERSION`; [`Declared`], by which
+/// [`Tx::say`](crate::Tx::say), the one write of a fact, writes it with
+/// its kind and version, so no part says them twice; `read(event)`, which
+/// reads one back by the same declaration; and its TypeScript type,
+/// written in the folder after `in`, which the part's `methods!` names
+/// after `facts` so the contract lists it. Every fact is its part's own:
+/// none is published yet (ADR 0082, decision 5).
 #[macro_export]
 macro_rules! facts {
     (
@@ -557,17 +556,6 @@ macro_rules! facts {
             /// The folder of the contract's `generated/` its TypeScript
             /// type is written in.
             $vis const DIR: &'static str = $dir;
-
-            /// Writes it in `tx`, about `subject`, by `author`: its kind,
-            /// its version and its payload, as the log holds them.
-            $vis fn emit<'t>(
-                &self,
-                tx: &'t mut $crate::Tx<'_>,
-                subject: Option<&str>,
-                author: $crate::Participant,
-            ) -> Result<&'t $crate::Event, $crate::Error> {
-                tx.say(self, subject, author)
-            }
 
             /// `event` as one of them, by its kind and payload: none for
             /// another kind, a payload that is not its kind's, or a version

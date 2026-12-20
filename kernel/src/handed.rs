@@ -24,11 +24,10 @@
 //! with each move.
 
 use crate::error::Error;
-use crate::events::Event;
 use crate::project::Project;
 use crate::projects::Own;
 use crate::store::KERNEL;
-use crate::{EventId, Kernel, Participant, ProjectId, Refusal};
+use crate::{Kernel, Participant, ProjectId, Refusal};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -339,7 +338,7 @@ impl Kernel {
                 }
                 let mut handed = Handed::default();
                 (handed.to, handed.name, handed.epoch) = (to, name, epoch_of(&tx.kernel())? + 1);
-                HandedFact::HandedOff(handed.clone()).emit(tx, None, by)?;
+                tx.say(&HandedFact::HandedOff(handed.clone()), None, by)?;
                 Ok(Some(handed))
             })
             .await?;
@@ -370,7 +369,7 @@ impl Kernel {
                         .into());
                     }
                 };
-                HandedFact::TakenBack(back(&handed)).emit(tx, None, by)?;
+                tx.say(&HandedFact::TakenBack(back(&handed)), None, by)?;
                 Ok(None)
             })
             .await?;
@@ -395,7 +394,7 @@ pub(crate) async fn doubled(
             return Ok(Some(fence));
         }
         met.epoch = epoch_of(&tx.kernel())?.max(at);
-        HandedFact::Doubled(met.clone()).emit(tx, None, by)?;
+        tx.say(&HandedFact::Doubled(met.clone()), None, by)?;
         Ok(Some(met))
     };
     project.store().hand(doubled).await?;
@@ -432,20 +431,7 @@ pub(crate) fn landed(
         }),
         false => HandedFact::TakenBack(back(&handed)),
     };
-    let (kind, version, payload) = crate::Declared::declared(&fact)?;
-    let mut event = Event {
-        seq: 0,
-        id: EventId::new(),
-        module: KERNEL.to_owned(),
-        kind,
-        version,
-        subject: None,
-        author: by,
-        at: crate::now_ms(),
-        payload,
-        source: Some(source),
-    };
-    crate::events::append(sql, &mut event).map_err(Error::from)?;
+    crate::store::said::said(sql, &fact, KERNEL, None, by, crate::now_ms(), source)?;
     Ok(())
 }
 

@@ -39,7 +39,7 @@ pub fn ask(
     } else {
         Fact::WatchEnded(watched)
     };
-    fact.emit(tx, Some(&pull.url()), author)?;
+    tx.say(&fact, Some(&pull.url()), author)?;
     Ok(())
 }
 

@@ -891,7 +891,7 @@ impl Apps {
         let (author, said) = (call.participant(), answer.app.clone());
         call.command(move |tx| {
             let id = said.id.clone();
-            Fact::Installed(said).emit(tx, Some(&id), author)?;
+            tx.say(&Fact::Installed(said), Some(&id), author)?;
             Ok(())
         })
         .await?;
@@ -942,7 +942,7 @@ impl Apps {
         let author = call.participant();
         call.command(move |tx| {
             let id = params.id.clone();
-            Fact::Removed(params).emit(tx, Some(&id), author)?;
+            tx.say(&Fact::Removed(params), Some(&id), author)?;
             Ok(())
         })
         .await

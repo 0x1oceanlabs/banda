@@ -95,7 +95,7 @@ async fn record(call: &Call, fact: Fact) -> Result<(), Refusal> {
     call.command(move |tx| {
         let (Fact::Set { file, .. } | Fact::Reset { file, .. } | Fact::Renamed { file, .. }) =
             &fact;
-        fact.emit(tx, Some(file), author)?;
+        tx.say(&fact, Some(file), author)?;
         Ok(())
     })
     .await

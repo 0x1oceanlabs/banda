@@ -68,7 +68,7 @@ impl Paired {
 pub(crate) fn say(tx: &mut Tx<'_>, id: &str, by: Participant) -> Result<(), Error> {
     tx.sql()
         .execute("DELETE FROM network_here WHERE id = ?1", [id])?;
-    Fact::Removed.emit(tx, Some(id), by)?;
+    tx.say(&Fact::Removed, Some(id), by)?;
     Ok(())
 }
 
@@ -95,7 +95,7 @@ fn look(tx: &mut Tx<'_>, paired: &Paired) -> Result<(), Error> {
                 // Each ID the device had before keeps its row: only the
                 // one it stood by itself says that it changed.
                 if id == stood {
-                    Fact::IdChanged { now }.emit(tx, Some(id), owner)?;
+                    tx.say(&Fact::IdChanged { now }, Some(id), owner)?;
                 }
             }
             None => say(tx, id, owner)?,

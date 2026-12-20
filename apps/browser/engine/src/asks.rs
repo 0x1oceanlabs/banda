@@ -342,7 +342,7 @@ impl Asks {
         let by = call.participant();
         let emitted = call.project().write(move |tx| {
             let thread = asked.thread.clone();
-            Fact::Asked(Asking::Site(asked)).emit(tx, Some(&thread), by)?;
+            tx.say(&Fact::Asked(Asking::Site(asked)), Some(&thread), by)?;
             Ok(())
         });
         emitted.await.map_err(|error| {
@@ -483,7 +483,7 @@ impl Asks {
         let by = call.participant();
         let emitted = project.write(move |tx| {
             let thread = asked.thread.clone();
-            Fact::Asked(Asking::Setup(asked)).emit(tx, Some(&thread), by)?;
+            tx.say(&Fact::Asked(Asking::Setup(asked)), Some(&thread), by)?;
             Ok(())
         });
         match emitted.await {
@@ -645,7 +645,7 @@ impl Asks {
                     let write = project.write(move |tx| {
                         tx.ack(&ack)?;
                         let thread = told.thread.clone();
-                        Fact::Heard(told).emit(tx, Some(&thread), by)?;
+                        tx.say(&Fact::Heard(told), Some(&thread), by)?;
                         Ok(())
                     });
                     write.await
@@ -722,7 +722,7 @@ fn said_later(
         let told = Heard { says, ..told };
         let said = project.write(move |tx| {
             let thread = told.thread.clone();
-            Fact::Heard(told).emit(tx, Some(&thread), by)?;
+            tx.say(&Fact::Heard(told), Some(&thread), by)?;
             Ok(())
         });
         if let Err(error) = said.await {
@@ -835,7 +835,7 @@ async fn say_unasked(project: &ModuleProject, gone: Vec<(Participant, Unasked)>,
     let unasked = project.write(move |tx| {
         for (by, unasked) in gone {
             let thread = unasked.thread.clone();
-            Fact::Unasked(unasked).emit(tx, Some(&thread), by)?;
+            tx.say(&Fact::Unasked(unasked), Some(&thread), by)?;
         }
         Ok(())
     });

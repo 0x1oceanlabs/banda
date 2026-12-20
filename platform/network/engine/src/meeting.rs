@@ -203,7 +203,7 @@ pub(crate) async fn say_met(paired: Paired, machine: WeakModuleProject) {
         let (id, owner) = (DeviceId::of_machine(&key).to_string(), paired.0.owner);
         let said = open.write(move |tx| {
             let by = Participant::Person(owner);
-            Fact::Met.emit(tx, Some(&id), by).map(drop)
+            tx.say(&Fact::Met, Some(&id), by).map(drop)
         });
         if let Err(error) = said.await {
             tracing::warn!(%error, "a machine of the network met again is not said");

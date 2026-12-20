@@ -1544,7 +1544,7 @@ fn write_fact(
     fact: &Fact,
 ) -> Result<i64, Error> {
     let subject = thread.map(|thread| thread.to_string());
-    Ok(fact.emit(tx, subject.as_deref(), author)?.seq)
+    Ok(tx.say(fact, subject.as_deref(), author)?.seq)
 }
 
 /// The handlers of the module's methods, one each (ADR 0014).

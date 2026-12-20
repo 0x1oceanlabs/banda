@@ -389,9 +389,9 @@ async fn keep(
                  ON CONFLICT (harness) DO UPDATE SET kept = excluded.kept",
                 (&id, &text),
             )?;
-            Fact::LimitsChanged.emit(tx, Some(&id), owner)?;
+            tx.say(&Fact::LimitsChanged, Some(&id), owner)?;
             for warned in new {
-                Fact::LimitsWarned(warned).emit(tx, Some(&id), owner)?;
+                tx.say(&Fact::LimitsWarned(warned), Some(&id), owner)?;
             }
             Ok(())
         })

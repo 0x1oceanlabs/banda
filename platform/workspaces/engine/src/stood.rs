@@ -156,8 +156,7 @@ impl Word {
             pane: self.pane,
             shows: self.shows.clone(),
         };
-        fact(said)
-            .emit(tx, Some(&self.pane.to_string()), author)
+        tx.say(&fact(said), Some(&self.pane.to_string()), author)
             .map(drop)
     }
 }
@@ -349,7 +348,7 @@ fn go_with(
             workspaces: list,
         };
         let device = to.0;
-        Fact::Came(Changed { change, device }).emit(tx, None, by)?;
+        tx.say(&Fact::Came(Changed { change, device }), None, by)?;
     }
     tx.sql().execute(
         "INSERT INTO workspaces_placed (device, machine, at)
