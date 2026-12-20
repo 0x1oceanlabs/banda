@@ -4,8 +4,9 @@
  * same route draws the Pane alone (`poppedRoute`), and the tabs of one
  * window talk over a channel of the door's origin. Each tab a window
  * opens is named for that window's tab and the Pane, so two windows at
- * the same door never take each other's Panes. A window says it left as
- * it goes, and its Panes' tabs ask it nothing until it is back (#4624).
+ * the same door never take each other's Panes. A window holds its name's
+ * lock while it lives, so its Panes' tabs ask it nothing once it went
+ * (#4624).
  */
 import { type PoppedAsk, poppedRoute } from "@banda/core"
 import { toast } from "@banda/ui/components/sonner"
@@ -13,7 +14,7 @@ import { toast } from "@banda/ui/components/sonner"
 /** What a tab of Banda says on the channel, and for which window. */
 type Said =
   | { is: "here" | "gone" | "close"; by: string; pane: string }
-  | { is: "who" | "left"; by: string }
+  | { is: "who"; by: string }
   | { is: "ask"; by: string; asked: PoppedAsk }
 
 /** The start of a Pane's tab's name: `banda-pane:<window>:<pane>`. */
@@ -80,33 +81,25 @@ export function browserPopped(
     // A tab no script opened, as one the browser restored, stays open.
     if (!on.closed) windowHere(mine)
   }
-  /** Whether a Pane's tab's window is there to ask. */
-  let windowThere = true
+  /** Whether the window `by` is there: it holds its name's lock while it
+   * lives (`claim`), however it went. A browser with no locks, as on a
+   * page not served securely, takes it to be. */
+  const there = async (by: string) => {
+    const locks = on.navigator?.locks
+    if (!locks) return true
+    const { held = [] } = await locks.query()
+    return held.some((lock) => lock.name === `${NAMED}:${by}`)
+  }
   if (mine) {
     const here = () => say({ is: "here", ...mine })
     here()
     hear((said) => {
       if (said.by !== mine.by) return
-      if (said.is === "who") {
-        windowThere = true
-        here()
-      }
-      if (said.is === "left") windowThere = false
+      if (said.is === "who") here()
       if (said.is === "close" && said.pane === mine.pane) leave(mine)
     })
     on.addEventListener("pagehide", () => say({ is: "gone", ...mine }))
     on.addEventListener("pageshow", (event) => event.persisted && here())
-  } else {
-    // A window says it left, not as it only goes to the browser's cache,
-    // and asks who is there again as it comes back from it.
-    on.addEventListener(
-      "pagehide",
-      (event) => event.persisted || say({ is: "left", by: self })
-    )
-    on.addEventListener(
-      "pageshow",
-      (event) => event.persisted && say({ is: "who", by: self })
-    )
   }
   /** What follows this window's tabs does again as its name changes. */
   let renew: (() => void) | undefined
@@ -194,10 +187,20 @@ export function browserPopped(
     },
     ask: (asked: PoppedAsk): void => {
       if (!mine) return
-      if (windowThere) return say({ is: "ask", by: mine.by, asked })
-      toast.warning(LEFT.title, {
-        id: LEFT.title,
-        action: { label: LEFT.action, onClick: () => windowHere(mine) },
+      void there(mine.by).then((yes) => {
+        if (yes) return say({ is: "ask", by: mine.by, asked })
+        toast.warning(LEFT.title, {
+          id: LEFT.title,
+          action: {
+            label: LEFT.action,
+            // A name of its own: its window's Panes' other tabs stay
+            // that window's, not this one's.
+            onClick: () => {
+              named(on)
+              windowHere(mine)
+            },
+          },
+        })
       })
     },
     asked: (listener: (asked: PoppedAsk) => void) =>

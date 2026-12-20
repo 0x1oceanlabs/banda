@@ -92,7 +92,7 @@ test("a window opens a Pane in a tab named for it, follows it while it is there,
   expect(again.on.close).toHaveBeenCalled()
 })
 
-test("another window's Panes and asks are not its own", () => {
+test("another window's Panes and asks are not its own", async () => {
   const channel = door()
   const mine = browserPopped(tabOf("", "w1").on, channel())
   const out: ReadonlySet<string>[] = []
@@ -101,11 +101,14 @@ test("another window's Panes and asks are not its own", () => {
   mine.asked((one) => asked.push(one))
   const theirs = browserPopped(tabOf("banda-pane:w2:p9", "w2").on, channel())
   theirs.ask({ run: { action: "pane.zoom" } })
+  // An ask goes once it knows its window is there.
+  await Promise.resolve()
   expect(out.at(-1)).toEqual(new Set())
   expect(asked).toEqual([])
   // Its own Pane's ask comes.
   const own = browserPopped(tabOf("banda-pane:w1:p1", "w1").on, channel())
   own.ask({ run: { action: "pane.zoom" } })
+  await Promise.resolve()
   expect(asked).toEqual([{ run: { action: "pane.zoom" } }])
 })
 
@@ -180,27 +183,40 @@ test("a window duplicated, which copies its name, takes a new one and follows on
   expect(copy.opened[0]!.name).toBe("banda-pane:made:p2")
 })
 
-test("a Pane's tab asks its window nothing once it left, offers to become one, and asks again once it is back", () => {
+test("a Pane's tab asks its window nothing once it went, however it went, and offers to become a window of its own", async () => {
   const channel = door()
-  const window = tabOf("", "w1")
-  const panes = browserPopped(window.on, channel())
+  const held = new Set<string>()
+  const locks = {
+    locks: {
+      request: (
+        name: string,
+        _: object,
+        granted: (lock: object | null) => unknown
+      ) => {
+        const free = !held.has(name)
+        held.add(name)
+        return Promise.resolve(granted(free ? {} : null))
+      },
+      query: () =>
+        Promise.resolve({ held: [...held].map((name) => ({ name })) }),
+    },
+  }
+  const panes = browserPopped(tabOf("", "w1", { locks }).on, channel())
   const asked: PoppedAsk[] = []
   panes.asked((one) => asked.push(one))
-  const popped = tabOf("banda-pane:w1:p1", "w1")
+  const popped = tabOf("banda-pane:w1:p1", "w1", { locks })
   const pane = browserPopped(popped.on, channel())
   const zoom: PoppedAsk = { run: { action: "pane.zoom" } }
+  const settled = () => new Promise((done) => setTimeout(done))
 
-  // Only moved to the browser's cache, it has not left.
-  window.on.dispatchEvent(
-    Object.assign(new Event("pagehide"), { persisted: true })
-  )
   pane.ask(zoom)
+  await settled()
   expect(asked).toEqual([zoom])
 
-  window.on.dispatchEvent(
-    Object.assign(new Event("pagehide"), { persisted: false })
-  )
+  // Its window went, closed or crashed: its lock is free.
+  held.delete("banda-pane:w1")
   pane.ask(zoom)
+  await settled()
   expect(asked).toEqual([zoom])
   expect(toast.warning).toHaveBeenLastCalledWith(LEFT.title, {
     id: LEFT.title,
@@ -209,16 +225,8 @@ test("a Pane's tab asks its window nothing once it left, offers to become one, a
   const shown = vi.mocked(toast.warning).mock.lastCall?.[1]
   const action = shown?.action as unknown as { onClick: () => void }
   action.onClick()
+  // A window of a name of its own, not the one that went.
+  expect(popped.kept.get("banda-pane")).toBe("made")
   expect(popped.on.name).toBe("")
   expect(popped.on.location.replace).toHaveBeenCalledWith("/")
-
-  // Back, as a reload starts it again: its tabs ask it again.
-  const again = tabOf("banda-pane:w1:p2", "w1")
-  const other = browserPopped(again.on, channel())
-  window.on.dispatchEvent(
-    Object.assign(new Event("pagehide"), { persisted: false })
-  )
-  panes.follow(() => undefined)
-  other.ask(zoom)
-  expect(asked).toEqual([zoom, zoom])
 })
