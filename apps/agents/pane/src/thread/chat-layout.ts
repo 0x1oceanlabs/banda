@@ -1,6 +1,8 @@
 /** The transcript, its end button and the composer share a column.
  * Thread Details may shift it left. A sub-agent's own dock stays centred.
  * Only the scrolling viewport has to account for a scrollbar. */
+import { DETAILS_SPACE } from "@banda/ui/components/thread-details"
+
 const width = "max-w-3xl"
 const place = "mr-auto ml-(--chat-left,auto)"
 const body = `${width} w-full px-(--chat-gutter)`
@@ -8,6 +10,13 @@ const dock = `${body} flex flex-col gap-1.5`
 const column = `${place} ${body} pb-6`
 
 export const CHAT = {
+  // Centre on the space before the card. Measure the Thread itself,
+  // including any room the scrollbar takes from the transcript.
+  beside: {
+    "--details-space": `${DETAILS_SPACE}px`,
+    "--chat-left":
+      "max(0px, (100cqw - var(--details-space) - var(--container-3xl)) / 2)",
+  },
   // Under a place's own controls, as the phone's bar, the log scrolls
   // under them and its first line clears them, as the composer's last
   // does below (#4512).

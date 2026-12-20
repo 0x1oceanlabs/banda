@@ -4,9 +4,8 @@
  * alone. It sits at the Thread's top right when the Thread is wide enough
  * to hold it beside the messages, open until the Person hides it; when
  * narrower, it opens in a popover under its button. The button is in the
- * Thread's header, and Ctrl+Shift+B does the same. Beside the messages
- * in a Pane too narrow to keep them centred, they move left for it
- * (`DETAILS_CHAT_LEFT`, which the Thread sets as `--chat-left`); a module's key may ask
+ * Thread's header, and Ctrl+Shift+B does the same. The Thread centres its
+ * messages in the space left of the card. A module's key may ask
  * the focused Thread's card to show with a part of its rows open
  * (`agents.task.details`).
  *

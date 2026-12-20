@@ -119,6 +119,44 @@ test("sizing the words keeps Find's visible match even at the end", async () => 
   expect(Math.abs((await position()) - before)).toBeLessThan(2)
 })
 
+test("the chat and composer centre in the space left by Task details", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card } = await cardTask(window)
+  const details = card.getByRole("complementary", { name: "Task details" })
+  const view = card.locator("[data-slot=message-scroller-viewport]")
+  const message = view.locator("[data-slot=message-scroller-item]").first()
+  const dock = card.locator("[data-dock=tile]")
+  const centred = async (beside: boolean) => {
+    const pane = (await view.boundingBox())!
+    const right = beside
+      ? (await details.boundingBox())!.x
+      : pane.x + pane.width
+    const middle = (pane.x + right) / 2
+    for (const part of [message, dock]) {
+      const box = (await part.boundingBox())!
+      expect(Math.abs(box.x + box.width / 2 - middle)).toBeLessThan(1)
+    }
+  }
+  for (const width of [1430, 1900]) {
+    await page.setViewportSize({ width, height: 815 })
+    await expect(details).toBeVisible()
+    await expect(() => centred(true)).toPass()
+  }
+  const toggle = card.getByRole("button", { name: "Task details" })
+  const width = (await dock.boundingBox())!.width
+  await toggle.click()
+  await expect(details).toBeHidden()
+  await expect(() => centred(false)).toPass()
+  expect((await dock.boundingBox())!.width).toBe(width)
+  await toggle.click()
+  await expect(details).toBeVisible()
+  await expect(() => centred(true)).toPass()
+  await page.setViewportSize({ width: 728, height: 815 })
+  await expect(details).toBeHidden()
+  await expect(() => centred(false)).toPass()
+})
+
 test("the Task card centres the end button on the chat, and reveals each edge separately", async () => {
   window = await startWindow()
   const { page } = window

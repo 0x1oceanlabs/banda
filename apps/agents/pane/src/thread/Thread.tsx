@@ -51,7 +51,6 @@ import {
 import { keyOf, toOpen } from "./crew-pane"
 import { drafted } from "../composer/drafts"
 import { FOOTER_GIVES } from "../composer/footer"
-import { DETAILS_CHAT_LEFT } from "@banda/ui/components/thread-details"
 import { ThreadDetails, useDetailsSwitch, useWide } from "./Details"
 import { useGoing, useThreadZoom } from "./place"
 import { DockedSlot, useClaims } from "./Docked"
@@ -535,10 +534,11 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       style={
         {
           "--thread-zoom": zoom.zoom,
-          // The card beside the messages: they keep clear of it.
-          ...(details.where === "beside" &&
+          ...(!covered &&
+            details.where === "beside" &&
             detailsShown &&
-            !unplaced && { "--chat-left": DETAILS_CHAT_LEFT }),
+            details.drawn &&
+            CHAT.beside),
         } as React.CSSProperties
       }
       onPointerDownCapture={(event) => acted(event.nativeEvent)}
@@ -612,6 +612,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               inert={covered}
               className={cn(
                 "relative min-h-0 flex-1",
+                // The start screen centres its own contents.
+                thread === null && "pr-(--details-space,0px)",
                 // The first hit cannot scroll out from under the Find bar.
                 find.bar && "pt-12",
                 covered && "invisible"

@@ -1108,8 +1108,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   its button says the count (`thread/plan.ts`), and so does the Task's
   row in the sidebar, before its time (`list/rows.ts`, the card's `plan`
   slot). The card stands beside the messages in a Pane from 1084 px
-  wide: narrower than one that keeps them centred, they move left for
-  it and keep their width (`DETAILS_BESIDE`, `--chat-left`). A Harness's own list of
+  wide (`DETAILS_BESIDE`). The messages, the start of a new Task and the
+  composer centre between the Pane's left edge and the card. The messages
+  keep their width. A Harness's own list of
   one turn is Steps, below.
 - **Moving through a Task.** The button to the end stays centred on
   the composer when the Plan shifts the column. On the new Task card,
