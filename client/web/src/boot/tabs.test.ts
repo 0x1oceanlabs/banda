@@ -1,5 +1,5 @@
 import type { PoppedAsk } from "@banda/core"
-import { expect, test, vi } from "vitest"
+import { expect, onTestFinished, test, vi } from "vitest"
 import { BLOCKED, browserPopped, LEFT } from "./tabs"
 
 vi.mock("@banda/ui/components/sonner", () => ({
@@ -42,7 +42,7 @@ function tabOf(name = "", self = "w1", { stays = false, locks = {} } = {}) {
       setItem: (key: string, value: string) => kept.set(key, value),
     },
     crypto: { randomUUID: () => "made" },
-    setTimeout: (done: () => void) => setTimeout(done),
+    setTimeout: (done: () => void, ms: number) => setTimeout(done, ms),
     open: vi.fn((url: string, name: string): Window | null => {
       const tab = {
         closed: false,
@@ -103,13 +103,13 @@ test("another window's Panes and asks are not its own", async () => {
   const theirs = browserPopped(tabOf("banda-pane:w2:p9", "w2").on, channel())
   theirs.ask({ run: { action: "pane.zoom" } })
   // An ask goes once it knows its window is there.
-  await Promise.resolve()
+  await new Promise((done) => setTimeout(done))
   expect(out.at(-1)).toEqual(new Set())
   expect(asked).toEqual([])
   // Its own Pane's ask comes.
   const own = browserPopped(tabOf("banda-pane:w1:p1", "w1").on, channel())
   own.ask({ run: { action: "pane.zoom" } })
-  await Promise.resolve()
+  await new Promise((done) => setTimeout(done))
   expect(asked).toEqual([{ run: { action: "pane.zoom" } }])
 })
 
@@ -175,7 +175,7 @@ test("a window duplicated, which copies its name, takes a new one and follows on
   const panes = browserPopped(copy.on, channel())
   const out: ReadonlySet<string>[] = []
   panes.follow((now) => out.push(now))
-  await Promise.resolve()
+  await new Promise((done) => setTimeout(done))
   expect(copy.kept.get("banda-pane")).toBe("made")
   // The first window's Pane is not the copy's.
   browserPopped(tabOf("banda-pane:w1:p1", "w1").on, channel())
@@ -185,6 +185,8 @@ test("a window duplicated, which copies its name, takes a new one and follows on
 })
 
 test("a Pane's tab asks its window nothing once it went, however it went, and offers to become a window of its own", async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
   const channel = door()
   const held = new Set<string>()
   const locks = {
@@ -208,27 +210,31 @@ test("a Pane's tab asks its window nothing once it went, however it went, and of
   const popped = tabOf("banda-pane:w1:p1", "w1", { locks })
   const pane = browserPopped(popped.on, channel())
   const zoom: PoppedAsk = { run: { action: "pane.zoom" } }
-  const settled = () => new Promise((done) => setTimeout(done))
+  const settled = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
 
   pane.ask(zoom)
   await settled()
   expect(asked).toEqual([zoom])
 
   // A window that reloads claims its name again a moment later: the
-  // ask waits for it, and goes.
+  // asks wait for it, and go in the order they were made.
   held.delete("banda-pane:w1")
   pane.ask(zoom)
+  pane.ask({ run: { action: "pane.close" } })
+  await settled(1200)
+  expect(asked).toHaveLength(1)
   held.add("banda-pane:w1")
-  await settled()
-  await settled()
-  expect(asked).toEqual([zoom, zoom])
+  await settled(500)
+  expect(asked).toEqual([zoom, zoom, { run: { action: "pane.close" } }])
 
-  // Its window went, closed or crashed: its lock stays free.
+  // Its window went, closed or crashed: its lock stays free, and after a
+  // while the tab says so.
   held.delete("banda-pane:w1")
   pane.ask(zoom)
-  await settled()
-  await settled()
-  expect(asked).toEqual([zoom, zoom])
+  await settled(2000)
+  expect(toast.warning).not.toHaveBeenCalledWith(LEFT.title, expect.anything())
+  await settled(1500)
+  expect(asked).toHaveLength(3)
   expect(toast.warning).toHaveBeenLastCalledWith(LEFT.title, {
     id: LEFT.title,
     action: { label: LEFT.action, onClick: expect.any(Function) },
