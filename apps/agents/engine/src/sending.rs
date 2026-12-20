@@ -16,7 +16,7 @@
 
 use crate::arcs::NewArc;
 use crate::model::{
-    Fact, HarnessOption, ImageId, ItemId, Mode, Offer, OptionValue, Settings, ThreadId,
+    Calls, Fact, HarnessOption, ImageId, ItemId, Mode, Offer, OptionValue, Settings, ThreadId,
     ThreadSummary, WrittenFrom,
 };
 use crate::rings::Rings;
@@ -125,7 +125,7 @@ pub struct DetailsLayout {
 }
 
 /// `agents.toml`'s `[arc]`: how far Banda goes for an Arc of this machine.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct ArcSettings {
     /// How many turns Banda opens for one Arc a day, from midnight on
@@ -136,6 +136,41 @@ pub struct ArcSettings {
     // Not drawn yet: its row in Settings is the window's (#3300).
     #[schemars(title = "Turns Banda opens for an Arc a day")]
     pub turns_a_day: Option<u32>,
+    /// Which of your Tasks' news opens your Arc's turn. Your messages,
+    /// and what your Arc waits for itself, always do (ADR 0207).
+    #[schemars(title = "Your Arc tells you by itself", extend("x-person" = true))]
+    pub tells: Option<Tells>,
+}
+
+/// What opens an Arc's turn by itself, of its Person's Tasks' news (ADR
+/// 0207, decision 2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Tells {
+    /// A Task that asks, waits for you on a step of its Plan or failed,
+    /// and an account near its limit.
+    #[default]
+    #[schemars(title = "What needs me")]
+    Needs,
+    /// That, and a Task that ends its turn or wakes from Later.
+    #[schemars(title = "Everything that happens")]
+    All,
+    /// Nothing: your Arc reads your Tasks when you ask it.
+    #[schemars(title = "Nothing, only when I ask")]
+    Asked,
+}
+
+impl Tells {
+    /// Whether news of `calls`, a Task at its Person's turn, or with none
+    /// an account near its limit, opens the Arc's turn.
+    pub fn lets(self, calls: Option<Calls>) -> bool {
+        match (self, calls) {
+            (Tells::Asked, _) => false,
+            (Tells::All, _) => true,
+            (Tells::Needs, Some(Calls::Done | Calls::Woke)) => false,
+            (Tells::Needs, _) => true,
+        }
+    }
 }
 
 /// Whether an Agent signs the pull requests and issues it opens, by
@@ -378,12 +413,13 @@ pub fn rings(config: Option<&Path>) -> Rings {
         .unwrap_or_default()
 }
 
-/// How many turns Banda opens for one Arc a day, as `[arc] turns-a-day`
-/// in the `agents.toml` in the folder `config` says: none, no bound, as
-/// with no file or one that does not read.
-pub fn turns_a_day(config: &Path) -> Option<u32> {
+/// What Banda does for an Arc, as `[arc]` in the `agents.toml` in the
+/// folder `config` says: how many turns it opens a day and for what news,
+/// none of either set as with no file or one that does not read.
+pub fn arc(config: &Path) -> ArcSettings {
     banda_look::file::read_at::<AgentsSettings>(&config.join(AgentsSettings::NAME))
-        .and_then(|settings| settings.arc?.turns_a_day)
+        .and_then(|settings| settings.arc)
+        .unwrap_or_default()
 }
 
 /// What `file` has a session told as it opens: what its Agent signs of
