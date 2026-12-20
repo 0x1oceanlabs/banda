@@ -1,8 +1,10 @@
-//! Going back in a Task to before a message (ADR 0027): whether it may,
-//! and doing it.
+//! A Task's history as ADR 0027 moves it: going back in it to before a
+//! message, whether it may and doing it, and a fork of it at a turn's end.
 
 use crate::model::{Fact, ThreadId, TurnId};
-use crate::{acp, emit, held, rules, store};
+use crate::queue::turn_of;
+use crate::sending::{Starting, start_thread};
+use crate::{Forked, acp, emit, held, rules, store};
 use banda_kernel::{Error, Participant, Refusal, Tx};
 
 /// The Thread `turn` is of and the reply its session goes back to, none
@@ -46,4 +48,44 @@ pub(crate) fn rewind(
     held::left(tx, thread, true)?;
     emit(tx, author, thread, &Fact::ThreadRewound { thread, turn })?;
     Ok(thread)
+}
+
+/// Forks the Thread of `turn`, an ended turn, at its end: a new Thread,
+/// "<title> fork", on the same Harness and settings, with a copy of the
+/// conversation to there, whose session is to be a fork of the Thread's at
+/// the turn's last reply (ADR 0027).
+pub(crate) fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Forked, Error> {
+    let found = turn_of(tx, turn)?;
+    let from = found.thread;
+    let works = store::running(tx.sql(), from)?.is_some();
+    rules::may_fork(found.state, works, store::lanes_at_work(tx.sql(), from)?)?;
+    let source = store::thread(tx.sql(), from)?
+        .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+    let cannot = || Refusal::conflict("Its Agent named no reply of this turn to fork from.");
+    let message = store::last_named_reply(tx.sql(), from, turn)?.ok_or_else(cannot)?;
+    let evidence: acp::Evidence = store::evidence(tx.sql(), from)?.ok_or_else(cannot)?;
+    let settings = store::settings(tx.sql(), from)?;
+    let title = format!("{} fork", source.title);
+    // As its Thread's mode was chosen, so is the fork's.
+    let chosen = store::full_access(tx.sql(), from)?;
+    // A fork is no one's child, whoever forked it: it names its source.
+    let of = Starting {
+        harness: source.harness,
+        title: title.clone(),
+        parent: None,
+        // A fork works where its source does.
+        copy: source.copy.as_deref(),
+    };
+    let (thread, agent) = start_thread(tx, author, of, &settings, chosen)?;
+    store::set_forked_from(tx.sql(), thread, from)?;
+    store::copy_turns(tx.sql(), (from, found.agent), turn, (thread, agent))?;
+    store::set_offer(tx.sql(), thread, &store::offer(tx.sql(), from)?)?;
+    // Its session goes on from its source's, told of what that was.
+    let told = store::told_from(tx.sql(), from)?;
+    store::set_told_from(tx.sql(), thread, told.as_ref())?;
+    let forked = evidence.forked_at(acp::ForkAt {
+        message: Some(message),
+    });
+    store::set_evidence(tx.sql(), thread, &forked)?;
+    Ok(Forked { thread, title })
 }

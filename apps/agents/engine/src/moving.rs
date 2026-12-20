@@ -688,7 +688,7 @@ pub async fn ask(moves: &Arc<Moves>, call: &Call, ask: MoveTo) -> Result<(), Ref
             return Ok(false);
         }
         if stop && let Some(running) = store::running(tx.sql(), thread)? {
-            crate::stop(tx, author, running.id)?;
+            crate::queue::stop(tx, author, running.id)?;
         }
         let job = Job {
             ask: id,

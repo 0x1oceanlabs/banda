@@ -141,7 +141,7 @@ fn comes(tx: &mut Tx<'_>, (thread, person): Whose) -> Result<(), Error> {
     crate::laters::woke(tx, by, (thread, person), later, woke)?;
     // Refused, it is not tried again: the Later has gone on once.
     if let Some(turn) = resume
-        && let Err(error) = crate::retry(tx, by, turn)
+        && let Err(error) = crate::queue::retry(tx, by, turn)
     {
         tracing::warn!(%error, "a put-off Task's failed turn did not go again");
     }

@@ -435,7 +435,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   The queue's commands are in `queue.rs`, beside what it says: a message
   posted, changed, taken back, sent now, or put back to wait when its turn
   could not take it. Each asks the one rule whether a message sent now
-  joins the turn that runs (ADR 0170, decision 5).
+  joins the turn that runs (ADR 0170, decision 5). A turn is stopped or
+  tried again there too.
 - **The engine says what a Person may do with a Task in the list**
   (P1-11; `rules/archive.rs`). Each listed Task a Person reads carries
   `can`: archive, delete and pin, by the rules those commands ask and the
@@ -1715,7 +1716,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   queue is held. A message sent into a turn that never got it waits for
   a turn of its own.
 - Its methods and their rights are the `methods!` table in
-  `apps/agents/engine/src/lib.rs`, and its facts in `model.rs`.
+  `apps/agents/engine/src/lib.rs`, and its facts in `model.rs`. `lib.rs`
+  keeps the table and the dispatch; each command lives in its owner's
+  module (P5-3, #4595).
 
 ## Harnesses
 

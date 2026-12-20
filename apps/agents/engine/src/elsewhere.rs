@@ -32,9 +32,10 @@ pub use answers::{ANSWER, ANSWER_ON, Answered, answer, answered, carry, carry_on
 
 use crate::model::{FromTask, ItemId, Opener, ThreadId, TurnId};
 use crate::rules;
+use crate::sending::{Message, Target, send};
 use crate::sent::{self, Arrived};
 use crate::talk::By;
-use crate::{Message, Sent, Target, Waiting, waits};
+use crate::{Sent, Waiting, waits};
 use crate::{held, queued, store};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant, ProjectId,
@@ -550,7 +551,7 @@ fn write(
         chain: by.chain.iter().map(|place| place.thread).collect(),
         elsewhere: Some(Box::new(FromTask::from(by))),
     };
-    let sent = crate::send(
+    let sent = send(
         tx,
         author,
         target,
