@@ -264,6 +264,7 @@ export function Watched({
         </Words>
       )}
       <div
+        ref={pageOnly}
         className={cn(
           "absolute touch-none data-over:ring-2 data-over:ring-primary",
           !fit && "invisible"
@@ -495,6 +496,18 @@ export function Watched({
       )}
     </div>
   )
+}
+
+/** Keeps a wheel with Ctrl over the picture, as a touchpad's pinch is,
+ * the page's alone: the client around it never zooms (#4682). React's
+ * listener cannot stop it. */
+function pageOnly(element: HTMLElement | null) {
+  if (!element) return
+  const wheel = (event: WheelEvent) => {
+    if (event.ctrlKey) event.preventDefault()
+  }
+  element.addEventListener("wheel", wheel, { passive: false })
+  return () => element.removeEventListener("wheel", wheel)
 }
 
 /** How many of the page's pixels a wheel that turns by lines turns a
