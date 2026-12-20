@@ -1219,6 +1219,17 @@ fn apply(
 mod tests {
     use super::*;
     use crate::{Code, EventFilter, EventId, PersonId};
+    use serde_json::json;
+
+    /// A fact by its kind's string, at version 1, as a test's module
+    /// writes one: its own declaration.
+    struct Raw(&'static str, Value);
+
+    impl crate::Declared for Raw {
+        fn declared(self) -> Result<(String, u32, Value), Error> {
+            Ok((self.0.to_owned(), 1, self.1))
+        }
+    }
 
     /// The notes module's tables, with `migrations`.
     fn tables_of_notes(migrations: &'static [&'static str]) -> [Tables; 1] {
@@ -1392,7 +1403,7 @@ mod tests {
 
         let failed: Result<(), Error> = store
             .write("notes", move |tx| {
-                tx.emit("added", 1, None, who, &"lost")?;
+                tx.say(Raw("added", json!("lost")), None, who)?;
                 Err(Refusal::invalid("no").into())
             })
             .await;
@@ -1400,7 +1411,7 @@ mod tests {
 
         store
             .write("notes", move |tx| {
-                tx.emit("added", 1, Some("a"), who, &"kept")?;
+                tx.say(Raw("added", json!("kept")), Some("a"), who)?;
                 Ok(())
             })
             .await
@@ -1432,9 +1443,9 @@ mod tests {
         let who = author();
         store
             .write("notes", move |tx| {
-                tx.emit("added", 1, Some("a"), who, &"one")?;
-                tx.emit("grew", 1, Some("a"), who, &"two")?;
-                tx.emit("added", 1, Some("b"), who, &"three")?;
+                tx.say(Raw("added", json!("one")), Some("a"), who)?;
+                tx.say(Raw("grew", json!("two")), Some("a"), who)?;
+                tx.say(Raw("added", json!("three")), Some("b"), who)?;
                 Ok(())
             })
             .await
@@ -1511,7 +1522,7 @@ mod tests {
         let added = store.command(receipt, move |tx| {
             tx.sql()
                 .execute("INSERT INTO notes_items (text) VALUES ('one')", [])?;
-            Ok(tx.emit("added", 1, None, who, &"one")?.seq)
+            Ok(tx.say(Raw("added", json!("one")), None, who)?.seq)
         });
         added.await
     }
@@ -1563,8 +1574,8 @@ mod tests {
         let (two, quiet) = (CommandId::new(), CommandId::new());
         let running = run(&store, receipt(two, "add", who)).await;
         let second = store.command(receipt(two, "add", who), move |tx| {
-            tx.emit("added", 1, None, who, &"one")?;
-            Ok(tx.emit("added", 1, None, who, &"two")?.seq)
+            tx.say(Raw("added", json!("one")), None, who)?;
+            Ok(tx.say(Raw("added", json!("two")), None, who)?.seq)
         });
         let second = second.await.unwrap();
         add_quietly(&store, receipt(two, "add", who)).await.unwrap();
@@ -1901,7 +1912,7 @@ mod tests {
         let add = move |tx: &mut Tx<'_>, text: &str| -> Result<(), Error> {
             tx.sql()
                 .execute("INSERT INTO notes_items (text) VALUES (?1)", [text])?;
-            tx.emit("added", 1, None, who, &text)?;
+            tx.say(Raw("added", json!(text)), None, who)?;
             Ok(())
         };
         let refused = store
@@ -1951,7 +1962,7 @@ mod tests {
         let who = author();
         store
             .write("notes", move |tx| {
-                tx.emit("added", 1, None, who, &"kept")?;
+                tx.say(Raw("added", json!("kept")), None, who)?;
                 Ok(())
             })
             .await
@@ -2338,7 +2349,7 @@ mod tests {
                 tx.sql()
                     .execute("INSERT INTO notes_items (text) VALUES ('kept')", [])?;
                 tx.enqueue("publish", "feed", &"kept")?;
-                Ok(tx.emit("added", 1, None, who, &"kept")?.seq)
+                Ok(tx.say(Raw("added", json!("kept")), None, who)?.seq)
             })
             .await
             .unwrap();
@@ -2442,7 +2453,7 @@ mod tests {
         let who = author();
         let seq = store
             .write("notes", move |tx| {
-                Ok(tx.emit("added", 1, None, who, &"kept")?.seq)
+                Ok(tx.say(Raw("added", json!("kept")), None, who)?.seq)
             })
             .await
             .unwrap();

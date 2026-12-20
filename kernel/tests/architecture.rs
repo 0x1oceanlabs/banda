@@ -316,12 +316,7 @@ const DECLARED_BY_HAND: &[(&str, usize)] = &[
 fn a_part_writes_its_facts_by_their_declaration() {
     let found = counted(&[repository()], |name, _, code| match name {
         name if name.starts_with("kernel/") => 0,
-        // As one line, so an `impl` rustfmt breaks is counted too.
-        _ => {
-            let code = cut::plain(code).join(" ");
-            let words = [code.split_whitespace().collect::<Vec<_>>().join(" ")];
-            holds(&words, &["Declared for ", "Declared as "])
-        }
+        _ => undeclared(code),
     });
     falls(
         found,
@@ -330,21 +325,18 @@ fn a_part_writes_its_facts_by_their_declaration() {
     );
 }
 
-/// Where the kernel writes a fact of its own by its kind's string, by file
-/// and how often: the kernel declares its facts as a part does
-/// (`facts!`), but for the hand-over's, the `kernel` module's facts that
-/// only the kernel reads, which a slice of #4313 brings to it. No part
-/// outside the kernel reaches that write (`Tx::emit` is the kernel's). A
-/// list that only falls, to none.
+/// Where the kernel writes a fact of its own other than by its
+/// declaration, by file and how often: declared by hand, outside
+/// `facts!`. The kernel declares its facts as a part does, and has no
+/// write by a kind's string. A list that only falls, and is none.
 // list: kernel-emit-undeclared
-const KERNEL_EMIT_UNDECLARED: &[(&str, usize)] = &[
-    // The hand-over's, until a slice declares them.
-    ("kernel/src/handed.rs", 3),
-];
+const KERNEL_EMIT_UNDECLARED: &[(&str, usize)] = &[];
 
 #[test]
 fn the_kernel_writes_its_facts_by_their_declaration() {
-    let found = counted(&[repository().join("kernel/src")], |_, _, code| emits(code));
+    let found = counted(&[repository().join("kernel/src")], |_, _, code| {
+        undeclared(code)
+    });
     falls(
         found,
         KERNEL_EMIT_UNDECLARED,
@@ -352,12 +344,14 @@ fn the_kernel_writes_its_facts_by_their_declaration() {
     );
 }
 
-/// How often `code` writes a fact by its kind's string, in the code that
-/// runs.
-fn emits(code: &str) -> usize {
-    (cut::plain(code).iter())
-        .map(|line| line.matches("tx.emit(").count())
-        .sum()
+/// How often `code` declares a fact by hand, in the code that runs:
+/// `Declared for`, or the trait under another name, but `facts!`'s own
+/// (`$crate::Declared for`, which only a macro writes). As one line, so
+/// an `impl` rustfmt breaks is counted too.
+fn undeclared(code: &str) -> usize {
+    let code = cut::plain(code).join(" ");
+    let words = [code.split_whitespace().collect::<Vec<_>>().join(" ")];
+    holds(&words, &["Declared for ", "Declared as "]) - holds(&words, &["$crate::Declared for "])
 }
 
 /// Each App's folder in `apps/`, whose name is the App's id.

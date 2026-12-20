@@ -457,12 +457,12 @@ pub fn taken(mut schema: Schema) -> serde_json::Value {
 
 /// One of the kernel's own tables: the prefix a client calls its methods
 /// by, the TypeScript type it writes and its folder (`MethodTable`), the
-/// type of its facts and its folder, its lines, and what each takes, made
-/// when asked.
+/// facts its part writes, by the module the log names, each with its
+/// type and folder, its lines, and what each takes, made when asked.
 pub type OwnTable = (
     &'static str,
     (&'static str, &'static str),
-    Option<(&'static str, &'static str)>,
+    Vec<(&'static str, &'static str, &'static str)>,
     Vec<Method>,
     fn() -> Takes,
 );
@@ -470,19 +470,28 @@ pub type OwnTable = (
 /// The kernel's own tables, as the contract's list of methods has them
 /// first.
 pub fn own() -> Vec<OwnTable> {
-    fn table<T: MethodTable>(prefix: &'static str) -> OwnTable {
+    /// `T`'s table, with the facts of other modules its part writes.
+    fn table<T: MethodTable>(
+        prefix: &'static str,
+        others: &[(&'static str, &'static str, &'static str)],
+    ) -> OwnTable {
+        let facts = T::FACTS.map(|(ts, dir)| (prefix, ts, dir));
+        let facts = facts.into_iter().chain(others.iter().copied()).collect();
         (
             prefix,
             (T::TS, T::DIR),
-            T::FACTS,
+            facts,
             T::method_list(),
             T::takes_list,
         )
     }
+    // The hand-over's, which the kernel writes in a Project's own log.
+    use crate::handed::HandedFact;
+    let handed = (crate::store::KERNEL, HandedFact::TS, HandedFact::DIR);
     vec![
-        table::<crate::Kernel>("projects"),
-        table::<crate::window::Window>("window"),
-        table::<crate::access::Members>("members"),
+        table::<crate::Kernel>("projects", &[handed]),
+        table::<crate::window::Window>("window", &[]),
+        table::<crate::access::Members>("members", &[]),
     ]
 }
 
@@ -542,6 +551,9 @@ macro_rules! facts {
         impl $name {
             /// The version of each of its payloads today.
             $vis const VERSION: u32 = $version;
+            /// Its TypeScript type's name, which the contract's `Facts.ts`
+            /// imports.
+            $vis const TS: &'static str = stringify!($name);
             /// The folder of the contract's `generated/` its TypeScript
             /// type is written in.
             $vis const DIR: &'static str = $dir;
@@ -813,7 +825,7 @@ macro_rules! methods {
 
     // The facts its part declares, as the contract names them.
     (@facts) => { None };
-    (@facts $facts:ident) => { Some((stringify!($facts), $facts::DIR)) };
+    (@facts $facts:ident) => { Some(($facts::TS, $facts::DIR)) };
     (@kind call) => { $crate::Kind::Call };
     (@kind command) => { $crate::Kind::Command };
     (@kind stream) => { $crate::Kind::Stream };

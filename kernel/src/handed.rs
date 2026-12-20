@@ -41,8 +41,25 @@ const KINDS: [&str; 5] = [KERNEL, HANDED_OFF, TAKEN_BACK, ARRIVED, DOUBLED];
 const MOVED_HERE: &str = "SELECT EXISTS (SELECT 1 FROM kernel_events WHERE module = ?1 AND kind = ?2 AND json_extract(payload, '$.epoch') = ?3 AND json_extract(payload, '$.to') = ?4)";
 const LAST: &str = "SELECT id, kind, payload FROM kernel_events WHERE module = ?1 AND kind IN (?2, ?3, ?4, ?5) ORDER BY seq DESC LIMIT 1";
 
+crate::facts! {
+    /// What the hand-over writes in a Project's log, as the `kernel`
+    /// module: see the module's doc. The log carries them to another
+    /// machine in a move's file. A `Doubled` read back says so by its
+    /// kind alone ([`fence_of`] sets [`Handed`]'s `doubled` from it).
+    pub(crate) enum HandedFact in "./", version 1 {
+        #[serde(rename = "project.handed_off")]
+        HandedOff(Handed),
+        #[serde(rename = "project.taken_back")]
+        TakenBack(Epoch),
+        #[serde(rename = "project.arrived")]
+        Arrived(Epoch),
+        #[serde(rename = "project.doubled")]
+        Doubled(Handed),
+    }
+}
+
 /// Where a Project was handed: what `project.handed_off` says.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Handed {
     /// The public host key of the machine it went to, or whose file of it
     /// met it here where it was doubled.
@@ -51,6 +68,7 @@ pub struct Handed {
     /// says.
     pub name: String,
     /// Its epoch: one more than the last.
+    #[ts(type = "number")]
     pub epoch: u64,
     /// Whether it was doubled here rather than handed on: its event's kind.
     #[serde(skip)]
@@ -66,8 +84,10 @@ fn back(handed: &Handed) -> Epoch {
 }
 
 /// What `project.taken_back` and `project.arrived` say.
-#[derive(Serialize, Deserialize)]
-struct Epoch {
+#[derive(Serialize, Deserialize, TS)]
+#[ts(rename = "HandedEpoch")]
+pub(crate) struct Epoch {
+    #[ts(type = "number")]
     epoch: u64,
 }
 
@@ -319,7 +339,7 @@ impl Kernel {
                 }
                 let mut handed = Handed::default();
                 (handed.to, handed.name, handed.epoch) = (to, name, epoch_of(&tx.kernel())? + 1);
-                tx.emit(HANDED_OFF, 1, None, by, &handed)?;
+                HandedFact::HandedOff(handed.clone()).emit(tx, None, by)?;
                 Ok(Some(handed))
             })
             .await?;
@@ -350,7 +370,7 @@ impl Kernel {
                         .into());
                     }
                 };
-                tx.emit(TAKEN_BACK, 1, None, by, &back(&handed))?;
+                HandedFact::TakenBack(back(&handed)).emit(tx, None, by)?;
                 Ok(None)
             })
             .await?;
@@ -375,7 +395,7 @@ pub(crate) async fn doubled(
             return Ok(Some(fence));
         }
         met.epoch = epoch_of(&tx.kernel())?.max(at);
-        tx.emit(DOUBLED, 1, None, by, &met)?;
+        HandedFact::Doubled(met.clone()).emit(tx, None, by)?;
         Ok(Some(met))
     };
     project.store().hand(doubled).await?;
@@ -406,27 +426,53 @@ pub(crate) fn landed(
         }
         (Some(handed), _) => handed,
     };
-    let (kind, epoch) = match moved {
-        true => (
-            ARRIVED,
-            Epoch {
-                epoch: handed.epoch,
-            },
-        ),
-        false => (TAKEN_BACK, back(&handed)),
+    let fact = match moved {
+        true => HandedFact::Arrived(Epoch {
+            epoch: handed.epoch,
+        }),
+        false => HandedFact::TakenBack(back(&handed)),
     };
+    let (kind, version, payload) = crate::Declared::declared(&fact)?;
     let mut event = Event {
         seq: 0,
         id: EventId::new(),
         module: KERNEL.to_owned(),
-        kind: kind.to_owned(),
-        version: 1,
+        kind,
+        version,
         subject: None,
         author: by,
         at: crate::now_ms(),
-        payload: serde_json::to_value(epoch).map_err(Error::from)?,
+        payload,
         source: Some(source),
     };
     crate::events::append(sql, &mut event).map_err(Error::from)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The hand-over writes its facts as the log held them before they
+    /// were declared: a move's file carries them to another machine.
+    #[test]
+    fn the_hand_over_writes_its_facts_as_the_log_held_them() {
+        let handed = Handed {
+            to: "key".to_owned(),
+            name: "devbox".to_owned(),
+            epoch: 3,
+            doubled: true,
+        };
+        let said = |fact: HandedFact| crate::Declared::declared(&fact).unwrap();
+        let whole = serde_json::json!({ "to": "key", "name": "devbox", "epoch": 3 });
+        let next = serde_json::json!({ "epoch": 4 });
+        let off = said(HandedFact::HandedOff(handed.clone()));
+        assert_eq!(off, (HANDED_OFF.to_owned(), 1, whole.clone()));
+        let doubled = said(HandedFact::Doubled(handed.clone()));
+        assert_eq!(doubled, (DOUBLED.to_owned(), 1, whole));
+        let back = said(HandedFact::TakenBack(back(&handed)));
+        assert_eq!(back, (TAKEN_BACK.to_owned(), 1, next.clone()));
+        let arrived = said(HandedFact::Arrived(Epoch { epoch: 4 }));
+        assert_eq!(arrived, (ARRIVED.to_owned(), 1, next));
+    }
 }
