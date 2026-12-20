@@ -9,8 +9,8 @@
  * checked its id, its args and who asks; here it runs where the Person
  * is now, and the Window answers: it ran, or why not.
  */
-import { type Engine, type ProjectId, Unreachable } from "@banda/contract"
-import { type ActAsk, UNKNOWN } from "@banda/core"
+import type { Engine, ProjectId } from "@banda/contract"
+import { type ActAsk, namedIn, UNKNOWN } from "@banda/core"
 import { actInScope, scopesOf } from "@banda/ui/hooks/use-scope"
 import { useEffect } from "react"
 import { device } from "../boot"
@@ -61,10 +61,10 @@ export const NO_PROJECT =
 
 /**
  * Why `action`, run on the machine of the Project `project` names, does
- * not run now: that machine is out of reach, so it would do nothing but
- * show its pill. None where it is reached, where the act is not run on
- * that machine, or where no machine the Window knows has that Project,
- * which the router says once it has read the list again.
+ * not run now: that machine, one the Window shows, is out of reach, so
+ * the act would do nothing but show its pill. None where it is reached,
+ * where the act is not run on that machine, or where the Window places
+ * that Project on no machine it shows, which the router says.
  */
 function notReached(
   shell: Shell,
@@ -72,13 +72,12 @@ function notReached(
   project: unknown
 ): string | undefined {
   if (typeof project !== "string" || actOf(action).at !== "owner") return
-  try {
-    shell.hosts.sessionOf(project as ProjectId)
-  } catch (failure) {
-    if (!(failure instanceof Unreachable) || !failure.machine) return
-    const { machine } = failure
-    return `That Project is on ${machine}, which cannot be reached right now. Try again once ${machine} is back.`
-  }
+  const { hosts } = shell
+  const host = hosts.hostOf(project as ProjectId)
+  const shown = host && hosts.get().find((one) => one.name === host)
+  if (!host || !shown || shown.state.state === "live") return
+  const machine = namedIn(hosts.get(), host, hosts.seen).name
+  return `That Project is on ${machine}, which cannot be reached right now. Try again once ${machine} is back.`
 }
 
 /** Does what the device hands on while the Window shows: the actions

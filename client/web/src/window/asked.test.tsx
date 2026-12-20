@@ -6,7 +6,7 @@
  */
 import type { ActAnswer, ActAsk, PoppedAsk } from "@banda/core"
 import { FORGETTING, type HostsDevice, KeptHosts } from "@banda/core"
-import { type Engine, type ProjectSummary, Unreachable } from "@banda/contract"
+import type { Engine, ProjectSummary } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { act as settled } from "react"
 import { createRoot } from "react-dom/client"
@@ -90,17 +90,10 @@ test("an action the router does not run where the Person is says why, as its toa
 
 test("a new Task asked from outside says a Project named by its name, and one whose machine is away, in words of what to do (#4670)", async () => {
   const hosts = arcHosts(["agents"])
+  const [arc] = hosts.get()
+  const away = { ...arc!, state: { ...arc!.state, state: "away" } }
   const shell = shellOf({
-    hosts: {
-      ...hosts,
-      sessionOf: (project: string) => {
-        if (project === R1)
-          throw new Unreachable("arc", "arc is away", { machine: "arc" })
-        if (hosts.hostOf(project as typeof R1) === null)
-          throw new Unreachable("", "unknown", { machine: "" })
-        throw new Error("Not asked of another.")
-      },
-    },
+    hosts: { ...hosts, get: () => [away] },
     here: { get: () => ({ project: R1 }) },
   })
   const ask = { harness: "claude", ask: "Hi" }
