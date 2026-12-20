@@ -30,7 +30,8 @@ use std::path::{Component, Path, PathBuf};
 /// same, or goes on past the copy, stays. One that went another way
 /// refuses the copy as `AlreadyExists`; a link, or what is neither a file
 /// nor a folder, on the way to a place refuses it as `PermissionDenied`.
-/// Each is looked at first, so nothing is written then. A failure says
+/// Each is looked at first, so nothing is written then, unless what it
+/// copies from changes between the look and the copy. A failure says
 /// with it where beneath `from` the copy was refused to open or list a
 /// name, if there (#3812): none where it failed otherwise, as on the side
 /// it copies to, out of handles, or reading a file that opened.
@@ -567,7 +568,7 @@ mod tests {
         // Looked at first, though none of it is there yet: nothing is
         // written (#4231).
         assert!(!to.join("s").exists());
-        let (_, at) = unread(&["s/b/shut"], &to);
+        let (_, at) = unread(&["s/b"], &to);
         assert_eq!(at.as_deref(), Some(Path::new("s/b/shut")));
         assert!(!to.join("s").exists());
         std::fs::set_permissions(from.join("s/b/shut"), mode(0o600)).unwrap();
