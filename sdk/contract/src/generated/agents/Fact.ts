@@ -24,6 +24,7 @@ import type { Moved } from "./Moved";
 import type { Now } from "./Now";
 import type { Offer } from "./Offer";
 import type { Phase } from "./Phase";
+import type { Place } from "./Place";
 import type { PlanStep } from "./PlanStep";
 import type { Pointer } from "./Pointer";
 import type { Posted } from "./Posted";
@@ -225,7 +226,11 @@ held?: string, crew?: CrewId, start?: CrewStart, app?: string, note?: string, mo
  * Its `Body::Notice`'s `agent`, so a view the facts fold is the
  * engine's (#4129); no window draws it.
  */
-agent?: string, } } | { "kind": "subagent.started", "payload": { item: ItemId, subagent: Subagent, } } | { "kind": "subagent.changed", "payload": { subagent: SubagentId, state?: SubagentState, 
+agent?: string, 
+/**
+ * Its `Body::Notice`'s `task` (#4613).
+ */
+task?: Place, } } | { "kind": "subagent.started", "payload": { item: ItemId, subagent: Subagent, } } | { "kind": "subagent.changed", "payload": { subagent: SubagentId, state?: SubagentState, 
 /**
  * Empty when the Harness cleared it.
  */

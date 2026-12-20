@@ -13,6 +13,7 @@ import type { IssueState } from "./IssueState";
 import type { ItemId } from "./ItemId";
 import type { Moved } from "./Moved";
 import type { Output } from "./Output";
+import type { Place } from "./Place";
 import type { PlanStep } from "./PlanStep";
 import type { Pointer } from "./Pointer";
 import type { Posted } from "./Posted";
@@ -190,7 +191,13 @@ private?: boolean, } | { "kind": "notice", text: string,
  * What its Agent reads in place of `text`, where the Person is
  * told less: what it is to do, and where, is its alone (#4129).
  */
-agent?: string, } | { "kind": "moved", from: string, to: string, how: Moved, changed: Changed, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
+agent?: string, 
+/**
+ * The Task the line is of, where it is of one: by its IDs alone,
+ * as a wake carries none of its words (ADR 0185, decision 7).
+ * The window reads its title as its Person (#4613).
+ */
+task?: Place, } | { "kind": "moved", from: string, to: string, how: Moved, changed: Changed, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
 /**
  * How tall the page laid out at each of several widths, as the
  * window found when it showed; none without a window.
