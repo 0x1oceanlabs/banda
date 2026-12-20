@@ -485,21 +485,30 @@ impl Paired {
                 if id != one.id {
                     moved.push((one.id, id));
                 }
-                let (at, does) = match had {
+                let (at, by, does) = match had {
                     Some(had) if !one.here || had.device.window_of.as_ref() == Some(&host_key) => {
-                        continue;
+                        // The id it had here is its own there too, as where
+                        // two logs meet: a `hello` by it comes in (#4698).
+                        if had.ids().any(|was| was == one.id) || had.only_at.is_some() {
+                            continue;
+                        }
+                        let device = log::Joined {
+                            window_of: None,
+                            ..joined(one, one.id, &host_key)
+                        };
+                        (one.added_at, None, log::Does::Add { device })
                     }
                     Some(_) => {
                         let key = one.key.clone();
-                        (now_ms(), log::Does::Window { key })
+                        (now_ms(), one.added_by, log::Does::Window { key })
                     }
                     None => {
                         let device = joined(one, id, &host_key);
-                        (one.added_at, log::Does::Add { device })
+                        (one.added_at, one.added_by, log::Does::Add { device })
                     }
                 };
                 // One too long for an entry pairs again.
-                let _ = theirs.append(&self.0.host, at, one.added_by, does);
+                let _ = theirs.append(&self.0.host, at, by, does);
             }
             // Where its door is served, so the log it answers, which the
             // network's other machines take, says it already.

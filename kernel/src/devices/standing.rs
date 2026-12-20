@@ -42,8 +42,15 @@ impl Changes {
     /// Waits until `device`, which came in as `came` says, stands here no
     /// more ([`stands`]), and says why. The session acts as whom it came in
     /// as, though another member expects the same machine since: of its
-    /// record now, only that it went counts.
-    pub(super) async fn lost(mut self, door: &Door, device: DeviceId, mut came: Device) -> Refusal {
+    /// record now, only that it went counts. None where it stands now
+    /// under another id (#4698): its session ends with no word, as a lost
+    /// one, and the device comes again by the id it knows.
+    pub(super) async fn lost(
+        mut self,
+        door: &Door,
+        device: DeviceId,
+        mut came: Device,
+    ) -> Option<Refusal> {
         loop {
             let over = async {
                 match came.guest {
@@ -58,8 +65,11 @@ impl Changes {
                 () = over => {}
             }
             came.removed = (door.devices.device(device)).is_none_or(|now| now.removed);
+            if came.removed && door.devices.stands_for(device) != device {
+                return None;
+            }
             if let Err(reason) = stands(door, &came) {
-                return reason;
+                return Some(reason);
             }
         }
     }

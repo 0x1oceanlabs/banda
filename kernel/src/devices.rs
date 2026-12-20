@@ -147,6 +147,14 @@ pub trait Devices: Send + Sync + 'static {
     /// The device `id` as this machine keeps it; none for one it never
     /// paired.
     fn device(&self, id: DeviceId) -> Option<Device>;
+    /// The id that stands now for the device known before as `id`, as
+    /// where two machines' logs met and it kept the other's (#4698): a
+    /// `hello` by `id` comes in as that device, by that device's own key.
+    /// Asked only of an id with no record paired now; `id` itself where it
+    /// had no other, by default.
+    fn stands_for(&self, id: DeviceId) -> DeviceId {
+        id
+    }
     /// The keys of the devices this machine removed, the latest first, at
     /// most [`REMOVED_TRIED`]: a `hello` from an ID it never paired that
     /// one of them signed is told it was removed, to pair again with a
@@ -632,7 +640,7 @@ async fn serve(door: Arc<Door>, origin: Option<String>, knock: Option<Knock>, so
     let kernel = door.kernel.clone();
     let ended = async {
         let reason = changes.lost(&door, device, paired).await;
-        door.farewell(reason, &nonce, origin.as_deref(), heard.as_ref())
+        reason.map(|reason| door.farewell(reason, &nonce, origin.as_deref(), heard.as_ref()))
     };
     api::session(kernel, &door.engine, caller, welcome, sink, stream, ended).await
 }
@@ -870,7 +878,16 @@ fn admit(
     let signs = |key: &[u8; 32]| {
         (UnparsedPublicKey::new(&ED25519, key).verify(message.as_bytes(), &sig)).is_ok()
     };
-    let Some(paired) = door.devices.device(device) else {
+    // Its session is the device's under the id it has now; the `welcome`
+    // proves the one it said, which is the one it knows.
+    let (now, paired) = match door.devices.device(device) {
+        Some(paired) if !paired.removed => (device, Some(paired)),
+        _ => {
+            let now = door.devices.stands_for(device);
+            (now, door.devices.device(now))
+        }
+    };
+    let Some(paired) = paired else {
         // An ID never paired here, by a key this machine removed: as a
         // window its own machine paired again (ADR 0164, decision 5).
         let keys = door.devices.removed_keys();
@@ -894,13 +911,13 @@ fn admit(
         pongs,
     };
     let caller = Caller::from(Participant::Person(paired.person))
-        .on(device)
+        .on(now)
         .strictly(strict);
     let caller = match paired.guest {
         Some(guest) => caller.as_guest(guest.project, guest.of),
         None => caller,
     };
-    Ok((caller, device, welcome, paired))
+    Ok((caller, now, welcome, paired))
 }
 
 /// The newest protocol both this Banda and the other end speak, the other

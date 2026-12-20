@@ -69,7 +69,11 @@ once, with what the device invited and where its pushes went. A device two
 machines paired while apart is one by one id once their logs meet, and
 each keeps under it what it handed the device, where its pushes go and
 the invitations it made; a subscription said by the id it had before
-lands under that one too (#3712). Only what follows the log's first
+lands under that one too (#3712). A machine that joins a network that
+has one of its devices adds it there by the id it had too, as two logs
+meeting do. A `hello` by an id a device had is let in as the device it
+stands for now, by that device's own key (`Devices::stands_for`, #4698).
+Only what follows the log's first
 entry, signed, is taken, and more than a log holds is refused.
 
 `network.unite` takes those steps itself (`joining.rs`, #3381): the

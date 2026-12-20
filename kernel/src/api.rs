@@ -659,7 +659,7 @@ async fn serve(api: Arc<Api>, socket: WebSocket) {
 /// `caller`'s, who came by the API or by the door. It runs the frames that
 /// come until the connection ends, or until `ended` says why it must: then
 /// it says `goodbye` with that, as a device's does once its machine
-/// removed it.
+/// removed it; or, where it says none, ends it with no word.
 pub(crate) async fn session(
     kernel: Arc<Kernel>,
     engine: &str,
@@ -667,7 +667,7 @@ pub(crate) async fn session(
     welcomed: Welcomed,
     mut sink: SplitSink<WebSocket, Message>,
     mut stream: SplitStream<WebSocket>,
-    ended: impl Future<Output = Farewell>,
+    ended: impl Future<Output = Option<Farewell>>,
 ) {
     let welcome = EngineFrame::Welcome {
         protocol: welcomed.protocol,
@@ -894,9 +894,12 @@ pub(crate) async fn session(
         return;
     };
     // The calls that run answer still, as the one that ended this session
-    // may be its own (`network.leave`); but not for long.
+    // may be its own (`network.leave`); but not for long. One ended with no
+    // word says no `goodbye`.
     let goodbye = async {
-        let _ = out.send(EngineFrame::from(farewell).into()).await;
+        if let Some(farewell) = farewell {
+            let _ = out.send(EngineFrame::from(farewell).into()).await;
+        }
         drop(out);
         let _ = (&mut writer).await;
     };

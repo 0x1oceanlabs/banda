@@ -57,6 +57,8 @@ struct Paired {
     asking: Arc<Mutex<Vec<Waiting>>>,
     /// The codes the door said wait no more.
     left: Arc<Mutex<Vec<String>>>,
+    /// Each id a device had before, with the one that stands for it now.
+    moved: Arc<Mutex<HashMap<DeviceId, DeviceId>>>,
 }
 
 /// A device's asking, and who hears the Person's answer to it.
@@ -140,6 +142,10 @@ impl Devices for Paired {
 
     fn device(&self, id: DeviceId) -> Option<Device> {
         self.known.lock().unwrap().get(&id).cloned()
+    }
+
+    fn stands_for(&self, id: DeviceId) -> DeviceId {
+        self.moved.lock().unwrap().get(&id).copied().unwrap_or(id)
     }
 
     fn removed_keys(&self) -> Vec<[u8; 32]> {
@@ -388,6 +394,7 @@ async fn world() -> World {
         removals: Arc::new(tokio::sync::watch::channel(0).0),
         asking: Default::default(),
         left: Default::default(),
+        moved: Default::default(),
     };
     let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
         .machine(root.path().join(".machine"))
@@ -746,6 +753,63 @@ async fn a_device_moved_to_another_id_as_its_machine_joins_a_network_comes_in_by
     let (mut new, challenge) = knock(world.address, Some(WINDOW)).await;
     say(&mut new, hello(moved, &world.key, &challenge, WINDOW)).await;
     assert_eq!(next(&mut new).await["type"], "welcome");
+}
+
+/// A device known by another id since two machines' logs met comes in by
+/// the one it knows, as the device it stands for now and by that device's
+/// key alone; its session by it ends with no word, to come again (#4698).
+#[tokio::test]
+async fn a_device_known_by_another_id_since_two_logs_met_comes_in_by_the_one_it_knows() {
+    let world = world().await;
+    let (mut socket, mine) = knock(world.address, Some(WINDOW)).await;
+    say(&mut socket, hello(world.device, &world.key, &mine, WINDOW)).await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+
+    let now = DeviceId::new();
+    {
+        let mut known = world.paired.known.lock().unwrap();
+        let device = known.remove(&world.device).unwrap();
+        known.insert(now, device);
+    }
+    (world.paired.moved.lock().unwrap()).insert(world.device, now);
+    world.paired.removals.send_modify(|removed| *removed += 1);
+    // No goodbye, which would leave it refused: a lost session, come again.
+    ends(&mut socket).await;
+
+    let (mut again, challenge) = knock(world.address, Some(WINDOW)).await;
+    say(
+        &mut again,
+        hello(world.device, &world.key, &challenge, WINDOW),
+    )
+    .await;
+    let welcome = next(&mut again).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    // The door proves the id it said, which is the one it knows.
+    assert_eq!(welcome["door"]["device"], json!(world.device));
+    let call = json!({ "type": "call", "id": 1, "method": "seen.device" });
+    say(&mut again, call).await;
+    assert_eq!(next(&mut again).await["ok"]["device"], json!(now));
+
+    // By another device's key, it is a stranger: the id it had reaches no
+    // key but its own.
+    let other_key = key();
+    world.paired.pair(&other_key, world.owner, Some(WINDOW));
+    let (mut posing, challenge) = knock(world.address, Some(WINDOW)).await;
+    say(
+        &mut posing,
+        hello(world.device, &other_key, &challenge, WINDOW),
+    )
+    .await;
+    assert_eq!(next(&mut posing).await["reason"]["code"], "forbidden");
+    // Removed since, it is told so by the id it had too.
+    world.paired.remove(now);
+    let (mut gone, challenge) = knock(world.address, Some(WINDOW)).await;
+    say(
+        &mut gone,
+        hello(world.device, &world.key, &challenge, WINDOW),
+    )
+    .await;
+    assert_eq!(next(&mut gone).await["reason"]["code"], "revoked");
 }
 
 #[tokio::test]
