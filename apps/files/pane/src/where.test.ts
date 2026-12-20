@@ -1,10 +1,12 @@
 import type { Entry } from "@banda/contract/files"
+import { deviceFile, type PaneDevice, projectFile } from "@banda/core/react"
 import { expect, test } from "vitest"
 import {
   candidates,
   completed,
   crumbsOf,
   foldCrumbs,
+  outsideOf,
   parentOf,
   tilded,
   typedParts,
@@ -85,4 +87,18 @@ test("the crumbs that do not fit fold after the first, the last ones kept", () =
   expect(narrow.folded.map((one) => one.name)).toEqual(["a", "bb", "ccc"])
   // The last one stays, however narrow.
   expect(foldCrumbs(crumbs, 10).shown.at(-1)).toEqual(crumbs.at(-1))
+})
+
+test("a file has a way out of Banda where the router runs file.outside, none in a tab at a door", () => {
+  const device = {
+    local: (file: { path: string }) => deviceFile(file.path),
+  } as unknown as PaneDevice
+  const file = (path: string) => projectFile("p" as never, path)
+  const app = () => ({ runs: true as const })
+  const tab = () => ({ runs: false as const, why: "app only" })
+  expect(outsideOf(device, file, app, "/w/a.ts")).toEqual(deviceFile("/w/a.ts"))
+  expect(outsideOf(device, file, undefined, "/w/a.ts")).toEqual(
+    deviceFile("/w/a.ts")
+  )
+  expect(outsideOf(device, file, tab, "/w/a.ts")).toBeUndefined()
 })
