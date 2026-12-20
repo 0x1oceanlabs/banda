@@ -371,8 +371,9 @@ pub struct AtTurn {
 /// trusted or not, as such a Task wakes an Arc while its engine runs.
 /// None to a caller whose Person this machine does not know, nor to an
 /// Arc of a Project whose words this one's Person holds or refuses by
-/// name, as none of its Tasks wakes it (#3518).
-pub async fn at_turn(call: &Call) -> Result<Vec<AtTurn>, Refusal> {
+/// name, as none of its Tasks wakes it (#3518). Answered, it makes this
+/// engine read its Arcs again ([`Known`]).
+pub async fn at_turn(call: &Call, known: &Known) -> Result<Vec<AtTurn>, Refusal> {
     let Ok(person) = call.own(Right::Read).await else {
         return Ok(Vec::new());
     };
@@ -381,11 +382,17 @@ pub async fn at_turn(call: &Call) -> Result<Vec<AtTurn>, Refusal> {
         if let Some(from) = from
             && elsewhere::named(sql, from)?
         {
-            return Ok(Vec::new());
+            return Ok(None);
         }
-        at_turn_in(sql, here, person)
+        at_turn_in(sql, here, person).map(Some)
     };
-    Ok(call.project().read(read).await?)
+    let Some(at_turn) = call.project().read(read).await? else {
+        return Ok(Vec::new());
+    };
+    // An Arc catches up, made now or its machine met again: this engine
+    // may not know it yet, so the Arcs are read again (#4580).
+    known.forget();
+    Ok(at_turn)
 }
 
 /// `person`'s Tasks of `sql`, the Project `here`'s, at their turn.
