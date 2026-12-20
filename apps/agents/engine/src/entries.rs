@@ -39,7 +39,8 @@ pub struct EntriesAsk {
     #[serde(default)]
     #[ts(optional)]
     pub entry: Option<ItemId>,
-    /// Its Project, if not yours: an Arc reads one it hears, no call whole.
+    /// Its Project, if not yours: an Arc reads one it hears, and whole only
+    /// its messages.
     #[serde(default)]
     #[ts(optional)]
     pub project: Option<ProjectId>,
@@ -143,8 +144,9 @@ pub enum Said {
         title: String,
         tool: ToolKind,
         status: ToolStatus,
-        /// How many characters `entry` reads more: what it holds, what
-        /// its command printed, and what its title leaves out.
+        /// How many characters `entry` reads more in the Task's own
+        /// Project: what it holds, what its command printed, and what its
+        /// title leaves out.
         holds: u32,
     },
     Plan {
@@ -436,7 +438,7 @@ pub async fn for_arc(call: &Call, ask: EntriesAsk) -> Result<TaskEntries, Refusa
     elsewhere::reads_cards(call).await?;
     // A Person this machine does not know reads nothing here.
     call.own(Right::Read).await?;
-    let mut read = read(here, ask.task, ask.before, ask.entry).await?;
+    let read = read(here, ask.task, ask.before, ask.entry).await?;
     if read.task.kind == TaskKind::Arc {
         return Err(Refusal::forbidden(
             "An Arc's Task is not read from another Project: ask it with `send`.",
@@ -451,12 +453,6 @@ pub async fn for_arc(call: &Call, ask: EntriesAsk) -> Result<TaskEntries, Refusa
             "Only a message or a reply is read whole from another Project: a call's printed \
              output stays there. Ask that Task with `send`.",
         ));
-    }
-    // What a call holds stays here, so the page says none to read more.
-    for entry in &mut read.entries {
-        if let Said::Tool { holds, .. } = &mut entry.body {
-            *holds = 0;
-        }
     }
     Ok(read)
 }
