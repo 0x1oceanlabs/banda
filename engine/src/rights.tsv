@@ -185,6 +185,9 @@ harnesses.accounts	read	read	call	-	yes	-	-
 harnesses.add_gateway	administer	act	command	-	-	-	-
 harnesses.api_key	administer	act	command	-	-	-	-
 harnesses.connect_account	write	act	command	connect_account	-	-	-
+harnesses.github_forget	write	act	command	-	-	-	-
+harnesses.github_keep	write	act	command	-	-	-	-
+harnesses.github_kept	read	read	call	-	-	-	-
 harnesses.keep_login	write	act	command	account_keep_login	-	-	-
 harnesses.limits	read	read	call	limits	-	-	-
 harnesses.list	read	read	call	accounts	-	-	-

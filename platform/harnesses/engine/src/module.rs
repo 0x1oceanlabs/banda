@@ -19,6 +19,7 @@ use crate::accounts::{
     Accounts, AddGateway, ConnectAccount, Ending, GatewayAdded, LoginAccount, LoginId, LoginInput,
     LoginStatus, RemoveAccount, SetModels, SetStart, StartsOnNow, UpdateAccount,
 };
+use crate::github::{self, GithubToken};
 use crate::limits::Reader;
 use crate::model::{HarnessView, Limits, LimitsLook};
 use crate::setup::Setup;
@@ -43,6 +44,14 @@ pub struct HarnessesModule {
     setups: crate::setup::Setups,
     limits: Reader,
     usage: crate::usage::Reader,
+}
+
+/// The Person who calls, whose own GitHub token it is: refused for an
+/// Agent, as it is their Person's to keep (ADR 0179, decision 21), and for
+/// a machine.
+fn keeper(call: &Call) -> Result<PersonId, Refusal> {
+    call.person()
+        .ok_or_else(|| Refusal::forbidden("Only a Person keeps their own GitHub token."))
 }
 
 impl HarnessesModule {
@@ -271,6 +280,16 @@ banda_kernel::methods! {
         /// Signs a Codex account in with an OpenAI API key, which Codex
         /// keeps.
         command api_key(AccountKey) -> (), Administer;
+        /// Keeps a GitHub token of the calling Person's own, or replaces
+        /// it: theirs, beside the one the machine's `gh` is signed in
+        /// with, and given to no turn yet (#2950). The window never reads
+        /// it back. A Person's own to keep, and no Agent's.
+        // ADR 0179, decisions 18 and 21.
+        command github_keep(GithubToken) -> Kept, Write;
+        /// Lets go of the calling Person's own GitHub token.
+        command github_forget(Nothing) -> (), Write;
+        /// Whether the calling Person keeps a GitHub token of their own.
+        call github_kept(Nothing) -> bool, Read;
         /// How much of each Harness account's usage limits is spent: a
         /// window for its session and its week, each with the share spent
         /// out of 100 and when it starts again, as last read. Before a long
@@ -687,6 +706,17 @@ impl HarnessesModule {
     }
     async fn add_gateway(&self, _: Call, args: AddGateway) -> Result<GatewayAdded, Refusal> {
         self.accounts.add_gateway(args).await
+    }
+    async fn github_keep(&self, call: Call, args: GithubToken) -> Result<Kept, Refusal> {
+        github::keep_own(self.accounts.secrets()?, keeper(&call)?, &args.token).await
+    }
+    async fn github_forget(&self, call: Call, _: Nothing) -> Result<(), Refusal> {
+        let own = github::own(keeper(&call)?);
+        self.accounts.secrets()?.forget(&own).await
+    }
+    async fn github_kept(&self, call: Call, _: Nothing) -> Result<bool, Refusal> {
+        let own = github::own(keeper(&call)?);
+        self.accounts.secrets()?.has(&own).await
     }
     async fn set_key(&self, _: Call, args: AccountKey) -> Result<Kept, Refusal> {
         self.accounts.set_key(args).await

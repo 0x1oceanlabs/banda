@@ -126,7 +126,7 @@ impl Accounts {
         self
     }
 
-    fn secrets(&self) -> Result<&Secrets, Refusal> {
+    pub(crate) fn secrets(&self) -> Result<&Secrets, Refusal> {
         self.secrets
             .as_ref()
             .ok_or_else(|| Refusal::conflict("This engine keeps no secrets."))

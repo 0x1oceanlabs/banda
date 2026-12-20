@@ -15,6 +15,7 @@ import type { AskUsage } from "./AskUsage";
 import type { ConnectAccount } from "./ConnectAccount";
 import type { Ending } from "./Ending";
 import type { GatewayAdded } from "./GatewayAdded";
+import type { GithubToken } from "./GithubToken";
 import type { HarnessView } from "./HarnessView";
 import type { Kept } from "./Kept";
 import type { LimitsNow } from "./LimitsNow";
@@ -212,6 +213,21 @@ secret: CallMethod<OneHarness, string>,
  * keeps.
  */
 api_key: CommandMethod<AccountKey, null>, 
+/**
+ * Keeps a GitHub token of the calling Person's own, or replaces
+ * it: theirs, beside the one the machine's `gh` is signed in
+ * with, and given to no turn yet (#2950). The window never reads
+ * it back. A Person's own to keep, and no Agent's.
+ */
+github_keep: CommandMethod<GithubToken, Kept>, 
+/**
+ * Lets go of the calling Person's own GitHub token.
+ */
+github_forget: CommandMethod<Nothing, null>, 
+/**
+ * Whether the calling Person keeps a GitHub token of their own.
+ */
+github_kept: CallMethod<Nothing, boolean>, 
 /**
  * How much of each Harness account's usage limits is spent: a
  * window for its session and its week, each with the share spent

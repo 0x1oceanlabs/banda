@@ -129,6 +129,14 @@ PR.
   starts it goes through the marks it left and forgets the keys no
   Account in use has. The marks are in each engine's own state, as Banda
   and Banda Dev share the keys: neither judges what the other is at.
+- **A Person keeps a GitHub token of their own** (ADR 0179, decisions 18
+  and 21; #2950; `src/github.rs`), beside the one the machine's `gh` is signed in
+  with: `github_keep`, `github_forget` and `github_kept` act on the
+  caller's own, under their id in the same secrets, and take no Person.
+  It is kept as typed, never a reference another program reads.
+  It is the Person's to keep, and no Agent's: an Agent is refused, and no
+  pass or tool reaches them. No turn holds it yet: which turn does, and
+  whose a push goes with, comes next.
 - **The engine runs a sign-in to its end** (ADR 0108, decision 5): as it
   ends the engine lets go of the Harness's processes and writes
   `account_changed`, then says it is done. The window watches it on

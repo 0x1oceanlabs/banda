@@ -2947,6 +2947,49 @@ async fn a_member_changes_their_own_account_and_starts_on_it() {
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
 }
 
+/// A Person keeps a GitHub token of their own, replaces it and lets it go,
+/// and reads whether they keep one: another Person's is not theirs to
+/// read, and no Agent keeps one, an admin's in a Project they trust
+/// neither (ADR 0179, decisions 18 and 21; #2950).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_keeps_a_github_token_of_their_own_and_no_agent_does() {
+    let engine = start_with_an_agent();
+    let token = json!({ "token": "ghp_owners" }).to_string();
+    let kept = engine.banda(&["call", "harnesses.github_keep", "--params", &token]);
+    assert!(kept["ok"].is_string(), "{kept}");
+    let owners = || engine.banda(&["call", "harnesses.github_kept"])["ok"].clone();
+    assert_eq!(owners(), json!(true));
+
+    let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let asks = |id: u64| json!({ "type": "call", "id": id, "method": "harnesses.github_kept" });
+    assert_eq!(called(&mut session, asks(1)).await["ok"], json!(false));
+    let mine = json!({ "token": "ghp_anns" });
+    let kept = commanded(&mut session, "harnesses.github_keep", None, mine).await;
+    assert!(kept["ok"].is_string(), "{kept}");
+    assert_eq!(called(&mut session, asks(2)).await["ok"], json!(true));
+    let gone = commanded(&mut session, "harnesses.github_forget", None, json!(null)).await;
+    assert!(gone.get("error").is_none(), "{gone}");
+    assert_eq!(called(&mut session, asks(3)).await["ok"], json!(false));
+    assert_eq!(owners(), json!(true), "the owner's stays theirs");
+
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap();
+    assert_eq!(made["ok"]["trusted"], json!(true), "{made}");
+    let hello = json!({ "harness": "fake", "text": "hello" }).to_string();
+    engine.banda(&["call", "agents.send", "--project", work, "--params", &hello]);
+    let agent = its_agent(&engine);
+    for args in [
+        &["call", "harnesses.github_kept"][..],
+        &["call", "harnesses.github_keep", "--params", &token],
+    ] {
+        let refused = agent(args);
+        assert!(!refused.status.success(), "{refused:?}");
+        // No pass reaches them: the door refuses it before the module does.
+        assert_eq!(refusal(&refused.stderr)["error"]["code"], "forbidden");
+    }
+}
+
 /// A gateway account's key is the machine admin's to read, and its own
 /// Harness's: an invited member is refused it (#3371).
 #[cfg(unix)]
