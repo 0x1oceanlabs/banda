@@ -7,12 +7,13 @@
  *
  *   in     engine   this machine's engine, which says what it refuses
  *   gives  edit     Edit bar while it is on
- *          editBar  starts, changes or ends it, or says why it may not
+ *          editBar  starts, changes or ends it, or says why it may not,
+ *                   and gives those words back
  *          fixed    the Bar stays as its engine keeps it
  */
 import type { Engine } from "@banda/contract"
 import { toast } from "@banda/ui/components/sonner"
-import { useCallback, useState } from "react"
+import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import { useMay } from "../../settings/machine-settings"
 import type { BarEdit } from "./Bar"
 
@@ -21,11 +22,20 @@ const FILES = ["look.toml"]
 
 export function useBarEdit(engine: Engine | undefined) {
   const [edit, setEdit] = useState<BarEdit>()
+  // None until the engine answers, or where it answers not: the Bar is
+  // offered, and the engine still refuses the write.
   const refused = useMay(engine, FILES)("look.toml", "bar")
-  const editBar = useCallback(
-    (to: BarEdit | undefined) =>
-      to && refused ? void toast(refused) : setEdit(to),
-    [refused]
-  )
+  const words = useRef(refused)
+  useLayoutEffect(() => {
+    words.current = refused
+  }, [refused])
+  // One function for the Window's life, as the state's own setter was: a
+  // new one would end Edit bar (`Bar.tsx`'s cleanup).
+  const editBar = useCallback((to: BarEdit | undefined) => {
+    const no = to && words.current
+    if (no) toast(no)
+    else setEdit(to)
+    return no || undefined
+  }, [])
   return { edit, editBar, fixed: refused !== undefined }
 }
