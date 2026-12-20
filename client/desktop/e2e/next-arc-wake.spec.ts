@@ -1,0 +1,84 @@
+/**
+ * An Arc's wake line in the new window (#4613): Banda's own line, and after
+ * it, muted, the title of the Task it is of, read by the window as its
+ * Person does; the wake carried none of its words. A long title is cut,
+ * never the line's words; it opens the Task; a Task gone since shows the
+ * line alone. Its pictures are `next-arc-wake-*.png`.
+ */
+import { expect, test } from "@playwright/test"
+import {
+  addWork,
+  call,
+  leaveSidebar,
+  pictures,
+  send,
+  sidebarOf,
+  startWindow,
+  tasksOf,
+  threadNamed,
+  type Window,
+} from "./window"
+
+let window: Window | undefined
+test.afterEach(async () => {
+  await window?.close()
+  window = undefined
+})
+
+const LINE = "A Task of yours came to your turn: its turn failed."
+
+test("an Arc's wake line is followed by the title of the Task it is of, cut before the line's words are, which opens it; one gone since shows the line alone (#4613)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await addWork(window)
+  await send(window, "banda arc")
+  call(window, "agents.make_arc", {
+    task: threadNamed(window, "banda arc")!.id,
+    arc: true,
+  })
+  const sidebar = sidebarOf(page)
+  await expect(sidebar.locator("[data-arc]")).toBeVisible()
+
+  // A Task whose turn fails wakes the Arc, as its Person's default lets.
+  const words =
+    "fail the build of the documentation site after its third chapter, " +
+    "which names every page of the guide, the reference and the release " +
+    "notes of each version since the first one"
+  call(window, "agents.send", { harness: "fake", text: words, settings: null })
+  const failed = () =>
+    tasksOf(window!).find((task) => task.latest?.state === "failed")
+  await expect.poll(() => failed()?.title ?? "").not.toBe("")
+  const task = failed()!
+
+  await sidebar.locator("[data-arc]").click()
+  const card = page.locator("[data-next-card]")
+  const line = card.getByText(LINE, { exact: true })
+  const title = card.getByRole("button", { name: `· ${task.title}` })
+  await expect(line).toBeVisible({ timeout: 30_000 })
+  await expect(title).toBeVisible()
+  await leaveSidebar(page)
+  await pictures(window, "next-arc-wake")
+
+  // Narrow, the title is cut and the line's words are whole.
+  await page.setViewportSize({ width: 728, height: 900 })
+  const cut = (at: typeof line) =>
+    at.evaluate((one) => one.scrollWidth > one.clientWidth)
+  expect(await cut(title)).toBe(true)
+  expect(await cut(line)).toBe(false)
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // It opens the Task.
+  await title.click()
+  await expect(
+    page.getByRole("region", { name: task.title, exact: true })
+  ).toBeVisible()
+
+  // Gone since, the read finds it no more: the line alone, and no error.
+  call(window, "agents.delete", { task: task.id })
+  await expect.poll(() => threadNamed(window!, task.title)).toBeUndefined()
+  await sidebar.locator("[data-arc]").click()
+  await expect(card.getByText(LINE, { exact: true })).toBeVisible()
+  await expect(card.getByRole("button", { name: /^· / })).toHaveCount(0)
+  await leaveSidebar(page)
+  await pictures(window, "next-arc-wake-gone")
+})

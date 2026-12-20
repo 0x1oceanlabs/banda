@@ -51,7 +51,7 @@ export function NoticeTask({ of }: { of: Place }) {
 /** The card of the Task `of` names, where the read found it: in its own
  * Project's list, or another's. */
 export function cardOf(list: ThreadList, of: Place): TaskCard | undefined {
-  return [...list.cards, ...list.elsewhere].find(
+  return [...(list.cards ?? []), ...(list.elsewhere ?? [])].find(
     (card) => card.task === of.thread && card.project === of.project
   )
 }
