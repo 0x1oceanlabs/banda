@@ -39,7 +39,8 @@ pub struct EntriesAsk {
     #[serde(default)]
     #[ts(optional)]
     pub entry: Option<ItemId>,
-    /// Its Project, if not yours: an Arc reads one it hears.
+    /// Its Project, if not yours: an Arc reads one it hears, but no call
+    /// whole.
     #[serde(default)]
     #[ts(optional)]
     pub project: Option<ProjectId>,
