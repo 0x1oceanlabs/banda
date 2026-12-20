@@ -71,7 +71,9 @@ mod own;
 
 pub use own::{Asked, WaitAsk, Waiting, owed, read, timed, worded};
 
-use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn, Wake};
+use crate::model::{
+    Body, Fact, Item, ItemId, Opener, Place, ThreadId, TurnId, TurnState, WaitsOn, Wake,
+};
 use crate::notices::{post, put};
 use crate::rules::Event;
 use crate::rules::message::own_thread;
@@ -556,16 +558,17 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
 /// is only posted, for the Agent's next turn. News the Arc waits on
 /// asked for its turn, as its Person's message does: it counts, and is
 /// not held. With no bound, as [`tell`]. The Person reads `says`, the
-/// Agent `reads` (#4581).
+/// Agent `reads` (#4581); a line of one Task says which, `task` (#4613).
 pub(crate) fn tell_within(
     tx: &mut Tx<'_>,
     thread: ThreadId,
     (says, reads): (&str, &str),
+    task: Option<Place>,
     bound: Option<u32>,
 ) -> Result<(), Error> {
     let most = match bound {
         Some(most) if store::told_since(tx.sql(), thread, midnight(tx.now()))? >= most => most,
-        _ => return tell_both(tx, thread, says, Some(reads), "", None),
+        _ => return tell_both(tx, thread, says, (Some(reads), task), "", None),
     };
     let Some((_, by)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
@@ -577,7 +580,13 @@ pub(crate) fn tell_within(
         )
     };
     let (says, reads) = (held(says, "you let it"), held(reads, "its Person lets it"));
-    put(tx, Participant::Agent(by), thread, &says, Some(reads))
+    put(
+        tx,
+        Participant::Agent(by),
+        thread,
+        &says,
+        (Some(reads), task),
+    )
 }
 
 /// When `now`'s day began on this machine's clock, both in ms: its
@@ -678,7 +687,7 @@ fn tell_news(
     meant: &str,
     news: Option<(&str, Vec<String>)>,
 ) -> Result<(), Error> {
-    tell_both(tx, thread, says, None, meant, news)
+    tell_both(tx, thread, says, (None, None), meant, news)
 }
 
 /// [`tell`], of news of a wait called `label`, and of the `times` that
@@ -689,12 +698,13 @@ fn tell_news(
 /// News joined into a turn that waits leaves that turn's as it was.
 /// What its Agent meant to do as the wait ended, `meant` ([`meant`]),
 /// goes after `says` whole: `says` is cut, never its words. Where
-/// `reads` is given, the Agent reads it in place of `says` (#4129, #4581).
+/// `reads` is given, the Agent reads it in place of `says` (#4129, #4581);
+/// a line of one Task says which, `task` (#4613).
 fn tell_both(
     tx: &mut Tx<'_>,
     thread: ThreadId,
     says: &str,
-    reads: Option<&str>,
+    (reads, task): (Option<&str>, Option<Place>),
     meant: &str,
     news: Option<(&str, Vec<String>)>,
 ) -> Result<(), Error> {
@@ -711,7 +721,7 @@ fn tell_both(
     let by = Participant::Agent(agent);
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
     if told_waits(&openers) {
-        return put(tx, by, thread, says, reads);
+        return put(tx, by, thread, says, (reads, task));
     }
     if stays(&openers) {
         let stays = |says: &str| {
@@ -719,7 +729,8 @@ fn tell_both(
                 "{says} Banda told the Agent {IN_A_ROW} times in a row: this one stays with you."
             )
         };
-        return put(tx, by, thread, &stays(says), reads.as_deref().map(stays));
+        let reads = reads.as_deref().map(stays);
+        return put(tx, by, thread, &stays(says), (reads, task));
     }
     let turn = store::Turn {
         news: news.as_ref().map(|(label, _)| (*label).to_owned()),
@@ -734,6 +745,7 @@ fn tell_both(
         body: Body::Notice {
             text: says.to_owned(),
             agent: reads.clone(),
+            task,
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
@@ -743,6 +755,7 @@ fn tell_both(
         text: says.to_owned(),
         sub: None,
         agent: reads,
+        task,
     };
     emit(tx, by, thread, &posted)?;
     writer::make(tx, by, &turn, Event::Queue, None).map(drop)

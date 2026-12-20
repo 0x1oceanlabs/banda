@@ -672,7 +672,7 @@ fn shorten(body: &mut Body) {
     };
     match body {
         Body::Message { text, .. } | Body::Thought { text } => cut(text),
-        Body::Notice { text, agent } => {
+        Body::Notice { text, agent, .. } => {
             cut(text);
             agent.iter_mut().for_each(&mut cut);
         }

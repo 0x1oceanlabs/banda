@@ -63,6 +63,10 @@ impl Wake for ArcWarning {
         self.arc
     }
 
+    fn task(&self) -> ThreadId {
+        self.task
+    }
+
     /// By the window alone: several Projects carry one, each its own Task.
     fn once(&self) -> Once {
         Once {

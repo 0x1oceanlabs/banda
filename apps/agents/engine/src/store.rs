@@ -1234,7 +1234,7 @@ pub fn notices_of(
         .into_iter()
         // What its Agent reads, as `notices::agent_reads` says.
         .filter_map(|body| match body {
-            Body::Notice { text, agent } => Some(agent.unwrap_or(text)),
+            Body::Notice { text, agent, .. } => Some(agent.unwrap_or(text)),
             _ => None,
         })
         .collect())
@@ -2491,6 +2491,7 @@ mod tests {
         let own = old(Body::Notice {
             text: "It went on by itself.".to_owned(),
             agent: None,
+            task: None,
         });
         for migration in from {
             sql.execute_batch(migration).unwrap();
@@ -3881,6 +3882,7 @@ mod tests {
             Body::Notice {
                 text: "Later on".into(),
                 agent: None,
+                task: None,
             },
             None,
         );
@@ -4054,6 +4056,7 @@ mod tests {
         let notice = said(Body::Notice {
             text: "Committed.".into(),
             agent: None,
+            task: None,
         });
         insert_item(&sql, gone, &notice, None).unwrap();
         keep_notice(&sql, gone, notice.id).unwrap();
@@ -4212,6 +4215,7 @@ mod tests {
             body: Body::Notice {
                 text: "Committed".to_owned(),
                 agent: None,
+                task: None,
             },
         };
         insert_item(sql, summary.id, &notice, None).unwrap();
@@ -4452,6 +4456,7 @@ mod tests {
                 body: Body::Notice {
                     text: text.to_owned(),
                     agent: None,
+                    task: None,
                 },
             };
             insert_item(sql, thread, &item, None).unwrap();

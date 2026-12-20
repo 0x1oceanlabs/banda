@@ -366,6 +366,22 @@ test("a notice joins the Thread as its own line", () => {
   ])
 })
 
+test("an Arc's wake says which Task by its IDs; an older engine's says none, and is the line alone", () => {
+  const task = { project: "p1", thread: "t1" }
+  const state = play(
+    event("notice.posted", {
+      item: "n",
+      text: "A Task of yours asks you.",
+      task,
+    }),
+    event("notice.posted", { item: "o", text: "A Task of yours asks you." })
+  )
+  expect(state.items.map((i) => i.body)).toEqual([
+    { kind: "notice", text: "A Task of yours asks you.", task },
+    { kind: "notice", text: "A Task of yours asks you." },
+  ])
+})
+
 test("a notice posted for the Agent between turns is a line of no turn, which changes no turn", () => {
   const state = play(
     event(

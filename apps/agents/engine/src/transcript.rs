@@ -57,10 +57,11 @@ pub fn notice(
     turn: Option<TurnId>,
     text: String,
 ) -> Result<ItemId, Error> {
-    notice_for(tx, agent, thread, turn, text, None)
+    notice_for(tx, agent, thread, turn, text, None, None)
 }
 
-/// [`notice`] whose Agent reads `to_agent` in place of `text` (#4129).
+/// [`notice`] whose Agent reads `to_agent` in place of `text` (#4129), of
+/// `task` where it is of one (#4613).
 pub fn notice_for(
     tx: &mut Tx<'_>,
     agent: Participant,
@@ -68,6 +69,7 @@ pub fn notice_for(
     turn: Option<TurnId>,
     text: String,
     to_agent: Option<String>,
+    task: Option<crate::model::Place>,
 ) -> Result<ItemId, Error> {
     let item = Item {
         id: ItemId::new(),
@@ -77,6 +79,7 @@ pub fn notice_for(
         body: Body::Notice {
             text: text.clone(),
             agent: to_agent.clone(),
+            task,
         },
     };
     store::put(tx.sql(), thread, &item, None, None)?;
@@ -86,6 +89,7 @@ pub fn notice_for(
         text,
         sub: None,
         agent: to_agent,
+        task,
     };
     emit(tx, agent, thread, &fact)?;
     Ok(item.id)
@@ -672,8 +676,13 @@ impl Transcript {
                     text: text.clone(),
                     sub: self.sub,
                     agent: None,
+                    task: None,
                 };
-                let body = Body::Notice { text, agent: None };
+                let body = Body::Notice {
+                    text,
+                    agent: None,
+                    task: None,
+                };
                 self.put(id, body, posted, None).await
             }
             Said::Steps(steps) => match self.plan {

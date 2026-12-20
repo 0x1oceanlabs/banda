@@ -387,6 +387,7 @@ fn open(
         body: Body::Notice {
             text: text.clone(),
             agent: None,
+            task: None,
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
@@ -396,6 +397,7 @@ fn open(
         text,
         sub: None,
         agent: None,
+        task: None,
     };
     emit(tx, by, thread, &posted)?;
     let (settings, step) = writer::make(tx, by, &turn, Event::Open, None)?;
