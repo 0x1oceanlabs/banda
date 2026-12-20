@@ -22,8 +22,9 @@
 //!
 //! What is read, and when: no card for a fact. Each engine keeps the Arcs
 //! of its Persons ([`Known`]), read again when one is made, archived or
-//! brought back here, and when ten minutes went by since it read them, on
-//! this machine and the others (`agents.arcs`). One fact costs one carry
+//! brought back here, and when ten minutes went by since it read them, a
+//! minute where none was found ([`stands`]), on this machine and the
+//! others (`agents.arcs`). One fact costs one carry
 //! for each Arc it picks.
 //!
 //! An account of this machine that nears its end wakes them too, by the
@@ -72,7 +73,8 @@ pub const CATCH_UP_WAITS: Retry =
 /// How long the Arcs read stay the ones a fact goes to.
 const FRESH: Duration = Duration::from_secs(10 * 60);
 
-/// How long they stay where a Project did not answer. A machine away is
+/// How long they stay where a Project did not answer, or none was found
+/// (#4580). A machine away is
 /// read again with the ten minutes: no wake reaches it meanwhile, and
 /// those that hear every Project are woken instead.
 const AGAIN: Duration = Duration::from_secs(60);
