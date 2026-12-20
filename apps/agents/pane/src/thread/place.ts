@@ -12,7 +12,7 @@ import { stopFollowing } from "@banda/ui/components/message-scroller"
 import { useZoom } from "@banda/ui/hooks/use-zoom"
 import { afterMoves, cancelFrame } from "@banda/ui/lib/frames"
 import { focusedMatch } from "./Find"
-import { AT_END, atEnd, PEEK, rowOf } from "./ScrollPlace"
+import { AT_END, atEnd, PEEK, rowOf, underOf } from "./ScrollPlace"
 
 /** The box the Task's messages scroll in. */
 const VIEW = "[data-slot=message-scroller-viewport]"
@@ -170,10 +170,12 @@ export function goTo(
       const ask = row.querySelector("[data-ask]")
       const edge = view.getBoundingClientRect()
       const box = (ask ?? row).getBoundingClientRect()
-      const under = box.top - edge.top - PEEK
+      // Below its place's own controls too, as the phone's bar (#4527).
+      const bar = underOf(view)
+      const under = box.top - edge.top - bar - PEEK
       if (!ask) return view.scrollTop + under
       // When it just fits, give up the margin before hiding its title.
-      const room = edge.height - box.height
+      const room = edge.height - bar - box.height
       const foot = room < 0 ? FOOT : Math.min(FOOT, room)
       return view.scrollTop + Math.max(under, box.bottom - edge.bottom + foot)
     }
