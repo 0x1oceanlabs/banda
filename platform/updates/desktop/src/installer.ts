@@ -17,9 +17,10 @@
  *   upgrades while the window stays, and Banda opens again from the new
  *   app.
  */
+import { once } from "node:events"
 import { app, autoUpdater as squirrel } from "electron"
 import { autoUpdater, type UpdateInfo } from "electron-updater"
-import { startAfter } from "./after"
+import { startAfterSwap } from "./after"
 import type { App } from "./app"
 import { type Brew, reopening } from "./brew"
 
@@ -125,18 +126,6 @@ export function windowsInstaller(mine: Pick<App, "quits">): Installer {
 }
 
 /**
- * `bash -c <it> _ BUNDLE VERSION OPEN…`: once the app at BUNDLE is
- * VERSION, as Squirrel.Mac's ShipIt swaps it after Banda is gone, runs
- * OPEN…; after 30 s, the app as it is.
- */
-export const AFTER_SWAP = [
-  "n=0",
-  'until [[ $(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$1/Contents/Info.plist" 2>/dev/null) == "$2" ]] || ((n++ >= 150)); do sleep 0.2; done',
-  "shift 2",
-  'exec "$@"',
-].join("; ")
-
-/**
  * A Mac's installer where the app at `bundle` was packed with the
  * Developer ID (ADR 0205): electron-updater downloads the zip, Squirrel.Mac
  * takes it from there only as it installs, and swaps the app as Banda
@@ -162,35 +151,19 @@ export function squirrelInstaller(
     take: downloading(),
     // Squirrel takes the version electron-updater holds, and checks its
     // signature is this app's.
-    install(version) {
+    async install(version) {
       ready = version
-      return new Promise((resolve, reject) => {
-        const taken = () => {
-          squirrel.off("error", refused)
-          resolve(true)
-        }
-        const refused = (error: Error) => {
-          squirrel.off("update-downloaded", taken)
-          reject(error)
-        }
-        squirrel.once("update-downloaded", taken)
-        squirrel.once("error", refused)
-        squirrel.checkForUpdates()
-      })
+      // Its "error" rejects.
+      const taken = once(squirrel, "update-downloaded")
+      squirrel.checkForUpdates()
+      await taken
+      return true
     },
     relaunch(hidden) {
       setTimeout(() => {
         // Quit meanwhile, as the Person asked: that quit installs it.
         if (mine.quits()) return
-        startAfter([
-          "/bin/bash",
-          "-c",
-          AFTER_SWAP,
-          "_",
-          bundle,
-          ready,
-          ...reopening(bundle, hidden),
-        ])
+        startAfterSwap(bundle, ready, reopening(bundle, hidden))
         autoUpdater.quitAndInstall()
       }, SAID)
     },

@@ -281,9 +281,7 @@ export function updates(
   const bundle = mac ? bundleOf(process.execPath) : undefined
   const signed = bundle !== undefined && packedWithDeveloperId(app.getAppPath())
   const brew =
-    image || windows || signed
-      ? undefined
-      : brewOf(mine.folder, process.execPath)
+    image || windows ? undefined : brewOf(mine.folder, process.execPath)
   const installer: Installer | undefined = image
     ? appImageInstaller({
         image,

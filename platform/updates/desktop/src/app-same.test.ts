@@ -32,22 +32,20 @@ vi.mock("electron-updater", () => ({
 }))
 /** Squirrel.Mac, as Electron gives it: it takes the version and says so,
  * or refuses it as a test says. */
-const squirrel = vi.hoisted(() => ({
-  refuses: undefined as Error | undefined,
-  listeners: new Map<string, (...args: unknown[]) => void>(),
-  once(event: string, listener: (...args: unknown[]) => void) {
-    squirrel.listeners.set(event, listener)
-  },
-  off(event: string) {
-    squirrel.listeners.delete(event)
-  },
-  checkForUpdates: vi.fn(() => {
-    const [event, arg] = squirrel.refuses
-      ? ["error", squirrel.refuses]
-      : ["update-downloaded", undefined]
-    queueMicrotask(() => squirrel.listeners.get(event)?.(arg))
-  }),
-}))
+const squirrel = await vi.hoisted(async () => {
+  const { EventEmitter } = await import("node:events")
+  const squirrel = Object.assign(new EventEmitter(), {
+    refuses: undefined as Error | undefined,
+    checkForUpdates: vi.fn(() =>
+      queueMicrotask(() =>
+        squirrel.refuses
+          ? squirrel.emit("error", squirrel.refuses)
+          : squirrel.emit("update-downloaded")
+      )
+    ),
+  })
+  return squirrel
+})
 vi.mock("electron", () => ({ app: electron, autoUpdater: squirrel }))
 const spawned = vi.hoisted(() =>
   vi.fn<(command: string, args: string[]) => { unref(): void }>(() => ({
@@ -62,7 +60,7 @@ vi.mock("./brew", async (original) => ({
 }))
 
 import { type App, appOf, updates } from "./app"
-import { AFTER_SWAP } from "./installer"
+import { AFTER_SWAP } from "./after"
 import type { Brew } from "./brew"
 
 const NEW = "0.1.0-dev.827"
@@ -240,12 +238,8 @@ it("a Mac packed with the Developer ID swaps itself, asks nothing of brew, and o
   const [, args] = spawned.mock.calls.at(-1)!
   expect(args).toEqual([
     "-c",
-    expect.stringContaining('exec "$@"'),
-    String(process.pid),
-    "/bin/bash",
-    "-c",
     AFTER_SWAP,
-    "_",
+    String(process.pid),
     join(folder, "Banda Dev.app"),
     NEW,
     "/usr/bin/open",
