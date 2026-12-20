@@ -57,7 +57,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "the Project it starts in"
+            "description": "the Project it starts in, by its ID"
           },
           "ask": {
             "type": "string",
