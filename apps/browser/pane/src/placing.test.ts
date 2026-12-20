@@ -1,7 +1,7 @@
 import type { ProjectId } from "@banda/contract"
 import type { WindowApi } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import { hold, type Holder } from "./pages"
 import { watchBeside, watchedBeside } from "./placing"
 import { type BrowserArgs, machineTab } from "./tabs"
@@ -43,15 +43,20 @@ const showingOf = (
     open: (pane: PaneState) => void opened.push(pane),
   }) as unknown as WindowApi
 
+/** The browser Pane of `project` that holds `args`, as `hold` keeps it,
+ * whose tabs watched are `watched`. */
+const holderOf = (args: BrowserArgs, watched: number[] = []) =>
+  ({
+    project,
+    watch: (tab: number) => void watched.push(tab),
+    args: () => args,
+  }) as unknown as Holder
+
 /** A browser Pane of `project` that shows the machine's tab `machine`,
  * as `hold` keeps it by its tab `id`, and the state the window keeps of it. */
 function browser(id: string, machine: number, watched: number[] = []) {
   const args = { tabs: [machineTab(id, machine)], shown: 0 }
-  const holder = {
-    project,
-    watch: (tab: number) => void watched.push(tab),
-    args: () => args,
-  } as unknown as Holder
+  const holder = holderOf(args, watched)
   const pane = { kind: "browser.browser", args } as PaneState
   return { holder, pane }
 }
@@ -171,4 +176,49 @@ test("a browser left of the Thread's Pane that shows the tab is beside it too: W
   expect(opened).toEqual([])
   expect(leftWatched).toEqual([100009])
   expect(rightWatched).toEqual([100002])
+})
+
+/** A window that shows the Thread of `agent`, `${agent}'s`, with no
+ * browser beside it, whose Panes opened are `opened`. */
+const besideNoneOf = (opened: PaneState[], agent: string) =>
+  ({
+    beside: (asked: string) =>
+      asked === agent ? { project, left: [], right: [] } : null,
+    items: { get: () => ({ [project]: [{ id: `${agent}'s`, agent }] }) },
+    open: (pane: PaneState) => void opened.push(pane),
+  }) as unknown as WindowApi
+
+test("a tab that comes while the Pane opened for its Thread is not drawn yet goes into it as it is, not into a second one (#4294)", () => {
+  const opened: PaneState[] = []
+  const window = besideNoneOf(opened, "a4294")
+  const thread = "a4294's"
+  watchBeside(window, { project, thread, tabs: [{ tab: 100011 }] }, false)
+  watchBeside(window, { project, thread, tabs: [{ tab: 100012 }] }, false)
+  expect(opened).toHaveLength(1)
+  // The window draws it: its Pane holds its first tab.
+  const args = opened[0]!.args as BrowserArgs
+  const watched: number[] = []
+  hold([args.tabs[0]!.id], holderOf(args, watched))()
+  expect(watched).toEqual([100012])
+})
+
+test("tabs that waited ten seconds for a Pane the window drew not are placed again, in one new Pane (#4294)", () => {
+  vi.useFakeTimers()
+  try {
+    const opened: PaneState[] = []
+    const window = besideNoneOf(opened, "a4294b")
+    const thread = "a4294b's"
+    for (const tab of [100021, 100022, 100023])
+      watchBeside(window, { project, thread, tabs: [{ tab }] }, false)
+    expect(opened).toHaveLength(1)
+    vi.advanceTimersByTime(10_000)
+    expect(opened).toHaveLength(2)
+    const args = opened[1]!.args as BrowserArgs
+    expect(args.tabs).toMatchObject([{ machine: 100022 }])
+    const watched: number[] = []
+    hold([args.tabs[0]!.id], holderOf(args, watched))()
+    expect(watched).toEqual([100023])
+  } finally {
+    vi.useRealTimers()
+  }
 })
