@@ -4,6 +4,7 @@ import type { PaneState } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
 import { hold, type Holder, type Opening } from "./pages"
 import {
+  forgetWaits,
   hearBeside,
   openFromExtension,
   watchBeside,
@@ -248,6 +249,58 @@ test("two tabs an extension opens at once open one Pane, and each keeps the ID t
   }
   hold([first], holder)()
   expect(asked).toEqual([["https://b.test/", { id: second }]])
+})
+
+test("an Agent's tabs with its Thread not shown wait for the one Pane they opened, in their window alone (#4584)", () => {
+  const opened: PaneState[] = []
+  const elsewhere: PaneState[] = []
+  const window = showingOf(opened, null)
+  const other = showingOf(elsewhere, null)
+  const thread = "t1"
+  watchBeside(window, { project, thread, tabs: [{ tab: 100031 }] }, false)
+  watchBeside(window, { project, thread, tabs: [{ tab: 100032 }] }, false)
+  // Another window's Pane, never drawn, holds none of this one's tabs.
+  watchBeside(other, { project, thread, tabs: [{ tab: 100033 }] }, false)
+  try {
+    expect(opened).toHaveLength(1)
+    expect(elsewhere).toHaveLength(1)
+    const args = opened[0]!.args as BrowserArgs
+    const watched: number[] = []
+    hold([args.tabs[0]!.id], holderOf(args, watched))()
+    expect(watched).toEqual([100032])
+  } finally {
+    forgetWaits(window)
+    forgetWaits(other)
+  }
+})
+
+test("a Pane the window never draws is opened again once, never every ten seconds, and the module's stop ends every wait (#4584)", () => {
+  vi.useFakeTimers()
+  try {
+    const opened: PaneState[] = []
+    const window = besideNoneOf(opened, "a4584")
+    const thread = "a4584's"
+    for (const tab of [100041, 100042])
+      watchBeside(window, { project, thread, tabs: [{ tab }] }, false)
+    expect(opened).toHaveLength(1)
+    vi.advanceTimersByTime(10_000)
+    expect(opened).toHaveLength(2)
+    // A tab new to that second wait is placed again once, as the first.
+    watchBeside(window, { project, thread, tabs: [{ tab: 100045 }] }, false)
+    vi.advanceTimersByTime(10_000)
+    expect(opened).toHaveLength(3)
+    vi.advanceTimersByTime(60_000)
+    expect(opened).toHaveLength(3)
+    // A wait the module's stop finds opens nothing after it.
+    for (const tab of [100043, 100044])
+      watchBeside(window, { project, thread, tabs: [{ tab }] }, false)
+    expect(opened).toHaveLength(4)
+    forgetWaits(window)
+    vi.advanceTimersByTime(60_000)
+    expect(opened).toHaveLength(4)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test("the card hears the window come after it, its Tiling and its lists: a Pane moved with the focus where it was, a Thread listed after a reload (#4369, #4587)", () => {
