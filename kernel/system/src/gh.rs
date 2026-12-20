@@ -200,8 +200,9 @@ fn names(hosts: &str, host: &str) -> bool {
 
 /// The token gh is signed in with on `host`, or why there is none, by the
 /// error's kind: `NotFound` signed out, `PermissionDenied` its keyring
-/// locked, and any other not read now (#4396). Kept a while
-/// ([`KEPT_FOR`]).
+/// locked, and any other not read now (#4396). A token read is kept
+/// [`KEPT_FOR`], and none, or a token held while the keyring is slow,
+/// [`NONE_KEPT_FOR`] ([`settled`]).
 pub async fn token(host: &str) -> std::io::Result<String> {
     let host = host.to_ascii_lowercase();
     let last = KEPT.lock().unwrap().get(&host).cloned();
@@ -210,9 +211,10 @@ pub async fn token(host: &str) -> std::io::Result<String> {
     {
         return found.clone().map_err(|missing| missing.error());
     }
-    let read = read(&host).await;
-    if let Err(missing) = &read
-        && new_to_log(&host, &read)
+    let (found, kept_for) = settled(read(&host).await, last.map(|(_, held)| held));
+    // Said only where its callers get none: a token held stands.
+    if let Err(missing) = &found
+        && new_to_log(&host, &found)
     {
         tracing::warn!(
             host,
@@ -222,7 +224,6 @@ pub async fn token(host: &str) -> std::io::Result<String> {
              without it"
         );
     }
-    let (found, kept_for) = settled(read, last.map(|(_, held)| held));
     KEPT.lock()
         .unwrap()
         .insert(host, (Instant::now() + kept_for, found.clone()));
@@ -230,8 +231,8 @@ pub async fn token(host: &str) -> std::io::Result<String> {
 }
 
 /// Whether `read`'s case for `host` is new to the log ([`SAID`]). A token
-/// read forgets what was said of the host, so a keyring locked again
-/// later is said again (#4440).
+/// read, or kept, forgets what was said of the host, so a keyring locked
+/// again later is said again (#4440).
 fn new_to_log(host: &str, read: &Found) -> bool {
     let mut said = SAID.lock().unwrap();
     match read {
@@ -246,12 +247,13 @@ fn new_to_log(host: &str, read: &Found) -> bool {
 /// What [`token`] keeps of a host after a read that found `read`, the
 /// last kept being `last`, and for how long. A token read is kept
 /// [`KEPT_FOR`], and none [`NONE_KEPT_FOR`]. A read the keyring was slow
-/// or busy for leaves the last in its place, asked again within the half
-/// minute too, so one rotated meanwhile is taken soon after (#4440).
+/// or busy for leaves the last token in its place, asked again within the
+/// half minute too, so one rotated meanwhile is taken soon after (#4440);
+/// no token before, it says why now.
 fn settled(read: Found, last: Option<Found>) -> (Found, Duration) {
     match (read, last) {
         (Ok(token), _) => (Ok(token), KEPT_FOR),
-        (Err(Missing::Unread(_) | Missing::Absent), Some(held)) => (held, NONE_KEPT_FOR),
+        (Err(Missing::Unread(_) | Missing::Absent), Some(Ok(held))) => (Ok(held), NONE_KEPT_FOR),
         (Err(missing), _) => (Err(missing), NONE_KEPT_FOR),
     }
 }
@@ -267,6 +269,9 @@ pub fn keep(host: &str, token: Option<String>) {
         NONE_KEPT_FOR
     };
     let found = token.ok_or(Missing::SignedOut);
+    if found.is_ok() {
+        new_to_log(&host, &found);
+    }
     KEPT.lock()
         .unwrap()
         .insert(host, (Instant::now() + kept_for, found));
@@ -491,6 +496,9 @@ mod tests {
             (token(), NONE_KEPT_FOR)
         );
         assert_eq!(settled(slow(), None), (slow(), NONE_KEPT_FOR));
+        // No token before: why now, not why then.
+        let then = Err(Missing::Unread("then".to_owned()));
+        assert_eq!(settled(slow(), Some(then)), (slow(), NONE_KEPT_FOR));
         let out = Err(Missing::SignedOut);
         assert_eq!(settled(out.clone(), Some(token())), (out, NONE_KEPT_FOR));
     }
