@@ -203,9 +203,7 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
           // told: it did not go.
           () =>
             load.written.get(id)?.({
-              unsent: load.waits?.some((one) => one.id === id)
-                ? boxSaid.noPage
-                : boxSaid.slow,
+              unsent: load.waits ? boxSaid.noPage : boxSaid.slow,
             }),
           SENDS_WITHIN
         )
