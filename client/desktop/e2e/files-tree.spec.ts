@@ -183,12 +183,11 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
   const main = join(project, "src/main.ts")
   const readme = join(project, "README.md")
   // The editors this machine has; what the system shows, opens and drags.
-  if (!door)
+  if (!door) {
     await editorsOn(window.app, [
       { id: "zed", name: "Zed" },
       { id: "vscode", name: "VS Code" },
     ])
-  if (!door)
     await window.app.evaluate(({ ipcMain, shell }) => {
       const done: string[] = []
       ;(globalThis as { outside?: string[] }).outside = done
@@ -204,6 +203,7 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
         done.push(`drag ${paths.join(" ")}`)
       })
     })
+  }
   const outside = () =>
     window.app.evaluate(() => (globalThis as { outside?: string[] }).outside)
   const chips = composer.locator("[data-chip=file]")
