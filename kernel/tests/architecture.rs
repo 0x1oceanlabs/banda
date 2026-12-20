@@ -276,7 +276,7 @@ fn the_count_sees_the_products_words_in_names_and_strings_alone() {
 }
 
 /// A module writes its own tables only: the event log, the receipts and the
-/// outbox are the kernel's, reached through `Tx::emit` and `Tx::enqueue`.
+/// outbox are the kernel's, reached through `Tx::say` and `Tx::enqueue`.
 /// The kernel's authorizer holds a module's SQL to that as it runs
 /// (`kernel/src/tables.rs`); this keeps a module's Rust from naming them
 /// too, as in SQL it would run on a connection of its own.
@@ -299,38 +299,47 @@ fn no_module_touches_the_kernels_tables() {
     }
 }
 
-/// Where a part still writes a fact by its kind's string with `tx.emit(`,
-/// by file and how often, in the code that runs: a part writes its facts
-/// by their declaration (`facts!`, ADR 0082, decision 2), which says each
-/// kind, its version and its payload once, and the contract lists (P4-4 of
-/// #2571). A list that only falls, to none.
+/// Where a part declares a fact by hand (`Declared for`, or the trait
+/// under another name), by file and how often, outside the kernel and the
+/// tests: a part writes its facts by their declaration (`facts!`, ADR
+/// 0082, decision 2), which the contract lists (P4-4 of #2571), and no
+/// part reaches the kernel's write by a kind's string. A list that only
+/// falls, named for the `tx.emit(` it counted before.
 // list: emit-undeclared
-const EMIT_UNDECLARED: &[(&str, usize)] = &[
-    // An installed App's own events, its manifest's, until slice 3.
+const DECLARED_BY_HAND: &[(&str, usize)] = &[
+    // An installed App's own events: their kinds are its methods.json's,
+    // known at run time alone, and each is held to it before the write.
     ("platform/apps/engine/src/served.rs", 1),
 ];
 
 #[test]
 fn a_part_writes_its_facts_by_their_declaration() {
-    let found = counted(&modules(), |_, _, code| emits(code));
+    let found = counted(&[repository()], |name, _, code| match name {
+        name if name.starts_with("kernel/") => 0,
+        // As one line, so an `impl` rustfmt breaks is counted too.
+        _ => {
+            let code = cut::plain(code).join(" ");
+            let words = [code.split_whitespace().collect::<Vec<_>>().join(" ")];
+            holds(&words, &["Declared for ", "Declared as "])
+        }
+    });
     falls(
         found,
-        EMIT_UNDECLARED,
-        "Where a part writes a fact undeclared",
+        DECLARED_BY_HAND,
+        "Where a part declares a fact by hand",
     );
 }
 
 /// Where the kernel writes a fact of its own by its kind's string, by file
 /// and how often: the kernel declares its facts as a part does
-/// (`facts!`), but for the declaration's own write and the hand-over's,
-/// the `kernel` module's facts that only the kernel reads, which slice 3
-/// of #4313 brings to it. A list that only falls, to the declaration's.
+/// (`facts!`), but for the hand-over's, the `kernel` module's facts that
+/// only the kernel reads, which a slice of #4313 brings to it. No part
+/// outside the kernel reaches that write (`Tx::emit` is the kernel's). A
+/// list that only falls, to none.
 // list: kernel-emit-undeclared
 const KERNEL_EMIT_UNDECLARED: &[(&str, usize)] = &[
-    // The hand-over's, until slice 3 declares them.
+    // The hand-over's, until a slice declares them.
     ("kernel/src/handed.rs", 3),
-    // The declaration's own write, which stays.
-    ("kernel/src/methods.rs", 1),
 ];
 
 #[test]
@@ -1552,7 +1561,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/lib", 30),
     ("kernel/src/listens", 3),
     ("kernel/src/members", 17),
-    ("kernel/src/methods", 51),
+    ("kernel/src/methods", 52),
     ("kernel/src/module", 31),
     ("kernel/src/named", 7),
     ("kernel/src/outbox", 22),

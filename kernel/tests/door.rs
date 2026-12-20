@@ -27,6 +27,16 @@ const PROTOCOL: u32 = PROTOCOLS.max;
 mod common;
 use common::{Socket, next, say};
 
+/// A fact by its kind's string, at version 1, as a fake part writes
+/// another part's: a test's own declaration ([`banda_kernel::Declared`]).
+struct Raw<'a>(&'a str, &'a Value);
+
+impl banda_kernel::Declared for Raw<'_> {
+    fn declared(self) -> Result<(String, u32, Value), banda_kernel::Error> {
+        Ok((self.0.to_owned(), 1, self.1.clone()))
+    }
+}
+
 fn key() -> Ed25519KeyPair {
     let made = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     Ed25519KeyPair::from_pkcs8(made.as_ref()).unwrap()
@@ -223,7 +233,7 @@ impl Module for Seen {
         if method == "say" {
             let by = call.participant();
             let says = call.command(move |tx| {
-                tx.emit(params["kind"].as_str().unwrap(), 1, None, by, &params)?;
+                tx.say(Raw(params["kind"].as_str().unwrap(), &params), None, by)?;
                 Ok(())
             });
             says.await?;

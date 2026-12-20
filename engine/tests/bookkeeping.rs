@@ -24,6 +24,16 @@ use std::sync::Arc;
 use std::time::Duration;
 use trap::{Trap, executable, git, git_in, tried, write};
 
+/// A fact by its kind's string, at version 1, as a fake part writes
+/// another part's: a test's own declaration ([`banda_kernel::Declared`]).
+struct Raw<'a>(&'a str, &'a Value);
+
+impl banda_kernel::Declared for Raw<'_> {
+    fn declared(self) -> Result<(String, u32, Value), banda_kernel::Error> {
+        Ok((self.0.to_owned(), 1, self.1.clone()))
+    }
+}
+
 /// The agents module as git hears it: `say { kind, thread, turn }` writes
 /// the fact `kind` about `thread`.
 struct Agents;
@@ -50,7 +60,7 @@ impl Module for Agents {
         let by = call.participant();
         call.command(move |tx| {
             let (kind, thread) = (fact["kind"].as_str().unwrap(), fact["thread"].as_str());
-            tx.emit(kind, 1, thread, by, &fact)?;
+            tx.say(Raw(kind, &fact), thread, by)?;
             Ok(())
         })
         .await?;

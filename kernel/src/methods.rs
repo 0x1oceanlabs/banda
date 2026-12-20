@@ -486,6 +486,19 @@ pub fn own() -> Vec<OwnTable> {
     ]
 }
 
+/// A fact as its part declared it (ADR 0082, decisions 2 and 8): what
+/// [`Tx::say`](crate::Tx::say) writes, and the one road a part writes a
+/// fact by. [`facts!`] gives it to each declaration. A part gives it by
+/// hand only where a fact's kind is known at run time alone, held to its
+/// declaration before the write, as an installed App's events to its
+/// `methods.json` (the kernel's list `emit-undeclared`), or in a test, as
+/// a fake part writes another part's.
+pub trait Declared {
+    /// Its kind, the version of its payload, and its payload, as the log
+    /// holds them.
+    fn declared(self) -> Result<(String, u32, serde_json::Value), crate::Error>;
+}
+
 /// Declares a part's facts once (ADR 0082, decision 2; ADR 0002, decision
 /// 6), as an enum whose variants are its kinds, each renamed to its kind
 /// as the log holds it, with the version every payload has now:
@@ -505,7 +518,8 @@ pub fn own() -> Vec<OwnTable> {
 /// `payload`. It makes, on the enum, `VERSION`; `emit(tx, subject,
 /// author)`, which writes the fact with its kind and version, so no part
 /// says them twice; `read(event)`, which reads one back by the same
-/// declaration; and its TypeScript type, written in the folder after
+/// declaration; [`Declared`], by which [`Tx::say`](crate::Tx::say)
+/// writes it; and its TypeScript type, written in the folder after
 /// `in`, which the part's `methods!` names after `facts` so the contract
 /// lists it. Every fact is its part's own: none is published yet (ADR
 /// 0082, decision 5).
@@ -540,10 +554,7 @@ macro_rules! facts {
                 subject: Option<&str>,
                 author: $crate::Participant,
             ) -> Result<&'t $crate::Event, $crate::Error> {
-                let mut both = serde_json::to_value(self)?;
-                let kind = both["kind"].as_str().unwrap_or_default().to_owned();
-                let payload = both["payload"].take();
-                tx.emit(&kind, Self::VERSION, subject, author, &payload)
+                tx.say(self, subject, author)
             }
 
             /// `event` as one of them, by its kind and payload: none for
@@ -559,6 +570,20 @@ macro_rules! facts {
                 }
                 let both = serde_json::json!({ "kind": event.kind, "payload": event.payload });
                 serde_json::from_value(both).ok()
+            }
+        }
+
+        impl $crate::Declared for &$name {
+            fn declared(
+                self,
+            ) -> Result<(String, u32, serde_json::Value), $crate::Error> {
+                // Serialized once: its kind and its payload come apart.
+                let mut both = serde_json::to_value(self)?;
+                let serde_json::Value::String(kind) = both["kind"].take() else {
+                    let none = "a declared fact serialized with no kind";
+                    return Err(<serde_json::Error as serde::ser::Error>::custom(none).into());
+                };
+                Ok((kind, $name::VERSION, both["payload"].take()))
             }
         }
     };

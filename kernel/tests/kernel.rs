@@ -25,6 +25,16 @@ use uuid::Uuid;
 mod common;
 use common::{Socket, next, say};
 
+/// A fact by its kind's string, at version 1, as a fake part writes
+/// another part's: a test's own declaration ([`banda_kernel::Declared`]).
+struct Raw<'a>(&'a str, &'a Value);
+
+impl banda_kernel::Declared for Raw<'_> {
+    fn declared(self) -> Result<(String, u32, Value), banda_kernel::Error> {
+        Ok((self.0.to_owned(), 1, self.1.clone()))
+    }
+}
+
 /// Notes: `add` writes a note and queues `publish`, keyed by one feed,
 /// after the wait it is given, as a slow change takes. `stamp` is a
 /// command that acts outside the store and writes nothing there, as a
@@ -157,7 +167,7 @@ impl Module for Notes {
                     tx.sql()
                         .execute("INSERT INTO notes_items (text) VALUES (?1)", [&text])?;
                     let seq = tx
-                        .emit("added", 1, Some("feed"), author, &json!({ "text": text }))?
+                        .say(Raw("added", &json!({ "text": text })), Some("feed"), author)?
                         .seq;
                     tx.enqueue(
                         "publish",
@@ -185,7 +195,9 @@ impl Module for Notes {
                 call.command(move |tx| {
                     tx.sql()
                         .execute("INSERT INTO notes_items (text) VALUES ('post')", [])?;
-                    Ok(tx.emit("added", 1, Some("feed"), author, &"post")?.seq)
+                    Ok(tx
+                        .say(Raw("added", &json!("post")), Some("feed"), author)?
+                        .seq)
                 })
                 .await?;
                 match self.stamp_refusals.lock().unwrap().pop_front() {
@@ -296,12 +308,10 @@ impl Module for Notes {
             Settled::Abandoned => "abandoned".to_owned(),
             Settled::Failed(reason) => format!("failed: {reason}"),
         };
-        tx.emit(
-            "lost",
-            1,
+        tx.say(
+            Raw("lost", &json!({ "kind": effect.kind, "how": how })),
             Some("feed"),
             author,
-            &json!({ "kind": effect.kind, "how": how }),
         )?;
         Ok(())
     }
@@ -446,7 +456,7 @@ impl Module for Desk {
                 .command(move |tx| {
                     tx.sql()
                         .execute("INSERT INTO desk_panes (kind) VALUES (?1)", [&kind])?;
-                    tx.emit("opened", 1, None, author, &json!({ "kind": kind }))?;
+                    tx.say(Raw("opened", &json!({ "kind": kind })), None, author)?;
                     Ok(Value::Null)
                 })
                 .await;
@@ -2673,7 +2683,7 @@ fn noted_after(failures: usize, author: Participant) -> Outcome {
         if *tried <= failures {
             return Err(disk_failed());
         }
-        tx.emit("noted", 1, Some("feed"), author, &json!({}))?;
+        tx.say(Raw("noted", &json!({})), Some("feed"), author)?;
         Ok(())
     })
 }
@@ -2852,7 +2862,7 @@ async fn leased_for(
 /// Done, with a `posted` event that says `by` whom.
 fn posted(by: &'static str, author: Participant) -> Outcome {
     Outcome::done_writing(move |tx| {
-        tx.emit("posted", 1, Some("feed"), author, &json!({ "by": by }))?;
+        tx.say(Raw("posted", &json!({ "by": by })), Some("feed"), author)?;
         Ok(())
     })
 }

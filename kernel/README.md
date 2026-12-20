@@ -404,7 +404,7 @@ The kernel holds only what every module needs, and it names no module.
   reader holds its SQL to them (`kernel/src/tables.rs`): in its
   transactions, its reads and views, and its migrations, which open no
   store once one reaches past. The kernel's own tables, `kernel_*`, a
-  module reaches only through the kernel's API (`Tx::emit`,
+  module reaches only through the kernel's API (`Tx::say`,
   `Tx::enqueue`, the log's reads); all the kernel's SQL in a `Tx` goes
   through `Tx::kernel`. A module's SQL reads and writes its own tables
   and reads `json_each`; only its migration steps make tables and
@@ -1083,10 +1083,13 @@ command (with its ID)
   which writes their one form: what names one elsewhere is a list that
   only falls (`forge-path-elsewhere`; #3484).
   A part writes a fact by its declaration (`facts!`), which says its kind,
-  version and payload once and puts it in the contract's `Facts.ts`: where
-  a part still writes one by its kind's string with `tx.emit(`, by file
-  and how often, is a list that only falls, to none (`emit-undeclared`,
-  P4-4 of #2571).
+  version and payload once and puts it in the contract's `Facts.ts`, and
+  `Tx::say` writes what is `Declared`: the kernel's `Tx::emit`, by a
+  kind's string, is its own. Neither names a source: the kernel writes
+  it on every fact (ADR 0190, decision 1). Where a part declares a fact by hand, as an
+  installed App's events held to its `methods.json`, is a list that only
+  falls (`emit-undeclared`, P4-4 of #2571); a test's fake part declares
+  its own in its tests.
   Two more lists only fall (R4-02, R4-03): the crates the kernel and
   `kernel/base` build with (`kernel-dependencies`, here; the system
   layer's are `system-dependencies`, none of them Banda's), and the methods

@@ -304,9 +304,9 @@ impl Module for Served {
         }
         // Held to the events the App declared, before anything is written:
         // the log keeps an event for good.
-        let versions = (emit.iter())
+        let emit = (emit.into_iter())
             .map(|said| declared_event(&self.app, said))
-            .collect::<Result<Vec<u32>, String>>()
+            .collect::<Result<Vec<Checked>, String>>()
             .map_err(|why| amiss(&named, &why))?;
         let author = call.participant();
         call.command(move |tx| {
@@ -316,9 +316,9 @@ impl Module for Served {
                     .execute(&statement.sql, params)
                     .map_err(|error| unwritten(&named, place, &error))?;
             }
-            for (said, version) in emit.iter().zip(versions) {
-                let subject = said.subject.as_deref();
-                tx.emit(&said.kind, version, subject, author, &said.payload)?;
+            for mut checked in emit {
+                let subject = checked.said.subject.take();
+                tx.say(checked, subject.as_deref(), author)?;
             }
             Ok(())
         })
@@ -327,16 +327,31 @@ impl Module for Served {
     }
 }
 
+/// An App's event once held to its `methods.json`, at the version found
+/// there: the one fact whose kind is known only at run time, so declared
+/// by hand (the kernel's list `emit-undeclared`). Only
+/// [`declared_event`] makes one.
+struct Checked {
+    said: Said,
+    version: u32,
+}
+
+impl banda_kernel::Declared for Checked {
+    fn declared(self) -> Result<(String, u32, Value), banda_kernel::Error> {
+        Ok((self.said.kind, self.version, self.said.payload))
+    }
+}
+
 /// The refusal for what is the App's own to put right, not its caller's.
 fn amiss(named: &str, why: &str) -> Refusal {
     Refusal::new(Code::Internal, format!("{named} failed: {why}"))
 }
 
-/// The version `said` is written with: the major of the event its App
-/// declared by that name (ADR 0147, decision 4). An event `methods.json`
-/// does not declare is refused, and so is one of another version, or with
-/// a payload that does not fit what was declared.
-fn declared_event(app: &Folder, said: &Said) -> Result<u32, String> {
+/// `said` at the version it is written with: the major of the event its
+/// App declared by that name (ADR 0147, decision 4). An event
+/// `methods.json` does not declare is refused, and so is one of another
+/// version, or with a payload that does not fit what was declared.
+fn declared_event(app: &Folder, said: Said) -> Result<Checked, String> {
     let kind = &said.kind;
     let event = app.event(kind).ok_or_else(|| {
         if app.declared(kind).is_some() {
@@ -356,7 +371,8 @@ fn declared_event(app: &Folder, said: &Said) -> Result<u32, String> {
     }
     crate::params::fits(&event.payload, &said.payload, "payload")
         .map_err(|why| format!("it emitted {kind:?}, and its {why}."))?;
-    Ok(event.major)
+    let version = event.major;
+    Ok(Checked { said, version })
 }
 
 /// Why a `what`, a view or a call, that gave back a write or an event is

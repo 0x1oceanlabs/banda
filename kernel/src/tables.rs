@@ -8,7 +8,7 @@
 //!   ones, which its `app.toml` declares (`legacy-prefixes`,
 //!   [`Module::legacy_prefixes`]).
 //! - The kernel's own tables, `kernel_*`, a module reaches only through
-//!   the kernel's API: [`Tx::emit`](crate::Tx::emit),
+//!   the kernel's API: [`Tx::say`](crate::Tx::say),
 //!   [`Tx::enqueue`](crate::Tx::enqueue), the log's reads. All the
 //!   kernel's SQL in a [`Tx`](crate::Tx) goes through `Tx::kernel`.
 //! - A module's SQL reads and writes its own tables, and reads SQLite's
