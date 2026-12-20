@@ -8,7 +8,7 @@ import {
   bandaMenu,
   bytesUrl,
   cardTask,
-  firstThread,
+  draftTask,
   projectId,
   startWindow,
   textOf,
@@ -120,9 +120,9 @@ const DOT =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
 
 test("Quick Look shows the row picked over the desk on Space, follows ↓ in the same view, fills the desk, closes on Escape, and ↵ opens it as a Pane", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   const project = join(dir, "root", "Work")
   put(project, "src/a.ts", "export const a = 1\n")
   put(project, "src/b.ts", "export const b = 2\n")
@@ -143,7 +143,9 @@ test("Quick Look shows the row picked over the desk on Space, follows ↓ in the
   await expect(row("a.ts")).toBeVisible()
   await page.keyboard.press("ArrowDown")
   await expect(row("a.ts")).toHaveAttribute("aria-selected", "true")
-  const columns = await page.locator("[data-column]").count()
+  // The Panes beside the Task, its side panel's tabs.
+  const tabs = page.locator("[data-next-card]").getByRole("tab")
+  const columns = await tabs.count()
 
   // Space: the file over the desk, the tiling as it was, the keys the
   // tree's.
@@ -153,7 +155,7 @@ test("Quick Look shows the row picked over the desk on Space, follows ↓ in the
   await expect(peek.locator('[data-line="1"]').first()).toContainText(
     "export const a"
   )
-  await expect(page.locator("[data-column]")).toHaveCount(columns)
+  await expect(tabs).toHaveCount(columns)
   await expect(files).toHaveAttribute("data-focused", "true")
   await page.screenshot({ path: "test-results/files-quick-look.png" })
 
@@ -192,13 +194,13 @@ test("Quick Look shows the row picked over the desk on Space, follows ↓ in the
   await expect(pane.locator('[data-line="1"]').first()).toContainText(
     "export const b"
   )
-  await expect(page.locator("[data-column]")).toHaveCount(columns + 1)
+  await expect(tabs).toHaveCount(columns + 1)
 })
 
 test("a diagram's Quick Look over a markdown file's says its own title, not the file's (#3641)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   const project = join(dir, "root", "Work")
   put(project, "flow.md", "# Flow\n\n```mermaid\ngraph LR\n  A --> B\n```\n")
   const row = await filesBeside(page, thread)
@@ -382,9 +384,9 @@ test("Open with… draws markdown as code, and keeps the pick for the extension"
 })
 
 test("a CSV of 100 000 rows shows in Quick Look, its quoted cells whole, and scrolls to its end in its Pane", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   const project = join(dir, "root", "Work")
   const rows = ["id,name,amount,notes"]
   for (let n = 1; n <= 100_000; n++)
@@ -443,9 +445,9 @@ test("a CSV of 100 000 rows shows in Quick Look, its quoted cells whole, and scr
 })
 
 test("a JSON shows as a tree that folds, and a row copies its path", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   const project = join(dir, "root", "Work")
   put(
     project,
@@ -495,9 +497,9 @@ test("a JSON shows as a tree that folds, and a row copies its path", async () =>
 })
 
 test("a notebook shows its markdown, its code and an image it saved, and runs nothing", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   const project = join(dir, "root", "Work")
   const notebook = {
     nbformat: 4,
@@ -570,9 +572,9 @@ test("a notebook shows its markdown, its code and an image it saved, and runs no
 })
 
 test("a font shows its family name, and words typed in it", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   const project = join(dir, "root", "Work")
   mkdirSync(project, { recursive: true })
   // A font of pdf.js's own, so no test carries one.
@@ -608,9 +610,9 @@ test("a font shows its family name, and words typed in it", async () => {
 })
 
 test("a zip lists what it holds as a tree with sizes, a name that climbs out as only text", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   const project = join(dir, "root", "Work")
   put(
     project,
@@ -644,9 +646,9 @@ test("a zip lists what it holds as a tree with sizes, a name that climbs out as 
 })
 
 test("an unknown binary shows its bytes as hex under its facts, and Ctrl+G goes to an offset", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   const project = join(dir, "root", "Work")
   const bytes = Buffer.alloc(64 * 1024)
   bytes.write("Hello, bytes!", 0x9000)

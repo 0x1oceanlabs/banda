@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { crc32, deflateSync } from "node:zlib"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { cardTask, firstThread, startWindow, type Window } from "./window"
+import { cardTask, draftTask, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -57,9 +57,9 @@ async function filesOn(page: Page, thread: Locator, first: string) {
 }
 
 test("Ctrl+2 shows Columns, where → goes into a folder and the last column previews a file; Ctrl+3 a Gallery with a picture's thumbnail, where → moves; Ctrl+I the info with a picture's size", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   const project = join(dir, "root", "Work")
   put(project, "docs/guide.md", "# The guide\n\nRead me first.\n")
   put(project, "docs/wide.png", pngOf(40, 30))

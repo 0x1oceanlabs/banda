@@ -4,7 +4,8 @@ import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   bandaMenu,
   cardTask,
-  firstThread,
+  draftTask,
+  sidebarOf,
   startWindow,
   type Window,
 } from "./window"
@@ -49,9 +50,9 @@ async function litAt(pane: Locator, line: number) {
 }
 
 test("a file opens in Files: code at a line, markdown and its source, an image through the file host, and a reply's path", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   const project = join(dir, "root", "Work")
   mkdirSync(join(project, "src"))
   mkdirSync(join(project, "docs"))
@@ -121,7 +122,11 @@ test("a file opens in Files: code at a line, markdown and its source, an image t
   await expect(zoom).toHaveText("100%")
   await page.screenshot({ path: "test-results/files-image.png" })
 
-  // A path in a reply opens in Files, at its line.
+  // A path in a reply opens in Files, at its line. A file opened from the
+  // menu took the window's middle: back to the Task first.
+  await sidebarOf(page)
+    .getByRole("option", { name: "New Task", exact: true })
+    .click()
   await composer.fill("See `src/long.ts:42`.")
   await composer.press("Enter")
   const chip = page.locator("[data-quotable] a[data-file][data-kind=code]")

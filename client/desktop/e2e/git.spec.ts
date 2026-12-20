@@ -11,6 +11,7 @@ import {
   bandaMenu,
   call,
   cardTask,
+  draftTask,
   firstThread,
   git,
   newTile,
@@ -233,9 +234,9 @@ async function worksInACopy(page: Page, thread: Locator, composer: Locator) {
 }
 
 test("the name in Edited files opens the Task's Copy even with a namesake in the Project", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
   writeFileSync(join(folder, "notes.md"), "# Project notes\n")
@@ -254,9 +255,9 @@ test("the name in Edited files opens the Task's Copy even with a namesake in the
 })
 
 test("a picture in a reply of a Task in a Copy is the Copy's, in the Task and in Quick Look (#3349)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
   // Each folder's who.png is its own size: the Project's 1×1, the Copy's
@@ -281,9 +282,9 @@ test("a picture in a reply of a Task in a Copy is the Copy's, in the Task and in
 })
 
 test("a file opened from a Task in a Copy is the Copy's, and its header names the Copy before the folder (#3903)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
   mkdirSync(join(folder, "src"))
@@ -314,9 +315,9 @@ test("a file opened from a Task in a Copy is the Copy's, and its header names th
 })
 
 test("Edit from here puts a Copy's files back as they were before the message, with its box ticked (ADR 0153)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
   writeFileSync(join(folder, "notes.md"), "one\ntwo\nthree\n")
@@ -950,9 +951,9 @@ test("the branch picker makes and switches branches, and ▾ commits chosen file
 })
 
 test("Alt+D shows the Diff beside the Thread and hides it, and Alt+Shift+G opens the branch picker, as T3 Code's Mod+D and Mod+Shift+G", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const thread = await firstThread(page)
+  const thread = await draftTask(window)
   await expect(thread.composer).toBeVisible()
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
