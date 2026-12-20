@@ -375,17 +375,15 @@ pub async fn read(
 /// as its row keeps it now, and one whose Person holds or refuses `to`'s
 /// words by name.
 pub async fn across(call: &Call, to: ProjectId, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
-    let here = call.project();
-    let Some(agent) = call.participant().agent() else {
-        return Err(Refusal::forbidden(ONLY_AN_ARC));
-    };
+    let (here, agent) = (call.project(), call.participant().agent());
     if !here.trusted() {
         let not = "This Project is not trusted: its Arc reads no Task of another.";
         return Err(Refusal::forbidden(not));
     }
+    // One that is no Agent is no Arc's.
     let (arc, named) = here
         .read(move |sql| {
-            let arc = wakes::reading(sql, Some(agent))?;
+            let arc = wakes::reading(sql, agent)?;
             let hears = arc
                 .map(|arc| starters::hears_project(sql, arc, to))
                 .transpose()?;
@@ -411,7 +409,7 @@ pub async fn across(call: &Call, to: ProjectId, ask: EntriesAsk) -> Result<TaskE
     })
     .map_err(|_| Refusal::internal())?;
     let read = here
-        .ask(to, "entries_for", Participant::Agent(agent), params)
+        .ask(to, "entries_for", call.participant(), params)
         .await;
     banda_kernel::decode(read.map_err(|refused| elsewhere::reached(refused, "That Project"))?)
 }
@@ -430,11 +428,7 @@ const ONLY_AN_ARC: &str = "Only an Arc reads a Task of another Project, of those
 /// to no one.
 pub async fn for_arc(call: &Call, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
     let here = call.project();
-    if call.delivered_from().is_none() || call.participant().agent().is_none() {
-        return Err(Refusal::forbidden(
-            "Only another Project's Arc asks this, by its engine: read a Task here with `read`.",
-        ));
-    }
+    elsewhere::from_elsewhere(call, None)?;
     if !here.trusted() {
         let not = "That Project is not trusted: no Arc reads its Tasks.";
         return Err(Refusal::forbidden(not));
