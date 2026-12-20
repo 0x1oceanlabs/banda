@@ -109,3 +109,44 @@ test("at a door a Task's menu opens it in a new tab, readied on the click before
   expect(page.context().pages()).toHaveLength(2)
   await page.screenshot({ path: "test-results/pane-tab-blocked.png" })
 })
+
+test("at a door a Pane's tab whose window closed asks it nothing, says so, and becomes a window of its own (#4624)", async () => {
+  test.skip(
+    test.info().project.metadata.door !== true,
+    "a browser's tabs: the desktop's main keeps its windows"
+  )
+  window = await startWindow()
+  const { page } = window
+  const { card } = await cardTask(window)
+  const item = page.getByRole("menuitem", { name: "Terminal", exact: true })
+  await expect(async () => {
+    if (!(await item.isVisible()))
+      await card
+        .getByRole("button", { name: "Open beside the Agent" })
+        .click({ timeout: 2000 })
+    await item.click({ timeout: 2000 })
+  }).toPass()
+  await card.getByRole("tab", { name: "sh" }).click()
+  const opening = page.context().waitForEvent("page")
+  await card.getByRole("button", { name: "In a tab of its own" }).click()
+  const popped = await opening
+  const screen = popped.getByRole("region", { name: "Terminal screen" })
+  await expect(screen).toHaveAttribute("data-state", "running")
+  await screen.click()
+  // The path on the first row, then the prompt.
+  await popped.keyboard.type(
+    "printf 'Notes\\n' > notes.txt; clear; printf './notes.txt\\n'"
+  )
+  await popped.keyboard.press("Enter")
+
+  await page.close()
+  const canvas = screen.locator("canvas").first()
+  await canvas.click({ button: "right", position: { x: 24, y: 8 } })
+  await popped.getByRole("menuitem", { name: "Open in Banda" }).click()
+  await expect(popped.getByText("Its window has closed")).toBeVisible()
+  await popped.screenshot({ path: "test-results/pane-tab-left.png" })
+  await popped.getByRole("button", { name: "Open Banda here" }).click()
+  await expect(
+    popped.getByRole("complementary", { name: "Sidebar" })
+  ).toBeVisible()
+})
