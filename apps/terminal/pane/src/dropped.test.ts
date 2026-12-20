@@ -63,6 +63,29 @@ test("another app's files type their paths in a terminal on this computer, and a
   expect(droppedOn(drop([]), ARC, at(ARC))).toBeNull()
 })
 
+test("a drop of a file with a path here and one without types the first's own path and keeps only the second, in their order (#4622)", () => {
+  const files = [
+    { name: "shot.png", path: "/home/r/shot.png" },
+    { name: "made.txt" },
+  ]
+  const mixed = {
+    types: ["Files"],
+    getData: () => "",
+    files,
+  } as unknown as DataTransfer
+  const device: PaneDevice = {
+    ...at(ARC).device,
+    pathOf: (one) => {
+      const path = (one as unknown as { path?: string }).path
+      return path === undefined ? undefined : deviceFile(path)
+    },
+  }
+  const file = (path: string) => projectFile(ARC, path)
+  expect(droppedOn(mixed, ARC, { device, file })).toEqual({
+    keep: ["/home/r/shot.png", files[1]],
+  })
+})
+
 test("a path is quoted for a shell only where it must be", () => {
   expect(quoted("/home/r/src/main.rs")).toBe("/home/r/src/main.rs")
   expect(quoted("/home/r/My Files/it's.txt")).toBe(

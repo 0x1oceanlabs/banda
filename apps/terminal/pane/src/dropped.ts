@@ -5,24 +5,27 @@
  * no path on the terminal's machine, as any in a browser's tab or one
  * dropped on a terminal of another machine, is kept there first, where a
  * file dropped on a Thread is (`bytes.keep`, #4600), and its path there
- * typed.
+ * typed, in its place among the others.
  */
 import type { ProjectId } from "@banda/contract"
 import type { ProjectFile } from "@banda/core/react"
 import type { PaneProps } from "@banda/ui/pane"
 import { droppedFiles } from "@banda/ui/lib/file-drag"
 
-/** What a drop on a terminal types: the paths, the files to keep on its
- * machine first, or why it types none. */
+/** What a drop on a terminal types: the paths; the drop in its order,
+ * each a path or a file to keep on its machine first; or why it types
+ * none. */
 export type Dropped =
-  { paths: readonly string[] } | { keep: readonly File[] } | { why: string }
+  | { paths: readonly string[] }
+  | { keep: readonly (string | File)[] }
+  | { why: string }
 
 /**
  * What a drop of `data` on a terminal of `project` types: Files' rows of
  * the terminal's machine by their paths there, another app's files by
- * their paths on this computer while the terminal runs here, and kept on
- * its machine first where it does not or they have none; none for a drop
- * with no file.
+ * their paths on this computer while the terminal runs here, and each
+ * kept on its machine first where it does not or it has none; none for a
+ * drop with no file.
  */
 export function droppedOn(
   data: DataTransfer,
@@ -38,8 +41,10 @@ export function droppedOn(
     const path = device?.pathOf(one)
     return path !== undefined && file && device?.local(file(path)) ? path : null
   }
-  const paths = files.map(here)
-  return paths.every((path) => path !== null) ? { paths } : { keep: files }
+  const keep = files.map((one) => here(one) ?? one)
+  return keep.every((one) => typeof one === "string")
+    ? { paths: keep }
+    : { keep }
 }
 
 function ofFiles(
