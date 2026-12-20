@@ -348,7 +348,7 @@ fetch(${JSON.stringify(link)}).then((r) => r.text()).then((t) => { document.getE
   await expect(frame).toHaveCount(0)
 })
 
-test("Open with… draws markdown as code, and keeps the pick for the extension", async () => {
+test("Open with… draws markdown as code, and keeps the pick for the extension, or in a tab at a door for its Pane alone", async () => {
   window = await startWindow()
   const { page, dir } = window
   await cardTask(window)
@@ -380,12 +380,12 @@ test("Open with… draws markdown as code, and keeps the pick for the extension"
     ).toHaveAttribute("aria-checked", "true")
     await page.screenshot({ path: "test-results/files-open-with-door.png" })
     await page.keyboard.press("Escape")
-    expect(textOf(join(dir, "config", "files.toml")) ?? "").not.toContain(
-      "previewers"
-    )
     // Another markdown file draws as markdown: nothing kept the pick.
     pane = await openFromMenu(page, "notes.md", "notes.md")
     await expect(pane.getByRole("heading", { name: "The notes" })).toBeVisible()
+    expect(textOf(join(dir, "config", "files.toml")) ?? "").not.toContain(
+      "previewers"
+    )
     return
   }
   await expect

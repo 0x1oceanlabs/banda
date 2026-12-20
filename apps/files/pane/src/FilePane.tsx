@@ -260,6 +260,13 @@ function FilePane({
 
   // What the previewer keeps is the rest of the args.
   const { path: asked, line, previewers, ...kept } = args
+  // Only the machine's own window keeps a pick in files.toml, a file of
+  // the device (ADR 0146, decision 4): the desktop, which alone draws a
+  // webview, as `device.settings.own` is a desktop being here. A tab at a
+  // door, or a phone, keeps its pick in this Pane, and only it draws by
+  // it: the desktop shows the same Pane by files.toml.
+  const tab = device?.has("webview") === false
+  const mine = tab ? previewers : undefined
   const keep = (next: Kept) =>
     update({
       path: asked,
@@ -281,13 +288,9 @@ function FilePane({
         <OpenWith
           stat={file.stat}
           run={run}
-          picks={previewers}
+          picks={mine}
           pick={
-            // Only the machine's own window keeps a pick in files.toml, a
-            // file of the device (ADR 0146, decision 4): the desktop, as
-            // it alone draws a webview (`device.settings.own`). A tab
-            // keeps it in this Pane.
-            device?.has("webview") === false
+            tab
               ? (extension, id) =>
                   update({
                     ...args,
@@ -310,7 +313,7 @@ function FilePane({
         local={local}
         kept={kept as Kept}
         keep={keep}
-        picks={previewers}
+        picks={mine}
       />
     </div>
   )
