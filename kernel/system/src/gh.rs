@@ -50,10 +50,12 @@ const ASKED_WITHIN: Duration = Duration::from_secs(2);
 /// A token read, or why there was none.
 type Found = Result<String, Missing>;
 
-/// Each host's token as last read, or why there was none, and when.
+/// Each host's token as last read, or why there was none, and until when
+/// it is kept.
 static KEPT: Mutex<BTreeMap<String, (Instant, Found)>> = Mutex::new(BTreeMap::new());
 
-/// Each host and why it had no token, said in the log once.
+/// Each host and why it had no token, said in the log once until a token
+/// is read again.
 static SAID: Mutex<BTreeSet<(String, std::io::ErrorKind)>> = Mutex::new(BTreeSet::new());
 
 /// Why there is no token: each a Person mends otherwise (#4396), and
@@ -203,39 +205,55 @@ fn names(hosts: &str, host: &str) -> bool {
 pub async fn token(host: &str) -> std::io::Result<String> {
     let host = host.to_ascii_lowercase();
     let last = KEPT.lock().unwrap().get(&host).cloned();
-    if let Some((at, found)) = &last {
-        let kept_for = match found {
-            Ok(_) => KEPT_FOR,
-            Err(_) => NONE_KEPT_FOR,
-        };
-        if at.elapsed() < kept_for {
-            return found.clone().map_err(|missing| missing.error());
-        }
+    if let Some((until, found)) = &last
+        && Instant::now() < *until
+    {
+        return found.clone().map_err(|missing| missing.error());
     }
-    let found = match read(&host).await {
-        Err(missing) => {
-            let why = missing.error();
-            if SAID.lock().unwrap().insert((host.clone(), why.kind())) {
-                tracing::warn!(
-                    host,
-                    why = %why,
-                    "Banda has no GitHub token of the Person's for this host: Agents in a \
-                     Project they trust get none, and Banda's own fetch and pull requests go \
-                     without it"
-                );
-            }
-            match (missing, last) {
-                // Slow, or the keyring busy a moment: the last read holds.
-                (Missing::Unread(_) | Missing::Absent, Some((_, held))) => held,
-                (missing, _) => Err(missing),
-            }
-        }
-        found => found,
-    };
+    let read = read(&host).await;
+    if let Err(missing) = &read
+        && new_to_log(&host, &read)
+    {
+        tracing::warn!(
+            host,
+            why = %missing.error(),
+            "Banda has no GitHub token of the Person's for this host: Agents in a \
+             Project they trust get none, and Banda's own fetch and pull requests go \
+             without it"
+        );
+    }
+    let (found, kept_for) = settled(read, last.map(|(_, held)| held));
     KEPT.lock()
         .unwrap()
-        .insert(host, (Instant::now(), found.clone()));
+        .insert(host, (Instant::now() + kept_for, found.clone()));
     found.map_err(|missing| missing.error())
+}
+
+/// Whether `read`'s case for `host` is new to the log ([`SAID`]). A token
+/// read forgets what was said of the host, so a keyring locked again
+/// later is said again (#4440).
+fn new_to_log(host: &str, read: &Found) -> bool {
+    let mut said = SAID.lock().unwrap();
+    match read {
+        Ok(_) => {
+            said.retain(|(of, _)| of != host);
+            false
+        }
+        Err(missing) => said.insert((host.to_owned(), missing.error().kind())),
+    }
+}
+
+/// What [`token`] keeps of a host after a read that found `read`, the
+/// last kept being `last`, and for how long. A token read is kept
+/// [`KEPT_FOR`], and none [`NONE_KEPT_FOR`]. A read the keyring was slow
+/// or busy for leaves the last in its place, asked again within the half
+/// minute too, so one rotated meanwhile is taken soon after (#4440).
+fn settled(read: Found, last: Option<Found>) -> (Found, Duration) {
+    match (read, last) {
+        (Ok(token), _) => (Ok(token), KEPT_FOR),
+        (Err(Missing::Unread(_) | Missing::Absent), Some(held)) => (held, NONE_KEPT_FOR),
+        (Err(missing), _) => (Err(missing), NONE_KEPT_FOR),
+    }
 }
 
 /// Keeps `token` for `host` as if it had just been read, none as signed
@@ -243,8 +261,15 @@ pub async fn token(host: &str) -> std::io::Result<String> {
 /// forget one GitHub refused.
 pub fn keep(host: &str, token: Option<String>) {
     let host = host.to_ascii_lowercase();
+    let kept_for = if token.is_some() {
+        KEPT_FOR
+    } else {
+        NONE_KEPT_FOR
+    };
     let found = token.ok_or(Missing::SignedOut);
-    KEPT.lock().unwrap().insert(host, (Instant::now(), found));
+    KEPT.lock()
+        .unwrap()
+        .insert(host, (Instant::now() + kept_for, found));
 }
 
 /// The token gh would use on `host`, read where gh keeps it.
@@ -449,6 +474,35 @@ mod tests {
         let slow = Missing::Unread("gh did not answer in time".to_owned()).error();
         assert_eq!(slow.kind(), ErrorKind::Other);
         assert_eq!(slow.to_string(), "gh did not answer in time");
+    }
+
+    /// A token read is kept ten minutes and none half a minute; a read the
+    /// keyring was slow for leaves the last in its place, asked again
+    /// within the half minute (#4440).
+    #[test]
+    fn a_token_held_in_place_of_an_unread_one_is_asked_again_soon() {
+        let token = || Ok("gho_t".to_owned());
+        let slow = || Err(Missing::Unread("slow".to_owned()));
+        assert_eq!(settled(token(), None), (token(), KEPT_FOR));
+        assert_eq!(settled(slow(), Some(token())), (token(), NONE_KEPT_FOR));
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            settled(Err(Missing::Absent), Some(token())),
+            (token(), NONE_KEPT_FOR)
+        );
+        assert_eq!(settled(slow(), None), (slow(), NONE_KEPT_FOR));
+        let out = Err(Missing::SignedOut);
+        assert_eq!(settled(out.clone(), Some(token())), (out, NONE_KEPT_FOR));
+    }
+
+    /// A host's case is said once, and again after a token was read.
+    #[test]
+    fn a_case_is_said_again_once_a_token_was_read() {
+        let (host, out) = ("said.test", Err(Missing::SignedOut));
+        assert!(new_to_log(host, &out));
+        assert!(!new_to_log(host, &out));
+        assert!(!new_to_log(host, &Ok("gho_t".to_owned())));
+        assert!(new_to_log(host, &out));
     }
 
     /// gh's `hosts.yml` with two hosts, the first signed in with no
