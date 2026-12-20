@@ -18,6 +18,7 @@ import type {
   Point,
   PointerShape,
   Question,
+  SeenTab,
   Watch,
   Watched,
   WatchEnd,
@@ -338,6 +339,21 @@ export class Watching {
  */
 export function drives(driver: Told["driver"], now: number | undefined) {
   return driver !== null && driver.turn !== undefined && driver.turn === now
+}
+
+/**
+ * Whether the machine's list of tabs, `listed`, says the Agent `agent`
+ * left the tab `tab` for another (`here`, #4257): driven by none then, as
+ * its Pane and the Task's card both say (#4268). A list that says nothing
+ * of it, as an older machine's or none yet, leaves it to the watch.
+ */
+export function leftFor(
+  listed: readonly SeenTab[],
+  tab: number,
+  agent: string | undefined
+): boolean {
+  const seen = listed.find((each) => each.id === tab)
+  return seen?.here === false && seen.driving?.agent === agent
 }
 
 /** What the empty place says before the first frame. */

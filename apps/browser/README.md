@@ -309,6 +309,7 @@ PR.
     in it, and in `browser.tabs`, says `driving`, the Agent whose call
     came to it last and its step, `here`, whether that Agent is in it
     now as its own call came there last of the machine's tabs (#4257),
+    said of each machine's tab `driving` names (#4268),
     `icon`, its page's icon as a `data:` image of 16 KB at most
     (`driver/src/icons.ts`, #4343: read as the page loads, fetched with
     no cookie, only over http(s), its size capped as it is read; none,
@@ -389,7 +390,11 @@ PR.
     the picture are the window's own pills: the Agent's with Stop,
     "Stopped … Let drive again", the site's question with its answers,
     which answer the Question in the Task, and the handoff's card,
-    whose Done hands the tab back and tells the Agent. The tab's close
+    whose Done hands the tab back and tells the Agent. The Agent's pill,
+    its cursor and its Stop leave a tab it went on from, where the list
+    of the machine's tabs says it is not in it now (`here: false`, #4268;
+    the Pane's `leftFor`), as the Task's card does by `here` too
+    (`cardOf`); a tab it comes back to has them again. The tab's close
     button closes it on its machine; closing the Pane only stops
     watching. A new tab opens on the machine where the Pane holds none
     of the device's, and from the chevron beside "+" where it holds
