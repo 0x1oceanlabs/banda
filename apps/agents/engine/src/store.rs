@@ -653,7 +653,7 @@ pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> 
 pub type ThreadRow = (
     ThreadSummary,
     (AgentId, Option<ThreadId>),
-    bool, // Plan mode, independent of the steps in the Task’s Plan.
+    bool, // Plan mode, independent of the steps in the Task's Plan.
     (Option<Archived>, Marks),
 );
 

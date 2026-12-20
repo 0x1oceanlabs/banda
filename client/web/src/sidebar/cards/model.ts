@@ -663,7 +663,8 @@ export function spokenOf(
   if (card.strayed) said.push(STRAYED)
   if (card.child) {
     const led = card.section && card.child.arc
-    said.push(`${led ? "Led" : "Started"} by ${card.child.parent}`)
+    const away = led && card.child.arc?.away ? ", away" : ""
+    said.push(`${led ? "Led" : "Started"} by ${card.child.parent}${away}`)
   }
   if (unfit) said.push(unfit)
   else if (card.away)

@@ -70,14 +70,20 @@ test("a Task an Arc leads names the Arc on its Project Sign without an extra orb
     await expect(row.locator('[title$="banda arc leads it"]')).toBeVisible()
     await expect(row).toHaveAccessibleDescription(/Led by banda arc/)
   }
-  // One an ordinary Task started has none.
+  // One an ordinary Task started names no leader.
   await expect(orbOf(/^Read the docs/)).toHaveCount(0)
+  await expect(
+    sidebar
+      .getByRole("option", { name: /^Read the docs/ })
+      .locator('[title$="leads it"]')
+  ).toHaveCount(0)
 
   // The Arc's own Tasks tab says it leads them, and draws no orb.
   await sidebar.locator("[data-arc]").click()
   const card = page.locator("[data-next-card]")
   await expect(card.locator("[data-led]")).toHaveCount(2)
   await expect(card.locator('[data-led] [data-slot="arc-orb"]')).toHaveCount(0)
+  await expect(card.locator('[data-led] [title$="leads it"]')).toHaveCount(0)
   await leaveSidebar(page)
   await pictures(shown, "next-arc-orb")
 

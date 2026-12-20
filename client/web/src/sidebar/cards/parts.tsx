@@ -190,20 +190,19 @@ export function ProjectName({ project }: { project: ProjectSummary }) {
   )
 }
 
-/** A Project's sign alone, at a card's end, its name in its tooltip. */
+/** A Project's sign alone, at a card's end, its name in its tooltip,
+ * with the Arc that leads the Task, and whether that Arc is away. */
 export function ProjectEnd({
   project,
   leader,
 }: {
   project: ProjectSummary
-  leader?: string
+  leader?: { name: string; away: boolean }
 }) {
   const name = projectLabel(project)
+  const led = leader && `${leader.name} leads it${leader.away ? ", away" : ""}`
   return (
-    <span
-      className="flex shrink-0"
-      title={leader ? `${name} · ${leader} leads it` : name}
-    >
+    <span className="flex shrink-0" title={led ? `${name} · ${led}` : name}>
       <ProjectSign project={project} size={14} />
     </span>
   )

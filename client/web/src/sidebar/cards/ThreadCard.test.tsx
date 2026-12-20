@@ -109,6 +109,12 @@ test("section cards say the question directly and keep the first line clear", ()
       strayed: true,
     })
   const one = show(1)
+  // A Task that strayed keeps its diamond after the title (ADR 0102, 6).
+  for (const html of [one, show(2)]) {
+    const diamond = html.indexOf("lucide-diamond")
+    expect(diamond).toBeGreaterThan(html.indexOf(">Bench window tests<"))
+    expect(diamond).toBeLessThan(html.indexOf("data-time="))
+  }
   expect(one).not.toContain("data-plan=")
   expect(one).not.toContain("lucide-server")
   expect(one).toContain("Plan 2 of 5, a step waits for you")

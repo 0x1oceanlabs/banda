@@ -345,6 +345,12 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
     })
     expect(kinds(open)).toEqual(["mark title | project time"])
     expect(spokenOf(open, NOW).description).toContain("Led by Arc")
+    // An Arc out of reach is heard away.
+    const gone = card(row("turn", { parent: "t0" }), {
+      child: { parent: "Arc", arc: { away: true } },
+      view: SECTIONS,
+    })
+    expect(spokenOf(gone, NOW).description).toContain("Led by Arc, away")
     // Its word is on the model, so a card of one line says it too.
     const held = card(row("turn", { heldMessage: true }), {
       place: "open",
