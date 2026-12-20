@@ -50,6 +50,7 @@ import {
 } from "./CrewPane"
 import { keyOf, toOpen } from "./crew-pane"
 import { drafted } from "../composer/drafts"
+import { FOOTER_GIVES } from "../composer/footer"
 import { DETAILS_CHAT_LEFT } from "@banda/ui/components/thread-details"
 import { ThreadDetails, useDetailsSwitch, useWide } from "./Details"
 import { useGoing, useThreadZoom } from "./place"
@@ -939,6 +940,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     how={how}
                     disabled={acting}
                     emblem={thread === null ? choice.start.now : undefined}
+                    className={FOOTER_GIVES}
                     {...howActs}
                   />
                 )}
