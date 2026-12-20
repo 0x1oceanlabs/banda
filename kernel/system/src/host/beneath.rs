@@ -130,11 +130,12 @@ fn copy_path(from: &Dir, to: &Dir, names: &[&OsStr], write: bool) -> Result<(), 
     for name in before {
         match there.as_ref().unwrap_or(to).folder(name, write)? {
             Some(folder) => there = Some(folder),
-            // Nothing there yet: all of it is new.
-            None => return Ok(()),
+            // Nothing there yet: all of it is new, and looked at all the
+            // same, so what cannot be read refuses it before any write.
+            None => return copy_found(found, at, None, last, write),
         }
     }
-    copy_found(found, at, there.as_ref().unwrap_or(to), last, write)
+    copy_found(found, at, Some(there.as_ref().unwrap_or(to)), last, write)
 }
 
 /// How many folders deep a folder copied whole goes, it counted: Claude
@@ -145,11 +146,13 @@ const DEEPEST: usize = 8;
 
 /// Copies `found`, at `at` beneath the folder copied from, as `name` in
 /// the folder `to`: a folder by walking it, each folder on the way down
-/// held open while the names in it are copied, [`DEEPEST`] at most.
+/// held open while the names in it are copied, [`DEEPEST`] at most. With
+/// no folder `to`, as it only looks where nothing is there yet, it walks
+/// all the same, opening and listing what it would copy (#4231).
 fn copy_found(
     found: Found,
     at: PathBuf,
-    to: &Dir,
+    to: Option<&Dir>,
     name: &OsStr,
     write: bool,
 ) -> Result<(), Failed> {
@@ -157,9 +160,7 @@ fn copy_found(
         Found::File(file) => return Ok(copy_file(file, to, name, write)?),
         Found::Folder(folder) => folder,
     };
-    let Some(into) = to.folder(name, write)? else {
-        return Ok(());
-    };
+    let into = to.map(|to| to.folder(name, write)).transpose()?.flatten();
     // Each folder on the way down: the names in it still to copy, it,
     // where it is, and where they go.
     let names = folder.names().map_err(unread(&at))?;
@@ -176,22 +177,27 @@ fn copy_found(
         let at = at.join(&name);
         let inner = match folder.found(&name).map_err(unread(&at))? {
             Some(Found::File(file)) => {
-                copy_file(file, into, &name, write)?;
+                copy_file(file, into.as_ref(), &name, write)?;
                 continue;
             }
             Some(Found::Folder(inner)) if deep < DEEPEST => inner,
             _ => continue,
         };
-        if let Some(inside) = into.folder(&name, write)? {
-            let names = inner.names().map_err(unread(&at))?;
-            open.push((names, inner, at, inside));
-        }
+        let inside = (into.as_ref())
+            .map(|into| into.folder(&name, write))
+            .transpose()?;
+        let names = inner.names().map_err(unread(&at))?;
+        open.push((names, inner, at, inside.flatten()));
     }
 }
 
 /// Copies the file `copy` as `name` in the folder `to`, when it goes in
-/// place of the one there ([`replaces`]).
-fn copy_file(mut copy: File, to: &Dir, name: &OsStr, write: bool) -> io::Result<()> {
+/// place of the one there ([`replaces`]); with no folder `to`, it was
+/// opened, which is all it looks at.
+fn copy_file(mut copy: File, to: Option<&Dir>, name: &OsStr, write: bool) -> io::Result<()> {
+    let Some(to) = to else {
+        return Ok(());
+    };
     if replaces(&mut copy, to.file(name)?)? && write {
         to.put(name, &mut copy)?;
     }
@@ -541,7 +547,8 @@ mod tests {
     }
 
     /// A name it cannot open where it copies from is said, beneath that
-    /// folder; a failure where it copies to says none (#3812).
+    /// folder, before anything is written, where none of it is yet too
+    /// (#4231); a failure where it copies to says none (#3812).
     #[test]
     fn a_copy_says_what_it_could_not_read_and_nothing_of_where_it_writes() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -557,8 +564,12 @@ mod tests {
         let (refused, at) = unread(&["s"], &to);
         assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(at.as_deref(), Some(Path::new("s/b/shut")));
+        // Looked at first, though none of it is there yet: nothing is
+        // written (#4231).
+        assert!(!to.join("s").exists());
         let (_, at) = unread(&["s/b/shut"], &to);
         assert_eq!(at.as_deref(), Some(Path::new("s/b/shut")));
+        assert!(!to.join("s").exists());
         std::fs::set_permissions(from.join("s/b/shut"), mode(0o600)).unwrap();
         std::fs::set_permissions(from.join("s/b"), mode(0o000)).unwrap();
         let (_, at) = unread(&["s"], &to);
