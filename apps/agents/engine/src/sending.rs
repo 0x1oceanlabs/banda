@@ -136,9 +136,11 @@ pub struct ArcSettings {
     // Not drawn yet: its row in Settings is the window's (#3300).
     #[schemars(title = "Turns Banda opens for an Arc a day")]
     pub turns_a_day: Option<u32>,
-    /// Which of your Tasks' news opens your Arc's turn. Your messages,
-    /// and what your Arc waits for itself, always do.
-    // ADR 0207, decision 2.
+    /// When something needs you: a Task asks, waits on its Plan, or
+    /// fails, or an account nears its limit. What else happened it reads
+    /// when you ask.
+    // ADR 0207, decision 2: what the Person writes, and what the Arc
+    // waits for itself, open its turn whatever this says.
     #[schemars(title = "Your Arc tells you by itself", extend("x-person" = true))]
     pub tells: Option<Tells>,
 }

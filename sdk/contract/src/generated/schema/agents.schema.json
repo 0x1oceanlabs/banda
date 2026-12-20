@@ -202,7 +202,7 @@
         },
         "tells": {
           "title": "Your Arc tells you by itself",
-          "description": "Which of your Tasks' news opens your Arc's turn. Your messages,\nand what your Arc waits for itself, always do.",
+          "description": "When something needs you: a Task asks, waits on its Plan, or\nfails, or an account nears its limit. What else happened it reads\nwhen you ask.",
           "x-person": true,
           "$ref": "#/$defs/Tells"
         }
