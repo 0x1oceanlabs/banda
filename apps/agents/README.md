@@ -108,7 +108,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   data, by the Arc's ID. As its session opens, it is told its
   `MEMORY.md` (up to `memory::INDEX_MOST`, 8,000 characters, cut at a
   line), under a heading that says these are notes from files, not its
-  Person's or Banda's word. As each of its turns ends, Banda adds a line
+  Person's or Banda's word, and to keep what it learns there and nowhere
+  else. Its session on Claude Code keeps no memory of Claude Code's own
+  (`autoMemoryEnabled: false` beside `crossSessionInbound`, as `Reach`
+  marks a session told a Memory), so what it learns goes with the Arc to
+  another machine or Harness (#4474). As each of its turns ends, Banda adds a line
   to `log/<date>.md`: when, what opened the turn, and the first line of
   the reply: the effect `arc-log`, queued where a turn's end is written
   (`writer.rs`), whoever opened it, so the turn never waits for it. The
