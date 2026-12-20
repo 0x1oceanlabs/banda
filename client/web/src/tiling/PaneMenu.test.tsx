@@ -121,7 +121,7 @@ test("in the new window's card it offers only what the card draws: the zoom, its
     <PaneMenu
       entry="e"
       stand={{ ...stand, presets: ["1/3", "1/2"], left: true, items: [later] }}
-      frame={{ run: () => {}, popOut: true }}
+      frame={{ run: () => {}, popOut: "window" }}
       zoomed={false}
       card
     />

@@ -23,6 +23,7 @@ import type { Frame } from "../tiling/PaneFrame"
 import type { useTiling } from "../tiling/useTiling"
 import type { Shell } from "./actions"
 import { paneRowsOf } from "./items"
+import { useOwnWindow } from "./here"
 
 /** The Window's `Frame`, the same while what it is made of is. */
 export function useFrame({
@@ -42,6 +43,7 @@ export function useFrame({
   /** The Panes in windows of their own, as they are now. */
   away: RefObject<ReadonlySet<string>>
 }): Frame {
+  const own = useOwnWindow()
   return useMemo(
     () => ({
       // A tile takes the focus as the DOM gives it, where it is in sight;
@@ -67,7 +69,8 @@ export function useFrame({
       close: (entry) => change(() => closing(entry)),
       run: parts.run,
       arrange: (plan) => change(() => plan),
-      popOut,
+      // A phone has no window of a Pane's own: its menu offers none.
+      ...(own && { popOut, own }),
       // As the window draws it now, when the menu opens.
       stand: (entry) => {
         const state = drawnNow()
@@ -103,6 +106,6 @@ export function useFrame({
         }
       },
     }),
-    [change, update, name, parts, popOut, stores, drawnNow, away]
+    [change, update, name, parts, popOut, own, stores, drawnNow, away]
   )
 }

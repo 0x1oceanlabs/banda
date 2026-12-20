@@ -613,7 +613,7 @@ describe("its branches and acts", () => {
       "one that asks may be put off, not archived (ADR 0098, decision 11)"
     ).toEqual(["Open", "Open beside", "Later…"])
     // The new window on the desktop opens it in a window of its own.
-    const [, own] = actsOf(t2, { ...sources, windows: true })
+    const [, own] = actsOf(t2, { ...sources, windows: "window" })
     expect(own).toMatchObject({
       title: "Open in a new window",
       row: { kind: "thread", beside: "window" },

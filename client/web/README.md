@@ -50,7 +50,11 @@ PR.
   or `useRun`, goes to the Window as a click in that Pane (#4122).
   `window/popped-out.ts` says which window shows and returns each Pane.
   In the new layout a Task takes its tabs with it, closing their separate
-  windows. In the old layout each Pane returns alone (#4497).
+  windows. In the old layout each Pane returns alone (#4497). In a
+  browser that is no phone, a Pane's own window is a tab the page opens
+  (`boot/tabs.ts`, #4610): the window's tabs talk over a channel of the
+  door's origin, and a Task's tab is opened on the Person's click, before
+  its Pane stands, as a browser opens one only then.
   The Window routes the keys
   (`window/keys.ts`). What lies over what in the Top layer, which part
   an Esc takes away and where the keys go back as it goes is one stack,

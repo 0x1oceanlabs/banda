@@ -28,6 +28,7 @@ import {
 } from "lucide-react"
 import { drawn, share, type Width } from "./model"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import type { OwnWindow } from "@banda/core"
 
 /** Where a Pane stands on its workspace, as its menu shows it. */
 export type Stand = {
@@ -74,9 +75,9 @@ export type StandRow = {
 export type MenuFrame = {
   /** Runs an action by its id for this Pane, as its key would. */
   run: (action: string, args?: Args) => void
-  /** Opens it in a window of its own, or brings it back; none where a
-   * Pane cannot pop out. */
-  popOut?: boolean
+  /** What opens it in a window of its own, or brings it back, is: the
+   * desktop's window, a browser's tab; none where a Pane cannot pop out. */
+  popOut?: OwnWindow
 }
 
 /** How a step reads under its picture. */
@@ -159,7 +160,9 @@ export function PaneMenu({
       {frame.popOut && (
         <Row
           icon={stand.away ? SquareArrowDownLeftIcon : AppWindowIcon}
-          words={stand.away ? "Back in its place" : "In its own window"}
+          words={
+            stand.away ? "Back in its place" : `In its own ${frame.popOut}`
+          }
           keys={keyOf("pane.pop-out")}
           act={() => run("pane.pop-out")}
         />

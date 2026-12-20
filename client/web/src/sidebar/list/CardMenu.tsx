@@ -19,6 +19,7 @@ import {
   useState,
 } from "react"
 import type { ProjectSummary } from "@banda/contract"
+import type { OwnWindow } from "@banda/core"
 import { Button } from "@banda/ui/components/button"
 import {
   ContextMenu,
@@ -155,7 +156,7 @@ export function entriesOf(
     far?: boolean
     /** Whether a Task opens in a window of its own in place of beside:
      * the new window, on the desktop (#4263). */
-    windows?: boolean
+    windows?: OwnWindow
     /** Whether this device opens a folder in the system's app: a browser
      * tab does not (#4447). */
     outside?: boolean
@@ -368,7 +369,7 @@ function Entries({
     delete: () => later(() => view?.ask(row)),
   }
   const offer = useArcOffer(listed)
-  const windows = useHere((here) => here.windows === true)
+  const windows = useHere((here) => here.windows)
   const routes = useRuns()
   const [asking, setAsking] = useState(false)
   if (asking) return <ArcAsk project={project} listed={listed} />
@@ -399,7 +400,10 @@ function Entries({
               />
             )
           )
-        const { title, icon: Icon, key } = LOOK[entry]
+        const look = LOOK[entry]
+        const { icon: Icon, key } = look
+        const title =
+          entry === "window" ? `Open in a new ${windows}` : look.title
         if (entry === "move")
           return (
             <DropdownMenuSub key={entry}>
