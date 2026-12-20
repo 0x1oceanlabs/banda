@@ -14,6 +14,7 @@ import {
   opens,
   PARTITION,
 } from "@banda/browser-pane/desktop"
+import { readIcon } from "@banda/browser-driver"
 import type { JsonValue } from "@banda/contract"
 import { BROWSER_FILE, type Tabs as Where } from "@banda/contract/browser"
 import { fileOf } from "@banda/contract/look"
@@ -182,11 +183,15 @@ function keep(
   })
   // A page names its icon again on each load: it is sent once.
   let named = ""
+  const get = (url: string, signal: AbortSignal) =>
+    page.session.fetch(url, { signal })
   page.on("page-favicon-updated", (_event, icons) => {
     const first = icons[0]
     if (!first || first === named) return
     named = first
-    void iconOf(page, first).then((icon) => {
+    void readIcon(first, get, ICON_BYTES).then((icon) => {
+      // One that did not answer is asked again as the page names it.
+      if (icon === undefined && named === first) named = ""
       if (icon && !page.isDestroyed())
         tell({ kind: "icon", from: page.id, icon })
     })
@@ -271,25 +276,9 @@ function menuOf(
   )
 }
 
-/** The largest icon Banda takes from a site. */
+/** The largest icon Banda takes from a site, for a window's tab
+ * (`readIcon`, the machine's tabs' too, #4348). */
 const ICON_BYTES = 64 * 1024
-
-/** The icon at `url`, fetched in the page's profile, as a data URL. */
-async function iconOf(page: WebContents, url: string): Promise<string | null> {
-  try {
-    if (url.startsWith("data:image/"))
-      return url.length < ICON_BYTES ? url : null
-    if (!/^https?:/i.test(url)) return null
-    const answer = await page.session.fetch(url)
-    const type = answer.headers.get("content-type") ?? ""
-    if (!answer.ok || !type.startsWith("image/")) return null
-    const bytes = Buffer.from(await answer.arrayBuffer())
-    if (bytes.length > ICON_BYTES) return null
-    return `data:${type};base64,${bytes.toString("base64")}`
-  } catch {
-    return null
-  }
-}
 
 const page = Schema.Tuple([Schema.Number])
 
