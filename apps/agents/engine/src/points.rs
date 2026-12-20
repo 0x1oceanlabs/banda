@@ -31,7 +31,7 @@
 //!   Person typed in a secret field.
 
 use crate::cards::{self, CardsOf};
-use crate::elsewhere::Place;
+use crate::elsewhere::{self, Place};
 use crate::model::{
     Body, Fact, Item, ItemId, Pointer, QuestionState, Scope, ThreadId, ThreadSummary, UNTITLED,
 };
@@ -523,7 +523,8 @@ pub async fn pointed(
         (None, None) => {
             let (entry, caller) = (ask.entry, call.participant());
             let (author, pointer) = here.read(move |sql| pointer(sql, entry, caller)).await?;
-            return shows(call, author, pointer).await.map_err(reached);
+            return (shows(call, author, pointer).await)
+                .map_err(|refused| elsewhere::reached(refused, "The machine of that Question"));
         }
         _ => {
             let only = "A window asks `pointed` with the entry that points; another Project, \
@@ -667,16 +668,6 @@ async fn away(call: &Call, author: AgentId, pointer: Pointer) -> Result<Pointed,
     };
     let params = serde_json::to_value(asked).map_err(|_| Refusal::internal())?;
     banda_kernel::decode(here.ask(pointer.project, "pointed", by, params).await?)
-}
-
-/// What a window is told of a Project not reached now: that its machine
-/// is not, not that its Question is gone.
-fn reached(refused: Refusal) -> Refusal {
-    if refused == banda_kernel::no_project() {
-        Refusal::conflict("The machine of that Question is not reached now.")
-    } else {
-        refused
-    }
 }
 
 /// The pointer entry `entry` of this Project holds, and the Agent that

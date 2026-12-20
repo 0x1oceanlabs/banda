@@ -10,22 +10,21 @@
 //! pages of all each entry holds (`pages.rs`); this is the same Task for
 //! a reader that pays for every character.
 
-use crate::model::{ArcOf, TaskKind};
 use crate::model::{
     Body, Crew, CrewId, CrewState, FromTask, Input, IssueState, Item, ItemId, PlanStep,
-    QuestionState, SentBody, Subagent, SubagentId, SubagentState, ThreadId, ThreadSummary,
-    ToolContent, ToolKind, ToolStatus, TurnId, TurnState, TurnView,
+    QuestionState, SentBody, Subagent, SubagentId, SubagentState, TaskKind, ThreadId,
+    ThreadSummary, ToolContent, ToolKind, ToolStatus, TurnId, TurnState, TurnView,
 };
 use crate::own_asks;
 use crate::rules::title::one_line;
-use crate::{elsewhere, store, wakes};
+use crate::{elsewhere, starters, store, wakes};
 use banda_kernel::{AgentId, Call, ModuleProject, Participant, ProjectId, Refusal, Right};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// What `read` is asked: a Task, and which of its entries.
-#[derive(Deserialize, TS, JsonSchema)]
+#[derive(Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct EntriesAsk {
     /// The Task's ID, as `tasks` lists it.
@@ -44,23 +43,6 @@ pub struct EntriesAsk {
     #[serde(default)]
     #[ts(optional)]
     pub project: Option<ProjectId>,
-}
-
-/// What an Arc's engine asks of another Project as its Agent reads a Task
-/// there (`agents.entries_for`, ADR 0207, decision 1): the Arc that reads,
-/// of the Project the call comes from, and what `read` asked. Its ids
-/// alone: no words of either Task cross with it.
-#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export, export_to = "agents/")]
-pub struct ReadFor {
-    pub arc: ThreadId,
-    pub task: ThreadId,
-    #[serde(default)]
-    #[ts(optional)]
-    pub before: Option<ItemId>,
-    #[serde(default)]
-    #[ts(optional)]
-    pub entry: Option<ItemId>,
 }
 
 /// What `agents.entries` answers: the Task, and a page of its entries in
@@ -389,53 +371,47 @@ pub async fn read(
 /// `read` of a Task of `to`, another Project, by an Arc's Agent (ADR 0207,
 /// decision 1): asked there with no receipt, on this machine or another
 /// of its Person's, as `pointed` asks (`ModuleProject::ask`). Refused any
-/// other caller, an Arc of a Project not trusted, and one whose Person
-/// holds or refuses `to`'s words by name.
-pub async fn across(
-    call: &Call,
-    to: ProjectId,
-    (task, before, entry): (ThreadId, Option<ItemId>, Option<ItemId>),
-) -> Result<TaskEntries, Refusal> {
+/// other caller, an Arc of a Project not trusted, one that hears not `to`
+/// as its row keeps it now, and one whose Person holds or refuses `to`'s
+/// words by name.
+pub async fn across(call: &Call, to: ProjectId, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
     let here = call.project();
-    let agent = call.participant().agent();
-    let (_, (arc, named)) = here
-        .view(move |sql| Ok((wakes::reading(sql, agent)?, elsewhere::named(sql, to)?)))
-        .await?;
-    let (Some(agent), Some(arc)) = (agent, arc) else {
+    let Some(agent) = call.participant().agent() else {
         return Err(Refusal::forbidden(ONLY_AN_ARC));
     };
     if !here.trusted() {
         let not = "This Project is not trusted: its Arc reads no Task of another.";
         return Err(Refusal::forbidden(not));
     }
+    let (arc, named) = here
+        .read(move |sql| {
+            let arc = wakes::reading(sql, Some(agent))?;
+            let hears = arc.map(|arc| starters::hears(sql, arc, to)).transpose()?;
+            Ok((hears, elsewhere::named(sql, to)?))
+        })
+        .await?;
+    match arc {
+        None => return Err(Refusal::forbidden(ONLY_AN_ARC)),
+        Some(false) => {
+            let not = "Your Arc does not hear that Project: its Person sets which it hears.";
+            return Err(Refusal::forbidden(not));
+        }
+        Some(true) => {}
+    }
     if named {
         let not = "Your Person holds or refuses that Project's words by name: its Tasks are \
                    not read here.";
         return Err(Refusal::forbidden(not));
     }
-    let asked = ReadFor {
-        arc,
-        task,
-        before,
-        entry,
-    };
-    let params = serde_json::to_value(asked).map_err(|_| Refusal::internal())?;
+    let params = serde_json::to_value(EntriesAsk {
+        project: None,
+        ..ask
+    })
+    .map_err(|_| Refusal::internal())?;
     let read = here
         .ask(to, "entries_for", Participant::Agent(agent), params)
         .await;
-    let read = read.map_err(|refused| {
-        if refused == banda_kernel::no_project() {
-            Refusal::conflict("That Project is on a machine not reached now, or is gone.")
-        } else if refused.unknown.is_some() {
-            Refusal::conflict(
-                "That Project's machine, as `tasks` names it, runs a Banda older than this read: \
-                 update Banda there.",
-            )
-        } else {
-            refused
-        }
-    })?;
-    banda_kernel::decode(read)
+    banda_kernel::decode(read.map_err(|refused| elsewhere::reached(refused, "That Project"))?)
 }
 
 /// The refusal for an Agent that reads another Project's Task and is no
@@ -444,20 +420,19 @@ const ONLY_AN_ARC: &str = "Only an Arc reads a Task of another Project, of those
      `send`, or wait for it with `wait`.";
 
 /// What this Project answers `entries_for` (ADR 0207, decision 1): a Task
-/// of it, read for the Arc `ask` names, of the Project the call comes
-/// from. Only while this Project is trusted, its Person takes that one's
-/// words (`elsewhere::reads_cards`), they may read here, and that Arc is
-/// theirs and hears this Project, as that Project says it now; and no
+/// of it, read for an Arc of another, which its own engine let read here
+/// ([`across`]). Only while this Project is trusted, its Person takes that
+/// one's words (`elsewhere::reads_cards`) and they may read here; and no
 /// Arc's Task, which holds its Person's words and its memory (#3418). It
 /// writes nothing, marks nothing seen, and reads a call's printed output
 /// to no one.
-pub async fn for_arc(call: &Call, ask: ReadFor) -> Result<TaskEntries, Refusal> {
+pub async fn for_arc(call: &Call, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
     let here = call.project();
-    let (Some(from), Some(agent)) = (call.delivered_from(), call.participant().agent()) else {
+    if call.delivered_from().is_none() || call.participant().agent().is_none() {
         return Err(Refusal::forbidden(
             "Only another Project's Arc asks this, by its engine: read a Task here with `read`.",
         ));
-    };
+    }
     if !here.trusted() {
         let not = "That Project is not trusted: no Arc reads its Tasks.";
         return Err(Refusal::forbidden(not));
@@ -465,40 +440,12 @@ pub async fn for_arc(call: &Call, ask: ReadFor) -> Result<TaskEntries, Refusal> 
     elsewhere::reads_cards(call).await?;
     // A Person this machine does not know reads nothing here.
     call.own(Right::Read).await?;
-    let hears = |hears: &Option<Vec<ProjectId>>| {
-        hears
-            .as_ref()
-            .is_none_or(|hears| hears.contains(&here.id()))
-    };
-    // Asked of the Arc's Project, not read from what wakes keep: what it
-    // hears is as its Person set it now.
-    let arcs = here.ask(
-        from,
-        "arcs",
-        Participant::Agent(agent),
-        serde_json::json!({}),
-    );
-    let arcs: Vec<ArcOf> = banda_kernel::decode(arcs.await?)?;
-    if !arcs
-        .iter()
-        .any(|arc| arc.task == ask.arc && hears(&arc.hears))
-    {
-        return Err(Refusal::forbidden(
-            "Only an Arc of your Person that hears this Project reads its Tasks (ADR 0207).",
-        ));
-    }
-    let task = ask.task;
-    let (_, arc) = here
-        .view(move |sql| {
-            Ok(store::thread(sql, task)?.is_some_and(|task| task.kind == TaskKind::Arc))
-        })
-        .await?;
-    if arc {
+    let read = read(here, ask.task, ask.before, ask.entry).await?;
+    if read.task.kind == TaskKind::Arc {
         return Err(Refusal::forbidden(
             "An Arc's Task is not read from another Project: ask it with `send`.",
         ));
     }
-    let read = read(here, ask.task, ask.before, ask.entry).await?;
     if read
         .whole
         .as_ref()
