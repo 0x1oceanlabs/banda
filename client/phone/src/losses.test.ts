@@ -112,6 +112,49 @@ test("a dial made while a pause is on its way waits it out, and a dial the pause
   socket.close()
 })
 
+test("the pause's cut is said for the pause though its word comes once the app is back, and a dial that opens behind is closed", async () => {
+  const native = fakeNative()
+  const made = link(native)
+  const late = made.runs.socket("machine:k@r")
+  const behind = made.runs.socket("machine:k@r")
+  let opened = false
+  behind.onopen = () => (opened = true)
+  let closed = false
+  behind.onclose = () => (closed = true)
+  const pausing = made.pause()
+  // The crate had not begun this dial as it closed what it had: it opens.
+  native.heard({ socket: 2, ev: "open", road: "relay" })
+  expect(opened).toBe(false)
+  expect(closed).toBe(true)
+  expect(native.opened.get(2)?.closed).toBe(true)
+  await pausing
+  made.resume()
+  native.heard({ socket: 1, ev: "closed", why: "endpoint closed" })
+  expect(made.why()).toBe(PAUSED)
+  late.close()
+})
+
+test("a dial that waits out one pause waits out the next begun meanwhile", async () => {
+  const native = fakeNative()
+  const done: (() => void)[] = []
+  native.pause = () => new Promise<void>((one) => done.push(one))
+  const made = link(native)
+  const first = made.pause()
+  made.resume()
+  const socket = made.runs.socket("machine:k@r")
+  const second = made.pause()
+  made.resume()
+  done[0]!()
+  await first
+  await later()
+  expect(native.opened.size).toBe(0)
+  done[1]!()
+  await second
+  await later()
+  expect(native.opened.size).toBe(1)
+  socket.close()
+})
+
 test("what is on its way has its word before the link pauses, a moment at most", async () => {
   vi.useFakeTimers()
   try {
