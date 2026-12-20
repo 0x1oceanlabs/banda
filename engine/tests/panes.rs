@@ -18,6 +18,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+/// A fact by its kind's string, at version 1, as a fake part writes
+/// another part's: a test's own declaration ([`banda_kernel::Declared`]).
+struct Raw<'a>(&'a str, &'a Value);
+
+impl banda_kernel::Declared for Raw<'_> {
+    fn declared(self) -> Result<(String, u32, Value), banda_kernel::Error> {
+        Ok((self.0.to_owned(), 1, self.1.clone()))
+    }
+}
+
 /// The network, as much of it as the workspaces hear: `removed` says in
 /// the machine's log that the device, or the machine, it names was removed.
 struct Network;
@@ -47,7 +57,7 @@ impl Module for Network {
     async fn call(&self, call: Call, _: &str, params: Value) -> Result<Value, Refusal> {
         let by = call.participant();
         call.command(move |tx| {
-            tx.emit("removed", 1, params["device"].as_str(), by, &Value::Null)?;
+            tx.say(Raw("removed", &Value::Null), params["device"].as_str(), by)?;
             Ok(Value::Null)
         })
         .await

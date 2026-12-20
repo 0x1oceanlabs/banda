@@ -15,7 +15,7 @@
 use crate::events::{self, Event, Source};
 use crate::outbox::Claim;
 use crate::tables::{AsKernel, Authorizer, Tables};
-use crate::{CommandId, Error, EventId, Participant, Refusal, now_ms};
+use crate::{CommandId, Error, Participant, Refusal, now_ms};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::Serialize;
 use serde_json::Value;
@@ -32,6 +32,7 @@ mod before;
 mod closed;
 mod fence;
 mod off;
+mod said;
 pub use beat::stepped_at;
 pub(crate) use before::back;
 use closed::Closed;
@@ -252,32 +253,6 @@ impl Tx<'_> {
     /// The time of this change, read once.
     pub fn now(&self) -> i64 {
         self.now
-    }
-
-    /// Appends one of this module's events. Subscribers hear it after commit.
-    pub fn emit(
-        &mut self,
-        kind: &str,
-        version: u32,
-        subject: Option<&str>,
-        author: Participant,
-        payload: &impl Serialize,
-    ) -> Result<&Event, Error> {
-        let mut event = Event {
-            seq: 0,
-            id: EventId::new(),
-            module: self.module.to_owned(),
-            kind: kind.to_owned(),
-            version,
-            subject: subject.map(str::to_owned),
-            author,
-            at: self.now,
-            payload: serde_json::to_value(payload)?,
-            source: Some(self.source.clone()),
-        };
-        events::append(&self.kernel(), &mut event)?;
-        self.emitted.push(event);
-        Ok(self.emitted.last().expect("just pushed"))
     }
 
     /// The place in the log of the last fact this change wrote, if any.
@@ -1243,7 +1218,7 @@ fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Code, EventFilter, PersonId};
+    use crate::{Code, EventFilter, EventId, PersonId};
 
     /// The notes module's tables, with `migrations`.
     fn tables_of_notes(migrations: &'static [&'static str]) -> [Tables; 1] {

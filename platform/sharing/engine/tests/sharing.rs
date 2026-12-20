@@ -13,6 +13,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use tokio::sync::{mpsc, oneshot};
 
+/// A fact by its kind's string, at version 1, as a fake part writes
+/// another part's: a test's own declaration ([`banda_kernel::Declared`]).
+struct Raw<'a>(&'a str, &'a Value);
+
+impl banda_kernel::Declared for Raw<'_> {
+    fn declared(self) -> Result<(String, u32, Value), banda_kernel::Error> {
+        Ok((self.0.to_owned(), 1, self.1.clone()))
+    }
+}
+
 /// One event posted, and how the stand-in for PostHog answers it.
 struct Posted {
     event: Value,
@@ -486,7 +496,7 @@ impl banda_kernel::Module for Says {
         let author = call.participant();
         call.command(move |tx| {
             let kind = params["kind"].as_str().unwrap_or_default();
-            tx.emit(kind, 1, None, author, &params["payload"])?;
+            tx.say(Raw(kind, &params["payload"]), None, author)?;
             Ok(Value::Null)
         })
         .await

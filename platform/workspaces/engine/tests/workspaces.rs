@@ -15,6 +15,16 @@ use std::path::Path;
 use std::sync::Arc;
 use uuid::Uuid;
 
+/// A fact by its kind's string, at version 1, as a fake part writes
+/// another part's: a test's own declaration ([`banda_kernel::Declared`]).
+struct Raw<'a>(&'a str, &'a Value);
+
+impl banda_kernel::Declared for Raw<'_> {
+    fn declared(self) -> Result<(String, u32, Value), banda_kernel::Error> {
+        Ok((self.0.to_owned(), 1, self.1.clone()))
+    }
+}
+
 /// A Thread's Pane as an Agent opens it here: on one Thread, by its ID.
 /// The agents' own rule is in its crate, with its tests.
 fn one_thread(args: &Value) -> Result<(), Refusal> {
@@ -101,7 +111,7 @@ impl Module for Devices {
             _ => ("removed", Value::Null),
         };
         call.command(move |tx| {
-            tx.emit(kind, 1, params["device"].as_str(), by, &said)?;
+            tx.say(Raw(kind, &said), params["device"].as_str(), by)?;
             Ok(Value::Null)
         })
         .await
