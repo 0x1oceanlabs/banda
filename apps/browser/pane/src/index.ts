@@ -12,7 +12,7 @@ import { searchNow } from "./address"
 import { browserPane } from "./BrowserPane"
 import { actionOf, BROWSER, BROWSER_KEYS, LEND } from "./keys"
 import { openWith } from "./pages"
-import { placeBeside } from "./placing"
+import { openFromExtension } from "./placing"
 import { BrowserFoot } from "./SettingsFoot"
 import { sitePane } from "./SitePane"
 import { sitesSource, webSource } from "./sources"
@@ -110,23 +110,11 @@ export const browser = defineModule({
     Foot: BrowserFoot,
   },
   // A tab an extension opens goes to the browser the Person was in last
-  // (`placeBeside`). A Thread drives the tab it was lent until its turn
+  // (`openFromExtension`). A Thread drives the tab it was lent until its turn
   // ends (`followThreads`).
   start: (window) => {
     const following = followThreads(window)
-    const opening = openWith((url) => {
-      const args = browserAt(url)
-      let id = args.tabs[0].id
-      placeBeside(
-        window,
-        undefined,
-        (holder) => {
-          id = holder.open(url)
-        },
-        args
-      )
-      return id
-    })
+    const opening = openWith((url) => openFromExtension(window, url))
     return () => {
       following()
       opening()
