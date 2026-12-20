@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 /**
- * A machine's tab as one card on its Task's composer (ADR 0132, #2030):
+ * A machine's tab docked on its Task's composer (ADR 0132, #2030):
  * the browser's part of Threads' Slot `thread.docked`, drawn as the
  * Window draws it, with the Project's machine tabs said on a stream of
- * the test's own. What each card says and offers, what each act asks its
+ * the test's own. What each docked tab says and offers, what each act asks its
  * machine, the Question it claims, the tab that opens by itself beside
  * its Task, and what a phone does instead.
  */
@@ -117,7 +117,9 @@ function docked(project: string, { running = true, phone = false } = {}) {
   const dock = document.body.appendChild(document.createElement("div"))
   root = createRoot(dock)
   act(() => root!.render(<Fill {...props} />))
-  const cards = () => [...dock.querySelectorAll<HTMLElement>("[data-tab-card]")]
+  const tabs = () => [
+    ...dock.querySelectorAll<HTMLElement>("[data-docked-tab]"),
+  ]
   return {
     dock,
     asked,
@@ -127,15 +129,15 @@ function docked(project: string, { running = true, phone = false } = {}) {
     says: (...tabs: SeenTab[]) => act(() => say(tabs)),
     /** `says`, with React left to draw it in its own time. */
     tells: (...tabs: SeenTab[]) => say(tabs),
-    cards,
-    /** The words of each button of the card at `at`. */
+    tabs,
+    /** The words of each button of the docked tab at `at`. */
     acts: (at = 0) =>
-      [...cards()[at]!.querySelectorAll('[data-slot="button"]')].map(
+      [...tabs()[at]!.querySelectorAll('[data-slot="button"]')].map(
         (button) => button.textContent
       ),
     press: (words: string, at = 0) =>
       act(async () => {
-        const buttons = [...cards()[at]!.querySelectorAll("button")]
+        const buttons = [...tabs()[at]!.querySelectorAll("button")]
         buttons.find((button) => button.textContent === words)!.click()
         await Promise.resolve()
       }),
@@ -146,33 +148,33 @@ function docked(project: string, { running = true, phone = false } = {}) {
 const watches = (pane: PaneState) =>
   (pane.args as { tabs: { machine?: number }[] }).tabs[0]!.machine
 
-test("a Task with no tab of its own has no card: not the Person's tab, nor another Task's", () => {
+test("a Task with no tab of its own has no docked tab: not the Person's tab, nor another Task's", () => {
   const task = docked("none")
   expect(task.dock.textContent).toBe("")
   task.says(tab(1), tab(2, drives("Clicking", "a2")))
-  expect(task.cards()).toEqual([])
+  expect(task.tabs()).toEqual([])
   expect(task.opened).toEqual([])
 })
 
 test("the Agent drives: the page, its site and the step, Stop, which stops it there, and Watch", async () => {
   const task = docked("drives")
   task.says(tab(11, drives()))
-  const [card] = task.cards()
-  expect(card!.dataset.tabCard).toBe("drives")
-  expect(card!.getAttribute("aria-label")).toBe(
+  const [one] = task.tabs()
+  expect(one!.dataset.dockedTab).toBe("drives")
+  expect(one!.getAttribute("aria-label")).toBe(
     "Tab on its machine: Pull requests"
   )
-  expect(card!.textContent).toContain("Pull requests")
-  expect(card!.textContent).toContain("github.com · Reading the page")
+  expect(one!.textContent).toContain("Pull requests")
+  expect(one!.textContent).toContain("github.com · Reading the page")
   expect(task.acts()).toEqual(["Stop", "Watch"])
   await task.press("Stop")
   expect(task.asked).toEqual([["browser.stop", { tab: 11 }]])
   // Its step as the machine says the next.
   task.says(tab(11, drives("Clicking “Sign up”")))
-  expect(task.cards()[0]!.textContent).toContain("Clicking “Sign up”")
-  // A tab closed on its machine takes its card away.
+  expect(task.tabs()[0]!.textContent).toContain("Clicking “Sign up”")
+  // A tab closed on its machine takes its docked tab away.
   task.says()
-  expect(task.cards()).toEqual([])
+  expect(task.tabs()).toEqual([])
 })
 
 /** The ten seconds a tab waits for the Pane opened before it to be drawn,
@@ -186,7 +188,7 @@ test("a tab of the Task that appears while its turn runs opens beside it by itse
   expect(task.opened.map(({ pane }) => watches(pane))).toEqual([21])
   expect(task.opened[0]!.pane.kind).toBe("browser.browser")
   expect(task.opened[0]!.how).toMatchObject({ focus: false, beside: "a1" })
-  // Its next step, and its card drawn again, open nothing more.
+  // Its next step, and its docked tab drawn again, open nothing more.
   task.says(tab(21, drives("Clicking")))
   expect(task.opened).toHaveLength(1)
   // The next tab waits for the Pane opened before it, which a window
@@ -224,21 +226,21 @@ test("which tabs opened by themselves the device keeps for a day: one its record
   expect(task.opened.map(({ pane }) => watches(pane))).toEqual([61, 63])
 })
 
-test("a card draws its page's icon, and a globe where it has none (#4343)", () => {
+test("a docked tab draws its page's icon, and a globe where it has none (#4343)", () => {
   const icon = "data:image/png;base64,aWNvbg=="
   const task = docked("iconed", { running: false })
   task.says(tab(71, { ...drives(), icon }), tab(72, drives()))
   const drawn = task
-    .cards()
-    .map((card) => card.querySelector("img")?.getAttribute("src") ?? "globe")
+    .tabs()
+    .map((one) => one.querySelector("img")?.getAttribute("src") ?? "globe")
   expect(drawn).toEqual(["globe", icon])
 })
 
-test("with no turn running the card has Watch alone, nothing opens by itself, and Watch opens the tab beside the Task", async () => {
+test("with no turn running the docked tab has Watch alone, nothing opens by itself, and Watch opens the tab beside the Task", async () => {
   const task = docked("idle", { running: false })
   task.says(tab(31, drives()))
-  expect(task.cards()[0]!.dataset.tabCard).toBe("idle")
-  expect(task.cards()[0]!.textContent).not.toContain("Reading the page")
+  expect(task.tabs()[0]!.dataset.dockedTab).toBe("idle")
+  expect(task.tabs()[0]!.textContent).not.toContain("Reading the page")
   expect(task.acts()).toEqual(["Watch"])
   expect(task.opened).toEqual([])
   await task.press("Watch")
@@ -246,7 +248,7 @@ test("with no turn running the card has Watch alone, nothing opens by itself, an
   expect(task.opened[0]!.how).toMatchObject({ focus: false })
 })
 
-test("on a phone nothing opens by itself: the card's Watch opens the tab, the whole screen", async () => {
+test("on a phone nothing opens by itself: the docked tab's Watch opens the tab, the whole screen", async () => {
   const task = docked("phone", { phone: true })
   task.says(tab(41, drives()))
   expect(task.opened).toEqual([])
@@ -263,10 +265,10 @@ test("a tab handed to the Person: Your turn, the Agent's reason, Open tab, and D
       handed: { agent: "a1", why: "Sign in to GitHub" },
     })
   )
-  const [card] = task.cards()
-  expect(card!.dataset.tabCard).toBe("handed")
-  expect(card!.textContent).toContain("Sign in to GitHub")
-  expect(card!.textContent).toContain("Your turn")
+  const [one] = task.tabs()
+  expect(one!.dataset.dockedTab).toBe("handed")
+  expect(one!.textContent).toContain("Sign in to GitHub")
+  expect(one!.textContent).toContain("Your turn")
   expect(task.acts()).toEqual(["Open tab", "Done — hand back"])
   await task.press("Done — hand back")
   await act(() => new Promise((done) => setTimeout(done)))
@@ -288,14 +290,14 @@ test("a tab handed to the Person: Your turn, the Agent's reason, Open tab, and D
 test("a tab the Person stopped the Agent in: Stopped, and Let drive again", async () => {
   const task = docked("stopped")
   task.says(tab(61, { ...drives(), stopped: "a1" }))
-  expect(task.cards()[0]!.dataset.tabCard).toBe("stopped")
-  expect(task.cards()[0]!.textContent).toContain("github.com · Stopped")
+  expect(task.tabs()[0]!.dataset.dockedTab).toBe("stopped")
+  expect(task.tabs()[0]!.textContent).toContain("github.com · Stopped")
   expect(task.acts()).toEqual(["Let drive again", "Watch"])
   await task.press("Let drive again")
   expect(task.asked).toEqual([["browser.let_drive", { tab: 61 }]])
 })
 
-test("a site the Task asks for is its tab's card, which claims the Question while it shows and answers it", async () => {
+test("a site the Task asks for is drawn on its docked tab, which claims the Question while it shows and answers it", async () => {
   const task = docked("asks")
   const asking = tab(71, {
     ...drives("Opening github.com"),
@@ -303,15 +305,15 @@ test("a site the Task asks for is its tab's card, which claims the Question whil
     question: { thread: "t1", ask: "q1" },
   })
   task.says(asking)
-  const [card] = task.cards()
-  expect(card!.dataset.tabCard).toBe("asks")
-  expect(card!.getAttribute("aria-label")).toBe(
+  const [one] = task.tabs()
+  expect(one!.dataset.dockedTab).toBe("asks")
+  expect(one!.getAttribute("aria-label")).toBe(
     "Let this Task use github.com on its machine?"
   )
-  expect(card!.textContent).toContain(
+  expect(one!.textContent).toContain(
     "Asks you · Let this Task use github.com on its machine?"
   )
-  expect(card!.textContent).toContain(
+  expect(one!.textContent).toContain(
     "Once is for this Task, until Banda restarts. Always and Deny are for every Agent on its machine."
   )
   expect(task.acts()).toEqual(["Deny", "Always", "Once"])
@@ -326,12 +328,12 @@ test("a site the Task asks for is its tab's card, which claims the Question whil
   // Answered, the Question is the Task's to draw again, were it open.
   task.says(tab(71, drives()))
   expect(task.claims).toEqual(["claimed q1", "let go q1"])
-  expect(task.cards()[0]!.dataset.tabCard).toBe("drives")
+  expect(task.tabs()[0]!.dataset.dockedTab).toBe("drives")
 })
 
-test("a Question its Task drew already is never there twice: its card comes as the Task's goes", async () => {
+test("a Question its Task drew already is never there twice: its docked tab comes as the Task's goes", async () => {
   const task = docked("once")
-  /** The Task, which draws its Question unless a card claimed it. */
+  /** The Task, which draws its Question unless a docked tab claimed it. */
   function Task() {
     const [claimed, setClaimed] = useState(false)
     const claim = useCallback(() => {
@@ -349,8 +351,8 @@ test("a Question its Task drew already is never there twice: its card comes as t
   const drawn: string[] = []
   const read = () => {
     const chat = task.dock.querySelector("[data-chat]") ? ["chat"] : []
-    const card = task.cards().map((card) => card.dataset.tabCard)
-    const now = [...chat, ...card].join(" and ")
+    const shown = task.tabs().map((one) => one.dataset.dockedTab)
+    const now = [...chat, ...shown].join(" and ")
     if (now !== drawn.at(-1)) drawn.push(now)
   }
   read()
@@ -375,10 +377,10 @@ test("a Question its Task drew already is never there twice: its card comes as t
   expect(drawn).toEqual(["chat", "asks"])
 })
 
-test("two cards show and more fold into one line, which opens them; a tab that waits for the Person shows first", async () => {
+test("two docked tabs show and more fold into one line, which opens them; a tab that waits for the Person shows first", async () => {
   const task = docked("many")
   task.says(...[81, 82, 83, 84].map((id) => tab(id, drives(`Step ${id}`))))
-  expect(task.cards().map((card) => card.textContent)).toEqual([
+  expect(task.tabs().map((one) => one.textContent)).toEqual([
     expect.stringContaining("Step 84"),
     expect.stringContaining("Step 83"),
   ])
@@ -388,14 +390,14 @@ test("two cards show and more fold into one line, which opens them; a tab that w
   expect(more.getAttribute("aria-expanded")).toBe("false")
   act(() => more.click())
   expect(more.getAttribute("aria-expanded")).toBe("true")
-  expect(task.cards()).toHaveLength(4)
+  expect(task.tabs()).toHaveLength(4)
   // One of the folded is handed over: it shows, first.
   task.says(
     tab(81, { ...drives(), handed: { agent: "a1", why: "Sign in" } }),
     ...[82, 83, 84].map((id) => tab(id, drives(`Step ${id}`)))
   )
   act(() => more.click())
-  expect(task.cards().map((card) => card.dataset.tabCard)).toEqual([
+  expect(task.tabs().map((one) => one.dataset.dockedTab)).toEqual([
     "handed",
     "drives",
   ])

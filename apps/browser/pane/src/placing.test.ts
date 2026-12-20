@@ -303,7 +303,7 @@ test("a Pane the window never draws is opened again once, never every ten second
   }
 })
 
-test("the card hears the window come after it, its Tiling and its lists: a Pane moved with the focus where it was, a Thread listed after a reload (#4369, #4587)", () => {
+test("the docked tab hears the window come after it, its Tiling and its lists: a Pane moved with the focus where it was, a Thread listed after a reload (#4369, #4587)", () => {
   /** Listeners kept, as a store keeps them. */
   const kept = () => {
     const heard = new Set<() => void>()
@@ -326,7 +326,7 @@ test("the card hears the window come after it, its Tiling and its lists: a Pane 
   }
   const first = windowOf()
   let told = 0
-  // The card begins before the module's start sets the window.
+  // The docked tab begins before the module's start sets the window.
   const stop = hearBeside(() => told++)
   expect(told).toBe(0)
   const unfollow = followThreads(first.api)
@@ -335,11 +335,11 @@ test("the card hears the window come after it, its Tiling and its lists: a Pane 
   expect(told).toBe(2)
   tell(first.items)
   expect(told).toBe(3)
-  // The module stops: the card hears it, and the window's Tiling is let go.
+  // The module stops: the docked tab hears it, and the window's Tiling is let go.
   unfollow()
   expect(told).toBe(4)
   expect(first.tiled.heard.size).toBe(0)
-  // It starts again on another window: the card hears that one's Tiling.
+  // It starts again on another window: the docked tab hears that one's Tiling.
   const second = windowOf()
   const unfollowAgain = followThreads(second.api)
   expect(told).toBe(5)
