@@ -23109,6 +23109,62 @@ async fn a_first_arc_made_on_one_machine_is_woken_by_the_others_next_turn() {
     panic!("the Arc on arc was never woken by the Mac's Task");
 }
 
+/// #4606: an Arc on the Mac that changes what it hears, is archived,
+/// brought back or turned back into a Task is read so on arc at once, not
+/// ten minutes later: its quiet catch-up's read makes arc read the Arcs
+/// again. A Task on arc then wakes the Arc that hears it now.
+#[tokio::test]
+async fn an_arc_changed_on_one_machine_is_read_so_on_the_others_at_once() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (home, _) = on_arc.beside("Home").await;
+    // As in the test above: the main Arc hears all, and is read again.
+    let (all, _) = home.finish(None, "all of it").await;
+    let (naming, _) = on_mac.finish(None, "arc's work").await;
+    make_arc(&home, &all, None).await;
+    make_arc(&on_mac, &naming, Some(vec![on_arc.project])).await;
+    home.until(&all, |v| v.thread.main).await;
+    make_arc(&home, &all, None).await;
+    let names = |hears: ProjectId| make_arc(&on_mac, &naming, Some(vec![hears]));
+    let (to_all, to_naming) = ((&home, &all), (&on_mac, &naming));
+    wakes_soon(&on_arc, to_naming, "first").await;
+
+    names(on_mac.project).await;
+    wakes_soon(&on_arc, to_all, "it stopped hearing arc's").await;
+    names(on_arc.project).await;
+    wakes_soon(&on_arc, to_naming, "it hears arc's again").await;
+
+    let archive = |archived| on_mac.archive(on_mac.person(), &naming, archived);
+    archive(true).await.unwrap();
+    wakes_soon(&on_arc, to_all, "it is archived").await;
+    archive(false).await.unwrap();
+    wakes_soon(&on_arc, to_naming, "it is back").await;
+
+    let back = json!({ "task": naming, "arc": false });
+    let person = on_mac.person();
+    arc_asked(&on_mac, person, on_mac.project, back)
+        .await
+        .unwrap();
+    wakes_soon(&on_arc, to_all, "it is a Task again").await;
+}
+
+/// A new Task of `from`, its turn ended again and again, wakes the Arc
+/// `arc` of `at` within a minute, as `until` gives a slow runner (#3543):
+/// a turn that ended before the Arcs were read again may wake another.
+async fn wakes_soon(from: &World, (at, arc): (&World, &Value), says: &str) {
+    let (task, _) = from.finish(None, says).await;
+    for _ in 0..30 {
+        for _ in 0..100 {
+            if woken_for(&at.thread(arc).await, &task) > 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        from.finish(Some(&task), "again").await;
+    }
+    panic!("{says}: the Arc was never woken by the Task");
+}
+
 /// `read` of a Task of another Project, with `project`, by `who`.
 async fn read_across(
     world: &World,

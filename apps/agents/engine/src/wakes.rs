@@ -823,8 +823,11 @@ fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), Error> {
     Ok(())
 }
 
-/// Keeps, for `task` made an Arc now, what stands at its Person's turn
-/// as told, by a quiet catch-up.
+/// Keeps, for `task` made an Arc now, or one that changed what it hears,
+/// what stands at its Person's turn as told, by a quiet catch-up: its read
+/// of `at_turn` makes the other machines read their Arcs again at once,
+/// not after [`FRESH`] (#4606). So for one turned back into a Task,
+/// archived or brought back, which it tells nothing.
 pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
     let Some(agent) = store::agent_of(tx.sql(), task)? else {
         return Ok(());
@@ -836,6 +839,15 @@ pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
         back: false,
     };
     tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
+}
+
+/// [`made`], for `task` where it is an Arc, archived or not: as it is
+/// archived or brought back.
+pub fn if_arc(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
+    match store::thread(tx.sql(), task)? {
+        Some(thread) if thread.kind == TaskKind::Arc => made(tx, task),
+        _ => Ok(()),
+    }
 }
 
 /// Catches an Arc up: what stands at its Person's turn on each machine,
@@ -874,11 +886,18 @@ async fn catch_up(
             .find(|one| one.task == arc);
         Ok(this.map(|this| (person, this)))
     });
+    let author = Participant::Agent(agent);
     let Ok(Some((person, this))) = whose.await else {
+        // An Arc no more, or archived: the other machines read their Arcs
+        // again as they answer, and it is told nothing.
+        if quiet {
+            project
+                .read_everywhere("at_turn", author, serde_json::json!({}))
+                .await;
+        }
         return Outcome::Done;
     };
     let mine = project.read(move |sql| at_turn_in(sql, here, person)).await;
-    let author = Participant::Agent(agent);
     let read = project.read_everywhere("at_turn", author, serde_json::json!({}));
     let (mut found, answered, reached) = gathered::<AtTurn>(read.await);
     let whole = mine.is_ok() && answered && reached;
