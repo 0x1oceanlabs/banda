@@ -1,6 +1,6 @@
 import type { PoppedAsk } from "@banda/core"
 import { expect, test, vi } from "vitest"
-import { BLOCKED, browserPopped } from "./tabs"
+import { BLOCKED, browserPopped, LEFT } from "./tabs"
 
 vi.mock("@banda/ui/components/sonner", () => ({
   toast: { warning: vi.fn() },
@@ -178,4 +178,47 @@ test("a window duplicated, which copies its name, takes a new one and follows on
   expect(out.at(-1)).toEqual(new Set())
   panes.open("p2")
   expect(copy.opened[0]!.name).toBe("banda-pane:made:p2")
+})
+
+test("a Pane's tab asks its window nothing once it left, offers to become one, and asks again once it is back", () => {
+  const channel = door()
+  const window = tabOf("", "w1")
+  const panes = browserPopped(window.on, channel())
+  const asked: PoppedAsk[] = []
+  panes.asked((one) => asked.push(one))
+  const popped = tabOf("banda-pane:w1:p1", "w1")
+  const pane = browserPopped(popped.on, channel())
+  const zoom: PoppedAsk = { run: { action: "pane.zoom" } }
+
+  // Only moved to the browser's cache, it has not left.
+  window.on.dispatchEvent(
+    Object.assign(new Event("pagehide"), { persisted: true })
+  )
+  pane.ask(zoom)
+  expect(asked).toEqual([zoom])
+
+  window.on.dispatchEvent(
+    Object.assign(new Event("pagehide"), { persisted: false })
+  )
+  pane.ask(zoom)
+  expect(asked).toEqual([zoom])
+  expect(toast.warning).toHaveBeenLastCalledWith(LEFT.title, {
+    id: LEFT.title,
+    action: { label: LEFT.action, onClick: expect.any(Function) },
+  })
+  const shown = vi.mocked(toast.warning).mock.lastCall?.[1]
+  const action = shown?.action as unknown as { onClick: () => void }
+  action.onClick()
+  expect(popped.on.name).toBe("")
+  expect(popped.on.location.replace).toHaveBeenCalledWith("/")
+
+  // Back, as a reload starts it again: its tabs ask it again.
+  const again = tabOf("banda-pane:w1:p2", "w1")
+  const other = browserPopped(again.on, channel())
+  window.on.dispatchEvent(
+    Object.assign(new Event("pagehide"), { persisted: false })
+  )
+  panes.follow(() => undefined)
+  other.ask(zoom)
+  expect(asked).toEqual([zoom, zoom])
 })
