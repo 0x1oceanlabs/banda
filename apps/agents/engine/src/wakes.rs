@@ -480,7 +480,7 @@ impl Known {
         let (elsewhere, answered, _) = gathered::<ArcOf>(read);
         all.extend(elsewhere);
         all.retain(|arc| !arc.asleep);
-        let stands = if whole && answered { FRESH } else { AGAIN };
+        let stands = stands(whole && answered, &all);
         let mut known = self.0.lock().unwrap();
         if known.0 == began {
             known
@@ -488,6 +488,18 @@ impl Known {
                 .insert(person, (Instant::now() + stands, all.clone()));
         }
         all
+    }
+}
+
+/// How long the Arcs read stand: [`FRESH`] where every Project answered
+/// and one was found, else [`AGAIN`]. A Person with none yet reads again
+/// within the minute, so a first Arc made on another machine is heard as
+/// soon (#4580).
+fn stands(answered: bool, arcs: &[ArcOf]) -> Duration {
+    if answered && !arcs.is_empty() {
+        FRESH
+    } else {
+        AGAIN
     }
 }
 
@@ -865,6 +877,15 @@ mod tests {
 
     fn tasks(arcs: &[&ArcOf]) -> Vec<ThreadId> {
         arcs.iter().map(|arc| arc.task).collect()
+    }
+
+    /// A Person's Arcs read stand ten minutes, none found a minute, so a
+    /// first Arc made on another machine is heard within it (#4580).
+    #[test]
+    fn a_person_with_no_arc_yet_is_read_again_within_the_minute() {
+        assert_eq!(stands(true, &[arc(None)]), FRESH);
+        assert_eq!(stands(true, &[]), AGAIN);
+        assert_eq!(stands(false, &[arc(None)]), AGAIN);
     }
 
     #[test]
