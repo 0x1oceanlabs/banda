@@ -22171,9 +22171,11 @@ async fn an_arc_that_read_a_task_at_its_persons_turn_is_not_woken_for_it() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(woken_for(&view, &control), 1);
+    // A Task after it wakes it once the one it read was carried.
     work.unread(work.person(), &task).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(woken_for(&home.thread(&arc).await, &task), 0);
+    let (after, _) = work.finish(None, "and the last").await;
+    let view = home.until(&arc, |v| woken_for(v, &after) == 1).await;
+    assert_eq!(woken_for(&view, &task), 0);
 }
 
 /// A turn Banda opened on a pull request's news, which ends with the

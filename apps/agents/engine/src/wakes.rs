@@ -17,8 +17,9 @@
 //! it reads which of its Person's Tasks stand at their turn on each
 //! machine (`agents.at_turn`), and is told in one turn of those it was
 //! not woken for ([`CATCH_UP`]). What it was told of, by a wake or a
-//! catch-up, it keeps by Task, cause and turn (`agents_woken`), so no
-//! Task is told twice and no clock of another machine is read.
+//! catch-up, or read itself in `tasks` ([`shown`], #4583), it keeps by
+//! Task, cause and turn (`agents_woken`), so no Task is told twice and no
+//! clock of another machine is read.
 //!
 //! What is read, and when: no card for a fact. Each engine keeps the Arcs
 //! of its Persons ([`Known`]), read again when one is made, archived or
