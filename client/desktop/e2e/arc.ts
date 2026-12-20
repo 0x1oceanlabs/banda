@@ -49,7 +49,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, relative, resolve } from "node:path"
 import { expect, type Locator, type Page } from "@playwright/test"
 import { apart } from "../../../sdk/contract/test/built"
-import { read, startWindow, toastsOf } from "./window"
+import { atDoor, read, startWindow, toastsOf, type Window } from "./window"
 
 const repository = resolve(import.meta.dirname, "../../..")
 const program = join(repository, "target/debug/banda")
@@ -682,8 +682,9 @@ export function put(
 /** The window, its hosts.toml naming arc and the fake ssh first on its
  * PATH, its sidebar grouped by Project unless `sidebar` says otherwise,
  * with more `files`; in `dir`, a window's folder before, it opens again
- * on what that window left. */
-export const withArc = (
+ * on what that window left. At a door, where no main reaches arc by ssh,
+ * the browser is handed arc at arc's own door (`handedArc`). */
+export const withArc = async (
   arc: Arc,
   {
     dir,
@@ -707,7 +708,50 @@ export const withArc = (
     },
     env: { PATH: `${arc.bin}:${process.env.PATH}` },
     dir,
+  }).then(async (window) => {
+    if (atDoor()) await handedArc(window, arc)
+    return window
   })
+
+/**
+ * arc for a browser at this machine's door, as a Person's two machines
+ * are for theirs (ADR 0124, decision 7): this machine and arc become one
+ * network (`network.admit` here, `network.join` there, `network.take`
+ * here), and the browser this machine let in is handed arc at arc's own
+ * door (`network.hand`), as arc says no door of Tailscale's in its log.
+ * The browser reaches arc there by its own key, with no main and no ssh.
+ * arc's engine runs already (`arc.start`).
+ */
+export async function handedArc(window: Window, arc: Arc): Promise<void> {
+  const call = (banda: Arc["banda"], method: string, params: object = {}) =>
+    JSON.parse(banda("call", method, "--params", JSON.stringify(params))).ok
+  const hostKey = call(arc.banda, "network.list").host_key as string
+  const log = call(window.banda, "network.admit", {
+    host_key: hostKey,
+    name: "arc",
+  })
+  const joined = call(arc.banda, "network.join", { entries: log })
+  call(window.banda, "network.take", { entries: joined.entries })
+  const { door } = JSON.parse(
+    readFileSync(join(arc.env.BANDA_STATE!, "engine.json"), "utf8")
+  ) as { door: number }
+  const devices = JSON.parse(window.banda("devices", "list")).ok.devices as {
+    id: string
+    kind: string
+  }[]
+  const browser = devices.find((device) => device.kind === "browser")!
+  call(window.banda, "network.hand", {
+    device: browser.id,
+    machines: [
+      {
+        name: "arc",
+        host_key: hostKey,
+        door: `http://127.0.0.1:${door}`,
+        device: browser.id,
+      },
+    ],
+  })
+}
 
 /**
  * The toast of a click on arc's own `localhost:<port>`, once its forward
