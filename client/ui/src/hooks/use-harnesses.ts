@@ -4,7 +4,9 @@ import type {
   AccountList,
   Accounted,
   HarnessView,
+  LoginElsewhere,
 } from "@banda/contract/harnesses"
+import type { EmblemOf } from "../components/emblem"
 import { type Live, READ_AGAIN, type Source, useMachineLive } from "./use-live"
 
 const NONE: HarnessView[] = []
@@ -229,4 +231,21 @@ export function groupedByHarness<T extends { harness: string }>(
     else groups.set(one.harness, [one])
   }
   return [...groups]
+}
+
+/** What tells a login elsewhere from another. */
+export function elsewhereKey(one: LoginElsewhere): string {
+  return `${one.harness} ${one.login.id}`
+}
+
+/** What a login elsewhere's emblem is drawn from: its Account's there. */
+export function elsewhereEmblem(one: LoginElsewhere): EmblemOf {
+  return {
+    id: elsewhereKey(one),
+    name: one.name,
+    harness: one.harness,
+    mark: one.mark,
+    icon: one.icon,
+    colour: one.colour,
+  }
 }

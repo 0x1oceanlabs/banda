@@ -4,7 +4,7 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "description": "The Harness limits widget and popover, and the Usage Pane.",
+  "description": "The Harness limits widget and popover, the Usage Pane, and the accounts: their settings, signing in and an Agent's setup.",
   "exports": {
     ".": "./src/index.ts"
   },

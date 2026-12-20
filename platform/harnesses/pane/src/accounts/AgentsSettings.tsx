@@ -44,18 +44,20 @@ import {
   startsOnWords,
   useLimitsNow,
   useStartsOn,
-} from "../thread/starts-on"
-import { wordsOf } from "../thread/sign-in"
-import { type Open, Problem } from "../thread/SignIn"
+} from "@banda/ui/hooks/use-starts-on"
+import { wordsOf } from "./sign-in"
+import { type Open, Problem } from "./SignIn"
 import { AgentDirectory } from "./AgentDirectory"
-import type { SectionProps } from "@banda/ui/settings"
+import type { SectionProps, SettingsWriter } from "@banda/ui/settings"
+import type { AccountsProps } from "@banda/ui/slots"
+import type { WindowApi } from "@banda/ui/module"
 import { AccountSetup } from "./AccountSetup"
 import { useThisName } from "./Elsewhere"
 import { EndingStrip, useSignIns } from "./SignInLine"
 import { endingSoon, signInSaid } from "./signins"
-import { SignInHere } from "../composer/SignInHere"
+import { SignInHere } from "./SignInHere"
 import { AccountPage, Row, type Roles } from "./AccountPage"
-import { groupsOf, pickStart, useUses } from "./accounts"
+import { groupsOf, pickStart } from "./accounts"
 
 /**
  * A settings file, as the settings Pane writes it (ADR 0016): through
@@ -85,11 +87,11 @@ export type Props = {
   project?: ProjectId
   open: Open
   harnesses: SettingsFile
-  /** What a new Thread on each Harness starts with is here. */
-  agents: SettingsFile
-  /** Opens Settings → General at the Fence row, which says why a new
-   * Thread does not start in Full access (ADR 0083). */
-  onFence: () => void
+  /** Writes the machine's settings files, for what fills an account's
+   * page (`account.starts`). */
+  writer: SettingsWriter
+  run?: WindowApi["run"]
+  uses?: AccountsProps["uses"]
 }
 
 /** The Harness a new entry is an account of, or none for a Harness of
@@ -114,7 +116,7 @@ export function AgentsSettings({
   /** A link's entry: its page opens. */
   lit?: string
 }) {
-  const { engine } = props
+  const { engine, uses } = props
   const live = useAccountList(engine)
   // A new link opens its entry's page.
   const [opened, setOpened] = useState({ lit, id: lit })
@@ -131,7 +133,6 @@ export function AgentsSettings({
   const scoped = props.others?.length ? (props.there ?? here) : undefined
   const starts = useStartsOn(engine)
   const { limits, now } = useLimitsNow(engine)
-  const uses = useUses(engine)
   const signIns = useSignIns(engine)
   if (live.state === "loading") return <Spinner />
   if (live.state === "refused") return <Problem>{live.refusal.message}</Problem>

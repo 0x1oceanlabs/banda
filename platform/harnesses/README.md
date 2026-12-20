@@ -76,7 +76,7 @@ PR.
   for each Account with a plan's login, the other machines signed in as
   it and those that are not: Settings draws both, a line under an
   account's card and a card for each login elsewhere
-  (`apps/agents/pane/src/settings/Elsewhere.tsx`). A login has one name
+  (`pane/src/accounts/Elsewhere.tsx`). A login has one name
   and icon on every machine that holds it, the last the Person gave it
   (decision 5): an entry keeps when it was named, `named_at`, which the
   one door that renames it writes, and an Account another machine named
@@ -224,3 +224,13 @@ PR.
   not an Agent tool: it describes all local sessions, including those
   outside Banda. Price data ships with the engine; collection makes no
   provider request.
+- **The accounts' window is this module's** (P5-4, #4702):
+  `pane/src/accounts/` draws Settings → Agents' accounts, an account's
+  page, signing in and setting a Harness up. It fills the agents App's
+  places (`fill.tsx`): `settings.accounts`, `task.signin` on a turn,
+  `task.signin_elsewhere` for a login another machine has, and
+  `task.connect` as "Connect an Agent". Its account page leaves
+  `account.starts` to the agents App, which says what a new Task on the
+  account starts with. It names no word of the agents module: how much
+  each account is used, and the call that runs a turn again after a
+  sign-in in a terminal, come as the slots' props.

@@ -47,7 +47,7 @@ import {
 import { Spinner } from "@banda/ui/components/spinner"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { problem } from "@banda/ui/lib/words"
-import { Problem } from "../thread/SignIn"
+import { Problem } from "./SignIn"
 import { ApiKeyForm, GatewayForm, KEPT_WORDS } from "./AccountKeys"
 import { AccountLogin } from "./AccountLogin"
 import { EmblemPicker } from "./AccountPage"

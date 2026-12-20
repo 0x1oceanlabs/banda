@@ -1,6 +1,8 @@
 import { type Action, defineModule } from "@banda/ui/module"
 import { paneOf } from "@banda/ui/pane"
 import { GaugeIcon } from "lucide-react"
+import { accounts, connect, signIn, signInElsewhere } from "./accounts/fill"
+import { setUp, setUpSheet } from "./accounts/setup/SettingUp"
 import { startWordAhead } from "./ahead"
 import { LimitsWidget } from "./LimitsWidget"
 import { pickLook, SETTINGS } from "./look"
@@ -25,7 +27,9 @@ export const harnesses = defineModule({
   id: "harnesses",
   engine: true,
   panes: [usagePane],
-  actions: [openUsage, pickLook],
+  actions: [openUsage, pickLook, setUp],
+  top: [setUpSheet],
+  slots: [accounts, signIn, signInElsewhere, connect],
   start: startWordAhead,
   bar: [
     {

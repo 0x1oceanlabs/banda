@@ -10,11 +10,9 @@ import {
   lastWords,
   pickStart,
   threadsWords,
-  usesOf,
-  weekStart,
   whoWords,
 } from "./accounts"
-import { usedOf } from "../thread/starts-on"
+import { usedOf } from "@banda/ui/hooks/use-starts-on"
 
 const entry = (id: string, harness: string, name = id): HarnessView => ({
   id,
@@ -29,31 +27,6 @@ const entry = (id: string, harness: string, name = id): HarnessView => ({
   colour: 0,
   sessions: harness,
   signs_in: false,
-})
-
-test("this week starts on Monday at midnight, on this computer's clock", () => {
-  // Wednesday 2026-11-11, 15:30.
-  const wednesday = new Date(2026, 10, 11, 15, 30).getTime()
-  expect(weekStart(wednesday)).toBe(new Date(2026, 10, 9).getTime())
-  // A Sunday is the end of the week before.
-  const sunday = new Date(2026, 10, 15, 9).getTime()
-  expect(weekStart(sunday)).toBe(new Date(2026, 10, 9).getTime())
-  const monday = new Date(2026, 10, 16).getTime()
-  expect(weekStart(monday)).toBe(monday)
-})
-
-test("an account's use is summed over the Projects, its latest turn the latest of them", () => {
-  const uses = usesOf([
-    [
-      { harness: "claude", threads: 2, last: 100, turns: 5 },
-      { harness: "codex", threads: 0, turns: 0 },
-    ],
-    [{ harness: "claude", threads: 1, last: 300, turns: 1 }],
-    [],
-  ])
-  expect(uses.get("claude")).toEqual({ threads: 3, last: 300, turns: 6 })
-  expect(uses.get("codex")).toEqual({ threads: 0, turns: 0 })
-  expect(uses.get("work")).toBeUndefined()
 })
 
 test("the accounts go by Harness, each where its first entry stands, as their machine names it", () => {

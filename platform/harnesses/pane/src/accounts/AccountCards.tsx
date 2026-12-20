@@ -18,22 +18,17 @@ import { cn } from "@banda/ui/lib/utils"
 import { clock } from "@banda/core/react"
 import { ChevronRightIcon } from "lucide-react"
 import { useWrite } from "@banda/ui/hooks/use-write"
-import { useAccount } from "../harnesses"
-import { SetupAction } from "../setup/SetupRow"
-import { rowOf } from "../setup/setup"
-import { useSetup } from "../setup/use-setup"
-import { outOf, usedOf } from "../thread/starts-on"
+import { useAccount } from "@banda/ui/hooks/use-harnesses"
+import { SetupAction } from "./setup/SetupRow"
+import { rowOf } from "./setup/setup"
+import { useSetup } from "./setup/use-setup"
+import { outOf, usedOf } from "@banda/ui/hooks/use-starts-on"
+import type { AccountUsed } from "@banda/ui/slots"
 import { Meter, type Roles } from "./AccountPage"
 import { MachinesLine } from "./Elsewhere"
 import { SignInLine } from "./SignInLine"
 import type { Said } from "./signins"
-import {
-  type Use,
-  cardWindows,
-  lastWords,
-  threadsWords,
-  whoWords,
-} from "./accounts"
+import { cardWindows, lastWords, threadsWords, whoWords } from "./accounts"
 
 export type CardProps = {
   machine?: string
@@ -43,7 +38,7 @@ export type CardProps = {
   harness: HarnessView
   limits?: Limits
   now: number
-  use?: Use
+  use?: AccountUsed
   roles: Roles
   /** Where else its login is signed in, as the engine says. */
   machines?: AccountMachines

@@ -15,7 +15,7 @@ import {
 } from "@banda/ui/components/field"
 import { Input } from "@banda/ui/components/input"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { Problem } from "../thread/SignIn"
+import { Problem } from "./SignIn"
 import { type Gateway, gatewaysOf } from "./accounts"
 import { ReadBy } from "./ReadBy"
 

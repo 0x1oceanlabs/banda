@@ -19,7 +19,7 @@ import { useSetups } from "./use-setup"
 const VERB = "setup.agent@1"
 
 /** The Top layer part the action opens. */
-const SET_UP = "agents.setup"
+const SET_UP = "harnesses.setup_sheet"
 
 /** The sheet of the entry `harness` on `project`'s machine, or of the one
  * a new Task starts on where that one has no setup Banda runs, as an
