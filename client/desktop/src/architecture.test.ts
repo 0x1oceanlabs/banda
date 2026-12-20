@@ -530,7 +530,6 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["crew-pane.spec.ts", 3],
   ["files-agent.spec.ts", 1],
   ["files-tree.spec.ts", 1],
-  ["git.spec.ts", 1],
   ["hosts.spec.ts", 4],
   ["keys.spec.ts", 7],
   ["limits.spec.ts", 1],

@@ -9,10 +9,11 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   bandaMenu,
+  besideTab,
   call,
+  cardTab,
   cardTask,
   draftTask,
-  firstThread,
   git,
   newTile,
   offered,
@@ -550,13 +551,11 @@ test("the Diff stages, unstages and reverts a hunk, a file and all, as the Codex
   await expect.poll(status).toBe(" M b.txt\nM  ten.txt")
 })
 
-test("a Thread's details card shows the branch and its changes, as T3 Code's, and opens the Diff on them", async () => {
-  window = await startWindow({ old: true })
+test("a Task's details show the branch and its changes, as T3 Code's, and open the Diff on them", async () => {
+  window = await startWindow()
   const { page, dir } = window
-  const thread = await firstThread(page)
-  await expect(thread.composer).toBeVisible()
-  const pane = page.getByRole("region", { name: "New Task" })
-  const toggle = pane.getByRole("button", { name: "Task details" })
+  const { thread, composer } = await draftTask(window)
+  const toggle = thread.getByRole("button", { name: "Task details" })
   const card = page.getByRole("dialog", { name: "Task details" })
 
   // A folder that is no repository has one row: Initialize Git.
@@ -579,15 +578,16 @@ test("a Thread's details card shows the branch and its changes, as T3 Code's, an
 
   // Ctrl+Shift+B opens it too; it follows the folder as it changes.
   // Changes is what a commit would take, the new file and its line too.
-  await thread.composer.click()
+  await composer.click()
   await page.keyboard.press("Control+Shift+KeyB")
   await expect(card.getByText("main", { exact: true })).toBeVisible()
-  const changes = card.getByRole("button", { name: /Changes/ })
-  await expect(changes).toContainText("Changes · 2 files")
-  await expect(changes).toContainText("+3−1")
+  await expect(card.getByRole("button", { name: /^Changes/ })).toHaveText(
+    "Changes+3−1"
+  )
+  await expect(card.getByRole("button", { name: /^2 files/ })).toBeVisible()
   await page.screenshot({ path: "test-results/git-details-changes.png" })
 
-  // A new Thread's changes are none of its making: Commit… asks first,
+  // A new Task's changes are none of its making: Commit… asks first,
   // and the Harness it starts on writes the message.
   await card.getByRole("button", { name: "Commit…" }).click()
   const commit = page.getByRole("dialog", { name: "Commit to main" })
@@ -603,37 +603,46 @@ test("a Thread's details card shows the branch and its changes, as T3 Code's, an
   await expect(
     commit.getByRole("button", { name: "Commit 2 files" })
   ).toBeEnabled()
-  await page.screenshot({ path: "test-results/git-commit-new-thread.png" })
+  await page.screenshot({ path: "test-results/git-details-commit.png" })
   await commit.getByRole("button", { name: "Cancel" }).click()
   await expect(commit).toBeHidden()
   await expect(card).toBeVisible()
 
-  // A Thread wide enough to hold it beside the messages has it at its
+  // A Task wide enough to hold it beside the messages has it at its
   // top right, open until the Person hides it.
   await page.keyboard.press("Escape")
   await page.setViewportSize({ width: 1900, height: 900 })
-  const aside = pane.getByRole("complementary", { name: "Task details" })
+  const aside = thread.getByRole("complementary", { name: "Task details" })
   await expect(aside.getByText("main", { exact: true })).toBeVisible()
   await expect(toggle).toHaveAttribute("aria-pressed", "true")
   await page.screenshot({ path: "test-results/git-details-wide.png" })
-  await thread.composer.click()
+  await composer.click()
   await page.keyboard.press("Control+Shift+KeyB")
   await expect(aside).toBeHidden()
   await toggle.click()
   await expect(aside).toBeVisible()
 
-  await aside.getByRole("button", { name: /Changes/ }).click()
-  const diff = page.getByRole("region", { name: "Diff" })
+  // Its row opens Next commit beside the Task.
+  await aside.getByRole("button", { name: /^2 files/ }).click()
+  const diff = await besideTab(page, "Diff")
   await expect(diff.getByRole("button", { name: "Scope" })).toHaveText(
     "Next commit"
   )
   await expect(diff).toContainText("2 files")
   await expect(diff.getByText("export const c = 4")).toBeVisible()
 
-  // Nothing uncommitted, no row.
+  // With the Diff beside, the details are a tab of the side panel; once
+  // all is committed, Changes says so and the row goes.
+  await cardTab(page, "Task details").click()
+  const panel = page.getByRole("tabpanel", { name: "Task details" })
+  const row = panel.getByTitle("Choose changes for the next commit")
+  await expect(row).toHaveText(/^2 files/)
   git(folder, "add", "-A")
   git(folder, "commit", "-qm", "Second")
-  await expect(aside.getByRole("button", { name: /Changes/ })).toHaveCount(0)
+  await expect(panel.getByRole("button", { name: /^Changes/ })).toHaveText(
+    /no changes$/
+  )
+  await expect(row).toHaveCount(0)
 })
 
 test("the git button commits every change with the message the Thread's Harness wrote, and pushes, asking first on main", async () => {
