@@ -349,7 +349,6 @@ fetch(${JSON.stringify(link)}).then((r) => r.text()).then((t) => { document.getE
 })
 
 test("Open with… draws markdown as code, and keeps the pick for the extension", async () => {
-  test.skip(atDoor(), "Open with… does nothing at a door: #4676")
   window = await startWindow()
   const { page, dir } = window
   await cardTask(window)
@@ -372,6 +371,23 @@ test("Open with… draws markdown as code, and keeps the pick for the extension"
     "# The guide"
   )
   await expect(pane.getByRole("heading", { name: "The guide" })).toHaveCount(0)
+  if (atDoor()) {
+    // A tab keeps the pick in this Pane alone: files.toml is the machine's
+    // own window's (#4676). Its tick follows what the Pane shows.
+    await pane.getByRole("button", { name: "Open with…" }).click()
+    await expect(
+      menu.getByRole("menuitemradio", { name: "Code" })
+    ).toHaveAttribute("aria-checked", "true")
+    await page.screenshot({ path: "test-results/files-open-with-door.png" })
+    await page.keyboard.press("Escape")
+    expect(textOf(join(dir, "config", "files.toml")) ?? "").not.toContain(
+      "previewers"
+    )
+    // Another markdown file draws as markdown: nothing kept the pick.
+    pane = await openFromMenu(page, "notes.md", "notes.md")
+    await expect(pane.getByRole("heading", { name: "The notes" })).toBeVisible()
+    return
+  }
   await expect
     .poll(() => textOf(join(dir, "config", "files.toml")))
     .toMatch(/^\[previewers\]\nmd = "files\.code"$/m)
