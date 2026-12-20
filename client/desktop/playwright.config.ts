@@ -41,6 +41,7 @@ const AT_THE_DOOR = [
   "thread-card.spec.ts",
   "thread-diagram.spec.ts",
   "thread-look.spec.ts",
+  "thread-media.spec.ts",
   "thread-navigation.spec.ts",
   "thread-open.spec.ts",
   "thread-size.spec.ts",
