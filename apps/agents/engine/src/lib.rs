@@ -1618,6 +1618,9 @@ impl Agents {
         // Read from another machine, each says this one.
         if call.delivered_from_machine().is_some() {
             (cards.cards_mut().iter_mut()).for_each(|card| card.machine = self.machine_named());
+            if let cards::Cards::Named(named) = &mut cards {
+                named.machine = self.machine_named();
+            }
         }
         Ok(cards)
     }
