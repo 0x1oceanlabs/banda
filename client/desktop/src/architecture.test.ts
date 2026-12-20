@@ -584,7 +584,7 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["tray.spec.ts", 3],
   ["updates-widget.spec.ts", 2],
   ["view.spec.ts", 6],
-  ["window.spec.ts", 170],
+  ["window.spec.ts", 169],
 ]
 
 test("the specs that start the old window are these, as often as this", () => {
