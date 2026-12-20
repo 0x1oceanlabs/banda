@@ -496,7 +496,11 @@ The kernel holds only what every module needs, and it names no module.
   the device as `Call::device`. Removing a device ends its sessions at
   once, each told `revoked`: the port says each removal
   (`Devices::removals`), and a session asks whether its own is still
-  paired. Taking a member out (`members.remove`) ends their devices'
+  paired. A device the port says now stands under another id
+  (`Devices::stands_for`, as where two machines' logs met) is no removed
+  one: its `hello` by the id it knows goes on as the device under its id
+  now, the `welcome` proving the id it said, and a session by the old id
+  ends with no `goodbye`, as a lost one, so it comes again (#4698). Taking a member out (`members.remove`) ends their devices'
   sessions at once too, with every stream and subscription in them, and
   those of the machines they expected, whatever the port does: a session
   asks the rule of its `hello` (`kernel/src/devices/standing.rs`) each

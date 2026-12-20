@@ -1089,13 +1089,14 @@ async fn a_machine_only_ssh_reaches_becomes_one_network_with_this_one() {
         (members(&here) == 2 && members(&arc) == 2).then_some(())
     });
     assert!(both.is_some(), "{} and {}", members(&here), members(&arc));
-    // The window is one device of it, and its hold is live as that one.
+    // The window is one device of it, and its hold is live by the id it
+    // knows there, which that machine takes as this one (#4698).
     let device = here.banda(&["devices", "list"])["ok"]["devices"][0]["id"].clone();
     let held = match live["device"] == device {
-        true => live,
+        true => live.clone(),
         false => brings.until("live"),
     };
-    assert_eq!(held["device"], device, "{held}");
+    assert_eq!(held["device"], live["device"], "{held}");
     // By the line there was, so what a page asks there meanwhile, as Add's,
     // is not cut.
     assert_eq!(held["address"], address, "{held}");
@@ -1433,6 +1434,78 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
             .len(),
         1
     );
+}
+
+/// A phone paired on two machines while they were apart keeps one id as
+/// they become one network. At the machine that knew it by the other, its
+/// session ends with no word, as a lost one, and it comes in again by the
+/// id it knows, as the phone it is now; removed, it is told so (#4698).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_paired_on_two_machines_apart_comes_in_by_either_id_once_they_are_one_network() {
+    let (arc, mac) = (Engine::start(), Engine::start());
+    let call = |engine: &Engine, method: &str, params: Value| {
+        engine.banda(&["call", method, "--params", &params.to_string()])
+    };
+    let phone = key();
+    let adds = |engine: &Engine| {
+        let args = [
+            "devices",
+            "add",
+            "--key",
+            &public(&phone),
+            "--name",
+            "Phone",
+            "--kind",
+            "phone",
+        ];
+        engine.banda(&args)["ok"]["id"].clone()
+    };
+    let (by_arc, by_mac) = (adds(&arc), adds(&mac));
+    let (mut at_arc, welcome) = come_in_from(arc.door(), &by_arc, &phone, None).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let (mut at_mac, welcome) = come_in_from(mac.door(), &by_mac, &phone, None).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+
+    let admit = json!({ "host_key": mac.host_key(), "name": "m1pro" });
+    let log = call(&arc, "network.admit", admit);
+    let joined = call(&mac, "network.join", json!({ "entries": log["ok"] }));
+    call(
+        &arc,
+        "network.take",
+        json!({ "entries": joined["ok"]["entries"] }),
+    );
+    let stays = arc.banda(&["devices", "list"])["ok"]["devices"][0]["id"].clone();
+    let (gone, at, socket) = match stays == by_arc {
+        true => (by_mac, &mac, &mut at_mac),
+        false => (by_arc, &arc, &mut at_arc),
+    };
+    // No goodbye, which would leave it refused: the connection ends.
+    let last = futures::StreamExt::next(socket);
+    let last = tokio::time::timeout(Duration::from_secs(10), last).await;
+    let last = last.expect("its session ends");
+    let said = matches!(
+        last,
+        Some(Ok(tokio_tungstenite::tungstenite::Message::Text(_)))
+    );
+    assert!(!said, "{last:?}");
+
+    // By the id it knows, as the phone it is now, by its own key alone.
+    let (mut again, welcome) = come_in_from(at.door(), &gone, &phone, None).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    assert_eq!(welcome["door"]["device"], gone);
+    let mine = json!({ "type": "call", "id": 1, "method": "network.mine" });
+    assert_eq!(called(&mut again, mine).await["ok"]["calling"], stays);
+    let (_, posing) = come_in_from(at.door(), &gone, &key(), None).await;
+    assert_eq!(posing["reason"]["code"], "forbidden", "{posing}");
+
+    // Removed, it is told so by the id it had too, at both machines.
+    arc.banda(&["devices", "remove", stays.as_str().unwrap()]);
+    let log = arc.banda(&["call", "network.log"]);
+    call(&mac, "network.take", json!({ "entries": log["ok"] }));
+    for engine in [&arc, &mac] {
+        let (_, after) = come_in_from(engine.door(), &gone, &phone, None).await;
+        assert_eq!(after["reason"]["code"], "revoked", "{after}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

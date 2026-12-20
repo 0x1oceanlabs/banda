@@ -1349,6 +1349,11 @@ impl Devices for Paired {
         })
     }
 
+    fn stands_for(&self, id: DeviceId) -> DeviceId {
+        let log = self.0.log.lock().unwrap();
+        (log.read().now_of(&self.host_key_text(), id)).unwrap_or(id)
+    }
+
     fn removals(&self) -> watch::Receiver<u64> {
         self.0.removals.subscribe()
     }
@@ -3576,6 +3581,12 @@ mod tests {
         assert_eq!((arc.device(gone), mac.device(gone)), (None, None));
         let said = (ends.has_changed().unwrap(), not.has_changed().unwrap());
         assert_eq!(said, (true, false));
+        // A `hello` by it comes in as the device it stands for now, whose
+        // own key alone signs for it (#4698).
+        for paired in [&arc, &mac] {
+            assert_eq!(paired.stands_for(gone), stays);
+            assert_eq!(paired.device(stays).map(|one| one.key), Some([9; 32]));
+        }
         for (paired, made) in [(&arc, &made_arc), (&mac, &made_mac)] {
             let invitations = paired.0.invitations.lock().unwrap();
             let one = (invitations.iter()).find(|one| one.id == *made);
@@ -3599,6 +3610,9 @@ mod tests {
         }
         assert_eq!(arc.0.pushes.all(), []);
         assert!(arc.0.invitations.lock().unwrap().is_empty());
+        // Removed, it stands for none by the id it had: its key is told so.
+        assert_eq!(arc.stands_for(gone), gone);
+        assert!(arc.device(gone).is_none() && arc.removed_keys().contains(&[9; 32]));
     }
 
     /// A window that counts at its own machine alone, paired by a code
