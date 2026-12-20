@@ -9,10 +9,21 @@
 //! look, watches it with the look's files, and names its problems in the
 //! same list: the look carries it as `files["agents.toml"]`. The engine
 //! reads the file itself as a Thread starts ([`start`]).
+//!
+//! Its command is here too (P5-3): a message sent into a Task or as the
+//! first of a new one (`Send`, `send`), with how a Task starts
+//! (`start_thread`) and what with, as the composer shows it (`fresh`).
 
-use crate::model::{HarnessOption, Mode, Offer, OptionValue, Settings};
+use crate::arcs::NewArc;
+use crate::model::{
+    Fact, HarnessOption, ImageId, ItemId, Mode, Offer, OptionValue, Settings, ThreadId,
+    ThreadSummary, WrittenFrom,
+};
 use crate::rings::Rings;
-use banda_kernel::WORDS_MOST;
+use crate::{Sent, arcs, effects, emit, full_access, queue, rules, store, talk, wakes};
+use banda_kernel::{
+    AgentId, Error, Fence, ModuleProject, Participant, ProjectId, Refusal, Tx, WORDS_MOST,
+};
 use banda_look::{OneFile, Problem};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -422,6 +433,277 @@ fn names(table: &toml::Table, key: &str) -> bool {
             .values()
             .filter_map(toml::Value::as_table)
             .any(|inner| names(inner, key))
+}
+
+/// A message in a Task, or the first one of a new Task on a Harness.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub(crate) struct Send {
+    /// The Task to write into, as `tasks` lists it.
+    #[serde(default, rename = "task", alias = "thread")]
+    #[ts(optional = nullable, rename = "thread")]
+    pub(crate) thread: Option<ThreadId>,
+    /// The Project of that Task, when it is another of your Person's on
+    /// this machine. Words only, into a Task there is.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub(crate) project: Option<ProjectId>,
+    /// Or the Harness a new Task starts on, as `tasks` names them.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub(crate) harness: Option<String>,
+    /// What you write.
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub(crate) text: String,
+    /// The images it carries, each added with `agents.attach` first.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<ImageId>>", optional)]
+    #[schemars(skip)]
+    pub(crate) images: Vec<ImageId>,
+    /// What a new Task starts with, instead of its Harness's defaults;
+    /// or the Task's settings from this turn on.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    #[schemars(skip)]
+    pub(crate) settings: Option<Settings>,
+    /// It goes into the turn that runs, if one does, instead of waiting
+    /// for a turn of its own.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    #[schemars(skip)]
+    pub(crate) steer: bool,
+    /// Where the Person writes it from: their window's machine, and
+    /// whether that is the Task's (ADR 0122). A window says it.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    #[schemars(skip)]
+    pub(crate) from: Option<WrittenFrom>,
+    /// Whether a new Task works in a Copy of its Project's folder, a git
+    /// worktree on a branch of its own, or in the folder itself, for
+    /// good. Left out, as its Project's settings say; `true` is refused
+    /// where the folder is no git repository.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub(crate) copy: Option<bool>,
+    /// The new Task is an Arc from its first message (ADR 0185): a
+    /// Person's to start, in a Project they trust.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    #[schemars(skip)]
+    pub(crate) arc: Option<NewArc>,
+    /// The message of the Task it answers, by its entry: the Harness reads
+    /// it first, and a window draws it as a quote over it (#2742, row 68).
+    /// A window says it.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    #[schemars(skip)]
+    pub(crate) replies: Option<ItemId>,
+}
+
+/// What a Person writes to an Agent: text, images, or both.
+pub(crate) struct Message {
+    pub(crate) text: String,
+    pub(crate) images: Vec<ImageId>,
+}
+
+/// Where a message goes: into a Thread, or into a new one on a Harness.
+pub(crate) enum Target {
+    Thread(ThreadId),
+    /// A new Thread on a Harness, what its entry starts one with, and the
+    /// Arc it is, in its Project, if it is one.
+    New(
+        String,
+        Box<Start>,
+        Option<Box<(arcs::NewArc, ModuleProject)>>,
+    ),
+}
+
+/// What a new Thread on `harness` starts with, as the composer shows it:
+/// its entry's `start`, over what the Harness offers; and that offer, with
+/// the Harness's own values, not an earlier Thread's (ADR 0114).
+pub(crate) fn fresh(
+    sql: &rusqlite::Connection,
+    harness: &str,
+    start: &Start,
+    fence: &Fence,
+) -> Result<(Settings, Offer), Error> {
+    // The Project's own, with its folder's commands and skills, and the
+    // options with their own values a new session of the entry offered on
+    // the machine; or either alone.
+    let own = start.offered.as_ref();
+    let offer = match store::latest_offer(sql, harness)? {
+        Some(mut here) => {
+            if let Some(own) = own {
+                here.options.clone_from(&own.options);
+            }
+            Some(here)
+        }
+        None => own.cloned(),
+    };
+    let settings = start.over(
+        offer.as_ref(),
+        full_access::unchosen(fence, start.own_modes),
+    );
+    // With neither, another account's of its Harness, to show only.
+    let offer = offer.unwrap_or_else(|| Offer {
+        options: start.borrowed.clone().unwrap_or_default(),
+        ..Offer::default()
+    });
+    Ok((settings, offer))
+}
+
+/// A message in a Thread, or the first of a new Thread on a Harness, and
+/// a turn that waits behind the Thread's earlier turns; or, to `steer`, a
+/// message into the turn that runs, if one does. A new Thread starts with
+/// `settings`; an existing one changes to them, if they are given. It
+/// `replies` to a message of the same Thread, if it names one. `by`
+/// says how another Thread's Agent wrote it, and from which Thread: then
+/// the rules of ADR 0019 (decision 4) say whether it may; a Task of
+/// another Project it names too, and the message keeps that. Only a Person's
+/// word joins the turn that runs or lets a held queue go on. `fence` is the
+/// fence as it stands, which a new Thread's mode follows and a mode chosen
+/// is marked with (ADR 0083).
+pub(crate) fn send(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    target: Target,
+    Message { text, images }: Message,
+    (settings, steer, replies): (Option<Settings>, bool, Option<ItemId>),
+    by: Option<talk::By>,
+    fence: &Fence,
+) -> Result<Sent, Error> {
+    let from_thread = by.as_ref().map(|by| by.thread);
+    let images = store::unsent_images(tx.sql(), &images, author)?;
+    rules::message::may_carry(&images)?;
+    let (thread, agent) = match target {
+        Target::Thread(id) => {
+            let (title, agent) = store::title_and_agent(tx.sql(), id)?
+                .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+            if let Some(by) = &by {
+                by.may_write(tx, id, &title)?;
+            }
+            if let Some(replies) = replies {
+                queue::may_reply(tx.sql(), id, replies)?;
+            }
+            if let Some(settings) = settings {
+                full_access::configure(tx, author, id, settings, fence, None)?;
+            }
+            (id, agent)
+        }
+        Target::New(harness, start, arc) => {
+            let given = arc.as_ref().map(|arc| arc.0.named()).transpose()?;
+            let given = given.flatten();
+            let named = given.is_some();
+            let title = given.unwrap_or_else(|| rules::message::title(&text, &images));
+            // No one chose: as the composer would have shown it.
+            let settings = match settings {
+                // An own mode picked in its draft sets the mode, as it
+                // would in a Thread there is.
+                Some(settings) => full_access::own_mode_kept(&Settings::default(), settings, &[]),
+                None => fresh(tx.sql(), &harness, &start, fence)?.0,
+            };
+            let chosen = full_access::chosen(settings.mode, fence);
+            // Its Copy was made for it: one a Thread works in already,
+            // by a name that happened to be the same, is not its own.
+            if let Some(copy) = &start.copy
+                && store::threads_in_copy(tx.sql(), copy)? > 0
+            {
+                return Err(Refusal::conflict(format!(
+                    "Another Task works in the Copy {copy}: send it again for a Copy of its own."
+                ))
+                .into());
+            }
+            let of = Starting {
+                harness,
+                title,
+                // An Agent's new Thread is the child of the Thread it
+                // writes from (ADR 0098, decision 24).
+                parent: from_thread,
+                copy: start.copy.as_deref(),
+            };
+            let (thread, agent) = start_thread(tx, author, of, &settings, chosen)?;
+            if let Some(arc) = arc {
+                let (arc, project) = *arc;
+                // Trusted now, not as its Copy began to be made.
+                arcs::start(tx, author, project.trusted(), thread, arc)?;
+                if named {
+                    store::settle_title(tx.sql(), thread)?;
+                }
+                // It is not told of what stood before it.
+                wakes::made(tx, thread)?;
+            }
+            (thread, agent)
+        }
+    };
+    let message = effects::Message { text, images };
+    queue::post(
+        tx,
+        author,
+        (thread, agent),
+        message,
+        steer,
+        by,
+        None,
+        replies,
+    )
+}
+
+/// What a Thread is as it starts, and stays: its Harness, its first
+/// title, the Thread whose Agent started it, and the Copy it works in.
+pub(crate) struct Starting<'a> {
+    pub(crate) harness: String,
+    pub(crate) title: String,
+    pub(crate) parent: Option<ThreadId>,
+    pub(crate) copy: Option<&'a str>,
+}
+
+/// A new Thread as `of` says it, and its own Agent, the only one: in
+/// `settings`, its Full access marked as `chosen` (ADR 0083). A Copy
+/// another Thread works in is not its own to take.
+pub(crate) fn start_thread(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    Starting {
+        harness,
+        title,
+        parent,
+        copy,
+    }: Starting<'_>,
+    settings: &Settings,
+    chosen: Option<full_access::Chosen>,
+) -> Result<(ThreadId, AgentId), Error> {
+    let summary = ThreadSummary {
+        id: ThreadId::new(),
+        harness,
+        title,
+        updated_at: tx.now(),
+        was: None,
+        copy: copy.map(str::to_owned),
+        plan: Vec::new(),
+        kind: Default::default(),
+        main: false,
+    };
+    let agent = AgentId::new();
+    store::insert_thread(tx.sql(), &summary, agent, author, settings)?;
+    store::set_full_access(tx.sql(), summary.id, chosen)?;
+    if let Some(parent) = parent {
+        store::set_parent(tx.sql(), summary.id, parent)?;
+    }
+    if let Some(copy) = copy {
+        store::set_copy(tx.sql(), summary.id, copy)?;
+    }
+    let fact = Fact::ThreadStarted {
+        plan_mode: settings.plan,
+        thread: summary.id,
+        title: summary.title,
+        harness: Some(summary.harness),
+        agent: Some(agent),
+        parent,
+        copy: summary.copy,
+    };
+    emit(tx, author, summary.id, &fact)?;
+    Ok((summary.id, agent))
 }
 
 #[cfg(test)]

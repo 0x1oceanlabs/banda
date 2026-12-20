@@ -3,7 +3,8 @@
 //! by the command, so one sent again finds its own; then settled, once its
 //! Task is written or is not.
 
-use crate::{Sent, Target, store};
+use crate::sending::Target;
+use crate::{Sent, store};
 use banda_kernel::{Call, ModuleProject, Refusal};
 
 /// The Copy a new Task of `target` starts in, made where `said`, or else

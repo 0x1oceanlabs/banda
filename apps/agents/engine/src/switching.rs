@@ -41,7 +41,7 @@ impl Arriving {
     /// What a new Thread on `harness` starts with: read before the Thread
     /// moves there, or it would read its own offer as that Harness's.
     fn read(&self, tx: &mut Tx<'_>, harness: &str) -> Result<(Settings, Offer), Error> {
-        crate::fresh(tx.sql(), harness, &self.start, &self.fence)
+        crate::sending::fresh(tx.sql(), harness, &self.start, &self.fence)
     }
 
     /// `thread`, now on its new entry, takes its offer and its options,
