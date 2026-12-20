@@ -46,6 +46,7 @@ use banda_kernel::{
 };
 use banda_system::host::Node;
 use fact::Fact;
+pub use following::Following;
 use machine::{Machine, Place, Work};
 use schemars::JsonSchema;
 pub use seen::{SeenTab, TabPlace};
@@ -692,8 +693,8 @@ impl Browser {
         self.machine.watch(call, &watch).await
     }
 
-    async fn following(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
-        self.machine.following(call)
+    async fn following(&self, call: Call, how: Following) -> Result<Stream, Refusal> {
+        self.machine.following(call, how)
     }
 
     async fn watched(&self, call: Call, seen: Seen) -> Result<(), Refusal> {
@@ -1085,8 +1086,9 @@ banda_kernel::methods! {
         /// `place: window` with that Question (#3027). It starts no
         /// browser: while none runs it lists no machine tab. It takes no
         /// pictures and lays no page out. Dropping the stream ends it.
-        /// Only the Person follows.
-        stream following(Nothing) -> Vec<SeenTab>, Read;
+        /// Only the Person follows. With `once`, each page icon comes once,
+        /// by its `icon_key`, and the follower keeps it (#4349).
+        stream following(Following) -> Vec<SeenTab>, Read;
         /// The Pane drew a frame of its watch, so the latest there is
         /// then comes next: a slow watcher misses frames, and none waits
         /// in a queue.

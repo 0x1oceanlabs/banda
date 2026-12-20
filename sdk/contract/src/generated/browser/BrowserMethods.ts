@@ -5,6 +5,7 @@ import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
 import type { Act } from "./Act";
 import type { Acts } from "./Acts";
+import type { Following } from "./Following";
 import type { Handed } from "./Handed";
 import type { Handoff } from "./Handoff";
 import type { LeftAgent } from "./LeftAgent";
@@ -158,9 +159,10 @@ watch: StreamMethod<Watch, Watched>,
  * `place: window` with that Question (#3027). It starts no
  * browser: while none runs it lists no machine tab. It takes no
  * pictures and lays no page out. Dropping the stream ends it.
- * Only the Person follows.
+ * Only the Person follows. With `once`, each page icon comes once,
+ * by its `icon_key`, and the follower keeps it (#4349).
  */
-following: StreamMethod<Nothing, Array<SeenTab>>, 
+following: StreamMethod<Following, Array<SeenTab>>, 
 /**
  * The Pane drew a frame of its watch, so the latest there is
  * then comes next: a slow watcher misses frames, and none waits

@@ -313,7 +313,10 @@ PR.
     `icon`, its page's icon as a `data:` image of 16 KB at most
     (`driver/src/icons.ts`, #4343: read as the page loads, fetched with
     no cookie, only over http(s), its size capped as it is read; none,
-    and the globe, where it fails or is larger), `asks` and `question`,
+    and the globe, where it fails or is larger; a stream asked `once`,
+    as the Pane asks it, names each by `icon_key` and says it once, and
+    again after no tab showed it, and the Pane keeps it by that key,
+    #4349), `asks` and `question`,
     `stopped` and `handed`; an Agent's list says none of them. It says
     too each tab the Person lent from their window whose site an Agent's
     Task asks for, as `place: window` with that Question, which the

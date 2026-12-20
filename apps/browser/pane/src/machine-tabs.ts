@@ -20,6 +20,8 @@ type Stream = {
   said: boolean
   /** Its machine ended or refused it: the list is read as before. */
   over: boolean
+  /** The page icons it said, by their keys: it says each once (#4349). */
+  icons: Map<string, string>
 }
 
 type Kept = {
@@ -72,6 +74,28 @@ function put(
   for (const heard of [...one.listening]) heard()
 }
 
+/** `tabs` as a stream that says each page icon once said them, each with
+ * its icon: one said now is kept in `icons` by its key, and one said
+ * before is given back from there (#4349). A key no tab names is
+ * forgotten, as the engine forgets it and says its icon again. A machine
+ * older than that names no key, and says each icon each time. */
+export function iconed(
+  tabs: readonly SeenTab[],
+  icons: Map<string, string>
+): SeenTab[] {
+  const named = new Set(tabs.map((tab) => tab.icon_key))
+  for (const key of icons.keys()) if (!named.has(key)) icons.delete(key)
+  return tabs.map((tab) => {
+    if (!tab.icon_key) return tab
+    if (tab.icon) {
+      icons.set(tab.icon_key, tab.icon)
+      return tab
+    }
+    const icon = icons.get(tab.icon_key)
+    return icon ? { ...tab, icon } : tab
+  })
+}
+
 /** Whether the list comes on its stream now. */
 const streams = (one: Kept) =>
   one.stream !== null && one.stream.said && !one.stream.over
@@ -91,16 +115,23 @@ export function followMachineTabs(
   if (one.stream?.engine !== engine) {
     one.stream?.stop()
     put(one, one.tabs, NONE)
-    const stream: Stream = { engine, stop: () => {}, said: false, over: false }
+    const stream: Stream = {
+      engine,
+      stop: () => {},
+      said: false,
+      over: false,
+      icons: new Map(),
+    }
     one.stream = stream
     stream.stop = engine.stream(
       project,
       "browser.following",
-      {},
-      (tabs) => {
+      { once: true },
+      (said) => {
         if (one.stream !== stream) return
         stream.said = true
         stream.over = false
+        const tabs = iconed(said, stream.icons)
         put(
           one,
           machines(tabs),
