@@ -73,6 +73,7 @@ function docked(project: string, { running = true, phone = false } = {}) {
     items,
     here: new Store({}),
     beside: () => null,
+    tiled: new Store({}),
     open: (pane: PaneState, _: unknown, how: unknown) =>
       void opened.push({ pane, how }),
   } as unknown as WindowApi) as (() => void) | undefined

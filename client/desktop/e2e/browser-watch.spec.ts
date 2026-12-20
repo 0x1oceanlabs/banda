@@ -653,19 +653,22 @@ test("the card draws the page's icon and says Watching for the browser beside it
   await shot(shown, "card-next-beside")
 
   // Moved left of the Task's Pane, it is its neighbour still, which the
-  // card draws as its tab: Watching, at the Agent's next step here, as
-  // the window tells an App of no move (#4369).
+  // card draws as its tab: Watching.
   await moveBrowser(({ args }) => !!args?.thread, "left")
-  await agentSays({ dir: arc!.dir }, "browser_snapshot", { tab: 100001 })
   await expect(card.getByRole("button", { name: "Watching" })).toBeVisible()
   await shot(shown, "card-next-left")
 
   // Moved to the first workspace, beside its New Task, the tab shows
-  // where the Person does not see it: the card offers Watch.
+  // where the Person does not see it: the card offers Watch as the
+  // window draws the move, with no step of the Agent's (#4369).
   await moveBrowser(
     ({ kind, args }) => kind === "agents.task" && !args?.thread,
     "right"
   )
+  await expect(
+    card.getByRole("button", { name: "Watch", exact: true })
+  ).toBeVisible()
+  await shot(shown, "card-next-moved")
   await agentSays({ dir: arc!.dir }, "browser_navigate", {
     tab: 100001,
     to: `${at}/next`,

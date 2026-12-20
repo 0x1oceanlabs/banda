@@ -3,7 +3,12 @@ import type { WindowApi } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
 import { hold, type Holder, type Opening } from "./pages"
-import { openFromExtension, watchBeside, watchedBeside } from "./placing"
+import {
+  hearBeside,
+  openFromExtension,
+  watchBeside,
+  watchedBeside,
+} from "./placing"
 import { type BrowserArgs, machineTab } from "./tabs"
 
 const project = "01a28a05-0000-7000-8000-000000000001" as ProjectId
@@ -242,4 +247,21 @@ test("two tabs an extension opens at once open one Pane, and each keeps the ID t
   }
   hold([first], holder)()
   expect(asked).toEqual([["https://b.test/", { id: second }]])
+})
+
+test("the card hears the Tiling: a Pane moved with the focus where it was tells it to read again (#4369)", () => {
+  const heard = new Set<() => void>()
+  const tiled = {
+    subscribe: (listener: () => void) => {
+      heard.add(listener)
+      return () => heard.delete(listener)
+    },
+  }
+  const window = { tiled } as unknown as WindowApi
+  let told = 0
+  const stop = hearBeside(window, () => told++)
+  for (const hear of heard) hear()
+  expect(told).toBe(1)
+  stop()
+  expect(heard.size).toBe(0)
 })

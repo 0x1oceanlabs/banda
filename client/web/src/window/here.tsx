@@ -26,6 +26,7 @@ import { inFront } from "@banda/ui/hooks/use-in-front"
 import { ItemsContext } from "@banda/ui/hooks/use-item"
 import { paneHost } from "@banda/ui/pane"
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react"
+import { type Readable, Store } from "@banda/core"
 import { device } from "../boot"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
@@ -183,6 +184,19 @@ export function useKeptHere(
   // The hosts change with no drawing of the Window: they tell it so.
   useEffect(() => hosts.subscribe(() => here.tell()), [hosts, here])
   return here
+}
+
+/**
+ * What tells the Apps that the Tiling changed (`WindowApi.tiled`, #4369):
+ * told after each drawing of the Window, once the workspaces it drew
+ * are others than it told, or drawn otherwise, as solo or Alt+M's row
+ * draws them. Not the Tiling's own store, which tells before the Window
+ * draws: a reader told here reads `beside` as drawn.
+ */
+export function useTiled(drawn: () => Workspaces): Readable<Workspaces> {
+  const [tiled] = useState(() => new Store(drawn()))
+  useEffect(() => tiled.set(drawn()))
+  return tiled
 }
 
 /** How the Window names its Panes where they are listed (`Naming`): what
