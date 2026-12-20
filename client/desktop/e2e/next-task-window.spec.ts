@@ -49,6 +49,23 @@ async function shoot(name: string, ...popped: Page[]) {
 /** The ⋯ the foot's controls fold into under 14rem (#4538). */
 const FOLDED = "Mode, account and model"
 
+/** How the model shows in the foot of `scope`: its name whole down to
+ * three characters' room, or gone with its icon in its place, never a
+ * sliver (#4640). */
+async function modelShows(scope: Page | Locator): Promise<string> {
+  const model = scope.getByRole("button", { name: /^Model: / })
+  return model.evaluate((button) => {
+    const name = button.querySelector<HTMLElement>("[data-model-name]")
+    const box = name?.parentElement
+    if (!name || !box) return "none"
+    const at = name.getBoundingClientRect()
+    if (at.top > box.getBoundingClientRect().top + 1)
+      return button.querySelector("[data-model-icon]") ? "icon" : "empty"
+    const room = parseFloat(getComputedStyle(name).fontSize) * 1.5
+    return at.width >= room ? "words" : `sliver ${at.width}`
+  })
+}
+
 /** The composer's foot in `scope` keeps each part whole: each of its
  * buttons inside the composer's card and on none of the others (#4538). */
 async function footWhole(scope: Page | Locator) {
@@ -376,6 +393,9 @@ test("the composer's foot keeps each part whole at 490 and 728, in a Task in a w
         .locator("xpath=following-sibling::span[1]")
     )
     await (width === 728 ? share.toBeVisible() : share.toBeHidden())
+    await expect
+      .poll(() => modelShows(popped))
+      .toBe(width === 728 ? "words" : "icon")
   }
   // At 420, with Files beside, the Agent's column is under 14rem: Mode,
   // Account and Model fold into one ⋯ beside +, whose rows are those

@@ -6,9 +6,17 @@
  * opens {@link AllModels} over the Pane. It draws {@link How} and says
  * the one thing chosen.
  */
-import { useContext, useEffect, useEffectEvent, useRef, useState } from "react"
+import {
+  type RefObject,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react"
 import { Button } from "@banda/ui/components/button"
 import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
+import { watchWidth } from "@banda/ui/hooks/use-wider-than"
 import {
   Popover,
   PopoverContent,
@@ -28,6 +36,30 @@ import {
 } from "lucide-react"
 import { FOOTER_CONTROL, FoldRow, Folded, foldSide } from "./footer"
 import type { How, HowModel } from "./how"
+
+/** A word of the foot's model, whole down to the room of three
+ * characters, its ellipsis one of them. */
+const WORD = "max-w-fit min-w-0 grow basis-[3ch] truncate"
+
+/** Whether the word `word` wrapped out of its box's one line, kept
+ * current as the box is resized or the word changes. */
+function useWrappedOut(word: RefObject<HTMLElement | null>): boolean {
+  const [out, setOut] = useState(false)
+  useEffect(() => {
+    const own = word.current
+    const box = own?.parentElement
+    if (!own || !box) return
+    const check = () =>
+      setOut(
+        own.getBoundingClientRect().top > box.getBoundingClientRect().top + 1
+      )
+    const unwatch = [watchWidth(box, check), watchWidth(own, check)]
+    return () => {
+      for (const one of unwatch) one()
+    }
+  }, [word])
+  return out
+}
 
 /** What the picker says was chosen. */
 export type HowActs = {
@@ -62,6 +94,9 @@ export function HowPicker({
   const { model, level, fast, name } = how
   const what = model ?? name
   const said = [what, level?.name, fast?.on && fast.name].filter(Boolean)
+  const named = useRef<HTMLSpanElement>(null)
+  // The model's name wrapped out: its icon says what the control is.
+  const gone = useWrappedOut(named)
   const close =
     <T,>(act: (value: T) => void) =>
     (value: T) => {
@@ -81,7 +116,7 @@ export function HowPicker({
             <Button
               variant="ghost"
               size="sm"
-              className={cn("min-w-0", FOOTER_CONTROL, className)}
+              className={cn("relative min-w-0", FOOTER_CONTROL, className)}
             />
           )
         }
@@ -91,18 +126,36 @@ export function HowPicker({
         ) : (
           <>
             {emblem && <Emblem of={emblem} className="size-3.5" />}
-            <span className="shrink-100 truncate">{what}</span>
-            {level && (
-              <span
-                data-top={level.top || undefined}
-                className={cn(
-                  "truncate",
-                  level.top ? "text-effort-top" : "opacity-70"
-                )}
-              >
-                {level.name}
-              </span>
+            {/* Over the control, whole however narrow it is. */}
+            {gone && !emblem && (
+              <SparklesIcon
+                aria-hidden
+                data-model-icon
+                className="absolute inset-0 m-auto"
+              />
             )}
+            {/* One line of its words, clipped: a word with no
+                room for three of its letters wraps out of it whole, the
+                effort first, never a sliver of one (#4640). */}
+            <span className="flex h-[1lh] min-w-0 flex-wrap overflow-hidden">
+              {/* Its line's first, which never wraps: the name can. */}
+              <span className="h-[1lh]" />
+              <span ref={named} data-model-name className={WORD}>
+                {what}
+              </span>
+              {level && (
+                <span
+                  data-top={level.top || undefined}
+                  className={cn(
+                    WORD,
+                    "ml-1.5",
+                    level.top ? "text-effort-top" : "opacity-70"
+                  )}
+                >
+                  {level.name}
+                </span>
+              )}
+            </span>
             {fast?.on && <ZapIcon aria-hidden fill="currentColor" />}
           </>
         )}
