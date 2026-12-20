@@ -166,7 +166,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   The Arc's engine (`wakes::woken`) opens a turn with Banda's own line,
   no words of the Task's, once for the same Arc, Task, cause and turn
   (`agents_woken`, a week), in a trusted Project, for an Arc of the same
-  Person. A turn Banda opened on an App's news keeps that wait's label
+  Person. A Task the Arc's Agent read in `tasks` at its Person's turn is
+  kept as told so too (`wakes::shown`, by the turn its card's `turn`
+  says, #4583): its wake after opens no turn. A turn Banda opened on an App's news keeps that wait's label
   (`agents_turns.news`, made with the turn by `waits::tell_news`), and
   the wake carries it as `told`: the line says "on Banda's news of #7" (#3300); not for a
   Task woken from Later nor from a Project not trusted. Where either
