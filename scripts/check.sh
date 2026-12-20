@@ -287,20 +287,7 @@ window() {
       ;;
     *) echo "check.sh: BANDA_E2E_SPECS is arc, rest or unset, not $BANDA_E2E_SPECS" >&2; return 2 ;;
   esac
-  local flaky
-  flaky=$(quarantined window)
-  if [[ -n ${BANDA_E2E_SHARD:-} ]]; then
-    # Read whole first: a list that did not load fails here, and is no
-    # shard with nothing to do (#3855).
-    local mine
-    mine=$(shard_by_time "$BANDA_E2E_SHARD" "$flaky" "${WINDOW[@]}" "${specs[@]}")
-    if [[ -z $mine ]]; then
-      echo "check.sh: no window test falls to shard $BANDA_E2E_SHARD" >&2
-      return 1
-    fi
-    mapfile -t specs <<<"$mine"
-  fi
-  window_tests ${flaky:+--grep-invert="$flaky"} "${WINDOW[@]}" "${specs[@]}"
+  e2e "${WINDOW[@]}" "${specs[@]}"
 }
 
 # The projects of the window's own tests, in playwright.config.ts: the
@@ -310,28 +297,37 @@ WINDOW=(--project=window "--project=scale 1.6")
 # The specs that run at a door too, the page in a real browser at an
 # engine no window started (P1-1, playwright.config.ts's AT_THE_DOOR):
 # BANDA_CHROMIUM's browser, which `window` asks of CI too. BANDA_E2E_SHARD
-# (1/3, …) runs one part of them, by the tests' times, as `window` does.
+# (1/3, …) runs one part of them, as for `window`.
 door() {
   step "The page at a door, end to end"
   cargo build --workspace --quiet
   packages
-  local flaky specs=()
-  flaky=$(quarantined window)
-  if [[ -n ${BANDA_E2E_SHARD:-} ]]; then
-    local mine
-    mine=$(shard_by_time "$BANDA_E2E_SHARD" "$flaky" "${DOOR[@]}")
-    if [[ -z $mine ]]; then
-      echo "check.sh: no test at a door falls to shard $BANDA_E2E_SHARD" >&2
-      return 1
-    fi
-    mapfile -t specs <<<"$mine"
-  fi
-  window_tests ${flaky:+--grep-invert="$flaky"} "${DOOR[@]}" "${specs[@]}"
+  e2e "--project=page at a door"
 }
 
-DOOR=("--project=page at a door")
+# The tests of the projects and specs it is given, but those in
+# quarantine; with BANDA_E2E_SHARD (k/n), only its part of them, by
+# their times (shard_by_time).
+e2e() {
+  local flaky
+  flaky=$(quarantined window)
+  if [[ -n ${BANDA_E2E_SHARD:-} ]]; then
+    # Read whole first: a list that did not load fails here, and is no
+    # shard with nothing to do (#3855).
+    local mine arg projects=()
+    mine=$(shard_by_time "$BANDA_E2E_SHARD" "$flaky" "$@")
+    if [[ -z $mine ]]; then
+      echo "check.sh: no test of $* falls to shard $BANDA_E2E_SHARD" >&2
+      return 1
+    fi
+    for arg; do [[ $arg == --project=* ]] && projects+=("$arg"); done
+    mapfile -t mine <<<"$mine"
+    set -- "${projects[@]}" "${mine[@]}"
+  fi
+  window_tests ${flaky:+--grep-invert="$flaky"} "$@"
+}
 
-# Shard $1 (k/n) of the window's tests in the specs after $2, the pattern
+# Shard $1 (k/n) of the tests of the projects and specs after $2, the pattern
 # of those in quarantine, each as its file and line. Playwright's --shard
 # counts tests, so one shard took twice another's time (#2563): here each
 # test, longest first, goes to the shard with the least time yet, by the
