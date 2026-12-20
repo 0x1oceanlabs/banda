@@ -70,27 +70,73 @@ function browserBeside(
 /**
  * Puts a tab beside the Thread of `agent`: `into` adds it to the browser
  * Pane there (`browserBeside`, the one that shows `tab` where a neighbour
- * does), else a new Pane opens with `fresh`. `own`, it is always a new
- * Pane, with the focus, as on a phone, which shows one Pane.
+ * does), else a new Pane opens with `fresh`. Where a workspace shows
+ * the Thread and the Pane it opened there for `agent` is not drawn yet,
+ * `into` waits for it and runs as it is (#4294); elsewhere, as for an
+ * extension's tab, which needs its ID at once, it runs now or never.
+ * `own`, it is always a new Pane, with the focus, as on a phone, which
+ * shows one Pane.
  */
 export function placeBeside(
   window: WindowApi,
   agent: string | undefined,
-  into: (holder: Holder) => void,
+  into: Into,
   fresh: BrowserArgs,
-  {
-    project,
-    own = false,
-    tab,
-  }: { project?: ProjectId; own?: boolean; tab?: number } = {}
+  how: { project?: ProjectId; own?: boolean; tab?: number } = {}
 ): void {
+  const { project, own = false, tab } = how
   const at = agent ? window.beside(agent) : null
   const found = own ? undefined : browserBeside(at, project, tab)
   if (found) return into(found)
+  const key = !own && at?.right ? agent : undefined
+  const waiting = key && undrawn.get(key)
+  if (waiting) {
+    const again = () => placeBeside(window, agent, into, fresh, how)
+    return void waiting.push({ into, again })
+  }
+  const first = fresh.tabs[0]?.id
+  if (key && first) coming(key, first)
   window.open(paneOf(browserPane, fresh), project ?? at?.project, {
     focus: own,
     ...(agent ? { beside: agent } : {}),
   })
+}
+
+/** How long a Pane `placeBeside` opened is waited for: long past a slow
+ * draw, as after a reload, so a Pane drawn late gets no twin; one the
+ * window drew not by then it never draws, as where it refused it. */
+const COMING_FOR = 10_000
+
+/** What a tab placed beside a Thread does with the Pane it goes into. */
+type Into = (holder: Holder) => void
+
+/** A tab that waits for a Pane: what it does with it, and how it is
+ * placed again where the Pane never comes. */
+type Waiter = { into: Into; again: () => void }
+
+/** The tabs that wait for a browser Pane `placeBeside` opened and the
+ * window draws not yet, by the Agent whose Thread it opened beside
+ * (#4294). */
+const undrawn = new Map<string, Waiter[]>()
+
+/** Waits for the Pane opened beside the Thread of `key` whose first tab is `first`: as
+ * the tab is held, its holder takes the tabs that came for it meanwhile;
+ * where it is not by `COMING_FOR`, each is placed again. Once: a holder
+ * that comes as another is told of comes no more. */
+function coming(key: string, first: string): void {
+  const waiting: Waiter[] = []
+  const settle = (each: (waiter: Waiter) => void) => {
+    stop()
+    clearTimeout(late)
+    if (undrawn.get(key) === waiting) undrawn.delete(key)
+    for (const waiter of waiting.splice(0)) each(waiter)
+  }
+  const stop = watchHolders(() => {
+    const holder = holderOf(first)
+    if (holder) settle(({ into }) => into(holder))
+  })
+  const late = setTimeout(() => settle(({ again }) => again()), COMING_FOR)
+  undrawn.set(key, waiting)
 }
 
 /** Whether `holder` shows the machine's tab `tab` now, as its shown tab. */
