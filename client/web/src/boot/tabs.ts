@@ -20,8 +20,11 @@ const NAMED = "banda-pane"
 
 /** Why no tab opened: the browser blocks a tab opened with no click or
  * key of the Person's, as an Agent's `act`. */
-export const BLOCKED =
-  "Your browser blocked the new tab: allow pop-ups for this page"
+export const BLOCKED = {
+  title: "Your browser blocked the new tab",
+  description:
+    "It shows here instead. Allow pop-ups for this page to open a tab.",
+}
 
 /** The window's tab and the Pane a tab of `name` draws, where a window
  * opened it for one. */
@@ -112,7 +115,11 @@ export function browserPopped(
         tab.name = name
         tab.location.href = url
       } else tab = on.open(url, name)
-      if (!tab) return void toast.warning(BLOCKED, { id: BLOCKED })
+      if (!tab)
+        return void toast.warning(BLOCKED.title, {
+          id: BLOCKED.title,
+          description: BLOCKED.description,
+        })
       tabs.set(pane, tab)
     },
     close: (pane: string): void => {

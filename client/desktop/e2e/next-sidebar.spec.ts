@@ -434,7 +434,10 @@ test("a Pane's row in the new sidebar opens a menu of what the card draws alone:
   const menu = page.getByRole("menu", { name: "Pane menu" })
   await expect(menu.getByRole("menuitem")).toHaveText([
     /^Zoom/,
-    /^In its own window/,
+    // A browser's tab at a door, the desktop's window (#4610).
+    test.info().project.metadata.door === true
+      ? /^In its own tab/
+      : /^In its own window/,
     /^Close/,
   ])
   await expect(menu.getByText("Width")).toHaveCount(0)

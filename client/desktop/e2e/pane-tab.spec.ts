@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test"
-import { cardTask, startWindow, type Window } from "./window"
+import { cardTask, send, startWindow, type Window } from "./window"
 
 // A Pane in a window of its own, in the window and in a browser at a
 // door, where that window is a tab the page opens (#4610): the same
@@ -68,4 +68,44 @@ test("a Pane goes to a window of its own, a browser's tab, comes back by the car
   await second.popped.keyboard.press("Alt+KeyW").catch(() => undefined)
   await closed
   await expect(sh).toHaveCount(0)
+})
+
+test("at a door a Task's menu opens it in a new tab, readied on the click before it stands, and a tab the browser blocks leaves it here and says so", async () => {
+  test.skip(
+    test.info().project.metadata.door !== true,
+    "a browser's tabs: the desktop opens windows, as above"
+  )
+  window = await startWindow()
+  const { page } = window
+  await cardTask(window)
+  await send(window, "Write the docs")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+  const row = (name: RegExp) => sidebar.getByRole("option", { name })
+  const menu = page.getByRole("menu", { name: "Task menu" })
+
+  // The Task the card does not show yet: its tab opens on the click, and
+  // takes its Pane once the pick has drawn it.
+  await row(/^hello,/).click({ button: "right" })
+  await expect(menu.getByRole("menuitem", { name: "Open beside" })).toHaveCount(
+    0
+  )
+  await page.screenshot({ path: "test-results/pane-tab-menu.png" })
+  const opening = page.context().waitForEvent("page")
+  await menu.getByRole("menuitem", { name: "Open in a new tab" }).click()
+  const hello = await opening
+  await expect(hello.getByText("You said: hello")).toBeVisible()
+
+  // Blocked, the Task stays in the card and a toast says why.
+  await page.evaluate(() => {
+    globalThis.open = () => null
+  })
+  await row(/^Write the docs,/).click({ button: "right" })
+  await menu.getByRole("menuitem", { name: "Open in a new tab" }).click()
+  await expect(page.getByText("Your browser blocked the new tab")).toBeVisible()
+  const card = page.locator("[data-next-card]")
+  await expect(card.getByText("You said: Write the docs")).toBeVisible()
+  // No tab more than the main one and hello's.
+  expect(page.context().pages()).toHaveLength(2)
+  await page.screenshot({ path: "test-results/pane-tab-blocked.png" })
 })
