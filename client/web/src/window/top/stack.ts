@@ -144,8 +144,8 @@ export class Stack {
    * opens over them, as Settings or a menu, came with the keys before any
    * Pane had them since the Window started, and it shows still, or the
    * keys went from it to a field elsewhere than in a Pane, as the
-   * Sidebar's search. The Pane in front, drawn after it, as a Task of another
-   * machine is, takes them once they come back to it. */
+   * Sidebar's search. The Pane in front, drawn after it, as a Task of
+   * another machine is, takes them once they come back to it. */
   held(): boolean {
     if (this.#paneHad || !this.#over) return false
     const at = focusNow()
