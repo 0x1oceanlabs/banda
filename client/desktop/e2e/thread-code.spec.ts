@@ -1,6 +1,6 @@
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
-import { firstThread, read, startWindow, type Window } from "./window"
+import { cardTask, read, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -9,11 +9,11 @@ test.afterEach(async () => {
 })
 
 test("a reply's code block wraps its lines, copies its code, and a shell's line runs in a terminal", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
   const project = join(dir, "root", "Work")
   const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
-  const { thread, composer } = await firstThread(page)
+  const { card, composer } = await cardTask(window)
   const wide = `const wide = "${"x".repeat(400)}"`
   await composer.fill(
     [
@@ -25,7 +25,7 @@ test("a reply's code block wraps its lines, copies its code, and a shell's line 
     ].join("\n\n")
   )
   await composer.press("Enter")
-  const blocks = thread.locator("[data-quotable] [data-streamdown=code-block]")
+  const blocks = card.locator("[data-quotable] [data-streamdown=code-block]")
   await expect(blocks).toHaveCount(3)
   const [line, two, code] = [blocks.nth(0), blocks.nth(1), blocks.nth(2)]
   const run = (block: typeof line) =>
@@ -72,7 +72,7 @@ test("a reply's code block wraps its lines, copies its code, and a shell's line 
   // As the block's own Copy does: with the line's end.
   await expect.poll(clipboard).toBe(`${wide}\n`)
 
-  // Run in terminal: a terminal beside the Thread, in the Project's folder,
+  // Run in terminal: a terminal beside the Task, in the Project's folder,
   // runs the line.
   await line.locator("code").click({ button: "right" })
   await menu.getByRole("menuitem", { name: "Run in terminal" }).click()

@@ -1,11 +1,5 @@
 import { expect, test } from "@playwright/test"
-import {
-  cardTask,
-  firstThread,
-  lineOf,
-  startWindow,
-  type Window,
-} from "./window"
+import { cardTask, lineOf, startWindow, type Window } from "./window"
 
 let window: Window
 test.afterEach(async () => window?.close())
@@ -126,19 +120,17 @@ test("sizing the words keeps Find's visible match even at the end", async () => 
 })
 
 test("the Task card centres the end button on the chat, and reveals each edge separately", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { card, composer } = await cardTask(window)
   for (const word of ["earliest", "middle", "latest"]) {
     await composer.fill(word + "\n\n" + "A line of text.\n\n".repeat(15))
     await composer.press("Enter")
     await expect(
-      page.locator("[data-quotable]").filter({ hasText: word })
+      card.locator("[data-quotable]").filter({ hasText: word })
     ).toHaveCount(1)
   }
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1430, height: 815 })
-  const card = page.locator("[data-next-card]")
   const view = card.locator("[data-slot=message-scroller-viewport]")
   const end = card.locator("[data-slot=message-scroller-button]")
   const rail = card.getByRole("navigation", { name: "Your messages" })
@@ -182,7 +174,7 @@ test("the Task card centres the end button on the chat, and reveals each edge se
   await page.mouse.move(0, 0)
   await expect(rail).toHaveCSS("opacity", "0")
   await expect(
-    view.locator("[data-scroll-anchor=true]").first()
+    view.locator("[data-scroll-anchor=true]").filter({ hasText: "earliest" })
   ).toBeInViewport()
   await first.focus()
   await expect(rail).toHaveCSS("opacity", "1")
