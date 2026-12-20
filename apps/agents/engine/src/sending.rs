@@ -262,8 +262,11 @@ impl OneFile for AgentsSettings {
             instructions: Some(String::new()),
             signature: Some(SIGNATURE),
             co_author: Some(CO_AUTHOR),
-            // No bound.
-            arc: None,
+            // No bound on the turns a day; what needs the Person opens one.
+            arc: Some(ArcSettings {
+                turns_a_day: None,
+                tells: Some(Tells::default()),
+            }),
             details: Some(DetailsLayout::default()),
         }
     }
@@ -279,7 +282,15 @@ impl OneFile for AgentsSettings {
             instructions: self.instructions.or(under.instructions),
             signature: self.signature.or(under.signature),
             co_author: self.co_author.or(under.co_author),
-            arc: self.arc.or(under.arc),
+            // Key by key: a file that bounds the turns keeps the default
+            // of what opens one.
+            arc: match (self.arc, under.arc) {
+                (Some(mine), Some(under)) => Some(ArcSettings {
+                    turns_a_day: mine.turns_a_day.or(under.turns_a_day),
+                    tells: mine.tells.or(under.tells),
+                }),
+                (mine, under) => mine.or(under),
+            },
             details: self.details.or(under.details),
         }
     }
