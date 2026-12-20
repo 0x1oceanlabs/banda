@@ -127,8 +127,10 @@ export function browserPopped(
   if (!mine && on.navigator?.locks) void claim(self)
   /** The tabs this window opened, by their Pane. */
   const tabs = new Map<string, Window>()
-  /** The asks of a Pane's tab, in the order it made them. */
+  /** The asks of a Pane's tab, in the order it made them, and until when
+   * they wait for its window to be back, while it is not. */
   let asking = Promise.resolve()
+  let until = 0
   /** A tab opened as the Person asked, for a Task's Pane not yet there. */
   let waiting: Window | null = null
   return {
@@ -197,11 +199,16 @@ export function browserPopped(
       if (!mine) return
       // One after another, so an ask that waits is not overtaken.
       asking = asking.then(async () => {
-        for (let waited = 0; ; waited += AGAIN) {
-          if (await there(mine.by))
-            return say({ is: "ask", by: mine.by, asked })
-          if (waited >= WAIT) break
+        let found = await there(mine.by)
+        // One wait for all its asks: those behind one that gave up do not
+        // wait again.
+        while (!found && Date.now() < (until ||= Date.now() + WAIT)) {
           await new Promise((done) => on.setTimeout(done, AGAIN))
+          found = await there(mine.by)
+        }
+        if (found) {
+          until = 0
+          return say({ is: "ask", by: mine.by, asked })
         }
         toast.warning(LEFT.title, {
           id: LEFT.title,
