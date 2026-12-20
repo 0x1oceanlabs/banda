@@ -159,7 +159,7 @@ told: CallMethod<OneThread, string>,
  * One Task, in few words: its latest messages and replies whole,
  * each call by its title and how it stands, and how its turns
  * stand. `earlier` in the answer says more came before: pass it as
- * `before`. `entry` reads one entry whole.
+ * `before`.
  */
 entries: CallMethod<EntriesAsk, TaskEntries>, 
 /**
