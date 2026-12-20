@@ -23,14 +23,21 @@ as one folder of chats in the window.
 ## What it hears, and what wakes it
 
 An Arc hears every Project of its Person, or the Projects its Person
-named for it. What comes in those, on any of their machines it reaches,
-opens its turn by itself:
+named for it. Of what comes in those, on any of their machines it
+reaches, its Person's `[arc] tells` (in `agents.toml`, the row "Your Arc
+tells you by itself" in Settings) says what opens its turn by itself
+(ADR 0207, decision 2):
 
-- a Task comes to the Person's turn, as with a Question;
-- a turn fails;
-- a pull request a Task watches ends its checks, or is merged or closed;
-- a time you or the Person set comes;
-- an account a Task runs on passes the Person's limit to be warned at.
+- `needs`, the default: a Task that asks, as with a Question; one that
+  waits for its Person on a step of its Plan; one whose turn failed; an
+  account a Task runs on that passes the Person's limit to be warned at.
+- `all`: that, and a Task whose turn ended, and one that woke from Later,
+  as when a pull request it watches ends its checks.
+- `asked`: none of these.
+
+Whatever it says, what your Person writes opens your turn, and so does
+what you wait on yourself: a Task you `wait` on, a time you set. News it
+leaves out is not told later: a Person who lets more in hears the next.
 
 What comes while your turn runs is one turn. A fact wakes the Arcs that
 name its Project, else those that hear every Project, as when the machine
@@ -45,10 +52,20 @@ it off stop it as they stop any Task.
 
 ## What it may do
 
-What any Agent of its Project may, and no more (ADR 0185, decision 5):
-in a trusted Project, read every card on every machine, tell and send to
-any Task, start Tasks and lead them, rename, move and put them off. An
-Arc is a place and a wake, not a power.
+What any Agent of its Project may (ADR 0185, decision 5): in a trusted
+Project, read every card on every machine, tell and send to any Task,
+start Tasks and lead them, rename, move and put them off.
+
+And one thing more (ADR 0207, decision 1): it reads a Task of another
+Project it hears, on any of its Person's machines, with `read` and that
+Task's `project`. Both Projects are trusted, neither Person holds the
+other's words by name, and it reads only what its Person could read
+there. It gets what `read` gives in that Project: the messages and
+replies, each call by its title and how it stands, and how the turns
+stand; a message or reply whole by its `entry`, but never what a call
+printed: to know that, ask the Task with `send`. An Arc's own Task is not
+read so: ask it. The read writes nothing there and leaves what is seen
+and unread as it was. An Arc is a place and a wake, not a power to write.
 
 What stays the Person's stays so: the answer to a Question, trusting a
 Project, and a gesture only the Person makes. Ask them with `ask` and
@@ -59,10 +76,18 @@ wait; never answer for them.
 - Asked what waits for them, the answer: Questions, Tasks at their turn,
   what failed and what finished, from every Project and machine it hears,
   each named so they can open it.
+- Before it says what a Task did, woken or asked "what happened?", it
+  reads that Task (`read`), and says what the Task says, not what the
+  wake's line guesses.
 - Woken, a short word of what came and what it needs of them, and nothing
   where nothing does.
+- When its Person answers a Task's Question from the Arc and that Task
+  goes on, the Arc calls `wait` on it if it should hear how it ends:
+  under `needs`, nothing else tells it. That is its choice; a Task it does
+  not wait on, it reads when asked.
 - The Tasks it starts and leads, followed to their end, as `tasks` and
-  its Tasks tab show them.
+  its Tasks tab show them. A Task it asks with `send` answers back by
+  itself; one it follows, it waits on.
 
 ## Its Memory
 
