@@ -14,7 +14,7 @@ agents.decisions	the Project's Questions, their answers and who gave them	-
 agents.defaults	what a new Task starts with on a Harness	-
 agents.doing	what the Project's Tasks do now	-
 agents.entries	a Task's messages, calls and their output	-
-agents.entries_for	a Task's messages and its calls by their titles, for an Arc of the caller's own of another Project that hears this one	only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
+agents.entries_for	a Task's messages and its calls by their titles, for an Arc of the caller's own of another Project that hears this one	apps/agents/engine/tests/agents.rs::only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
 agents.image	an image of a Task, or a token for its bytes	-
 agents.inbound	what other Projects' messages to this one say, and their names	-
 agents.keeps	what version of a Task this machine takes	-
