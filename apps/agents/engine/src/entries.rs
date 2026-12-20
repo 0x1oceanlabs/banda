@@ -17,7 +17,9 @@ use crate::model::{
 };
 use crate::own_asks;
 use crate::rules::title::one_line;
-use banda_kernel::{AgentId, Participant, Refusal};
+use crate::wakes::Known;
+use crate::{elsewhere, store};
+use banda_kernel::{AgentId, Call, ModuleProject, Participant, ProjectId, Refusal, Right};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -39,11 +41,35 @@ pub struct EntriesAsk {
     #[serde(default)]
     #[ts(optional)]
     pub entry: Option<ItemId>,
+    /// The Task's Project, when it is another than yours: only an Arc
+    /// reads one, of the Projects it hears, as its Person may (ADR 0207).
+    /// Its entry read whole is a message or a reply; a call's printed
+    /// output stays there.
+    #[serde(default)]
+    #[ts(optional)]
+    pub project: Option<ProjectId>,
+}
+
+/// What an Arc's engine asks of another Project as its Agent reads a Task
+/// there (`agents.entries_for`, ADR 0207, decision 1): the Arc that reads,
+/// of the Project the call comes from, and what `read` asked. Its ids
+/// alone: no words of either Task cross with it.
+#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "agents/")]
+pub struct ReadFor {
+    pub arc: ThreadId,
+    pub task: ThreadId,
+    #[serde(default)]
+    #[ts(optional)]
+    pub before: Option<ItemId>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub entry: Option<ItemId>,
 }
 
 /// What `agents.entries` answers: the Task, and a page of its entries in
 /// the order they came, or one entry whole.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct TaskEntries {
     /// The log position it is current at.
@@ -66,7 +92,7 @@ pub struct TaskEntries {
 }
 
 /// A turn, in few words.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct TurnRead {
     pub id: TurnId,
@@ -77,7 +103,7 @@ pub struct TurnRead {
 }
 
 /// One entry, in few words.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Entry {
     pub id: ItemId,
@@ -93,7 +119,7 @@ pub struct Entry {
 }
 
 /// Who wrote an entry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "agents/")]
 pub enum By {
@@ -106,7 +132,7 @@ pub enum By {
 
 /// What an entry holds, in few words: each kind of [`Body`] but a
 /// thought.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(export, export_to = "agents/")]
 pub enum Said {
@@ -322,6 +348,137 @@ pub fn page(at: i64, kept: Kept, before: Option<ItemId>) -> Result<TaskEntries, 
         earlier,
         whole: None,
     })
+}
+
+/// `task` of `project`, as `read` gives it: a page, the latest or that
+/// before `before`, or `entry` whole.
+pub async fn read(
+    project: &ModuleProject,
+    task: ThreadId,
+    before: Option<ItemId>,
+    entry: Option<ItemId>,
+) -> Result<TaskEntries, Refusal> {
+    if entry.is_some() && before.is_some() {
+        return Err(Refusal::invalid(
+            "`entry` reads one entry and `before` a page: give one of them.",
+        ));
+    }
+    let (at, read) = project
+        .view(move |sql| {
+            let Some(found) = store::thread(sql, task)? else {
+                return Ok(None);
+            };
+            let turns = store::turns(sql, task)?;
+            // One entry is one row; a page reads the Task's.
+            if let Some(entry) = entry {
+                let item = store::item(sql, entry)?.filter(|(of, _)| *of == task);
+                return Ok(Some(Err((found, turns, item.map(|(_, item)| item)))));
+            }
+            Ok(Some(Ok(Kept {
+                task: found,
+                agent: store::agent_of(sql, task)?,
+                items: store::items(sql, task)?,
+                turns,
+                subagents: store::subagents(sql, task)?,
+                crews: store::crews(sql, task)?,
+            })))
+        })
+        .await?;
+    match read.ok_or_else(|| Refusal::not_found("There is no such Task."))? {
+        Ok(kept) => page(at, kept, before),
+        Err((task, turns, entry)) => Ok(whole(at, task, &turns, entry.ok_or_else(missing)?)),
+    }
+}
+
+/// `read` of a Task of `to`, another Project, by an Arc's Agent (ADR 0207,
+/// decision 1): asked there with no receipt, on this machine or another
+/// of its Person's, as `pointed` asks (`ModuleProject::ask`). Refused any
+/// other caller, and an Arc of a Project not trusted.
+pub async fn across(
+    call: &Call,
+    to: ProjectId,
+    (task, before, entry): (ThreadId, Option<ItemId>, Option<ItemId>),
+) -> Result<TaskEntries, Refusal> {
+    let here = call.project();
+    let agent = call.participant().agent();
+    let (_, arc) = here
+        .view(move |sql| crate::wakes::reading(sql, agent))
+        .await?;
+    let (Some(agent), Some(arc)) = (agent, arc) else {
+        return Err(Refusal::forbidden(ONLY_AN_ARC));
+    };
+    if !here.trusted() {
+        let not = "This Project is not trusted: its Arc reads no Task of another.";
+        return Err(Refusal::forbidden(not));
+    }
+    let asked = ReadFor {
+        arc,
+        task,
+        before,
+        entry,
+    };
+    let params = serde_json::to_value(asked).map_err(|_| Refusal::internal())?;
+    let read = here
+        .ask(to, "entries_for", Participant::Agent(agent), params)
+        .await;
+    let read = read.map_err(|refused| match refused == banda_kernel::no_project() {
+        true => Refusal::conflict("That Project is on a machine not reached now, or is gone."),
+        false => refused,
+    })?;
+    banda_kernel::decode(read)
+}
+
+/// The refusal for an Agent that reads another Project's Task and is no
+/// Arc there.
+const ONLY_AN_ARC: &str = "Only an Arc reads a Task of another Project, of those it hears (ADR 0207). Ask that Task with \
+     `send`, or wait for it with `wait`.";
+
+/// What this Project answers `entries_for` (ADR 0207, decision 1): a Task
+/// of it, read for the Arc `ask` names, of the Project the call comes
+/// from. Only while this Project is trusted, its Person takes that one's
+/// words (`elsewhere::reads_cards`), they may read here, and that Arc is
+/// theirs and hears this Project, as `known` reads the Arcs of every
+/// machine. It writes nothing, marks nothing seen, and reads a call's
+/// printed output to no one.
+pub async fn for_arc(call: &Call, ask: ReadFor, known: &Known) -> Result<TaskEntries, Refusal> {
+    let here = call.project();
+    let (Some(from), Some(agent)) = (call.delivered_from(), call.participant().agent()) else {
+        return Err(Refusal::forbidden(
+            "Only another Project's Arc asks this, by its engine: read a Task here with `read`.",
+        ));
+    };
+    if !here.trusted() {
+        let not = "That Project is not trusted: no Arc reads its Tasks.";
+        return Err(Refusal::forbidden(not));
+    }
+    elsewhere::reads_cards(call).await?;
+    let person = call.own(Right::Read).await?;
+    let hears = |hears: &Option<Vec<ProjectId>>| {
+        hears
+            .as_ref()
+            .is_none_or(|hears| hears.contains(&here.id()))
+    };
+    let arcs = known.of(here, agent, person).await;
+    if !arcs
+        .iter()
+        .any(|arc| arc.task == ask.arc && arc.project == from && hears(&arc.hears))
+    {
+        return Err(Refusal::forbidden(
+            "Only an Arc of your Person that hears this Project reads its Tasks (ADR 0207).",
+        ));
+    }
+    let read = read(here, ask.task, ask.before, ask.entry).await?;
+    if read
+        .whole
+        .as_ref()
+        .is_some_and(|item| !matches!(item.body, Body::Message { .. }))
+    {
+        return Err(Refusal::forbidden(
+            "Only a message or a reply is read whole from another Project: a call's printed \
+             output stays there. Ask that Task with `send`.",
+        ));
+    }
+    Ok(read)
 }
 
 /// The refusal for an entry the Task has not.

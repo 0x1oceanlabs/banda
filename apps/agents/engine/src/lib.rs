@@ -659,12 +659,15 @@ banda_kernel::methods! {
         /// and to one who only reads here, a viewer: it holds the Person's
         /// words and their Arc's memory (#3418).
         call told(OneThread) -> String, Read;
-        /// One Task of this Project, in few words: its latest messages
+        /// One Task of this Project, or, for an Arc, of another it hears
+        /// (`project`, ADR 0207), in few words: its latest messages
         /// and replies whole, each call by its title and how it stands,
         /// and how its turns stand. `earlier` in the answer says more came
         /// before: pass it as `before`. `entry` reads one entry whole, as
         /// a call with what its command printed.
         call entries(EntriesAsk) -> TaskEntries, Read, tool "read";
+        /// A Task of this Project, read for an Arc of another that hears it (ADR 0207).
+        call entries_for(entries::ReadFor) -> TaskEntries, Read;
         /// One sub-agent of a Thread, read only, as its Pane and its row
         /// opened in place show it: its record, its own entries and the
         /// Questions it asked, and the sub-agents it started (ADR 0103,
@@ -1696,44 +1699,19 @@ impl Agents {
 
     async fn entries(&self, call: Call, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
         let EntriesAsk {
-            task: thread,
+            task,
             before,
             entry,
+            project,
         } = ask;
-        if entry.is_some() && before.is_some() {
-            return Err(Refusal::invalid(
-                "`entry` reads one entry and `before` a page: give one of them.",
-            ));
+        match project.filter(|project| *project != call.project().id()) {
+            Some(to) => entries::across(&call, to, (task, before, entry)).await,
+            None => entries::read(call.project(), task, before, entry).await,
         }
-        let (at, read) = call
-            .project()
-            .view(move |sql| {
-                let Some(task) = store::thread(sql, thread)? else {
-                    return Ok(None);
-                };
-                let turns = store::turns(sql, thread)?;
-                // One entry is one row; a page reads the Task's.
-                if let Some(entry) = entry {
-                    let found = store::item(sql, entry)?.filter(|(of, _)| *of == thread);
-                    return Ok(Some(Err((task, turns, found.map(|(_, item)| item)))));
-                }
-                Ok(Some(Ok(entries::Kept {
-                    task,
-                    agent: store::agent_of(sql, thread)?,
-                    items: store::items(sql, thread)?,
-                    turns,
-                    subagents: store::subagents(sql, thread)?,
-                    crews: store::crews(sql, thread)?,
-                })))
-            })
-            .await?;
-        match read.ok_or_else(|| Refusal::not_found("There is no such Task."))? {
-            Ok(kept) => entries::page(at, kept, before),
-            Err((task, turns, entry)) => {
-                let entry = entry.ok_or_else(entries::missing)?;
-                Ok(entries::whole(at, task, &turns, entry))
-            }
-        }
+    }
+
+    async fn entries_for(&self, call: Call, ask: entries::ReadFor) -> Result<TaskEntries, Refusal> {
+        entries::for_arc(&call, ask, &self.arcs).await
     }
 
     async fn subagent(
