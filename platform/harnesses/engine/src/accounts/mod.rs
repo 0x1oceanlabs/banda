@@ -17,7 +17,7 @@ mod starts;
 use crate::acp::Process;
 use crate::hosts::{Activity, Held, Host, Hosts};
 use crate::kinds::Kind;
-use crate::model::{Account, AccountKind, HarnessView, SignedInAs};
+use crate::model::{Account, AccountKind, HarnessView, Limits, SignedInAs};
 use crate::module::{Fact, Removed};
 use crate::{Failed, Harness, Harnesses};
 use agent_client_protocol::Client;
@@ -25,7 +25,7 @@ use agent_client_protocol::schema::v1 as acp;
 pub use ahead::{Ending, Word};
 pub use answer::{AccountList, HarnessOf, NewAccount};
 use banda_kernel::{
-    Call, Environment, EventFilter, ModuleProject, Participant, Refusal, Right, Stream,
+    Call, Environment, EventFilter, ModuleProject, Participant, PersonId, Refusal, Right, Stream,
 };
 use banda_network::{MachineLogins, Paired};
 use logins::Logins;
@@ -226,12 +226,16 @@ impl Accounts {
     /// Where a new Task starts as of the log's position `at`, by the
     /// default, the fallback, their `limits` as last read and whether
     /// their folders keep a sign-in (ADR 0167, decision 5).
-    pub async fn starts_on(&self, at: i64, limits: &[crate::model::Limits]) -> StartsOnNow {
-        let list = self.list(at);
-        let roles = [list.default.as_deref(), list.fallback.as_deref()];
+    pub async fn starts_on(
+        &self,
+        at: i64,
+        limits: &[Limits],
+        person: Option<PersonId>,
+    ) -> StartsOnNow {
+        let chain = starts::chain(&self.list(at), person);
         let mut signed = Vec::new();
-        for id in roles.into_iter().flatten() {
-            signed.push((id.to_owned(), self.signed_in(id).await));
+        for id in &chain {
+            signed.push((id.clone(), self.signed_in(id).await));
         }
         let signed_in = |id: &str| {
             signed
@@ -241,7 +245,7 @@ impl Accounts {
         };
         StartsOnNow {
             at,
-            starts: starts::starts_on(&list, limits, signed_in),
+            starts: starts::starts_on(&chain, limits, signed_in),
         }
     }
 
@@ -683,13 +687,14 @@ impl Accounts {
         Ok(Accounted { at, account })
     }
 
+    /// `harness`'s status; with the sign-in that runs for it when `runs`,
+    /// its caller being one who takes it up.
     pub(crate) async fn status(
         &self,
         call: Call,
         harness: String,
+        runs: bool,
     ) -> Result<AccountStatus, Refusal> {
-        // A running sign-in is its admin's to take up, and no Agent's here.
-        let runs = call.reaches_whole();
         let account = self.account(call, harness.clone()).await?;
         let mut ways: Vec<_> = account
             .account
@@ -808,7 +813,9 @@ impl Accounts {
             .ok_or_else(|| Refusal::invalid("Choose a sign-in way from account_status.ways."))?
             .clone()
         };
-        let (status, cancel) = self.logins.reserve(&harness.id, Some(&way.id))?;
+        let (status, cancel) = self
+            .logins
+            .reserve(&harness.id, Some(&way.id), harness.person)?;
         let way = addressed(&harness, way);
         let before = sign_ins::held(&harness)
             .await
@@ -898,7 +905,7 @@ impl Accounts {
         harness: &str,
         line: &str,
     ) -> Result<LoginStatus, Refusal> {
-        let (status, cancel) = self.logins.reserve(harness, None)?;
+        let (status, cancel) = self.logins.reserve(harness, None, None)?;
         let program = crate::kinds::installer(line);
         let input = banda_kernel::Input::Null;
         match project.environment().spawn(&program, input) {
@@ -937,6 +944,10 @@ impl Accounts {
         self.logins.forget(id);
     }
 
+    /// The Person whose own account the sign-in `login` signs in to.
+    pub(crate) fn signing_for(&self, login: &str) -> Option<PersonId> {
+        self.logins.kept(login)
+    }
     pub(crate) fn login_status(&self, args: LoginId) -> Result<LoginStatus, Refusal> {
         self.logins.status(&args.login)
     }
@@ -946,29 +957,9 @@ impl Accounts {
     pub(crate) fn login_cancel(&self, args: LoginId) -> Result<(), Refusal> {
         self.logins.cancel(&args.login)
     }
-    /// A sign-in's status as it changes, one piece each, ending once it
-    /// is done (ADR 0108, decision 5).
+    /// A sign-in's status as it changes (ADR 0108, decision 5).
     pub(crate) fn login_watch(&self, args: LoginId) -> Result<Stream, Refusal> {
-        let mut status = self.logins.watch(&args.login)?;
-        let (say, said) = tokio::sync::mpsc::channel(1);
-        tokio::spawn(async move {
-            loop {
-                let (now, done) = {
-                    let now = status.borrow_and_update();
-                    (serde_json::to_value(&*now), now.done)
-                };
-                let Ok(now) = now else { return };
-                if say.send(now).await.is_err() || done {
-                    return;
-                }
-                // Till it changes, or its watcher goes.
-                tokio::select! {
-                    changed = status.changed() => if changed.is_err() { return },
-                    () = say.closed() => return,
-                }
-            }
-        });
-        Ok(said)
+        self.logins.watching(&args.login)
     }
 
     /// Lets go of an ended sign-in's report before it expires: the engine

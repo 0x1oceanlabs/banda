@@ -5,8 +5,10 @@ use tokio::sync::watch;
 
 /// Bounded, engine-owned sign-ins. Dropping the service cancels each
 /// live process; a login lasts at most ten minutes. At most one per
-/// Account and eight in total; reports expire fifteen minutes after they
-/// start. The engine runs each to its end, and finishes it, whether a
+/// Account, and eight of the machine's accounts, ended ones counted;
+/// reports expire fifteen minutes after they start. Of each Person's own
+/// accounts two run at a time, and their ended reports go as another
+/// starts. The engine runs each to its end, and finishes it, whether a
 /// window watches it or not (ADR 0108, decision 5).
 pub(super) struct Logins(std::sync::Mutex<std::collections::HashMap<String, Login>>);
 struct Login {
@@ -15,6 +17,8 @@ struct Login {
         Option<std::sync::Arc<tokio::sync::Mutex<Box<dyn tokio::io::AsyncWrite + Send + Unpin>>>>,
     cancel: Option<tokio::sync::oneshot::Sender<()>>,
     born: std::time::Instant,
+    /// The Person whose own account it signs in, none for the machine's.
+    kept: Option<banda_kernel::PersonId>,
 }
 /// The sign-in of `harness` that has not ended, of `all`: one at a time.
 fn running_in<'a>(
@@ -45,23 +49,28 @@ impl Logins {
     }
 
     /// Reserves a slot before starting anything; no two logins can race
-    /// to write the same Account's credentials.
+    /// to write the same Account's credentials. One of an account `kept`
+    /// for a Person counts among theirs alone, so a member never fills
+    /// the machine's, nor waits on what ended.
     pub fn reserve(
         &self,
         harness: &str,
         way: Option<&str>,
+        kept: Option<banda_kernel::PersonId>,
     ) -> Result<(LoginStatus, tokio::sync::oneshot::Receiver<()>), Refusal> {
         let mut all = self.0.lock().unwrap();
         all.retain(|_, job| {
-            !(job.status.borrow().done
-                && job.born.elapsed() > std::time::Duration::from_secs(15 * 60))
+            let done = job.status.borrow().done;
+            let theirs = kept.is_some() && job.kept == kept;
+            !(done && (theirs || job.born.elapsed() > std::time::Duration::from_secs(15 * 60)))
         });
         if running_in(&all, harness).is_some() {
             return Err(Refusal::conflict(
                 "This Account already has a sign-in running.",
             ));
         }
-        if all.len() >= 8 {
+        let bound = if kept.is_some() { 2 } else { 8 };
+        if all.values().filter(|job| job.kept == kept).count() >= bound {
             return Err(Refusal::conflict(
                 "Finish or cancel an earlier sign-in first.",
             ));
@@ -84,6 +93,7 @@ impl Logins {
                 input: None,
                 cancel: Some(cancel),
                 born: std::time::Instant::now(),
+                kept,
             },
         );
         Ok((status, receiver))
@@ -199,6 +209,11 @@ impl Logins {
             end(&state, finish, result.map_err(|error| Some(error.message))).await;
         });
     }
+    /// The Person whose own account the sign-in `id` signs in to; none
+    /// for the machine's, or when there is no such sign-in.
+    pub fn kept(&self, id: &str) -> Option<banda_kernel::PersonId> {
+        self.0.lock().unwrap().get(id)?.kept
+    }
     pub fn status(&self, id: &str) -> Result<LoginStatus, Refusal> {
         Ok(self.watch(id)?.borrow().clone())
     }
@@ -209,6 +224,30 @@ impl Logins {
             .get(id)
             .ok_or_else(|| Refusal::not_found("No such sign-in; it may have expired."))?;
         Ok(job.status.subscribe())
+    }
+    /// Sign-in `id`'s status as it changes, one piece each, ending once
+    /// it is done (ADR 0108, decision 5).
+    pub fn watching(&self, id: &str) -> Result<banda_kernel::Stream, Refusal> {
+        let mut status = self.watch(id)?;
+        let (say, said) = tokio::sync::mpsc::channel(1);
+        tokio::spawn(async move {
+            loop {
+                let (now, done) = {
+                    let now = status.borrow_and_update();
+                    (serde_json::to_value(&*now), now.done)
+                };
+                let Ok(now) = now else { return };
+                if say.send(now).await.is_err() || done {
+                    return;
+                }
+                // Till it changes, or its watcher goes.
+                tokio::select! {
+                    changed = status.changed() => if changed.is_err() { return },
+                    () = say.closed() => return,
+                }
+            }
+        });
+        Ok(said)
     }
     pub async fn input(&self, id: &str, text: &str) -> Result<(), Refusal> {
         use tokio::io::AsyncWriteExt;
@@ -305,8 +344,8 @@ mod tests {
     #[tokio::test]
     async fn sign_ins_are_exclusive_bounded_and_cancellable() {
         let logins = Logins::default();
-        let (first, cancel) = logins.reserve("claude-work", Some("web")).unwrap();
-        assert!(logins.reserve("claude-work", Some("web")).is_err());
+        let (first, cancel) = logins.reserve("claude-work", Some("web"), None).unwrap();
+        assert!(logins.reserve("claude-work", Some("web"), None).is_err());
         assert_eq!(
             logins.running("claude-work", None).unwrap().login,
             first.login
@@ -335,9 +374,30 @@ mod tests {
         logins.forget(&first.login);
         assert!(logins.status(&first.login).is_err());
         for i in 0..8 {
-            logins.reserve(&format!("claude-{i}"), Some("web")).unwrap();
+            logins
+                .reserve(&format!("claude-{i}"), Some("web"), None)
+                .unwrap();
         }
-        assert!(logins.reserve("claude-nine", Some("web")).is_err());
+        assert!(logins.reserve("claude-nine", Some("web"), None).is_err());
+        let (ann, bob) = (banda_kernel::PersonId::new(), banda_kernel::PersonId::new());
+        let (anns, _) = logins.reserve("anns", Some("web"), Some(ann)).unwrap();
+        logins.reserve("anns-work", Some("web"), Some(ann)).unwrap();
+        assert!(
+            logins.reserve("anns-more", Some("web"), Some(ann)).is_err(),
+            "a Person's own sign-ins have a bound of their own"
+        );
+        logins.reserve("bobs", Some("web"), Some(bob)).unwrap();
+        let ended = |id: &str| {
+            logins.0.lock().unwrap()[id]
+                .status
+                .send_modify(|it| it.done = true)
+        };
+        ended(&anns.login);
+        logins.reserve("anns-more", Some("web"), Some(ann)).unwrap();
+        assert!(
+            logins.status(&anns.login).is_err(),
+            "what ended of theirs goes"
+        );
     }
 
     #[cfg(unix)]
@@ -345,7 +405,7 @@ mod tests {
     async fn terminal_sign_in_keeps_output_accepts_input_and_stops() {
         use banda_kernel::{Environment, Program, PtySize};
         let logins = Logins::default();
-        let (first, cancel) = logins.reserve("claude-work", Some("web")).unwrap();
+        let (first, cancel) = logins.reserve("claude-work", Some("web"), None).unwrap();
         let program = Program::terminal(
             "sh",
             vec![
@@ -393,7 +453,7 @@ mod tests {
     async fn a_sign_in_on_pipes_keeps_output_and_accepts_input() {
         use banda_kernel::{Environment, Input, Program};
         let logins = Logins::default();
-        let (first, cancel) = logins.reserve("claude-work", Some("web")).unwrap();
+        let (first, cancel) = logins.reserve("claude-work", Some("web"), None).unwrap();
         #[cfg(unix)]
         let (shell, line) = (
             "sh",
@@ -432,7 +492,7 @@ mod tests {
 
     #[test]
     fn terminal_output_is_bounded_on_a_character_boundary() {
-        let (mut state, _) = Logins::default().reserve("c", None).unwrap();
+        let (mut state, _) = Logins::default().reserve("c", None, None).unwrap();
         append(&mut state, &"я".repeat(40_000));
         assert!(state.output.len() <= 65_536);
         append(&mut state, "last");

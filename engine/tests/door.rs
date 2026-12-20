@@ -2881,6 +2881,72 @@ async fn a_member_connects_an_account_of_their_own() {
     assert!(made["ok"].get("person").is_none(), "{made}");
 }
 
+/// A member changes the account kept for them, and no other (ADR 0179,
+/// decision 18): renames it, turns it off and removes it, reads its
+/// sign-in, and is refused the machine's. Theirs on is where their new
+/// Tasks start; the owner's start where the machine's do.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_changes_their_own_account_and_starts_on_it() {
+    let dir = signed_in_as(&[]);
+    let listed = "[[harness]]\nid = \"claude\"\ncommand = \"true\"\n";
+    std::fs::write(dir.path().join("config/harnesses.toml"), listed).unwrap();
+    let engine = Engine::start_served_in(dir);
+    let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let mine = json!({ "harness": "claude", "id": "anns", "name": "Ann's" });
+    let made = commanded(&mut session, "harnesses.connect_account", None, mine).await;
+    assert_eq!(made["ok"]["id"], "anns", "{made}");
+    let ask = |method: &str, params: Value| json!({ "type": "call", "id": 1, "method": method, "params": params });
+
+    let starts = called(&mut session, ask("harnesses.starts_on", json!({}))).await;
+    assert_eq!(starts["ok"]["starts"]["default"], "anns", "{starts}");
+    let owners = engine.banda(&["call", "harnesses.starts_on"]);
+    assert_eq!(owners["ok"]["starts"]["default"], "claude", "{owners}");
+
+    let rename = |id: &str| json!({ "harness": id, "name": "Mine" });
+    let renamed = commanded(
+        &mut session,
+        "harnesses.update_account",
+        None,
+        rename("anns"),
+    )
+    .await;
+    assert_eq!(renamed["ok"]["name"], "Mine", "{renamed}");
+    let refused = commanded(
+        &mut session,
+        "harnesses.update_account",
+        None,
+        rename("claude"),
+    )
+    .await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    let gone = ask("harnesses.login_status", json!({ "login": "none" }));
+    let refused = called(&mut session, gone).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+
+    let off = json!({ "harness": "anns", "enabled": false });
+    let turned = commanded(&mut session, "harnesses.update_account", None, off).await;
+    assert!(turned.get("error").is_none(), "{turned}");
+    let starts = called(&mut session, ask("harnesses.starts_on", json!({}))).await;
+    assert_eq!(starts["ok"]["starts"]["default"], "claude", "{starts}");
+    let removed = commanded(
+        &mut session,
+        "harnesses.remove_account",
+        None,
+        json!({ "harness": "anns" }),
+    )
+    .await;
+    assert!(removed.get("error").is_none(), "{removed}");
+    let refused = commanded(
+        &mut session,
+        "harnesses.remove_account",
+        None,
+        json!({ "harness": "claude" }),
+    )
+    .await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+}
+
 /// A gateway account's key is the machine admin's to read, and its own
 /// Harness's: an invited member is refused it (#3371).
 #[cfg(unix)]

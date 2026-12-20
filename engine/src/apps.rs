@@ -1109,7 +1109,7 @@ mod tests {
             ("harnesses.setup_start", Administer),
             ("harnesses.setup_cancel", Administer),
             ("harnesses.sign_in", Administer),
-            ("harnesses.sign_out", Administer),
+            ("harnesses.sign_out", Right::Write),
             ("harnesses.add_gateway", Administer),
             ("harnesses.set_key", Administer),
             ("harnesses.api_key", Administer),
@@ -1191,29 +1191,37 @@ mod tests {
             .map(|(name, _)| *name)
             .collect();
         assert_eq!(guests, ["network.meet", "network.leave"]);
-        // The Harnesses' accounts, from `Write`, by Roma's word of
-        // 2026-12-09: an admin's, and their Agent's where they trust its
-        // Project. Each stays a tool, so its Agent lists it wherever it
-        // works, and is refused at the call where its Project is not
-        // trusted (`access.rs`).
-        let accounts = [
+        // The Harnesses' accounts: an admin's, and their Agent's where
+        // they trust its Project (Roma's word of 2026-12-09), and the one
+        // kept for a member theirs alone (his word of 2026-12-20; ADR
+        // 0179, decisions 14 and 21), as the module's `yours` asks. A tool
+        // stays one, so its Agent lists it wherever it works, and is
+        // refused at the call where it may not. A running sign-in is read
+        // by who may run it (#3418), by the pass of an Agent of theirs too.
+        let own = [
+            "harnesses.connect_account",
             "harnesses.keep_login",
             "harnesses.login_account",
             "harnesses.login_status",
             "harnesses.login_input",
             "harnesses.login_cancel",
-            "harnesses.remove_account",
             "harnesses.login_finish",
+            "harnesses.login_watch",
+            "harnesses.update_account",
+            "harnesses.remove_account",
+            "harnesses.sign_out",
         ];
-        for name in accounts {
-            assert_eq!(methods[name].right, Administer, "{name}");
+        for name in own {
+            assert_eq!(methods[name].right, Right::Write, "{name}");
+        }
+        let watched = [
+            "harnesses.login_watch",
+            "harnesses.update_account",
+            "harnesses.sign_out",
+        ];
+        for name in own.into_iter().filter(|name| !watched.contains(name)) {
             assert!(methods[name].tool.is_some(), "{name} is an Agent's tool");
         }
-        // A member connects an Account of their own, kept for them; the
-        // machine's stays an admin's, and their Agent's, as its handler
-        // asks (ADR 0179, decision 18).
-        let own = "harnesses.connect_account";
-        assert_eq!(methods[own].right, Right::Write, "{own}");
         // The machine's members are the kernel's own (`members.rs`).
         let members = ["members.name", "members.remove", "members.role"];
         // A recovery phrase is its Person's own (ADR 0184): a member makes
@@ -1233,16 +1241,9 @@ mod tests {
         // lifts that fence with nothing heard there is an admin's too, a
         // Person's alone (Roma's word on #3578, 2026-12-16).
         let moving = ["projects.move_to", "projects.keep_here"];
-        // A running sign-in is read by who may run it (#3418), by the pass
-        // of an Agent of theirs too.
-        let signing = "harnesses.login_watch";
         // The machine's settings the harnesses module writes, as
         // `settings.set` asks of them (#4202).
-        let settings = [
-            "harnesses.update_account",
-            "harnesses.set_start",
-            "harnesses.set_models",
-        ];
+        let settings = ["harnesses.set_start", "harnesses.set_models"];
         // And no other method needs `Administer`.
         let administered: Vec<&String> = (methods.iter())
             .filter(|(_, method)| method.right == Administer)
@@ -1251,11 +1252,10 @@ mod tests {
         let listed: Vec<&str> = (moved.iter())
             .filter(|(_, now)| *now == Administer)
             .map(|(name, _)| *name)
-            .chain(accounts)
             .chain(members)
             .chain(moving)
             .chain(settings)
-            .chain([pinged, signing])
+            .chain([pinged])
             .collect();
         let mut listed = listed;
         listed.sort();

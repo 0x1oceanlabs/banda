@@ -55,7 +55,9 @@ sign_ins: CallMethod<Nothing, Array<AccountSignIn>>,
 /**
  * Where a new Task starts now: the default, or the fallback while
  * the default is out of its limits or signed out and the fallback
- * is signed in with room (ADR 0167, decision 5). Read it again on
+ * is signed in with room (ADR 0167, decision 5). Its caller's:
+ * for a member, or their Agent, their own account that is on
+ * comes first (ADR 0179, decision 18). Read it again on
  * `list_changed`, `limits_changed` or `account_changed`, and as a
  * minute passes.
  */
@@ -64,7 +66,8 @@ starts_on: CallMethod<Nothing, StartsOnNow>,
  * Keeps the login an Account's folder holds now as the one it was
  * signed in as, after another login was said there. An Agent
  * keeps it when its Person says so: what it kept is said in the
- * answer, and another sign-in changes it.
+ * answer, and another sign-in changes it. An admin's for any
+ * Account; a member's for the one kept for them.
  */
 keep_login: CommandMethod<OneHarness, AccountSignIn>, 
 /**
@@ -90,7 +93,8 @@ connect_account: CommandMethod<ConnectAccount, HarnessView>,
  * Changes an entry's name, emblem, or whether it is offered; what
  * it runs stays the Person's (ADR 0108, decision 1). The machine's
  * settings: an owner's or an admin's, and their Agent's by its pass,
- * as `banda account` is theirs too (ADR 0104, decision 4).
+ * as `banda account` is theirs too (ADR 0104, decision 4); a
+ * member's for the one kept for them.
  */
 update_account: CommandMethod<UpdateAccount, HarnessView>, 
 /**
@@ -119,7 +123,8 @@ account_status: CallMethod<OneHarness, AccountStatus>,
 /**
  * Starts the Harness's own sign-in, or answers the one that runs
  * for the Account already. The Person completes its browser or
- * terminal step; poll login_status for its output.
+ * terminal step; poll login_status for its output. An admin's for
+ * any Account; a member's for the one kept for them.
  */
 login_account: CallMethod<LoginAccount, LoginStatus>, 
 /**
@@ -130,7 +135,8 @@ login_status: CallMethod<LoginId, LoginStatus>,
  * A sign-in's status as it changes, ending once it is done: the
  * engine runs it to its end and finishes it, so a watcher may go
  * (ADR 0108, decision 5). For whoever may run it: the machine's
- * admin, and their Agent as `banda account login` is theirs too.
+ * admin, and their Agent as `banda account login` is theirs too,
+ * and a member for the Account kept for them.
  */
 login_watch: StreamMethod<LoginId, LoginStatus>, 
 /**
@@ -145,7 +151,8 @@ login_cancel: CallMethod<LoginId, null>,
 /**
  * Removes an Account from choices and moves its Tasks to the
  * default after their current Turn. Keeps profiles and history;
- * refuses removing the default.
+ * refuses removing the default. An admin's for any Account; a
+ * member's for the one kept for them.
  */
 remove_account: CommandMethod<RemoveAccount, string>, 
 /**
