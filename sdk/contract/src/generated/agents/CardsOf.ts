@@ -16,4 +16,9 @@ task?: ThreadId,
 /**
  * Only the Tasks that Task's Agent started: those it leads.
  */
-started?: ThreadId, };
+started?: ThreadId, 
+/**
+ * The Project says its ID and name beside its latest cards, so one
+ * with no Task is found too; an engine from before does not.
+ */
+named?: boolean, };
