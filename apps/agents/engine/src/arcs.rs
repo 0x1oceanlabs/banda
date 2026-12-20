@@ -176,7 +176,7 @@ pub fn make(
             Changed::Became
         }
         (TaskKind::Arc, TaskKind::Task) => Changed::TurnedBack,
-        _ => Changed::Hears,
+        _ => Changed::Not,
     })
 }
 
@@ -187,9 +187,7 @@ pub enum Changed {
     Became,
     /// An Arc till now, it is an ordinary Task again.
     TurnedBack,
-    /// An Arc still, what it hears changed.
-    Hears,
-    /// Nothing changed.
+    /// Its kind is as it was: what it hears may have changed.
     Not,
 }
 

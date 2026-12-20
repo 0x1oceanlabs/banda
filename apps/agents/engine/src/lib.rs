@@ -2241,16 +2241,14 @@ impl Agents {
 
     async fn archive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {
         // The kernel lets an Agent through only in a trusted Project.
-        let (caller, thread) = (marks::caller(&call), ask.thread);
-        let archive = move |tx: &mut Tx<'_>| marks::archive(tx, caller, ask);
-        call.command(move |tx| archive(tx).and_then(|()| wakes::if_arc(tx, thread)))
+        let caller = marks::caller(&call);
+        call.command(move |tx| marks::archive(tx, caller, ask))
             .await
     }
 
     async fn unarchive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {
-        let (caller, thread) = (marks::caller(&call), ask.thread);
-        let unarchive = move |tx: &mut Tx<'_>| marks::unarchive(tx, caller, ask);
-        call.command(move |tx| unarchive(tx).and_then(|()| wakes::if_arc(tx, thread)))
+        let caller = marks::caller(&call);
+        call.command(move |tx| marks::unarchive(tx, caller, ask))
             .await
     }
 
@@ -2325,10 +2323,7 @@ impl Agents {
             arcs::Changed::Became => {
                 wakes::made(tx, task).and_then(|()| memory::became(tx, author, task, &data))
             }
-            arcs::Changed::TurnedBack => {
-                wakes::made(tx, task).and_then(|()| memory::turned_back(tx, author, task))
-            }
-            arcs::Changed::Hears => wakes::made(tx, task),
+            arcs::Changed::TurnedBack => memory::turned_back(tx, author, task),
             arcs::Changed::Not => Ok(()),
         };
         call.command(make).await?;

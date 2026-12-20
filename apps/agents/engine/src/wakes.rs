@@ -310,6 +310,27 @@ async fn watch(mut heard: Listener, known: Arc<Known>) {
         };
         if MOVE_ARCS.contains(&event.kind.as_str()) {
             known.forget();
+            // The other machines read it again too, at once (#4606).
+            if let Some((arc, kind)) = moved(&event.kind, &event.payload)
+                && let Some(project) = heard.project()
+            {
+                let ack = heard.ack(&event);
+                let write = move |tx: &mut Tx<'_>| {
+                    tx.ack(&ack)?;
+                    let arc_now = store::thread(tx.sql(), arc)?
+                        .is_some_and(|task| task.kind == TaskKind::Arc);
+                    if kind || arc_now {
+                        made(tx, arc)
+                    } else {
+                        Ok(())
+                    }
+                };
+                if let Err(error) = project.write(write).await {
+                    tracing::warn!(%error, "an Arc that changed was not read again elsewhere");
+                }
+                through = None;
+                continue;
+            }
         }
         let turn = Said::deserialize(&event.payload)
             .ok()
@@ -332,6 +353,28 @@ async fn watch(mut heard: Listener, known: Arc<Known>) {
         }
         through = None;
     }
+}
+
+/// What a fact that changes which Arcs are here says.
+#[derive(Deserialize)]
+struct Moved {
+    thread: ThreadId,
+    #[serde(default)]
+    person: Option<PersonId>,
+}
+
+/// The Task a fact of [`MOVE_ARCS`] is of, where the other machines read
+/// what it changed, and whether it changed its kind or what it hears,
+/// which only an Arc's does: not one Person's own archive, which leaves
+/// the Arcs as they are, nor a deletion, whose Agent is gone and whose
+/// wakes the other machine's Arcs take after [`FRESH`].
+fn moved(kind: &str, payload: &serde_json::Value) -> Option<(ThreadId, bool)> {
+    if kind == "thread.deleted" {
+        return None;
+    }
+    let moved = Moved::deserialize(payload).ok()?;
+    let kinds = kind == "thread.kind";
+    moved.person.is_none().then_some((moved.thread, kinds))
 }
 
 /// Queues the wake of `thread`'s Arcs for `cause`, marked with its latest
@@ -827,7 +870,8 @@ fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), Error> {
 /// what stands at its Person's turn as told, by a quiet catch-up: its read
 /// of `at_turn` makes the other machines read their Arcs again at once,
 /// not after [`FRESH`] (#4606). So for one turned back into a Task,
-/// archived or brought back, which it tells nothing.
+/// archived or brought back, which it tells nothing ([`watch`]). A machine
+/// not reached then reads them again as it is met, by its catch-up.
 pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
     let Some(agent) = store::agent_of(tx.sql(), task)? else {
         return Ok(());
@@ -839,15 +883,6 @@ pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
         back: false,
     };
     tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
-}
-
-/// [`made`], for `task` where it is an Arc, archived or not: as it is
-/// archived or brought back.
-pub fn if_arc(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
-    match store::thread(tx.sql(), task)? {
-        Some(thread) if thread.kind == TaskKind::Arc => made(tx, task),
-        _ => Ok(()),
-    }
 }
 
 /// Catches an Arc up: what stands at its Person's turn on each machine,
