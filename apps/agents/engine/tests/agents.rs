@@ -222,6 +222,12 @@ impl World {
     }
 
     async fn new(root: &Path) -> World {
+        World::new_with(root, Agents::new(harnesses())).await
+    }
+
+    /// One whose Arcs are told of every news of a Task, a turn that
+    /// ended well among it ([`tells_all`]).
+    async fn told_all(root: &Path) -> World {
         let agents = Agents::new(harnesses()).config_in(tells_all(root));
         World::new_with(root, agents).await
     }
@@ -9486,15 +9492,8 @@ struct Switches {
 /// Two machines of one Person's network, each with a Project, joined by
 /// a road each way; and the switches of the road to the second one.
 async fn two_machines(arc: &Path, mac: &Path) -> (World, World, Switches) {
-    let (arc_config, mac_config) = (tells_all(arc), tells_all(mac));
-    let agents = |name: &str| {
-        let config = if name == "arc" {
-            &arc_config
-        } else {
-            &mac_config
-        };
-        named(name).config_in(config.clone())
-    };
+    let agents =
+        |name: &str| named(name).config_in(tells_all(if name == "arc" { arc } else { mac }));
     let (on_arc, on_mac, to_mac, _) = two_machines_with(arc, mac, agents).await;
     (on_arc, on_mac, to_mac)
 }
@@ -10621,7 +10620,7 @@ async fn an_agent_finds_the_tasks_of_the_other_machines() {
 #[tokio::test]
 async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
     let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
+    let work = World::told_all(root.path()).await;
     let (home, _) = work.beside("Home").await;
     // No other Task: one that came to its turn would wake the Arc, and
     // its reply count with the rest.
@@ -22226,7 +22225,7 @@ fn agent_reads(view: &ThreadView) -> Vec<String> {
 #[tokio::test]
 async fn an_arc_is_woken_once_as_a_task_of_its_person_comes_to_their_turn() {
     let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
+    let work = World::told_all(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let (arc, _) = home.finish(None, "keep it all in view").await;
     make_arc(&home, &arc, None).await;
@@ -22258,7 +22257,7 @@ async fn an_arc_is_woken_once_as_a_task_of_its_person_comes_to_their_turn() {
 #[tokio::test]
 async fn an_arc_that_read_a_task_at_its_persons_turn_is_not_woken_for_it() {
     let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
+    let work = World::told_all(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let (main, _) = home.finish(None, "all of it").await;
     make_arc(&home, &main, None).await;
@@ -22307,7 +22306,7 @@ async fn an_arc_that_read_a_task_at_its_persons_turn_is_not_woken_for_it() {
 #[tokio::test]
 async fn an_arc_is_told_which_news_the_turn_that_woke_it_was_on() {
     let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
+    let work = World::told_all(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let (arc, _) = home.finish(None, "keep it all in view").await;
     make_arc(&home, &arc, None).await;
@@ -22420,7 +22419,7 @@ async fn an_account_near_its_end_wakes_an_arc_once_though_several_projects_run_o
 #[tokio::test]
 async fn a_project_that_holds_anothers_words_wakes_none_of_its_arcs() {
     let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
+    let work = World::told_all(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let (other, _) = work.beside("Other").await;
     let (all, _) = other.finish(None, "all of it").await;
@@ -22446,7 +22445,7 @@ async fn a_project_that_holds_anothers_words_wakes_none_of_its_arcs() {
 #[tokio::test]
 async fn an_arc_is_not_woken_by_a_project_its_own_takes_no_word_from() {
     let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
+    let work = World::told_all(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let (third, _) = work.beside("Third").await;
     let (arc, _) = home.finish(None, "keep it all in view").await;
@@ -22801,7 +22800,7 @@ async fn an_arc_takes_its_memory_where_it_moves_and_back() {
 #[tokio::test]
 async fn an_arc_that_names_a_project_hears_it_and_one_that_hears_all_the_rest() {
     let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
+    let work = World::told_all(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let (other, _) = work.beside("Other").await;
     let (third, _) = work.beside("Third").await;
@@ -22840,7 +22839,7 @@ async fn an_arc_that_names_a_project_hears_it_and_one_that_hears_all_the_rest() 
 #[tokio::test]
 async fn a_new_arc_is_one_from_its_first_message_with_the_name_it_was_given() {
     let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
+    let work = World::told_all(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let (main, _) = home.finish(None, "all of it").await;
     make_arc(&home, &main, None).await;
@@ -22907,7 +22906,7 @@ async fn a_new_arc_is_one_from_its_first_message_with_the_name_it_was_given() {
 #[tokio::test]
 async fn a_persons_first_arc_lives_in_arc_is_main_and_hears_every_project() {
     let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
+    let work = World::told_all(root.path()).await;
     let person = work.person();
     let command = CommandId::new();
     let create = || {
@@ -22990,7 +22989,7 @@ async fn a_new_arc_refused_leaves_no_task_and_no_copy() {
 #[tokio::test]
 async fn an_arc_a_message_brought_back_from_the_archive_is_woken_again() {
     let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
+    let work = World::told_all(root.path()).await;
     let (home, _) = work.beside("Home").await;
     // The main Arc, which is never archived, hears all: it is made first.
     let (main, _) = home.finish(None, "all of it").await;

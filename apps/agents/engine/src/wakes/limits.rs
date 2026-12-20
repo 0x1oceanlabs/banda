@@ -72,7 +72,7 @@ impl Wake for ArcWarning {
         }
     }
 
-    fn calls(&self) -> Option<Calls> {
+    fn cause(&self) -> Option<Calls> {
         None
     }
 

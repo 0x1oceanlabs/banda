@@ -134,7 +134,7 @@ pub trait Wake: Serialize + Send + 'static {
     /// What an Arc is told once by.
     fn once(&self) -> Once;
     /// Why a Task calls its Person; none for an account near its limit.
-    fn calls(&self) -> Option<Calls>;
+    fn cause(&self) -> Option<Calls>;
     /// Banda's line, of a fact of the Project `from`: what the Person
     /// reads, with no ID, and what the Agent reads (#4581).
     fn says(&self, from: ProjectId) -> (String, String);
@@ -151,7 +151,7 @@ impl Wake for ArcWake {
         by_turn(self.task, self.cause, self.mark)
     }
 
-    fn calls(&self) -> Option<Calls> {
+    fn cause(&self) -> Option<Calls> {
         Some(self.cause)
     }
 
@@ -679,7 +679,7 @@ pub async fn wake<W: Wake>(call: Call, wake: W, rule: ArcSettings) -> Result<(),
 /// not archived (ADR 0185, decision 6), for news its Person's `[arc]
 /// tells` lets in (ADR 0207, decision 2), as many a day as their `[arc]
 /// turns-a-day` lets. Banda says the line itself: nothing of that Task's
-/// words comes with it. News not let in is kept as told all the same.
+/// words comes with it.
 fn woken<W: Wake>(
     tx: &mut Tx<'_>,
     from: ProjectId,
@@ -694,7 +694,7 @@ fn woken<W: Wake>(
     }
     // Kept as told though not let in: a Person who lets more in later is
     // told of the next news, not of what passed (ADR 0207, decision 2).
-    if !rule.tells.unwrap_or_default().lets(wake.calls()) {
+    if !rule.tells().lets(wake.cause()) {
         return Ok(());
     }
     let (says, agent) = wake.says(from);
@@ -903,7 +903,7 @@ async fn catch_up(
     found.retain(|one| !out.contains(&one.project) && to(one).iter().any(|to| to.task == arc));
     // Each is kept as told, and counted only where its Person's `[arc]
     // tells` lets it in, as a wake (ADR 0207, decision 2).
-    let tells = rule.tells.unwrap_or_default();
+    let tells = rule.tells();
     let caught = move |tx: &mut Tx<'_>| {
         if !live(tx.sql(), arc, person)? {
             return Ok(());

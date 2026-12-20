@@ -223,8 +223,11 @@ export function Choice({
   value?: JsonValue
   onPick: (value: JsonValue) => void
 }) {
-  const said = options.reduce((sum, option) => sum + wordsOf(option).length, 0)
-  if (options.length <= 4 && said <= SIDE_BY_SIDE_MOST) {
+  const sideBySide =
+    options.length <= 4 &&
+    options.reduce((sum, option) => sum + wordsOf(option).length, 0) <=
+      SIDE_BY_SIDE_MOST
+  if (sideBySide) {
     return (
       <Segments aria-label={label}>
         {options.map((option) => (

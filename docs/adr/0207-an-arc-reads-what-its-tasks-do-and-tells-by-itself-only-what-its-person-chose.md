@@ -80,8 +80,8 @@ below, and each such choice says so.
    - **One owner.** The Arc's engine reads the key (`sending.rs`) and
      drops a cause the value leaves out, beside the day's bound
      (`wakes::woken`). A catch-up counts only the causes the value lets
-     in. A cause left out is not kept as told, so turning it on later
-     tells of the next fact, not of the ones that passed.
+     in. A cause left out is kept as told all the same, so turning it on
+     later tells of the next fact, not of the ones that passed.
    - **Under `asked`** the row's words stay true. The limit still shows
      where it shows today: the bar's limits widget turns its warning
      colour at `[limits] warn`, apart from the Arc. A wait the Arc set
