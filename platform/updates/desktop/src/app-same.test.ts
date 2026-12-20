@@ -32,7 +32,9 @@ vi.mock("electron-updater", () => ({
 }))
 vi.mock("electron", () => ({ app: electron }))
 const spawned = vi.hoisted(() =>
-  vi.fn((_command: string, _args: string[]) => ({ unref() {} }))
+  vi.fn<(command: string, args: string[]) => { unref(): void }>(() => ({
+    unref() {},
+  }))
 )
 vi.mock("node:child_process", () => ({ spawn: spawned }))
 const cask = vi.hoisted(() => ({ brew: undefined as Brew | undefined }))
