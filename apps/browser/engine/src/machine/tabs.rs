@@ -294,7 +294,7 @@ impl Tabs {
                 lent: false,
                 place: TabPlace::Machine,
                 driving: None,
-                here: false,
+                here: None,
                 icon: None,
                 asks: None,
                 question: None,
@@ -305,7 +305,7 @@ impl Tabs {
                 // Where its hands went is a watch's to say: a list that
                 // said it would change with each move.
                 seen.driving = tab.driver.map(|driver| Driving { at: None, ..driver });
-                seen.here = tab.here;
+                seen.here = seen.driving.is_some().then_some(tab.here);
                 seen.icon = tab.icon;
                 (seen.asks, seen.question) =
                     watching::asked_for(asks, (seen.id, seen.driving.as_ref()), &seen.url).unzip();

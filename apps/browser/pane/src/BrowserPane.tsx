@@ -114,7 +114,7 @@ import {
 import { Reloads, THIS_DEVICE, Unopened } from "./Unopened"
 import { useWatch } from "./use-watch"
 import { YourFiles } from "./YourFiles"
-import { drives, openedTab, waits } from "./watching"
+import { drives, leftFor, openedTab, waits } from "./watching"
 import { usePhone } from "@banda/ui/hooks/use-phone"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { zoomHandlers } from "@banda/ui/hooks/use-zoom"
@@ -502,12 +502,13 @@ function Browser({
   }, [machine, told.url, told.title])
   const turn = useTurnOf(told.driver?.agent)
   // An Agent drives it only while its turn runs, and not a tab it handed
-  // over or was stopped in.
+  // over, was stopped in, or left for another (`leftFor`, #4268).
   const driving =
     (machine !== undefined &&
       !told.handed &&
       told.driver?.agent !== told.stopped &&
       drives(told.driver, turn) &&
+      !leftFor(listed, machine, told.driver?.agent) &&
       told.driver) ||
     false
   const live = machine !== undefined && told.phase === "live"

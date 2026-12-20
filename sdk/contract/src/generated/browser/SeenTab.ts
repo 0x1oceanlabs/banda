@@ -36,7 +36,9 @@ driving?: Driving,
 /**
  * Of a machine's tab, to the Person alone: whether `driving`'s Agent
  * is in it now, as its own call came here last of the machine's
- * tabs (#4257).
+ * tabs (#4257), said of each machine's tab `driving` names (#4268).
+ * A machine older than that says it only where it is: none may be
+ * either there.
  */
 here?: boolean, 
 /**

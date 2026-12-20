@@ -615,6 +615,20 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
     cardOf(thread, "Settings").getByRole("button", { name: "Watching" })
   ).toBeVisible()
   await shot(shown, "card-built-many")
+  // The tab the Agent left says none drives it, shown in the Pane, as its
+  // card does; its pill comes back with the Agent's next step there
+  // (#4268).
+  await browser.getByRole("tab", { name: "Next page" }).click()
+  await expect(watched.getByRole("img", { name: "Next page" })).toBeVisible()
+  await expect(pill).toHaveCount(0)
+  await expect(
+    browser.getByRole("tab", { name: "Next page" }).getByRole("button", {
+      name: "Stop the Agent in Next page",
+    })
+  ).toHaveCount(0)
+  await shot(shown, "pill-left-tab")
+  await agentSays({ dir: arc!.dir }, "browser_snapshot", { tab: 100001 })
+  await expect(pill).toContainText("Reading the page")
   await more.click()
   await expect(cards).toHaveCount(4)
   await agentSays({ dir: arc!.dir }, "browser_close", { tab: 100004 })

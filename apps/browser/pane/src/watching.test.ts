@@ -7,6 +7,7 @@ import {
   type Around,
   drives,
   fit,
+  leftFor,
   type Frame,
   gettingWords,
   type Looks,
@@ -403,4 +404,25 @@ test("browser_open's answer names the tab it opened, in the engine part's words"
     "utf8"
   )
   expect(engine).toContain('format!("Opened tab {}.", shown.tab)')
+})
+
+test("a tab its Agent left for another, as the machine's list says it, is driven by none; a list that says nothing of it, as an older machine's, leaves it to the watch (#4268)", () => {
+  const listed = (here: boolean | undefined, agent = "a1") => [
+    {
+      id: 100001,
+      url: "https://a.test/",
+      title: "A",
+      driven: false,
+      lent: false,
+      place: "machine" as const,
+      driving: { agent, step: "Reading the page" },
+      ...(here !== undefined && { here }),
+    },
+  ]
+  expect(leftFor(listed(false), 100001, "a1")).toBe(true)
+  expect(leftFor(listed(true), 100001, "a1")).toBe(false)
+  // Another Agent's, an older machine's list, or no list yet.
+  expect(leftFor(listed(false, "a2"), 100001, "a1")).toBe(false)
+  expect(leftFor(listed(undefined), 100001, "a1")).toBe(false)
+  expect(leftFor([], 100001, "a1")).toBe(false)
 })

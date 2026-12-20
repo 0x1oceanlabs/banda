@@ -3272,8 +3272,9 @@ async fn until_listed(following: &mut Stream, wanted: &Value) -> Value {
 
 /// The Person's list says of a tab whether the Agent that drives it is in
 /// it now, as its own call came there last: an Agent that goes to another
-/// tab leaves it, and is in none once its tab closes. An Agent's list
-/// says it of none (#4257).
+/// tab leaves it, and is in none once its tab closes. It says it of
+/// each tab an Agent drove, false where it left (#4268). An Agent's
+/// list says it of none (#4257).
 #[tokio::test]
 async fn the_person_s_list_says_the_tab_an_agent_is_in_now() {
     let machine = Machine::new().await;
@@ -3284,10 +3285,15 @@ async fn the_person_s_list_says_the_tab_an_agent_is_in_now() {
     let here = async |following: &mut Stream, wanted: Vec<u64>| loop {
         let list = listed(following).await;
         let tabs = list.as_array().unwrap().iter();
+        // Said of each machine's tab an Agent drove, false where it left
+        // (#4268).
+        let said = (tabs.clone())
+            .filter(|tab| tab["place"] == json!("machine"))
+            .all(|tab| tab.get("here").is_some() == tab.get("driving").is_some());
         let here: Vec<u64> = (tabs.filter(|tab| tab["here"] == json!(true)))
             .map(|tab| tab["id"].as_u64().unwrap())
             .collect();
-        if here == wanted {
+        if here == wanted && said {
             return;
         }
     };

@@ -32,10 +32,12 @@ pub struct SeenTab {
     pub driving: Option<Driving>,
     /// Of a machine's tab, to the Person alone: whether `driving`'s Agent
     /// is in it now, as its own call came here last of the machine's
-    /// tabs (#4257).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[ts(optional, as = "Option<bool>")]
-    pub here: bool,
+    /// tabs (#4257), said of each machine's tab `driving` names (#4268).
+    /// A machine older than that says it only where it is: none may be
+    /// either there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub here: Option<bool>,
     /// Of a machine's tab, to the Person alone: its page's icon, as a
     /// `data:` image the driver read as the page loaded, of 16 KB at most
     /// (#4343).
