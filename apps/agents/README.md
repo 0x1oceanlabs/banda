@@ -189,7 +189,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Plan or failed, and an account near its limit; `all` also a turn that
   ended well and a Task that woke; `asked` none. `woken` and the
   catch-up keep the news left out as told all the same, so news let in
-  later is the next, not what passed. An account of
+  later is the next, not what passed: the ADR's "One owner" line says
+  "not kept as told", against its own reason, and waits on Roma's word
+  to be set right. An account of
   this machine that passes `[limits] warn` wakes them too (#3449,
   `wakes/limits.rs`): the listener `arc-limits` hears the machine's
   `limits.warned` in each Project; one with a Task on that account, not
