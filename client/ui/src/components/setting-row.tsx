@@ -256,8 +256,12 @@ export function Choice({
           }}
         </SelectValue>
       </SelectTrigger>
-      {/* As wide as its words, and no narrower than the trigger. */}
-      <SelectContent className="w-auto min-w-(--anchor-width)">
+      {/* Under the trigger and ending with it, as wide as its words. */}
+      <SelectContent
+        align="end"
+        alignItemWithTrigger={false}
+        className="w-auto min-w-(--anchor-width)"
+      >
         {options.map((option) => (
           <SelectItem key={keyOf(option.value)} value={keyOf(option.value)}>
             {wordsOf(option)}
