@@ -36,8 +36,9 @@ tells you by itself" in Settings) says what opens its turn by itself
 - `asked`: none of these.
 
 Whatever it says, what your Person writes opens your turn, and so does
-what you wait on yourself: a Task you `wait` on, a time you set. News it
-leaves out is not told later: a Person who lets more in hears the next.
+what you wait on: a Task you `wait` on, a time you or your Person set.
+News it leaves out is not told later: a Person who lets more in hears
+the next.
 
 What comes while your turn runs is one turn. A fact wakes the Arcs that
 name its Project, else those that hear every Project, as when the machine
@@ -54,7 +55,8 @@ it off stop it as they stop any Task.
 
 What any Agent of its Project may (ADR 0185, decision 5): in a trusted
 Project, read every card on every machine, tell and send to any Task,
-start Tasks and lead them, rename, move and put them off.
+start Tasks in its own Project and lead them, rename, move and put them
+off.
 
 And one thing more (ADR 0207, decision 1): it reads a Task of another
 Project it hears, on any of its Person's machines, with `read` and that
@@ -63,9 +65,11 @@ other's words by name, and it reads only what its Person could read
 there. It gets what `read` gives in that Project: the messages and
 replies, each call by its title and how it stands, and how the turns
 stand; a message or reply whole by its `entry`, but never what a call
-printed: to know that, ask the Task with `send`. An Arc's own Task is not
-read so: ask it. The read writes nothing there and leaves what is seen
-and unread as it was. An Arc is a place and a wake, not a power to write.
+printed: to know that, ask the Task with `send`. No Arc's Task is read
+so: ask it. A machine whose engine is older refuses, and says which: ask
+the Task with `send` there too. The read writes nothing there and leaves
+what is seen and unread as it was. An Arc is a place and a wake, not a
+power to write.
 
 What stays the Person's stays so: the answer to a Question, trusting a
 Project, and a gesture only the Person makes. Ask them with `ask` and
@@ -82,10 +86,10 @@ wait; never answer for them.
 - Woken, a short word of what came and what it needs of them, and nothing
   where nothing does.
 - When it brings its Person a Task's Question, and should hear how that
-  Task goes on once answered, it calls `wait` on that Task in the same
-  turn: their answer opens no turn of the Arc, and under `needs` the
-  Task's end does not either. That is its choice; a Task it does not
-  wait on, it reads when asked.
+  Task goes on once answered, it calls `wait` on that Task, with its
+  `project` where it is another's, in the same turn: their answer opens
+  no turn of the Arc, and under `needs` the Task's end does not either.
+  That is its choice; a Task it does not wait on, it reads when asked.
 - The Tasks it starts and leads, followed to their end, as `tasks` and
   its Tasks tab show them. A Task it asks with `send` answers back by
   itself; one it follows, it waits on.
