@@ -422,19 +422,14 @@ pub fn lost(tx: &mut Tx<'_>) -> Result<(), Error> {
 /// task run `run`: when that is a Crew's, it names the turn (ADR 0103,
 /// decision 19), once.
 pub fn went_on(tx: &mut Tx<'_>, thread: ThreadId, run: &str, turn: TurnId) -> Result<(), Error> {
-    let Some(mut crew) = store::crew_of_run(tx.sql(), thread, run)? else {
-        return Ok(());
-    };
     let Some(agent) = store::agent_of(tx.sql(), thread)? else {
         return Ok(());
     };
-    if crew.went_on.is_some() {
+    let Some(crew) = store::name_went_on(tx.sql(), thread, run, turn)? else {
         return Ok(());
-    }
-    crew.went_on = Some(turn);
-    store::set_crew(tx.sql(), &crew)?;
+    };
     let fact = Fact::CrewProgressed {
-        crew: crew.id,
+        crew,
         phases: None,
         agents: Vec::new(),
         log: None,
