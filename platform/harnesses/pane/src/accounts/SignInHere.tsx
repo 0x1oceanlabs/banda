@@ -20,10 +20,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@banda/ui/components/dialog"
-import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
+import { Emblem } from "@banda/ui/components/emblem"
+import { elsewhereEmblem } from "@banda/ui/hooks/use-harnesses"
 import { problem } from "@banda/ui/lib/words"
-import { AccountLogin } from "../settings/AccountLogin"
-import { Problem } from "../thread/SignIn"
+import { AccountLogin } from "./AccountLogin"
+import { Problem } from "./SignIn"
 
 export function SignInHere({
   engine,
@@ -136,22 +137,5 @@ async function dropUnsigned(engine: Engine, id: string) {
     await engine.command("harnesses.remove_account", { harness: id })
   } catch {
     // It stays, as one made in Settings and left does.
-  }
-}
-
-/** What tells a login elsewhere from another. */
-export function elsewhereKey(one: LoginElsewhere): string {
-  return `${one.harness} ${one.login.id}`
-}
-
-/** What a login elsewhere's emblem is drawn from: its Account's there. */
-export function elsewhereEmblem(one: LoginElsewhere): EmblemOf {
-  return {
-    id: elsewhereKey(one),
-    name: one.name,
-    harness: one.harness,
-    mark: one.mark,
-    icon: one.icon,
-    colour: one.colour,
   }
 }

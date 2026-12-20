@@ -1,71 +1,31 @@
 /**
  * The Agents section of Settings (ADR 0016, decision 7), as the agents App
- * declares it: its Harnesses' accounts on cards, which it draws itself,
- * then `agents.toml`'s rows. Settings gives it the engine of the machine
+ * declares it: its Harnesses' accounts on cards, which the harnesses
+ * module draws in the slot `settings.accounts` (P5-4, #4702), then
+ * `agents.toml`'s rows. Settings gives it the engine of the machine
  * it shows, that machine's files through its engine (ADR 0108, decision
  * 1), and a place over the settings for the Pane a sign-in opens, a
  * terminal. The Harnesses are the machine's (ADR 0040): they show before
  * any Project.
  */
-import { useMemo } from "react"
 import { rowsOf } from "@banda/contract/settings"
-import { Spinner } from "@banda/ui/components/spinner"
-import { useProjects } from "@banda/ui/hooks/use-projects"
-import { shownProjects } from "@banda/ui/lib/projects"
 import type { Section, SectionProps } from "@banda/ui/settings"
+import { useSlot } from "@banda/ui/slots"
 import { BotIcon } from "lucide-react"
-import { AgentsSettings, type SettingsFile } from "./AgentsSettings"
-import { FENCE_LINK } from "./fence"
+import { useUses } from "./uses"
 
 /** Where the Person's words are, as a link to the settings: Agents, the
  * row lit (ADR 0165, decision 4). */
 export const WORDS_LINK = "agents/instructions"
 
-function Agents({
-  engine,
-  there,
-  others,
-  lit,
-  run,
-  writer,
-  reveal,
-  open,
-}: SectionProps) {
-  // A machine's settings file, which keeps the mode the Person chooses
-  // for a Harness's new Threads: only Full access chosen here counts
-  // where the fence does not hold (ADR 0083).
-  const files = useMemo(() => {
-    const fileOf = (name: string): SettingsFile => ({
-      set: (key, value) => writer.set(name, key, value),
-      reset: (key) => writer.reset(name, key),
-      reveal: reveal && (() => reveal(name)),
-    })
-    return {
-      agents: fileOf("agents.toml"),
-      harnesses: fileOf("harnesses.toml"),
-    }
-  }, [writer, reveal])
-  // Any Project offers what a new Thread starts with, and runs a terminal:
-  // the first, as the window's home, once there is one.
-  const { listed } = useProjects(engine)
-  if (listed.state === "loading") return <Spinner />
-  const project =
-    listed.state === "ready"
-      ? shownProjects(listed.value).find((s) => !s.missing)?.id
-      : undefined
-  return (
-    <AgentsSettings
-      engine={engine}
-      there={there}
-      others={others}
-      project={project}
-      open={(pane) => project && open(pane, project)}
-      harnesses={files.harnesses}
-      agents={files.agents}
-      lit={lit}
-      onFence={() => run?.("settings.open", { link: FENCE_LINK })}
-    />
-  )
+/** The Harnesses' accounts, which the harnesses module draws in the
+ * slot `settings.accounts` (P5-4, #4702), with how much this App's
+ * Threads use each. */
+function Agents(props: SectionProps) {
+  const uses = useUses(props.engine)
+  return useSlot("settings.accounts").map(({ id, Fill }) => (
+    <Fill key={id} {...props} uses={uses} />
+  ))
 }
 
 export const agentsSection: Section = {

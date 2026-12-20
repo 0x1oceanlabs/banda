@@ -11,7 +11,7 @@ import { CopyButton } from "@banda/ui/components/copy-button"
 import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
 import { Input } from "@banda/ui/components/input"
 import { SetupSheet as Sheet } from "@banda/ui/components/setup-sheet"
-import { loginOutput } from "../settings/login-output"
+import { loginOutput } from "../login-output"
 import { HISTORY, headOf, rowOf } from "./setup"
 
 export function SetupSheet({

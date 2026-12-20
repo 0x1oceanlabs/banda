@@ -11,9 +11,9 @@ import { code, sources } from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 
 const here = import.meta.dirname
-const ui = join(here, "../../../../../client/ui/src")
+const ui = join(here, "../../../../../../client/ui/src")
 
-/** The sheet, its words, and the agents pane's setup, tests aside. */
+/** The sheet, its words, and the harnesses pane's setup, tests aside. */
 const files = [
   join(ui, "components/setup-sheet.tsx"),
   join(ui, "lib/setup.ts"),

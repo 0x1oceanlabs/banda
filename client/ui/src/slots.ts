@@ -3,8 +3,8 @@
  * thing that other Apps fill, as a file manager asks a provider for a
  * column. A module says in its `slots` what it puts in each, and draws it
  * there with the props the Slot gives; the Slot's owner reads who fills
- * it in one place (`useSlot`) and draws them in the modules' order. Four
- * in v1: a Thread's details card, Threads', which Git and Pulls fill; a Pane's
+ * it in one place (`useSlot`) and draws them in the modules' order: a
+ * Thread's details card, Threads', which Git and Pulls fill; a Pane's
  * header, the Tiling's, which Threads fills with a Thread's Mark and the
  * Window with another machine's name and icon; a spent account in the
  * limits widget, Harnesses', which Threads fills with the Threads that
@@ -13,14 +13,30 @@
  * Project's rows in Settings, the Window's, which Threads fills with what
  * the Project does with other Projects' Agents' messages; and the bell's
  * card on the Bar, the Window's, under Quiet, which Notifications fills
- * with the last notices (#4436). Code, until an App's view answers a
- * Tree (V2).
+ * with the last notices (#4436); and the Harnesses' accounts, which
+ * Harnesses fills in the agents App's places: Settings → Agents, a
+ * Thread's sign-in, a login elsewhere from its composer and a new Task's
+ * setup, while the agents App fills an account's page with what a new
+ * Task on it starts with (P5-4, #4702). Code, until an App's view answers
+ * a Tree (V2).
  */
-import type { Engine, ProjectId } from "@banda/contract"
-import type { Limits } from "@banda/contract/harnesses"
-import { type ComponentType, createContext, useContext } from "react"
+import type { CommandCall, Engine, ProjectId } from "@banda/contract"
+import type {
+  AccountList,
+  HarnessView,
+  Limits,
+  LoginElsewhere,
+} from "@banda/contract/harnesses"
+import {
+  type ComponentType,
+  type ReactNode,
+  createContext,
+  useContext,
+} from "react"
 import type { DetailsProps } from "./components/thread-details"
-import type { PaneState } from "./pane"
+import type { WindowApi } from "./module"
+import type { PaneProps, PaneState } from "./pane"
+import type { SectionProps, SettingsWriter } from "./settings"
 
 /**
  * What a Pane's header gives what fills it (ADR 0062, decision 17): the
@@ -106,6 +122,72 @@ export type ProjectRowsProps = {
  * (#4436): a way to close the card, once what was picked there ran. */
 export type BellProps = { close: () => void }
 
+/** What Banda knows of an account on this machine: its Threads now, when
+ * its latest turn began, and its turns this week. */
+export type AccountUsed = { threads: number; last?: number; turns: number }
+
+/** What the agents App's section of Settings gives what draws its
+ * accounts (P5-4, #4702): the section's props, and how much its Threads
+ * use each account, by its id, once read. */
+export type AccountsProps = SectionProps & {
+  uses?: ReadonlyMap<string, AccountUsed>
+}
+
+/** What an account's page in Settings gives what fills it (P5-4, #4702):
+ * the account and its Harness's name, a Project to offer in, and a way to
+ * write that says what failed on the page. A filler draws its rows there,
+ * as the agents App what a new Task on it starts with. */
+export type AccountStartsProps = {
+  engine: Engine
+  project: ProjectId
+  harness: HarnessView
+  /** Its Harness's name, as its group shows it. */
+  of: string
+  write: (said: Promise<string[]>) => void
+  /** Writes the machine's settings files, as Settings' rows do. */
+  writer: SettingsWriter
+  run?: WindowApi["run"]
+}
+
+/** What a Thread gives what signs in on a turn its account refused
+ * (P5-4, #4702): the call that runs the turn again once signed in, a new
+ * one each time it is asked. */
+export type SignInProps = {
+  engine: Engine
+  project: ProjectId
+  harness: string
+  retry: () => CommandCall & { project?: ProjectId }
+  open: PaneProps<unknown>["open"]
+  /** Where the Harness is on another machine. */
+  elsewhere?: { on: string; name: string }
+  onSignedIn: () => void
+}
+
+/** What a Task's composer gives what signs in here to a login another
+ * machine has, picked in it (P5-4, #4702). */
+export type SignInElsewhereProps = {
+  engine: Engine
+  accounts: AccountList
+  away: LoginElsewhere
+  /** The Task's machine's name. */
+  on: string
+  /** Its name again, when it is another than this window's. */
+  there?: string
+  onClose: () => void
+}
+
+/** What a new Task gives what sets an Agent up while none is ready
+ * (P5-4, #4702): the first filler draws its rows in place of the Task's
+ * start, `otherwise`, or that start where it has nothing to set up. */
+export type ConnectProps = {
+  engine: Engine
+  /** The account the Task starts on. */
+  startsOn?: string
+  /** Hears which account was made ready. */
+  onReady: (account: string) => void
+  otherwise: ReactNode
+}
+
 /** Each Slot by its name, with the props it gives what fills it. */
 export type SlotProps = {
   /** A Thread's details card (ADR 0034, decision 4): Threads'. */
@@ -121,6 +203,18 @@ export type SlotProps = {
   "project.settings": ProjectRowsProps
   /** The bell's card on the Bar, under Quiet: the Window's. */
   "bar.bell": BellProps
+  /** The Agents section of Settings, its accounts: the agents App's. */
+  "settings.accounts": AccountsProps
+  /** An account's page in Settings, what a new Task on it starts with:
+   * Harnesses'. */
+  "account.starts": AccountStartsProps
+  /** A Thread's sign-in on a turn its account refused: the agents App's. */
+  "task.signin": SignInProps
+  /** A sign-in to a login of another machine's, from a Task's composer:
+   * the agents App's. */
+  "task.signin_elsewhere": SignInElsewhereProps
+  /** A new Task's start while no Agent is ready: the agents App's. */
+  "task.connect": ConnectProps
 }
 
 export type Slot = keyof SlotProps

@@ -9,7 +9,7 @@ import { Input } from "@banda/ui/components/input"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { problem } from "@banda/ui/lib/words"
-import { Problem } from "../thread/SignIn"
+import { Problem } from "./SignIn"
 import { ReadBy } from "./ReadBy"
 
 export function AccountLogin({

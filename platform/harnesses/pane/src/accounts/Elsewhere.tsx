@@ -13,7 +13,7 @@ import { Button } from "@banda/ui/components/button"
 import { Emblem } from "@banda/ui/components/emblem"
 import { followThisNamed } from "@banda/ui/hooks/use-status"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
-import { elsewhereEmblem } from "../composer/SignInHere"
+import { elsewhereEmblem } from "@banda/ui/hooks/use-harnesses"
 
 /** Where else an account's login is signed in, and where not, in a line:
  * `Also on arc · not on m1pro`. None where the engine says neither. */

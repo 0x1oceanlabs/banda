@@ -669,7 +669,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
     (`harnesses.sign_out`), and its processes are let go as after a sign-in.
     The adapter signs its CLI out, so the Person's own terminal too.
   - A Harness is set up from its row, in one sheet (ADR 0140, decisions
-    6 to 9; `pane/src/setup/`). The row says where its setup is and has
+    6 to 9; `platform/harnesses/pane/src/accounts/setup/`). The row says where its setup is and has
     one button, which opens the sheet: the engine's steps in a list, one
     button that runs what is left, Stop while it runs, and what its
     programs printed under Details. The sheet only draws
@@ -679,7 +679,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
     account's card in the settings has the same button while it does not
     start or is signed out. Where Banda says it keeps no history as Git
     is not installed (#3361), its Set up asks the verb `setup.agent@1`
-    with the Project and the entry: `agents.setup` answers it with the
+    with the Project and the entry: `harnesses.setup_sheet` answers it with the
     same sheet in the Window's Top layer, of that entry or, where Banda
     does not set that one up, of the one a new Task starts on.
   - Settings → Agents groups each Agent's Accounts across the machines
@@ -1791,6 +1791,16 @@ module reaches a Harness through an adapter:
   rest of the engine reads those capabilities and never the Harness's
   name. A failure's class comes from ACP's error codes
   and the data the adapters attach to an error.
+- **The accounts are drawn by the harnesses module** (P5-4, #4702):
+  Settings → Agents' cards, a sign-in on a turn or in the composer, and
+  "Connect an Agent". The agents Pane draws its places for them, the
+  slots `settings.accounts`, `task.signin`, `task.signin_elsewhere` and
+  `task.connect`, each read in one file, and hands them what is its own:
+  how much each account is used (`pane/src/settings/uses.ts`, from
+  `agents.accounts`), and the `agents.retry` of the turn that needed a
+  sign-in. It fills the account page's `account.starts` with what a new
+  Task on it starts with (`pane/src/settings/StartsWith.tsx`). Of the
+  module's methods it calls only those its architecture test lists.
 - **Modes.** Each mode becomes the Harness's own where it has Claude
   Code's or Codex's modes, told by their two strictest values when the
   session opens; never freer than the one chosen when the Harness lacks

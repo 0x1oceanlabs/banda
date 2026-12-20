@@ -10,7 +10,7 @@ import type {
 import type { SectionProps } from "@banda/ui/settings"
 import { Button } from "@banda/ui/components/button"
 import { Emblem } from "@banda/ui/components/emblem"
-import { useAccountLists } from "@banda/ui/hooks/use-harnesses"
+import { elsewhereKey, useAccountLists } from "@banda/ui/hooks/use-harnesses"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import {
   ChevronRightIcon,
@@ -21,7 +21,6 @@ import {
 import { AccountCard, type CardProps } from "./AccountCards"
 import { AccountSetup } from "./AccountSetup"
 import { ElsewhereCard } from "./Elsewhere"
-import { elsewhereKey } from "../composer/SignInHere"
 import { byAgent } from "./accounts"
 
 type Target = {

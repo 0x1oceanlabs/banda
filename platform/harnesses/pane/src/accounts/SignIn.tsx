@@ -1,12 +1,10 @@
 import { useCallback } from "react"
 import {
-  type CommandCall,
   type Engine,
   newId,
   type Program,
   type ProjectId,
 } from "@banda/contract"
-import type { TurnId } from "@banda/contract/agents"
 import type { SignInWay } from "@banda/contract/harnesses"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
@@ -16,14 +14,15 @@ import { useAccountList } from "@banda/ui/hooks/use-harnesses"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useModules } from "@banda/ui/hooks/use-status"
 import type { PaneProps } from "@banda/ui/pane"
+import type { SignInProps } from "@banda/ui/slots"
 import {
   CheckIcon,
   CircleAlertIcon,
   LogInIcon,
   SquareTerminalIcon,
 } from "lucide-react"
-import { AccountLogin } from "../settings/AccountLogin"
-import { ReadBy } from "../settings/ReadBy"
+import { AccountLogin } from "./AccountLogin"
+import { ReadBy } from "./ReadBy"
 import { commandLine, waysShown } from "./sign-in"
 
 /** How a Pane opens another, as the window gives it. */
@@ -35,28 +34,19 @@ export type Open = PaneProps<unknown>["open"]
  * door, as in Settings (ADR 0186, decision 1). Another offers its ways,
  * as the machine's module `harnesses` says: one it does by itself signs
  * in at a click; one in a terminal runs in a terminal Pane, and its
- * program ending well says it worked. Then `turn` goes again: a sign-in
- * on the machine, a retry in the Project (ADR 0040, decision 5). Banda
+ * program ending well says it worked. Then `retry` goes: a sign-in on
+ * the machine, the turn again in the Project (ADR 0040, decision 5). Banda
  * holds none of the account's credentials.
  */
 export function SignIn({
   engine,
   project,
   harness,
-  turn,
+  retry,
   open,
   elsewhere,
   onSignedIn,
-}: {
-  engine: Engine
-  project: ProjectId
-  harness: string
-  turn: TurnId
-  open: Open
-  /** Where the Harness is on another machine (ADR 0106, decision 2). */
-  elsewhere?: Elsewhere
-  onSignedIn: () => void
-}) {
+}: SignInProps) {
   // A Harness whose sign-in the engine runs, Claude's or Codex's, signs
   // in here as in Settings, by the one door, on its own machine as on
   // another, where only its ways that work from this computer show (ADR
@@ -82,7 +72,7 @@ export function SignIn({
       engine={engine}
       project={project}
       harness={harness}
-      turn={turn}
+      retry={retry}
       open={open}
       elsewhere={elsewhere}
       onSignedIn={onSignedIn}
@@ -95,7 +85,7 @@ function HarnessWays({
   engine,
   project,
   harness,
-  turn,
+  retry,
   open,
   elsewhere,
   onSignedIn,
@@ -116,7 +106,7 @@ function HarnessWays({
       project={project}
       harness={harness}
       ways={found.value.account.ways}
-      turn={turn}
+      retry={retry}
       open={open}
       elsewhere={elsewhere}
       onSignedIn={onSignedIn}
@@ -127,9 +117,12 @@ function HarnessWays({
 /** A Harness on another machine, by that machine's name and its own. */
 export type Elsewhere = { on: string; name: string }
 
+/** The call that tries a Thread's turn again, which its App gives. */
+type Retry = SignInProps["retry"]
+
 /**
- * The ways a Harness offers to sign in, each with what it takes; `turn`
- * is the one that needed it, when a Thread asks. A way in a terminal runs
+ * The ways a Harness offers to sign in, each with what it takes; `retry`
+ * tries the turn that needed it again, when a Thread asks. A way in a terminal runs
  * in one in `project`; with no Project, its line shows, to run by hand.
  * `elsewhere`, the Harness is on another machine, whose terminal this
  * device draws: a way that opens a browser would open it there, where no
@@ -141,7 +134,7 @@ export function Ways({
   project,
   harness,
   ways,
-  turn,
+  retry,
   open,
   elsewhere,
   onSignedIn,
@@ -150,7 +143,7 @@ export function Ways({
   project?: ProjectId
   harness: string
   ways: SignInWay[]
-  turn?: TurnId
+  retry?: Retry
   open: Open
   elsewhere?: Elsewhere
   /** After a sign-in here, as a Thread tries its turn again. */
@@ -186,7 +179,7 @@ export function Ways({
             harness={harness}
             way={way}
             program={way.terminal}
-            turn={turn}
+            retry={retry}
             project={terminalIn}
             open={open}
             on={elsewhere?.on}
@@ -241,8 +234,8 @@ function Way({
 /**
  * A way in a terminal. It runs in a terminal Pane below, which the
  * terminal module draws and the window keeps: once its program ended with
- * code 0, that Pane sends the sign-in on the machine, then the `turn`
- * that needed it again in its Project, and closes. So the sign-in lands
+ * code 0, that Pane sends the sign-in on the machine, then `retry`,
+ * the turn that needed it again, and closes. So the sign-in lands
  * even after a reload, or with this card gone. The line stays to run by hand, where no terminal
  * runs here or the Person would rather.
  */
@@ -251,7 +244,7 @@ function TerminalWay({
   harness,
   way,
   program,
-  turn,
+  retry,
   project,
   open,
   on,
@@ -262,7 +255,7 @@ function TerminalWay({
   harness: string
   way: SignInWay
   program: Program
-  turn: TurnId | undefined
+  retry: Retry | undefined
   /** The Project a terminal runs in, if one can. */
   project: ProjectId | undefined
   open: Open
@@ -281,16 +274,10 @@ function TerminalWay({
     )
     if (opened === undefined) return
     const signIn = { harness, way: way.id }
-    const done: (CommandCall & { project?: ProjectId })[] = [
+    const done: ReturnType<Retry>[] = [
       { method: "harnesses.sign_in", params: signIn, command: newId() },
     ]
-    if (turn)
-      done.push({
-        method: "agents.retry",
-        params: { turn },
-        command: newId(),
-        project,
-      })
+    if (retry) done.push(retry())
     const title = `Sign in: ${way.name}`
     open(
       {
@@ -326,7 +313,7 @@ function TerminalWay({
           </div>
           <span className="text-meta text-muted-foreground">
             It runs in a terminal below.{" "}
-            {turn
+            {retry
               ? "Once you signed in there, this turn goes again."
               : "Once you signed in there, check again."}{" "}
             Or run it yourself{where}, then say you signed in:

@@ -4,9 +4,8 @@
  * Threads start on it, what its Harness says of it, its limits, what
  * Banda knows of it, its emblem's picker, and how its entry starts.
  */
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
-import type { Engine, ProjectId } from "@banda/contract"
-import type { Defaults, OptionValue, Settings } from "@banda/contract/agents"
+import { type ReactNode, useEffect, useRef, useState } from "react"
+import type { Engine } from "@banda/contract"
 import type {
   Account,
   HarnessView,
@@ -43,10 +42,8 @@ import {
 import { Spinner } from "@banda/ui/components/spinner"
 import { Switch } from "@banda/ui/components/switch"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { useInFront } from "@banda/ui/hooks/use-in-front"
-import { useRead } from "@banda/ui/hooks/use-read"
-import { useFence } from "@banda/ui/hooks/use-status"
 import { useWrite } from "@banda/ui/hooks/use-write"
+import { useSlot } from "@banda/ui/slots"
 import { cn } from "@banda/ui/lib/utils"
 import { problem } from "@banda/ui/lib/words"
 import { clock } from "@banda/core/react"
@@ -57,24 +54,15 @@ import {
   LogOutIcon,
   RotateCwIcon,
   Trash2Icon,
-  Undo2Icon,
 } from "lucide-react"
-import { useAccount, useHarnesses } from "../harnesses"
+import { useAccount, useHarnesses } from "@banda/ui/hooks/use-harnesses"
 import { AccountLogin } from "./AccountLogin"
-import { commandLine, wordsOf } from "../thread/sign-in"
-import { Problem, Ways, Warning } from "../thread/SignIn"
-import { outOf, usedOf } from "../thread/starts-on"
-import { AllModels, HowPicker } from "../composer/HowPicker"
-import { useHow } from "../composer/choice"
-import { ModeMenu } from "./ThreadSettings"
+import { commandLine, wordsOf } from "./sign-in"
+import { Problem, Ways, Warning } from "./SignIn"
+import { outOf, usedOf } from "@banda/ui/hooks/use-starts-on"
+import type { AccountUsed } from "@banda/ui/slots"
 import type { Props } from "./AgentsSettings"
-import {
-  KIND_WORDS,
-  type Use,
-  lastWords,
-  pickStart,
-  threadsWords,
-} from "./accounts"
+import { KIND_WORDS, lastWords, pickStart, threadsWords } from "./accounts"
 
 /** Which account new Threads start on, and which while it is out. */
 export type Roles = { default?: string; fallback?: string }
@@ -87,7 +75,7 @@ type PageProps = Props & {
   signsIn?: boolean
   limits?: Limits
   now: number
-  use?: Use
+  use?: AccountUsed
   roles: Roles
 }
 
@@ -98,6 +86,7 @@ export function AccountPage({
 }: PageProps & { onBack: () => void }) {
   const { engine, harness, harnesses, roles, project } = props
   const { refused, write } = useWrite({ against: harness })
+  const starts = useSlot("account.starts")
   const update = (change: Omit<UpdateAccount, "harness">) =>
     write(
       engine
@@ -167,9 +156,20 @@ export function AccountPage({
           onColour={(colour) => update({ colour })}
         />
       </Section>
-      {harness.enabled && project && (
+      {harness.enabled && project && starts.length > 0 && (
         <Section title="New Tasks on it">
-          <NewThreads {...props} project={project} write={write} />
+          {starts.map(({ id, Fill }) => (
+            <Fill
+              key={id}
+              engine={engine}
+              project={project}
+              harness={harness}
+              of={props.of}
+              write={write}
+              writer={props.writer}
+              run={props.run}
+            />
+          ))}
         </Section>
       )}
       <Row
@@ -542,118 +542,6 @@ function Facts({ rows }: { rows: [string, string | undefined, string?][] }) {
         ))}
     </dl>
   )
-}
-
-/** What a new Thread on the Harness starts with, `agents.toml`'s
- * `[start.<id>]`: the Message box's own mode and "how", over what the
- * Harness offered in this Project, or last on this machine. */
-function NewThreads({
-  engine,
-  project,
-  harness,
-  of,
-  agents,
-  onFence,
-  write,
-}: PageProps & {
-  project: ProjectId
-  write: (said: Promise<string[]>) => void
-}) {
-  // Asked again after its own writes, and as the window comes to the
-  // front, for the Person's own edits.
-  const [writes, setWrites] = useState(0)
-  const front = useInFront()
-  const read = useRead(
-    useCallback(
-      () =>
-        engine.call("agents.defaults", { harness: harness.id }, { project }),
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- asked again on purpose
-      [engine, project, harness.id, writes, front]
-    )
-  )
-  const fence = useFence(engine)
-  // What it was shows while it is asked again.
-  const [shown, setShown] = useState<Defaults>()
-  if (read.state === "ready" && read.value !== shown) setShown(read.value)
-  const { settings, offer } = shown ?? {}
-  const start = `start.${harness.id}`
-  const change = (said: Promise<string[]>) =>
-    write(said.finally(() => setWrites((n) => n + 1)))
-  const onChange = (next: Settings) => {
-    const changed = settings ? changesOf(settings, next) : []
-    // One after another, as each rewrites the file.
-    if (changed.length > 0)
-      change(
-        changed.reduce(
-          (before: Promise<string[]>, [key, value]) =>
-            before.then(() => agents.set(`${start}.${key}`, tomlOf(value))),
-          Promise.resolve([])
-        )
-      )
-  }
-  // The same "how" and mode as a Task's Message box (ADR 0114).
-  const { picked, how, howActs, allModels, closeAllModels } = useHow({
-    engine,
-    kind: harness.harness,
-    name: of,
-    settings,
-    offer,
-    configure: onChange,
-  })
-  if (!settings) return null
-  return (
-    <Row
-      title="Starts with"
-      about={`What a new Task on it starts with.${offer?.options.length ? "" : ` Its models show once a Task has run on ${of}.`}`}
-    >
-      <ModeMenu
-        settings={settings}
-        offer={{ options: picked.rest, plans: offer?.plans }}
-        named
-        disabled={false}
-        onChange={onChange}
-        fence={{ fence, onLearn: onFence }}
-      />
-      {how && howActs && <HowPicker how={how} disabled={false} {...howActs} />}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`${harness.name}'s own`}
-        title="The Agent's own"
-        onClick={() => change(agents.reset(start))}
-      >
-        <Undo2Icon />
-      </Button>
-      {allModels && how && howActs && (
-        <AllModels
-          how={how}
-          title={of}
-          onModel={howActs.onModel}
-          onStar={howActs.onStar}
-          onClose={closeAllModels}
-        />
-      )}
-    </Row>
-  )
-}
-
-/** The keys `next` changed from `settings`, and their values: one a
- * pick, both model and effort as "how" goes back to its defaults. */
-function changesOf(
-  settings: Settings,
-  next: Settings
-): [string, OptionValue][] {
-  return [
-    ...(next.mode !== settings.mode
-      ? [["mode", next.mode] as [string, OptionValue]]
-      : []),
-    ...(next.plan !== settings.plan
-      ? [["plan", next.plan] as [string, OptionValue]]
-      : []),
-    ...Object.entries(next.options).filter(
-      ([id, value]) => settings.options[id] !== value
-    ),
-  ]
 }
 
 /** How the entry starts its program, as the file says, to change here;

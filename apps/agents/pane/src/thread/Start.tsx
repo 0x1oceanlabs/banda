@@ -25,6 +25,7 @@ import { Button } from "@banda/ui/components/button"
 import { useLive } from "@banda/ui/hooks/use-live"
 import { useNow } from "@banda/ui/hooks/use-now"
 import type { PaneState } from "@banda/ui/pane"
+import { useSlot } from "@banda/ui/slots"
 import { ChevronDownIcon, MessageSquareIcon } from "lucide-react"
 import { ago } from "@banda/ui/lib/words"
 import { NewThreadBar } from "../composer/NewThread"
@@ -32,9 +33,6 @@ import { WhoMenu } from "../composer/WhoPicker"
 import type { WhoGroup } from "../composer/who"
 import { PHRASE_WORD } from "../settings/ThreadSettings"
 import type { HarnessView } from "@banda/contract/harnesses"
-import { useAccounts } from "../harnesses"
-import { ConnectAgent } from "../setup/SetupRow"
-import { useConnect } from "../setup/use-setup"
 import { FIRST_ARC, type NewArc } from "./new-arc"
 import { threadsSource } from "../list/list"
 import { threadPaneOf } from "../list/rows"
@@ -100,17 +98,20 @@ export function Start({
 }) {
   const [open, setOpen] = useState(false)
   const recent = useRecent(engine, project)
-  const connect = useConnect(engine, now?.id, useAccounts(engine))
-  if (connect)
-    return (
-      <div className="flex h-full flex-col items-center justify-center-safe gap-4 overflow-y-auto p-6">
-        <ConnectAgent
-          engine={engine}
-          {...connect}
-          // The Thread starts on the one the Person made ready.
-          onReady={(account) => account !== now?.id && onWho(account)}
-        />
-      </div>
+  // While no Agent is ready, what sets one up stands in place of any
+  // start, an Arc's too.
+  const [connect] = useSlot("task.connect")
+  const gate = (start: React.ReactNode) =>
+    connect ? (
+      <connect.Fill
+        engine={engine}
+        startsOn={now?.id}
+        // The Thread starts on the one the Person made ready.
+        onReady={(account) => account !== now?.id && onWho(account)}
+        otherwise={start}
+      />
+    ) : (
+      start
     )
   // Its Project, and the machine it starts on.
   const where = (
@@ -128,7 +129,7 @@ export function Start({
   // The first Arc hears every Project and lives in its own: nothing to
   // pick, so it says what it is for (#3892).
   if (arc && first)
-    return (
+    return gate(
       <div className="flex h-full flex-col items-center justify-center-safe gap-2 overflow-y-auto p-6 text-center">
         <ArcOrb className="size-9" />
         <p className="text-heading font-semibold">{FIRST_ARC}</p>
@@ -140,7 +141,7 @@ export function Start({
       </div>
     )
   if (arc)
-    return (
+    return gate(
       <div className="flex h-full flex-col items-center justify-center-safe gap-4 overflow-y-auto p-6">
         <div className={PHRASE}>
           <span>New Arc that hears</span>
@@ -159,7 +160,7 @@ export function Start({
         )}
       </div>
     )
-  return (
+  const start = (
     <div className="flex h-full flex-col items-center justify-center-safe gap-4 overflow-y-auto p-6">
       <div className={PHRASE}>
         <span>Write to</span>
@@ -210,6 +211,7 @@ export function Start({
       )}
     </div>
   )
+  return gate(start)
 }
 
 /** Why it starts on the account it does, under the phrase. */

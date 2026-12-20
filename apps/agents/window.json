@@ -651,31 +651,6 @@
       "answers": "show.diagram@1"
     },
     {
-      "id": "agents.setup",
-      "title": "Set up an Agent",
-      "section": "Task",
-      "keys": [],
-      "unlisted": true,
-      "args": {
-        "type": "object",
-        "properties": {
-          "project": {
-            "type": "string",
-            "description": "the Project whose machine it is set up on"
-          },
-          "harness": {
-            "type": "string",
-            "description": "the entry, as harnesses.toml names it; none, the one a new Task starts on"
-          }
-        },
-        "required": [
-          "project"
-        ],
-        "additionalProperties": false
-      },
-      "answers": "setup.agent@1"
-    },
-    {
       "id": "task.rename",
       "title": "Rename the Task you look at",
       "section": "Tasks",

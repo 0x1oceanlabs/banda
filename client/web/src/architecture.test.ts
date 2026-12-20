@@ -1788,12 +1788,17 @@ test("the page keeps no more stores in a module than the list holds", () => {
  * fillers a field of its own, as `threadDetails` was.
  */
 const SLOT_READERS = {
+  "account.starts": "platform/harnesses/pane/src/accounts/AccountPage.tsx",
   "bar.bell": "client/web/src/bar/bell/Bell.tsx",
   "limits.account": "platform/harnesses/pane/src/LimitsWidget.tsx",
   "pane.header": "client/web/src/tiling/PaneSlot.tsx",
   "project.settings": "client/web/src/settings/ProjectsSettings.tsx",
+  "settings.accounts": "apps/agents/pane/src/settings/Section.tsx",
   "thread.details": "apps/agents/pane/src/thread/Details.tsx",
   "thread.docked": "apps/agents/pane/src/thread/Docked.tsx",
+  "task.connect": "apps/agents/pane/src/thread/Start.tsx",
+  "task.signin": "apps/agents/pane/src/thread/signs-in.tsx",
+  "task.signin_elsewhere": "apps/agents/pane/src/composer/WhoPicker.tsx",
 }
 
 test("each Slot is read in one place, and only the Window gives what fills them", () => {
@@ -3051,10 +3056,6 @@ function namesAHarness(text: string, ids: readonly string[]): number {
  */
 // list: ts-harness-names
 const TS_HARNESS_NAMES: [string, number][] = [
-  // Which Harness's keys the account's page says, and how.
-  ["apps/agents/pane/src/settings/AccountKeys.tsx", 1],
-  // How each Harness's account is set up: its sign-in and its key.
-  ["apps/agents/pane/src/settings/AccountSetup.tsx", 2],
   // Each Harness's own emblems, and the one it falls back to.
   ["client/ui/src/components/emblem.tsx", 4],
   // The program a machine's sign-in runs in its terminal.

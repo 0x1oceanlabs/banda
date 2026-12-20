@@ -139,3 +139,27 @@ test("the Pane's words say sub-agent, never subagent (ADR 0103, decision 1)", ()
     "N subagents",
   ])
 })
+
+/**
+ * The Harnesses' accounts are the harnesses module's to draw: Settings'
+ * cards, a sign-in and an Agent's setup (P5-4, #4702). The agents Pane
+ * draws its slots and calls of the module's methods only these, which a
+ * Task's own screens need; the list only falls.
+ */
+// list: agents-harnesses-calls
+const HARNESSES_CALLS = ["harnesses.set_models"]
+
+test("the agents Pane calls only these methods of the harnesses module", () => {
+  const folder = import.meta.dirname
+  // Any method's name written whole, wherever it goes: a call, a
+  // constant, a source; its settings file is no method.
+  const named = /["'`](harnesses\.[a-z_]+)["'`]/g
+  const methods = new Set(
+    sources(folder, { tests: false }).flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(named)]
+        .map(([, name]) => name)
+        .filter((name) => name !== "harnesses.toml")
+    )
+  )
+  expect([...methods].sort()).toEqual(HARNESSES_CALLS)
+})

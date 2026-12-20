@@ -21,12 +21,13 @@ import { RingMeter } from "@banda/ui/components/ring-meter"
 import { clock } from "@banda/core/react"
 import { MENU_BUTTON, MENU_LABEL, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
+import { useSlot } from "@banda/ui/slots"
+import { elsewhereEmblem, elsewhereKey } from "@banda/ui/hooks/use-harnesses"
 import { CheckIcon } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
 import type { Move } from "../thread/moves"
 import { FOOTER_CONTROL, FoldRow, Folded, foldSide } from "./footer"
 import { useAccounts } from "../harnesses"
-import { SignInHere, elsewhereEmblem, elsewhereKey } from "./SignInHere"
 import type { Who, WhoGroup, WhoRow } from "./who"
 
 export function WhoPicker({
@@ -53,6 +54,7 @@ export function WhoPicker({
   const accounts = useAccounts(engine)
   const away = accounts?.elsewhere ?? []
   const [signing, setSigning] = useState<LoginElsewhere>()
+  const signsIn = useSlot("task.signin_elsewhere")
   const { now } = who
   const name = now.move.harness.name
   const fold = useContext(Folded)
@@ -114,16 +116,19 @@ export function WhoPicker({
           )}
         </PopoverContent>
       </Popover>
-      {signing && accounts && (
-        <SignInHere
-          engine={engine}
-          accounts={accounts}
-          away={signing}
-          on={on}
-          there={there}
-          onClose={() => setSigning(undefined)}
-        />
-      )}
+      {signing &&
+        accounts &&
+        signsIn.map(({ id, Fill }) => (
+          <Fill
+            key={id}
+            engine={engine}
+            accounts={accounts}
+            away={signing}
+            on={on}
+            there={there}
+            onClose={() => setSigning(undefined)}
+          />
+        ))}
     </>
   )
 }
