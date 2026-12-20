@@ -42,6 +42,27 @@ const ONCE_GONE = [
 /** `bash -c START_AFTER PID COMMAND…`: what `startAfter` runs. */
 const START_AFTER = [...ONCE_GONE, 'exec "$@"'].join("; ")
 
+/** `bash -c <it> PID BUNDLE VERSION OPEN…`: once process PID is gone and
+ * the app at BUNDLE is VERSION, as Squirrel.Mac's ShipIt swaps it after
+ * Banda, runs OPEN…; after 30 s, with the app as it is. */
+export const AFTER_SWAP = [
+  ...ONCE_GONE,
+  "n=0",
+  'until [[ $(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$1/Contents/Info.plist" 2>/dev/null) == "$2" ]] || ((n++ >= 150)); do sleep 0.2; done',
+  "shift 2",
+  'exec "$@"',
+].join("; ")
+
+/** Runs `command` once this Banda is gone and Squirrel.Mac swapped the
+ * app at `bundle` to `version`. */
+export function startAfterSwap(
+  bundle: string,
+  version: string,
+  command: readonly string[]
+): void {
+  onceGone(AFTER_SWAP, [bundle, version, ...command], process.env)
+}
+
 /** How many fifths of a second the new AppImage has to end badly in for
  * the old one to start in its place: fifteen seconds. */
 const STARTS_IN = 75
