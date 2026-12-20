@@ -1825,8 +1825,9 @@ The bytes behind those URLs are in
   owner, the waits' in `store/waits.rs`, between Projects' (askers,
   answers, what comes in, watchers) in `store/elsewhere.rs`, a
   Person's own marks, read by Task or Person, in `store/views.rs` (the
-  list's queries join them through its `marks_at`) and what a fork
-  copies in `store/forks.rs` (ADR 0027); no file of `store/` calls a
+  list's queries join them through its `marks_at`), what a fork copies
+  in `store/forks.rs` (ADR 0027) and the rows of sub-agents and Crews in
+  `store/lanes.rs` (ADR 0103); no file of `store/` calls a
   rule, nor the search index, either. A
   turn's row is the store's: no file outside it puts
   `agents_turns` in its SQL, but the few `agents-turns-sql` counts, a
