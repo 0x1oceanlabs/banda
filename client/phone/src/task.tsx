@@ -130,6 +130,11 @@ export const Task = memo(function Task({
     })
     return () => state.remove()
   }, [])
+  const route = routeTo(row)
+  const written = useCallback(
+    (text: string) => page.written(text, route),
+    [page, route]
+  )
   const died = () => {
     page.gone()
     if (!life.died(Date.now())) setStopped(true)
@@ -193,7 +198,7 @@ export const Task = memo(function Task({
         <shown.View
           key={view}
           ref={at}
-          route={routeTo(row)}
+          route={route}
           style={styles.page}
           onLoad={({ nativeEvent }) => page.loaded(nativeEvent.token)}
           onSays={({ nativeEvent }) => page.heard(nativeEvent.line)}
@@ -204,7 +209,7 @@ export const Task = memo(function Task({
         <MessageBox
           task={row.task.id}
           away={away}
-          written={page.written}
+          written={written}
           takes={takes}
         />
       )}

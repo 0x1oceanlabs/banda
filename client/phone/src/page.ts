@@ -91,7 +91,7 @@ export type Bridge = {
    * its own composer would: the app asks the machine nothing itself.
    * Unsent where no document is there, where it goes before it says,
    * and where it says nothing in time. */
-  written: (text: string) => Promise<Went>
+  written: (text: string, route: string) => Promise<Went>
 }
 
 /**
@@ -193,7 +193,7 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
         }
     },
     gone: end,
-    written: (text) => {
+    written: (text, route) => {
       const load = now
       if (!load) return Promise.resolve({ unsent: boxSaid.noPage })
       const id = ++load.count
@@ -207,7 +207,12 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
           load.written.delete(id)
           resolve(went)
         })
-        const line = JSON.stringify({ says: "written", id, text })
+        const line = JSON.stringify({
+          says: "written",
+          id,
+          text,
+          route: `#${route}`,
+        })
         if (load.waits) load.waits.push(line)
         else shows.say(load.token, line)
       })
