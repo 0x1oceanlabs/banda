@@ -320,7 +320,7 @@ async fn watch(mut heard: Listener, known: Arc<Known>) {
                     let arc_now = store::thread(tx.sql(), arc)?
                         .is_some_and(|task| task.kind == TaskKind::Arc);
                     if kind || arc_now {
-                        made(tx, arc)
+                        read_elsewhere(tx, arc)
                     } else {
                         Ok(())
                     }
@@ -829,7 +829,8 @@ pub async fn shown(call: &Call, arc: Option<ThreadId>, list: &ThreadList) {
 /// The [`CATCH_UP`] effect: `arc`, whose Agent is `agent`, reads what it
 /// was not told; `quiet` keeps it all as told, as an Arc is made, so it
 /// is not told of what stood before it; `back`, as a machine is met
-/// again, says so to it.
+/// again, says so to it; `elsewhere` only reads, so the other machines
+/// read their Arcs again ([`read_elsewhere`]).
 #[derive(Deserialize, Serialize)]
 struct CatchUp {
     arc: ThreadId,
@@ -837,6 +838,8 @@ struct CatchUp {
     quiet: bool,
     #[serde(default)]
     back: bool,
+    #[serde(default)]
+    elsewhere: bool,
 }
 
 /// Queues the catch-up of each Arc of this Project, as its engine opens
@@ -860,18 +863,15 @@ fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), Error> {
             agent,
             quiet: false,
             back,
+            elsewhere: false,
         };
         tx.enqueue(CATCH_UP, &format!("catch-up:{arc}:{opened}"), &up)?;
     }
     Ok(())
 }
 
-/// Keeps, for `task` made an Arc now, or one that changed what it hears,
-/// what stands at its Person's turn as told, by a quiet catch-up: its read
-/// of `at_turn` makes the other machines read their Arcs again at once,
-/// not after [`FRESH`] (#4606). So for one turned back into a Task,
-/// archived or brought back, which it tells nothing ([`watch`]). A machine
-/// not reached then reads them again as it is met, by its catch-up.
+/// Keeps, for `task` made an Arc now, what stands at its Person's turn
+/// as told, by a quiet catch-up.
 pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
     let Some(agent) = store::agent_of(tx.sql(), task)? else {
         return Ok(());
@@ -881,6 +881,27 @@ pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
         agent,
         quiet: true,
         back: false,
+        elsewhere: false,
+    };
+    tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
+}
+
+/// Makes the other machines read their Arcs again at once, not after
+/// [`FRESH`], as `task`, an Arc or one till now, changed what it hears,
+/// its kind or its archive (#4606): `at_turn` read there as an Arc's
+/// catch-up reads it, which keeps and tells nothing here. A machine not
+/// reached reads them again as it is met, by the catch-up then.
+fn read_elsewhere(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
+    let Some(agent) = store::agent_of(tx.sql(), task)? else {
+        return Ok(());
+    };
+    let (quiet, back, elsewhere) = (true, false, true);
+    let up = CatchUp {
+        arc: task,
+        agent,
+        quiet,
+        back,
+        elsewhere,
     };
     tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
 }
@@ -900,11 +921,18 @@ async fn catch_up(
         agent,
         quiet,
         back,
+        elsewhere,
     }) = CatchUp::deserialize(&effect.payload)
     else {
         return Outcome::Fail("a catch-up of an Arc that reads amiss".into());
     };
     if !project.trusted() {
+        return Outcome::Done;
+    }
+    let author = Participant::Agent(agent);
+    if elsewhere {
+        let read = project.read_everywhere("at_turn", author, serde_json::json!({}));
+        read.await;
         return Outcome::Done;
     }
     if !quiet && effect.attempts == 0 {
@@ -921,15 +949,7 @@ async fn catch_up(
             .find(|one| one.task == arc);
         Ok(this.map(|this| (person, this)))
     });
-    let author = Participant::Agent(agent);
     let Ok(Some((person, this))) = whose.await else {
-        // An Arc no more, or archived: the other machines read their Arcs
-        // again as they answer, and it is told nothing.
-        if quiet {
-            project
-                .read_everywhere("at_turn", author, serde_json::json!({}))
-                .await;
-        }
         return Outcome::Done;
     };
     let mine = project.read(move |sql| at_turn_in(sql, here, person)).await;
