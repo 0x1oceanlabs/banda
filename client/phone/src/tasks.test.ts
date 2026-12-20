@@ -2,7 +2,14 @@ import type { Engine, ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 import { expect, test, vi } from "vitest"
 
-import { followTasks, type Named, type Row, TASKS } from "./tasks"
+import {
+  followMachines,
+  followTasks,
+  type Listed,
+  type Named,
+  type Row,
+  TASKS,
+} from "./tasks"
 
 const task = (id: string, updated_at: number, more: object = {}) =>
   ({
@@ -93,6 +100,7 @@ test("every Project's Tasks are one list, the latest first, with none archived",
   let starts: Named[] | undefined
   followTasks(
     engine,
+    "first",
     (now, of) => {
       rows = now
       starts = of
@@ -117,6 +125,7 @@ test("a Project's list is read again as its Agents say anything, once for a burs
   let rows: Row[] | undefined
   followTasks(
     engine,
+    "first",
     (now) => (rows = now),
     () => undefined
   )
@@ -136,6 +145,7 @@ test("a subscription the engine ends is read and followed again; a refused one i
   const { engine, following, reads } = machine()
   followTasks(
     engine,
+    "first",
     () => undefined,
     () => undefined
   )
@@ -156,6 +166,7 @@ test("stopping ends each subscription, and a read that fails is said", async () 
   const { engine, stopped } = machine()
   const stop = followTasks(
     engine,
+    "first",
     () => undefined,
     () => undefined
   )
@@ -174,6 +185,7 @@ test("stopping ends each subscription, and a read that fails is said", async () 
   }
   const end = followTasks(
     broken as unknown as Engine,
+    "first",
     () => undefined,
     (why) => failed.push(why)
   )
@@ -189,6 +201,7 @@ test("a read that failed is asked again after a wait, with no act of the Person'
   lost.next = true
   const stop = followTasks(
     engine,
+    "first",
     (now) => (rows = now),
     (why) => failed.push(why)
   )
@@ -205,6 +218,7 @@ test("a link that opens again reads nothing while its subscriptions stand", asyn
   const { engine, reads, again } = machine()
   const stop = followTasks(
     engine,
+    "first",
     () => undefined,
     () => undefined
   )
@@ -223,6 +237,7 @@ test("a Project made while the list is open shows its Tasks, and one archived le
   let rows: Row[] | undefined
   followTasks(
     engine,
+    "first",
     (now) => (rows = now),
     () => undefined
   )
@@ -251,6 +266,7 @@ test("an archived Project and one whose folder is missing are not read", async (
   let rows: Row[] | undefined
   followTasks(
     engine,
+    "first",
     (now) => (rows = now),
     () => undefined
   )
@@ -263,10 +279,71 @@ test("the list follows the kinds the window's list does, and no streamed reply",
   const { engine, following } = machine()
   followTasks(
     engine,
+    "first",
     () => undefined,
     () => undefined
   )
   await settled()
   expect(following.get("a")!.filter).toBe(TASKS)
   expect(TASKS.kinds).not.toContain("reply.grew")
+})
+
+test("the machines' Tasks are one list, each row on its machine, as machines come and go", async () => {
+  const arc = machine()
+  const devbox = machine()
+  devbox.lists.set("a", [task("d1", 25)])
+  devbox.lists.set("b", [])
+  const closed: string[] = []
+  const engines = new Map(
+    Object.entries({ first: arc, devbox }).map(([name, { engine }]) => [
+      name,
+      Object.assign(engine, { close: () => closed.push(name) }),
+    ])
+  )
+  let shown = [{ name: "first", named: { name: "arc" } }]
+  const listeners = new Set<() => void>()
+  let now: Listed | undefined
+  const stop = followMachines(
+    {
+      get: () => shown,
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      engine: (name) => engines.get(name)!,
+    },
+    (listed) => (now = listed)
+  )
+  // Before a list was read there are no rows, and the machine is there.
+  expect(now).toMatchObject({ machines: [{ key: "first", name: "arc" }] })
+  expect(now?.rows).toBeUndefined()
+  await settled()
+  expect(ids(now?.rows)).toEqual(["b1", "a1"])
+
+  shown = [...shown, { name: "devbox", named: { name: "devbox" } }]
+  listeners.forEach((listener) => listener())
+  await settled()
+  expect(now?.rows?.map(({ machine, task }) => [machine, task.id])).toEqual([
+    ["devbox", "d1"],
+    ["first", "b1"],
+    ["first", "a1"],
+  ])
+  expect(now?.machines.map(({ key, status }) => [key, status.state])).toEqual([
+    ["first", "open"],
+    ["devbox", "open"],
+  ])
+  expect(now?.machines[1]?.projects.map(({ name }) => name)).toContain(
+    "Project a"
+  )
+
+  // One gone from the hosts is followed no more, and its engine is the
+  // hosts' to end.
+  shown = [shown[0]!]
+  listeners.forEach((listener) => listener())
+  expect(ids(now?.rows)).toEqual(["b1", "a1"])
+  expect(devbox.stopped).toContain("watch")
+  expect(closed).toEqual([])
+
+  stop()
+  expect(closed).toEqual(["first"])
 })

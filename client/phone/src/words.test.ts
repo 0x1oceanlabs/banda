@@ -1,8 +1,9 @@
+import type { Status } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 
 import { invitation } from "./pairing"
-import { agoSaid, notAsked, rowSaid } from "./words"
+import { agoSaid, linkSaid, linksSaid, notAsked, rowSaid } from "./words"
 
 const task = (over: object) =>
   ({ id: "a", title: "a", asking: [], ...over }) as unknown as ListedThread
@@ -91,4 +92,23 @@ test("a text that is no door's link is said to be no invitation's link", () => {
     expect(said(text)).toBe("This is not an invitation's link.")
   // A whole link that reads is asked, and nothing is said of it.
   expect(said(`https://relay.example/#${KEY}.${SECRET}`)).toBeUndefined()
+})
+
+test("of several machines the link is said only when none is reached", () => {
+  const open = { state: "open" } as unknown as Status
+  const lost = { state: "lost" } as unknown as Status
+  // One machine reads as it did.
+  expect(linksSaid([{ status: lost }], "no route")).toBe(
+    linkSaid(lost, "no route")
+  )
+  expect(linksSaid([{ status: open, failed: "busy" }])).toBe("busy")
+  expect(linksSaid([{ status: open }])).toBeUndefined()
+  // One reached: nothing of the other's link, only a list that did not read.
+  expect(linksSaid([{ status: lost }, { status: open }])).toBeUndefined()
+  expect(linksSaid([{ status: lost }, { status: open, failed: "busy" }])).toBe(
+    "busy"
+  )
+  // None reached: the first's.
+  expect(linksSaid([{ status: lost }, { status: lost }])).toBe(linkSaid(lost))
+  expect(linksSaid([])).toBeUndefined()
 })

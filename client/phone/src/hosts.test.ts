@@ -1,7 +1,9 @@
 import type { Machine } from "@banda/contract/network"
 import { expect, test } from "vitest"
 
-import { FIRST, hosts, keyed } from "./hosts"
+import type { Engine, Status } from "@banda/contract"
+
+import { FIRST, hosts, keyed, names as named } from "./hosts"
 import { link } from "./link"
 import type { Paired } from "./pairing"
 import { fakeNative } from "./testing"
@@ -102,4 +104,43 @@ test("forgetting the pairing forgets the machines, and keeps none handed after",
     told.push(now)
   )
   expect(names(told)).toEqual([[FIRST]])
+})
+
+test("a page is shown at its machine: the one paired at, or one handed, by its own key and device", async () => {
+  const { hosts } = made()
+  expect(hosts.at(FIRST)).toBe(paired)
+  expect(hosts.at("arc")).toBeUndefined()
+  hosts.hand([machine("arc")])
+  const arc = hosts.at("arc")
+  expect(arc).toEqual({
+    device: "d-arc",
+    hostKey: "key-arc",
+    address: "machine:key-arc@https://relay.example",
+  })
+  // The same until the machines are handed anew: a screen is not made
+  // again for a place that did not change.
+  expect(hosts.at("arc")).toBe(arc)
+  expect(await hosts.engine("arc")).toMatchObject({
+    url: arc!.address,
+    door: { device: "d-arc", hostKey: "key-arc" },
+  })
+  hosts.hand([])
+  expect(hosts.at("arc")).toBeUndefined()
+})
+
+test("a machine is named as its own engine says it, and the one paired at by no key", () => {
+  expect(named.seen(FIRST).name).toBe("")
+  expect(named.seen("arc").name).toBe("arc")
+  const heard: string[] = []
+  let tell: (status: Status) => void = () => undefined
+  const engine = {
+    watch: (watcher: (status: Status) => void) => {
+      tell = watcher
+      return () => undefined
+    },
+  } as unknown as Engine
+  named.follow(engine, FIRST, ({ name }) => heard.push(name))
+  tell({ state: "connecting" })
+  tell({ state: "open", named: { name: "arc" } } as unknown as Status)
+  expect(heard).toEqual(["arc"])
 })

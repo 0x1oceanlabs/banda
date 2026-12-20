@@ -9,7 +9,13 @@
  */
 import type { Address } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
-import { type HostsDevice, type HostState, sameData } from "@banda/core"
+import {
+  type HostsDevice,
+  type HostState,
+  keyNamed,
+  type Names,
+  sameData,
+} from "@banda/core"
 
 import type { Link, Native } from "./link"
 import type { Paired } from "./pairing"
@@ -83,8 +89,26 @@ const hostOf = (name: string): HostState => ({
   own: { build: null, version: null },
 })
 
+/** The machines' names as they say them themselves: each in its own
+ * engine's welcome, and none kept, so the one paired at has no name
+ * until it first answers. */
+export const names: Names = {
+  seen: (key) =>
+    key === FIRST ? { ...keyNamed(key), name: "" } : keyNamed(key),
+  follow: (engine, _key, take) =>
+    engine.watch((status) => {
+      if (status.state === "open" && status.named)
+        take({ ...keyNamed(status.named.name), ...status.named })
+    }),
+}
+
 /** The phone's hosts, and what the frame does with them. */
 export type PhoneHosts = HostsDevice & {
+  /** Machine `name` as a page is shown at it: its address, its host key
+   * and the device the phone is there, the same object until the
+   * machines are handed anew. None for one the phone was not let in on,
+   * or whose address does not read. */
+  at: (name: string) => Paired | undefined
   /** Takes the machines the one paired at says now, in place of those
    * kept, and tells who follows. */
   hand: (handed: readonly Machine[]) => void
@@ -107,11 +131,27 @@ export function hosts(
   let forgotten = false
   const following = new Set<(hosts: HostState[]) => void>()
   const states = () => [FIRST, ...now.keys()].map(hostOf)
-  const door = (device: string, hostKey: string) => ({
-    device,
-    hostKey,
-    sign: link.sign,
-  })
+  let places = new Map<string, Paired | undefined>()
+  const at = (name: string): Paired | undefined => {
+    if (name === FIRST) return paired
+    if (!places.has(name)) {
+      const machine = now.get(name)
+      let place: Paired | undefined
+      try {
+        // The link alone reads an address: a key that is no key, or a
+        // relay that does not read, is no machine to dial.
+        place = machine && {
+          device: machine.device,
+          hostKey: machine.host_key,
+          address: native.machine(machine.host_key, machine.relay),
+        }
+      } catch {
+        place = undefined
+      }
+      places.set(name, place)
+    }
+    return places.get(name)
+  }
   return {
     alone: true,
     shown,
@@ -120,37 +160,35 @@ export function hosts(
       take(states())
       return () => void following.delete(take)
     },
+    at,
     engine: (name): Promise<Address> => {
-      if (name === FIRST)
-        return Promise.resolve({
-          url: paired.address,
-          door: door(paired.device, paired.hostKey),
-        })
-      const machine = now.get(name)
-      if (!machine)
-        return Promise.reject(new Error("This phone was not let in there."))
-      try {
-        // The link alone reads an address: a key that is no key, or a
-        // relay that does not read, is no machine to dial.
-        return Promise.resolve({
-          url: native.machine(machine.host_key, machine.relay),
-          door: door(machine.device, machine.host_key),
-        })
-      } catch {
-        return Promise.reject(new Error(`${name} has no address to reach.`))
-      }
+      const place = at(name)
+      if (!place)
+        return Promise.reject(
+          new Error(
+            now.has(name)
+              ? `${name} has no address to reach.`
+              : "This phone was not let in there."
+          )
+        )
+      return Promise.resolve({
+        url: place.address,
+        door: { device: place.device, hostKey: place.hostKey, sign: link.sign },
+      })
     },
     hand: (handed) => {
       if (forgotten) return
       const next = keyed(handed, paired)
       if (sameData([...now], [...next])) return
       now = next
+      places = new Map()
       native.write(KEPT, JSON.stringify([...next.values()]))
       for (const tell of following) tell(states())
     },
     forget: () => {
       forgotten = true
       now = new Map()
+      places = new Map()
       native.write(KEPT, "")
     },
   }

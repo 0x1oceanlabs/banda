@@ -20,12 +20,14 @@ import type { Row } from "./tasks"
 
 const P = "p1" as ProjectId
 const Q = "p2" as ProjectId
+const M = "first"
 
 const row = (
   id: string,
   over: Partial<ListedThread> = {},
   project = P
 ): Row => ({
+  machine: M,
   project,
   in: "Office",
   task: {
@@ -38,7 +40,12 @@ const row = (
   } as unknown as ListedThread,
 })
 
-const held = (row: Row) => ({ project: row.project, task: row.task.id, row })
+const held = (row: Row) => ({
+  machine: row.machine,
+  project: row.project,
+  task: row.task.id,
+  row,
+})
 
 const calls = (what: string) =>
   ({ stands: { calls: what } }) as unknown as Partial<ListedThread>
@@ -74,9 +81,13 @@ test("the count beside back leaves the open Task out", () => {
 
 test("the second screen holds the Task the Person chose, as the list has it now", () => {
   const rows = [row("a"), row("b", asks), row("c")]
-  expect(second(rows, { project: P, task: "c" })).toEqual(held(rows[2]!))
+  expect(second(rows, { machine: M, project: P, task: "c" })).toEqual(
+    held(rows[2]!)
+  )
   const renamed = [row("a"), row("c", { title: "Renamed" })]
-  expect(second(renamed, { project: P, task: "c" })).toEqual(held(renamed[1]!))
+  expect(second(renamed, { machine: M, project: P, task: "c" })).toEqual(
+    held(renamed[1]!)
+  )
 })
 
 test("with nothing chosen it holds the first Task that waits, else the latest", () => {
@@ -89,40 +100,75 @@ test("with nothing chosen it holds the first Task that waits, else the latest", 
 
 test("a Task the list has no more gives its place to the next by the rule", () => {
   const rows = [row("a"), row("b", asks)]
-  expect(second(rows, { project: P, task: "gone" })).toEqual(held(rows[1]!))
+  expect(second(rows, { machine: M, project: P, task: "gone" })).toEqual(
+    held(rows[1]!)
+  )
 })
 
 test("a Task that started here holds its place until the list has it", () => {
   const rows = [row("a", asks)]
-  const started = { project: Q, task: "new", started: true } as const
-  expect(second(rows, started)).toEqual({ project: Q, task: "new" })
+  const started = {
+    machine: M,
+    project: Q,
+    task: "new",
+    started: true,
+  } as const
+  expect(second(rows, started)).toEqual({ machine: M, project: Q, task: "new" })
   const listed = [row("new", {}, Q), ...rows]
   expect(second(listed, started)).toEqual(held(listed[0]!))
   // Once listed it is a Task as any other: gone later, it gives its place.
   expect(asListed(started, second(rows, started))).toBe(started)
   const plain = asListed(started, second(listed, started))
-  expect(plain).toEqual({ project: Q, task: "new" })
+  expect(plain).toEqual({ machine: M, project: Q, task: "new" })
   expect(second(rows, plain)).toEqual(held(rows[0]!))
 })
 
 test("a Task being started stays on the second screen whatever the list says", () => {
-  expect(second([row("a", asks)], { starts: Q })).toEqual({ starts: Q })
-  expect(second([], { starts: Q })).toEqual({ starts: Q })
+  expect(second([row("a", asks)], { machine: M, starts: Q })).toEqual({
+    machine: M,
+    starts: Q,
+  })
+  expect(second([], { machine: M, starts: Q })).toEqual({
+    machine: M,
+    starts: Q,
+  })
 })
 
-test("a new Task starts in the Project of the Task beside it, else the first", () => {
+test("a new Task starts on the machine and in the Project of the Task beside it, else the first", () => {
   const projects = [
     { id: P, name: "Office" },
     { id: Q, name: "site" },
   ]
-  expect(startsIn(projects, held(row("a", {}, Q)))).toBe(Q)
-  expect(startsIn(projects, held(row("a", {}, "gone" as ProjectId)))).toBe(P)
-  expect(startsIn(projects, undefined)).toBe(P)
+  const one = [{ key: M, projects }]
+  const at = (starts: ProjectId, machine = M) => ({ machine, starts })
+  expect(startsIn(one, held(row("a", {}, Q)))).toEqual(at(Q))
+  expect(startsIn(one, held(row("a", {}, "gone" as ProjectId)))).toEqual(at(P))
+  expect(startsIn(one, undefined)).toEqual(at(P))
   // Pressing New again keeps the Project the Person named for it.
-  expect(startsIn(projects, { starts: Q })).toBe(Q)
-  expect(boxOf({ starts: P })).toBe(boxOf({ starts: Q }))
+  expect(startsIn(one, { machine: M, starts: Q })).toEqual(at(Q))
+  expect(boxOf({ machine: M, starts: P })).toBe(
+    boxOf({ machine: M, starts: Q })
+  )
   expect(boxOf(held(row("a")))).toBe("a")
   expect(startsIn([], undefined)).toBeUndefined()
+  // Of several machines, the one of the Task beside it; a Project of
+  // another machine's is none of it, and one whose Projects were not
+  // read yet starts nothing.
+  const R = "p3" as ProjectId
+  const two = [...one, { key: "devbox", projects: [{ id: R, name: "infra" }] }]
+  expect(
+    startsIn(two, { ...held(row("a", {}, R)), machine: "devbox" })
+  ).toEqual(at(R, "devbox"))
+  expect(startsIn(two, undefined)).toEqual(at(P))
+  expect(
+    startsIn([{ key: M, projects: [] }, two[1]!], held(row("a", {}, Q)))
+  ).toEqual(at(R, "devbox"))
+})
+
+test("a Task chosen is the one on its machine", () => {
+  const rows = [row("a"), { ...row("a"), machine: "devbox" }]
+  const chose = { machine: "devbox", project: P, task: "a" }
+  expect(second(rows, chose)).toEqual(held(rows[1]!))
 })
 
 test("the page's route names a Task's Thread, or one not started, and the place writes", () => {
@@ -132,7 +178,7 @@ test("the page's route names a Task's Thread, or one not started, and the place 
     shows: "t 1",
     writes: true,
   })
-  expect(oneOf(`#${routeTo({ starts: Q })}`)).toEqual({
+  expect(oneOf(`#${routeTo({ machine: M, starts: Q })}`)).toEqual({
     project: Q,
     kind: "agents.task",
     shows: "new",

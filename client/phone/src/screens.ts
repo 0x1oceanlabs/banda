@@ -11,17 +11,19 @@ import { NEW, oneRoute } from "@banda/contract/one"
 import type { MARKS } from "./marks"
 import type { Named, Row } from "./tasks"
 
-/** What the second screen holds: a Task, by its Project and its ID, with
- * its row where the list has it; or one not started yet, of the Project
- * the Person names. */
+/** What the second screen holds: a Task, by its machine, its Project and
+ * its ID, with its row where the list has it; or one not started yet, of
+ * the machine and the Project the Person names. */
 export type Second =
-  { project: ProjectId; task: string; row?: Row } | { starts: ProjectId }
+  | { machine: string; project: ProjectId; task: string; row?: Row }
+  | { machine: string; starts: ProjectId }
 
 /** What the Person chose for the second screen: a Task of the list, one
  * that `started` on this phone a moment ago and the list may not have
  * yet, or one they are starting. */
 export type Chose =
-  { project: ProjectId; task: string; started?: true } | { starts: ProjectId }
+  | { machine: string; project: ProjectId; task: string; started?: true }
+  | { machine: string; starts: ProjectId }
 
 /** Whether a Task waits for its Person, as the engine says it: its
  * `calls` (`rowSaid` says which). One put off calls no one. */
@@ -78,10 +80,20 @@ export function second(
 ): Second | undefined {
   if (chose && "starts" in chose) return chose
   const of = (row: Row | undefined) =>
-    row && { project: row.project, task: row.task.id, row }
-  const listed = chose && rows.find(({ task }) => task.id === chose.task)
+    row && {
+      machine: row.machine,
+      project: row.project,
+      task: row.task.id,
+      row,
+    }
+  const listed =
+    chose &&
+    rows.find(
+      ({ machine, task }) => task.id === chose.task && machine === chose.machine
+    )
   if (listed) return of(listed)
-  if (chose?.started) return { project: chose.project, task: chose.task }
+  if (chose?.started)
+    return { machine: chose.machine, project: chose.project, task: chose.task }
   return of(rows.find(({ task }) => waits(task)) ?? rows[0])
 }
 
@@ -95,20 +107,30 @@ export const asListed = (
   beside: Second | undefined
 ): Chose | undefined =>
   chose && "task" in chose && chose.started && beside && "row" in beside
-    ? { project: chose.project, task: chose.task }
+    ? { machine: chose.machine, project: chose.project, task: chose.task }
     : chose
 
-/** The Project a new Task starts in until the Person names another: the
- * one of the Task on the second screen, or of the one being started
- * there, if it is among those shown, else
- * the first, which is No Project where the machine has no other. None
- * while no Project was read. */
+/** Where a new Task starts until the Person names another place: on the
+ * machine of what the second screen holds, else the first that has a
+ * Project read; and there in the Project of the Task on that screen, or
+ * of the one being started there, if it is among those shown, else the
+ * first, which is No Project where the machine has no other. None while
+ * no machine's Projects were read. */
 export const startsIn = (
-  projects: readonly Named[],
+  machines: readonly { key: string; projects: readonly Named[] }[],
   beside: Second | undefined
-): ProjectId | undefined => {
-  const of = beside && ("starts" in beside ? beside.starts : beside.project)
-  return (projects.find(({ id }) => id === of) ?? projects[0])?.id
+): { machine: string; starts: ProjectId } | undefined => {
+  const has = machines.filter(({ projects }) => projects.length > 0)
+  const on = has.find(({ key }) => key === beside?.machine) ?? has[0]
+  if (!on) return undefined
+  const of =
+    beside?.machine === on.key
+      ? "starts" in beside
+        ? beside.starts
+        : beside.project
+      : undefined
+  const starts = (on.projects.find(({ id }) => id === of) ?? on.projects[0]!).id
+  return { machine: on.key, starts }
 }
 
 /** The kind of a Task's Thread as a Pane, the Agents module's. */

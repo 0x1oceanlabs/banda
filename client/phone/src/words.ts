@@ -163,6 +163,20 @@ export function linkSaid(status: Status, why?: string): string | undefined {
   }
 }
 
+/** What the frame says of its links to several machines, each with its
+ * own: nothing of a link while one of them is reached, only why a
+ * reached one's list did not read; with none reached, what `linkSaid`
+ * says of the first, the one paired at. One machine reads as it did. */
+export function linksSaid(
+  machines: readonly { status: Status; failed?: string }[],
+  why?: string
+): string | undefined {
+  const reached = machines.filter(({ status }) => status.state === "open")
+  if (reached.length > 0) return reached.find(({ failed }) => failed)?.failed
+  const [first] = machines
+  return first && (linkSaid(first.status, why) ?? first.failed)
+}
+
 /** Why nothing was asked of a text the Person gave as an invitation: a
  * link whose fragment does not read (`"cut"`) may be cut short or have a
  * wrong character, and which of the two no client can tell; a text that

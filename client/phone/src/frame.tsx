@@ -1,11 +1,13 @@
 /**
  * The frame's screens (ADR 0202, decision 1; #4452): take an invitation,
- * then the paired machine's screens side by side, as the window's columns
- * lie: the live list of its Tasks, and beside it a Task as the page
+ * then the screens side by side, as the window's columns lie: the live
+ * list of the Tasks of every machine the phone reaches (`hosts.ts`,
+ * #4532), and beside it a Task as its machine's page
  * (`task.tsx`). A swipe goes between them. They draw what `pairing.ts`,
  * `tasks.ts` and `screens.ts` say and hold no rule of their own.
  */
-import { Engine, type ProjectId, type Status } from "@banda/contract"
+import type { ProjectId } from "@banda/contract"
+import { KeptHosts } from "@banda/core"
 import {
   type ComponentRef,
   type ReactNode,
@@ -36,6 +38,7 @@ import {
 
 import { type Drafts, drafts } from "./drafts"
 import type { Link, Native } from "./link"
+import { FIRST, hosts, names } from "./hosts"
 import { behind, settled } from "./losses"
 import { Fade, Glass, Notice } from "./glass"
 import { Icon, Mark, Sign } from "./icons"
@@ -53,10 +56,16 @@ import {
   waiting,
 } from "./screens"
 import { type Shown, Task } from "./task"
-import { followTasks, type Named, type Row } from "./tasks"
+import {
+  followMachines,
+  type Listed,
+  type Named,
+  type Reached,
+  type Row,
+} from "./tasks"
 import {
   agoSaid,
-  linkSaid,
+  linksSaid,
   notAsked,
   listSaid,
   pairSaid,
@@ -65,6 +74,9 @@ import {
   titleSaid,
   TRY_NOW,
 } from "./words"
+
+/** No Projects, the same each time. */
+const NONE: readonly Named[] = []
 
 /** A group of the list, with its rows. */
 type Section = { group: Group; data: Row[] }
@@ -172,6 +184,7 @@ function Linked({
   }, [paired, written])
   return paired ? (
     <Tasks
+      native={native}
       link={link}
       paired={paired}
       shown={shown}
@@ -269,34 +282,35 @@ function Pair({
 }
 
 function Tasks({
+  native,
   link,
   paired,
   shown,
   drafts,
   onForget,
 }: {
+  native: Native
   link: Link
   paired: Paired
   shown: Shown
   drafts: Drafts
   onForget: () => void
 }) {
-  const engine = useMemo(
-    () =>
-      new Engine(() =>
-        Promise.resolve({
-          url: paired.address,
-          door: {
-            device: paired.device,
-            hostKey: paired.hostKey,
-            sign: link.sign,
-          },
-        })
-      ),
-    [link, paired]
-  )
-  const [status, setStatus] = useState<Status>({ state: "connecting" })
-  const [rows, setRows] = useState<Row[]>()
+  // The machines this phone reaches (#4532): the one it paired at and
+  // those that one hands it, each with an engine of its own, kept as
+  // the client keeps its hosts.
+  // `fronts` are told as the app is in front again.
+  const { machines, fronts } = useMemo(() => {
+    const fronts = new Set<() => void>()
+    const machines = hosts(native, link, paired, (take) => {
+      fronts.add(take)
+      return () => void fronts.delete(take)
+    })
+    return { machines, fronts }
+  }, [native, link, paired])
+  const kept = useMemo(() => new KeptHosts(machines, names), [machines])
+  const [listed, setListed] = useState<Listed>({ machines: [] })
+  const { rows } = listed
   /** The time the rows' times are said from: when the list was read, and
    * each half minute after while the app is in front. */
   const [read, setRead] = useState(0)
@@ -306,32 +320,30 @@ function Tasks({
     }, 30_000)
     return () => clearInterval(tick)
   }, [])
-  const [projects, setProjects] = useState<Named[]>([])
-  const [failed, setFailed] = useState<string>()
 
   useEffect(() => {
-    const unwatch = engine.watch(setStatus)
-    const stop = followTasks(
-      engine,
-      (now, of) => {
-        setRows(now)
-        setRead(Date.now())
-        setProjects(of)
-        setFailed(undefined)
-      },
-      setFailed
-    )
+    const unfollow = kept.follow()
+    // The machine paired at says the others it let this phone in on, now
+    // and as they change; one from before it says them ends the stream.
+    const handed = kept
+      .engine(FIRST)
+      .stream(undefined, "network.machines", {}, machines.hand, () => {})
+    const stop = followMachines(kept, (now) => {
+      setListed(now)
+      setRead(Date.now())
+    })
     return () => {
       stop()
-      unwatch()
-      engine.close()
+      handed()
+      unfollow()
     }
-  }, [engine])
+  }, [kept, machines])
 
   // Behind, the phone has no link (ADR 0202, decision 7): the link
   // pauses, and with it the page's sockets, which are the link's too. In
-  // front again, the frame's session dials at once and does not wait out
-  // its try; its list goes on from where it stood.
+  // front again, each machine's session dials at once and does not wait
+  // out its try (`KeptHosts`, as the hosts say the app is shown); the
+  // list goes on from where it stood.
   // What is on its way to the page has its word first, a moment at
   // most; back in front before that, the link never paused.
   useEffect(() => {
@@ -346,7 +358,7 @@ function Tasks({
         })
       else {
         link.resume()
-        engine.wake()
+        for (const take of fronts) take()
         setRead(Date.now())
       }
     }
@@ -354,14 +366,16 @@ function Tasks({
     if (AppState.currentState === "background") heard("background")
     const state = AppState.addEventListener("change", heard)
     return () => state.remove()
-  }, [engine, link])
+  }, [fronts, link])
 
-  const lost = status.state === "lost" || status.state === "away"
-  const said = linkSaid(status, link.why()) ?? failed
-  // The name the machine last gave stays while the link is away.
-  const named = status.state === "open" ? status.named?.name : undefined
-  const [machine, setMachine] = useState<string>()
-  if (named !== undefined && named !== machine) setMachine(named)
+  const reached = listed.machines
+  const down = ({ status }: Reached) =>
+    status.state === "lost" || status.state === "away"
+  const said = linksSaid(reached, link.why())
+  // With no machine reached: whether a try now can help, and whether the
+  // one paired at refused this phone.
+  const lost = said !== undefined && reached.some(down)
+  const refused = reached[0]?.status.state === "refused"
   // What the Person chose for the second screen, and which screen is in
   // front: the list, or the one beside it.
   const [chose, setChose] = useState<Chose>()
@@ -371,7 +385,10 @@ function Tasks({
   const pager = useRef<ComponentRef<typeof ScrollView>>(null)
   // The pager follows the screen in front once it is drawn: the second
   // screen may be made in the same turn as it is turned to.
-  const there = beside !== undefined
+  // The place its page is shown at: its machine's, while the phone
+  // reaches it.
+  const place = beside && machines.at(beside.machine)
+  const there = place !== undefined
   useEffect(() => {
     pager.current?.scrollTo({ x: (there ? front : 0) * width, animated: true })
     // The list has no box: the keyboard of the one beside it goes.
@@ -388,20 +405,36 @@ function Tasks({
     "task" in beside &&
     !(chose && "task" in chose && chose.task === beside.task)
   )
-    setChose({ project: beside.project, task: beside.task })
+    setChose({
+      machine: beside.machine,
+      project: beside.project,
+      task: beside.task,
+    })
   // One that started here is a Task as any other once the list has it:
   // gone from the list later, it gives its place to the next.
   if (asListed(chose, beside) !== chose) setChose(asListed(chose, beside))
-  const open = useCallback(({ project, task }: Row) => {
-    setChose({ project, task: task.id })
+  const open = useCallback(({ machine, project, task }: Row) => {
+    setChose({ machine, project, task: task.id })
     setFront(1)
   }, [])
+  // A machine is named on a row only where the list is of several.
+  const several = reached.length > 1
+  const called = useMemo(
+    () => new Map(reached.map(({ key, name }) => [key, name])),
+    [reached]
+  )
   const sections = useMemo(() => grouped(rows ?? []), [rows])
   const renderRow = useCallback(
     ({ item, section }: { item: Row; section: Section }) => (
-      <TaskRow row={item} group={section.group} now={read} onOpen={open} />
+      <TaskRow
+        row={item}
+        group={section.group}
+        on={several ? called.get(item.machine) : undefined}
+        now={read}
+        onOpen={open}
+      />
     ),
-    [open, read]
+    [open, read, several, called]
   )
   const styles = useStyles()
   const look = useLook()
@@ -410,16 +443,29 @@ function Tasks({
   // ends clear of it.
   const [foot, setFoot] = useState(0)
   const back = useCallback(() => setFront(0), [])
+  // What the second screen starts, or names, is on the machine it holds.
   const started = useCallback(
     (project: ProjectId, task: string) =>
-      setChose({ project, task, started: true }),
+      setChose((was) => ({
+        machine: was?.machine ?? FIRST,
+        project,
+        task,
+        started: true,
+      })),
     []
   )
-  const startsOf = useCallback((starts: ProjectId) => setChose({ starts }), [])
-  const into = startsIn(projects, beside)
-  // Only a link that is down: one still dialing, or refused, is said by
-  // the list in its own words.
-  const away = lost ? (machine ?? listSaid.yours) : undefined
+  const startsOf = useCallback(
+    (starts: ProjectId) =>
+      setChose((was) => ({ machine: was?.machine ?? FIRST, starts })),
+    []
+  )
+  const into = startsIn(reached, beside)
+  // The machine of what the second screen holds: its name, its Projects,
+  // and whether its link is down; one
+  // still dialing, or refused, is said by the list in its own words.
+  const its = reached.find(({ key }) => key === beside?.machine)
+  const machine = its?.name || listSaid.yours
+  const away = its && down(its) ? machine : undefined
   return (
     // The screens side by side, paged by the system's own scroll: a swipe
     // left anywhere goes to the next, as the window's columns lie.
@@ -457,10 +503,20 @@ function Tasks({
                 {listSaid.title}
               </Text>
               <View style={styles.under}>
-                <View
-                  style={[styles.dot, status.state === "open" && styles.dotOn]}
-                />
-                <Text style={styles.meta}>{machine ?? listSaid.machine}</Text>
+                {(reached.length > 0
+                  ? reached
+                  : [{ key: FIRST, name: "", status: undefined }]
+                ).map(({ key, name, status }) => (
+                  <View key={key} style={styles.machine}>
+                    <View
+                      style={[
+                        styles.dot,
+                        status?.state === "open" && styles.dotOn,
+                      ]}
+                    />
+                    <Text style={styles.meta}>{name || listSaid.machine}</Text>
+                  </View>
+                ))}
               </View>
             </View>
           }
@@ -495,11 +551,15 @@ function Tasks({
           {said ? (
             <Notice>
               <Text style={styles.noticeText}>{said}</Text>
-              {status.state === "refused" ? (
+              {refused ? (
                 <Pressable
                   accessibilityRole="button"
                   hitSlop={size.s3}
-                  onPress={onForget}
+                  onPress={() => {
+                    // The machines handed go with the pairing.
+                    machines.forget()
+                    onForget()
+                  }}
                 >
                   <Text style={styles.act}>{listSaid.pairAgain}</Text>
                 </Pressable>
@@ -508,7 +568,9 @@ function Tasks({
                 <Pressable
                   accessibilityRole="button"
                   hitSlop={size.s3}
-                  onPress={() => engine.wake()}
+                  onPress={() => {
+                    for (const { key } of reached) kept.engine(key).wake()
+                  }}
                 >
                   <Text style={styles.act}>{TRY_NOW}</Text>
                 </Pressable>
@@ -520,7 +582,7 @@ function Tasks({
               accessibilityLabel={startSaid.title}
               accessibilityRole="button"
               onPress={() => {
-                setChose({ starts: into })
+                setChose(into)
                 setFront(1)
               }}
               style={styles.newAt}
@@ -533,15 +595,15 @@ function Tasks({
           ) : null}
         </View>
       </View>
-      {beside ? (
+      {beside && place ? (
         <View style={{ width }}>
           <Task
             link={link}
-            paired={paired}
+            paired={place}
             second={beside}
             front={front === 1}
-            projects={projects}
-            machine={machine ?? listSaid.yours}
+            projects={its?.projects ?? NONE}
+            machine={machine}
             waiting={waiting(
               rows ?? [],
               "task" in beside ? beside.task : undefined
@@ -571,17 +633,21 @@ const TaskRow = memo(
     was.row.task === now.row.task &&
     was.row.in === now.row.in &&
     was.group === now.group &&
+    was.on === now.on &&
     agoOf(was.row.task, was.now) === agoOf(now.row.task, now.now)
 )
 
 function TaskLine({
   row,
   group,
+  on,
   now,
   onOpen,
 }: {
   row: Row
   group: Group
+  /** The machine it is on, by its name, where the list is of several. */
+  on: string | undefined
   /** The time the list was read at: a row's time is said from it. */
   now: number
   onOpen: (row: Row) => void
@@ -619,11 +685,11 @@ function TaskLine({
             {said.text}
           </Text>
         ) : null}
-        {calls && row.in ? (
+        {calls && (row.in || on) ? (
           <View style={styles.rowIn}>
-            <Sign name={row.in} />
+            {row.in ? <Sign name={row.in} /> : null}
             <Text numberOfLines={1} style={styles.meta}>
-              {row.in}
+              {[row.in, on].filter(Boolean).join(" · ")}
             </Text>
           </View>
         ) : null}
@@ -686,11 +752,14 @@ const useStyles = sheet((look) => ({
   big: { ...type.figure, color: look.foreground },
   under: {
     alignItems: "center",
+    columnGap: size.s3,
     flexDirection: "row",
-    gap: size.s2,
+    flexWrap: "wrap",
+    rowGap: size.s1,
     paddingBottom: size.s2,
     paddingTop: size.s1,
   },
+  machine: { alignItems: "center", flexDirection: "row", gap: size.s2 },
   dot: {
     backgroundColor: look.muted,
     borderRadius: size.full,

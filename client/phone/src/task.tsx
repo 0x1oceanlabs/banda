@@ -324,7 +324,9 @@ export const Task = memo(function Task({
             style={styles.page}
           >
             <shown.View
-              key={view}
+              // Another machine's page is another document: its place is
+              // asked for as it loads.
+              key={`${paired.hostKey} ${view}`}
               ref={at}
               route={route}
               style={styles.page}
