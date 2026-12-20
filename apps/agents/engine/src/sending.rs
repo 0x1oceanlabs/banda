@@ -164,6 +164,15 @@ pub enum Tells {
 }
 
 impl Tells {
+    /// Its name, as `agents.toml` writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Tells::Needs => "needs",
+            Tells::All => "all",
+            Tells::Asked => "asked",
+        }
+    }
+
     /// Whether news of `cause`, a Task at its Person's turn, or with none
     /// an account near its limit, opens the Arc's turn.
     pub fn lets(self, cause: Option<Calls>) -> bool {
@@ -456,15 +465,16 @@ pub fn arc(config: Option<&Path>) -> ArcSettings {
 /// Person's words (ADR 0165, decision 4). It signs unless the file says
 /// not, and with no file; a file, or one of the two keys, that does not
 /// read may have said not, so none signs by it. The words are none when
-/// it says none, or none that holds more than a blank.
-pub fn told(file: &Path) -> (Signs, Option<String>) {
+/// it says none, or none that holds more than a blank. And its `[arc]`,
+/// as an Arc's session is told it: none set where it does not read.
+pub fn told(file: &Path) -> (Signs, Option<String>, ArcSettings) {
     let Ok(text) = std::fs::read_to_string(file) else {
         let signs = if file.exists() {
             Signs::NONE
         } else {
             Signs::DEFAULT
         };
-        return (signs, None);
+        return (signs, None, ArcSettings::default());
     };
     // As the look reads it, what is wrong said in the log.
     let mut problems = Vec::new();
@@ -473,7 +483,7 @@ pub fn told(file: &Path) -> (Signs, Option<String>) {
         tracing::warn!(%problem, file = AgentsSettings::NAME);
     }
     let (Some(read), Ok(table)) = (read, text.parse::<toml::Table>()) else {
-        return (Signs::NONE, None);
+        return (Signs::NONE, None, ArcSettings::default());
     };
     // A key the file names but that did not read may have said not: one
     // with a wrong value, or one that fell under a table's heading.
@@ -488,7 +498,7 @@ pub fn told(file: &Path) -> (Signs, Option<String>) {
         .and_then(banda_kernel::words)
         .filter(|words| !words.is_empty())
         .map(str::to_owned);
-    (signs, words)
+    (signs, words, read.arc.unwrap_or_default())
 }
 
 /// Whether `table` names `key`, at its top or in a table of its own.
@@ -859,7 +869,7 @@ mod tests {
         // Its Person's words come with it.
         std::fs::write(&file, "instructions = \"Answer in Russian.\"\n").unwrap();
         let words = Some("Answer in Russian.".to_owned());
-        assert_eq!(told(&file), (Signs::DEFAULT, words));
+        assert_eq!(told(&file), (Signs::DEFAULT, words, ArcSettings::default()));
         let (_, keyed, problems) = resolved(Some("signature = false\n"));
         assert_eq!(keyed["signature"].from.line, Some(1));
         assert!(problems.is_empty());

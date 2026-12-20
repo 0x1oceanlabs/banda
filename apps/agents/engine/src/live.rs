@@ -55,7 +55,7 @@ use banda_kernel::{
     AgentId, AtWork, Holes, Listener, ModuleProject, Pass, ProjectId, Refusal, Working,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{Notify, oneshot};
@@ -376,17 +376,17 @@ impl Live {
         let pipe = self.pipe.as_ref()?;
         let (program, pass) = pipe.program(project, agent, thread, harness)?;
         let (name, machine) = (project.name(), pipe.machine());
+        let (signs, words, arc) = (self.agents_file.as_deref()).map_or(
+            (crate::sending::Signs::DEFAULT, None, Default::default()),
+            crate::sending::told,
+        );
         let at = prompt::Where {
             project: (!project.scratch()).then_some(name.as_str()),
             copy: project.copy(),
             machine: machine.as_deref(),
             // Only an Arc is told a Memory, and its Person's `[arc]`.
-            arc: memory
-                .is_some()
-                .then(|| crate::sending::arc(self.agents_file.as_deref().and_then(Path::parent))),
+            arc: memory.is_some().then_some(arc),
         };
-        let (signs, words) = (self.agents_file.as_deref())
-            .map_or((crate::sending::Signs::DEFAULT, None), crate::sending::told);
         let theirs = project.instructions();
         let mut told = prompt::told(&at, signs, words.as_deref(), theirs.as_deref());
         told.extend(memory);
