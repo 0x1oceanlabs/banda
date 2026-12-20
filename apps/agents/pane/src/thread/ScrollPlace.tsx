@@ -54,9 +54,22 @@ export function atEnd(view: HTMLElement) {
   return scrollHeight - scrollTop - clientHeight <= AT_END
 }
 
-/** The message at the top of `view`. */
+/** How much of `view`'s top lies under its place's own controls, in px,
+ * as the phone's bar (#4512): what a row aimed at the top clears, and
+ * what no reader sees (#4527). None in a window. */
+export function underOf(view: HTMLElement): number {
+  const under = getComputedStyle(view).getPropertyValue("--under-top")
+  return Number.parseFloat(under) || 0
+}
+
+/** Where a reader of `view` begins to see it: its top, below its place's
+ * own controls. */
+const seenTop = (view: HTMLElement) =>
+  view.getBoundingClientRect().top + underOf(view)
+
+/** The message at the top of `view`, under no control of its place. */
 function topOf(view: HTMLElement): string | undefined {
-  const top = view.getBoundingClientRect().top
+  const top = seenTop(view)
   for (const item of view.querySelectorAll<HTMLElement>(MESSAGE))
     if (item.getBoundingClientRect().bottom > top) return item.dataset.messageId
   return undefined
@@ -274,7 +287,7 @@ class Coming {
       // A draft gives its place to its message.
       if (!first?.isConnected) first = firstOf()
       if (!first) return true
-      const top = view.getBoundingClientRect().top
+      const top = seenTop(view)
       if (first.getBoundingClientRect().top >= top) return false
       this.scroll(first.dataset.messageId!, {
         align: "start",
@@ -317,16 +330,16 @@ function watchingLatest(view: HTMLElement) {
   const sent = view.querySelectorAll<HTMLElement>(`[${ANCHOR}="true"]`)
   const last = sent[sent.length - 1]
   if (!last) return false
-  const below =
-    last.getBoundingClientRect().top - view.getBoundingClientRect().top
+  const below = last.getBoundingClientRect().top - seenTop(view)
   return below >= 0 && below <= 2 * PEEK
 }
 
-/** Whether `item` fills `view`: it began on screen and runs past it. */
+/** Whether `item` fills `view`: it began on screen, under no control of
+ * its place, and runs past it. */
 function fills(view: HTMLElement, item: HTMLElement) {
-  const { top, bottom } = view.getBoundingClientRect()
+  const { bottom } = view.getBoundingClientRect()
   const at = item.getBoundingClientRect()
-  return at.top >= top && at.top < bottom && at.bottom > bottom
+  return at.top >= seenTop(view) && at.top < bottom && at.bottom > bottom
 }
 
 /**
