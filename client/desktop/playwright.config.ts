@@ -7,6 +7,9 @@ import { defineConfig } from "@playwright/test"
  * - `remote-bytes`, `-git`, `-move`, `-run`, `-settings`, `same-path`,
  *   `next-arc-away`, `next-composer`: they need a second machine over ssh;
  * - `themes`, `overview`: the glass is the desktop's;
+ * - `app-site`: a site's App draws its page in the desktop's webview;
+ * - `settings`: its tests write the machine's own window's keys, which
+ *   a tab shows and does not write (#4198);
  * - `placing`, `next-tiles`, `roma-day`: they try `banda` itself, whose calls reach
  *   the owner's arrangement, not the browser's (a spec's own go by
  *   `asWindow`);
