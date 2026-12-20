@@ -6,7 +6,7 @@
  * opens {@link AllModels} over the Pane. It draws {@link How} and says
  * the one thing chosen.
  */
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { useContext, useEffect, useEffectEvent, useRef, useState } from "react"
 import { Button } from "@banda/ui/components/button"
 import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
 import {
@@ -21,11 +21,12 @@ import {
   ChevronRightIcon,
   LayoutGridIcon,
   RotateCcwIcon,
+  SparklesIcon,
   StarIcon,
   XIcon,
   ZapIcon,
 } from "lucide-react"
-import { FOOTER_CONTROL } from "./footer"
+import { FOOTER_CONTROL, FoldRow, Folded, foldSide } from "./footer"
 import type { How, HowModel } from "./how"
 
 /** What the picker says was chosen. */
@@ -57,47 +58,61 @@ export function HowPicker({
   className?: string
 } & HowActs) {
   const [open, setOpen] = useState(false)
+  const fold = useContext(Folded)
   const { model, level, fast, name } = how
   const what = model ?? name
-  const label = [what, level?.name, fast?.on && fast.name]
-    .filter(Boolean)
-    .join(", ")
+  const said = [what, level?.name, fast?.on && fast.name].filter(Boolean)
   const close =
     <T,>(act: (value: T) => void) =>
     (value: T) => {
       setOpen(false)
       act(value)
+      fold?.()
     }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         disabled={disabled}
+        aria-label={`Model: ${said.join(", ")}`}
         render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn("min-w-0", FOOTER_CONTROL, className)}
-            aria-label={`Model: ${label}`}
-          />
+          fold ? (
+            <FoldRow icon={<SparklesIcon />} name="Model" />
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn("min-w-0", FOOTER_CONTROL, className)}
+            />
+          )
         }
       >
-        {emblem && <Emblem of={emblem} className="size-3.5" />}
-        <span className="shrink-100 truncate">{what}</span>
-        {level && (
-          <span
-            data-top={level.top || undefined}
-            className={cn(
-              "truncate",
-              level.top ? "text-effort-top" : "opacity-70"
+        {fold ? (
+          said.join(" · ")
+        ) : (
+          <>
+            {emblem && <Emblem of={emblem} className="size-3.5" />}
+            <span className="shrink-100 truncate">{what}</span>
+            {level && (
+              <span
+                data-top={level.top || undefined}
+                className={cn(
+                  "truncate",
+                  level.top ? "text-effort-top" : "opacity-70"
+                )}
+              >
+                {level.name}
+              </span>
             )}
-          >
-            {level.name}
-          </span>
+            {fast?.on && <ZapIcon aria-hidden fill="currentColor" />}
+          </>
         )}
-        {fast?.on && <ZapIcon aria-hidden fill="currentColor" />}
       </PopoverTrigger>
       {/* It floats as the chat's popups do (ADR 0058): a block's corner. */}
-      <PopoverContent side="top" align="end" className="w-72 gap-0 p-1">
+      <PopoverContent
+        side={foldSide(fold)}
+        align="end"
+        className="w-72 gap-0 p-1"
+      >
         <Heading>Model</Heading>
         {how.all.length === 0 ? (
           <p className="px-2 pb-1.5 text-meta text-muted-foreground">

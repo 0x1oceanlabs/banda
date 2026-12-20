@@ -51,17 +51,19 @@ function PopoverContent({
   anchor,
   variant = "card",
   size = "default",
+  keepMounted,
   className,
   ...props
 }: PopoverPrimitive.Popup.Props & {
   variant?: "card" | "menu"
   size?: "default" | "wide"
-} & Pick<
+} & Pick<PopoverPrimitive.Portal.Props, "keepMounted"> &
+  Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
   >) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal keepMounted={keepMounted}>
       <PopoverPrimitive.Positioner
         className="isolate z-top outline-none"
         anchor={anchor}

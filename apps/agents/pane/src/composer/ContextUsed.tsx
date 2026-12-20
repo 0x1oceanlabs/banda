@@ -10,7 +10,9 @@ const HALF_FULL = 50
 const NEARLY_FULL = 80
 
 /** How full the Agent's context is, from half full: a ring, and the
- * share; what it cost so far on hover, when the Harness says. */
+ * share, which gives way in a narrow Task as the foot's words do (#4538)
+ * while the ring stays; what it cost so far on hover, when the Harness
+ * says. */
 export function ContextUsed({ usage }: { usage: Usage }) {
   const share = shareOf(usage)
   if (share < HALF_FULL) return null
@@ -29,7 +31,7 @@ export function ContextUsed({ usage }: { usage: Usage }) {
         aria-label="Context used"
         getAriaValueText={() => words}
       />
-      {share}%
+      <span className="hidden @min-[18rem]/thread:inline">{share}%</span>
     </span>
   )
 }

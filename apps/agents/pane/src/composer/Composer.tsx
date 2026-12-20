@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -7,6 +8,11 @@ import {
 } from "react"
 import type { Image, Skill, TurnView, Usage } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@banda/ui/components/popover"
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -17,9 +23,10 @@ import {
 } from "@banda/ui/components/prompt-editor"
 import { useHere } from "@banda/core/react"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { quoted } from "@banda/ui/lib/prompt"
-import { PlusIcon } from "lucide-react"
+import { EllipsisIcon, PlusIcon } from "lucide-react"
 import { COMPOSER } from "../scopes"
 import { AttachmentList, type Attachments } from "./Attachments"
 import { CommentList } from "./CommentList"
@@ -29,7 +36,7 @@ import { ContextUsed } from "./ContextUsed"
 import { useDraft, useDraftComments } from "./drafts"
 import { steers, useEnterKey } from "./enter-key"
 import type { FindFiles } from "./FileMenu"
-import { FOOTER_CONTROL, FOOTER_ICON } from "./footer"
+import { FOOTER_CONTROL, FOOTER_ICON, Folded } from "./footer"
 import { recall } from "./history"
 import { useIntake } from "./intake"
 import { LONGEST, measure, sendable } from "./message"
@@ -168,10 +175,17 @@ export function Composer({
   const [comments, setComments] = useDraftComments(thread)
   // How far back ↑ has walked the history; 0 for not at all.
   const [back, setBack] = useState(0)
+  // The ⋯ of a narrow foot, open; what its picks call to shut it.
+  const [more, setMore] = useState(false)
+  const shut = useCallback(() => setMore(false), [])
   const enter = useEnterKey()
   const field = useRef<PromptEditorHandle>(null)
   const files = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
+  // Under 14rem of the Task, as the foot's other widths, a probe shows
+  // and the foot folds what the Task runs with into one ⋯ (#4538).
+  const under = useRef<HTMLSpanElement>(null)
+  const folds = useWiderThan(under, 1)
   useEffect(() => {
     if (focused) field.current?.focus()
   }, [focused])
@@ -314,6 +328,11 @@ export function Composer({
         void send(steers(enter, false))
       }}
     >
+      <span
+        ref={under}
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-0 @min-[14rem]/thread:hidden"
+      />
       {images.problem && (
         <p role="alert" className="px-1 text-meta text-destructive">
           {images.problem}
@@ -428,13 +447,41 @@ export function Composer({
               Plan
             </Button>
           )}
+          {/* In a narrow Task the controls fold into one ⋯ beside +
+              (#4538): its rows are the same controls, each drawn as a
+              row, kept while it is shut, so what one opened outlives it. */}
+          {folds && children && (
+            <Popover open={more} onOpenChange={setMore}>
+              <PopoverTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className={FOOTER_ICON}
+                    aria-label="Mode, account and model"
+                    title="Mode, account and model"
+                  />
+                }
+              >
+                <EllipsisIcon />
+              </PopoverTrigger>
+              <PopoverContent
+                variant="menu"
+                side="top"
+                align="start"
+                keepMounted
+              >
+                <Folded.Provider value={shut}>{children}</Folded.Provider>
+              </PopoverContent>
+            </Popover>
+          )}
           <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
             {!next && runs && written && stopKey && (
               <span className="px-1.5 text-meta whitespace-nowrap text-muted-foreground">
                 {stopKey} stops
               </span>
             )}
-            {children}
+            {!folds && children}
           </div>
           {usage && <ContextUsed usage={usage} />}
           <SendButton

@@ -46,12 +46,19 @@ async function shoot(name: string, ...popped: Page[]) {
   }
 }
 
+/** The ⋯ the foot's controls fold into under 14rem (#4538). */
+const FOLDED = "Mode, account and model"
+
 /** The composer's foot in `scope` keeps each part whole: each of its
  * buttons inside the composer's card and on none of the others (#4538). */
 async function footWhole(scope: Page | Locator) {
   const plus = scope.getByRole("button", { name: "Add files" })
-  // Its controls come with the Thread's settings.
-  await expect(scope.getByRole("button", { name: /^Model: / })).toBeVisible()
+  // Its controls come with the Thread's settings, or their ⋯ (#4538).
+  await expect(
+    scope
+      .getByRole("button", { name: /^Model: / })
+      .or(scope.getByRole("button", { name: FOLDED }))
+  ).toBeVisible()
   const form = plus.locator("xpath=ancestor::form[1]")
   const card = (await form.boundingBox())!
   // Every button's box at once, by its name.
@@ -83,7 +90,13 @@ async function footWhole(scope: Page | Locator) {
 test("a Task's Agent in a window of its own takes its tabs along, the card says where it is, Alt+W brings it back and archiving it closes its window (#4263)", async () => {
   window = await startWindow()
   const { app, page } = window
-  const { card } = await cardTask(window)
+  const { card, composer } = await cardTask(window)
+  // Its context three quarters full, so the ring shows (ADR 0031) and is
+  // seen to stay whole at every width, the ⋯'s too.
+  await composer.fill("later")
+  await composer.press("Enter")
+  const ring = { name: "Context used" } as const
+  await expect(card.getByRole("meter", ring)).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
   await card.getByRole("button", { name: "Open beside the Agent" }).click()
   await page.getByRole("menuitem", { name: "Terminal", exact: true }).click()
@@ -286,7 +299,13 @@ test("in a window of its own a terminal that runs a program asks before it close
 test("in a narrow window of its own Files' own buttons fold into one ⋯, whose rows run them, and come back as icons with room (#4524)", async () => {
   window = await startWindow()
   const { app, page } = window
-  const { card } = await cardTask(window)
+  const { card, composer } = await cardTask(window)
+  // Its context three quarters full, so the ring shows (ADR 0031) and is
+  // seen to stay whole at every width, the ⋯'s too.
+  await composer.fill("later")
+  await composer.press("Enter")
+  const ring = { name: "Context used" } as const
+  await expect(card.getByRole("meter", ring)).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
   await card.getByRole("button", { name: "Open beside the Agent" }).click()
   await page.getByRole("menuitem", { name: "Files" }).click()
@@ -327,7 +346,13 @@ test("in a narrow window of its own Files' own buttons fold into one ⋯, whose 
 test("the composer's foot keeps each part whole at 490 and 728, in a Task in a window of its own and in a New Task's draft: the words give way (#4538)", async () => {
   window = await startWindow()
   const { app, page } = window
-  const { card } = await cardTask(window)
+  const { card, composer } = await cardTask(window)
+  // Its context three quarters full, so the ring shows (ADR 0031) and is
+  // seen to stay whole at every width, the ⋯'s too.
+  await composer.fill("later")
+  await composer.press("Enter")
+  const ring = { name: "Context used" } as const
+  await expect(card.getByRole("meter", ring)).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
   await card.getByRole("button", { name: "Open beside the Agent" }).click()
   await page.getByRole("menuitem", { name: "Files" }).click()
@@ -337,16 +362,51 @@ test("the composer's foot keeps each part whole at 490 and 728, in a Task in a w
   window.banda("act", "pane.pop-out")
   const popped = await going
   await popped.waitForLoadState()
+  const folded = popped.getByRole("button", { name: FOLDED })
   for (const width of [728, 490]) {
     await popped.setViewportSize({ width, height: 760 })
     await shoot(`composer-foot-${width}`, popped)
     await footWhole(popped)
+    await expect(folded).toBeHidden()
+    await expect(popped.getByRole("meter", ring)).toBeVisible()
+    // Its share gives way as the foot's words do, the ring staying.
+    const share = expect(
+      popped
+        .getByRole("meter", ring)
+        .locator("xpath=following-sibling::span[1]")
+    )
+    await (width === 728 ? share.toBeVisible() : share.toBeHidden())
   }
-  // At 420, with Files beside, + and Mode still overlap by a few pixels,
-  // and a Harness's context ring fits not: #4538 holds it, its picture
-  // here.
+  // At 420, with Files beside, the Agent's column is under 14rem: Mode,
+  // Account and Model fold into one ⋯ beside +, whose rows are those
+  // controls, each with what is set now, and open their own menus.
   await popped.setViewportSize({ width: 420, height: 760 })
+  await footWhole(popped)
+  await expect(folded).toBeVisible()
+  const foot = folded.locator("xpath=ancestor::form[1]")
+  await expect(foot.getByRole("button", { name: /^Model: / })).toBeHidden()
+  await expect(foot.getByRole("meter", ring)).toBeVisible()
+  await folded.click()
+  const rows = popped
+    .getByRole("dialog")
+    .filter({ has: popped.getByRole("button", { name: /^Mode: / }) })
+  await expect(rows.getByRole("button", { name: /^Mode: / })).toBeVisible()
+  await expect(rows.getByRole("button", { name: /^Account: / })).toBeVisible()
+  const model = rows.getByRole("button", { name: "Model: Fast, Medium" })
+  await expect(model).toContainText("Fast · Medium")
   await shoot("composer-foot-420", popped)
+  await model.click()
+  await popped
+    .getByRole("radiogroup", { name: "Effort" })
+    .getByRole("radio", { name: "Max" })
+    .click()
+  await expect(
+    rows.getByRole("button", { name: "Model: Fast, Max" })
+  ).toContainText("Fast · Max")
+  await shoot("composer-foot-420-model", popped)
+  await popped.keyboard.press("Escape")
+  await popped.keyboard.press("Escape")
+  await expect(folded).toBeFocused()
   // A New Task's draft has the same foot.
   await page.setViewportSize({ width: 490, height: 760 })
   await page.keyboard.press("Alt+Enter")
