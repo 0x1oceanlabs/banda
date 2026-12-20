@@ -34,7 +34,7 @@ import type { Link, Native } from "./link"
 import { look } from "./look"
 import { type Asking, forget, kept, pair, type Paired } from "./pairing"
 import { start } from "./start"
-import { type Chose, second, startsIn, waiting } from "./screens"
+import { type Chose, second, settled, startsIn, waiting } from "./screens"
 import { type Shown, Task } from "./task"
 import { followTasks, type Named, type Row } from "./tasks"
 import { linkSaid, notAsked, standSaid, startSaid, titleSaid } from "./words"
@@ -272,8 +272,7 @@ function Tasks({
     setChose({ project: beside.project, task: beside.task })
   // One that started here is a Task as any other once the list has it:
   // gone from the list later, it gives its place to the next.
-  if (chose && "task" in chose && chose.started && beside && "row" in beside)
-    setChose({ project: chose.project, task: chose.task })
+  if (settled(chose, beside) !== chose) setChose(settled(chose, beside))
   const turn = setFront
   const open = useCallback(
     ({ project, task }: Row) => {
@@ -311,7 +310,7 @@ function Tasks({
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       overScrollMode="never"
-      scrollEnabled={beside !== undefined}
+      scrollEnabled={there}
       showsHorizontalScrollIndicator={false}
       onMomentumScrollEnd={({ nativeEvent }) =>
         setFront(Math.round(nativeEvent.contentOffset.x / width))
