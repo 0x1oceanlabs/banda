@@ -18,7 +18,7 @@ use crate::model::{
 };
 use crate::own_asks;
 use crate::rules::title::one_line;
-use crate::{elsewhere, starters, store, wakes};
+use crate::{elsewhere, store, wakes};
 use banda_kernel::{AgentId, Call, ModuleProject, Participant, ProjectId, Refusal, Right};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -447,9 +447,10 @@ const ONLY_AN_ARC: &str = "Only an Arc reads a Task of another Project, of those
 /// of it, read for the Arc `ask` names, of the Project the call comes
 /// from. Only while this Project is trusted, its Person takes that one's
 /// words (`elsewhere::reads_cards`), they may read here, and that Arc is
-/// theirs and hears this Project, as that Project says it now; and only a
-/// Task that works for them and is no Arc. It writes nothing, marks
-/// nothing seen, and reads a call's printed output to no one.
+/// theirs and hears this Project, as that Project says it now; and no
+/// Arc's Task, which holds its Person's words and its memory (#3418). It
+/// writes nothing, marks nothing seen, and reads a call's printed output
+/// to no one.
 pub async fn for_arc(call: &Call, ask: ReadFor) -> Result<TaskEntries, Refusal> {
     let here = call.project();
     let (Some(from), Some(agent)) = (call.delivered_from(), call.participant().agent()) else {
@@ -462,7 +463,8 @@ pub async fn for_arc(call: &Call, ask: ReadFor) -> Result<TaskEntries, Refusal> 
         return Err(Refusal::forbidden(not));
     }
     elsewhere::reads_cards(call).await?;
-    let person = call.own(Right::Read).await?;
+    // A Person this machine does not know reads nothing here.
+    call.own(Right::Read).await?;
     let hears = |hears: &Option<Vec<ProjectId>>| {
         hears
             .as_ref()
@@ -486,15 +488,14 @@ pub async fn for_arc(call: &Call, ask: ReadFor) -> Result<TaskEntries, Refusal> 
         ));
     }
     let task = ask.task;
-    let (_, theirs) = here
+    let (_, arc) = here
         .view(move |sql| {
-            let arc = store::thread(sql, task)?.is_some_and(|task| task.kind == TaskKind::Arc);
-            Ok(!arc && starters::own(sql, task, Some(person))?)
+            Ok(store::thread(sql, task)?.is_some_and(|task| task.kind == TaskKind::Arc))
         })
         .await?;
-    if !theirs {
+    if arc {
         return Err(Refusal::forbidden(
-            "Only a Task that works for your Person, and is no Arc, is read from another Project.",
+            "An Arc's Task is not read from another Project: ask it with `send`.",
         ));
     }
     let read = read(here, ask.task, ask.before, ask.entry).await?;
