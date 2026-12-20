@@ -1007,8 +1007,17 @@ impl Paired {
         if let Some(Err(error)) = passed.map(|now| self.write_handed(&now)) {
             tracing::warn!(%error, "what the devices are handed now was not kept");
         }
-        for device in &lost {
-            self.let_go(*device);
+        // What it invited, and the invitation it came by, go on under its
+        // id now (#3712); what a device that went leaves is let go of.
+        self.follow_invitations(log.read().renamed(&host_key));
+        // By each id it had too: a session begun before the logs met may
+        // have made an invitation by one since.
+        let ids = |id: DeviceId| {
+            let member = (log.read().devices.iter()).find(|one| one.device.id == id);
+            member.map_or(vec![id], |one| one.ids().collect())
+        };
+        for device in lost.iter().flat_map(|id| ids(*id)) {
+            self.let_go(device);
         }
         let expected = self.expects_no_removed(log.read());
         // The members first: who hears the count reads them too
@@ -3531,6 +3540,54 @@ mod tests {
         pair(&arc, &mac);
         assert_eq!(mac.0.pushes.all(), [(by_arc, to_mac.clone())]);
         assert_eq!(arc.0.pushes.all(), [(by_arc, to_arc.clone())]);
+    }
+
+    /// What a phone keeps here follows its id as two machines' logs meet
+    /// (#3712): a subscription said by the id it had before lands under
+    /// the one that stays, and the invitations it made go on under it.
+    /// Removed, it is refused a subscription, and keeps nothing.
+    #[test]
+    fn what_a_device_keeps_here_follows_its_id_and_a_removed_one_keeps_nothing() {
+        let ((_at_arc, arc), (_at_mac, mac)) = (machine(), machine());
+        let owner = crate::invited::Owner::machine;
+        pair(&arc, &mac);
+        let phone = || add(&URL_SAFE_NO_PAD.encode([9; 32]), "Phone");
+        let by_arc = arc.add_as(phone(), None, arc.0.owner).unwrap().id;
+        let by_mac = mac.add_as(phone(), None, mac.0.owner).unwrap().id;
+        let invites =
+            |paired: &Paired, by| (paired.invite(Some(by), paired.0.owner, None, None).unwrap()).0;
+        let (made_arc, made_mac) = (invites(&arc, by_arc), invites(&mac, by_mac));
+        let (arcs, macs) = (arc.entries(), mac.entries());
+        arc.take(owner(), macs).unwrap();
+        mac.take(owner(), arcs).unwrap();
+        let stays = [by_arc, by_mac]
+            .into_iter()
+            .find(|id| arc.device(*id).is_some());
+        let stays = stays.expect("one stays");
+        for (paired, made) in [(&arc, &made_arc), (&mac, &made_mac)] {
+            let invitations = paired.0.invitations.lock().unwrap();
+            let one = (invitations.iter()).find(|one| one.id == *made);
+            assert_eq!(one.expect("kept").holds.by, Some(stays));
+        }
+        // Said by either id, as a session begun before the logs met says it.
+        let to = push::tests::subscription("https://push.example/1");
+        for paired in [&arc, &mac] {
+            for said in [by_arc, by_mac] {
+                paired.keep_push(said, Some(to.clone())).unwrap();
+                assert_eq!(paired.0.pushes.all(), [(stays, to.clone())]);
+            }
+        }
+        // An invitation its session made by the id it had before, since.
+        let gone = if stays == by_arc { by_mac } else { by_arc };
+        invites(&arc, gone);
+        arc.remove(owner(), stays, None).unwrap();
+        for said in [by_arc, by_mac] {
+            arc.keep_push(said, None).unwrap();
+            let refused = arc.keep_push(said, Some(to.clone())).unwrap_err();
+            assert_eq!(refused.code, banda_kernel::Code::NotFound);
+        }
+        assert_eq!(arc.0.pushes.all(), []);
+        assert!(arc.0.invitations.lock().unwrap().is_empty());
     }
 
     /// A window that counts at its own machine alone, paired by a code

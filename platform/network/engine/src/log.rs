@@ -401,6 +401,12 @@ impl Read {
             .filter(move |one| one.removed_for(host_key).is_none())
             .flat_map(|one| one.also.iter().map(|was| (*was, one.device.id)))
     }
+
+    /// The id that stands now for a device known before as `id`, at the
+    /// machine of `host_key`; none where it had no other.
+    pub fn now_of(&self, host_key: &str, id: DeviceId) -> Option<DeviceId> {
+        (self.renamed(host_key).find(|(was, _)| *was == id)).map(|(_, now)| now)
+    }
 }
 
 /// The device of `key` among `devices` that is paired now.

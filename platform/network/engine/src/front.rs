@@ -5,7 +5,7 @@
 //! the `notifications` module's to say: this one has the facts, and sends.
 
 use crate::invited::person;
-use crate::{NetworkModule, Paired, PushTo, Pushed, asks, written};
+use crate::{NetworkModule, Paired, PushTo, Pushed, Subscription, asks, written};
 use banda_kernel::{Call, DeviceId, Nothing, PersonId, Refusal, Stream, watching_as};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -59,11 +59,48 @@ impl Paired {
         });
     }
 
+    /// Keeps where `device`'s pushes go, under the id that stands for it
+    /// now: a session begun before two logs met says the id it had then
+    /// (#3712). A device paired here no more is refused, and nothing is
+    /// kept.
+    pub(super) fn keep_push(
+        &self,
+        device: DeviceId,
+        to: Option<Subscription>,
+    ) -> Result<(), Refusal> {
+        {
+            // A member's is removed under `changing`, then let go of.
+            let _changing = self.0.changing.lock().unwrap();
+            let apart = self.0.members_devices.lock().unwrap();
+            if (apart.iter()).any(|one| one.id == device && one.removed_at.is_none()) {
+                drop(apart);
+                return self.0.pushes.keep(device, to);
+            }
+        }
+        // Held as `settle` holds them, so no change of the log comes between.
+        let log = self.0.log.lock().unwrap();
+        let known = self.0.known.lock().unwrap();
+        let live =
+            |id: &DeviceId| (known.iter()).any(|one| one.id == *id && one.removed_at.is_none());
+        let now = match live(&device) {
+            true => Some(device),
+            false => (log.read().now_of(&self.host_key_text(), device)).filter(live),
+        };
+        // Forgetting is never refused: the file may keep a removed one's.
+        let Some(now) = now else {
+            return match to {
+                None => self.0.pushes.keep(device, None),
+                Some(_) => Err(no_device()),
+            };
+        };
+        self.0.pushes.keep(now, to)
+    }
+
     /// Pushes `pushed` to `device`, where it said a push reaches it; or
     /// says why none went.
     pub async fn push(&self, device: DeviceId, pushed: &Pushed) -> Result<(), Refusal> {
         if self.paired_now(device).is_none() {
-            return Err(Refusal::not_found("This machine has no such device."));
+            return Err(no_device());
         }
         let took = self.0.pushes.has(device);
         let sent = self.0.pushes.push(device, pushed).await;
@@ -75,11 +112,16 @@ impl Paired {
     }
 }
 
+/// What a call about a device this machine has not paired now is told.
+fn no_device() -> Refusal {
+    Refusal::not_found("This machine has no such device.")
+}
+
 impl NetworkModule {
     pub(super) async fn push_to(&self, call: Call, to: PushTo) -> Result<(), Refusal> {
         let (paired, device) = (self.paired.clone(), asks(&call)?);
         written(move || {
-            paired.0.pushes.keep(device, to.subscription)?;
+            paired.keep_push(device, to.subscription)?;
             paired.0.kept.send_modify(|kept| *kept += 1);
             Ok(())
         })
