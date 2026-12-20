@@ -8,6 +8,7 @@ import {
   drives,
   fit,
   leftFor,
+  NOT_YET,
   type Frame,
   gettingWords,
   type Looks,
@@ -15,6 +16,7 @@ import {
   overWords,
   placed,
   RESTS,
+  takesActs,
   type Told,
   Watching,
 } from "./watching"
@@ -425,4 +427,18 @@ test("a tab its Agent left for another, as the machine's list says it, is driven
   expect(leftFor(listed(false, "a2"), 100001, "a1")).toBe(false)
   expect(leftFor(listed(undefined), 100001, "a1")).toBe(false)
   expect(leftFor([], 100001, "a1")).toBe(false)
+})
+
+test("a tab shown again takes no click or key over its kept picture until its watch is live; a page that failed or a machine away takes none either (#4696)", () => {
+  const getting = { ...NOT_YET }
+  const live: Told = { ...NOT_YET, phase: "live" }
+  // The kept picture stands while the watch gets its first frame.
+  expect(takesActs(getting, false, true)).toBe(false)
+  // Its own first frame came.
+  expect(takesActs(live, false, true)).toBe(true)
+  expect(takesActs(live, false, false)).toBe(false)
+  expect(
+    takesActs({ ...live, failed: "ERR_NAME_NOT_RESOLVED" }, false, true)
+  ).toBe(false)
+  expect(takesActs(live, true, true)).toBe(false)
 })
