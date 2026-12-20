@@ -35,6 +35,10 @@ export const LEFT = {
   action: "Open Banda here",
 }
 
+/** How long a Pane's tab waits to look again for a window that may be
+ * reloading, in ms: about a page's start. */
+const AGAIN = 1000
+
 /** The window's tab and the Pane a tab of `name` draws, where a window
  * opened it for one. */
 function poppedBy(name: string): { by: string; pane: string } | undefined {
@@ -187,8 +191,12 @@ export function browserPopped(
     },
     ask: (asked: PoppedAsk): void => {
       if (!mine) return
-      void there(mine.by).then((yes) => {
-        if (yes) return say({ is: "ask", by: mine.by, asked })
+      void there(mine.by).then(async (yes) => {
+        // A window that reloads claims its name again as its page starts:
+        // one more look, a moment later (#4665).
+        if (!yes) await new Promise((done) => on.setTimeout(done, AGAIN))
+        if (yes || (await there(mine.by)))
+          return say({ is: "ask", by: mine.by, asked })
         toast.warning(LEFT.title, {
           id: LEFT.title,
           action: {

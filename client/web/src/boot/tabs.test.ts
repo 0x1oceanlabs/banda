@@ -42,6 +42,7 @@ function tabOf(name = "", self = "w1", { stays = false, locks = {} } = {}) {
       setItem: (key: string, value: string) => kept.set(key, value),
     },
     crypto: { randomUUID: () => "made" },
+    setTimeout: (done: () => void) => setTimeout(done),
     open: vi.fn((url: string, name: string): Window | null => {
       const tab = {
         closed: false,
@@ -213,11 +214,21 @@ test("a Pane's tab asks its window nothing once it went, however it went, and of
   await settled()
   expect(asked).toEqual([zoom])
 
-  // Its window went, closed or crashed: its lock is free.
+  // A window that reloads claims its name again a moment later: the
+  // ask waits for it, and goes.
+  held.delete("banda-pane:w1")
+  pane.ask(zoom)
+  held.add("banda-pane:w1")
+  await settled()
+  await settled()
+  expect(asked).toEqual([zoom, zoom])
+
+  // Its window went, closed or crashed: its lock stays free.
   held.delete("banda-pane:w1")
   pane.ask(zoom)
   await settled()
-  expect(asked).toEqual([zoom])
+  await settled()
+  expect(asked).toEqual([zoom, zoom])
   expect(toast.warning).toHaveBeenLastCalledWith(LEFT.title, {
     id: LEFT.title,
     action: { label: LEFT.action, onClick: expect.any(Function) },
