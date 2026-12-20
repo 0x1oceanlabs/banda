@@ -8393,11 +8393,10 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                 "method": "agents.entries",
                 "kind": "call",
                 "does": "read",
-                "description": "One Task of this Project, or, for an Arc, of another it hears \
-                    (`project`, ADR 0207), in few words: its latest messages and replies \
-                    whole, each call by its title and how it stands, and how its turns stand. \
+                "description": "One Task, in few words: its latest messages and replies whole, \
+                    each call by its title and how it stands, and how its turns stand. \
                     `earlier` in the answer says more came before: pass it as `before`. \
-                    `entry` reads one entry whole, as a call with what its command printed.",
+                    `entry` reads one entry whole.",
                 "schema": read["schema"].clone()
             }
         ])
