@@ -28,6 +28,7 @@ import { paneHost } from "@banda/ui/pane"
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react"
 import { type Readable, Store } from "@banda/core"
 import { device } from "../boot"
+import { top } from "./top/stack"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
 import { copyOf, draftOf, nameOf, showsOf, useLabel } from "../registry"
@@ -35,6 +36,7 @@ import {
   AsideContext,
   FlowContext,
   KeptNamesContext,
+  KeysHeldContext,
   type Naming,
   NamingContext,
   PaneMenusContext,
@@ -251,7 +253,11 @@ export function Kept({
                   <NamingContext value={naming}>
                     <PaneMenusContext value={tiled.menus}>
                       <RunContext value={run}>
-                        <RunsContext value={runs}>{children}</RunsContext>
+                        <RunsContext value={runs}>
+                          <KeysHeldContext value={top}>
+                            {children}
+                          </KeysHeldContext>
+                        </RunsContext>
                       </RunContext>
                     </PaneMenusContext>
                   </NamingContext>
