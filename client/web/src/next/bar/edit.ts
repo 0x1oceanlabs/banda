@@ -33,7 +33,8 @@ export function useBarEdit(engine: Engine | undefined) {
   // new one would end Edit bar (`Bar.tsx`'s cleanup).
   const editBar = useCallback((to: BarEdit | undefined) => {
     const no = to && words.current
-    if (no) toast(no)
+    // One toast however often it is asked.
+    if (no) toast(no, { id: "bar.fixed" })
     else setEdit(to)
     return no || undefined
   }, [])
