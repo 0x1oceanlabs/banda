@@ -118,7 +118,7 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
         /** What was written before this document said anything: its
          * script may not listen yet, and the view drops a line no one
          * hears. None once it has spoken. */
-        waits?: string[]
+        waits?: { id: number; line: string }[]
       }
     | undefined
 
@@ -212,8 +212,8 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
           id,
           text,
           route: `#${route}`,
-        })
-        if (load.waits) load.waits.push(line)
+        } satisfies PhoneSays)
+        if (load.waits) load.waits.push({ id, line })
         else shows.say(load.token, line)
       })
     },
@@ -224,7 +224,9 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
       // The document speaks, so it hears: what waited for it goes first.
       const waited = load.waits
       load.waits = undefined
-      for (const line of waited ?? []) shows.say(load.token, line)
+      // But for what was given back to the box meanwhile, as unsent.
+      for (const { id, line } of waited ?? [])
+        if (load.written.has(id)) shows.say(load.token, line)
       // Each line goes to the document that was there as it was asked.
       const say = (answer: PhoneSays) => {
         if (now === load) shows.say(load.token, JSON.stringify(answer))
