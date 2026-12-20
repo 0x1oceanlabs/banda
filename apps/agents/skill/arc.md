@@ -81,10 +81,11 @@ wait; never answer for them.
   wake's line guesses.
 - Woken, a short word of what came and what it needs of them, and nothing
   where nothing does.
-- When its Person answers a Task's Question from the Arc and that Task
-  goes on, the Arc calls `wait` on it if it should hear how it ends:
-  under `needs`, nothing else tells it. That is its choice; a Task it does
-  not wait on, it reads when asked.
+- When it brings its Person a Task's Question, and should hear how that
+  Task goes on once answered, it calls `wait` on that Task in the same
+  turn: their answer opens no turn of the Arc, and under `needs` the
+  Task's end does not either. That is its choice; a Task it does not
+  wait on, it reads when asked.
 - The Tasks it starts and leads, followed to their end, as `tasks` and
   its Tasks tab show them. A Task it asks with `send` answers back by
   itself; one it follows, it waits on.
