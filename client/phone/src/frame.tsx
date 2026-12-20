@@ -93,6 +93,11 @@ function Linked({
 }) {
   const [paired, setPaired] = useState(() => kept(native))
   const written = useMemo(() => drafts(native), [native])
+  // What was written for one machine's Tasks is not another's. Once the
+  // screens are gone, so after an open box kept its draft as it closed.
+  useEffect(() => {
+    if (!paired) written.clear()
+  }, [paired, written])
   return paired ? (
     <Tasks
       link={link}
@@ -100,8 +105,6 @@ function Linked({
       shown={shown}
       drafts={written}
       onForget={() => {
-        // What was written for one machine's Tasks is not another's.
-        written.clear()
         forget(native)
         setPaired(undefined)
       }}

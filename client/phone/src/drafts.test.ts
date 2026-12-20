@@ -40,11 +40,15 @@ test("the file is bounded: the oldest written go first, and a long one is cut", 
   for (let task = 0; task < MOST + 3; task++) kept.keep(`t${task}`, "x")
   // Written again, the first is the latest and stays.
   kept.keep("t3", "y")
+  // Kept again unchanged, as each time the app goes behind, one is too.
+  kept.keep("t1", "x")
   kept.keep("more", "z".repeat(LONGEST + 10))
   const again = drafts(native)
   expect(again.of("t0")).toBe("")
   expect(again.of("t4")).toBe("")
   expect(again.of("t3")).toBe("y")
+  expect(again.of("t1")).toBe("x")
+  expect(again.of("t5")).toBe("")
   expect(again.of("more")).toHaveLength(LONGEST)
   expect(JSON.parse(native.read("drafts.json") ?? "[]")).toHaveLength(MOST)
 })

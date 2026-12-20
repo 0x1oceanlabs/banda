@@ -65,11 +65,12 @@ export function drafts(native: Pick<Native, "read" | "write">): Drafts {
   return {
     of: (task) => kept.get(task) ?? "",
     keep: (task, text) => {
-      if ((kept.get(task) ?? "") === text && !stale) return
-      // Written again, a draft is the latest.
+      const same = (kept.get(task) ?? "") === text
+      // Kept again, a draft is the latest, the same text too: the oldest
+      // go first where there are too many.
       kept.delete(task)
       if (text) kept.set(task, text)
-      write()
+      if (!same || stale) write()
     },
     clear: () => {
       if (kept.size === 0 && !stale) return

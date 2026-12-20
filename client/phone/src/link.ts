@@ -83,6 +83,8 @@ export type Link = {
 export function link(native: Native, origin = ORIGIN): Link {
   const key = native.start(origin)
   const sockets = new Map<number, (heard: Heard) => void>()
+  /** Each socket's mark that a pause began while it was the crate's. */
+  const cuts = new Map<number, () => void>()
   let count = 0
   // Once a process, as the link is: nothing takes the listener away.
   native.addListener("onLink", (heard) => sockets.get(heard.socket)?.(heard))
@@ -99,10 +101,14 @@ export function link(native: Native, origin = ORIGIN): Link {
     /** Whether the crate was asked for it: one it was not has nothing
      * there to send on or to close. */
     let asked = false
+    /** Whether a pause began while the crate had it: what closes it
+     * before it opened is the pause, whenever the crate says so. */
+    let cut = false
     const end = () => {
       if (over) return
       over = true
       sockets.delete(id)
+      cuts.delete(id)
       made.onclose?.()
     }
     const made: Socket = {
@@ -120,19 +126,32 @@ export function link(native: Native, origin = ORIGIN): Link {
     }
     sockets.set(id, (heard) => {
       if (heard.ev === "open") {
+        // A dial the crate had not begun as the pause closed what it
+        // had opens behind it: the phone has no link there.
+        if (paused) {
+          why = PAUSED
+          native.close(id)
+          return end()
+        }
         opened = true
         why = undefined
         made.onopen?.()
       } else if (heard.ev === "text") made.onmessage?.({ data: heard.text })
       else {
         // What the pause closed mid-dial ended for the pause, whatever
-        // the crate says of it.
-        if (!opened) why = paused ? PAUSED : heard.why
+        // the crate says of it, and whenever: the app may be back by then.
+        if (!opened) why = cut || paused ? PAUSED : heard.why
         end()
       }
     })
-    const dial = () => {
+    cuts.set(id, () => {
+      if (asked) cut = true
+    })
+    const dial = (): void => {
       if (over) return
+      // A pause still on its way closes what the crate has: a dial waits
+      // it out, and the next one begun meanwhile, so none takes it.
+      if (pausing) return void pausing.then(dial)
       try {
         // Behind, nothing is dialled: the socket closed, as one whose
         // address the link refuses.
@@ -145,10 +164,7 @@ export function link(native: Native, origin = ORIGIN): Link {
         queueMicrotask(end)
       }
     }
-    // A pause still on its way closes what the crate has: a dial waits
-    // it out, so it is not taken by it.
-    if (pausing) void pausing.then(dial)
-    else dial()
+    dial()
     return made
   }
 
@@ -159,6 +175,7 @@ export function link(native: Native, origin = ORIGIN): Link {
     pause: async () => {
       if (paused) return
       paused = true
+      for (const mark of cuts.values()) mark()
       const mine = (pausing = native.pause().catch(() => {
         // What the crate did not close ends with its idle time; nothing
         // new is dialled either way.
