@@ -135,8 +135,9 @@ pub trait Wake: Serialize + Send + 'static {
     const METHOD: &'static str;
     /// The Arc it wakes.
     fn arc(&self) -> ThreadId;
-    /// The Task it is of, which its line names by its ID alone (#4613).
-    fn task(&self) -> ThreadId;
+    /// The one Task it is of, which its line names by its ID alone
+    /// (#4613); none where it is of several.
+    fn task(&self) -> Option<ThreadId>;
     /// What an Arc is told once by.
     fn once(&self) -> Once;
     /// Why a Task calls its Person; none for an account near its limit.
@@ -153,8 +154,8 @@ impl Wake for ArcWake {
         self.arc
     }
 
-    fn task(&self) -> ThreadId {
-        self.task
+    fn task(&self) -> Option<ThreadId> {
+        Some(self.task)
     }
 
     fn once(&self) -> Once {
@@ -749,11 +750,11 @@ fn woken<W: Wake>(
         return Ok(());
     }
     let (says, agent) = wake.says(from);
-    let task = Place {
+    let task = wake.task().map(|thread| Place {
         project: from,
-        thread: wake.task(),
-    };
-    waits::tell_within(tx, arc, (&says, &agent), Some(task), rule.turns_a_day)
+        thread,
+    });
+    waits::tell_within(tx, arc, (&says, &agent), task, rule.turns_a_day)
 }
 
 /// Whether `arc` is an Arc of `person` here, not in the Archive.

@@ -7,23 +7,17 @@
  * does not find, as one gone or on a machine not reached, shows nothing.
  */
 import { useCallback } from "react"
-import type { Place, TaskCard, ThreadList } from "@banda/contract/agents"
+import type { Engine, ProjectId } from "@banda/contract"
+import type { TaskCard, ThreadList } from "@banda/contract/agents"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useThreadAround } from "../../thread/context"
 import { openElsewhere } from "./Messages"
 
-export function NoticeTask({ of }: { of: Place }) {
+export function NoticeTask({ thread }: { thread: string }) {
   const { engine, project, acts } = useThreadAround()
   const read = useCallback(
-    () =>
-      engine
-        .call(
-          "agents.tasks",
-          { scope: "person", task: of.thread, short: true },
-          { project }
-        )
-        .then((list) => cardOf(list, of)),
-    [engine, project, of]
+    () => cardRead(engine, project, thread),
+    [engine, project, thread]
   )
   const found = useRead(read)
   const card = found.state === "ready" ? found.value : undefined
@@ -48,10 +42,45 @@ export function NoticeTask({ of }: { of: Place }) {
   )
 }
 
-/** The card of the Task `of` names, where the read found it: in its own
- * Project's list, or another's. */
-export function cardOf(list: ThreadList, of: Place): TaskCard | undefined {
+/** How long a Task's card read stays the one its lines show: a read goes
+ * to every Project of the Person, on each of their machines, so lines of
+ * the same Task share it, and one shown again after reads anew. */
+const FRESH = 60_000
+
+const reads = new WeakMap<
+  Engine,
+  Map<string, { at: number; card: Promise<TaskCard | undefined> }>
+>()
+
+/** The card of `thread`, read from `project` across the Person's Projects,
+ * or the read of it made less than [FRESH] ago. */
+function cardRead(
+  engine: Engine,
+  project: ProjectId,
+  thread: string
+): Promise<TaskCard | undefined> {
+  const held = reads.get(engine) ?? new Map()
+  reads.set(engine, held)
+  const key = `${project} ${thread}`
+  const kept = held.get(key)
+  if (kept && Date.now() - kept.at < FRESH) return kept.card
+  const card = engine
+    .call(
+      "agents.tasks",
+      { scope: "person", task: thread, short: true },
+      { project }
+    )
+    .then((list) => cardOf(list, thread))
+  // One refused or broken is read again next time.
+  card.catch(() => held.delete(key))
+  held.set(key, { at: Date.now(), card })
+  return card
+}
+
+/** The card of `thread` where the read found it: in its own Project's list,
+ * or another's, wherever it went since (a Task's ID is its own). */
+export function cardOf(list: ThreadList, thread: string): TaskCard | undefined {
   return [...(list.cards ?? []), ...(list.elsewhere ?? [])].find(
-    (card) => card.task === of.thread && card.project === of.project
+    (card) => card.task === thread
   )
 }

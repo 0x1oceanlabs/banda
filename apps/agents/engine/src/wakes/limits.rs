@@ -63,8 +63,10 @@ impl Wake for ArcWarning {
         self.arc
     }
 
-    fn task(&self) -> ThreadId {
-        self.task
+    /// None: it is told once for the window, of whichever Task on the
+    /// account came first, and its line is of the account, not of one.
+    fn task(&self) -> Option<ThreadId> {
+        None
     }
 
     /// By the window alone: several Projects carry one, each its own Task.
