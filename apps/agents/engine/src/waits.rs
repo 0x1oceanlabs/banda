@@ -556,19 +556,17 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
 /// is only posted, for the Agent's next turn. News the Arc waits on
 /// asked for its turn, as its Person's message does: it counts, and is
 /// not held. With no bound, as [`tell`]. The Person reads `says`, the
-/// Agent `agent` (#4581).
+/// Agent `reads` (#4581).
 pub(crate) fn tell_within(
     tx: &mut Tx<'_>,
     thread: ThreadId,
-    (says, agent): (&str, &str),
+    (says, reads): (&str, &str),
     bound: Option<u32>,
 ) -> Result<(), Error> {
-    let Some(most) = bound else {
-        return tell_both(tx, thread, says, Some(agent), "", None);
+    let most = match bound {
+        Some(most) if store::told_since(tx.sql(), thread, midnight(tx.now()))? >= most => most,
+        _ => return tell_both(tx, thread, says, Some(reads), "", None),
     };
-    if store::told_since(tx.sql(), thread, midnight(tx.now()))? < most {
-        return tell_both(tx, thread, says, Some(agent), "", None);
-    }
     let Some((_, by)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
     };
@@ -578,8 +576,8 @@ pub(crate) fn tell_within(
             short(line)
         )
     };
-    let (says, agent) = (held(says, "you let it"), held(agent, "its Person lets it"));
-    put(tx, Participant::Agent(by), thread, &says, Some(agent))
+    let (says, reads) = (held(says, "you let it"), held(reads, "its Person lets it"));
+    put(tx, Participant::Agent(by), thread, &says, Some(reads))
 }
 
 /// When `now`'s day began on this machine's clock, both in ms: its
