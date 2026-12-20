@@ -1,11 +1,12 @@
 ---
-status: proposed
-date: 2026-12-19
+status: accepted
+date: 2026-12-20
 ---
 
 # A Mac's Banda signed with a Developer ID updates itself
 
-_Waits for Roma's word. It builds what Roma chose on 2026-11-12, "way 2",
+_Accepted by Roma on 2026-12-20 ("Принять", on the card of this ADR). It
+builds what Roma chose on 2026-11-12, "way 2",
 an Apple Developer ID, which ADR 0121 kept for later ("With a Developer
 ID, CI signs and notarizes the Mac's app, and it updates itself as the
 AppImage does; this goes, and the cask stays for installing"). It is the
