@@ -103,6 +103,12 @@ pub struct Stands {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub does: Option<Does>,
+    /// It is its reader's turn, but it calls them for nothing: they wrote
+    /// in it before the one it calls, and see it unread with no sound,
+    /// notice or push (`rings.rs`, #4574).
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
 }
 
 /// What a running turn does: a tool call of its kind, thinking, or writing
@@ -313,6 +319,12 @@ impl Ring {
     /// Whether it calls them, as a list leaves it unsaid.
     pub fn rings(&self) -> bool {
         *self == Ring::Rings
+    }
+
+    /// Whether it reaches them at all, by a call or unread with none: they
+    /// wrote in it (#4574).
+    pub fn reaches(&self) -> bool {
+        *self != Ring::Nothing
     }
 }
 

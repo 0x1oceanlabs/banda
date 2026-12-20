@@ -37,6 +37,7 @@ impl Stands {
             since: None,
             by: None,
             does: None,
+            quiet: false,
         }
     }
 
@@ -48,12 +49,18 @@ impl Stands {
             since: None,
             by: None,
             does: None,
+            quiet: false,
         }
     }
 
     /// What calls is `by`, which began to at `since`.
     pub const fn from(self, by: Option<Uuid>, since: Option<i64>) -> Stands {
         Stands { by, since, ..self }
+    }
+
+    /// Calling its reader for nothing where `quiet`.
+    const fn quiet(self, quiet: bool) -> Stands {
+        Stands { quiet, ..self }
     }
 }
 
@@ -67,14 +74,29 @@ const OPEN: Stands = Stands::at(Stand::Open);
 /// its latest turn unseen, a wake, and a step that waits; and with none
 /// of these, it waits on what it waits on, if anything (ADR 0168,
 /// decision 1). What it asks, its latest turn unseen and a step that
-/// waits are only for one it rings (`rings.rs`): for another they are not
-/// their turn.
+/// waits are the turn of one it rings, and, `quiet`, of another who wrote
+/// in it, who sees them unread with no call (`rings.rs`, #4574); one who
+/// never wrote sees none of them.
 ///
 /// What calls says which it is, and since when (#3715): since the Question asked first, or
 /// since the Task came to rest after its turn ([`LatestTurn::rested`]),
 /// and no earlier than a wake by itself. It is read of what is kept, so a
 /// call is as old after the Archive, a mark unread or a move as before.
 pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
+    stands_for(thread, now, holds, thread.rung.reaches())
+}
+
+/// Where `thread` stands as [`stands`] says it, but that what it asks, its
+/// latest turn unseen and a step that waits are its reader's turn only
+/// where it calls them: for the bar's counts, which follow whom a Task
+/// calls and count its work where it calls them for nothing (#4574).
+pub fn calling(thread: &ListedThread, now: i64, holds: bool) -> Stands {
+    stands_for(thread, now, holds, thread.rung.rings())
+}
+
+/// Where `thread` stands, its calls its reader's turn where `theirs`.
+fn stands_for(thread: &ListedThread, now: i64, holds: bool, theirs: bool) -> Stands {
+    let unrung = !thread.rung.rings();
     if (thread.later.as_ref()).is_some_and(|later| asleep(later, now)) {
         let does = match thread.asking.is_empty() {
             false => Some(Does::Asking),
@@ -88,11 +110,16 @@ pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
     if thread.is_archived() {
         return Stands::at(Stand::Archived);
     }
+    // A wake by itself calls them, and comes before what only marks it
+    // unread for them.
+    let woken = woke_at(thread, now).map(|_| (Calls::Woke, false));
     if let Some(first) = thread.asking.first()
-        && thread.rung.rings()
+        && theirs
+        && !(unrung && woken.is_some())
     {
         return Stands::turn(Calls::Asking)
-            .from(Some(first.item.into()), asked_since(thread, first, now));
+            .from(Some(first.item.into()), asked_since(thread, first, now))
+            .quiet(unrung);
     }
     // A sub-agent at work after its turn ended keeps the Task at work
     // (ADR 0103, decision 19).
@@ -103,19 +130,26 @@ pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
         true => Stand::Open,
         false => Stand::WaitsOn,
     };
-    (ended(thread).or_else(|| woke_at(thread, now).map(|_| Calls::Woke)))
-        .or_else(|| {
-            let held = holds && thread.rung.rings() && plans::waits(&thread.thread.plan).is_some();
-            held.then_some(Calls::Held)
-        })
-        .map_or(Stands::at(quiet), |calls| {
-            let latest = thread.latest.as_ref();
-            let rested = latest.and_then(|latest| latest.rested);
-            Stands::turn(calls).from(
+    let ended = ended(thread, theirs).map(|calls| (calls, unrung));
+    (if unrung {
+        woken.or(ended)
+    } else {
+        ended.or(woken)
+    })
+    .or_else(|| {
+        let held = holds && theirs && plans::waits(&thread.thread.plan).is_some();
+        held.then_some((Calls::Held, unrung))
+    })
+    .map_or(Stands::at(quiet), |(calls, unrung)| {
+        let latest = thread.latest.as_ref();
+        let rested = latest.and_then(|latest| latest.rested);
+        Stands::turn(calls)
+            .from(
                 latest.map(|latest| latest.turn.into()),
                 rested.max(woke(thread, now)),
             )
-        })
+            .quiet(unrung)
+    })
 }
 
 /// Since when `asks`, which `thread` asks, calls its Person: anew from when
@@ -128,9 +162,9 @@ pub fn asked_since(thread: &ListedThread, asks: &Asking, now: i64) -> Option<i64
 /// they have not seen it. One they stopped tells them nothing, and
 /// neither does one that went into a wait (ADR 0168, decision 1), unless
 /// a step of its Plan waits for them.
-fn ended(thread: &ListedThread) -> Option<Calls> {
+fn ended(thread: &ListedThread, theirs: bool) -> Option<Calls> {
     let latest = thread.latest.as_ref()?;
-    if thread.seen == Some(latest.turn) || !thread.rung.rings() {
+    if thread.seen == Some(latest.turn) || !theirs {
         return None;
     }
     let state = latest.state;

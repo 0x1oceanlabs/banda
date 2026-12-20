@@ -23,4 +23,10 @@ by?: string,
  * its Question, so `stand` says neither, and its Mark and what may
  * be done with it need them, as "When it's done" and quitting.
  */
-does?: Does, };
+does?: Does, 
+/**
+ * It is its reader's turn, but it calls them for nothing: they wrote
+ * in it before the one it calls, and see it unread with no sound,
+ * notice or push (`rings.rs`, #4574).
+ */
+quiet?: boolean, };

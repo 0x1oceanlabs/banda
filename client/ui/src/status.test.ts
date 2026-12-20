@@ -396,6 +396,17 @@ test("a step of its Plan that waits holds a Task in Your turn once seen, as one 
   })
 })
 
+test("a turn that ended for one who wrote before the one it calls is theirs and calls them for nothing (#4574)", () => {
+  const quiet = thing({
+    id: "q",
+    mark: "done",
+    stands: { stand: "turn", calls: "done", quiet: true },
+  })
+  expect(standOf(quiet, 100)).toBe("turn")
+  expect(callsOf({ s: [quiet] }, 100)).toEqual([])
+  expect(attentionOf({ s: [quiet] }, 100)).toEqual(attentionOf({ s: [] }, 100))
+})
+
 test("what asks, failed or finished unseen calls, with what it said", () => {
   const one = (id: string, mark: Listed["mark"], more = {}): Listed =>
     thing({ id, title: id, mark, ...more })
