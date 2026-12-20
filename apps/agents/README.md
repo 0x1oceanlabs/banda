@@ -1388,6 +1388,15 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   reads it; `entry` reads one entry whole, its texts shortened to 40 000
   characters together. The handoff's own choice of entries for a Harness
   (`handoff.rs`) is another rule, by bytes and for one prompt.
+  An Arc reads a Task of another Project it hears the same way, with
+  `project` (ADR 0207, decision 1): `entries::across` asks that Project
+  `agents.entries_for` with no receipt, on any of its Person's machines
+  (`ModuleProject::ask`), and `entries::for_arc` answers there. Both
+  Projects trusted, neither named out by the other's Person (#3518), the
+  Arc as its own Project lists it now (`agents.arcs`, asked back, not
+  the wakes' cache), no Arc's Task, and an entry whole only for a message
+  or a reply. It writes nothing there. An engine from before refuses
+  `entries_for`, and the Arc is told to update Banda on that machine.
 - **Agents talk by writing to each other's Threads** (ADR 0019, decision
   4). One module is the door, `talk.rs`: an Agent's tell and its ask of
   another Project's Task (`talk::write`), its wait (`talk::wait`) and the
