@@ -204,7 +204,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   then, or made since, is not told. An Arc's own
   facts wake no Arc; an engine that knows no
   `wake_arc` is let be. As its engine opens its Project, each Arc catches
-  up once (decision 9, effect `arc-catch-up`): after a second for the
+  up once (decision 9, effect `arc-catch-up`, `wakes/catch_up.rs`): after a second for the
   network to join, it reads `agents.at_turn` (the caller's Person's Tasks
   at their turn, why and which turn, no words) on this machine and the
   others, again while a machine does not answer, some thirty seconds,
