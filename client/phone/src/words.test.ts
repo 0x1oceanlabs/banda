@@ -1,7 +1,71 @@
+import type { ListedThread } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 
 import { invitation } from "./pairing"
-import { notAsked } from "./words"
+import { agoSaid, notAsked, rowSaid } from "./words"
+
+const task = (over: object) =>
+  ({ id: "a", title: "a", asking: [], ...over }) as unknown as ListedThread
+
+test("a time is short and still: now, minutes, hours, days", () => {
+  const now = 1_000_000_000
+  const ago = (seconds: number) => agoSaid(now - seconds * 1000, now)
+  expect(ago(0)).toBe("now")
+  expect(ago(59)).toBe("now")
+  expect(ago(14 * 60 + 5)).toBe("14m")
+  expect(ago(2 * 3600 + 59 * 60)).toBe("2h")
+  expect(ago(3 * 86_400 + 5)).toBe("3d")
+  // A clock that is behind the machine's says now, never a time to come.
+  expect(ago(-30)).toBe("now")
+})
+
+test("a row says the word of what calls and what it is about, from what the Task carries", () => {
+  expect(
+    rowSaid(
+      task({
+        stands: { stand: "turn", calls: "asking" },
+        asking: [{ item: "i", title: "Send 4 invoices to clients?" }],
+        message: "Make the invoices",
+      })
+    )
+  ).toEqual({ word: "Asks", text: "Send 4 invoices to clients?" })
+  expect(
+    rowSaid(
+      task({
+        stands: { stand: "turn", calls: "held" },
+        asking: [{ item: "i", title: "Let it in?", held: "Site: the copy" }],
+      })
+    )
+  ).toEqual({ word: "Held", text: "Site: the copy" })
+  // Done, failed and woke say what the Task was last asked to do: its
+  // first line.
+  expect(
+    rowSaid(
+      task({
+        stands: { stand: "turn", calls: "done" },
+        message: "Rewrite the hero\nand the three plans",
+      })
+    )
+  ).toEqual({ word: "Done", text: "Rewrite the hero" })
+  expect(rowSaid(task({ stands: { stand: "turn", calls: "failed" } }))).toEqual(
+    { word: "Failed", text: "" }
+  )
+  // A Question and a held message on one Task: the word's own is said.
+  const both = [
+    { item: "h", title: "Let it in?", held: "Site: the copy" },
+    { item: "q", title: "Send 4 invoices?" },
+  ]
+  expect(
+    rowSaid(task({ stands: { stand: "turn", calls: "asking" }, asking: both }))
+  ).toEqual({ word: "Asks", text: "Send 4 invoices?" })
+  expect(
+    rowSaid(task({ stands: { stand: "turn", calls: "held" }, asking: both }))
+  ).toEqual({ word: "Held", text: "Site: the copy" })
+  expect(rowSaid(task({ message: "  " }))).toBeUndefined()
+  expect(rowSaid(task({ message: "Read the mail" }))).toEqual({
+    text: "Read the mail",
+  })
+})
 
 const KEY = "k".repeat(43)
 const SECRET = "s".repeat(43)

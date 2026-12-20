@@ -6,6 +6,8 @@ import { oneOf } from "@banda/contract/one"
 
 import {
   boxOf,
+  grouped,
+  shows,
   routeTo,
   second,
   asListed,
@@ -143,4 +145,40 @@ test("only a Task's Pane is the Task a Thread started as", () => {
   expect(taskOf({ kind: "agents.task", args: {} })).toBeUndefined()
   expect(taskOf({ kind: "agents.task", args: { thread: 1 } })).toBeUndefined()
   expect(taskOf({ kind: "files.file", args: { thread: "t1" } })).toBeUndefined()
+})
+
+test("the list lies in three groups: the Person's turn, open, and at work", () => {
+  const working = { stands: { stand: "working" } } as Partial<ListedThread>
+  const rows = [
+    row("w", working),
+    row("o1"),
+    row("a", asks),
+    row("d", calls("done")),
+    row("o2", { stands: { stand: "later" } } as Partial<ListedThread>),
+  ]
+  expect(
+    grouped(rows).map(({ group, data }) => [
+      group,
+      data.map(({ task }) => task.id),
+    ])
+  ).toEqual([
+    ["turn", ["a", "d"]],
+    ["open", ["o1", "o2"]],
+    ["working", ["w"]],
+  ])
+  // A group of none is left out.
+  expect(grouped([row("o1")]).map(({ group }) => group)).toEqual(["open"])
+})
+
+test("a Task's Mark shows what calls first, then where it stands", () => {
+  const of = (stands: object) =>
+    shows(row("a", { stands } as Partial<ListedThread>).task)
+  expect(of({ stand: "turn", calls: "asking" })).toBe("asks")
+  expect(of({ stand: "turn", calls: "held" })).toBe("asks")
+  for (const call of ["failed", "done", "woke"])
+    expect(of({ stand: "working", calls: call })).toBe(call)
+  for (const stand of ["working", "later", "waits_on"])
+    expect(of({ stand })).toBe(stand)
+  expect(of({ stand: "turn" })).toBe("open")
+  expect(shows(row("a").task)).toBe("open")
 })

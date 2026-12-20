@@ -7,7 +7,7 @@ import { Frame } from "./src/frame"
 export default function App() {
   return (
     <>
-      <StatusBar style="light" />
+      <StatusBar style="auto" />
       <Frame native={BandaLink} shown={BandaPage} />
     </>
   )

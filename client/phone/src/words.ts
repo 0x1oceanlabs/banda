@@ -7,21 +7,71 @@ import type { ListedThread } from "@banda/contract/agents"
 
 import { PAUSED } from "./losses"
 
-/** Where a Task stands, in a word; none for one at rest with nothing to
- * say. Where several are true at once the order is the window's
- * (`MARK_ORDER` in `client/ui/src/lib/mark-state.ts`, ADR 0099, decision
- * 9): failed, asking, woke, done, working, then what calls no one. */
-export function standSaid(task: ListedThread): string | undefined {
-  const { stand, calls } = task.stands ?? {}
-  if (calls === "failed") return "Failed"
-  if (calls === "asking") return "Asks you"
-  if (calls === "woke") return "Woke"
-  if (calls === "done") return "Done"
-  if (calls === "held") return "Held"
-  if (stand === "working") return "Working"
-  if (stand === "waits_on") return "Waits"
-  if (stand === "later") return "Later"
-  return undefined
+/** What a row says under a Task's title: the word of what calls, and
+ * what it is about. A Question is said by its own title; else the first
+ * line of what the Task was last asked to do. None where the Task
+ * carries neither. */
+export function rowSaid(
+  task: ListedThread
+): { word?: string; text: string } | undefined {
+  const calls = task.stands?.calls
+  const word = calls && CALLS[calls]
+  // The one the word is of: a message held, or a Question.
+  const held = calls === "held"
+  const asked =
+    held || calls === "asking"
+      ? (task.asking.find((one) => (one.held != null) === held) ??
+        task.asking[0])
+      : undefined
+  const text = (asked?.held ?? asked?.title ?? task.message ?? "")
+    .trim()
+    .split("\n")[0]
+  return text || word ? { ...(word && { word }), text } : undefined
+}
+const CALLS = {
+  asking: "Asks",
+  held: "Held",
+  failed: "Failed",
+  woke: "Woke",
+  done: "Done",
+} as const
+
+/** How long ago `then` was, short and still: now for the first
+ * minute, then 14m, 2h, 3d, as the window's cards say a time (ADR 0098, decision 8). */
+export function agoSaid(then: number, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - then) / 1000))
+  if (seconds < 60) return "now"
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`
+  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h`
+  return `${Math.floor(seconds / 86_400)}d`
+}
+
+/** The list's own words. */
+export const listSaid = {
+  title: "Inbox",
+  /** The machine's line while its name is not known. */
+  machine: "Your machine",
+  /** The machine in a line, while its name is not known. */
+  yours: "your machine",
+  groups: { turn: "Your turn", open: "Open", working: "Working" },
+  none: "No Tasks on this machine yet.",
+  reading: "Reading your Tasks…",
+  pairAgain: "Pair again",
+}
+
+/** The Pair screen's words. */
+export const pairSaid = {
+  title: "Banda",
+  what: "Your Agents work on your computers. This phone follows them, answers them and starts new work.",
+  how: "On your machine, open Banda's Settings, Devices, and make an invitation. Paste its link here.",
+  link: "Invitation link",
+  pair: "Pair",
+  pairing: "Pairing…",
+  /** The link did not start: the device's key was not given. */
+  noStart: "Banda could not start",
+  noKey: (why: string) =>
+    `This phone did not give Banda its key: ${why}. Unlock the phone, then try again.`,
+  again: "Try again",
 }
 
 /** A Task's title, or what one with none yet is called. */
@@ -50,6 +100,7 @@ export const startSaid = {
 export const noPageSaid = {
   /** Its renderer died again and again (`deaths` in `page.ts`). */
   stopped: "This Task keeps stopping on this phone.",
+  again: "Try again",
   /** The phone's WebView cannot keep the page's bridge to its main
    * document alone. */
   old: "This phone's Android System WebView is too old to show a Task. Update it in the Play Store.",
@@ -63,6 +114,8 @@ const not = (why: string) => `Not sent · ${why}`
 export const boxSaid = {
   /** What the empty box says it is for. */
   asks: "Write a message",
+  /** The round button, for one who hears it. */
+  send: "Send",
   not,
   noLink: (machine: string) => not(`no link to ${machine}`),
   noPage: not("the Task is not shown yet"),

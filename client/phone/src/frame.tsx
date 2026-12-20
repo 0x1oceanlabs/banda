@@ -8,6 +8,7 @@
 import { Engine, type ProjectId, type Status } from "@banda/contract"
 import {
   type ComponentRef,
+  type ReactNode,
   memo,
   useCallback,
   useEffect,
@@ -17,37 +18,56 @@ import {
 } from "react"
 import {
   AppState,
-  FlatList,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
+  SectionList,
   Text,
   TextInput,
   useWindowDimensions,
   View,
 } from "react-native"
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context"
 
 import { type Drafts, drafts } from "./drafts"
 import type { Link, Native } from "./link"
 import { behind, settled } from "./losses"
-import { look } from "./look"
+import { Fade, Glass, Notice } from "./glass"
+import { Icon, Mark, Sign } from "./icons"
+import { dim, sheet, size, tone, type, useLook, weight } from "./look"
 import { type Asking, forget, kept, pair, type Paired } from "./pairing"
 import { start } from "./start"
-import { type Chose, second, asListed, startsIn, waiting } from "./screens"
+import {
+  type Chose,
+  type Group,
+  grouped,
+  asListed,
+  second,
+  shows,
+  startsIn,
+  waiting,
+} from "./screens"
 import { type Shown, Task } from "./task"
 import { followTasks, type Named, type Row } from "./tasks"
 import {
+  agoSaid,
   linkSaid,
   notAsked,
-  standSaid,
+  listSaid,
+  pairSaid,
+  rowSaid,
   startSaid,
   titleSaid,
   TRY_NOW,
 } from "./words"
+
+/** A group of the list, with its rows. */
+type Section = { group: Group; data: Row[] }
 
 /** What the machine shows this phone by until the Person names it. */
 const NAME = Platform.OS === "ios" ? "iPhone" : "Android phone"
@@ -56,29 +76,81 @@ export function Frame({ native, shown }: { native: Native; shown: Shown }) {
   // Once a process: the link, and the client on its ports. One that did
   // not start is said, and started when the Person asks again.
   const [started, setStarted] = useState(() => start(native))
+  const styles = useStyles()
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.screen}>
+      <View style={styles.screen}>
         {"link" in started ? (
           <Linked native={native} link={started.link} shown={shown} />
         ) : (
-          <View style={styles.pair}>
-            <Text style={styles.title}>Banda could not start</Text>
-            <Text style={styles.refused}>
-              This phone did not give Banda its key: {started.failed}. Unlock
-              the phone, then try again.
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setStarted(start(native))}
-              style={styles.button}
-            >
-              <Text style={styles.buttonText}>Try again</Text>
-            </Pressable>
-          </View>
+          <Hello>
+            <Text style={styles.calm}>{pairSaid.noStart}</Text>
+            <Text style={styles.calm}>{pairSaid.noKey(started.failed)}</Text>
+            <Main onPress={() => setStarted(start(native))}>
+              {pairSaid.again}
+            </Main>
+          </Hello>
         )}
-      </SafeAreaView>
+      </View>
     </SafeAreaProvider>
+  )
+}
+
+/** The screen that greets: Banda's Mark and name, and what the phone is
+ * for, over what the Person is to do. */
+function Hello({ children }: { children: ReactNode }) {
+  const styles = useStyles()
+  const look = useLook()
+  const insets = useSafeAreaInsets()
+  return (
+    <KeyboardAvoidingView
+      style={styles.screen}
+      // Neither system lays the screen out again for its keyboard: Android
+      // draws edge to edge, as `app.json` asks, so its window is not
+      // resized either. The padding is the keyboard's height over this view.
+      behavior="padding"
+    >
+      <ScrollView
+        contentContainerStyle={[
+          styles.hello,
+          { paddingTop: insets.top, paddingBottom: insets.bottom },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Mark shows="open" color={look.foreground} at={size.face} />
+        <Text style={styles.name}>{pairSaid.title}</Text>
+        <Text style={styles.what}>{pairSaid.what}</Text>
+        {children}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  )
+}
+
+/** The screen's main button: the text's colour, round. */
+function Main({
+  children,
+  off = false,
+  onPress,
+}: {
+  children: string
+  off?: boolean
+  onPress: () => void
+}) {
+  const styles = useStyles()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: off }}
+      disabled={off}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.main,
+        off && styles.off,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Text style={styles.mainText}>{children}</Text>
+    </Pressable>
   )
 }
 
@@ -168,42 +240,31 @@ function Pair({
     setAsking(true)
   }
 
+  const styles = useStyles()
+  const look = useLook()
+  const off = asking || text.trim() === ""
   return (
-    // Neither system lays the screen out again for its keyboard: Android
-    // draws edge to edge, as `app.json` asks, so its window is not resized
-    // either. The padding is the keyboard's height over this view.
-    <KeyboardAvoidingView style={styles.screen} behavior="padding">
-      <View style={styles.pair}>
-        <Text style={styles.title}>Pair with your machine</Text>
-        <Text style={styles.muted}>
-          On your machine, open Banda's Settings, Devices, and make an
-          invitation. Paste its link here.
-        </Text>
-        <TextInput
-          accessibilityLabel="Invitation link"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoFocus
-          editable={!asking}
-          onChangeText={setText}
-          onSubmitEditing={ask}
-          placeholder="Invitation link"
-          placeholderTextColor={look.muted}
-          returnKeyType="go"
-          style={styles.input}
-          value={text}
-        />
-        <Pressable
-          accessibilityRole="button"
-          disabled={asking || text.trim() === ""}
-          onPress={ask}
-          style={[styles.button, (asking || text.trim() === "") && styles.dim]}
-        >
-          <Text style={styles.buttonText}>{asking ? "Pairing…" : "Pair"}</Text>
-        </Pressable>
-        {said ? <Text style={styles.refused}>{said}</Text> : null}
-      </View>
-    </KeyboardAvoidingView>
+    <Hello>
+      <Text style={styles.how}>{pairSaid.how}</Text>
+      <TextInput
+        accessibilityLabel={pairSaid.link}
+        autoCapitalize="none"
+        autoCorrect={false}
+        editable={!asking}
+        onChangeText={setText}
+        onSubmitEditing={ask}
+        placeholder={pairSaid.link}
+        placeholderTextColor={look.muted}
+        returnKeyType="go"
+        selectionColor={look.foreground}
+        style={styles.field}
+        value={text}
+      />
+      <Main off={off} onPress={ask}>
+        {asking ? pairSaid.pairing : pairSaid.pair}
+      </Main>
+      {said ? <Text style={styles.calm}>{said}</Text> : null}
+    </Hello>
   )
 }
 
@@ -236,6 +297,15 @@ function Tasks({
   )
   const [status, setStatus] = useState<Status>({ state: "connecting" })
   const [rows, setRows] = useState<Row[]>()
+  /** The time the rows' times are said from: when the list was read, and
+   * each half minute after while the app is in front. */
+  const [read, setRead] = useState(0)
+  useEffect(() => {
+    const tick = setInterval(() => {
+      if (AppState.currentState === "active") setRead(Date.now())
+    }, 30_000)
+    return () => clearInterval(tick)
+  }, [])
   const [projects, setProjects] = useState<Named[]>([])
   const [failed, setFailed] = useState<string>()
 
@@ -245,6 +315,7 @@ function Tasks({
       engine,
       (now, of) => {
         setRows(now)
+        setRead(Date.now())
         setProjects(of)
         setFailed(undefined)
       },
@@ -276,6 +347,7 @@ function Tasks({
       else {
         link.resume()
         engine.wake()
+        setRead(Date.now())
       }
     }
     // A link that starts while the app is behind already is paused too.
@@ -320,19 +392,24 @@ function Tasks({
   // One that started here is a Task as any other once the list has it:
   // gone from the list later, it gives its place to the next.
   if (asListed(chose, beside) !== chose) setChose(asListed(chose, beside))
-  const turn = setFront
-  const open = useCallback(
-    ({ project, task }: Row) => {
-      setChose({ project, task: task.id })
-      turn(1)
-    },
-    [turn]
-  )
+  const open = useCallback(({ project, task }: Row) => {
+    setChose({ project, task: task.id })
+    setFront(1)
+  }, [])
+  const sections = useMemo(() => grouped(rows ?? []), [rows])
   const renderRow = useCallback(
-    ({ item }: { item: Row }) => <TaskRow row={item} onOpen={open} />,
-    [open]
+    ({ item, section }: { item: Row; section: Section }) => (
+      <TaskRow row={item} group={section.group} now={read} onOpen={open} />
+    ),
+    [open, read]
   )
-  const back = useCallback(() => turn(0), [turn])
+  const styles = useStyles()
+  const look = useLook()
+  const insets = useSafeAreaInsets()
+  // What floats over the list's end, New and a notice with it: the list
+  // ends clear of it.
+  const [foot, setFoot] = useState(0)
+  const back = useCallback(() => setFront(0), [])
   const started = useCallback(
     (project: ProjectId, task: string) =>
       setChose({ project, task, started: true }),
@@ -342,10 +419,7 @@ function Tasks({
   const into = startsIn(projects, beside)
   // Only a link that is down: one still dialing, or refused, is said by
   // the list in its own words.
-  const away =
-    status.state === "lost" || status.state === "away"
-      ? (machine ?? "your machine")
-      : undefined
+  const away = lost ? (machine ?? listSaid.yours) : undefined
   return (
     // The screens side by side, paged by the system's own scroll: a swipe
     // left anywhere goes to the next, as the window's columns lie.
@@ -363,54 +437,101 @@ function Tasks({
         setFront(Math.round(nativeEvent.contentOffset.x / width))
       }
     >
-      <View style={{ width }}>
-        <View style={styles.bar}>
-          <Text style={styles.title}>Tasks</Text>
-          <Text style={styles.muted}>{machine ?? "Your machine"}</Text>
-        </View>
-        {said ? (
-          <View style={styles.notice}>
-            <Text style={styles.noticeText}>{said}</Text>
-            {status.state === "refused" ? (
-              <Pressable accessibilityRole="button" onPress={onForget}>
-                <Text style={styles.link}>Pair again</Text>
-              </Pressable>
-            ) : null}
-            {lost ? (
-              <Pressable
-                accessibilityRole="button"
-                hitSlop={look.gap}
-                onPress={() => engine.wake()}
-              >
-                <Text style={styles.link}>{TRY_NOW}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-        <FlatList
-          data={rows ?? []}
+      <View style={[styles.screen, { width }]}>
+        <SectionList<Row, Section>
+          sections={sections}
           keyExtractor={(row) => row.task.id}
-          ItemSeparatorComponent={Separator}
+          stickySectionHeadersEnabled={false}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.list,
+            {
+              paddingTop: insets.top + size.s2,
+              paddingBottom:
+                insets.bottom + Math.max(foot, size.capsule) + size.s6,
+            },
+          ]}
+          ListHeaderComponent={
+            <View style={styles.head}>
+              <Text accessibilityRole="header" style={styles.big}>
+                {listSaid.title}
+              </Text>
+              <View style={styles.under}>
+                <View
+                  style={[styles.dot, status.state === "open" && styles.dotOn]}
+                />
+                <Text style={styles.meta}>{machine ?? listSaid.machine}</Text>
+              </View>
+            </View>
+          }
           ListEmptyComponent={
             <Text style={styles.empty}>
-              {rows ? "No Tasks on this machine yet." : "Reading your Tasks…"}
+              {rows ? listSaid.none : listSaid.reading}
             </Text>
           }
+          renderSectionHeader={({ section }) => (
+            <View style={styles.section}>
+              <Text style={styles.meta}>{listSaid.groups[section.group]}</Text>
+              {section.group === "turn" ? (
+                <Text style={styles.count}>{section.data.length}</Text>
+              ) : null}
+            </View>
+          )}
           renderItem={renderRow}
         />
-        {into ? (
-          <Pressable
-            accessibilityLabel={startSaid.title}
-            accessibilityRole="button"
-            onPress={() => {
-              setChose({ starts: into })
-              turn(1)
-            }}
-            style={styles.new}
-          >
-            <Text style={styles.newText}>+ {startSaid.new}</Text>
-          </Pressable>
-        ) : null}
+        {/* The rows go under the clock and under the glass below with no
+            line: the ground takes them at both edges. */}
+        <Fade solid={insets.top} fades={size.s4} />
+        <Fade
+          up
+          solid={Math.max(insets.bottom, size.s3)}
+          fades={size.capsule + size.s4}
+        />
+        <View
+          pointerEvents="box-none"
+          onLayout={({ nativeEvent }) => setFoot(nativeEvent.layout.height)}
+          style={[styles.foot, { bottom: Math.max(insets.bottom, size.s3) }]}
+        >
+          {said ? (
+            <Notice>
+              <Text style={styles.noticeText}>{said}</Text>
+              {status.state === "refused" ? (
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={size.s3}
+                  onPress={onForget}
+                >
+                  <Text style={styles.act}>{listSaid.pairAgain}</Text>
+                </Pressable>
+              ) : null}
+              {lost ? (
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={size.s3}
+                  onPress={() => engine.wake()}
+                >
+                  <Text style={styles.act}>{TRY_NOW}</Text>
+                </Pressable>
+              ) : null}
+            </Notice>
+          ) : null}
+          {into ? (
+            <Pressable
+              accessibilityLabel={startSaid.title}
+              accessibilityRole="button"
+              onPress={() => {
+                setChose({ starts: into })
+                setFront(1)
+              }}
+              style={styles.newAt}
+            >
+              <Glass pressed style={styles.new}>
+                <Icon name="plus" color={look.foreground} at={size.glyph} />
+                <Text style={styles.newText}>{startSaid.new}</Text>
+              </Glass>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
       {beside ? (
         <View style={{ width }}>
@@ -420,7 +541,7 @@ function Tasks({
             second={beside}
             front={front === 1}
             projects={projects}
-            machine={machine ?? "your machine"}
+            machine={machine ?? listSaid.yours}
             waiting={waiting(
               rows ?? [],
               "task" in beside ? beside.task : undefined
@@ -438,88 +559,205 @@ function Tasks({
   )
 }
 
-const Separator = () => <View style={styles.separator} />
+/** How long ago a Task came to stand as it does, said from `now`. */
+const agoOf = (task: Row["task"], now: number) =>
+  agoSaid(task.stands?.since ?? task.updated_at, now)
 
 /** A row is drawn again only as its own Task reads otherwise: a Project
  * not read again gives the same Tasks. */
 const TaskRow = memo(
   TaskLine,
-  (was, now) => was.row.task === now.row.task && was.row.in === now.row.in
+  (was, now) =>
+    was.row.task === now.row.task &&
+    was.row.in === now.row.in &&
+    was.group === now.group &&
+    agoOf(was.row.task, was.now) === agoOf(now.row.task, now.now)
 )
 
-function TaskLine({ row, onOpen }: { row: Row; onOpen: (row: Row) => void }) {
-  const stand = standSaid(row.task)
+function TaskLine({
+  row,
+  group,
+  now,
+  onOpen,
+}: {
+  row: Row
+  group: Group
+  /** The time the list was read at: a row's time is said from it. */
+  now: number
+  onOpen: (row: Row) => void
+}) {
+  const styles = useStyles()
+  const look = useLook()
+  const state = shows(row.task)
+  const color = tone(look, state)
+  const calls = group === "turn"
+  const said = calls ? rowSaid(row.task) : undefined
   return (
     <Pressable
       accessibilityRole="button"
       onPress={() => onOpen(row)}
-      style={styles.row}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
-      <Text numberOfLines={1} style={styles.rowTitle}>
-        {titleSaid(row.task)}
-      </Text>
-      <Text numberOfLines={1} style={styles.muted}>
-        {[stand, row.in].filter(Boolean).join(" · ")}
-      </Text>
+      <View style={styles.rowMark}>
+        <Mark shows={state} color={color} />
+      </View>
+      <View style={styles.rowBody}>
+        <View style={styles.rowTop}>
+          <Text
+            numberOfLines={1}
+            style={[styles.rowTitle, group === "working" && styles.rowQuiet]}
+          >
+            {titleSaid(row.task)}
+          </Text>
+          <Text style={[styles.time, calls && { color }]}>
+            {agoOf(row.task, now)}
+          </Text>
+        </View>
+        {said ? (
+          <Text numberOfLines={1} style={styles.rowSaid}>
+            {said.word ? <Text style={styles.word}>{said.word} </Text> : null}
+            {said.text}
+          </Text>
+        ) : null}
+        {calls && row.in ? (
+          <View style={styles.rowIn}>
+            <Sign name={row.in} />
+            <Text numberOfLines={1} style={styles.meta}>
+              {row.in}
+            </Text>
+          </View>
+        ) : null}
+      </View>
     </Pressable>
   )
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: look.background },
-  pair: { flex: 1, padding: look.pad, gap: look.gap, justifyContent: "center" },
-  new: {
-    backgroundColor: look.card,
-    borderColor: look.border,
-    borderRadius: look.radius * 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    bottom: look.pad,
-    paddingHorizontal: look.pad,
-    paddingVertical: look.gap,
-    position: "absolute",
-    right: look.pad,
+const useStyles = sheet((look) => ({
+  // A screen keeps its glass's halo to itself: its neighbour stands beside it.
+  screen: { backgroundColor: look.background, flex: 1, overflow: "hidden" },
+  // The greeting, and the Pair screen under it.
+  hello: {
+    alignItems: "center",
+    flexGrow: 1,
+    gap: size.s4,
+    justifyContent: "center",
+    paddingHorizontal: size.s6,
   },
-  newText: { color: look.foreground, fontSize: look.text, fontWeight: "600" },
-  bar: { padding: look.pad, gap: 2 },
-  title: { color: look.foreground, fontSize: look.title, fontWeight: "600" },
-  muted: { color: look.muted, fontSize: look.small },
-  input: {
-    borderColor: look.border,
-    borderRadius: look.radius,
+  name: { ...type.figure, color: look.foreground },
+  what: { ...type.prose, color: look.muted, textAlign: "center" },
+  how: {
+    ...type.ui,
+    color: look.muted,
+    marginTop: size.s4,
+    textAlign: "center",
+  },
+  field: {
+    ...type.prose,
+    alignSelf: "stretch",
+    backgroundColor: look.block,
+    borderColor: look.input,
+    borderRadius: size.box,
     borderWidth: 1,
     color: look.foreground,
-    fontSize: look.text,
-    padding: look.gap,
+    lineHeight: undefined,
+    minHeight: size.capsule,
+    paddingHorizontal: size.s5,
   },
-  button: {
+  main: {
     alignItems: "center",
-    backgroundColor: look.primary,
-    borderRadius: look.radius,
-    padding: look.gap,
+    alignSelf: "stretch",
+    backgroundColor: look.foreground,
+    borderRadius: size.full,
+    justifyContent: "center",
+    minHeight: size.touch,
+    paddingHorizontal: size.s5,
   },
-  dim: { opacity: 0.5 },
-  buttonText: {
-    color: look.primaryForeground,
-    fontSize: look.text,
-    fontWeight: "600",
+  mainText: {
+    ...type.ui,
+    color: look.background,
+    fontWeight: weight.medium,
   },
-  refused: { color: look.destructive, fontSize: look.small },
-  notice: {
-    backgroundColor: look.card,
-    borderRadius: look.radius,
-    gap: look.gap / 2,
-    marginHorizontal: look.pad,
-    marginBottom: look.gap,
-    padding: look.gap,
+  off: { opacity: dim.off },
+  pressed: { opacity: dim.pressed },
+  calm: { ...type.ui, color: look.muted, textAlign: "center" },
+  // The list.
+  list: { paddingHorizontal: size.s2 },
+  head: { paddingHorizontal: size.s3, paddingTop: size.s3 },
+  big: { ...type.figure, color: look.foreground },
+  under: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: size.s2,
+    paddingBottom: size.s2,
+    paddingTop: size.s1,
   },
-  noticeText: { color: look.warning, fontSize: look.small },
-  link: { color: look.foreground, fontSize: look.small, fontWeight: "600" },
-  empty: { color: look.muted, fontSize: look.text, padding: look.pad },
-  row: { gap: 2, paddingHorizontal: look.pad, paddingVertical: look.gap },
-  rowTitle: { color: look.foreground, fontSize: look.text },
-  separator: {
-    backgroundColor: look.border,
-    height: StyleSheet.hairlineWidth,
-    marginLeft: look.pad,
+  dot: {
+    backgroundColor: look.muted,
+    borderRadius: size.full,
+    height: size.s2,
+    width: size.s2,
   },
-})
+  dotOn: { backgroundColor: look.linked },
+  meta: { ...type.meta, color: look.muted },
+  empty: { ...type.ui, color: look.muted, padding: size.s3 },
+  section: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingBottom: size.s2,
+    paddingHorizontal: size.s3,
+    paddingTop: size.s4,
+  },
+  count: { ...type.meta, color: look.faint, fontVariant: ["tabular-nums"] },
+  row: {
+    borderRadius: size.control,
+    flexDirection: "row",
+    gap: size.s2,
+    minHeight: size.touch,
+    paddingHorizontal: size.s3,
+    paddingVertical: size.s3,
+  },
+  rowPressed: { backgroundColor: look.current },
+  rowMark: { height: type.prose.lineHeight, justifyContent: "center" },
+  rowBody: { flex: 1, gap: size.s1 },
+  rowTop: { alignItems: "center", flexDirection: "row", gap: size.s2 },
+  rowTitle: {
+    ...type.prose,
+    color: look.foreground,
+    flex: 1,
+    fontWeight: weight.medium,
+  },
+  rowQuiet: { color: look.quiet, fontWeight: type.prose.fontWeight },
+  time: {
+    ...type.meta,
+    color: look.muted,
+    fontVariant: ["tabular-nums"],
+    fontWeight: weight.medium,
+  },
+  rowSaid: { ...type.ui, color: look.muted },
+  word: { color: look.foreground, fontWeight: weight.medium },
+  rowIn: { alignItems: "center", flexDirection: "row", gap: size.s2 },
+  // What floats over the list.
+  foot: {
+    gap: size.s2,
+    left: size.edge,
+    position: "absolute",
+    right: size.edge,
+  },
+  noticeText: { ...type.ui, color: look.muted },
+  act: { ...type.ui, color: look.foreground, fontWeight: weight.medium },
+  newAt: { alignSelf: "flex-end" },
+  new: {
+    alignItems: "center",
+    borderRadius: size.full,
+    flexDirection: "row",
+    gap: size.s2,
+    minHeight: size.capsule,
+    paddingHorizontal: size.s5,
+  },
+  newText: {
+    ...type.title,
+    color: look.foreground,
+    fontWeight: weight.medium,
+  },
+}))

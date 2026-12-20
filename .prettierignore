@@ -36,3 +36,5 @@ client/phone/modules/*/android/build/
 client/phone/modules/banda-link/*/prebuilt/
 client/phone/modules/banda-page/android/src/main/assets/page/
 client/phone/modules/banda-page/ios/page/
+# Written by client/phone/scripts/marks.mjs from the kit's Mark.
+client/phone/src/marks.ts

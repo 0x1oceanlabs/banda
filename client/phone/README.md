@@ -16,9 +16,12 @@ Task as the page under a bar of its own.
 | `src/link.ts` | The client's ports on the link: `runsOn` takes its socket, its checks and its origin from here. No word of the protocol |
 | `src/pairing.ts` | Reads an invitation's link, asks at the door with the contract's `askAtDoor`, keeps the pairing |
 | `src/tasks.ts` | Each Project's `agents.tasks`, read again as its Agents say anything. A row is the contract's `ListedThread`: the frame keeps no model of a Task |
-| `src/words.ts`, `src/look.ts` | The frame's own words for where a Task stands and why there is no link, and its colours |
+| `src/words.ts` | The frame's own words: what a row says, how long ago, where a Task stands, why there is no link |
+| `src/look.ts` | The look, written once (#4494): the Banda look's colours for the system's light and dark, its type scale and lengths. A test refuses a colour or a length anywhere else in the frame |
+| `src/glass.tsx` | Glass, the control layer's material, and never the content's: the system's Liquid Glass where the phone has it (`expo-glass-effect`), a solid material where it does not, Android among them |
+| `src/icons.tsx`, `src/marks.ts` | The frame's few icons, and Banda's Mark by the state it shows. `scripts/marks.mjs` writes the Marks from the kit's drawing (`docs/design/kit/mark.js`), and a test holds them to it |
 | `src/frame.tsx` | The screens: pair, then the machine's screens side by side, the list of Tasks and a Task beside it, paged by a swipe |
-| `src/screens.ts` | What the second screen holds (the Task chosen, else the first that waits, else the latest; or a Task being started), the count beside its back, and the page's route to it |
+| `src/screens.ts` | The list's groups and a row's Mark, by where the engine says a Task stands (`stands`), and what the second screen holds (the Task chosen, else the first that waits, else the latest; or a Task being started), the count beside its back, and the page's route to it |
 | `src/task.tsx` | The second screen: the frame's bar, with the title the page says, over the page, over the message box. One view of the page serves every Task: its route changes |
 | `src/message.tsx`, `src/box.ts` | The message box and its rule: what is written, what is on its way, what did not go. The page sends it (`Bridge.written`): the frame asks the machine to send nothing, and a test holds that |
 | `src/losses.ts`, `src/drafts.ts` | Behind, the phone has no link (ADR 0202, decision 7): the app's state pauses the link, which then closes each socket asked of it, the frame's and the page's alike, and in front the frame's session dials at once. What is written and not sent is kept by Task in a file of the app's own, so it outlives the app; the phone sends none of it later by itself (#4457) |
