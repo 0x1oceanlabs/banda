@@ -71,9 +71,7 @@ mod own;
 
 pub use own::{Asked, WaitAsk, Waiting, owed, read, timed, worded};
 
-use crate::model::{
-    Body, Fact, Item, ItemId, Opener, Place, ThreadId, TurnId, TurnState, WaitsOn, Wake,
-};
+use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn, Wake};
 use crate::notices::{post, put};
 use crate::rules::Event;
 use crate::rules::message::own_thread;
@@ -563,12 +561,12 @@ pub(crate) fn tell_within(
     tx: &mut Tx<'_>,
     thread: ThreadId,
     (says, reads): (&str, &str),
-    task: Option<Place>,
+    task: Option<ThreadId>,
     bound: Option<u32>,
 ) -> Result<(), Error> {
     let most = match bound {
         Some(most) if store::told_since(tx.sql(), thread, midnight(tx.now()))? >= most => most,
-        _ => return tell_both(tx, thread, says, (Some(reads), task), "", None),
+        _ => return tell_both(tx, thread, says, Some(reads), task, "", None),
     };
     let Some((_, by)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
@@ -687,7 +685,7 @@ fn tell_news(
     meant: &str,
     news: Option<(&str, Vec<String>)>,
 ) -> Result<(), Error> {
-    tell_both(tx, thread, says, (None, None), meant, news)
+    tell_both(tx, thread, says, None, None, meant, news)
 }
 
 /// [`tell`], of news of a wait called `label`, and of the `times` that
@@ -704,7 +702,8 @@ fn tell_both(
     tx: &mut Tx<'_>,
     thread: ThreadId,
     says: &str,
-    (reads, task): (Option<&str>, Option<Place>),
+    reads: Option<&str>,
+    task: Option<ThreadId>,
     meant: &str,
     news: Option<(&str, Vec<String>)>,
 ) -> Result<(), Error> {
@@ -721,7 +720,7 @@ fn tell_both(
     let by = Participant::Agent(agent);
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
     if told_waits(&openers) {
-        return put(tx, by, thread, says, (reads, task));
+        return put(tx, by, thread, says, reads, task);
     }
     if stays(&openers) {
         let stays = |says: &str| {
@@ -730,7 +729,7 @@ fn tell_both(
             )
         };
         let reads = reads.as_deref().map(stays);
-        return put(tx, by, thread, &stays(says), (reads, task));
+        return put(tx, by, thread, &stays(says), reads, task);
     }
     let turn = store::Turn {
         news: news.as_ref().map(|(label, _)| (*label).to_owned()),

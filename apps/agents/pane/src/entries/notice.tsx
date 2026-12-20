@@ -19,7 +19,7 @@ export function NoticeEntry({ item }: EntryProps<"notice">) {
           <InfoIcon />
         </TraceIcon>
         <TraceTitle className="whitespace-normal">{text}</TraceTitle>
-        {task && <NoticeTask thread={task.thread} />}
+        {task && <NoticeTask thread={task} />}
       </TraceLine>
     </Trace>
   )

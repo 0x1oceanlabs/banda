@@ -25,7 +25,7 @@ test.afterEach(async () => {
   window = undefined
 })
 
-const LINE = "A Task of yours came to your turn: its turn failed."
+const LINE = "A Task of yours asks you."
 
 test("an Arc's wake line is followed by the title of the Task it is of, cut before the line's words are, which opens it; one gone since shows the line alone (#4613)", async () => {
   window = await startWindow()
@@ -39,16 +39,15 @@ test("an Arc's wake line is followed by the title of the Task it is of, cut befo
   const sidebar = sidebarOf(page)
   await expect(sidebar.locator("[data-arc]")).toBeVisible()
 
-  // A Task whose turn fails wakes the Arc, as its Person's default lets.
+  // A Task that asks its Person wakes the Arc, as their default lets.
   const words =
-    "fail the build of the documentation site after its third chapter, " +
-    "which names every page of the guide, the reference and the release " +
-    "notes of each version since the first one"
+    "please ask first about the documentation site, chapter three of " +
+    "the guide and the reference of each version since the first one"
   call(window, "agents.send", { harness: "fake", text: words, settings: null })
-  const failed = () =>
-    tasksOf(window!).find((task) => task.latest?.state === "failed")
-  await expect.poll(() => failed()?.title ?? "").not.toBe("")
-  const task = failed()!
+  const asking = () =>
+    tasksOf(window!).find((task) => task.title.startsWith("please ask"))
+  await expect.poll(() => asking()?.title ?? "").not.toBe("")
+  const task = asking()!
 
   await sidebar.locator("[data-arc]").click()
   const card = page.locator("[data-next-card]")

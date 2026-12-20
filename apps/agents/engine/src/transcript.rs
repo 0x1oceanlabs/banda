@@ -69,7 +69,7 @@ pub fn notice_for(
     turn: Option<TurnId>,
     text: String,
     to_agent: Option<String>,
-    task: Option<crate::model::Place>,
+    task: Option<ThreadId>,
 ) -> Result<ItemId, Error> {
     let item = Item {
         id: ItemId::new(),
