@@ -38,6 +38,28 @@ let unmark: (() => void) | undefined
 /** Stops keeping the row gone to in place, for each chat's view. */
 const settling = new WeakMap<HTMLElement, () => void>()
 
+/** The views a size's hold took off their end, each with what forgets
+ * it. The scroller marks a view scrollable to its end only once it hears
+ * that scroll, a frame or more later: a second size before then is no
+ * trip to the end (#4567). It is forgotten once the scroller marks it,
+ * the view is back at its end, or the Person moves it. */
+const leftEnd = new WeakMap<HTMLElement, () => void>()
+
+/** Takes `view` as left its end by a size's hold, as said above. A key
+ * forgets nothing: the next size comes by one. */
+function leaveEnd(view: HTMLElement) {
+  if (leftEnd.has(view)) return
+  const stop = new AbortController()
+  const forget = () => {
+    stop.abort()
+    leftEnd.delete(view)
+  }
+  const on = { capture: true, passive: true, signal: stop.signal }
+  for (const kind of GESTURES)
+    if (kind !== "keydown") document.addEventListener(kind, forget, on)
+  leftEnd.set(view, forget)
+}
+
 /** A selection's end (where Quote sits), a Find match or a focused control
  * tells us where the reader is while still in view. Otherwise hold the
  * character at the centre of the column, even inside a long reply. */
@@ -50,7 +72,9 @@ function holdReading(view: HTMLElement) {
       : focusedMatch()
   // The arrow goes away as soon as the trip to the end starts. Let it
   // finish even when the browser kept the selection across the click.
-  const up = view.matches('[data-scrollable~="end"]')
+  const marked = view.matches('[data-scrollable~="end"]')
+  if (marked || atEnd(view)) leftEnd.get(view)?.()
+  const up = marked || leftEnd.has(view)
   if (!up && (!range || !atEnd(view))) return
   const frame = view.getBoundingClientRect()
   const focus = doc.activeElement
@@ -67,6 +91,7 @@ function holdReading(view: HTMLElement) {
         if (!by) return
         if (!up) stopFollowing(view, true)
         view.scrollTop += by
+        if (!up && !atEnd(view)) leaveEnd(view)
       }
   }
 
