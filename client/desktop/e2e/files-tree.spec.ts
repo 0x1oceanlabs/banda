@@ -273,14 +273,15 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
   )
 
   // A row dragged out is main's drag, of the file itself; dropped back on
-  // the composer, it is named there, not copied in.
+  // the composer, it is named there, not copied in. A tab has no path of
+  // a file the system drops, which comes in by its bytes (drop.spec).
   if (!door) {
     await row("main.ts").dragTo(composer)
     await expect.poll(outside).toContain(`drag ${main}`)
+    await dropOn(composer, { files: ["main.ts"] })
+    await expect(chips).toHaveCount(2)
+    await expect(chips.nth(1)).toHaveAttribute("data-value", "src/main.ts")
   }
-  await dropOn(composer, { files: ["main.ts"] })
-  await expect(chips).toHaveCount(2)
-  await expect(chips.nth(1)).toHaveAttribute("data-value", "src/main.ts")
   // A drag the page runs, as outside Banda's window, carries Banda's own
   // type, which the composer names too.
   await dropOn(composer, {
@@ -291,8 +292,12 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
       },
     ],
   })
-  await expect(chips).toHaveCount(3)
-  await expect(chips.nth(2)).toHaveAttribute("data-value", "src/util.ts")
+  const named = door ? 2 : 3
+  await expect(chips).toHaveCount(named)
+  await expect(chips.nth(named - 1)).toHaveAttribute(
+    "data-value",
+    "src/util.ts"
+  )
   await expect(composer).not.toContainText(project)
 
   // A file's header: in the editor at the line it opened at, and in its
