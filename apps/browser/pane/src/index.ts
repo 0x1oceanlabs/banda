@@ -10,13 +10,13 @@ import { paneOf } from "@banda/ui/pane"
 import { GlobeIcon } from "lucide-react"
 import { searchNow } from "./address"
 import { browserPane } from "./BrowserPane"
+import { dockedTabs } from "./DockedTabs"
 import { actionOf, BROWSER, BROWSER_KEYS, LEND } from "./keys"
 import { openWith } from "./pages"
 import { forgetWaits, openFromExtension } from "./placing"
 import { BrowserFoot } from "./SettingsFoot"
 import { sitePane } from "./SitePane"
 import { sitesSource, webSource } from "./sources"
-import { tabCards } from "./TabCards"
 import { browserAt, NEW_BROWSER } from "./tabs"
 import { followThreads, waitsWatch } from "./threads"
 
@@ -88,8 +88,8 @@ export const browser = defineModule({
   scopes: [{ id: BROWSER, title: "Browser" }],
   sources: [webSource, sitesSource],
   watches: [waitsWatch],
-  // A card for each machine's tab of a Task, docked on its composer.
-  slots: [tabCards],
+  // Each machine's tab of a Task, docked on its composer.
+  slots: [dockedTabs],
   // browser.toml's rows, and under them, which it draws itself: the
   // setup of the machine's browser for Agents, and the sites its Agents
   // may use.

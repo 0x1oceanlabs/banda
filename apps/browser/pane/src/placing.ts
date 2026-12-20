@@ -194,7 +194,7 @@ function shows(holder: Holder, tab: number): boolean {
 }
 
 /** Whether the browser Pane beside the Thread of `agent` shows the
- * machine's tab `tab` now: its card's Watch has nothing to open then
+ * machine's tab `tab` now: its docked tab's Watch has nothing to open then
  * (#4363). A Thread the window lists not yet, as before its list comes
  * after a reload, has none beside it. */
 export function watchedBeside(

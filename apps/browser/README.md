@@ -354,18 +354,18 @@ PR.
     tab has the machine's icon, its address the machine's name. The Pane
     opens for another machine's Project while all its tabs are that
     machine's.
-  - A Task has one card for each of its machine's tabs, docked on its
+  - Each of a Task's machine tabs is docked on its
     composer (#2030, part b): the browser's part of Threads' Slot
-    `thread.docked` (`TabCards.tsx`, `tab-cards.ts`). A tab is a Task's
+    `thread.docked` (`DockedTabs.tsx`, `docked-tabs.ts`). A tab is a Task's
     while its Agent's call came to it last, was stopped in it or handed
-    it over. The card says the page, the machine, the site and how the
+    it over. Docked, it says the page, the machine, the site and how the
     tab stands, and is the one door to it from the Task: Stop and Watch
     while the Agent drives there, in the tab it is in now (`here`, which
     the driver says with who drives each tab, #4257),
     which comes first, Watch alone otherwise, "Your turn" with Open
     tab and Done — hand back, "Stopped" with Let drive again, and the
     site's Question with Deny, Always and Once, which the Task then
-    draws no drawer for. Two cards show, and more fold into one line. A
+    draws no drawer for. Two show, and more fold into one line. A
     tab that appears while the Task is shown and its turn runs opens
     beside it by itself, once (not on a phone); the device keeps which
     for a day, so a reload of the window opens none again (#4316). Tabs
@@ -373,7 +373,7 @@ PR.
     or one new one, which shows the tab the Agent is in (`watchBeside`,
     #4292); a tab that comes while that new Pane is not drawn yet waits
     for it and goes into it, or is placed again once where it is not
-    drawn in 10 s (`placeBeside`, #4294, #4584). The card says Watching only while a browser Pane beside the Task, left
+    drawn in 10 s (`placeBeside`, #4294, #4584). A docked tab says Watching only while a browser Pane beside the Task, left
     or right of its Pane, shows the tab, as the Person sees it there; a
     Pane elsewhere that shows it leaves Watch, which opens it beside the
     Task (`browserBeside`, which both ask, #4363). The list
@@ -404,8 +404,8 @@ PR.
     whose Done hands the tab back and tells the Agent. The Agent's pill,
     its cursor and its Stop leave a tab it went on from, where the list
     of the machine's tabs says it is not in it now (`here: false`, #4268;
-    the Pane's `leftFor`), as the Task's card does by `here` too
-    (`cardOf`); a tab it comes back to has them again. The tab's close
+    the Pane's `leftFor`), as its docked tab on the Task does by `here` too
+    (`dockedTabOf`); a tab it comes back to has them again. The tab's close
     button closes it on its machine; closing the Pane only stops
     watching. A new tab opens on the machine where the Pane holds none
     of the device's, and from the chevron beside "+" where it holds

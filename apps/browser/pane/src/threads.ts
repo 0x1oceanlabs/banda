@@ -199,7 +199,7 @@ export async function handBackThere(
 /**
  * The Person's answer to the Question that asks whether a Task may use
  * the site of a machine's tab (ADR 0132, slice 3): it goes to the Task
- * of `project` as any answer does, so its card closes itself and its
+ * of `project` as any answer does, so its docked tab closes itself and its
  * machine tells the Agent.
  */
 export const answerSite = (

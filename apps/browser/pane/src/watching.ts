@@ -344,7 +344,7 @@ export function drives(driver: Told["driver"], now: number | undefined) {
 /**
  * Whether the machine's list of tabs, `listed`, says the Agent `agent`
  * left the tab `tab` for another (`here`, #4257): driven by none then, as
- * its Pane and the Task's card both say (#4268). A list that says nothing
+ * its Pane and the Task's docked tab both say (#4268). A list that says nothing
  * of it, as an older machine's or none yet, leaves it to the watch.
  */
 export function leftFor(

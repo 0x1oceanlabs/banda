@@ -1,17 +1,17 @@
 /**
- * A machine's tab as one card on its Task's composer (ADR 0132, #2030):
+ * A machine's tab docked on its Task's composer (ADR 0132, #2030):
  * the browser's part of Threads' Slot `thread.docked`. Each tab of the
- * Task has a card, always in sight: the page, the machine it is open on,
+ * Task is docked, always in sight: the page, the machine it is open on,
  * how it stands and what the Person can do with it now. Watch, Stop,
  * Let drive again, the handoff and the site's Question are states of
- * that one card, and the one door to the tab from its Task. Two cards
+ * that one docked tab, the one door to the tab from its Task. Two docked tabs
  * show; more fold into one line, and a tab that waits for the Person
  * always shows, first.
  *
  * A tab of the Task that appears while the Task is shown and its turn
  * runs opens beside it by itself, once in a window's run, and the
  * Person's Pane keeps the focus. Not on a phone, where it would take
- * the Person out of the Task: the card opens it there, the whole screen.
+ * the Person out of the Task: the docked tab opens it there, the whole screen.
  */
 import type { ProjectId } from "@banda/contract"
 import type { SeenTab } from "@banda/contract/browser"
@@ -38,10 +38,10 @@ import {
   type Act,
   askNote,
   askWords,
-  type Card,
-  cardsOf,
+  type DockedTab,
+  dockedTabsOf,
   moreWords,
-} from "./tab-cards"
+} from "./docked-tabs"
 import type { Watched } from "./tabs"
 import {
   answerSite,
@@ -67,9 +67,9 @@ const SHOWN_FOR = 24 * 60 * 60 * 1000
 /** A listed tab, as `watchBeside` takes it. */
 const watchedOf = (tab: SeenTab): Watched => ({ tab: tab.id, url: tab.url })
 
-const NO_CARDS: ReturnType<typeof cardsOf> = { shown: [], more: [] }
+const NONE_DOCKED: ReturnType<typeof dockedTabsOf> = { shown: [], more: [] }
 
-function TabCards({ engine, project, thread, claim }: DockedProps) {
+function DockedTabs({ engine, project, thread, claim }: DockedProps) {
   const listed = useListedThread(project, thread)
   const agent = listed?.agent
   const running = listed?.began !== undefined
@@ -80,14 +80,14 @@ function TabCards({ engine, project, thread, claim }: DockedProps) {
   const { shown, more } = useMemo(
     () =>
       agent === undefined
-        ? NO_CARDS
-        : cardsOf(tabs, { thread, agent, running }),
+        ? NONE_DOCKED
+        : dockedTabsOf(tabs, { thread, agent, running }),
     [tabs, thread, agent, running]
   )
   const [unfolded, setUnfolded] = useState(false)
 
   // By itself, beside the Task: each of its tabs once, while its turn
-  // runs. The card is drawn whether its call's line is, so a folded
+  // runs. The docked tab is drawn whether its call's line is, so a folded
   // group of calls hides no tab.
   useEffect(() => {
     if (phone || !running) return
@@ -98,7 +98,7 @@ function TabCards({ engine, project, thread, claim }: DockedProps) {
     // All at once, so two that came together open one Pane (#4292).
     const byOf = (tab: SeenTab) => `${project}:${tab.id}`
     const now = Date.now()
-    const seen = [...shown, ...more].map((card) => card.tab)
+    const seen = [...shown, ...more].map((docked) => docked.tab)
     const unshown = (once: Readonly<Record<string, number>>) =>
       seen.filter((tab) => (once[byOf(tab)] ?? 0) + SHOWN_FOR <= now)
     if (unshown(shownOnce.read()).length === 0) return
@@ -114,10 +114,10 @@ function TabCards({ engine, project, thread, claim }: DockedProps) {
 
   if (shown.length === 0) return null
   const name = machine?.name ?? "its machine"
-  const draw = (card: Card) => (
-    <TabCard
-      key={card.tab.id}
-      card={card}
+  const draw = (docked: DockedTab) => (
+    <DockedTabView
+      key={docked.tab.id}
+      docked={docked}
       project={project}
       agent={agent}
       machine={machine}
@@ -128,13 +128,13 @@ function TabCards({ engine, project, thread, claim }: DockedProps) {
         if (window)
           watchBeside(
             window,
-            { project, thread, tabs: [watchedOf(card.tab)] },
+            { project, thread, tabs: [watchedOf(docked.tab)] },
             phone
           )
       }}
       onAct={(act) => {
-        const tab = card.tab.id
-        const { question } = card.tab
+        const tab = docked.tab.id
+        const { question } = docked.tab
         switch (act) {
           case "stop":
             return said(engine.call("browser.stop", { tab }, { project }))
@@ -182,8 +182,8 @@ const ACTS: Record<Exclude<Act, "watch">, string> = {
 /** The acts that answer what waits: drawn in the attention's colour. */
 const GOES: readonly Act[] = ["hand-back", "once"]
 
-function TabCard({
-  card,
+function DockedTabView({
+  docked,
   project,
   agent,
   machine,
@@ -192,9 +192,9 @@ function TabCard({
   onWatch,
   onAct,
 }: {
-  card: Card
+  docked: DockedTab
   project: ProjectId
-  /** The Agent of the card's Task, once the window lists it. */
+  /** The Agent of the docked tab's Task, once the window lists it. */
   agent: string | undefined
   /** The machine the tab is open on; none while the window does not
    * know it. */
@@ -205,7 +205,7 @@ function TabCard({
   onWatch: () => void
   onAct: (act: Exclude<Act, "watch">) => void
 }) {
-  const { tab, standing, title, site, words } = card
+  const { tab, standing, title, site, words } = docked
   const name = machine?.name ?? "its machine"
   // Whether the Pane beside the Task shows the tab now: Watch has nothing
   // to open then; a Pane elsewhere is none (#4363). A phone shows one
@@ -215,7 +215,7 @@ function TabCard({
     return !!window && watchedBeside(window, agent, project, tab.id)
   })
   const watched = shows && !phone
-  // The site's Question is this card: its Task draws none for it, from
+  // The site's Question is this docked tab: its Task draws none for it, from
   // the frame this one is drawn in.
   const ask = standing === "asks" ? tab.question?.ask : undefined
   useLayoutEffect(
@@ -223,13 +223,13 @@ function TabCard({
     [ask, claim]
   )
   const asks = standing === "asks"
-  // A card that says more than a line has its acts under its words.
+  // A docked tab that says more than a line has its acts under its words.
   const column = asks || standing === "handed"
   return (
     <div
       role="group"
       aria-label={asks ? askWords(site, name) : `Tab on ${name}: ${title}`}
-      data-tab-card={standing}
+      data-docked-tab={standing}
       className={cn(
         "flex min-w-0 rounded-card border bg-block text-ui",
         column
@@ -281,7 +281,7 @@ function TabCard({
         </button>
       )}
       <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-        {card.acts.map((act) =>
+        {docked.acts.map((act) =>
           act === "watch" ? (
             <Button
               key={act}
@@ -330,8 +330,8 @@ function TabCard({
   )
 }
 
-export const tabCards: Filler<"thread.docked"> = {
+export const dockedTabs: Filler<"thread.docked"> = {
   id: "browser.tabs",
   slot: "thread.docked",
-  Fill: TabCards,
+  Fill: DockedTabs,
 }
