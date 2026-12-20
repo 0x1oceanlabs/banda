@@ -7,8 +7,7 @@
  *
  *   in     engine   this machine's engine, which says what it refuses
  *   gives  edit     Edit bar while it is on
- *          editBar  starts, changes or ends it, or says why it may not,
- *                   and gives those words back
+ *          editBar  starts, changes or ends it, or says why it may not
  *          fixed    the Bar stays as its engine keeps it
  */
 import type { Engine } from "@banda/contract"
@@ -36,7 +35,6 @@ export function useBarEdit(engine: Engine | undefined) {
     // One toast however often it is asked, which names what "This" is.
     if (no) toast("The Bar", { id: "bar.fixed", description: no })
     else setEdit(to)
-    return no
   }, [])
   return { edit, editBar, fixed: refused !== undefined }
 }
