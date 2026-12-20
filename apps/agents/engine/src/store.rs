@@ -648,8 +648,8 @@ pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> 
         .collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// A Thread's row: it, its Agent and parent, its archive, everyone's, and
-/// a Person's own marks (#3425).
+/// A Thread's row: it, its Agent and parent, its Plan mode, the shared
+/// archive and a Person's own marks (#3425).
 pub type ThreadRow = (
     ThreadSummary,
     (AgentId, Option<ThreadId>),
@@ -681,13 +681,10 @@ pub fn thread_rows(
     // -1: no limit, every row.
     let limit = limit.map_or(-1, i64::from);
     let rows = statement.query_map(params![only, limit, person], |row| {
+        let agent_and_parent = (row.get(5)?, row.get(6)?);
         let marks = (maybe_column(row, 7)?, marks_at(row, 8)?);
-        Ok((
-            read_thread(row)?,
-            (row.get(5)?, row.get(6)?),
-            row.get(16)?,
-            marks,
-        ))
+        let plan_mode = row.get(16)?;
+        Ok((read_thread(row)?, agent_and_parent, plan_mode, marks))
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
