@@ -745,6 +745,29 @@ pub(crate) fn start_thread(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What each of `[arc] tells` lets open an Arc's turn (ADR 0207,
+    /// decision 2): `needs` all but a turn that ended well and a Task that
+    /// woke, `all` everything, `asked` nothing; none is `needs`.
+    #[test]
+    fn each_tells_lets_in_its_news() {
+        let news = [
+            Some(Calls::Asking),
+            Some(Calls::Held),
+            Some(Calls::Failed),
+            None,
+            Some(Calls::Done),
+            Some(Calls::Woke),
+        ];
+        let lets = |tells: Tells| news.map(|one| tells.lets(one));
+        assert_eq!(lets(Tells::Needs), [true, true, true, true, false, false]);
+        assert_eq!(lets(Tells::All), [true; 6]);
+        assert_eq!(lets(Tells::Asked), [false; 6]);
+        assert_eq!(
+            ArcSettings::default().tells.unwrap_or_default(),
+            Tells::Needs
+        );
+    }
     use banda_look::Places;
     use banda_look::Problem;
     use banda_look::keyed::Keyed;
