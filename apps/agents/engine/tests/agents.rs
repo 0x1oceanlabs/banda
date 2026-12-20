@@ -23061,8 +23061,9 @@ async fn an_arc_reads_a_task_of_a_project_it_hears_and_no_call_whole() {
     assert_eq!(after.items, before.items, "the read writes nothing there");
 }
 
-/// Of another Project's Tasks, only an Arc reads, of a Project it hears,
-/// both trusted, and not named out by that Project's Person (ADR 0207,
+/// Of another Project's Tasks, only an Arc reads, of a Project it hears
+/// as its Person set it now, both trusted, and named out by neither
+/// Person; only those that work for its Person, and no Arc's (ADR 0207,
 /// decision 1); and no one asks `entries_for` but an Arc's engine.
 #[tokio::test]
 async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out() {
@@ -23090,6 +23091,19 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
     let (far, _) = third.finish(None, "not heard").await;
     let refused = forbidden(read(reads, &far, third.project).await);
     assert!(refused.contains("hears this Project"), "{refused}");
+    // A Task of no Person's, and an Arc's.
+    let started = (work.write(work.agent(), None, "an Agent's own"))
+        .await
+        .unwrap();
+    let (of_arc, _) = work.finish(None, "another Arc").await;
+    make_arc(&work, &of_arc, Some(vec![third.project])).await;
+    for task in [&started["task"], &of_arc] {
+        let refused = forbidden(read(reads, task, work.project).await);
+        assert!(
+            refused.starts_with("Only a Task that works for"),
+            "{refused}"
+        );
+    }
     // Asked of that Project straight, by no Arc's engine.
     let straight = json!({ "arc": arc, "task": task });
     forbidden(work.call(reads, "agents.entries_for", straight).await);
@@ -23104,6 +23118,17 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
     assert!(refused.contains("not shown to yours"), "{refused}");
     said(Value::Null).await.unwrap();
     read(reads, &task, work.project).await.unwrap();
+    // And the Arc's Person holds that Project's.
+    let said = json!({ "project": work.project, "says": "refuse" });
+    (home.call(home.person(), "agents.set_inbound", said))
+        .await
+        .unwrap();
+    let refused = forbidden(read(reads, &task, work.project).await);
+    assert!(refused.starts_with("Your Person holds"), "{refused}");
+    let said = json!({ "project": work.project });
+    (home.call(home.person(), "agents.set_inbound", said))
+        .await
+        .unwrap();
 
     // Either Project not trusted.
     for (untrusted, says) in [(&work, "That Project"), (&home, "This Project")] {
@@ -23117,6 +23142,13 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
         trust(true).await.unwrap();
     }
     read(reads, &task, work.project).await.unwrap();
+
+    // What it hears, set again, holds at once.
+    make_arc(&home, &arc, Some(vec![work.project, third.project])).await;
+    read(reads, &far, third.project).await.unwrap();
+    make_arc(&home, &arc, Some(vec![third.project])).await;
+    let refused = forbidden(read(reads, &task, work.project).await);
+    assert!(refused.contains("hears this Project"), "{refused}");
 }
 
 /// An Arc reads a Task of its Person's other machine, asked there (ADR
@@ -23144,7 +23176,8 @@ async fn an_arc_reads_a_task_on_its_persons_other_machine() {
     }
     read().await.expect("the Mac knew the Arc within a minute");
     to_mac.away.store(true, SeqCst);
-    assert!(read().await.is_err());
+    let refused = read().await.unwrap_err();
+    assert_eq!(refused, banda_kernel::machine_away());
 }
 
 /// ADR 0187, #3186: a second main Arc in another Project of the machine,

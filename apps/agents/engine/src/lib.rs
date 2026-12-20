@@ -1709,7 +1709,7 @@ impl Agents {
     }
 
     async fn entries_for(&self, call: Call, ask: entries::ReadFor) -> Result<TaskEntries, Refusal> {
-        entries::for_arc(&call, ask, &self.arcs).await
+        entries::for_arc(&call, ask).await
     }
 
     async fn subagent(
