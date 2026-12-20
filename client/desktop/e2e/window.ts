@@ -1894,6 +1894,21 @@ export async function toSection(settings: Locator, name: string) {
   if ((await tab.count()) > 0) await tab.click()
 }
 
+/** The window at `width` by `height`, drawn at that size: the desktop's
+ * window and its page, or at a door the browser's page alone. */
+export async function sized(window: Window, width: number, height = 900) {
+  if (!atDoor())
+    await window.app.evaluate(
+      ({ BrowserWindow }, [width, height]) =>
+        BrowserWindow.getAllWindows()[0]!.setContentSize(width, height),
+      [width, height]
+    )
+  await window.page.setViewportSize({ width, height })
+  await window.page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
+  )
+}
+
 /** Pictures of the window, `test-results/<name>-<width>-<mode>.png`, wide
  * and narrow, in the light and the dark, on glass and with no motion; at
  * `widths` alone where a width undoes what the picture is of. `look` is

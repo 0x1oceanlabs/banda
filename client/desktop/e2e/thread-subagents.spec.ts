@@ -10,6 +10,7 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   agentAnswers,
+  atDoor,
   desktopOf,
   FREE,
   firstThread,
@@ -17,6 +18,7 @@ import {
   leaveSidebar,
   setInFront,
   sidebarOf,
+  sized,
   startWindow,
   type Window,
 } from "./window"
@@ -30,19 +32,6 @@ test.afterEach(async () => {
 /** Light, and with the glass off, as the mocks' pictures are taken; still,
  * so a window resized for them is drawn at once. */
 const LOOK = 'mode = "light"\n[desk]\nglass = false\n[motion]\noff = true\n'
-
-/** The window at `width` by `height`, drawn at that size. */
-async function sized({ app, page }: Window, width: number, height = 900) {
-  await app.evaluate(
-    ({ BrowserWindow }, [width, height]) =>
-      BrowserWindow.getAllWindows()[0]!.setContentSize(width, height),
-    [width, height]
-  )
-  await page.setViewportSize({ width, height })
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
-  )
-}
 
 /** Pictures of the window at 1440 and 728 wide, as the mocks are drawn
  * (AGENTS.md); then it is 1440 wide. */
@@ -160,6 +149,10 @@ test("a sub-agent's question docks, names who asks, and its answer reaches it; i
 })
 
 test("the notice of a sub-agent's question says who asks", async () => {
+  test.skip(
+    atDoor(),
+    "the system notice is the desktop's; a tab's is push-bell.spec's"
+  )
   window = await startWindow({ old: true })
   const { app, page } = window
   const { composer } = await firstThread(page)
