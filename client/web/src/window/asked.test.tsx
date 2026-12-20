@@ -6,11 +6,7 @@
  */
 import type { ActAnswer, ActAsk, PoppedAsk } from "@banda/core"
 import { FORGETTING, type HostsDevice, KeptHosts } from "@banda/core"
-import {
-  type Engine,
-  type ProjectSummary,
-  Unreachable,
-} from "@banda/contract"
+import { type Engine, type ProjectSummary, Unreachable } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { act as settled } from "react"
 import { createRoot } from "react-dom/client"
