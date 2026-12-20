@@ -549,8 +549,9 @@ pub fn became(tx: &mut Tx<'_>, by: Participant, arc: ThreadId, data: &Path) -> R
 /// more (#3876). A line of [`became`] it did not read yet goes before this
 /// one, so what it reads last is how the Task stands.
 pub fn turned_back(tx: &mut Tx<'_>, by: Participant, task: ThreadId) -> Result<(), Error> {
-    let text = "This Task is an ordinary Task again, no Arc: write nothing more in its Memory. \
-                What is there stays, and no session is told it.";
+    let text = "This Task is an ordinary Task again, no Arc: write nothing more in its Memory, \
+                and keep what you learn as your Harness lets you, as before. What is there \
+                stays, and no session is told it.";
     let line = "An ordinary Task again: its Memory is kept, and no session is told it.";
     notices::put(tx, by, task, line, Some(text.to_owned()))
 }
@@ -558,9 +559,9 @@ pub fn turned_back(tx: &mut Tx<'_>, by: Participant, task: ThreadId) -> Result<(
 /// Where an Arc keeps what it learns, as its session and its Task are
 /// told (#4474): in its Memory alone. Banda leaves the Harness's own
 /// memory alone (ADR 0156, decision 7), and says so.
-const ONLY_HERE: &str = "Keep what you learn of your Person and the work there as you learn \
-                         it, and nowhere else: not in your Harness's own memory, which stays \
-                         on this machine and with this Harness.";
+const ONLY_HERE: &str = "Keep in that folder, as you learn it, what you learn of your Person \
+                         and the work, and nowhere else: not in your Harness's own memory, \
+                         which stays on this machine and with this Harness.";
 
 /// What `MEMORY.md` holds, as far as a session is told it.
 #[derive(Debug, PartialEq)]
