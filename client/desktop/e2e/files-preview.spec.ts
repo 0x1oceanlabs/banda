@@ -7,6 +7,7 @@ import { pdfOf } from "./pdf"
 import {
   bandaMenu,
   bytesUrl,
+  cardTask,
   firstThread,
   projectId,
   startWindow,
@@ -212,9 +213,9 @@ test("a diagram's Quick Look over a markdown file's says its own title, not the 
 })
 
 test("a PDF draws its first page from ranges of the file host, and Ctrl+F finds a word in it", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
+  await cardTask(window)
   const project = join(dir, "root", "Work")
   const pages = Array.from({ length: 6 }, (_, n) => [
     `Chapter ${n + 1}`,
@@ -254,9 +255,9 @@ test("a PDF draws its first page from ranges of the file host, and Ctrl+F finds 
 })
 
 test("a video plays from the file host with its controls, and seeks in ranges", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
+  await cardTask(window)
   const project = join(dir, "root", "Work")
   mkdirSync(join(project, "media"))
   copyFileSync(
@@ -288,9 +289,9 @@ test("a video plays from the file host with its controls, and seeks in ranges", 
 })
 
 test("an HTML file runs in the sandbox host, where its script reaches neither Banda nor the file host, and its source is a toggle away", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
+  await cardTask(window)
   const project = join(dir, "root", "Work")
   put(project, "secret.txt", "the secret\n")
   // A real link to a file, as only Banda's page gets one.
@@ -344,9 +345,9 @@ fetch(${JSON.stringify(link)}).then((r) => r.text()).then((t) => { document.getE
 })
 
 test("Open with… draws markdown as code, and keeps the pick for the extension", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
+  await cardTask(window)
   const project = join(dir, "root", "Work")
   put(project, "guide.md", "# The guide\n")
   put(project, "notes.md", "# The notes\n")

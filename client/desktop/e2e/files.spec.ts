@@ -1,7 +1,13 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { bandaMenu, firstThread, startWindow, type Window } from "./window"
+import {
+  bandaMenu,
+  cardTask,
+  firstThread,
+  startWindow,
+  type Window,
+} from "./window"
 
 let window: Window
 
@@ -127,9 +133,9 @@ test("a file opens in Files: code at a line, markdown and its source, an image t
 })
 
 test("a file reads again as it changes on disk, and says when it is gone", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
+  await cardTask(window)
   const project = join(dir, "root", "Work")
   const notes = join(project, "notes.txt")
   writeFileSync(notes, "first\n")

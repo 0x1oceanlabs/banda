@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { firstThread, startWindow, textOf, type Window } from "./window"
+import { cardTask, startWindow, textOf, type Window } from "./window"
 
 let window: Window
 
@@ -99,9 +99,9 @@ async function hold(page: Page, method: string, end = "") {
 type Holding = { release: () => number }
 
 test("Files makes a file, renames in place, duplicates, pastes with a clash kept both, and moves a row dropped on a folder, each with Undo", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   const project = join(dir, "root", "Work")
   put(project, "docs/a.txt", "a")
   put(project, "docs/b.txt", "b")
@@ -202,9 +202,9 @@ test("Files makes a file, renames in place, duplicates, pastes with a clash kept
 })
 
 test("a New file and a rename in place keep their row while another open folder is listed first", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   const project = join(dir, "root", "Work")
   put(project, "docs/a.txt", "a")
   put(project, "lib/b.txt", "b")
@@ -275,9 +275,9 @@ test("a New file and a rename in place keep their row while another open folder 
 })
 
 test("a row goes to the Trash and Undo puts it back; the Trash place puts back too; three names are renamed as text through a diff", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   const project = join(dir, "root", "Work")
   put(project, "docs/a.txt", "a")
   put(project, "docs/b.txt", "b")
@@ -348,9 +348,9 @@ test("a row goes to the Trash and Undo puts it back; the Trash place puts back t
 })
 
 test("names typed within one frame are drawn at once, and after many are pasted the next letter shows (#2918)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   const project = join(dir, "root", "Work")
   put(project, "docs/a.txt", "a")
   put(project, "docs/b.txt", "b")
@@ -408,9 +408,9 @@ test("names typed within one frame are drawn at once, and after many are pasted 
 })
 
 test("Ctrl+Shift+F finds a word and opens its file at the line; Alt+P opens a file of the Project", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   const project = join(dir, "root", "Work")
   put(project, "src/main.ts", "export const one = 1\n// a needle here\n")
   put(project, "src/util.ts", "export const two = 2\n")
