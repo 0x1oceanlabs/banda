@@ -22865,6 +22865,31 @@ async fn an_arc_on_another_machine_is_woken_and_one_that_hears_all_when_it_is_aw
     home.until(&all, |v| woken_for(v, &second) == 1).await;
 }
 
+/// #4580: a Task on the Mac came to its Person's turn before they had an
+/// Arc, so the Mac's engine read none and kept that. The Arc then made on
+/// arc catches up there, quietly, which makes the Mac read the Arcs again:
+/// the Task's next turn wakes it, not ten minutes later.
+#[tokio::test]
+async fn a_first_arc_made_on_one_machine_is_woken_by_the_others_next_turn() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (task, _) = on_mac.finish(None, "before any Arc").await;
+    let (all, _) = on_arc.finish(None, "all of it").await;
+    make_arc(&on_arc, &all, None).await;
+    // The catch-up's read reaches the Mac a moment after: a turn ended
+    // before it wakes no one, the next does.
+    for _ in 0..20 {
+        on_mac.finish(Some(&task), "again").await;
+        for _ in 0..50 {
+            if woken_for(&on_arc.thread(&all).await, &task) > 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+    panic!("the Arc on arc was never woken by the Mac's Task");
+}
+
 /// ADR 0187, #3186: a second main Arc in another Project of the machine,
 /// and a third beside the oldest in its own, as a move or an engine from
 /// before #3229 left them; at the next start, the oldest alone stays main.
