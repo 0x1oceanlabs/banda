@@ -128,7 +128,9 @@ the same PR.
   app's file with no path on the terminal's machine, as any in a
   browser's tab or one dropped on a terminal of another machine, is kept
   there first where a file dropped on a Thread is (`bytes.keep`, #4600),
-  and its path there typed.
+  and its path there typed in its place among the others, which type
+  their own (#4622). One that cannot be kept types none of the drop and
+  says why.
 - **A program may write the clipboard, never read it** (OSC 52, #1833):
   nvim or tmux, here or over ssh, puts text on the clipboard of the
   device whose window draws it, from the Pane the Person types in alone.
