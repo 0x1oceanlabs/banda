@@ -33,7 +33,7 @@
 pub mod limits;
 
 use crate::counts;
-use crate::model::{ArcOf, Calls, Stands, TaskKind, ThreadId, TurnId, gathered};
+use crate::model::{ArcOf, Calls, Stands, TaskKind, ThreadId, ThreadList, TurnId, gathered};
 use crate::{elsewhere, starters, store, waits};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, EventFilter, Listener, ModuleProject, Outcome,
@@ -713,6 +713,55 @@ fn told(tx: &mut Tx<'_>, arc: ThreadId, once: Once) -> Result<bool, Error> {
         params![arc, task, cause, mark, now],
     )?;
     Ok(true)
+}
+
+/// What an Arc's Agent read in `list` (`tasks`) is told it, as a wake
+/// tells it (#4583): each Task there at its Person's turn, by why and its
+/// latest turn, so a wake for it that comes after opens no turn of the
+/// Arc. A card from an engine before `turn` keeps nothing. A Person's
+/// reading, or another Agent's, keeps nothing either.
+pub async fn shown(call: &Call, list: &ThreadList) {
+    let Participant::Agent(agent) = call.participant() else {
+        return;
+    };
+    let rows = (list.threads.iter()).map(|row| {
+        (
+            row.thread.id,
+            row.stands,
+            row.latest.as_ref().map(|at| at.turn),
+        )
+    });
+    let cards =
+        (list.cards.iter().chain(&list.elsewhere)).map(|card| (card.task, card.stands, card.turn));
+    let seen: Vec<Once> = rows
+        .chain(cards)
+        .filter(|(_, stands, mark)| mark.is_some() && counts::for_person(*stands))
+        .filter_map(|(task, stands, mark)| Some(by_turn(task, stands?.calls?, mark)))
+        .collect();
+    if seen.is_empty() {
+        return;
+    }
+    let arc_of = move |sql: &Connection| {
+        let Some(arc) = store::thread_of(sql, agent)? else {
+            return Ok(None);
+        };
+        let is_arc = store::thread(sql, arc)?.is_some_and(|task| task.kind == TaskKind::Arc);
+        Ok(is_arc.then_some(arc))
+    };
+    let kept = match call.project().view(arc_of).await {
+        Ok((_, Some(arc))) => {
+            let keep = move |tx: &mut Tx<'_>| {
+                seen.into_iter()
+                    .try_for_each(|once| told(tx, arc, once).map(drop))
+            };
+            call.project().write(keep).await
+        }
+        Ok((_, None)) => return,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = kept {
+        tracing::warn!(%error, "what an Arc read was not kept as told");
+    }
 }
 
 /// The [`CATCH_UP`] effect: `arc`, whose Agent is `agent`, reads what it

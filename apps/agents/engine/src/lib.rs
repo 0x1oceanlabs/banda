@@ -1569,7 +1569,9 @@ impl Agents {
             }
             threads.retain(|thread| !listing.waits || counts::for_person(thread.stands));
         }
-        Ok(cards::list(&call, &listing, at, threads, went, arcs, (cards, asked)).await)
+        let list = cards::list(&call, &listing, at, threads, went, arcs, (cards, asked)).await;
+        wakes::shown(&call, &list).await;
+        Ok(list)
     }
 
     async fn tell(&self, call: Call, tell: talk::Tell) -> Result<Sent, Refusal> {

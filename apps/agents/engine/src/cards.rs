@@ -212,6 +212,7 @@ pub fn of(
             asks: (task.asking.iter())
                 .find(|question| question.ask)
                 .map(|question| question.item),
+            turn: task.latest.as_ref().map(|latest| latest.turn),
             plan: line(plans::stands(steps)),
             now: line(doing),
             next: line(plans::next(steps)),
