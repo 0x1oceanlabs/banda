@@ -39,6 +39,10 @@ pub enum DevicesCommand {
         /// none for a program with no page.
         #[arg(long, conflicts_with = "here")]
         origin: Option<String>,
+        /// Adds back a device that was removed here. Only you run this; a
+        /// program never does.
+        #[arg(long)]
+        again: bool,
     },
     /// Removes a device, or a machine expected to bring a Task, by its ID
     /// or its name: its sessions end at once.
@@ -71,6 +75,7 @@ pub async fn devices(places: &Places, what: DevicesCommand) -> Result<(), Failur
             kind,
             here,
             origin,
+            again,
         } => {
             // Its own window is read by the machine's name.
             let name = name
@@ -78,6 +83,7 @@ pub async fn devices(places: &Places, what: DevicesCommand) -> Result<(), Failur
                 .unwrap_or_else(|| "This machine".to_owned());
             let params = json!({
                 "key": key, "name": name, "kind": kind, "here": here, "origin": origin,
+                "again": again,
             });
             ask(&mut client, "network.add", params).await?
         }
@@ -147,6 +153,8 @@ pub(crate) async fn pair_cli(
         )));
     }
     let add = json!({ "key": key, "name": name.await, "kind": "cli" });
+    // One the Person removed here is refused, in words that add it back
+    // (#4646).
     ask(client, "network.add", add).await?;
     Ok(())
 }

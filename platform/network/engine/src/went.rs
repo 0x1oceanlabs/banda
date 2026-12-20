@@ -136,16 +136,17 @@ pub(crate) mod tests {
     use crate::URL_SAFE_NO_PAD;
     use crate::invited::Owner;
     use crate::joining::tests::{machine, pair as joins};
-    use crate::tests::{add, kernel};
+    use crate::tests::{add, back, kernel};
     use banda_kernel::{Kernel, PersonId};
     use base64::Engine as _;
     use serde_json::{Value, json};
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    /// Pairs the device of `byte`'s key on `paired`, as `person`.
+    /// Pairs the device of `byte`'s key on `paired`, as `person` does, a
+    /// removed one again too.
     fn pair(paired: &Paired, byte: u8, person: PersonId) -> DeviceId {
-        let add = add(&URL_SAFE_NO_PAD.encode([byte; 32]), "A device");
+        let add = back(add(&URL_SAFE_NO_PAD.encode([byte; 32]), "A device"));
         paired.add_as(add, None, person).unwrap().id
     }
 

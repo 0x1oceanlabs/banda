@@ -7,6 +7,34 @@
 
 use super::*;
 
+/// A device `network.add` pairs: by its key, as the Person or a program
+/// names it.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Add {
+    /// Its public key: Ed25519, 32 bytes, as base64url.
+    pub(crate) key: String,
+    /// What the Person reads it by.
+    pub(crate) name: String,
+    pub(crate) kind: DeviceKind,
+    /// The origin of the page it pairs from; none for a program with no
+    /// page.
+    #[serde(default)]
+    #[ts(optional)]
+    pub(crate) origin: Option<String>,
+    /// It is this machine's own window: it pairs from Banda's window's
+    /// origin.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub(crate) here: bool,
+    /// The Person adds back a device that was removed here, as only they
+    /// do, or main's development page, this machine's own window too,
+    /// pairs itself again: no other program pairs one again (#4646).
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub(crate) again: bool,
+}
+
 /// What an invitation a device holds says: who made it, by which
 /// device's session, and the role it offers, with the name of the Person
 /// it is for.
@@ -387,6 +415,19 @@ impl Paired {
         live(&self.0.members_devices.lock().unwrap())
     }
 
+    /// Refused where `add` pairs again a key removed here that no device
+    /// has now, but as the Person's gesture (`again`) or as this machine's
+    /// own window (#4646); asked under `changing`, so no removal comes
+    /// between.
+    pub(super) fn not_removed(&self, add: &Add) -> Result<(), Refusal> {
+        let removed = |one: &PairedDevice| one.key == add.key && one.removed_at.is_some();
+        let live = || self.paired_as(&add.key, None).is_some();
+        if add.again || add.here || self.find(removed).is_none() || live() {
+            return Ok(());
+        }
+        Err(Refusal::conflict(removed_words(add)))
+    }
+
     /// Pairs the device `add` describes, by `by`'s session, as `person`
     /// pairs it ([`Paired::pair_for`]).
     pub(super) fn add_as(
@@ -427,6 +468,7 @@ impl Paired {
         let (name, origin) = fitting(&add)?;
         let _changing = self.0.changing.lock().unwrap();
         self.no_machine(&add.key)?;
+        self.not_removed(&add)?;
         if self.paired_as(&add.key, None).is_some() {
             return Err(Refusal::conflict(
                 "This key is paired already. Remove that device first.",
@@ -753,6 +795,22 @@ fn member_name(role: Option<Role>, name: Option<String>) -> Result<Option<String
 /// where it does not read, which is put aside ([`read_or_set_aside`]).
 pub(super) fn read_apart(file: &Path) -> std::io::Result<Vec<PairedDevice>> {
     Ok(read_or_set_aside(file, "the members' devices file")?.unwrap_or_default())
+}
+
+/// What `network.add` says of a key removed here: the line that adds it
+/// back (#4646).
+pub(crate) fn removed_words(add: &Add) -> String {
+    let kind = serde_json::to_value(add.kind).unwrap_or_default();
+    let origin = (add.origin.as_ref()).map_or(String::new(), |at| {
+        format!(" --origin {}", crate::ssh::for_shell(at))
+    });
+    format!(
+        "This device was removed from this machine. Only you can add it back: banda devices add \
+         --again --kind {} --key {} --name {}{origin}",
+        kind.as_str().unwrap_or_default(),
+        add.key,
+        crate::ssh::for_shell(add.name.trim()),
+    )
 }
 
 /// Whether `one` is paired now by `key`.

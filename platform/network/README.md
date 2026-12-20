@@ -8,7 +8,13 @@ those of this build ask by `network.*`. The devices this machine lets in
 at its door, and the host key it proves itself to them by (ADR 0124): a
 desktop's window, a browser, a phone or a CLI on another machine, each by a
 key of its own that never leaves it. Only the Person pairs or removes one,
-and a device removed loses its sessions at once. The machine's log says
+and a device removed loses its sessions at once. A program's own
+`network.add` does not pair it again: only the Person's gesture says
+`again`, as `banda devices add --again`, an invitation, a code allowed at
+the door, the window's pairing on the other machines after one of them,
+and its pairing of a machine's own window as that machine is brought in
+do (#4646). A machine's own window, its development page too, pairs
+itself as ever. The machine's log says
 the removal, `removed` with the device for its subject: a fact the
 workspaces hear to let go of that device's arrangement.
 It is said once for each device and each other machine of the network

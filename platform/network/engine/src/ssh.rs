@@ -557,6 +557,12 @@ pub(crate) enum NoLine {
     Broken(String),
 }
 
+/// `text` as one word of a line offered to the Person to run in a shell:
+/// in single quotes, whatever it holds (#4646).
+pub(crate) fn for_shell(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
+}
+
 /// `name` in what a command there carries, inside double quotes: letters,
 /// digits, spaces and `.`, `_`, `-`, `most` of them; none of it may be left.
 pub fn name_there(name: &str, most: usize) -> String {
@@ -962,6 +968,13 @@ fn through_sh(
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn a_word_offered_to_run_is_one_word_to_the_shell_whatever_it_holds() {
+        assert_eq!(for_shell("arc CLI"), "'arc CLI'");
+        let odd = r#"Roma's "Pro" $(touch x) `y`"#;
+        assert_eq!(for_shell(odd), r#"'Roma'\''s "Pro" $(touch x) `y`'"#);
+    }
 
     const TOML: &str = "[[hosts]]\nname = \"arc\"\nssh = \"roma@arc\"\n\n[[hosts]]\nname = \"mac\"\n\
                         ssh = \"m1\"\nbanda = \"~/bin/banda-dev\"\n\n[[hosts]]\nname = \"evil\"\n\
