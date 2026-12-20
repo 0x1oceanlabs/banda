@@ -22513,6 +22513,8 @@ async fn a_task_turned_back_from_an_arc_is_told_it_is_one_no_more() {
         "{read}"
     );
     assert!(read.contains(&arcs), "{read}");
+    // And to keep what it learns there alone, not in its Harness's (#4474).
+    assert!(read.contains("not in your Harness's own memory"), "{read}");
     // Turned back again from nothing, it is told nothing more.
     arc_asked(&world, world.person(), world.project, back())
         .await

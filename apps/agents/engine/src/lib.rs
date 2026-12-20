@@ -264,9 +264,6 @@ pub struct Reach {
     pub program: Program,
     pub pass: Pass,
     pub told: Told,
-    /// Told a Memory of Banda's, an Arc's, so its Harness's own stays off
-    /// (#4474).
-    pub memory: bool,
 }
 
 /// What a session was told, as its Task's details name it (ADR 0165,
