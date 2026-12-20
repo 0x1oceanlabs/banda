@@ -24,6 +24,7 @@ agents.draft_issue	write	act	command	draft_issue	-	-	-
 agents.edit	write	act	command	-	-	-	-
 agents.ended	write	act	command	-	-	-	-
 agents.entries	read	read	call	read	-	-	-
+agents.entries_for	read	read	call	-	-	-	-
 agents.fork	write	act	command	-	-	-	-
 agents.give_back	write	act	command	-	-	yes	-
 agents.go_on	write	act	command	-	-	-	-
