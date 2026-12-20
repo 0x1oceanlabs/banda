@@ -45,13 +45,16 @@ fn may_keep(size: u64) -> Result<(), Refusal> {
 }
 
 /// The name a kept file is given, from the name it came with: its last
-/// part, its spaces dashes, so `@` reads its path back whole; refused if
-/// it has no name left.
+/// part, with no letter a Windows name may not hold, its spaces dashes,
+/// so `@` reads its path back whole and it stays in its folder; refused
+/// if it has no name left.
 pub fn kept_name(name: &str) -> Result<String, Refusal> {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let kept: String = last
         .chars()
-        .filter(|c| !c.is_control() && *c != '@')
+        // No letter a Windows name may not hold: `C:x` joined would leave
+        // the folder for a path of its own.
+        .filter(|c| !c.is_control() && !"@:<>\"|?*".contains(*c))
         .map(|c| if c.is_whitespace() { '-' } else { c })
         .take(120)
         .collect();
@@ -179,6 +182,9 @@ mod tests {
         assert_eq!(name("notes.md").unwrap(), "notes.md");
         assert_eq!(name("/home/me/My Notes.txt").unwrap(), "My-Notes.txt");
         assert_eq!(name("C:\\work\\a@b.rs").unwrap(), "ab.rs");
+        assert_eq!(name("C:x.txt").unwrap(), "Cx.txt");
+        assert_eq!(name("a<b>|c?*\"d.md").unwrap(), "abcd.md");
+        assert!(name(":").is_err());
         assert!(name("..").is_err());
         assert!(name("dir/").is_err());
         assert!(may_keep(LARGEST as u64).is_ok());
