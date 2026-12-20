@@ -1639,8 +1639,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   as its Person's word and no gap. The Person reads that Project in
   it. Asked for the latest, a Project with no Task but archived ones
   says its ID and name in place of no card (`CardsOf::named`,
-  `Cards::Empty`), No Project not, so it is found too, in `empty` by
-  name, the first 50 (#4670): by the same road and rules as its cards.
+  `WaitingCards.empty`, a field a window of before reads past), No
+  Project not, so it is found too, in `empty` by name, the first 50
+  (#4670): by the same road and rules as its cards.
   A machine whose Banda is older answers its bare list, and names none
   of its Projects empty. With `short`,
   `tasks` says this Project's Tasks as the same cards, in `cards`, and
