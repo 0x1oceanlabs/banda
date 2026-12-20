@@ -10,8 +10,6 @@ import { defineConfig } from "@playwright/test"
  * - `placing`, `next-tiles`, `roma-day`: they try `banda` itself, whose calls reach
  *   the owner's arrangement, not the browser's (a spec's own go by
  *   `asWindow`);
- * - `next-bar`: a tab offers Edit bar, and the engine keeps none of it,
- *   as the Bar is the machine's own window's (#4642).
  * Of those that hold the handle, `tiles`, `overview` (beside its glass),
  * `thread-save`, `remote-files`, `remote-panes` and `remote-terminal` do
  * so only in some tests.
@@ -31,6 +29,7 @@ const AT_THE_DOOR = [
   "next-arc-orb.spec.ts",
   "next-arc-tasks.spec.ts",
   "next-arc.spec.ts",
+  "next-bar.spec.ts",
   "next-details.spec.ts",
   "next-mark.spec.ts",
   "next-modes.spec.ts",

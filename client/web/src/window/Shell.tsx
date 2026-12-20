@@ -56,7 +56,7 @@ import { KeysInForce } from "@banda/ui/hooks/use-key-of"
 import { ThreadMenus } from "../titles/ThreadMenu"
 import { device } from "../boot"
 import { bare, PhoneForm } from "../phone"
-import { type BarEdit, Card, NextBar, Overview, Side, sidesOf } from "../next"
+import { Card, NextBar, Overview, Side, sidesOf, useBarEdit } from "../next"
 import { useWhich } from "./which"
 import { PushTap } from "../devices/PushTap"
 import { useKeyRouter, useKeys } from "./keys"
@@ -110,7 +110,7 @@ export function Shell({
   const { sidebar, sidebarWidth, narrow, over, hideOver } = docked
   // The new window's layout, where this device switched to it (ADR 0188).
   const { next, switchWindow } = useWhich()
-  const [edit, editBar] = useState<BarEdit>()
+  const { edit, editBar, fixed } = useBarEdit(engine)
   const [closing] = useState(() => new Closing(tiling.names))
   const shown = useOverviewShown()
   const { overviewState, overview } = shown
@@ -260,7 +260,7 @@ export function Shell({
               <Watches engine={engine} modules={modules} projects={open} />
               <Asked engine={engine} />
               {next ? (
-                <NextBar {...bar} edit={edit} onEdit={editBar} />
+                <NextBar {...bar} fixed={fixed} edit={edit} onEdit={editBar} />
               ) : (
                 <Bar {...bar} />
               )}
