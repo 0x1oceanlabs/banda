@@ -23134,6 +23134,9 @@ async fn an_arc_changed_on_one_machine_is_read_so_on_the_others_at_once() {
     names(on_arc.project).await;
     wakes_soon(&on_arc, to_naming, "it hears arc's again").await;
 
+    // Not while the turn its wake opened works, which archives nothing.
+    let rests = |v: &ThreadView| v.turns.iter().all(|t| !ongoing(v, &json!(t.id)));
+    on_mac.until(&naming, rests).await;
     let archive = |archived| on_mac.archive(on_mac.person(), &naming, archived);
     archive(true).await.unwrap();
     wakes_soon(&on_arc, to_all, "it is archived").await;
