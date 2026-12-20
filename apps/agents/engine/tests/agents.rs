@@ -8402,8 +8402,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                 "does": "read",
                 "description": "One Task, in few words: its latest messages and replies whole, \
                     each call by its title and how it stands, and how its turns stand. \
-                    `earlier` in the answer says more came before: pass it as `before`. \
-                    `entry` reads one entry whole.",
+                    `earlier` in the answer says more came before: pass it as `before`.",
                 "schema": read["schema"].clone()
             }
         ])
@@ -23097,22 +23096,8 @@ async fn an_arc_reads_a_task_of_a_project_it_hears_and_no_call_whole() {
 
     let page = read(json!({})).await.unwrap();
     let there = json!({ "task": task });
-    let mut there = (work.call(work.agent(), "agents.entries", there).await).unwrap();
-    // As its own Project reads it, but for what a call holds, which stays
-    // there: none to read more.
-    let tools = |page: &mut Value| -> Vec<Value> {
-        let entries = page["entries"].as_array_mut().unwrap().iter_mut();
-        let tools = entries.filter(|entry| entry["body"]["kind"] == "tool");
-        tools.map(|entry| entry["body"]["holds"].take()).collect()
-    };
-    assert!(
-        tools(&mut there)
-            .iter()
-            .any(|holds| holds.as_u64() > Some(0))
-    );
-    let mut seen = page.clone();
-    assert!(tools(&mut seen).iter().all(|holds| *holds == json!(0)));
-    assert_eq!(seen, there, "as its own Project reads it");
+    let there = work.call(work.agent(), "agents.entries", there).await;
+    assert_eq!(page, there.unwrap(), "as its own Project reads it");
 
     let entries = page["entries"].as_array().unwrap();
     let whole = read(json!({ "entry": entries[0]["id"] })).await.unwrap();

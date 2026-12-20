@@ -662,7 +662,7 @@ banda_kernel::methods! {
         /// One Task, in few words: its latest messages and replies whole,
         /// each call by its title and how it stands, and how its turns
         /// stand. `earlier` in the answer says more came before: pass it as
-        /// `before`. `entry` reads one entry whole.
+        /// `before`.
         call entries(EntriesAsk) -> TaskEntries, Read, tool "read";
         /// A Task of this Project, read for an Arc of another that hears it (ADR 0207).
         call entries_for(EntriesAsk) -> TaskEntries, Read;
