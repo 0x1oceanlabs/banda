@@ -38,6 +38,7 @@ const AT_THE_DOOR = [
   "next-widths.spec.ts",
   "pane-tab.spec.ts",
   "projects.spec.ts",
+  "push-bell.spec.ts",
   "safe.spec.ts",
   "sidebar-panes.spec.ts",
   "thread-card.spec.ts",

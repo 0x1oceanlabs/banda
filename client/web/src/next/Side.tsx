@@ -225,7 +225,7 @@ const List = memo(function List({
             foot has it (#4192). Quiet is the Bar's bell's (#4436), here
             on a phone, which has no Bar (#3968). */}
         <ViewMenu next />
-        {phone && <Bell />}
+        {phone && <Bell engine={engine} />}
         <Button
           variant="ghost"
           size="icon-sm"

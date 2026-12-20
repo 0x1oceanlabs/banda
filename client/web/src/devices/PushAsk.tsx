@@ -1,8 +1,9 @@
 /**
- * Pushes, as a phone's list asks for them once (ADR 0124, decision 10;
- * SE7): a card over the list, with what to do so an Agent's call reaches
- * the phone in a pocket. In an iPhone's Safari that is to put the page on
- * the Home Screen, where alone iOS lets a page take pushes; from there,
+ * Pushes, as a browser asks for them once (ADR 0124, decision 10;
+ * SE7): a card over a phone's list, and in a wide tab the first part of
+ * the bell's card (Roma, 2026-12-20, #4596), with what to do so an
+ * Agent's call reaches the device while the Person is away. In an
+ * iPhone's Safari that is to put the page on the Home Screen, where alone iOS lets a page take pushes; from there,
  * and in any other browser, one tap, and the browser asks. "Not now" puts
  * the card aside for good on this device: Settings → Devices has the same
  * switch.
@@ -18,6 +19,9 @@ import type { Engine } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { toast } from "@banda/ui/components/sonner"
 import { useAct } from "@banda/ui/hooks/use-act"
+import { MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
+import { cn } from "@banda/ui/lib/utils"
+import { problem as words } from "@banda/ui/lib/words"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { named } from "./asking"
 import { elsewhere } from "./elsewhere"
@@ -26,61 +30,80 @@ import { useReached } from "./reached"
 import { sayTo } from "./seal"
 import { telling } from "./telling"
 
-export function PushAsk({ engine }: { engine: Engine }) {
+export function PushAsk({
+  engine,
+  at = "list",
+}: {
+  engine: Engine
+  /** Over a phone's list, or in the bell's card, over Quiet. */
+  at?: "list" | "bell"
+}) {
   const stand = useStand()
   const reached = useReached(engine)
   const [aside, setAside] = useState(later.is)
-  const { busy, problem, act } = useAct()
+  const { busy, act } = useAct()
   if (aside || (stand !== "home" && stand !== "ask")) return null
   const notNow = () => {
     later.say()
     setAside(true)
   }
+  // In the bell's card its words and buttons are a menu's, as Quiet's.
+  const bell = at === "bell"
+  const said = cn("text-muted-foreground", bell && "text-meta")
+  const size = bell ? "xs" : "default"
+  // What went wrong is said in a toast, which outlives the card: the
+  // bell's may close under the browser's own question.
   const on = () =>
     act(async () => {
-      const now = await turnOn(reached.map((one) => one.engine))
-      if (now === "on") toast("Pushes are on for this device")
-    }, "Turn on")
+      try {
+        const now = await turnOn(reached.map((one) => one.engine))
+        if (now === "on") toast("Pushes are on for this device")
+      } catch (error) {
+        toast.error(words(error, "Turn on"))
+      }
+    })
   return (
-    <section
-      data-push-ask={stand}
-      aria-label="Pushes"
-      className="m-(--gap-outer) mb-0 flex shrink-0 flex-col gap-2 rounded-tile border bg-panel p-4 text-ui"
-    >
-      <h2 className="font-medium">Get a push when an Agent calls you</h2>
-      {stand === "home" ? (
-        <>
-          <p className="text-muted-foreground">
-            In Safari, Banda cannot push. Add it to your Home Screen first:
+    <>
+      <section
+        data-push-ask={stand}
+        aria-label="Pushes"
+        className={
+          !bell
+            ? "m-(--gap-outer) mb-0 flex shrink-0 flex-col gap-2 rounded-tile border bg-panel p-4 text-ui"
+            : "flex flex-col gap-1 px-2 pt-1.5 pb-2 text-ui"
+        }
+      >
+        <h2 className="font-medium">Get a push when an Agent calls you</h2>
+        {stand === "home" ? (
+          <>
+            <p className={said}>
+              In Safari, Banda cannot push. Add it to your Home Screen first:
+            </p>
+            <ol className={cn("list-decimal pl-5", said)}>
+              <li>Tap Share</li>
+              <li>Add to Home Screen</li>
+              <li>Open Banda from there, and let it join once more</li>
+            </ol>
+          </>
+        ) : (
+          <p className={said}>
+            {named(reached.map((one) => one.name))} will push to this device
+            while you are not looking at Banda.
           </p>
-          <ol className="list-decimal pl-5 text-muted-foreground">
-            <li>Tap Share</li>
-            <li>Add to Home Screen</li>
-            <li>Open Banda from there, and let it join once more</li>
-          </ol>
-        </>
-      ) : (
-        <p className="text-muted-foreground">
-          {named(reached.map((one) => one.name))} will push to this device while
-          you are not looking at Banda.
-        </p>
-      )}
-      {problem && (
-        <p role="alert" className="text-meta text-destructive">
-          {problem}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" disabled={busy} onClick={notNow}>
-          Not now
-        </Button>
-        {stand === "ask" && (
-          <Button disabled={busy} onClick={() => void on()}>
-            Turn on
-          </Button>
         )}
-      </div>
-    </section>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size={size} disabled={busy} onClick={notNow}>
+            Not now
+          </Button>
+          {stand === "ask" && (
+            <Button size={size} disabled={busy} onClick={() => void on()}>
+              Turn on
+            </Button>
+          )}
+        </div>
+      </section>
+      {bell && <div role="separator" className={MENU_SEPARATOR} />}
+    </>
   )
 }
 
