@@ -67,13 +67,17 @@ export type Shows = {
    * drops it where that document is gone. */
   say: (token: string, line: string) => void
   /** What the page says of its Pane: its title, a Pane it would open,
-   * what it would put in the message box. */
+   * what it would put in the message box, whether a Question stands
+   * open in it. */
   told: (tells: Told) => void
 }
 
 /** What of `PageTells` is the place's to show; the rest the bridge
  * answers by itself. */
-export type Told = Extract<PageTells, { says: "title" | "opens" | "writes" }>
+export type Told = Extract<
+  PageTells,
+  { says: "title" | "opens" | "writes" | "asking" }
+>
 
 /** The bridge of one view of the page. */
 export type Bridge = {
@@ -94,6 +98,11 @@ export type Bridge = {
    * under, as the view has it: a page that shows another by then says
    * it unsent, so nothing goes to a Task it was not written for. */
   written: (text: string, route: string) => Promise<Went>
+  /** How much of the page's top and bottom lies under the place's own
+   * controls, in CSS pixels, rounded here: the page pads what scrolls by
+   * them. Told to the document there now once it has spoken, to each
+   * later one as it first speaks, and again only as it changes. */
+  under: (top: number, bottom: number) => void
 }
 
 /**
@@ -123,6 +132,13 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
         waits?: { id: number; line: string }[]
       }
     | undefined
+
+  /** What lies under the place's controls, as last said: every document
+   * is told it. */
+  let lies: { top: number; bottom: number } | undefined
+  const tellsUnder = (load: NonNullable<typeof now>) => {
+    if (lies) shows.say(load.token, JSON.stringify({ says: "under", ...lies }))
+  }
 
   const end = () => {
     const was = now
@@ -224,6 +240,16 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
         else shows.say(load.token, line)
       })
     },
+    under: (top, bottom) => {
+      const next = {
+        top: Math.max(0, Math.round(top)),
+        bottom: Math.max(0, Math.round(bottom)),
+      }
+      if (lies?.top === next.top && lies.bottom === next.bottom) return
+      lies = next
+      // A document that has not spoken is told as it does.
+      if (now && !now.waits) tellsUnder(now)
+    },
     heard: (line) => {
       const load = now
       const said = load && pageSaid(line, load.token)
@@ -231,6 +257,7 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
       // The document speaks, so it hears: what waited for it goes first.
       const waited = load.waits
       load.waits = undefined
+      if (waited) tellsUnder(load)
       // But for what was given back to the box meanwhile, as unsent.
       for (const { id, line } of waited ?? [])
         if (load.written.has(id)) shows.say(load.token, line)
@@ -249,14 +276,12 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
         case "title":
         case "opens":
         case "writes":
+        case "asking":
           return shows.told(said)
         case "sent":
           return load.written.get(said.id)?.({ sent: true })
         case "unsent":
           return load.written.get(said.id)?.({ unsent: boxSaid.not(said.why) })
-        case "asking":
-          // A Question in the page (#4513): the box does not yet give it its place.
-          return
         default: {
           const { id } = said
           answered(said).then(

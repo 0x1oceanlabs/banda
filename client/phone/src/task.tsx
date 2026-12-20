@@ -12,6 +12,7 @@ import {
   useCallback,
   type RefAttributes,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -20,18 +21,22 @@ import {
   AppState,
   BackHandler,
   KeyboardAvoidingView,
+  type LayoutChangeEvent,
   Pressable,
-  StyleSheet,
   Text,
   View,
   type ViewStyle,
 } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import type { ProjectId } from "@banda/contract"
 
+import { boxed } from "./box"
 import type { Drafts } from "./drafts"
 import type { Link } from "./link"
-import { look } from "./look"
+import { Fade, Glass } from "./glass"
+import { Icon, Mark, Sign } from "./icons"
+import { dim, float, sheet, size, type, useLook, weight } from "./look"
 import { MessageBox, type Writes } from "./message"
 import { bridge, deaths } from "./page"
 import type { Paired } from "./pairing"
@@ -107,16 +112,28 @@ export const Task = memo(function Task({
   // What the page said of the Pane at a route: another route's is not
   // this one's.
   const [said, setSaid] = useState<{ route: string; title: string }>()
+  // Whether a Question stands open in the Pane at a route, as the page
+  // says: while one does, its card has the message box's place (#4513).
+  const [asked, setAsked] = useState<{ route: string; open: boolean }>()
   const showing = useRef(route)
-  showing.current = route
+  const box = useRef(boxOf(second))
   const started = useRef(onStarted)
-  started.current = onStarted
   const starts = "starts" in second ? second.starts : undefined
   const starting = useRef(starts)
-  starting.current = starts
+  // What the page's words are read against is what the screen shows now.
+  useLayoutEffect(() => {
+    showing.current = route
+    box.current = boxOf(second)
+    started.current = onStarted
+    starting.current = starts
+  })
   // The list of Projects is open only on the screen it was opened on.
   const [picks, setPicks] = useState(false)
-  useEffect(() => setPicks(false), [starts, front])
+  const [on, setOn] = useState({ starts, front })
+  if (on.starts !== starts || on.front !== front) {
+    setOn({ starts, front })
+    setPicks(false)
+  }
   // The page's view, by its number: a new one loads the page anew.
   const [view, setView] = useState(0)
   const anew = () => setView((was) => was + 1)
@@ -137,6 +154,8 @@ export const Task = memo(function Task({
   }, [])
   const page = useMemo(
     () =>
+      // The page speaks later: nothing here reads a ref while the screen
+      // is drawn.
       bridge(link, paired, {
         say: (token, line) => void at.current?.say(token, line),
         // A Pane the page would open is taken where it is the Task a
@@ -149,14 +168,31 @@ export const Task = memo(function Task({
                 ? was
                 : { route: showing.current, title: tells.title }
             )
-          else if (tells.says === "writes") writes.current?.(tells)
+          else if (tells.says === "writes") {
+            // With no box open, as while a Question has its place, the
+            // text waits in the Task's draft as it would in the box.
+            if (writes.current) writes.current(tells)
+            else
+              drafts.keep(
+                box.current,
+                boxed(
+                  { text: drafts.of(box.current) },
+                  {
+                    does: "writes",
+                    text: tells.text,
+                    ...(tells.quote && { quote: true }),
+                  }
+                ).text
+              )
+          } else if (tells.says === "asking")
+            setAsked({ route: showing.current, open: tells.open })
           else {
             const task = starting.current && taskOf(tells.pane)
             if (task) started.current(tells.project, task)
           }
         },
       }),
-    [link, paired]
+    [link, paired, drafts]
   )
   // The screen closed: the page's sockets end with it.
   useEffect(() => page.gone, [page])
@@ -196,19 +232,47 @@ export const Task = memo(function Task({
   const within = starts
     ? undefined
     : [row?.in, machine].filter(Boolean).join(" · ")
+  /** The Project a Task being started is in, by its name. */
+  const named = projects.find(({ id }) => id === starts)?.name ?? ""
 
+  const styles = useStyles()
+  const look = useLook()
+  const insets = useSafeAreaInsets()
+  const asking = !starts && asked?.route === route && asked.open
+  // The page fills the screen, under the bar and the box (#4512): it is
+  // told how much of it they cover and pads what scrolls by them itself.
+  // The foot's top moves with the keyboard, the box and its notices.
+  const [high, setHigh] = useState(0)
+  const [top, setTop] = useState(0)
+  const [foot, setFoot] = useState<number>()
+  const laid = top > 0 && high > 0 && foot !== undefined
+  const bottom = laid ? Math.max(high - foot, insets.bottom) : 0
+  useEffect(() => {
+    if (laid) page.under(top, bottom)
+  }, [page, laid, top, bottom])
+  const tall =
+    (set: (height: number) => void, of: "height" | "y") =>
+    ({ nativeEvent }: LayoutChangeEvent) =>
+      set(nativeEvent.layout[of])
+  // The bar: no strip and no line, a glass button in its corner, and the
+  // title in the middle whatever the button holds.
   const bar = (
-    <View style={styles.bar}>
-      <Pressable
-        accessibilityLabel={startSaid.back(waiting)}
-        accessibilityRole="button"
-        hitSlop={look.gap}
-        onPress={onBack}
-        style={styles.back}
-      >
-        <Text style={styles.chevron}>‹</Text>
-        {waiting > 0 ? <Text style={styles.count}>{waiting}</Text> : null}
-      </Pressable>
+    <View
+      onLayout={tall(setTop, "height")}
+      style={[styles.bar, { paddingTop: insets.top }]}
+    >
+      <View style={styles.side}>
+        <Pressable
+          accessibilityLabel={startSaid.back(waiting)}
+          accessibilityRole="button"
+          onPress={onBack}
+        >
+          <Glass pressed style={styles.back}>
+            <Icon name="chevron-left" color={look.foreground} at={size.glyph} />
+            {waiting > 0 ? <Text style={styles.count}>{waiting}</Text> : null}
+          </Glass>
+        </Pressable>
+      </View>
       <View style={styles.titles}>
         <Text numberOfLines={1} style={styles.title}>
           {title}
@@ -219,9 +283,9 @@ export const Task = memo(function Task({
           </Text>
         ) : null}
       </View>
-      {/* The bar's other end holds a Task's tabs (#3573): none yet, and
+      {/* The bar's other corner holds a Task's tabs (#3573): none yet, and
           the title stays in the middle. */}
-      <View style={styles.back} />
+      <View style={styles.side} />
     </View>
   )
   if (!able)
@@ -234,161 +298,262 @@ export const Task = memo(function Task({
       </View>
     )
   return (
-    // Neither system lays the screen out again for its keyboard: the
-    // padding is the keyboard's height over this view, so the box and the
-    // page stay above it.
-    <KeyboardAvoidingView style={styles.screen} behavior="padding">
-      {bar}
+    <View onLayout={tall(setHigh, "height")} style={styles.screen}>
       {stopped ? (
         <View style={styles.said}>
           <Text style={styles.words}>{noPageSaid.stopped}</Text>
           <Pressable
             accessibilityRole="button"
-            hitSlop={look.gap}
+            hitSlop={size.s3}
             onPress={() => {
               life.again()
               setStopped(false)
               anew()
             }}
           >
-            <Text style={styles.again}>Try again</Text>
+            <Text style={styles.again}>{noPageSaid.again}</Text>
           </Pressable>
         </View>
       ) : (
-        <View style={styles.page}>
-          <shown.View
-            key={view}
-            ref={at}
-            route={route}
+        <View style={styles.fill}>
+          {/* Under the cover of a Task not started the page is no one's
+              to read: a screen reader passes it too. */}
+          <View
+            accessibilityElementsHidden={Boolean(starts)}
+            importantForAccessibility={starts ? "no-hide-descendants" : "auto"}
             style={styles.page}
-            onLoad={({ nativeEvent }) => page.loaded(nativeEvent.token)}
-            onSays={({ nativeEvent }) => page.heard(nativeEvent.line)}
-            onGone={died}
-          />
+          >
+            <shown.View
+              key={view}
+              ref={at}
+              route={route}
+              style={styles.page}
+              onLoad={({ nativeEvent }) => {
+                // What the old document said of a Question is not the
+                // new one's, which says its own.
+                setAsked(undefined)
+                page.loaded(nativeEvent.token)
+              }}
+              onSays={({ nativeEvent }) => page.heard(nativeEvent.line)}
+              onGone={died}
+            />
+          </View>
           {starts ? (
             // Until its first message a Task has nothing to show: the
             // frame says what the screen is for, over the page, and takes
-            // the touches the page under it would.
-            <View style={styles.starts}>
+            // the touches the page under it would. Its words stand in the
+            // room the keyboard and the box leave.
+            <View style={[styles.starts, { paddingBottom: bottom }]}>
+              <Mark shows="open" color={look.foreground} at={size.face} />
               <Text style={styles.asks}>{startSaid.asks}</Text>
               <Text style={styles.words}>{startSaid.how}</Text>
             </View>
-          ) : null}
+          ) : (
+            // The feed goes under the glass with no line: the ground
+            // takes it at both edges.
+            <>
+              <Fade
+                solid={Math.max(top - size.s3, insets.top)}
+                fades={size.s6}
+              />
+              <Fade up solid={insets.bottom} fades={size.s6} />
+            </>
+          )}
         </View>
       )}
-      {stopped || !starts ? null : (
-        <View style={styles.picks}>
-          {picks
-            ? projects.map(({ id, name }) => (
+      {/* The controls lie over the page. Neither system lays the screen
+          out again for its keyboard: the padding is the keyboard's height
+          under them, so the box stays above it. */}
+      <KeyboardAvoidingView
+        behavior="padding"
+        pointerEvents="box-none"
+        style={styles.fill}
+      >
+        {bar}
+        <View pointerEvents="none" style={styles.page} />
+        <View onLayout={tall(setFoot, "y")}>
+          {stopped || !starts ? null : (
+            <View style={styles.picks}>
+              {picks ? (
+                <View style={styles.menu}>
+                  {projects.map(({ id, name }) => {
+                    // A Task of no Project is the last, apart, as the window
+                    // has it.
+                    const none = name === startSaid.none
+                    return (
+                      <View key={id}>
+                        {none && projects.length > 1 ? (
+                          <View style={styles.apart} />
+                        ) : null}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: id === starts }}
+                          onPress={() => {
+                            setPicks(false)
+                            onStartsIn(id)
+                          }}
+                          style={({ pressed }) => [
+                            styles.item,
+                            pressed && styles.itemPressed,
+                          ]}
+                        >
+                          {none ? (
+                            <Icon name="folder" color={look.muted} />
+                          ) : (
+                            <Sign name={name} />
+                          )}
+                          <Text numberOfLines={1} style={styles.itemText}>
+                            {name}
+                          </Text>
+                          {id === starts ? (
+                            <Icon name="check" color={look.foreground} />
+                          ) : null}
+                        </Pressable>
+                      </View>
+                    )
+                  })}
+                </View>
+              ) : null}
+              <View style={styles.labels}>
                 <Pressable
-                  key={id}
+                  accessibilityLabel={startSaid.project}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: id === starts }}
-                  onPress={() => {
-                    setPicks(false)
-                    onStartsIn(id)
-                  }}
-                  style={styles.pick}
+                  accessibilityState={{ expanded: picks }}
+                  disabled={projects.length < 2}
+                  hitSlop={size.s2}
+                  onPress={() => setPicks((open) => !open)}
+                  style={({ pressed }) => [styles.label, pressed && styles.dim]}
                 >
-                  <Text style={id === starts ? styles.picked : styles.within}>
-                    {name}
+                  {named === startSaid.none ? null : <Sign name={named} />}
+                  <Text numberOfLines={1} style={styles.labelText}>
+                    {named}
                   </Text>
+                  {projects.length > 1 ? (
+                    <Icon name="chevron-down" color={look.muted} at={size.s3} />
+                  ) : null}
                 </Pressable>
-              ))
-            : null}
-          <View style={styles.labels}>
-            <Pressable
-              accessibilityLabel={startSaid.project}
-              accessibilityRole="button"
-              disabled={projects.length < 2}
-              hitSlop={look.gap}
-              onPress={() => setPicks((open) => !open)}
-              style={styles.label}
-            >
-              <Text numberOfLines={1} style={styles.picked}>
-                {projects.find(({ id }) => id === starts)?.name ?? ""}
-                {projects.length > 1 ? " ⌄" : ""}
-              </Text>
-            </Pressable>
-            <View style={styles.label}>
-              <Text numberOfLines={1} style={styles.within}>
-                {startSaid.agent(machine)}
-              </Text>
+                <View style={styles.label}>
+                  <Text numberOfLines={1} style={styles.labelText}>
+                    {startSaid.agent(machine)}
+                  </Text>
+                </View>
+              </View>
             </View>
-          </View>
+          )}
+          {stopped || asking ? null : (
+            <MessageBox
+              // A Task's box is its own: what was written for one is not
+              // another's.
+              key={boxOf(second)}
+              task={boxOf(second)}
+              drafts={drafts}
+              asks={starts ? startSaid.box : undefined}
+              away={away}
+              written={written}
+              takes={takes}
+            />
+          )}
         </View>
-      )}
-      {stopped ? null : (
-        <MessageBox
-          // A Task's box is its own: what was written for one is not
-          // another's.
-          key={boxOf(second)}
-          task={boxOf(second)}
-          drafts={drafts}
-          asks={starts ? startSaid.box : undefined}
-          away={away}
-          written={written}
-          takes={takes}
-        />
-      )}
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </View>
   )
 })
 
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
+const useStyles = sheet((look) => ({
+  // A screen keeps its glass's halo to itself: the list stands beside it.
+  screen: { backgroundColor: look.background, flex: 1, overflow: "hidden" },
+  // Over the page, so the glass's halo falls on it and is not cut at its edge.
   bar: {
     alignItems: "center",
-    borderBottomColor: look.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
-    gap: look.gap,
-    paddingHorizontal: look.pad,
-    paddingVertical: look.gap,
+    paddingBottom: size.s2,
+    paddingHorizontal: size.edge,
+    zIndex: 1,
   },
+  side: { alignItems: "flex-start", width: size.side },
   back: {
     alignItems: "center",
+    borderRadius: size.full,
     flexDirection: "row",
-    gap: look.gap / 3,
-    minWidth: look.send,
+    gap: size.s1,
+    justifyContent: "center",
+    minHeight: size.touch,
+    minWidth: size.touch,
+    paddingHorizontal: size.s3,
   },
-  chevron: { color: look.foreground, fontSize: look.title },
-  count: { color: look.warning, fontSize: look.text, fontWeight: "600" },
-  titles: { alignItems: "center", flex: 1, gap: 2 },
-  title: { color: look.foreground, fontSize: look.text, fontWeight: "600" },
-  within: { color: look.muted, fontSize: look.small },
+  count: {
+    ...type.ui,
+    color: look.attention,
+    fontVariant: ["tabular-nums"],
+    fontWeight: weight.strong,
+  },
+  titles: { alignItems: "center", flex: 1 },
+  title: { ...type.ui, color: look.foreground, fontWeight: weight.strong },
+  within: { ...type.meta, color: look.muted },
   page: { flex: 1 },
+  fill: { bottom: 0, left: 0, position: "absolute", right: 0, top: 0 },
   starts: {
+    alignItems: "center",
+    backgroundColor: look.background,
     bottom: 0,
+    gap: size.s3,
+    justifyContent: "center",
     left: 0,
+    paddingHorizontal: size.s6 + size.s4,
     position: "absolute",
     right: 0,
     top: 0,
+  },
+  asks: { ...type.title, color: look.foreground, marginTop: size.s2 },
+  picks: { gap: size.s2, paddingHorizontal: size.edge },
+  menu: {
+    ...float,
+    alignSelf: "flex-start",
+    backgroundColor: look.popover,
+    borderColor: look.input,
+    borderRadius: size.menu,
+    borderWidth: size.line,
+    minWidth: size.menuWide,
+    padding: size.s1 + size.s1 / 2,
+    shadowColor: look.shadow,
+  },
+  apart: {
+    backgroundColor: look.border,
+    height: size.line,
+    marginHorizontal: size.s3,
+    marginVertical: size.s1,
+  },
+  item: {
     alignItems: "center",
-    backgroundColor: look.background,
-    gap: look.gap,
-    justifyContent: "center",
-    padding: look.pad * 2,
+    borderRadius: size.control,
+    flexDirection: "row",
+    gap: size.s3,
+    minHeight: size.touch,
+    paddingHorizontal: size.s3,
   },
-  asks: { color: look.foreground, fontSize: look.text, fontWeight: "600" },
-  picks: { gap: look.gap / 2, paddingHorizontal: look.gap },
-  labels: { flexDirection: "row", gap: look.gap / 2 },
+  itemPressed: { backgroundColor: look.current },
+  itemText: { ...type.ui, color: look.foreground, flex: 1 },
+  labels: { flexDirection: "row", gap: size.s2 },
   label: {
-    borderColor: look.border,
-    borderRadius: look.radius * 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: look.gap,
-    paddingVertical: look.gap / 2,
+    alignItems: "center",
+    borderColor: look.input,
+    borderRadius: size.full,
+    borderWidth: size.line,
+    flexDirection: "row",
+    flexShrink: 1,
+    gap: size.s2,
+    minHeight: size.chip,
+    paddingHorizontal: size.s3,
   },
-  pick: { paddingHorizontal: look.gap, paddingVertical: look.gap / 2 },
-  picked: { color: look.foreground, fontSize: look.small },
+  labelText: { ...type.meta, color: look.foreground, flexShrink: 1 },
+  dim: { opacity: dim.pressed },
   said: {
     alignItems: "center",
     flex: 1,
-    gap: look.pad,
+    gap: size.s4,
     justifyContent: "center",
-    padding: look.pad,
+    padding: size.s6,
   },
-  words: { color: look.muted, fontSize: look.text, textAlign: "center" },
-  again: { color: look.foreground, fontSize: look.text, fontWeight: "600" },
-})
+  words: { ...type.ui, color: look.muted, textAlign: "center" },
+  again: { ...type.ui, color: look.foreground, fontWeight: weight.strong },
+}))

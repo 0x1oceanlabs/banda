@@ -10,6 +10,7 @@
  *   (`pnpm-workspace.yaml` at the root), one text.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { execFileSync } from "node:child_process"
 import { join, relative, resolve } from "node:path"
 import { expect, test } from "vitest"
 
@@ -137,4 +138,38 @@ test("each system's view gives the main document the bridge the page's boot read
         new RegExp(`\\b${field}\\s*:`)
       )
   }
+})
+
+test("the look is written once: no colour and no length outside look.ts", () => {
+  // A colour is a hex or an rgb() in a string; a length is a number a
+  // style's key is given. The Marks are the kit's drawing, written by a
+  // script; lucide's paths are no colour and no style.
+  const own = files.filter(
+    (path) =>
+      path.startsWith(join(phone, "src")) &&
+      !/\.test\.ts$/.test(path) &&
+      !["look.ts", "marks.ts"].includes(relative(join(phone, "src"), path))
+  )
+  const written = own.flatMap((path) =>
+    readFileSync(path, "utf8")
+      .split("\n")
+      .flatMap((line, at) =>
+        /["'`](#[0-9a-f]{3,8}|rgba?\()/i.test(line) ||
+        // 0 and 1 are no length of the look: an edge, a flex.
+        (/^\s*[a-zA-Z]+: -?(\d+\.?\d*|\.\d+),?$/.test(line) &&
+          !/: [01],?$/.test(line))
+          ? [`${relative(phone, path)}:${at + 1}: ${line.trim()}`]
+          : []
+      )
+  )
+  expect(written).toEqual([])
+})
+
+test("the Marks are what the kit's drawing gives", () => {
+  const says = execFileSync(
+    process.execPath,
+    [join(phone, "scripts/marks.mjs"), "--print"],
+    { encoding: "utf8" }
+  )
+  expect(readFileSync(join(phone, "src/marks.ts"), "utf8")).toBe(says)
 })

@@ -317,3 +317,47 @@ test("a page that says nothing of what was written leaves it unsent in time", as
     vi.useRealTimers()
   }
 })
+
+test("the page is told what lies under the place's controls: each document as it first speaks, and again only as it changes", () => {
+  const { page, heard, said } = shown()
+  const unders = () =>
+    said.filter(({ says }) => says.says === "under").map((one) => one)
+  // No document yet, then one that has not spoken: nothing is told.
+  page.under(95.6, 0)
+  page.loaded("t1")
+  page.under(96.4, 118.5)
+  expect(unders()).toEqual([])
+  // Its first word: the latest, in whole pixels, once.
+  heard("t1", { says: "title", title: "A Task" })
+  heard("t1", { says: "title", title: "A Task" })
+  expect(unders()).toEqual([
+    { token: "t1", says: { says: "under", top: 96, bottom: 119 } },
+  ])
+  // The same again is not told; the keyboard coming up is.
+  page.under(96, 119.2)
+  page.under(96, 410)
+  expect(unders().map(({ says }) => says)).toEqual([
+    { says: "under", top: 96, bottom: 119 },
+    { says: "under", top: 96, bottom: 410 },
+  ])
+  // A new document is told as it first speaks, with no new measure.
+  page.loaded("t2")
+  expect(unders()).toHaveLength(2)
+  heard("t2", { says: "place", id: 1 })
+  expect(unders().at(-1)).toEqual({
+    token: "t2",
+    says: { says: "under", top: 96, bottom: 410 },
+  })
+})
+
+test("whether a Question stands open reaches the place, as the Pane's title does", () => {
+  const { page, heard, told } = shown()
+  page.loaded("t1")
+  heard("t1", { says: "asking", open: true })
+  heard("t1", { says: "asking", open: false })
+  heard("t1", { says: "asking" })
+  expect(told).toEqual([
+    { says: "asking", open: true },
+    { says: "asking", open: false },
+  ])
+})

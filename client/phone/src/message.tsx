@@ -6,17 +6,22 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   AppState,
+  Keyboard,
+  Platform,
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native"
+import { selectionAsync } from "expo-haptics"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { type Box, boxed, type Does, sends, under } from "./box"
 import type { Drafts } from "./drafts"
 import { behind, goes } from "./losses"
-import { look } from "./look"
+import { Glass, Notice } from "./glass"
+import { Icon } from "./icons"
+import { dim, sheet, size, type, useLook, weight } from "./look"
 import type { Told, Went } from "./page"
 import { boxSaid } from "./words"
 
@@ -102,6 +107,8 @@ export function MessageBox({
     if (!sends(now.current)) return
     const text = now.current.text.trim()
     does({ does: "sent" })
+    // The system's own tick under the finger, where the phone has one.
+    void selectionAsync().catch(() => {})
     // With no link the page cannot send either: it is not asked.
     const went: Promise<Went> = away
       ? Promise.resolve({ unsent: boxSaid.noLink(away) })
@@ -119,15 +126,27 @@ export function MessageBox({
   }
   const able = sends(box)
   const lost = away ? boxSaid.away(away) : undefined
+  const styles = useStyles()
+  const look = useLook()
+  const insets = useSafeAreaInsets()
+  const typing = useKeyboard()
 
   return (
-    <View style={styles.under}>
-      {box.unsent ? (
+    <View
+      style={[
+        styles.under,
+        // Over the keyboard the box sits close; else clear of the
+        // screen's own edge.
+        { paddingBottom: typing ? size.s2 : Math.max(insets.bottom, size.s3) },
+      ]}
+    >
+      {/* With no link the notice under it says why already. */}
+      {box.unsent && !lost ? (
         <View style={styles.unsent}>
           <Text style={styles.quiet}>{box.unsent} ·</Text>
           <Pressable
             accessibilityRole="button"
-            hitSlop={look.gap}
+            hitSlop={size.s3}
             onPress={send}
           >
             <Text style={styles.again}>{boxSaid.again}</Text>
@@ -135,79 +154,107 @@ export function MessageBox({
         </View>
       ) : null}
       {lost ? (
-        <View style={styles.card}>
+        <Notice>
           <Text style={styles.quiet}>
             <Text style={styles.loud}>{lost.what}</Text> {lost.then}
           </Text>
-        </View>
+        </Notice>
       ) : null}
-      <View style={styles.card}>
+      <Glass style={styles.box}>
         <TextInput
           accessibilityLabel={asks}
           multiline
           placeholder={asks}
           placeholderTextColor={look.muted}
+          selectionColor={look.foreground}
           style={styles.input}
           value={box.text}
           onChangeText={(text) => does({ does: "typed", text })}
         />
         <Pressable
-          accessibilityLabel="Send"
+          accessibilityLabel={boxSaid.send}
           accessibilityRole="button"
           accessibilityState={{ disabled: !able }}
           disabled={!able}
-          hitSlop={look.gap}
+          hitSlop={size.s1}
           onPress={send}
-          style={[styles.send, able && styles.sends]}
+          style={({ pressed }) => [
+            styles.send,
+            able && styles.sends,
+            pressed && styles.pressed,
+          ]}
         >
-          <Text style={[styles.arrow, able && styles.arrowSends]}>↑</Text>
+          <Icon
+            name="arrow-up"
+            color={able ? look.background : look.muted}
+            at={size.glyph}
+          />
         </Pressable>
-      </View>
+      </Glass>
     </View>
   )
 }
 
-const styles = StyleSheet.create({
-  under: { gap: look.gap, padding: look.gap },
-  card: {
-    backgroundColor: look.card,
-    borderColor: look.border,
-    borderRadius: look.radius * 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: look.gap,
+/** Whether the keyboard is up, as the system says it. */
+function useKeyboard(): boolean {
+  const [up, setUp] = useState(false)
+  useEffect(() => {
+    // iOS says it as the keyboard begins to move, Android once it has.
+    const [shows, hides] =
+      Platform.OS === "ios"
+        ? (["keyboardWillShow", "keyboardWillHide"] as const)
+        : (["keyboardDidShow", "keyboardDidHide"] as const)
+    const shown = Keyboard.addListener(shows, () => setUp(true))
+    const hidden = Keyboard.addListener(hides, () => setUp(false))
+    return () => {
+      shown.remove()
+      hidden.remove()
+    }
+  }, [])
+  return up
+}
+
+const useStyles = sheet((look) => ({
+  under: { gap: size.s2, paddingHorizontal: size.edge, paddingTop: size.s2 },
+  box: {
+    alignItems: "flex-end",
+    borderRadius: size.box,
+    flexDirection: "row",
+    gap: size.s1,
+    minHeight: size.capsule,
+    padding: size.s1 + size.s1 / 2,
+    paddingLeft: size.s5,
   },
   input: {
+    ...type.prose,
     color: look.foreground,
-    fontSize: look.text,
+    flex: 1,
+    lineHeight: undefined,
     // A few lines, then the box scrolls what is written.
-    maxHeight: look.text * 8,
-    minHeight: look.text * 2,
-    padding: 0,
-    textAlignVertical: "top",
+    maxHeight: type.prose.lineHeight * size.lines,
+    minHeight: size.round,
+    paddingBottom: size.s2 + size.s1 / 2,
+    paddingTop: size.s2 + size.s1 / 2,
+    textAlignVertical: "center",
   },
   send: {
     alignItems: "center",
-    alignSelf: "flex-end",
-    backgroundColor: look.border,
-    borderRadius: look.send / 2,
-    height: look.send,
+    backgroundColor: look.raised,
+    borderRadius: size.full,
+    height: size.round,
     justifyContent: "center",
-    width: look.send,
+    width: size.round,
   },
-  sends: { backgroundColor: look.primary },
-  arrow: {
-    color: look.muted,
-    fontSize: look.title,
-    lineHeight: look.title + 2,
-  },
-  arrowSends: { color: look.primaryForeground },
+  sends: { backgroundColor: look.foreground },
+  pressed: { opacity: dim.pressed },
   unsent: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: look.gap / 3,
+    gap: size.s1,
     justifyContent: "flex-end",
+    paddingHorizontal: size.s2,
   },
-  quiet: { color: look.muted, fontSize: look.small },
-  loud: { color: look.foreground, fontWeight: "600" },
-  again: { color: look.foreground, fontSize: look.small, fontWeight: "600" },
-})
+  quiet: { ...type.ui, color: look.muted },
+  loud: { color: look.foreground, fontWeight: weight.medium },
+  again: { ...type.ui, color: look.foreground, fontWeight: weight.medium },
+}))

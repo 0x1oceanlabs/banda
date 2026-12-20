@@ -8,6 +8,7 @@ import type { ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 import { NEW, oneRoute } from "@banda/contract/one"
 
+import type { MARKS } from "./marks"
 import type { Named, Row } from "./tasks"
 
 /** What the second screen holds: a Task, by its Project and its ID, with
@@ -23,9 +24,41 @@ export type Chose =
   { project: ProjectId; task: string; started?: true } | { starts: ProjectId }
 
 /** Whether a Task waits for its Person, as the engine says it: its
- * `calls` (`standSaid` says which). One put off calls no one. */
+ * `calls` (`rowSaid` says which). One put off calls no one. */
 export const waits = (task: ListedThread): boolean =>
   task.stands?.calls !== undefined
+
+/** The list's groups, in their order: the Tasks whose turn is the
+ * Person's, those open with nothing going on, and those at work. */
+export const GROUPS = ["turn", "open", "working"] as const
+export type Group = (typeof GROUPS)[number]
+
+/** The group a Task lies in: the Person's turn as `waits` says, at work
+ * as the engine's `stand` says, else open. */
+export const groupOf = (task: ListedThread): Group =>
+  waits(task) ? "turn" : task.stands?.stand === "working" ? "working" : "open"
+
+/** The rows by their group, in the groups' order and each in the list's
+ * own, the latest first; a group of none is left out. */
+export const grouped = (
+  rows: readonly Row[]
+): { group: Group; data: Row[] }[] =>
+  GROUPS.map((group) => ({
+    group,
+    data: rows.filter(({ task }) => groupOf(task) === group),
+  })).filter(({ data }) => data.length > 0)
+
+/** What a Task's Mark shows, by the design kit's names for the engine's
+ * words: what calls first, then where it stands. A message held asks. */
+export function shows(task: ListedThread): keyof typeof MARKS {
+  const { stand, calls } = task.stands ?? {}
+  if (calls === "asking" || calls === "held") return "asks"
+  // A call this app does not know yet shows where the Task stands.
+  if (calls === "failed" || calls === "done" || calls === "woke") return calls
+  if (stand === "working" || stand === "later" || stand === "waits_on")
+    return stand
+  return "open"
+}
 
 /** How many Tasks wait for the Person beside the one on the second
  * screen: the count beside its back. */
