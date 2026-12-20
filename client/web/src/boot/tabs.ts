@@ -35,9 +35,11 @@ export const LEFT = {
   action: "Open Banda here",
 }
 
-/** How long a Pane's tab waits to look again for a window that may be
- * reloading, in ms: about a page's start. */
-const AGAIN = 1000
+/** How often a Pane's tab looks again for a window that may be
+ * reloading, and for how long, in ms: a window claims its name again as
+ * it listens again, once its page has started (#4665). */
+const AGAIN = 500
+const WAIT = 3000
 
 /** The window's tab and the Pane a tab of `name` draws, where a window
  * opened it for one. */
@@ -125,6 +127,8 @@ export function browserPopped(
   if (!mine && on.navigator?.locks) void claim(self)
   /** The tabs this window opened, by their Pane. */
   const tabs = new Map<string, Window>()
+  /** The asks of a Pane's tab, in the order it made them. */
+  let asking = Promise.resolve()
   /** A tab opened as the Person asked, for a Task's Pane not yet there. */
   let waiting: Window | null = null
   return {
@@ -191,12 +195,14 @@ export function browserPopped(
     },
     ask: (asked: PoppedAsk): void => {
       if (!mine) return
-      void there(mine.by).then(async (yes) => {
-        // A window that reloads claims its name again as its page starts:
-        // one more look, a moment later (#4665).
-        if (!yes) await new Promise((done) => on.setTimeout(done, AGAIN))
-        if (yes || (await there(mine.by)))
-          return say({ is: "ask", by: mine.by, asked })
+      // One after another, so an ask that waits is not overtaken.
+      asking = asking.then(async () => {
+        for (let waited = 0; ; waited += AGAIN) {
+          if (await there(mine.by))
+            return say({ is: "ask", by: mine.by, asked })
+          if (waited >= WAIT) break
+          await new Promise((done) => on.setTimeout(done, AGAIN))
+        }
         toast.warning(LEFT.title, {
           id: LEFT.title,
           action: {

@@ -28,6 +28,7 @@ import {
   type HostState,
   type HostTest,
   type PoppedAsk,
+  poppedOf,
   sameData,
 } from "@banda/core"
 import type { Host } from "@banda/desktop/bridge"
@@ -52,13 +53,11 @@ let holding: ReturnType<typeof browserAct> | undefined
 const tab = () => (holding ??= browserAct())
 
 /** The browser's Panes in tabs of their own, made as a page with no
- * desktop starts: a Pane's own tab says to its window that it is there,
- * and a window claims its name at once, so a reload lets it go only
- * for a moment (#4665). */
+ * desktop first opens or follows one, and as a Pane's own tab starts:
+ * it says to its window that it is there. */
 let panes: ReturnType<typeof browserPopped> | undefined
 const tabs = () => (panes ??= browserPopped())
-if (globalThis.window && typeof BroadcastChannel === "function" && !desktop())
-  tabs()
+if (poppedOf(globalThis.location?.hash ?? "") && !desktop()) tabs()
 /** Where Panes in windows of their own go: main's windows, or tabs. */
 const popped = () => desktop()?.popped ?? tabs()
 
