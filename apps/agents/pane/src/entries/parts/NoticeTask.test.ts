@@ -5,16 +5,14 @@ import { cardOf } from "./NoticeTask"
 const card = (task: string, project: string): TaskCard =>
   ({ task, project, title: `Task ${task}` }) as TaskCard
 
-test("a notice's Task is found in its own Project's cards or another's, by both IDs", () => {
+test("a notice's Task is found in its own Project's cards or another's, wherever it went since", () => {
   const list = {
     cards: [card("t1", "here")],
-    elsewhere: [card("t2", "there"), card("t3", "there")],
+    elsewhere: [card("t2", "there"), card("t3", "moved")],
   } as ThreadList
-  const of = (thread: string, project: string) =>
-    cardOf(list, { thread, project } as never)?.title
-  expect(of("t1", "here")).toBe("Task t1")
-  expect(of("t3", "there")).toBe("Task t3")
-  // One the read did not find, or of another Project, names nothing.
-  expect(of("t4", "there")).toBeUndefined()
-  expect(of("t2", "here")).toBeUndefined()
+  expect(cardOf(list, "t1")?.title).toBe("Task t1")
+  expect(cardOf(list, "t3")?.title).toBe("Task t3")
+  // One the read did not find names nothing; nor does a list with none.
+  expect(cardOf(list, "t4")).toBeUndefined()
+  expect(cardOf({} as ThreadList, "t1")).toBeUndefined()
 })
