@@ -40,6 +40,9 @@ export type Shown = {
   close?: () => void
 }
 
+/** The layers of what the Person opens over the Panes (`held`). */
+const OVER: ReadonlySet<Layer> = new Set<Layer>(["sheet", "top"])
+
 /** A part's root says its name. */
 const PART = "[data-top]"
 
@@ -98,6 +101,10 @@ export class Stack {
   #places = new Map<string, Place>()
   /** Where they last were under them all (`staysAt`). */
   #home: Place | undefined
+  /** Whether a Pane's tile has had the keys since the Window started. */
+  #paneHad = false
+  /** Whether a part over the Panes took the keys before any Pane had them. */
+  #over = false
   /** Who hears `held` change. */
   #told = new Set<() => void>()
 
@@ -123,6 +130,7 @@ export class Stack {
    * back where they were. */
   show(shown: Shown): () => void {
     this.#shown.push(shown)
+    this.#over ||= shown.keys && OVER.has(shown.layer) && !this.#paneHad
     this.#tell()
     return () => {
       this.#shown = this.#shown.filter((one) => one !== shown)
@@ -132,12 +140,19 @@ export class Stack {
     }
   }
 
-  /** Whether a part that takes the keys shows, opened before they were
-   * ever under it since the Window started (#4563): the Pane in front,
-   * drawn after it, as a Task of another machine is, leaves the keys to
-   * it rather than take them from the Person, and takes them once it goes. */
+  /** Whether the Panes leave the keys alone (#4563): a part the Person
+   * opens over them, as Settings or a menu, came with the keys before any
+   * Pane had them since the Window started, and it shows still, or the
+   * keys went from it to a field elsewhere than in a Pane, as the
+   * Sidebar's search. The Pane in front, drawn after it, as a Task of another
+   * machine is, takes them once they come back to it. */
   held(): boolean {
-    return this.#home === undefined && this.#shown.some((one) => one.keys)
+    if (this.#paneHad || !this.#over) return false
+    const at = focusNow()
+    return (
+      this.#shown.some((one) => one.keys && OVER.has(one.layer)) ||
+      (at !== null && at.matches(FIELDS) && at.closest(PART) === null)
+    )
   }
 
   /** Hears `held` change; gives what stops it. */
@@ -204,11 +219,11 @@ export class Stack {
     }
     const part = target.closest(PART)?.getAttribute("data-top")
     if (part) this.#places.set(part, place)
-    else if (staysAt(target)) {
-      const first = this.#home === undefined
-      this.#home = place
-      if (first) this.#tell()
-    }
+    else if (staysAt(target)) this.#home = place
+    // Until a Pane had the keys, where they go may hold or free it.
+    if (this.#paneHad) return
+    this.#paneHad = target.closest("[data-tile]") !== null
+    if (this.#over) this.#tell()
   }
 
   /** The focus leaves `target`: the place there keeps its caret. */
