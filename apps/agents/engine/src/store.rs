@@ -1367,10 +1367,7 @@ pub fn rewind(sql: &Connection, thread: ThreadId, turn: TurnId, now: i64) -> Res
         params![thread, turn],
     )?;
     // Nor did their Crews; their calls and Questions went with the items.
-    sql.execute(
-        &format!("DELETE FROM agents_crews WHERE thread = ?1 AND turn IN ({LATER})"),
-        params![thread, turn],
-    )?;
+    lanes::rewind_crews(sql, LATER, thread, turn)?;
     sql.execute(
         &format!("DELETE FROM agents_askers WHERE turn IN ({LATER})"),
         params![thread, turn],
@@ -3532,6 +3529,14 @@ mod tests {
         set_crew(&kept.sql, &ended).unwrap();
         let (_, now) = crew(&kept.sql, id).unwrap().unwrap();
         assert_eq!((now.state, now.went_on), (CrewState::Done, Some(went)));
+
+        // A rewind takes the turn that went on with it: it is gone on with
+        // again by the next (#4647).
+        rewind(&kept.sql, kept.thread, went, 8).unwrap();
+        let (_, now) = crew(&kept.sql, id).unwrap().unwrap();
+        assert_eq!(now.went_on, None);
+        let (again, _) = kept.turn("its end, said again");
+        assert_eq!(name(again), Some(id));
     }
 
     #[test]

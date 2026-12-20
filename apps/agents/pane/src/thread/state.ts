@@ -557,7 +557,15 @@ function project(state: ThreadState, event: Event): ThreadState {
           (item) => !messages.has(item.id) && stays(item)
         ),
         subagents: state.subagents.filter((lane) => !turns.has(lane.turn)),
-        crews: state.crews.filter((crew) => !turns.has(crew.turn)),
+        // A Crew kept that a turn gone went on with waits to be gone on
+        // with again, as the engine keeps it (#4647).
+        crews: state.crews
+          .filter((crew) => !turns.has(crew.turn))
+          .map((crew) =>
+            crew.went_on !== undefined && turns.has(crew.went_on)
+              ? { ...crew, went_on: undefined }
+              : crew
+          ),
         edits: state.edits.filter(stays),
       }
     }

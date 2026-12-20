@@ -1443,6 +1443,20 @@ test("a Crew's facts keep it beside its row, each agent in its place, and it goe
     ended: 9,
   })
   expect(ended.turns[0].can.fork).toBe(true)
+  // A turn after it went on with it; rewound, that turn goes and the Crew
+  // stays, gone on with by none (#4647).
+  const goneOn = {
+    ...ended,
+    turns: [...ended.turns, { ...ended.turns[0], id: "v" }],
+    crews: [{ ...ended.crews[0], went_on: "v" }],
+  }
+  const back = apply(
+    goneOn,
+    event("thread.rewound", { thread: "t", turn: "v" })
+  )
+  expect(back.crews.map((crew) => [crew.id, crew.went_on])).toEqual([
+    ["w", undefined],
+  ])
   const rewound = apply(
     ended,
     event("thread.rewound", { thread: "t", turn: "u" })
