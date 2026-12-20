@@ -131,8 +131,9 @@ pub trait Wake: Serialize + Send + 'static {
     fn arc(&self) -> ThreadId;
     /// What an Arc is told once by.
     fn once(&self) -> Once;
-    /// Banda's line, of a fact of the Project `from`.
-    fn says(&self, from: ProjectId) -> String;
+    /// Banda's line, of a fact of the Project `from`: what the Person
+    /// reads, with no ID, and what the Agent reads (#4581).
+    fn says(&self, from: ProjectId) -> (String, String);
 }
 
 impl Wake for ArcWake {
@@ -146,24 +147,34 @@ impl Wake for ArcWake {
         by_turn(self.task, self.cause, self.mark)
     }
 
-    fn says(&self, from: ProjectId) -> String {
-        let why = match self.cause {
-            Calls::Asking => "asks your Person",
-            Calls::Failed => "came to your Person's turn: its latest turn failed",
-            Calls::Done => "came to your Person's turn: its latest turn ended",
-            Calls::Woke => "woke from Later by itself",
-            Calls::Held => "waits for your Person on a step of its Plan",
+    fn says(&self, from: ProjectId) -> (String, String) {
+        let (why, yours) = match self.cause {
+            Calls::Asking => ("asks your Person", "asks you"),
+            Calls::Failed => (
+                "came to your Person's turn: its latest turn failed",
+                "came to your turn: its turn failed",
+            ),
+            Calls::Done => (
+                "came to your Person's turn: its latest turn ended",
+                "came to your turn: its turn ended",
+            ),
+            Calls::Woke => ("woke from Later by itself", "woke from Later by itself"),
+            Calls::Held => (
+                "waits for your Person on a step of its Plan",
+                "waits for you on a step of its Plan",
+            ),
         };
         // The App's word, or the times' that came: cut to one line here,
         // as another engine carries it.
         let on = (self.told.as_deref())
             .map(|news| format!(", on Banda's news of {}", waits::label_of(news)))
             .unwrap_or_default();
-        format!(
+        let agent = format!(
             "The Task {} of your Person's Project {from} {why}{on}. `tasks` with \
              `scope: person` shows it.",
             self.task
-        )
+        );
+        (format!("A Task of yours {yours}{on}."), agent)
     }
 }
 
@@ -671,7 +682,8 @@ fn woken<W: Wake>(
     if !trusted || !live(tx.sql(), arc, person)? || !told(tx, arc, wake.once())? {
         return Ok(());
     }
-    waits::tell_within(tx, arc, &wake.says(from), bound)
+    let (says, agent) = wake.says(from);
+    waits::tell_within(tx, arc, (&says, &agent), bound)
 }
 
 /// Whether `arc` is an Arc of `person` here, not in the Archive.
@@ -846,11 +858,17 @@ async fn catch_up(
         } else {
             "While Banda was off here"
         };
-        let says = format!(
+        let agent = format!(
             "{when}, {new} of your Person's Tasks came to their turn. \
              `tasks` with `scope: person` shows them."
         );
-        waits::tell_within(tx, arc, &says, bound)
+        let when = match back {
+            true => "While your machines did not reach each other",
+            false => when,
+        };
+        let tasks = if new == 1 { "Task" } else { "Tasks" };
+        let says = format!("{when}, {new} of your {tasks} came to your turn.");
+        waits::tell_within(tx, arc, (&says, &agent), bound)
     };
     match project.write(caught).await {
         Ok(()) => Outcome::Done,

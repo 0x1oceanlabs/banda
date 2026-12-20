@@ -22091,12 +22091,21 @@ async fn make_arc(world: &World, task: &Value, hears: Option<Vec<ProjectId>>) {
     made.await.unwrap();
 }
 
-/// Banda's lines in `view` that name `task`, but the one that tells a Task
-/// made an Arc where its Memory is, which names its own.
+/// Banda's lines in `view`, as its Agent reads them, that name `task`,
+/// but the one that tells a Task made an Arc where its Memory is, which
+/// names its own. Its Person reads none of the IDs (#4581).
 fn woken_for(view: &ThreadView, task: &Value) -> usize {
     let task = task.as_str().unwrap();
-    notices(view)
+    let agent_reads = |item: &Item| match &item.body {
+        Body::Notice { text, agent } => {
+            assert!(!text.contains(task), "the Person reads an ID: {text}");
+            Some(agent.as_deref().unwrap_or(text).to_owned())
+        }
+        _ => None,
+    };
+    view.items
         .iter()
+        .filter_map(agent_reads)
         .filter(|said| said.contains(task) && !said.starts_with("This Task is an Arc now"))
         .count()
 }

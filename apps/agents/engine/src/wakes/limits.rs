@@ -71,7 +71,7 @@ impl Wake for ArcWarning {
         }
     }
 
-    fn says(&self, from: ProjectId) -> String {
+    fn says(&self, from: ProjectId) -> (String, String) {
         let warned = &self.warned;
         let limit = match warned.limit {
             WindowKind::Session => "session",
@@ -87,14 +87,19 @@ impl Wake for ArcWarning {
         let anew = (warned.resets_at)
             .map(|at| format!(", which starts anew {}", times::whole(at)))
             .unwrap_or_default();
-        format!(
-            "The account of the Task {} of the Project {from} has spent {}% of its {limit} \
+        let used = warned.used.floor();
+        let agent = format!(
+            "The account of the Task {} of the Project {from} has spent {used}% of its {limit} \
              limit{whose}{anew}. See by `limits` and `tasks` (`scope: person`) whose work \
              cannot wait: `ask_switch` asks your Person to move your Project's Tasks; \
              tell a Task of another to ask itself.",
             self.task,
-            warned.used.floor()
-        )
+        );
+        let says = format!(
+            "An account a Task of yours works on has spent {used}% of its {limit} \
+             limit{whose}{anew}."
+        );
+        (says, agent)
     }
 }
 
