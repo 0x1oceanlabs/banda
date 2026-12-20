@@ -1560,7 +1560,7 @@ impl Agents {
         let mut cards = Vec::new();
         if short {
             let taken = std::mem::take(&mut threads);
-            cards = std::mem::take(self.cards_of(&call, &taken, asked).cards_mut());
+            cards = self.cards_of(&call, &taken, asked).into_cards();
         } else {
             let now = banda_kernel::now_ms();
             let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
@@ -1617,10 +1617,7 @@ impl Agents {
         let mut cards = self.cards_of(&call, &threads, of);
         // Read from another machine, each says this one.
         if call.delivered_from_machine().is_some() {
-            (cards.cards_mut().iter_mut()).for_each(|card| card.machine = self.machine_named());
-            if let cards::Cards::Named(named) = &mut cards {
-                named.machine = self.machine_named();
-            }
+            cards.on(self.machine_named());
         }
         Ok(cards)
     }
