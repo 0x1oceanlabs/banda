@@ -22130,6 +22130,52 @@ async fn an_arc_is_woken_once_as_a_task_of_its_person_comes_to_their_turn() {
     assert_eq!(woken_for(&view, &arc), 0);
 }
 
+/// What an Arc's Agent read in `tasks` it was told (#4583): a Task it saw
+/// at its Person's turn wakes it no more for that turn, as a wake would
+/// have, and one it did not see still does.
+#[tokio::test]
+async fn an_arc_that_read_a_task_at_its_persons_turn_is_not_woken_for_it() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (main, _) = home.finish(None, "all of it").await;
+    make_arc(&home, &main, None).await;
+    home.until(&main, |v| v.thread.main).await;
+    // An Arc that hears its own Project alone, for now.
+    let (arc, _) = home.finish(None, "watch over work").await;
+    make_arc(&home, &arc, Some(vec![home.project])).await;
+
+    let (task, _) = work.finish(None, "the word is heron").await;
+    home.until(&main, |v| woken_for(v, &task) == 1).await;
+    let agent = Participant::Agent(home.listed(&arc).await.agent);
+    let read = home.call(agent, "agents.tasks", json!({ "scope": "person" }));
+    let list = read.await.unwrap();
+    let read = list["elsewhere"].as_array().unwrap();
+    assert!(
+        read.iter()
+            .any(|card| card["task"] == task && card["turn"].is_string())
+    );
+    let (control, _) = work.finish(None, "and one more").await;
+    home.until(&main, |v| woken_for(v, &control) == 1).await;
+
+    // It hears that Project now: the standing it read, said again, wakes
+    // it no more; the one it did not read does.
+    make_arc(&home, &arc, Some(vec![work.project])).await;
+    let mut view = home.thread(&arc).await;
+    for _ in 0..100 {
+        work.unread(work.person(), &control).await.unwrap();
+        view = home.thread(&arc).await;
+        if woken_for(&view, &control) == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(woken_for(&view, &control), 1);
+    work.unread(work.person(), &task).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(woken_for(&home.thread(&arc).await, &task), 0);
+}
+
 /// A turn Banda opened on a pull request's news, which ends with the
 /// wait and so comes to its Person's turn, wakes the Arc with the App's
 /// label of that news, and none of the Task's words (#3300). The fake

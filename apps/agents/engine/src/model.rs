@@ -1146,6 +1146,11 @@ pub struct TaskCard {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks: Option<ItemId>,
+    /// Its latest turn that began, as its row's `latest` says: what an
+    /// Arc that reads it is told of it by, as a wake is (#4583).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<TurnId>,
     /// The step of its Plan that waits on its Person, else the one its
     /// Agent does now (ADR 0163).
     #[ts(optional)]
