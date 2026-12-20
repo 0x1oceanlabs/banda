@@ -623,6 +623,17 @@ impl Paired {
         Ok(true)
     }
 
+    /// Has each invitation made by, or used by, a device known before as
+    /// the first id of `renamed` go on under the second, its id now.
+    pub(super) fn follow_invitations(&self, renamed: impl Iterator<Item = (DeviceId, DeviceId)>) {
+        let renamed: std::collections::HashMap<DeviceId, DeviceId> = renamed.collect();
+        let now = |id: DeviceId| renamed.get(&id).copied().unwrap_or(id);
+        for one in self.0.invitations.lock().unwrap().iter_mut() {
+            one.holds.by = one.holds.by.map(now);
+            one.device = one.device.map(now);
+        }
+    }
+
     /// Lets go of what a device that went leaves here: what it invited
     /// comes in no more, and neither does it, by the invitation it holds;
     /// and it is pushed nothing more. A file that would not write keeps a

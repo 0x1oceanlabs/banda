@@ -67,9 +67,10 @@ machine the entries the other has, and answers the log it has then, so
 the two come to the same; a removal a machine learns of so holds there at
 once, with what the device invited and where its pushes went. A device two
 machines paired while apart is one by one id once their logs meet, and
-each keeps under it what it handed the device and where its pushes go
-(#3712). Only what follows the log's first entry, signed, is taken, and
-more than a log holds is refused.
+each keeps under it what it handed the device, where its pushes go and
+the invitations it made; a subscription said by the id it had before
+lands under that one too (#3712). Only what follows the log's first
+entry, signed, is taken, and more than a log holds is refused.
 
 `network.unite` takes those steps itself (`joining.rs`, #3381): the
 engine of the window's machine asks the other machine on the session
