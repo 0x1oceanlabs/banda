@@ -298,13 +298,15 @@ test("what waits for the page's word is unsent when the document goes, and a new
 test("a page that says nothing of what was written leaves it unsent in time", async () => {
   vi.useFakeTimers()
   try {
-    const { page, heard } = shown()
+    const { page, heard, says } = shown()
     page.loaded("t1")
     const slow = page.written("hello", ROUTE)
     vi.advanceTimersByTime(15_000)
     expect(await slow).toEqual({ unsent: expect.stringMatching(/^Not sure/) })
-    // Its late word changes nothing.
+    // Its late word changes nothing, and what the box has back is not
+    // told to a document that speaks only now.
     heard("t1", { says: "sent", id: 1 })
+    expect(says()).toEqual([])
   } finally {
     vi.useRealTimers()
   }

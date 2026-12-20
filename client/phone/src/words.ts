@@ -34,15 +34,17 @@ export const noPageSaid = {
   old: "This phone's Android System WebView is too old to show a Task. Update it in the Play Store.",
 }
 
+/** What did not go, with why: the page's words, or the app's where the
+ * page was not asked. */
+const not = (why: string) => `Not sent · ${why}`
+
 /** The message box's words (`box.ts`). */
 export const boxSaid = {
   /** What the empty box says it is for. */
   asks: "Write a message",
-  /** What did not go, with why: the page's words, or the app's where
-   * the page was not asked. */
-  not: (why: string) => `Not sent · ${why}`,
-  noLink: (machine: string) => `Not sent · no link to ${machine}`,
-  noPage: "Not sent · the Task is not shown yet",
+  not,
+  noLink: (machine: string) => not(`no link to ${machine}`),
+  noPage: not("the Task is not shown yet"),
   /** The page was told and said nothing of it: it may be in the Task
    * all the same, so the words do not say it is not. */
   gone: "Not sure it went · the Task was loaded again",
