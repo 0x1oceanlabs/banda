@@ -1420,9 +1420,6 @@ impl ListedThread {
     }
 }
 
-/// How much of a message a list keeps.
-pub const LISTED_MESSAGE: usize = 200;
-
 /// A Question that waits for an answer, as a list names it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]

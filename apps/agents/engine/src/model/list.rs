@@ -24,6 +24,9 @@ pub struct Lanes {
 /// What a Task with no title yet is called.
 pub const UNTITLED: &str = "New Task";
 
+/// How much of a message a list keeps.
+pub const LISTED_MESSAGE: usize = 200;
+
 /// Where a Task stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
