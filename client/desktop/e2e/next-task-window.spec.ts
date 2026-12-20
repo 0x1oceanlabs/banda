@@ -381,8 +381,10 @@ test("the composer's foot keeps each part whole at 490 and 728, in a Task in a w
   // Account and Model fold into one ⋯ beside +, whose rows are those
   // controls, each with what is set now, and open their own menus.
   await popped.setViewportSize({ width: 420, height: 760 })
-  await footWhole(popped)
+  // The fold comes as the Task's width is heard, a frame after it: the
+  // foot is whole once it has.
   await expect(folded).toBeVisible()
+  await footWhole(popped)
   const foot = folded.locator("xpath=ancestor::form[1]")
   await expect(foot.getByRole("button", { name: /^Model: / })).toBeHidden()
   await expect(foot.getByRole("meter", ring)).toBeVisible()
