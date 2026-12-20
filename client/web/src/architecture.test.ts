@@ -565,6 +565,21 @@ test("only the device's phone adapter names the phone's bridge", () => {
 })
 
 /**
+ * In a browser the system notice of a call is the push, which the page's
+ * worker shows (`client/web/public/sw.js`) when the machine pushes, only
+ * while the Person looks at no device: the teller toasts, and takes the
+ * desktop's notices through its bridge. A page notice beside the push
+ * would tell twice of one call, from two places that decide (#4596).
+ */
+test("no page code shows a browser notice of its own: a call's system notice in a tab is the push", () => {
+  const showing = pageCode
+    .flatMap((folder) => sources(folder, { tests: false }))
+    .filter((file) => /\bnew\s+Notification\s*\(/.test(code(file)))
+    .map((file) => relative(root, file))
+  expect(showing).toEqual([])
+})
+
+/**
  * A file's URL is the device's (P1-3, #2855): only its desktop adapter
  * names the desktop's own hosts, `app://files` and `app://preview`; a
  * browser reads the same bytes at a door. None joins the list.
