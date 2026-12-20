@@ -24,6 +24,7 @@ const AT_THE_DOOR = [
   "files-edit.spec.ts",
   "files-views.spec.ts",
   "files.spec.ts",
+  "git.spec.ts",
   "limits.spec.ts",
   "next-arc-new.spec.ts",
   "next-arc-orb.spec.ts",
