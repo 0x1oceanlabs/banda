@@ -5,6 +5,7 @@
 
 use super::AccountList;
 use crate::model::Limits;
+use banda_kernel::PersonId;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -66,48 +67,67 @@ fn spent(limits: Option<&Limits>) -> Option<Option<i64>> {
     Some(resets.and_then(|resets| resets.into_iter().max()))
 }
 
-/// Where a new Task starts among `list`'s entries, by its default and
-/// fallback, as `limits` were last read and `signed_in` says of an entry:
-/// `Some(false)` when its folder keeps no sign-in, none when not known. A
-/// fallback with no sign-in, or out too, is no fallback.
+/// Where a new Task starts on `chain`, its default first and the rest
+/// in order, as `limits` were last read and `signed_in` says of an entry:
+/// `Some(false)` when its folder keeps no sign-in, none when not known.
+/// While the default is out, it starts on the first of the rest that has
+/// a sign-in and room: one with none, or out too, is no fallback.
 pub(super) fn starts_on(
-    list: &AccountList,
+    chain: &[String],
     limits: &[Limits],
     signed_in: impl Fn(&str) -> Option<bool>,
 ) -> Option<StartsOn> {
-    let default = list.default.clone()?;
+    let (default, rest) = chain.split_first()?;
     let of = |id: &str| limits.iter().find(|one| one.harness == id);
-    let until = spent(of(&default));
-    let signed_out = signed_in(&default) == Some(false);
+    let until = spent(of(default));
+    let signed_out = signed_in(default) == Some(false);
     let out = (until.is_some() || signed_out).then(|| Out {
         until: until.flatten(),
         signed_out,
     });
     let base = StartsOn {
         id: default.clone(),
-        default,
+        default: default.clone(),
         out,
         fallback: false,
     };
     if base.out.is_none() {
         return Some(base);
     }
-    match &list.fallback {
-        Some(fallback) if signed_in(fallback) == Some(true) && spent(of(fallback)).is_none() => {
-            Some(StartsOn {
-                id: fallback.clone(),
-                fallback: true,
-                ..base
-            })
-        }
-        _ => Some(base),
+    let room = |id: &&String| signed_in(id) == Some(true) && spent(of(id)).is_none();
+    match rest.iter().find(room) {
+        Some(fallback) => Some(StartsOn {
+            id: fallback.clone(),
+            fallback: true,
+            ..base
+        }),
+        None => Some(base),
     }
+}
+
+/// The chain the new Tasks of `person` start on (ADR 0179, decision 18;
+/// #2950): their own accounts that are on, then the machine's default and
+/// fallback. A member chooses theirs by turning it on; with none of their
+/// own, it is the machine's.
+pub(super) fn chain(list: &AccountList, person: Option<PersonId>) -> Vec<String> {
+    let own = (list.accounts.iter())
+        .filter(|one| one.enabled && person.is_some() && one.person == person)
+        .map(|one| one.id.clone());
+    let machines = [&list.default, &list.fallback]
+        .into_iter()
+        .flatten()
+        .cloned();
+    own.chain(machines).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::{LimitWindow, WindowKind};
+
+    fn chained(ids: &[&str]) -> Vec<String> {
+        ids.iter().map(|id| id.to_string()).collect()
+    }
 
     fn list(default: Option<&str>, fallback: Option<&str>) -> AccountList {
         AccountList {
@@ -141,7 +161,7 @@ mod tests {
 
     #[test]
     fn a_new_task_starts_on_the_fallback_only_while_the_default_is_out() {
-        let both = list(Some("work"), Some("home"));
+        let both = chained(&["work", "home"]);
         let signed = |_: &str| Some(true);
         let room = [limits("work", 40.0, Some(9)), limits("home", 10.0, None)];
         let starts = starts_on(&both, &room, signed).unwrap();
@@ -164,12 +184,49 @@ mod tests {
         assert_eq!(starts_on(&both, &out, |_| None).unwrap().id, "work");
     }
 
+    /// A member's own account that is on is where their new Tasks start,
+    /// then the machine's default and its fallback while theirs is out or
+    /// signed out; another Person's, or theirs turned off, changes nothing.
+    #[test]
+    fn a_members_own_account_on_starts_first_then_the_machines() {
+        let ann = PersonId::new();
+        let entry = |id: &str, enabled: bool, person: Option<PersonId>| {
+            let view = serde_json::json!({ "id": id, "name": id, "short": id,
+                "enabled": enabled, "command": [], "env": [], "harness": "claude",
+                "kind": "subscription", "mark": "A", "colour": 1, "sessions": "claude",
+                "person": person });
+            serde_json::from_value(view).unwrap()
+        };
+        let mut machines = list(Some("work"), Some("home"));
+        machines.accounts = vec![entry("work", true, None), entry("anns", true, Some(ann))];
+        let hers = chain(&machines, Some(ann));
+        assert_eq!(hers, chained(&["anns", "work", "home"]));
+        let signed = |_: &str| Some(true);
+        assert_eq!(starts_on(&hers, &[], signed).unwrap().id, "anns");
+        let spent = [limits("anns", 100.0, Some(9))];
+        let starts = starts_on(&hers, &spent, signed).unwrap();
+        assert_eq!((starts.id.as_str(), starts.fallback), ("work", true));
+        let both = [limits("anns", 100.0, None), limits("work", 100.0, None)];
+        assert_eq!(starts_on(&hers, &both, signed).unwrap().id, "home");
+        let starts = starts_on(&hers, &[], |id| Some(id != "anns")).unwrap();
+        assert_eq!(
+            (starts.id.as_str(), starts.default.as_str()),
+            ("work", "anns")
+        );
+        assert!(starts.out.unwrap().signed_out);
+        for other in [Some(PersonId::new()), None] {
+            assert_eq!(chain(&machines, other), chained(&["work", "home"]));
+        }
+        machines.accounts[1] = entry("anns", false, Some(ann));
+        assert_eq!(chain(&machines, Some(ann)), chained(&["work", "home"]));
+    }
+
     #[test]
     fn a_default_signed_out_is_out_and_none_is_no_start() {
-        let both = list(Some("work"), Some("home"));
+        let both = chained(&["work", "home"]);
         let starts = starts_on(&both, &[], |id| Some(id != "work")).unwrap();
         assert_eq!(starts.id, "home");
         assert!(starts.out.unwrap().signed_out);
-        assert_eq!(starts_on(&list(None, None), &[], |_| Some(true)), None);
+        assert_eq!(starts_on(&[], &[], |_| Some(true)), None);
     }
 }

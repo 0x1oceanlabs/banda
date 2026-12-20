@@ -89,8 +89,9 @@ PR.
   as the machine's settings files do: an owner or an admin, and for the
   first two their Agent where they trust its Project (`set_models` takes
   no pass). What a Harness runs stays the Person's, written with
-  `settings.set` on that engine. `connect_account` alone a member calls
-  too, for an Account of their own (below).
+  `settings.set` on that engine. `update_account`, as `connect_account`,
+  the sign-in's methods and `remove_account`, a member calls too, for an
+  Account of their own (below).
 - **A member's own Account runs their Tasks alone** (ADR 0179, decision
   18; P3-7 of #2567, #2950). Its entry in `harnesses.toml` names them,
   `person = "<PersonId>"`; an entry that names no one, as every entry
@@ -102,8 +103,23 @@ PR.
   as the first one on. A Task starts on it, moves to it (`agents.switch`,
   `go_on`, an Agent's asked move) and opens a turn on it only when the
   Task acts for that Person (`switching::serves` in the agents App); a
-  removed one's Tasks move to the machine's default. Signing in to it, and a member's
-  own default, come next.
+  removed one's Tasks move to the machine's default. A member signs in
+  to theirs (`login_account`, `login_watch`, `login_input`,
+  `login_status`, `login_cancel`, `login_finish`, `keep_login`,
+  `sign_out`), renames it,
+  turns it off and removes it: the module's one guard, `yours`, lets an
+  admin, and their Agent where they trust its Project, change any entry,
+  and a member Person only the one kept for them. Theirs on is their
+  choice: `starts_on`, asked by them or their Agent, answers the first of
+  their own that is on, and while it is out or signed out the first of
+  the rest of theirs, the machine's default and its fallback that has room
+  (`starts::chain`); turned off or removed, they start where the machine
+  does. Their sign-ins are bounded apart from the machine's: two
+  running each, what ended of theirs going as another starts, so a
+  member never holds the admin's back nor waits on what ended
+  (`Logins::reserve`), and a window of theirs takes up one that runs
+  (`account_status`'s `login`). Who an entry is kept for is one rule
+  at the module's door, `theirs`: the member Person, never their Agent.
 - **A gateway's key goes with its Account** (#3817;
   `src/accounts/secrets.rs`). It is in the machine's keyring, else in a
   file only its owner reads, and a keyring may keep a call waiting at its

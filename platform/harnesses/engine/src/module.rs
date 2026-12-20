@@ -25,7 +25,8 @@ use crate::setup::Setup;
 use crate::usage::UsageNow;
 use crate::{FILE, Harnesses, Warned};
 use banda_kernel::{
-    Call, Error, Kind, Module, ModuleProject, Nothing, Refusal, Right, Scope, Stream, Tool,
+    Call, Error, Kind, Module, ModuleProject, Nothing, PersonId, Refusal, Right, Scope, Stream,
+    Tool,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -157,16 +158,19 @@ banda_kernel::methods! {
         call sign_ins(Nothing) -> Vec<AccountSignIn>, Read, tool "account_sign_ins", seldom;
         /// Where a new Task starts now: the default, or the fallback while
         /// the default is out of its limits or signed out and the fallback
-        /// is signed in with room (ADR 0167, decision 5). Read it again on
+        /// is signed in with room (ADR 0167, decision 5). Its caller's:
+        /// for a member, or their Agent, their own account that is on
+        /// comes first (ADR 0179, decision 18). Read it again on
         /// `list_changed`, `limits_changed` or `account_changed`, and as a
         /// minute passes.
         call starts_on(Nothing) -> StartsOnNow, Read, pass;
         /// Keeps the login an Account's folder holds now as the one it was
         /// signed in as, after another login was said there. An Agent
         /// keeps it when its Person says so: what it kept is said in the
-        /// answer, and another sign-in changes it.
-        // ADR 0158, decision 1.
-        command keep_login(OneHarness) -> AccountSignIn, Administer, tool "account_keep_login", seldom;
+        /// answer, and another sign-in changes it. An admin's for any
+        /// Account; a member's for the one kept for them.
+        // ADR 0158, decision 1; ADR 0179, decisions 18 and 21.
+        command keep_login(OneHarness) -> AccountSignIn, Write, tool "account_keep_login", seldom;
         /// The Accounts whose sign-in ends within five days, or within a
         /// day, that the Person was not yet told of; kept as told, so the
         /// next asking gives each once (ADR 0158, decision 3). The window
@@ -185,8 +189,9 @@ banda_kernel::methods! {
         /// Changes an entry's name, emblem, or whether it is offered; what
         /// it runs stays the Person's (ADR 0108, decision 1). The machine's
         /// settings: an owner's or an admin's, and their Agent's by its pass,
-        /// as `banda account` is theirs too (ADR 0104, decision 4).
-        command update_account(UpdateAccount) -> HarnessView, Administer, pass;
+        /// as `banda account` is theirs too (ADR 0104, decision 4); a
+        /// member's for the one kept for them.
+        command update_account(UpdateAccount) -> HarnessView, Write, pass;
         /// Chooses the account a new Thread starts on, or the one it starts
         /// on while that one is out of its limits (ADR 0108, decision 1).
         /// The machine's settings: an owner's or an admin's, and their
@@ -206,29 +211,34 @@ banda_kernel::methods! {
         call account_status(OneHarness) -> AccountStatus, Write, read, tool "account_status", seldom;
         /// Starts the Harness's own sign-in, or answers the one that runs
         /// for the Account already. The Person completes its browser or
-        /// terminal step; poll login_status for its output.
-        call login_account(LoginAccount) -> LoginStatus, Administer, tool "login_account", seldom;
+        /// terminal step; poll login_status for its output. An admin's for
+        /// any Account; a member's for the one kept for them.
+        // ADR 0179, decision 18: the module's `yours` asks it, as each
+        // method of an Account below that a member calls for their own.
+        call login_account(LoginAccount) -> LoginStatus, Write, tool "login_account", seldom;
         /// Reads a sign-in's bounded terminal output and whether it ended.
         // Its link and its code are for whoever may run it (#3418).
-        call login_status(LoginId) -> LoginStatus, Administer, read, tool "login_status", seldom;
+        call login_status(LoginId) -> LoginStatus, Write, read, tool "login_status", seldom;
         /// A sign-in's status as it changes, ending once it is done: the
         /// engine runs it to its end and finishes it, so a watcher may go
         /// (ADR 0108, decision 5). For whoever may run it: the machine's
-        /// admin, and their Agent as `banda account login` is theirs too.
-        stream login_watch(LoginId) -> LoginStatus, Administer, read, pass;
+        /// admin, and their Agent as `banda account login` is theirs too,
+        /// and a member for the Account kept for them.
+        stream login_watch(LoginId) -> LoginStatus, Write, read, pass;
         /// Sends input to the running sign-in terminal, not to a shell.
-        call login_input(LoginInput) -> (), Administer, tool "login_input", seldom;
+        call login_input(LoginInput) -> (), Write, tool "login_input", seldom;
         /// Stops a running sign-in; the engine reads the Account again as
         /// it ends.
-        call login_cancel(LoginId) -> (), Administer, tool "login_cancel", seldom;
+        call login_cancel(LoginId) -> (), Write, tool "login_cancel", seldom;
         /// Removes an Account from choices and moves its Tasks to the
         /// default after their current Turn. Keeps profiles and history;
-        /// refuses removing the default.
-        command remove_account(RemoveAccount) -> String, Administer, tool "remove_account", seldom;
+        /// refuses removing the default. An admin's for any Account; a
+        /// member's for the one kept for them.
+        command remove_account(RemoveAccount) -> String, Write, tool "remove_account", seldom;
         /// Lets go of an ended sign-in's report before it expires: the
         /// engine read the Account again as it ended. Ask account_status
         /// to confirm the Harness's report.
-        command login_finish(LoginId) -> (), Administer, tool "login_finish", seldom;
+        command login_finish(LoginId) -> (), Write, tool "login_finish", seldom;
         /// How a Harness is set up, and where that stands (ADR 0140): its
         /// steps in order, Git, install, then sign in, each done, waiting,
         /// running, asking for the Person or failed. None for a Harness
@@ -248,7 +258,7 @@ banda_kernel::methods! {
         /// there already: the Person signed in in it.
         command sign_in(SignIn) -> (), Administer;
         /// Asks the Harness to sign out.
-        command sign_out(OneHarness) -> (), Administer;
+        command sign_out(OneHarness) -> (), Write;
         /// Adds an Account that reaches its models through a gateway, its
         /// key kept in the machine's keyring, never in a file the Harness
         /// reads (ADR 0078, decision 1).
@@ -406,7 +416,43 @@ fn without_arguments(views: &mut [HarnessView]) {
     }
 }
 
+/// Whether `call` is the Person whose own account is `kept` for them:
+/// theirs to sign in to and change, never their Agent's (ADR 0179,
+/// decisions 18 and 21, as amended on 2026-12-20).
+fn theirs(call: &Call, kept: Option<PersonId>) -> bool {
+    kept.is_some() && call.person() == kept
+}
+
 impl HarnessesModule {
+    /// Refused unless `call` may change an entry `kept` for whom it
+    /// names: an admin, and their Agent where they trust its Project,
+    /// any; a member the one kept for them alone
+    /// ([`theirs`]). Asked before the entry is: one
+    /// refused learns nothing of it.
+    async fn yours(
+        &self,
+        call: &Call,
+        kept: impl FnOnce() -> Option<PersonId>,
+    ) -> Result<(), Refusal> {
+        let Err(refused) = call.allowed(Right::Administer).await else {
+            return Ok(());
+        };
+        match theirs(call, kept()) {
+            true => Ok(()),
+            false => Err(refused),
+        }
+    }
+
+    /// The Person entry `harness` is kept for; none for the machine's.
+    fn kept(&self, harness: &str) -> Option<PersonId> {
+        self.harnesses.find(harness)?.person
+    }
+
+    /// [`Self::yours`] of the entry the sign-in `login` signs in to.
+    async fn signing_yours(&self, call: &Call, login: &str) -> Result<(), Refusal> {
+        self.yours(call, || self.accounts.signing_for(login)).await
+    }
+
     async fn list(&self, call: Call, _: Nothing) -> Result<Vec<HarnessView>, Refusal> {
         let mut views = self.harnesses.views();
         if only_reads(&call).await {
@@ -434,7 +480,8 @@ impl HarnessesModule {
         let project = call.project();
         let at = project.at().await?;
         let (limits, _) = self.limits.now(project, false).await?;
-        Ok(self.accounts.starts_on(at, &limits).await)
+        let person = call.own(Right::Read).await.ok();
+        Ok(self.accounts.starts_on(at, &limits, person).await)
     }
 
     async fn sign_ins(&self, call: Call, _: Nothing) -> Result<Vec<AccountSignIn>, Refusal> {
@@ -449,7 +496,8 @@ impl HarnessesModule {
         Ok(sign_ins)
     }
 
-    async fn keep_login(&self, _: Call, one: OneHarness) -> Result<AccountSignIn, Refusal> {
+    async fn keep_login(&self, call: Call, one: OneHarness) -> Result<AccountSignIn, Refusal> {
+        self.yours(&call, || self.kept(&one.harness)).await?;
         self.accounts.keep_login(&one.harness).await
     }
 
@@ -473,7 +521,12 @@ impl HarnessesModule {
         }
         self.accounts.connect(account)
     }
-    async fn update_account(&self, _: Call, change: UpdateAccount) -> Result<HarnessView, Refusal> {
+    async fn update_account(
+        &self,
+        call: Call,
+        change: UpdateAccount,
+    ) -> Result<HarnessView, Refusal> {
+        self.yours(&call, || self.kept(&change.harness)).await?;
         self.accounts.update_account(change)
     }
 
@@ -494,6 +547,7 @@ impl HarnessesModule {
     }
 
     async fn remove_account(&self, call: Call, args: RemoveAccount) -> Result<String, Refusal> {
+        self.yours(&call, || self.kept(&args.harness)).await?;
         self.accounts.remove_account(call, args).await
     }
 
@@ -509,24 +563,33 @@ impl HarnessesModule {
         call: Call,
         OneHarness { harness }: OneHarness,
     ) -> Result<AccountStatus, Refusal> {
-        self.accounts.status(call, harness).await
+        // A running sign-in is its admin's to take up, or the Person's it
+        // is kept for, and no Agent's here.
+        let runs = call.reaches_whole() || theirs(&call, self.kept(&harness));
+        self.accounts.status(call, harness, runs).await
     }
     async fn login_account(&self, call: Call, args: LoginAccount) -> Result<LoginStatus, Refusal> {
+        self.yours(&call, || self.kept(&args.harness)).await?;
         self.accounts.login_account(call, args).await
     }
-    async fn login_status(&self, _: Call, args: LoginId) -> Result<LoginStatus, Refusal> {
+    async fn login_status(&self, call: Call, args: LoginId) -> Result<LoginStatus, Refusal> {
+        self.signing_yours(&call, &args.login).await?;
         self.accounts.login_status(args)
     }
-    async fn login_input(&self, _: Call, args: LoginInput) -> Result<(), Refusal> {
+    async fn login_input(&self, call: Call, args: LoginInput) -> Result<(), Refusal> {
+        self.signing_yours(&call, &args.login).await?;
         self.accounts.login_input(args).await
     }
-    async fn login_cancel(&self, _: Call, args: LoginId) -> Result<(), Refusal> {
+    async fn login_cancel(&self, call: Call, args: LoginId) -> Result<(), Refusal> {
+        self.signing_yours(&call, &args.login).await?;
         self.accounts.login_cancel(args)
     }
-    async fn login_finish(&self, _: Call, args: LoginId) -> Result<(), Refusal> {
+    async fn login_finish(&self, call: Call, args: LoginId) -> Result<(), Refusal> {
+        self.signing_yours(&call, &args.login).await?;
         self.accounts.login_finish(args)
     }
-    async fn login_watch(&self, _: Call, args: LoginId) -> Result<Stream, Refusal> {
+    async fn login_watch(&self, call: Call, args: LoginId) -> Result<Stream, Refusal> {
+        self.signing_yours(&call, &args.login).await?;
         self.accounts.login_watch(args)
     }
     async fn limits(
@@ -619,6 +682,7 @@ impl HarnessesModule {
         call: Call,
         OneHarness { harness }: OneHarness,
     ) -> Result<(), Refusal> {
+        self.yours(&call, || self.kept(&harness)).await?;
         self.accounts.sign_out(call, harness).await
     }
     async fn add_gateway(&self, _: Call, args: AddGateway) -> Result<GatewayAdded, Refusal> {
