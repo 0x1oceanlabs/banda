@@ -57,7 +57,7 @@ export function second(
  * Task that started here is a Task as any other once the list has it, so
  * gone from the list later it gives its place to the next.
  */
-export const settled = (
+export const asListed = (
   chose: Chose | undefined,
   beside: Second | undefined
 ): Chose | undefined =>

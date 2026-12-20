@@ -8,7 +8,7 @@ import {
   boxOf,
   routeTo,
   second,
-  settled,
+  asListed,
   startsIn,
   taskOf,
   waiting,
@@ -97,8 +97,8 @@ test("a Task that started here holds its place until the list has it", () => {
   const listed = [row("new", {}, Q), ...rows]
   expect(second(listed, started)).toEqual(held(listed[0]!))
   // Once listed it is a Task as any other: gone later, it gives its place.
-  expect(settled(started, second(rows, started))).toBe(started)
-  const plain = settled(started, second(listed, started))
+  expect(asListed(started, second(rows, started))).toBe(started)
+  const plain = asListed(started, second(listed, started))
   expect(plain).toEqual({ project: Q, task: "new" })
   expect(second(rows, plain)).toEqual(held(rows[0]!))
 })
