@@ -864,7 +864,7 @@ async fn catch_up(
         );
         let when = match back {
             true => "While your machines did not reach each other",
-            false => when,
+            false => "While Banda was off on this machine",
         };
         let says = match new {
             1 => format!("{when}, a Task of yours came to your turn."),
