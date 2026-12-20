@@ -111,6 +111,9 @@ export const editorCaret = (composer: Locator) =>
     ) => el.editor?.state.selection.$head.parentOffset
   )
 
+/** Whether this test's page is a browser's at a door, with no desktop. */
+export const atDoor = () => test.info().project.metadata.door === true
+
 export type Window = {
   app: ElectronApplication
   page: Page
@@ -126,7 +129,18 @@ export type Window = {
    * workspaces' methods read and change its own arrangement, which at a
    * door no program on the machine names (ADR 0127, decision 3; #2747). */
   asWindow: (method: string, params?: object) => Promise<unknown>
+  /** The system's clipboard, as a Person's paste reads it: main's at the
+   * desktop, the browser's at a door. */
+  clipboard: Clipboard
   close: () => Promise<void>
+}
+
+/** What a test reads of the clipboard and puts there. */
+export type Clipboard = {
+  text: () => Promise<string>
+  /** Its HTML, or "" with none. */
+  html: () => Promise<string>
+  write: (text: string) => Promise<void>
 }
 
 /** A CLI in `dir` that says it is `version`, as a Harness entry's `cli`
@@ -319,8 +333,7 @@ export async function startWindow({
     ...(old && { BANDA_WINDOW: "old" }),
     ...more,
   }
-  if (test.info().project.metadata.door === true)
-    return atTheDoor(dir, variables, deviceScaleFactor)
+  if (atDoor()) return atTheDoor(dir, variables, deviceScaleFactor)
   const app = await electron.launch({
     ...inUnit(
       desktop,
@@ -397,6 +410,18 @@ export async function startWindow({
     async asWindow(this: Window, method, params = {}) {
       const asked = ["--params", JSON.stringify(params)]
       return JSON.parse(this.banda("call", method, ...asked)).ok
+    },
+    clipboard: {
+      text: () => app.evaluate(({ clipboard }) => clipboard.readText()),
+      html: () =>
+        app.evaluate(async ({ clipboard }) => {
+          const [item] = await clipboard.read()
+          return item?.types.includes("text/html")
+            ? await (await item.getType("text/html")).text()
+            : ""
+        }),
+      write: (text) =>
+        app.evaluate(({ clipboard }, text) => clipboard.writeText(text), text),
     },
     engine: () => {
       const main = String(app.process().pid)
@@ -497,6 +522,10 @@ async function atTheDoor(
   const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor,
+    // So the test reads what the page copied, as a Person's paste would.
+    // A headless browser has none of a Person's window focus, so the
+    // page's own writes need the grant too.
+    permissions: ["clipboard-read", "clipboard-write"],
   })
   await hearSessions(context)
   const page = await context.newPage()
@@ -560,6 +589,18 @@ async function atTheDoor(
     dir,
     banda,
     asWindow,
+    clipboard: {
+      text: () => page.evaluate(() => navigator.clipboard.readText()),
+      html: () =>
+        page.evaluate(async () => {
+          const [item] = await navigator.clipboard.read()
+          return item?.types.includes("text/html")
+            ? await (await item.getType("text/html")).text()
+            : ""
+        }),
+      write: (text) =>
+        page.evaluate((text) => navigator.clipboard.writeText(text), text),
+    },
     engine: () => engine.pid,
     close,
   }

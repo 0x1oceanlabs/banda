@@ -10,9 +10,9 @@ test.afterEach(async () => {
 
 test("a reply's code block wraps its lines, copies its code, and a shell's line runs in a terminal", async () => {
   window = await startWindow()
-  const { app, page, dir } = window
+  const { page, dir } = window
   const project = join(dir, "root", "Work")
-  const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
+  const clipboard = () => window.clipboard.text()
   const { card, composer } = await cardTask(window)
   const wide = `const wide = "${"x".repeat(400)}"`
   await composer.fill(

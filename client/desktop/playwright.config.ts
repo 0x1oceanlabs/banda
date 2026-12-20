@@ -9,7 +9,11 @@ import { defineConfig } from "@playwright/test"
  * - `themes`, `overview`: the glass is the desktop's;
  * - `placing`, `next-tiles`, `roma-day`: they try `banda` itself, whose calls reach
  *   the owner's arrangement, not the browser's (a spec's own go by
- *   `asWindow`).
+ *   `asWindow`);
+ * - `next-bar`: a tab offers Edit bar, and the engine keeps none of it,
+ *   as the Bar is the machine's own window's (#4642).
+ * `terminal` and `thread-menu` leave a menu's Paste out there until a
+ * tab's does something (#4641).
  * Of those that hold the handle, `tiles`, `overview` (beside its glass),
  * `thread-save`, `remote-files`, `remote-panes` and `remote-terminal` do
  * so only in some tests.
@@ -23,6 +27,7 @@ const AT_THE_DOOR = [
   "files-agent.spec.ts",
   "files-edit.spec.ts",
   "files-views.spec.ts",
+  "files.spec.ts",
   "limits.spec.ts",
   "next-arc-new.spec.ts",
   "next-arc-orb.spec.ts",
@@ -41,10 +46,14 @@ const AT_THE_DOOR = [
   "push-bell.spec.ts",
   "safe.spec.ts",
   "sidebar-panes.spec.ts",
+  "terminal.spec.ts",
   "thread-card.spec.ts",
+  "thread-code.spec.ts",
+  "thread-copy.spec.ts",
   "thread-diagram.spec.ts",
   "thread-look.spec.ts",
   "thread-media.spec.ts",
+  "thread-menu.spec.ts",
   "thread-navigation.spec.ts",
   "thread-open.spec.ts",
   "thread-size.spec.ts",
