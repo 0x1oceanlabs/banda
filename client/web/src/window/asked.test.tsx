@@ -6,14 +6,18 @@
  */
 import type { ActAnswer, ActAsk, PoppedAsk } from "@banda/core"
 import { FORGETTING, type HostsDevice, KeptHosts } from "@banda/core"
-import type { Engine, ProjectSummary } from "@banda/contract"
+import {
+  type Engine,
+  type ProjectSummary,
+  Unreachable,
+} from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { act as settled } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
 import { arcHosts, R1 } from "../tiling/testing"
 import type { Shell } from "./actions"
-import { act, useAsked } from "./asked"
+import { act, NO_PROJECT, useAsked } from "./asked"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -86,6 +90,36 @@ test("an action the router does not run where the Person is says why, as its toa
   expect(await act(shell, attach)).toBe(
     "Not on arc yet: Add a file to a Task's message"
   )
+})
+
+test("a new Task asked from outside says a Project named by its name, and one whose machine is away, in words of what to do (#4670)", async () => {
+  const hosts = arcHosts(["agents"])
+  const shell = shellOf({
+    hosts: {
+      ...hosts,
+      sessionOf: (project: string) => {
+        if (project === R1)
+          throw new Unreachable("arc", "arc is away", { machine: "arc" })
+        if (hosts.hostOf(project as typeof R1) === null)
+          throw new Unreachable("", "unknown", { machine: "" })
+        throw new Error("Not asked of another.")
+      },
+    },
+    here: { get: () => ({ project: R1 }) },
+  })
+  const ask = { harness: "claude", ask: "Hi" }
+  expect(
+    await act(shell, { action: "task.new", args: { project: R1, ...ask } })
+  ).toBe(
+    "That Project is on arc, which cannot be reached right now. Try again once arc is back."
+  )
+  // By its name, as a card shows it: no machine has a Project of that ID.
+  expect(
+    await act(shell, {
+      action: "task.new",
+      args: { project: "banda", ...ask },
+    })
+  ).toBe(NO_PROJECT)
 })
 
 test("an action of a scope runs for the Pane in focus when it is of that scope, else it is refused naming the scope", async () => {

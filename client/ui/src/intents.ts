@@ -30,7 +30,7 @@ export const INTENTS = {
   "new.task@1": {
     asks: "A new Task",
     args: takes({
-      project: "the Project it starts in",
+      project: "the Project it starts in, by its ID",
       ask: "what to write to its Agent first",
       harness: "the Harness it starts on",
       place: "drawer: it opens in the drawer, in place of what the drawer held",
