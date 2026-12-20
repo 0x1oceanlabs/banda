@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { atDoor, draftTask, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -11,9 +11,9 @@ test.afterEach(async () => {
 })
 
 test("Edited files opens the current file without Git and keeps Changes after deletion", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const notes = join(dir, "root", "Work", "notes.md")
   writeFileSync(notes, "original\n")
   await composer.fill("edit on disk")
@@ -39,28 +39,31 @@ test("Edited files opens the current file without Git and keeps Changes after de
 })
 
 test("a reply's paths link to their files, which a click opens and the menu acts on", async () => {
-  window = await startWindow({ old: true })
-  const { app, page, dir } = window
+  window = await startWindow()
+  const { page, dir } = window
   const project = join(dir, "root", "Work")
   const notes = join(project, "docs", "notes.md")
   const code = join(project, "src", "app.js")
+  // A tab at a door has no app, editor or folder of the machine's: its
+  // paths open in Banda alone.
+  const door = atDoor()
   // What the system would open, or show in its folder.
-  await app.evaluate(({ shell }) => {
-    const done: string[] = []
-    ;(globalThis as { outside?: string[] }).outside = done
-    shell.openPath = async (path) => {
-      done.push(`open ${path}`)
-      return ""
-    }
-    shell.showItemInFolder = (path) => {
-      done.push(`show ${path}`)
-    }
-  })
+  if (!door)
+    await window.app.evaluate(({ shell }) => {
+      const done: string[] = []
+      ;(globalThis as { outside?: string[] }).outside = done
+      shell.openPath = async (path) => {
+        done.push(`open ${path}`)
+        return ""
+      }
+      shell.showItemInFolder = (path) => {
+        done.push(`show ${path}`)
+      }
+    })
   const outside = () =>
-    app.evaluate(() => (globalThis as { outside?: string[] }).outside)
-  const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
+    window.app.evaluate(() => (globalThis as { outside?: string[] }).outside)
 
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   // In the Project it made.
   mkdirSync(join(project, "docs"))
   mkdirSync(join(project, "src"))
@@ -77,7 +80,9 @@ test("a reply's paths link to their files, which a click opens and the menu acts
   await expect(chip).toHaveAttribute("data-file", notes)
   await expect(chip).toHaveAttribute(
     "title",
-    `${notes}:3\nClick to open in Banda · Ctrl+click to open in its app`
+    door
+      ? `${notes}:3\nClick to open in Banda`
+      : `${notes}:3\nClick to open in Banda · Ctrl+click to open in its app`
   )
   await expect(chip.locator("[data-folder]")).toHaveText("docs/")
   // No file there: code as it was.
@@ -93,9 +98,14 @@ test("a reply's paths link to their files, which a click opens and the menu acts
   ])
   await page.screenshot({ path: "test-results/thread-paths.png" })
 
-  // Ctrl+click: in its app; a click: in Files (ADR 0073, decision 12).
+  // Ctrl+click: in its app, or at a door in Files as a click; a click: in
+  // Files (ADR 0073, decision 12).
   await chip.click({ modifiers: ["Control"] })
-  await expect.poll(outside).toEqual([`open ${notes}`])
+  if (door)
+    await expect(
+      page.getByRole("region", { name: "notes.md", exact: true })
+    ).toBeVisible()
+  else await expect.poll(outside).toEqual([`open ${notes}`])
   await reply.locator("a[data-file][data-kind=text]").click()
   // The Files Pane by its name alone: the Thread's, its first message,
   // names app.js too.
@@ -110,8 +120,7 @@ test("a reply's paths link to their files, which a click opens and the menu acts
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Open in Banda",
     "Quick Look",
-    /^Open in its app/,
-    "Show in folder",
+    ...(door ? [] : [/^Open in its app/, "Show in folder"]),
     "Copy full path",
     "Copy relative path",
     "Add to message",
@@ -125,12 +134,14 @@ test("a reply's paths link to their files, which a click opens and the menu acts
   await expect(peek).toBeHidden()
   await chip.click({ button: "right" })
   await menu.getByRole("menuitem", { name: "Copy relative path" }).click()
-  await expect.poll(clipboard).toBe("docs/notes.md:3")
+  await expect.poll(() => window.clipboard.text()).toBe("docs/notes.md:3")
   await expect(menu).toBeHidden()
-  await chip.click({ button: "right" })
-  await menu.getByRole("menuitem", { name: "Show in folder" }).click()
-  await expect.poll(outside).toEqual([`open ${notes}`, `show ${notes}`])
-  await expect(menu).toBeHidden()
+  if (!door) {
+    await chip.click({ button: "right" })
+    await menu.getByRole("menuitem", { name: "Show in folder" }).click()
+    await expect.poll(outside).toEqual([`open ${notes}`, `show ${notes}`])
+    await expect(menu).toBeHidden()
+  }
   await chip.click({ button: "right" })
   await menu.getByRole("menuitem", { name: "Add to message" }).click()
   await expect(composer).toContainText("notes.md")

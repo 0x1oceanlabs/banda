@@ -55,6 +55,7 @@ const AT_THE_DOOR = [
   "thread-menu.spec.ts",
   "thread-navigation.spec.ts",
   "thread-open.spec.ts",
+  "thread-paths.spec.ts",
   "thread-size.spec.ts",
   "top-layer.spec.ts",
 ]
