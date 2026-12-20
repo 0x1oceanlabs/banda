@@ -578,13 +578,7 @@ pub(crate) fn tell_within(
         )
     };
     let (says, reads) = (held(says, "you let it"), held(reads, "its Person lets it"));
-    put(
-        tx,
-        Participant::Agent(by),
-        thread,
-        &says,
-        (Some(reads), task),
-    )
+    put(tx, Participant::Agent(by), thread, &says, Some(reads), task)
 }
 
 /// When `now`'s day began on this machine's clock, both in ms: its
