@@ -199,7 +199,14 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
       const id = ++load.count
       return new Promise<Went>((resolve) => {
         const slow = setTimeout(
-          () => load.written.get(id)?.({ unsent: boxSaid.slow }),
+          // One that still waits for the document's first word was never
+          // told: it did not go.
+          () =>
+            load.written.get(id)?.({
+              unsent: load.waits?.some((one) => one.id === id)
+                ? boxSaid.noPage
+                : boxSaid.slow,
+            }),
           SENDS_WITHIN
         )
         load.written.set(id, (went) => {
