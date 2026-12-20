@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { draftTask, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -8,11 +8,11 @@ test.afterEach(async () => {
 })
 
 test("a reply's selection copies as Markdown, and as HTML beside it", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   const copied = () => window.clipboard.text()
   const copiedHtml = () => window.clipboard.html()
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill(
     [
       "Intro with **bold**, _em_, `code` and [a page](https://example.com/x) cited[^n].",
@@ -93,10 +93,9 @@ test("a reply's selection copies as Markdown, and as HTML beside it", async () =
 })
 
 test("what a command printed, a change and what a failed turn said each have a Copy", async () => {
-  window = await startWindow({ old: true })
-  const { page } = window
+  window = await startWindow()
   const copied = () => window.clipboard.text()
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
 
   await composer.fill("run edit")
   await composer.press("Enter")

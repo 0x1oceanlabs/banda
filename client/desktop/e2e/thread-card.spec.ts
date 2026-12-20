@@ -4,7 +4,7 @@ import {
   call,
   cardTask,
   editorCaret,
-  firstThread,
+  draftTask,
   startWindow,
   threadNamed,
   type Window,
@@ -14,13 +14,12 @@ let window: Window
 test.afterEach(async () => window?.close())
 
 test("the Task card reveals actions on hover or focus and keeps each writer with their message", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(page.getByText("You said: hello")).toBeVisible()
-  window.banda("act", "window.next")
   const card = page.locator("[data-next-card]")
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
   const replies = card.locator("[data-slot=message][data-align=start]")
@@ -127,15 +126,13 @@ test("the Task card reveals actions on hover or focus and keeps each writer with
 })
 
 test("the clock shares one row with a running command and its history opens", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   const command =
     "unzip -l /home/demo/example/project/folder/attachments/01234567-89ab-cdef/files/review.zip"
   await composer.fill("doing execute " + command)
   await composer.press("Enter")
-  await expect(page.getByText(/^Working for/)).toBeVisible()
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 390, height: 800 })
   const card = page.locator("[data-next-card]")
   const call = card.getByText(/^Running unzip/)
@@ -175,16 +172,15 @@ test("the clock shares one row with a running command and its history opens", as
 })
 
 test("the Task card previews an exchange and Find opens both sides without losing a manual expansion", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await composer.fill("poster")
   await composer.press("Enter")
   await expect(page.getByText("You said: poster")).toBeVisible()
   await composer.fill("wait here")
   await composer.press("Enter")
   await expect(page.getByText("Waiting.")).toBeVisible()
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 390, height: 900 })
   const card = page.locator("[data-next-card]")
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
@@ -343,9 +339,9 @@ test("Find marks a phrase across inline styles but keeps paragraphs apart (#4502
 })
 
 test("the Task card keeps the whole reply selectable and Quote in the Pane as it narrows", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await composer.fill(
     "Quote these words. " + "Another line of prose. ".repeat(9)
   )
@@ -353,7 +349,6 @@ test("the Task card keeps the whole reply selectable and Quote in the Pane as it
   await expect(page.locator("[data-quotable]")).toContainText(
     "Quote these words."
   )
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 815 })
   const card = page.locator("[data-next-card]")
   const reply = card.locator("[data-quotable]")
@@ -383,15 +378,14 @@ test("the Task card keeps the whole reply selectable and Quote in the Pane as it
 })
 
 test("Quote fits beside a finished line and clears a selection with text after it", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await composer.fill(
     "A short **ending**.\n\n**The next paragraph stays readable beside the selection.**"
   )
   await composer.press("Enter")
   await expect(page.locator("[data-quotable]")).toContainText("A short ending.")
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 815 })
   const card = page.locator("[data-next-card]")
   const reply = card.locator("[data-quotable]")

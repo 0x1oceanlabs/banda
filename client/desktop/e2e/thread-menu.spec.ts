@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import {
   call,
-  firstThread,
+  draftTask,
   send,
   sidebarOf,
   startWindow,
@@ -17,10 +17,10 @@ test.afterEach(async () => {
 })
 
 test("a right click in a Thread offers what is under it: a reply, a selection, a link", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   const clipboard = () => window.clipboard.text()
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("A **bold** word and [a page](https://example.com/a).")
   await composer.press("Enter")
   const reply = thread.locator("[data-quotable]")
@@ -106,10 +106,10 @@ test("a right click in a Thread offers what is under it: a reply, a selection, a
 })
 
 test("the composer's right click cuts, copies and pastes, as plain text too", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   const clipboard = () => window.clipboard.text()
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   const menu = page.getByRole("menu", { name: "Message" })
   // An item's name ends with its key, as "Paste Ctrl+V".
   const item = (name: string) =>
@@ -173,10 +173,10 @@ test("the composer's right click cuts, copies and pastes, as plain text too", as
 
 test("a card's menu in the sidebar: its rows by where it stands, each with its key; Copy as Markdown, Fork and Stop do what they say (ADR 0098, S10a)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   const clipboard = () => window.clipboard.text()
-  await firstThread(page)
+  await draftTask(window)
   await send(window, "remember apples")
   await send(window, "wait for the build")
   const sidebar = sidebarOf(page)
@@ -191,16 +191,17 @@ test("a card's menu in the sidebar: its rows by where it stands, each with its k
   await card("remember apples").click({ button: "right" })
   await expect(menu.getByRole("menuitem")).toHaveText([
     /^Open\s*(Enter|Return)$/,
-    /^Open beside\s*Shift\+(Enter|Return)$/,
+    /^Open in a new (window|tab)\s*Shift\+(Enter|Return)$/,
     /^Archive\s*S$/,
     /^Later…\s*Z$/,
     /^Mark as (un)?read\s*U$/,
+    /^Pin\s*P$/,
     /^Rename…\s*F2$/,
     "Fork",
     "Copy as Markdown",
     ...folder,
   ])
-  await expect(menu.getByRole("separator")).toHaveCount(3)
+  await expect(menu.getByRole("separator")).toHaveCount(4)
   await page.screenshot({ path: "test-results/thread-menu-card.png" })
 
   // Copy as Markdown: its title, then each message under who said it.
@@ -230,10 +231,11 @@ test("a card's menu in the sidebar: its rows by where it stands, each with its k
   await card("wait for the build").click({ button: "right" })
   await expect(menu.getByRole("menuitem")).toHaveText([
     /^Open/,
-    /^Open beside/,
+    /^Open in a new (window|tab)/,
     /^Later…\s*Z$/,
     "Later — when done",
     "Stop",
+    /^Pin/,
     /^Rename…/,
     "Copy as Markdown",
     ...folder,
