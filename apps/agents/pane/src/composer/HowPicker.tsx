@@ -44,6 +44,7 @@ export function HowPicker({
   how,
   disabled,
   emblem,
+  className,
   ...acts
 }: {
   how: How
@@ -51,6 +52,9 @@ export function HowPicker({
   /** The account it starts on, before a Task starts: its emblem leads,
    * so the model is seen to be the phrase's account's. */
   emblem?: EmblemOf
+  /** Its trigger's own classes besides a footer control's, as the
+   * composer's foot gives it (`FOOTER_GIVES`). */
+  className?: string
 } & HowActs) {
   const [open, setOpen] = useState(false)
   const { model, level, fast, name } = how
@@ -72,18 +76,18 @@ export function HowPicker({
           <Button
             variant="ghost"
             size="sm"
-            className={cn("min-w-0", FOOTER_CONTROL)}
+            className={cn("min-w-0", FOOTER_CONTROL, className)}
             aria-label={`Model: ${label}`}
           />
         }
       >
         {emblem && <Emblem of={emblem} className="size-3.5" />}
-        <span className="truncate">{what}</span>
+        <span className="shrink-100 truncate">{what}</span>
         {level && (
           <span
             data-top={level.top || undefined}
             className={cn(
-              "shrink-0",
+              "truncate",
               level.top ? "text-effort-top" : "opacity-70"
             )}
           >

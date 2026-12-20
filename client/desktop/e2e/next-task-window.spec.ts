@@ -7,7 +7,7 @@
  */
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   cardTask,
   GLASS,
@@ -43,6 +43,40 @@ async function shoot(name: string, ...popped: Page[]) {
       await one.screenshot({
         path: `test-results/next-task-window-${name}-own${at ? at + 1 : ""}-${mode}.png`,
       })
+  }
+}
+
+/** The composer's foot in `scope` keeps each part whole: each of its
+ * buttons inside the composer's card and on none of the others (#4538). */
+async function footWhole(scope: Page | Locator) {
+  const plus = scope.getByRole("button", { name: "Add files" })
+  // Its controls come with the Thread's settings.
+  await expect(scope.getByRole("button", { name: /^Model: / })).toBeVisible()
+  const form = plus.locator("xpath=ancestor::form[1]")
+  const card = (await form.boundingBox())!
+  // Every button's box at once, by its name.
+  const boxes = await plus
+    .locator("..")
+    .getByRole("button")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { x, width } = button.getBoundingClientRect()
+        const name = button.getAttribute("aria-label") ?? button.textContent
+        return { name, x, width }
+      })
+    )
+  for (const [i, one] of boxes.entries()) {
+    expect(one.x, `${one.name} inside the card`).toBeGreaterThanOrEqual(card.x)
+    expect(
+      one.x + one.width,
+      `${one.name} inside the card`
+    ).toBeLessThanOrEqual(card.x + card.width)
+    for (const other of boxes.slice(i + 1))
+      expect(
+        one.x + one.width <= other.x + 0.5 ||
+          other.x + other.width <= one.x + 0.5,
+        `${one.name} and ${other.name} apart`
+      ).toBe(true)
   }
 }
 
@@ -288,4 +322,36 @@ test("in a narrow window of its own Files' own buttons fold into one ⋯, whose 
   await popped.setViewportSize({ width: 1100, height: 760 })
   await expect(hidden).toBeVisible()
   await expect(more).toHaveCount(0)
+})
+
+test("the composer's foot keeps each part whole at 490 and 728, in a Task in a window of its own and in a New Task's draft: the words give way (#4538)", async () => {
+  window = await startWindow()
+  const { app, page } = window
+  const { card } = await cardTask(window)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Files" }).click()
+  await expect(card.getByRole("tab", { name: "Work" })).toBeVisible()
+  await card.getByText("You said: hello").click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
+  await popped.waitForLoadState()
+  for (const width of [728, 490]) {
+    await popped.setViewportSize({ width, height: 760 })
+    await shoot(`composer-foot-${width}`, popped)
+    await footWhole(popped)
+  }
+  // At 420, with Files beside, + and Mode still overlap by a few pixels,
+  // and a Harness's context ring fits not: #4538 holds it, its picture
+  // here.
+  await popped.setViewportSize({ width: 420, height: 760 })
+  await shoot("composer-foot-420", popped)
+  // A New Task's draft has the same foot.
+  await page.setViewportSize({ width: 490, height: 760 })
+  await page.keyboard.press("Alt+Enter")
+  const draft = page.getByRole("region", { name: "New Task" })
+  await expect(draft.getByRole("textbox")).toBeFocused()
+  await footWhole(draft)
+  await shoot("composer-foot-draft-490")
 })
