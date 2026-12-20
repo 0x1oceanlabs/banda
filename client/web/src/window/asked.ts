@@ -9,13 +9,14 @@
  * checked its id, its args and who asks; here it runs where the Person
  * is now, and the Window answers: it ran, or why not.
  */
-import type { Engine, ProjectId } from "@banda/contract"
-import { type ActAsk, UNKNOWN } from "@banda/core"
+import type { Engine } from "@banda/contract"
+import { type ActAsk, type Args, routeAct, UNKNOWN } from "@banda/core"
+import type { Action } from "@banda/ui/module"
 import { actInScope, scopesOf } from "@banda/ui/hooks/use-scope"
 import { useEffect } from "react"
 import { device } from "../boot"
 import type { Frame } from "../tiling/PaneFrame"
-import { ACTIONS, actOf, runAction, type Shell } from "./actions"
+import { ACTIONS, actOf, fromHere, runAction, type Shell } from "./actions"
 
 /**
  * Runs the action asked, with Here as it is now; why it did not run, if
@@ -39,7 +40,7 @@ export async function act(
   if (!action) return `Banda's window has no action ${id}.`
   const { scope } = action
   if (scope === undefined) {
-    const away = notReached(shell, action, args?.project)
+    const away = notReached(shell, action, args)
     if (away !== undefined) return away
     const went = await runAction(shell, action, args)
     if (went.runs) return undefined
@@ -54,28 +55,25 @@ export async function act(
     : `${id} did nothing where the focus is now.`
 }
 
-/** Why an act asked from outside does not run where a Project an asker
- * named by its ID was found: by its name, as a Task's card gives it. */
+/** What an asker from outside hears where the router places its
+ * `project` on no machine: most often, it named a Project by its name. */
 export const NO_PROJECT =
   "No Project has that ID. An action names its Project by the ID `tasks` gives, not by its name."
 
 /**
- * Why `action`, run on the machine of the Project `project` names, does
- * not run now: that machine, one the Window shows, is out of reach, so
- * the act would do nothing but show its pill. None where it is reached,
- * where the act is not run on that machine, or where the Window places
- * that Project on no machine it shows, which the router says.
+ * Why `action` does not run now, routed as it would run: on a machine
+ * the Window shows that is out of reach, where it would do nothing but
+ * show that machine's pill, which an asker from outside never sees.
  */
 function notReached(
   shell: Shell,
-  action: Parameters<typeof actOf>[0],
-  project: unknown
+  action: Action<Shell>,
+  args: Args | undefined
 ): string | undefined {
-  if (typeof project !== "string" || actOf(action).at !== "owner") return
-  const { hosts } = shell
-  const host = hosts.hostOf(project as ProjectId)
-  const shown = host && hosts.get().find((one) => one.name === host)
-  if (!host || !shown || shown.state.state === "live") return
+  const route = routeAct(shell.hosts, actOf(action), fromHere(shell), args)
+  if (!route.runs || route.host === undefined) return
+  const shown = shell.hosts.get().find((one) => one.name === route.host)
+  if (!shown || shown.state.state === "live") return
   const machine = shown.named.name
   return `That Project is on ${machine}, which cannot be reached right now. Try again once ${machine} is back.`
 }
