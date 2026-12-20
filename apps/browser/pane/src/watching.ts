@@ -356,6 +356,16 @@ export function leftFor(
   return seen?.here === false && seen.driving?.agent === agent
 }
 
+/**
+ * Whether what the Person does over the picture reaches the page: only
+ * over a live watch's own frame, `drawn`. A picture kept from before, as a
+ * tab shown again draws while its watch gets its first frame (#4696),
+ * takes no click or key: they reach nothing, as over the getting words
+ * before. Nor does a page that failed, or a machine away.
+ */
+export const takesActs = (told: Told, away: boolean, drawn: boolean) =>
+  told.phase === "live" && !told.failed && !away && drawn
+
 /** What the empty place says before the first frame. */
 export const gettingWords = (machine: string) =>
   `Getting the page from ${machine}`

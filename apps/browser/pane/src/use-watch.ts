@@ -14,7 +14,13 @@ import { holdFor } from "@banda/ui/hooks/use-hold"
 import { phoneForm } from "@banda/ui/hooks/use-phone"
 import { copyText } from "@banda/ui/lib/clipboard"
 import { tileOf } from "@banda/ui/lib/tile"
-import { useCallback, useEffect, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { Acts } from "./acting"
 import { give } from "./given"
 import { readMachineTabs } from "./machine-tabs"
@@ -42,6 +48,25 @@ const sameFit = (a: Fit | null, b: Fit | null) =>
     a.top === b.top &&
     a.width === b.width &&
     a.height === b.height)
+
+/** The frame drawn last of each machine's tab, by its Project and id, for
+ * the latest few: a tab shown again draws it at once while its watch gets
+ * its first, and never says it is getting the page (#4696). */
+const lastFrames = new Map<string, Frame>()
+const KEPT_FRAMES = 8
+/** How long a kept frame shows with no fresh one, in ms: then the tab
+ * says it is getting the page, as the Person's acts wait for it. */
+const KEPT_FOR = 1000
+
+const keyOf = (project: ProjectId, tab: number) => `${project} ${tab}`
+const srcOf = (frame: Frame) => `data:image/jpeg;base64,${frame.data}`
+
+function keepFrame(key: string, frame: Frame): void {
+  lastFrames.delete(key)
+  lastFrames.set(key, frame)
+  if (lastFrames.size > KEPT_FRAMES)
+    lastFrames.delete(lastFrames.keys().next().value!)
+}
 
 /** What a watch told, and where its picture is. */
 type Seen = { told: Told; fit: Fit | null }
@@ -142,14 +167,34 @@ export function useWatch(
     refit()
   }, [refit])
 
+  // A tab shown again draws the frame drawn last of it before the window
+  // paints, while its watch gets its first, which takes its place. Only
+  // one the image has decoded at once: never another tab's picture in
+  // its place.
+  useLayoutEffect(() => {
+    const last =
+      tab === undefined ? undefined : lastFrames.get(keyOf(project, tab))
+    const into = image.current
+    page.current = null
+    if (last && into) {
+      into.src = srcOf(last)
+      if (into.complete && into.naturalWidth > 0)
+        page.current = { width: last.width, height: last.height }
+    }
+    refit()
+  }, [project, tab, refit])
+
   useEffect(() => {
     if (tab === undefined) return
-    page.current = null
+    const key = keyOf(project, tab)
     const draw = async (frame: Frame) => {
       const into = image.current
       if (!into) return
-      into.src = `data:image/jpeg;base64,${frame.data}`
+      keepFrame(key, frame)
+      into.src = srcOf(frame)
       await into.decode()
+      // Another tab shows meanwhile: its picture is not this one's.
+      if (watching.current !== one) return
       const { width, height } = frame
       if (page.current?.width !== width || page.current.height !== height) {
         page.current = { width, height }
@@ -178,8 +223,10 @@ export function useWatch(
       copied: (text) => void copyText(text).catch(() => {}),
       tell: (now) => {
         // The rows that offer the tab hear it went.
-        if (now.phase !== "getting" && now.phase !== "live")
+        if (now.phase !== "getting" && now.phase !== "live") {
           void readMachineTabs(engine, project)
+          lastFrames.delete(key)
+        }
         change((was) => ({ ...was, told: now }))
       },
       turnOf: (agent) => threadOf(agent)?.listed.began,
@@ -189,6 +236,14 @@ export function useWatch(
       },
     })
     watching.current = one
+    // A kept picture with no fresh one for long says the page is coming.
+    const stale = page.current
+      ? setTimeout(() => {
+          if (one.told.phase !== "getting") return
+          page.current = null
+          refit()
+        }, KEPT_FOR)
+      : undefined
     const sending = new Acts(async (inputs) => {
       // A watch that began for a new size has no id until its first
       // frame: what the Person typed meanwhile waits for it. One that
@@ -204,6 +259,7 @@ export function useWatch(
     const at = box.current
     const stop = at ? tileOf(at).watch(look) : undefined
     return () => {
+      clearTimeout(stale)
       stop?.()
       one.hidden()
       sending.drop()

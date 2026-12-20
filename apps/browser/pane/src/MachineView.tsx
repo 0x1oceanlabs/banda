@@ -40,7 +40,7 @@ import { PageDialog } from "./PageDialog"
 import { useTitleOf } from "./threads"
 import { Unopened } from "./Unopened"
 import { type Watch } from "./use-watch"
-import { gettingWords, overWords, placed } from "./watching"
+import { gettingWords, overWords, placed, takesActs } from "./watching"
 
 /**
  * A machine's tab, drawn from the frames of its watch (ADR 0132, decision
@@ -119,7 +119,7 @@ export function Watched({
   /** Where in the field an input method's draft begins, while it
    * composes, and whether the page has it (#2023). */
   const draft = useRef<{ from: number; sent: boolean } | null>(null)
-  const acts = told.phase === "live" && !told.failed && !away && fit !== null
+  const acts = takesActs(told, away, fit !== null)
   // Files are dropped on the page, but not while it waits for a
   // dialog's answer or a file: what waits takes them.
   const drops = acts && !told.dialog && !told.chooser
@@ -197,7 +197,7 @@ export function Watched({
     event: React.TouchEvent,
     what: "start" | "move" | "end" | "cancel"
   ) => {
-    if (!acts) return
+    if (!acts || !fit) return
     did({ kind: "touch", what, points: pointsOf(event.touches, corner(), fit) })
     // In the Person's own gesture, where a phone asks for one.
     if (what === "end" && keyboard)
@@ -255,7 +255,8 @@ export function Watched({
       data-watched={told.phase}
       className="absolute inset-0 bg-tile"
     >
-      {told.phase !== "live" && (
+      {/* A tab shown again has its last picture already (#4696). */}
+      {told.phase !== "live" && !fit && (
         <Words>
           <span className="flex items-center gap-2">
             <Spinner className="size-4" />

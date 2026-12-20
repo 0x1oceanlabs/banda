@@ -963,6 +963,31 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   const fresh = browser.getByRole("tab", { name: "Next page" })
   await expect(fresh).toHaveAttribute("data-tip", "Next page · on arc")
   expect(await agentSays(agent, "browser_tabs", {})).toContain("100002")
+  // A tab shown again draws its last picture at once, and never says it
+  // is getting the page; each tab's, back and forth (#4696).
+  const live = browser.locator("[data-watched='live']")
+  await expect(live).toBeVisible()
+  // What the tab's place would paint, looked at before each paint.
+  const getting = await shown.evaluateHandle(() => {
+    const seen = { words: 0, done: false }
+    const look = () => {
+      const place = document.querySelector("[data-watched]")
+      if (place?.textContent?.includes("Getting the page from")) seen.words++
+      if (!seen.done) requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+    return seen
+  })
+  for (const each of [browser.getByRole("tab").first(), fresh]) {
+    await each.click()
+    await expect(each).toHaveAttribute("aria-selected", "true")
+    await expect(live).toBeVisible()
+  }
+  const words = await getting.evaluate((seen) => {
+    seen.done = true
+    return seen.words
+  })
+  expect(words).toBe(0)
   await fresh.hover()
   const close = fresh.getByRole("button", { name: "Close Next page on arc" })
   await expect(close).toHaveAttribute("title", "Close tab on arc (Ctrl+W)")
