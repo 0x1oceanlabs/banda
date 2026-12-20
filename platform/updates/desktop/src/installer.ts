@@ -80,28 +80,34 @@ export type Installer = {
   quitting(installs: boolean): void
 }
 
-/** Windows' installer: electron-updater's, whose own installer swaps
- * the app once Banda is gone. */
-export function windowsInstaller(mine: Pick<App, "quits">): Installer {
+/** electron-updater's download of a version, as an installer takes it,
+ * telling the last `on` how far it is and that it is down. */
+function downloading(): Installer["take"] {
   /** What hears the download that runs. */
   let taking: Taking | undefined
-  // electron-updater reads this at the quit, and after a download only
-  // listens for the quit while it is on: `quitting` says what it installs.
-  autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.on("download-progress", (progress) =>
     taking?.progress(progressOf(progress))
   )
   autoUpdater.on("update-downloaded", () => taking?.done(true))
+  return (_info, on) => {
+    taking = on
+    // The same error comes as an "error" event.
+    autoUpdater.downloadUpdate().catch(() => {})
+  }
+}
+
+/** Windows' installer: electron-updater's, whose own installer swaps
+ * the app once Banda is gone. */
+export function windowsInstaller(mine: Pick<App, "quits">): Installer {
+  // electron-updater reads this at the quit, and after a download only
+  // listens for the quit while it is on: `quitting` says what it installs.
+  autoUpdater.autoInstallOnAppQuit = true
   return {
     name: "Banda",
     downloads: true,
     unseen: false,
     cannot: () => undefined,
-    take(_info, on) {
-      taking = on
-      // The same error comes as an "error" event.
-      autoUpdater.downloadUpdate().catch(() => {})
-    },
+    take: downloading(),
     install: () => Promise.resolve(true),
     relaunch() {
       setTimeout(() => {
@@ -143,27 +149,17 @@ export function squirrelInstaller(
   mine: Pick<App, "quits">,
   bundle: string
 ): Installer {
-  /** What hears the download that runs. */
-  let taking: Taking | undefined
   /** The version installed, which Banda opens again from. */
   let ready = ""
   // Squirrel takes nothing until `install` asks it.
   autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.autoRunAppAfterInstall = false
-  autoUpdater.on("download-progress", (progress) =>
-    taking?.progress(progressOf(progress))
-  )
-  autoUpdater.on("update-downloaded", () => taking?.done(true))
   return {
     name: "Banda",
     downloads: true,
     unseen: true,
     cannot: () => undefined,
-    take(_info, on) {
-      taking = on
-      // The same error comes as an "error" event.
-      autoUpdater.downloadUpdate().catch(() => {})
-    },
+    take: downloading(),
     // Squirrel takes the version electron-updater holds, and checks its
     // signature is this app's.
     install(version) {
