@@ -78,7 +78,6 @@ import type { PreviewVisual } from "./PreviewVisual";
 import type { Previewed } from "./Previewed";
 import type { React } from "./React";
 import type { ReadAsk } from "./ReadAsk";
-import type { ReadFor } from "./ReadFor";
 import type { Rename } from "./Rename";
 import type { SearchAsk } from "./SearchAsk";
 import type { SeeWokeAsk } from "./SeeWokeAsk";
@@ -166,7 +165,7 @@ entries: CallMethod<EntriesAsk, TaskEntries>,
 /**
  * A Task of this Project, read for an Arc of another that hears it (ADR 0207).
  */
-entries_for: CallMethod<ReadFor, TaskEntries>, 
+entries_for: CallMethod<EntriesAsk, TaskEntries>, 
 /**
  * One sub-agent of a Thread, read only, as its Pane and its row
  * opened in place show it: its record, its own entries and the
