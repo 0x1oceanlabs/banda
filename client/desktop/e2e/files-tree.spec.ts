@@ -4,6 +4,9 @@ import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import {
   bandaMenu,
+  besideTab,
+  cardTab,
+  draftTask,
   editorsOn,
   firstThread,
   leaveSidebar,
@@ -58,9 +61,9 @@ function put(folder: string, path: string, text = "") {
 }
 
 test("Files shows a folder as a tree: it opens folders, greys what git ignores, shows hidden files, filters, opens a file beside, follows the disk, goes up and to a path typed, and pins", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
+  await draftTask(window)
   const project = join(dir, "root", "Work")
   put(project, "src/main.ts", "export const one = 1\n")
   put(project, "src/lib/util.ts", "export const two = 2\n")
@@ -82,7 +85,8 @@ test("Files shows a folder as a tree: it opens folders, greys what git ignores, 
   const pane = page
     .locator("section")
     .filter({ has: page.getByRole("navigation", { name: "Places" }) })
-  await expect(pane.getByRole("heading", { name: "Work" })).toBeVisible()
+  // The side panel's tab names the folder shown.
+  await expect(cardTab(page, "Work")).toHaveAttribute("aria-selected", "true")
   const tree = pane.getByRole("tree")
   const row = (name: string) =>
     tree.getByRole("treeitem", { name, exact: true })
@@ -125,14 +129,15 @@ test("Files shows a folder as a tree: it opens folders, greys what git ignores, 
     "export const one"
   )
 
-  // A file made on disk shows in the folder open.
+  // A file made on disk shows in the folder open, in Files' tab.
+  await besideTab(page, "Work")
   put(project, "src/fresh.ts")
   await expect(row("fresh.ts")).toBeVisible()
 
   // Ctrl+↑ goes to the folder above, the folder it came from picked.
   await row("README.md").click()
   await page.keyboard.press("Control+ArrowUp")
-  await expect(pane.getByRole("heading", { name: "root" })).toBeVisible()
+  await expect(cardTab(page, "root")).toHaveAttribute("aria-selected", "true")
   await expect(row("Work")).toHaveAttribute("aria-selected", "true")
 
   // Ctrl+L types a path, from the folder shown; Tab completes a folder.
@@ -147,7 +152,7 @@ test("Files shows a folder as a tree: it opens folders, greys what git ignores, 
   await path.press("Tab")
   await expect(path).toHaveValue(/\/Work\/src\/$/)
   await path.press("Enter")
-  await expect(pane.getByRole("heading", { name: "src" })).toBeVisible()
+  await expect(cardTab(page, "src")).toHaveAttribute("aria-selected", "true")
   await expect(row("main.ts")).toBeVisible()
 
   // A folder's menu pins it among the places, in files.toml.
@@ -164,9 +169,9 @@ test("Files shows a folder as a tree: it opens folders, greys what git ignores, 
 })
 
 test("a row goes into a Thread's message by its menu or a drag, opens in an editor, and shows in its folder; so does a file's header", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const project = join(dir, "root", "Work")
   put(project, "src/main.ts", "export const one = 1\nexport const two = 2\n")
   put(project, "src/util.ts", "export {}\n")
@@ -302,20 +307,21 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
 })
 
 test("Add to chat with no Thread in the Project says so", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   put(join(dir, "root", "Work"), "README.md", "# Work\n")
   // The window has the keys once the new Thread's box has the focus.
   await expect(composer).toBeFocused()
-  // No Thread: the new one is closed, and Files is all there is.
-  await page.keyboard.press("Alt+e")
+  // No Thread: the new one becomes Files, its "or open", and Files is all
+  // there is.
+  await thread.getByRole("button", { name: "Files", exact: true }).click()
+  await expect(composer).toBeHidden()
   const pane = page
     .locator("section")
     .filter({ has: page.getByRole("navigation", { name: "Places" }) })
   const row = pane.getByRole("treeitem", { name: "README.md", exact: true })
   await expect(row).toBeVisible()
-  await page.getByRole("button", { name: "Close New Task" }).click()
   await row.click({ button: "right" })
   await page.getByRole("menuitem", { name: "Add to chat" }).click()
   await expect(

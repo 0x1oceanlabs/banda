@@ -1045,6 +1045,9 @@ export async function addWork(window: Window): Promise<void> {
   await expect(first).not.toHaveAttribute("data-current", "true")
 }
 
+/** The new window's card, where the Task in front and its side panel are. */
+const nextCard = (page: Page): Locator => page.locator("[data-next-card]")
+
 /** The new window's card with a Task of Work open in it, whose first
  * message is `text`, and its Message box: where `firstThread` and a first
  * message were, before a spec in the new window (#4373). Work is added
@@ -1058,7 +1061,7 @@ export async function cardTask(
   if (!works.has(window)) await addWork(window)
   call(window, "agents.send", { harness: "fake", text, settings: null })
   await expect.poll(() => threadNamed(window, text)?.id).toBeTruthy()
-  const card = page.locator("[data-next-card]")
+  const card = nextCard(page)
   const said = card.getByRole("log").getByText(text, { exact: true }).first()
   // Its line, by its title, the words as given: again, where a click came
   // as the list drew anew and only picked it.
@@ -1071,6 +1074,46 @@ export async function cardTask(
   const composer = card.getByRole("textbox", { name: "Message to Fake AI" })
   return { card, composer }
 }
+
+/** A New Task of Work in the new window's card, before its first
+ * message, and its Message box (#4373, #2742). Work is added first, if it
+ * is not yet. Its tile by its own id, the same once its first message
+ * names it. */
+export async function draftTask(
+  window: Window
+): Promise<{ thread: Locator; composer: Locator }> {
+  const { page } = window
+  if (!works.has(window)) await addWork(window)
+  await page.keyboard.press("Alt+Enter")
+  const draft = nextCard(page).getByRole("region", { name: "New Task" })
+  await expect(draft.getByRole("textbox")).toBeFocused()
+  const thread = await byId(draft)
+  const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
+  return { thread, composer }
+}
+
+/** The tab `name` of the new window's side panel: where a Pane opened
+ * beside a Task is, Files by its folder's name or a file by its own
+ * (#2742). */
+export const cardTab = (page: Page, name: string): Locator =>
+  nextCard(page).getByRole("tab", { name, exact: true })
+
+/** `cardTab` brought to the front, and the Pane it shows. */
+export async function besideTab(page: Page, name: string): Promise<Locator> {
+  const tab = cardTab(page, name)
+  await tab.click()
+  await expect(tab).toHaveAttribute("aria-selected", "true")
+  return nextCard(page).getByRole("region", { name, exact: true })
+}
+
+/** Unfolds the work of `thread`'s running turn, which the new window folds
+ * under "Working for …" while it runs: its last such line, as a turn
+ * steered on folds its next steps under a line of their own. */
+export const unfoldWork = (thread: Locator) =>
+  thread
+    .getByRole("button", { name: /^Working for/ })
+    .last()
+    .click()
 
 /** Starts a New Thread with `text` in the Project in front, as the Person
  * does, from Alt+Enter: its region, which has the focus. */

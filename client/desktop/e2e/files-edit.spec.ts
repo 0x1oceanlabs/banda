@@ -1,7 +1,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import {
+  besideTab,
+  draftTask,
+  startWindow,
+  unfoldWork,
+  type Window,
+} from "./window"
 
 let window: Window
 
@@ -30,6 +36,8 @@ async function filesOf(page: Page) {
 
 /** The file's Pane, opened from its row, once `first` shows in it. */
 async function opened(page: Page, row: Locator, name: string, first: string) {
+  // From Files, which the side panel shows behind the last file opened.
+  await besideTab(page, "Work")
   await row.dblclick()
   const pane = page.getByRole("region", { name, exact: true })
   await expect(pane.getByText(first).first()).toBeVisible()
@@ -42,9 +50,9 @@ const inEditor = (page: Page) =>
   page.evaluate(() => document.activeElement?.tagName === "DIFFS-CONTAINER")
 
 test("a file is edited in place: saved as one types and at once with Ctrl+S, a dot until it is, a task's box writes its line, and what may not be written says why", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const project = join(dir, "root", "Work")
   put(project, "src/util.ts", UTIL)
   put(project, "notes.md", "# Plan\n\n- [ ] one\n- [x] two\n")
@@ -119,6 +127,7 @@ test("a file is edited in place: saved as one types and at once with Ctrl+S, a d
   const bigEdit = bigPane.getByRole("button", { name: "Edit" })
   await expect(bigEdit).toBeDisabled()
   await expect(bigEdit).toHaveAttribute("data-tip", /20,000 lines/)
+  await besideTab(page, "Work")
   await row("notes.md").click()
   await page.keyboard.press("Control+Shift+Period")
   await row(".git").click()
@@ -133,9 +142,9 @@ test("a file is edited in place: saved as one types and at once with Ctrl+S, a d
 })
 
 test("the Agent writes a file under unsaved text: the text is kept, the bar names the Agent, Compare shows the two, Take theirs takes the disk's and Keep mine writes over it", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const project = join(dir, "root", "Work")
   put(project, "notes.md", "one\ntwo\n")
   put(project, "src/util.ts", UTIL)
@@ -155,6 +164,7 @@ test("the Agent writes a file under unsaved text: the text is kept, the bar name
   const writeUnder = async (typed: string) => {
     await composer.fill("walk the files")
     await composer.press("Enter")
+    await unfoldWork(thread)
     await expect(thread.getByText("Read notes.md").last()).toBeVisible()
     await composer.fill("go on")
     await util.locator('[data-line="2"]').first().click()
