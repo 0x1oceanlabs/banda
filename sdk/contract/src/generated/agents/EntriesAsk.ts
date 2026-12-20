@@ -17,10 +17,11 @@ task: ThreadId,
 before?: ItemId, 
 /**
  * An entry's `id`, to read it whole in place of a page: a call with
- * what it holds and what its command printed, a long message's middle.
+ * what its command printed, a long message's middle.
  */
 entry?: ItemId, 
 /**
- * Its Project, if not yours: an Arc reads one it hears, no call whole.
+ * Its Project, if not yours: an Arc reads one it hears, a message
+ * whole.
  */
 project?: ProjectId, };
