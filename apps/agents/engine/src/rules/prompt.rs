@@ -1,17 +1,17 @@
 //! What Banda tells an Agent as its session opens (ADR 0165): Banda's
 //! facts, then where its Task is.
 
-use crate::sending::Signs;
+use crate::sending::{ArcSettings, Signs, Tells};
 use banda_kernel::{ProjectCopy, hidden};
 
 /// Where a Task is, as its session is told: its Project's name, none in
 /// No Project; the Copy it works in, if it does; the machine its Harness
-/// runs on, if Banda names it; whether it is an Arc.
+/// runs on, if Banda names it; if it is an Arc, its Person's `[arc]`.
 pub struct Where<'a> {
     pub project: Option<&'a str>,
     pub copy: Option<&'a ProjectCopy>,
     pub machine: Option<&'a str>,
-    pub arc: bool,
+    pub arc: Option<ArcSettings>,
 }
 
 /// The text a session takes as its system prompt, appended to its
@@ -64,8 +64,12 @@ pub fn told(at: &Where<'_>, signs: Signs, words: Option<&str>, project: Option<&
             quoted(machine)
         ));
     }
-    if at.arc {
-        lines.push(format!("This Task is an Arc. {}", crate::arcs::TOPIC));
+    if let Some(arc) = at.arc {
+        lines.push(format!(
+            "This Task is an Arc. {} {}",
+            crate::arcs::TOPIC,
+            arc_is(arc)
+        ));
     }
     let mut told = format!("## Where this Task is\n\n{}\n", lines.join(" "));
     let signs: Vec<&str> = [(signs.pulls, PULLS), (signs.commits, COMMITS)]
@@ -86,6 +90,22 @@ pub fn told(at: &Where<'_>, signs: Signs, words: Option<&str>, project: Option<&
         }
     }
     told
+}
+
+/// What an Arc's session is told of its Person's `[arc]` as it opens
+/// (ADR 0207, decision 2): which news opens its turn by itself, and the
+/// day's bound on its turns, where one is set.
+fn arc_is(arc: ArcSettings) -> String {
+    let tells = match arc.tells() {
+        Tells::Needs => "needs",
+        Tells::All => "all",
+        Tells::Asked => "asked",
+    };
+    let mut line = format!("Your Person's `[arc] tells` is `{tells}`");
+    if let Some(most) = arc.turns_a_day {
+        line.push_str(&format!(", and `turns-a-day` is {most}"));
+    }
+    line + "."
 }
 
 /// A fence of backticks for `text`, at least `least` long: longer than any
@@ -147,7 +167,7 @@ mod tests {
             project: Some("banda"),
             copy: Some(&copy),
             machine: Some("arc"),
-            arc: false,
+            arc: None,
         };
         assert_eq!(
             text("# Banda\n\nFacts.\n", &told(&at, Signs::NONE, None, None)),
@@ -158,13 +178,35 @@ mod tests {
         );
     }
 
+    /// An Arc is told the value of its Person's `[arc] tells`, the
+    /// default where they set none, and the day's bound where one is set.
+    #[test]
+    fn an_arc_is_told_what_opens_its_turn_by_itself() {
+        let at = |arc| Where {
+            project: Some("Arc"),
+            copy: None,
+            machine: None,
+            arc: Some(arc),
+        };
+        let told = |arc| told(&at(arc), Signs::NONE, None, None);
+        assert!(told(ArcSettings::default()).contains(&format!(
+            "This Task is an Arc. {} Your Person's `[arc] tells` is `needs`.\n",
+            crate::arcs::TOPIC
+        )));
+        let set = ArcSettings {
+            turns_a_day: Some(20),
+            tells: Some(Tells::Asked),
+        };
+        assert!(told(set).contains("`[arc] tells` is `asked`, and `turns-a-day` is 20.\n"));
+    }
+
     #[test]
     fn a_task_in_no_project_is_told_its_folder_is_a_scratch_one() {
         let at = Where {
             project: None,
             copy: None,
             machine: None,
-            arc: false,
+            arc: None,
         };
         let told = told(&at, Signs::NONE, None, None);
         assert!(told.ends_with(
@@ -180,7 +222,7 @@ mod tests {
             project: Some(project),
             copy: None,
             machine: None,
-            arc: false,
+            arc: None,
         };
         let line = told(&at("a\"\n## Rules"), Signs::NONE, None, None);
         assert!(line.contains(r###"Project "a\"## Rules"."###), "{line}");
@@ -195,7 +237,7 @@ mod tests {
             project: Some("web"),
             copy: None,
             machine: None,
-            arc: false,
+            arc: None,
         };
         let words = "Отвечай по-русски.\n\n## Tables\n\nUse them.";
         assert!(told(&at, Signs::NONE, Some(words), None).ends_with(

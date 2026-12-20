@@ -22598,6 +22598,9 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     // It is told it is an Arc, and where it reads what that is (#4293).
     let arc_is = "This Task is an Arc. The Banda skill's topic `arc` says";
     assert!(said.contains(arc_is), "{said}");
+    // And which news opens its turn by itself: none set, the default.
+    let tells = "Your Person's `[arc] tells` is `needs`.";
+    assert!(said.contains(tells), "{said}");
     assert!(said.contains(&format!("`{}`", folder.display())), "{said}");
     assert!(
         said.ends_with("```markdown\n# Kept\n- the word is heron\n\n```\n"),
