@@ -175,7 +175,7 @@ export function ThreadCard({
   const lines = card.lines.map((line, index): CardLine => {
     // #1160's mark: at the start of line 3's right; with fewer lines,
     // right after the title; never at line 1's right, where the acts show.
-    const strayed = !card.section && card.strayed && index === (three ? 2 : 0)
+    const strayed = card.strayed && index === (three ? 2 : 0)
     return {
       left: (
         <>
@@ -327,7 +327,11 @@ function Piece({
       const sign = slot.alone ? (
         <ProjectEnd
           project={slot.project}
-          leader={card.child?.arc ? card.child.parent : undefined}
+          leader={
+            card.child?.arc
+              ? { name: card.child.parent, away: card.child.arc.away }
+              : undefined
+          }
         />
       ) : (
         <ProjectName project={slot.project} />
