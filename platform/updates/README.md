@@ -134,7 +134,11 @@ PR.
   (`app.ts`); what differs is how a version is taken and installed, its
   `Installer` (`installer.ts`): electron-updater's for Windows, whose
   installer shows Banda's card while it works, as Banda has none then
-  (below); brew's for a Mac; and for an AppImage Banda's own
+  (below); for a Mac packed with the Developer ID electron-updater's
+  too, whose Squirrel.Mac swaps the app as Banda quits, and Banda opens
+  again once the bundle is the new version (ADR 0205; the pack marks the
+  app's `package.json` `signed: "developer-id"`); brew's for a Mac
+  signed ad hoc (ADR 0121); and for an AppImage Banda's own
   (`appimage.ts`). electron-updater downloads the file, which is put
   beside the one that runs as soon as it is down (`.<name>.new`), so
   installing is one rename. The file that ran stays until the new Banda

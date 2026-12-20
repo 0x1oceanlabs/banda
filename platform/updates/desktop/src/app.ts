@@ -48,12 +48,36 @@ import {
   UPDATES_STATE,
   type UpdateState,
 } from "@banda/contract/updates"
+import { Schema } from "effect"
 import { app } from "electron"
 import { autoUpdater, type UpdateInfo } from "electron-updater"
-import { brewOf } from "./brew"
+import { brewOf, bundleOf } from "./brew"
 import { appImageInstaller } from "./appimage"
-import { brewInstaller, type Installer, windowsInstaller } from "./installer"
+import {
+  brewInstaller,
+  type Installer,
+  squirrelInstaller,
+  windowsInstaller,
+} from "./installer"
 import { isAbove, sourceOf, versionInName, type Which } from "./releases"
+
+/** The packed app's package.json, as far as it says how the app was
+ * signed: `developer-id` where electron-builder.config.mjs signed it with
+ * the Developer ID (ADR 0205, decision 2). */
+const Packed = Schema.Struct({ signed: Schema.optional(Schema.String) })
+const readPacked = Schema.decodeUnknownSync(Schema.fromJsonString(Packed))
+
+/** Whether the app at `appPath` was packed with the Developer ID. */
+export function packedWithDeveloperId(appPath: string): boolean {
+  try {
+    const packed = readPacked(
+      readFileSync(join(appPath, "package.json"), "utf8")
+    )
+    return packed.signed === "developer-id"
+  } catch {
+    return false
+  }
+}
 
 /** How long after this system's files, or brew's tap, are found missing
  * it reads again. */
@@ -251,10 +275,15 @@ export function updates(
   autoUpdater.autoDownload = false
   autoUpdater.logger = { info() {}, debug() {}, warn: console.warn, error() {} }
   const looking = engineLooks(engine)
-  /** How this system installs; none for a Mac's Banda brew did not
-   * install, which only says the command. */
+  /** How this system installs; none for a Mac's Banda signed ad hoc
+   * that brew did not install, which only says the command. A Mac's
+   * packed with the Developer ID swaps itself (ADR 0205). */
+  const bundle = mac ? bundleOf(process.execPath) : undefined
+  const signed = bundle !== undefined && packedWithDeveloperId(app.getAppPath())
   const brew =
-    image || windows ? undefined : brewOf(mine.folder, process.execPath)
+    image || windows || signed
+      ? undefined
+      : brewOf(mine.folder, process.execPath)
   const installer: Installer | undefined = image
     ? appImageInstaller({
         image,
@@ -265,7 +294,9 @@ export function updates(
       })
     : windows
       ? windowsInstaller(mine)
-      : brew && brewInstaller(brew)
+      : signed
+        ? squirrelInstaller(mine, bundle)
+        : brew && brewInstaller(brew)
   // The version it last installed did not start, and this one is back.
   if (installer?.failed)
     now = { ...known, state: "failed", reason: installer.failed }

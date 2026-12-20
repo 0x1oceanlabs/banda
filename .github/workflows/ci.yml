@@ -123,6 +123,9 @@ jobs:
       - name: A Stable's hand list reads the Not tried lines
         if: github.event_name == 'pull_request'
         run: node --test scripts/untried.test.mjs
+      - name: A Mac's cask leaves a notarized app's updates to it
+        if: github.event_name == 'pull_request'
+        run: node --test scripts/cask.test.mjs
       - name: The lists only fall
         if: github.event_name == 'pull_request'
         shell: bash
