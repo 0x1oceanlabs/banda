@@ -118,3 +118,15 @@ test("with no device, a path has no way out of Banda", () => {
   files.follow([], { run: hands.run })
   expect(files.onDevice(at("/w/a.ts"))).toBe(false)
 })
+
+test("in a tab at a door, this computer's file has no way out of Banda: Ctrl opens it in Files", () => {
+  const { files, ran, hands } = filesOn(true)
+  const tab = { ...hands.device!, has: () => false }
+  files.follow([], { ...hands, device: tab })
+  expect(files.onDevice(at("/home/me/a.ts"))).toBe(false)
+  files.open(at("/home/me/a.ts"), true)
+  expect(edited).toEqual([])
+  expect(ran).toEqual([
+    ["show.file@1", { file: "/home/me/a.ts", project: ARC, line: 12 }],
+  ])
+})

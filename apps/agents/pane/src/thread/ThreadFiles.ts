@@ -81,8 +81,14 @@ export class ThreadFiles implements FilesHost {
     return device && file ? device.local(file(at.file)) : undefined
   }
 
+  /** Whether the file opens outside Banda here: this computer's, on a
+   * device that opens files outside, which a tab at a door does not
+   * (#4187). */
   onDevice(at: Located): boolean {
-    return this.local(at) !== undefined
+    return (
+      this.hands.device?.has("open_outside") === true &&
+      this.local(at) !== undefined
+    )
   }
 
   /** A click opens it in Files; Ctrl or ⌘ with it, in the editor at its
