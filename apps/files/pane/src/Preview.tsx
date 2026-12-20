@@ -15,7 +15,7 @@ import {
   useState,
 } from "react"
 import type { Engine, JsonValue, ProjectId } from "@banda/contract"
-import { FILES_FILE, type Stat } from "@banda/contract/files"
+import { FILES_FILE, type Finder, type Stat } from "@banda/contract/files"
 import { useDark } from "@banda/ui/hooks/use-dark"
 import { useFileUrl } from "@banda/ui/hooks/use-file-url"
 import { useSignal } from "@banda/ui/hooks/use-signal"
@@ -206,7 +206,7 @@ export function Look({
 
 /** Previewers by the extension they draw, as `files.toml`'s
  * `[previewers]`. */
-export type Picks = { [extension: string]: string }
+export type Picks = Finder["previewers"]
 
 /** The previewer that draws `stat`: undefined while the bytes it starts
  * with are read from `url` to tell, null when none draws it. A pick of
