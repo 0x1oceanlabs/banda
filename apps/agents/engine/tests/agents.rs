@@ -23090,14 +23090,14 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
     // A Project the Arc does not hear.
     let (far, _) = third.finish(None, "not heard").await;
     let refused = forbidden(read(reads, &far, third.project).await);
-    assert!(refused.contains("hears this Project"), "{refused}");
+    assert!(refused.contains("does not hear that Project"), "{refused}");
     // An Arc's Task.
     let (of_arc, _) = work.finish(None, "another Arc").await;
     make_arc(&work, &of_arc, Some(vec![third.project])).await;
     let refused = forbidden(read(reads, &of_arc, work.project).await);
     assert!(refused.starts_with("An Arc's Task"), "{refused}");
     // Asked of that Project straight, by no Arc's engine.
-    let straight = json!({ "arc": arc, "task": task });
+    let straight = json!({ "task": task });
     forbidden(work.call(reads, "agents.entries_for", straight).await);
 
     // That Project's Person holds the Arc's Project's words by name.
@@ -23140,7 +23140,7 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
     read(reads, &far, third.project).await.unwrap();
     make_arc(&home, &arc, Some(vec![third.project])).await;
     let refused = forbidden(read(reads, &task, work.project).await);
-    assert!(refused.contains("hears this Project"), "{refused}");
+    assert!(refused.contains("does not hear that Project"), "{refused}");
 }
 
 /// An Arc reads a Task of its Person's other machine, asked there (ADR
@@ -23154,19 +23154,8 @@ async fn an_arc_reads_a_task_on_its_persons_other_machine() {
     make_arc(&on_arc, &all, None).await;
     let read = || read_across(&on_arc, agent_of(&view), &task, on_mac.project, json!({}));
 
-    // The Mac knows the Arc once its catch-up's read reaches it, a moment
-    // after; within a minute, as `until` gives a slow runner (#3543).
-    for _ in 0..3000 {
-        match read().await {
-            Ok(page) => {
-                assert_eq!(page["entries"][0]["body"]["text"], "the word is heron");
-                break;
-            }
-            Err(refused) => assert!(refused.message.starts_with("Only an Arc"), "{refused:?}"),
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    read().await.expect("the Mac knew the Arc within a minute");
+    let page = read().await.unwrap();
+    assert_eq!(page["entries"][0]["body"]["text"], "the word is heron");
     to_mac.away.store(true, SeqCst);
     let refused = read().await.unwrap_err();
     assert_eq!(refused, banda_kernel::machine_away());

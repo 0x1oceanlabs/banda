@@ -417,6 +417,18 @@ pub(crate) async fn reads_cards(call: &Call) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// What a caller is told of another Project `ModuleProject::ask` reached
+/// no engine of: that `what`'s machine is not reached now, not that it is
+/// gone. Any other refusal is as it came, as one of a machine older than
+/// this, which its road words.
+pub(crate) fn reached(refused: Refusal, what: &str) -> Refusal {
+    if refused == banda_kernel::no_project() {
+        Refusal::conflict(format!("{what} is not reached now."))
+    } else {
+        refused
+    }
+}
+
 /// Whether this Project's Person holds or refuses the words of
 /// `project` by name, as [`door`] says of one trusted (#3518): no card
 /// nor wake goes between them.

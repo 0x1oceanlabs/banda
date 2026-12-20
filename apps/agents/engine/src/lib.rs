@@ -665,7 +665,7 @@ banda_kernel::methods! {
         /// `before`. `entry` reads one entry whole.
         call entries(EntriesAsk) -> TaskEntries, Read, tool "read";
         /// A Task of this Project, read for an Arc of another that hears it (ADR 0207).
-        call entries_for(entries::ReadFor) -> TaskEntries, Read;
+        call entries_for(EntriesAsk) -> TaskEntries, Read;
         /// One sub-agent of a Thread, read only, as its Pane and its row
         /// opened in place show it: its record, its own entries and the
         /// Questions it asked, and the sub-agents it started (ADR 0103,
@@ -1696,19 +1696,16 @@ impl Agents {
     }
 
     async fn entries(&self, call: Call, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
-        let EntriesAsk {
-            task,
-            before,
-            entry,
-            project,
-        } = ask;
-        match project.filter(|project| *project != call.project().id()) {
-            Some(to) => entries::across(&call, to, (task, before, entry)).await,
-            None => entries::read(call.project(), task, before, entry).await,
+        match ask
+            .project
+            .filter(|project| *project != call.project().id())
+        {
+            Some(to) => entries::across(&call, to, ask).await,
+            None => entries::read(call.project(), ask.task, ask.before, ask.entry).await,
         }
     }
 
-    async fn entries_for(&self, call: Call, ask: entries::ReadFor) -> Result<TaskEntries, Refusal> {
+    async fn entries_for(&self, call: Call, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
         entries::for_arc(&call, ask).await
     }
 
