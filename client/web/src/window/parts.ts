@@ -35,7 +35,7 @@ import { attachChips } from "./attach"
 import type { Closing } from "./closing"
 import type { useDocked } from "./docked"
 import type { useDrawer } from "./Drawer"
-import type { useKeptHere } from "./here"
+import { type useKeptHere, useTiled } from "./here"
 import { openUpdates, useKeptUpdates } from "../bar/update/heard"
 import { byHand } from "./keys"
 import type { useMenuOpening } from "./menu"
@@ -132,6 +132,7 @@ export function useParts({
   const paneOn = usePaneOn()
   const [items] = useState(() => itemsOf(stores))
   const [calling] = useState(() => callingOf(stores))
+  const tiled = useTiled(drawnNow)
   const parts = useSteady<Parts>({
     change,
     home,
@@ -151,6 +152,7 @@ export function useParts({
       const at = besideOf(drawnNow(), stores.items.get(), agent, showsOf)
       return at && { project: at.project, left: at.left, right: at.right }
     },
+    tiled,
     items,
     calls: calling,
     sight: (thing) =>

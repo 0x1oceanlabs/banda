@@ -144,6 +144,7 @@ export function windowApiOf(shell: Shell): WindowApi {
     open: shell.open,
     here: shell.here,
     beside: shell.beside,
+    tiled: shell.tiled,
     items: shell.items,
     calls: shell.calls,
     run: shell.run,

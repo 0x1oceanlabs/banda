@@ -118,6 +118,10 @@ export type WindowApi = {
   /** Where the thing `agent` works in is, as a Thread its Agent's (ADR
    * 0029, decision 4); none when no module lists one. */
   beside: (agent: string) => Beside | null
+  /** Hears the Tiling (#4369): calls `listener` once the Window drew a
+   * change of its workspaces, as a Pane moved with the focus where it
+   * was, which `here` tells not; a reader reads `beside` again. */
+  tiled: { subscribe: (listener: () => void) => () => void }
   /** What every module lists now, as the sidebar shows it (ADR 0008):
    * the Window's items (ADR 0088, decision 7), for what runs outside
    * React. Its listeners hear each change, and a put-off Thread waking,

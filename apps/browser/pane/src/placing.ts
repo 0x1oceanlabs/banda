@@ -186,18 +186,17 @@ export function watchedBeside(
 }
 
 /** Calls `listener` as what `watchedBeside` reads may change: a browser
- * Pane, or where the Person is in `window`, as a Pane opened or moved
- * takes the focus; returns how to stop. A Pane moved with the focus where
- * it was is told by none (#4369): a reader reads it again as it draws. */
+ * Pane, or the Tiling of `window`, as a Pane opens or moves (#4369);
+ * returns how to stop. */
 export function hearBeside(
   window: WindowApi | null,
   listener: () => void
 ): () => void {
   const stopHolders = watchHolders(listener)
-  const stopHere = window?.here.subscribe(listener)
+  const stopTiled = window?.tiled.subscribe(listener)
   return () => {
     stopHolders()
-    stopHere?.()
+    stopTiled?.()
   }
 }
 
