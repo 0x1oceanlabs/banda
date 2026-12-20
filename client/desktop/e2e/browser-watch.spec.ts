@@ -763,6 +763,20 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   await expect.poll(await shapeAt(140, 160)).toBe("text")
   await expect.poll(await shapeAt(140, 70)).toBe("default")
 
+  // A wheel with Ctrl over the picture is the page's: the client around
+  // it is not zoomed, as its default is cancelled (#4682).
+  const wheels = await shown.evaluateHandle(() => {
+    const seen: boolean[] = []
+    document.addEventListener("wheel", (event) => {
+      if (event.ctrlKey) seen.push(event.defaultPrevented)
+    })
+    return seen
+  })
+  await shown.keyboard.down("Control")
+  await shown.mouse.wheel(0, -120)
+  await shown.keyboard.up("Control")
+  await expect.poll(() => wheels.jsonValue()).toEqual([true])
+
   // The address takes the tab elsewhere, and Back brings it back.
   const address = browser.getByRole("textbox", { name: "Address" })
   const host = at.replace("http://", "")
