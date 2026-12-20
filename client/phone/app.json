@@ -4,7 +4,7 @@
     "slug": "banda",
     "version": "0.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "android": {
       "package": "so.banda.phone",
