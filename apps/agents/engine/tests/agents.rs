@@ -22345,7 +22345,7 @@ async fn an_account_near_its_end_wakes_an_arc_once_though_several_projects_run_o
         variable: "CODEX_PATH".to_owned(),
         minimum: None,
     });
-    let agents = Agents::new(Harnesses::new(vec![account]));
+    let agents = Agents::new(Harnesses::new(vec![account])).config_in(tells_all(root.path()));
     let work = World::new_with(root.path(), agents).await;
     let (third, _) = work.beside("Third").await;
     let (home, _) = work.beside("Home").await;
@@ -22471,7 +22471,8 @@ async fn an_arc_past_its_turns_a_day_opens_none_and_its_persons_message_still_do
 async fn an_arc_keeps_all_it_held_across_a_change_of_harness() {
     let (root, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let recordings = kept.path().join("recordings");
-    let work = World::new_with(root.path(), Agents::new(fake_and_other(&recordings))).await;
+    let agents = Agents::new(fake_and_other(&recordings)).config_in(tells_all(root.path()));
+    let work = World::new_with(root.path(), agents).await;
     let (home, folder) = work.beside("Home").await;
     let (arc, view) = home.finish(None, "keep it all in view").await;
     make_arc(&home, &arc, None).await;
@@ -23182,6 +23183,43 @@ async fn an_arc_reads_a_task_on_its_persons_other_machine() {
     assert_eq!(refused, banda_kernel::machine_away());
 }
 
+/// What its Person's `[arc] tells` lets in opens an Arc's turn (ADR 0207,
+/// decision 2): with no file, `needs`, a Task that asks wakes it and one
+/// that ends well does not; with `asked`, no Task's news does, and the
+/// Arc's own wait still opens its turn.
+#[tokio::test]
+async fn an_arc_is_woken_only_for_the_news_its_person_said_it_tells() {
+    let (root, config) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let agents = Agents::new(harnesses()).config_in(config.path().to_owned());
+    let work = World::new_with(root.path(), agents).await;
+    let (home, _) = work.beside("Home").await;
+    let (arc, view) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc, None).await;
+    let asks = async || {
+        let task = work.send(None, "choose a colour").await["task"].clone();
+        work.until(&task, asking).await;
+        task
+    };
+
+    let (done, _) = work.finish(None, "all done").await;
+    let asked = asks().await;
+    let view_now = home.until(&arc, |v| woken_for(v, &asked) == 1).await;
+    assert_eq!(woken_for(&view_now, &done), 0, "a turn that ended well");
+
+    let file = config.path().join("agents.toml");
+    std::fs::write(&file, "[arc]\ntells = \"asked\"\n").unwrap();
+    let (done, _) = work.finish(None, "all done again").await;
+    let asked = asks().await;
+    let still = |v: &ThreadView| v.turns.iter().all(|t| !ongoing(v, &json!(t.id)));
+    let turns = home.until(&arc, still).await.turns.len();
+    let wait = json!({ "after": "0.01m" });
+    (home.call(agent_of(&view), "agents.wait", wait))
+        .await
+        .unwrap();
+    let view = home.until(&arc, |v| v.turns.len() > turns).await;
+    assert_eq!((woken_for(&view, &done), woken_for(&view, &asked)), (0, 0));
+}
+
 /// ADR 0187, #3186: a second main Arc in another Project of the machine,
 /// and a third beside the oldest in its own, as a move or an engine from
 /// before #3229 left them; at the next start, the oldest alone stays main.
@@ -23478,8 +23516,12 @@ async fn again(
         project,
         harness: "fake".into(),
     };
-    let on_arc = open(World::open_with(arc, owner, named("arc")).await, on_arc);
-    let home = open(World::open_with(mac, owner, named("m1pro")).await, home);
+    let (on_arc_agents, home_agents) = (
+        named("arc").config_in(tells_all(arc)),
+        named("m1pro").config_in(tells_all(mac)),
+    );
+    let on_arc = open(World::open_with(arc, owner, on_arc_agents).await, on_arc);
+    let home = open(World::open_with(mac, owner, home_agents).await, home);
     let (to_mac, to_arc) = (Switches::default(), Switches::default());
     to_mac.away.store(away, SeqCst);
     to_arc.away.store(away, SeqCst);
