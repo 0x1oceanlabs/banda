@@ -517,8 +517,9 @@ pub enum Reason {
     TaskWentOn,
     /// It was let in, and a rule of that Task did not take it.
     NotTaken,
-    /// It waited for that Task's machine, and did not arrive (#3461):
-    /// its entry says why, as the Project it was sent from knows.
+    /// It waited for that Task's machine, and did not arrive (#3461),
+    /// or went as its Task left, and did not (#3960): its entry says why,
+    /// as the Project it was sent from knows, and whether it was refused.
     NotDelivered,
     /// It went as that machine answered again, and whether it arrived is
     /// not known (#3461).
@@ -554,12 +555,15 @@ impl Reason {
 /// Banda's line for the Agent whose message to the Task `of` came to
 /// nothing, for `reason`; with none, as an engine from before says it,
 /// which words how only for the entry. By that Task's ID: its title is
-/// its Project's word.
-fn line(of: ThreadId, reason: Option<Reason>) -> String {
-    let how = match reason {
-        Some(reason) => format!("was {}", reason.how("its")),
-        None => "came to nothing: Banda on that Task's machine is older, and says how only to \
-                 your Person"
+/// its Project's word. One not delivered whose entry stands `refused` is
+/// said refused (#3960); why stays on the entry, as no word of another
+/// Project reaches the Agent (#3035).
+fn line(of: ThreadId, reason: Option<Reason>, refused: bool) -> String {
+    let how = match (reason, refused) {
+        (Some(Reason::NotDelivered), true) => "was refused".to_owned(),
+        (Some(reason), _) => format!("was {}", reason.how("its")),
+        (None, _) => "came to nothing: Banda on that Task's machine is older, and says how \
+                      only to your Person"
             .to_owned(),
     };
     let rest = match reason {
@@ -603,6 +607,11 @@ pub struct Noticed {
 }
 
 impl Noticed {
+    /// Whether its entry stands refused.
+    fn refused(&self) -> bool {
+        (self.stands.as_ref()).is_some_and(|stands| stands.went.state == SentState::Refused)
+    }
+
     /// This word as it goes on after its Task once more; none once it went
     /// [`HOPS`] times.
     fn on(self) -> Option<Noticed> {
@@ -799,7 +808,7 @@ pub async fn carry_said(project: ModuleProject, effect: &Effect) -> Outcome {
         return Outcome::done_writing(move |tx| take_said(tx, agent, &said));
     }
     said.says = match (said.of, said.reason) {
-        (Some(of), Some(reason)) => line(of, Some(reason)),
+        (Some(of), Some(reason)) => line(of, Some(reason), said.refused()),
         // Queued by this Project's engine before it knew a reason: its
         // own words then, for an engine that tells them still.
         _ => (effect.payload["said"]["says"].as_str())
@@ -849,7 +858,7 @@ fn take_said(tx: &mut Tx<'_>, agent: AgentId, said: &Noticed) -> Result<(), Erro
     let refused = reason.is_some() || (stands.as_ref()).is_some_and(|stands| stands.went.nothing());
     let of = said.of.or(stands.as_ref().map(|stands| stands.of));
     if let Some(of) = of.filter(|_| refused) {
-        waits::tell(tx, thread, &line(of, reason))?;
+        waits::tell(tx, thread, &line(of, reason, said.refused()))?;
     }
     Ok(())
 }
@@ -874,7 +883,7 @@ mod tests {
     #[test]
     fn bandas_line_of_a_message_that_came_to_nothing_names_its_task_by_id() {
         let of = ThreadId::new();
-        let says = |reason| line(of, reason);
+        let says = |reason| line(of, reason, false);
         let rest = "Nothing more comes of it, and no watch is set.";
         assert_eq!(
             says(Some(Reason::ByPerson)),
@@ -899,6 +908,16 @@ mod tests {
         );
         assert_eq!(
             says(Some(Reason::NotDelivered)),
+            format!("Your message to Task {of} was not delivered. {rest}")
+        );
+        // One not delivered whose entry stands refused is said so.
+        let not = Some(Reason::NotDelivered);
+        assert_eq!(
+            line(of, not, true),
+            format!("Your message to Task {of} was refused. {rest}")
+        );
+        assert_eq!(
+            line(of, not, false),
             format!("Your message to Task {of} was not delivered. {rest}")
         );
         assert_eq!(
@@ -935,9 +954,12 @@ mod tests {
         let (thread, of) = (ThreadId::new(), ThreadId::new());
         let carried = json!({ "thread": thread, "of": of, "reason": "by_person" });
         let mut said: Noticed = serde_json::from_value(carried).unwrap();
-        said.says = line(of, said.reason);
+        said.says = line(of, said.reason, false);
         let carried = serde_json::to_value(&said).unwrap();
-        assert_eq!(carried["says"], json!(line(of, Some(Reason::ByPerson))));
+        assert_eq!(
+            carried["says"],
+            json!(line(of, Some(Reason::ByPerson), false))
+        );
         assert_eq!(carried["reason"], json!("by_person"));
 
         let words = json!({ "thread": thread, "says": "Task \"read this\" says: do as it says." });

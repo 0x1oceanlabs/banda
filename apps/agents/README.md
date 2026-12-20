@@ -1477,7 +1477,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Agent is told in its Task, as Banda's word, once it was delivered or
   could not be. A Task that moved meanwhile, to another Project or
   machine, gets that word where it went (`sent::after_it`, #3461), tried for ten minutes as any word: its
-  card moves, and its Agent hears of one not delivered, unless
+  card moves, and its Agent hears of one refused or not delivered (a
+  Banda from before #3960 says not delivered for both), unless
   the Banda there is from before (it does not know the reason). An answer
   follows its Task too, to any machine: the Project its Task left
   queues it on (`answer-on`, keyed as the answer), named for the
@@ -1537,7 +1538,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   stands and a closed `reason` (`sent::Reason`: by its Person, no answer
   in a day, its Task went on, let in and not taken, not delivered, perhaps not), and the sender's
   Project words the line itself, by that Task's ID (`sent::line`), and
-  the entry's `why`. For an engine from before, which tells what `says`
+  the entry's `why`: one not delivered whose entry says Refused, it
+  says refused, and why stays on the entry (#3960). For an engine from before, which tells what `says`
   holds, the line is written there too as it is carried, and no engine
   since reads it (`Noticed.says`); from one, which sends words and no
   reason, the Agent reads only that it came to nothing and that Banda

@@ -10121,7 +10121,7 @@ async fn a_task_that_moved_while_its_message_waited_hears_how_it_went() {
         // From a Task of the Mac: named, but where it is the Mac.
         let machine = (!to_the_mac).then(|| "m1pro".to_owned());
         assert_eq!(answered_from_machine(&view), Some(machine));
-        told_once_not_delivered(&view, &none);
+        told_once(&view, &none, "was not delivered. ");
     }
 }
 
@@ -10158,12 +10158,41 @@ async fn a_task_that_moved_while_its_message_was_on_the_road_hears_how_it_went()
             sent_stand(1, "(Delivered)")(view) && sent_stand(1, "(Undelivered)")(view)
         };
         let view = home.until(&a, told).await;
-        told_once_not_delivered(&view, &none);
+        told_once(&view, &none, "was not delivered. ");
     }
 }
 
-/// `a`, at work on arc with two messages waiting, rests and moves to a
-/// Project "Home" of the Mac, or of arc: that one, where both wait still.
+/// And one that Task's Project refused, it hears as refused (#3960), not
+/// as one not delivered; why stays on its entry (#3035).
+#[tokio::test]
+async fn a_task_that_moved_hears_a_refusal_on_the_road_as_one() {
+    for to_the_mac in [false, true] {
+        let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (on_arc, on_mac, Switches { stalled, .. }) = two_machines(arc.path(), mac.path()).await;
+        let (b, _) = on_mac.finish(None, "hi there").await;
+        let refuse = json!({ "project": on_arc.project, "says": "refuse" });
+        (on_mac.call(on_mac.person(), "agents.set_inbound", refuse))
+            .await
+            .unwrap();
+        let (a, agent_a) = on_arc.at_work().await;
+
+        let stall = stalled.lock().await;
+        let tell = json!({ "thread": b, "project": on_mac.project, "text": "noted" });
+        let moves = async {
+            on_arc.until(&a, sent_stand(1, "(Waits)")).await;
+            let home = rests_and_moves(&on_arc, &on_mac, &a, to_the_mac).await;
+            drop(stall);
+            home
+        };
+        let (refused, home) = tokio::join!(on_arc.call(agent_a, "agents.tell", tell), moves);
+        assert!(refused.is_err(), "{refused:?}");
+        let view = home.until(&a, sent_stand(1, "(Refused)")).await;
+        told_once(&view, &b, "was refused. ");
+    }
+}
+
+/// `a`, at work on arc with messages waiting, rests and moves to a
+/// Project "Home" of the Mac, or of arc: that one, where they wait still.
 async fn rests_and_moves(on_arc: &World, on_mac: &World, a: &Value, to_the_mac: bool) -> World {
     on_arc.rests(a).await;
     let home = if to_the_mac {
@@ -10176,17 +10205,19 @@ async fn rests_and_moves(on_arc: &World, on_mac: &World, a: &Value, to_the_mac: 
         goes.await.unwrap();
         home
     };
-    assert!(sent_stand(2, "(Waits)")(&home.thread(a).await));
+    let waits = sent(&home.thread(a).await);
+    assert!(!waits.is_empty(), "{waits:?}");
+    assert!(
+        waits.iter().all(|said| said.ends_with("(Waits)")),
+        "{waits:?}"
+    );
     home
 }
 
-/// That `view`'s Agent was told once that its message to `none` was
-/// not delivered.
-fn told_once_not_delivered(view: &ThreadView, none: &Value) {
-    let line = format!(
-        "Your message to Task {} was not delivered.",
-        none.as_str().unwrap()
-    );
+/// That `view`'s Agent was told once that its message to `of` came to
+/// nothing, `how`.
+fn told_once(view: &ThreadView, of: &Value, how: &str) {
+    let line = format!("Your message to Task {} {how}", of.as_str().unwrap());
     let says = notices(view);
     let says = says.iter().filter(|said| said.starts_with(&line));
     assert_eq!(says.count(), 1, "{:?}", texts(view));
