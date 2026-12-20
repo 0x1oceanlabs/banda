@@ -18,7 +18,7 @@ task?: ThreadId,
  */
 started?: ThreadId, 
 /**
- * The Project says its ID and name beside its latest cards, so one
- * with no Task is found too; an engine from before does not.
+ * Asked for the latest, a Project with no Task says its ID and name
+ * in place of no card, so it is found; an engine from before does not.
  */
 named?: boolean, };
