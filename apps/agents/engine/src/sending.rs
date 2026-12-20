@@ -164,14 +164,28 @@ pub enum Tells {
 }
 
 impl Tells {
-    /// Whether news of `calls`, a Task at its Person's turn, or with none
+    /// Whether news of `cause`, a Task at its Person's turn, or with none
     /// an account near its limit, opens the Arc's turn.
-    pub fn lets(self, calls: Option<Calls>) -> bool {
-        match (self, calls) {
-            (Tells::Asked, _) => false,
-            (Tells::All, _) => true,
-            (Tells::Needs, Some(Calls::Done | Calls::Woke)) => false,
-            (Tells::Needs, _) => true,
+    pub fn lets(self, cause: Option<Calls>) -> bool {
+        match self {
+            Tells::Asked => false,
+            Tells::All => true,
+            Tells::Needs => !matches!(cause, Some(Calls::Done | Calls::Woke)),
+        }
+    }
+}
+
+impl ArcSettings {
+    /// What news opens its Arc's turn: `needs` where it says none.
+    pub fn tells(self) -> Tells {
+        self.tells.unwrap_or_default()
+    }
+
+    /// These keys, each over `under`'s where it says none.
+    fn over(self, under: ArcSettings) -> ArcSettings {
+        ArcSettings {
+            turns_a_day: self.turns_a_day.or(under.turns_a_day),
+            tells: self.tells.or(under.tells),
         }
     }
 }
@@ -288,10 +302,7 @@ impl OneFile for AgentsSettings {
             // Key by key: a file that bounds the turns keeps the default
             // of what opens one.
             arc: match (self.arc, under.arc) {
-                (Some(mine), Some(under)) => Some(ArcSettings {
-                    turns_a_day: mine.turns_a_day.or(under.turns_a_day),
-                    tells: mine.tells.or(under.tells),
-                }),
+                (Some(mine), Some(under)) => Some(mine.over(under)),
                 (mine, under) => mine.or(under),
             },
             details: self.details.or(under.details),
@@ -429,9 +440,13 @@ pub fn rings(config: Option<&Path>) -> Rings {
 
 /// What Banda does for an Arc, as `[arc]` in the `agents.toml` in the
 /// folder `config` says: how many turns it opens a day and for what news,
-/// none of either set as with no file or one that does not read.
-pub fn arc(config: &Path) -> ArcSettings {
-    banda_look::file::read_at::<AgentsSettings>(&config.join(AgentsSettings::NAME))
+/// both unset with no file, or one that does not read, or an engine that
+/// keeps none.
+pub fn arc(config: Option<&Path>) -> ArcSettings {
+    config
+        .and_then(|config| {
+            banda_look::file::read_at::<AgentsSettings>(&config.join(AgentsSettings::NAME))
+        })
         .and_then(|settings| settings.arc)
         .unwrap_or_default()
 }
@@ -760,6 +775,10 @@ pub(crate) fn start_thread(
 mod tests {
     use super::*;
 
+    use banda_look::Places;
+    use banda_look::Problem;
+    use banda_look::keyed::Keyed;
+
     /// What each of `[arc] tells` lets open an Arc's turn (ADR 0207,
     /// decision 2): `needs` all but a turn that ended well and a Task that
     /// woke, `all` everything, `asked` nothing; none is `needs`.
@@ -777,14 +796,8 @@ mod tests {
         assert_eq!(lets(Tells::Needs), [true, true, true, true, false, false]);
         assert_eq!(lets(Tells::All), [true; 6]);
         assert_eq!(lets(Tells::Asked), [false; 6]);
-        assert_eq!(
-            ArcSettings::default().tells.unwrap_or_default(),
-            Tells::Needs
-        );
+        assert_eq!(ArcSettings::default().tells(), Tells::Needs);
     }
-    use banda_look::Places;
-    use banda_look::Problem;
-    use banda_look::keyed::Keyed;
 
     fn resolved(text: Option<&str>) -> (Agents, Keyed, Vec<Problem>) {
         let folder = tempfile::tempdir().unwrap();

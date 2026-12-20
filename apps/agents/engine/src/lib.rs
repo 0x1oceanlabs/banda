@@ -480,9 +480,7 @@ impl Agents {
     /// What Banda does for an Arc of this machine, as its `agents.toml`
     /// says now: how many turns it opens a day and for what news.
     fn arc(&self) -> sending::ArcSettings {
-        (self.config.as_deref())
-            .map(sending::arc)
-            .unwrap_or_default()
+        sending::arc(self.config.as_deref())
     }
 
     /// Whom a Task calls of those who wrote in it, as its `agents.toml`
