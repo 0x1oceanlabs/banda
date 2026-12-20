@@ -21,6 +21,7 @@ before?: ItemId,
  */
 entry?: ItemId, 
 /**
- * Its Project, if not yours: an Arc reads one it hears, no call whole.
+ * Its Project, if not yours: an Arc reads one it hears, and whole only
+ * its messages.
  */
 project?: ProjectId, };
