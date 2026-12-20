@@ -13,7 +13,7 @@
 
 use crate::model::TaskStep;
 use crate::model::{
-    ArcsUnread, ListedThread, Listing, Scope, TaskCard, ThreadId, ThreadList, Went,
+    ArcsUnread, EmptyProject, ListedThread, Listing, Scope, TaskCard, ThreadId, ThreadList, Went,
 };
 use crate::rules::message::own_thread;
 use crate::rules::message::{ANOTHER, machine_said};
@@ -69,6 +69,11 @@ pub struct CardsOf {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started: Option<ThreadId>,
+    /// The Project says its ID and name beside its latest cards, so one
+    /// with no Task is found too; an engine from before does not.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
 }
 
 impl CardsOf {
@@ -143,24 +148,40 @@ impl<'de> Deserialize<'de> for CardsOf {
             task: Option<ThreadId>,
             #[serde(default)]
             started: Option<ThreadId>,
+            #[serde(default)]
+            named: bool,
         }
         let given = Option::<Given>::deserialize(deserializer)?.unwrap_or_default();
         Ok(CardsOf {
             waits: given.waits,
             task: given.task,
             started: given.started,
+            named: given.named,
         })
     }
 }
 
-/// What `cards` answers: the latest, as every engine does, or, asked
-/// with `waits` or for Tasks it names, those, saying what it sorted out.
+/// What `cards` answers: the latest, as every engine does, with the
+/// Project's ID and name where asked `named`; or, asked with `waits` or
+/// for Tasks it names, those, saying what it sorted out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(untagged)]
 #[ts(export, export_to = "agents/")]
 pub enum Cards {
+    Named(NamedCards),
     Waiting(WaitingCards),
     Latest(Vec<TaskCard>),
+}
+
+/// A Project's latest cards, and which Project gave them: one with no
+/// Task gives none, and is found all the same.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct NamedCards {
+    pub project: ProjectId,
+    /// Its name; empty in No Project.
+    pub project_name: String,
+    pub cards: Vec<TaskCard>,
 }
 
 /// The Tasks of a Project that were asked for, the latest first: those
@@ -231,7 +252,16 @@ pub fn of(
     if !asked.all() {
         let mut kept: Vec<_> = kept.collect();
         cut(&mut kept, CARDS, |task| task.pinned.is_some());
-        return Cards::Latest(kept.into_iter().map(card).collect());
+        let cards = kept.into_iter().map(card).collect();
+        if !asked.named {
+            return Cards::Latest(cards);
+        }
+        let project_name = name.clone();
+        return Cards::Named(NamedCards {
+            project: id,
+            project_name,
+            cards,
+        });
     }
     // A card is made only for one asked for, and one more says a cut.
     let waiting =
@@ -247,10 +277,32 @@ pub fn of(
     })
 }
 
+/// `read`, a Project's answer, with that Project where it has no Task:
+/// one that named itself and gave no card, but No Project. One from
+/// before names none, so none of its Projects is found so. Named cards
+/// are the latest.
+fn emptied(read: Cards) -> (Cards, Option<EmptyProject>) {
+    let Cards::Named(NamedCards {
+        project,
+        project_name,
+        cards,
+    }) = read
+    else {
+        return (read, None);
+    };
+    let empty = (cards.is_empty() && !project_name.is_empty()).then(|| EmptyProject {
+        project,
+        project_name,
+        machine: None,
+    });
+    (Cards::Latest(cards), empty)
+}
+
 impl Cards {
     /// Its cards, whichever it is.
     pub fn cards_mut(&mut self) -> &mut Vec<TaskCard> {
         match self {
+            Cards::Named(named) => &mut named.cards,
             Cards::Waiting(waiting) => &mut waiting.cards,
             Cards::Latest(cards) => cards,
         }
@@ -258,11 +310,12 @@ impl Cards {
 }
 
 /// The cards of every other open Project, here and on the Person's other
-/// machines, and which machines did not answer whole; none but with
-/// `scope: person`.
+/// machines, those Projects with no Task, and which machines did not
+/// answer whole; none but with `scope: person`.
 #[derive(Debug, Default)]
 pub struct Found {
     pub cards: Vec<TaskCard>,
+    pub empty: Vec<EmptyProject>,
     pub away: Vec<String>,
     pub partly: Vec<String>,
     pub withheld: bool,
@@ -270,7 +323,8 @@ pub struct Found {
 
 /// The Tasks of every other open Project, of this machine and the others
 /// of the Person's network, as cards, the latest first, those archived
-/// left out: the latest [`CARDS`] and every pinned one, or, with `waits`,
+/// left out: the latest [`CARDS`] and every pinned one, and the Projects
+/// with no Task but No Project, as each says itself (`CardsOf::named`); or, with `waits`,
 /// all that wait, or all of those `asked` names. Each Project makes its own (`agents.cards`), as
 /// `read_everywhere` reaches them there; one that moves or changes its Apps
 /// now, or is slow to answer, is left out. An Agent of a Project its Person has not trusted
@@ -293,12 +347,13 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
             ..Found::default()
         };
     }
-    // An engine from before `waits` reads nothing but `null`.
-    let params = if asked == CardsOf::default() {
-        Value::Null
-    } else {
-        serde_json::to_value(asked).unwrap_or(Value::Null)
+    // Each Project names itself where no cards mean no Task. An engine
+    // from before `waits` reads nothing but `null`, and so none of this.
+    let named = CardsOf {
+        named: !asked.all(),
+        ..asked
     };
+    let params = serde_json::to_value(named).unwrap_or(Value::Null);
     // Of a Project whose words this one's Person holds or refuses by name,
     // no card comes in; where that rule could not be read, none, and no
     // machine answered whole.
@@ -315,7 +370,14 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
     // than it gave. What an engine from before did not sort out by name
     // is sorted here, whatever it sent.
     let read_one = |read: Value| {
-        let (cards, whole) = match decode::<Cards>(read) {
+        let (read, empty) = match decode::<Cards>(read) {
+            Ok(cards) => {
+                let (cards, empty) = emptied(cards);
+                (Ok(cards), empty.filter(|empty| !shut(&empty.project)))
+            }
+            Err(refusal) => (Err(refusal), None),
+        };
+        let (cards, whole) = match read {
             // One from before `chosen` sorted out none by name, and its
             // cards say no parent: what it started may be missing.
             Ok(Cards::Waiting(read)) => (read.cards, !read.cut && (read.chosen || !asked.chosen())),
@@ -335,7 +397,7 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
         let kept = cards
             .into_iter()
             .filter(|card| !shut(&card.project) && asked.keeps(card.task, card.parent));
-        (kept.collect::<Vec<_>>(), whole)
+        (kept.collect::<Vec<_>>(), whole, empty)
     };
     // Each machine's, whole or not: this one's first, whose cards say no
     // machine; each of another says it, whatever that one said.
@@ -350,8 +412,12 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
             continue;
         };
         let mut whole = out.is_some();
-        for (cards, all) in answers.into_iter().map(read_one) {
+        for (cards, all, empty) in answers.into_iter().map(read_one) {
             whole &= all;
+            if let Some(mut empty) = empty {
+                empty.machine = machine.clone();
+                found.empty.push(empty);
+            }
             for mut card in cards {
                 if let Some(machine) = &machine {
                     card.machine = Some(machine_said(card.machine).unwrap_or(machine.clone()));
@@ -391,6 +457,7 @@ pub async fn list(
         cut(&mut threads, limit, |task| task.pinned.is_some());
         cut(&mut cards, limit, |card| card.pinned.is_some());
         cut(&mut found.cards, limit, |card| card.pinned.is_some());
+        cut(&mut found.empty, limit, |_| false);
     }
     ThreadList {
         at,
@@ -398,6 +465,7 @@ pub async fn list(
         went,
         cards,
         elsewhere: found.cards,
+        empty: found.empty,
         away: found.away,
         partly: found.partly,
         withheld: found.withheld,
@@ -433,5 +501,29 @@ mod tests {
         let sent = serde_json::to_value(&waiting).unwrap();
         assert_eq!(sent, json!({ "waits": true, "cards": [], "cut": false }));
         assert_eq!(serde_json::from_value::<Cards>(sent).unwrap(), waiting);
+    }
+
+    /// Asked `named`, a Project with no Task names itself, and is found
+    /// empty; an engine from before answers its bare list, which finds
+    /// no Project empty and reads as the cards it always was. No Project
+    /// is never found so.
+    #[test]
+    fn a_project_with_no_task_names_itself_and_one_from_before_names_none() {
+        let asked: CardsOf = serde_json::from_value(json!({ "named": true })).unwrap();
+        assert!(asked.named && !asked.all());
+        let project = ProjectId::new();
+        let named = |name: &str| json!({ "project": project, "project_name": name, "cards": [] });
+        let read = serde_json::from_value::<Cards>(named("site")).unwrap();
+        let (cards, empty) = emptied(read);
+        assert_eq!(cards, Cards::Latest(Vec::new()));
+        let empty = empty.unwrap();
+        assert_eq!(
+            (empty.project, empty.project_name.as_str()),
+            (project, "site")
+        );
+        let scratch = serde_json::from_value::<Cards>(named("")).unwrap();
+        assert_eq!(emptied(scratch).1, None);
+        let before = serde_json::from_value::<Cards>(json!([])).unwrap();
+        assert_eq!(emptied(before), (Cards::Latest(Vec::new()), None));
     }
 }

@@ -9189,6 +9189,52 @@ async fn a_project_that_takes_no_word_from_another_shows_it_no_cards() {
     );
 }
 
+/// A Project of its Person's with no Task yet is found by `tasks` with
+/// `scope: person`, in `empty`, by its ID and name (#4670), as its cards
+/// would be (ADR 0166, decision 4): not asked what waits, where no card
+/// says no Task; not where either Project takes no word from the other
+/// by name; not by an Agent of a Project not trusted; and no more once
+/// it has a Task, whose card it has.
+#[tokio::test]
+async fn an_agent_finds_its_persons_projects_with_no_task_yet() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (_, agent_a) = work.at_work().await;
+    let listed = async |params: Value| work.call(agent_a, "agents.tasks", params).await.unwrap();
+    let scope = json!({ "scope": "person" });
+    let listed_home = json!([{ "project": home.project, "project_name": "Home" }]);
+    assert_eq!(listed(scope.clone()).await["empty"], listed_home);
+    let waits = listed(json!({ "scope": "person", "waits": true })).await;
+    assert!(waits.get("empty").is_none(), "{waits}");
+
+    for (at, of) in [(&home, work.project), (&work, home.project)] {
+        let says = |says: Value| {
+            let said = json!({ "project": of, "says": says });
+            at.call(at.person(), "agents.set_inbound", said)
+        };
+        says(json!("refuse")).await.unwrap();
+        let shut = listed(scope.clone()).await;
+        assert!(shut.get("empty").is_none(), "{shut}");
+        says(Value::Null).await.unwrap();
+    }
+    assert_eq!(listed(scope.clone()).await["empty"], listed_home);
+
+    let trust = |trusted: bool| {
+        let trust = json!({ "project": work.project, "trusted": trusted });
+        work.call_in(None, work.person(), "projects.trust", trust)
+    };
+    trust(false).await.unwrap();
+    let withheld = listed(scope.clone()).await;
+    assert!(withheld.get("empty").is_none(), "{withheld}");
+    trust(true).await.unwrap();
+
+    let (b, _) = home.finish(None, "hi there").await;
+    let found = listed(scope).await;
+    assert!(found.get("empty").is_none(), "{found}");
+    assert_eq!(found["elsewhere"][0]["task"], b);
+}
+
 /// One who leads reads where the Tasks it started stand, with no report
 /// from them (#3447): a card says its Plan's now, next and what it needs,
 /// what it waits on and who started it, and `tasks` answers for one Task

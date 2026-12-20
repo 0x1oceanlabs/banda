@@ -1245,6 +1245,13 @@ pub struct ThreadList {
     #[ts(as = "Option<Vec<TaskCard>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elsewhere: Vec<TaskCard>,
+    /// With `scope: person`: your Person's other Projects with no Task
+    /// but archived ones, so no card in `elsewhere`; `act task.new`
+    /// starts one there by its `project`. An engine from before names
+    /// none of its own.
+    #[ts(as = "Option<Vec<EmptyProject>>", optional)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub empty: Vec<EmptyProject>,
     /// With `scope: person`: the machines that gave nothing, so their
     /// Tasks are not in `elsewhere` (`crate::cards`).
     #[ts(as = "Option<Vec<String>>", optional)]
@@ -1276,6 +1283,19 @@ pub struct ThreadList {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reader: Option<PersonId>,
+}
+
+/// One of the Person's other Projects with no Task but archived ones, as `tasks` with
+/// `scope: person` finds it beside the cards (`crate::cards`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct EmptyProject {
+    pub project: ProjectId,
+    pub project_name: String,
+    /// The machine it is on, where it is another than this one.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
 }
 
 /// A Thread as a list shows it: what it is, and where its work stands. A
