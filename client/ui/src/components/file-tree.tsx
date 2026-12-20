@@ -345,6 +345,52 @@ function dropCSS(folder: string | null): string {
   return `button[data-item-path="${globalThis.CSS.escape(folder)}"] { background: color-mix(in srgb, var(--ring) 22%, transparent) !important; }`
 }
 
+/**
+ * Picks the name `name` before its extension, up to `dot`, in the rename
+ * field `root` shows next: in the same task as Pierre focuses it and picks
+ * the whole name, so no key typed at once meets a pick that moves under it
+ * a frame later (#4655). A field Pierre draws again with the keys still in
+ * it takes no focusin: a frame finds it, for 30 frames at most. Only the
+ * field of this name, before anything was typed in it. Returns how to stop
+ * waiting.
+ */
+function pickBeforeDot(root: ShadowRoot, name: string, dot: number) {
+  const fieldOf = (element: EventTarget | null) =>
+    element instanceof HTMLInputElement &&
+    element.matches("[data-item-rename-input]")
+      ? element
+      : null
+  const pick = (field: HTMLInputElement) => {
+    if (field.value === name) field.setSelectionRange(0, dot)
+  }
+  const heard = (event: Event) => {
+    const field = fieldOf(event.target)
+    if (!field) return
+    stop()
+    // After Pierre's own pick, which follows its focus.
+    queueMicrotask(() => pick(field))
+  }
+  let frames = 30
+  const look = () => {
+    const field = fieldOf(root.activeElement)
+    const all =
+      field?.selectionStart === 0 && field.selectionEnd === field.value.length
+    // Another rename's field, still open, is not this one's.
+    if (field?.value === name && all) {
+      stop()
+      pick(field)
+    } else if (--frames > 0) frame = requestAnimationFrame(look)
+    else stop()
+  }
+  let frame = requestAnimationFrame(look)
+  const stop = () => {
+    root.removeEventListener("focusin", heard)
+    cancelAnimationFrame(frame)
+  }
+  root.addEventListener("focusin", heard)
+  return stop
+}
+
 /** A sheet of the tree's own, by its name, put in its shadow root once
  * the tree has one. Returns how to stop waiting for it. */
 function putSheet(
@@ -515,6 +561,10 @@ export function FolderTree({
   // The folders to open once they are there: those `open` names, as the
   // folders above them are listed, and those `expand` asks for.
   const toOpen = useRef(new Set(open))
+  /** Stops waiting for a rename's field to take the keys, to pick its
+   * name before the extension. */
+  const picking = useRef<(() => void) | null>(null)
+  useEffect(() => () => picking.current?.(), [])
   const openNow = useCallback(
     (folders: Iterable<string>) => {
       for (const folder of folders) {
@@ -647,22 +697,14 @@ export function FolderTree({
       },
       picked: () => pickedOf(model),
       rename: (path, whole = false) => {
+        picking.current?.()
         if (!model.startRenaming(path)) return false
         // Pierre picks the whole name as its field takes the keys; then a
         // file's extension is left out of it, as a Finder does.
         const name = path.replace(/\/$/, "").split("/").at(-1) ?? ""
         const dot = path.endsWith("/") || whole ? -1 : name.lastIndexOf(".")
-        let frames = 30
-        const pick = () => {
-          const root = model.getFileTreeContainer()?.shadowRoot
-          const field = root?.querySelector<HTMLInputElement>(
-            "[data-item-rename-input]"
-          )
-          if (field && root?.activeElement === field)
-            field.setSelectionRange(0, dot)
-          else if (--frames > 0) requestAnimationFrame(pick)
-        }
-        if (dot > 0) requestAnimationFrame(pick)
+        const root = model.getFileTreeContainer()?.shadowRoot
+        if (dot > 0 && root) picking.current = pickBeforeDot(root, name, dot)
         return true
       },
       add: (path) => {
