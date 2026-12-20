@@ -21,9 +21,12 @@ import { asking, drivers, lends, watchPages, watchWaits } from "./pages"
 
 /** The window, while the module runs. */
 let shell: WindowApi | null = null
-/** What hears the lists change, from before the module runs. */
+/** What hears the window, from before the module runs. */
 const listening = new Set<() => void>()
-const watchLists = (listener: () => void) => {
+/** Calls `listener` as the module's window comes or goes and as its
+ * lists or its Tiling change, from before the module runs; returns how
+ * to stop. */
+export const watchLists = (listener: () => void) => {
   listening.add(listener)
   return () => void listening.delete(listener)
 }
@@ -144,13 +147,16 @@ export function followThreads(window: WindowApi): () => void {
   }
   const stops = [
     window.items.subscribe(heard),
+    window.tiled.subscribe(heard),
     watchLists(check),
     watchPages(check),
   ]
   heard()
   return () => {
     for (const stop of stops) stop()
-    if (shell === window) shell = null
+    if (shell !== window) return
+    shell = null
+    heard()
   }
 }
 

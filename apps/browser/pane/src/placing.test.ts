@@ -10,6 +10,7 @@ import {
   watchedBeside,
 } from "./placing"
 import { type BrowserArgs, machineTab } from "./tabs"
+import { followThreads } from "./threads"
 
 const project = "01a28a05-0000-7000-8000-000000000001" as ProjectId
 
@@ -249,19 +250,51 @@ test("two tabs an extension opens at once open one Pane, and each keeps the ID t
   expect(asked).toEqual([["https://b.test/", { id: second }]])
 })
 
-test("the card hears the Tiling: a Pane moved with the focus where it was tells it to read again (#4369)", () => {
-  const heard = new Set<() => void>()
-  const tiled = {
-    subscribe: (listener: () => void) => {
-      heard.add(listener)
-      return () => heard.delete(listener)
-    },
+test("the card hears the window come after it, its Tiling and its lists: a Pane moved with the focus where it was, a Thread listed after a reload (#4369, #4587)", () => {
+  /** Listeners kept, as a store keeps them. */
+  const kept = () => {
+    const heard = new Set<() => void>()
+    return {
+      heard,
+      get: () => ({}),
+      subscribe: (listener: () => void) => {
+        heard.add(listener)
+        return () => void heard.delete(listener)
+      },
+    }
   }
-  const window = { tiled } as unknown as WindowApi
+  const windowOf = () => {
+    const tiled = kept()
+    const items = kept()
+    return { tiled, items, api: { tiled, items } as unknown as WindowApi }
+  }
+  const tell = (store: { heard: Set<() => void> }) => {
+    for (const hear of [...store.heard]) hear()
+  }
+  const first = windowOf()
   let told = 0
-  const stop = hearBeside(window, () => told++)
-  for (const hear of heard) hear()
+  // The card begins before the module's start sets the window.
+  const stop = hearBeside(() => told++)
+  expect(told).toBe(0)
+  const unfollow = followThreads(first.api)
   expect(told).toBe(1)
+  tell(first.tiled)
+  expect(told).toBe(2)
+  tell(first.items)
+  expect(told).toBe(3)
+  // The module stops: the card hears it, and the window's Tiling is let go.
+  unfollow()
+  expect(told).toBe(4)
+  expect(first.tiled.heard.size).toBe(0)
+  // It starts again on another window: the card hears that one's Tiling.
+  const second = windowOf()
+  const unfollowAgain = followThreads(second.api)
+  expect(told).toBe(5)
+  tell(second.tiled)
+  expect(told).toBe(6)
   stop()
-  expect(heard.size).toBe(0)
+  tell(second.tiled)
+  tell(second.items)
+  expect(told).toBe(6)
+  unfollowAgain()
 })
