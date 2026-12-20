@@ -659,12 +659,10 @@ banda_kernel::methods! {
         /// and to one who only reads here, a viewer: it holds the Person's
         /// words and their Arc's memory (#3418).
         call told(OneThread) -> String, Read;
-        /// One Task of this Project, or, for an Arc, of another it hears
-        /// (`project`, ADR 0207), in few words: its latest messages
-        /// and replies whole, each call by its title and how it stands,
-        /// and how its turns stand. `earlier` in the answer says more came
-        /// before: pass it as `before`. `entry` reads one entry whole, as
-        /// a call with what its command printed.
+        /// One Task, in few words: its latest messages and replies whole,
+        /// each call by its title and how it stands, and how its turns
+        /// stand. `earlier` in the answer says more came before: pass it as
+        /// `before`. `entry` reads one entry whole.
         call entries(EntriesAsk) -> TaskEntries, Read, tool "read";
         /// A Task of this Project, read for an Arc of another that hears it (ADR 0207).
         call entries_for(entries::ReadFor) -> TaskEntries, Read;

@@ -31,20 +31,16 @@ pub struct EntriesAsk {
     /// The Task's ID, as `tasks` lists it.
     #[serde(alias = "thread")]
     pub task: ThreadId,
-    /// An answer's `earlier`, to read the entries before that page.
+    /// An answer's `earlier`: the page before it.
     #[serde(default)]
     #[ts(optional)]
     pub before: Option<ItemId>,
-    /// An entry's `id`, to read that one entry whole, in place of a page:
-    /// a call with what it holds and what its command printed, a long
-    /// message's middle.
+    /// An entry's `id`, to read it whole in place of a page: a call with
+    /// what it holds and what its command printed, a long message's middle.
     #[serde(default)]
     #[ts(optional)]
     pub entry: Option<ItemId>,
-    /// The Task's Project, when it is another than yours: only an Arc
-    /// reads one, of the Projects it hears, as its Person may (ADR 0207).
-    /// Its entry read whole is a message or a reply; a call's printed
-    /// output stays there.
+    /// Its Project, if not yours: an Arc reads one it hears (ADR 0207).
     #[serde(default)]
     #[ts(optional)]
     pub project: Option<ProjectId>,
