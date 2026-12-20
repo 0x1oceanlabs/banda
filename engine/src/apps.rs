@@ -1001,8 +1001,7 @@ mod tests {
     /// kernel's own, then each engine part's that declares them (`facts!`),
     /// by the module the log names, each the type its declaration writes.
     fn facts() -> String {
-        let own = (banda_kernel::methods::own().into_iter())
-            .filter_map(|(id, _, facts, ..)| facts.map(|(ts, dir)| (id, ts, dir)));
+        let own = (banda_kernel::methods::own().into_iter()).flat_map(|(_, _, facts, ..)| facts);
         let parts = (scanned::TYPES.iter())
             .filter_map(|(id, (.., facts))| facts.map(|(ts, dir)| (*id, ts, dir)));
         let parts: Vec<(&str, &str, &str)> = own.chain(parts).collect();

@@ -1084,12 +1084,14 @@ command (with its ID)
   only falls (`forge-path-elsewhere`; #3484).
   A part writes a fact by its declaration (`facts!`), which says its kind,
   version and payload once and puts it in the contract's `Facts.ts`, and
-  `Tx::say` writes what is `Declared`: the kernel's `Tx::emit`, by a
-  kind's string, is its own. Neither names a source: the kernel writes
-  it on every fact (ADR 0190, decision 1). Where a part declares a fact by hand, as an
-  installed App's events held to its `methods.json`, is a list that only
-  falls (`emit-undeclared`, P4-4 of #2571); a test's fake part declares
-  its own in its tests.
+  `Tx::say` writes what is `Declared`, naming no source: the kernel
+  writes it on every fact (ADR 0190, decision 1). The kernel declares its
+  own as a part does, the hand-over's too (`HandedFact`, as the `kernel`
+  module), and writes none by a kind's string or declares one by hand
+  (`kernel-emit-undeclared`, none). Where a part declares a fact by hand, as an installed App's
+  events held to its `methods.json`, is a list that only falls
+  (`emit-undeclared`, P4-4 of #2571); a test's fake part declares its own
+  in its tests.
   Two more lists only fall (R4-02, R4-03): the crates the kernel and
   `kernel/base` build with (`kernel-dependencies`, here; the system
   layer's are `system-dependencies`, none of them Banda's), and the methods
