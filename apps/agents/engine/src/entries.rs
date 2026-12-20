@@ -386,7 +386,9 @@ pub async fn across(call: &Call, to: ProjectId, ask: EntriesAsk) -> Result<TaskE
     let (arc, named) = here
         .read(move |sql| {
             let arc = wakes::reading(sql, Some(agent))?;
-            let hears = arc.map(|arc| starters::hears(sql, arc, to)).transpose()?;
+            let hears = arc
+                .map(|arc| starters::hears_project(sql, arc, to))
+                .transpose()?;
             Ok((hears, elsewhere::named(sql, to)?))
         })
         .await?;

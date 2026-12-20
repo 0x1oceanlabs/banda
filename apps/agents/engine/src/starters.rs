@@ -336,7 +336,7 @@ pub fn kept_hears(sql: &Connection, arc: ThreadId) -> Result<Option<String>, Err
 /// Whether Arc `arc` hears `project`, as its row keeps it now: every one
 /// with none kept, as the main Arc; none where a newer engine wrote it in
 /// another shape, so a read it opens stays shut (ADR 0207).
-pub fn hears(sql: &Connection, arc: ThreadId, project: ProjectId) -> Result<bool, Error> {
+pub fn hears_project(sql: &Connection, arc: ThreadId, project: ProjectId) -> Result<bool, Error> {
     Ok(match read_hears(kept_hears(sql, arc)?) {
         Some(Hears::Every) => true,
         Some(Hears::Projects(projects)) => projects.contains(&project),
