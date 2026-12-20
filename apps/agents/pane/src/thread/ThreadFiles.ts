@@ -18,7 +18,10 @@ const WORKED = 24
 
 /** What a Thread's files take from its Pane: how it runs an action, and
  * the device, which says whether a file is this computer's. */
-export type FilesHands = Pick<PaneProps<ThreadArgs>, "run" | "device" | "file">
+export type FilesHands = Pick<
+  PaneProps<ThreadArgs>,
+  "run" | "runs" | "device" | "file"
+>
 
 /**
  * The paths of a Thread in `project`, for its Markdown and its menu, as
@@ -31,15 +34,15 @@ export function useThreadFiles(
   copy: string | undefined,
   items: readonly Item[] | undefined
 ): ThreadFiles | null {
-  const { engine, project, run, device, file } = pane
+  const { engine, project, run, runs, device, file } = pane
   const opens = run !== undefined
   const files = useMemo(
     () => (opens ? new ThreadFiles(engine.in(copy), project) : null),
     [engine, project, copy, opens]
   )
   useLayoutEffect(
-    () => files?.follow(items ?? [], { run, device, file }),
-    [files, items, run, device, file]
+    () => files?.follow(items ?? [], { run, runs, device, file }),
+    [files, items, run, runs, device, file]
   )
   return files
 }
@@ -81,12 +84,12 @@ export class ThreadFiles implements FilesHost {
     return device && file ? device.local(file(at.file)) : undefined
   }
 
-  /** Whether the file opens outside Banda here: this computer's, on a
-   * device that opens files outside, which a tab at a door does not
-   * (#4187). */
+  /** Whether the file opens outside Banda here: this computer's, where
+   * the router runs `file.outside`, as a tab at a door does not (#4187). */
   onDevice(at: Located): boolean {
+    const { runs } = this.hands
     return (
-      this.hands.device?.has("open_outside") === true &&
+      runs?.("file.outside", { file: at.file }).runs !== false &&
       this.local(at) !== undefined
     )
   }
@@ -124,7 +127,7 @@ export class ThreadFiles implements FilesHost {
   /** Opens it at its line in the editor `files.toml` names, or the first
    * found; in its app when none is. */
   edit(at: FileAt): void {
-    const local = this.local(at)
+    const local = this.onDevice(at) ? this.local(at) : undefined
     if (local) void openInEditor(local, at)
   }
 

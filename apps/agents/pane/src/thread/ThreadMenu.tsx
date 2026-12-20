@@ -167,7 +167,8 @@ export type ThreadActs = {
   /** Opens a file a path names, in Banda, in Quick Look over the desk, in
    * the app the system has for it, or in an editor at its line; shows it
    * in its folder; none where no window looks at files. Only a file this
-   * computer holds has an app, an editor or a folder here (`onDevice`). */
+   * computer holds, on a device that opens files outside, has an app, an
+   * editor or a folder here (`onDevice`). */
   file?: {
     open: (at: FileAt, outside: boolean) => void
     peek: (at: FileAt) => void
