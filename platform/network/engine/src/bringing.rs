@@ -327,8 +327,19 @@ impl Row {
         words: &str,
         signs: &Signs,
     ) -> Result<T, Not> {
+        (self.answers(here, words, signs).await).map_err(|(not, _)| not)
+    }
+
+    /// [`Row::says`], and the code of what banda there refused it with.
+    async fn answers<T: DeserializeOwned>(
+        &self,
+        here: &Here,
+        words: &str,
+        signs: &Signs,
+    ) -> Result<T, (Not, Option<Code>)> {
         let command = self.command(here, words);
-        let said = self.comes(here, &command, ANSWER, signs, &|_| {}).await?;
+        let said = (self.comes(here, &command, ANSWER, signs, &|_| {}).await)
+            .map_err(|not| (not, None))?;
         match said.code {
             0 => {
                 if let Ok(said) = serde_json::from_str(said.first()) {
@@ -338,16 +349,19 @@ impl Row {
             // What `banda start` ends with where it could start none, as
             // on a Mac with nobody logged in at its screen.
             2 if words == "start" => {
-                return Err(Not::Away(format!(
-                    "{} could not start there, or nobody is logged in there",
-                    here.own.name
-                )));
+                return Err((
+                    Not::Away(format!(
+                        "{} could not start there, or nobody is logged in there",
+                        here.own.name
+                    )),
+                    None,
+                ));
             }
             _ => {}
         }
         Err(match self.refusal(&said) {
-            Some((_, why)) => Not::Refused(why),
-            None => Not::Away(UNEXPECTED.to_owned()),
+            Some((code, why)) => (Not::Refused(why), Some(code)),
+            None => (Not::Away(UNEXPECTED.to_owned()), None),
         })
     }
 
@@ -399,22 +413,40 @@ impl Row {
         cli: bool,
         signs: &Signs,
     ) -> Result<DeviceId, Not> {
-        let words = match cli {
-            true => format!(
-                "devices add --key {key} --name \"{}\" --kind cli",
-                crate::ssh::cli_name(&here.name)
-            ),
-            false => format!(
-                "devices add --key {key} --name \"{}\" --kind desktop --origin {}",
-                own_name(&here.name),
-                banda_kernel::api::APP_ORIGIN
-            ),
+        // Its name there holds nothing the shell reads, in double quotes.
+        let (name, origin) = match cli {
+            true => (crate::ssh::cli_name(&here.name), None),
+            false => (own_name(&here.name), Some(banda_kernel::api::APP_ORIGIN)),
         };
-        let added: Result<Added, Not> = self.says(here, &words, signs).await;
-        added.map(|added| added.ok.id).map_err(|not| {
-            tracing::warn!(machine = self.name(), ?not, "it did not pair this device");
-            Not::Away("it did not pair this device".to_owned())
-        })
+        let kind = |word: fn(&str) -> String| match origin {
+            None => "cli".to_owned(),
+            Some(at) => format!("desktop --origin {}", word(at)),
+        };
+        let words = format!(
+            "devices add --key {key} --name \"{name}\" --kind {}",
+            kind(str::to_owned)
+        );
+        match self.answers::<Added>(here, &words, signs).await {
+            Ok(added) => Ok(added.ok.id),
+            // A device removed there is added back by the Person alone
+            // (#4646). banda there says which of the two it is, in words
+            // that are not passed on.
+            Err((_, Some(Code::Conflict))) => {
+                let (there, this) = (self.name(), if cli { "banda" } else { "window" });
+                let shell = crate::ssh::for_shell;
+                Err(Not::Refused(format!(
+                    "{there} did not pair this {this}. Either it was removed there, or its key is \
+                     paired there as another kind of device. To let it in again, run on {there}: \
+                     banda devices add --key {key} --name {} --kind {} --again",
+                    shell(&name),
+                    kind(shell),
+                )))
+            }
+            Err((not, _)) => {
+                tracing::warn!(machine = self.name(), ?not, "it did not pair this device");
+                Err(Not::Away("it did not pair this device".to_owned()))
+            }
+        }
     }
 }
 
@@ -647,6 +679,7 @@ impl Paired {
                 kind: DeviceKind::Desktop,
                 origin: Some(banda_kernel::api::APP_ORIGIN.to_owned()),
                 here: true,
+                again: false,
             };
             self.add_as(window, None, self.0.owner)?;
         }

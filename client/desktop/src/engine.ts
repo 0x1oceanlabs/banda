@@ -155,7 +155,14 @@ async function paired(
         // not this machine's own window, so it has an arrangement of its
         // own (ADR 0127, decision 3; #3577); a device of the network, as
         // any, named for where it runs, as Settings → Devices shows it.
-        { name: `Development page on ${name}`, here: false, origin: key.origin }
+        // It is this machine's own window too, and pairs itself again
+        // once removed, as that one does (#4646).
+        {
+          name: `Development page on ${name}`,
+          here: false,
+          origin: key.origin,
+          again: true,
+        }
       : { name, here: true }),
   })
   return device.id

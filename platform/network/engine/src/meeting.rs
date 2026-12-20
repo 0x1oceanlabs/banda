@@ -478,6 +478,7 @@ mod tests {
             kind: crate::DeviceKind::Phone,
             origin: None,
             here: false,
+            again: false,
         };
         let phone = arc.add_as(phone, None, arc.0.owner).unwrap().id;
         let mut at_arc = Met::new();
@@ -525,6 +526,7 @@ mod tests {
             kind: crate::DeviceKind::Phone,
             origin: None,
             here: false,
+            again: false,
         };
         arc.add_as(phone, None, arc.0.owner).unwrap();
         let removal = arc.0.log.lock().unwrap().removal_of(&mac.host_key_text());

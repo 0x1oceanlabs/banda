@@ -1,5 +1,7 @@
 import { type Code, type Engine, Refused } from "@banda/contract"
 import type { Ask, PairedDevice } from "@banda/contract/network"
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { expect, test, vi } from "vitest"
 import { allow, askedWords, bringIn, hearAsking, named } from "./asking"
 
@@ -79,6 +81,7 @@ test("a device allowed where it asked is paired on the others by the key it prov
       name: "Safari on macOS",
       kind: "browser",
       origin: "https://arc.example.ts.net",
+      again: true,
     },
   ])
   expect(done).toEqual({ device: arc.device, missed: ["this Mac"] })
@@ -255,6 +258,14 @@ test("a machine joined lets in the Person's devices from the others, and its own
   // nothing of harbor's but its window goes out.
   expect(devbox.adds()).not.toContain("tablet")
   expect(arc.adds()).not.toContain("colleague-phone")
+  // Only harbor's own window, the machine brought in, comes back where
+  // it was removed; the others' devices stay removed on harbor (#4646).
+  const agains = (command: ReturnType<typeof vi.fn>) =>
+    command.mock.calls
+      .filter(([method]) => method === "network.add")
+      .map(([, params]) => (params as { again: boolean }).again)
+  expect(agains(harbor.command)).toEqual([false, false, false])
+  expect(agains(arc.command)).toEqual([true])
   // Each is handed where else it is paired now, and each machine keeps
   // it beside what it had (`network.hand`): devbox serves no door, so
   // none hands it.
@@ -431,6 +442,18 @@ test("the machine just united is asked again until it answers through a relay, a
   } finally {
     vi.useRealTimers()
   }
+})
+
+test("the page pairs a device only in pairOn, which an Allow, an invitation taken and a machine brought in call once each, never a retry of its own (#4646)", () => {
+  const src = join(__dirname, "..")
+  const files = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+    .filter((file) =>
+      readFileSync(join(src, file), "utf8").includes('"network.add"')
+    )
+  expect(files).toEqual([join("devices", "asking.ts")])
+  const asking = readFileSync(join(src, "devices", "asking.ts"), "utf8")
+  expect(asking.match(/pairOn\(/g)).toHaveLength(3)
 })
 
 test("an asking says its kind, when it asked and the page's address it asks from", () => {

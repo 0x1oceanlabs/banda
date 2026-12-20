@@ -860,6 +860,77 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
     assert_eq!(paired_by_ssh(&here), 2, "{:#?}", ssh_starts(&here));
 }
 
+/// #4646: a device the Person removed is not added back by a program's
+/// own run. The CLI removed here, `--host` is refused with the line that
+/// adds it back; removed on arc, its login there is refused so too. Only
+/// `banda devices add --again`, the Person's, lets it in again.
+#[cfg(unix)]
+#[test]
+fn a_removed_cli_is_let_in_again_only_by_the_person() {
+    let arc = Engine::start();
+    let (here, _) = an_engine_beside(&arc);
+    let host = || {
+        let args = ["--host", "arc", "call", "network.list"];
+        let output = banda(&here.dir, &args).output().unwrap();
+        let erred = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.success(), erred)
+    };
+    let (ok, erred) = host();
+    assert!(ok, "{erred}");
+    let devices = here.banda(&["devices", "list"]);
+    let cli = (devices["ok"]["devices"].as_array().unwrap().iter())
+        .find(|one| one["kind"] == "cli")
+        .cloned()
+        .unwrap_or_else(|| panic!("{devices}"));
+    let (key, name) = (cli["key"].as_str().unwrap(), cli["name"].as_str().unwrap());
+
+    // Removed here: no run of its own pairs it again, and it says how.
+    here.banda(&["devices", "remove", cli["id"].as_str().unwrap()]);
+    let (ok, erred) = host();
+    assert!(!ok, "{erred}");
+    assert!(
+        erred.contains("This device was removed from this machine. Only you can add it back"),
+        "{erred}"
+    );
+    assert!(
+        erred.contains(&format!("devices add --again --kind cli --key {key}")),
+        "{erred}"
+    );
+    let again = [
+        "devices", "add", "--key", key, "--name", name, "--kind", "cli", "--again",
+    ];
+    here.banda(&again);
+    let (ok, erred) = host();
+    assert!(ok, "{erred}");
+
+    // Removed on arc: its login there is refused, and says the line to run
+    // there; the Person runs it, and the CLI comes in.
+    let theirs = arc.banda(&["devices", "list"]);
+    let there = (theirs["ok"]["devices"].as_array().unwrap().iter())
+        .find(|one| one["key"] == key)
+        .unwrap_or_else(|| panic!("{theirs}"))["id"]
+        .clone();
+    arc.banda(&["devices", "remove", there.as_str().unwrap()]);
+    let pairings = paired_by_ssh(&here);
+    let (ok, erred) = host();
+    assert!(!ok, "{erred}");
+    assert!(erred.contains("arc did not pair this banda"), "{erred}");
+    assert!(
+        erred.contains(&format!("run on arc: banda devices add --key {key}")),
+        "{erred}"
+    );
+    assert!(erred.contains("--kind cli --again"), "{erred}");
+    assert_eq!(
+        paired_by_ssh(&here),
+        pairings + 1,
+        "{:#?}",
+        ssh_starts(&here)
+    );
+    arc.banda(&again);
+    let (ok, erred) = host();
+    assert!(ok, "{erred}");
+}
+
 /// `network.bring` of row `arc`, as main hears it: each word as it comes.
 #[cfg(unix)]
 struct Brings {

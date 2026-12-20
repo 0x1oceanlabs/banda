@@ -200,6 +200,7 @@ test("an invitation shows as a QR code and its link; the device it lets in joins
       name: "Roma's iPhone",
       kind: "phone",
       origin: "https://arc.example.ts.net",
+      again: true,
     },
   ])
   expect(arc.command.mock.calls.map(([method]) => method)).toEqual([

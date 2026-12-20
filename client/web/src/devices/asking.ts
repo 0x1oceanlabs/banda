@@ -69,7 +69,8 @@ export async function spread(
     at.engine,
     others.map(({ engine }) => engine)
   )
-  const { refused } = await pairOn([{ machine: at, device }], others)
+  // The Person allowed it: one removed on another comes back (#4646).
+  const { refused } = await pairOn([{ machine: at, device }], others, true)
   return refused.map(({ machine }) => machine.name)
 }
 
@@ -87,12 +88,13 @@ type RefusedOn = { machine: Reached; why: string }
 async function pairOn(
   on: readonly On[],
   into: readonly Reached[],
+  again: boolean,
   doors?: Map<Reached, DoorOf | undefined>
 ): Promise<{ added: On[]; refused: RefusedOn[] }> {
   const { key, name, kind, origin } = on[0]!.device
   const paired = await Promise.allSettled(
     into.map(({ engine }) =>
-      engine.command("network.add", { key, name, kind, origin })
+      engine.command("network.add", { key, name, kind, origin, again })
     )
   )
   const added: On[] = []
@@ -341,7 +343,9 @@ export async function bringIn(
   })
   // Each device apart: none waits for another's.
   const made = await Promise.all(
-    moves.map(({ on, into }) => pairOn(on, into, doors))
+    // The machine brought in is the Person's gesture, its own window with
+    // it; a device of the others stays removed where it was (#4646).
+    moves.map(({ on, into, out }) => pairOn(on, into, out, doors))
   )
   for (const [i, { on, out }] of moves.entries()) {
     const { added, refused } = made[i]!

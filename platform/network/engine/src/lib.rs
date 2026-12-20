@@ -99,7 +99,7 @@ pub use going::{
 };
 use handed::reaching;
 pub use holding::{DOOR_FIRST, DOOR_MOST, Held, Hold, PINGS_EVERY};
-pub use invited::{Invitation, InvitationId, Inviting, Link, NEEDS};
+pub use invited::{Add, Invitation, InvitationId, Inviting, Link, NEEDS};
 use invited::{Invited, Owner, live, person};
 pub use joining::{Unite, United, Uniting};
 use keys::{host_key_fits, is_key, key_bytes, machine_named};
@@ -810,6 +810,7 @@ impl Paired {
         let (name, origin) = fitting(&add)?;
         let _changing = self.0.changing.lock().unwrap();
         self.no_machine(&add.key)?;
+        self.not_removed(&add)?;
         // A window its own main paired again here, which counts here alone,
         // is no pairing a code at this door makes the network's.
         let own_alone = || {
@@ -931,6 +932,8 @@ impl Paired {
             kind: ask.kind,
             origin: ask.origin,
             here: false,
+            // The Person allows it: one removed here comes back.
+            again: true,
         };
         let paired = self.add_as(add, by, person);
         // Told either way: a device that was not paired asks again.
@@ -1400,6 +1403,8 @@ impl Devices for Paired {
                 kind,
                 origin: asking.origin,
                 here: false,
+                // The Person's invitation lets it in, removed before or not.
+                again: true,
             };
             let paired = self.clone();
             tokio::task::spawn_blocking(move || {
@@ -1950,26 +1955,6 @@ pub struct PushTo {
 
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "network/")]
-pub struct Add {
-    /// Its public key: Ed25519, 32 bytes, as base64url.
-    key: String,
-    /// What the Person reads it by.
-    name: String,
-    kind: DeviceKind,
-    /// The origin of the page it pairs from; none for a program with no
-    /// page.
-    #[serde(default)]
-    #[ts(optional)]
-    origin: Option<String>,
-    /// It is this machine's own window: it pairs from Banda's window's
-    /// origin.
-    #[serde(default)]
-    #[ts(optional, as = "Option<bool>")]
-    here: bool,
-}
-
-#[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
 pub struct Remove {
     device: DeviceId,
 }
@@ -2361,7 +2346,13 @@ mod tests {
             kind: DeviceKind::Phone,
             origin: Some("https://arc.example".to_owned()),
             here: false,
+            again: false,
         }
+    }
+
+    /// `add` as the Person adds it, a removed one back too (#4646).
+    pub(crate) fn back(add: Add) -> Add {
+        Add { again: true, ..add }
     }
 
     /// The kernel of the machine in `root`, with this module of `paired`.
@@ -2578,9 +2569,8 @@ mod tests {
             .remove(crate::invited::Owner::machine(), phone.id, None)
             .unwrap_err();
         assert_eq!(gone.code, banda_kernel::Code::NotFound);
-        let again = paired
-            .add_as(add(&key, "iPhone"), None, paired.0.owner)
-            .unwrap();
+        let again = back(add(&key, "iPhone"));
+        let again = paired.add_as(again, None, paired.0.owner).unwrap();
         assert_ne!(again.id, phone.id);
 
         // A new engine reads what the last kept.
@@ -2621,6 +2611,87 @@ mod tests {
             .collect();
         let device = Some(phone.id.to_string());
         assert_eq!(said, [("removed".to_owned(), device, Value::Null)]);
+    }
+
+    /// #4646: a key removed here is paired again by `network.add` only as
+    /// the Person adds it back; one paired now is answered as it is, and
+    /// a machine's own window pairs itself as before.
+    #[tokio::test]
+    async fn a_removed_device_is_added_back_only_as_the_person_asks() {
+        // A name the device chose, which the line offered quotes for the
+        // shell.
+        const NAME: &str = r#"Roma's "phone" $(touch x)"#;
+        let root = tempfile::tempdir().unwrap();
+        let owner = PersonId::new();
+        let paired = Paired::open(root.path(), owner).unwrap();
+        let key = URL_SAFE_NO_PAD.encode([7u8; 32]);
+        let phone = paired
+            .add_as(add(&key, NAME), None, paired.0.owner)
+            .unwrap();
+        let kernel = kernel(root.path(), &paired).await;
+        let person = banda_kernel::Participant::Person(owner);
+        let ask = |method: &'static str, params: Value| {
+            let command = Some(banda_kernel::CommandId::new());
+            kernel.answer(person, method, None, command, params)
+        };
+        let phone_add = |again: bool| {
+            serde_json::json!({
+                "key": key, "name": NAME, "kind": "phone",
+                "origin": "https://arc.example", "again": again,
+            })
+        };
+        let device = serde_json::json!({ "device": phone.id });
+        ask("network.remove", device).await.unwrap();
+
+        let refused = ask("network.add", phone_add(false)).await.unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::Conflict);
+        let words = "banda devices add --again --kind phone --key";
+        assert!(
+            refused
+                .message
+                .starts_with("This device was removed from this machine. Only you")
+        );
+        let name = r#"--name 'Roma'\''s "phone" $(touch x)' --origin 'https://arc.example'"#;
+        assert!(
+            refused.message.ends_with(&format!("{words} {key} {name}")),
+            "{}",
+            refused.message
+        );
+        let back = ask("network.add", phone_add(true)).await.unwrap().value;
+        let same = ask("network.add", phone_add(false)).await.unwrap().value;
+        assert_eq!(back["id"], same["id"], "paired now, it is as it is");
+        assert_ne!(back["id"], serde_json::json!(phone.id));
+        // Paired now as another kind, `again` changes nothing of it: refused.
+        let cli =
+            serde_json::json!({ "key": key, "name": "arc CLI", "kind": "cli", "again": true });
+        let other = ask("network.add", cli).await.unwrap_err();
+        assert_eq!(other.code, banda_kernel::Code::Conflict);
+        assert!(
+            other.message.starts_with("This key is paired already"),
+            "{}",
+            other.message
+        );
+        assert_eq!(
+            paired
+                .paired_now(serde_json::from_value(back["id"].clone()).unwrap())
+                .unwrap()
+                .kind,
+            DeviceKind::Phone
+        );
+
+        // A window removed with its machine pairs itself again here.
+        let window = URL_SAFE_NO_PAD.encode([8u8; 32]);
+        let own =
+            || serde_json::json!({ "key": window, "name": "arc", "kind": "desktop", "here": true });
+        let first = ask("network.add", own()).await.unwrap().value;
+        paired
+            .remove(
+                Owner::machine(),
+                serde_json::from_value(first["id"].clone()).unwrap(),
+                None,
+            )
+            .unwrap();
+        ask("network.add", own()).await.unwrap();
     }
 
     #[tokio::test]
@@ -3384,7 +3455,7 @@ mod tests {
         }
         let gone = of(&arc).id;
         arc.remove(owner(), gone, None).unwrap();
-        let again = (arc.add_as(phone(), None, arc.0.owner)).unwrap();
+        let again = (arc.add_as(back(phone()), None, arc.0.owner)).unwrap();
         assert_ne!(again.id, gone);
         assert!(again.machines.is_empty(), "let go of as it was removed");
         // The removal and the new pairing heard at once let go of it too.
@@ -3393,7 +3464,7 @@ mod tests {
         assert!(of(&mac).machines.is_empty(), "and where both are heard");
         // So is one paired here while apart, as another machine removed its
         // key and paired it again: the removal ended what was here.
-        let tablet = || add(&URL_SAFE_NO_PAD.encode([10; 32]), "Tablet");
+        let tablet = || back(add(&URL_SAFE_NO_PAD.encode([10; 32]), "Tablet"));
         let pairs = |paired: &Paired| paired.add_as(tablet(), None, paired.0.owner).unwrap().id;
         let first = pairs(&arc);
         arc.remove(owner(), first, None).unwrap();
@@ -3449,7 +3520,7 @@ mod tests {
         assert_eq!(again.0.pushes.all(), [(stays, to.clone())]);
         // The removal and the new pairing heard at once.
         arc.remove(owner(), stays, None).unwrap();
-        arc.add_as(phone(), None, arc.0.owner).unwrap();
+        arc.add_as(back(phone()), None, arc.0.owner).unwrap();
         mac.take(owner(), arc.entries()).unwrap();
         assert_eq!((arc.0.pushes.all(), mac.0.pushes.all()), (vec![], vec![]));
 
@@ -4070,6 +4141,7 @@ mod tests {
         // and the Mac's own gives way to it.
         let coded = Add {
             here: false,
+            again: true,
             ..window()
         };
         let back = arc.add_as(coded, None, arc.0.owner).unwrap().id;

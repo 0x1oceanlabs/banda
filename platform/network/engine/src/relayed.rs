@@ -860,6 +860,7 @@ mod tests {
                     kind: DeviceKind::Browser,
                     origin: None,
                     here: false,
+                    again: false,
                 };
                 paired.add_as(add, None, paired.0.owner).unwrap().id
             }
@@ -984,6 +985,7 @@ mod tests {
             kind: DeviceKind::Browser,
             origin: None,
             here: false,
+            again: false,
         };
         paired.add_as(add, None, paired.0.owner).unwrap();
         tokio::time::sleep(Duration::from_secs(1)).await;
