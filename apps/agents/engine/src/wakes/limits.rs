@@ -197,8 +197,10 @@ mod tests {
             task: ThreadId::new(),
             warned: Warned::deserialize(warned).unwrap(),
         };
-        let says = warning.says(ProjectId::new());
-        let long = says.chars().count();
-        assert!(long <= NEWS, "{long} of {NEWS}: {says}");
+        let (says, agent) = warning.says(ProjectId::new());
+        for said in [says, agent] {
+            let long = said.chars().count();
+            assert!(long <= NEWS, "{long} of {NEWS}: {said}");
+        }
     }
 }

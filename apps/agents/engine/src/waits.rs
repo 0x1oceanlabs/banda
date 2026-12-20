@@ -702,7 +702,7 @@ fn tell_both(
     news: Option<(&str, Vec<String>)>,
 ) -> Result<(), Error> {
     let says = &format!("{}{meant}", short(says));
-    let agent = agent.map(|agent| format!("{}{meant}", short(agent)));
+    let reads = agent.map(|agent| format!("{}{meant}", short(agent)));
     let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
     };
@@ -714,7 +714,7 @@ fn tell_both(
     let by = Participant::Agent(agent);
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
     if told_waits(&openers) {
-        return put(tx, by, thread, says, agent);
+        return put(tx, by, thread, says, reads);
     }
     if stays(&openers) {
         let stays = |says: &str| {
@@ -722,7 +722,7 @@ fn tell_both(
                 "{says} Banda told the Agent {IN_A_ROW} times in a row: this one stays with you."
             )
         };
-        return put(tx, by, thread, &stays(says), agent.as_deref().map(stays));
+        return put(tx, by, thread, &stays(says), reads.as_deref().map(stays));
     }
     let turn = store::Turn {
         news: news.as_ref().map(|(label, _)| (*label).to_owned()),
@@ -736,7 +736,7 @@ fn tell_both(
         at: tx.now(),
         body: Body::Notice {
             text: says.to_owned(),
-            agent: agent.clone(),
+            agent: reads.clone(),
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
@@ -745,7 +745,7 @@ fn tell_both(
         turn: Some(turn.id),
         text: says.to_owned(),
         sub: None,
-        agent,
+        agent: reads,
     };
     emit(tx, by, thread, &posted)?;
     writer::make(tx, by, &turn, Event::Queue, None).map(drop)
