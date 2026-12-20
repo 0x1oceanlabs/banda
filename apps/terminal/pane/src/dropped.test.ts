@@ -12,12 +12,18 @@ import { droppedOn, quoted, typedOf } from "./dropped"
 const ARC = "arc" as ProjectId
 const MAC = "mac" as ProjectId
 
-/** A drop of Files' rows, or of another app's files at `paths`. */
-function drop(rows: ProjectFile[], files: string[] = []): DataTransfer {
+/** A drop of Files' rows, or of another app's files at `paths`, `null`
+ * for one with no path, as a page made it. */
+function drop(
+  rows: ProjectFile[],
+  files: (string | null)[] = []
+): DataTransfer {
   return {
     types: rows.length ? [PATHS] : files.length ? ["Files"] : ["text/plain"],
     getData: (type: string) => (type === PATHS ? JSON.stringify(rows) : ""),
-    files: files.map((path) => ({ name: path, path })),
+    files: files.map((path) =>
+      path ? { name: path, path } : { name: "made" }
+    ),
   } as unknown as DataTransfer
 }
 
@@ -30,8 +36,10 @@ function at(
   const device: PaneDevice = {
     has: () => true,
     local: (one) => (one.project === here ? deviceFile(one.path) : undefined),
-    pathOf: (one) =>
-      reads ? deviceFile((one as unknown as { path: string }).path) : undefined,
+    pathOf: (one) => {
+      const path = (one as unknown as { path?: string }).path
+      return reads && path !== undefined ? deviceFile(path) : undefined
+    },
     across: (one, to) =>
       one.project === to ? undefined : `That file is on ${one.project}`,
     machineOf: () => ({ engine: {} as never, name: here }),
@@ -64,25 +72,9 @@ test("another app's files type their paths in a terminal on this computer, and a
 })
 
 test("a drop of a file with a path here and one without types the first's own path and keeps only the second, in their order (#4622)", () => {
-  const files = [
-    { name: "shot.png", path: "/home/r/shot.png" },
-    { name: "made.txt" },
-  ]
-  const mixed = {
-    types: ["Files"],
-    getData: () => "",
-    files,
-  } as unknown as DataTransfer
-  const device: PaneDevice = {
-    ...at(ARC).device,
-    pathOf: (one) => {
-      const path = (one as unknown as { path?: string }).path
-      return path === undefined ? undefined : deviceFile(path)
-    },
-  }
-  const file = (path: string) => projectFile(ARC, path)
-  expect(droppedOn(mixed, ARC, { device, file })).toEqual({
-    keep: ["/home/r/shot.png", files[1]],
+  const mixed = drop([], ["/home/r/shot.png", null])
+  expect(droppedOn(mixed, ARC, at(ARC))).toEqual({
+    keep: ["/home/r/shot.png", mixed.files[1]],
   })
 })
 
