@@ -6,7 +6,9 @@
  * (#2030): one stream a Project while anything here follows it, and none
  * otherwise. A machine with no such stream, as an older build, is asked
  * with `browser.tabs` as before: when something asks, and again when a
- * tab opened or a watch ended.
+ * tab opened or a watch ended. One that refused that read too, as one
+ * with no browser part, is not asked again for what follows it within
+ * `REASK` (#4710).
  */
 import type { Engine, ProjectId } from "@banda/contract"
 import type { SeenTab } from "@banda/contract/browser"
@@ -22,6 +24,8 @@ type Stream = {
   over: boolean
   /** The page icons it said, by their keys: it says each once (#4349). */
   icons: Map<string, string>
+  /** When its machine refused a read last, in ms since the epoch. */
+  refused?: number
 }
 
 type Kept = {
@@ -37,6 +41,10 @@ type Kept = {
 }
 
 const NONE: readonly SeenTab[] = []
+/** How long, in ms, what follows a Project does not read the tabs of a
+ * machine that refused its stream and its read: one with no browser part
+ * refuses them each time, and one away may answer again (#4710). */
+const REASK = 30_000
 const kept = new Map<ProjectId, Kept>()
 
 function of(project: ProjectId): Kept {
@@ -146,7 +154,8 @@ export function followMachineTabs(
         void readMachineTabs(engine, project)
       }
     )
-  } else if (one.stream.over) void readMachineTabs(engine, project)
+  } else if (one.stream.over && Date.now() >= (one.stream.refused ?? 0) + REASK)
+    void readMachineTabs(engine, project)
   let gone = false
   return () => {
     if (gone) return
@@ -172,7 +181,16 @@ export function readMachineTabs(
   if (streams(one)) return Promise.resolve(one.tabs)
   one.reading ??= engine
     .call("browser.tabs", {}, { project })
-    .then(machines, () => NONE)
+    .then(
+      (tabs) => {
+        if (one.stream) one.stream.refused = undefined
+        return machines(tabs)
+      },
+      () => {
+        if (one.stream) one.stream.refused = Date.now()
+        return NONE
+      }
+    )
     .then((tabs) => {
       one.reading = null
       // A list the stream said meanwhile is the newer one.
