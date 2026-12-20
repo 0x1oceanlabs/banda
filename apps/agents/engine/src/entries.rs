@@ -35,11 +35,12 @@ pub struct EntriesAsk {
     #[ts(optional)]
     pub before: Option<ItemId>,
     /// An entry's `id`, to read it whole in place of a page: a call with
-    /// what it holds and what its command printed, a long message's middle.
+    /// what its command printed, a long message's middle.
     #[serde(default)]
     #[ts(optional)]
     pub entry: Option<ItemId>,
-    /// Its Project, if not yours: an Arc reads one it hears, no call whole.
+    /// Its Project, if not yours: an Arc reads one it hears, a message
+    /// whole.
     #[serde(default)]
     #[ts(optional)]
     pub project: Option<ProjectId>,
@@ -143,8 +144,9 @@ pub enum Said {
         title: String,
         tool: ToolKind,
         status: ToolStatus,
-        /// How many characters `entry` reads more: what it holds, what
-        /// its command printed, and what its title leaves out.
+        /// How many characters `entry` reads more in its own Project: what
+        /// it holds, what its command printed, and what its title leaves
+        /// out.
         holds: u32,
     },
     Plan {
