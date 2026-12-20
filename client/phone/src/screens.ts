@@ -6,7 +6,7 @@
  */
 import type { ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
-import { oneRoute } from "@banda/contract/one"
+import { NEW, oneRoute } from "@banda/contract/one"
 
 import type { Named, Row } from "./tasks"
 
@@ -52,6 +52,19 @@ export function second(
   return of(rows.find(({ task }) => waits(task)) ?? rows[0])
 }
 
+/**
+ * What the Person chose, as the frame keeps it once `beside` is drawn: a
+ * Task that started here is a Task as any other once the list has it, so
+ * gone from the list later it gives its place to the next.
+ */
+export const settled = (
+  chose: Chose | undefined,
+  beside: Second | undefined
+): Chose | undefined =>
+  chose && "task" in chose && chose.started && beside && "row" in beside
+    ? { project: chose.project, task: chose.task }
+    : chose
+
 /** The Project a new Task starts in until the Person names another: the
  * one of the Task on the second screen, or of the one being started
  * there, if it is among those shown, else
@@ -67,11 +80,6 @@ export const startsIn = (
 
 /** The kind of a Task's Thread as a Pane, the Agents module's. */
 const TASK = "agents.task"
-/** What a Task's Pane shows where the Task is not started yet: a word
- * the page keeps for it, read only where the place writes, and the
- * Thread starts on the machine's default Harness (#4452: the page's side
- * names the door, and this is the one place the app writes it). */
-const NEW = "new"
 
 /** The page's route to what the second screen holds, without its `#`:
  * a Task's Thread as its one Pane, or one not started, of a Project. The
@@ -81,7 +89,7 @@ export const routeTo = (second: Second): string =>
   oneRoute({
     project: "starts" in second ? second.starts : second.project,
     kind: TASK,
-    shows: "starts" in second ? NEW : second.task,
+    shows: boxOf(second),
     writes: true,
   }).slice(1)
 

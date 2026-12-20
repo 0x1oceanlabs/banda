@@ -140,7 +140,11 @@ export const Task = memo(function Task({
         // being started; any other has no screen yet (#3573).
         told: (tells) => {
           if (tells.says === "title")
-            setSaid({ route: showing.current, title: tells.title })
+            setSaid((was) =>
+              was?.route === showing.current && was.title === tells.title
+                ? was
+                : { route: showing.current, title: tells.title }
+            )
           else if (tells.says === "writes") writes.current?.(tells)
           else {
             const task = starting.current && taskOf(tells.pane)
