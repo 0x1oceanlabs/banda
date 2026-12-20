@@ -10,7 +10,7 @@
 use super::{ITEM, OPEN_QUESTION, column, json, open_word, read_item, word, word_of};
 use crate::model::{
     Crew, CrewEnded, CrewId, CrewState, Item, ItemId, Lanes, LatestTurn, Subagent, SubagentId,
-    SubagentState, ThreadId, ToolStatus,
+    SubagentState, ThreadId, ToolStatus, TurnId,
 };
 use banda_kernel::Error;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -352,12 +352,14 @@ pub fn insert_crew(
 }
 
 /// Keeps what `crew` is now, by its ID; its Thread, turn, anchor, task and
-/// run stay.
+/// run stay, and the turn it was gone on with, which only
+/// [`name_went_on`] writes: its hearer keeps the Crew from what it held,
+/// which may not know that turn yet (#2044).
 pub fn set_crew(sql: &Connection, crew: &Crew) -> Result<(), Error> {
     sql.execute(
         "UPDATE agents_crews SET title = ?2, description = ?3, phases = ?4, agents = ?5,
              state = ?6, why = ?7, ended_at = ?8, tokens = ?9, log = ?10, script = ?11,
-             result = ?12, went_on = ?13
+             result = ?12
          WHERE id = ?1",
         params![
             crew.id,
@@ -371,11 +373,28 @@ pub fn set_crew(sql: &Connection, crew: &Crew) -> Result<(), Error> {
             crew.tokens.map(|tokens| tokens as i64),
             crew.log,
             crew.script,
-            crew.result,
-            crew.went_on
+            crew.result
         ],
     )?;
     Ok(())
+}
+
+/// Names `turn` the one the Thread's Crew of Claude's run `run` was gone
+/// on with (ADR 0103, decision 19), once: that Crew, when named now.
+pub fn name_went_on(
+    sql: &Connection,
+    thread: ThreadId,
+    run: &str,
+    turn: TurnId,
+) -> Result<Option<CrewId>, Error> {
+    Ok(sql
+        .query_row(
+            "UPDATE agents_crews SET went_on = ?3
+             WHERE thread = ?1 AND run = ?2 AND went_on IS NULL RETURNING id",
+            params![thread, run, turn],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// One Crew and its Thread.
@@ -400,17 +419,6 @@ pub fn crew_of_task(sql: &Connection, thread: ThreadId, task: &str) -> Result<Op
         .query_row(
             &format!("{CREW} WHERE thread = ?1 AND task = ?2"),
             params![thread, task],
-            read_crew,
-        )
-        .optional()?)
-}
-
-/// The Thread's Crew of Claude's run `run`, if it keeps one.
-pub fn crew_of_run(sql: &Connection, thread: ThreadId, run: &str) -> Result<Option<Crew>, Error> {
-    Ok(sql
-        .query_row(
-            &format!("{CREW} WHERE thread = ?1 AND run = ?2"),
-            params![thread, run],
             read_crew,
         )
         .optional()?)

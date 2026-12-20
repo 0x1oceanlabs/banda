@@ -36,10 +36,10 @@ pub use images::{
 };
 use lanes::LANES_THREAD;
 pub use lanes::{
-    Upserted, any_lane_at_work, children, crew, crew_items, crew_of_run, crew_of_task,
-    crew_open_calls, crew_questions, crew_title, crew_went_on, crews, every_crew_at_work,
-    every_lane_at_work, insert_crew, insert_lane, lane_beside, lane_of_child, lanes_at_work,
-    lanes_unended, last_lane_reply, newest_lane_at_work, set_crew, set_item_crew, set_lane,
+    Upserted, any_lane_at_work, children, crew, crew_items, crew_of_task, crew_open_calls,
+    crew_questions, crew_title, crew_went_on, crews, every_crew_at_work, every_lane_at_work,
+    insert_crew, insert_lane, lane_beside, lane_of_child, lanes_at_work, lanes_unended,
+    last_lane_reply, name_went_on, newest_lane_at_work, set_crew, set_item_crew, set_lane,
     set_launch, subagent, subagents, subagents_at_work, working_crew,
 };
 pub use latest::{last_begun, outlasted, set_calls_from};
@@ -2005,8 +2005,8 @@ mod tests {
     use crate::doing::AtWork;
     use crate::listing::{asking, lane_label, listed};
     use crate::model::{
-        Choice, Field, ImageId, LatestTurn, ListedThread, Subagent, SubagentState, Subagents,
-        ToolContent, ToolStatus,
+        Choice, Crew, CrewState, Field, ImageId, LatestTurn, ListedThread, Subagent, SubagentState,
+        Subagents, ToolContent, ToolStatus,
     };
     use crate::moving::rows::{ThreadRows, keep_images, thread_images};
 
@@ -3496,6 +3496,42 @@ mod tests {
         );
         assert_eq!(children(&kept.sql, working.id).unwrap(), [running]);
         assert_eq!(subagent(&kept.sql, SubagentId::new()).unwrap(), None);
+    }
+
+    /// The turn a Crew's end was gone on with is named once, and stays as
+    /// its hearer keeps the Crew from what it held, which may not know it
+    /// yet (#2044).
+    #[test]
+    fn a_crews_turn_gone_on_with_stays_once_named() {
+        let kept = kept();
+        let (first, _) = kept.turn("start a Crew");
+        let (went, _) = kept.turn("its end");
+        let started = crate::acp::Started {
+            task: "t".to_owned(),
+            run: Some("r".to_owned()),
+            tool_use: None,
+            kind: crate::acp::TaskKind::Workflow,
+            name: None,
+            description: Some("Read two files".to_owned()),
+            prompt: None,
+            background: true,
+            parent: None,
+            ambient: false,
+        };
+        let held = crate::crews::started(&started, first, 7);
+        let id = held.id;
+        let ids = ("t", Some("r"));
+        insert_crew(&kept.sql, kept.thread, &held, ItemId::new(), ids).unwrap();
+        let name = |turn| name_went_on(&kept.sql, kept.thread, "r", turn).unwrap();
+        assert_eq!(name(went), Some(id));
+        assert_eq!(name(first), None, "once");
+        let ended = Crew {
+            state: CrewState::Done,
+            ..held
+        };
+        set_crew(&kept.sql, &ended).unwrap();
+        let (_, now) = crew(&kept.sql, id).unwrap().unwrap();
+        assert_eq!((now.state, now.went_on), (CrewState::Done, Some(went)));
     }
 
     #[test]
