@@ -3,6 +3,6 @@ import type { ProjectId } from "../ProjectId";
 import type { ThreadId } from "./ThreadId";
 
 /**
- * A Task, by its Project.
+ * A Task of this machine, by its Project.
  */
 export type Place = { project: ProjectId, thread: ThreadId, };

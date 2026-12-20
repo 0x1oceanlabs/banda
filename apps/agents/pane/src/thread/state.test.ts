@@ -367,7 +367,7 @@ test("a notice joins the Thread as its own line", () => {
 })
 
 test("an Arc's wake says which Task by its IDs; an older engine's says none, and is the line alone", () => {
-  const task = { project: "p1", thread: "t1" }
+  const task = "t1"
   const state = play(
     event("notice.posted", {
       item: "n",

@@ -166,7 +166,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `agents.wake_arc` to those that name the Task's Project, else to those
   that hear every one, and to these too where one of the first is away.
   The Arc's engine (`wakes::woken`) opens a turn with Banda's own line,
-  no words of the Task's: its notice names the Task by its IDs alone
+  no words of the Task's: its notice names the Task by its ID alone
   (`Body::Notice.task`, as the catch-up's of one Task does), and the
   Pane reads its title by the Person's own `tasks` across their
   Projects, after the line (#4613). It opens it once for the same Arc, Task, cause and turn

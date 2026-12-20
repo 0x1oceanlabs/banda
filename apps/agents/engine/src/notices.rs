@@ -13,7 +13,7 @@
 //! - **What a Task waits on** (ADR 0159), about a subject of the App's,
 //!   as `pulls`' about a pull request: [`crate::waits`] hears it.
 
-use crate::model::{Body, Place, ThreadId};
+use crate::model::{Body, ThreadId};
 use crate::rules::title::a_line;
 use crate::{store, transcript, waits};
 use banda_kernel::{Error, Listener, Participant, Tx};
@@ -69,7 +69,7 @@ pub async fn follow(mut heard: Listener, waits: bool) {
 /// Thread that is not there.
 pub fn post(tx: &mut Tx<'_>, by: Participant, thread: ThreadId, text: &str) -> Result<(), Error> {
     let line = a_line(text, NOTICE, "notice")?;
-    put(tx, by, thread, line, (None, None))
+    put(tx, by, thread, line, None, None)
 }
 
 /// [`post`] of a line of Banda's own, whole: its parts are each bounded
@@ -84,7 +84,8 @@ pub(crate) fn put(
     by: Participant,
     thread: ThreadId,
     text: &str,
-    (agent, task): (Option<String>, Option<Place>),
+    agent: Option<String>,
+    task: Option<ThreadId>,
 ) -> Result<(), Error> {
     if store::thread(tx.sql(), thread)?.is_none() {
         return Ok(());

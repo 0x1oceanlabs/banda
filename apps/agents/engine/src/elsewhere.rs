@@ -73,7 +73,7 @@ pub fn untrusted_agent(call: &Call) -> bool {
     call.participant().agent().is_some() && !call.project().trusted()
 }
 
-/// A Task, by its Project.
+/// A Task of this machine, by its Project.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Place {

@@ -42,18 +42,13 @@ export function NoticeTask({ thread }: { thread: string }) {
   )
 }
 
-/** How long a Task's card read stays the one its lines show: a read goes
- * to every Project of the Person, on each of their machines, so lines of
- * the same Task share it, and one shown again after reads anew. */
-const FRESH = 60_000
+/** The reads of Tasks' cards under way, by engine: lines of the same Task
+ * share one, as each goes to every Project of the Person on each of their
+ * machines; a line shown again after reads anew. */
+const reads = new WeakMap<Engine, Map<string, Promise<TaskCard | undefined>>>()
 
-const reads = new WeakMap<
-  Engine,
-  Map<string, { at: number; card: Promise<TaskCard | undefined> }>
->()
-
-/** The card of `thread`, read from `project` across the Person's Projects,
- * or the read of it made less than [FRESH] ago. */
+/** The card of `thread`, read from `project` across the Person's Projects:
+ * the read of it under way, if there is one. */
 function cardRead(
   engine: Engine,
   project: ProjectId,
@@ -62,8 +57,8 @@ function cardRead(
   const held = reads.get(engine) ?? new Map()
   reads.set(engine, held)
   const key = `${project} ${thread}`
-  const kept = held.get(key)
-  if (kept && Date.now() - kept.at < FRESH) return kept.card
+  const under = held.get(key)
+  if (under) return under
   const card = engine
     .call(
       "agents.tasks",
@@ -71,9 +66,8 @@ function cardRead(
       { project }
     )
     .then((list) => cardOf(list, thread))
-  // One refused or broken is read again next time.
-  card.catch(() => held.delete(key))
-  held.set(key, { at: Date.now(), card })
+    .finally(() => held.delete(key))
+  held.set(key, card)
   return card
 }
 
