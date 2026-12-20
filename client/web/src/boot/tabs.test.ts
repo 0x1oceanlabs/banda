@@ -130,7 +130,10 @@ test("a tab readied on a key takes the Pane that stands after, and a blocked tab
 
   window.on.open.mockReturnValueOnce(null)
   panes.open("p3")
-  expect(toast.warning).toHaveBeenCalledWith(BLOCKED, { id: BLOCKED })
+  expect(toast.warning).toHaveBeenCalledWith(BLOCKED.title, {
+    id: BLOCKED.title,
+    description: BLOCKED.description,
+  })
 })
 
 test("a Pane's tab the browser restored, which its script cannot close, says it went and becomes a window", () => {
