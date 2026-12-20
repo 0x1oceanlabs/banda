@@ -1639,11 +1639,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   asked refuses (`elsewhere::reads_cards`), and so gave nothing, and
   with `waits` `partly` names its machine; the one asking lets none in,
   as its Person's word and no gap. The Person reads that Project in
-  it. Asked for the latest, each Project says its ID and name beside
-  its cards (`CardsOf::named`, `Cards::Named`), so one with no Task but
-  archived ones is found too, in `empty` by name, the first 50, No
-  Project left out (#4670): by the same road and rules as its cards. A
-  machine whose Banda is older answers its bare list, and names none
+  it. Asked for the latest, a Project with no Task but archived ones
+  says its ID and name in place of no card (`CardsOf::named`,
+  `Cards::Empty`), No Project not, so it is found too, in `empty` by
+  name, the first 50 (#4670): by the same road and rules as its cards.
+  A machine whose Banda is older answers its bare list, and names none
   of its Projects empty. With `short`,
   `tasks` says this Project's Tasks as the same cards, in `cards`, and
   none whole; with `limit`, at most so many in each list and every
