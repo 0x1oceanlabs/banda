@@ -23,7 +23,7 @@ use crate::driver::{Driver, PROGRAM};
 use crate::given::TakeFiles;
 use crate::setup::Setups;
 use crate::watching::{self, Driving, Seen, Watch};
-use crate::{LISTING, MOVING, READING, SeenTab, following, readers};
+use crate::{Following, LISTING, MOVING, READING, SeenTab, following, readers};
 use banda_kernel::{Call, Can, Code, ModuleProject, Participant, Refusal, Stream};
 use banda_system::host::Node;
 use serde::Deserialize;
@@ -519,7 +519,7 @@ impl Machine {
 
     /// The machine's tabs of `call`'s Project as they change, for the
     /// Person's Pane (`following.rs`).
-    pub(crate) fn following(&self, call: Call) -> Result<Stream, Refusal> {
+    pub(crate) fn following(&self, call: Call, how: Following) -> Result<Stream, Refusal> {
         if call.participant().agent().is_some() {
             return Err(Refusal::forbidden(
                 "Only your Person follows a Project's tabs. browser_tabs lists them for you.",
@@ -527,7 +527,13 @@ impl Machine {
         }
         let profile = profile_of(call.project());
         let tabs = self.tabs.clone();
-        Ok(following::start(call, profile, tabs, self.asks.clone()))
+        Ok(following::start(
+            call,
+            profile,
+            tabs,
+            self.asks.clone(),
+            how,
+        ))
     }
 
     /// The driver of the machine's tab `tab`, for what only the Person

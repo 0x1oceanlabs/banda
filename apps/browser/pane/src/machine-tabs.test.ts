@@ -1,7 +1,12 @@
 import type { Engine, ProjectId, Refusal } from "@banda/contract"
 import type { SeenTab } from "@banda/contract/browser"
 import { expect, test } from "vitest"
-import { followMachineTabs, lentAsk, readMachineTabs } from "./machine-tabs"
+import {
+  followMachineTabs,
+  iconed,
+  lentAsk,
+  readMachineTabs,
+} from "./machine-tabs"
 
 const tab = (id: number, more: Partial<SeenTab> = {}): SeenTab => ({
   id,
@@ -177,4 +182,41 @@ test("a tab lent from the window shows the Question its Agent's Task asks, until
   expect(lentAsk(project, 7)).toBeUndefined()
   stop()
   await settled()
+})
+
+test("a stream that says each icon once has its tabs keep the icon said before by its key; a machine that names no key says each as it is (#4349)", () => {
+  const icons = new Map<string, string>()
+  const png = "data:image/png;base64,aWNvbg=="
+  const first = iconed([tab(1, { icon: png, icon_key: "k1" })], icons)
+  expect(first[0]!.icon).toBe(png)
+  const later = iconed(
+    [tab(1, { icon_key: "k1" }), tab(2, { icon_key: "k1" }), tab(3)],
+    icons
+  )
+  expect(later.map((each) => each.icon)).toEqual([png, png, undefined])
+  // A key no tab names is forgotten, as the engine forgets it.
+  iconed([tab(3)], icons)
+  expect(icons.size).toBe(0)
+  // An older machine's tab, with its icon and no key.
+  expect(iconed([tab(4, { icon: png })], new Map())[0]!.icon).toBe(png)
+})
+
+test("the stream is asked to say each icon once, and a new stream's icons are its own (#4349)", async () => {
+  const project = "iconed" as ProjectId
+  const asked: unknown[] = []
+  const arc = machine()
+  const stream = arc.engine.stream.bind(arc.engine)
+  arc.engine.stream = ((...args: Parameters<Engine["stream"]>) => {
+    asked.push(args[2])
+    return stream(...args)
+  }) as Engine["stream"]
+  const stop = followMachineTabs(arc.engine, project)
+  expect(asked).toEqual([{ once: true }])
+  const png = "data:image/png;base64,aWNvbg=="
+  arc.streams[0]!.say([tab(1, { icon: png, icon_key: "k1" })])
+  arc.streams[0]!.say([tab(1, { icon_key: "k1", title: "B" })])
+  await expect(readMachineTabs(arc.engine, project)).resolves.toMatchObject([
+    { icon: png, title: "B" },
+  ])
+  stop()
 })

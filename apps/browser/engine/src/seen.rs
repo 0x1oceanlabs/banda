@@ -44,6 +44,12 @@ pub struct SeenTab {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub icon: Option<String>,
+    /// Of a tab with an icon, on a stream asked `once` (#4349): a short
+    /// key of its image, the same for the same image. One that stream
+    /// said already comes without its `icon`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icon_key: Option<String>,
     /// Of a machine's tab, or one lent from the Person's window, to the
     /// Person alone: the site that Agent may not use yet, when its Task
     /// asks the Person for the site of this page.

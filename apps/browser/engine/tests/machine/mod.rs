@@ -2756,9 +2756,14 @@ async fn a_watch_says_the_site_its_agent_asks_for() {
 impl Machine {
     /// The Person follows the machine's tabs of `project`.
     async fn follow_in(&self, project: ProjectId) -> Stream {
+        self.follow_as(project, Value::Null).await
+    }
+
+    /// The Person follows the machine's tabs of `project`, asked `how`.
+    async fn follow_as(&self, project: ProjectId, how: Value) -> Stream {
         let person = Participant::Person(self.owner);
         (self.kernel)
-            .stream(person, "browser.following", Some(project), Value::Null)
+            .stream(person, "browser.following", Some(project), how)
             .await
             .unwrap()
     }
@@ -3348,6 +3353,60 @@ async fn the_person_s_list_says_a_tab_s_icon() {
     assert_eq!(listed[0]["icon"], icon);
     let tabs = machine.by(by, "browser.tabs", Value::Null).await.unwrap();
     assert!(tabs[0].get("icon").is_none());
+}
+
+/// A stream asked `once` says each page icon once: the lists after it
+/// carry its key alone, and a new stream says it again. One asked
+/// nothing says it in each list (#4349).
+#[tokio::test]
+async fn a_stream_asked_once_says_each_icon_once() {
+    let machine = Machine::new().await;
+    let by = AgentId::new();
+    let tab = machine.opened_by(by).await;
+    let icon = json!("data:image/png;base64,aWNvbg==");
+    let go = async |path: &str| {
+        let to = json!({ "tab": tab, "to": format!("http://localhost/{path}") });
+        machine.by(by, "browser.navigate", to).await.unwrap();
+    };
+    // The first list said at `path`'s address.
+    let at = async |following: &mut Stream, path: &str| loop {
+        let list = listed(following).await;
+        if list[0]["url"]
+            .as_str()
+            .is_some_and(|url| url.ends_with(path))
+        {
+            return list;
+        }
+    };
+    go("iconed").await;
+    let mut once = machine
+        .follow_as(machine.project, json!({ "once": true }))
+        .await;
+    let mut each = machine.follow().await;
+    let first = at(&mut once, "iconed").await;
+    assert_eq!(first[0]["icon"], icon);
+    let key = first[0]["icon_key"].clone();
+    assert!(key.is_string(), "{first}");
+    let full = at(&mut each, "iconed").await;
+    assert_eq!(full[0]["icon"], icon);
+    assert!(full[0].get("icon_key").is_none(), "{full}");
+    // The same icon at another address: its key alone, where asked once.
+    go("iconed/again").await;
+    let later = at(&mut once, "again").await;
+    assert_eq!(later[0]["icon_key"], key);
+    assert!(later[0].get("icon").is_none(), "{later}");
+    assert_eq!(at(&mut each, "again").await[0]["icon"], icon);
+    // A key no tab shows is forgotten: its icon is said again.
+    go("plain").await;
+    let plain = at(&mut once, "plain").await;
+    assert!(plain[0].get("icon_key").is_none(), "{plain}");
+    go("iconed").await;
+    assert_eq!(at(&mut once, "iconed").await[0]["icon"], icon);
+    // A new stream has heard none.
+    let mut anew = machine
+        .follow_as(machine.project, json!({ "once": true }))
+        .await;
+    assert_eq!(listed(&mut anew).await[0]["icon"], icon);
 }
 
 /// A driver that ends took its tabs with it: the list is empty, and it

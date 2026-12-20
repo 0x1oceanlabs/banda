@@ -296,6 +296,7 @@ impl Tabs {
                 driving: None,
                 here: None,
                 icon: None,
+                icon_key: None,
                 asks: None,
                 question: None,
                 stopped: None,
