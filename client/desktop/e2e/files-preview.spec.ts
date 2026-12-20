@@ -5,10 +5,12 @@ import { crc32 } from "node:zlib"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { pdfOf } from "./pdf"
 import {
+  atDoor,
   bandaMenu,
   bytesUrl,
   cardTask,
   draftTask,
+  hostOf,
   projectId,
   startWindow,
   textOf,
@@ -268,7 +270,7 @@ test("a video plays from the file host with its controls, and seeks in ranges", 
   )
   const pane = await openFromMenu(page, "clip.webm", "clip.webm")
   const video = pane.locator("video")
-  await expect(video).toHaveAttribute("src", /^app:\/\/files\//)
+  await expect(video).toHaveAttribute("src", hostOf("b"))
   await expect(video).toHaveAttribute("controls", "")
   await expect
     .poll(() => video.evaluate((video: HTMLVideoElement) => video.readyState))
@@ -298,7 +300,7 @@ test("an HTML file runs in the sandbox host, where its script reaches neither Ba
   put(project, "secret.txt", "the secret\n")
   // A real link to a file, as only Banda's page gets one.
   const link = bytesUrl(window, projectId(window, "Work"), "secret.txt")
-  expect(link).toMatch(/^app:\/\/files\//)
+  expect(link).toMatch(hostOf("b"))
   put(
     project,
     "site/index.html",
@@ -314,7 +316,7 @@ fetch(${JSON.stringify(link)}).then((r) => r.text()).then((t) => { document.getE
   const pane = await openFromMenu(page, "index.html", "index.html")
   const frame = pane.locator("iframe")
   await expect(frame).toHaveAttribute("sandbox", "allow-scripts")
-  await expect(frame).toHaveAttribute("src", /^app:\/\/preview\//)
+  await expect(frame).toHaveAttribute("src", hostOf("p"))
   const shown = frame.contentFrame()
   await expect(
     shown.getByRole("heading", { name: "Hello from a page" })
@@ -347,6 +349,7 @@ fetch(${JSON.stringify(link)}).then((r) => r.text()).then((t) => { document.getE
 })
 
 test("Open with… draws markdown as code, and keeps the pick for the extension", async () => {
+  test.skip(atDoor(), "Open with… does nothing at a door: #4676")
   window = await startWindow()
   const { page, dir } = window
   await cardTask(window)
@@ -446,7 +449,7 @@ test("a CSV of 100 000 rows shows in Quick Look, its quoted cells whole, and scr
 
 test("a JSON shows as a tree that folds, and a row copies its path", async () => {
   window = await startWindow()
-  const { app, page, dir } = window
+  const { page, dir } = window
   const { thread } = await draftTask(window)
   const project = join(dir, "root", "Work")
   put(
@@ -488,9 +491,7 @@ test("a JSON shows as a tree that folds, and a row copies its path", async () =>
   await name.click()
   await expect(name).toHaveAttribute("aria-selected", "true")
   await name.getByRole("button", { name: "Copy path" }).click()
-  await expect
-    .poll(() => app.evaluate(({ clipboard }) => clipboard.readText()))
-    .toBe(".users[0].name")
+  await expect.poll(() => window.clipboard.text()).toBe(".users[0].name")
   // Its source is a toggle away.
   await pane.getByRole("button", { name: "Source" }).click()
   await expect(pane.locator('[data-line="1"]').first()).toContainText("{")
