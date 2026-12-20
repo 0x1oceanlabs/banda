@@ -379,6 +379,28 @@ pub fn set_crew(sql: &Connection, crew: &Crew) -> Result<(), Error> {
     Ok(())
 }
 
+/// Takes out the Crews of the turns `later` names, a rewind's, and frees
+/// a Crew of a turn kept that one of them went on with: it waits to be
+/// gone on with again (#4647).
+pub(super) fn rewind_crews(
+    sql: &Connection,
+    later: &str,
+    thread: ThreadId,
+    turn: TurnId,
+) -> Result<(), Error> {
+    sql.execute(
+        &format!("DELETE FROM agents_crews WHERE thread = ?1 AND turn IN ({later})"),
+        params![thread, turn],
+    )?;
+    sql.execute(
+        &format!(
+            "UPDATE agents_crews SET went_on = NULL WHERE thread = ?1 AND went_on IN ({later})"
+        ),
+        params![thread, turn],
+    )?;
+    Ok(())
+}
+
 /// Names `turn` the one the Thread's Crew of Claude's run `run` was gone
 /// on with (ADR 0103, decision 19), once: that Crew, when named now.
 pub fn name_went_on(
