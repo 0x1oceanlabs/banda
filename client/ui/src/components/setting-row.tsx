@@ -207,7 +207,11 @@ export function wordsOf(option: Worded): string {
   return word.charAt(0).toUpperCase() + word.slice(1)
 }
 
-/** A few options side by side; more in a list. */
+/** How many characters a choice's options may say together and still
+ * stand side by side: past it, they squeeze the row's title. */
+const SIDE_BY_SIDE_MOST = 44
+
+/** A few short options side by side; more, or longer, in a list. */
 export function Choice({
   label,
   options,
@@ -219,7 +223,8 @@ export function Choice({
   value?: JsonValue
   onPick: (value: JsonValue) => void
 }) {
-  if (options.length <= 4) {
+  const said = options.reduce((sum, option) => sum + wordsOf(option).length, 0)
+  if (options.length <= 4 && said <= SIDE_BY_SIDE_MOST) {
     return (
       <Segments aria-label={label}>
         {options.map((option) => (
