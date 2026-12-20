@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { crc32, deflateSync } from "node:zlib"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { cardTask, firstThread, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -162,9 +162,9 @@ test("Ctrl+2 shows Columns, where → goes into a folder and the last column pre
 })
 
 test("the key sheet lists Files' keys, each an action of its scope", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeFocused()
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   await page.keyboard.press("Alt+KeyK")
