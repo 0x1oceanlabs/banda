@@ -448,6 +448,23 @@ test("a Thread that woke counts only in waiting, and rings there as the bar's Ma
   expect(counts.waiting).toEqual({ count: 1, mark: "woke" })
 })
 
+test("a Task done for one who wrote before the one it calls counts for nothing in the bar (#4574)", () => {
+  const quiet = {
+    a: [
+      {
+        ...listed("q", "done", 0),
+        stands: { stand: "turn", calls: "done", quiet: true },
+      } satisfies Listed,
+    ],
+  }
+  const { counts } = bar(quiet, 10)
+  expect([
+    counts.asking.count,
+    counts.done.count,
+    counts.waiting.count,
+  ]).toEqual([0, 0, 0])
+})
+
 test("the calm square is for when nothing waits and nothing works, not for when no count takes it", () => {
   const withOne = (more: Partial<Listed>, mark: MarkState = "rest") => ({
     c: [{ ...listed("t", mark, 0), ...more }],

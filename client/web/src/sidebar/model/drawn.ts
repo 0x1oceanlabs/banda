@@ -160,11 +160,19 @@ export function sidebarOf({
       stand: "turn" as const,
       mark: PROJECT_LOOK[asks],
       look: PROJECT_LOOK[asks],
+      quiet: false,
     })),
     ...rows.flatMap(({ stand, listed }) =>
       isAway(stand)
         ? []
-        : [{ stand, mark: listed.mark, look: lookOf(listed, now).look }]
+        : [
+            {
+              stand,
+              mark: listed.mark,
+              look: lookOf(listed, now).look,
+              quiet: listed.stands?.quiet,
+            },
+          ]
     ),
   ]
   // In the Inbox, each open Pane that is no Task's: with its Group's Task
@@ -196,8 +204,12 @@ export function sidebarOf({
       ...placed.items.slice(at + 1),
     ]
   }
+  // One that calls its reader for nothing the bar counts not, as their
+  // engine's counts do: they wrote before the one it calls (#4574).
   const countOf = (count: Count): BarCount => {
-    const taken = present.filter(({ stand, mark }) => takes(count, stand, mark))
+    const taken = present.filter(
+      ({ stand, mark, quiet }) => !quiet && takes(count, stand, mark)
+    )
     return {
       count: taken.length,
       mark: loudest(taken.map(({ look }) => look)),

@@ -13,7 +13,7 @@ use crate::model::{Asking, ListedThread, ThreadId, UNTITLED};
 pub use crate::model::{Calls, Stand, Stands};
 use crate::rules::later::asleep;
 use crate::rules::title::{one_line, start};
-use crate::standing::{asked_since, stands, woke_at};
+use crate::standing::{asked_since, calling, woke_at};
 use banda_kernel::{EventFilter, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -23,16 +23,18 @@ use uuid::Uuid;
 /// Where `thread` stands at `now`, as `standing.rs` says it, where the bar
 /// counts it: its Person's turn, at work, or waiting on a fact. None where
 /// it is open, or its Person put it away, asleep under a Later or
-/// archived, which the bar leaves out.
+/// archived, which the bar leaves out. It reads [`calling`], so a Task
+/// that calls its reader for nothing (`Stands::quiet`) is never their turn
+/// here, and counts by its work or its wait alone (#4574).
 pub fn counted(thread: &ListedThread, now: i64, holds: bool) -> Option<Stands> {
-    let stands = stands(thread, now, holds);
+    let stands = calling(thread, now, holds);
     matches!(stands.stand, Stand::Turn | Stand::Working | Stand::WaitsOn).then_some(stands)
 }
 
 /// Whether a Task that stands so waits for its Person: their turn, as
 /// the bar counts it (#3071).
 pub fn for_person(stands: Option<Stands>) -> bool {
-    stands.is_some_and(|stands| stands.stand == Stand::Turn)
+    stands.is_some_and(|stands| stands.stand == Stand::Turn && !stands.quiet)
 }
 
 /// `thread`'s title as the sidebar shows it: "New Task" while it has none.
@@ -339,6 +341,7 @@ mod tests {
         Archived, Asking, Fact, ItemId, Later, LatestTurn, ThreadSummary, TurnId, Wake, Woke,
         WokeSeen,
     };
+    use crate::standing::stands;
     use banda_kernel::AgentId;
 
     /// `counted.json`: where each Thread stands as the bar counts it.
@@ -628,8 +631,31 @@ mod tests {
         let done = turn(thread("Done", 10), TurnState::Done, 5);
         assert_eq!(stood(&done, 20, true), Some(calls(Calls::Done, 6)));
         assert_eq!(stood(&unrung(done.clone()), 20, true), None);
+        // Their list has it unread all the same, as it ended (#4574).
+        let quiet = |stands: Stands| (stands.stand, stands.calls, stands.quiet);
+        let listed = stands(&unrung(done.clone()), 20, true);
+        assert_eq!(quiet(listed), (Stand::Turn, Some(Calls::Done), true));
+        assert!(!for_person(Some(listed)));
         let failed = turn(thread("Failed", 10), TurnState::Failed, 5);
-        assert_eq!(stood(&unrung(failed), 20, true), None);
+        assert_eq!(stood(&unrung(failed.clone()), 20, true), None);
+        let listed = stands(&unrung(failed.clone()), 20, true);
+        assert_eq!(quiet(listed), (Stand::Turn, Some(Calls::Failed), true));
+        // A wake of theirs by itself calls them before it.
+        let woke = Later {
+            at: 0,
+            by: banda_kernel::Participant::Agent(AgentId::new()),
+            until: Some(15),
+            someday: false,
+            woke: None,
+            resume: None,
+            woke_seen: None,
+        };
+        let woke = ListedThread {
+            later: Some(woke),
+            ..unrung(failed)
+        };
+        let listed = stands(&woke, 20, true);
+        assert_eq!(quiet(listed), (Stand::Turn, Some(Calls::Woke), false));
         let asks = ListedThread {
             asking: vec![Asking {
                 item: ItemId::new(),

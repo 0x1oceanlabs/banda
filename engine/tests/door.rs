@@ -3473,12 +3473,14 @@ async fn a_person_archives_a_task_for_themselves_alone() {
     assert_eq!(theirs["can"]["pin"], false, "{theirs}");
 
     // Ann writes to it: it is back in the owner's list, their archive
-    // gone with it.
+    // gone with it, unread as its turn ends, with no call: she wrote last
+    // (#4574).
     let wrote = hers("agents.send", json!({ "task": task, "text": "and you" })).await;
     assert!(wrote["error"].is_null(), "{wrote}");
     let done = || {
         let theirs = listed(&owner("agents.tasks", json!({})), &task);
-        (theirs["stands"]["stand"] == "open").then_some(theirs)
+        let back = theirs["stands"]["stand"] == "turn" && theirs["stands"]["quiet"] == true;
+        back.then_some(theirs)
     };
     let theirs = common::wait_for(Duration::from_secs(30), done).expect("it comes back");
     assert!(theirs.get("hidden").is_none(), "{theirs}");
@@ -3550,8 +3552,9 @@ async fn a_list_says_whose_marks_it_read() {
 
 /// #3425, slice 2: a Task calls the one who wrote in it last. Ann writes
 /// after the owner and its turn ends: it calls her; the owner, who wrote
-/// before, sees it unread with no call; Carol, who never wrote, no call
-/// and no mark.
+/// before, sees it unread with no call, Done's mark in their list and
+/// nothing in their counts (#4574); Carol, who never wrote, no call and
+/// no mark.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_calls_the_one_who_wrote_last_and_the_others_see_it_unread() {
@@ -3579,8 +3582,13 @@ async fn a_task_calls_the_one_who_wrote_last_and_the_others_see_it_unread() {
     assert_eq!(theirs["stands"]["calls"], "done", "{theirs}");
     assert!(theirs.get("rung").is_none(), "{theirs}");
     let mine = mine();
-    assert_eq!(mine["stands"]["stand"], "open", "{mine}");
+    assert_eq!(mine["stands"]["stand"], "turn", "{mine}");
+    assert_eq!(mine["stands"]["calls"], "done", "{mine}");
+    assert_eq!(mine["stands"]["quiet"], true, "{mine}");
     assert!(mine["seen"].is_null() && mine["rung"] == "unread", "{mine}");
+    let counted = engine.banda(&["status"])["agents"]["threads"].clone();
+    let calls = |row: &Value| row["thread"] == task;
+    assert!(!counted.as_array().unwrap().iter().any(calls), "{counted}");
     // Carol comes in, and never wrote in it.
     let made = engine.banda(&[
         "call",

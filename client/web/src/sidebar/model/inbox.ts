@@ -351,7 +351,8 @@ export function inboxOf(
     if (!hidden(row)) by[row.stand].push(row)
     else if (row.stand === "turn" || row.stand === "open") {
       away++
-      if (row.stand === "turn") (asking[itemKey(ledBy(row)!)] ??= []).push(row)
+      if (row.stand === "turn" && !row.listed.stands?.quiet)
+        (asking[itemKey(ledBy(row)!)] ??= []).push(row)
     }
   }
   const entryOf = (row: Row): Entry => {

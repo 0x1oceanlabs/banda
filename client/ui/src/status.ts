@@ -386,7 +386,8 @@ export function attentionOf(lists: Lists, now: number): Attention {
   let waiting = 0
   for (const listed of Object.values(lists).flat()) {
     const stand = standOf(listed, now)
-    if (isAway(stand)) continue
+    // One that calls its reader for nothing is left out (#4574).
+    if (isAway(stand) || listed.stands?.quiet) continue
     looks.push(lookIn(listed, stand, now))
     if (stand === "turn") waiting++
   }
@@ -400,12 +401,14 @@ export const thingOf = ({ project, about }: Pick<Call, "project" | "about">) =>
 
 /** The things in the lists that call their Person now, each a Call (ADR
  * 0011): those whose turn it is by their mark. One put off or archived
- * calls no one. */
+ * calls no one, nor one its engine says calls them for nothing, as it
+ * does to one who wrote in a Task before the one it calls (#4574). */
 export function callsOf(lists: Lists, now = Date.now()): Call[] {
   return Object.entries(lists).flatMap(([project, listed]) =>
     (listed ?? []).flatMap((thing): Call[] => {
       const chime = CHIMES[thing.mark]
-      if (!chime || standOf(thing, now) !== "turn") return []
+      if (!chime || standOf(thing, now) !== "turn" || thing.stands?.quiet)
+        return []
       const of = { project: project as ProjectId, about: thing.id }
       const itself = {
         key: thingOf(of),

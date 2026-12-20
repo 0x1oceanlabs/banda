@@ -1208,9 +1208,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `every-writer` each of them, `never` none. A Task no one known wrote
   in is the owner's. A list says how a Task reaches its reader
   (`rung`: left out where it calls them, `unread`, or `nothing`), and
-  `standing::stands` makes nothing of it their turn but where it calls:
-  what it asks, its turn's end and a step that waits stay unread for a
-  writer, with no call; one who never wrote sees no call and no mark,
+  `standing::stands` makes what it asks, its turn's end and a step that
+  waits a writer's turn as ever, Done's or Failed's mark and all, but
+  `quiet` for one it does not call: unread in their list, with no call
+  (#4574), as the bar's counts (`standing::calling`), an Arc's wake and a
+  list of what waits (`counts::for_person`) leave it out. One who never
+  wrote sees no call and no mark,
   its latest turn read as seen, unless they marked it unread by hand. A
   list asks it only of a Task that asks, ended unseen or has a step that
   waits. The
