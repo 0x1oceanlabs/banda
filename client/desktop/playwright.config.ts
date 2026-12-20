@@ -17,6 +17,7 @@ import { defineConfig } from "@playwright/test"
 const AT_THE_DOOR = [
   "act.spec.ts",
   "app-view.spec.ts",
+  "crew-pane.spec.ts",
   "door-origin.spec.ts",
   "drop.spec.ts",
   "effort.spec.ts",
@@ -51,6 +52,7 @@ const AT_THE_DOOR = [
   "thread-card.spec.ts",
   "thread-code.spec.ts",
   "thread-copy.spec.ts",
+  "thread-crew.spec.ts",
   "thread-diagram.spec.ts",
   "thread-look.spec.ts",
   "thread-media.spec.ts",
@@ -59,6 +61,7 @@ const AT_THE_DOOR = [
   "thread-open.spec.ts",
   "thread-paths.spec.ts",
   "thread-size.spec.ts",
+  "thread-subagents.spec.ts",
   "top-layer.spec.ts",
 ]
 
