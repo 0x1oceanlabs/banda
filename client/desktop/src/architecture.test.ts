@@ -566,7 +566,6 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["thread-look.spec.ts", 2],
   ["thread-menu.spec.ts", 3],
   ["thread-open.spec.ts", 1],
-  ["thread-paths.spec.ts", 2],
   ["thread-subagents.spec.ts", 21],
   ["tiles.spec.ts", 2],
   ["top-layer.spec.ts", 3],
