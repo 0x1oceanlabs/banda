@@ -3558,12 +3558,24 @@ mod tests {
             |paired: &Paired, by| (paired.invite(Some(by), paired.0.owner, None, None).unwrap()).0;
         let (made_arc, made_mac) = (invites(&arc, by_arc), invites(&mac, by_mac));
         let (arcs, macs) = (arc.entries(), mac.entries());
+        let (ends_arc, ends_mac) = (arc.removals(), mac.removals());
         arc.take(owner(), macs).unwrap();
         mac.take(owner(), arcs).unwrap();
         let stays = [by_arc, by_mac]
             .into_iter()
             .find(|id| arc.device(*id).is_some());
         let stays = stays.expect("one stays");
+        let (gone, ends, not) = match stays == by_arc {
+            true => (by_mac, &ends_mac, &ends_arc),
+            false => (by_arc, &ends_arc, &ends_mac),
+        };
+        // The id it had before is no device on either machine, and the one
+        // that knew it so says a removal: the door ends a session begun by it
+        // there. The other says none, so the removal is the lost id's. A
+        // call already on its way may still say it (#4685).
+        assert_eq!((arc.device(gone), mac.device(gone)), (None, None));
+        let said = (ends.has_changed().unwrap(), not.has_changed().unwrap());
+        assert_eq!(said, (true, false));
         for (paired, made) in [(&arc, &made_arc), (&mac, &made_mac)] {
             let invitations = paired.0.invitations.lock().unwrap();
             let one = (invitations.iter()).find(|one| one.id == *made);
@@ -3578,7 +3590,6 @@ mod tests {
             }
         }
         // An invitation its session made by the id it had before, since.
-        let gone = if stays == by_arc { by_mac } else { by_arc };
         invites(&arc, gone);
         arc.remove(owner(), stays, None).unwrap();
         for said in [by_arc, by_mac] {

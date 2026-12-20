@@ -38,7 +38,10 @@ impl Paired {
     }
 
     /// Whether `person` looks at it on a device other than `device`, now
-    /// and as it changes: where another Person looks is not said.
+    /// and as it changes: where another Person looks is not said. A
+    /// session begun by the id a device had before two logs met is ended by
+    /// the door as they meet (`Changes::lost`), and its window with it:
+    /// until then it may be heard as another device.
     pub(super) fn elsewhere(&self, person: PersonId, device: DeviceId) -> Stream {
         watching_as(self.0.front.subscribe(), move |front| {
             let other = |(whose, one): &(_, _)| *whose == person && *one != device;
