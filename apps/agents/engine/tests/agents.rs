@@ -22097,10 +22097,8 @@ async fn make_arc(world: &World, task: &Value, hears: Option<Vec<ProjectId>>) {
 fn woken_for(view: &ThreadView, task: &Value) -> usize {
     let task = task.as_str().unwrap();
     let theirs = notices(view);
-    assert!(
-        theirs.iter().all(|said| !said.contains(task)),
-        "the Person reads an ID: {theirs:?}"
-    );
+    let id = |said: &String| said.contains(task) || said.contains("your Person's Project");
+    assert!(!theirs.iter().any(id), "the Person reads an ID: {theirs:?}");
     agent_reads(view)
         .iter()
         .filter(|said| said.contains(task) && !said.starts_with("This Task is an Arc now"))
