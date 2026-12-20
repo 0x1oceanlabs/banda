@@ -557,8 +557,8 @@ pub fn turned_back(tx: &mut Tx<'_>, by: Participant, task: ThreadId) -> Result<(
 }
 
 /// Where an Arc keeps what it learns, as its session and its Task are
-/// told (#4474): in its Memory alone. Banda leaves the Harness's own
-/// memory alone (ADR 0156, decision 7), and says so.
+/// told (#4474): its Memory, not its Harness's own memory, which Banda
+/// does not touch (ADR 0156, decision 7) but names.
 const ONLY_HERE: &str = "Keep in that folder, as you learn it, what you learn of your Person \
                          and the work, and nowhere else: not in your Harness's own memory, \
                          which stays on this machine and with this Harness.";
