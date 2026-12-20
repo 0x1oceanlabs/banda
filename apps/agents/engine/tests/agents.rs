@@ -23071,7 +23071,12 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
     let work = World::new(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let (third, _) = work.beside("Third").await;
-    let (arc, view) = home.finish(None, "keep it all in view").await;
+    // The main Arc hears every Project (ADR 0187, decision 3): this one,
+    // beside it, hears Work's alone.
+    let (all, _) = third.finish(None, "all of it").await;
+    make_arc(&third, &all, None).await;
+    third.until(&all, |v| v.thread.main).await;
+    let (arc, view) = home.finish(None, "work's").await;
     make_arc(&home, &arc, Some(vec![work.project])).await;
     let reads = agent_of(&view);
     let (task, _) = work.finish(None, "the word is heron").await;
