@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { atDoor, firstThread, startWindow, type Window } from "./window"
 
 let window: Window
 test.afterEach(async () => window?.close())
@@ -105,28 +105,39 @@ lines.on("line", line => {
   await popup.getByRole("button", { name: "Widget settings" }).click()
   await expect(popup).toHaveCount(0)
   const tray = page.getByRole("group", { name: "Edit bar" })
-  await expect(tray).toBeVisible()
-  const card = page.getByRole("dialog", { name: "Limits", exact: true })
-  const looks = card.getByRole("radiogroup", { name: "Shows" })
-  await expect(
-    looks.getByRole("radio", { name: "Share", exact: true })
-  ).toBeChecked()
-  await looks.getByRole("radio", { name: "Share of each Agent" }).click()
-  await expect.poll(list).toMatch(/look = "providers"/)
-  // The widget says so at once, under the card still open.
-  const limits = page.locator("[data-widget='harnesses.limits']")
-  await expect(limits).toContainText(/Codex\s*85%/)
-  await expect(card).toHaveCSS("opacity", "1")
-  await page.screenshot({ path: "test-results/next-bar-limits-1440.png" })
-  await page.keyboard.press("Escape")
-  await expect(card).toHaveCount(0)
-  await expect(tray).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(tray).toHaveCount(0)
-  await widget.click({ button: "right" })
-  await expect(tray).toBeVisible()
-  await expect(page.getByRole("menuitemradio")).toHaveCount(0)
-  await tray.getByRole("button", { name: "Done" }).click()
+  if (atDoor()) {
+    // A tab has no Edit bar, where a widget's own settings are (#4642,
+    // #4662): it says why, and nothing is written.
+    await expect(
+      page.getByText("This belongs to the window on", { exact: false })
+    ).toBeVisible()
+    await expect(tray).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(popup).toHaveCount(0)
+  } else {
+    await expect(tray).toBeVisible()
+    const card = page.getByRole("dialog", { name: "Limits", exact: true })
+    const looks = card.getByRole("radiogroup", { name: "Shows" })
+    await expect(
+      looks.getByRole("radio", { name: "Share", exact: true })
+    ).toBeChecked()
+    await looks.getByRole("radio", { name: "Share of each Agent" }).click()
+    await expect.poll(list).toMatch(/look = "providers"/)
+    // The widget says so at once, under the card still open.
+    const limits = page.locator("[data-widget='harnesses.limits']")
+    await expect(limits).toContainText(/Codex\s*85%/)
+    await expect(card).toHaveCSS("opacity", "1")
+    await page.screenshot({ path: "test-results/next-bar-limits-1440.png" })
+    await page.keyboard.press("Escape")
+    await expect(card).toHaveCount(0)
+    await expect(tray).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(tray).toHaveCount(0)
+    await widget.click({ button: "right" })
+    await expect(tray).toBeVisible()
+    await expect(page.getByRole("menuitemradio")).toHaveCount(0)
+    await tray.getByRole("button", { name: "Done" }).click()
+  }
   config = readFileSync(join(dir, "config/harnesses.toml"), "utf8")
   writeFileSync(
     join(dir, "config/harnesses.toml"),
