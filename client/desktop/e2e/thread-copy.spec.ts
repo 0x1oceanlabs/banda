@@ -9,15 +9,9 @@ test.afterEach(async () => {
 
 test("a reply's selection copies as Markdown, and as HTML beside it", async () => {
   window = await startWindow({ old: true })
-  const { app, page } = window
-  const copied = () => app.evaluate(({ clipboard }) => clipboard.readText())
-  const copiedHtml = () =>
-    app.evaluate(async ({ clipboard }) => {
-      const [item] = await clipboard.read()
-      return item?.types.includes("text/html")
-        ? await (await item.getType("text/html")).text()
-        : ""
-    })
+  const { page } = window
+  const copied = () => window.clipboard.text()
+  const copiedHtml = () => window.clipboard.html()
   const { thread, composer } = await firstThread(page)
   await composer.fill(
     [
@@ -100,8 +94,8 @@ test("a reply's selection copies as Markdown, and as HTML beside it", async () =
 
 test("what a command printed, a change and what a failed turn said each have a Copy", async () => {
   window = await startWindow({ old: true })
-  const { app, page } = window
-  const copied = () => app.evaluate(({ clipboard }) => clipboard.readText())
+  const { page } = window
+  const copied = () => window.clipboard.text()
   const { thread, composer } = await firstThread(page)
 
   await composer.fill("run edit")

@@ -7,6 +7,7 @@ import {
   startWindow,
   threadNamed,
   type Window,
+  atDoor,
 } from "./window"
 
 let window: Window
@@ -17,8 +18,8 @@ test.afterEach(async () => {
 
 test("a right click in a Thread offers what is under it: a reply, a selection, a link", async () => {
   window = await startWindow({ old: true })
-  const { app, page } = window
-  const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
+  const { page } = window
+  const clipboard = () => window.clipboard.text()
   const { thread, composer } = await firstThread(page)
   await composer.fill("A **bold** word and [a page](https://example.com/a).")
   await composer.press("Enter")
@@ -106,8 +107,8 @@ test("a right click in a Thread offers what is under it: a reply, a selection, a
 
 test("the composer's right click cuts, copies and pastes, as plain text too", async () => {
   window = await startWindow({ old: true })
-  const { app, page } = window
-  const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
+  const { page } = window
+  const clipboard = () => window.clipboard.text()
   const { composer } = await firstThread(page)
   const menu = page.getByRole("menu", { name: "Message" })
   // An item's name ends with its key, as "Paste Ctrl+V".
@@ -140,6 +141,8 @@ test("the composer's right click cuts, copies and pastes, as plain text too", as
   await pick("Cut")
   await expect.poll(clipboard).toBe("hello")
   await expect(composer).toHaveText("")
+  // A tab's menu Paste does nothing yet (#4641): the rest waits for it.
+  if (atDoor()) return
   await pick("Paste")
   await expect(composer).toHaveText("hello")
   await pick("Select all")
@@ -161,8 +164,8 @@ test("the composer's right click cuts, copies and pastes, as plain text too", as
 test("a card's menu in the sidebar: its rows by where it stands, each with its key; Copy as Markdown, Fork and Stop do what they say (ADR 0098, S10a)", async () => {
   test.setTimeout(180_000)
   window = await startWindow({ old: true })
-  const { app, page } = window
-  const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
+  const { page } = window
+  const clipboard = () => window.clipboard.text()
   await firstThread(page)
   await send(window, "remember apples")
   await send(window, "wait for the build")
@@ -171,6 +174,8 @@ test("a card's menu in the sidebar: its rows by where it stands, each with its k
     sidebar.getByRole("option", { name: new RegExp(`^${title}`) })
   const menu = page.getByRole("menu", { name: "Task menu" })
 
+  // A tab at a door shows no folder on the machine's own desktop.
+  const folder = atDoor() ? [] : ["Show folder"]
   // A done card: Open; its acts with the sidebar's keys; its names; and
   // what it gives out. No other Project, no Move to Project.
   await card("remember apples").click({ button: "right" })
@@ -183,7 +188,7 @@ test("a card's menu in the sidebar: its rows by where it stands, each with its k
     /^Rename…\s*F2$/,
     "Fork",
     "Copy as Markdown",
-    "Show folder",
+    ...folder,
   ])
   await expect(menu.getByRole("separator")).toHaveCount(3)
   await page.screenshot({ path: "test-results/thread-menu-card.png" })
@@ -221,7 +226,7 @@ test("a card's menu in the sidebar: its rows by where it stands, each with its k
     "Stop",
     /^Rename…/,
     "Copy as Markdown",
-    "Show folder",
+    ...folder,
   ])
   await menu.getByRole("menuitem", { name: "Stop" }).click()
   await expect

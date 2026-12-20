@@ -50,7 +50,7 @@ async function litAt(pane: Locator, line: number) {
 
 test("a file opens in Files: code at a line, markdown and its source, an image through the file host, and a reply's path", async () => {
   window = await startWindow({ old: true })
-  const { app, page, dir } = window
+  const { page, dir } = window
   const { composer } = await firstThread(page)
   const project = join(dir, "root", "Work")
   mkdirSync(join(project, "src"))
@@ -80,18 +80,18 @@ test("a file opens in Files: code at a line, markdown and its source, an image t
   const picked = pane.getByRole("status", { name: "Picked lines" })
   await expect(picked).toContainText("src/long.ts:118-121")
   await picked.getByRole("button", { name: "Copy src/long.ts:118-121" }).click()
-  await expect
-    .poll(() => app.evaluate(({ clipboard }) => clipboard.readText()))
-    .toBe("src/long.ts:118-121")
+  await expect.poll(() => window.clipboard.text()).toBe("src/long.ts:118-121")
   await picked.getByRole("button", { name: "Unpick the lines" }).click()
   await expect(picked).toBeHidden()
 
+  // The file host's address, or at a door the door's own road for bytes.
+  const fileHost = /^(app:\/\/files\/|http:\/\/127\.0\.0\.1:\d+\/b\/)/
   // Markdown is rendered, its source a toggle away; its picture comes
   // from the file host.
   pane = await openFromMenu(page, "guide.md", "guide.md")
   await expect(pane.getByRole("heading", { name: "The guide" })).toBeVisible()
   const dot = pane.getByRole("img", { name: "a dot" })
-  await expect(dot).toHaveAttribute("src", /^app:\/\/files\//)
+  await expect(dot).toHaveAttribute("src", fileHost)
   await expect
     .poll(() => dot.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBe(2)
@@ -109,7 +109,7 @@ test("a file opens in Files: code at a line, markdown and its source, an image t
   // An image, from the file host, to zoom.
   pane = await openFromMenu(page, "dot.png", "dot.png")
   const image = pane.getByRole("img", { name: "dot.png" })
-  await expect(image).toHaveAttribute("src", /^app:\/\/files\//)
+  await expect(image).toHaveAttribute("src", fileHost)
   await expect
     .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBe(2)
