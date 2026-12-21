@@ -419,12 +419,12 @@ fn watch_ended(title: &str, thread: ThreadId, what: &str) -> String {
 /// A Task's `title` as its Person reads it in a line: as it is, in quotes
 /// and one line of [`TITLE`] characters.
 fn titled(title: &str) -> String {
-    format!("\"{}\"", start(&one_line(title), TITLE))
+    format!("\"{}\"", label_of(title))
 }
 
 /// The same as an Agent reads it, no quote of its own ending it.
 fn title_quoted(title: &str) -> String {
-    crate::rules::prompt::quoted(&start(&one_line(title), TITLE))
+    crate::rules::prompt::quoted(&label_of(title))
 }
 
 /// Banda's words that the watch on `on`, a Task of another Project,
@@ -464,7 +464,7 @@ pub fn heard(tx: &mut Tx<'_>, event: &banda_kernel::Event) -> Result<(), Error> 
                 // An App's word is bounded here.
                 let label = label.as_deref().map(label_of);
                 let label = label.as_deref().map(|label| (label, Vec::new()));
-                tell_news(tx, thread, news, &meant, label)?;
+                tell_both(tx, thread, news, None, None, &meant, label)?;
             }
             Ok(())
         }
@@ -571,13 +571,16 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     let labels: Vec<&str> = up.iter().map(|(on, ..)| on.label.as_str()).collect();
     let (labels, hours) = (labels.join(", "), (lasted / HOUR).max(1));
     // One Task alone is named beside the line, as where its turn ended.
-    let task = match &up[..] {
-        [(on, ..)] if on.source == TASK => on.subject.parse().ok(),
-        _ => None,
-    };
-    let named = match &up[..] {
-        [(on, ..)] if task.is_some() && on.label != ELSEWHERE => "a Task".to_owned(),
-        up => several(up.iter().map(|(on, ..)| called(on)).collect()),
+    let (task, named) = match &up[..] {
+        [(on, ..)] if on.source == TASK => {
+            let here = on.label != ELSEWHERE;
+            let named = if here { "a Task" } else { ELSEWHERE };
+            (on.subject.parse().ok(), named.to_owned())
+        }
+        up => (
+            None,
+            several(up.iter().map(|(on, ..)| called(on)).collect()),
+        ),
     };
     let meant = meant_each(
         up.iter()
@@ -705,15 +708,12 @@ fn came(
                 format!("{}; next at {}.", on.label, times::when(next))
             }
         };
-        let late = match now - due > LATE {
-            true => {
-                let due = times::when(due);
-                let late = format!(" It was due at {due}: this machine slept, or Banda was off.");
-                was_due = Some(due);
-                late
-            }
-            false => String::new(),
-        };
+        let was = (now - due > LATE).then(|| times::when(due));
+        let late = was
+            .as_ref()
+            .map(|due| format!(" It was due at {due}: this machine slept, or Banda was off."));
+        was_due = was.or(was_due);
+        let late = late.unwrap_or_default();
         lines.push(format!("{line}{late}"));
         ended.push((on.label, on.words, on.subject));
     }
@@ -721,16 +721,16 @@ fn came(
         return Ok(());
     }
     let reads = format!("Your time came: {}", lines.join(" "));
-    let labels = ended.iter().map(|(label, ..)| label.as_str());
-    let labels = labels.collect::<Vec<_>>().join(", ");
     let meant = meant_each(
         ended
             .iter()
             .map(|(label, to, _)| (label.as_str(), to.as_deref())),
     );
-    let came = ended.iter().map(|(label, ..)| label.clone()).collect();
+    let ended = ended.into_iter();
+    let (came, times): (Vec<String>, Vec<String>) =
+        ended.map(|(label, _, subject)| (label, subject)).unzip();
+    let labels = came.join(", ");
     let says = came_to_person(came, was_due.as_deref());
-    let times = ended.into_iter().map(|(.., subject)| subject).collect();
     let news = Some((labels.as_str(), times));
     tell_both(tx, thread, &says, Some(&reads), None, &meant, news)
 }
@@ -757,19 +757,7 @@ fn came_to_person(labels: Vec<String>, was_due: Option<&str>) -> String {
 /// Nothing in a Task that is not there. Banda's word of another
 /// Project's Task goes so too (`sent::said`).
 pub(crate) fn tell(tx: &mut Tx<'_>, thread: ThreadId, says: &str) -> Result<(), Error> {
-    tell_news(tx, thread, says, "", None)
-}
-
-/// [`tell_both`], where the Agent reads what the Person reads, and after
-/// it what it meant to do.
-fn tell_news(
-    tx: &mut Tx<'_>,
-    thread: ThreadId,
-    says: &str,
-    meant: &str,
-    news: Option<(&str, Vec<String>)>,
-) -> Result<(), Error> {
-    tell_both(tx, thread, says, None, None, meant, news)
+    tell_both(tx, thread, says, None, None, "", None)
 }
 
 /// [`tell`], of news of a wait called `label`, and of the `times` that
