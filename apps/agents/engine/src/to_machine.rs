@@ -989,7 +989,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
     let home = here.id();
     let lone = call
         .command(move |tx| {
-            crate::waits::task_gone(tx, author, thread, "moved to another machine")?;
+            crate::waits::tasks_gone(tx, author, &[thread], "moved to another machine")?;
             to_project::leave_sides(tx, author, thread, home)?;
             crate::moving::left(tx, thread, project, id, false, words)?;
             to_project::leave(tx, author, thread, &rows, to)?;
@@ -1073,7 +1073,7 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
             let went_on = "The Task went on here since it came, so its copy stays.";
             return Err(Refusal::conflict(went_on).into());
         }
-        crate::waits::task_gone(tx, author, thread, "left this Project")?;
+        crate::waits::tasks_gone(tx, author, &[thread], "left this Project")?;
         store::forget_thread(tx.sql(), thread, tx.now())?;
         store::keep_left(tx.sql(), thread, (from, None), tx.now())?;
         let left = Fact::ThreadLeft {

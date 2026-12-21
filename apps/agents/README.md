@@ -1842,7 +1842,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   turn began ends no turn; the Task that asked for the turn gets its
   answer by itself, and only its wait ends. One deleted or moved tells
   its waiters so, in Banda's line and a turn, and lets them go, each
-  said by `wait.ended` (`waits::task_gone`): such a wait does not move
+  said by `wait.ended` (`waits::tasks_gone`): such a wait does not move
   with a Task, and the line names the Project it moved to. A waiter its
   Person archived only waits no longer. With `project`, the Task is of
   another Project, of this machine or another (`elsewhere.rs`): that Project keeps

@@ -15,7 +15,7 @@
 //!   else, comes back to its Person ([`crate::laters::wake_each`]).
 //!   A Task that leaves the Project, deleted or moved, says it too for
 //!   each App's subject it waited on, which it does not take along
-//!   ([`task_gone`], #2297).
+//!   ([`tasks_gone`], #2297).
 //!
 //! With a wait the App may give a `label`, what the wait is called where
 //! a Task shows it, as "#595" (ADR 0168, decision 5); a wait on a Task
@@ -377,22 +377,10 @@ pub fn turn_ended(
     Ok(())
 }
 
-/// `thread` goes from this Project, as `how` says, "was deleted" or where
-/// it moved: the Tasks that wait on it are told so and wait no longer,
-/// those of other Projects from the outbox. One its Person archived only
-/// waits no longer: this is no reason to bring it back and run its Agent.
-pub fn task_gone(
-    tx: &mut Tx<'_>,
-    by: Participant,
-    thread: ThreadId,
-    how: &str,
-) -> Result<(), Error> {
-    tasks_gone(tx, by, &[thread], how)
-}
-
-/// Threads that leave in one move tell those staying behind. A wait
-/// between two moving Threads ends with the old Project's rows and
-/// cannot start a turn in the middle of their own departure.
+/// Threads leave this Project together, deleted or moved. Tell the Tasks
+/// that waited on them, across Projects by the outbox. An archived Task
+/// stops waiting without waking. A wait between two departing Threads
+/// leaves with their rows, so no turn starts in the middle of a move.
 pub fn tasks_gone(
     tx: &mut Tx<'_>,
     by: Participant,
@@ -401,42 +389,31 @@ pub fn tasks_gone(
 ) -> Result<(), Error> {
     for &thread in threads {
         own_waits_end(tx, by, thread)?;
-        tell_left(tx, by, thread, how, threads)?;
-    }
-    Ok(())
-}
-
-fn tell_left(
-    tx: &mut Tx<'_>,
-    by: Participant,
-    thread: ThreadId,
-    how: &str,
-    leaving: &[ThreadId],
-) -> Result<(), Error> {
-    let subject = thread.to_string();
-    let waiting = store::waiting(tx.sql(), TASK, &subject)?;
-    let watching = store::take_watchers(tx.sql(), thread)?;
-    if waiting.is_empty() && watching.is_empty() {
-        return Ok(());
-    }
-    let title = store::title(tx.sql(), thread)?.unwrap_or_default();
-    let news = watch_ended(&title, thread, how);
-    // By its title, a Task of this Project its Person had: gone, the
-    // window reads it no more.
-    let says = format!("A Task this Agent waited on, {}, {how}.", titled(&title));
-    for (waiter, _, to) in waiting {
-        if leaving.contains(&waiter) {
+        let subject = thread.to_string();
+        let waiting = store::waiting(tx.sql(), TASK, &subject)?;
+        let watching = store::take_watchers(tx.sql(), thread)?;
+        if waiting.is_empty() && watching.is_empty() {
             continue;
         }
-        if store::archived(tx.sql(), waiter)?.is_none() {
-            let meant = meant(None, to.as_deref());
-            tell_both(tx, waiter, &says, Some(&news), None, &meant, None)?;
+        let title = store::title(tx.sql(), thread)?.unwrap_or_default();
+        let news = watch_ended(&title, thread, how);
+        // By its title, a Task of this Project its Person had: gone, the
+        // window reads it no more.
+        let says = format!("A Task this Agent waited on, {}, {how}.", titled(&title));
+        for (waiter, _, to) in waiting {
+            if threads.contains(&waiter) {
+                continue;
+            }
+            if store::archived(tx.sql(), waiter)?.is_none() {
+                let meant = meant(None, to.as_deref());
+                tell_both(tx, waiter, &says, Some(&news), None, &meant, None)?;
+            }
+            wait(tx, by, waiter, (TASK, &subject, None), None)?;
         }
-        wait(tx, by, waiter, (TASK, &subject, None), None)?;
-    }
-    if let Some(agent) = store::agent_of(tx.sql(), thread)? {
-        for watcher in watching {
-            elsewhere::end_watch(tx, agent, thread, watcher, Some(&news), None)?;
+        if let Some(agent) = store::agent_of(tx.sql(), thread)? {
+            for watcher in watching {
+                elsewhere::end_watch(tx, agent, thread, watcher, Some(&news), None)?;
+            }
         }
     }
     Ok(())

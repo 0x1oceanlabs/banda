@@ -76,7 +76,7 @@ fn take(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Er
     // it along, a deleted one ends it (ADR 0166, decision 3).
     crate::held::left(tx, thread, false)?;
     // The Tasks that wait for it wait no longer (ADR 0166, decision 5).
-    crate::waits::task_gone(tx, author, thread, "was deleted")?;
+    crate::waits::tasks_gone(tx, author, &[thread], "was deleted")?;
     crate::moving::gone(tx, thread)?;
     store::delete_thread(tx.sql(), thread)?;
     emit(tx, author, thread, &Fact::ThreadDeleted { thread })
