@@ -106,7 +106,7 @@ By section the list draws two lines in Your turn and for a wait with
 the Agent's words, one elsewhere. An explicit size applies everywhere,
 with three drawn as two. At both sizes the first line shows the Mark,
 Project Sign, title and time. The second line starts under the Sign
-(ADRs 0206 and 0209). Working uses
+(ADRs 0206 and 0211). Working uses
 Open's title and time contrast. The Mark stays blue, and Tasks waiting
 on a fact stay dimmer. Line two gives
 the question, result, work or wait directly. It ends with Plan mode or
