@@ -24,12 +24,14 @@
 //! with each move.
 
 use crate::error::Error;
-use crate::project::Project;
+use crate::project::{DATABASE, Manifest, Project};
 use crate::projects::Own;
 use crate::store::KERNEL;
 use crate::{Kernel, Participant, ProjectId, Refusal};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use ts_rs::TS;
 
 const HANDED_OFF: &str = "project.handed_off";
@@ -162,17 +164,53 @@ pub(crate) fn taken_by(sql: &Connection, epoch: u64) -> Result<bool, Error> {
 /// none; it replaces a copy handed on by a move its log holds, which it
 /// went past as it landed; else the two changed apart.
 pub(crate) fn meets(at: &Connection, file: &Connection, was: Option<&str>) -> Result<bool, Error> {
-    let holds = |sql: &Connection, id: &str| -> Result<bool, Error> {
-        let held = "SELECT EXISTS (SELECT 1 FROM kernel_events WHERE id = ?1)";
-        Ok(sql.query_row(held, [id], |row| row.get(0))?)
-    };
     if was.map_or(Ok(true), |id| holds(at, id))? {
         return Err(Refusal::conflict("This Project is on this machine already.").into());
     }
+    went_past(at, file)
+}
+
+/// Whether the copy whose log is `file` went on from where the one whose
+/// log is `at` was handed on, by a move its log holds: `at` is the older.
+fn went_past(at: &Connection, file: &Connection) -> Result<bool, Error> {
     match last(at)? {
-        Some((id, kind, _)) if kind == HANDED_OFF => holds(file, &id),
+        Some((id, kind, _)) if kind == HANDED_OFF => {
+            Ok(holds(file, &id)? && last(file)?.is_some_and(|(past, ..)| past != id))
+        }
         _ => Ok(false),
     }
+}
+
+fn holds(sql: &Connection, id: &str) -> Result<bool, Error> {
+    let held = "SELECT EXISTS (SELECT 1 FROM kernel_events WHERE id = ?1)";
+    Ok(sql.query_row(held, [id], |row| row.get(0))?)
+}
+
+/// The data, of all `found` in `projects/`, of an older copy whose Project
+/// landed again here as the engine ended: a file takes a copy's place
+/// before that one goes (`Kernel::land`), so both have its ID, and their
+/// logs say which is the older. One whose store is gone already was going.
+pub(crate) fn replaced(found: &[PathBuf]) -> Vec<PathBuf> {
+    let placed = found.iter().filter(|data| data.extension().is_none());
+    let mut of: HashMap<ProjectId, Vec<&PathBuf>> = HashMap::new();
+    for data in placed {
+        if let Ok(manifest) = Manifest::read(data) {
+            of.entry(manifest.id).or_default().push(data);
+        }
+    }
+    let older = |at: &Path, than: &Path| -> Result<bool, Error> {
+        let log = |data: &Path| {
+            Connection::open_with_flags(data.join(DATABASE), OpenFlags::SQLITE_OPEN_READ_ONLY)
+        };
+        let than = log(than)?;
+        Ok(!at.join(DATABASE).exists() || went_past(&log(at)?, &than)?)
+    };
+    let mut replaced = Vec::new();
+    for both in of.into_values().filter(|data| data.len() > 1) {
+        let goes = |at: &&&PathBuf| both.iter().any(|than| older(at, than).unwrap_or(false));
+        replaced.extend(both.iter().filter(goes).map(|data| (*data).clone()));
+    }
+    replaced
 }
 
 /// The Project's epoch, as its log says: how many times it was handed on.

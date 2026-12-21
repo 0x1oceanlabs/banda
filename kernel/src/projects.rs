@@ -1383,10 +1383,8 @@ impl Kernel {
         self.forget(project).await
     }
 
-    /// Takes the Project out of the list and its data out of sight, as
-    /// `projects.remove` does: refused where its Copies or another Banda
-    /// would lose it.
-    pub(crate) async fn forget(&self, project: ProjectId) -> Result<(), Refusal> {
+    /// Whether [`Kernel::forget`] takes the Project, or why not.
+    pub(crate) async fn may_go(&self, project: ProjectId) -> Result<(), Refusal> {
         // Its Copies are folders only its manifest names: forgotten with
         // it, nothing would find them again (ADR 0145, decision 5).
         if let Some(Entry::Open(open)) = self.projects.read().await.get(&project) {
@@ -1404,6 +1402,14 @@ impl Kernel {
         if let Some(Entry::Closed { data, .. }) = self.projects.read().await.get(&project) {
             free(data)?;
         }
+        Ok(())
+    }
+
+    /// Takes the Project out of the list and its data out of sight, as
+    /// `projects.remove` does: refused where its Copies or another Banda
+    /// would lose it.
+    pub(crate) async fn forget(&self, project: ProjectId) -> Result<(), Refusal> {
+        self.may_go(project).await?;
         let Some(entry) = self.projects.write().await.remove(&project) else {
             return Ok(());
         };
