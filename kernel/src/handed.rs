@@ -190,7 +190,7 @@ fn holds(sql: &Connection, id: &str) -> Result<bool, Error> {
 /// landed again here as the engine ended: a file takes a copy's place
 /// before that one goes (`Kernel::land`), so both have its ID, and their
 /// logs say which is the older. One whose store is gone already was going.
-pub(crate) fn replaced(found: &[PathBuf]) -> Vec<PathBuf> {
+pub(crate) fn replaced(found: &[PathBuf]) -> Vec<(ProjectId, PathBuf)> {
     let placed = found.iter().filter(|data| data.extension().is_none());
     let mut of: HashMap<ProjectId, Vec<&PathBuf>> = HashMap::new();
     for data in placed {
@@ -206,9 +206,9 @@ pub(crate) fn replaced(found: &[PathBuf]) -> Vec<PathBuf> {
         Ok(!at.join(DATABASE).exists() || went_past(&log(at)?, &than)?)
     };
     let mut replaced = Vec::new();
-    for both in of.into_values().filter(|data| data.len() > 1) {
+    for (id, both) in of.into_iter().filter(|(_, data)| data.len() > 1) {
         let goes = |at: &&&PathBuf| both.iter().any(|than| older(at, than).unwrap_or(false));
-        replaced.extend(both.iter().filter(goes).map(|data| (*data).clone()));
+        replaced.extend(both.iter().filter(goes).map(|data| (id, (*data).clone())));
     }
     replaced
 }

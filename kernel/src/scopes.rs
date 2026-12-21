@@ -212,6 +212,7 @@ impl KernelBuilder {
             .collect();
         found.sort();
         let replaced = crate::handed::replaced(&found);
+        found.retain(|data| replaced.iter().all(|(_, older)| older != data));
         // What a read of every Project waits for as the machine starts.
         let peers = Arc::new(crate::peers::Peers::of(self.starters.clone()));
         let named = |data: &PathBuf| data.file_name()?.to_str()?.parse().ok();
@@ -297,15 +298,18 @@ impl KernelBuilder {
         // The Projects here when the fence came: their trust is said once,
         // for the store, and never for one found later.
         let upgrading = crate::old::upgrading(&self.data);
+        for (id, older) in replaced {
+            kernel.forget_older(id, &older).await;
+        }
         let mut folders: HashMap<PathBuf, PathBuf> = Default::default();
         for (tried, data) in found.into_iter().enumerate() {
             peers.tried(&ids, tried);
             let name = data.file_name().unwrap_or_default().to_string_lossy();
-            if name.ends_with(UNFINISHED) || name.ends_with(GONE) || replaced.contains(&data) {
+            if name.ends_with(UNFINISHED) || name.ends_with(GONE) {
                 // Cut short while it was written, it never was a Project; or
-                // it was removed, or a file took its place, before its data
-                // was all gone. What a file brought into its folder stays:
-                // the Person may have put more there since.
+                // it was removed before its data was all gone. What a file
+                // brought into its folder stays: the Person may have put
+                // more there since.
                 let folder = Manifest::read(&data).map(|manifest| manifest.folder);
                 tracing::info!(data = %data.display(), folder = ?folder.ok(), "a Project's data left here goes");
                 let _ = std::fs::remove_dir_all(&data);
