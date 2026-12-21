@@ -19,11 +19,11 @@ and give them the line instead (ADR 0083).
 
 ## When the Person asks for a key
 
-"Put the column's full width on Alt+M", "a new terminal on
+"Give the focused side the whole card on Alt+M", "a new terminal on
 Ctrl+Alt+Return", "my Alt is AeroSpace's, move Banda to Ctrl+Alt":
 
 1. Find the action by words of its title, as
-   `banda keys_list --find "maximize column"`; never guess an id. With no
+   `banda keys_list --find "panel whole card"`. Never guess an id. With no
    `--find` it lists every action, which is long.
 2. Bind it, as `banda keys bind Alt+M column.maximize`: with the args it
    takes, and in its scope's table for an action of a scope
@@ -45,7 +45,8 @@ What a key does, you do with the `act` tool, or `banda act <id>
 [--args JSON]` in a terminal: it runs one of Banda's actions in your
 Person's window by its id, as its key does. "Put a terminal beside you"
 is `act` with `terminal.new`; `overview.toggle` shows the Overview;
-`column.maximize` widens the column in focus.
+`column.maximize` gives the Agent or the side panel the whole card when
+both are visible. Run it again to see both.
 
 1. Find the action by words of its title with `banda keys_list --find`,
    with what it takes and its scope; never guess an id.
