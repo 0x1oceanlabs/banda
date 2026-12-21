@@ -21,10 +21,12 @@ import {
   firstThread,
   FREE,
   GLASS,
+  lineOf,
   openNew,
   pressInPage,
   SANDBOXED,
   sidebarOf,
+  sized,
   startWindow,
   textOf,
   wallpaper,
@@ -220,10 +222,10 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
     "/": '<title>Alpha</title><a href="/beta">Beta</a>',
     "/beta": "<title>Beta</title><p>The second page</p>",
   })
-  window = await startWindow({ old: true, files: FREE })
+  window = await startWindow()
   const { app, page } = window
-  const { thread: draft } = await firstThread(page)
-  await expect(draft).toBeVisible()
+  const { card } = await cardTask(window, "start")
+  await sized(window, 1440)
 
   // A new browser waits for an address.
   const bar = await openBrowser(page)
@@ -231,14 +233,13 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   await bar.fill(address.replace("http://", ""))
   await bar.press("Enter")
 
-  // The row shows the site; the tile is named by the page.
+  // The row shows the site; the tile and its tab are named by the page.
   const alpha = page.getByRole("region", { name: "Alpha" })
   await expect(alpha).toBeVisible()
   await expect(bar).toHaveValue(address.replace("http://", ""))
   await expect.poll(() => inPages(app, "document.title")).toEqual(["Alpha"])
 
-  // The page lies over its slot, inside the tile: the one browser's, found
-  // by no role, as the overview hides its tile's from them.
+  // The page lies over its slot, inside the tile.
   const slot = page.locator("[data-holds]")
   const held = page.locator("[data-held-by]")
   const over = () => liesOver(slot)
@@ -254,7 +255,10 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
 
   // A click in the page focuses its tile. Banda's Alt keys and the
   // browser's own work while the page has the keys.
-  await draft.click()
+  const inFocus = card.locator('section[data-tile][data-focused="true"]')
+  const agent = inFocus.getByRole("textbox", { name: "Message to Fake AI" })
+  await card.getByRole("textbox", { name: "Message to Fake AI" }).click()
+  await expect(agent).toBeVisible()
   await held.click()
   await expect(alpha).toHaveAttribute("data-focused", "true")
   await expect.poll(() => inPages(app, "document.hasFocus()")).toEqual([true])
@@ -262,11 +266,11 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   await expect(bar).toBeFocused()
   await bar.press("Escape")
   await pressInPage(app, "Left", ["alt"])
-  await expect(draft).toHaveAttribute("data-focused", "true")
+  await expect(agent).toBeVisible()
 
-  // The page follows its slot wherever the window puts it, as no move of
-  // the Tiling does: the sidebar hides and shows, the window takes
-  // another size, the overview opens and closes.
+  // The page follows its slot wherever the window puts it: the sidebar
+  // hides and shows, the window takes another size, the overview opens and
+  // closes.
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   const left = async () => (await slot.boundingBox())?.x
   const docked = await left()
@@ -277,38 +281,37 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   await page.keyboard.press("Alt+KeyA")
   await expect(sidebar).toBeVisible()
   await over()
-  const size = async (width: number, height: number) => {
-    await app.evaluate(
-      ({ BrowserWindow }, [width, height]) =>
-        BrowserWindow.getAllWindows()[0]!.setContentSize(width, height),
-      [width, height]
-    )
-    await page.setViewportSize({ width, height })
-  }
-  await size(1000, 700)
+  await sized(window, 1280, 700)
   await over()
-  await size(1280, 800)
+  await sized(window, 1440)
   await over()
-  const overview = page.getByRole("dialog", { name: "Overview" })
+  const overview = page.locator("[data-overview]")
   await page.keyboard.press("Alt+KeyO")
-  await expect(overview).toBeFocused()
-  await over()
+  await expect(overview).toBeVisible()
+  // Under it the page waits out of sight.
+  await outOfSight(slot)
   await page.keyboard.press("Escape")
-  await expect(overview).toBeHidden()
+  await expect(overview).toHaveCount(0)
   await over()
-  await expect(draft).toHaveAttribute("data-focused", "true")
+  await expect(agent).toBeVisible()
 
   await page.keyboard.press("Alt+ArrowRight")
   await expect(alpha).toHaveAttribute("data-focused", "true")
   await expect.poll(() => inPages(app, "document.hasFocus()")).toEqual([true])
 
-  // Moved to another workspace, it is the same page, not opened again.
-  await pressInPage(app, "2", ["alt", "shift"])
-  await expect(draft).toBeHidden()
+  // Another Task in the card and the first one back, it is the same page,
+  // not opened again.
+  await cardTask(window, "second")
+  await expect(alpha).toBeHidden()
+  await outOfSight(slot)
+  await lineOf(page, "start").click()
   await expect(alpha).toBeVisible()
+  await over()
   expect(await inPages(app, "window.kept")).toEqual(["yes"])
 
   // Closed, its page goes.
+  await held.click()
+  await expect.poll(() => inPages(app, "document.hasFocus()")).toEqual([true])
   await pressInPage(app, "W", ["alt"])
   await expect(alpha).toBeHidden()
   await expect.poll(() => inPages(app, "1")).toEqual([])
@@ -388,6 +391,29 @@ test("in the new window a Person's page loads in the card, waits under the overv
   )
   expect(await inPages(app, "document.title")).toContain("Notes site")
   await page.screenshot({ path: "test-results/browser-new-site.png" })
+})
+
+test("a click in a browser's page gives its Pane the focus in a Task's own window too", async () => {
+  const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
+  window = await startWindow()
+  const { app, page } = window
+  const { composer } = await cardTask(window, "start")
+  const bar = await openBrowser(page)
+  await bar.fill(address.replace("http://", ""))
+  await bar.press("Enter")
+  await expect(page.getByRole("region", { name: "Alpha" })).toBeVisible()
+
+  await composer.click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
+  await popped.waitForLoadState()
+  const alpha = popped.getByRole("region", { name: "Alpha" })
+  await liesOver(popped.locator("[data-holds]"))
+  await popped.getByRole("textbox", { name: "Message to Fake AI" }).click()
+  await expect(alpha).toHaveAttribute("data-focused", "false")
+  await popped.locator("[data-held-by]").click()
+  await expect(alpha).toHaveAttribute("data-focused", "true")
 })
 
 test("in the new window a Person's page keeps over its place as the card moves its Pane: along its row, behind another tab and below, the tiles' line, the side panel over the card and hidden, the zoom, the Agent's width and the window's size (#4378)", async () => {
@@ -2077,54 +2103,25 @@ test("a page that paints no background lies on white, as in a browser, unless it
   await expect.poll(canvas).toEqual([18, 18, 18])
 })
 
-test("a selected browser page keeps its brightness while the overview takes the keys", async () => {
+test("a browser's page in the card is as bright as the Panes beside it, wherever the keys are", async () => {
   const address = await serve({
     "/": "<title>Steady page</title><p>Steady page</p>",
   })
-  window = await startWindow({
-    old: true,
-    look: '[tile]\ndim-inactive = 0.5\n[motion.overview]\neasing = { duration-ms = 600, curve = "linear" }\n',
-  })
+  window = await startWindow({ look: "[tile]\ndim-inactive = 0.5\n" })
   const { page } = window
-  const { composer } = await firstThread(page)
-  await expect(composer).toBeFocused()
+  const { composer } = await cardTask(window, "start")
   const bar = await openBrowser(page)
   await bar.fill(address)
   await bar.press("Enter")
   const browser = page.getByRole("region", { name: "Steady page", exact: true })
   await expect(browser).toHaveAttribute("data-focused", "true")
-  const id = await browser.getAttribute("data-tile")
-  const real = page.locator(`section[data-tile="${id}"]`)
+  // The card darkens none of its Panes, the veil over a page neither.
   const veil = page.locator("[data-held-by] > div").last()
   await expect(veil).toHaveCSS("opacity", "0")
-  const steady = async () => {
-    const values = await veil.evaluate(
-      (element) =>
-        new Promise<number[]>((resolve) => {
-          const values: number[] = []
-          const start = performance.now()
-          const sample = () => {
-            values.push(Number(getComputedStyle(element).opacity))
-            if (performance.now() - start > 700) resolve(values)
-            else requestAnimationFrame(sample)
-          }
-          sample()
-        })
-    )
-    expect(values.length).toBeGreaterThan(5)
-    expect(Math.max(...values)).toBe(0)
-  }
-  await pressInPage(window.app, "O", ["alt"])
-  const overview = page.getByRole("dialog", { name: "Overview" })
-  await expect(overview).toBeFocused()
-  await expect(real).toHaveAttribute("data-focused", "false")
-  await steady()
-  await page.keyboard.press("Enter")
-  await steady()
-  await expect(real).toHaveAttribute("data-focused", "true")
-  await pressInPage(window.app, "Left", ["alt"])
-  await expect(composer).toBeFocused()
-  await expect(veil).toHaveCSS("opacity", "0.5")
+  await composer.click()
+  await expect(browser).toHaveAttribute("data-focused", "false")
+  await page.waitForTimeout(300)
+  await expect(veil).toHaveCSS("opacity", "0")
 })
 
 test("on glass a terminal and a browser's page are as clear as any tile", async () => {
