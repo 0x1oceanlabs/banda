@@ -74,7 +74,8 @@ const NEAR = "800px"
 function useAddress(
   { engine, project }: VisualPlace,
   visual: VisualId,
-  near: React.RefObject<HTMLElement | null>
+  near: React.RefObject<HTMLElement | null>,
+  attempt: number
 ): string | null | false | undefined {
   // With nothing to watch it come near, as in tests, it is near at once.
   const [isNear, setNear] = useState(
@@ -111,7 +112,7 @@ function useAddress(
           return url && lookedAt(url, lookNow())
         }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- made again on purpose
-    [engine, project, restarts]
+    [engine, project, restarts, attempt]
   )
   const address = useMinted(mint, isNear ? visual : null)
   return isNear ? address : undefined
@@ -144,15 +145,18 @@ export function VisualFrame({
   const [fits, setFits] = useState<number>()
   /** How tall the frame is till its page says. */
   const [guess, setGuess] = useState(height)
-  const address = useAddress(place, visual, held)
+  const [attempt, setAttempt] = useState(0)
+  const link = useAddress(place, visual, held, attempt)
+  const [failed, setFailed] = useState<string>()
+  const address = link && link === failed ? null : link
+  const retried = useRef(false)
+  useLayoutEffect(() => {
+    retried.current = false
+  }, [visual, place.engine, place.project])
   const openLink = useRef(place.openLink)
   useLayoutEffect(() => {
     openLink.current = place.openLink
   })
-  const post = () =>
-    frame.current?.contentWindow?.postMessage(lookMessage(lookNow()), "*")
-
-  useEffect(() => onThemeChange(post), [])
 
   // Till the page says its height, the frame takes the one the window
   // found for its width, from its first paint.
@@ -167,13 +171,37 @@ export function VisualFrame({
     // Its frame comes with its address, for another machine's.
   }, [heights, height, fits, address])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const own = frame.current
+    if (!own || !address) return
+    const post = () =>
+      own.contentWindow?.postMessage(lookMessage(lookNow()), "*")
+    const stop = onThemeChange(post)
+
+    // Even a 404 fires load in a sandboxed frame. A dressed page also
+    // reports its height, sometimes before load. Allow the message to
+    // arrive before asking for one fresh link. Never time the transfer.
+    let answered = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const loaded = () => {
+      post()
+      if (answered) return
+      timer = setTimeout(() => {
+        if (retried.current) return setFailed(address)
+        retried.current = true
+        setAttempt((n) => n + 1)
+      }, 1500)
+    }
     const listen = (event: MessageEvent) => {
-      const own = frame.current
-      if (!own || event.source !== own.contentWindow) return
+      if (event.source !== own.contentWindow) return
       const said = heard(event.data)
       if (!said) return
-      if (said.kind === "size") return setFits(said.height)
+      if (said.kind === "size") {
+        answered = true
+        clearTimeout(timer)
+        retried.current = false
+        return setFits(said.height)
+      }
       // Keys still work after the click's transient activation expires.
       if (document.activeElement !== own) return
       if (said.kind === "link") {
@@ -192,9 +220,15 @@ export function VisualFrame({
           )
         )
     }
+    own.addEventListener("load", loaded, { once: true })
     window.addEventListener("message", listen)
-    return () => window.removeEventListener("message", listen)
-  }, [])
+    return () => {
+      clearTimeout(timer)
+      stop()
+      own.removeEventListener("load", loaded)
+      window.removeEventListener("message", listen)
+    }
+  }, [address])
 
   const tall = fits ?? guess
   // Its machine's engine gave no page for it, or one older than the dress.
@@ -217,12 +251,12 @@ export function VisualFrame({
   return (
     <div ref={held} className={className} style={{ height: tall * zoom }}>
       <iframe
+        key={address}
         ref={frame}
         src={address}
         title={title}
         sandbox={SANDBOX}
         loading="lazy"
-        onLoad={post}
         style={{
           width: `${100 / zoom}%`,
           height: tall,

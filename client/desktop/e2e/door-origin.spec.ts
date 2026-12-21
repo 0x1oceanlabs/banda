@@ -72,6 +72,46 @@ test("at a door an Agent's Visual reads none of the page's storage, and the engi
   expect(await inside.locator("html").evaluate(() => origin)).toBe("null")
 })
 
+test("a Visual whose page returns 404 asks for a fresh address only once", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card, composer } = await cardTask(window)
+  await composer.fill("wait")
+  await composer.press("Enter")
+  await expect(card.getByText("Waiting.")).toBeVisible()
+
+  // The first page works. Its replacement address is issued successfully
+  // too, but is no longer good when the frame uses it.
+  await page.clock.install()
+  const paths = new Set<string>()
+  let requests = 0
+  await page.route("**/p/*", (route) => {
+    paths.add(new URL(route.request().url()).pathname)
+    requests++
+    if (requests === 1 || requests === 3) return route.continue()
+    return route.fulfill({
+      status: 404,
+      body: "Not found",
+      contentType: "text/plain",
+    })
+  })
+  const html = "<!doctype html><p>Ready</p>"
+  await agentSays(window, "show_visual", { html, title: "Chart" })
+  const frame = card.locator('iframe[title="Chart"]').contentFrame()
+  await expect(frame.locator("p")).toHaveText("Ready")
+  await page.clock.fastForward("51:00")
+  await expect.poll(() => requests).toBe(3)
+  await expect(frame.locator("p")).toHaveText("Ready")
+  expect(paths.size).toBe(3)
+
+  // At the next renewal both loads fail. Do not retry forever.
+  await page.clock.fastForward("51:00")
+  await expect(
+    card.getByText("This machine gave no page for this Visual.")
+  ).toBeVisible()
+  expect(requests).toBe(5)
+})
+
 test("at a door a file opened by its address there runs nothing: an HTML file and an SVG", async () => {
   window = await startWindow()
   const { page, dir, banda } = window
