@@ -18,7 +18,7 @@ import type { ActionKeys } from "@banda/contract/look"
 import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
-import { byHand, CARD_ACTIONS, keyedIn } from "./keys"
+import { byHand, CARD_ACTIONS } from "./keys"
 import { TILING_ACTIONS } from "../tiling/actions"
 import { sideWhole } from "../tiling/card"
 import { current, open, start } from "../tiling/model"
@@ -158,6 +158,7 @@ test("the card's actions and keys act on what it draws (ADR 0188)", () => {
     "pane.taller",
     "pane.shorter",
     "pane.zoom",
+    "workspaces.unarrange",
     "column.maximize",
     "overview.toggle",
     "group.before",
@@ -165,11 +166,18 @@ test("the card's actions and keys act on what it draws (ADR 0188)", () => {
     "pane.close",
     "pane.reopen",
   ])
-  expect(CARD_ACTIONS.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 17)
-  // None left there is named for a column or a workspace: it has neither.
+  expect(CARD_ACTIONS.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 18)
+  // A command alone has no key, in the manifest or after a reset.
+  for (const action of TILING_ACTIONS.filter(({ id }) => !left.has(id))) {
+    expect(action.keys, action.id).toBeUndefined()
+    expect(action.unlisted, action.id).toBe(true)
+  }
+  // None listed is named for a column or a workspace: it has neither.
   expect(
-    CARD_ACTIONS.filter(({ title, section }) =>
-      /column of|the column|columns$|workspace/i.test(`${title} ${section}`)
+    CARD_ACTIONS.filter(
+      ({ title, section, unlisted }) =>
+        !unlisted &&
+        /column of|the column|columns$|workspace/i.test(`${title} ${section}`)
     ).map(({ id }) => id)
   ).toEqual([])
   const runOf = new Map(ACTIONS.map(({ id, run }) => [id, run]))
@@ -187,7 +195,7 @@ test("the card's actions and keys act on what it draws (ADR 0188)", () => {
   const runs = (code: string, inForce: ActionKeys[]) => {
     const down = { code, altKey: true, shiftKey: true }
     const press = { key: "", ctrlKey: false, metaKey: false, ...down }
-    return actionFor(keyedIn(inForce), press)?.id
+    return actionFor(withKeys(CARD_ACTIONS, inForce), press)?.id
   }
   const held = {
     alt: true,
@@ -197,8 +205,7 @@ test("the card's actions and keys act on what it draws (ADR 0188)", () => {
     primary: false,
   }
   const said = (code: string): ActionKeys[] => [
-    { id: "pane.next-height", keys: [{ ...held, code }] },
-    { id: "column.previous-width", keys: [] },
+    { id: "column.previous-width", keys: [{ ...held, code }] },
   ]
   for (const inForce of [[], said("KeyR")]) {
     expect(runs("KeyR", inForce)).toBe("column.previous-width")
@@ -210,13 +217,21 @@ test("the card's actions and keys act on what it draws (ADR 0188)", () => {
   const arrow = (code: string, inForce: ActionKeys[] = []) => {
     const down = { code, altKey: true, shiftKey: false }
     const press = { key: "", ctrlKey: false, metaKey: false, ...down }
-    return actionFor(keyedIn(inForce), press)?.id
+    return actionFor(withKeys(CARD_ACTIONS, inForce), press)?.id
   }
   expect(arrow("ArrowDown")).toBe("pane.focus-down")
-  const down = { id: "pane.focus-down-or-workspace" }
+  const down = { id: "pane.focus-down" }
   const moved = [{ ...down, keys: [{ ...held, shift: false, code: "KeyJ" }] }]
   expect(arrow("KeyJ", moved)).toBe("pane.focus-down")
   expect(arrow("ArrowDown", moved)).toBeUndefined()
+  // The Window never assigns a key a second time after the look (#5050).
+  expect(arrow("ArrowDown", [{ ...down, keys: [] }])).toBeUndefined()
+  expect(
+    runs("KeyR", [
+      { id: "pane.next-height", keys: [{ ...held, code: "KeyR" }] },
+      { id: "column.previous-width", keys: [] },
+    ])
+  ).toBeUndefined()
   // The side in focus takes the whole card on this device (#3254).
   const whole = ACTIONS.find((action) => action.id === "column.maximize")
   // Only where the card draws two sides (`cardSides`, #3315): a narrow
@@ -343,7 +358,7 @@ test("Alt+Minus goes to the Task before in the new window alone, and Alt+Shift+M
 })
 
 test("Ctrl+Z is Undo Arrange by Project's among every owner's keys, but a Pane's own Undo comes first, and never a page's", () => {
-  const keyed = withKeys(ACTIONS, [])
+  const keyed = withKeys(CARD_ACTIONS, [])
   const ctrlZ = {
     code: "KeyZ",
     ctrlKey: true,

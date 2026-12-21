@@ -29,6 +29,10 @@ new Panes other than Tasks. Older clients without the stream still use columns. 
 last stream ends the rule for future opens, leaving existing Panes in
 place (`engine/src/opening.rs`, ADR 0065 §7).
 
+The Tiling's `window.json` lists all arrangement commands. The card's
+actions declare their keys there. The others have `formerKeys` solely
+so the look can read older bindings (#5050).
+
 Where each Pane stands is said in the machine's log for any part that
 lets go of what a Pane shows (P1-8): `pane.shown` {device, pane, project,
 kind, args} as a Pane comes into a device's arrangement, shown or set

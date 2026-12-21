@@ -46,6 +46,12 @@ Pane after an upgrade. A scoped binding marked `retired` also keeps the
 window's key from taking over while the focus is in that scope. A line
 freeing a retired default is still valid. No file is rewritten.
 
+The look resolves earlier bindings of `pane.next-height` to
+`column.previous-width`, and both `pane.focus-…-or-workspace` bindings
+to the card's arrows (#5050). An operation kept for `banda act` alone
+has `formerKeys` in its manifest. The look recognizes a line freeing one
+of those keys and reports a line trying to bind the operation itself.
+
 **On Hyprland** a machine's service has no session, so no compositor's
 socket of its own. The desktop window names the folder of Hyprland's
 sockets in `device.json`, beside what the system says of itself (ADR 0146,

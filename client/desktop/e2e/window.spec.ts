@@ -3264,6 +3264,22 @@ test("Arrange by Project's toast undoes it and restores focus (ADR 0102, decisio
   await expect(arranged).toBeHidden()
   await expect(again).toHaveAttribute("data-focused", "true")
 
+  // The card keeps Undo's shortcut only while the toast offers it.
+  // The message box gets its own Undo first (#5050).
+  await arrange()
+  await expect.poll(standing).not.toEqual(before)
+  await arranged.hover()
+  const chat = again.getByRole("textbox", { name: "Message to Fake AI" })
+  await chat.press("a")
+  await expect(chat).toHaveText("a")
+  await chat.press("ControlOrMeta+z")
+  await expect(chat).toHaveText("")
+  await expect(arranged).toBeVisible()
+  expect(standing()).not.toEqual(before)
+  await sidebarOf(page).getByRole("listbox").press("ControlOrMeta+z")
+  await expect.poll(standing).toEqual(before)
+  await expect(arranged).toBeHidden()
+
   // Arranged already: it says so, with nothing to undo.
   await arrange()
   await arrange()

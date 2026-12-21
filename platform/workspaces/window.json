@@ -28,105 +28,131 @@
       "id": "pane.focus-up",
       "title": "Focus the Pane up",
       "section": "Panes",
-      "keys": [],
+      "keys": [
+        {
+          "code": "ArrowUp",
+          "mod": true
+        }
+      ],
       "family": "Focus a Pane"
     },
     {
       "id": "pane.focus-down",
       "title": "Focus the Pane down",
       "section": "Panes",
-      "keys": [],
+      "keys": [
+        {
+          "code": "ArrowDown",
+          "mod": true
+        }
+      ],
       "family": "Focus a Pane"
     },
     {
       "id": "pane.move-left",
       "title": "Move the Pane left",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "ArrowLeft",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane"
+      "family": "Move the Pane",
+      "unlisted": true
     },
     {
       "id": "pane.move-right",
       "title": "Move the Pane right",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "ArrowRight",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane"
+      "family": "Move the Pane",
+      "unlisted": true
     },
     {
       "id": "pane.move-up",
       "title": "Move the Pane up",
       "section": "Panes",
       "keys": [],
-      "family": "Move the Pane"
+      "formerKeys": [],
+      "family": "Move the Pane",
+      "unlisted": true
     },
     {
       "id": "pane.move-down",
       "title": "Move the Pane down",
       "section": "Panes",
       "keys": [],
-      "family": "Move the Pane"
+      "formerKeys": [],
+      "family": "Move the Pane",
+      "unlisted": true
     },
     {
       "id": "pane.focus-up-or-workspace",
       "title": "Focus the Pane up, or the workspace above",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "ArrowUp",
           "mod": true
         }
       ],
-      "family": "Focus a Pane, or the workspace past it"
+      "family": "Focus a Pane, or the workspace past it",
+      "unlisted": true
     },
     {
       "id": "pane.focus-down-or-workspace",
       "title": "Focus the Pane down, or the workspace below",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "ArrowDown",
           "mod": true
         }
       ],
-      "family": "Focus a Pane, or the workspace past it"
+      "family": "Focus a Pane, or the workspace past it",
+      "unlisted": true
     },
     {
       "id": "pane.move-up-or-to-workspace",
       "title": "Move the Pane up, or to the workspace above",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "ArrowUp",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane, or to the workspace past it"
+      "family": "Move the Pane, or to the workspace past it",
+      "unlisted": true
     },
     {
       "id": "pane.move-down-or-to-workspace",
       "title": "Move the Pane down, or to the workspace below",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "ArrowDown",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane, or to the workspace past it"
+      "family": "Move the Pane, or to the workspace past it",
+      "unlisted": true
     },
     {
       "id": "column.wider",
@@ -167,13 +193,20 @@
       "id": "column.previous-width",
       "title": "Previous width of the Agent",
       "section": "Panes",
-      "keys": []
+      "keys": [
+        {
+          "code": "KeyR",
+          "mod": true,
+          "shift": true
+        }
+      ]
     },
     {
       "id": "column.width",
       "title": "The column as wide as a step of the look's",
       "section": "Columns",
       "keys": [],
+      "formerKeys": [],
       "unlisted": true,
       "args": {
         "type": "object",
@@ -193,59 +226,69 @@
       "id": "column.first",
       "title": "Focus the first column",
       "section": "Columns",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Home",
           "mod": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "column.move-first",
       "title": "Move the column to the first place",
       "section": "Columns",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Home",
           "mod": true,
           "shift": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "column.last",
       "title": "Focus the last column",
       "section": "Columns",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "End",
           "mod": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "column.move-last",
       "title": "Move the column to the last place",
       "section": "Columns",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "End",
           "mod": true,
           "shift": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "pane.next-height",
       "title": "The Pane's next height in its column, round",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "KeyR",
           "mod": true,
           "shift": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "pane.taller",
@@ -276,6 +319,7 @@
       "title": "The Pane as high in its column as a step of the look's",
       "section": "Panes",
       "keys": [],
+      "formerKeys": [],
       "unlisted": true,
       "args": {
         "type": "object",
@@ -295,13 +339,15 @@
       "id": "column.even",
       "title": "Every Pane of the column as high as the others",
       "section": "Columns",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "KeyR",
           "mod": true,
           "more": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "pane.zoom",
@@ -319,102 +365,120 @@
       "id": "column.tabs",
       "title": "The column as a Deck, one Pane at a time, or one above another",
       "section": "Columns",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "KeyT",
           "mod": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "group.new",
       "title": "A Group of the column, for others to join",
       "section": "Groups",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "KeyG",
           "mod": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "group.join-left",
       "title": "The column into the Group on the left, or out of its own that way",
       "section": "Groups",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "BracketLeft",
           "mod": true,
           "shift": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "group.column-left",
       "title": "Move the column left inside its Group",
       "section": "Groups",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "ArrowLeft",
           "mod": true,
           "more": true,
           "shift": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "group.join-right",
       "title": "The column into the Group on the right, or out of its own that way",
       "section": "Groups",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "BracketRight",
           "mod": true,
           "shift": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "group.column-right",
       "title": "Move the column right inside its Group",
       "section": "Groups",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "ArrowRight",
           "mod": true,
           "more": true,
           "shift": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "group.maximize",
       "title": "The Group the whole screen wide, or back; in solo, the row for a while",
       "section": "Groups",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "KeyM",
           "mod": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "flow.solo",
       "title": "Solo, what has the focus the whole screen wide, or back to the row",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "KeyM",
           "mod": true,
           "shift": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "workspaces.arrange",
       "title": "Arrange by Project",
       "section": "Workspaces",
-      "keys": []
+      "keys": [],
+      "formerKeys": [],
+      "unlisted": true
     },
     {
       "id": "workspaces.unarrange",
@@ -425,13 +489,15 @@
           "code": "KeyZ",
           "primary": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "flow.pick",
       "title": "Pick how the Agents' windows stand: free, row or solo",
       "section": "Workspaces",
       "keys": [],
+      "formerKeys": [],
       "unlisted": true,
       "args": {
         "type": "object",
@@ -451,23 +517,27 @@
       "id": "pane.consume-left",
       "title": "Take the Pane into the column on the left, or out of its own",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "BracketLeft",
           "mod": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "pane.consume-right",
       "title": "Take the Pane into the column on the right, or out of its own",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "BracketRight",
           "mod": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "column.maximize",
@@ -506,59 +576,71 @@
       "id": "workspace.up",
       "title": "The workspace above",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "PageUp",
           "mod": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "workspace.move-up",
       "title": "Move the workspace up",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "PageUp",
           "mod": true,
           "shift": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "workspace.down",
       "title": "The workspace below",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "PageDown",
           "mod": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "workspace.move-down",
       "title": "Move the workspace down",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "PageDown",
           "mod": true,
           "shift": true
         }
-      ]
+      ],
+      "unlisted": true
     },
     {
       "id": "workspace.new",
       "title": "A new workspace: the empty one at the bottom",
       "section": "Workspaces",
-      "keys": []
+      "keys": [],
+      "formerKeys": [],
+      "unlisted": true
     },
     {
       "id": "workspace.close",
       "title": "Close the workspace",
       "section": "Workspaces",
       "keys": [],
+      "formerKeys": [],
+      "unlisted": true,
       "args": {
         "type": "object",
         "properties": {
@@ -575,6 +657,7 @@
       "title": "Go to a workspace",
       "section": "Workspaces",
       "keys": [],
+      "formerKeys": [],
       "unlisted": true,
       "args": {
         "type": "object",
@@ -594,109 +677,127 @@
       "id": "workspace.go-1",
       "title": "Go to workspace 1",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit1",
           "mod": true
         }
       ],
-      "family": "Go to a workspace"
+      "family": "Go to a workspace",
+      "unlisted": true
     },
     {
       "id": "workspace.go-2",
       "title": "Go to workspace 2",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit2",
           "mod": true
         }
       ],
-      "family": "Go to a workspace"
+      "family": "Go to a workspace",
+      "unlisted": true
     },
     {
       "id": "workspace.go-3",
       "title": "Go to workspace 3",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit3",
           "mod": true
         }
       ],
-      "family": "Go to a workspace"
+      "family": "Go to a workspace",
+      "unlisted": true
     },
     {
       "id": "workspace.go-4",
       "title": "Go to workspace 4",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit4",
           "mod": true
         }
       ],
-      "family": "Go to a workspace"
+      "family": "Go to a workspace",
+      "unlisted": true
     },
     {
       "id": "workspace.go-5",
       "title": "Go to workspace 5",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit5",
           "mod": true
         }
       ],
-      "family": "Go to a workspace"
+      "family": "Go to a workspace",
+      "unlisted": true
     },
     {
       "id": "workspace.go-6",
       "title": "Go to workspace 6",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit6",
           "mod": true
         }
       ],
-      "family": "Go to a workspace"
+      "family": "Go to a workspace",
+      "unlisted": true
     },
     {
       "id": "workspace.go-7",
       "title": "Go to workspace 7",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit7",
           "mod": true
         }
       ],
-      "family": "Go to a workspace"
+      "family": "Go to a workspace",
+      "unlisted": true
     },
     {
       "id": "workspace.go-8",
       "title": "Go to workspace 8",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit8",
           "mod": true
         }
       ],
-      "family": "Go to a workspace"
+      "family": "Go to a workspace",
+      "unlisted": true
     },
     {
       "id": "workspace.go-9",
       "title": "Go to workspace 9",
       "section": "Workspaces",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit9",
           "mod": true
         }
       ],
-      "family": "Go to a workspace"
+      "family": "Go to a workspace",
+      "unlisted": true
     },
     {
       "id": "pane.new",
@@ -737,6 +838,7 @@
       "title": "Close every Pane that shows an Item, on any workspace",
       "section": "Panes",
       "keys": [],
+      "formerKeys": [],
       "unlisted": true,
       "args": {
         "type": "object",
@@ -766,6 +868,7 @@
       "title": "Go to a Pane where a workspace shows it, or open it",
       "section": "Panes",
       "keys": [],
+      "formerKeys": [],
       "unlisted": true
     },
     {
@@ -773,6 +876,7 @@
       "title": "Go to a Task a chat names, with the way back",
       "section": "Panes",
       "keys": [],
+      "formerKeys": [],
       "unlisted": true
     },
     {
@@ -780,6 +884,7 @@
       "title": "Bring a Pane beside the one in focus",
       "section": "Panes",
       "keys": [],
+      "formerKeys": [],
       "unlisted": true
     },
     {
@@ -787,6 +892,7 @@
       "title": "Take the Task beside out of the card",
       "section": "Panes",
       "keys": [],
+      "formerKeys": [],
       "unlisted": true,
       "args": {
         "type": "object",
@@ -803,118 +909,136 @@
       "id": "pane.send-1",
       "title": "Move the Pane to workspace 1",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit1",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane to a workspace"
+      "family": "Move the Pane to a workspace",
+      "unlisted": true
     },
     {
       "id": "pane.send-2",
       "title": "Move the Pane to workspace 2",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit2",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane to a workspace"
+      "family": "Move the Pane to a workspace",
+      "unlisted": true
     },
     {
       "id": "pane.send-3",
       "title": "Move the Pane to workspace 3",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit3",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane to a workspace"
+      "family": "Move the Pane to a workspace",
+      "unlisted": true
     },
     {
       "id": "pane.send-4",
       "title": "Move the Pane to workspace 4",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit4",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane to a workspace"
+      "family": "Move the Pane to a workspace",
+      "unlisted": true
     },
     {
       "id": "pane.send-5",
       "title": "Move the Pane to workspace 5",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit5",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane to a workspace"
+      "family": "Move the Pane to a workspace",
+      "unlisted": true
     },
     {
       "id": "pane.send-6",
       "title": "Move the Pane to workspace 6",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit6",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane to a workspace"
+      "family": "Move the Pane to a workspace",
+      "unlisted": true
     },
     {
       "id": "pane.send-7",
       "title": "Move the Pane to workspace 7",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit7",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane to a workspace"
+      "family": "Move the Pane to a workspace",
+      "unlisted": true
     },
     {
       "id": "pane.send-8",
       "title": "Move the Pane to workspace 8",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit8",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane to a workspace"
+      "family": "Move the Pane to a workspace",
+      "unlisted": true
     },
     {
       "id": "pane.send-9",
       "title": "Move the Pane to workspace 9",
       "section": "Panes",
-      "keys": [
+      "keys": [],
+      "formerKeys": [
         {
           "code": "Digit9",
           "mod": true,
           "shift": true
         }
       ],
-      "family": "Move the Pane to a workspace"
+      "family": "Move the Pane to a workspace",
+      "unlisted": true
     }
   ]
 }

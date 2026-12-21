@@ -266,8 +266,11 @@ PR.
   its tab's × takes it out (`pane.unbeside`) and closes nothing.
   The drawer and overview make the card inert. `sightNow` reads
   `inCard` of `tiling/tiles.ts` to tell which Panes are visible.
-  `CARD_ACTIONS` (`window/keys.ts`) gives the menu and the keys the
-  actions for the card. The arrows go between Agent and panel and
+  The Tiling declares the card's actions and their default keys. The menu
+  and key router use `CARD_ACTIONS` (`window/keys.ts`). Arrangement
+  commands with `formerKeys` still run by ID, outside the menu.
+  Undo keeps its shortcut while the toast offers it (#5050).
+  The arrows go between Agent and panel and
   along the tabs, stopping at their ends (`cardStep` in `tiling/card.ts`).
   The view menu switches between Inbox and Projects. A close by
   hand asks once before it ends a
