@@ -60,6 +60,10 @@ Project's machine, in the Task's Copy when it has one. Changes opens
 that file in the turn's Diff, even when the file has since gone.
 Review opens the whole turn's Diff.
 
+`image/look.tsx` gives a draft and a sent image the same Quick Look
+button. The list in `composer/Attachments.tsx` marks its own group with
+`data-quick-look-group` so stepping through a reply skips unsent pictures.
+
 Each waiting message keeps its own unsaved edit in the Pane while
 another is open. Its bubble shows what will go until Save succeeds.
 Cancel drops its edit, as does leaving the queue. Up in the empty

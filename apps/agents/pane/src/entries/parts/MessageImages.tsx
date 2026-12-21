@@ -8,10 +8,9 @@ import {
   ThumbnailImage,
 } from "@banda/ui/components/thumbnail"
 import { ImageOffIcon } from "lucide-react"
-import { lookedFrom } from "@banda/ui/components/look-buttons"
 import { readsTokensOf, tokenUrl } from "@banda/ui/hooks/use-file-url"
 import { UNNAMED, urlOf } from "../../composer/images"
-import { useLookImage } from "../../image/look"
+import { useImageButton } from "../../image/look"
 
 /** Shows the images a Thread's messages carry. */
 export type ImageReader = {
@@ -158,8 +157,8 @@ export function ThreadImage({
   size?: "lg" | "wide"
 }) {
   const url = useUrl(reader, image.id)
-  const look = useLookImage()
   const name = image.name ?? UNNAMED
+  const button = useImageButton(image, name)
   if (url === null)
     return (
       <Thumbnail
@@ -179,7 +178,7 @@ export function ThreadImage({
       </Thumbnail>
     )
   const picture = <ThumbnailImage src={url} alt={name} />
-  if (!look)
+  if (!button)
     return (
       <Thumbnail title={name} size={size}>
         {picture}
@@ -188,15 +187,10 @@ export function ThreadImage({
   return (
     <Thumbnail
       render={<button type="button" />}
-      data-quick-look=""
-      aria-label={`Quick Look ${name}`}
+      {...button}
       title={name}
       size={size}
       className="cursor-zoom-in"
-      onClick={(event) => {
-        lookedFrom(event.currentTarget)
-        look({ image: image.id, name, mime: image.mime })
-      }}
     >
       {picture}
     </Thumbnail>

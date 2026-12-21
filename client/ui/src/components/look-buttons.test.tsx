@@ -19,7 +19,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-/** A Pane drawing three blocks, each with its Quick Look and Open as Pane,
+/** A Pane drawing three blocks and a separate group of two in its draft,
  * and one block of another Pane; and a window that shows what each Quick
  * Look asks for at once, as the window's `peek` does, taking the block
  * that asked (`shown`). What each opened, in order. */
@@ -42,6 +42,9 @@ function panes() {
       <>
         <section aria-label="Thread" data-tile="">
           {["image", "table", "diagram"].map(block)}
+          <section aria-label="Draft" data-quick-look-group="">
+            {["first draft", "second draft"].map(block)}
+          </section>
         </section>
         <section aria-label="Other" data-tile="">
           {block("other")}
@@ -124,6 +127,20 @@ test("a step stays in its Pane: the last block of one does not step to the next 
   act(() => look("Thread", 2).click())
   expect(stepLook(window.shown, 1)).toBe(true)
   expect(opened).toEqual(["diagram"])
+})
+
+test("a group inside a Pane counts and steps only among its own blocks", () => {
+  const { opened, look, window } = panes()
+  look("Draft", 0).focus()
+  act(() => look("Draft", 0).click())
+  expect(lookPlace(window.shown)).toEqual({ at: 1, of: 2 })
+  expect(stepLook(window.shown, -1)).toBe(true)
+  stepLook(window.shown, 1)
+  expect(document.activeElement).toBe(look("Draft", 1))
+  expect(lookPlace(window.shown)).toEqual({ at: 2, of: 2 })
+  stepLook(window.shown, 1)
+  stepLook(window.shown, -1)
+  expect(opened).toEqual(["first draft", "second draft", "first draft"])
 })
 
 test("Quick Look's keys have one owner: the window alone takes the asking block and steps from it, no block listens for them", () => {
