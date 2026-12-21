@@ -227,19 +227,19 @@ const box: [number, number] = [800, 1000]
     />
   </div>
 
-  <div class="say" aria-live="polite">
+  <div class="say">
     <div class="lines" data-say-lines>
       <div class="who">
         <span class="dot" data-say-dot></span>
-        <span data-say-who>Agent · Claude Code · asks</span>
+        <span>Your agent · example</span>
       </div>
       <div class="msg" data-say-msg>
-        Tests pass. Allow <code>pnpm publish</code>?
+        Where will your agents run?
       </div>
     </div>
     <div class="you on" data-say-you>
       <span>YOU</span>
-      <b data-say-answer>Allow.</b>
+      <b data-say-answer>Our Linux server.</b>
     </div>
   </div>
 </figure>
@@ -308,22 +308,6 @@ const box: [number, number] = [800, 1000]
     font-weight: 650;
     letter-spacing: -0.02em;
     color: var(--gallery-ink);
-  }
-  .msg :global(code) {
-    white-space: nowrap;
-    font-family: var(--font-family-mono);
-    font-weight: 600;
-    font-size: 0.86em;
-    letter-spacing: -0.02em;
-    background: color-mix(in oklab, var(--gang-asks) 18%, transparent);
-    padding: 0 0.25em;
-    border-radius: 3px;
-  }
-  .msg :global(.work) {
-    font-family: var(--font-family-mono);
-    font-size: 0.7em;
-    font-weight: 500;
-    color: var(--gallery-ink-2);
   }
   .you {
     align-self: flex-end;

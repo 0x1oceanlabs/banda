@@ -1,0 +1,195 @@
+---
+import { prompts } from "../lib/prompts"
+---
+
+<dialog id="ask-agent" aria-labelledby="ask-title" aria-describedby="ask-intro">
+  <form method="dialog">
+    <button class="exit" aria-label="Close">
+      ×
+    </button>
+    <div class="overline">Banda　 /　 Second opinion</div>
+    <h2 id="ask-title">Ask your agent.</h2>
+    <p id="ask-intro">
+      Pick a prompt. Paste it into the agent you already use.
+    </p>
+    <div class="choices" role="group" aria-label="Choose who it’s for">
+      {prompts.map(({ label, text }, i) => (
+        <button type="button" aria-pressed={i === 0} data-prompt={text}>
+          {label}
+        </button>
+      ))}
+    </div>
+    <textarea
+      aria-label="Prompt to copy"
+      readonly
+      spellcheck="false"
+    ></textarea>
+    <div class="actions">
+      <button type="button" class="copy-prompt">
+        Copy prompt
+      </button>
+      <span role="status">Only copies text.</span>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  const link = document.querySelector<HTMLAnchorElement>("[data-ask-agent]")!
+  const dialog = document.querySelector<HTMLDialogElement>("#ask-agent")!
+  const text = dialog.querySelector("textarea")!
+  const choices = dialog.querySelectorAll<HTMLButtonElement>("[data-prompt]")
+  const copy = dialog.querySelector<HTMLButtonElement>(".copy-prompt")!
+  const status = dialog.querySelector('[role="status"]')!
+
+  function choose(button: HTMLButtonElement) {
+    for (const choice of choices) {
+      choice.setAttribute("aria-pressed", String(choice === button))
+    }
+    text.value = button.dataset.prompt!
+    text.scrollTop = 0
+    copy.textContent = "Copy prompt"
+    status.textContent = "Only copies text."
+  }
+
+  // Without a modal dialog the link still opens both prompts as Markdown.
+  if (typeof dialog.showModal === "function") {
+    link.setAttribute("aria-haspopup", "dialog")
+    link.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+        return
+      event.preventDefault()
+      choose(choices[0]!)
+      dialog.showModal()
+    })
+  }
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close()
+  })
+  for (const choice of choices) {
+    choice.addEventListener("click", () => choose(choice))
+  }
+  copy.addEventListener("click", async () => {
+    const prompt = text.value
+    try {
+      await navigator.clipboard.writeText(prompt)
+      if (!dialog.open || text.value !== prompt) return
+      copy.textContent = "Copied ✓"
+      status.textContent = "Paste it into your agent."
+    } catch {
+      if (!dialog.open || text.value !== prompt) return
+      text.focus()
+      text.select()
+      status.textContent = "Copy the selected text manually."
+    }
+  })
+</script>
+
+<style>
+  :global(body:has(#ask-agent[open])) {
+    overflow: hidden;
+  }
+  dialog {
+    color: var(--gallery-ink);
+    background: var(--gallery-plate);
+    color-scheme: light;
+    border: 0;
+    border-radius: 4px;
+    box-shadow: 0 12px 72px rgb(0 0 0 / 25%);
+    margin: auto;
+    width: min(605px, 94vw);
+    max-height: 93svh;
+    padding: 0;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  dialog::backdrop {
+    background: rgb(10 10 16 / 50%);
+    backdrop-filter: blur(4px);
+  }
+  form {
+    padding: clamp(20px, 4vw, 36px);
+  }
+  button {
+    cursor: pointer;
+    border-radius: 100px;
+  }
+  .exit {
+    position: absolute;
+    top: 15px;
+    right: 18px;
+    width: 40px;
+    height: 40px;
+    font-size: 29px;
+    line-height: 1;
+  }
+  .exit:hover,
+  .choices [aria-pressed="false"]:hover {
+    background: rgb(20 20 20 / 7%);
+  }
+  .overline {
+    font: 550 12px/1.5 var(--font-family-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  h2 {
+    font-size: clamp(35px, 6vw, 55px);
+    font-weight: 810;
+    letter-spacing: -0.06em;
+    line-height: 1.06;
+    margin: 23px 0 12px;
+  }
+  p {
+    max-width: 43ch;
+    color: var(--gallery-ink-2);
+  }
+  .choices,
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 20px 0 12px;
+  }
+  .choices button,
+  .copy-prompt {
+    border: 1px solid rgb(20 20 20 / 20%);
+    padding: 8px 17px;
+    font-size: 14px;
+    font-weight: 620;
+  }
+  .choices [aria-pressed="true"] {
+    background: var(--gang-woke);
+    border-color: var(--gallery-ink);
+  }
+  textarea {
+    display: block;
+    width: 100%;
+    height: clamp(165px, 40vh, 374px);
+    padding: 16px;
+    background: var(--gallery-wall);
+    line-height: 1.53;
+    font-size: 15px;
+    border: 1px solid var(--gallery-line);
+    border-radius: 4px;
+    resize: vertical;
+  }
+  .actions {
+    margin: 18px 0 0;
+    gap: 15px;
+    flex-wrap: wrap;
+  }
+  .copy-prompt {
+    background: var(--gallery-ink);
+    color: var(--gallery-plate);
+    padding: 13px 22px;
+    font-size: 15px;
+  }
+  .actions span {
+    font-size: 13px;
+    color: var(--gallery-ink-2);
+  }
+  @media (max-width: 470px) {
+    textarea {
+      font-size: 16px;
+    }
+  }
+</style>
