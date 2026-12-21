@@ -212,6 +212,7 @@ type Following = {
   filter: EventFilter
   onEvent: (event: Event) => void
   onEnd: (refusal?: Refusal) => void
+  view: boolean
 }
 
 /** A command breaks off at most this often before its caller hears why;
@@ -739,17 +740,21 @@ export class Engine {
   /**
    * Follows a Project's events after `after`. `onEnd` hears when the engine
    * ends the subscription: with a refusal, or without one when the Pane
-   * should read its view again. Returns how to stop.
+   * should read its view again. With `view`, its caller follows a view it
+   * reads again on that `onEnd`, and far behind the log's head the engine
+   * ends it so rather than send each event it missed (#4826); one with the
+   * events alone hears them all. Returns how to stop.
    */
   follow(
     project: ProjectId,
     after: number,
     filter: EventFilter,
     onEvent: (event: Event) => void,
-    onEnd: (refusal?: Refusal) => void
+    onEnd: (refusal?: Refusal) => void,
+    { view = false }: { view?: boolean } = {}
   ): () => void {
     const id = this.#nextId++
-    const following = { project, last: after, filter, onEvent, onEnd }
+    const following = { project, last: after, filter, onEvent, onEnd, view }
     this.#following.set(id, following)
     if (this.#helloed) this.#subscribe(id, following)
     return () => {
@@ -1177,6 +1182,7 @@ export class Engine {
       project: following.project,
       after: following.last,
       filter: following.filter,
+      ...(following.view && { view: true }),
     })
   }
 

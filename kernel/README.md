@@ -1063,7 +1063,10 @@ command (with its ID)
 - A window loads a snapshot at sequence N, then streams the events after N.
   It names the module, subject and kinds it shows, so it hears only those.
   The engine replays the log a page at a time, and a subscriber that falls
-  behind catches up from the log.
+  behind catches up from the log. One that says `view` reads its snapshot
+  again on `resync`: back with more than 5,000 events to hear, it is told
+  `resync` rather than sent them, and follows on from the snapshot it
+  read, so it is not told twice (#4826).
 
 ## Checks
 

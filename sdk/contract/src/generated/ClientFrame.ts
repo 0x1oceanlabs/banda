@@ -65,7 +65,14 @@ not_after?: number,
  * takes what another Project brings, or as the machine, in one
  * marked for a machine.
  */
-carried?: Carried, params: JsonValue, } | { "type": "subscribe", id: number, project: ProjectId, after: number, filter: EventFilter, } | { "type": "unsubscribe", id: number, subscription: number, } | { "type": "stream", id: number, 
+carried?: Carried, params: JsonValue, } | { "type": "subscribe", id: number, project: ProjectId, after: number, filter: EventFilter, 
+/**
+ * It follows a view it can read again: far behind the log's head,
+ * it is told `resync` and reads the view anew rather than hear
+ * each event it missed (#4826). One that only has the events, as
+ * `banda follow`, says nothing and hears them all.
+ */
+view?: boolean, } | { "type": "unsubscribe", id: number, subscription: number, } | { "type": "stream", id: number, 
 /**
  * None for a stream of this machine's: `window.requests`,
  * `machine.named`, `machine.power`, or a module of the machine's.

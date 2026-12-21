@@ -305,6 +305,43 @@ test("a subscription follows on after a reconnect from the last event it heard",
   engine.close()
 })
 
+test("a follower of a view says so, and a reconnect far behind ends it to read the view again; one with the events alone says nothing (#4826)", async () => {
+  const engine = new Engine(address)
+  await flush()
+  Socket.made[0].welcome()
+  const ended: string[] = []
+  engine.follow(
+    "project",
+    4,
+    {},
+    () => {},
+    () => ended.push("view"),
+    {
+      view: true,
+    }
+  )
+  engine.follow(
+    "project",
+    4,
+    {},
+    () => {},
+    () => ended.push("events")
+  )
+  const [, view, events] = Socket.made[0].sent
+  expect(view).toMatchObject({ type: "subscribe", after: 4, view: true })
+  expect(events).not.toHaveProperty("view")
+  Socket.made[0].close()
+
+  // Back, the view's follower says so again, and the engine's `resync`
+  // ends it alone.
+  await vi.advanceTimersByTimeAsync(250)
+  Socket.made[1].welcome()
+  expect(Socket.made[1].sent[1]).toMatchObject({ id: view.id, view: true })
+  Socket.made[1].say({ type: "resync", subscription: view.id })
+  expect(ended).toEqual(["view"])
+  engine.close()
+})
+
 const forbidden = { code: "forbidden", message: "A viewer reads." }
 
 test("a stream the engine ends later, as a role no more reaches it, says why; one that acts may have run", async () => {

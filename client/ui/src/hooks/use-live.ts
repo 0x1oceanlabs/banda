@@ -244,7 +244,8 @@ export function useLive<S extends { at: number }>(
           if (stale()) return
           if (refusal) hold({ state: "refused", refusal })
           else void start()
-        }
+        },
+        { view: true }
       )
     }
 

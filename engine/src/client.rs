@@ -714,11 +714,14 @@ impl Client {
     /// Follows `project`'s events after `after`, beside what else this
     /// client follows: they come as [`Client::heard`] frames of the
     /// subscription this returns. A refusal comes as a `result` of it.
+    /// With `view`, its caller reads what it follows again on a `resync`,
+    /// which the engine sends rather than every event far behind (#4826).
     pub async fn subscribe(
         &mut self,
         project: ProjectId,
         after: i64,
         filter: EventFilter,
+        view: bool,
     ) -> Result<u64, Failure> {
         let id = self.next_id();
         let frame = ClientFrame::Subscribe {
@@ -726,6 +729,7 @@ impl Client {
             project,
             after,
             filter,
+            view,
         };
         self.write(&frame).await.map(|()| id)
     }
@@ -833,7 +837,8 @@ impl Client {
         mut until: Until,
         mut each: impl FnMut(&Event),
     ) -> Result<(), Failure> {
-        let id = self.subscribe(project, after, filter).await?;
+        // It has the events alone: it hears each of them.
+        let id = self.subscribe(project, after, filter, false).await?;
         self.answered(id).await?;
         until.waits();
         let mut last = after;

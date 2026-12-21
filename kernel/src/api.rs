@@ -91,7 +91,7 @@ use axum::routing::{get, put};
 use futures::future::BoxFuture;
 use futures::stream::{SplitSink, SplitStream};
 use futures::{FutureExt, SinkExt, StreamExt};
-use hearing::{follow, once_let, opened, while_held};
+use hearing::{follow, once_let, open_again, opened, while_held};
 use origin::{origin_allowed, through_a_proxy};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -209,6 +209,13 @@ pub enum ClientFrame {
         after: i64,
         #[serde(default)]
         filter: EventFilter,
+        /// It follows a view it can read again: far behind the log's head,
+        /// it is told `resync` and reads the view anew rather than hear
+        /// each event it missed (#4826). One that only has the events, as
+        /// `banda follow`, says nothing and hears them all.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        view: bool,
     },
     Unsubscribe {
         #[ts(type = "number")]
@@ -837,6 +844,7 @@ pub(crate) async fn session(
                 project,
                 after,
                 filter,
+                view,
             } => {
                 match kernel.follow_held(caller.clone(), project).await {
                     Ok((project, held, told)) => {
@@ -844,7 +852,8 @@ pub(crate) async fn session(
                         let ok = serde_json::json!({ "subscription": id });
                         let _ = out.send(result(id, Ok(ok))).await;
                         let again = open_again(&kernel, project.id());
-                        let hears = follow(project, again, id, after, filter, told, out.clone());
+                        let to = out.clone();
+                        let hears = follow(project, again, id, after, view, filter, told, to);
                         let follower = tokio::spawn(while_held(id, held, out.clone(), hears));
                         if let Some(old) = subscriptions.insert(id, follower) {
                             old.abort();
@@ -924,23 +933,6 @@ pub(crate) async fn session(
     };
     if tokio::time::timeout(SILENT, goodbye).await.is_err() {
         writer.abort();
-    }
-}
-
-/// What ends once `project`, whose log closed, is open again: as a backup of
-/// it landed over it, under its own id.
-fn open_again(kernel: &Kernel, project: ProjectId) -> impl Future<Output = ()> + use<> {
-    // Weak, so a follower its session left behind keeps no Projects.
-    let (projects, mut opened) = (Arc::downgrade(&kernel.projects), kernel.opened.subscribe());
-    async move {
-        while let Some(projects) = projects.upgrade()
-            && crate::kernel::open_in(&projects, project).await.is_err()
-        {
-            drop(projects);
-            if opened.changed().await.is_err() {
-                return;
-            }
-        }
     }
 }
 
