@@ -1025,7 +1025,9 @@ impl Harnesses {
     }
 
     /// The list as its file says now. A file that changed into one that
-    /// does not read is logged, and the list before it stays.
+    /// does not read is logged, and the list before it stays. One emptied
+    /// does not read either: a save in place empties it, then writes it
+    /// (#3339).
     pub(crate) fn now(&self) -> Arc<[Harness]> {
         self.followed().0
     }
@@ -1036,6 +1038,10 @@ impl Harnesses {
         if let Some((path, was)) = list.file.take() {
             let (now, unread) = match read(&path) {
                 Ok(text) if text == was && list.unread.is_none() => (was, None),
+                Ok(Some(text)) if text.is_empty() => {
+                    let error = format!("{}: the file is empty", path.display());
+                    (Some(text), Some(error))
+                }
                 Ok(text) => match listed(&path, text.as_deref()) {
                     Ok(read) => {
                         list.limits = read.limits;
@@ -1459,6 +1465,18 @@ mod tests {
             list.find("fake").is_some(),
             "a file that does not read changes nothing"
         );
+        // A save in place empties the file, then writes it, wrong or right.
+        std::fs::write(&path, fake).unwrap();
+        assert!(list.read().is_ok());
+        for _ in 0..2 {
+            std::fs::write(&path, "").unwrap();
+            assert!(list.find("fake").is_some(), "one emptied changes nothing");
+            assert!(list.read().is_err());
+            std::fs::write(&path, "harness = 3").unwrap();
+            assert!(list.find("fake").is_some());
+        }
+        std::fs::write(&path, fake.replace("Fake", "Other")).unwrap();
+        assert_eq!(list.read().unwrap()[0].name, "Other");
     }
 
     #[test]
