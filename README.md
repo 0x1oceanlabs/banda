@@ -6,11 +6,17 @@
 
 Choose your agents. Connect your computers. Keep your work yours.
 
-[**Download**](https://github.com/0x1oceanlabs/banda/releases/latest) ·
-[Website](https://banda.so) · [Install](#install-it) ·
+[**Download**](https://banda.so/#install) ·
+[Watch the demo (23s, MP4)](https://raw.githubusercontent.com/0x1oceanlabs/banda/main/docs/images/basement-radio.mp4) ·
+[Install](#install-it) ·
 [Team setup](docs/team-server.md) · [Contributing](CONTRIBUTING.md)
 
 ![A demo Task in Banda beside the poster for Basement Radio](docs/images/banda.png)
+
+[![Latest release](https://img.shields.io/github/v/release/0x1oceanlabs/banda?label=release)](https://github.com/0x1oceanlabs/banda/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/0x1oceanlabs/banda/total?label=downloads)](https://github.com/0x1oceanlabs/banda/releases)
+[![License](https://img.shields.io/github/license/0x1oceanlabs/banda)](LICENSE)
+[![Build](https://img.shields.io/github/actions/workflow/status/0x1oceanlabs/banda/ci.yml?branch=main&label=build)](https://github.com/0x1oceanlabs/banda/actions/workflows/ci.yml?query=branch%3Amain)
 
 ## What you can do
 
@@ -60,7 +66,7 @@ Agents, and so does logging out.
 
 ### Linux
 
-Download the x64 [AppImage](https://github.com/0x1oceanlabs/banda/releases/latest)
+Download the x64 [AppImage](https://banda.so/#install)
 and run these commands in the download folder.
 
 ```sh
@@ -72,8 +78,7 @@ It needs FUSE 3 and adds itself to your launcher on its first start.
 
 ### Windows
 
-Download `banda-…-x64.exe` from the
-[latest release](https://github.com/0x1oceanlabs/banda/releases/latest)
+Download the [Windows installer](https://banda.so/#install)
 and run it. The installer works for your user without administrator rights.
 It's unsigned, so SmartScreen may warn and Smart App Control can block it.
 
