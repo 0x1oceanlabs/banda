@@ -175,7 +175,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   no words of the Task's: its notice names the Task by its ID alone
   (`Body::Notice.task`, as the catch-up's of one Task does), and the
   Pane reads its title by the Person's own `tasks` across their
-  Projects, after the line (#4613). It opens it once for the same Arc, Task, cause and turn
+  Projects, after the line (#4613), and again as one of this
+  machine is renamed (#4750). It opens it once for the same Arc, Task, cause and turn
   (`agents_woken`, a week), in a trusted Project, for an Arc of the same
   Person. A Task the Arc's Agent read in `tasks` at its Person's turn is
   kept as told so too (`wakes::shown`, by the turn its card's `turn`

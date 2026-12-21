@@ -2,8 +2,8 @@
  * An Arc's wake line in the new window (#4613): Banda's own line, and after
  * it, muted, the title of the Task it is of, read by the window as its
  * Person does; the wake carried none of its words. A long title is cut,
- * never the line's words; it opens the Task; a Task gone since shows the
- * line alone. Its pictures are `next-arc-wake-*.png`.
+ * never the line's words; it opens the Task; one renamed names the line
+ * anew; a Task gone since shows the line alone. Its pictures are `next-arc-wake-*.png`.
  */
 import { expect, test } from "@playwright/test"
 import {
@@ -81,6 +81,14 @@ test("an Arc's wake line is followed by the title of the Task it is of, cut befo
   expect(await cut(title)).toBe(true)
   expect(await cut(line)).toBe(false)
   await page.setViewportSize({ width: 1440, height: 900 })
+
+  // Renamed as the line shows, it names it anew (#4750); then back.
+  const rename = (to: string) =>
+    call(window!, "agents.rename", { thread: task.id, title: to })
+  rename("The guide")
+  await expect(card.getByRole("button", { name: "· The guide" })).toBeVisible()
+  rename(task.title)
+  await expect(title).toBeVisible()
 
   // It opens the Task.
   await title.click()

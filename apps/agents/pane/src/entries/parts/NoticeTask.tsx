@@ -6,11 +6,14 @@
  * the line's words. It opens the Task as a Task's link does; one the read
  * does not find, as one gone or on a machine not reached, shows nothing.
  * A line stays shown while its Task goes: clicked, it reads it again, and
- * one gone since opens nothing and leaves the line alone.
+ * one gone since opens nothing and leaves the line alone. A Task
+ * renamed since names the line anew (#4750), where it was found on this
+ * machine; one of another, or moved since, as the line is mounted next.
  */
-import { useCallback, useState } from "react"
-import type { Engine, ProjectId } from "@banda/contract"
+import { useCallback, useMemo, useState } from "react"
+import type { Engine, Params, ProjectId } from "@banda/contract"
 import type { TaskCard, ThreadList } from "@banda/contract/agents"
+import { READ_AGAIN, type Source, useLive } from "@banda/ui/hooks/use-live"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useThreadAround } from "../../thread/context"
 import { openElsewhere } from "./Messages"
@@ -24,12 +27,19 @@ export function NoticeTask({ thread }: { thread: string }) {
   const found = useRead(read)
   const [gone, setGone] = useState(false)
   const card = found.state === "ready" ? found.value : undefined
+  const home = card && !card.machine ? card.project : undefined
+  const source = useMemo(
+    () => (home === undefined ? null : titleSource(engine, home, thread)),
+    [engine, home, thread]
+  )
+  const named = useLive(engine, home ?? project, source)
   if (!card || gone) return null
+  const title = (named.state === "ready" && named.view.title) || card.title
   const opens = openElsewhere(acts.openFrom, {
     project: card.project,
     thread: card.task,
     project_name: card.project_name,
-    title: card.title,
+    title,
     machine: card.machine,
   })
   return (
@@ -42,42 +52,65 @@ export function NoticeTask({ thread }: { thread: string }) {
           () => opens?.()
         )
       }
-      title={card.title}
+      title={title}
       className="min-w-16 flex-1 truncate text-left text-muted-foreground/70 enabled:hover:text-foreground"
     >
-      · {card.title}
+      · {title}
     </button>
   )
 }
 
-/** The reads of Tasks' cards under way, by engine: lines of the same Task
- * share one, as each goes to every Project of the Person on each of their
- * machines; a line shown again after reads anew. */
-const reads = new WeakMap<Engine, Map<string, Promise<TaskCard | undefined>>>()
+type Named = { at: number; title?: string }
 
-/** The card of `thread`, read from `project` across the Person's Projects:
- * the read of it under way, if there is one. */
-function cardRead(
+/** The title of `thread`, a Task of `project` on this machine, followed as
+ * it is renamed there: the last it had once it left. */
+export function titleSource(
   engine: Engine,
   project: ProjectId,
   thread: string
-): Promise<TaskCard | undefined> {
-  const held = reads.get(engine) ?? new Map()
+): Source<Named> {
+  let title: string | undefined
+  return {
+    read: async () => {
+      const list = await oneRead(engine, project, { task: thread })
+      title = list.tasks.find((task) => task.id === thread)?.title ?? title
+      return { at: list.at, title }
+    },
+    filter: { module: "agents", subject: thread, kinds: ["thread.renamed"] },
+    apply: () => READ_AGAIN,
+  }
+}
+
+/** The reads of Tasks under way, by engine: lines of the same Task share
+ * one, as an Arc's chat has many, and a card's goes to every Project of the
+ * Person on each of their machines; a line shown again after reads anew. */
+const reads = new WeakMap<Engine, Map<string, Promise<ThreadList>>>()
+
+/** The Tasks `asked` of `project`: the same read under way, if there is
+ * one. */
+function oneRead(
+  engine: Engine,
+  project: ProjectId,
+  asked: Params<"agents.tasks">
+): Promise<ThreadList> {
+  const held = reads.get(engine) ?? new Map<string, Promise<ThreadList>>()
   reads.set(engine, held)
-  const key = `${project} ${thread}`
+  const key = JSON.stringify([project, asked])
   const under = held.get(key)
   if (under) return under
-  const card = engine
-    .call(
-      "agents.tasks",
-      { scope: "person", task: thread, short: true },
-      { project }
-    )
-    .then((list) => cardOf(list, thread))
+  const list = engine
+    .call("agents.tasks", asked, { project })
     .finally(() => held.delete(key))
-  held.set(key, card)
-  return card
+  held.set(key, list)
+  return list
 }
+
+/** The card of `thread`, read from `project` across the Person's
+ * Projects. */
+const cardRead = (engine: Engine, project: ProjectId, thread: string) =>
+  oneRead(engine, project, { scope: "person", task: thread, short: true }).then(
+    (list) => cardOf(list, thread)
+  )
 
 /** The card of `thread` where the read found it: in its own Project's list,
  * or another's, wherever it went since (a Task's ID is its own). */
