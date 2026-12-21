@@ -7,9 +7,9 @@
  * Inbox: the sidebar's own list of Your turn, its cards in its scope, so
  * the same keys work, but no tabs, Search or 1–4; the focus on its first
  * card, Esc giving it back where it was, Enter opening a card's Thread in
- * its Pane. "1 at work ›" shows the sidebar on Working, with the focus in
- * its list. The bar, whole and its middle close up, and the small inbox,
- * dark and light, as `sidebar-s15-<name>-<mode>.png`.
+ * its Pane. "1 at work ›" shows the sidebar with the pick in Working and
+ * the focus in its list. The bar, whole and its middle close up, and the
+ * small inbox, dark and light, as `sidebar-s15-<name>-<mode>.png`.
  *
  * Threads start from outside the Window, as `banda call` starts them: one
  * whose first message says "wait" works until the test ends, any other is
@@ -20,8 +20,9 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   call,
-  firstThread,
+  draftTask,
   GLASS,
+  placeOf,
   send,
   sidebarOf,
   startWindow,
@@ -39,7 +40,7 @@ test.afterEach(async () => {
 const countOf = (page: Page) =>
   page
     .getByRole("banner")
-    .locator("[data-part='center'] [data-widget='sidebar.counts'] button")
+    .locator("[data-zone='center'] [data-widget='sidebar.counts'] button")
 
 /** The bar's logo, named by what it shows. */
 const logoOf = (page: Page) =>
@@ -88,9 +89,9 @@ async function hide(page: Page) {
 }
 
 test("with the sidebar hidden, the counts in the bar's middle say whose turn it is and who works; the logo is the Mark alone, named by what it shows, Quiet too; with the sidebar shown no counts (ADR 0098, decision 22, as amended)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   const count = countOf(page)
   const logo = logoOf(page)
   await send(window, "wait one")
@@ -105,7 +106,7 @@ test("with the sidebar hidden, the counts in the bar's middle say whose turn it 
   await send(window, "call two")
   await expect(count).toHaveAccessibleName("2 done · 1 at work")
   await expect(logo).toHaveAccessibleName("Banda: Done")
-  // They stand in the bar's middle, and nothing stands beside the logo.
+  // They stand in the bar's middle, and none in the logo.
   const [bar, counted] = [
     await page.getByRole("banner").boundingBox(),
     await count.boundingBox(),
@@ -114,9 +115,6 @@ test("with the sidebar hidden, the counts in the bar's middle say whose turn it 
     Math.abs(counted!.x + counted!.width / 2 - (bar!.x + bar!.width / 2))
   ).toBeLessThan(2)
   await expect(logo.locator("span")).toHaveCount(0)
-  await expect(
-    page.getByRole("banner").locator(":scope > *").nth(1)
-  ).toHaveAttribute("data-part", "left")
 
   // Quiet on, the logo says so too.
   await page.keyboard.press("Alt+KeyQ")
@@ -133,9 +131,9 @@ test("with the sidebar hidden, the counts in the bar's middle say whose turn it 
 
 test("a click on the counts opens the small inbox under them: Your turn alone in the sidebar's cards and scope, the focus on the first; ↓ and S work as in the sidebar, 1–4 do nothing; Esc gives the focus back where it was; Enter opens the card's Thread in its Pane (ADR 0098, S15)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   for (const text of ["call one", "call two", "call three", "wait one"])
     await send(window, text)
   await hide(page)
@@ -205,16 +203,19 @@ test("a click on the counts opens the small inbox under them: Your turn alone in
 
 test('"N at work ›" opens the sidebar on Working with the focus in its list, by a click or by Tab and Enter; the small inbox never shows with the sidebar (ADR 0098, S15)', async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   for (const text of ["call one", "wait one", "wait two"])
     await send(window, text)
   await hide(page)
   const count = countOf(page)
   const inbox = inboxOf(page)
   const sidebar = sidebarOf(page)
-  const working = sidebar.getByRole("tab", { name: /^Working/ })
+  // The pick in Working, on one of its two cards.
+  const working = placeOf(sidebar, "Working").locator(
+    '[role=option][aria-selected="true"]'
+  )
   await expect(count).toHaveAccessibleName("1 done · 2 at work")
 
   // A click on "2 at work ›".
@@ -222,21 +223,19 @@ test('"N at work ›" opens the sidebar on Working with the focus in its list, b
   await expect(inbox.getByRole("listbox")).toBeFocused()
   await inbox.getByRole("button", { name: "2 at work ›" }).click()
   await expect(sidebar).toBeVisible()
-  await expect(working).toHaveAttribute("aria-selected", "true")
+  await expect(working).toHaveCount(1)
   await expect(sidebar.getByRole("listbox")).toBeFocused()
-  await expect(sidebar.getByRole("option")).toHaveCount(2)
   await expect(inbox).toBeHidden()
   await expect(count).toHaveCount(0)
 
   // By keys: Tab goes from the list to it, Enter takes it.
-  await sidebar.getByRole("tab", { name: /^Inbox/ }).click()
   await hide(page)
   await count.click()
   await expect(inbox.getByRole("listbox")).toBeFocused()
   await page.keyboard.press("Tab")
   await expect(inbox.getByRole("button", { name: "2 at work ›" })).toBeFocused()
   await page.keyboard.press("Enter")
-  await expect(working).toHaveAttribute("aria-selected", "true")
+  await expect(working).toHaveCount(1)
   await focusIs(page, "sidebar")
 
   // Alt+A with the small inbox open: the sidebar shows, and it goes.
@@ -274,9 +273,9 @@ async function look({ page, dir }: Window, mode: "dark" | "light") {
 
 test("the counts in the bar's middle, and the small inbox under them, dark and light (ADR 0098, decision 22, as amended)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   await wide(window)
   for (const text of [
     "Bench the window tests",
@@ -290,7 +289,7 @@ test("the counts in the bar's middle, and the small inbox under them, dark and l
   // One asks: the turn takes its colour, the loudest.
   const asks = "ask before the release"
   call(window, "agents.send", { harness: "fake", text: asks, settings: null })
-  await expect(cardOf(sidebarOf(page), asks)).toContainText("Asks")
+  await expect(cardOf(sidebarOf(page), asks)).toContainText("Run a check")
   await hide(page)
   const count = countOf(page)
   const inbox = inboxOf(page)
