@@ -8,13 +8,12 @@
  * checkout's engine takes no update of its own. With `BANDA_E2E_SHOTS`,
  * pictures at 1440 and 728 wide, light and dark, the glass off.
  */
-import { toSection } from "./window"
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, shot, SHOTS, withArc } from "./arc"
-import type { Window } from "./window"
+import { openTask, toSection, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -143,7 +142,6 @@ test("the update widget shows every machine in a word, asks before it stops Agen
   arc.send(project, "Port the runner image to 26.04, wait")
   const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
   window = await withArc(arc, {
-    old: true,
     dir,
     files: {
       "config/machine.toml": 'name = "laptop"\nicon = "laptop"\n',
@@ -276,21 +274,12 @@ test("a Pane on arc, of another build with a newer Banda in place, says so and o
     .toBe("done")
   const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
   window = await withArc(arc, {
-    old: true,
     dir,
     files: { "config/machine.toml": 'name = "laptop"\nicon = "laptop"\n' },
   })
   const { page } = window
   await answerUpdates(page, [])
-  await page
-    .getByRole("complementary", { name: "Sidebar" })
-    .getByRole("group", { name: "arc", exact: true })
-    .getByText("Bench the update")
-    .click()
-  const thread = page.getByRole("region", {
-    name: "Bench the update",
-    exact: true,
-  })
+  const thread = await openTask(page, "Bench the update")
   await expect(thread.getByText("You said: Bench the update")).toBeVisible()
   const pill = thread.locator("[data-machine-pill=arc]")
   // On this window's build, arc says nothing.
