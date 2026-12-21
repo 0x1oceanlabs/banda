@@ -27,7 +27,7 @@ test("a draft sent or emptied is kept no more", () => {
 test("a file that does not read holds no draft, and is written over", () => {
   for (const held of ["{not json", '{"a":"b"}', '[["a"],[1,2],"x"]']) {
     const native = fakeNative()
-    native.write("drafts.json", held)
+    native.write("drafts-one.json", held)
     const kept = drafts(native, "one")
     expect(kept.of("a")).toBe("")
     kept.keep("a", "now")
@@ -89,23 +89,25 @@ test("the bounds are the file's: the app holds a long draft whole while it lives
 test("another pairing cannot see an old Task or the new Task draft", () => {
   const native = fakeNative()
   native.write("drafts.json", JSON.stringify([["a", "from an older build"]]))
-  const old = drafts(native, "one")
+  const old = drafts(native, undefined)
   expect(old.of("a")).toBe("from an older build")
   separate(native, "one")
   const other = drafts(native, "two")
   expect(other.of("a")).toBe("")
   other.keep("a", "second")
-  old.keep("new", "first")
+  drafts(native, "one").keep("new", "first")
   expect(drafts(native, "two").of("new")).toBe("")
   expect(drafts(native, "one").of("a")).toBe("from an older build")
   expect(drafts(native, "one").of("new")).toBe("first")
   expect(drafts(native, "two").of("a")).toBe("second")
 })
 
-test("moving an older build's file never replaces a newer draft", () => {
+test("after a cancellation the next attempt saves the updated original", () => {
   const native = fakeNative()
-  native.write("drafts.json", JSON.stringify([["a", "old"]]))
-  drafts(native, "one").keep("a", "new")
+  const original = drafts(native, undefined)
+  original.keep("a", "old")
+  separate(native, "one")
+  original.keep("a", "new")
   separate(native, "one")
   expect(drafts(native, "one").of("a")).toBe("new")
   expect(drafts(native, "two").of("a")).toBe("")
@@ -121,7 +123,6 @@ test("two devices admitted on the same machine never share a draft", () => {
 test("a legacy file without a known owner stays apart from a new pairing", () => {
   const native = fakeNative()
   native.write("drafts.json", JSON.stringify([["new", "private"]]))
-  separate(native, undefined)
   expect(drafts(native, "another").of("new")).toBe("")
-  expect(native.read("drafts-unassigned.json")).toContain("private")
+  expect(native.read("drafts.json")).toContain("private")
 })

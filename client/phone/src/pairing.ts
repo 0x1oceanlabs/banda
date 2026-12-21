@@ -17,6 +17,8 @@ export type Paired = {
   hostKey: string
   /** The machine's address, as the link made it. */
   address: string
+  /** Only a pairing from before Pair again owns the old drafts file. */
+  scoped?: true
 }
 
 /** A machine and who it admitted. Another invitation on the same
@@ -31,11 +33,11 @@ const text = (value: unknown): value is string =>
 /** The pairing kept from before, if it reads. */
 export function kept(native: Native): Paired | undefined {
   try {
-    const { device, hostKey, address } = JSON.parse(
+    const { device, hostKey, address, scoped } = JSON.parse(
       native.read(KEPT) ?? "null"
     ) as Partial<Paired>
     return text(device) && text(hostKey) && text(address)
-      ? { device, hostKey, address }
+      ? { device, hostKey, address, ...(scoped === true && { scoped }) }
       : undefined
   } catch {
     return undefined
@@ -65,7 +67,8 @@ export function pair(
   link: Link,
   text: string,
   name: string,
-  heard: (asking: Asking, relay: string, paired?: Paired) => void
+  heard: (asking: Asking, relay: string, paired?: Paired) => void,
+  previous?: Paired
 ): (() => void) | "cut" | undefined {
   const read = invitation(text)
   if (!read || read === "cut") return read
@@ -81,14 +84,18 @@ export function pair(
   }
   // The old pairing stays until its replacement has been proved and
   // kept. Prepare its drafts before spending a new invitation.
-  const previous = kept(native)
-  separate(native, previous && owner(previous))
+  if (previous && !previous.scoped) separate(native, owner(previous))
   return askAtDoor(
     address,
     { key: link.key, sign: link.sign, name, kind: "phone" },
     (asking) => {
       if (asking.state !== "paired") return heard(asking, read.relay)
-      const paired = { device: asking.device, hostKey: asking.hostKey, address }
+      const paired: Paired = {
+        device: asking.device,
+        hostKey: asking.hostKey,
+        address,
+        scoped: true,
+      }
       try {
         native.write(KEPT, JSON.stringify(paired))
       } catch {

@@ -5,7 +5,7 @@ import { Modal, Pressable, ScrollView, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { Glass } from "./glass"
-import { Icon } from "./icons"
+import { Dot, Icon } from "./icons"
 import { dim, sheet, size, type, useLook, weight } from "./look"
 import { listSaid, settingsSaid as said } from "./words"
 
@@ -92,7 +92,7 @@ export function Settings({
                 <Text numberOfLines={1} style={styles.name}>
                   {name}
                 </Text>
-                <View style={[styles.dot, open && styles.on]} />
+                <Dot open={open} />
                 <Text style={styles.muted}>{open ? said.on : said.off}</Text>
               </View>
             ))}
@@ -175,13 +175,6 @@ const useStyles = sheet((look) => ({
   name: { ...type.prose, color: look.foreground, flex: 1 },
   label: { ...type.prose, color: look.foreground },
   muted: { ...type.ui, color: look.muted },
-  dot: {
-    width: size.s2,
-    height: size.s2,
-    borderRadius: size.full,
-    backgroundColor: look.muted,
-  },
-  on: { backgroundColor: look.linked },
   hint: {
     ...type.meta,
     color: look.muted,

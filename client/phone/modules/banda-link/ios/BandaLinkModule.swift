@@ -122,7 +122,11 @@ public class BandaLinkModule: Module {
     Function("random") { (length: Int) -> String in try linked { try linkRandom(length: UInt32(length)) } }
 
     Function("read") { (name: String) -> String? in
-      try? String(contentsOf: try self.kept(name), encoding: .utf8)
+      do {
+        return try String(contentsOf: try self.kept(name), encoding: .utf8)
+      } catch CocoaError.fileReadNoSuchFile {
+        return nil
+      }
     }
 
     Function("write") { (name: String, text: String) in
