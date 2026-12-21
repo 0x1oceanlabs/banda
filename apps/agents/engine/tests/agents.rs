@@ -11679,7 +11679,7 @@ async fn a_watch_is_kept_only_where_the_door_lets_a_message_in() {
     says("refuse").await.unwrap();
     home.finish(Some(&b), "count again").await;
     let view = work.until(&a, |view| !notices(view).is_empty()).await;
-    let news = notices(&view);
+    let news = agent_reads(&view);
     assert!(news[0].contains("since you began to wait"), "{news:?}");
     assert!(!news[0].contains("count again"), "{news:?}");
 }
@@ -11874,7 +11874,7 @@ async fn the_news_of_a_wait_an_older_engine_carries_says_to_update_it() {
         .unwrap();
     on_arc.finish(Some(&a), "count").await;
     let view = on_mac.until(&b, settled(4)).await;
-    let news = notices(&view);
+    let news = agent_reads(&view);
     assert!(news[2].contains("is your Person's to let in"), "{news:?}");
 }
 
@@ -11898,7 +11898,7 @@ async fn the_news_of_a_wait_on_a_project_not_trusted_leaves_out_its_reply() {
         .unwrap();
     home.finish(Some(&b), "count").await;
     let view = work.until(&a, settled(2)).await;
-    let news = notices(&view);
+    let news = agent_reads(&view);
     assert_eq!(news.len(), 1, "{:?}", texts(&view));
     let id = b.as_str().unwrap();
     assert!(
@@ -11907,6 +11907,9 @@ async fn the_news_of_a_wait_on_a_project_not_trusted_leaves_out_its_reply() {
     );
     assert!(news[0].contains("is your Person's to let in"), "{news:?}");
     assert!(!news[0].contains("hi there"), "{news:?}");
+    // Its Person reads a sentence of their own, the Task by its ID (#4731).
+    let ended = "A Task it waited on ended its turn or left.".to_owned();
+    assert_eq!(person_lines(&view), [(ended, Some(b.clone()))]);
     assert!(!asking(&view), "{:?}", texts(&view));
 
     // "Accept" said of that Project takes its reply too.
@@ -11918,9 +11921,9 @@ async fn the_news_of_a_wait_on_a_project_not_trusted_leaves_out_its_reply() {
     home.finish(Some(&b), "count").await;
     let view = work.until(&a, settled(3)).await;
     assert!(
-        notices(&view)[1].starts_with("Task \"hi there\""),
+        agent_reads(&view)[1].starts_with("Task \"hi there\""),
         "{:?}",
-        notices(&view)
+        agent_reads(&view)
     );
 }
 

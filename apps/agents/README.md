@@ -817,6 +817,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   news of the end, "You meant to: …" (`waits::meant`): a time come, a
   Task's turn ended or gone, an App's news, a wait that lasted its time,
   and an end with no news of its own, as the answer of a Task it asked.
+  They are the Agent's own note: its line carries them, never the line
+  its Person reads (#4731). A wait on a Task gives its Person a sentence
+  of their own too, "A Task it waited on ended its turn.", with the Task
+  by its ID (`Body::Notice.task`), where the Agent reads Banda's words
+  with its ID and reply (`waits::of_task`, beside `waits::watch_ended`).
   A wait asked again takes the words it gives, or none. That line, in
   that Task, carries them, and the list's entry of it as the Person it
   acts for reads it (`listing.rs`): no wait's fact, label or card, no
