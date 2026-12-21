@@ -787,6 +787,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             engine={engine}
             project={project}
             thread={thread}
+            pick={next && alone && focused && !covered ? run : undefined}
             state={state}
           />
         )}

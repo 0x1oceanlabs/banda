@@ -140,6 +140,10 @@ test("Talk it over drafts only the chosen answer and waits for Submit", async ()
   await expect(
     question.getByRole("radio", { name: /Keep both/ })
   ).not.toBeChecked()
+  // With room for both, drafting leaves the side tab in front.
+  await expect(card.locator("[data-tile][data-focused=true]")).toContainText(
+    "Keep both until migration is complete."
+  )
   await pictures(window, "side-answer")
   await field.click()
   await field.fill(text + " Check again next week.")
@@ -186,4 +190,89 @@ test("the side chat reads the selected card, and can draft again after a rewind"
   await expect(field).toHaveValue("Again:")
   await draft.click()
   await expect(field).toHaveValue(/Again: Keep both layouts/)
+})
+
+test("a narrow card reveals the answer draft, keeps the tab and can draft a message too", async () => {
+  const { card } = await twoQuestions()
+  await window.page.setViewportSize({ width: 420, height: 900 })
+  const question = card.getByRole("group", {
+    name: "Which layout stays?",
+    exact: true,
+  })
+  const field = question.getByLabel("In your own words")
+  await field.fill("For now:")
+  await question.getByRole("button", { name: "Talk it over" }).click()
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  const tab = card.getByRole("tab", { name: "Side chat" })
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("Keep both for now.")
+  await box.press("Enter")
+  const draft = side.getByRole("button", { name: "Put in my answer" })
+  await expect(draft).toBeEnabled()
+  await expect(question).toBeHidden()
+  await pictures(window, "side-narrow-tab", [420])
+  await draft.click()
+  await expect(field).toBeVisible()
+  await expect(field).toHaveValue(
+    "For now: Keep both layouts until the migration is complete."
+  )
+  await expect(tab).toHaveAttribute("aria-selected", "false")
+  await expect(side).toBeHidden()
+  await pictures(window, "side-narrow-answer", [420])
+  const main = card.getByRole("textbox", { name: "Message to Fake AI" })
+  await main.fill("/side")
+  await main.press("Enter")
+  await side.getByRole("button", { name: "Put in my message" }).click()
+  await expect(side).toBeHidden()
+  await expect(main).toContainText(
+    "Keep both layouts until the migration is complete."
+  )
+  await expect(field).toHaveValue(/^For now:/)
+  await expect(
+    card.getByRole("log").getByText(/Keep both layouts/)
+  ).toHaveCount(0)
+})
+
+test("a draft that arrives under a sub-agent screen leaves it in front", async () => {
+  window = await startWindow()
+  const { card } = await cardTask(window, "remember apples")
+  await expect(card.getByText("I will remember apples.")).toBeVisible()
+  await window.page.setViewportSize({ width: 420, height: 900 })
+  const box = card.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("/side sub-agents nested")
+  await box.press("Enter")
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  await expect(side.getByText(/^The sub-agents said:/)).toBeVisible()
+  await side
+    .getByRole("button", { name: "Read a.txt one line", exact: true })
+    .click()
+  const open = side
+    .locator("[data-slot=subagent]")
+    .getByRole("button", { name: "Open", exact: true })
+  const draft = side.getByRole("button", { name: "Put in my message" })
+  await expect(draft).toBeEnabled()
+  // The Person can open a screen before even a fast draft returns.
+  await draft.evaluate(
+    (button, next) => {
+      if (!(
+        button instanceof HTMLButtonElement && next instanceof HTMLButtonElement
+      ))
+        throw new Error("Missing draft or sub-agent button")
+      button.click()
+      next.click()
+    },
+    await open.elementHandle()
+  )
+  const screen = card.locator("[data-slot=subagent-screen]")
+  await expect(screen).toBeVisible()
+  await expect(
+    card
+      .locator('[data-scope="composer"]')
+      .filter({ hasText: "Keep both layouts" })
+  ).toHaveCount(1)
+  await expect(screen).toBeVisible()
+  await expect(card.getByRole("tab", { name: "Side chat" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
 })
