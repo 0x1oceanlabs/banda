@@ -369,7 +369,7 @@ function group(input: Row[]): Line[] {
 
 /** A turn folds once it is done or a Person stopped it. One that failed
  * stays open, so its Person sees what went wrong. One stopped says so in
- * its fold, and only there. */
+ * its fold, and only there, unless its end says why. */
 const FOLDS: ReadonlySet<TurnView["state"]> = new Set(["done", "stopped"])
 
 function fold(lines: Line[], turns: TurnView[], inChat = false): Line[] {
@@ -457,7 +457,9 @@ function fold(lines: Line[], turns: TurnView[], inChat = false): Line[] {
       })
       for (const at of rows) gone.add(at)
     }
-    if (turn.state === "stopped") {
+    // Its fold says it stopped; what the engine said of why stays in sight
+    // under it, as a plan its Person did not approve (#4744).
+    if (turn.state === "stopped" && !turn.reason) {
       const ended = lines.findIndex(
         (line) => line.kind === "ended" && line.turn.id === turn.id
       )
@@ -835,12 +837,19 @@ export function workOf(lines: Line[]): Item[] {
   )
 }
 
-/** What a folded turn says about itself. */
+/** What a folded turn says about itself. One whose end says why it
+ * stopped may not be its Person's Stop, as a plan they did not approve
+ * (#4744): it says only that it stopped, and its end the rest, also of a
+ * Stop its Harness did not answer in time. */
 export function foldTitle({
   took,
   stopped,
-}: Pick<Line & { kind: "fold" }, "took" | "stopped">): string {
+  turn,
+}: Pick<Line & { kind: "fold" }, "took" | "stopped"> & {
+  turn?: Pick<TurnView, "reason">
+}): string {
   const time = took === undefined ? undefined : duration(took)
+  if (stopped && turn?.reason) return time ? `Stopped after ${time}` : "Stopped"
   if (stopped) return time ? `You stopped after ${time}` : "You stopped it"
   return time ? `Worked for ${time}` : "Worked"
 }

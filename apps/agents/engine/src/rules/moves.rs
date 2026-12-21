@@ -29,6 +29,9 @@ pub struct TurnFacts {
     /// It runs and was asked to stop: by a Person, or by Banda for a
     /// message its Harness cannot take while it works.
     pub stopping: bool,
+    /// The last thing its Agent did in it was to ask for its plan, and
+    /// its Person did not approve it.
+    pub plan_declined: bool,
     /// A turn of its Thread runs.
     pub works: bool,
     /// The turn that runs is one the Agent opened by itself.
@@ -56,6 +59,7 @@ impl TurnFacts {
             latest: true,
             held: false,
             stopping: false,
+            plan_declined: false,
             works: false,
             own_works: false,
             waits: false,
@@ -162,6 +166,8 @@ impl Step {
 }
 
 const ENDED: &str = "This turn has ended.";
+/// Why a turn its Harness ended as its plan was not approved stopped.
+const PLAN_DECLINED: &str = "The plan was not approved. Tell the Agent what to change.";
 const TAKEN: &str = "The Agent has taken this message, so it can no longer be changed.";
 const READ: &str = "The Agent has read this message, so it can no longer be changed.";
 
@@ -270,6 +276,14 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
                 // told it, was stopped once a stop was asked, however its
                 // Harness ended it.
                 _ if turn.by_notice && turn.stopping => Ending::new(Stopped, None),
+                // A Harness that cancels a turn as its plan was not
+                // approved, as Claude Code's adapter does on "No, keep
+                // planning", ended it on the Person's answer: a stop, and
+                // what waits in the queue goes on, as their next word
+                // (#4744).
+                Stopped if !turn.stopping && turn.plan_declined => {
+                    Ending::new(Stopped, Some(PLAN_DECLINED))
+                }
                 // A Harness that cancels a turn nobody stopped failed it, so
                 // nobody reads a stop that no one made.
                 Stopped if !turn.stopping => Ending::failed(
@@ -361,6 +375,13 @@ mod tests {
     fn stopping(turn: TurnFacts) -> TurnFacts {
         TurnFacts {
             stopping: true,
+            ..turn
+        }
+    }
+
+    fn declined(turn: TurnFacts) -> TurnFacts {
+        TurnFacts {
+            plan_declined: true,
             ..turn
         }
     }
@@ -459,6 +480,8 @@ mod tests {
             ("its Harness died", own(Running),                              harness_stopped(), "Failed H"),
             ("cancelled unasked", of(Running),                              cancelled(),       "Failed"),
             ("cancelled asked",  stopping(of(Running)),                     cancelled(),       "Stopped"),
+            ("plan declined",    declined(of(Running)),                     cancelled(),       "Stopped"),
+            ("declined, done",   declined(of(Running)),                     done(),            "Done"),
             ("asked, then done", stopping(of(Running)),                     done(),            "Done"),
             ("the Agent's own",  stopping(own(Running)),                    done(),            "Stopped"),
             ("for a message",    of(Running),                               Event::GiveWay,    "Running AskStop"),

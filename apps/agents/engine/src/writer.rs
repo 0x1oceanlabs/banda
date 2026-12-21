@@ -126,6 +126,7 @@ pub fn known(sql: &Connection, turn: &store::Turn) -> Result<TurnFacts, Error> {
     );
     Ok(TurnFacts {
         restarted: going == Some(turn.id),
+        plan_declined: store::plan_declined(sql, turn)?,
         ..known
     })
 }

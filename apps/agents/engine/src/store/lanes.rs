@@ -7,7 +7,8 @@
 //! (`lane_items`, `lane_questions`) stay with the items in `store.rs`,
 //! which finds a lane's Thread through [`LANES_THREAD`].
 
-use super::{ITEM, OPEN_QUESTION, column, json, open_word, read_item, word, word_of};
+use super::questions::{OPEN_QUESTION, open_word};
+use super::{ITEM, column, json, read_item, word, word_of};
 use crate::model::{
     Crew, CrewEnded, CrewId, CrewState, Item, ItemId, Lanes, LatestTurn, Subagent, SubagentId,
     SubagentState, ThreadId, ToolStatus, TurnId,
