@@ -45,7 +45,9 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs"
+import { type AddressInfo, connect } from "node:net"
 import { tmpdir } from "node:os"
+import { createServer } from "node:tls"
 import { dirname, join, relative, resolve } from "node:path"
 import { expect, type Locator, type Page } from "@playwright/test"
 import { apart } from "../../../sdk/contract/test/built"
@@ -707,6 +709,7 @@ export const withArc = async (
       ...files,
     },
     env: { PATH: `${arc.bin}:${process.env.PATH}` },
+    testCerts: true,
     dir,
   }).then(async (window) => {
     if (atDoor()) await handedArc(window, arc)
@@ -735,6 +738,7 @@ export async function handedArc(window: Window, arc: Arc): Promise<void> {
   const { door } = JSON.parse(
     readFileSync(join(arc.env.BANDA_STATE!, "engine.json"), "utf8")
   ) as { door: number }
+  const port = await tlsDoor(arc, door)
   const devices = JSON.parse(window.banda("devices", "list")).ok.devices as {
     id: string
     kind: string
@@ -746,11 +750,47 @@ export async function handedArc(window: Window, arc: Arc): Promise<void> {
       {
         name: "arc",
         host_key: hostKey,
-        door: `http://127.0.0.1:${door}`,
+        door: `https://localhost:${port}`,
         device: browser.id,
       },
     ],
   })
+}
+
+/**
+ * arc's door `door` served over TLS on this machine's loopback, as a
+ * door a browser is handed is `https://` (ADR 0124): by a certificate
+ * made for `localhost` in arc's folder, which the tab takes as its
+ * context was told (`testCerts`), and none of Banda's. Each connection is
+ * carried to the door as it is, its `Host` and `Origin` the tab's. It
+ * listens until arc closes. Its port.
+ */
+async function tlsDoor(arc: Arc, door: number): Promise<number> {
+  const key = join(arc.dir, "door-key.pem")
+  const cert = join(arc.dir, "door-cert.pem")
+  const made =
+    "req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes " +
+    "-days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost"
+  execFileSync("openssl", [...made.split(" "), "-keyout", key, "-out", cert], {
+    stdio: "ignore",
+  })
+  const server = createServer(
+    { key: readFileSync(key), cert: readFileSync(cert) },
+    (tab) => {
+      const there = connect(door, "127.0.0.1")
+      tab.pipe(there).pipe(tab)
+      tab.on("error", () => there.destroy())
+      there.on("error", () => tab.destroy())
+    }
+  )
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const close = arc.close
+  arc.close = () => {
+    server.close()
+    close()
+  }
+  return (server.address() as AddressInfo).port
 }
 
 /**
