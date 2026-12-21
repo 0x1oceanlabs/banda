@@ -1545,8 +1545,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   (`ModuleProject::ask`), and `entries::for_arc` answers there. Both
   Projects trusted, neither named out by the other's Person (#3518), the
   Arc hearing that Project as its row keeps it now (`starters::hears_project`,
-  not the wakes' cache), no Arc's Task, and an entry whole only for a
-  message or a reply. It writes nothing there. An engine from before
+  not the wakes' cache), no Task that carries an Arc's conversation, and
+  an entry whole only for a message or a reply. It writes nothing there.
+  Such a Task, an Arc's or one forked from it or beside it
+  (`store/arc_talk.rs`), is not waited on, its Questions nor its card
+  shown to another Project's Agent either, and its news wakes only its
+  own Project's Arcs. An engine from before
   refuses `entries_for`, and the road says that machine's Banda is older.
 - **Agents talk by writing to each other's Threads** (ADR 0019, decision
   4). One module is the door, `talk.rs`: an Agent's tell and its ask of
