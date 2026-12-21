@@ -116,7 +116,11 @@ const THREAD: Shown = {
 const said = () => ({
   title: vi.fn(),
   opens: vi.fn(),
-  writes: { put: vi.fn(), takes: vi.fn(() => () => {}), asking: vi.fn() },
+  writes: {
+    put: vi.fn(),
+    takes: vi.fn<Said["writes"]["takes"]>(() => () => {}),
+    asking: vi.fn(),
+  },
 })
 
 test("the route names a Pane by its Project, its kind and the ID of what it shows, and nothing else", () => {
@@ -150,9 +154,7 @@ test("it draws the Pane alone: no tile, header or sidebar, nothing in focus, no 
   expect(told.writes.asking).toHaveBeenLastCalledWith(false)
   // What the place wrote goes as the composer's Send does, and is held
   // as it is: this test's machine is away, and no queue keeps it.
-  const [[send]] = told.writes.takes.mock.calls as unknown as [
-    [(text: string) => Promise<unknown>],
-  ]
+  const [send] = told.writes.takes.mock.calls[0]!
   let sent: unknown
   await act(async () => void (sent = await send("hello")))
   expect(sent).toEqual({
@@ -232,9 +234,7 @@ test("a machine with no Account on gives the first message back with why (#5019)
     { ...THREAD, shows: NEW },
     Promise.resolve({ at: 2 })
   )
-  const [[send]] = told.writes.takes.mock.calls as unknown as [
-    [(text: string) => Promise<unknown>],
-  ]
+  const [send] = told.writes.takes.mock.calls[0]!
   expect(await send("hello")).toMatchObject({
     unsent: expect.stringContaining("Settings → Agents"),
   })

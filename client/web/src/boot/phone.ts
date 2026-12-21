@@ -107,6 +107,22 @@ export const TAKES_IN = 10_000
 /** What was written before a Thread took the box, sent once one does. */
 const early = new Set<() => Promise<void>>()
 
+/** One sender at a time, even if the Thread hands over the box again
+ * while a send is pending. A message still waiting keeps its deadline. */
+let taking = false
+async function takeEarly() {
+  if (taking) return
+  taking = true
+  try {
+    for (const next of early) {
+      if (box?.route !== location.hash) break
+      await next()
+    }
+  } finally {
+    taking = false
+  }
+}
+
 /** Sends what the Person wrote in the app's box, `id`, under `route`,
  * by the Pane's send, and says once what became of it. One written
  * before a Thread took the box waits for it a while (`TAKES_IN`); one
@@ -301,9 +317,7 @@ const forRoute = (route: string) => {
       takes: (send: (text: string) => Promise<Sent>) => {
         if (route !== location.hash) return () => {}
         const taken = (box = { route, send })
-        // Each in turn, as the Thread sends one at a time: the first now.
-        const [first, ...rest] = early
-        if (first) void rest.reduce((last, now) => last.then(now), first())
+        void takeEarly()
         return () => {
           if (box === taken) box = undefined
         }

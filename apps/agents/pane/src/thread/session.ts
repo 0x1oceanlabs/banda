@@ -340,6 +340,7 @@ export function useThreadSession({
   )
   const first = useStartsOn(engine)
   const startsOn = first.starts
+  const machineChooses = thread === null && !args.harness
   const harness =
     thread === null
       ? args.harness || startsOn?.id || ""
@@ -792,7 +793,7 @@ export function useThreadSession({
     /** The account a new Thread starts on, as its machine says. */
     startsOn,
     /** A first message written before the machine names an Account waits. */
-    waitingForAccount: thread === null && !args.harness && first.waiting,
+    waitingForAccount: machineChooses && first.waiting,
     /** Whether its mode shows: in No Project, once another Project read
      * it; before, the engine gives it (`drafted`). */
     modeShown: !unplaced || everyDefaults?.[harness] !== undefined,
@@ -820,12 +821,7 @@ export function useThreadSession({
       replies?: string,
       told?: (why: string) => void
     ) => {
-      if (
-        told &&
-        thread === null &&
-        !args.harness &&
-        (!harness || first.refusal)
-      ) {
+      if (told && machineChooses && (!harness || first.refusal)) {
         told(
           first.refusal ??
             "No account is on. Set up an Agent in Settings → Agents on the machine."
