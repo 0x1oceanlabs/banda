@@ -8,7 +8,13 @@
  * satisfies it, and stays with its desktop adapter in
  * `client/web/src/boot/` (decision 4).
  */
-import type { Address, Engine, Params, ProjectId } from "@banda/contract"
+import type {
+  Address,
+  Engine,
+  Invited,
+  Params,
+  ProjectId,
+} from "@banda/contract"
 import type { BuildThere, Machine, Tried } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
 import type { HostsDevice } from "./hosts"
@@ -311,8 +317,8 @@ export interface Device extends Pick<PaneDevice, "has"> {
     terminalArgs: (ssh: string, remote: string) => Promise<string[]>
     suggestions: () => Promise<string[]>
     /** What answers at `door`, an `https` address, and what this device
-     * asks there by. */
-    door: (door: string, hostKey?: string) => Promise<DoorFound | RelayRefused>
+     * asks there by; `invited`, the invitation of the link it came by. */
+    door: (door: string, invited?: Invited) => Promise<DoorFound | RelayRefused>
     /** This device's signature of its `ask` at a door. */
     ask: (message: string) => Promise<string>
     /** Adds the machine at `door`, by the `name` it said, which let this

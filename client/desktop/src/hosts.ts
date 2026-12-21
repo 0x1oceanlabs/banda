@@ -49,7 +49,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { ChildProcessSpawner } from "effect/process"
-import { helloTo } from "@banda/contract"
+import { helloTo, type Invited } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import { moved, wasOf } from "./doors-moved"
 import {
@@ -291,11 +291,12 @@ export class Hosts extends Context.Service<
      * and its host key; and this device's key and name, to ask there by
      * (ADR 0152, decision 1); or, for an invitation's link at a relay
      * that refuses this device, the relay's words and this device's key.
-     * It fails for an address Banda takes for no door, one nothing
+     * An invitation's secret goes to this machine's engine's dial there
+     * alone. It fails for an address Banda takes for no door, one nothing
      * answers at, and what is not Banda's door. */
     readonly door: (
       door: string,
-      hostKey?: string
+      invited?: Invited
     ) => Effect.Effect<DoorFound | RelayRefused, Refused>
     /** This device's signature of the page's `ask` at a door; none for
      * anything else. */
@@ -822,8 +823,8 @@ export class Hosts extends Context.Service<
                 )
               // The host key an invitation's link names, where it does.
               const linked =
-                invited !== undefined && HOST_KEY.test(invited)
-                  ? invited
+                invited !== undefined && HOST_KEY.test(invited.hostKey)
+                  ? invited.hostKey
                   : undefined
               if (!isDoor(door) && !(linked && RELAY.test(door)))
                 return yield* refuse(
@@ -847,7 +848,11 @@ export class Hosts extends Context.Service<
                   return yield* refuse(
                     `That machine is added already: it is ${added} in hosts.toml.`
                   )
-                const dialled = yield* run.dial(linked, door)
+                // By the pass its secret makes, which this device is
+                // let in by before it is paired there (#4960).
+                const dialled = yield* run.dial(linked, door, {
+                  pass: invited?.secret,
+                })
                 if (dialled === undefined)
                   return yield* refuse(
                     `This machine's engine did not dial through ${door}.`

@@ -359,7 +359,9 @@ says nothing in five seconds still refuses. A device not paired there
 yet hands the invitation's secret as `pass`, and is dialled by the pass
 key it makes in place of its own (`Pass`); that endpoint and its port go
 as long as pairing takes after the last dial by it, by when its
-invitation is used or out of time. The seed is
+invitation is used or out of time. A pass the relay refuses, it is
+dialled by its own key, as a relay that keeps its own list may hold
+that one, and the relay's word is that dial's. The seed is
 held in memory alone, and prints nothing of itself (`Seed`), nor does
 the secret. Only a
 program on the machine dials: its line is marked `here`

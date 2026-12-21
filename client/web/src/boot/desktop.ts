@@ -9,7 +9,7 @@
  * machine's door, each part does nothing, and what answers says so, but
  * the engine: a browser's is the door that served it (`browser.ts`).
  */
-import type { Address, Engine } from "@banda/contract"
+import type { Address, Engine, Invited } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
 import {
@@ -250,8 +250,11 @@ export const device = {
       desktop()?.sshSuggestions() ?? Promise.resolve([]),
     /** What answers at `door`, and what this device asks there by (ADR
      * 0152, decision 1). */
-    door: (door: string, hostKey?: string): Promise<DoorFound | RelayRefused> =>
-      desktop()?.hostDoor(door, hostKey ?? null) ?? elsewhere(),
+    door: (
+      door: string,
+      invited?: Invited
+    ): Promise<DoorFound | RelayRefused> =>
+      desktop()?.hostDoor(door, invited ?? null) ?? elsewhere(),
     /** This device's signature of its `ask` at a door. */
     ask: (message: string): Promise<string> =>
       desktop()?.hostAsk(message) ?? elsewhere(),

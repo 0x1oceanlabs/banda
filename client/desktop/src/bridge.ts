@@ -26,6 +26,7 @@ import type {
 } from "@banda/core"
 import { FILES_BRIDGE } from "@banda/ui/desktop"
 import { bridge, type HostOf, invoke, push, send } from "@banda/contract/bridge"
+import type { Invited } from "@banda/contract"
 import type { Look } from "@banda/contract/look"
 
 export type { Notice } from "@banda/notifications-pane/desktop"
@@ -118,10 +119,10 @@ export const BRIDGE = bridge({
   sshSuggestions: invoke<[], string[]>(),
   /** What answers at `door`, a door's address: the machine's own name
    * and host key, as its door's line says them, and this device's key
-   * and name, to ask there by (ADR 0152, decision 1). Fails with why
-   * not. */
+   * and name, to ask there by (ADR 0152, decision 1); `invited`, the
+   * invitation of the link it came by. Fails with why not. */
   hostDoor: invoke<
-    [door: string, hostKey: string | null],
+    [door: string, invited: Invited | null],
     DoorFound | RelayRefused
   >(),
   /** This device's signature of the page's `ask` at a door; fails for
