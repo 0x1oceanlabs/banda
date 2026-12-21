@@ -27,12 +27,12 @@ use crate::checkpoint;
 use crate::folder::{commit, lay};
 use crate::repo::Repo;
 use crate::run::Opts;
-use banda_kernel::{Bundled, Environment, Left, LeftOut, Refusal};
+use banda_kernel::{Bundled, Environment, Left, LeftOut, ProjectCopy, Refusal};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// Where a backup's snapshot and stashes are kept while its bundle is
 /// written, and only then.
@@ -607,13 +607,174 @@ async fn is_whole(repo: &Repo, held: &Bundled) -> Result<(), Refusal> {
 /// file landed till the Copy is made: named by its snapshot too, so it
 /// never takes a branch that is there.
 fn kept_on(name: &str, snapshot: &str) -> String {
-    let at = snapshot.get(..8).unwrap_or(snapshot);
-    format!("{}{at}", kept_of(name))
+    branch_at(name, "restored", snapshot)
 }
 
 /// What every branch [`kept_on`] names for the Copy `name` begins with.
 fn kept_of(name: &str) -> String {
     format!("{}-restored-", crate::copy::branch_of(name))
+}
+
+/// The branch the work of the Copy `name` is on once it is laid, till the
+/// engine's next start finds the Copy whole ([`sweep_laid`]): named by its
+/// snapshot, as [`kept_on`]'s is.
+fn laid_on(name: &str, snapshot: &str) -> String {
+    branch_at(name, "laid", snapshot)
+}
+
+/// The branch of the Copy `name`'s work `kind`, by its snapshot.
+fn branch_at(name: &str, kind: &str, snapshot: &str) -> String {
+    let at = snapshot.get(..8).unwrap_or(snapshot);
+    format!("{}-{kind}-{at}", crate::copy::branch_of(name))
+}
+
+/// The branches `pattern` matches that are checked out nowhere, each by
+/// its name under `refs/heads/` and the commit it is at: one checked out
+/// is a Copy's own.
+async fn unchecked(repo: &Repo, pattern: &str) -> Result<Vec<(String, String)>, Refusal> {
+    let listed = [
+        "for-each-ref",
+        "--format=%(objectname) %(refname) %(worktreepath)",
+        pattern,
+    ];
+    let listed = repo.run(listed, Opts::default()).await?.text();
+    let found = (listed.lines()).filter_map(|line| {
+        let mut parts = line.splitn(3, ' ');
+        let (at, branch) = (parts.next()?, parts.next()?.strip_prefix("refs/heads/")?);
+        let out = parts.next().unwrap_or_default();
+        out.is_empty().then(|| (branch.to_owned(), at.to_owned()))
+    });
+    Ok(found.collect())
+}
+
+/// Moves the work of the Copy `name`, just laid, from [`kept_on`]'s branch
+/// to [`laid_on`]'s, in one step: only where that branch is still at
+/// `snapshot`, so work someone went on from there stays where it is, and
+/// only where no [`laid_on`] branch went on from it either, as the same
+/// file landed twice may find.
+async fn keep_laid(repo: &Repo, name: &str, snapshot: &str) -> Result<(), Refusal> {
+    let (laid, kept) = (laid_on(name, snapshot), kept_on(name, snapshot));
+    let there = [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        &format!("refs/heads/{laid}"),
+    ];
+    let make = match repo.verified(there).await?.as_deref() {
+        None => format!("create refs/heads/{laid} {snapshot}\n"),
+        Some(at) if at == snapshot => String::new(),
+        Some(_) => return Ok(()),
+    };
+    let lines = format!("{make}delete refs/heads/{kept} {snapshot}\n");
+    checkpoint::update_refs(repo, lines).await
+}
+
+/// The [`laid_on`] branches of the Copies in `copies`, each with the Copy
+/// and its snapshot.
+pub async fn laid_before(repo: &Repo, copies: Vec<ProjectCopy>) -> Vec<(ProjectCopy, String)> {
+    let found = unchecked(repo, "refs/heads/banda/*-laid-*").await;
+    let found = found
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(branch, snapshot)| {
+            let copy = (copies.iter()).find(|copy| branch == laid_on(&copy.name, &snapshot))?;
+            Some((copy.clone(), snapshot))
+        });
+    found.collect()
+}
+
+/// How long after a Copy is laid its branch stays at the least: past
+/// the time a system takes to write out what it holds back, a laptop's
+/// too.
+const LAID_STAYS: Duration = Duration::from_secs(30 * 60);
+
+/// Takes away each branch [`laid_before`] found whose Copy an earlier run
+/// of the engine laid, [`LAID_STAYS`] ago or more, by when its worktree was
+/// made, where the Copy still holds that work ([`holds_laid`]): an
+/// engine's start writes nothing out by itself, and time does. One that
+/// does not keeps its branch, said in the log: a power cut may have cut a
+/// file short, and the Person tells.
+pub async fn sweep_laid(
+    repo: Repo,
+    laid: Vec<(ProjectCopy, String)>,
+    environment: Arc<dyn Environment>,
+    started: SystemTime,
+) {
+    let mut gone = String::new();
+    for (copy, snapshot) in laid {
+        let branch = format!("refs/heads/{}", laid_on(&copy.name, &snapshot));
+        // Its worktree was made as it was laid, and its `.git` with it.
+        let made = std::fs::metadata(copy.folder.join(".git")).and_then(|git| git.modified());
+        let made = made
+            .ok()
+            .filter(|made| *made < started && made.elapsed().is_ok_and(|ago| ago >= LAID_STAYS));
+        let Some(made) = made else {
+            tracing::info!(
+                copy = copy.name,
+                branch,
+                "its laid work stays on its branch till a later start"
+            );
+            continue;
+        };
+        match holds_laid(&copy.folder, &snapshot, made, environment.clone()).await {
+            Ok(()) => gone.push_str(&format!("delete {branch} {snapshot}\n")),
+            Err(refused) => {
+                let refused = refused.message;
+                tracing::info!(
+                    copy = copy.name,
+                    branch,
+                    refused,
+                    "its laid work stays on its branch"
+                );
+            }
+        }
+    }
+    if !gone.is_empty()
+        && let Err(refused) = checkpoint::update_refs(&repo, gone).await
+    {
+        let refused = refused.message;
+        tracing::warn!(refused, "the laid work's branches stay");
+    }
+}
+
+/// Whether the Copy in `folder`, laid at `made`, holds the work of
+/// `snapshot`: each file of it as it was laid, held against the folder by
+/// an index of its own and by its bytes as git reads them, or changed
+/// [`LAID_STAYS`] after the lay or later, which a power cut then did not
+/// do; one gone, where its folder changed so. One empty, cut short or not
+/// there since the lay is not.
+async fn holds_laid(
+    folder: &Path,
+    snapshot: &str,
+    made: SystemTime,
+    environment: Arc<dyn Environment>,
+) -> Result<(), Refusal> {
+    let copy = crate::copy::top_at(folder, environment).await?;
+    let (_scratch, index) = crate::index::own_index(&copy).await?;
+    let opts = || whole(Some(&index), None);
+    let at = &crate::index::INDEX[..];
+    copy.run([at, &["read-tree", snapshot]].concat(), opts())
+        .await?;
+    let fresh = [at, &["update-index", "-q", "--refresh"]].concat();
+    copy.run(fresh, opts()).await?;
+    let changed = copy
+        .run(["diff-files", "--name-only", "-z"], opts())
+        .await?;
+    let since = made + LAID_STAYS;
+    for path in names(&changed.stdout) {
+        // One gone was taken away when the folder it was in last changed.
+        let changed = crate::rewind::named(folder, path).and_then(|file| {
+            let at = |path: &Path| std::fs::symlink_metadata(path).ok()?.modified().ok();
+            at(&file).or_else(|| at(file.parent()?))
+        });
+        if changed.is_none_or(|changed| changed < since) {
+            return Err(Refusal::conflict(format!(
+                "{} is not as that work laid it, and changed no later than the lay.",
+                String::from_utf8_lossy(path)
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Has the work of the Copy `name`, whole in `held`, on [`kept_on`]'s
@@ -633,8 +794,8 @@ async fn restored(repo: &Repo, name: &str, held: &Bundled) -> Result<(), Refusal
 /// Makes the Copy `name` of the repository `repo` is the top of, landed
 /// from a Project's file, in `folder`, which is not there: a worktree at
 /// its `HEAD`, on its branch where it had one, with its work not committed
-/// laid as the folder's is, and off the branch [`unbundle`] kept it on, but
-/// where someone went on from it there. One that cannot be made leaves its
+/// laid as the folder's is, and moved from the branch [`unbundle`] kept it
+/// on to [`laid_on`]'s ([`keep_laid`]), but where someone went on from it there. One that cannot be made leaves its
 /// work there, said with git's words, and `folder` as it was.
 pub async fn unbundle_copy(
     repo: &Repo,
@@ -645,12 +806,9 @@ pub async fn unbundle_copy(
 ) -> Result<(), Refusal> {
     is_whole(repo, held).await?;
     let kept = restored(repo, name, held).await;
-    let laid = laid_copy(repo, folder, environment, held).await;
-    let Err(refused) = laid else {
-        // Only where it is still at that work.
-        let branch = format!("refs/heads/{}", kept_on(name, &held.snapshot));
-        let gone = ["update-ref", "-d", &branch, &held.snapshot];
-        let _ = repo.run(gone, Opts::default()).await;
+    let laid_work = laid_copy(repo, folder, environment, held).await;
+    let Err(refused) = laid_work else {
+        let _ = keep_laid(repo, name, &held.snapshot).await;
         return Ok(());
     };
     let said = |refused: &Refusal| refused.message.trim_end_matches('.').to_owned();
@@ -666,8 +824,8 @@ pub async fn unbundle_copy(
 
 /// Lays on the Copy `name` of the repository `repo` is the top of, made
 /// again just now in `folder` on `branch` (`Copier::again`), the work not
-/// committed a landing kept for it on [`kept_on`]'s branch, and takes that
-/// branch away: only where the Copy, with nothing changed yet, is at the
+/// committed a landing kept for it on [`kept_on`]'s branch, and moves it to
+/// [`laid_on`]'s ([`keep_laid`]): only where the Copy, with nothing changed yet, is at the
 /// commit that work was on, so nothing of its own is laid over. Refused
 /// where it keeps one it did not lay, which stays the Person's to merge.
 pub async fn laid_again(
@@ -677,23 +835,12 @@ pub async fn laid_again(
     name: &str,
     branch: &str,
 ) -> Result<(), Refusal> {
-    let pattern = format!("refs/heads/{}*", kept_of(name));
-    let listed = [
-        "for-each-ref",
-        "--format=%(objectname) %(refname) %(worktreepath)",
-        &pattern,
-    ];
-    let listed = repo.run(listed, Opts::default()).await?.text();
-    // Its own, named by its snapshot as `kept_on` names it, and checked out
-    // nowhere: a Copy named as one kept, on its branch, is not.
-    let own: Vec<(&str, &str)> = (listed.lines())
-        .filter_map(|line| {
-            let mut parts = line.splitn(3, ' ');
-            let (snapshot, kept) = (parts.next()?, parts.next()?);
-            let out = parts.next().unwrap_or_default();
-            let its = kept.strip_prefix("refs/heads/") == Some(&kept_on(name, snapshot));
-            (out.is_empty() && its).then_some((snapshot, kept))
-        })
+    // Its own, named by its snapshot as `kept_on` names it: a Copy named as
+    // one kept, on its branch, is checked out.
+    let listed = unchecked(repo, &format!("refs/heads/{}*", kept_of(name))).await?;
+    let own: Vec<(&str, &str)> = (listed.iter())
+        .filter(|(kept, snapshot)| *kept == kept_on(name, snapshot))
+        .map(|(kept, snapshot)| (snapshot.as_str(), kept.as_str()))
         .collect();
     if own.is_empty() {
         return Ok(());
@@ -704,7 +851,7 @@ pub async fn laid_again(
         false => None,
     };
     if let Some(head) = head.as_deref() {
-        for (snapshot, kept) in &own {
+        for (snapshot, _) in &own {
             if repo.parent(snapshot).await.ok().flatten().as_deref() != Some(head) {
                 continue;
             }
@@ -714,9 +861,7 @@ pub async fn laid_again(
                 let _ = copy.run(back, Opts::default()).await;
                 return Err(refused);
             }
-            let gone = ["update-ref", "-d", kept, snapshot];
-            repo.run(gone, Opts::default()).await?;
-            return Ok(());
+            return keep_laid(repo, name, snapshot).await;
         }
     }
     let on: Vec<&str> = own.iter().map(|(_, kept)| *kept).collect();
@@ -1133,6 +1278,12 @@ mod tests {
         git(&there, &["update-ref", "-d", &on]);
         let left = git(&there, &["branch", "--list", "banda/*-restored-*"]);
         assert_eq!(left, "", "made, none is left");
+        // Laid, its work stays on a branch till the engine's next start; not
+        // where someone went on from it.
+        let laid = git(&there, &["branch", "--list", "banda/*-laid-*"]);
+        let one_laid = format!("banda/one-laid-{}", &one_held.snapshot[..8]);
+        assert_eq!(laid.trim(), one_laid);
+        git(&there, &["branch", "-D", &one_laid]);
         assert_eq!(
             read(&one, "new.txt"),
             "changed in one",
@@ -1170,9 +1321,36 @@ mod tests {
         assert_eq!(read(&again, "README"), "two's");
     }
 
+    /// A laid branch someone went on from stays as it is, and so does the
+    /// kept one: the same file landed twice may find one (#4897).
+    #[tokio::test]
+    async fn a_laid_branch_someone_went_on_from_is_not_taken_back() {
+        let root = tempfile::tempdir().unwrap();
+        let top = repository(root.path());
+        let repo = Repo::at(top.clone());
+        let snapshot = git(&top, &["rev-parse", "HEAD"]).trim().to_owned();
+        let (kept, laid_branch) = (kept_on("one", &snapshot), laid_on("one", &snapshot));
+        git(&top, &["branch", &kept, &snapshot]);
+        let tree = format!("{snapshot}^{{tree}}");
+        let went = git(
+            &top,
+            &["commit-tree", &tree, "-p", &snapshot, "-m", "went on"],
+        );
+        git(&top, &["branch", &laid_branch, went.trim()]);
+        keep_laid(&repo, "one", &snapshot).await.unwrap();
+        assert_eq!(git(&top, &["rev-parse", &laid_branch]).trim(), went.trim());
+        assert!(!git(&top, &["branch", "--list", &kept]).trim().is_empty());
+
+        // One at that work already: the kept one goes.
+        git(&top, &["branch", "-f", &laid_branch, &snapshot]);
+        keep_laid(&repo, "one", &snapshot).await.unwrap();
+        assert_eq!(git(&top, &["branch", "--list", &kept]), "");
+    }
+
     /// A Copy a landing did not make, made again from its branch as one
-    /// removed by hand, takes the work kept for it, and its kept branch
-    /// goes; one at another commit leaves that branch as it is (#4897).
+    /// removed by hand, takes the work kept for it, which stays on a branch
+    /// till the engine's next start finds the Copy whole; one at another
+    /// commit leaves the kept branch as it is (#4897).
     #[tokio::test]
     async fn a_copy_made_again_takes_the_work_its_landing_kept_where_it_is_at_that_commit() {
         let root = tempfile::tempdir().unwrap();
@@ -1218,6 +1396,55 @@ mod tests {
         assert_eq!(git(&again, &["status", "--porcelain"]).trim(), "M README");
         let left = git(&there, &["branch", "--list", "banda/one-restored-*"]);
         assert_eq!(left.trim(), other, "its own is gone, the other's stays");
+        let laid = format!("banda/one-laid-{}", &snapshot[..8]);
+        let shown = git(&there, &["show", &format!("{laid}:README")]);
+        assert_eq!(shown, "one's", "its work stays on a branch till a start");
+
+        // The next start: a Copy a power cut left a file of empty keeps it,
+        // and a whole one lets it go.
+        let copy = ProjectCopy {
+            name: "one".to_owned(),
+            folder: again.clone(),
+            branch: Some("banda/one".to_owned()),
+            base: None,
+            from: None,
+            made_at: 0,
+        };
+        let start = || async {
+            let found = laid_before(&landed, vec![copy.clone()]).await;
+            sweep_laid(
+                landed.clone(),
+                found,
+                environment.clone(),
+                SystemTime::now(),
+            )
+            .await;
+            git(&there, &["branch", "--list", &laid])
+        };
+        assert!(!start().await.trim().is_empty(), "laid just now: it stays");
+        // As laid an hour ago: a file a power cut left empty then keeps it,
+        // one as laid lets it go, and so does one changed well after.
+        let ago = SystemTime::now() - Duration::from_secs(60 * 60);
+        let stamp = |name: &str, at: SystemTime| {
+            let file = std::fs::OpenOptions::new()
+                .write(true)
+                .open(again.join(name));
+            file.unwrap().set_modified(at).unwrap();
+        };
+        stamp(".git", ago);
+        std::fs::write(again.join("README"), "").unwrap();
+        stamp("README", ago);
+        assert!(!start().await.trim().is_empty(), "cut short: it stays");
+        std::fs::write(again.join("README"), "one's").unwrap();
+        stamp("README", ago);
+        assert_eq!(start().await, "", "as laid: it goes");
+        git(&there, &["branch", &laid, snapshot]);
+        std::fs::write(again.join("README"), "went on").unwrap();
+        assert_eq!(start().await, "", "changed since: it goes");
+        git(&there, &["branch", &laid, snapshot]);
+        std::fs::remove_file(again.join("README")).unwrap();
+        assert_eq!(start().await, "", "taken away since: it goes");
+        std::fs::write(again.join("README"), "went on").unwrap();
 
         // Kept again, and the Copy went on: it stays.
         git(&there, &["branch", &kept, snapshot]);

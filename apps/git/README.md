@@ -160,14 +160,23 @@ whole of it):
   snapshot on the branch `banda/<name>-restored-<its snapshot>`, so its
   work is there also where the engine ends before it is made.
   `unbundle_copy` adds its worktree in the folder the kernel names, on its
-  branch or detached at its `HEAD`, lays its snapshot so and takes that
-  branch away. One not made leaves its folder as it was, and its work on
-  that branch.
+  branch or detached at its `HEAD`, lays its snapshot so and moves that
+  branch to `banda/<name>-laid-<its snapshot>`. One not made leaves its
+  folder as it was, and its work on that branch.
 - Its Task's next turn makes such a Copy again on its branch
-  (`Copier::again`), and `laid_again` lays that kept work on it and takes
-  the branch away: only in a folder made just then, unchanged, at the
+  (`Copier::again`), and `laid_again` lays that kept work on it and moves
+  the branch so too: only in a folder made just then, unchanged, at the
   commit that work was on. Any other keeps the branch, the Person's to
   merge, and says so in the engine's log.
+- A laid Copy's branch goes at an engine's start, as its Project opens
+  (`sweep_laid`), once an earlier run laid it half an hour ago or more,
+  by when its worktree was made: the time a system takes to write out
+  what it holds back. Only where the Copy holds that work: each of its
+  files as it was laid, held against the Copy by an index of its own, or
+  changed half an hour after the lay or later, which no power cut then
+  did. One left empty, cut short or not there since keeps its branch,
+  said in the engine's log. So does a Copy removed, whose commits that
+  branch may be the last to hold (#4897).
 
 A turn's checkpoints are of the folder its Thread works in: its Copy,
 when its start names one (`checkpoint.rs`, which hears `thread.started`

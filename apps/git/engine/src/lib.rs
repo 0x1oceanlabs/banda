@@ -50,6 +50,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+/// When this run of the engine first opened a Project: a Copy laid since is
+/// this run's, which the system may not have written out yet.
+static STARTED: std::sync::OnceLock<std::time::SystemTime> = std::sync::OnceLock::new();
+
 /// The kinds of Pane of this App an Agent may open: the Diff, whose args
 /// choose only what it shows. Staging, reverting and committing wait for
 /// the Person's click (ADR 0083, decision 3). Opened from a session in a
@@ -278,10 +282,22 @@ impl Module for Git {
     /// It keeps a checkpoint as each turn begins and ends, before the
     /// turn's Harness is asked anything, from where it last heard: a turn
     /// that ended as the engine stopped gets its "after" as it starts
-    /// again.
+    /// again. And it takes away the branches that kept the work of Copies
+    /// an earlier run laid, where each Copy holds it (`backup::sweep_laid`).
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
+        let started = *STARTED.get_or_init(std::time::SystemTime::now);
         let heard = project.listen(checkpoint::LISTENER, project.hears(checkpoint::LISTENER)?);
         tokio::spawn(checkpoint::follow(heard.await?));
+        let copies = project.copies();
+        if !copies.is_empty() {
+            tokio::spawn(async move {
+                let Ok(repo) = Repo::open(&project).await else {
+                    return;
+                };
+                let laid = backup::laid_before(&repo, copies).await;
+                backup::sweep_laid(repo, laid, project.environment(), started).await;
+            });
+        }
         Ok(())
     }
 
