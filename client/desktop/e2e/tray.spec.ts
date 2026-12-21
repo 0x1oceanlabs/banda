@@ -11,7 +11,7 @@
  * machine would think the Person looks and push no call to the phone.
  */
 import { expect, test } from "@playwright/test"
-import { asItIs, firstThread, startWindow, type Window } from "./window"
+import { asItIs, draftTask, startWindow, type Window } from "./window"
 
 let window: Window | undefined
 
@@ -35,9 +35,9 @@ type Asked = { asked: string[]; yes: boolean }
 
 test("closing the window hides it to the tray, its page hidden and its Agent at work; the door, a second Banda and Open Banda show it; Quit Banda asks first (ADR 0136, decision 2)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow({ old: true, env })
+  window = await startWindow({ env })
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("wait")
   await composer.press("Enter")
   await expect(thread.getByText("Waiting.", { exact: true })).toBeVisible()
@@ -97,8 +97,8 @@ test("closing the window hides it to the tray, its page hidden and its Agent at 
   await expect.poll(seen).toBe("visible")
 
   // And a row of the menu, on its Task: what the engine says the row opens,
-  // the page goes to, opening the Task's Pane where none shows it.
-  await thread.getByRole("button", { name: /^Close / }).click()
+  // the page goes to, with another Task on the card before.
+  await page.keyboard.press("Alt+Enter")
   await expect(thread).toBeHidden()
   await close()
   await expect.poll(seen).toBe("hidden")
@@ -158,9 +158,9 @@ test("closing the window hides it to the tray, its page hidden and its Agent at 
 })
 
 test("with no tray host known, closing the window closes it and the app quits, as before; and a quit by anything but the tray closes a hidden window at once", async () => {
-  window = await startWindow({ old: true, env })
+  window = await startWindow({ env })
   const { app, page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await expect(composer).toBeVisible()
   await asItIs(page)
   // Hidden to the tray, a quit the system asks for goes through.
@@ -176,8 +176,8 @@ test("with no tray host known, closing the window closes it and the app quits, a
   await window.close().catch(() => {})
 
   // The tray host went, as Waybar stopped: the window closes.
-  window = await startWindow({ old: true, env })
-  await expect((await firstThread(window.page)).composer).toBeVisible()
+  window = await startWindow({ env })
+  await expect((await draftTask(window)).composer).toBeVisible()
   gone = window.app.waitForEvent("close")
   await window.app
     .evaluate(({ BrowserWindow }) => {
