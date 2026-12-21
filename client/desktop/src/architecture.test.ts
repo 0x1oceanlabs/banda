@@ -535,7 +535,7 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["sidebar-group.spec.ts", 4],
   ["sidebar-inbox.spec.ts", 1],
   ["tiles.spec.ts", 2],
-  ["view.spec.ts", 6],
+  ["view.spec.ts", 4],
   ["window.spec.ts", 100],
 ]
 
