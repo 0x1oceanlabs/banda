@@ -35,7 +35,7 @@ is kept as a server facing the world is:
 - **A firewall** that lets in TCP 22, 80 and 443 and UDP 7842, and
   nothing else: `ufw allow 22/tcp`, `ufw allow 80/tcp`,
   `ufw allow 443/tcp`, `ufw allow 7842/udp`, `ufw enable`. The relay
-  needs no other UDP port: 1.6 has no STUN.
+  needs no other UDP port: iroh-relay has no STUN.
 - **Security updates by themselves:** the `unattended-upgrades`
   package, enabled (`dpkg-reconfigure -plow unattended-upgrades`).
 - **The container with little:** `compose.yaml` drops every capability

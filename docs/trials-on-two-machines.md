@@ -47,8 +47,8 @@ ssh devbox 'cd ~/code/banda-worktrees/<slug> && scripts/test-relay.sh start'
 ```
 
 [`scripts/test-relay.sh`](../scripts/test-relay.sh) builds iroh-relay
-once, at the version `infra/relay` runs, and starts it over plain HTTP on
-that machine's tailnet address. Its folder and port are every
+once a version, the one `infra/relay` runs, and starts it over plain
+HTTP on that machine's tailnet address. Its folder and port are every
 session's on that machine, and another's relay may hold port 43340
 already: give yours a folder and a free port of its own, and the same
 two to `stop`:

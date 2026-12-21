@@ -4,7 +4,7 @@
 # machine's tailnet address, so two trials reach each other through it
 # with no tailscale serve, and relay.banda.so and its list stay untouched.
 #
-#   scripts/test-relay.sh start [--list]   build it once, start it, print its address
+#   scripts/test-relay.sh start [--list]   build it once a version, start it, print its address
 #   scripts/test-relay.sh allow KEY        put KEY on its list, and restart it
 #   scripts/test-relay.sh deny KEY         take KEY off its list, and restart it
 #   scripts/test-relay.sh status           its address, access and list
@@ -21,13 +21,18 @@
 # IPv4 and port 43340 unless given.
 set -euo pipefail
 
-version=1.6.0
 home=${BANDA_TEST_RELAY:-$HOME/.local/state/banda-test-relay}
 mkdir -p "$home"
 keys=$home/keys
 touch "$keys"
 
 die() { echo "test-relay: $*" >&2; exit 1; }
+
+# The version infra/relay runs, read from the image its compose.yaml pins.
+compose=$(dirname "$0")/../infra/relay/compose.yaml
+version=$(sed -n 's/.*iroh-relay:v\([0-9.]*\)@.*/\1/p' "$compose")
+[ -n "$version" ] || die "no iroh-relay version in $compose"
+relay=$home/$version/bin/iroh-relay
 
 address() {
   if [ -n "${BANDA_TEST_RELAY_ADDRESS:-}" ]; then echo "$BANDA_TEST_RELAY_ADDRESS"; return; fi
@@ -68,7 +73,7 @@ EOF
 
 up() {
   config
-  setsid nohup "$home/bin/iroh-relay" --dev -c "$home/relay.toml" >> "$home/relay.log" 2>&1 < /dev/null &
+  setsid nohup "$relay" --dev -c "$home/relay.toml" >> "$home/relay.log" 2>&1 < /dev/null &
   echo $! > "$home/pid"
   sleep 1
   running || die "it did not start: $home/relay.log says why"
@@ -82,9 +87,9 @@ down() {
 
 case ${1:-} in
   start)
-    [ -x "$home/bin/iroh-relay" ] || {
+    [ -x "$relay" ] || {
       echo "test-relay: building iroh-relay $version once" >&2
-      cargo install -q iroh-relay --version "$version" --features server --root "$home"
+      cargo install -q --locked iroh-relay --version "$version" --features server --root "$home/$version"
     }
     if [ "${2:-}" = --list ]; then echo list > "$home/access"; else echo everyone > "$home/access"; fi
     address > "$home/address"
