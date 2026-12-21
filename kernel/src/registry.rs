@@ -156,9 +156,10 @@ pub(crate) fn admits(others: &Runs, module: &dyn Module, app: &App) -> Result<()
         || !module.legacy_prefixes().is_empty()
         || !module.was().is_empty()
         || !module.was_methods().is_empty()
+        || crate::listens::own(module)?.is_some()
     {
         return Err(Refusal::invalid(format!(
-            "{name} cannot be added: only a module of the Projects' scope is, with no legacy prefix, no id before and no method names before."
+            "{name} cannot be added: only a module of the Projects' scope is, with no legacy prefix, no id before, no method names before and no facts of a Person's own."
         )));
     }
     if !module_name(name) || app.id != name {

@@ -98,9 +98,10 @@ impl Module for Notes {
         &["CREATE TABLE notes_items (id INTEGER PRIMARY KEY, text TEXT NOT NULL)"]
     }
 
-    /// What it keeps for this machine alone, as an `app.toml` says it.
+    /// What it keeps for this machine alone, and whose a fact that names a
+    /// Person is, as an `app.toml` says them.
     fn manifest(&self) -> &'static str {
-        r#"stays = ["notes-here"]"#
+        "stays = [\"notes-here\"]\n[own]\nwhose = \"person\"\n"
     }
 
     async fn closing(&self, project: ModuleProject) {
@@ -113,7 +114,7 @@ impl Module for Notes {
 
     fn right(&self, method: &str) -> Option<Right> {
         match method {
-            "add" | "many" | "stamp" | "linger" | "post" | "touch" | "type" | "give" => {
+            "add" | "mark" | "many" | "stamp" | "linger" | "post" | "touch" | "type" | "give" => {
                 Some(Right::Write)
             }
             "list" => Some(Right::Read),
@@ -128,7 +129,7 @@ impl Module for Notes {
 
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
-            "add" | "many" | "purge" | "stamp" | "linger" | "post" | "give" | "hand" => {
+            "add" | "mark" | "many" | "purge" | "stamp" | "linger" | "post" | "give" | "hand" => {
                 Some(Kind::Command)
             }
             "list" | "pass" | "whose" | "show" | "touch" | "type" | "admin" => Some(Kind::Call),
@@ -181,6 +182,15 @@ impl Module for Notes {
                         &json!({ "text": text, "author": author }),
                     )?;
                     Ok(json!({ "seq": seq }))
+                })
+                .await
+            }
+            // A fact of its `person`'s own.
+            "mark" => {
+                let author = call.participant();
+                call.command(move |tx| {
+                    tx.say(Raw("marked", &params), None, author)?;
+                    Ok(Value::Null)
                 })
                 .await
             }
@@ -7863,15 +7873,16 @@ async fn an_agents_ask_goes_only_to_the_window_of_the_person_who_started_its_tas
     assert_eq!(next(&mut owners).await["ok"], "shown");
 }
 
-#[tokio::test]
-async fn an_agent_hears_its_project_no_more_once_its_person_is_taken_out() {
-    let root = tempfile::tempdir().unwrap();
-    let owner = PersonId::new();
-    let person = Participant::Person(owner);
-    let (data, machine) = (root.path().join(".data"), root.path().join(".machine"));
-    let notes = Notes::default();
+/// A machine of `owner`, with `notes`, a Project, and Max, a member beside
+/// them.
+async fn beside_max(
+    root: &Path,
+    owner: PersonId,
+    notes: &Notes,
+) -> (Arc<Kernel>, ProjectSummary, PersonId) {
+    let (data, machine) = (root.join(".data"), root.join(".machine"));
     let open = || {
-        Kernel::builder(root.path(), &data, owner)
+        Kernel::builder(root, &data, owner)
             .module(notes.clone())
             .module(Desk)
             .starters(notes.clone())
@@ -7883,16 +7894,73 @@ async fn an_agent_hears_its_project_no_more_once_its_person_is_taken_out() {
     let_go(kernel, &data, &[&machine]).await;
     let max = PersonId::new();
     write_role(&machine, owner, max, json!("member"));
-    let kernel = open().await.unwrap();
-    let address = serve(&kernel, owner).await;
+    (open().await.unwrap(), work, max)
+}
+
+/// A session of an Agent whose Task in `project` `person` started.
+async fn agent_of(
+    kernel: &Arc<Kernel>,
+    owner: PersonId,
+    project: ProjectId,
+    notes: &Notes,
+    person: PersonId,
+) -> Socket {
     let task = Uuid::now_v7();
-    notes.started.lock().unwrap().insert(task, max);
+    notes.started.lock().unwrap().insert(task, person);
     let ask = json!({ "agent": AgentId::new(), "thread": task });
-    let pass = kernel.call(person, "notes.pass", Some(work.id), None, ask);
+    let owns = Participant::Person(owner);
+    let pass = kernel.call(owns, "notes.pass", Some(project), None, ask);
     let hello = json!({ "type": "hello", "protocol": 1, "token": pass.await.unwrap() });
-    let (mut maxs, _) = connect(address, hello).await;
+    connect(serve(kernel, owner).await, hello).await.0
+}
+
+/// A Person's own fact waits for a read of who wrote to an Agent's Task
+/// that fails for a moment, also where that Task was never read: the Agent
+/// hears it then, and is not passed over. Where the read goes on failing,
+/// it is told to read anew.
+#[tokio::test]
+async fn an_agent_hears_its_persons_own_once_who_wrote_is_read() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, notes) = (PersonId::new(), Notes::default());
+    let person = Participant::Person(owner);
+    let (kernel, work, max) = beside_max(root.path(), owner, &notes).await;
+    let mark = async |whose: PersonId| {
+        let (command, whose) = (Some(CommandId::new()), json!({ "person": whose }));
+        let marked = kernel.call(person, "notes.mark", Some(work.id), command, whose);
+        marked.await.unwrap();
+    };
+    mark(owner).await;
+    mark(max).await;
+
+    notes.unread.store(true, Ordering::SeqCst);
+    let mut maxs = agent_of(&kernel, owner, work.id, &notes, max).await;
+    let follow = json!({
+        "type": "subscribe", "id": 1, "project": work.id, "after": 0,
+        "filter": { "kinds": ["marked"] }
+    });
+    say(&mut maxs, follow).await;
+    assert_eq!(next(&mut maxs).await["ok"]["subscription"], 1);
+    let early = tokio::time::timeout(Duration::from_millis(300), next(&mut maxs)).await;
+    assert!(early.is_err(), "{early:?}");
+    notes.unread.store(false, Ordering::SeqCst);
+    let heard = next(&mut maxs).await;
+    assert_eq!(heard["event"]["payload"]["person"], json!(max), "{heard}");
+
+    notes.unread.store(true, Ordering::SeqCst);
+    mark(max).await;
+    let ended = next(&mut maxs).await;
+    assert_eq!(ended["type"], "resync", "{ended}");
+}
+
+#[tokio::test]
+async fn an_agent_hears_its_project_no_more_once_its_person_is_taken_out() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, notes) = (PersonId::new(), Notes::default());
+    let person = Participant::Person(owner);
+    let (kernel, work, max) = beside_max(root.path(), owner, &notes).await;
+    let mut maxs = agent_of(&kernel, owner, work.id, &notes, max).await;
     let follow = json!({ "type": "subscribe", "id": 1, "project": work.id, "after": 0 });
-    maxs.send(Message::text(follow.to_string())).await.unwrap();
+    say(&mut maxs, follow).await;
     assert_eq!(next(&mut maxs).await["ok"]["subscription"], 1);
 
     let out = json!({ "person": max });

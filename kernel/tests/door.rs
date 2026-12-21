@@ -182,7 +182,8 @@ impl Devices for Paired {
 /// `seen.looks` needs `Read`, and `seen.runs` needs `Run`. One asked with
 /// `gone` is refused as not there, and one with a `mark` is told in
 /// [`MARKED`]. `seen.say` writes the fact `kind` with its params; its
-/// manifest gives readers those of the kind `open`, and their device's.
+/// manifest gives readers those of the kind `open`, and their device's, and
+/// says a fact that names a `person` is theirs alone, but of the kind `cue`.
 struct Seen;
 
 /// The `mark` of each stream of [`Seen`] asked with one, as it opened.
@@ -201,7 +202,8 @@ impl Module for Seen {
     }
 
     fn manifest(&self) -> &'static str {
-        "[readers]\nkinds = [\"open\"]\nwhose = \"device\"\n"
+        "[readers]\nkinds = [\"open\"]\nwhose = \"device\"\n\
+         [own]\nwhose = \"person\"\nopen = [\"cue\"]\n"
     }
 
     fn scope(&self) -> Scope {
@@ -1660,6 +1662,70 @@ async fn one_who_only_reads_is_told_of_the_machines_log_what_its_modules_give_re
     commanded(&world, "seen.say", json!({ "kind": "shut" })).await;
     let heard = facts(&heard_by_now(&mut socket, 9).await);
     assert!(heard.ends_with(&["seen.shut".into()]), "{heard:?}");
+}
+
+/// A fact that names a Person in the field its module's manifest says is
+/// told them alone: to no one else, the machine's owner neither, from
+/// before they followed or as it comes; one that names none, or of a kind
+/// the manifest leaves open, is told all.
+#[tokio::test]
+async fn a_persons_own_facts_are_told_to_them_alone() {
+    use banda_kernel::access::Role;
+    let world = world().await;
+    let (ann, mut hers) = member(&world, "Ann", Role::Member).await;
+    let (_, mut his) = member(&world, "Bob", Role::Admin).await;
+    let (mut owners, challenge) = knock(world.address, Some(WINDOW)).await;
+    let own = hello(world.device, &world.key, &challenge, WINDOW);
+    say(&mut owners, own).await;
+    assert_eq!(next(&mut owners).await["type"], "welcome");
+
+    let says = async || {
+        for (kind, person) in [
+            ("shut", Value::Null),
+            ("shut", json!(world.owner)),
+            ("shut", json!(ann)),
+            ("shut", json!("no one's")),
+            ("cue", json!(world.owner)),
+        ] {
+            let params = json!({ "kind": kind, "person": person });
+            commanded(&world, "seen.say", params).await;
+        }
+    };
+    let machine = world.kernel.machine().unwrap();
+    let told = |heard: &[Value]| -> Vec<(String, Value)> {
+        let events = heard.iter().filter(|frame| frame["type"] == "event");
+        let events = events.map(|frame| &frame["event"]);
+        let said = events.filter(|event| event["module"] == "seen");
+        said.map(|event| {
+            let kind = event["kind"].as_str().unwrap().to_owned();
+            (kind, event["payload"]["person"].clone())
+        })
+        .collect()
+    };
+    let all = ("shut".to_owned(), Value::Null);
+    let cue = ("cue".to_owned(), json!(world.owner));
+    let told_to = |own: &[PersonId]| {
+        let own = own.iter().map(|person| ("shut".to_owned(), json!(person)));
+        let (first, last) = ([all.clone()], [cue.clone()]);
+        first.into_iter().chain(own).chain(last).collect::<Vec<_>>()
+    };
+    let mut followers = [
+        (&mut owners, told_to(&[world.owner])),
+        (&mut hers, told_to(&[ann])),
+        (&mut his, told_to(&[])),
+    ];
+    says().await;
+    for (socket, theirs) in &mut followers {
+        let follow = json!({ "type": "subscribe", "id": 2, "project": machine, "after": 0 });
+        say(socket, follow).await;
+        let heard = told(&heard_by_now(socket, 3).await);
+        assert_eq!(&heard, theirs);
+    }
+    says().await;
+    for (socket, theirs) in &mut followers {
+        let heard = told(&heard_by_now(socket, 4).await);
+        assert_eq!(&heard, theirs);
+    }
 }
 
 /// Opens a session of `name`, a member of `world` by `role`.

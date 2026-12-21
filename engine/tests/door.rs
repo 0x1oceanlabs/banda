@@ -3181,6 +3181,153 @@ async fn a_members_own_github_token_goes_to_their_turns_alone() {
     assert_eq!(said(&sent), "Token none of a test's", "{sent}");
 }
 
+/// The frames `socket` hears up to the first `done` says is the last.
+#[cfg(unix)]
+async fn heard_until(socket: &mut Socket, done: impl Fn(&Value) -> bool) -> Vec<Value> {
+    let mut heard = vec![next(socket).await];
+    while !done(heard.last().unwrap()) {
+        heard.push(next(socket).await);
+    }
+    heard
+}
+
+/// The facts among `frames`.
+#[cfg(unix)]
+fn facts(frames: Vec<Value>) -> Vec<Value> {
+    let events = frames.into_iter().filter(|frame| frame["type"] == "event");
+    events.map(|frame| frame["event"].clone()).collect()
+}
+
+/// The marks a Person makes of a Task are told to them alone, on each
+/// device of theirs: no member and no viewer hears another's, from before
+/// they came or as it is made, and an Agent hears its Person's until
+/// another writes in its Task (#3425).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_persons_marks_of_a_task_are_told_to_no_one_else() {
+    let engine = start_with_an_agent();
+    let (work, task, _) = a_task(&engine);
+    let owner = |method: &str, params: Value| {
+        let params = params.to_string();
+        let answer = engine.banda(&["call", method, "--project", &work, "--params", &params]);
+        assert!(answer.get("error").is_none(), "{method}: {answer}");
+        answer
+    };
+    // The marks among the facts, each by its kind and whose it is.
+    let marks = |events: &[Value]| -> Vec<(String, Value)> {
+        let of = events.iter().map(|event| {
+            let kind = event["kind"].as_str().unwrap().to_owned();
+            (kind, event["payload"]["person"].clone())
+        });
+        of.filter(|(kind, person)| kind != "thread.stands" && !person.is_null())
+            .collect()
+    };
+    let marked = |title: &str| {
+        let one = json!({ "thread": task });
+        owner("agents.read", one.clone());
+        owner("agents.unread", one.clone());
+        owner("agents.later", json!({ "thread": task, "after": "1h" }));
+        owner("agents.wake", one.clone());
+        owner("agents.pin", json!({ "thread": task, "pinned": true }));
+        let mine = json!({ "thread": task, "mine": true });
+        owner("agents.archive", mine.clone());
+        owner("agents.unarchive", mine);
+        // Everyone's, by which each knows it heard all before it.
+        owner("agents.rename", json!({ "thread": task, "title": title }));
+    };
+    marked("Said");
+
+    // A second device of the owner's, a member and a viewer, who come in
+    // after the first marks and hear the next as they are made.
+    let phone = key();
+    let secret = secret_of(&engine, &engine.banda(&["devices", "invite"]));
+    let device = invited_in(&engine, &secret, &phone, "Roma's phone").await;
+    let (mut second, _) = come_in_from(engine.door(), &device, &phone, Some(BROWSER)).await;
+    let mut ann = comes_in_as(&engine, "member", "Ann").await;
+    let mut vic = comes_in_as(&engine, "viewer", "Vic").await;
+    let follow = json!({ "type": "subscribe", "id": 9, "project": work, "after": 0 });
+    for session in [&mut second, &mut ann, &mut vic] {
+        let answered = called(session, follow.clone()).await;
+        assert_eq!(answered["ok"]["subscription"], 9, "{answered}");
+    }
+    marked("Said again");
+    let heard = async |session: &mut Socket, last: &str| {
+        let renamed = |frame: &Value| frame["event"]["payload"]["title"] == last;
+        facts(heard_until(session, renamed).await)
+    };
+    let all = heard(&mut second, "Said again").await;
+    let theirs = marks(&all);
+    let mut kinds: Vec<&str> = theirs.iter().map(|(kind, _)| &kind[7..]).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    let every = [
+        "archived",
+        "later",
+        "pinned",
+        "seen",
+        "unarchived",
+        "unseen",
+        "woke",
+    ];
+    assert_eq!(kinds, every, "the owner, on another device");
+    for (who, session) in [("a member", &mut ann), ("a viewer", &mut vic)] {
+        let said = heard(session, "Said again").await;
+        assert_eq!(marks(&said), [], "{who}");
+        let stands = |event: &&Value| event["kind"] == "thread.stands";
+        assert!(said.iter().any(|event| stands(&event)), "{who} is cued");
+    }
+
+    // An Agent of a Task only the owner wrote in hears theirs, as it
+    // follows on and calls nothing.
+    let mut follow = agents_command(&engine)(&["follow", "--project", &work]);
+    let mut follow = follow.stdout(Stdio::piped()).spawn().unwrap();
+    let lines = BufReader::new(follow.stdout.take().unwrap()).lines();
+    let mut told = lines.map(|line| serde_json::from_str::<Value>(&line.unwrap()).unwrap());
+    let mut agents = |title: &str| {
+        let mut said = Vec::new();
+        for event in &mut told {
+            let last = event["payload"]["title"] == title;
+            said.push(event);
+            if last {
+                break;
+            }
+        }
+        marks(&said)
+    };
+    assert_eq!(agents("Said again"), theirs);
+    // Ann marks for herself, and writes in it: her mark is no one else's
+    // to hear, and the Agent hears no one's.
+    let calls = [
+        ("agents.read", json!({ "thread": task })),
+        ("agents.send", json!({ "task": task, "text": "hello" })),
+    ];
+    let mut hers = Vec::new();
+    for (id, (method, params)) in calls.into_iter().enumerate() {
+        let command = banda_kernel::CommandId::new();
+        let call = json!({ "type": "call", "id": id, "method": method,
+            "project": work, "command": command, "params": params });
+        say(&mut ann, call).await;
+        hers.extend(heard_until(&mut ann, |frame| frame["id"] == id).await);
+    }
+    let turn = hers.last().unwrap()["ok"]["turn"].clone();
+    let seen = marks(&facts(hers));
+    assert!(
+        seen.iter().any(|(kind, _)| kind == "thread.seen"),
+        "{seen:?}"
+    );
+    let ended = || {
+        let latest = listed(&owner("agents.tasks", json!({})), &task)["latest"].clone();
+        (latest["turn"] == turn && latest["state"] == "done").then_some(())
+    };
+    common::wait_for(Duration::from_secs(30), ended).expect("her turn ends");
+    marked("Said last");
+    assert_eq!(agents("Said last"), [], "two wrote to it now");
+    let vics = heard(&mut vic, "Said last").await;
+    assert_eq!(marks(&vics), [], "a viewer");
+    follow.kill().unwrap();
+    follow.wait().unwrap();
+}
+
 /// A gateway account's key is the machine admin's to read, and its own
 /// Harness's: an invited member is refused it (#3371).
 #[cfg(unix)]
@@ -3378,6 +3525,13 @@ async fn a_members_message_in_an_admins_task_gives_its_turn_no_admins_right() {
 /// `engine`'s fake agent opened, once it has: the call's whole output.
 #[cfg(unix)]
 fn its_agent(engine: &Engine) -> impl Fn(&[&str]) -> std::process::Output + '_ {
+    let agent = agents_command(engine);
+    move |args| agent(args).output().unwrap()
+}
+
+/// [`its_agent`]'s `banda`, to run as the test likes.
+#[cfg(unix)]
+fn agents_command(engine: &Engine) -> impl Fn(&[&str]) -> Command + '_ {
     let shells = engine.dir.path().join("shells.json");
     let read = || serde_json::from_slice::<Value>(&std::fs::read(&shells).ok()?).ok();
     let shells = common::wait_for(Duration::from_secs(30), read).expect("a session opened");
@@ -3386,7 +3540,7 @@ fn its_agent(engine: &Engine) -> impl Fn(&[&str]) -> std::process::Output + '_ {
         for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
             agent.env(name, shells["session"][name].as_str().unwrap());
         }
-        agent.output().unwrap()
+        agent
     }
 }
 
@@ -3627,14 +3781,9 @@ fn a_task(engine: &Engine) -> (String, Value, impl Fn(&[&str]) -> Value) {
         (listed["stands"]["calls"] == "done").then_some(())
     };
     common::wait_for(Duration::from_secs(30), done).expect("its turn ends");
-    let shells = engine.dir.path().join("shells.json");
-    let shells: Value = serde_json::from_slice(&std::fs::read(shells).unwrap()).unwrap();
+    let agent = its_agent(engine);
     let as_agent = move |args: &[&str]| {
-        let mut agent = banda(&engine.dir, args);
-        for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
-            agent.env(name, shells["session"][name].as_str().unwrap());
-        }
-        let said = agent.output().unwrap();
+        let said = agent(args);
         assert!(said.status.success(), "{args:?}: {said:?}");
         serde_json::from_slice::<Value>(&said.stdout).unwrap()
     };

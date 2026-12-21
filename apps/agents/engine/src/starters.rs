@@ -307,7 +307,8 @@ pub fn whose(sql: &Connection, by: By, thread: ThreadId) -> Result<PersonId, Err
 /// The Person a list `by` reads is read for (#3425): its own; for `only`
 /// one Task, [`whose`] of it. None for a whole list no Person calls for,
 /// an Agent's or the machine's: each Task of it is read for its own
-/// Person, so a follower folds every Person's marks, as from before.
+/// Person. One who follows on is told a mark of their own Person alone
+/// (`[own]` in `app.toml`), so of another's Task it reads the row again.
 pub fn reader(sql: &Connection, by: By, only: Option<ThreadId>) -> Result<Option<PersonId>, Error> {
     match (by.person, only) {
         (None, None) => Ok(None),

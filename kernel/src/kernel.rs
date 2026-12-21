@@ -5,7 +5,7 @@
 use crate::access::{self, Caller, Members};
 use crate::apps::App;
 use crate::environment::Environment;
-use crate::listens::Readers;
+use crate::listens::{Own, Readers};
 use crate::methods::Tool;
 use crate::module::{Module, Scope, Stream};
 use crate::outbox::Boot;
@@ -13,7 +13,7 @@ use crate::passes::{Audience, Passes};
 use crate::project::{Manifest, Project};
 use crate::sign::{self, Kept, Sign};
 use crate::window::Window;
-use crate::{Named, Participant, PersonId, ProjectId, Refusal};
+use crate::{AgentId, Named, Participant, PersonId, ProjectId, Refusal};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -56,7 +56,10 @@ pub struct Kernel {
     pub(crate) machine: Option<Arc<Project>>,
     /// What one who only reads hears of the machine's log, by the part that
     /// wrote it: its modules stay as they opened.
-    pub(crate) readers: Arc<HashMap<&'static str, Readers>>,
+    pub(crate) readers: HashMap<&'static str, Readers>,
+    /// Which facts are one Person's own, by the part that wrote them
+    /// ([`crate::listens::owns`]).
+    pub(crate) owns: HashMap<&'static str, Own>,
     pub(crate) passes: Arc<Passes>,
     /// The road from a module to the window (ADR 0029).
     pub(crate) window: Arc<Window>,
@@ -354,6 +357,16 @@ impl Kernel {
     /// a read ends well, the Agent changes no Person's own. Its next call
     /// reads again.
     pub(crate) async fn learn(&self, caller: &Caller) -> Result<(), Refusal> {
+        match self.learned(caller).await {
+            Err(agent) if self.members.may_fall(agent) => Err(access::unread()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Reads whom `caller` acts for, as [`Kernel::learn`] says. An Agent
+    /// whose read failed is its error; one with nothing to read, as a
+    /// Person, is read well.
+    pub(crate) async fn learned(&self, caller: &Caller) -> Result<(), AgentId> {
         let (Participant::Agent(agent), Some(project), Some(subject)) =
             (caller.participant, caller.only, caller.subject)
         else {
@@ -362,21 +375,14 @@ impl Kernel {
         let Some(starters) = &self.starters else {
             return Ok(());
         };
-        let unread = || match self.members.may_fall(agent) {
-            true => Err(access::unread()),
-            false => Ok(()),
-        };
         let Ok(project) = open_in(&self.projects, project).await else {
             self.members.unread(agent);
-            return unread();
+            return Err(agent);
         };
         let asked = project.module(starters.module());
         let read =
             crate::members::learned(&self.members, &**starters, &asked, agent, Some(subject));
-        if !read.await {
-            return unread();
-        }
-        Ok(())
+        read.await.then_some(()).ok_or(agent)
     }
 
     /// The engine stops: the passes its sessions hold get a whole term, for
