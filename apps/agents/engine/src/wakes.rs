@@ -657,9 +657,16 @@ impl Known {
 /// those that name it, or, with none, those that hear every Project; and
 /// those it goes to where one of the first is not reached. Never `task`
 /// itself, made an Arc as its fact was carried; none, for a fact of no one
-/// Task.
-fn picked(arcs: &[ArcOf], task: Option<ThreadId>, of: ProjectId) -> (Vec<&ArcOf>, Vec<&ArcOf>) {
-    let others = || arcs.iter().filter(move |arc| Some(arc.task) != task);
+/// Task. Of a Task that carries an Arc's conversation (`home`,
+/// `store::carries_arc_talk`), picked as if no other Project had Arcs
+/// (#3418).
+fn picked(
+    arcs: &[ArcOf],
+    (task, home): (Option<ThreadId>, bool),
+    of: ProjectId,
+) -> (Vec<&ArcOf>, Vec<&ArcOf>) {
+    let others =
+        || (arcs.iter()).filter(move |arc| Some(arc.task) != task && (!home || arc.project == of));
     let all: Vec<_> = others().filter(|arc| arc.hears.is_none()).collect();
     let naming: Vec<_> = others()
         .filter(|arc| arc.hears.as_ref().is_some_and(|hears| hears.contains(&of)))
@@ -734,16 +741,13 @@ async fn to_arcs<W: Wake>(
         Err(retry) => return retry,
     };
     arcs.retain(|arc| !out.contains(&arc.project));
-    // Picked as for any Task, so this Project's Arcs are woken as they
-    // would be, and then none of another Project's with `home`.
-    let (first, then) = picked(&arcs, task, project.id());
-    let mine = |arc: &&ArcOf| !home || arc.project == project.id();
+    let (first, then) = picked(&arcs, (task, home), project.id());
     let mut silent = false;
-    for arc in first.into_iter().filter(mine) {
+    for arc in first {
         silent |= !wake_one(project, agent, person, arc.project, wake(arc.task), rule).await;
     }
     if silent {
-        for arc in then.into_iter().filter(mine) {
+        for arc in then {
             wake_one(project, agent, person, arc.project, wake(arc.task), rule).await;
         }
     }
@@ -980,10 +984,10 @@ mod tests {
         let (p, q) = (ProjectId::new(), ProjectId::new());
         let arcs = [arc(None), arc(Some(vec![p])), arc(Some(vec![q])), arc(None)];
         // The last is the Task itself, made an Arc: it wakes no one.
-        let (first, then) = picked(&arcs, Some(arcs[3].task), p);
+        let (first, then) = picked(&arcs, (Some(arcs[3].task), false), p);
         assert_eq!(tasks(&first), [arcs[1].task]);
         assert_eq!(tasks(&then), [arcs[0].task]);
-        let (first, then) = picked(&arcs, Some(arcs[3].task), ProjectId::new());
+        let (first, then) = picked(&arcs, (Some(arcs[3].task), false), ProjectId::new());
         assert_eq!(tasks(&first), [arcs[0].task]);
         assert!(then.is_empty());
     }
