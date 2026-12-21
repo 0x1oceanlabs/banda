@@ -257,7 +257,13 @@ export function useSidebarKeys(
   useLayoutEffect(() => {
     const own = aside.current
     return () => {
-      if (own?.contains(document.activeElement)) queueMicrotask(toPane)
+      if (!own?.contains(document.activeElement)) return
+      // A Pane the list stood in the place of takes the keys itself as it
+      // comes back, its message field: it keeps them (#4823).
+      queueMicrotask(() => {
+        const at = document.activeElement
+        if (!at || at === document.body) toPane()
+      })
     }
   }, [])
 
