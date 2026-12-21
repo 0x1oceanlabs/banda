@@ -714,14 +714,13 @@ test("in a narrow window Settings keeps the keys and stays as the list under it 
   await toggled(false)
   expect(await inSettings()).toBe(true)
 
-  // Asked for from there, the Pane in front takes it away, and so does a
-  // new Task's, which only comes.
-  const tile = page.locator("[data-next-card] [data-tile]").first()
-  const entry = await tile.getAttribute("data-tile")
+  // Asked for in the list under it, the Task in front takes it away, as a
+  // new one does, whose Pane only comes. Settings lies over the card.
   await toggled(true)
-  window.banda("act", "pane.pick", "--args", JSON.stringify({ entry }))
+  await cardOf(sidebar, "hello").dispatchEvent("click")
   await expect(settings).toBeHidden()
-  await expect(sidebar).toBeVisible()
+  await expect(composer).toBeFocused()
+  await toggled(true)
   await open()
   await page.keyboard.press("Alt+N")
   await expect(settings).toBeHidden()
