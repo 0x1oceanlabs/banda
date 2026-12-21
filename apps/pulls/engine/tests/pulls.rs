@@ -772,6 +772,104 @@ async fn the_persons_switch_asks_that_a_task_wait_on_a_pull_request_or_no_more()
     );
 }
 
+/// A `gh` that says `out`, and `err` as it fails, until its `answer.json`
+/// is there; it counts its runs.
+#[cfg(unix)]
+fn gh_that_fails(root: &Path, out: &str, err: &str) -> PathBuf {
+    std::fs::write(root.join("out"), out).unwrap();
+    std::fs::write(root.join("err"), err).unwrap();
+    let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\" || exit 1\necho run >> runs\n\
+                  cat answer.json 2>/dev/null && exit 0\ncat out; cat err >&2; exit 1\n";
+    gh_of(root, script)
+}
+
+/// A pull request GitHub does not have is asked for once a minute, not
+/// each second, whoever follows the list or reads it, and a refresh asks
+/// again at once: its repository may have come back (#4766).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_pull_request_github_does_not_have_is_not_asked_for_each_second() {
+    let none = json!({ "data": { "viewer": { "login": "roma" }, "r0": { "p0": null } },
+                       "errors": [{ "type": "NOT_FOUND" }] });
+    let gone = "gh: Could not resolve to a PullRequest with the number of 7.\n";
+    let world = World::new(|root| gh_that_fails(root, &none.to_string(), gone)).await;
+    let root = world._root.path();
+    let link = json!({ "pull": "#7", "thread": "t1" });
+    let linked = world.call(world.person(), "pulls.link", link);
+    assert!(linked.await.unwrap()["snapshot"].is_null());
+    let watch = world.kernel.stream(
+        world.person(),
+        "pulls.watch",
+        Some(world.project),
+        json!({}),
+    );
+    let _watch = watch.await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    world.list().await;
+    assert_eq!(runs(root), 1);
+
+    std::fs::write(root.join("answer.json"), answer(7).to_string()).unwrap();
+    world
+        .call(world.person(), "pulls.refresh", json!({}))
+        .await
+        .unwrap();
+    world
+        .list_until(|listed| listed["pulls"][0]["need"] == "failing")
+        .await;
+    assert_eq!(runs(root), 2);
+}
+
+/// Once GitHub asked Banda to wait, a new link and each list wait too
+/// (#4766).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_pause_github_asked_for_holds_for_a_link_and_a_list() {
+    let limit = "gh: API rate limit exceeded for user ID 1.\n";
+    let world = World::new(|root| gh_that_fails(root, "", limit)).await;
+    for pull in ["#7", "#8"] {
+        let link = json!({ "pull": pull, "thread": "t1" });
+        world
+            .call(world.person(), "pulls.link", link)
+            .await
+            .unwrap();
+    }
+    world.list().await;
+    assert_eq!(runs(world._root.path()), 1);
+}
+
+/// A link still being read is read by no other: not by the loop, which
+/// its Task's wait wakes meanwhile, nor by a list (#4766).
+#[cfg(unix)]
+#[tokio::test]
+async fn an_agents_link_asks_github_once_though_its_wait_wakes_the_loop() {
+    let world = World::new(|root| {
+        // For its `answer.json`.
+        gh(root, &answer(7));
+        let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\" || exit 1\necho run >> runs\n\
+                      sleep 1\ncat answer.json\n";
+        gh_of(root, script)
+    })
+    .await;
+    let agent = Participant::Agent(AgentId::new());
+    let url = "https://github.com/o/r/pull/7";
+    let link = world.call(agent, "pulls.link", json!({ "pull": url, "thread": "t2" }));
+    let waits = async {
+        asked_to_wait(&world, url).await;
+        let wait = json!({ "kind": "wait.set", "thread": "t2",
+                           "payload": { "source": "pulls", "subject": url } });
+        world.call(agent, "agents.say", wait).await.unwrap();
+        world.list().await
+    };
+    let (linked, listed) = tokio::join!(link, waits);
+    assert_eq!(linked.unwrap()["snapshot"]["checks"], "failing");
+    // The list waits for that one answer too.
+    assert_eq!(listed["pulls"][0]["snapshot"]["checks"], "failing");
+    world
+        .list_until(|listed| listed["pulls"][0]["auto_fix"] == true)
+        .await;
+    assert_eq!(runs(world._root.path()), 1);
+}
+
 /// One who only reads opens the page of a pull request of the Project's
 /// repository, or of one its Tasks link, and of no other (#3418).
 #[cfg(unix)]
