@@ -14,4 +14,9 @@ thread: ThreadId,
 /**
  * The Project it moves to, another of this machine's.
  */
-project: ProjectId, };
+project: ProjectId, 
+/**
+ * Its Person's words for its Agent there, which wait in it, held by
+ * the move, until it left here (#4779).
+ */
+message?: string, };

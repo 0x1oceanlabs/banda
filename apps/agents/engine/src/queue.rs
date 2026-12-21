@@ -306,20 +306,30 @@ pub fn joins(sql: &Connection, turn: &store::Turn) -> Result<bool, Error> {
     Ok(rules::now(Some(&writer::known(sql, turn)?), false) == Now::Joins)
 }
 
-/// A message in `thread`, whose Agent is `agent`: into the turn that runs,
-/// when `steer` asks for it and that turn takes it, or else in a turn of
-/// its own that waits behind the Thread's earlier turns. `by` says how
-/// another Thread's Agent wrote it, and from which Thread; `question` is
-/// the one whose answer is all it tells, and `replies` the message of the
-/// Thread it answers. Only a Person's word joins the turn that runs or
-/// lets a held queue go on.
+/// Where a message goes in its Thread.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Goes {
+    /// Into the turn that runs, where that turn takes it.
+    Steers,
+    /// In a turn of its own that waits behind the Thread's earlier turns.
+    Waits,
+    /// So, and held with the queue it waits in: the Person's words for a
+    /// move, which start once the Task left where it was (#4779).
+    Held,
+}
+
+/// A message in `thread`, whose Agent is `agent`, where `goes` says. `by`
+/// says how another Thread's Agent wrote it, and from which Thread;
+/// `question` is the one whose answer is all it tells, and `replies` the
+/// message of the Thread it answers. Only a Person's word joins the turn
+/// that runs or lets a held queue go on.
 #[allow(clippy::too_many_arguments)]
 pub fn post(
     tx: &mut Tx<'_>,
     author: Participant,
     (thread, agent): (ThreadId, AgentId),
     message: Message,
-    steer: bool,
+    goes: Goes,
     by: Option<talk::By>,
     question: Option<ItemId>,
     replies: Option<ItemId>,
@@ -332,7 +342,7 @@ pub fn post(
     let (answers, tells) = (opener == Opener::Answered, opener == Opener::Tell);
     let by_person = opener.by_person();
     let from = by.and_then(|by| by.elsewhere);
-    let running = match steer && by_person {
+    let running = match goes == Goes::Steers && by_person {
         true => joined(tx.sql(), thread, &message)?,
         false => None,
     };
@@ -369,7 +379,7 @@ pub fn post(
         };
         return Ok(sent);
     }
-    if by_person {
+    if by_person && goes != Goes::Held {
         writer::resume(tx, author, thread)?;
     }
     let turn = store::Turn {

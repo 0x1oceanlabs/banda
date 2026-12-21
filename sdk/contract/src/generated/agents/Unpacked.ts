@@ -2,6 +2,12 @@
 import type { ThreadId } from "./ThreadId";
 
 /**
- * What `agents.unpack_task` answers: the Thread that came.
+ * What `agents.unpack_task` answers: the Thread that came, and whether
+ * its Person's words for the move wait in it here.
  */
-export type Unpacked = { thread: ThreadId, };
+export type Unpacked = { thread: ThreadId, 
+/**
+ * None from an engine before #4779, which takes no words: they are
+ * said once the Task left, as before (`agents.moved_on`'s `text`).
+ */
+words: boolean, };

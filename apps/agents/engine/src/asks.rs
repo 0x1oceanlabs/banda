@@ -341,7 +341,7 @@ pub(crate) fn told(
         author,
         (thread, agent),
         message,
-        false,
+        queue::Goes::Waits,
         None,
         question,
         None,

@@ -26,4 +26,9 @@ copy?: string,
  * which its line names: they do not run here (ADR 0150, decision
  * 10).
  */
-listening?: Array<Listening>, };
+listening?: Array<Listening>, 
+/**
+ * Its Person's words for its Agent here, which wait in it, held by
+ * the move, until it left where it was (#4779).
+ */
+message?: string, };
