@@ -28,7 +28,7 @@
 
 use crate::access::Role;
 use crate::kernel::Kernel;
-use crate::project::{DATABASE, LOCK, MANIFEST, Manifest, Project, UNFINISHED};
+use crate::project::{Aside, DATABASE, LOCK, MANIFEST, Manifest, Project, UNFINISHED};
 use crate::projects::{Own, folder_to_be, from_home};
 use crate::projects::{SCRATCH_TRUSTED, folder_found, say_trust};
 use crate::{Bundled, LeftOut};
@@ -440,8 +440,9 @@ impl Kernel {
     }
 
     /// [`Kernel::unpack`]'s work once its folder is there, empty: the
-    /// Project's data placed, its folder unbundled into it, and opened.
-    /// What it placed of the data goes again where it fails.
+    /// Project's data written aside, its folder unbundled into it, and only
+    /// then put in place, and opened. What it wrote goes again where it
+    /// fails, and as the next start comes where the engine ends in it.
     async fn land(
         &self,
         folder: &Path,
@@ -500,8 +501,8 @@ impl Kernel {
             })?;
             // A move's file lands only where it was handed (ADR 0184,
             // decision 7); it, or a Person's backup, says there it arrived.
-            let (_, manifest, data) = &read;
-            let landed = Connection::open(data.join(DATABASE)).map_err(Error::from);
+            let (_, manifest, aside) = &read;
+            let landed = Connection::open(aside.path().join(DATABASE)).map_err(Error::from);
             let met = landed.and_then(|sql| {
                 let before = crate::handed::last(&sql)?.map(|(id, ..)| id);
                 crate::handed::landed(&sql, &here, moved, by_whom, source, &manifest.name)?;
@@ -517,14 +518,12 @@ impl Kernel {
                     crate::handed::meets(&there, &sql, before.as_deref())?,
                 )))
             });
-            let met = met.inspect_err(|_| _ = crate::host::remove_all(data));
             met.map(|met| (read, met)).map_err(Refusal::from)
         })
         .await
         .map_err(|_| Error::Closed)??;
-        let ((contents, mut manifest, data), met) = read;
+        let ((contents, mut manifest, mut aside), met) = read;
         if let Some((id, false)) = met {
-            let _ = crate::host::remove_all(&data);
             let file = contents.projects.first().map_or(0, |held| held.epoch);
             let peers = self.machine.as_ref().and_then(|own| own.peers.as_ref());
             let name = peers.and_then(|peers| peers.road()?.name_of(&contents.host));
@@ -536,34 +535,25 @@ impl Kernel {
             .first()
             .and_then(|held| held.folder.as_ref());
         if let Some(held) = held {
-            let unbundled = match &self.copier {
-                Some(copier) => {
-                    let environment = self.environment.clone();
-                    let from = data.join(BUNDLE);
-                    copier.unbundle(&from, &folder, environment, held).await
-                }
-                None => Err(Refusal::invalid(crate::copies::UNBUNDLES_NONE)),
-            };
-            if let Err(refused) = unbundled {
-                let _ = crate::host::remove_all(&data);
-                return Err(refused);
-            }
-            let _ = crate::host::remove_left(&data.join(BUNDLE));
+            let none = || Refusal::invalid(crate::copies::UNBUNDLES_NONE);
+            let copier = self.copier.as_ref().ok_or_else(none)?;
+            let (from, environment) = (aside.path().join(BUNDLE), self.environment.clone());
+            copier.unbundle(&from, &folder, environment, held).await?;
+            let _ = crate::host::remove_left(&from);
         }
-        // The older copy here goes as a removal takes it, and the file takes
-        // the Project's own id, its data staying where it landed.
-        if let Some((id, _)) = met {
-            manifest.id = id;
-            if let Err(refused) = self.forget(id).await {
-                let _ = crate::host::remove_all(&data);
-                return Err(refused);
-            }
-        }
+        // The file takes the Project's own id, its data the folder it was
+        // written for; the older copy here then goes as a removal takes it.
+        // In this order: where the engine ends between, the id says to the
+        // next start that the file is whole (`project::landed`).
+        manifest.id = met.map_or(manifest.id, |(id, _)| id);
         self.copies_placed(&mut manifest, held.is_some());
-        if let Err(error) = manifest.write(&data) {
-            let _ = crate::host::remove_all(&data);
-            return Err(error.into());
+        manifest.write(aside.path())?;
+        if let Some((id, _)) = met {
+            aside.stays = true;
+            let forgotten = self.forget(id).await;
+            forgotten.inspect_err(|_| aside.stays = false)?;
         }
+        let data = aside.place()?;
         let summary = self.open_placed(data, manifest).await?;
         // Made once the Project stands, so a landing that fails leaves none.
         let carried = (contents.projects.first()).map_or(&[][..], |held| &held.copies[..]);
@@ -896,8 +886,8 @@ fn not_one<E>(_: E) -> Refusal {
 }
 
 /// Reads a file from `from` into `projects/`: its Project's manifest as
-/// `land` makes it this machine's, its store and its data, placed whole or
-/// not at all. Answers what it held, the manifest and where it went. What
+/// `land` makes it this machine's, its store and its data, aside till they
+/// are put in place. Answers what it held, the manifest and that. What
 /// is not such a file, or not whole, is refused as invalid: one without
 /// its store, or with a name its data would keep out ([`stays_out`]).
 fn read(
@@ -905,7 +895,7 @@ fn read(
     projects: &Path,
     stays: &[String],
     land: impl FnOnce(&mut Manifest) -> Result<(), Refusal>,
-) -> Result<(Contents, Manifest, PathBuf), Error> {
+) -> Result<(Contents, Manifest, Aside), Error> {
     let mut tar = tar::Archive::new(zstd::Decoder::new(from).map_err(not_one)?);
     let mut entries = tar.entries().map_err(not_one)?;
     let contents = said(&next(&mut entries, CONTENTS)?)?;
@@ -920,7 +910,7 @@ fn read(
     let mut stored = false;
     let mut bundled = false;
     let wants_bundle = contents.projects.iter().any(|held| held.folder.is_some());
-    let placed = crate::project::place(projects, &manifest, |into| {
+    let written = Aside::write(projects, &manifest, |into| {
         let mut refuse = |error| {
             wrong = true;
             error
@@ -960,8 +950,8 @@ fn read(
             false => Err(refuse(io::ErrorKind::InvalidData.into())),
         }
     });
-    match placed {
-        Ok(data) => Ok((contents, manifest, data)),
+    match written {
+        Ok(aside) => Ok((contents, manifest, aside)),
         Err(_) if wrong => Err(not_one(()).into()),
         Err(error) => Err(error),
     }

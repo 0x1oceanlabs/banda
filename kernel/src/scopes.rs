@@ -207,6 +207,7 @@ impl KernelBuilder {
             .map_err(|_| Error::Closed)??;
         tokio::spawn(passes::renewing(Arc::downgrade(&passes)));
         let projects = Projects::default();
+        crate::project::landed(&projects_data)?;
         let mut found: Vec<PathBuf> = std::fs::read_dir(&projects_data)?
             .filter_map(|entry| entry.ok().map(|e| e.path()))
             .collect();
@@ -303,6 +304,13 @@ impl KernelBuilder {
             if name.ends_with(UNFINISHED) || name.ends_with(GONE) {
                 // Cut short while it was written, it never was a Project; or
                 // it was removed before its data was all gone.
+                if name.ends_with(UNFINISHED) {
+                    // What a file landing brought into the folder is left:
+                    // the Person's, with what they put there since.
+                    let folder = Manifest::read(&data).map(|half| half.folder);
+                    let folder = folder.unwrap_or_default();
+                    tracing::warn!(folder = %folder.display(), "half a Project is taken away");
+                }
                 let _ = std::fs::remove_dir_all(&data);
                 continue;
             }
