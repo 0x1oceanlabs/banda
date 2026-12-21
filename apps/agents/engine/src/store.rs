@@ -90,7 +90,7 @@ pub fn forget_left(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
 /// first.
 pub fn left(sql: &Connection) -> Result<Vec<Went>, Error> {
     let mut statement =
-        sql.prepare("SELECT thread, project, machine FROM agents_left ORDER BY at, rowid")?;
+        sql.prepare("SELECT thread, project, machine, at FROM agents_left ORDER BY at, rowid")?;
     let rows = statement.query_map([], read_went)?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
@@ -100,6 +100,7 @@ fn read_went(row: &Row<'_>) -> rusqlite::Result<Went> {
         thread: row.get(0)?,
         to: row.get(1)?,
         machine: row.get(2)?,
+        at: row.get(3)?,
     })
 }
 
@@ -1567,7 +1568,7 @@ pub fn title(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error
 
 /// Where `thread` went, if it left this Project for another.
 pub fn went_to(sql: &Connection, thread: ThreadId) -> Result<Option<Went>, Error> {
-    let left = "SELECT thread, project, machine FROM agents_left WHERE thread = ?1";
+    let left = "SELECT thread, project, machine, at FROM agents_left WHERE thread = ?1";
     Ok(sql.query_row(left, params![thread], read_went).optional()?)
 }
 

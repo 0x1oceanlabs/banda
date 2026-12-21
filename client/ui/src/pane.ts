@@ -752,6 +752,9 @@ export type Left = {
   /** Its ID in the Project it left (`Listed.id`). */
   item: string
   to: ProjectId
+  /** When it left, where its App says: one that comes back and leaves
+   * again is another leave. */
+  at?: number
 }
 
 export type WatchProps = {

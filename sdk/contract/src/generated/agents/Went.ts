@@ -9,4 +9,9 @@ export type Went = { thread: ThreadId, to: ProjectId,
 /**
  * The machine `to` is on, by its name, when it is another.
  */
-machine?: string, };
+machine?: string, 
+/**
+ * When it left, in ms: one that comes back and leaves again is
+ * another leave, which a window follows anew.
+ */
+at?: number, };
