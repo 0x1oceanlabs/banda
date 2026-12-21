@@ -20,6 +20,10 @@ client/ghostty/README.md says where each came from, at which commit.
   mark, LobeHub's, in client/ui/src/components/emblem.tsx: MIT,
   client/ui/src/components/LICENSE-EMBLEMS. Copyright (c) 2026 T3 Tools Inc.;
   Copyright (c) 2023 LobeHub. The marks are their owners'.
+- Lucide's icons, in client/ui/src/lib/lucide-icons.json: ISC, and MIT for
+  those from Feather, client/ui/src/lib/LICENSE-LUCIDE. Copyright (c) 2026
+  Lucide Icons and Contributors; Copyright (c) 2013-present Cole Bemis. The
+  file says which release; scripts/lucide-icons.mjs writes it.
 - LiteLLM's model price data, in platform/harnesses/engine/src/usage/prices.json:
   MIT, platform/harnesses/engine/src/usage/LICENSE-LITELLM.
   Copyright (c) 2023 Berri AI. The snapshot records its source and commit.

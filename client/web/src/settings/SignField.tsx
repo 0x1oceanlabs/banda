@@ -13,6 +13,7 @@ import type {
   SignPick,
 } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
+import { IconPicker } from "@banda/ui/components/icon-picker"
 import { Input } from "@banda/ui/components/input"
 import {
   Popover,
@@ -26,7 +27,6 @@ import {
 } from "@banda/ui/components/project-sign"
 import { base64Of, dataUrl } from "@banda/ui/lib/files"
 import { cn } from "@banda/ui/lib/utils"
-import { DynamicIcon, type IconName } from "lucide-react/dynamic"
 import { RefreshCwIcon, UploadIcon } from "lucide-react"
 
 type Way = "auto" | "letters" | "emoji" | "icon" | "picture"
@@ -58,7 +58,8 @@ const EMOJI = [
   "🧠",
 ]
 
-const ICONS: IconName[] = [
+/** The icons offered first, of all Lucide's. */
+const ICONS = [
   "terminal",
   "globe",
   "book-open",
@@ -67,7 +68,7 @@ const ICONS: IconName[] = [
   "star",
   "box",
   "heart",
-  "music",
+  "eighth-notes",
   "camera",
   "cpu",
   "flask-conical",
@@ -233,18 +234,12 @@ export function SignField({
           </Grid>
         )}
         {way === "icon" && (
-          <Grid>
-            {ICONS.map((icon) => (
-              <Cell
-                key={icon}
-                label={icon}
-                on={isPicked("icon", icon)}
-                onClick={() => onPick({ icon, color })}
-              >
-                <DynamicIcon name={icon} size={16} />
-              </Cell>
-            ))}
-          </Grid>
+          <IconPicker
+            value={sign.kind === "icon" ? sign.text : undefined}
+            suggested={ICONS}
+            disabled={busy}
+            onPick={(icon) => onPick({ icon, color })}
+          />
         )}
         {(way === "letters" || way === "icon") && (
           <div role="radiogroup" aria-label="Colour" className="flex gap-1.5">

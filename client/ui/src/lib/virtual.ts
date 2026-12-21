@@ -38,7 +38,9 @@ function offsetOf(rows: Rows, scroll: number): number {
   const { count, row, view, most = MOST_HEIGHT } = rows
   const whole = count * row
   const room = Math.min(whole, most) - view
-  return room > 0 ? (Math.min(scroll, room) / room) * (whole - view) : 0
+  // Divided last: one to one, it is `scroll` itself, not a hair short of a
+  // row's edge.
+  return room > 0 ? (Math.min(scroll, room) * (whole - view)) / room : 0
 }
 
 /** The rows drawn with the view scrolled to `scroll`. */
@@ -81,5 +83,5 @@ export function scrollFor(
             ? at + row - view
             : now
   const offset = Math.min(Math.max(0, wanted), whole - view)
-  return (offset / (whole - view)) * room
+  return (offset * room) / (whole - view)
 }
