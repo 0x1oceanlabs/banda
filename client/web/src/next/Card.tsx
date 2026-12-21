@@ -394,8 +394,10 @@ export const Card = memo(function Card({
   )
   const plus = useMemo(
     () =>
-      from && <Opens modules={modules} from={from} closed={kept} frame={own} />,
-    [from, modules, kept, own]
+      from && (
+        <Opens modules={modules} from={from} closed={kept} frame={frame} />
+      ),
+    [from, modules, kept, frame]
   )
   // The lower tile's own + opens in it, from its last Pane (row 40).
   const last = lower?.panes.at(-1)
