@@ -24704,7 +24704,7 @@ impl World {
 
 /// How a turn that ran as the backup was made ends in the Project
 /// restored from it.
-const RESTORED: &str = "The backup this Project was restored from was made while the Agent worked.";
+const RESTORED: &str = "This Project was restored from a backup made while the Agent was working, so this turn was stopped.";
 
 /// ADR 0184, decision 6: a restored Project's Tasks are at rest, and
 /// nothing in it runs until its Person says so (#4767).
