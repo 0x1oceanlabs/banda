@@ -141,6 +141,28 @@ pub fn opened(sql: &Connection, thread: ThreadId, turn: TurnId, lost: bool) -> R
     set_ran(sql, thread, &ran)
 }
 
+/// Lets `thread`, gone back in, forget how a session it no longer has went
+/// where it is back at its first message (#5034): the session that message
+/// opens holds all there is, so its Agent is told nothing of one cleared
+/// or lost, and its divider says nothing of one started afresh.
+pub fn rewound(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    let turns = store::turns(sql, thread)?;
+    if !turns.iter().all(|one| one.state.withdrawn()) {
+        return Ok(());
+    }
+    forgot(sql, thread)?;
+    let ran = ran(sql, thread)?;
+    if ran.gone.is_none() && !ran.afresh {
+        return Ok(());
+    }
+    let ran = Ran {
+        afresh: false,
+        gone: None,
+        ..ran
+    };
+    set_ran(sql, thread, &ran)
+}
+
 /// Writes the divider of `turn`, which cleared its Thread's conversation
 /// (`clearing.rs`): the session its next message opens holds none of the
 /// turns to this one, and its Agent is told only what the Task owes.

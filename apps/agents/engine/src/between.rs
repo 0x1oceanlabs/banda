@@ -32,7 +32,7 @@
 //! What the Harness used, and what it offers, are written at once between
 //! turns too.
 
-use crate::acp::{Between, Said, Session, WeakSession};
+use crate::acp::{Between, Evidence, Said, Session, WeakSession};
 use crate::doing::Doer;
 use crate::drive::drive;
 use crate::live::Live;
@@ -259,8 +259,9 @@ impl Listener {
 impl Listener {
     /// Opens a turn of the Agent's own, once the turn that ran is written
     /// as ended: the Harness may go on before Banda wrote how that turn
-    /// ended. `None` when the Thread is gone, or a turn's prompt took the
-    /// session over meanwhile, whose turn what it says now is.
+    /// ended. `None` when the Thread is gone or holds `session` no longer,
+    /// or a turn's prompt took the session over meanwhile, whose turn what
+    /// it says now is.
     async fn open(&self, session: &Session) -> Result<Option<Opened>, String> {
         let (thread, agent) = (self.thread, self.agent);
         let given_up = Instant::now() + ENDING;
@@ -269,10 +270,10 @@ impl Listener {
         let mut ended = self.project.committed(thread, &[writer::ENDED]);
         let token_of = session.token_of();
         loop {
-            let text = format!("{} went on by itself.", self.name);
+            let (text, its) = (format!("{} went on by itself.", self.name), session.clone());
             let opening = self
                 .project
-                .write(move |tx| open(tx, thread, agent, token_of, text))
+                .write(move |tx| open(tx, (thread, &its), agent, token_of, text))
                 .await;
             // Refused: another turn runs in the Thread, and nothing was
             // written.
@@ -369,15 +370,18 @@ struct Opened {
 
 /// Opens a turn of the Agent's own in the Thread: its message is a notice
 /// from Banda, and it runs from now, with the GitHub token its process
-/// holds. `None` when the Thread is gone.
+/// holds. `None` when the Thread is gone, or holds no longer `session`,
+/// the one that went on: as after its Person cleared it, when what that
+/// one says is no longer the Thread's (#5034).
 fn open(
     tx: &mut Tx<'_>,
-    thread: ThreadId,
+    (thread, session): (ThreadId, &Session),
     agent: AgentId,
     token_of: Option<PersonId>,
     text: String,
 ) -> Result<Option<Opened>, Error> {
-    if store::thread(tx.sql(), thread)?.is_none() {
+    let held = store::evidence::<Evidence>(tx.sql(), thread)?;
+    if !held.is_some_and(|held| session.kept_in(&held)) {
         return Ok(None);
     }
     let by = Participant::Agent(agent);

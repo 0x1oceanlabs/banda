@@ -155,6 +155,12 @@ impl Session {
         std::ptr::eq(&*self.connection, connection)
     }
 
+    /// Whether `evidence`, what a Thread keeps of its session, is of this
+    /// one.
+    pub fn kept_in(&self, evidence: &Evidence) -> bool {
+        *self.id.0 == *evidence.session()
+    }
+
     /// The Harness's name, for plain words.
     pub fn name(&self) -> &str {
         self.connection.process.name()
