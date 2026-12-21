@@ -52,7 +52,12 @@ type Step = {
   said: string | undefined
 }
 
-const asked = (native: Fake, text: string, previous?: Drafts) =>
+const asked = (
+  native: Fake,
+  text: string,
+  previous?: Drafts,
+  onAsked?: () => void
+) =>
   new Promise<Step[]>((done) => {
     const started = link(native)
     restore = runsOn(started.runs)
@@ -68,7 +73,8 @@ const asked = (native: Fake, text: string, previous?: Drafts) =>
           paired,
           said: notPaired(asking, relay, started.why()),
         })
-        if (asking.state !== "asked") done(states)
+        if (asking.state === "asked") onAsked?.()
+        else done(states)
       },
       previous
     )
@@ -220,6 +226,49 @@ test("cancel, refusal and a failed write leave the current pairing usable", asyn
   const allowed = await asked(native, url, previous)
   expect(allowed.at(-1)?.paired?.hostKey).toBe(host.key)
   expect(kept(native)?.hostKey).toBe(host.key)
+})
+
+test("cancelling after asked ignores a paired answer already in the queue", async () => {
+  const native = fakeNative()
+  const old = { hostKey: "before", address: "from before", device: "phone" }
+  native.write("paired.json", JSON.stringify(old))
+  const previous = drafts(native, owner(old), true)
+  previous.keep("new", "before")
+  const host = door(native)
+  const started = link(native)
+  restore = runsOn(started.runs)
+  const heard: Asking["state"][] = []
+  const stop = pair(
+    native,
+    started,
+    `http://relay:1/#${host.key}.${SECRET}`,
+    "Phone",
+    ({ state }) => {
+      heard.push(state)
+      if (state === "asked" && typeof stop === "function") stop()
+    },
+    previous
+  )
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(heard).toEqual(["asked"])
+  expect(kept(native)).toEqual(old)
+  previous.keep("new", "after")
+  expect(drafts(native, owner(old), true).of("new")).toBe("after")
+})
+
+test("a draft returned while pairing follows its old owner only", async () => {
+  const native = fakeNative()
+  const previous = drafts(native, "old", true)
+  const host = door(native)
+  const states = await asked(
+    native,
+    `http://relay:1/#${host.key}.${SECRET}`,
+    previous,
+    () => previous.keep("new", "returned")
+  )
+  const paired = states.at(-1)!.paired!
+  expect(previous.afterPair(owner(paired)).of("new")).toBe("")
+  expect(drafts(native, "old").of("new")).toBe("returned")
 })
 
 test("an unreadable or unsaved legacy draft spends no invitation", async () => {

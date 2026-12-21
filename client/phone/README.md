@@ -44,8 +44,10 @@ Settings opens from the Inbox. Pair again takes a new invitation on
 the same phone. The existing connection is replaced only once the new
 machine has proved its identity and the phone has saved its answer.
 Cancel returns to the previous Inbox. Drafts are kept separately by
-host key and device ID, including any from an older build. Pair again
-does not revoke the device on the previous machine. The Person can
+host key and device ID, including any from an older build. If the machine
+admits the same device again, drafts already in memory stay whole even
+when the file holds only the latest 50 and their first 20,000 characters.
+Pair again does not revoke the device on the previous machine. The Person can
 remove it in that machine's Devices settings.
 
 When Banda's relay does not yet know the phone's key, Pair asks the

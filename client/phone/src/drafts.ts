@@ -24,6 +24,9 @@ export type Drafts = {
   keep: (task: string, text: string) => void
   /** Before replacing the pairing. Throws if any draft would be lost. */
   save: () => void
+  /** After the new pairing has been saved. The same owner keeps even
+   * the drafts that did not fit in the file. */
+  afterPair: (next: string) => Drafts
 }
 
 /** What the file holds, if it reads: the drafts, the oldest first. */
@@ -50,8 +53,9 @@ function read(native: Files, name: string): Map<string, string> {
  * change. The bounds are the file's: what the app holds while it lives
  * is whole. */
 export function drafts(native: Files, owner: string, legacy = false): Drafts {
-  const name = legacy ? ORIGINAL : file(owner)
+  let name = legacy ? ORIGINAL : file(owner)
   const kept = read(native, name)
+  let copied = false
   /** Whether the file is behind what is held: a write failed. */
   let stale = false
   const write = () => {
@@ -59,9 +63,10 @@ export function drafts(native: Files, owner: string, legacy = false): Drafts {
       .slice(-MOST)
       .map(([task, text]) => [task, text.slice(0, LONGEST)])
     native.write(name, JSON.stringify(bounded))
+    copied = false
     stale = false
   }
-  return {
+  const current: Drafts = {
     of: (task) => kept.get(task) ?? "",
     keep: (task, text) => {
       const same = (kept.get(task) ?? "") === text
@@ -81,10 +86,18 @@ export function drafts(native: Files, owner: string, legacy = false): Drafts {
       if (stale) write()
       // Until paired.json changes the original remains authoritative,
       // even if an invitation is refused or cancelled.
-      if (legacy) {
+      if (name === ORIGINAL && !copied) {
         const old = native.read(ORIGINAL)
         if (old) native.write(file(owner), old)
+        copied = true
       }
     },
+    afterPair: (next) => {
+      // The old file is no longer authoritative, even for a late reply
+      // to a message that was on its way when the box closed.
+      name = file(owner)
+      return next === owner ? current : drafts(native, next)
+    },
   }
+  return current
 }

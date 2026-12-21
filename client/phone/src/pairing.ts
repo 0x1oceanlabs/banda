@@ -97,6 +97,8 @@ export function pair(
         scoped: true,
       }
       try {
+        // A message can have come back unsent while the door answered.
+        previous?.save()
         native.write(KEPT, JSON.stringify(paired))
       } catch {
         // The machine let us in but this phone could not keep the

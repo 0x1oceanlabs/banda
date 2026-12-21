@@ -167,29 +167,31 @@ function Linked({
   link: Link
   shown: Shown
 }) {
-  const [paired, setPaired] = useState(() => kept(native))
+  const [session, setSession] = useState(() => {
+    const paired = kept(native)
+    if (!paired) return undefined
+    return { paired, written: drafts(native, owner(paired), !paired.scoped) }
+  })
   const [again, setAgain] = useState(false)
-  const written = useMemo(
-    () => paired && drafts(native, owner(paired), !paired.scoped),
-    [native, paired]
-  )
   const cancel = useCallback(() => setAgain(false), [])
-  return paired && written && !again ? (
+  return session && !again ? (
     <Tasks
       link={link}
-      paired={paired}
+      paired={session.paired}
       shown={shown}
-      drafts={written}
+      drafts={session.written}
       onPair={() => setAgain(true)}
     />
   ) : (
     <Pair
       native={native}
       link={link}
-      previous={written}
-      onCancel={paired ? cancel : undefined}
-      onPaired={(next) => {
-        setPaired(next)
+      previous={session?.written}
+      onCancel={session ? cancel : undefined}
+      onPaired={(paired) => {
+        const key = owner(paired)
+        const written = session?.written.afterPair(key) ?? drafts(native, key)
+        setSession({ paired, written })
         setAgain(false)
       }}
     />
