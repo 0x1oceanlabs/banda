@@ -713,9 +713,9 @@ fn came(
         let was = (now - due > LATE).then(|| times::when(due));
         let late = was
             .as_ref()
-            .map(|due| format!(" It was due at {due}: this machine slept, or Banda was off."));
+            .map(|due| format!(" It was due at {due}: this machine slept, or Banda was off."))
+            .unwrap_or_default();
         was_due = was.or(was_due);
-        let late = late.unwrap_or_default();
         lines.push(format!("{line}{late}"));
         ended.push((on.label, on.words, on.subject));
     }
