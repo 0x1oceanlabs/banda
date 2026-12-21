@@ -515,6 +515,12 @@ test("the Drawer's own tile is the Drawer's, not the Pane in front", () => {
   const menu = show("menu", { closes: false })
   menu.hide()
   expect(document.activeElement).toBe(ask)
+  // A field gone when a popup closes: the Drawer takes the keys on its
+  // own tile, even with a tile in front behind it (#5043).
+  drawer.root.removeAttribute("tabindex")
+  ask.remove()
+  stack.returnTo(null)?.focus()
+  expect(document.activeElement).toBe(own)
   // Lifted, it stays on the page, inert; the workspace has them again.
   drawer.root.setAttribute("inert", "")
   drawer.hide()

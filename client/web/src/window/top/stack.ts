@@ -327,7 +327,10 @@ export class Stack {
    * or the tile of the Pane in front, none with no Pane. */
   #level(): { layer?: Layer; place?: Place; root: HTMLElement | null } {
     const holder = this.#highest(this.#shown.filter((one) => one.keys))
-    const root = holder ? rootOf(holder.part) : under()
+    const panel = holder ? rootOf(holder.part) : under()
+    // The Drawer takes the keys on its tile. Its root cannot take them.
+    const root =
+      holder?.layer === "drawer" && panel ? tileInFront(panel) : panel
     const place = holder ? this.#places.get(holder.part) : this.#home
     const there =
       place?.at.isConnected &&

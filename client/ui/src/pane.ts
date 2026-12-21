@@ -94,9 +94,10 @@ export function onPage(take: (holder: Element) => void): () => void {
 
 /** The tile of the Pane in front, which the window marks `data-focused`.
  * Each workspace keeps a tile focused: the one live, not `inert`, as a
- * workspace out of view is, is the one the focus can go to. */
-export function tileInFront(): HTMLElement | null {
-  const tiles = document.querySelectorAll<HTMLElement>(
+ * workspace out of view is, is the one the focus can go to. The Drawer
+ * has a tile in front of its own. */
+export function tileInFront(root: ParentNode = document): HTMLElement | null {
+  const tiles = root.querySelectorAll<HTMLElement>(
     "[data-tile][data-focused=true]"
   )
   return [...tiles].find((tile) => !tile.closest("[inert]")) ?? null
