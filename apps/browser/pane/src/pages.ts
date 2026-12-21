@@ -92,8 +92,8 @@ type View = HTMLElement & {
   downloadURL(url: string): void
 }
 
-/** Where a page shows, and whether its tile looks selected. */
-type Slot = { element: HTMLElement; selected: boolean }
+/** Where a page shows, and whether its tile darkens it. */
+type Slot = { element: HTMLElement; dimmed: boolean }
 
 /** Where the page goes on this frame: none while it waits out of sight. */
 type Place = {
@@ -171,7 +171,7 @@ export class Page {
   }
 
   /** Shows the page over `element`, until `release`. */
-  show(element: HTMLElement, selected: boolean): void {
+  show(element: HTMLElement, dimmed: boolean): void {
     if (this.slot?.element !== element) {
       this.clips = ancestorsOf(element, this.box.parentElement!)
       this.radius = cornerOf(element)
@@ -194,7 +194,7 @@ export class Page {
         if (state !== "hidden") resized()
       })
     }
-    this.slot = { element, selected }
+    this.slot = { element, dimmed }
     following.again()
   }
 
@@ -360,7 +360,7 @@ export class Page {
       height,
       transform: `translate(${rect.left - layer.left}px, ${rect.top - layer.top}px) scale(${scale})`,
       clip: `inset(${(top - rect.top) / scale}px ${(rect.right - right) / scale}px ${(rect.bottom - bottom) / scale}px ${(left - rect.left) / scale}px round 0 0 ${r}px ${r}px)`,
-      dim: !slot.selected,
+      dim: slot.dimmed,
     }
   }
 

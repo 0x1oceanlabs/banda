@@ -618,8 +618,8 @@ export const PaneFrame = memo(function PaneFrame({
                   owner={owner}
                   elsewhere={there !== undefined}
                   focused={takes}
-                  // A card darkens none of its Panes, so a page neither.
-                  selected={card !== undefined || selected}
+                  // A card draws no veil (`FRAME`).
+                  dimmed={!card && !selected}
                   alone={noRoom}
                   handle={handle}
                   run={clicked}
