@@ -24327,7 +24327,7 @@ async fn a_fork_of_an_arcs_task_wakes_no_arc_of_another_project() {
     make_arc(&home, &arc, Some(vec![work.project])).await;
     let (own, _) = work.finish(None, "and this one too").await;
     make_arc(&work, &own, None).await;
-    let (theirs, first) = work.finish(None, "the Person's own words").await;
+    let (theirs, first) = work.finish(None, "remember secrets").await;
     make_arc(&work, &theirs, Some(vec![home.project])).await;
     let forked = work.call(
         work.person(),
@@ -25368,7 +25368,7 @@ async fn an_arc_reads_no_task_that_carries_another_arcs_conversation() {
     let (arc, view) = home.finish(None, "keep it all in view").await;
     make_arc(&home, &arc, Some(vec![work.project])).await;
     let reads = agent_of(&view);
-    let (theirs, first) = work.finish(None, "the Person's own words").await;
+    let (theirs, first) = work.finish(None, "remember secrets").await;
     // A side chat opened before the Task is an Arc carries what is said
     // beside it after.
     let beside = work.side_chat(&theirs).await.unwrap();
@@ -25378,8 +25378,8 @@ async fn an_arc_reads_no_task_that_carries_another_arcs_conversation() {
         async { fork.await.unwrap()["thread"].clone() }
     };
     let forked = fork(first.turns[0].id).await;
-    let again = work.thread(&forked).await.turns[0].id;
-    let forked_again = fork(again).await;
+    let (_, more) = work.finish(Some(&forked), "remember more").await;
+    let forked_again = fork(more.turns.last().unwrap().id).await;
     let (to, there) = (&home, work.project);
     let refuses = move |task: Value| async move {
         let refused = forbidden(read_across(to, reads, &task, there, json!({})).await);
@@ -25396,7 +25396,7 @@ async fn an_arc_reads_no_task_that_carries_another_arcs_conversation() {
     work.delete(person, &theirs).await.unwrap();
     refuses(forked.clone()).await;
 
-    let (plain, view) = work.finish(None, "no Arc's words").await;
+    let (plain, view) = work.finish(None, "remember plain").await;
     let plain_fork = fork(view.turns[0].id).await;
     assert_ne!(plain_fork, plain);
     read_across(&home, reads, &plain_fork, work.project, json!({}))
