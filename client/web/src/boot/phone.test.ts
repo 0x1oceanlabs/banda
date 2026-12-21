@@ -330,6 +330,31 @@ test("what was written as the page loaded goes once its Thread takes the box, on
   expect(send.mock.calls).toEqual([["a"], ["b"]])
 })
 
+test("a message that expired behind another never goes later (#5019)", async () => {
+  const { phoneSays, TAKES_IN } = await import("./phone")
+  vi.stubGlobal("location", { hash: ROUTE })
+  vi.useFakeTimers()
+  try {
+    for (const id of [1, 2])
+      app.hears!(
+        JSON.stringify({ says: "written", id, text: String(id), route: ROUTE })
+      )
+    const send = vi.fn(async () => {
+      await new Promise((done) => setTimeout(done, TAKES_IN + 1))
+      return { sent: true } as const
+    })
+    phoneSays!(ROUTE).writes.takes(send)
+    await vi.advanceTimersByTimeAsync(TAKES_IN + 1)
+    expect(send.mock.calls).toEqual([["1"]])
+    expect(app.said.map(bare)).toEqual([
+      { says: "unsent", id: 2, why: "This page takes no message yet." },
+      { says: "sent", id: 1 },
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test("the first message waits for its own Thread, even during a change of route (#5019)", async () => {
   const { phoneSays } = await import("./phone")
   const old = vi.fn()

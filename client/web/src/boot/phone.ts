@@ -105,7 +105,7 @@ const ANOTHER = "This message was for another Task."
  * it, in ms, as the page loads its Thread: under the app's 15 s. */
 export const TAKES_IN = 10_000
 /** What was written before a Thread took the box, sent once one does. */
-const early: (() => Promise<void>)[] = []
+const early = new Set<() => Promise<void>>()
 
 /** Sends what the Person wrote in the app's box, `id`, under `route`,
  * by the Pane's send, and says once what became of it. One written
@@ -117,14 +117,15 @@ async function written(id: number, text: string, route: string) {
   // the box, or the new one still waits for the machine's first Account.
   if (box?.route !== route) {
     const late = setTimeout(() => {
-      early.splice(early.indexOf(now), 1)
-      tell({ says: "unsent", id, why: NO_BOX })
+      if (early.delete(now)) tell({ says: "unsent", id, why: NO_BOX })
     }, TAKES_IN)
-    const now = () => {
+    const now = async () => {
+      // Another message ahead of this one may have taken all its time.
+      if (!early.delete(now)) return
       clearTimeout(late)
       return written(id, text, route)
     }
-    early.push(now)
+    early.add(now)
     return
   }
   const sent: Sent = await box.send(text).catch(() => NOT_SENT)
@@ -301,7 +302,7 @@ const forRoute = (route: string) => {
         if (route !== location.hash) return () => {}
         const taken = (box = { route, send })
         // Each in turn, as the Thread sends one at a time: the first now.
-        const [first, ...rest] = early.splice(0)
+        const [first, ...rest] = early
         if (first) void rest.reduce((last, now) => last.then(now), first())
         return () => {
           if (box === taken) box = undefined
