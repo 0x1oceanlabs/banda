@@ -145,8 +145,6 @@ fn answer(number: u32) -> Value {
 /// keeps what it is asked in `asked`.
 #[cfg(unix)]
 fn gh(root: &Path, answer: &Value) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    let path = root.join("gh");
     std::fs::write(root.join("answer.json"), answer.to_string()).unwrap();
     let script = format!(
         "#!/bin/sh\necho run >> '{runs}'\nprintf '%s\\n---\\n' \"$*\" >> '{asked}'\ncat '{answer}'\n",
@@ -154,8 +152,19 @@ fn gh(root: &Path, answer: &Value) -> PathBuf {
         asked = root.join("asked").display(),
         answer = root.join("answer.json").display()
     );
-    std::fs::write(&path, script).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gh_of(root, &script)
+}
+
+/// `script` as the `gh` of `root`. Another process writes it: a test
+/// beside this one that forks as this one wrote it would hold it open, and
+/// it would not start, "Text file busy".
+#[cfg(unix)]
+fn gh_of(root: &Path, script: &str) -> PathBuf {
+    let (written, path) = (root.join("gh.sh"), root.join("gh"));
+    std::fs::write(&written, script).unwrap();
+    let mut install = Command::new("install");
+    install.args(["-m", "755"]).arg(&written).arg(&path);
+    assert!(install.status().unwrap().success(), "gh is put in place");
     path
 }
 
@@ -311,11 +320,7 @@ async fn the_person_links_a_pull_request_and_sees_what_it_needs() {
         .unwrap();
     assert_eq!(linked["repo"], "o/r");
     assert_eq!(linked["number"], 5);
-    // A `gh` run beside another test's fork may find its script busy:
-    // the next list reads it again.
-    let listed = world
-        .list_until(|listed| !listed["pulls"][0]["turn"].is_null())
-        .await;
+    let listed = world.list().await;
     let linked = &listed["pulls"][0];
     assert_eq!(linked["by"], "person");
     assert_eq!(linked["auto_fix"], false);
@@ -326,11 +331,11 @@ async fn the_person_links_a_pull_request_and_sees_what_it_needs() {
     // Linked by the Person, nothing tells an Agent: the Person's turn.
     assert_eq!(linked["turn"], "person");
 
-    // Read once; the list reads it no more until it is due.
-    let read = runs(world._root.path());
+    // Read once, by the link and not by the loop it woke too (#2280); the
+    // list reads it no more until it is due.
     let listed = world.list().await;
     assert_eq!(listed["pulls"].as_array().unwrap().len(), 1);
-    assert_eq!(runs(world._root.path()), read);
+    assert_eq!(runs(world._root.path()), 1);
 
     // A watch says the list as it is.
     let mut watch = world
@@ -508,23 +513,22 @@ fn on(head: &str, state: &str) -> Value {
     answer
 }
 
-/// `answer` as GitHub's now, read once more.
+/// `answer` as GitHub's now, read once more and kept.
 #[cfg(unix)]
 async fn read_again(world: &World, answer: Value) {
     let root = world._root.path();
-    std::fs::write(root.join("answer.json"), answer.to_string()).unwrap();
-    let before = runs(root);
+    // Put in place whole: a `gh` that runs now reads the one or the other.
+    std::fs::write(root.join("next.json"), answer.to_string()).unwrap();
+    std::fs::rename(root.join("next.json"), root.join("answer.json")).unwrap();
+    let asked = banda_kernel::now_ms();
     world
         .call(world.person(), "pulls.refresh", json!({}))
         .await
         .unwrap();
-    for _ in 0..100 {
-        if runs(root) > before {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    let read = |listed: &Value| listed["pulls"][0]["snapshot"]["synced_at"].as_i64();
+    world
+        .list_until(|listed| read(listed).is_some_and(|read| read >= asked))
+        .await;
 }
 
 /// A pull request its Agent made is watched for its Task with no window
@@ -569,31 +573,23 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     }
     let waits = say("wait.set", json!({ "source": "pulls", "subject": pull }));
     world.call(agent, "agents.say", waits).await.unwrap();
-    // Read once: red already, as it was linked, it is the baseline.
-    let until = |runs_then: usize| async move {
-        for _ in 0..100 {
-            if runs(&root) > runs_then {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+    // Read with no list asked for: red already, as it was linked, it is
+    // the baseline once it is kept.
+    for _ in 0..100 {
+        if runs(&root) > 0 {
+            break;
         }
-        panic!("gh was not run again");
-    };
-    until(0).await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(runs(&root) > 0, "gh was not run");
+    world
+        .list_until(|listed| listed["pulls"][0]["snapshot"]["commit"] == "aaaaaaa1")
+        .await;
     assert_eq!(news(&world, pull).await.len(), 1, "only the wait it asked");
 
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
     read_again(&world, on("bbbbbbb2", "MERGED")).await;
-    // The last read is kept a moment after gh ran, longer on a busy
-    // machine.
-    for _ in 0..100 {
-        if news(&world, pull).await.len() == 4 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
     assert_eq!(
         news(&world, pull).await,
         [
@@ -1074,7 +1070,7 @@ mod posting {
     }
 
     fn gh_by_answer(root: &Path) -> PathBuf {
-        let path = gh_that_posts(root);
+        gh_that_posts(root);
         let script = format!(
             r#"#!/bin/sh
 cd '{}' || exit 1
@@ -1091,8 +1087,7 @@ esac
 "#,
             root.display()
         );
-        std::fs::write(&path, script).unwrap();
-        path
+        gh_of(root, &script)
     }
 
     /// Closing a Project cannot let another engine recover a request
