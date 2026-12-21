@@ -10,6 +10,7 @@ use crate::store::{self, Row};
 use banda_kernel::{Error, ModuleProject, Participant, Stream, WeakModuleProject};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
+use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -152,19 +153,13 @@ impl Live {
                     Some(Duration::from_millis(OPEN as u64))
                 }
             };
-            let sleep = next.unwrap_or(Duration::from_secs(3600));
-            // Poked, it reads again before it may stop: what poked it may
-            // be a pull request to watch.
-            let poked = tokio::select! {
-                () = tokio::time::sleep(sleep) => false,
-                () = self.wake.notified() => true,
-                () = self.listed.closed() => false,
-            };
-            if poked {
-                continue;
-            }
+            let watches = self.watches.load(Ordering::Relaxed);
+            let poked = rest(&self.wake, &self.listed, watches, next).await;
             let mut reading = self.reading.lock().unwrap();
-            if self.listed.receiver_count() == 0 && !self.watches.load(Ordering::Relaxed) {
+            // Poked, now or as it came to stop, it reads again before it
+            // may: what poked it may be a pull request to watch.
+            let poked = poked || pin!(self.wake.notified()).enable();
+            if !poked && !watches && self.listed.receiver_count() == 0 {
                 *reading = false;
                 return;
             }
@@ -321,6 +316,22 @@ impl Live {
     }
 }
 
+/// Rests until `next`, an hour with none, or until it is poked, which it
+/// says. While nothing `watches`, the last follower's going ends it too:
+/// with none, at once.
+async fn rest<T>(
+    wake: &Notify,
+    listed: &watch::Sender<T>,
+    watches: bool,
+    next: Option<Duration>,
+) -> bool {
+    tokio::select! {
+        () = tokio::time::sleep(next.unwrap_or(Duration::from_secs(3600))) => false,
+        () = wake.notified() => true,
+        () = listed.closed(), if !watches => false,
+    }
+}
+
 /// Each pull request `rows` link, once, in the order first linked.
 fn unique(rows: &[Row]) -> Vec<PullRef> {
     let mut seen = HashSet::new();
@@ -460,6 +471,19 @@ mod tests {
             repo: "o/r".into(),
             number,
         }
+    }
+
+    /// Watched with no window, it rests until the next read is due (#4765);
+    /// with nothing watched, nobody is left to read for.
+    #[tokio::test]
+    async fn a_watched_pull_request_with_no_follower_lets_the_loop_rest() {
+        let (wake, listed) = (Notify::new(), watch::Sender::new(()));
+        let soon = Duration::from_millis(100);
+        let rests = |watches| tokio::time::timeout(soon, rest(&wake, &listed, watches, None));
+        assert!(rests(true).await.is_err(), "it went on without its rest");
+        assert_eq!(rests(false).await, Ok(false));
+        wake.notify_one();
+        assert_eq!(rests(true).await, Ok(true));
     }
 
     fn read(state: State, synced_at: i64, updated_at: i64) -> Snapshot {
