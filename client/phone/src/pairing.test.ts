@@ -2,7 +2,7 @@ import { runsOn } from "@banda/contract"
 import { challengeMessage, pairedMessage } from "@banda/contract/door"
 import { afterEach, expect, test } from "vitest"
 
-import { drafts } from "./drafts"
+import { drafts, type Drafts } from "./drafts"
 import { link } from "./link"
 import {
   type Asking,
@@ -52,7 +52,7 @@ type Step = {
   said: string | undefined
 }
 
-const asked = (native: Fake, text: string, previous?: Paired) =>
+const asked = (native: Fake, text: string, previous?: Drafts) =>
   new Promise<Step[]>((done) => {
     const started = link(native)
     restore = runsOn(started.runs)
@@ -180,6 +180,7 @@ test("cancel, refusal and a failed write leave the current pairing usable", asyn
   const native = fakeNative()
   const old = { hostKey: "before", address: "from before", device: "phone" }
   native.write("paired.json", JSON.stringify(old))
+  const previous = drafts(native, owner(old), true)
   const host = door(native)
   const url = `http://relay:1/#${host.key}.${SECRET}`
   const started = link(native)
@@ -192,7 +193,7 @@ test("cancel, refusal and a failed write leave the current pairing usable", asyn
     () => {
       throw new Error("cancelled")
     },
-    old
+    previous
   )
   expect(typeof stop).toBe("function")
   if (typeof stop === "function") stop()
@@ -202,7 +203,7 @@ test("cancel, refusal and a failed write leave the current pairing usable", asyn
   const refused = await asked(
     native,
     `http://relay:1/#${keyPair().key}.${SECRET}`,
-    old
+    previous
   )
   expect(refused.at(-1)?.state).toBe("refused")
   expect(kept(native)).toEqual(old)
@@ -211,12 +212,12 @@ test("cancel, refusal and a failed write leave the current pairing usable", asyn
   native.write = () => {
     throw new Error("read-only")
   }
-  const failed = await asked(native, url, old)
+  const failed = await asked(native, url, previous)
   expect(failed.at(-1)?.paired).toBeUndefined()
   expect(kept(native)).toEqual(old)
   restore?.()
   native.write = write
-  const allowed = await asked(native, url, old)
+  const allowed = await asked(native, url, previous)
   expect(allowed.at(-1)?.paired?.hostKey).toBe(host.key)
   expect(kept(native)?.hostKey).toBe(host.key)
 })
@@ -225,30 +226,31 @@ test("an unreadable or unsaved legacy draft spends no invitation", async () => {
   const native = fakeNative()
   const old = { hostKey: "before", address: "from before", device: "phone" }
   native.write("paired.json", JSON.stringify(old))
-  drafts(native, undefined).keep("new", "private")
+  const previous = drafts(native, owner(old), true)
+  previous.keep("new", "private")
   const host = door(native)
   const url = `http://relay:1/#${host.key}.${SECRET}`
   const { read, write } = native
   native.read = () => {
     throw new Error("locked")
   }
-  await expect(asked(native, url, old)).rejects.toThrow("locked")
+  await expect(asked(native, url, previous)).rejects.toThrow("locked")
   restore?.()
   native.read = read
   native.write = () => {
     throw new Error("full")
   }
-  await expect(asked(native, url, old)).rejects.toThrow("full")
+  await expect(asked(native, url, previous)).rejects.toThrow("full")
   restore?.()
   expect(native.opened.size).toBe(0)
   expect(kept(native)).toEqual(old)
-  expect(drafts(native, undefined).of("new")).toBe("private")
+  expect(drafts(native, owner(old), true).of("new")).toBe("private")
   native.write = write
   native.read = (name) => {
     if (name === "paired.json") throw new Error("already read")
     return read(name)
   }
-  const allowed = await asked(native, url, old)
+  const allowed = await asked(native, url, previous)
   native.read = read
   const next = kept(native)!
   expect(allowed.at(-1)?.paired).toEqual(next)

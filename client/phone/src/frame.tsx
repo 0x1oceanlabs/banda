@@ -170,7 +170,7 @@ function Linked({
   const [paired, setPaired] = useState(() => kept(native))
   const [again, setAgain] = useState(false)
   const written = useMemo(
-    () => paired && drafts(native, paired.scoped ? owner(paired) : undefined),
+    () => paired && drafts(native, owner(paired), !paired.scoped),
     [native, paired]
   )
   const cancel = useCallback(() => setAgain(false), [])
@@ -186,7 +186,7 @@ function Linked({
     <Pair
       native={native}
       link={link}
-      previous={paired}
+      previous={written}
       onCancel={paired ? cancel : undefined}
       onPaired={(next) => {
         setPaired(next)
@@ -205,7 +205,7 @@ function Pair({
 }: {
   native: Native
   link: Link
-  previous: Paired | undefined
+  previous: Drafts | undefined
   onPaired: (paired: Paired) => void
   onCancel?: () => void
 }) {
