@@ -87,10 +87,8 @@ export type Stands = {
  * them the keys answer, as their cards say what they do. `listed` are all
  * that wait, as the Task's list names them: one asked before the entries
  * held is read for, a page at a time. Those of other Tasks its entries
- * point at come after them, as their cards say. With `on` false there are
- * none. */
+ * point at come after them, as their cards say. */
 export function useAsksInChat(
-  on: boolean,
   state: Followed | undefined,
   claimed: readonly string[],
   listed: readonly Asking[] | undefined,
@@ -108,12 +106,10 @@ export function useAsksInChat(
 } {
   const open = useMemo(
     () =>
-      on && state
-        ? openAsks(state).filter((ask) => !drawnByApp(ask, claimed))
-        : [],
-    [on, state, claimed]
+      state ? openAsks(state).filter((ask) => !drawnByApp(ask, claimed)) : [],
+    [state, claimed]
   )
-  const before = on ? state?.earlier : undefined
+  const before = state?.earlier
   const unread =
     before !== undefined &&
     !!listed?.some(({ item }) => !state?.items.some(({ id }) => id === item))
@@ -157,8 +153,8 @@ export function useAsksInChat(
     []
   )
   const pointed = useMemo(
-    () => (on && state ? pointedIn(state.items, pointing) : []),
-    [on, state, pointing]
+    () => (state ? pointedIn(state.items, pointing) : []),
+    [state, pointing]
   )
   const once = useMemo(() => onceEach(pointed), [pointed])
   const keyed = keyedIn(open, pointed, sight, focused)

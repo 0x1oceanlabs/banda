@@ -40,7 +40,7 @@
     },
     {
       "id": "drawer.toggle",
-      "title": "The drawer: a quick Task over the workspace",
+      "title": "The drawer: a quick Task over the card",
       "section": "Tasks",
       "keys": [
         {
@@ -560,12 +560,6 @@
       ]
     },
     {
-      "id": "window.next",
-      "title": "Switch between the new window and the old one",
-      "section": "Banda",
-      "keys": []
-    },
-    {
       "id": "bar.edit",
       "title": "Edit the Bar",
       "section": "Banda",
@@ -748,50 +742,6 @@
       "keys": [
         {
           "code": "Slash"
-        }
-      ],
-      "scope": "sidebar"
-    },
-    {
-      "id": "sidebar.tab-inbox",
-      "title": "Show the Inbox",
-      "section": "Sidebar",
-      "keys": [
-        {
-          "code": "Digit1"
-        }
-      ],
-      "scope": "sidebar"
-    },
-    {
-      "id": "sidebar.tab-working",
-      "title": "Show Working",
-      "section": "Sidebar",
-      "keys": [
-        {
-          "code": "Digit2"
-        }
-      ],
-      "scope": "sidebar"
-    },
-    {
-      "id": "sidebar.tab-later",
-      "title": "Show Later",
-      "section": "Sidebar",
-      "keys": [
-        {
-          "code": "Digit3"
-        }
-      ],
-      "scope": "sidebar"
-    },
-    {
-      "id": "sidebar.tab-archive",
-      "title": "Show the Archive",
-      "section": "Sidebar",
-      "keys": [
-        {
-          "code": "Digit4"
         }
       ],
       "scope": "sidebar"

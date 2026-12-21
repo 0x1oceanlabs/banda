@@ -1,13 +1,9 @@
 /**
- * The new window's Bar (#2742, rows 21, 32 to 34 and 58): the Window's
- * line across its top, which the Person arranges in place. It is the Bar
- * (`bar/Bar.tsx`), with the same widgets and the same `[bar]`, and takes
- * its place as the old window goes.
+ * The Bar (#2742, rows 21, 32 to 34 and 58). The Person arranges its
+ * widgets in place. It reads the lists itself. Focus is no input to the
+ * Bar, only to the widgets that ask for it through Here (ADR 0088).
  *
- *   in    widgets   each part's widgets, drawn, and `off`, those the
- *                   engine runs that no part lists
- *                   (`bar/layout/Widgets.tsx`)
- *         listed    `[bar]`'s lists, which a move rewrites
+ *   in    modules   the modules whose widgets the engine runs
  *         edit      Edit bar while it is on, which the Window keeps, as
  *                   the action `bar.edit` starts it too
  *         engine    this machine's engine, for the Mark
@@ -39,6 +35,7 @@ import { slideOf } from "@banda/ui/lib/ease"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronDownIcon } from "lucide-react"
 import {
+  memo,
   type PointerEvent,
   type RefObject,
   useEffect,
@@ -47,10 +44,10 @@ import {
   useRef,
   useState,
 } from "react"
-import { type Layout, offAfter, same, written } from "../../bar/layout/arrange"
-import { PARTS, type Part } from "../../bar/layout/placed"
+import { offAfter, same, written } from "../../bar/layout/arrange"
+import { PARTS } from "../../bar/layout/placed"
 import { layoutOf, useStanding } from "../../bar/layout/useArranging"
-import type { Drawn } from "../../bar/layout/Widgets"
+import { type Drawn, useWidgets, useArrangeBar } from "../../bar/layout/Widgets"
 import { Mark } from "../../bar/mark/Mark"
 import { useTop } from "../../window/top"
 import { carried } from "../../card/lifted"
@@ -93,42 +90,33 @@ const zoneNow = (zone: HTMLElement, carried: string): ZoneBox => {
   }
 }
 
-export function Bar({
+export const Bar = memo(function Bar({
   engine,
   projects,
-  widgets,
-  off,
-  listed,
-  takenOff,
+  modules,
   fixed,
   edit,
   onEdit,
-  onArrange,
 }: {
   engine: Engine
   projects: readonly ProjectSummary[]
-  widgets: Record<Part, readonly Drawn[]>
-  off: readonly Drawn[]
-  listed: Layout
-  /** `[bar]`'s `off`: what stands in the tray though a list may name it,
-   * Banda's own the Person took off (#3920) and by default the clock
-   * (#2742, row 57). */
-  takenOff: readonly string[]
+  modules: readonly string[]
   /** It stays as its engine keeps it, which refuses its lists here: no
    * widget is carried, and `onEdit` says why (#4642). */
   fixed?: boolean
   edit: BarEdit | undefined
   onEdit: (edit: BarEdit | undefined) => void
-  onArrange: (bar: Layout, off: readonly string[]) => void
 }) {
+  const { widgets, off, listed, takenOff } = useWidgets(modules, {
+    engine,
+    projects,
+  })
+  const onArrange = useArrangeBar(listed, takenOff)
   const bar = useRef<HTMLElement>(null)
   const tray = useRef<HTMLDivElement>(null)
   const [held, setHeld] = useState<Held>()
   const stop = useRef<() => void>(undefined)
   useEffect(() => () => stop.current?.(), [])
-  // It ends with the Bar, as the Person goes back to the old window.
-  useEffect(() => () => onEdit(undefined), [onEdit])
-
   const shown = useMemo(() => layoutOf(widgets), [widgets])
   const [layout, stand] = useStanding(shown)
   const byId = new Map(
@@ -354,7 +342,7 @@ export function Bar({
       )}
     </header>
   )
-}
+})
 
 /** A widget in its place. In Edit bar it is held, a click opens its card
  * and not what it opens elsewhere, its name stands under the pointer, and

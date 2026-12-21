@@ -199,7 +199,6 @@ export const putAwayIn = <T extends PutsAway>(action: Action<T>) =>
       : action
 
 type PutsAway = {
-  here: { get: () => { next?: boolean } }
   drawn: () => Workspaces
   change: (how: Change) => void
   closing: Closing
@@ -225,7 +224,6 @@ export function puttingAway<T extends PutsAway>(action: Action<T>): Action<T> {
       const { project, item, group } = args ?? {}
       if (
         group !== true ||
-        !on.here.get().next ||
         typeof project !== "string" ||
         typeof item !== "string"
       )
@@ -275,7 +273,7 @@ export function pickingBack<T extends PutsAway>(action: Action<T>): Action<T> {
       action.run(on, args)
       const picked = pickOf(args)
       const about = picked && showsOf(picked.pane)
-      if (args?.group !== true || !on.here.get().next || !about) return
+      if (args?.group !== true || !about) return
       const { project } = picked
       const lead = showing(on.drawn(), { project, about }, showsOf)
       if (!lead) return

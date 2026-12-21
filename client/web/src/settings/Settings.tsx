@@ -7,7 +7,6 @@
 import { TAB } from "@banda/ui/components/tabs"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { Problem } from "@banda/contract/look"
-import type { Here } from "@banda/core"
 import {
   type Class,
   classOf,
@@ -22,7 +21,7 @@ import {
 import { PaneHeader } from "@banda/ui/components/pane-header"
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { cn } from "@banda/ui/lib/utils"
-import { useAnyHost, useHere, useHereNamed } from "@banda/core/react"
+import { useAnyHost, useHereNamed } from "@banda/core/react"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import type { PaneProps } from "@banda/ui/pane"
 import type { Section, SectionProps } from "@banda/ui/settings"
@@ -33,9 +32,8 @@ import { useLookConfig, useLookSettings } from "../look"
 import {
   entryOf,
   groupsOf,
-  inNext,
+  sectionFor,
   NAV,
-  NAV_NEXT,
   ownFile,
   restOf,
   parseLink,
@@ -58,7 +56,6 @@ import { writerOf } from "./machine-settings"
 import { useShownMachine } from "./use-shown-machine"
 
 const NONE: Problem[] = []
-const nextOf = (here: Here) => here.next === true
 
 export function Settings({
   engine,
@@ -112,9 +109,7 @@ export function Settings({
   const wrong = useWrong()
   const [firstFile, [first] = []] = [...wrong.entries()][0] ?? []
 
-  // The new window draws less of a section where it does less (ADR 0188).
-  const next = useHere(nextOf)
-  const section = next ? inNext(at.section, at.key) : at.section
+  const section = sectionFor(at.section, at.key)
   const others = useAnyHost()
   const {
     kept,
@@ -201,10 +196,10 @@ export function Settings({
   // that file, and the last's under all its rows.
   const bodyLine = section.Body && restLines.length > 0
   const found = useMemo(
-    () => (words.trim() ? search(words, others, next) : []),
-    [words, others, next]
+    () => (words.trim() ? search(words, others) : []),
+    [words, others]
   )
-  const current = entryOf(section, next)
+  const current = entryOf(section)
   const go = (to: Section, key?: string) => {
     setWords("")
     const link = key ? `${to.id}/${key}` : to.id
@@ -312,7 +307,7 @@ export function Settings({
             </InputGroupAddon>
           </InputGroup>
           <div className="flex min-h-0 flex-1 gap-0.5 overflow-x-auto @3xl:flex-col @3xl:overflow-x-visible">
-            {(next ? NAV_NEXT : NAV).map((group, at) => (
+            {NAV.map((group, at) => (
               <div
                 key={group.label ?? at}
                 role="group"

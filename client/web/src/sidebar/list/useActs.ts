@@ -1,4 +1,4 @@
-import { useEngineOf, useHere, useRun } from "@banda/core/react"
+import { useEngineOf, useRun } from "@banda/core/react"
 import type { ItemAction } from "@banda/ui/module"
 import { type Act } from "../model/acts"
 import type { Row } from "../model/rows"
@@ -78,9 +78,8 @@ export function useActs(): (row: Row, act: Act | "unread", on: ActOn) => void {
 /** Whether `row`'s card is the one in front in the new window, as its
  * archive is about to close it: its Undo opens it again (#4281). */
 function useFront(): (row: Row) => boolean {
-  const next = useHere((here) => here.next === true)
   const inFront = useInFront()
-  return (row) => next && inFront(row.project.id, row.listed.id)
+  return (row) => inFront(row.project.id, row.listed.id)
 }
 
 /** Why the Window does not reach `row`'s machine now, in the words its

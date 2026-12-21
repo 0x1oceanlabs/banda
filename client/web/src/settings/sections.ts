@@ -230,18 +230,9 @@ const several = (
   ...ids: string[]
 ): Entry => ({ title, icon, sections: ids.map(sectionBy) })
 
-/**
- * Tiling as the new window draws it (ADR 0188; #2742, walk 7): of its
- * file, what it reads: the Agent's set widths, which its Alt+R steps
- * through (`agentStep`), the set heights of the side panel split in two
- * tiles, which its line holds at (`tileStep`, #4201), and the rules, by
- * which the engine places what an Agent opens. The Flow, a new column's
- * width and Stack or Deck are the old window's, which the new one does
- * not draw. Its list has no
- * Tiling (`NAV_NEXT`): the steps and the heights are no rows for a Person
- * (ADR 0149, decision 1), so a search or a link lands here.
- */
-const TILING_NEXT: Section = {
+/** Show the settings the card uses. The steps and heights are reached
+ * through a search or a link (ADR 0149). */
+const TILING: Section = {
   ...sectionBy("tiling"),
   files: [
     {
@@ -273,7 +264,7 @@ const SIDEBAR_UNREAD = ["sort.by", "projects.order"]
  * rows of its view menu, in their order, and the file's others but what
  * its list reads not, which the search still finds.
  */
-const SIDEBAR_NEXT: Section = {
+const SIDEBAR: Section = {
   ...sectionBy("sidebar"),
   files: [
     {
@@ -290,16 +281,13 @@ const SIDEBAR_NEXT: Section = {
   custom: { card: LinesPerCard },
 }
 
-/** The sections the new window draws less of, by id. */
-const NEXT: ReadonlyMap<string, Section> = new Map(
-  [TILING_NEXT, SIDEBAR_NEXT].map((section) => [section.id, section])
+/** The card and sidebar use only some of the stored settings. A direct
+ * link to any other setting still opens its complete file section. */
+const VISIBLE: ReadonlyMap<string, Section> = new Map(
+  [TILING, SIDEBAR].map((section) => [section.id, section])
 )
-
-/** A section as the new window draws it, where it draws less: all of
- * it where a link names a `key` of it the less does not draw, so a link
- * from the old window still shows what it names. */
-export function inNext(section: Section, key?: string): Section {
-  const less = NEXT.get(section.id)
+export function sectionFor(section: Section, key?: string): Section {
+  const less = VISIBLE.get(section.id)
   if (!less) return section
   const reads = (less.files ?? []).flatMap((file) => file.keys ?? [])
   return key === undefined || reads.includes(key) ? less : section
@@ -312,7 +300,7 @@ export const NAV: { label?: string; foot?: boolean; entries: Entry[] }[] = [
   {
     entries: [
       one("appearance"),
-      several("Layout", Columns3Icon, "tiling", "sidebar"),
+      several("Layout", Columns3Icon, "sidebar"),
       one("sounds"),
       one("keys"),
     ],
@@ -350,24 +338,12 @@ export const NAV: { label?: string; foot?: boolean; entries: Entry[] }[] = [
   },
 ]
 
-/** The list as the new window draws it: no section it draws only for a
- * search or a link (`TILING_NEXT`). */
-export const NAV_NEXT = NAV.map((group) => ({
-  ...group,
-  entries: group.entries.map((entry) => ({
-    ...entry,
-    sections: entry.sections.filter((one) => one.id !== TILING_NEXT.id),
-  })),
-}))
-
-/** The line of the list a section is under, as the window, the new one
- * where `next`, draws it: the two lists have their lines in one order. */
-export function entryOf(section: Section, next = false): Entry {
-  const lines = (list: typeof NAV) => list.flatMap((group) => group.entries)
-  const at = lines(NAV).findIndex((entry) =>
-    entry.sections.some((one) => one.id === section.id)
-  )
-  return lines(next ? NAV_NEXT : NAV)[at]!
+/** Search and links can open Tiling under Layout without adding a tab. */
+export function entryOf(section: Section): Entry {
+  const id = section.id === "tiling" ? "sidebar" : section.id
+  return NAV.flatMap((group) => group.entries).find((entry) =>
+    entry.sections.some((one) => one.id === id)
+  )!
 }
 
 /** Each section's rows, file by file (ADR 0149, decisions 1 and 2): those
@@ -376,7 +352,7 @@ export function entryOf(section: Section, next = false): Entry {
  * what a file says is `drawn`, marked or not. The schemas never
  * change, so once. */
 const GROUPS = new Map(
-  [...SECTIONS, ...NEXT.values()].map((section) => {
+  [...SECTIONS, ...VISIBLE.values()].map((section) => {
     const parts = (section.files ?? []).map((file) => {
       const own = (row: Row) =>
         file.drawn === true || !!file.drawn?.includes(row.key)
@@ -484,19 +460,16 @@ const indexOf = (sections: Section[]) =>
         .map(({ row, others }) => entry(row, others)),
     ]
   })
-const INDEX = indexOf(SECTIONS)
-const INDEX_NEXT = indexOf(SECTIONS.map((section) => inNext(section)))
+const INDEX = indexOf(SECTIONS.map((section) => sectionFor(section)))
 
-/** The rows in any section that say `words`, or whose file that names, as
- * `tiling.toml`; as the window's machines stand: `others`, another machine in `hosts.toml`; `next`, of the
- * sections as the new window draws them. */
+/** Find a setting by its words or its file's name. Hide rows that apply
+ * only to other machines when none are connected. */
 export function search(
   words: string,
-  others = true,
-  next = false
+  others = true
 ): { section: Section; row: Row }[] {
   const wanted = words.trim().toLowerCase()
-  return (next ? INDEX_NEXT : INDEX).filter(
+  return INDEX.filter(
     (entry) =>
       (entry.words.includes(wanted) || entry.row.file === wanted) &&
       (others || !entry.others)

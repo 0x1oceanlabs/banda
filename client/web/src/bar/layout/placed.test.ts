@@ -20,14 +20,13 @@ describe("the bar's widgets", () => {
         right: ["git.branch", "harnesses.limits", "git.branch"],
       },
       known({
-        "window.flow": "shown",
         "sidebar.counts": "shown",
         "git.branch": "shown",
         "harnesses.limits": "shown",
       })
     )
     expect(parts).toEqual({
-      left: ["workspaces.list", "window.flow"],
+      left: [],
       center: ["sidebar.counts"],
       right: ["git.branch", "harnesses.limits", ...OWN],
     })
@@ -42,7 +41,6 @@ describe("the bar's widgets", () => {
         right: ["harnesses.limits", "workspaces.aside"],
       },
       known({
-        "window.flow": "shown",
         "harnesses.limits": "off",
         "workspaces.aside": "shown",
       })
@@ -51,10 +49,10 @@ describe("the bar's widgets", () => {
     expect(problems).toEqual([])
   })
 
-  it("leave out one of their own the window says is off, as the new window says of the Pager", () => {
+  it("ignore the two retired widgets in a saved bar without reporting a problem", () => {
     const { parts, problems } = placed(
       { ...DEFAULT_BAR, center: [], right: [] },
-      known({ "workspaces.list": "off", "window.flow": "off" })
+      known({})
     )
     expect(parts.left).toEqual([])
     expect(parts.right).toEqual(OWN)
@@ -64,7 +62,7 @@ describe("the bar's widgets", () => {
   it("name an id no module has at its line, as keys.toml's are", () => {
     const { parts, problems } = placed(
       { ...DEFAULT_BAR, center: [], right: ["git.brnch"] },
-      known({ "window.flow": "shown" }),
+      known({}),
       {
         "bar.right": {
           value: ["git.brnch"],
@@ -87,19 +85,25 @@ describe("the bar's widgets", () => {
     ])
   })
 
-  it("keep the workspaces, first on the left when no part lists them", () => {
-    const listed = placed(
-      { ...DEFAULT_BAR, left: [], center: ["workspaces.list"], right: [] },
-      known({})
+  it("ignores both retired widgets in any part while preserving other positions", () => {
+    const saved = {
+      ...DEFAULT_BAR,
+      left: [],
+      center: ["workspaces.list", "harnesses.limits", "window.flow"],
+      right: [],
+    }
+    const { parts, problems } = placed(
+      saved,
+      known({ "harnesses.limits": "shown" })
     )
-    expect(listed.parts.center).toEqual(["workspaces.list"])
-    expect(listed.parts.left).toEqual([])
-    const unlisted = placed(
-      { ...DEFAULT_BAR, left: ["harnesses.limits"], right: [] },
-      known({ "harnesses.limits": "shown", "sidebar.counts": "shown" })
-    )
-    expect(unlisted.parts.left).toEqual(["workspaces.list", "harnesses.limits"])
-    expect(unlisted.problems).toEqual([])
+    expect(parts.center).toEqual(["harnesses.limits"])
+    expect(parts.left).toEqual([])
+    expect(problems).toEqual([])
+    expect(saved.center).toEqual([
+      "workspaces.list",
+      "harnesses.limits",
+      "window.flow",
+    ])
   })
 
   it("keep the update, the look's problems and the connection, last on the right when no part lists them, where a part does lists them", () => {
@@ -111,7 +115,6 @@ describe("the bar's widgets", () => {
     const theirs = placed(
       { ...DEFAULT_BAR, right: ["harnesses.limits"] },
       known({
-        "window.flow": "shown",
         "sidebar.counts": "shown",
         "harnesses.limits": "shown",
       })
@@ -123,7 +126,7 @@ describe("the bar's widgets", () => {
       { ...DEFAULT_BAR, left: ["window.connection"], right: ["window.update"] },
       known({})
     )
-    expect(moved.parts.left).toEqual(["workspaces.list", "window.connection"])
+    expect(moved.parts.left).toEqual(["window.connection"])
     expect(moved.parts.right).toEqual(["window.update", "window.problems"])
     // In the new window one no part lists stands where it does in the
     // old, unless `off` says the Person took it off (#3920): a right of
@@ -133,62 +136,35 @@ describe("the bar's widgets", () => {
       right: ["harnesses.limits", "window.problems"],
     }
     const limits = known({ "harnesses.limits": "shown" })
-    expect(placed(own, limits, {}, true).parts.right).toEqual([
+    expect(placed(own, limits).parts.right).toEqual([
       "harnesses.limits",
       "window.problems",
       "window.update",
       "window.connection",
     ])
     const taken = { ...own, off: ["window.update", "window.problems"] }
-    expect(placed(taken, limits, {}, true).parts.right).toEqual([
+    expect(placed(taken, limits).parts.right).toEqual([
       "harnesses.limits",
       "window.problems",
       "window.connection",
     ])
-    // The old window keeps them all, whatever `off` says.
-    expect(placed(taken, limits).parts.right).toEqual(
-      placed(own, limits).parts.right
-    )
     expect(
-      placed(DEFAULT_BAR, known({}), {}, true).parts.right.filter((id) =>
+      placed(DEFAULT_BAR, known({})).parts.right.filter((id) =>
         OWN.includes(id)
       )
     ).toEqual(OWN)
-  })
-
-  it("show the Flow after the workspaces, as Banda's left lists it, and not where a left of the Person's own leaves it out", () => {
-    const flow = known({ "window.flow": "shown" })
-    const left = { ...DEFAULT_BAR, center: [], right: [] }
-    expect(DEFAULT_BAR.left).toEqual(["workspaces.list", "window.flow"])
-    expect(placed(left, flow).parts.left).toEqual([
-      "workspaces.list",
-      "window.flow",
-    ])
-    // A left written before the Flow came replaces Banda's whole (ADR
-    // 0098, decision 20): Alt+Shift+M still reaches it.
-    const theirs = placed({ ...left, left: ["workspaces.list"] }, flow)
-    expect(theirs.parts.left).toEqual(["workspaces.list"])
-    expect(theirs.problems).toEqual([])
   })
 })
 
 describe("what the new window keeps in the tray (#2742, row 57)", () => {
   const clock = known({ "clock.now": "shown", "harnesses.limits": "shown" })
 
-  it("is Banda's clock, which its right keeps for the old window", () => {
+  it("keeps the clock in the tray even if the right lists it", () => {
     expect(DEFAULT_BAR.off).toEqual(["clock.now"])
     const bar = { ...DEFAULT_BAR, right: ["harnesses.limits", "clock.now"] }
-    expect(placed(bar, clock, {}, true).parts.right).toEqual([
-      "harnesses.limits",
-      ...OWN,
-    ])
-    expect(placed(bar, clock).parts.right).toEqual([
-      "harnesses.limits",
-      "clock.now",
-      ...OWN,
-    ])
+    expect(placed(bar, clock).parts.right).toEqual(["harnesses.limits", ...OWN])
     // With none in the tray, the clock stands where its list puts it.
-    expect(placed({ ...bar, off: [] }, clock, {}, true).parts.right).toEqual([
+    expect(placed({ ...bar, off: [] }, clock).parts.right).toEqual([
       "harnesses.limits",
       "clock.now",
       ...OWN,

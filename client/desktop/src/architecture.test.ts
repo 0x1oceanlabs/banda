@@ -512,37 +512,16 @@ test("the lint finds a judge made, imported or named, and none in a comment or o
   ).toEqual(["addedAs"])
 })
 
-/**
- * The window's end-to-end specs that still start the old window, each
- * with how often it names it (`old: true`, `old: !…`, `OLD_WINDOW`): the
- * new window is their default, as it is the Person's (#4082), and a spec
- * names the old one only where it is about it (#4373). Most set up in the
- * old window and switch, or test what only it has; each track takes its
- * own off, and the list follows them down. A new spec starts the new
- * window, and never comes in here.
- */
+/** The card is the only layout (ADR 0188 §6, #4373). */
 // list: e2e-old-window
-const OLD_WINDOW_SPECS: [string, number][] = [
-  ["browser.spec.ts", 2],
-  ["keys.spec.ts", 3],
-  ["motion.spec.ts", 1],
-  ["overview.spec.ts", 5],
-  ["roma-day.spec.ts", 9],
-  ["settings.spec.ts", 1],
-  ["sidebar-card.spec.ts", 3],
-  ["sidebar-foot.spec.ts", 1],
-  ["sidebar-group.spec.ts", 4],
-  ["sidebar-inbox.spec.ts", 1],
-  ["tiles.spec.ts", 1],
-  ["view.spec.ts", 4],
-  ["window.spec.ts", 46],
-]
+const OLD_WINDOW_SPECS: [string, number][] = []
 
-test("the specs that start the old window are these, as often as this", () => {
+test("no spec asks for the retired window", () => {
   const e2e = join(root, "client/desktop/e2e")
-  const names = /\bold: (?:true|!)|OLD_WINDOW/g
+  const names =
+    /\bold\s*:\s*(?:true|!)|OLD_WINDOW|BANDA_WINDOW|window\.next|[?&]window=old/g
   const found = readdirSync(e2e)
-    .filter((name) => name.endsWith(".spec.ts"))
+    .filter((name) => name.endsWith(".ts"))
     .sort()
     .map((name): [string, number] => [
       name,
@@ -550,4 +529,14 @@ test("the specs that start the old window are these, as often as this", () => {
     ])
     .filter(([, count]) => count > 0)
   expect(found).toEqual(OLD_WINDOW_SPECS)
+})
+
+test("no device switch chooses another layout", () => {
+  const retired =
+    /\bBANDA_WINDOW\b|\bbanda\.window\b|\bwindow\.next\b|[?&]window=old/
+  expect(
+    windowCode
+      .filter((file) => retired.test(readFileSync(file, "utf8")))
+      .map((file) => relative(root, file))
+  ).toEqual([])
 })

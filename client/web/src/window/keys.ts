@@ -35,15 +35,15 @@ import { TILING_ACTIONS } from "../tiling/actions"
  * reset chord Banda's own, Alt and no line of the Person's, until the
  * file changes. `binds` are the Person's lines in force, `keys` the keys
  * for what names them (ADR 0068, decision 4), and `own` what the reset
- * chord does. In the new window (`next`) the Tiling's are left out.
+ * chord does.
  */
-export function useKeys(next = false) {
+export function useKeys() {
   const lookKeys = useLookKeys()
   const said = JSON.stringify([lookKeys.mod, lookKeys.binds])
   const [shipped, setShipped] = useState<string>()
   const inForce = shipped === said ? DEFAULT_KEYS : lookKeys
   const { mod } = inForce
-  const keyed = useMemo(() => keyedIn(next, inForce.actions), [next, inForce])
+  const keyed = useMemo(() => keyedIn(inForce.actions), [inForce])
   const keys = useMemo(() => keysInForce(mod, keyed), [mod, keyed])
   const saidNow = useRef(said)
   useEffect(() => {
@@ -53,26 +53,9 @@ export function useKeys(next = false) {
   return { mod, binds: inForce.binds, keyed, keys, own }
 }
 
-/**
- * The actions in force in the new window: all but the Tiling's that one
- * card has no use for, and the old sidebar's tabs' (`OLD_ALONE`). The new
- * window (ADR 0188) draws the Group in focus alone, so there a key that
- * moves a column, sizes it or goes to a workspace is not in force and
- * its menu lists none: a press moves nothing the Person does not see.
- * `banda act` still runs one. What the card draws has its keys: a new
- * Pane, the close of the one in focus and what brings the one closed
- * last back. The others come back with what they move. The key of a
- * column the whole screen wide gives the card's side in focus the card
- * whole, or takes it back, as the action itself runs there
- * (`column.maximize`): what the side panel's buttons do. The zoom's key
- * gives the Pane in focus the whole window, the sidebar's room too, and
- * takes it back (row 97). The two that step a column's width round step
- * the Agent's there (row 53), and the two that make it wider and narrower
- * by a step make the Agent so (#4222). The two that make a Pane taller
- * and shorter step the split panel's tile in focus (#4201). The
- * overview's draws every open Task as a small card (row 99). The arrows
- * go between the Agent and its tabs (`cardStep`, #3927).
- */
+/** The Window shows one Group (ADR 0188). Only actions on what the
+ * card draws have keys and appear in the menu. `banda act` still has
+ * every operation on the arrangement. */
 const IN_CARD: ReadonlySet<string> = new Set([
   "pane.new",
   "pane.close",
@@ -92,87 +75,28 @@ const IN_CARD: ReadonlySet<string> = new Set([
   "pane.focus-up",
   "pane.focus-down",
 ])
-/**
- * The actions built for the new window, which the one the
- * Person knows, frozen, does not take (ADR 0188, decision 7): there
- * their keys are not in force and its menu lists none, nor in the
- * window of a Pane popped out, which shows one Pane and no card. Pinned
- * is a section of the new window's list alone, and so is the key to the
- * list, where a click on a card gives the focus to its chat (#4225).
- * `banda act` still runs one, as it does the old window's in the new.
- */
-const NEXT_ALONE: ReadonlySet<string> = new Set([
-  "pane.reopen",
-  "group.before",
-  "sidebar.pin-picked",
-  "sidebar.focus",
-])
-export const IN_OLD = ACTIONS.filter(({ id }) => !NEXT_ALONE.has(id))
-/**
- * The actions of the old window's sidebar alone: its tabs' digits, where
- * the new one's list is in sections and shows them all (#3957).
- */
-const OLD_ALONE: ReadonlySet<string> = new Set([
-  "sidebar.tab-inbox",
-  "sidebar.tab-working",
-  "sidebar.tab-later",
-  "sidebar.tab-archive",
-])
-/** How the new window's menus name an action the old one names for its
- * columns and its workspaces, or lists under them, which the new has none
- * of, until the old one goes and the action takes the words (#3957). */
-const NEXT_WORDS: Readonly<
-  Record<string, { title?: string; section?: string }>
-> = {
-  "column.wider": { title: "Make the Agent wider", section: "Panes" },
-  "column.narrower": { title: "Make the Agent narrower", section: "Panes" },
-  "column.next-width": {
-    title: "Next width of the Agent",
-    section: "Panes",
-  },
-  "column.previous-width": {
-    title: "Previous width of the Agent",
-    section: "Panes",
-  },
-  "column.maximize": {
-    title: "The Agent or the side panel over the whole card, and back",
-    section: "Panes",
-  },
-  "overview.toggle": { section: "Tasks" },
-  "drawer.toggle": { title: "The drawer: a quick Task over the card" },
-}
 const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
-export const IN_NEXT = ACTIONS.filter(
-  ({ id }) => (!TILING.has(id) || IN_CARD.has(id)) && !OLD_ALONE.has(id)
+export const CARD_ACTIONS = ACTIONS.filter(
+  ({ id }) => !TILING.has(id) || IN_CARD.has(id)
 ).map((action) => {
-  const words = NEXT_WORDS[action.id]
-  if (words) return { ...action, ...words }
   // A close by the hand asks first where the Pane says what it ends
   // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
   return action.id === "pane.close" ? asking(action) : action
 })
 
-/**
- * The keys an action of the new window takes from one of the old's it has
- * no use for, as they are in force: the step back of the Agent's width,
- * which has no key of its own, the key of a Pane's height, Alt+Shift+R,
- * where Alt+R goes on (#2742, row 53); and the steps up and down the
- * tabs the arrows that went on to the workspace past the last.
- */
+/** Keep a Person's bindings for the previous width and the arrows that
+ * used to go past a column, including an explicit unbinding (#3927). */
 const LENT: Readonly<Record<string, string>> = {
   "column.previous-width": "pane.next-height",
   "pane.focus-up": "pane.focus-up-or-workspace",
   "pane.focus-down": "pane.focus-down-or-workspace",
 }
 
-/** A window's actions with the keys in force, in the new one those lent
- * too. */
-export function keyedIn(next: boolean, inForce: readonly ActionKeys[]) {
-  if (!next) return withKeys(IN_OLD, inForce)
+export function keyedIn(inForce: readonly ActionKeys[]) {
   const keysOf = new Map(
     withKeys(ACTIONS, inForce).map(({ id, keys }) => [id, keys ?? []])
   )
-  return withKeys(IN_NEXT, inForce).map((action) => {
+  return withKeys(CARD_ACTIONS, inForce).map((action) => {
     const lent = keysOf.get(LENT[action.id])
     return lent
       ? { ...action, keys: [...(action.keys ?? []), ...lent] }
@@ -180,11 +104,9 @@ export function keyedIn(next: boolean, inForce: readonly ActionKeys[]) {
   })
 }
 
-/** The action `id` as the hand runs it from what the window draws, a
- * row's × or a menu's line: the new window's own where it has one, as
- * its key runs, else the action by its id. `banda act` is no hand. */
-export const byHand = (id: string, next = false) =>
-  (next && IN_NEXT.find((action) => action.id === id)) || id
+/** A row's × asks before closing a Pane just as its key does. */
+export const byHand = (id: string) =>
+  CARD_ACTIONS.find((action) => action.id === id) ?? id
 
 /** The scopes whose keys work with the mod still held too, as the
  * launcher's letters after Alt+N, with the mod in force (`pressFor`). */

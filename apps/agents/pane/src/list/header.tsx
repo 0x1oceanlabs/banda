@@ -9,7 +9,6 @@
  * Slot gives the Pane alone: Threads finds the Thread its Pane shows in
  * what it lists itself (#943).
  */
-import { useHere } from "@banda/core/react"
 import { ArcOrb } from "@banda/ui/components/arc-orb"
 import { ThreadMark, works } from "@banda/ui/components/banda-mark"
 import { useNamedByTab } from "@banda/ui/components/pane-header"
@@ -48,7 +47,6 @@ function ThreadHeader(props: HeaderProps) {
     (later?.until !== undefined && !later.woke) ||
       (thread !== undefined && works(thread.mark))
   )
-  const next = useHere((here) => here.next === true)
   // As a tab beside another Task its head has no such words (`end`).
   const tab = useNamedByTab()
   if (!thread) return null
@@ -57,7 +55,7 @@ function ThreadHeader(props: HeaderProps) {
   // In the new window an Arc is known by its orb, as in the sidebar
   // (#2742, row 67), its Mark beside it only while it says what the
   // head's words do not: at work, put off, waiting, archived.
-  const arc = next && thread.arc !== undefined
+  const arc = thread.arc !== undefined
   switch (props.at) {
     case "start":
       return (

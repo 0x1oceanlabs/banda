@@ -1,17 +1,12 @@
 /**
- * The Questions of a Thread, as its Pane draws and answers them: in the
- * new window each in the chat, with the line that counts them over the
- * composer (ADR 0199); in the old one the first, docked there (ADR 0058,
- * decision 6). The Pane puts them in their places and hands on its keys,
- * which answer too another Task's Question an entry points at (#4099).
+ * Questions appear in the chat with a count above the composer (ADR 0199).
+ * The Thread hands its keys to one Question, including one in another
+ * Task that an entry points at (#4099).
  */
 import { useMemo, useRef } from "react"
-import { useHere } from "@banda/core/react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Asking, Item, ThreadId } from "@banda/contract/agents"
-import { QuestionTables } from "../table/look"
-import { type Asked, asked, byHarness, byOther } from "../thread/asks"
-import { drawerOf } from "../thread/claims"
+import { type Asked, byHarness, byOther } from "../thread/asks"
 import { crewAsker } from "../thread/crew"
 import { kept } from "../thread/kept"
 import type { Followed } from "../thread/live-thread"
@@ -61,20 +56,17 @@ export function useThreadAsks({
   /** Scrolls the chat to a Question. */
   onGo: (ask: string) => void
 }) {
-  const inChat = useHere((here) => here.next === true)
-  const early = usePointedEarly(engine, project, thread, inChat, state?.earlier)
-  const asks = useAsksInChat(inChat, state, claimed, listed, readEarlier)
+  const early = usePointedEarly(engine, project, thread, state?.earlier)
+  const asks = useAsksInChat(state, claimed, listed, readEarlier)
   const { open, keyed, stands, says } = asks
   // Those pointed at before the first page held come first (#4102).
   const pointed = useMemo(
     () => (early.length ? onceEach([...early, ...asks.pointed]) : asks.pointed),
     [early, asks.pointed]
   )
-  const docked = inChat ? undefined : drawerOf(state && asked(state), claimed)
   // The one the keys answer: the Thread's own, or the entry that points
   // at another Task's.
-  const own = inChat ? open.find(({ id }) => id === keyed) : docked
-  const its = inChat ? keyed : docked?.id
+  const own = open.find(({ id }) => id === keyed)
   // One the Agent asked with `ask` holds no turn (ADR 0191), as each one
   // pointed at was (`points.rs` points at no other): while a turn runs
   // beside it, Esc is that turn's Stop, and not the Question's no.
@@ -86,11 +78,8 @@ export function useThreadAsks({
   // own.
   const pointedKeyed = own ? undefined : keyed
   const points = useMemo(
-    () =>
-      inChat
-        ? { stands, says, keyed: pointedKeyed, keys, escStops: running }
-        : undefined,
-    [inChat, stands, says, pointedKeyed, running]
+    () => ({ stands, says, keyed: pointedKeyed, keys, escStops: running }),
+    [stands, says, pointedKeyed, running]
   )
 
   // What names the sub-agent or the Crew's agent that asks.
@@ -106,7 +95,6 @@ export function useThreadAsks({
       item={ask}
       discussion={
         thread &&
-        inChat &&
         onSide &&
         !running &&
         kept(ask.body) &&
@@ -121,20 +109,12 @@ export function useThreadAsks({
       short={short}
       answering={answering}
       onAnswer={(choice, values) => onAnswer(ask.id, choice, values)}
-      keys={ask.id === its ? keys : undefined}
+      keys={ask.id === keyed ? keys : undefined}
       escStops={stopTakesEsc(ask)}
-      inChat={inChat}
+      inChat
     />
   )
   return {
-    /** The card docked on the composer, in the old window. */
-    docked: docked && (
-      <QuestionTables
-        value={{ thread, entry: docked.id, question: docked.body }}
-      >
-        {cardOf(docked)}
-      </QuestionTables>
-    ),
     /** For the entries in the chat: the card of Question `id`, and the
      * place of those they point at. */
     inChat: {
@@ -168,16 +148,16 @@ export function useThreadAsks({
       />
     ),
     /** Escape stops the running turn unless it says no to a Question. */
-    escStops: running && (its === undefined || stops),
+    escStops: running && (keyed === undefined || stops),
     /** Whether one stands open whose form this Pane draws (#4513). */
-    open: open.length > 0 || pointed.length > 0 || docked !== undefined,
+    open: open.length > 0 || pointed.length > 0,
     /** What `press` in the Pane does to them, if anything; whether it
      * did. */
     press: (press: Press | undefined): boolean => {
       const answer = press && keyAnswer(press)
       if (!answer || (answer === "decline" && stops)) return false
       // With none in sight, Enter shows the first, and answers nothing.
-      if (inChat && !asks.stillInSight()) {
+      if (!asks.stillInSight()) {
         const first = open[0]?.id ?? pointed[0]?.id
         if (answer !== "main" || first === undefined) return false
         onGo(first)

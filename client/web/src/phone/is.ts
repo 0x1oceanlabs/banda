@@ -12,7 +12,6 @@
  */
 import { useSyncExternalStore } from "react"
 import { device } from "../boot"
-import { focused, type Workspaces } from "../tiling/model"
 
 /** As wide as a phone held upright, and no wider. */
 const NARROW = "(max-width: 30rem)"
@@ -35,8 +34,3 @@ const follow = (changed: () => void) => {
  * turned on its side is wider. */
 export const usePhone = (): boolean =>
   useSyncExternalStore(follow, phoneNow, () => false)
-
-/** Whether a phone has no Pane to show: its list is then all there is,
- * and shows whatever was asked. */
-export const bare = (workspaces: Workspaces): boolean =>
-  phoneNow() && focused(workspaces) === undefined

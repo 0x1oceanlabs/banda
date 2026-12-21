@@ -42,7 +42,6 @@ import {
   widthIn,
   type Workspaces,
 } from "./model"
-import { pagerStateOf } from "./pager/rules"
 
 const A = "project-a"
 const B = "project-b"
@@ -84,14 +83,12 @@ describe("a start", () => {
     const state = start()
     expect(state.list).toHaveLength(1)
     expect(focused(state)).toBeUndefined()
-    expect(pagerStateOf(state).list).toEqual([
-      { id: state.list[0]!.id, index: 0, empty: true, bottom: true },
-    ])
+    expect(state.list[0]?.columns).toEqual([])
   })
 })
 
 describe("a Project's workspace", () => {
-  test("stays emptied, shown in the bar, and is never the one at the bottom (ADR 0102)", () => {
+  test("stays emptied and is never the one at the bottom (ADR 0102)", () => {
     const mine = "p1" as ProjectId
     const state: Workspaces = {
       list: [
@@ -105,9 +102,7 @@ describe("a Project's workspace", () => {
     expect(kept.list.map((w) => w.id).slice(0, 3)).toEqual(["w0", "w1", "w2"])
     expect(kept.list).toHaveLength(4)
     expect(new Set(kept.list.map((w) => w.id)).size).toBe(4)
-    expect(pagerStateOf(kept).list.map((w) => w.id)).toEqual(
-      kept.list.map((w) => w.id)
-    )
+    expect(kept.list.at(-1)?.project).toBeUndefined()
   })
 
   test("keeps its place emptied in the row and solo, but when its Project has no Threads; in the Flow free none does (ADR 0102)", () => {
@@ -270,14 +265,11 @@ describe("the empty workspace at the bottom", () => {
     expect(state.current).toBe(0)
   })
 
-  test("is the new workspace the bar's + goes to", () => {
+  test("is where a new workspace opens", () => {
     let state = open(start(), A, thread("t1"))
     state = fresh(state)
     expect(state.current).toBe(1)
-    expect(pagerStateOf(state).list.at(-1)).toMatchObject({
-      index: 1,
-      bottom: true,
-    })
+    expect(state.list.at(-1)).toBe(current(state))
     expect(fresh(state)).toBe(state)
     // From an empty one above others, it goes down, and the empty one
     // goes.
@@ -310,7 +302,7 @@ describe("moving between workspaces", () => {
     let state = open(start(), A, thread("t1"))
     state = go(state, 8)
     expect(state.current).toBe(1)
-    expect(pagerStateOf(state).list.map((w) => w.index)).toEqual([0, 1])
+    expect(current(state).columns).toEqual([])
   })
 
   test("steps up and down, and stops at the ends", () => {

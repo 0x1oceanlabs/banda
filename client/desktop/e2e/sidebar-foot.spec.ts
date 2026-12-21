@@ -20,9 +20,7 @@ import {
   countNotes,
   desktopOf,
   draftTask,
-  firstThread,
   GLASS,
-  newProject,
   placeOf,
   sendAndLeave,
   setInFront,
@@ -75,51 +73,6 @@ async function shots({ dir, page }: Window, name: string) {
       })
     }
 }
-
-/** The old window, the one with a Flow, with a Thread of Work started, and
- * a draft of lab after it, on Fake AI and Other AI. */
-async function withTwoProjects() {
-  window = await startWindow({
-    old: true,
-    other: true,
-    look: `mode = "dark"\n${STILL}`,
-  })
-  await wide(window)
-  const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(page.getByText("You said: hello")).toBeVisible()
-  await newProject(page, "lab")
-  return { window, page }
-}
-
-test("the Flow on the bar, and its menu: the one in force checked, its key beside the two it goes between", async () => {
-  // Where it stands, its words, a pick and Alt+Shift+M are roma-day's
-  // Flow test; this one takes the pictures.
-  const { window, page } = await withTwoProjects()
-  const flow = page.getByRole("banner").getByRole("button", { name: /^Flow: / })
-  await expect(flow).toHaveAccessibleName("Flow: Row")
-  // The pointer off the bar, for the picture of it at rest.
-  await page.mouse.move(900, 450)
-  await shots(window, "s9b-bar")
-
-  await flow.click()
-  const items = page
-    .getByRole("menu", { name: "Flow" })
-    .getByRole("menuitemradio")
-  await expect(items).toHaveCount(3)
-  await expect(items.nth(1)).toHaveAttribute("aria-checked", "true")
-  const shortcut = '[data-slot="dropdown-menu-shortcut"]'
-  await expect(items.nth(0).locator(shortcut)).toHaveCount(0)
-  await expect(items.nth(1).locator(shortcut)).toHaveText("Alt+Shift+M")
-  await expect(items.nth(2).locator(shortcut)).toHaveText("Alt+Shift+M")
-  // In the row it offers Arrange by Project too (ADR 0102, decision 9).
-  await expect(
-    page.getByRole("menuitem", { name: "Arrange by Project" })
-  ).toBeVisible()
-  await shots(window, "s9b-menu")
-})
 
 test("the foot keeps the gear and the view; the bar's logo shows and hides the sidebar; the Banda menu's root holds the sidebar's toggle, the key sheet and the theme, and the theme writes look.toml", async () => {
   window = await startWindow({ look: `mode = "dark"\n${STILL}` })

@@ -6,7 +6,7 @@ import type {
   Settings,
   Shield,
 } from "@banda/contract/agents"
-import { useHere, useMachines, useRun } from "@banda/core/react"
+import { useMachines, useRun } from "@banda/core/react"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { Button } from "@banda/ui/components/button"
 import {
@@ -231,13 +231,12 @@ function untrustedWords(fence: Fence | undefined): string {
 function useUntrusted(
   project: ProjectId | undefined
 ): { name: string; putOff: boolean } | undefined {
-  const next = useHere((here) => here.next === true)
   const machines = useMachines()
   const putOff = useNotNow()
   const summary = machines
     ?.find((machine) => machine.host === undefined)
     ?.projects.find((one) => one.id === project)
-  if (!next || !summary || summary.trusted) return undefined
+  if (!summary || summary.trusted) return undefined
   return { name: summary.name, putOff: putOff.has(summary.id) }
 }
 

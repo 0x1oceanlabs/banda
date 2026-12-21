@@ -8,19 +8,8 @@ import { type ReactNode, useCallback, useContext, useMemo } from "react"
 import { useLookBar, useLookSettings } from "../../look"
 import { runs, widgets } from "../../registry"
 import { onThisDevice as writer } from "../../settings/write"
-import { WORKSPACES } from "../../tiling/widget-ids"
-import { AWAKE, FLOW } from "../widget-ids"
 import type { Layout } from "./arrange"
 import { type Known, PARTS, type Part, placed } from "./placed"
-
-/** The widgets that go to Workspaces, which the new window does not
- * show (ADR 0188, decision 5): there they are off. The pill of the
- * workspaces set aside stays: a start that went wrong is said in both. */
-const OLD_ONLY: ReadonlySet<string> = new Set([WORKSPACES, FLOW])
-
-/** The widgets that came after the old window was frozen (ADR 0188),
- * which it takes as off: the cup (#3074). */
-const NEXT_ONLY: ReadonlySet<string> = new Set([AWAKE])
 
 /** A widget drawn, by its id: for the bar, or for the tray of those off
  * it. */
@@ -53,18 +42,13 @@ const shownOf = (hosts: readonly Shown[]): Omit<WidgetMachine, "engine">[] =>
  * Each is given the same, the other machines with their sessions too
  * (ADR 0120, decision 5), and reads where the Person is from Here. With
  * them, `[bar]`'s lists, for a widget moved with Alt to write (ADR 0064).
- * The new window (`next`) draws no Workspaces, so it takes the Pager and
- * the Flow's picker as off (`OLD_ONLY`): left out, the lists untouched;
- * the old one so takes what came after it (`NEXT_ONLY`).
- * `off` is every other one it could show: no list names it, and for
- * Banda's own in the new window `[bar]`'s `off` too (`takenOff`, #3920),
+ * The tray includes Banda's own in `[bar]`'s `off` too (`takenOff`, #3920),
  * and what else `off` names though a list does, as Banda's clock (#2742,
  * row 57).
  */
 export function useWidgets(
   running: readonly string[],
-  { engine, projects }: Omit<WidgetProps, "machines">,
-  next = false
+  { engine, projects }: Omit<WidgetProps, "machines">
 ): {
   widgets: Record<Part, Drawn[]>
   off: Drawn[]
@@ -80,16 +64,15 @@ export function useWidgets(
     const known = (id: string): Known => {
       const theirs = widgets.get(id)
       if (!theirs) return undefined
-      if (next ? OLD_ONLY.has(id) : NEXT_ONLY.has(id)) return "off"
       return runs(theirs.module, running) ? "shown" : "off"
     }
-    const { parts } = placed(bar, known, settings, next)
+    const { parts } = placed(bar, known, settings)
     const on = new Set(PARTS.flatMap((part) => parts[part]))
     const off = [...widgets.keys()].filter(
       (id) => !on.has(id) && known(id) === "shown"
     )
     return { parts, off }
-  }, [bar, running, settings, next])
+  }, [bar, running, settings])
   const hosts = useContext(HostsContext)
   const shown = useHostsBy(shownOf, sameData)
   const machines = useMemo(

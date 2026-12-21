@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState } from "react"
 import type { ProjectId } from "@banda/contract"
-import { useHere, useMachines, useRun } from "@banda/core/react"
+import { useMachines, useRun } from "@banda/core/react"
 import { ArcOrb } from "@banda/ui/components/arc-orb"
 import { buttonVariants } from "@banda/ui/components/button"
 import {
@@ -50,9 +50,8 @@ export function arcOfferOf(
 /** {@link arcOfferOf}, in the new window alone; none while no App here
  * answers. */
 export function useArcOffer(listed: Listed): ArcOffer | undefined {
-  const next = useHere((here) => here.next === true)
   const main = useItems(hasMainArc)
-  if (!next || answerOf("make.arc@1") === undefined) return undefined
+  if (answerOf("make.arc@1") === undefined) return undefined
   return arcOfferOf(listed, main)
 }
 

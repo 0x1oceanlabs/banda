@@ -19,18 +19,16 @@ import { askerOf } from "./subagents"
  * A sub-agent's view shows its own in its place, wherever it is. */
 export type Opens = "beside" | "tab" | "over"
 
-/** How a Thread's Pane opens its sub-agents, `alone` or not, in the new
- * window (`next`) or not, where their Pane opens from it at all
- * (`beside`, as `opensBeside` answers): none where it does not, as on
- * another host's Thread, whose rows opened in place show them. */
+/** Sub-agents open as tabs, Crew members beside the Thread. A Pane
+ * alone shows them over itself. Remote Threads open their rows in place. */
 export function opensOf(
   alone: boolean,
   beside: boolean,
-  next = false
+  place: "beside" | "tab" = "beside"
 ): Opens | undefined {
   if (!beside) return undefined
   if (alone) return "over"
-  return next ? "tab" : "beside"
+  return place
 }
 
 /** What a door that opens its sub-agent, or a Task an Arc leads, reads. */

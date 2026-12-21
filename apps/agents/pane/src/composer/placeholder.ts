@@ -49,7 +49,6 @@ export function whileWaiting(
     held,
     asking,
     planned,
-    next,
     arc = false,
   }: {
     unreached?: string
@@ -59,21 +58,17 @@ export function whileWaiting(
     held?: string
     asking?: "own" | "other"
     planned: boolean
-    next: boolean
     /** It is a new Arc's, not yet made. */
     arc?: boolean
   }
 ): string | undefined {
-  if (next && unreached !== undefined)
+  if (unreached !== undefined)
     return comesBack && lined
       ? "Yours goes when it is back."
       : `${unreached.replace(/\.$/, "")}. Yours ${comesBack ? "goes when it is back" : "waits for it"}.`
-  if (next && held !== undefined) return held
+  if (held !== undefined) return held
   if (asking === "other") return `Answer above, or write to ${name}`
-  if (asking === "own")
-    return next
-      ? "Answer above, or write to say no"
-      : `Answer above, or write to say no and tell ${name} what to do instead`
+  if (asking === "own") return "Answer above, or write to say no"
   if (planned) return "Write to refine the plan, or implement it"
   return arc ? ARC_ASKS : undefined
 }

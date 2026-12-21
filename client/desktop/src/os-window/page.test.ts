@@ -78,7 +78,6 @@ import {
   pageLayer,
   pictureOf,
   reaches,
-  mainPage,
 } from "./page"
 
 const FOLDER = join(sep, "app", "web", "dist")
@@ -299,15 +298,3 @@ it.live("before the first look there is no wallpaper", () =>
     expect(picture.status).toBe(404)
   }).pipe(Effect.provide(pageLayer(FOLDER).pipe(Layer.provide(services(null)))))
 )
-
-it("the old window is asked of a device that never chose only by BANDA_WINDOW=old, and never in a packaged window (#4057)", () => {
-  const page = "app://banda/index.html"
-  expect(mainPage(page, false, "old")).toBe(`${page}?window=old`)
-  expect(mainPage(page, true, "old")).toBe(page)
-  expect(mainPage(page, false, "new")).toBe(page)
-  expect(mainPage(page, false, undefined)).toBe(page)
-  // A page with a query of its own keeps it.
-  expect(mainPage("http://localhost:5173/?debug", false, "old")).toBe(
-    "http://localhost:5173/?debug=&window=old"
-  )
-})

@@ -3,7 +3,7 @@
  * rows 95 and 97; ADR 0188): its list at the left where the sidebar is
  * shown, none while a Pane is over the whole window, and narrow one at a
  * time: the list across the card where it is asked for or nothing has
- * the focus, else the card. The old window's sidebar is not this one's.
+ * the focus, else the card.
  */
 export type Sides = {
   /** Narrow: the list or the card, one at a time. */
@@ -18,15 +18,14 @@ export type Sides = {
 }
 
 export function sidesOf(
-  next: boolean,
   narrow: boolean,
   over: boolean,
   sidebar: boolean,
   zoomed: boolean,
   focused: boolean
 ): Sides {
-  const single = next && narrow
-  const shown = next && !zoomed && (single ? over || !focused : sidebar)
-  const slides = next && !zoomed && !single && !sidebar
+  const single = narrow
+  const shown = !zoomed && (single ? over || !focused : sidebar)
+  const slides = !zoomed && !single && !sidebar
   return { single, shown, across: single && shown, slides }
 }

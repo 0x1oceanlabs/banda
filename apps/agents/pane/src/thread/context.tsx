@@ -15,7 +15,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import { useHere } from "@banda/core/react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type {
   CrewId,
@@ -283,11 +282,10 @@ export function ThreadAroundProvider({
   )
   // Kept by sub-agent IDs, which no other Thread has.
   const [opened] = useState(openedRows)
-  const card = useHere((here) => here.next === true)
   const around = useMemo(
     () => ({
-      card,
-      arc: card && arc,
+      card: true,
+      arc,
       engine,
       project,
       thread,
@@ -295,25 +293,24 @@ export function ThreadAroundProvider({
       reader,
       agent,
       // A reaction, in an Arc's chat, is the engine's to keep (#4146).
-      acts:
-        card && arc
-          ? {
-              ...stable,
-              react: (item: Item, emoji: string, on: boolean) =>
-                void engine
-                  .command(
-                    "agents.react",
-                    { thread, item: item.id, emoji, on },
-                    project
-                  )
-                  .catch((error: unknown) =>
-                    toast.error(problem(error, "React"))
-                  ),
-            }
-          : stable,
+      acts: arc
+        ? {
+            ...stable,
+            react: (item: Item, emoji: string, on: boolean) =>
+              void engine
+                .command(
+                  "agents.react",
+                  { thread, item: item.id, emoji, on },
+                  project
+                )
+                .catch((error: unknown) =>
+                  toast.error(problem(error, "React"))
+                ),
+          }
+        : stable,
       opened,
     }),
-    [card, arc, engine, project, thread, host, reader, agent, stable, opened]
+    [arc, engine, project, thread, host, reader, agent, stable, opened]
   )
   return (
     <Around.Provider value={around}>

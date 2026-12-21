@@ -38,7 +38,6 @@ import type { Kinds } from "./launcher"
 import { machineHeader } from "./window/named"
 import { backHeader } from "./phone"
 import { connectionWidget } from "./bar/connection/Connection"
-import { flowWidget } from "./bar/flow/Flow"
 import { problemsWidget } from "./bar/problems/Problems"
 import { awakeWidget } from "./bar/awake/Awake"
 import { updateWidget } from "./bar/update/Update"
@@ -48,7 +47,7 @@ import { keepProblem } from "./problems/keep"
 import { settingsPane } from "./settings/pane"
 import { countsWidget, SIDEBAR } from "./sidebar"
 import type { Entry } from "./tiling/model"
-import { tilingWidgets } from "./tiling/widgets"
+import { asideWidget } from "./tiling/widgets"
 
 /** The Settings Pane's scope: its search's key (ADR 0071, decision 1). */
 const SETTINGS: Scope = { id: "settings", title: "Settings" }
@@ -60,8 +59,7 @@ const SIDEBAR_SCOPE: Scope = { id: SIDEBAR, title: "Sidebar" }
 /** The window's own things, as a module of their own: the settings and
  * their search (ADR 0016), the sidebar's scope,
  * another machine's name in a Pane's header (ADR 0095, decision 7), and on
- * the Bar the sidebar list's counts, the Flow (ADR 0098, decision 20) and
- * the Tiling's widgets (ADR 0087, decision 5). */
+ * the Bar the sidebar list's counts, the set-aside pill and the Window's status. */
 export const windowModule = defineModule({
   id: "window",
   engine: false,
@@ -78,8 +76,7 @@ export const windowModule = defineModule({
   slots: [backHeader, machineHeader],
   bar: [
     countsWidget,
-    flowWidget,
-    ...tilingWidgets,
+    asideWidget,
     awakeWidget,
     bellWidget,
     updateWidget,

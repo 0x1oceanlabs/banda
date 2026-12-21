@@ -23,7 +23,7 @@ import { type Answers, none, tellPage, text } from "@banda/desktop-kit"
 import { Context, Effect, Layer, Schema } from "effect"
 import { BrowserWindow, type WebContents } from "electron"
 import { BRIDGE } from "../bridge"
-import { MAIN_PAGE } from "./page"
+import { PAGE } from "./page"
 import { Windows } from "./windows"
 
 /** What a Pane in its own window asks of the window (`PoppedAsk`). */
@@ -119,7 +119,7 @@ export class Popped extends Context.Service<
               (opened) => {
                 // The main window's page, so it draws the window a device
                 // that never chose draws there (#4263).
-                void opened.loadURL(`${MAIN_PAGE}${route}`)
+                void opened.loadURL(`${PAGE}${route}`)
                 opened.on("closed", () => {
                   popped.delete(pane)
                   tell()

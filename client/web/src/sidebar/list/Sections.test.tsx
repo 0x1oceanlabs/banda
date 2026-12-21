@@ -107,7 +107,6 @@ async function draw(
     pane: { id: "p1", project: WORK, subject: open },
     project: WORK,
     starts: WORK,
-    next: true,
   })
   // An engine that never answers: the cards ask it for their Harnesses.
   const engine = {

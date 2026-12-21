@@ -27,8 +27,6 @@ const OWN = /(?:^|[\s"'`:])(?:group-)?hover(?:\/[\w-]+)?:bg-|\bmin-h-7\.5\b/
 
 // list: rows-own-look
 const ALLOWED = [
-  // The old window's head, frozen (ADR 0188, decision 7).
-  "sidebar/list/Head.tsx",
   // A popover's line, not a row of the list: the popovers' item (#4085, 3).
   "sidebar/list/ViewMenu.tsx",
 ]

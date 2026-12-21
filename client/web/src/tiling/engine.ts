@@ -168,23 +168,6 @@ export function refusalFor(
   )
 }
 
-/**
- * The workspaces the row lets Pane `pane` move to no more, by their IDs:
- * alone, or `whole` with the Group it is in (ADR 0102, decision 6). What
- * the window dims while the Pane is carried, and greys out in its menu.
- */
-export function refusedTo(
-  list: readonly Workspace[],
-  facts: Facts,
-  pane: string,
-  whole: boolean
-): Set<string> {
-  const asked = { ask: "refused_to", facts, pane, whole } as const
-  return new Set(
-    foreseen<string[]>({ ...asked, list: list as Workspace[] }, [])
-  )
-}
-
 /** A new column's width for a Pane of `kind`, where the command names
  * none: the one its rule gives, else, for a list, the narrowest of the
  * Tiling's. */

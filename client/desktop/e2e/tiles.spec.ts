@@ -26,10 +26,7 @@ import { install, read, reset, resetTexts } from "./motion-probe"
 import {
   atDoor,
   cardTask,
-  FREE,
-  newTerminal,
   nextCard,
-  openNew,
   openTask,
   sized,
   startWindow,
@@ -67,117 +64,6 @@ const drewBefore = async (page: Page, n: number) => {
     .toBeGreaterThan(0)
   return (await counted(page, n)).before
 }
-
-test("a terminal draws nothing while it is hidden on the old window's Strip, and has drawn what it printed as it shows again", async () => {
-  test.setTimeout(150_000)
-  window = await startWindow({ old: true, files: FREE })
-  const { page, dir } = window
-  // Every Tile is hidden while the window is away: this one is not.
-  expect(await page.evaluate(() => document.visibilityState)).toBe("visible")
-  const files = (name: string) => ({
-    stop: join(dir, `${name}.stop`),
-    printed: join(dir, `${name}.printed`),
-  })
-  const lines = (printed: string) => textOf(printed).split("\n").length
-  const terminals = page.getByRole("region", { name: "Terminal screen" })
-  const print = async (n: number, into: ReturnType<typeof files>) => {
-    await terminals.nth(n).click()
-    // It types into this terminal, not one a landing swipe focused.
-    await expect(
-      terminals.nth(n).getByRole("textbox", { name: "Terminal input" })
-    ).toBeFocused()
-    await page.keyboard.type(printing(into.stop, into.printed))
-    await page.keyboard.press("Enter")
-    await expect.poll(() => lines(into.printed)).toBeGreaterThan(3)
-  }
-
-  // Four terminals, each half the screen wide. The first, the third and
-  // the last print; the focus goes back to the last, scrolling by the
-  // least: the last two show, and the first is far past the left edge.
-  await newTerminal(page)
-  for (let i = 1; i < 4; i++) {
-    await openNew(page, "Terminal")
-    await expect(terminals).toHaveCount(i + 1)
-    await expect(terminals.nth(i)).toHaveAttribute("data-state", "running")
-  }
-  const far = files("far")
-  const edge = files("edge")
-  const on = files("on")
-  await print(3, on)
-  await print(2, edge)
-  for (let i = 0; i < 2; i++) await page.keyboard.press("Alt+ArrowLeft")
-  await expect(terminals.nth(0)).toBeInViewport({ ratio: 1 })
-  await print(0, far)
-  for (let i = 0; i < 3; i++) await page.keyboard.press("Alt+ArrowRight")
-  await expect(terminals.nth(3)).toBeInViewport({ ratio: 1 })
-  await expect(terminals.nth(0)).not.toBeInViewport()
-  await page.waitForTimeout(500)
-
-  // On screen, a terminal draws as it prints.
-  await page.evaluate(install)
-  await page.evaluate(reset, false)
-  const onFrom = lines(on.printed)
-  await page.waitForTimeout(2000)
-  const shown = await counted(page, 3)
-  expect(lines(on.printed) - onFrom, "printed on screen").toBeGreaterThan(20)
-  expect(shown.draws[0], "drawn on screen").toBeGreaterThan(0)
-
-  // The focus walks back to the first, by keys, past the margin: it drew
-  // what it printed meanwhile before the frame that shows it.
-  writeFileSync(far.stop, "")
-  writeFileSync(on.stop, "")
-  const saidFar = await stopped(far.printed)
-  await page.waitForTimeout(300)
-  await page.evaluate(resetTexts)
-  for (let i = 0; i < 3; i++) await page.keyboard.press("Alt+ArrowLeft")
-  expect(await drewBefore(page, 0), "drawn before it shows").toContain(saidFar)
-
-  // The third column touches the screen's right edge now: nothing of it
-  // shows, and it draws nothing as it prints.
-  await expect(terminals.nth(1)).toBeInViewport({ ratio: 1 })
-  await expect(terminals.nth(2)).not.toBeInViewport()
-  await page.waitForTimeout(500)
-  await page.evaluate(reset, false)
-  const edgeFrom = lines(edge.printed)
-  await page.waitForTimeout(2000)
-  const beside = await counted(page, 2)
-  expect(lines(edge.printed) - edgeFrom, "printed beside").toBeGreaterThan(20)
-  expect(beside.draws, "drawn beside the screen").toEqual([0, 0])
-
-  // A hand's swipe brings it in, drawn before the frame that shows it.
-  writeFileSync(edge.stop, "")
-  const saidEdge = await stopped(edge.printed)
-  await page.waitForTimeout(300)
-  const header = page
-    .locator("section[data-tile]")
-    .filter({ has: terminals })
-    .nth(1)
-    .locator("header")
-  const box = (await header.boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await page.evaluate(resetTexts)
-  for (let i = 0; i < 6; i++) await page.mouse.wheel(60, 0)
-  expect(await drewBefore(page, 2), "drawn before it shows").toContain(saidEdge)
-
-  // On a workspace away, as on the Strip.
-  const away = files("away")
-  await print(2, away)
-  await page.keyboard.press("Alt+PageDown")
-  await expect(terminals.nth(2)).not.toBeInViewport()
-  await page.waitForTimeout(500)
-  await page.evaluate(reset, false)
-  const awayFrom = lines(away.printed)
-  await page.waitForTimeout(2000)
-  const hidden = await counted(page, 2)
-  expect(lines(away.printed) - awayFrom, "printed away").toBeGreaterThan(20)
-  expect(hidden.draws, "drawn away").toEqual([0, 0])
-  writeFileSync(away.stop, "")
-  const saidAway = await stopped(away.printed)
-  await page.waitForTimeout(300)
-  await page.evaluate(resetTexts)
-  await page.keyboard.press("Alt+PageUp")
-  expect(await drewBefore(page, 2), "drawn before it shows").toContain(saidAway)
-})
 
 test("a terminal behind another tab or in another Task draws nothing, and has drawn what it printed as it shows again", async () => {
   test.setTimeout(150_000)

@@ -7,8 +7,8 @@ import {
   appearanceFor,
   entryOf,
   groupsOf,
-  inNext,
-  NAV_NEXT,
+  sectionFor,
+  NAV,
   ownFile,
   parseLink,
   restOf,
@@ -131,39 +131,18 @@ test("the Tiling has a section of its own: the Flow, the widths and the rules (A
   ).toEqual(["columns.center", "columns.min", "columns.snap"])
 })
 
-test("a search finds the Flow, the widths, the steps and the rules in the Tiling's section, and a link opens each", () => {
-  for (const [words, key] of [
-    ["flow", "flow"],
-    ["width", "columns.presets"],
-    ["steps", "columns.presets"],
-    ["new column", "columns.default"],
-    ["rules", "rule"],
-  ]) {
-    const found = search(words!).filter((one) => one.section.id === "tiling")
-    expect(found.map((one) => one.row.key)).toContain(key)
-    expect(parseLink(`tiling/${key}`)).toEqual({
-      section: sectionOf("tiling"),
-      key,
-    })
-  }
-})
-
-test("the new window lists no Tiling, and a search lands on what of it the new window reads, the Agent's steps, the tiles' heights and the rules; the old window's list is as it was (#2742, walk 7)", () => {
-  const titles = (list: typeof NAV_NEXT) =>
+test("Layout leaves Tiling to links and search, which finds the Agent's steps, the tiles' heights and the rules (#2742)", () => {
+  const titles = (list: typeof NAV) =>
     list.flatMap((group) =>
       group.entries.map((entry) => [
         entry.title,
         entry.sections.map((one) => one.id),
       ])
     )
-  expect(titles(NAV_NEXT)).toContainEqual(["Layout", ["sidebar"]])
-  expect(titles(NAV_NEXT).flatMap(([, ids]) => ids)).not.toContain("tiling")
-  expect(entryOf(sectionOf("tiling")).sections.map((one) => one.id)).toEqual([
-    "tiling",
-    "sidebar",
-  ])
-  const tiling = inNext(sectionOf("tiling"))
-  expect(entryOf(tiling, true).title).toBe("Layout")
+  expect(titles(NAV)).toContainEqual(["Layout", ["sidebar"]])
+  expect(titles(NAV).flatMap(([, ids]) => ids)).not.toContain("tiling")
+  const tiling = sectionFor(sectionOf("tiling"))
+  expect(entryOf(tiling).title).toBe("Layout")
   expect(groupsOf(tiling)).toEqual([])
   expect(restOf(tiling).map((row) => row.key)).toEqual([
     "columns.presets",
@@ -171,7 +150,7 @@ test("the new window lists no Tiling, and a search lands on what of it the new w
   ])
   expect(tiling.Foot).toBe(sectionOf("tiling").Foot)
   const there = (words: string) =>
-    search(words, true, true)
+    search(words)
       .filter((one) => one.section.id === "tiling")
       .map((one) => one.row.key)
   expect(there("steps")).toEqual(["columns.presets", "columns.heights"])
@@ -180,22 +159,22 @@ test("the new window lists no Tiling, and a search lands on what of it the new w
   for (const words of ["flow", "column alone"])
     expect(there(words), words).toEqual([])
   // A link to what it does not draw shows the whole section.
-  expect(inNext(sectionOf("tiling"), "flow")).toBe(sectionOf("tiling"))
-  expect(inNext(sectionOf("tiling"), "columns.presets")).toBe(tiling)
-  expect(inNext(sectionOf("tiling"), "columns.heights")).toBe(tiling)
+  expect(sectionFor(sectionOf("tiling"), "flow")).toBe(sectionOf("tiling"))
+  expect(sectionFor(sectionOf("tiling"), "columns.presets")).toBe(tiling)
+  expect(sectionFor(sectionOf("tiling"), "columns.heights")).toBe(tiling)
   // Every other section is the same in both.
-  expect(inNext(sectionOf("appearance"))).toBe(sectionOf("appearance"))
+  expect(sectionFor(sectionOf("appearance"))).toBe(sectionOf("appearance"))
 })
 
 test("the new window's Sidebar draws its view menu and origin switch, and a link to another shows the whole section (#4241)", () => {
-  const sidebar = inNext(sectionOf("sidebar"))
+  const sidebar = sectionFor(sectionOf("sidebar"))
   expect(sidebar).not.toBe(sectionOf("sidebar"))
   expect(
     groupsOf(sidebar).flatMap((group) => group.rows.map((row) => row.key))
   ).toEqual(["group", "card", "inbox.order", "arcs.tasks", "projects.origin"])
   expect(sidebar.custom?.card).toBeDefined()
   const there = (words: string) =>
-    search(words, true, true)
+    search(words)
       .filter((one) => one.section.id === "sidebar")
       .map((one) => one.row.key)
   expect(there("card")).toContain("card")
@@ -205,8 +184,8 @@ test("the new window's Sidebar draws its view menu and origin switch, and a link
   expect(there("later.presets")).toEqual(["later.presets"])
   for (const key of ["sort.by", "projects.order"])
     expect(there(key), key).not.toContain(key)
-  expect(inNext(sectionOf("sidebar"), "card")).toBe(sidebar)
-  expect(inNext(sectionOf("sidebar"), "sort.by")).toBe(sectionOf("sidebar"))
+  expect(sectionFor(sectionOf("sidebar"), "card")).toBe(sidebar)
+  expect(sectionFor(sectionOf("sidebar"), "sort.by")).toBe(sectionOf("sidebar"))
 })
 
 test("a key another table draws is found too, and leads to the section that draws it (ADR 0149, decision 2)", () => {
@@ -305,14 +284,22 @@ test("every settings file Banda has a schema of is read by the settings: keys.to
   expect(files).toEqual([...Object.keys(SCHEMAS), "keys.toml"].sort())
 })
 
-test("every key of every settings file is reached: drawn as a row, or found by a search (ADR 0149)", () => {
+test("every setting has a search result or a direct link to its file section (ADR 0149)", () => {
   const lost = Object.keys(SCHEMAS).flatMap((file) =>
     rowsOf(file)
       .filter(
         ({ key }) =>
           !search(key, true).some(
             ({ row }) => row.key === key && row.file === file
-          )
+          ) &&
+          !SECTIONS.some((section) => {
+            const link = parseLink(`${section.id}/${key}`)
+            const shown = sectionFor(link.section, link.key)
+            return [
+              ...groupsOf(shown).flatMap((group) => group.rows),
+              ...restOf(shown),
+            ].some((row) => row.key === key && row.file === file)
+          })
       )
       .map(({ key }) => `${file} ${key}`)
   )
@@ -353,7 +340,7 @@ test("an Agent's CLI or model name finds setup in Agents", () => {
 })
 
 test("a file's name finds all it holds, though no row says it (#4872)", () => {
-  const found = search("Tiling.toml ", true, true).map(({ row }) => row)
+  const found = search("Tiling.toml ").map(({ row }) => row)
   expect(found.map((row) => row.key)).toContain("rule")
   expect(new Set(found.map((row) => row.file))).toEqual(
     new Set(["tiling.toml"])

@@ -24,13 +24,11 @@
  * card beside the messages looks as the composer does and grows down to
  * its bottom line; and what the session read is not in it.
  */
-import { type ReactNode, type RefObject, useState } from "react"
+import { type RefObject, useState } from "react"
 import type { JsonValue } from "@banda/contract"
-import { useHere } from "@banda/core/react"
 import {
   AGENTS_FILE,
   type ListedThread,
-  type SessionTold,
   type TaskStep,
 } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
@@ -61,7 +59,6 @@ import { Hears, Spent } from "./ArcDetails"
 import { DetailsSections } from "./sections"
 import type { ThreadState } from "./state"
 import { TaskPlan } from "./TaskPlan"
-import { Told } from "./Told"
 import { progress } from "./plan"
 
 /** The Plan's section, by its id. */
@@ -103,16 +100,13 @@ export function useDetailsSwitch(
   /** What the card is drawn of; none where the Thread draws no card, as
    * one in no Project. A Thread with no card takes no place, so no key
    * shows an empty one. */
-  of: { plan: TaskStep[]; told?: SessionTold; arc: boolean } | null
+  of: { plan: TaskStep[]; arc: boolean } | null
 ): DetailsSwitch {
   const [popped, setPopped] = useState(false)
   const given = useAside()
   const rows = useSlot("thread.details")
-  const next = useHere((here) => here.next === true)
   // An Arc's says at least what it hears, in the new window.
-  const drawn =
-    of !== null &&
-    ((next && of.arc) || hasCard(rows, of.plan, next ? undefined : of.told))
+  const drawn = of !== null && (of.arc || hasCard(rows, of.plan))
   const aside = placeOf(drawn ? given : null, wide)
   // Popped open, then drawn elsewhere: it does not open by itself once
   // the popover is the card's place again.
@@ -137,17 +131,9 @@ export type DetailsSwitch = {
   show: (shown: boolean) => void
 }
 
-/** Whether a Task has a details card to draw: a module's `rows`, but for
- * one that draws nothing for many a Task (`maybe`), a Plan, or what its
- * session read of Banda. */
-const hasCard = (
-  rows: readonly Filler<"thread.details">[],
-  plan: TaskStep[],
-  told?: SessionTold
-) =>
-  rows.some(({ maybe }) => !maybe) ||
-  progress(plan) !== null ||
-  told !== undefined
+/** A module may provide a row only for some Tasks. */
+const hasCard = (rows: readonly Filler<"thread.details">[], plan: TaskStep[]) =>
+  rows.some(({ maybe }) => !maybe) || progress(plan) !== null
 
 /** The card and its button, where the switch says (`at.where`): in the
  * frame's place, at the Thread's top right, or in a popover; `shown` as
@@ -182,24 +168,14 @@ export function ThreadDetails({
    * pressed in its rows is the Thread's still. */
   scope: (element: HTMLElement | null) => (() => void) | undefined
 }) {
-  const next = useHere((here) => here.next === true)
   const layout = useFile(AGENTS_FILE).details
   if (!drawn) return null
-  const { plan = [], told, copy, usage } = state ?? {}
+  const { plan = [], copy, usage } = state ?? {}
   const working = state?.turns.some((turn) => turn.state === "running") ?? false
   const far = progress(plan)
   const steps = far && <TaskPlan steps={plan} working={working} onGo={onGo} />
   const { project } = props
-  const section = (id: string, label: string, holds: ReactNode) => (
-    <section
-      key={id}
-      aria-label={label}
-      className="flex flex-col gap-0.5 border-t pt-1 first:border-t-0 first:pt-0 empty:hidden [&+section]:mt-1"
-    >
-      {holds}
-    </section>
-  )
-  const card = next ? (
+  const card = (
     <DetailsSections
       sections={[
         // Named for a Task too, so an order made there keeps their place.
@@ -223,29 +199,9 @@ export function ThreadDetails({
       opening={props.opening}
       run={run}
     />
-  ) : (
-    <div className="hidden flex-col has-[>section:not(:empty)]:flex">
-      {steps && section(PLAN, "Plan", steps)}
-      {details.map(({ id, Fill }) =>
-        section(id, id, <Fill {...props} copy={copy} />)
-      )}
-      {told &&
-        props.thread &&
-        section(
-          "agents.told",
-          "What its session read",
-          <Told
-            engine={props.engine}
-            project={props.project}
-            thread={props.thread}
-            told={told}
-            run={run}
-          />
-        )}
-    </div>
   )
   // The count, where the card does not show to say it, or not the Plan.
-  const planOff = next && layout?.hidden.includes(PLAN) === true
+  const planOff = layout?.hidden.includes(PLAN) === true
   const count = far && (planOff || where === "popover" || !shown) ? far : null
   const button = (
     <Button
@@ -289,7 +245,7 @@ export function ThreadDetails({
     return (
       <>
         <InHeader>{button}</InHeader>
-        {shown && next && (
+        {shown && (
           <aside
             aria-label="Task details"
             style={{
@@ -307,15 +263,6 @@ export function ThreadDetails({
             >
               <div className="p-1">{card}</div>
             </ScrollArea>
-          </aside>
-        )}
-        {shown && !next && (
-          <aside
-            aria-label="Task details"
-            style={{ width: CARD, top: GAP / 2, right: GAP }}
-            className="absolute z-10 rounded-card bg-popover/80 p-1.5 shadow-float ring-1 ring-foreground/10 backdrop-blur"
-          >
-            {card}
           </aside>
         )}
       </>

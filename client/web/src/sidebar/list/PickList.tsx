@@ -8,7 +8,7 @@ import {
   useState,
 } from "react"
 import type { ProjectId } from "@banda/contract"
-import { type Run, useHere, useRun, useStore } from "@banda/core/react"
+import { type Run, useHere, useRun } from "@banda/core/react"
 import { glanceAt } from "@banda/ui/components/banda-mark"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
@@ -29,15 +29,13 @@ import {
   ONCE,
   SIDEBAR,
   SIDEBAR_KEYS,
-  tabOf,
 } from "../model/keys"
 import type { Drawn } from "../model/drawn"
 import { firstAct } from "../cards/ProjectCard"
 import { useAskedTab } from "./showing"
-import { PANEL } from "./Tabs"
 import { useActs, useDoing } from "./useActs"
 import { Expand, isRow, usePick } from "./usePick"
-import { PICK, type SidebarView, tabId, tabInView } from "./view"
+import { PICK, type SidebarView } from "./view"
 
 /** A menu or a popover that shows, as a card's menu or the view menu. */
 const POPUP = '[data-open]:is([role=menu], [data-slot="popover-content"])'
@@ -55,7 +53,7 @@ export function toPane() {
 
 /**
  * The sidebar's keys (ADR 0098, decision 13; spec §2.7), its scope's on
- * the aside (ADR 0071, decision 1): `/` and the tabs' digits anywhere in
+ * the aside (ADR 0071, decision 1): `/` anywhere in
  * it but in a field, which keeps its own; the rest on the pick
  * (`usePick`), while the list itself has the focus, and an act on a card
  * not again as its key is held. Delete's question is the list's own
@@ -79,7 +77,6 @@ export function useSidebarKeys(
 ) {
   const { small } = view
   const { sections } = view.get()
-  const tab = useStore(view, tabInView)
   // Each card's row, by its key, and the open Thread's, which the pick
   // follows while the list has no focus.
   const rows = useMemo(
@@ -219,13 +216,10 @@ export function useSidebarKeys(
       id,
       (_, event) => {
         const target = event?.target
-        const tab = tabOf(does)
-        if (tab || does === "search") {
-          if (target instanceof Element && target.closest(FIELDS)) return false
-          // A list in sections has no tab to show.
-          if (small || (tab && sections)) return false
-          if (tab) view.show(tab)
-          else openIt("menu.at", {})
+        if (does === "search") {
+          if (small || (target instanceof Element && target.closest(FIELDS)))
+            return false
+          openIt("menu.at", {})
           return true
         }
         if (event && target !== listbox.current) return false
@@ -235,23 +229,14 @@ export function useSidebarKeys(
     ])
   )
   const scope = useScope(SIDEBAR, handlers)
-  // `sidebar.show {tab}` shows its tab, with the focus here; a list in
-  // sections, which changes no tab, brings its section up, picks its
-  // first card with its ring, as the old Working tab had the small
-  // inbox's "7 at work ›" (#4252), and takes the focus.
+  // `sidebar.show {tab}` brings the matching section and its first
+  // card into view, as when the counts ask for Working (#4252).
   const show = (asked: Tab) => {
-    const drawn = view.show(asked, undefined, sections)
-    if (!sections) return
+    const drawn = view.show(asked, undefined, true)
     if (drawn) picking.ring()
     listbox.current?.focus({ preventScroll: true })
   }
-  useAskedTab(
-    sections ? undefined : tab,
-    show,
-    listbox,
-    picking.toOpen,
-    !passing
-  )
+  useAskedTab(show, listbox, picking.toOpen, !passing)
   const aside = useRef<HTMLElement>(null)
   useEffect(() => scope(aside.current), [scope])
   useLayoutEffect(() => {
@@ -300,11 +285,11 @@ let hinted = false
  * it inside.
  */
 export function PickList({
-  tab,
+  small = false,
   picking,
   children,
 }: {
-  tab?: Tab
+  small?: boolean
   picking: ReturnType<typeof usePick>
   children: ReactNode
 }) {
@@ -313,10 +298,7 @@ export function PickList({
   const { onBlur, ...list } = picking.list
   return (
     <div
-      role={tab && "tabpanel"}
-      id={tab && PANEL}
-      aria-labelledby={tab && tabId(tab)}
-      className={tab ? undefined : "flex min-h-0 flex-1 flex-col"}
+      className={small ? undefined : "flex min-h-0 flex-1 flex-col"}
       // The awake Mark of the card under the pointer glances at it (ADR
       // 0099, M4).
       onPointerMove={(event) => glanceAt(event.nativeEvent)}
@@ -329,8 +311,7 @@ export function PickList({
       )}
       <div
         role="listbox"
-        aria-labelledby={tab && tabId(tab)}
-        aria-label={tab ? undefined : "Tasks"}
+        aria-label={small ? "Your turn" : "Tasks"}
         aria-describedby={hinting && hint ? HINT : undefined}
         tabIndex={0}
         {...list}
@@ -341,7 +322,7 @@ export function PickList({
         }}
         className={cn(
           "flex flex-col gap-1 outline-none",
-          !tab && "min-h-0 flex-1"
+          !small && "min-h-0 flex-1"
         )}
       >
         <Expand value={picking.expand}>{children}</Expand>

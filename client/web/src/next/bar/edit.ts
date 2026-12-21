@@ -28,8 +28,7 @@ export function useBarEdit(engine: Engine | undefined) {
   useLayoutEffect(() => {
     words.current = refused
   }, [refused])
-  // One function for the Window's life, as the state's own setter was: a
-  // new one would end Edit bar (`Bar.tsx`'s cleanup).
+  // Stable across changes of focus, as the Bar's other props are.
   const editBar = useCallback((to: BarEdit | undefined) => {
     const no = to && words.current
     // One toast however often it is asked, which names what "This" is.

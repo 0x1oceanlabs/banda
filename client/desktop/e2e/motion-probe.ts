@@ -20,7 +20,7 @@
  *   window at `reset`, as the logo's trick does.
  * - Long tasks, long animation frames and slow keys, where Chromium has
  *   them.
- * - React's drawings of the Tiles, the Strips, the bar's widgets and the
+ * - React's drawings of the Tiles, the card, the bar's widgets and the
  *   sidebar: each time React commits one's element again. React gives an
  *   element it commits its props, under a key of its own, only when the
  *   component that draws it was drawn again, so the probe counts the sets
@@ -105,12 +105,12 @@ export type Reading = {
 }
 
 /** The parts whose drawings the probe counts. */
-export type Drawn = "tiles" | "strips" | "widgets" | "sidebar"
+export type Drawn = "tiles" | "card" | "widgets" | "sidebar"
 
 /** look.toml for a window whose widgets' drawings are counted: the bar's
  * right as Banda's, but the clock, which draws again as each minute
  * begins whatever a key does, and so once in a phase now and then. */
-export const STILL_BAR = `[bar]\nright = ["workspaces.aside", "terminal.ports", "harnesses.limits", "notifications.recent"]\n`
+export const STILL_BAR = `[bar]\nright = ["terminal.ports", "harnesses.limits", "notifications.recent"]\n`
 
 type Probe = {
   reset: (moving: boolean, texts?: boolean) => void
@@ -139,7 +139,7 @@ export function install(): void {
     keys: [] as Reading["keys"],
     trail: [] as number[],
     ownMs: 0,
-    renders: { tiles: 0, strips: 0, widgets: 0, sidebar: 0 },
+    renders: { tiles: 0, card: 0, widgets: 0, sidebar: 0 },
   })
   let state = fresh()
   let inside = 0
@@ -311,7 +311,7 @@ export function install(): void {
   }
 
   // Each key, from its event's time to the first commit in the
-  // workspaces after it, counting the frames that began meanwhile with
+  // card after it, counting the frames that began meanwhile with
   // ticks of the probe's own, which ask for none once it is drawn.
   type Waiting = { code: string; at: number; frames: number }
   let waiting: Waiting[] = []
@@ -328,10 +328,17 @@ export function install(): void {
   })
   const watchCommits = () => {
     commits.disconnect()
-    const root = document.querySelector("[data-stack]")?.parentElement
+    const root = document.querySelector("[data-next-card]")
     if (root)
       commits.observe(root, {
         attributes: true,
+        attributeFilter: [
+          "data-focused",
+          "data-selected",
+          "data-card-sides",
+          "style",
+          "class",
+        ],
         childList: true,
         subtree: true,
       })
@@ -375,20 +382,18 @@ export function install(): void {
       marks.observe(mark, { attributes: true, subtree: true })
   }
 
-  // React's drawings, by the elements the parts draw: the Tiles in the
-  // Strips, the Strips, the bar's widgets, the workspaces' numbers but not
-  // their Group map, which frames the column in focus, and the sidebar.
+  // React's drawings, by the elements the parts draw.
   const drawn: Record<Drawn, string> = {
-    tiles: "[data-strip] section[data-tile]",
-    strips: "[data-strip]",
-    widgets:
-      "[data-widget]:not([data-widget='workspaces.list']) > *, [data-widget='workspaces.list'] > nav",
+    tiles: "[data-next-card] section[data-tile]",
+    card: "[data-next-card]",
+    // The widget itself, inside the inert wrapper Edit bar uses.
+    widgets: "[data-widget] > .peer > *",
     sidebar: "aside[aria-label='Sidebar']",
   }
   const counted = new WeakSet<Element>()
   const hooked: Record<Drawn, number> = {
     tiles: 0,
-    strips: 0,
+    card: 0,
     widgets: 0,
     sidebar: 0,
   }
@@ -461,19 +466,19 @@ export function install(): void {
       durationThreshold: 16,
     } as PerformanceObserverInit)
 
-  // Where the browser's page stands, when its slot shows: inside its Strip
+  // Where the browser's page stands, when its slot shows: inside the card
   // and inside the workspaces, which the Panes' layer fills.
   const sample = () => {
     const started = performance.now()
     const box = document.querySelector("[data-held-by]")
     const id = box?.getAttribute("data-held-by")
     const slot = id && document.querySelector(`[data-holds="${id}"]`)
-    const strip = slot && slot.closest("[data-strip]")
+    const card = slot && slot.closest("[data-next-card]")
     const layer = document.querySelector("[data-pane-layer]")
-    if (box && slot && strip && layer) {
+    if (box && slot && card && layer) {
       const a = rect.call(box)
       const b = rect.call(slot)
-      const seen = [rect.call(strip), rect.call(layer)].reduce(
+      const seen = [rect.call(card), rect.call(layer)].reduce(
         (shown, clip) => ({
           left: Math.max(shown.left, clip.left),
           right: Math.min(shown.right, clip.right),

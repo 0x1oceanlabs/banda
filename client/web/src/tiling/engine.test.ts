@@ -5,7 +5,7 @@
  */
 import type { Workspace } from "@banda/contract/workspaces"
 import { expect, test, vi } from "vitest"
-import { apply, type Command, NO_FACTS, refusalFor, refusedTo } from "./engine"
+import { apply, type Command, NO_FACTS, refusalFor } from "./engine"
 import { uid } from "./testing"
 
 /** A window's arrangement while it waits for the engine's: its one
@@ -24,8 +24,7 @@ test("over an arrangement the model cannot read the window foresees nothing, and
   const warned = vi.spyOn(console, "warn").mockImplementation(() => {})
   const row = { ...NO_FACTS, flow: "row" } as const
   expect(refusalFor(WAITING, moved, row)).toBeUndefined()
-  expect(refusedTo(WAITING, row, uid("pane"), false).size).toBe(0)
-  expect(warned).toHaveBeenCalledTimes(2)
+  expect(warned).toHaveBeenCalledTimes(1)
   warned.mockRestore()
   expect(apply(WAITING, moved, uid("seed"))).toMatchObject({
     refused: "invalid",

@@ -1,16 +1,15 @@
 /**
  * How soon a tiling key is drawn (ADR 0088, decision 11; the plan's
- * §8.11): on the Strip motion.spec.ts measures, three terminals and a
- * browser Pane, each kind of tiling key is pressed, with the engine near
- * and with every word it says 150 ms late, as a host far away
- * (`startWindow({ old: true, latency })`).
+ * §8.11). A Task with Files beside it, another with three terminals
+ * and a browser. Once with the engine near and once with every word
+ * it says 150 ms late, as a host far away.
  *
  * For each key the probe takes the time from the key to the Tiling's
  * commit of what it changed, and the frames that began meanwhile
  * (motion-probe.ts): a key committed before the next frame begins is
  * drawn in it. It counts React's drawings of the Tiles and the widgets
  * for each key too, as motion.spec.ts does, so a reconcile that draws
- * again shows. Once each phase is over, the Strips drawn are the
+ * again shows. Once each phase is over, the card draws the
  * engine's arrangement: no prediction is left behind.
  *
  * The numbers go to test-results/keys.json and keys.md.
@@ -25,19 +24,15 @@ import { install, read, reset, type Reading, STILL_BAR } from "./motion-probe"
 import { keysOf } from "./motion-report"
 import {
   busy,
+  openBeside,
+  call,
   cardTask,
-  firstThread,
-  FREE,
-  layoutOf,
+  threadNamed,
   loadACore,
-  newTerminal,
-  newTile,
-  openNew,
   pressAtOnce,
   projectId,
   read as fileText,
   startWindow,
-  TEN_KEYS,
   type Window,
 } from "./window"
 
@@ -54,7 +49,6 @@ type Kept = {
   id: string
   panes: { id: string }[]
   width?: string
-  full?: boolean
 }
 
 /** Every workspace, as the engine's `workspaces.list` answers, through the
@@ -69,66 +63,22 @@ function hundredths(width: string): number {
   return Math.round((Number(top) / Number(bottom)) * 100)
 }
 
-/**
- * Where the Strips drawn differ from the engine's arrangement: each
- * workspace by its ID, each column by its ID and its Tiles, top down,
- * and its share of the Strip where the engine gives it one. None once
- * the window draws what the engine keeps.
- */
-async function apart(page: Page, window: Window): Promise<string[]> {
-  const drawn = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("[data-stack]")].map(
-      (stack) => ({
-        id: stack.dataset.stack!,
-        shown: stack.getAttribute("aria-hidden") !== "true",
-        columns: [
-          ...stack.querySelectorAll<HTMLElement>(
-            "[data-strip] > [data-column]"
-          ),
-        ].map((column) => {
-          const strip = column.parentElement!
-          const style = getComputedStyle(strip)
-          const gap = parseFloat(style.columnGap) || 0
-          const room =
-            strip.clientWidth -
-            parseFloat(style.paddingLeft) -
-            parseFloat(style.paddingRight) +
-            gap
-          return {
-            id: column.dataset.column!,
-            panes: [
-              ...column.querySelectorAll<HTMLElement>(":scope > [data-tile]"),
-            ].map((tile) => tile.dataset.tile!),
-            share: Math.round(((column.offsetWidth + gap) / room) * 100),
-          }
-        }),
-      })
-    )
-  )
-  const kept = arrangedOf(window)
+/** All the Panes, even a hidden Task's, in the engine's order, and the
+ * visible Agent's share of the card. No prediction left behind. */
+async function apart(card: Locator, agent: Locator): Promise<string[]> {
+  const tiles = await card
+    .locator("section[data-tile]")
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-tile")))
+  const kept = arrangedOf(window).flatMap((one) => one.columns)
+  const panes = kept.flatMap((column) => column.panes.map((pane) => pane.id))
   const found: string[] = []
-  const ids = (list: { id: string }[]) => list.map((one) => one.id).join(" ")
-  if (ids(drawn) !== ids(kept)) found.push(`workspaces ${ids(drawn)}`)
-  for (const [w, workspace] of kept.entries()) {
-    const columns = drawn[w]?.columns ?? []
-    if (ids(columns) !== ids(workspace.columns))
-      found.push(`workspace ${w + 1}: columns ${ids(columns)}`)
-    for (const [c, column] of workspace.columns.entries()) {
-      const there = columns[c]
-      if (!there || there.id !== column.id) continue
-      if (there.panes.join(" ") !== ids(column.panes))
-        found.push(`column ${column.id}: Tiles ${there.panes.join(" ")}`)
-      const share = column.full
-        ? 100
-        : column.width !== undefined
-          ? hundredths(column.width)
-          : undefined
-      // Only the workspace on screen is laid out to be read.
-      const shown = drawn[w]?.shown
-      if (share !== undefined && shown && Math.abs(there.share - share) > 1)
-        found.push(`column ${column.id}: ${there.share}, kept ${share}`)
-    }
-  }
+  if (tiles.join(" ") !== panes.join(" "))
+    found.push("Tiles " + tiles.join(" ") + ", kept " + panes.join(" "))
+  const id = await agent.getAttribute("data-tile")
+  const width = kept.find((c) => c.panes.some((p) => p.id === id))?.width
+  const share = await shareOf(card)
+  if (!width || Math.abs(share - hundredths(width)) > 1)
+    found.push("Agent " + share + ", kept " + width)
   return found
 }
 
@@ -205,26 +155,22 @@ async function pageSite(): Promise<string> {
   return `http://127.0.0.1:${(site.address() as AddressInfo).port}/`
 }
 
-/** A Strip of three terminals and a browser Pane on a page of `address`,
- * as motion.spec.ts has; the last terminal has the focus. */
-async function strip(page: Page, address: string) {
-  await newTerminal(page)
-  const open = async (kind: string) => {
-    await openNew(page, kind)
+/** Leave a busy arrangement behind the Task whose keys are measured. */
+async function behind(window: Window) {
+  const { page } = window
+  const { card } = await cardTask(window, "earlier")
+  for (let i = 1; i <= 3; i++) {
+    await openBeside(page, "Terminal")
+    await expect(
+      card.getByRole("region", { name: "Terminal screen", includeHidden: true })
+    ).toHaveCount(i)
   }
-  const screens = page.getByRole("region", { name: "Terminal screen" })
-  for (let i = 0; i < 2; i++) {
-    await open("Terminal")
-    await expect(screens).toHaveCount(i + 2)
-  }
-  await open("Browser")
+  await openBeside(page, "Browser")
   const bar = page.getByRole("textbox", { name: "Address" })
-  await bar.fill(address)
+  await bar.fill(await pageSite())
   await bar.press("Enter")
   await expect(page.locator("[data-held-by]")).toHaveCount(1)
-  await screens.nth(2).click()
-  // Nothing has the keyboard but the window: no cursor blinks.
-  await page.waitForTimeout(500)
+  await card.getByText("You said: earlier").click()
 }
 
 /** The phase pressed with the Sidebar hidden, the last. */
@@ -232,6 +178,9 @@ const HIDDEN = "focus, the Sidebar hidden"
 
 /** A phase's keys, pressed one at a time as a Person does: each lands on
  * a window at rest. */
+const focus = Array<string>(3)
+  .fill("Alt+ArrowLeft")
+  .flatMap((left) => [left, "Alt+ArrowRight"])
 const PHASES: Record<string, string[]> = {
   width: [
     "Control+Alt+ArrowLeft",
@@ -242,55 +191,30 @@ const PHASES: Record<string, string[]> = {
     "Control+Alt+ArrowRight",
   ],
   maximize: ["Alt+KeyF", "Alt+KeyF", "Alt+KeyF", "Alt+KeyF"],
-  // Along the terminals, never to the browser's page, which takes the
-  // keys from there.
-  focus: [
-    "Alt+ArrowLeft",
-    "Alt+ArrowLeft",
-    "Alt+ArrowRight",
-    "Alt+ArrowRight",
-    "Alt+ArrowLeft",
-    "Alt+ArrowRight",
-  ],
-  workspace: ["Alt+PageDown", "Alt+PageUp", "Alt+PageDown", "Alt+PageUp"],
-  move: [
-    "Alt+Shift+ArrowLeft",
-    "Alt+Shift+ArrowRight",
-    "Alt+Shift+ArrowLeft",
-    "Alt+Shift+ArrowRight",
-  ],
-  // A New Pane opened, then closed: open and close, each three times.
+  focus,
+  task: ["Alt+Minus", "Alt+Minus", "Alt+Minus", "Alt+Minus"],
+  cycle: ["Alt+KeyR", "Alt+Shift+KeyR", "Alt+Shift+KeyR", "Alt+KeyR"],
+  // Close the Files tab, then open it again.
   "open and close": [
-    "Alt+KeyN",
     "Alt+KeyW",
-    "Alt+KeyN",
+    "Alt+KeyE",
     "Alt+KeyW",
-    "Alt+KeyN",
+    "Alt+KeyE",
     "Alt+KeyW",
+    "Alt+KeyE",
   ],
-  // The focus again, the Sidebar hidden first, so the counts show as the
-  // switcher: they read the Sidebar and what the Pane in focus shows from
-  // Here, and a move between Panes that show no Thread draws them not.
-  [HIDDEN]: [
-    "Alt+ArrowLeft",
-    "Alt+ArrowLeft",
-    "Alt+ArrowRight",
-    "Alt+ArrowRight",
-    "Alt+ArrowLeft",
-    "Alt+ArrowRight",
-  ],
+  [HIDDEN]: focus,
 }
 
-/** The ms a phase's middle key is drawn within on GitHub's runners, with
- * room over the most it took in 276 runs of `ci`, near and far: the focus
- * 14.5, a workspace 25, a Pane opened 32, the others 11 (#2640). */
+/** Keep the same ceilings as the Strip (#2640) for a step, a change
+ * of Task and opening a Pane, respectively. */
 const MIDDLE = {
   width: 16,
   maximize: 16,
   focus: 20,
   [HIDDEN]: 16,
-  move: 16,
-  workspace: 33,
+  cycle: 16,
+  task: 33,
   open: 50,
 }
 
@@ -312,7 +236,7 @@ function numbersOf(measured: Record<string, Measured>) {
       widgets: perStep(renders.widgets),
     }
     if (name === "open and close") {
-      numbers.open = { keys: keysOf(keys.filter((k) => k.code === "KeyN")) }
+      numbers.open = { keys: keysOf(keys.filter((k) => k.code === "KeyE")) }
       numbers.close = { keys: keysOf(keys.filter((k) => k.code === "KeyW")) }
     } else numbers[name] = { keys: keysOf(keys), renders: drawings }
   }
@@ -357,15 +281,14 @@ for (const latency of [0, 150]) {
   test.describe(`with the engine ${latency} ms away`, () => {
     test("each tiling key is drawn, and what is drawn is the engine's", async () => {
       test.setTimeout(180_000)
-      const address = await pageSite()
-      window = await startWindow({
-        old: true,
-        files: FREE,
-        latency,
-        look: STILL_BAR,
-      })
-      const { page } = window
-      await strip(page, address)
+      window = await startWindow({ latency, look: STILL_BAR })
+      await behind(window)
+      const { page, card, agent } = await filesInFront(window)
+      // Neither Task has news. With the sidebar hidden the widget
+      // shows its calm Mark even when focus moves to the Agent.
+      for (const title of ["earlier", "hello"])
+        call(window, "agents.read", { thread: threadNamed(window, title)!.id })
+      await page.waitForTimeout(700)
       await page.evaluate(install)
 
       const measured: Record<string, Measured> = {}
@@ -380,12 +303,37 @@ for (const latency of [0, 150]) {
           ).toHaveCount(1)
           await page.waitForTimeout(700)
         }
+        const files = card.getByRole("tab", { name: "Work", exact: true })
+        if (name === "task") {
+          await agent.getByText("You said: hello").click()
+          await expect(agent).toHaveAttribute("data-focused", "true")
+          await page.waitForTimeout(700)
+        }
+        if (name === "open and close" || name === HIDDEN) {
+          await files.click()
+          await expect(agent).toHaveAttribute("data-focused", "false")
+          await page.waitForTimeout(700)
+        }
         await page.evaluate(reset, false)
+        let countedTask = 0
         for (const key of keys) {
           await page.keyboard.press(key)
+          if (key === "Alt+Minus") {
+            const to = countedTask++ % 2 === 0 ? "earlier" : "hello"
+            await expect(
+              card.getByRole("region", { name: to, exact: true })
+            ).toHaveAttribute("data-focused", "true")
+          }
+          if (key === "Alt+KeyW") await expect(files).toHaveCount(0)
+          if (key === "Alt+KeyE")
+            await expect(files).toHaveAttribute("aria-selected", "true")
           await page.waitForTimeout(700)
         }
         const counted = await page.evaluate(read)
+        expect(
+          counted.keys.map((one) => one.code),
+          name
+        ).toEqual(keys.map((key) => key.split("+").at(-1)))
         measured[name] = {
           keys: counted.keys,
           renders: counted.renders,
@@ -393,14 +341,14 @@ for (const latency of [0, 150]) {
         }
         // No prediction is left behind.
         await expect
-          .poll(() => apart(page, window), { message: `after ${name}` })
+          .poll(() => apart(card, agent), { message: `after ${name}` })
           .toEqual([])
       }
       const numbers = numbersOf(measured)
       report(latency, numbers)
 
       // Each key drew again the two Tiles the focus moved between and no
-      // other, the one in focus as its workspace left or came back, none
+      // other, including when a Task left or came back, none
       // for a width, and no widget (ADR 0088, decision 7): a reconcile
       // draws nothing again.
       const each = (phase: string) => measured[phase].renders
@@ -413,16 +361,15 @@ for (const latency of [0, 150]) {
       expect(each(HIDDEN).widgets, `${HIDDEN}: widgets drawn`).toBe(0)
       expect(each("width").tiles, "width: Tiles drawn").toBe(0)
       expect(each("maximize").tiles, "maximize: Tiles drawn").toBe(0)
-      expect(each("workspace").tiles, "workspace: Tiles drawn").toBe(
-        steps("workspace")
-      )
+      expect(each("task").tiles, "task: Tiles drawn").toBe(2 * steps("task"))
+      expect(each("cycle").tiles, "cycle: Tiles drawn").toBe(0)
       // Each key is drawn without waiting for the host, near or far
       // (decision 11): no frame begins between a key and its commit, a
       // count however busy the machine is. It bounds no ms: a slow commit
       // in the key's own task counts none.
-      const tiling = ["width", "maximize", "focus", "workspace", "move"]
+      const tiling = ["width", "maximize", "focus", "task", "cycle"]
       const opening = measured["open and close"].keys
-      const open = keysOf(opening.filter((k) => k.code === "KeyN"))!
+      const open = keysOf(opening.filter((k) => k.code === "KeyE"))!
       const close = keysOf(opening.filter((k) => k.code === "KeyW"))!
       const counted = [
         ...[...tiling, HIDDEN].map((phase) => ({
@@ -478,22 +425,38 @@ for (const latency of [0, 150]) {
     })
 
     test("ten tiling keys pressed faster than the Window draws land in order, as the engine has them", async () => {
-      window = await startWindow({ old: true, files: FREE, latency })
-      const { page } = window
-      const { composer: box } = await firstThread(page)
-      await expect(box).toBeFocused()
-      for (let n = 1; n <= 3; n++) await newTile(page)
-      const [[thread], [one], [two], [three]] = await layoutOf(page)
-      // roma-day.spec.ts's ten, in one task of the page.
-      await pressAtOnce(page, TEN_KEYS)
+      const { page, card, agent, thread } = await besideFiles(latency)
+      await hearSent(page)
+      // No frame and no word from the engine between any of the ten.
+      await pressAtOnce(page, [
+        "Alt+KeyR",
+        "Alt+KeyR",
+        "Alt+Shift+KeyR",
+        "Alt+KeyR",
+        "Alt+ArrowLeft",
+        "Alt+KeyR",
+        "Alt+Shift+KeyR",
+        "Alt+KeyR",
+        "Alt+KeyR",
+        "Alt+KeyR",
+      ])
       await expect
-        .poll(() => layoutOf(page))
-        .toEqual([[three], [one], [two], [thread]])
-      await expect(page.locator(`[data-tile="${three}"]`)).toHaveAttribute(
-        "data-focused",
-        "true"
-      )
-      await expect.poll(() => apart(page, window)).toEqual([])
+        .poll(() => widthsSent(page))
+        .toEqual([
+          "2/3",
+          "1/3",
+          "2/3",
+          "1/3",
+          "1/2",
+          "1/3",
+          "1/2",
+          "2/3",
+          "1/3",
+        ])
+      await expect(agent).toHaveAttribute("data-focused", "true")
+      await expect.poll(() => thread().width).toBe("1/3")
+      await expect.poll(() => shareOf(card)).toBe(33)
+      await expect.poll(() => apart(card, agent)).toEqual([])
     })
   })
 }
@@ -580,11 +543,14 @@ function columnOf(id: string | null) {
 /** The Agent and Files, half the card each, the focus in Files. */
 async function besideFiles(latency: number) {
   window = await startWindow({ latency })
+  return filesInFront(window)
+}
+
+async function filesInFront(window: Window) {
   const { page } = window
   const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await card.getByRole("button", { name: "Open beside the Agent" }).click()
-  await page.getByRole("menuitem", { name: "Files", exact: true }).click()
+  await openBeside(page, "Files")
   const tiles = card.locator("section[data-tile]")
   const agent = card.getByRole("region", { name: "hello", exact: true })
   await expect(tiles.locator("visible=true")).toHaveCount(2)
@@ -779,7 +745,7 @@ test.describe("a key drawn before the engine answers", () => {
       .toEqual(["2/3", "1/3", "1/2", "1/3"])
     await expect.poll(() => thread().width).toBe("1/3")
     await expect.poll(() => shareOf(card)).toBe(33)
-    await expect(card.getByRole("tab")).toHaveCount(2)
+    await expect(card.locator("[data-carries]").getByRole("tab")).toHaveCount(2)
     expect(columnOf(files).panes).toHaveLength(2)
     expect(await shareOf(card)).toBe(33)
     await stillThere()

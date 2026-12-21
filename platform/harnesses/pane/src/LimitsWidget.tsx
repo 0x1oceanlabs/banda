@@ -1,8 +1,7 @@
 /**
  * The usage limits on the bar, the widget `harnesses.limits` (ADR 0043;
  * ADR 0055): the room left of the best account of each Harness, in the
- * look the Person picked. A click shows each account's limits; in the old
- * window a right click picks the look.
+ * look the Person picked. A click shows each account's limits.
  *
  *   in    machines   the other machines the Window shows, each with its
  *                    session: `harnesses.limits` of each, kept as this
@@ -46,17 +45,6 @@ import type {
   UsageNow,
 } from "@banda/contract/harnesses"
 import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuTrigger,
-} from "@banda/ui/components/context-menu"
-import {
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-} from "@banda/ui/components/dropdown-menu"
-import {
   Popover,
   PopoverContent,
   PopoverTitle,
@@ -70,7 +58,7 @@ import {
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useHarnesses } from "@banda/ui/hooks/use-harnesses"
 import { Emblem, emblemOf, type EmblemOf } from "@banda/ui/components/emblem"
-import { clock, type Here, useHere, useRun } from "@banda/core/react"
+import { clock, useRun } from "@banda/core/react"
 import { WidgetFoot } from "@banda/ui/components/widget-foot"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { cn } from "@banda/ui/lib/utils"
@@ -103,10 +91,9 @@ import {
   tooltipOf,
   usedOf,
 } from "./limits"
-import { LOOKS, picked, writtenIn } from "./look"
+import { picked, writtenIn } from "./look"
 
 /** Whether the new window is drawn here. */
-const nextOf = (here: Here) => here.next
 
 /** A share's colour on the bar: the bar's own until `warn`. */
 function loudOf(used: number, warn: number): string | undefined {
@@ -158,7 +145,6 @@ function Theirs({
  * So for each other machine the Window shows. */
 export function LimitsWidget({ engine, machines }: WidgetProps) {
   const run = useRun()
-  const next = useHere(nextOf)
   const [round, setRound] = useState(0)
   const now = useNow(MINUTE)
   const live = useLimits(engine, now + round)
@@ -215,7 +201,6 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   const share = shareOf(limits, now)
   if (!share) return <>{followed}</>
   const words = tooltipOf(limits, now)
-  const pick = (one: LimitsLook) => run("harnesses.limits.look", { look: one })
   const room = mostRoomOf(limits, now)
   const card = (
     <Popover
@@ -322,46 +307,19 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
             run("harnesses.usage")
           }}
         />
-        {next && (
-          <div className="flex flex-col border-t border-border p-1.5 pt-0.5">
-            <WidgetFoot
-              widget="harnesses.limits"
-              onLeave={() => setOpen(false)}
-            />
-          </div>
-        )}
+        <div className="flex flex-col border-t border-border p-1.5 pt-0.5">
+          <WidgetFoot
+            widget="harnesses.limits"
+            onLeave={() => setOpen(false)}
+          />
+        </div>
       </PopoverContent>
     </Popover>
   )
   return (
     <>
       {followed}
-      {next ? (
-        card
-      ) : (
-        <ContextMenu>
-          <ContextMenuTrigger className="flex">{card}</ContextMenuTrigger>
-          <ContextMenuContent className="min-w-48">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Show the limits as</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={look}
-                onValueChange={(next: LimitsLook) => pick(next)}
-              >
-                {LOOKS.map((one) => (
-                  <DropdownMenuRadioItem
-                    key={one.look}
-                    value={one.look}
-                    closeOnClick
-                  >
-                    {one.words}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </ContextMenuContent>
-        </ContextMenu>
-      )}
+      {card}
     </>
   )
 }

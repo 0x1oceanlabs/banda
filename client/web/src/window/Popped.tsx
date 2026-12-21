@@ -20,7 +20,6 @@ import { Listed, Machines, useSaidProjects } from "./machines"
 import { logged, NO_VIEW, resolve, send } from "../tiling/arrange"
 import { groupLed } from "../tiling/card"
 import { apartThere } from "../tiling/opening"
-import { loadNext } from "../tiling/store"
 import { type Around, PoppedPane, usePoppedPane } from "./popped-pane"
 import { PoppedTask } from "./PoppedTask"
 import { keptNames, keptPane, Naming } from "../tiling/naming"
@@ -42,7 +41,7 @@ import { useLetsGo } from "./let-go"
  * its place in the workspace; this draws it alone, as the engine keeps it.
  * What it opens or runs goes to the window, which has the workspaces;
  * `Alt+W` closes it, and its pop-out key, as closing this window, brings
- * it back to its place. In the new window, a Task's Agent takes its Group
+ * it back to its place. A Task's Agent takes its Group
  * along, the Task's card (`PoppedTask`), and `Alt+W` brings it back.
  */
 export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
@@ -56,14 +55,13 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   useSaidProjects(hosts, saidHere)
   const live = useArranged(engine)
   const kept = live.state === "ready" ? live.view : undefined
-  // In the new window, a Task's Agent takes its Group along (#4263).
-  const [next] = useState(loadNext)
+  // A Task's Agent takes its Group along (#4263).
   const group = useMemo(
     () =>
-      next && kept
+      kept
         ? groupLed(resolve(kept.workspaces, NO_VIEW), pane, leads)
         : undefined,
-    [next, kept, pane]
+    [kept, pane]
   )
   const back = useCallback(() => device.popped.close(pane), [pane])
   // What its Panes say they show is kept by the engine, as in the window:
@@ -129,8 +127,8 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   )
   // Its head's × and Alt+W, as the hand's close.
   const byHand = useCallback(
-    () => (next ? askingFirst(closing, pane, close) : close()),
-    [next, closing, pane, close]
+    () => askingFirst(closing, pane, close),
+    [closing, pane, close]
   )
   const own = useMemo(
     () => ({ ...frame, closeByHand: byHand }),

@@ -73,7 +73,7 @@ export function SmallList({
     <ViewContext value={view}>
       <section ref={aside} onKeyDown={keys.onKeyDown} className="flex flex-col">
         <div {...ordering.list} className="max-h-[60vh] overflow-y-auto">
-          <PickList tab="inbox" picking={keys.picking}>
+          <PickList small picking={keys.picking}>
             <SectionView
               items={ordering.ordered.items}
               settings={settings}

@@ -130,8 +130,8 @@
     },
     {
       "id": "column.wider",
-      "title": "Make the column wider",
-      "section": "Columns",
+      "title": "Make the Agent wider",
+      "section": "Panes",
       "keys": [
         {
           "code": "ArrowRight",
@@ -142,8 +142,8 @@
     },
     {
       "id": "column.narrower",
-      "title": "Make the column narrower",
-      "section": "Columns",
+      "title": "Make the Agent narrower",
+      "section": "Panes",
       "keys": [
         {
           "code": "ArrowLeft",
@@ -154,8 +154,8 @@
     },
     {
       "id": "column.next-width",
-      "title": "The column's next width, round",
-      "section": "Columns",
+      "title": "Next width of the Agent",
+      "section": "Panes",
       "keys": [
         {
           "code": "KeyR",
@@ -165,21 +165,9 @@
     },
     {
       "id": "column.previous-width",
-      "title": "The column's previous width, round",
-      "section": "Columns",
+      "title": "Previous width of the Agent",
+      "section": "Panes",
       "keys": []
-    },
-    {
-      "id": "column.fill",
-      "title": "The column as wide as the room the others leave",
-      "section": "Columns",
-      "keys": [
-        {
-          "code": "KeyF",
-          "mod": true,
-          "more": true
-        }
-      ]
     },
     {
       "id": "column.width",
@@ -200,17 +188,6 @@
         ],
         "additionalProperties": false
       }
-    },
-    {
-      "id": "column.center",
-      "title": "The column in the middle of the screen",
-      "section": "Columns",
-      "keys": [
-        {
-          "code": "KeyC",
-          "mod": true
-        }
-      ]
     },
     {
       "id": "column.first",
@@ -494,8 +471,8 @@
     },
     {
       "id": "column.maximize",
-      "title": "The column the whole screen wide, or back",
-      "section": "Columns",
+      "title": "The Agent or the side panel over the whole card, and back",
+      "section": "Panes",
       "keys": [
         {
           "code": "KeyF",
@@ -506,7 +483,7 @@
     {
       "id": "overview.toggle",
       "title": "Overview of every window",
-      "section": "Workspaces",
+      "section": "Tasks",
       "keys": [
         {
           "code": "KeyO",

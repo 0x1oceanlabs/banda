@@ -82,7 +82,6 @@ import {
 import {
   heldWords,
   unreachedWords,
-  useHere,
   useMachineOf,
   waitedName,
 } from "@banda/core/react"
@@ -123,7 +122,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const machine = useMachine(engine)
   const unplaced = project === machine
   const fence = useFence(engine)
-  const next = useHere((here) => here.next === true)
   // Another host's (ADR 0081): what would reach this machine's files, or
   // ask its Person there, stays off.
   const { thread, host } = args
@@ -240,7 +238,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   useTakeAskedAbout(project, thread, state !== undefined, composer)
   const dock = useRef<HTMLDivElement>(null)
   const writers = useWriters(engine, project, thread)
-  // The Questions that wait, in the chat or docked; Esc and Enter answer
+  // The Questions that wait, in the chat; Esc and Enter answer
   // one from anywhere in the Pane that leaves them free.
   const { claimed, claim } = useClaims()
   const asks = useThreadAsks({
@@ -276,8 +274,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // is drawn as a Task (#3888).
   const own = state ?? writers.own
   const ofArc = own?.kind === "arc"
-  // Reply only in the new window's card (#4146).
-  const replies = useReplying(thread, next ? state : undefined, send, composer)
+  const replies = useReplying(thread, state, send, composer)
   useWrittenThere(composer, place, replies.send, holds, steering, asks.open)
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
@@ -285,7 +282,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const wide = useWide(root)
   // Ctrl or ⌘ with + − 0 sizes its words, kept till the window starts
   // again (ADR 0063, decision 5).
-  const zoom = useThreadZoom(zoomKey(thread), next ? area : undefined)
+  const zoom = useThreadZoom(zoomKey(thread), area)
   // Files an App attaches, and Files' rows dropped here, are named in the
   // message as `@` names one: from the folder it works in when inside it,
   // its Copy's or its Project's (ADR 0073, decision 14; ADR 0145).
@@ -319,7 +316,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     // A side chat's rows are its Task's, beside it.
     unplaced || state?.sideOf !== undefined
       ? null
-      : { plan: state?.plan ?? [], told: state?.told, arc: ofArc }
+      : { plan: state?.plan ?? [], arc: ofArc }
   )
   const { shown: detailsShown, show: setDetailsShown } = details
   // What the key last asked for: a wide Thread's card is in its args, which
@@ -345,7 +342,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     () => thread !== null && opensBeside(runs, thread),
     [runs, thread]
   )
-  const opens = opensOf(alone, beside, next)
+  const opens = opensOf(alone, beside, "tab")
   const [over, setOver] = useState<{ thread: string | null; screens: Screens }>(
     { thread, screens: NO_SCREENS }
   )
@@ -444,7 +441,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     openFile: (path) => files?.openPath(path),
     openDiff,
     openVisual: visualOpener(open, run, project),
-    ...taskDoors(project, next, run, open),
+    ...taskDoors(project, run, open),
     fork,
     rewind: (turn, message, files) =>
       void rewind(turn, message, files).then((back) => {
@@ -733,7 +730,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     name={name}
                     short={short}
                     answering={acting}
-                    escStops={next && asks.escStops && held === undefined}
+                    escStops={asks.escStops && held === undefined}
                     writers={writers}
                     queue={queue}
                     moves={moves}
@@ -777,7 +774,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       <div
         ref={dock}
         data-chat
-        data-dock={next ? "tile" : undefined}
+        data-dock="tile"
         inert={covered}
         className={cn(CHAT.composer, covered && "invisible")}
       >
@@ -849,9 +846,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             claim={claim}
           />
         )}
-        {asks.docked &&
-          // What it asks reads as a reply does: its paths are the Thread's.
-          ownFiles(asks.docked)}
         {asks.line || <TrustLine project={project} fence={fence} />}
         {handoff && (
           <Handoff
@@ -885,7 +879,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 asking &&
                 (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),
               planned: planned !== undefined,
-              next,
               // The first Arc's says whom it writes to, as one made does.
               arc: newArc !== undefined && !args.first,
             })}

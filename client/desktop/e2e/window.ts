@@ -204,39 +204,12 @@ export function lendChromium(data: string): void {
   symlinkSync(version, join(data, "browser", PINNED))
 }
 
-/** What a page the tests open asks of a device that never chose, where a
- * spec names the old window (#4057, #4373). */
-export const OLD_WINDOW = "?window=old"
+/** The door's page from its engine socket address. */
+export const doorOf = (url: string) =>
+  url.replace(/^ws/, "http").replace(/\/ws$/, "/")
 
-/** The door's page of the engine at `url`, its socket's address: the new
- * window, or the old one where a spec names it (#4373). */
-export const doorOf = (url: string, { old = false } = {}) =>
-  `${url.replace(/^ws/, "http").replace(/\/ws$/, "/")}${old ? OLD_WINDOW : ""}`
-
-/** Where a picture of `page` written to `path` goes: `*-old.png` while
- * it draws the old window, so a PR never shows it as the new window's
- * (#4373), and at a door `door-` before its name, so a spec that runs in
- * both projects keeps the window's picture beside the door's (#4690).
- * Which window it draws, it reads as the page's `loadNext` does: the
- * device's choice (`banda.window`), else its address's `window`. */
-/** How long a picture's name waits for its page to say which window it
- * draws. */
-const SHOT_ASKS = 1_000
-
-async function shotPath(page: Page, path: string) {
-  // A page that does not answer, held by a dialog, is taken for the new
-  // window, so the picture waits on nothing but its own timeout.
-  const old = await Promise.race([
-    page
-      .evaluate(
-        () =>
-          (localStorage.getItem("banda.window") ??
-            new URLSearchParams(location.search).get("window")) === "old"
-      )
-      .catch(() => false),
-    new Promise<boolean>((done) => setTimeout(() => done(false), SHOT_ASKS)),
-  ])
-  const named = old ? path.replace(/(\.\w+)$/, "-old$1") : path
+/** Keep the door's pictures beside the desktop's when a spec runs in both. */
+function shotPath(named: string) {
   // Outside a test, as a worker's fixture, no project: as in the window.
   const door = (() => {
     try {
@@ -257,18 +230,11 @@ function nameShots(page: Page) {
   if (shotsNamed) return
   shotsNamed = true
   type Shoots = { screenshot: (options?: { path?: string }) => unknown }
-  const kinds = [
-    { one: page, pageOf: (shoots: Shoots) => shoots as unknown as Page },
-    {
-      one: page.locator("html"),
-      pageOf: (shoots: Shoots) => (shoots as unknown as Locator).page(),
-    },
-  ]
-  for (const { one, pageOf } of kinds) {
+  for (const one of [page, page.locator("html")]) {
     const kind = Object.getPrototypeOf(one) as Shoots
     const shoot = kind.screenshot
-    kind.screenshot = async function (this: Shoots, options = {}) {
-      const path = options.path && (await shotPath(pageOf(this), options.path))
+    kind.screenshot = function (this: Shoots, options = {}) {
+      const path = options.path && shotPath(options.path)
       return shoot.call(this, path ? { ...options, path } : options)
     }
   }
@@ -285,12 +251,8 @@ function nameShots(page: Page) {
  * `stuck` is after how many ms of nothing said the engine says an Agent
  * stuck, instead of three minutes (`BANDA_TEST_STUCK`).
  * `env` is more of the window's environment; `dir`, the throwaway folder
- * of a window before, to open again on what it left. It draws the new
- * window, the default since #4057; with `old`, the old one, which a spec
- * names only where it is about it (#4373): a falling list counts them
- * (architecture.test.ts). */
+ * of a window before, to open again on what it left. */
 export async function startWindow({
-  old = false,
   account = false,
   oldCli = false,
   other = false,
@@ -376,7 +338,6 @@ export async function startWindow({
     // host far away (`Address.latency`).
     ...(latency > 0 && { BANDA_TEST_LATENCY: String(latency) }),
     ...(stuck > 0 && { BANDA_TEST_STUCK: String(stuck) }),
-    ...(old && { BANDA_WINDOW: "old" }),
     ...more,
   }
   if (atDoor()) return atTheDoor(dir, variables, deviceScaleFactor)
@@ -620,11 +581,7 @@ async function atTheDoor(
   // A start that went wrong leaves no engine or browser behind: the test
   // has no Window to close.
   try {
-    await letInAtDoor(
-      page,
-      `http://127.0.0.1:${door}/${variables.BANDA_WINDOW === "old" ? OLD_WINDOW : ""}`,
-      banda
-    )
+    await letInAtDoor(page, `http://127.0.0.1:${door}/`, banda)
   } catch (error) {
     await close()
     throw error
@@ -751,22 +708,6 @@ export async function pressInPage(
     { keyCode, modifiers, types, focused }
   )
 }
-
-/** Ten tiling keys, from a New Thread and three launchers: they end with
- * the launchers before the Thread, the last one first (roma-day.spec.ts,
- * and keys.spec.ts with the engine far). */
-export const TEN_KEYS = [
-  "Alt+KeyN",
-  "Alt+Shift+Home",
-  "Alt+ArrowRight",
-  "Alt+Shift+End",
-  "Alt+Home",
-  "Alt+KeyW",
-  "Alt+Shift+ArrowRight",
-  "Alt+Shift+ArrowRight",
-  "Alt+ArrowLeft",
-  "Alt+Shift+Home",
-]
 
 /**
  * Presses `keys`, each as Playwright names it (`Alt+Shift+Home`,
@@ -1040,51 +981,17 @@ export async function newProject(
   await expect(menu).toBeHidden()
 }
 
-export async function firstThread(
-  page: Page,
-  mod?: string
-): Promise<{ thread: Locator; composer: Locator }> {
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
-  await page
-    .getByRole("region", { name: "New Task" })
-    .getByRole("button", { name: "Close New Task", exact: true })
-    .click()
-  await newProject(page, "Work", mod)
-  // Its tile's, never the start an empty workspace shows in its place.
-  const thread = page.locator("section[data-tile]").filter({
-    has: page.getByRole("textbox", { name: "Message to Fake AI" }),
-  })
-  const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
-  return { thread, composer }
-}
-
-/** The tile `id` where the Person reaches it, as a role finds one: not on
- * a workspace off the screen, and not the look of it that fades out where
- * it stood as it moves or closes, which keeps its id a moment. */
+/** A tile by its ID, even while another tab stands in front of it. */
 const tileOf = (page: Page, id: string | null): Locator =>
   page.locator(`section[data-tile="${id}"]:not([aria-hidden="true"] *)`)
 
 /** `tile` by its own id: the same tile once another is named as it is. */
-export async function byId(tile: Locator): Promise<Locator> {
+async function byId(tile: Locator): Promise<Locator> {
   return tileOf(tile.page(), await tile.getAttribute("data-tile"))
 }
 
-/** `firstThread`, its tile by its own id and the Message box in it: the
- * same ones once a new tile, a new Task as it is, stands beside it. */
-export async function firstTask(
-  page: Page
-): Promise<{ thread: Locator; composer: Locator }> {
-  const thread = await byId((await firstThread(page)).thread)
-  const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
-  return { thread, composer }
-}
-
-/** The Project "Work", which `call` and `send` reach, added from outside
- * the window as `banda project add` adds a folder, where `firstThread`
- * makes it in the old window's menu: a spec in the new window starts so
- * (#4373). Its folder is the one the menu makes, in `BANDA_ROOT`. A page
- * with no Project is a first run, which opens the first Arc's draft
- * (#3892), and keeps it: Work comes once it is open, and it is closed. */
+/** The first Project, Work. The first run's draft Arc has to be in
+ * front before the Project is added or it would never open (#3892). */
 export async function addWork(window: Window): Promise<void> {
   const first = sidebarOf(window.page).locator("[data-new-arc=first]")
   await expect(first).toHaveAttribute("data-current", "true")
@@ -1100,11 +1007,8 @@ export async function addWork(window: Window): Promise<void> {
 export const nextCard = (page: Page): Locator =>
   page.locator("[data-next-card]")
 
-/** The new window's card with a Task of Work open in it, whose first
- * message is `text`, and its Message box: where `firstThread` and a first
- * message were, before a spec in the new window (#4373). Work is added
- * first, if it is not yet, and the Task is opened from its line; the
- * pointer then leaves the list, which takes no new line under it. */
+/** A Task of Work and its Message box, opened from its line. Leave
+ * the list so a new line can come under the pointer. */
 export async function cardTask(
   window: Window,
   text = "hello"
@@ -1163,6 +1067,14 @@ export async function drawerTask(
  * (#2742). */
 export const cardTab = (page: Page, name: string): Locator =>
   nextCard(page).getByRole("tab", { name, exact: true })
+
+/** Opens a side tab with the card's +. */
+export async function openBeside(page: Page, name: string) {
+  await nextCard(page)
+    .getByRole("button", { name: "Open beside the Agent" })
+    .click()
+  await page.getByRole("menuitem", { name, exact: true }).click()
+}
 
 /** `cardTab` brought to the front, and the Pane it shows. */
 export async function besideTab(page: Page, name: string): Promise<Locator> {
@@ -1501,18 +1413,6 @@ export async function asItIs(page: Page): Promise<void> {
   await session.send("Emulation.setFocusEmulationEnabled", { enabled: false })
 }
 
-/** A new shell in the first Project, and its screen once it runs and its
- * header says where it is: paths it prints start there. */
-export async function newTerminal(page: Page): Promise<Locator> {
-  await firstThread(page)
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
-  const screen = await openTerminal(page)
-  await expect(
-    page.locator("section[data-tile]").filter({ has: screen }).locator("header")
-  ).toContainText("root/Work")
-  return screen
-}
-
 /** In the new window, a new shell in Project Work, opened as the Person
  * does from a New Task's "or open", and its screen once it runs and its
  * header says where it is. It takes the draft's place on the card. */
@@ -1700,31 +1600,6 @@ export async function openTask(page: Page, title: string): Promise<Locator> {
   return page.getByRole("region", { name: title, exact: true })
 }
 
-/** The sidebar's view menu, in its foot (ADR 0098, decision 21). */
-export const viewMenuOf = (page: Page) =>
-  page.getByRole("dialog", { name: "View" })
-
-/**
- * Groups the sidebar list by `by` from its view menu, as the Person does
- * (ADR 0098, decision 7): the menu writes `group` into sidebar.toml, and
- * the look brings it back, picked. Esc then closes the menu.
- */
-export async function groupBy(
-  page: Page,
-  by: "None" | "Project"
-): Promise<void> {
-  await sidebarOf(page)
-    .getByRole("button", { name: "View", exact: true })
-    .click()
-  const picked = viewMenuOf(page)
-    .getByRole("radiogroup", { name: "Group by" })
-    .getByRole("radio", { name: by })
-  await picked.click()
-  await expect(picked).toHaveAttribute("aria-checked", "true")
-  await page.keyboard.press("Escape")
-  await expect(viewMenuOf(page)).toBeHidden()
-}
-
 /**
  * The Banda menu, opened by its key from where the focus is (ADR 0017,
  * decision 1): Alt+Space opens it, the sidebar shown or not; `mod` where
@@ -1751,7 +1626,7 @@ export const toastsOf = (page: Page) =>
   page.getByRole("region", { name: "Notifications" })
 
 /**
- * The pointer leaves the Sidebar for the Strip: its list keeps its order
+ * The pointer leaves the Sidebar for the card: its list keeps its order
  * under the pointer, where a card new to the tab waits, and is drawn as
  * it is once the pointer leaves (ADR 0098, decision 6).
  *
@@ -1809,96 +1684,6 @@ export const placeOf = (scope: Page | Locator, name: string): Locator =>
  * holds still while none of them moves. */
 export const topsOf = (rows: Locator): Promise<number[]> =>
   rows.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().top))
-
-/** The workspace on screen. */
-export const ON_SCREEN = '[role="group"]:not([aria-hidden="true"])'
-
-/** The bar's workspace buttons by their names, from the top. */
-export function workspaceNames(page: Page) {
-  return page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button")
-    .evaluateAll((buttons) => buttons.map((b) => b.ariaLabel))
-}
-
-/** The plate of the Group whose column holds `tile`; none in no Group. */
-export const plateOf = (tile: Locator) =>
-  tile.locator("xpath=ancestor::*[@data-column][1]/*[@data-group-plate]")
-
-/** The workspace on screen: each column's Tiles, top down, by ID. */
-export function layoutOf(page: Page) {
-  return page.evaluate(
-    (onScreen) =>
-      [...document.querySelectorAll(`${onScreen} [data-column]`)].map(
-        (column) =>
-          [...column.querySelectorAll<HTMLElement>(":scope > [data-tile]")].map(
-            (tile) => tile.dataset.tile
-          )
-      ),
-    ON_SCREEN
-  )
-}
-
-/**
- * Each column's share of the Strip's room, in hundredths, as the Strip
- * draws it: of each column `found` finds, or the column of each Tile it
- * finds, in their order. One that fills the screen has 100.
- */
-export async function sharesOf(...found: Locator[]): Promise<number[]> {
-  const shares = await Promise.all(
-    found.map((each) =>
-      each.evaluateAll((elements) =>
-        elements.map((element) => {
-          const column = element.closest<HTMLElement>("[data-column]")!
-          const strip = column.parentElement!
-          const style = getComputedStyle(strip)
-          const gap = parseFloat(style.columnGap) || 0
-          const room =
-            strip.clientWidth -
-            parseFloat(style.paddingLeft) -
-            parseFloat(style.paddingRight) +
-            gap
-          return Math.round(((column.offsetWidth + gap) / room) * 100)
-        })
-      )
-    )
-  )
-  return shares.flat()
-}
-
-/** The room of the Strip on screen, in pixels across the page: past the
- * Sidebar over its left, and short of its right padding. */
-function roomOf(page: Page): Promise<{ from: number; to: number }> {
-  return page.locator(`${ON_SCREEN} [data-strip]`).evaluate((strip) => {
-    const box = strip.getBoundingClientRect()
-    const style = getComputedStyle(strip)
-    return {
-      from: box.left + parseFloat(style.paddingLeft),
-      to: box.right - parseFloat(style.paddingRight),
-    }
-  })
-}
-
-/** How far the column of `tile` stands from the left of the Strip on
- * screen, in pixels: none for a picked Agent (ADR 0065, decision 8). The
- * column, not the Pane: in a Group a Pane stands inside its plate. */
-export async function fromLeft(page: Page, tile: Locator): Promise<number> {
-  const { from } = await roomOf(page)
-  const left = await tile.evaluate(
-    (el) => (el.closest("[data-column]") ?? el).getBoundingClientRect().left
-  )
-  return Math.abs(left - from)
-}
-
-/** How much of `tile`'s width shows in the room of the Strip on screen, in
- * percent. */
-export async function shownOf(page: Page, tile: Locator): Promise<number> {
-  const room = await roomOf(page)
-  const box = (await tile.boundingBox())!
-  const shown =
-    Math.min(box.x + box.width, room.to) - Math.max(box.x, room.from)
-  return Math.round((Math.max(0, shown) / box.width) * 100)
-}
 
 /**
  * What the header of `tile`, a Pane's section, shows, in order: a Mark,
