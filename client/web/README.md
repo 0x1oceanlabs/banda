@@ -392,8 +392,10 @@ PR.
   says what the sidebar draws, from what it is given: the rows of
   `rows.ts`, laid out by `inbox.ts`, as the flat list of `flat.ts`, with
   each tab's count, the bar's counts and the one order Alt+U walks; its
-  input and output are the contract the engine fills in SE7. The window
-  keeps of its own only the order under the pointer (`still.ts`).
+  input and output are the contract the engine fills in SE7. In Projects
+  it also gives the bar the Task to reveal and each shared heading its
+  folders and their machines. The window keeps of its own only the order
+  under the pointer (`still.ts`).
   `banda look` resolves `sidebar.toml` (`platform/look/engine/src/sidebar.rs`).
   It reports retired settings such as `preset`, `card = "auto"` and
   `group = "machine"` and applies the remaining keys. The View menu writes

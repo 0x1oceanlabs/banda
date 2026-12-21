@@ -123,6 +123,14 @@ struct Folders(Steps);
 
 #[async_trait::async_trait]
 impl Copier for Folders {
+    fn source_files(&self, of: &Path) -> Vec<PathBuf> {
+        vec![of.join("source")]
+    }
+
+    async fn source(&self, of: &Path) -> Option<String> {
+        fs::read_to_string(of.join("source")).ok()
+    }
+
     async fn takes(&self, _: &Path, _: Arc<dyn Environment>) -> Result<(), Refusal> {
         Ok(())
     }
@@ -364,6 +372,26 @@ async fn two(
     fs::write(folder.join("work"), work).unwrap();
     note(&here, by, id, "here").await;
     (here, there, id)
+}
+
+#[tokio::test]
+async fn a_moved_project_follows_its_folder_on_the_receiving_machine() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let (here, there, id) = two(root.path(), owner, &Steps::default(), b"work").await;
+    let folder = root.path().join("there/Atlas");
+    let file = root.path().join("1.banda");
+    let what = (id, Participant::Person(owner));
+    let (_, landed) = moved(&here, &there, what, "there", &file, folder.clone()).await;
+    assert_eq!(landed.unwrap(), id);
+    fs::write(folder.join("source"), "new").unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while there.projects().await[0].source.as_deref() != Some("new") {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .expect("the new machine picked up the source");
 }
 
 /// A Project that moved from `here` to `there`, and changed there: its

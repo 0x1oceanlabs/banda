@@ -10,6 +10,7 @@
 //! read every folder again; when it has no watch left to give (inotify's
 //! `max_user_watches`), it says which folders it could not watch.
 
+use notify_debouncer_full::file_id::{FileId, get_file_id};
 use notify_debouncer_full::notify::event::{AccessKind, AccessMode, MetadataKind, ModifyKind};
 use notify_debouncer_full::notify::{
     self, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode,
@@ -153,8 +154,9 @@ struct Watcher {
 struct Hearers {
     next: u64,
     by_id: HashMap<u64, Hearer>,
-    /// How many hearers watch each folder.
-    counts: HashMap<PathBuf, usize>,
+    /// How many hearers share each system watch, and which directory
+    /// was at that path when it was registered.
+    counts: HashMap<PathBuf, (usize, Option<FileId>)>,
 }
 
 struct Hearer {
@@ -208,8 +210,14 @@ impl Watcher {
             let Some(meta) = std::fs::metadata(&dir).ok().filter(|meta| meta.is_dir()) else {
                 continue;
             };
-            let count = hearers.counts.get(&dir).copied().unwrap_or(0);
-            if count == 0 {
+            let folder = get_file_id(&dir).ok();
+            let (count, before) = hearers.counts.get(&dir).copied().unwrap_or_default();
+            if count == 0 || before != folder {
+                // A rename can leave a live watch on the old directory
+                // while another hearer still has the same path.
+                if count != 0 {
+                    let _ = system.unwatch(&dir);
+                }
                 match system.watch(&dir, RecursiveMode::NonRecursive) {
                     Ok(()) => {}
                     Err(error) if matches!(error.kind, notify::ErrorKind::MaxFilesWatch) => {
@@ -222,7 +230,7 @@ impl Watcher {
                     }
                 }
             }
-            hearers.counts.insert(dir.clone(), count + 1);
+            hearers.counts.insert(dir.clone(), (count + 1, folder));
             watched.insert(dir, meta.created().ok());
         }
         hearers.next += 1;
@@ -248,7 +256,7 @@ impl Watcher {
             return;
         };
         for dir in hearer.dirs.into_keys() {
-            let Some(count) = hearers.counts.get_mut(&dir) else {
+            let Some((count, _)) = hearers.counts.get_mut(&dir) else {
                 continue;
             };
             *count -= 1;
@@ -431,6 +439,27 @@ mod tests {
         let mut second = watch([dir.clone()]).unwrap();
         drop(first);
         std::fs::create_dir(dir.join("new")).unwrap();
+        assert_eq!(heard(&mut second).await, Changed::Dirs(vec![dir]));
+    }
+
+    /// inotify follows the old directory across a rename. A subscriber
+    /// joining at the same path must watch the replacement (#5022).
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_folder_replaced_while_still_heard_is_watched_at_its_path() {
+        let root = tempfile::tempdir().unwrap();
+        let base = dunce::canonicalize(root.path()).unwrap();
+        let dir = base.join("shared");
+        let spare = base.join("spare");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::create_dir(&spare).unwrap();
+        let mut first = watch([base.clone(), dir.clone()]).unwrap();
+        std::fs::rename(&dir, base.join("old")).unwrap();
+        std::fs::rename(&spare, &dir).unwrap();
+        heard(&mut first).await;
+        let mut second = watch([dir.clone()]).unwrap();
+        drop(first);
+        std::fs::write(dir.join("config"), "new").unwrap();
         assert_eq!(heard(&mut second).await, Changed::Dirs(vec![dir]));
     }
 

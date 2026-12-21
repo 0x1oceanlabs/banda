@@ -16,7 +16,7 @@ import { closes, gapAbove, inBlock, type Item } from "../model/flat"
 import { itemActionOf } from "../../window/items"
 import { keyId } from "../model/keys"
 import { blockKey } from "../model/panes"
-import { rowKey } from "../model/rows"
+import { pieceKey, rowKey } from "../model/rows"
 import { EDGE } from "./MachineCard"
 import { HerePart } from "./HostPart"
 import { GroupHeader } from "./GroupHeader"
@@ -30,7 +30,7 @@ import { SectionHead } from "./SectionHead"
 import type { Settings } from "../model/settings"
 import { ThreadRow } from "./ThreadRow"
 import { useActs } from "./useActs"
-import { Expand, pickProps, pieceKey } from "./usePick"
+import { PickActions, pickProps } from "./usePick"
 import { inSections, pickedOf, useView, ViewContext } from "./view"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 
@@ -179,7 +179,7 @@ export function SectionView({
 }) {
   const sidebar = useContext(ViewContext)
   const picked = useView(pickedOf)
-  const expand = useContext(Expand)
+  const picking = useContext(PickActions)
   // Its items are one machine's, whose stops' keys say it.
   const host = items[0]?.host
   // Grouped, a header names what each card then leaves out; each card
@@ -284,7 +284,7 @@ export function SectionView({
               children && "flex items-center gap-1.5"
             )}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={(event) => expand(event.currentTarget)}
+            onClick={(event) => picking?.expand(event.currentTarget)}
           >
             {children ? (
               <>
@@ -338,10 +338,13 @@ export function SectionView({
             onFold={() => sidebar?.toggle(block.key)}
           />
         )
-        // Another machine's Project has no menu yet: each act would go to
-        // this machine's engine.
-        return project && block.host === undefined && !block.summary?.shared ? (
-          <ProjectMenu project={project}>{head}</ProjectMenu>
+        const folders = block.summary?.shared
+          ? block.summary.folders
+          : undefined
+        return project && (block.host === undefined || folders) ? (
+          <ProjectMenu project={project} folders={folders}>
+            {head}
+          </ProjectMenu>
         ) : (
           head
         )

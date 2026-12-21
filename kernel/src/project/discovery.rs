@@ -2,25 +2,156 @@
 
 use super::Project;
 use crate::sign::{self, Kept, Picked};
-use crate::{Error, ProjectSummary};
-use std::path::PathBuf;
+use crate::{Error, Kernel, ProjectId, ProjectSummary};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Weak};
+use std::time::SystemTime;
+use tokio::sync::{oneshot, watch};
+
+/// Directory events include unrelated work. Only a change to an input
+/// justifies another adapter read. For a directory entry, its presence
+/// matters, not every write to something inside it.
+#[derive(PartialEq)]
+enum Stamp {
+    Directory(Option<SystemTime>),
+    File(Option<SystemTime>, u64),
+}
+
+fn stamp(file: &Path) -> Option<Stamp> {
+    let about = file.metadata().ok()?;
+    Some(if about.is_dir() {
+        Stamp::Directory(about.created().ok())
+    } else {
+        Stamp::File(about.modified().ok(), about.len())
+    })
+}
+
+struct Inputs {
+    watch: crate::Watch,
+    files: Vec<(PathBuf, Option<Stamp>)>,
+}
+
+impl Inputs {
+    fn new(paths: Vec<PathBuf>) -> Option<Self> {
+        if paths.is_empty() {
+            return None;
+        }
+        let dirs = paths.iter().filter_map(|p| p.parent().map(Path::to_owned));
+        let watch = banda_system::kernel::watch(dirs).ok()?;
+        if watch.watched().is_empty() {
+            return None;
+        }
+        let files = paths
+            .into_iter()
+            .map(|path| {
+                let before = stamp(&path);
+                (path, before)
+            })
+            .collect();
+        Some(Self { watch, files })
+    }
+
+    // Let the watch go before the next read registers its paths. An
+    // input directory replaced at the same path can have a new inode.
+    async fn changed(mut self) -> bool {
+        while let Some(event) = self.watch.next().await {
+            if matches!(event, banda_system::Changed::Again(_))
+                || self
+                    .files
+                    .iter()
+                    .any(|(path, before)| stamp(path) != *before)
+            {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+struct Source {
+    project: Weak<Project>,
+    adapter: Arc<dyn crate::Copier>,
+    folder: PathBuf,
+    closed: oneshot::Receiver<()>,
+}
+
+impl Source {
+    fn start(project: &Weak<Project>) -> Option<Self> {
+        let open = project.upgrade()?;
+        let adapter = open.copier().ok()?.clone();
+        let mut active = open.source_watch.lock().unwrap();
+        let manifest = open.manifest.lock().unwrap();
+        if manifest.scratch {
+            return None;
+        }
+        let (cancel, closed) = oneshot::channel();
+        *active = Some(cancel);
+        Some(Self {
+            project: project.clone(),
+            adapter,
+            folder: manifest.folder.clone(),
+            closed,
+        })
+    }
+
+    async fn read(&mut self, notify: Option<&watch::Sender<()>>) -> Option<Inputs> {
+        let inputs = Inputs::new(self.adapter.source_files(&self.folder));
+        let key = self.adapter.source(&self.folder).await;
+        let open = self.project.upgrade()?;
+        // A refresh or a move during the read invalidates its answer.
+        let _active = open.source_watch.lock().unwrap();
+        if !matches!(
+            self.closed.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        ) {
+            return None;
+        }
+        let mut manifest = open.manifest.lock().unwrap();
+        if manifest.folder != self.folder {
+            return None;
+        }
+        if manifest.source != key {
+            manifest.source = key;
+            if let Some(notify) = notify {
+                notify.send_replace(());
+            }
+        }
+        inputs
+    }
+
+    async fn follow(mut self, mut inputs: Inputs, changed: watch::Sender<()>) {
+        loop {
+            tokio::select! {
+                _ = &mut self.closed => return,
+                more = inputs.changed() => if !more { return; },
+            }
+            let Some(next) = self.read(Some(&changed)).await else {
+                return;
+            };
+            inputs = next;
+        }
+    }
+}
+
+impl Kernel {
+    /// Start following an open Project as soon as it is added or
+    /// created. Even a new empty folder can acquire a source later.
+    pub(crate) async fn discover_source(&self, id: ProjectId) -> Option<Arc<Project>> {
+        let project = self.project(id).await.ok()?;
+        Project::find_source(&Arc::downgrade(&project), self.sources.clone()).await;
+        Some(project)
+    }
+}
 
 impl Project {
-    /// Discover a source beside the sign. Do not hold the Project (and
-    /// its store lock) open while querying the adapter at boot.
-    pub(crate) async fn find_source(project: &std::sync::Weak<Self>) {
-        let Some((adapter, folder)) = project
-            .upgrade()
-            .and_then(|p| Some((p.copier().ok()?.clone(), p.folder())))
-        else {
-            return;
-        };
-        let source = adapter.source(&folder).await;
-        if let Some(open) = project.upgrade() {
-            let mut manifest = open.manifest.lock().unwrap();
-            if manifest.folder == folder {
-                manifest.source = source;
-            }
+    /// Discover a source beside the sign. Watch before reading, even
+    /// when the folder has no source yet. A watch holds neither the
+    /// Project's store lock nor the kernel open.
+    pub(crate) async fn find_source(project: &Weak<Self>, changed: watch::Sender<()>) {
+        if let Some(mut source) = Source::start(project)
+            && let Some(inputs) = source.read(None).await
+        {
+            tokio::spawn(source.follow(inputs, changed));
         }
     }
 

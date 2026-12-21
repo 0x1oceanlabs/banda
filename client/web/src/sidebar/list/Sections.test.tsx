@@ -12,6 +12,7 @@ import { newStores, StoresContext } from "../../calls/stores"
 import { NamingContext } from "../../tiling/kept"
 import { ThreadMenus } from "../../titles/ThreadMenu"
 import { Dismiss } from "./open"
+import { ProjectMenu } from "./ProjectMenu"
 import { Sections } from "./Sections"
 import { askList, askTab } from "./showing"
 import { sectionsView } from "./view"
@@ -92,7 +93,9 @@ async function draw(
   held: Lists = lists,
   dismiss?: () => void,
   kept = sectionsView(),
-  group: "none" | "project" = "none"
+  group: "none" | "project" = "none",
+  projects: ProjectSummary[] = [work],
+  arcs = DEFAULT_SIDEBAR.arcs
 ) {
   const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
   flags.IS_REACT_ACT_ENVIRONMENT = true
@@ -122,15 +125,16 @@ async function draw(
       <StoresContext value={stores}>
         <HereContext value={here}>
           <RunContext value={run}>
-            <ThreadMenus engine={engine} projects={[work]}>
+            <ThreadMenus engine={engine} projects={projects}>
               <Named>
                 <Dismiss value={dismiss}>
                   <Sections
                     engine={engine}
-                    projects={[work]}
+                    projects={projects}
                     kept={kept}
                     look={{
                       ...DEFAULT_SIDEBAR,
+                      arcs,
                       group,
                       inbox: { ...DEFAULT_SIDEBAR.inbox, open: false },
                     }}
@@ -377,4 +381,261 @@ test("Projects folds active Tasks together and shows only nonzero counts while f
   expect(
     document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
   ).toMatch(/^Finished/)
+})
+
+test("the bar reveals the matching Task in Projects, folded or open, and keeps Later working", async () => {
+  await draw("Seen", undefined, lists, undefined, sectionsView(), "project")
+  const header = document.querySelector<HTMLElement>(
+    '[data-group="project:work"]'
+  )!
+  const picked = () =>
+    document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
+  await act(async () => header.click())
+  await act(async () => askTab("working"))
+  expect(header.getAttribute("aria-expanded")).toBe("true")
+  expect(picked()).toMatch(/^Works/)
+  expect(document.activeElement?.getAttribute("role")).toBe("listbox")
+  expect(document.activeElement?.hasAttribute("data-keyed")).toBe(true)
+  await act(async () => askTab("later"))
+  expect(picked()).toMatch(/^Sleeps/)
+  await act(async () => askTab("inbox"))
+  expect(picked()).toMatch(/^Asks/)
+  await act(async () => header.click())
+  await act(async () => askTab("inbox"))
+  expect(picked()).toMatch(/^Asks/)
+})
+
+test("a failure gets its own count and takes the pick past a Question", async () => {
+  const tasks = { [WORK]: [...lists[WORK]!, one("Broke", { mark: "failed" })] }
+  await draw("Seen", undefined, tasks, undefined, sectionsView(), "project")
+  const header = document.querySelector<HTMLElement>(
+    '[data-group="project:work"]'
+  )!
+  const failed = () =>
+    header.parentElement!.querySelector<HTMLButtonElement>(
+      'button[title="Failed"]'
+    )
+  expect(failed()).toBeNull()
+  await act(async () => header.click())
+  expect(header.getAttribute("aria-description")).toBe(
+    "1 failed, 1 asking, 1 working"
+  )
+  await act(async () => {
+    failed()!.focus()
+    failed()!.click()
+  })
+  expect(document.activeElement?.hasAttribute("data-keyed")).toBe(true)
+  expect(
+    document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
+  ).toMatch(/^Broke/)
+})
+
+test("the bar finds a worker in folded Pinned even without a Project heading", async () => {
+  const tasks = {
+    [WORK]: [one("Pinned worker", { mark: "working", pinned: 1 })],
+  }
+  await draw("Seen", undefined, tasks, undefined, sectionsView(), "project")
+  await act(async () => head("pinned").click())
+  await act(async () => askTab("working"))
+  expect(
+    document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
+  ).toMatch(/^Pinned worker/)
+})
+
+test("the bar reveals the Arc when its Task is deliberately hidden", async () => {
+  const tasks = {
+    [WORK]: [
+      one("Chief", { mark: "idle", arc: { main: true } }),
+      one("Ops", { mark: "idle", arc: {} }),
+      one("Background", { mark: "working", parent: "Ops" }),
+    ],
+  }
+  await draw(
+    "Seen",
+    undefined,
+    tasks,
+    undefined,
+    sectionsView(),
+    "project",
+    [work],
+    { tasks: false }
+  )
+  const folder = document.querySelector("[data-arcs]")!
+  expect(folder.textContent).not.toContain("Ops")
+  await act(async () => askTab("working"))
+  expect(folder.querySelector('[aria-selected="true"]')?.textContent).toContain(
+    "Ops"
+  )
+  expect(document.activeElement?.getAttribute("role")).toBe("listbox")
+  expect(document.body.textContent).not.toContain("Background")
+})
+
+test("the bar skips a quiet Task when another calls its reader", async () => {
+  const tasks = {
+    [WORK]: [
+      one("Quiet", { stands: { stand: "turn", calls: "done", quiet: true } }),
+      one("Mine", { mark: "asking" }),
+    ],
+  }
+  await draw("Seen", undefined, tasks, undefined, sectionsView(), "project")
+  await act(async () => askTab("inbox"))
+  expect(
+    document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
+  ).toMatch(/^Mine/)
+})
+
+test("the failure count also takes the pick to a Project whose folder is gone", async () => {
+  await draw("Seen", undefined, {}, undefined, sectionsView(), "project", [
+    { ...work, missing: true },
+  ])
+  const header = document.querySelector<HTMLElement>(
+    '[data-group="project:work"]'
+  )!
+  await act(async () => header.click())
+  const failed = header.parentElement!.querySelector<HTMLButtonElement>(
+    'button[title="Failed"]'
+  )!
+  expect(header.getAttribute("aria-description")).toBe("1 failed")
+  await act(async () => failed.click())
+  expect(
+    document.querySelector('[aria-selected="true"]')?.getAttribute("data-asks")
+  ).toBe("missing")
+})
+
+const foldersInMenu = () => [
+  ...document.querySelectorAll<HTMLElement>(
+    '[data-slot="dropdown-menu-sub-trigger"]'
+  ),
+]
+
+const openSub = async (item: HTMLElement) => {
+  await act(async () => {
+    item.focus()
+    item.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ArrowRight",
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+  })
+}
+
+test("a shared header keeps its menu while folded and settings go to the chosen local folder", async () => {
+  const run = vi.fn<Run>()
+  const local = { ...work, source: "shared" }
+  const clone = { ...local, id: "second" as ProjectId, folder: "/other/work" }
+  await draw("Seen", run, lists, undefined, sectionsView(), "project", [
+    local,
+    clone,
+  ])
+  const header = document.querySelector<HTMLElement>(
+    '[data-group="source:shared"]'
+  )!
+  await act(async () => header.click())
+  expect(header.title).toContain("/other/work")
+  expect(header.getAttribute("aria-description")).toContain("1 asking")
+  await act(async () =>
+    header
+      .parentElement!.querySelector<HTMLButtonElement>(
+        '[aria-label="work menu"]'
+      )!
+      .click()
+  )
+  expect(foldersInMenu()).toHaveLength(2)
+  const other = foldersInMenu().find((item) =>
+    item.title.endsWith("/other/work")
+  )!
+  await openSub(other)
+  const settings = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ].find((item) => item.textContent === "Project settings…")!
+  await act(async () => settings.click())
+  expect(run).toHaveBeenCalledWith("projects.settings", { project: clone.id })
+})
+
+test("a folder's first Task can be past the three children shown under another folder's Task", async () => {
+  const local = { ...work, source: "shared" }
+  const clone = { ...local, id: "second" as ProjectId, folder: "/other/work" }
+  const child = (title: string) =>
+    one(title, { mark: "working", parent: "Main" })
+  const tasks = {
+    [WORK]: [
+      one("Main", { mark: "working" }),
+      child("A"),
+      child("B"),
+      child("C"),
+    ],
+    [clone.id]: [child("Hidden")],
+  }
+  await draw("Seen", undefined, tasks, undefined, sectionsView(), "project", [
+    local,
+    clone,
+  ])
+  expect(cards()).not.toContain("Hidden")
+  const header = document.querySelector<HTMLElement>(
+    '[data-group="source:shared"]'
+  )!
+  await act(async () => header.click())
+  await act(async () =>
+    document.querySelector<HTMLElement>('[aria-label="work menu"]')!.click()
+  )
+  await openSub(
+    foldersInMenu().find((item) => item.title.endsWith("/other/work"))!
+  )
+  const show = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ].find((item) => item.textContent === "Show first Task")!
+  await act(async () => show.click())
+  expect(
+    document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
+  ).toMatch(/^Hidden/)
+})
+
+test("another machine's folder only offers its Task and path, even when offline", async () => {
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div"))
+  )
+  unmount = () => root.unmount()
+  const remote = { ...work, id: "another" as ProjectId, folder: "/remote/work" }
+  await act(async () =>
+    root.render(
+      <ProjectMenu
+        project={work}
+        folders={[
+          { project: work },
+          {
+            project: remote,
+            host: "mac",
+            offline: true,
+            first: { group: "source:shared", key: "mac:task" },
+          },
+        ]}
+      >
+        <button type="button">Folder</button>
+      </ProjectMenu>
+    )
+  )
+  await act(async () => {
+    document.querySelector("button")!.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+      })
+    )
+  })
+  const other = foldersInMenu().find((item) =>
+    item.title.endsWith(remote.folder)
+  )!
+  expect(other.textContent).toContain("mac · Offline")
+  await openSub(other)
+  const names = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ].map((item) => item.textContent)
+  expect(names).toContain("Show first Task")
+  expect(names).toContain("Copy folder path")
+  expect(names).not.toContain("Open folder")
+  expect(names).not.toContain("Project settings…")
+  expect(names).not.toContain("Remove from Banda…")
 })

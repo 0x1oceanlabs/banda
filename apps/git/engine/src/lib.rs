@@ -28,6 +28,7 @@ mod folder;
 mod index;
 mod lines;
 mod message;
+mod origin;
 mod parse;
 mod refs;
 mod repo;

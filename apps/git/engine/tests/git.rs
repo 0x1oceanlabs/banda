@@ -458,6 +458,78 @@ async fn projects_share_only_an_opaque_key_for_the_same_network_origin() {
     assert!(keys[3].is_null());
 }
 
+/// A sidebar subscribed to Projects must hear a change even if no git
+/// pane is open. The repository itself appears after its Project.
+#[tokio::test]
+async fn origin_changes_refresh_the_open_project_and_its_linked_worktree() {
+    let world = World::committed().await;
+    let linked = tempfile::tempdir().unwrap();
+    let path = linked.path().join("checkout");
+    world.git(&["worktree", "add", "--detach", path.to_str().unwrap()]);
+    let person = Participant::Person(world.owner);
+    world
+        .kernel
+        .call(
+            person,
+            "projects.add",
+            None,
+            Some(CommandId::new()),
+            json!({"folder": path}),
+        )
+        .await
+        .unwrap();
+    let list = async || {
+        world
+            .kernel
+            .call(person, "projects.listed", None, None, Value::Null)
+            .await
+            .unwrap()
+    };
+    let before = list().await;
+    assert_eq!(before["projects"].as_array().unwrap().len(), 2);
+    let mut at = before["at"].as_i64().unwrap();
+    let mut last = Value::Null;
+    let changed = async |at: i64, last: Value| {
+        tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            loop {
+                let listed = list().await;
+                let now = listed["at"].as_i64().unwrap();
+                let projects = &listed["projects"];
+                let key = &projects[0]["source"];
+                if now >= at + 2 && key != &last && key == &projects[1]["source"] {
+                    return (now, key.clone());
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+            }
+        })
+        .await
+        .expect("both source changes were published")
+    };
+    world.git(&["remote", "add", "origin", "git@github.com:org/banda.git"]);
+    (at, last) = changed(at, last).await;
+    assert!(last.is_string());
+    world.git(&[
+        "remote",
+        "set-url",
+        "origin",
+        "git@github.com:org/other.git",
+    ]);
+    (at, last) = changed(at, last).await;
+    let other = last.clone();
+    assert!(other.is_string());
+    // Both watches must survive a broken config until it is repaired.
+    let config = world.folder.join(".git/config");
+    let valid = std::fs::read(&config).unwrap();
+    std::fs::write(&config, "[unfinished\n").unwrap();
+    (at, last) = changed(at, last).await;
+    assert!(last.is_null());
+    std::fs::write(config, valid).unwrap();
+    (at, last) = changed(at, last).await;
+    assert_eq!(last, other);
+    world.git(&["remote", "remove", "origin"]);
+    assert!(changed(at, last).await.1.is_null());
+}
+
 /// Makes `folder` a repository with no commits, on `main`, configured in
 /// it alone.
 fn repository(folder: &std::path::Path) {

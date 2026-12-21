@@ -220,7 +220,7 @@ async fn fetch(repo: Repo, branch: String, signs: Option<PathBuf>) -> bool {
     match repo.run(args, opts).await {
         Err(Failure(Reason::Unauthorized)) => {
             if !signed_failed {
-                let url = remote_url(&repo.top, &remote).await;
+                let url = crate::origin::remote_url(&repo.top, &remote).await;
                 let guarded = banda_system::host::guarded();
                 let why = why_unsigned(url.as_deref(), shadow.is_some(), guarded);
                 unauthorized(&repo.top, why);
@@ -254,7 +254,7 @@ async fn sign_in(repo: &Repo, branch: &str, remote: &str, shadow: &Path) -> Opti
     if !repo.sha1() {
         return None;
     }
-    let url = remote_url(&repo.top, remote).await?;
+    let url = crate::origin::remote_url(&repo.top, remote).await?;
     if !banda_git_cli::on_github(&url) {
         return None;
     }
@@ -347,13 +347,6 @@ async fn taken(repo: &Repo, shadow: &Path, tracking: &str) -> Result<(), Failure
         ..Opts::default()
     };
     repo.run(from_banda, opts).await?.checked().map(drop)
-}
-
-/// The address git reaches `remote` of the repository at `top` at, as the
-/// config says, its `insteadOf` taken.
-async fn remote_url(top: &Path, remote: &str) -> Option<String> {
-    let ran = git(top, ["remote", "get-url", remote], Opts::default()).await;
-    Some(ran.ok().filter(|ran| ran.success)?.text())
 }
 
 /// Why Banda's own fetch did not sign in to a remote that wanted it.

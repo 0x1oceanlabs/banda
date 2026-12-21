@@ -119,6 +119,11 @@ From the audit (`2-code.md`):
    key from the folder adapter solely for display grouping. It confers
    no rights and neither merges Projects nor moves files._
 
+   _Amended 2026-12-21 by Roma (#5022). A folded header gives failures
+   their own Mark and count when present. Its work count and the bar's
+   include only live workers. Registered folders supply a stable Sign
+   and name even when their Tasks move to Pinned or Later._
+
    The three presets go. The view menu's
    **Group by: None, Project, Machine** arranges the list, and
    `sidebar.toml` keeps it as `group = "none" | "project" | "machine"`.
@@ -315,6 +320,11 @@ From the audit (`2-code.md`):
     чат"): the menu has no Archive its Threads. A Task is archived one
     at a time, from its card._
 
+    _Amended 2026-12-21 by Roma (#5022). A shared heading lists its
+    folders by machine and path. Each offers Copy folder path and,
+    where present, its first Task. Only a local folder offers the
+    Project's actions. Each acts on the chosen folder alone._
+
 ### Search
 
 17. **Search filters the list where it is** (`Alt+Space` or a click; the
@@ -428,6 +438,10 @@ From the audit (`2-code.md`):
     the first card, Esc back where it was, and "7 at work ›". The counts'
     own list of one-line cards goes: one list, not two. Where the counts
     show with the sidebar, a click gives the sidebar's Inbox the focus._
+
+    _Amended 2026-12-21 by Roma (#5022). In Projects, a jump to Inbox
+    or Working reveals the first matching card and gives it the pick.
+    A folded count leads to the first card it counts._
 
 ### Children and empty places
 

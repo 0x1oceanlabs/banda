@@ -42,6 +42,8 @@ pub struct Kernel {
     /// it: what waits for one to be open again, or for a closed one, looks
     /// then.
     pub(crate) opened: watch::Sender<()>,
+    /// Coalesced changes to the common sources in the Projects' list.
+    pub(crate) sources: watch::Sender<()>,
     /// Held while a Project is added, so one folder never becomes two.
     pub(crate) adding: tokio::sync::Mutex<()>,
     /// Held while a Project moves from here, so two moves never cross.

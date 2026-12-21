@@ -43,6 +43,7 @@ export function sameProjects(
         one.id === b[n].id &&
         one.name === b[n].name &&
         one.folder === b[n].folder &&
+        one.source === b[n].source &&
         one.pinned === b[n].pinned &&
         one.archived === b[n].archived &&
         one.missing === b[n].missing &&

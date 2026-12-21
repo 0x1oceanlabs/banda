@@ -11,6 +11,7 @@
 import { createContext, useContext, useLayoutEffect, useState } from "react"
 import { type Readable, Store, useStore } from "@banda/core/react"
 import { sectionFolded, sectionKey, type Tab } from "../model/inbox"
+import type { Target } from "../model/groups"
 import type { Picks } from "../model/pick"
 import type { Row } from "../model/rows"
 
@@ -100,6 +101,7 @@ export class SidebarView implements Readable<ViewState> {
   #at: string | undefined
   // The section whose first card is picked once it is drawn.
   #first: string | undefined
+  #target: Target | undefined
 
   constructor(small = false) {
     this.small = small
@@ -140,10 +142,40 @@ export class SidebarView implements Readable<ViewState> {
       : (this.#scrolls.get(this.get().tab) ?? 0)
   }
 
+  /** A folded count, a folder's menu and the bar all take the same
+   * road. Let the list draw its current order before picking the card. */
+  readonly reveal = (target: Target) => {
+    const folded = new Set(this.get().folded)
+    if (target.group === sectionKey("arcs")) folded.add(target.group)
+    else folded.delete(target.group)
+    if (target.parent) folded.add(target.parent)
+    this.#target = target
+    this.#change({ folded })
+  }
+
   /** As a section asked for is drawn (`show`): the block asked for comes
    * to the list's top, where the list draws it. */
   readonly scrollTo = () => {
     if (!this.get().sections) return
+    const target = this.#target
+    this.#target = undefined
+    if (target && this.#list) {
+      // The card may have left since the pointer stopped over its group.
+      // Arcs are above the scroll area, in the same listbox.
+      const list = this.#list.closest('[role="listbox"]') ?? this.#list
+      const stops = [...list.querySelectorAll<HTMLElement>(`[${PICK}]`)]
+      const at =
+        stops.find((stop) => stop.getAttribute(PICK) === target.key) ??
+        stops.find((stop) => stop.getAttribute("data-group") === target.group)
+      if (at) {
+        this.pick(this.get().tab, at.getAttribute(PICK)!)
+        at.closest<HTMLElement>('[role="listbox"]')?.focus({
+          preventScroll: true,
+        })
+        at.scrollIntoView({ block: "nearest" })
+      }
+      return
+    }
     this.#pickFirst()
     const at = this.#at
     if (!at) return

@@ -5,11 +5,21 @@
  * settings. Its pictures are `next-machines-*.png`, in the dark and the
  * light.
  */
-import { writeFileSync } from "node:fs"
+import { renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
-import { type Arc, newArc, withArc } from "./arc"
-import { GLASS, sidebarOf, sized, wallpaper, type Window } from "./window"
+import { type Arc, newArc, put, withArc } from "./arc"
+import {
+  GLASS,
+  git,
+  leaveSidebar,
+  lineOf,
+  send,
+  sidebarOf,
+  sized,
+  wallpaper,
+  type Window,
+} from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -87,4 +97,67 @@ test("in the new window, with another machine, the sidebar's foot has the machin
       .getByRole("region", { name: "Settings", exact: true })
       .locator('[data-key="arc"]')
   ).toBeVisible()
+})
+
+test("a shared Project follows a changed origin on another machine and its menu picks that machine's Task (#5022)", async () => {
+  test.setTimeout(240_000)
+  arc = newArc()
+  stopArc = await arc.start()
+  const remote = join(arc.code.arc, "BandaRemote")
+  const disk = arc.disk(remote)
+  put(disk, { "README.md": "sample" })
+  git(disk, "init", "-q", "-b", "main")
+  git(disk, "remote", "add", "origin", "git@github.com:Ocean/Banda.git")
+  const project = JSON.parse(arc.banda("project", "add", remote)).ok.id
+  arc.send(project, "Remote wait")
+  window = await withArc(arc)
+  const { page } = window
+  await sized(window, 1440)
+  await leaveSidebar(page)
+  const local = join(arc.code.here, "Work")
+  put(local, { "README.md": "sample" })
+  git(local, "init", "-q", "-b", "main")
+  git(local, "remote", "add", "origin", "https://github.com/ocean/banda.git")
+  window.banda("project", "add", local)
+  await send(window, "Local done")
+
+  const sidebar = sidebarOf(page)
+  const heads = sidebar.locator('[data-group^="source:"]')
+  const task = lineOf(page, "Remote wait")
+  await expect(task).toBeVisible({ timeout: 60_000 })
+  await expect(lineOf(page, "Local done")).toBeVisible()
+  await expect(heads).toHaveCount(1)
+  await expect(heads).toHaveAttribute("title", /Work[\s\S]*BandaRemote/)
+  await heads.click()
+  await sidebar.getByRole("button", { name: "Work menu" }).click()
+  await page.getByRole("menuitem", { name: /BandaRemote/ }).hover()
+  await page.getByRole("menuitem", { name: "Show first Task" }).click()
+  await expect(task).toHaveAttribute("aria-selected", "true")
+  const list = sidebar.getByRole("listbox")
+  await expect(list).toBeFocused()
+  await expect(list).toHaveAttribute("data-keyed", "")
+
+  // No rename or other change to either Project. The same open window
+  // must see the split and the reunion, keeping the fold of the group.
+  await heads.click()
+  await leaveSidebar(page)
+  const other = "git@github.com:Ocean/Other.git"
+  if (process.platform === "linux") {
+    // inotify follows the old directory across a rename. After a swap
+    // the next set-url must reach the new directory's watcher too.
+    const spare = join(disk, "spare")
+    put(spare, { "README.md": "another" })
+    git(spare, "init", "-q", "-b", "main")
+    git(spare, "remote", "add", "origin", other)
+    renameSync(join(disk, ".git"), join(disk, "old-metadata"))
+    renameSync(join(spare, ".git"), join(disk, ".git"))
+  } else git(disk, "remote", "set-url", "origin", other)
+  await expect(heads).toHaveCount(2)
+  git(disk, "remote", "set-url", "origin", "git@github.com:OCEAN/BANDA.git")
+  await expect(heads).toHaveCount(1)
+  await expect(heads).toHaveAttribute("aria-expanded", "false")
+  await sidebar.locator('button[title="Working"]').click()
+  await expect(task).toHaveAttribute("aria-selected", "true")
+  await expect(list).toBeFocused()
+  await expect(list).toHaveAttribute("data-keyed", "")
 })

@@ -66,6 +66,9 @@ use std::process::Stdio;
 use std::time::{Duration, SystemTime};
 use tokio::process::Command;
 
+mod metadata;
+pub use metadata::{index_lock, repository_dirs};
+
 /// What git would take from the engine's environment that points it at
 /// another repository or another config (`git rev-parse
 /// --local-env-vars`), and an external diff.
@@ -518,39 +521,6 @@ fn shadow_made(shadow: &Path, objects: &Path) -> io::Result<()> {
         shadow.join("objects/info/alternates"),
         format!("{objects}\n"),
     )
-}
-
-/// The lock file git takes on the index as it changes it, for the
-/// repository `dir` is in, or on `index` when one is named
-/// (`GIT_INDEX_FILE`, from `dir`): `index.lock` beside it. None when `dir`
-/// is in no repository.
-pub fn index_lock(dir: &Path, index: Option<&Path>) -> Option<PathBuf> {
-    let index = match index {
-        Some(index) => dir.join(index),
-        None => git_dir(dir)?.join("index"),
-    };
-    let mut lock = index.into_os_string();
-    lock.push(".lock");
-    Some(lock.into())
-}
-
-/// The folder git keeps the repository `dir` is in: the nearest `.git`
-/// folder, or the folder the nearest `.git` file names, as a worktree's
-/// and a submodule's do.
-fn git_dir(dir: &Path) -> Option<PathBuf> {
-    for folder in dir.ancestors() {
-        let dot = folder.join(".git");
-        let Ok(meta) = std::fs::metadata(&dot) else {
-            continue;
-        };
-        if meta.is_dir() {
-            return Some(dot);
-        }
-        let text = std::fs::read_to_string(&dot).ok()?;
-        let named = text.lines().next()?.strip_prefix("gitdir:")?.trim();
-        return Some(folder.join(named));
-    }
-    None
 }
 
 /// How much earlier than a git's start its lock may say it was made: the

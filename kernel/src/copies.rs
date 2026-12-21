@@ -160,6 +160,12 @@ pub enum Left {
 /// its programs run.
 #[async_trait::async_trait]
 pub trait Copier: Send + Sync + 'static {
+    /// Local metadata whose creation, replacement or removal can change
+    /// the source. The kernel watches its parent folders before reading.
+    fn source_files(&self, _of: &Path) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
     /// An opaque key shared by folders with the same source, for display
     /// only. A folder without a known source stands alone.
     async fn source(&self, _of: &Path) -> Option<String> {

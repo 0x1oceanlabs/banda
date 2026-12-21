@@ -59,9 +59,17 @@ it.
 
 - **Grouping.** For a repository root the adapter reads the fetch URL of
   `origin` locally. Its key is a digest of host, nonstandard port and
-  repository path, ignoring credentials and the usual `.git` suffix.
-  SSH and HTTPS can name the same source. Local paths give no key.
-  The engine reads it on opening, adding or rediscovering the Project.
+  repository path, omitting HTTP credentials and the usual `.git`
+  suffix. GitHub owner and repository names fold case. Hosted Git SSH
+  and HTTPS addresses can match. Personal SSH accounts keep the user
+  and distinguish home-relative paths from absolute paths. Local paths,
+  loopback hosts and an implicit user's relative paths give no key.
+  Ambiguous SSH paths, including home aliases and scp paths with
+  `..`, are left separate.
+  The adapter names the local inputs to watch, including a linked
+  worktree's shared config. The paths come from the worktree's own
+  metadata even when the config is temporarily unreadable. Changing
+  or removing `origin` refreshes the open Projects without a fetch.
 - **Making one.** A worktree in the folder the kernel names, on a new
   branch `banda/<name>`, from the tip of the default branch on its
   primary remote: fetched first, as the Person's own git fetches, for 20

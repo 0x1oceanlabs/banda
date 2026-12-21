@@ -10,6 +10,7 @@
  * name. With no other host, nothing changes.
  */
 import type { ProjectSummary } from "@banda/contract"
+import type { Named } from "@banda/contract/machines"
 import type { Listed, Lists } from "@banda/ui/pane"
 import { type Stand, standOf, wokeAt } from "@banda/ui/status"
 
@@ -42,6 +43,8 @@ function placedOf(listed: Listed, now: number): Placed {
 /** Another host's Projects, by its name, in `hosts.toml`'s order. */
 export type Elsewhere = {
   name: string
+  named?: Named
+  away?: number
   projects: readonly ProjectSummary[]
 }
 
@@ -56,13 +59,18 @@ export function rowsOf(
   lists: Lists,
   held: readonly ProjectSummary[],
   now: number,
-  host?: string
+  host?: Elsewhere
 ): Row[] {
   return held.flatMap((project) =>
     (lists[project.id] ?? []).map((listed) => ({
       project,
-      ...placedOf(listed, now),
-      ...(host === undefined ? {} : { host }),
+      ...placedOf(
+        host?.away !== undefined && !listed.away
+          ? { ...listed, away: true }
+          : listed,
+        now
+      ),
+      ...(host === undefined ? {} : { host: host.name }),
     }))
   )
 }
@@ -84,3 +92,12 @@ export function itemKey(row: Row): string {
 export function keyOf(host: string | undefined, thread: string): string {
   return `${host ?? ""}:${thread}`
 }
+
+/** A stop of the pick that is no Thread's card, by machine and item. */
+export function pieceKey(host: string | undefined, item: string): string {
+  return `${host ?? ""}#${item}`
+}
+
+/** A disconnected machine keeps its last rows, but reports no live work. */
+export const liveWork = (row: Row) =>
+  row.stand === "working" && !row.listed.away

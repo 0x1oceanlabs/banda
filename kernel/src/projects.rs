@@ -617,6 +617,7 @@ impl Kernel {
             })
             .collect();
         drop(projects);
+        let mut sources = self.sources.subscribe();
         let kernel = Arc::downgrade(self);
         tokio::spawn(async move {
             // A sign found here is said as any change is.
@@ -625,10 +626,10 @@ impl Kernel {
                 None => return,
             }
             for project in open {
-                if kernel.strong_count() == 0 {
+                let Some(tell) = kernel.upgrade().map(|k| k.sources.clone()) else {
                     return;
-                }
-                Project::find_source(&project).await;
+                };
+                Project::find_source(&project, tell).await;
                 let Some((folder, name)) = project.upgrade().and_then(|p| p.sign_wanted()) else {
                     continue;
                 };
@@ -640,8 +641,12 @@ impl Kernel {
                     tracing::warn!(%error, "a Project's sign was not kept");
                 }
             }
-            if let Some(kernel) = kernel.upgrade() {
-                kernel.tell_found().await;
+            while let Some(open) = kernel.upgrade() {
+                open.tell_found().await;
+                drop(open);
+                if sources.changed().await.is_err() {
+                    break;
+                }
             }
         });
     }
@@ -651,10 +656,9 @@ impl Kernel {
         &self,
         summary: ProjectSummary,
     ) -> Result<ProjectSummary, Refusal> {
-        let Ok(project) = self.project(summary.id).await else {
+        let Some(project) = self.discover_source(summary.id).await else {
             return Ok(self.lettered(summary).await);
         };
-        Project::find_source(&Arc::downgrade(&project)).await;
         let found = tokio::task::spawn_blocking(move || project.find_sign()).await;
         let summary = found.map_err(|_| Refusal::internal())??;
         Ok(self.lettered(summary).await)
@@ -737,11 +741,12 @@ impl Kernel {
         match (create.name, create.scratch == Some(true)) {
             (None, true) if create.trusted == Some(false) => Err(Refusal::invalid(SCRATCH_TRUSTED)),
             (None, true) => self.create_scratch(author, command).await,
-            // A new folder holds no picture to find.
+            // A new folder can gain a source after it opens.
             (Some(name), false) => {
                 let made = self
                     .create_project(&name, create.trusted, author, command)
                     .await?;
+                self.discover_source(made.id).await;
                 Ok(self.lettered(made).await)
             }
             (Some(_), true) => Err(Refusal::invalid(
@@ -1219,7 +1224,7 @@ impl Kernel {
         // A picked picture is kept before the manifest names it.
         let data = entry.data();
         let back_to_found = matches!(update.sign, Some(None));
-        let find_again = name.is_some() || back_to_found;
+        let find_again = target.is_some() || name.is_some() || back_to_found;
         let picked = (update.sign.flatten())
             .map(|pick| picked(&data, pick))
             .transpose()?;
