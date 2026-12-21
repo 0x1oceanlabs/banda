@@ -72,7 +72,13 @@ carried?: Carried, params: JsonValue, } | { "type": "subscribe", id: number, pro
  * each event it missed (#4826). One that only has the events, as
  * `banda follow`, says nothing and hears them all.
  */
-view?: boolean, } | { "type": "unsubscribe", id: number, subscription: number, } | { "type": "stream", id: number, 
+view?: boolean, 
+/**
+ * It is told how far it passed the log (`passed`), to follow on
+ * from there after a reconnect (#4865). One that decodes each
+ * frame strictly, as `banda follow`, says nothing and hears none.
+ */
+passed?: boolean, } | { "type": "unsubscribe", id: number, subscription: number, } | { "type": "stream", id: number, 
 /**
  * None for a stream of this machine's: `window.requests`,
  * `machine.named`, `machine.power`, or a module of the machine's.

@@ -3,7 +3,7 @@
 
 use super::{EngineFrame, Outgoing, result};
 use crate::access::{Held, Stands};
-use crate::cursors::Heard;
+use crate::cursors::{Heard, Step};
 use crate::events::{self, EventFilter};
 use crate::module::Stream;
 use crate::{Code, Refusal};
@@ -85,7 +85,8 @@ const FAR: i64 = 5_000;
 /// list says that; `again` ends once it is open anew, with another log, and
 /// the view is read again. An event `told` does not give its caller is
 /// passed over, and not said later, when their role is another: what they
-/// read then, they read anew.
+/// read then, they read anew. One that asked `passed` is told how far it
+/// passed the log as `Heard` says it, the same whatever `told` holds back.
 #[expect(
     clippy::too_many_arguments,
     reason = "one subscription's frame and what the session holds for it"
@@ -96,12 +97,13 @@ pub(super) async fn follow(
     subscription: u64,
     after: i64,
     view: bool,
+    passed: bool,
     filter: EventFilter,
     told: crate::router::Told,
     out: mpsc::Sender<Outgoing>,
 ) {
     let viewed = view.then(|| (project.store().renamed(), filter.clone()));
-    let mut heard = Heard::new(&project, after, filter);
+    let mut heard = Heard::new(&project, after, filter).passing(passed);
     let anew = project.store().read(move |sql| {
         let head = events::head(sql)?;
         // A place past the head is of the log that was here before: a
@@ -124,13 +126,17 @@ pub(super) async fn follow(
         return;
     }
     loop {
-        let event = match heard.next().await {
-            Ok(Some(event)) => match told.is_told(&event).await {
-                Ok(true) => event,
+        let frame = match heard.step().await {
+            Ok(Some(Step::Event(event))) => match told.is_told(&event).await {
+                Ok(true) => EngineFrame::Event {
+                    subscription,
+                    event,
+                },
                 Ok(false) => continue,
                 // Not known whether it is theirs: they read anew.
                 Err(_) => break,
             },
+            Ok(Some(Step::Passed(at))) => EngineFrame::Passed { subscription, at },
             Ok(None) => {
                 // The closed log's buffer goes before the wait, not after.
                 drop(heard);
@@ -141,10 +147,6 @@ pub(super) async fn follow(
                 tracing::error!(%error, "a subscription could not read the log");
                 break;
             }
-        };
-        let frame = EngineFrame::Event {
-            subscription,
-            event,
         };
         if out.send(frame.into()).await.is_err() {
             return;

@@ -730,6 +730,8 @@ impl Client {
             after,
             filter,
             view,
+            // It decodes each frame strictly: it is told no `passed`.
+            passed: false,
         };
         self.write(&frame).await.map(|()| id)
     }

@@ -50,6 +50,10 @@ use tokio::sync::{broadcast, watch};
 /// How many events one read of the log takes.
 const PAGE: usize = 500;
 
+/// How many events of the log a follower that asked passes before it is
+/// told where it stands (#4865): what it reads again after a reconnect.
+const PASSED: i64 = 1_000;
+
 /// The longest name a module gives a listener.
 const NAME: usize = 64;
 
@@ -166,8 +170,6 @@ pub(crate) struct Heard {
     last: i64,
     /// The last event given.
     given: i64,
-    /// The log's head as it began: what came up to there, it hears late.
-    began: i64,
     /// Where a listener says how far it has handled the log.
     handled: Option<watch::Sender<i64>>,
     /// Read from the log and not yet given.
@@ -178,6 +180,23 @@ pub(crate) struct Heard {
     /// hears another's log: it ends as that Project closes. A watch, not
     /// that Project's log, which would wake it at each of its events.
     from: Option<watch::Receiver<()>>,
+    /// For a follower that asked, where it was last told it stands
+    /// ([`Step::Passed`]); none for one that did not.
+    passed: Option<i64>,
+}
+
+/// What a follower hears next: an event, or how far it passed the log.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "taken apart as it is returned, as the `Option<Event>` before it"
+)]
+pub(crate) enum Step {
+    Event(Event),
+    /// Every event up to here that it hears was given: it may go on from
+    /// here. Said as it first catches up and then once each [`PASSED`]
+    /// events of the log, of any module, whatever it hears of them, so
+    /// where it stands is all it says.
+    Passed(i64),
 }
 
 impl Heard {
@@ -191,18 +210,38 @@ impl Heard {
             filter: project.store().renamed().asked(filter),
             last: after,
             given: after,
-            began: after,
             handled: None,
             read: VecDeque::new(),
             caught_up: false,
             from: None,
+            passed: None,
         }
+    }
+
+    /// It says how far it passed the log too ([`Step::Passed`]), if it
+    /// `asks`: first as it catches up, as if told [`PASSED`] events ago.
+    pub(crate) fn passing(mut self, asks: bool) -> Heard {
+        self.passed = asks.then_some(self.last - PASSED);
+        self
     }
 
     /// The next event, in the log's order; none once the Project is gone.
     /// Falling behind the live events, it reads the log again, so none is
     /// missed. Asking for the next says the last one given is handled.
     pub(crate) async fn next(&mut self) -> Result<Option<Event>, Error> {
+        loop {
+            match self.step().await? {
+                Some(Step::Event(event)) => return Ok(Some(event)),
+                Some(Step::Passed(_)) => {}
+                None => return Ok(None),
+            }
+        }
+    }
+
+    /// The next event, or how far it passed the log, where it asked
+    /// ([`Heard::passing`]): never before an event up to there that it
+    /// hears.
+    pub(crate) async fn step(&mut self) -> Result<Option<Step>, Error> {
         self.reacted(self.given);
         loop {
             if self
@@ -214,23 +253,34 @@ impl Heard {
             }
             if let Some(event) = self.read.pop_front() {
                 self.given = event.seq;
-                return Ok(Some(event));
+                return Ok(Some(Step::Event(event)));
+            }
+            if let Some(passed) = self.passed
+                && self.caught_up
+                && self.last - passed >= PASSED
+            {
+                self.passed = Some(self.last);
+                return Ok(Some(Step::Passed(self.last)));
             }
             if !self.caught_up {
                 let Some(project) = self.project.upgrade() else {
                     return Ok(None);
                 };
-                let page = project
-                    .events_after(self.last, self.filter.clone(), PAGE)
+                let (after, filter) = (self.last, self.filter.clone());
+                let renamed = project.store().renamed();
+                // The head with the page, in one read: a short page holds
+                // all it had to hear up to there.
+                let (head, page) = (project.store())
+                    .view(KERNEL, move |sql| {
+                        Ok(events::after(sql, after, &filter, PAGE, &renamed)?)
+                    })
                     .await?;
                 self.caught_up = page.len() < PAGE;
                 if let Some(last) = page.last() {
                     self.last = last.seq;
                 }
-                // Read after the head it began at, a short page holds all
-                // it had to hear up to there.
                 if self.caught_up {
-                    self.last = self.last.max(self.began);
+                    self.last = self.last.max(head);
                 }
                 self.read.extend(page);
                 continue;
@@ -250,7 +300,7 @@ impl Heard {
                     self.last = event.seq;
                     if self.filter.matches(&event) {
                         self.given = event.seq;
-                        return Ok(Some(Event::clone(&event)));
+                        return Ok(Some(Step::Event(Event::clone(&event))));
                     }
                 }
                 Ok(_) => {}
@@ -262,7 +312,7 @@ impl Heard {
     }
 
     /// Its hearing Project closed: it reacts no more, so no one waits on it.
-    fn end(&mut self) -> Option<Event> {
+    fn end(&mut self) -> Option<Step> {
         self.handled = None;
         None
     }
@@ -291,6 +341,8 @@ pub struct Listener {
     cursor: Cursor,
     /// The lower edge of the backlog, fixed as the cursor moves.
     resumed_after: i64,
+    /// The log's head as it began: what came up to there, it hears late.
+    began: i64,
 }
 
 impl Listener {
@@ -312,7 +364,6 @@ impl Listener {
         let (after, head) = source.store().write(KERNEL, begin).await?;
         let handled = source.listening(&cursor.key, after, from.clone())?;
         let heard = Heard {
-            began: head,
             handled: Some(handled),
             from,
             ..Heard::new(source, after, filter)
@@ -321,6 +372,7 @@ impl Listener {
             heard,
             cursor,
             resumed_after: after,
+            began: head,
         })
     }
 
@@ -353,7 +405,7 @@ impl Listener {
     /// listener at startup. Recovery can ask about history too: a fact
     /// at or before the saved cursor will never be delivered again.
     pub fn late(&self, event: &Event) -> bool {
-        self.resumed_after < event.seq && event.seq <= self.heard.began
+        self.resumed_after < event.seq && event.seq <= self.began
     }
 
     /// One reaction in the scope of the log. The listener writes it in

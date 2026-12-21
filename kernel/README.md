@@ -1080,7 +1080,12 @@ command (with its ID)
   behind catches up from the log. One that says `view` reads its snapshot
   again on `resync`: back with more than 5,000 events to hear, it is told
   `resync` rather than sent them, and follows on from the snapshot it
-  read, so it is not told twice (#4826).
+  read, so it is not told twice (#4826). One that says `passed` is told
+  `passed { at }` as it catches up and then once each 1,000 events of the
+  log, however few it hears: every event up to `at` it hears was said, so
+  after a reconnect it follows on from there and not from its last event
+  (#4865). One that decodes each frame strictly, as `banda follow`, does
+  not ask and is told none.
 
 ## Checks
 

@@ -76,7 +76,7 @@ at?: number,
  * said was so as of then (ADR 0082, decision 3). Every answer
  * with `ok` carries it; an engine from before it says none.
  */
-as_of?: AsOf, } | { "type": "event", subscription: number, event: Event, } | { "type": "resync", subscription: number, } | { "type": "piece", stream: number, data: JsonValue, } | { "type": "ended", stream: number, } | { "type": "goodbye", reason: Refusal, 
+as_of?: AsOf, } | { "type": "event", subscription: number, event: Event, } | { "type": "passed", subscription: number, at: number, } | { "type": "resync", subscription: number, } | { "type": "piece", stream: number, data: JsonValue, } | { "type": "ended", stream: number, } | { "type": "goodbye", reason: Refusal, 
 /**
  * At the door, once it read a `hello`: the host key's signature
  * over that `hello` as the door heard it and the reason
