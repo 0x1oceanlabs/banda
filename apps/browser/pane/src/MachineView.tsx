@@ -79,6 +79,7 @@ export function Watched({
   onLet,
   onSite,
   onHandBack,
+  inPlace,
 }: {
   watch: Watch
   /** Why a file of Files cannot go to the page's machine; none when it
@@ -106,6 +107,9 @@ export function Watched({
   onSite: (question: Question, answer: SiteAnswer) => void
   /** The Person is done with what an Agent handed them in the tab. */
   onHandBack: () => void
+  /** What the Pane says in the page's place: over the picture, under
+   * the Agent's pill and its questions. */
+  inPlace?: React.ReactNode
 }) {
   const title = useTitleOf(told.driver?.agent ?? "")
   const place = useRef<HTMLDivElement>(null)
@@ -420,6 +424,7 @@ export function Watched({
           />
         </div>
       )}
+      {inPlace}
       {told.dialog && !away && (
         // Over the picture and apart from it: its clicks and keys are
         // the dialog's, not the page's. Once answered, the page's keys

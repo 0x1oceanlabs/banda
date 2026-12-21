@@ -16,7 +16,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import { type Engine, newId, type ProjectId } from "@banda/contract"
+import { type Engine, newId, type ProjectId, Refused } from "@banda/contract"
 import { BROWSER_FILE, type Browser as Settings } from "@banda/contract/browser"
 import type { SeenTab } from "@banda/contract/browser"
 import { type ProjectFile, useMachineOf } from "@banda/core/react"
@@ -111,7 +111,13 @@ import {
   withoutTab,
   withTab,
 } from "./tabs"
-import { Reloads, THIS_DEVICE, Unopened } from "./Unopened"
+import {
+  NotAWebAddress,
+  Reloads,
+  THIS_DEVICE,
+  Unopened,
+  webAddress,
+} from "./Unopened"
 import { useWatch } from "./use-watch"
 import { YourFiles } from "./YourFiles"
 import { drives, leftFor, openedTab, waits } from "./watching"
@@ -472,6 +478,7 @@ function Browser({
   const { told, nowhere } = watch
   // The machine that has the Pane's Project, as the directory says.
   const at = useMachineOf(project, undefined)?.shown
+  const named = at?.named.name ?? "its machine"
   const phone = usePhone()
   const listed = useMachineTabs(engine, project)
   // The field over a machine's picture that takes its keys.
@@ -487,13 +494,25 @@ function Browser({
     method: "browser.stop" | "browser.let_drive",
     args: { tab: number }
   ) => void said(engine.call(method, args, { project }))
-  /** Takes the machine's tab to an address, or back, forward or reload:
-   * not where its history goes nowhere, by a button, a key or a sheet. */
+  /** An address the Person gave that the tab's machine will not open, as
+   * no web page's: said in the page's place, not in a toast (#4718). */
+  const [refused, setRefused] = useState<{
+    url: string
+    tab: number
+    from: string
+  } | null>(null)
+  /** The Person's last address, so a late refusal of an earlier one
+   * says nothing. */
+  const latest = useRef(0)
+  /** Takes the machine's tab to an address, or back, forward or reload. */
+  const navigate = (tab: number, to: string) => {
+    setRefused(null)
+    return engine.call("browser.navigate", { tab, to }, { project })
+  }
+  /** Takes the machine's tab back, forward or reload: not where its
+   * history goes nowhere, by a button, a key or a sheet. */
   const go = (to: string) => {
-    if (machine !== undefined && !nowhere(to))
-      void said(
-        engine.call("browser.navigate", { tab: machine, to }, { project })
-      )
+    if (machine !== undefined && !nowhere(to)) void said(navigate(machine, to))
   }
   // The tab keeps where its machine's page went, as a page's does.
   useEffect(() => {
@@ -511,6 +530,9 @@ function Browser({
       !leftFor(listed, machine, told.driver?.agent) &&
       told.driver) ||
     false
+  // The words go once the tab goes elsewhere or another tab shows.
+  if (refused && (refused.tab !== machine || refused.from !== told.url))
+    setRefused(null)
   const live = machine !== undefined && told.phase === "live"
   const place = watch.place
   const held = useCallback(
@@ -563,8 +585,23 @@ function Browser({
 
   const open = (typed: string) => {
     const to = addressOf(typed, settings.search)
-    if (machine !== undefined) go(to)
-    else if (page) page.load(to)
+    if (machine !== undefined) {
+      const tab = machine
+      const one = ++latest.current
+      void said(
+        navigate(tab, to).catch((error: unknown) => {
+          // Any other refusal is a toast, as every act on the tab's is.
+          if (
+            !(error instanceof Refused) ||
+            error.refusal.code !== "invalid" ||
+            webAddress(to)
+          )
+            throw error
+          if (one === latest.current)
+            setRefused({ url: to, tab, from: told.url })
+        })
+      )
+    } else if (page) page.load(to)
     else onOpen(to)
   }
 
@@ -801,7 +838,7 @@ function Browser({
         {phone && machine !== undefined && (
           <button
             type="button"
-            aria-label={`Tabs on ${at?.named.name ?? "its machine"}: ${listed.length}`}
+            aria-label={`Tabs on ${named}: ${listed.length}`}
             onClick={() => setSheet(true)}
             className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-small border px-1 text-meta text-muted-foreground tabular-nums"
           >
@@ -832,10 +869,7 @@ function Browser({
           />
         )}
         {machine !== undefined && (
-          <YourFiles
-            given={told.given}
-            machine={at?.named.name ?? "its machine"}
-          />
+          <YourFiles given={told.given} machine={named} />
         )}
         <Downloads />
         {tabsAt && <TabsSwitch now={tabsAt} />}
@@ -859,7 +893,16 @@ function Browser({
             <Watched
               watch={watch}
               across={across}
-              machine={at?.named.name ?? "its machine"}
+              machine={named}
+              inPlace={
+                refused && (
+                  <NotAWebAddress
+                    url={refused.url}
+                    on={named}
+                    onBack={() => setRefused(null)}
+                  />
+                )
+              }
               focused={focused}
               away={at !== undefined && at.state.state !== "live"}
               driving={driving}
