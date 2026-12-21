@@ -119,8 +119,10 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   const line = card.locator("[data-arc-away]:visible")
   await expect(line).toHaveCount(0)
   arc.blackhole(true)
+  // Two of the page's pings unanswered, each 15 s apart (`PING`), at a
+  // door, where no ssh ends the link sooner.
   await expect(line).toHaveText(/^steps lead away since \d\d:\d\d$/, {
-    timeout: 30_000,
+    timeout: 60_000,
   })
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
   await box.fill("back again")
