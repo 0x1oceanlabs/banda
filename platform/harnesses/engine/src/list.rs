@@ -1200,11 +1200,7 @@ fn parse(path: &Path, text: &str) -> Result<Read, Problem> {
 
 /// The file's text; none when it is not there.
 fn read(path: &Path) -> Result<Option<String>, String> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("{}: {error}", path.display())),
-    }
+    banda_look::file::text(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// What `text` says, or the known list when there is no file.

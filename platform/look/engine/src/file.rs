@@ -376,28 +376,29 @@ pub fn read<T: OneFile>(path: &Path, text: &str, problems: &mut Vec<Problem>) ->
     Some(settings)
 }
 
-/// The text of the settings file at `path`, none when it is not there, for
-/// whoever writes the file by it or starts by it: a save in place empties a
-/// file, then writes it, so one of no bytes is read once more a moment
-/// later. One still empty then is empty (#4771). It waits, so it is not for
-/// what reads the file at each call.
+/// The text of the settings file at `path`; none when it is not there.
+pub fn text(path: &Path) -> std::io::Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        read => read.map(Some),
+    }
+}
+
+/// [`text`], for whoever writes the file by it or starts by it: a save in
+/// place empties a file, then writes it, so one of no bytes is read once
+/// more a moment later. One still empty then is empty (#4771). It waits, so
+/// it is not for what reads the file at each call.
 pub fn settled(path: &Path) -> std::io::Result<Option<String>> {
     settled_after(path, || std::thread::sleep(Duration::from_millis(50)))
 }
 
 fn settled_after(path: &Path, wait: impl FnOnce()) -> std::io::Result<Option<String>> {
-    let read = || match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    };
-    match read()? {
-        Some(text) if text.is_empty() => {
-            wait();
-            read()
-        }
-        text => Ok(text),
+    let now = text(path)?;
+    if now.as_deref() != Some("") {
+        return Ok(now);
     }
+    wait();
+    text(path)
 }
 
 /// The file at `path` as a `T`, as the engine reads a module's own file
@@ -611,12 +612,11 @@ mod tests {
         let text = settled_after(&path, never).unwrap();
         assert_eq!(text.as_deref(), Some("a = 1"));
         std::fs::write(&path, "").unwrap();
+        let text = settled_after(&path, || ()).unwrap();
+        assert_eq!(text.as_deref(), Some(""), "one left empty is empty");
         let saved = || std::fs::write(&path, "a = 2").unwrap();
         let text = settled_after(&path, saved).unwrap();
         assert_eq!(text.as_deref(), Some("a = 2"));
-        std::fs::write(&path, "").unwrap();
-        let text = settled_after(&path, || ()).unwrap();
-        assert_eq!(text.as_deref(), Some(""), "one left empty is empty");
     }
 
     /// A file of two classes, as `browser.toml` is: the machine's
