@@ -106,7 +106,7 @@ async fn follow(
             () = says.closed() => return stop(doing),
         };
         if let Some(moved) = moved {
-            moved.tell(&mut lists);
+            heard.gather(moved, &mut lists).await;
         }
     }
 }
@@ -178,6 +178,11 @@ impl Said {
         for key in self.head.keys().filter(|key| !now.head.contains_key(*key)) {
             head.insert(key.clone(), Value::Null);
         }
+        // Where it stands goes with each change, never alone: what was sent
+        // there settles as the list hears it (`sent.ts`).
+        if let Some(at) = list.get("at") {
+            head.insert("at".to_owned(), at.clone());
+        }
         *self = now;
         Some(Inbox::Moved {
             project,
@@ -235,7 +240,10 @@ mod tests {
             ]
         );
         assert_eq!(gone, vec!["a".to_owned()]);
-        assert_eq!(Value::Object(head), json!({ "arcs": { "unread": 2 } }));
+        assert_eq!(
+            Value::Object(head),
+            json!({ "arcs": { "unread": 2 }, "at": 14 })
+        );
     }
 
     #[test]
@@ -246,6 +254,6 @@ mod tests {
         else {
             panic!("it moved");
         };
-        assert_eq!(Value::Object(head), json!({ "went": null }));
+        assert_eq!(Value::Object(head), json!({ "went": null, "at": 2 }));
     }
 }

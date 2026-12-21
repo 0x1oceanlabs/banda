@@ -75,7 +75,8 @@ pub enum Inbox {
     },
     /// What changed in a Project's list since the stream said it last,
     /// each part only where it changed: its rows whole, by their `id`;
-    /// those gone; and the list's other fields.
+    /// those gone; and the list's other fields, with where it stands in
+    /// its log (`at`), which says the change.
     Moved {
         project: ProjectId,
         module: String,

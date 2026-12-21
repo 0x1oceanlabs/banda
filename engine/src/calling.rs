@@ -53,7 +53,7 @@ pub(crate) async fn follow(
             () = lists.looks_next(ms) => None,
         };
         if let Some(moved) = moved {
-            moved.tell(&mut lists);
+            heard.gather(moved, &mut lists).await;
         }
     }
 }
@@ -126,19 +126,12 @@ impl Heard {
         }
     }
 
-    /// Returns as a fact moves a list, with those that come with it, or as
-    /// a log closes.
+    /// Returns as a fact moves a list, or as a log closes. Each select it
+    /// is one branch of may drop it, so it holds nothing it took: what
+    /// comes with a fact is [`Heard::gather`]'s.
     pub(crate) async fn moved(&mut self) -> Moved {
         tokio::select! {
-            Some(log) = self.moves.recv() => {
-                let mut logs = vec![log];
-                // Let the facts that come with it come too.
-                tokio::time::sleep(GATHER).await;
-                while let Ok(log) = self.moves.try_recv() {
-                    logs.push(log);
-                }
-                Moved::Logs(logs)
-            }
+            Some(log) = self.moves.recv() => Moved::Logs(vec![log]),
             Some(ended) = self.hears.join_next() => {
                 // A log closed, as a Project opens anew in another folder:
                 // what stopped hearing as its Project went did not.
@@ -149,6 +142,19 @@ impl Heard {
                 Moved::Closed(closed)
             }
         }
+    }
+
+    /// Tells `lists` what `moved` moved, with the facts that come with it
+    /// (`GATHER`), so they are read again once.
+    pub(crate) async fn gather(&mut self, moved: Moved, lists: &mut Lists) {
+        if let Moved::Logs(mut logs) = moved {
+            tokio::time::sleep(GATHER).await;
+            while let Ok(log) = self.moves.try_recv() {
+                logs.push(log);
+            }
+            return Moved::Logs(logs).tell(lists);
+        }
+        moved.tell(lists);
     }
 }
 

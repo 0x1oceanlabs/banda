@@ -18,6 +18,9 @@ export type Views = Readonly<Record<string, Viewed>>
 
 const NONE: Views = {}
 
+/** How long an inbox its engine ended waits before it is asked again. */
+const AGAIN_MS = 2_000
+
 /** What `module`'s list of `project` goes by. */
 export const viewKey = (module: string, project: ProjectId) =>
   `${module}:${project}`
@@ -72,9 +75,13 @@ export function useInbox(
   modules: ReadonlyMap<string, Inboxed>
 ): Views {
   const [heard, setHeard] = useState<{ engine: Engine; views: Views }>()
+  // Opened again as the engine ends it, as one that starts its inbox
+  // after the window came.
+  const [opens, setOpens] = useState(0)
   useEffect(() => {
     if (!hears) return
-    return engine.stream(
+    let again: ReturnType<typeof setTimeout> | undefined
+    const stop = engine.stream(
       undefined,
       "calls.inbox",
       {},
@@ -85,8 +92,14 @@ export function useInbox(
           return now === was?.views ? was : { engine, views: now }
         }),
       // What it said stands, as last heard, until it says again.
-      () => {}
+      () => {
+        again = setTimeout(() => setOpens((opens) => opens + 1), AGAIN_MS)
+      }
     )
-  }, [engine, hears, modules])
+    return () => {
+      clearTimeout(again)
+      stop()
+    }
+  }, [engine, hears, modules, opens])
   return hears && heard?.engine === engine ? heard.views : NONE
 }
