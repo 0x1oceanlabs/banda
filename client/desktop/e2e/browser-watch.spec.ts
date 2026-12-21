@@ -1000,11 +1000,16 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
     requestAnimationFrame(look)
     return seen
   })
+  // The browser frees what it holds for no one, as it does by itself in
+  // time: the kept pictures stay all the same (#4784).
+  const heap = await shown.context().newCDPSession(shown)
   for (const each of [browser.getByRole("tab").first(), fresh]) {
+    await heap.send("HeapProfiler.collectGarbage")
     await each.click()
     await expect(each).toHaveAttribute("aria-selected", "true")
     await expect(live).toBeVisible()
   }
+  await heap.detach()
   const words = await getting.evaluate((seen) => {
     seen.done = true
     return seen.words
