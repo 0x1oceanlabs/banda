@@ -227,9 +227,8 @@ tells you most, not all of it:
 - **The generated types**, after a change to a Rust type the contract
   carries: that crate's tests rewrite `sdk/contract/src/generated`.
   Commit what they wrote.
-- **The architecture tests**, after a new import, dependency or name of
-  another part: `cargo test -p banda-kernel --test architecture`,
-  `cargo test -p banda apps::tests` and
+- **The borders**, after any change to Rust, a file that only grew too:
+  `scripts/check.sh borders`, on a server. After a new import of the page:
   `pnpm --filter @banda/web exec vitest run src/architecture.test.ts`.
 - **Windows**, after a change to code behind `cfg`:
   `scripts/check.sh windows`, with cargo-xwin and clang. A call only Unix

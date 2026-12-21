@@ -10,6 +10,9 @@
 #   scripts/check.sh PART...       only these parts, in this order
 #   scripts/check.sh windows       the Rust for Windows: only by its name, as on
 #                                  Linux it builds every crate a second time
+#   scripts/check.sh borders       the Rust tests that hold the borders and the
+#                                  lists that only fall, before a push of any
+#                                  change to Rust: `rust` runs them all already
 #   scripts/check.sh quarantine    only the flaky tests ci/quarantine.txt lists,
 #                                  which every other part leaves out
 set -euo pipefail
@@ -19,8 +22,8 @@ parts=()
 for arg in "$@"; do
   case "$arg" in
     --no-window) parts+=(rust ts site) ;;
-    rust | ts | site | window | door | windows | quarantine) parts+=("$arg") ;;
-    *) echo "check.sh: unknown argument $arg (rust, ts, site, window, door, windows, quarantine, --no-window)" >&2; exit 2 ;;
+    rust | ts | site | window | door | windows | borders | quarantine) parts+=("$arg") ;;
+    *) echo "check.sh: unknown argument $arg (rust, ts, site, window, door, windows, borders, quarantine, --no-window)" >&2; exit 2 ;;
   esac
 done
 ((${#parts[@]})) || parts=(rust ts site window door)
@@ -388,6 +391,19 @@ windows() {
   fi
   "${cargo[@]}" clippy --workspace --all-targets "${target[@]}" --quiet -- -D warnings
   "${cargo[@]}" test --workspace --no-run "${target[@]}" --quiet
+}
+
+# The checks of another crate's shape that a change to one crate breaks
+# while its own tests pass, as a file grown past its ceiling (#4854): the
+# Rust rows of docs/architecture.md's checks that hold the shape.
+borders() {
+  step "Rust: the tests that hold the borders"
+  cargo test --quiet -p banda-kernel -p banda-agents -p banda-environments --test architecture
+  cargo test --quiet -p banda-tiling --test leaf
+  cargo test --quiet -p banda --bin banda -- apps::tests modules::tests said::tests command::tests
+
+  step "The lists that only fall"
+  node scripts/lists.mjs
 }
 
 for part in "${parts[@]}"; do "$part"; done
