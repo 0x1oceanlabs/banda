@@ -470,9 +470,10 @@ fn moved(
     let mut moved = Vec::new();
     for listed in listed {
         let (thread, agent) = (listed.thread.id, listed.agent);
+        let shared = listed.closable() && crate::rings::shared(sql, thread)?;
         let saying = Said {
             stands: stands(&listed, now, holds),
-            can: Some(listed.can(true)),
+            can: Some(listed.can(true, shared)),
             row: Some(Box::new(listed.shared())),
         };
         // What may be done with it moves as it does, and where it stands

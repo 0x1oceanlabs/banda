@@ -5,7 +5,7 @@
 //! apart from `model.rs` for its size; the model's, as the rest.
 
 use super::{Scope, ThreadId};
-use banda_kernel::ProjectId;
+use banda_kernel::{PersonId, ProjectId};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -374,6 +374,15 @@ pub struct TaskCan {
     pub delete: bool,
     /// Pin it, or take its pin off (`agents.pin`).
     pub pin: bool,
+    /// Close it for everyone (`agents.archive` with `close`): another
+    /// Person wrote in it too (#3425).
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub close: bool,
+    /// Reopen it, closed (`agents.unarchive`).
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub reopen: bool,
 }
 
 /// A Thread's direct sub-agents as its list says them (ADR 0103, decisions
@@ -400,4 +409,10 @@ pub struct Archived {
     /// In milliseconds since the epoch.
     #[ts(type = "number")]
     pub at: i64,
+    /// The Person who closed it for everyone (#3425): closed, nothing new
+    /// takes it out of Archive, and only Reopen does. An archive with none
+    /// is no close.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<PersonId>,
 }

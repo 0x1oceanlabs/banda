@@ -1569,13 +1569,18 @@ pub enum Fact in "agents/", version 1 {
     /// The Person archived the Thread (ADR 0096): it is put away for
     /// everyone in it, or for `person` alone (#3425), until something new
     /// happens in it, and loses the pins it puts away (#3205). Its
-    /// `archived.at` is the event's own `at`.
+    /// `archived.at` is the event's own `at`. Closed for everyone, its
+    /// `by` is the Person who closed it, and nothing new opens it
+    /// (#3425).
     #[serde(rename = "thread.archived")]
     ThreadArchived {
         thread: ThreadId,
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<PersonId>,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<PersonId>,
     },
     /// The Thread left Archive, everyone's or `person`'s: its Person
     /// brought it back, a Later took it out (ADR 0074, decision 4), or

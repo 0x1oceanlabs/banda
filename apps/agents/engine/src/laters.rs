@@ -95,7 +95,9 @@ pub fn later(tx: &mut Tx<'_>, (author, by): Caller, ask: LaterAsk) -> Result<(),
         true => Some(resumed(tx, thread, ends, ask.resume_turn)?),
     };
     // Put off, an archived Thread leaves Archive, whoever put it off (ADR
-    // 0074, decision 4), and its Person's own (#3425).
+    // 0074, decision 4), and its Person's own (#3425); one closed for
+    // everyone is reopened first.
+    crate::marks::open(tx.sql(), thread)?;
     for whose in [None, Some(person)] {
         crate::marks::unarchived(tx, author, (thread, whose))?;
     }

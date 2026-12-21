@@ -15,6 +15,35 @@ pub fn may_archive(main: bool, works: bool, asks: bool) -> Result<(), Refusal> {
     idle(works, asks, ("archiving", "archive"))
 }
 
+/// What a message into a closed Task is told (#3425).
+pub const CLOSED: &str = "This Task is closed. Reopen it to write in it.";
+
+/// Whether a Task is closed for everyone (#3425): archived by a Person
+/// who closed it, which nothing new undoes, only Reopen.
+pub fn closed(archived: Option<Archived>) -> bool {
+    archived.is_some_and(|archived| archived.by.is_some())
+}
+
+/// Whether a Task takes a message or is put off: not one closed for
+/// everyone, which only Reopen brings back (#3425).
+pub fn open(archived: Option<Archived>) -> Result<(), Refusal> {
+    if closed(archived) {
+        return Err(Refusal::conflict(CLOSED));
+    }
+    Ok(())
+}
+
+/// Whether a Task may be closed for everyone (#3425): as it may be
+/// archived, and only one another Person wrote in too (`shared`).
+pub fn may_close(main: bool, works: bool, asks: bool, shared: bool) -> Result<(), Refusal> {
+    may_archive(main, works, asks)?;
+    if !shared {
+        let alone = "Only a Task another Person wrote in too is closed for everyone: archive it.";
+        return Err(Refusal::conflict(alone));
+    }
+    Ok(())
+}
+
 /// Whether a Thread may be deleted: only one in Archive, the only place
 /// to delete, so one that left it since its Person chose Delete, as a
 /// Later woke it or a message came, keeps what came. And, as for archive,
@@ -39,8 +68,11 @@ pub fn may_delete(
 
 /// The later of a Thread's own archive and its reader's (#3425): as an
 /// archive holds only of what came before it, either holds when the later
-/// one does.
+/// one does. A Task closed for everyone is so for each reader too.
 pub fn latest(archived: Option<Archived>, hidden: Option<Archived>) -> Option<Archived> {
+    if closed(archived) {
+        return archived;
+    }
     archived.into_iter().chain(hidden).max_by_key(|one| one.at)
 }
 
@@ -91,7 +123,9 @@ impl ListedThread {
     /// What the Person who reads it may do with it now (P1-11): the rules
     /// its commands ask, by its state as listed, where they hold the
     /// right those commands' methods ask (`Manage`), as `manages` says.
-    pub fn can(&self, manages: bool) -> TaskCan {
+    /// It is closed for everyone only where another Person wrote in it
+    /// too (`shared`, #3425).
+    pub fn can(&self, manages: bool, shared: bool) -> TaskCan {
         let (main, changed) = (self.thread.main, self.thread.updated_at);
         let (works, asks) = (self.works(), self.asks());
         let may = |rule: Result<(), Refusal>| manages && rule.is_ok();
@@ -104,7 +138,16 @@ impl ListedThread {
                 works,
                 asks,
             )),
+            close: manages && self.closable() && shared,
+            reopen: manages && closed(self.archived),
         }
+    }
+
+    /// Whether it may be closed for everyone, were it `shared`: so only
+    /// such a Task is asked who wrote in it (`rings::shared`).
+    pub fn closable(&self) -> bool {
+        let (main, works, asks) = (self.thread.main, self.works(), self.asks());
+        may_close(main, works, asks, true).is_ok() && !closed(self.archived)
     }
 
     /// Whether it asks its Person, as its commands ask it (`store::asks`):
@@ -118,9 +161,10 @@ impl ListedThread {
 /// Whether a Thread is archived: its Person archived it, nothing happened
 /// in it after (`changed`, its `updated_at`), and it may be archived still.
 /// A message or a turn that ends brings it back, as a reply brings a
-/// letter back in Gmail.
+/// letter back in Gmail; but not to one closed for everyone (#3425).
 pub fn holds(archived: Option<Archived>, changed: i64, works: bool, asks: bool) -> bool {
-    archived.is_some_and(|archived| changed <= archived.at) && !works && !asks
+    let kept = |archived: Archived| closed(Some(archived)) || changed <= archived.at;
+    archived.is_some_and(kept) && !works && !asks
 }
 
 #[cfg(test)]
@@ -131,7 +175,7 @@ mod tests {
 
     #[test]
     fn a_thread_in_archive_is_never_pinned() {
-        let archived = Some(Archived { at: AT });
+        let archived = Some(Archived { at: AT, by: None });
         assert!(may_pin(None, AT, false, false).is_ok());
         assert!(
             may_pin(archived, AT + 1, false, false).is_ok(),
@@ -159,7 +203,7 @@ mod tests {
             words(may_archive(false, true, true)).contains("answer it"),
             "it asks first"
         );
-        let archived = Some(Archived { at: AT });
+        let archived = Some(Archived { at: AT, by: None });
         assert!(holds(archived, AT, false, false));
         assert!(!holds(archived, AT, true, false), "at work");
         assert!(!holds(archived, AT, false, true), "it asks");
@@ -167,7 +211,7 @@ mod tests {
 
     #[test]
     fn only_an_idle_thread_in_archive_is_deleted() {
-        let archived = Some(Archived { at: AT });
+        let archived = Some(Archived { at: AT, by: None });
         assert!(may_delete(false, archived, AT, false, false).is_ok());
         let words = |refused: Result<(), Refusal>| refused.unwrap_err().message;
         assert_eq!(
@@ -188,10 +232,27 @@ mod tests {
 
     #[test]
     fn anything_new_after_the_archive_brings_it_back() {
-        let archived = Some(Archived { at: AT });
+        let archived = Some(Archived { at: AT, by: None });
         assert!(holds(archived, AT - 1, false, false));
         assert!(holds(archived, AT, false, false), "in the same moment");
         assert!(!holds(archived, AT + 1, false, false));
         assert!(!holds(None, 0, false, false), "never archived");
+    }
+
+    #[test]
+    fn a_task_closed_for_everyone_stays_so_and_takes_no_message() {
+        let closed_by = Some(Archived {
+            at: AT,
+            by: Some(banda_kernel::PersonId::new()),
+        });
+        assert!(
+            holds(closed_by, AT + 1, false, false),
+            "nothing new opens it"
+        );
+        assert!(!holds(closed_by, AT + 1, true, false), "what works shows");
+        assert_eq!(open(closed_by).unwrap_err().message, CLOSED);
+        assert!(open(Some(Archived { at: AT, by: None })).is_ok());
+        assert!(open(None).is_ok());
+        assert!(closed(closed_by) && !closed(None));
     }
 }

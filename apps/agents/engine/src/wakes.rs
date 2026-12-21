@@ -346,6 +346,7 @@ async fn watch(mut heard: Listener, known: Arc<Known>, config: Option<PathBuf>) 
                     Fact::ThreadArchived {
                         thread,
                         person: None,
+                        ..
                     }
                     | Fact::ThreadUnarchived {
                         thread,

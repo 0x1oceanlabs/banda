@@ -1580,9 +1580,26 @@ impl Agents {
             let asked = cards::asked(sql, &listing, author.agent())?;
             let unread = arcs::unread(sql, reader, queued::waiting_by(sql)?)?;
             let arc = wakes::reading(sql, author.agent())?;
-            Ok((threads, went, (unread, reader.person()), asked, arc))
+            // Who wrote is asked only of a Task its reader may close, were
+            // two Persons in it (#3425).
+            let mut shared = std::collections::HashSet::new();
+            if manages == Some(true) && !short {
+                for thread in threads.iter().filter(|thread| thread.closable()) {
+                    if rings::shared(sql, thread.thread.id)? {
+                        shared.insert(thread.thread.id);
+                    }
+                }
+            }
+            Ok((
+                threads,
+                went,
+                (unread, reader.person()),
+                asked,
+                (arc, shared),
+            ))
         };
-        let (at, (mut threads, went, arcs, asked, arc)) = call.project().view(listed).await?;
+        let (at, (mut threads, went, arcs, asked, (arc, shared))) =
+            call.project().view(listed).await?;
         let mut cards = Vec::new();
         if short {
             let taken = std::mem::take(&mut threads);
@@ -1592,7 +1609,8 @@ impl Agents {
             let holds = self.holds();
             for thread in &mut threads {
                 thread.stands = Some(standing::stands(thread, now, holds));
-                thread.can = manages.map(|manages| thread.can(manages));
+                let others = shared.contains(&thread.thread.id);
+                thread.can = manages.map(|manages| thread.can(manages, others));
                 thread.manages = manages;
             }
             threads.retain(|thread| !listing.waits || counts::for_person(thread.stands));
@@ -2313,8 +2331,12 @@ impl Agents {
     async fn archive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {
         // The kernel lets an Agent through only in a trusted Project.
         let caller = marks::caller(&call);
-        call.command(move |tx| marks::archive(tx, caller, ask))
-            .await
+        call.command(move |tx| {
+            // Whether two Persons wrote in it, which a close asks (#3425).
+            let shared = ask.close && rings::shared(tx.sql(), ask.thread)?;
+            marks::archive(tx, caller, ask, shared)
+        })
+        .await
     }
 
     async fn unarchive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {

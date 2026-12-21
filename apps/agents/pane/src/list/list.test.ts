@@ -1169,6 +1169,16 @@ test("the reader's own mark folds as one that names no Person, and reads nothing
   expect(applyThreads(one, pinned).tasks[0].pinned).toBe(pinned.at)
 })
 
+test("a Task closed for everyone folds who closed it, and stays archived whatever comes after (#3425)", () => {
+  const closed = of("thread.archived", { by: "p" })
+  const task = applyThreads(read, closed).tasks[0]
+  expect(task.archived).toEqual({ at: closed.at, by: "p" })
+  expect(archiveHolds({ ...task, updated_at: closed.at + 1 })).toBe(true)
+  const archived = applyThreads(read, of("thread.archived", {})).tasks[0]
+  const later = { ...archived, updated_at: (archived.archived?.at ?? 0) + 1 }
+  expect(archiveHolds(later)).toBe(false)
+})
+
 test("an archive for its reader alone folds as hidden, the Task's as archived, and another Person's not at all (#3425)", () => {
   const archive = (person?: string) =>
     of("thread.archived", person === undefined ? {} : { person })

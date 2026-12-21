@@ -14,7 +14,7 @@
 
 use crate::laters::SeeWokeAsk;
 use crate::model::{Archived, Fact, Later, ThreadId, TurnId, Wake};
-use crate::rules::archive::{holds, latest, may_archive, may_pin};
+use crate::rules::archive::{closed, holds, latest, may_archive, may_close, may_pin};
 use crate::rules::later::{asleep, may_end};
 use crate::starters::{By, acts_for_each, whose};
 use crate::{OneThread, emit, emit_in_project, laters, store};
@@ -309,6 +309,12 @@ pub struct ArchiveAsk {
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
     pub mine: bool,
+    /// Closed for everyone, by the caller's Person (#3425): nothing new
+    /// takes it out of Archive, a message into it is refused, and only
+    /// `agents.unarchive` reopens it. Not with `mine`.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub close: bool,
 }
 
 /// Archives `thread` for everyone in it, now, or with `mine` for the
@@ -318,23 +324,37 @@ pub struct ArchiveAsk {
 /// already, with nothing new since, writes nothing. Archived, it loses
 /// the pins it puts away, as what is put away is not kept at hand
 /// (#3205). An Agent the kernel let through archives any Task but one a
-/// Person put off as only they end it ([`may_end`]).
+/// Person put off as only they end it ([`may_end`]). With `close`, it is
+/// closed for everyone by the caller's Person (#3425); one closed already
+/// writes nothing; one only one Person wrote in (not `shared`) is
+/// refused, as it has no one else to close it for.
 pub fn archive(
     tx: &mut Tx<'_>,
     (author, by): Caller,
-    ArchiveAsk { thread, mine }: ArchiveAsk,
+    ArchiveAsk {
+        thread,
+        mine,
+        close,
+    }: ArchiveAsk,
+    shared: bool,
 ) -> Result<(), Error> {
+    if mine && close {
+        let both = "A Task is closed for everyone: close it without `mine`.";
+        return Err(Refusal::invalid(both).into());
+    }
     let summary = store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
     let changed = summary.updated_at;
     let (works, asks) = state(tx.sql(), thread)?;
-    may_archive(summary.main, works, asks)?;
-    let person = mine.then(|| whose(tx.sql(), by, thread)).transpose()?;
-    if holds(
-        archive_of(tx.sql(), (thread, person))?,
-        changed,
-        works,
-        asks,
-    ) {
+    match close {
+        true => may_close(summary.main, works, asks, shared)?,
+        false => may_archive(summary.main, works, asks)?,
+    }
+    let who = (mine || close)
+        .then(|| whose(tx.sql(), by, thread))
+        .transpose()?;
+    let (person, closer) = (who.filter(|_| mine), who.filter(|_| close));
+    let now = archive_of(tx.sql(), (thread, person))?;
+    if holds(now, changed, works, asks) && (!close || closed(now)) {
         return Ok(());
     }
     for (whose, later) in store::laters(tx.sql(), thread)? {
@@ -342,21 +362,30 @@ pub fn archive(
             may_end(author, &later)?;
         }
     }
-    put_away(tx, author, (thread, person), tx.now())?;
-    emit(tx, author, thread, &Fact::ThreadArchived { thread, person })
+    let archived = Archived {
+        at: tx.now(),
+        by: closer,
+    };
+    put_away(tx, author, (thread, person), archived)?;
+    let archived = Fact::ThreadArchived {
+        thread,
+        person,
+        by: closer,
+    };
+    emit(tx, author, thread, &archived)
 }
 
-/// Marks `thread` archived from `at`, as `author` says, for everyone in
-/// it, or for `person` alone: it wakes the Laters of it that sleep, and
-/// takes the pins off it, of everyone or of that Person.
+/// Marks `thread` `archived`, as `author` says, for everyone in it, or
+/// for `person` alone: it wakes the Laters of it that sleep, and takes
+/// the pins off it, of everyone or of that Person.
 fn put_away(
     tx: &mut Tx<'_>,
     author: Participant,
     (thread, person): (ThreadId, Option<PersonId>),
-    at: i64,
+    archived: Archived,
 ) -> Result<(), Error> {
     laters::wake_each(tx, author, (thread, person), Wake::Woken)?;
-    set_archive(tx.sql(), (thread, person), Some(Archived { at }))?;
+    set_archive(tx.sql(), (thread, person), Some(archived))?;
     tx.sql().execute(
         "UPDATE agents_views SET pinned = NULL WHERE thread = ?1 AND (?2 IS NULL OR person = ?2)",
         params![thread, person],
@@ -440,7 +469,7 @@ fn set_pinned(
 pub fn unarchive(
     tx: &mut Tx<'_>,
     (author, by): Caller,
-    ArchiveAsk { thread, mine }: ArchiveAsk,
+    ArchiveAsk { thread, mine, .. }: ArchiveAsk,
 ) -> Result<(), Error> {
     store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
     let person = whose(tx.sql(), by, thread)?;
@@ -474,15 +503,24 @@ pub fn unarchived(
 }
 
 /// Something happened in `thread`: it leaves Archive, everyone's, which
-/// is said, and each Person's own, which their list tells by its time, so
-/// an archive is kept only of one in Archive (`writer::touched`, #3197).
+/// is said, but where it is closed (#3425), and each Person's own, which
+/// their list tells by its time, so an archive is kept only of one in
+/// Archive (`writer::touched`, #3197).
 pub fn back(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
-    unarchived(tx, author, (thread, None))?;
+    if !closed(store::archived(tx.sql(), thread)?) {
+        unarchived(tx, author, (thread, None))?;
+    }
     tx.sql().execute(
         "UPDATE agents_views SET hidden = NULL WHERE thread = ?1 AND hidden IS NOT NULL",
         params![thread],
     )?;
     Ok(())
+}
+
+/// Whether `thread` takes a message, or is put off or run again: not
+/// one closed for everyone, until it is reopened (#3425).
+pub fn open(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    Ok(crate::rules::archive::open(store::archived(sql, thread)?)?)
 }
 
 /// When `thread` was archived for everyone in it, or for `person` alone.
@@ -542,7 +580,7 @@ fn import(
     }
     for thread in archived {
         if takes(tx.sql(), thread, at)? {
-            put_away(tx, author, (thread, None), at)?;
+            put_away(tx, author, (thread, None), Archived { at, by: None })?;
             count += 1;
         }
     }
@@ -574,7 +612,7 @@ fn takes(sql: &Connection, thread: ThreadId, at: i64) -> Result<bool, Error> {
     }
     let (works, asks) = state(sql, thread)?;
     Ok(holds(
-        Some(Archived { at }),
+        Some(Archived { at, by: None }),
         summary.updated_at,
         works,
         asks,

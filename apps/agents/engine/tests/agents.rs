@@ -19625,6 +19625,7 @@ async fn a_task_s_can_in_the_list_says_what_its_commands_do() {
             archive: archived,
             delete: deleted,
             pin: pinned,
+            ..TaskCan::default()
         };
         assert_eq!(can, done, "{thread}");
         can
@@ -19633,6 +19634,7 @@ async fn a_task_s_can_in_the_list_says_what_its_commands_do() {
         archive,
         delete,
         pin,
+        ..TaskCan::default()
     };
 
     // At rest, it is archived and pinned; not deleted outside Archive.

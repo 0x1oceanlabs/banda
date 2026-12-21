@@ -661,6 +661,14 @@ pub(crate) fn send(
         Target::Thread(id) => {
             let (title, agent) = store::title_and_agent(tx.sql(), id)?
                 .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+            // A closed Task takes no message, a Person's nor an Agent's, but
+            // an answer to what its Agent asked, which goes back whatever
+            // it does (#3425).
+            let answers =
+                (by.as_ref()).is_some_and(|by| by.opener == crate::model::Opener::Answered);
+            if !answers {
+                crate::marks::open(tx.sql(), id)?;
+            }
             if let Some(by) = &by {
                 by.may_write(tx, id, &title)?;
             }

@@ -2659,9 +2659,12 @@ async fn a_viewer_is_only_made_of_a_member_an_admin_lowers() {
         refused["error"]["message"], "A viewer of this machine reads, and changes nothing.",
         "{refused}"
     );
-    // Her list offers her no Task to archive, delete or pin (P1-11).
+    // Her list offers her no Task to archive, delete, pin, close or
+    // reopen (P1-11, #3425).
     let listed = commanded(&mut session, "agents.tasks", Some(work), json!({})).await;
-    let none = json!({ "archive": false, "delete": false, "pin": false });
+    let none = json!({
+        "archive": false, "delete": false, "pin": false, "close": false, "reopen": false,
+    });
     assert_eq!(listed["ok"]["tasks"][0]["can"], none, "{listed}");
     assert_eq!(listed["ok"]["tasks"][0]["manages"], false, "{listed}");
     // Nor does she bring in a device of her own, by an invitation made
@@ -4285,6 +4288,88 @@ async fn a_person_archives_a_task_for_themselves_alone() {
         theirs.get("archived").is_none() && theirs.get("hidden").is_none(),
         "{theirs}"
     );
+}
+
+/// #3425: a Task another Person wrote in is closed for everyone: it leaves
+/// both lists, says who closed it, takes no message, and nothing new
+/// brings it back; only Reopen does, by whoever may write in it. Alone in
+/// it, a Person is offered no Close, and a viewer is refused one.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_closed_for_everyone_stays_closed_until_reopened() {
+    let engine = start_with_an_agent();
+    let (work, task, mut ann, _) = a_task_and_ann(&engine).await;
+    let mut hers =
+        async |method: &str, params: Value| commanded(&mut ann, method, Some(&work), params).await;
+    let owner = |method: &str, params: Value| {
+        let params = params.to_string();
+        engine.banda(&["call", method, "--params", &params, "--project", &work])
+    };
+    let refuses = |method: &str, params: Value| {
+        let params = params.to_string();
+        engine.refused(&["call", method, "--params", &params, "--project", &work])
+    };
+    let closes = json!({ "thread": task, "close": true });
+
+    // Alone in it, the owner is offered Archive and no Close, and is
+    // refused one.
+    let theirs = listed(&owner("agents.tasks", json!({})), &task);
+    assert_eq!(theirs["can"]["close"], false, "{theirs}");
+    assert_eq!(theirs["can"]["archive"], true, "{theirs}");
+    let alone = refuses("agents.archive", closes.clone());
+    assert_eq!(alone["error"]["code"], "conflict", "{alone}");
+
+    // Ann writes in it: now it closes, for everyone.
+    let wrote = hers("agents.send", json!({ "task": task, "text": "and you" })).await;
+    assert!(wrote["error"].is_null(), "{wrote}");
+    let ended = || {
+        let theirs = listed(&owner("agents.tasks", json!({})), &task);
+        let state = theirs["latest"]["state"].as_str().unwrap_or_default();
+        (!["queued", "running"].contains(&state)).then_some(theirs)
+    };
+    let theirs = common::wait_for(Duration::from_secs(30), ended).expect("her turn ends");
+    assert_eq!(theirs["can"]["close"], true, "{theirs}");
+    let both = json!({ "thread": task, "close": true, "mine": true });
+    let both = refuses("agents.archive", both);
+    assert_eq!(both["error"]["code"], "invalid", "{both}");
+    let closed = owner("agents.archive", closes.clone());
+    assert!(closed["error"].is_null(), "{closed}");
+    let members = engine.banda(&["call", "members.list"])["ok"].clone();
+    let owns = (members.as_array().unwrap().iter()).find(|one| one["owner"] == true);
+    let me = owns.expect("the owner")["person"].clone();
+    for list in [
+        owner("agents.tasks", json!({})),
+        hers("agents.tasks", json!({})).await,
+    ] {
+        let listed = listed(&list, &task);
+        assert_eq!(listed["archived"]["by"], me, "{listed}");
+        assert_eq!(listed["stands"]["stand"], "archived", "{listed}");
+        assert_eq!(listed["can"]["reopen"], true, "{listed}");
+        assert_eq!(listed["can"]["close"], false, "{listed}");
+    }
+
+    // It takes no message, hers nor the owner's, in words that name Reopen;
+    // a Later is refused it too.
+    let refused = hers("agents.send", json!({ "task": task, "text": "still?" })).await;
+    assert_eq!(
+        refused["error"]["message"], "This Task is closed. Reopen it to write in it.",
+        "{refused}"
+    );
+    let later = hers("agents.later", json!({ "thread": task, "after": "1h" })).await;
+    assert_eq!(later["error"]["code"], "conflict", "{later}");
+    // Closed again, nothing is written; a viewer is refused a Close.
+    assert!(owner("agents.archive", closes.clone())["error"].is_null());
+    let mut viewer = comes_in_as(&engine, "viewer", "Vic").await;
+    let viewed = commanded(&mut viewer, "agents.archive", Some(&work), closes).await;
+    assert!(viewed["error"].is_object(), "{viewed}");
+
+    // Ann reopens it: it is back in both lists, and takes her message.
+    let reopened = hers("agents.unarchive", json!({ "thread": task })).await;
+    assert!(reopened["error"].is_null(), "{reopened}");
+    let theirs = listed(&owner("agents.tasks", json!({})), &task);
+    assert!(theirs.get("archived").is_none(), "{theirs}");
+    let wrote = hers("agents.send", json!({ "task": task, "text": "again" })).await;
+    assert!(wrote["error"].is_null(), "{wrote}");
 }
 
 /// #3425: an Agent's Later is kept as the Person its Task acts for keeps

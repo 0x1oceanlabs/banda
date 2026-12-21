@@ -17,4 +17,13 @@ delete: boolean,
 /**
  * Pin it, or take its pin off (`agents.pin`).
  */
-pin: boolean, };
+pin: boolean, 
+/**
+ * Close it for everyone (`agents.archive` with `close`): another
+ * Person wrote in it too (#3425).
+ */
+close?: boolean, 
+/**
+ * Reopen it, closed (`agents.unarchive`).
+ */
+reopen?: boolean, };
