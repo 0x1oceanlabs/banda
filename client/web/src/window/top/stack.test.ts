@@ -318,30 +318,66 @@ test("a part that takes the keys keeps them as the list comes across the card un
   expect(document.activeElement).toBe(list)
 })
 
-test("the Pane in front in the card leaves the keys to Settings as the list across it goes, whichever of the two came first and whoever had them last; another takes them, and so does it once Settings goes (#4838)", () => {
+/** A Pane in front in the card, by its tile. */
+const inCard = (id: string) => {
+  const card =
+    document.querySelector("[data-next-card]") ??
+    put(document.body, "div", { "data-next-card": "" })
+  card.querySelector("[data-selected]")?.removeAttribute("data-selected")
+  return put(card, "section", { "data-tile": id, "data-selected": "true" })
+}
+
+test("the Pane in front in the card leaves the keys to Settings as the list across it goes, whichever of the two came first; one the Person asks for takes them (#4838)", () => {
   // The keys were in a Pane closed since: the one now in front had none.
   pane().message.focus()
-  const card = put(document.body, "div", { "data-next-card": "" })
-  put(card, "section", { "data-tile": "t2", "data-selected": "true" })
+  inCard("t2")
   // Under Settings with no list, nothing is held: the Person goes to it.
   const settings = show("sheet", { layer: "sheet" })
   expect(stack.held("t2")).toBe(false)
   const first = across()
-  stack.settle()
+  // Another came to the front under the list, by itself.
+  inCard("t3")
+  // It is asked as it is drawn, with the list on the page still.
+  expect(stack.held("t3")).toBe(true)
   first.parentElement?.remove()
-  expect(stack.held("t2")).toBe(true)
-  expect(stack.held("t3")).toBe(false)
+  expect(stack.held("t3")).toBe(true)
+  expect(stack.held("t4")).toBe(false)
   settings.drop()
-  expect(stack.held("t2")).toBe(false)
+  expect(stack.held("t3")).toBe(false)
 
   across()
   const again = show("sheet", { layer: "sheet" })
-  expect(stack.held("t2")).toBe(true)
+  expect(stack.held("t3")).toBe(true)
   // A menu over it changes nothing as it goes.
   show("menu").drop()
-  expect(stack.held("t2")).toBe(true)
+  expect(stack.held("t3")).toBe(true)
   again.drop()
+  expect(stack.held("t3")).toBe(false)
+})
+
+test("a field of the Sidebar keeps the keys as Settings goes, until a Pane has them again (#4838)", () => {
+  const told = vi.fn()
+  const stop = stack.subscribe(told)
+  pane().message.focus()
+  const tile = inCard("t2")
+  const list = across()
+  const settings = show("sheet", { layer: "sheet" })
+  expect(stack.held("t2")).toBe(true)
+  // The window is made wide: the list stands beside the card.
+  list.parentElement?.removeAttribute("data-across")
+  const search = put(document.body, "input")
+  search.focus()
+  settings.drop()
+  expect(document.activeElement).toBe(search)
+  expect(stack.held("t2")).toBe(true)
+  told.mockClear()
+  tile.focus()
   expect(stack.held("t2")).toBe(false)
+  expect(told).toHaveBeenCalled()
+  // Settings opened now holds nothing.
+  show("sheet", { layer: "sheet" })
+  expect(stack.held("t2")).toBe(false)
+  stop()
 })
 
 test("while the list stands across the card, keys that fall to nothing go to it, and not those that went elsewhere (#4838)", async () => {
@@ -355,15 +391,18 @@ test("while the list stands across the card, keys that fall to nothing go to it,
   field.blur()
   await drawn()
   expect(document.activeElement).toBe(list)
-  // A dialog whose button rests while it works stays the Person's.
+  // A dialog whose button rests while it works keeps them, and as it
+  // goes they fall to the list.
   const dialog = put(document.body, "div", { role: "dialog", "data-open": "" })
   const button = put(dialog, "button")
   button.focus()
   button.blur()
   await drawn()
-  expect(document.activeElement).toBe(document.body)
-  dialog.remove()
-  list.focus()
+  expect(document.activeElement).toBe(dialog)
+  dialog.removeAttribute("data-open")
+  dialog.blur()
+  await drawn()
+  expect(document.activeElement).toBe(list)
   // Not once it goes, a fall just before it too.
   list.blur()
   leave()
