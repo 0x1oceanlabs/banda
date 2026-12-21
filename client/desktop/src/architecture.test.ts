@@ -534,7 +534,6 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["phone.spec.ts", 4],
   ["placing.spec.ts", 6],
   ["problems.spec.ts", 3],
-  ["projects.spec.ts", 2],
   ["remote-panes.spec.ts", 2],
   ["remote-terminal.spec.ts", 2],
   ["roma-day.spec.ts", 12],

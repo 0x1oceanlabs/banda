@@ -7,13 +7,12 @@
  */
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
-import { expect, type Locator, test } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 import {
-  firstThread,
-  groupBy,
-  leaveSidebar,
+  cardTask,
+  lineOf,
+  nextCard,
   pictures,
-  sidebarOf,
   startWindow,
   type Window,
 } from "./window"
@@ -24,20 +23,10 @@ test.afterEach(async () => {
   await window?.close()
 })
 
-/** The card of the Thread named `title`: its name starts with it. */
-const cardOf = (scope: Locator, title: string) =>
-  scope.getByRole("option", { name: new RegExp(`^${title},`) })
-
 test("a Project added, renamed and removed from a terminal shows in the open window at once, with no reload and no focus (ADR 0127, WS9)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
-  const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
-  await groupBy(page, "Project")
-  await sidebar.getByRole("button", { name: "View", exact: true }).blur()
-  // The list holds still under the pointer (ADR 0098): away from it.
-  await leaveSidebar(page)
+  await cardTask(window, "Stay here")
   // The page as it is now: one loaded again would forget the mark, and
   // one that came to the front would count it.
   await page.evaluate(() => {
@@ -46,12 +35,12 @@ test("a Project added, renamed and removed from a terminal shows in the open win
     own.fronts = 0
     addEventListener("focus", () => own.fronts++)
   })
-  // A Project's header in the list grouped by Project, by its whole name.
-  const header = (name: string) =>
-    panel.getByRole("option", { name, exact: true })
+  // Its Task's line in the list, and the Project's name on its sign.
+  const line = lineOf(page, "Facts first")
+  const sign = (name: string) => line.getByTitle(name, { exact: true })
 
-  // Added from a terminal, with a Thread started there too: its header
-  // and its Thread show.
+  // Added from a terminal, with a Task started there too: its line shows,
+  // with the Project's sign.
   const folder = join(dir, "work", "lab")
   mkdirSync(folder, { recursive: true })
   const project = JSON.parse(window.banda("project", "add", folder)).ok
@@ -64,29 +53,26 @@ test("a Project added, renamed and removed from a terminal shows in the open win
     "--params",
     JSON.stringify({ harness: "fake", text: "Facts first", settings: null })
   )
-  await expect(cardOf(panel, "Facts first")).toBeVisible()
-  await expect(header("lab")).toBeVisible()
+  await expect(sign("lab")).toBeVisible()
 
-  // Renamed from a terminal: its header says so.
+  // Renamed from a terminal: its sign says so.
   window.banda(
     "call",
     "projects.update",
     "--params",
     JSON.stringify({ project, name: "Lab two" })
   )
-  await expect(header("Lab two")).toBeVisible()
-  await expect(header("lab")).toHaveCount(0)
-  await expect(cardOf(panel, "Facts first")).toBeVisible()
+  await expect(sign("Lab two")).toBeVisible()
+  await expect(sign("lab")).toHaveCount(0)
 
-  // Removed from a terminal: it goes, with its Thread.
+  // Removed from a terminal: it goes, with its Task.
   window.banda(
     "call",
     "projects.remove",
     "--params",
     JSON.stringify({ project })
   )
-  await expect(header("Lab two")).toHaveCount(0)
-  await expect(cardOf(panel, "Facts first")).toHaveCount(0)
+  await expect(line).toHaveCount(0)
 
   expect(
     await page.evaluate(() => {
@@ -100,11 +86,9 @@ test("a Project added, renamed and removed from a terminal shows in the open win
  * Tasks, the first in front in the new window, with a message written in
  * it and not sent; and what its Message box and the Project are. */
 async function labInFront() {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("Stay here")
-  await composer.press("Enter")
+  await cardTask(window, "Stay here")
   const folder = join(dir, "work", "lab")
   mkdirSync(folder, { recursive: true })
   const project = JSON.parse(window.banda("project", "add", folder)).ok
@@ -118,9 +102,8 @@ async function labInFront() {
       "--params",
       JSON.stringify({ harness: "fake", text, settings: null })
     )
-  window.banda("act", "window.next")
-  await cardOf(sidebarOf(page), "Facts first").click()
-  const card = page.locator("[data-next-card]")
+  await lineOf(page, "Facts first").click()
+  const card = nextCard(page)
   await expect(card).toContainText("Facts first")
   const message = card.getByRole("textbox", { name: "Message to Fake AI" })
   await message.fill("and then the tests")
