@@ -58,7 +58,9 @@ PR.
   The Window routes the keys
   (`window/keys.ts`). What lies over what in the Top layer, which part
   an Esc takes away and where the keys go back as it goes is one stack,
-  `window/top/` (ADR 0110, step 3). The Window reaches the desktop only
+  `window/top/` (ADR 0110, step 3). A whole-window Quick Look leaves the
+  focus in the Pane below, but takes Esc before that Pane can act on it.
+  The Window reaches the desktop only
   through the device's desktop adapter, `boot/desktop.ts`, by
   `boot/index.ts`: the page's start (`main.tsx`) too, which hands the
   look, the frame and the rest their parts of `device`. The adapter is

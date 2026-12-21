@@ -139,6 +139,39 @@ test("an Esc is taken wherever the focus is, and so that nothing after the stack
   expect(peek.close).toHaveBeenCalledTimes(1)
 })
 
+test("only a whole-window Quick Look takes the Pane's Esc before the Pane (#4893)", () => {
+  const { message } = pane()
+  const keep = vi.fn((event: Event) => event.stopPropagation())
+  message.addEventListener("keydown", keep)
+  const peek = show("peek", { layer: "peek", keys: false })
+  esc(message)
+  expect(keep).toHaveBeenCalledOnce()
+  peek.root.setAttribute("data-whole", "")
+  // A scoped action like Stop also listens at the window, in capture.
+  const action = vi.fn()
+  window.addEventListener("keydown", action, true)
+  esc(message)
+  window.removeEventListener("keydown", action, true)
+  expect(action).not.toHaveBeenCalled()
+  expect(keep).toHaveBeenCalledOnce()
+  expect(peek.close).toHaveBeenCalledOnce()
+
+  // The field's own suggestions and composition come first. So do a
+  // popup that leaves focus there and a higher part of the stack.
+  message.setAttribute("aria-autocomplete", "list")
+  esc(message)
+  message.removeAttribute("aria-autocomplete")
+  esc(message, { isComposing: true })
+  const menu = put(document.body, "div", { role: "menu", "data-open": "" })
+  esc(message)
+  menu.remove()
+  const sheet = show("sheet", { layer: "sheet" })
+  esc(sheet.root)
+  expect(sheet.close).toHaveBeenCalledOnce()
+  expect(keep).toHaveBeenCalledTimes(4)
+  expect(peek.close).toHaveBeenCalledOnce()
+})
+
 test("an Esc something keeps for itself never reaches the stack: a field stops it, and an input method composes with it", () => {
   const { message } = pane()
   const drawer = show("drawer", { layer: "drawer" })

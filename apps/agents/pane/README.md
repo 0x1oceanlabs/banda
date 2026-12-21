@@ -51,6 +51,8 @@ A Question that fits in the chat takes the Pane's answer keys only
 when the whole card is in view. For one taller than the chat its foot
 and at least half the view suffice. Enter in an empty Message box with
 none in sight shows the first. Answering takes a separate press.
+Holding Enter to show a Question or Esc to close Quick Look cannot
+answer the Question on a repeat.
 While a turn runs beside a Question asked through Banda, Esc stops the
 turn and the card leaves Esc off Skip.
 

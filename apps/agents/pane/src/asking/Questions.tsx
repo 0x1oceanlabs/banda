@@ -595,8 +595,9 @@ export function pressOf(
   composer: Element | null,
   written: boolean
 ): Press | undefined {
-  // Holding Enter to reveal a Question must never answer it too.
-  if (event.key === "Enter" && event.repeat) return undefined
+  // Holding Enter to reveal a Question or Esc to close Quick Look must
+  // never answer the Question too.
+  if (event.repeat) return undefined
   const target = event.target
   if (!(target instanceof Element) || !pane?.contains(target)) return undefined
   const inComposer =

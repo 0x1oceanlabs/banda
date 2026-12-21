@@ -139,6 +139,85 @@ test("a question stands in the chat, is answered there by its keys, and the line
   await expect(line).toHaveCount(0)
 })
 
+test("Esc closes Quick Look without answering the Question behind it (#4893)", async () => {
+  const { chat, box, question } = await nextWindow("report")
+  const { page } = window
+  await box.fill("Totals\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nDone.")
+  await box.press("Enter")
+  const look = chat.getByRole("button", { name: "Quick Look", exact: true })
+  await expect(look).toBeVisible()
+  await expect
+    .poll(() => threadNamed(window, "report")?.latest?.state)
+    .toBe("done")
+  await box.fill("please ask first")
+  await box.press("Enter")
+  const run = question("Run a check")
+  const hint = run.getByText("Esc", { exact: true })
+  await expect(hint).toBeVisible()
+  const waiting = () => threadNamed(window, "report")!.asking
+  const before = waiting()
+  await box.fill("Check the totals")
+  const peek = page.locator("[data-peek]")
+  // Fit both in the chat. A click that centres the block can clip the
+  // Question, which would then take no keys even without Quick Look.
+  await look.evaluate((button) =>
+    button.scrollIntoView({ block: "start", behavior: "instant" })
+  )
+  await expect(hint).toBeVisible()
+  await look.click()
+  await expect(peek.getByRole("table")).toBeVisible()
+  await expect(hint).toBeVisible()
+  await page.keyboard.down("Escape")
+  await expect(peek).toBeHidden()
+  await expect(look).toBeFocused()
+  // Still the same physical press, even after the preview has gone.
+  await page.keyboard.down("Escape")
+  await page.keyboard.up("Escape")
+  await expect(hint).toBeVisible()
+  expect(waiting()).toEqual(before)
+  await expect(box).toHaveText("Check the totals")
+
+  // Tab can leave the block while the preview is up.
+  await look.press("Space")
+  await expect(peek).toBeVisible()
+  await box.press("Escape")
+  await expect(peek).toBeHidden()
+  await expect(hint).toBeVisible()
+  expect(waiting()).toEqual(before)
+  await box.press("Escape")
+  await expect(run).toHaveCount(0)
+  await expect(box).toHaveText("Check the totals")
+})
+
+test("Esc closes a block in the Question's own words before it can stop a turn (#4893)", async () => {
+  const { task, card, question, box } = await nextWindow("wait")
+  await expect(card.getByText("Waiting.")).toBeVisible()
+  call(window, "agents.ask", {
+    task,
+    title: "Keep it?",
+    about: "A graph.\n\n```mermaid\ngraph TD; A-->B\n```",
+    choices: [{ name: "Keep", pick: true }, { name: "Drop" }],
+  })
+  const keep = question("Keep it?")
+  await keep.getByRole("button", { name: /Show full context/ }).click()
+  const look = keep.getByRole("button", { name: "Quick Look", exact: true })
+  await look.click()
+  const peek = window.page.locator("[data-peek]")
+  await expect(peek).toBeVisible()
+  await window.page.keyboard.press("Escape")
+  await expect(peek).toBeHidden()
+  await expect(look).toBeFocused()
+  await expect(keep.getByRole("button", { name: "Skip" })).toBeVisible()
+
+  await look.press("Space")
+  await expect(peek).toBeVisible()
+  await box.press("Escape")
+  await expect(peek).toBeHidden()
+  expect(threadNamed(window, "wait")?.latest?.state).toBe("running")
+  await box.press("Escape")
+  await expect(card.getByText("Stopped.", { exact: true })).toBeVisible()
+})
+
 test("no key answers a question out of sight: Enter brings it, and a row of the line goes to its own (#3805)", async () => {
   const { task, card, chat, box, line, question } = await nextWindow("hello")
   ask(task, "Which layout stays?")
