@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { draftTask, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -8,9 +8,9 @@ test.afterEach(async () => {
 })
 
 test("after two starts that broke, the window opens without the workspaces, which come back (ADR 0039)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   await expect(thread).toBeVisible()
 
   // The start before this one never went well, nor did the one before it.
