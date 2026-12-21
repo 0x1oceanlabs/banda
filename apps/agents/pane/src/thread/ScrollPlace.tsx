@@ -108,6 +108,13 @@ function placeOf(view: HTMLElement, up: boolean): Place | undefined {
   return seen === undefined ? undefined : { seen }
 }
 
+/** The replies `view` draws, and the tools' rows among them. */
+const repliesOf = (view: HTMLElement) =>
+  view.querySelectorAll<HTMLElement>(`[${ANCHOR}="false"]`)
+
+/** When a row last opened in place, and the replies there were then. */
+type Stopped = { at: number; replies: WeakSet<Element> }
+
 /** Keys that scroll a Thread up. */
 const UP_KEYS = new Set(["PageUp", "ArrowUp", "Home"])
 /** How long after a hand's move a scroll is its, in ms. */
@@ -119,17 +126,31 @@ const HAND = 600
  * their messages moved it, and it
  * has not come back to the end since. The scroller's own moves, as it
  * places a message just sent, are not theirs; it keeps its mode to
- * itself. `hand` keeps when a hand last moved it. Returns how to stop.
+ * itself. `hand` keeps when a hand last moved it, and what a row that
+ * opened in place `stopped`. Returns how to stop.
  */
-function watchHand(
+export function watchHand(
   view: HTMLElement,
-  hand: { movedAt: number },
+  hand: { movedAt: number; stopped?: Stopped },
   heard: (up: boolean) => void
 ) {
   const watching = new AbortController()
   const on = { passive: true, signal: watching.signal }
   const moves = () => (hand.movedAt = performance.now())
-  view.addEventListener("wheel", (event) => event.deltaY < 0 && moves(), on)
+  view.addEventListener(
+    "wheel",
+    (event) => {
+      if (event.deltaY < 0) moves()
+      // `stopFollowing` without `up`: a row opened in place, no hand's
+      // scroll (#5093).
+      else if (!event.isTrusted && event.deltaY === 0)
+        hand.stopped = {
+          at: performance.now(),
+          replies: new WeakSet(repliesOf(view)),
+        }
+    },
+    on
+  )
   view.addEventListener("touchmove", moves, on)
   view.addEventListener(OWN, moves, on)
   view.addEventListener(
@@ -160,6 +181,17 @@ function watchHand(
   return () => watching.abort()
 }
 
+/** Whether the follow of `reply`, begun at `started`, is stopped: a row
+ * opened since, or when `reply` was there already, so what opened may be
+ * what pushed it past the end. One that came after is followed. */
+export function heldStill(
+  stopped: Stopped | undefined,
+  reply: Element,
+  started: number
+): boolean {
+  return !!stopped && (stopped.at >= started || stopped.replies.has(reply))
+}
+
 type Scroll = ReturnType<typeof useMessageScroller>["scrollToMessage"]
 /** The page before those it holds: the entry it is read before, and how
  * to read it, which says whether it did; none when it holds the Thread's
@@ -185,6 +217,8 @@ class Coming {
   upAt: Count | undefined
   /** When a hand last moved the view, in ms, from `watchHand`. */
   movedAt = -Infinity
+  /** What a row that opened in place stopped, from `watchHand`. */
+  stopped: Stopped | undefined
 
   private readonly view: React.RefObject<HTMLDivElement | null>
   private readonly scroll: Scroll
@@ -481,11 +515,14 @@ export function ScrollPlace({
         !view.hasAttribute("data-autoscrolling")
       ) {
         // The newest reply, though a tool's row may have come after it.
-        const replies = view.querySelectorAll<HTMLElement>(
-          `[${ANCHOR}="false"]`
-        )
+        const replies = repliesOf(view)
         const reply = replies[replies.length - 1]
-        if (reply && watchingLatest(view) && fills(view, reply))
+        if (
+          reply &&
+          !heldStill(coming.stopped, reply, started) &&
+          watchingLatest(view) &&
+          fills(view, reply)
+        )
           return now.current.scrollToEnd()
       }
       if (performance.now() < until) was.frame = onDraw(look)

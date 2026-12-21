@@ -175,7 +175,9 @@ function MessageScrollerButton({
  * the move it tells of goes up, as a Thread's place hears a hand's
  * (ADR 0094, decision 2).
  * Without `up`, as what opens tells it, the stop holds while the view
- * stays at the end and the content's end does not move (#4891).
+ * stays at the end and the content's end does not move (#4891), and
+ * cancels a pending follow of the latest reply without marking the view
+ * as scrolled up by hand.
  */
 function stopFollowing(from: Element, up = false) {
   const view = from.closest("[data-slot=message-scroller-viewport]")
