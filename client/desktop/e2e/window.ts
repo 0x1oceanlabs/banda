@@ -213,27 +213,64 @@ export const OLD_WINDOW = "?window=old"
 export const doorOf = (url: string, { old = false } = {}) =>
   `${url.replace(/^ws/, "http").replace(/\/ws$/, "/")}${old ? OLD_WINDOW : ""}`
 
-/** A picture `page` takes while it draws the old window is named
- * `*-old.png`, so a PR never shows it as the new window's (#4373). Which
- * window it draws, it reads as the page's `loadNext` does: the device's
- * choice (`banda.window`), else its address's `window`. */
-function namesOld(page: Page) {
-  const shoot = page.screenshot.bind(page)
-  page.screenshot = async (options) => {
-    const old =
-      options?.path &&
-      (await page
-        .evaluate(
-          () =>
-            (localStorage.getItem("banda.window") ??
-              new URLSearchParams(location.search).get("window")) === "old"
-        )
-        .catch(() => false))
-    return shoot(
-      old
-        ? { ...options, path: options.path!.replace(/\.png$/, "-old.png") }
-        : options
-    )
+/** Where a picture of `page` written to `path` goes: `*-old.png` while
+ * it draws the old window, so a PR never shows it as the new window's
+ * (#4373), and at a door `door-` before its name, so a spec that runs in
+ * both projects keeps the window's picture beside the door's (#4690).
+ * Which window it draws, it reads as the page's `loadNext` does: the
+ * device's choice (`banda.window`), else its address's `window`. */
+/** How long a picture's name waits for its page to say which window it
+ * draws. */
+const SHOT_ASKS = 1_000
+
+async function shotPath(page: Page, path: string) {
+  // A page that does not answer, held by a dialog, is taken for the new
+  // window, so the picture waits on nothing but its own timeout.
+  const old = await Promise.race([
+    page
+      .evaluate(
+        () =>
+          (localStorage.getItem("banda.window") ??
+            new URLSearchParams(location.search).get("window")) === "old"
+      )
+      .catch(() => false),
+    new Promise<boolean>((done) => setTimeout(() => done(false), SHOT_ASKS)),
+  ])
+  const named = old ? path.replace(/(\.\w+)$/, "-old$1") : path
+  // Outside a test, as a worker's fixture, no project: as in the window.
+  const door = (() => {
+    try {
+      return atDoor()
+    } catch {
+      return false
+    }
+  })()
+  return door ? join(dirname(named), `door-${basename(named)}`) : named
+}
+
+/** Every picture of a page or of a part of it, a Locator's, is named by
+ * `shotPath`: once for the worker, on their classes, so a window or a tab
+ * opened later and a Locator shot by hand are too; an ElementHandle's,
+ * which no spec takes, is not. */
+let shotsNamed = false
+function nameShots(page: Page) {
+  if (shotsNamed) return
+  shotsNamed = true
+  type Shoots = { screenshot: (options?: { path?: string }) => unknown }
+  const kinds = [
+    { one: page, pageOf: (shoots: Shoots) => shoots as unknown as Page },
+    {
+      one: page.locator("html"),
+      pageOf: (shoots: Shoots) => (shoots as unknown as Locator).page(),
+    },
+  ]
+  for (const { one, pageOf } of kinds) {
+    const kind = Object.getPrototypeOf(one) as Shoots
+    const shoot = kind.screenshot
+    kind.screenshot = async function (this: Shoots, options = {}) {
+      const path = options.path && (await shotPath(pageOf(this), options.path))
+      return shoot.call(this, path ? { ...options, path } : options)
+    }
   }
 }
 
@@ -372,7 +409,7 @@ export async function startWindow({
     })
   }, GONE)
   const page = await app.firstWindow()
-  namesOld(page)
+  nameShots(page)
   // The page's own lines at debug level, as the teller's of why it told
   // nothing, which a Person's window keeps nowhere: kept if the test
   // fails (`keepIfFailed`).
@@ -539,7 +576,7 @@ async function atTheDoor(
   })
   await hearSessions(context)
   const page = await context.newPage()
-  namesOld(page)
+  nameShots(page)
   type Sessions = { sessions: Set<WebSocket> }
   // Far past the page's own numbers, so neither takes the other's answer.
   let asked = 2 ** 40
