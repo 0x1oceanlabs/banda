@@ -140,30 +140,45 @@ export type Settled = {
   sameIcon?: Named
 }
 
+/** A machine shown beside another: its name, and its icon where this
+ * device heard one, as the `desktop` one it has never heard draws with
+ * is no icon of its own. */
+export type Beside = { name: string; icon?: MachineIcon }
+
+/** Machine `key` of `hosts.toml`, shown as `named`, as one beside. */
+export const besideOf = (key: string, named: Named): Beside =>
+  named.name === key && named.icon === "desktop" ? { name: key } : named
+
 /** What Add makes of a new machine that names itself `found`, beside the
  * machines shown (`shown`: this one and the others): its name numbered
  * and a sign for its icon, as each clashes (decision 3). */
-export function settle(found: Named, shown: readonly Named[]): Settled {
+export function settle(found: Named, shown: readonly Beside[]): Settled {
   const name = numbered(
     found.name,
     shown.map((one) => one.name)
   )
   const icon = movedIcon(
     found.icon,
-    shown.map((one) => one.icon)
+    shown.flatMap((one) => one.icon ?? [])
   )
   const holder = shown.find((one) => one.icon === found.icon)
   return {
     named: { name, icon },
     ...(name !== found.name && { sameName: found.name }),
-    ...(icon !== found.icon && holder && { sameIcon: holder }),
+    ...(icon !== found.icon &&
+      holder && {
+        sameIcon: { name: holder.name, icon: found.icon },
+      }),
   }
 }
 
 /** Whether an engine refused an icon of this window's for having none
- * such: an older Banda's (#4878). */
+ * such, an older Banda's (#4878), by the words its settings say it with;
+ * a machine.toml it cannot read or write is refused in others. */
 export const lacksIcon = (error: unknown) =>
-  error instanceof Refused && error.refusal.code === "invalid"
+  error instanceof Refused &&
+  error.refusal.code === "invalid" &&
+  error.refusal.message.includes("unknown variant")
 
 /** `settled` with the icon the machine names itself by (`found`), where
  * Add could not write the sign: no failure, as the machine has one. */

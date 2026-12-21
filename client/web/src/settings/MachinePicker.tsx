@@ -73,7 +73,8 @@ export function MachinePicker({
       <div
         role="radiogroup"
         aria-label="Machine icon"
-        className="flex flex-col gap-1"
+        // In a low window the icons scroll, and what is around them stays.
+        className="-m-px flex max-h-[calc(var(--available-height)-15rem)] min-h-24 flex-col gap-1 overflow-y-auto p-px"
       >
         {ICON_GROUPS.map(({ title, icons }) => (
           <Fragment key={title}>

@@ -66,6 +66,7 @@ import {
   lineOf,
   newThreadIn,
   openTask,
+  sized,
   startWindow,
   type Window,
 } from "./window"
@@ -2955,6 +2956,13 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   await expect(icon("laptop")).toHaveAttribute("data-taken", "true")
   await expect(icon("server")).toBeChecked()
   await settingsShot(page, "3-picker")
+  // In the lowest window it stays whole, and its icons scroll.
+  await sized(window, 1280, 420)
+  await expect(page.getByLabel("How it shows")).toBeInViewport({ ratio: 1 })
+  await icon("castle").scrollIntoViewIfNeeded()
+  await expect(icon("castle")).toBeInViewport({ ratio: 1 })
+  await settingsShot(page, "3-picker-low")
+  await sized(window, 1280, 800)
   const name = page.getByRole("textbox", { name: "Machine name" })
   await name.fill("Studio")
   await name.press("Enter")

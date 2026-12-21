@@ -340,6 +340,12 @@ mod tests {
         assert_eq!(named.icon, MachineIcon::Server);
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert_eq!(problems[0].line, Some(2));
+        // The window tells an older Banda by these words, refused an icon
+        // it has not (`lacksIcon`, `client/web/src/settings/machines.ts`).
+        assert!(
+            problems[0].message.contains("unknown variant `toaster`"),
+            "{problems:?}"
+        );
 
         let (named, problems) = read_text("name = \"two\\nlines\"\nnote = 1\n");
         assert_eq!(named, found());

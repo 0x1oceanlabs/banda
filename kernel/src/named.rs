@@ -71,9 +71,9 @@ pub(crate) fn lenient<'de, D: Deserializer<'de>>(said: D) -> Result<Option<Named
 
 /// The icons a host may take, each one of Lucide's, drawn in the text's
 /// colour (ADR 0095, decision 1): ten devices, and the signs, which say
-/// nothing of the host and tell two of a kind apart (#4878). None of them is drawn like an account's
-/// emblem (ADR 0093), and no colour sets one machine apart: colour is the
-/// account's.
+/// nothing of the host and tell two of a kind apart (#4878). None of them
+/// is drawn like an account's emblem (ADR 0093), and no colour sets one
+/// machine apart: colour is the account's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]

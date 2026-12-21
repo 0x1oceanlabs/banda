@@ -10,6 +10,7 @@ import {
   awakeOn,
   awakeSaid,
   awakeValue,
+  besideOf,
   ended,
   failedWords,
   foundNamed,
@@ -131,10 +132,24 @@ test("an older engine, which has not the sign, leaves the machine its icon, and 
   expect(addedWords("arc", iconLeft(found, settled))).toBe(
     "Added arc 2. Written on it: the name arc 2. Change it in its row."
   )
-  expect(lacksIcon(new Refused({ code: "invalid", message: "icon" }))).toBe(
-    true
-  )
-  expect(lacksIcon(new Refused({ code: "forbidden", message: "" }))).toBe(false)
+  const refused = (message: string) =>
+    lacksIcon(new Refused({ code: "invalid", message }))
+  expect(
+    refused("icon: unknown variant `anchor`, expected one of `laptop`")
+  ).toBe(true)
+  // A machine.toml it cannot read is said as it is.
+  expect(refused("machine.toml:1: expected `=`")).toBe(false)
+})
+
+test("a machine never heard has no icon to clash with, and its name counts (#4878)", () => {
+  const unheard = besideOf("arc", { name: "arc", icon: "desktop" })
+  const mini = { name: "arc", icon: "desktop" as const }
+  expect(settle(mini, [unheard])).toEqual({
+    named: { name: "arc 2", icon: "desktop" },
+    sameName: "arc",
+  })
+  const heard = besideOf("arc", { name: "Studio", icon: "desktop" })
+  expect(settle(mini, [heard]).named.icon).toBe("anchor")
 })
 
 test("a member who adds a machine is told of a name that stays shared, and of no icon (#4078)", () => {

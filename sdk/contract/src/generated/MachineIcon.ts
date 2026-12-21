@@ -2,8 +2,9 @@
 
 /**
  * The icons a host may take, each one of Lucide's, drawn in the text's
- * colour (ADR 0095, decision 1). None of them is drawn like an account's
- * emblem (ADR 0093), and no colour sets one machine apart: colour is the
- * account's.
+ * colour (ADR 0095, decision 1): ten devices, and the signs, which say
+ * nothing of the host and tell two of a kind apart (#4878). None of them
+ * is drawn like an account's emblem (ADR 0093), and no colour sets one
+ * machine apart: colour is the account's.
  */
 export type MachineIcon = "laptop" | "desktop" | "tower" | "server" | "database" | "storage" | "router" | "vm" | "phone" | "tablet" | "anchor" | "sailboat" | "rocket" | "plane" | "bike" | "tent" | "mountain" | "pine" | "palm" | "leaf" | "flower" | "clover" | "cherry" | "apple" | "flame" | "snowflake" | "umbrella" | "cat" | "dog" | "bird" | "fish" | "rabbit" | "turtle" | "ghost" | "guitar" | "heart" | "spade" | "gem" | "feather" | "castle";

@@ -96,6 +96,8 @@ import {
   type AwakeKey,
   awakeValue,
   awayWords,
+  type Beside,
+  besideOf,
   foundNamed,
   iconLeft,
   installSteps,
@@ -142,10 +144,10 @@ const nameOf = (text: string) => (text === "" ? null : text)
 const CLAUDE = "claude"
 
 /** The icons the machines in `others` have, each with their names. */
-function takenBy(others: readonly Named[]): ReadonlyMap<Icon, string[]> {
+function takenBy(others: readonly Beside[]): ReadonlyMap<Icon, string[]> {
   const taken = new Map<Icon, string[]>()
   for (const { icon, name } of others)
-    taken.set(icon, [...(taken.get(icon) ?? []), name])
+    if (icon) taken.set(icon, [...(taken.get(icon) ?? []), name])
   return taken
 }
 
@@ -155,9 +157,11 @@ const shownBeside = (
   here: Named | undefined,
   hosts: readonly Shown[],
   except?: string
-): Named[] => [
+): Beside[] => [
   ...(here ? [here] : []),
-  ...hosts.filter((one) => one.name !== except).map((one) => one.named),
+  ...hosts
+    .filter((one) => one.name !== except)
+    .map((one) => besideOf(one.name, one.named)),
 ]
 
 /** How often an open row reads its machine's last round trip. */
@@ -474,7 +478,7 @@ function ThisMachine({
                     <MachinePicker
                       named={now}
                       about={`Written on ${now.name}, for every window.`}
-                      taken={takenBy(hosts.map((one) => one.named))}
+                      taken={takenBy(shownBeside(undefined, hosts))}
                       project={project}
                       onName={(name) => set("name", nameOf(name))}
                       onIcon={(icon) => set("icon", icon)}
@@ -685,7 +689,7 @@ function HostRow({
   lit?: string
   run?: SectionProps["run"]
   /** The other machines shown, this one's too, for the picker's grey. */
-  others: readonly Named[]
+  others: readonly Beside[]
   claude: ClaudeThere
 }) {
   const kept = useContext(HostsContext)
@@ -1365,7 +1369,7 @@ function TestFound({
 async function settleAdded(
   engine: Engine,
   key: string,
-  shown: () => readonly Named[]
+  shown: () => readonly Beside[]
 ): Promise<{ settled: Settled; failed?: string } | undefined> {
   const said = await new Promise<unknown>((done) => {
     let heard = false
@@ -1526,7 +1530,7 @@ function AddMachine({
   hosts: readonly Shown[]
   /** The machines shown now, this one first, but machine `except`, as
    * Add settles against. */
-  shown: (except?: string) => readonly Named[]
+  shown: (except?: string) => readonly Beside[]
   claude: ClaudeThere
 }) {
   const kept = useContext(HostsContext)
