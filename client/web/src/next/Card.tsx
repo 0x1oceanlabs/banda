@@ -193,8 +193,8 @@ export const Card = memo(function Card({
     !drew &&
     (shown === undefined || starts.length === every.length)
   const empty = giving && here
-  // A tile of the card takes the keys with nothing over it, once what
-  // gives way to the draft is gone.
+  // A tile of the card takes the keys with nothing over it, once the
+  // draft is drawn.
   const keys = !covered && !giving
   // Those it gives way to go once the draft is there, not before.
   const replaced = useRef<readonly string[]>([])
