@@ -76,6 +76,10 @@ function rootOf(part: string): HTMLElement | null {
  * window: the tiles under it take no keys (`next/Side.tsx`). */
 const LIST_ACROSS = "[data-across] [role=listbox]"
 
+/** The Pane in front in the card while that list covers it, which has no
+ * focus to say so. */
+const COVERED = '[data-next-card] [data-tile][data-selected="true"]'
+
 /** Who has the keys under the Top layer: the open overview, else the list
  * across the card, else the tile of the Pane in front. The lifted
  * Drawer's own is inert. */
@@ -115,13 +119,12 @@ export class Stack {
   #places = new Map<string, Place>()
   /** Where they last were under them all (`staysAt`). */
   #home: Place | undefined
-  /** The Pane whose tile had the keys last; none has since the Window
-   * started. */
-  #pane: string | undefined
+  /** Whether a Pane's tile has had the keys since the Window started. */
+  #paneHad = false
   /** Whether a part over the Panes took the keys before any Pane had them. */
   #over = false
-  /** The Pane that had the keys before a part over the Panes, once the
-   * list lay across the card under that part, for as long as one shows. */
+  /** The Pane in front in the card, once the list lay across it under a
+   * part over the Panes, for as long as one shows. */
   #seenAgain: string | undefined
   /** Who hears `held` change. */
   #told = new Set<() => void>()
@@ -148,7 +151,7 @@ export class Stack {
    * back where they were. */
   show(shown: Shown): () => void {
     this.#shown.push(shown)
-    this.#over ||= shown.keys && OVER.has(shown.layer) && !this.#pane
+    this.#over ||= shown.keys && OVER.has(shown.layer) && !this.#paneHad
     this.#across()
     this.#tell()
     return () => {
@@ -167,12 +170,12 @@ export class Stack {
    * Sidebar's search. The Pane in front, drawn after it, as a Task of
    * another machine is, takes them once they come back to it.
    *
-   * So does the Pane `entry` that had them before such a part, seen again
-   * as the list across it goes under the part (#4838): one the Person
-   * asks for meanwhile, as a new Task, takes them. */
+   * So does the Pane `entry` that is only seen again, as the list across
+   * the card goes under such a part (#4838): another, which the Person
+   * asked for meanwhile, as a new Task, takes them. */
   held(entry: string): boolean {
     if (entry === this.#seenAgain) return true
-    if (this.#pane || !this.#over) return false
+    if (this.#paneHad || !this.#over) return false
     const at = focusNow()
     return (
       this.#covers() ||
@@ -186,10 +189,11 @@ export class Stack {
   }
 
   /** The list lies across the card under such a part, whichever came
-   * first: the Pane that had the keys is left to it. */
+   * first: the Pane in front there leaves it the keys. */
   #across() {
     if (this.#covers() && document.querySelector(LIST_ACROSS))
-      this.#seenAgain = this.#pane
+      this.#seenAgain =
+        document.querySelector<HTMLElement>(COVERED)?.dataset.tile
   }
 
   /** Another took the place under the Top layer, as the list across the
@@ -217,7 +221,9 @@ export class Stack {
       if (event.relatedTarget !== null || asked !== undefined) return
       asked = onDraw(() => {
         asked = undefined
-        if (!focusNow()) this.settle()
+        // Nor from under a popup that is still open, as a dialog whose
+        // button rests while it works.
+        if (!focusNow() && !document.querySelector(POPUP)) this.settle()
       })
     }
     document.addEventListener("focusout", onFall, true)
@@ -293,9 +299,9 @@ export class Stack {
     if (part) this.#places.set(part, place)
     else if (staysAt(target)) this.#home = place
     // Until a Pane had the keys, where they go may hold or free it.
-    const had = this.#pane
-    this.#pane = target.closest<HTMLElement>("[data-tile]")?.dataset.tile ?? had
-    if (!had && this.#over) this.#tell()
+    if (this.#paneHad) return
+    this.#paneHad = target.closest("[data-tile]") !== null
+    if (this.#over) this.#tell()
   }
 
   /** The focus leaves `target`: the place there keeps its caret. */
