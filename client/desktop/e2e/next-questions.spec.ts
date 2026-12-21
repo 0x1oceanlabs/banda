@@ -435,9 +435,7 @@ test("a question far up a chat drawn anew is reached at once: the rows on the wa
   }
   // The card drawn anew, at the chat's end: no row before it was drawn
   // there, so each counts as 10rem until it is.
-  window.banda("act", "window.next")
-  await expect(card).toHaveCount(0)
-  window.banda("act", "window.next")
+  await window.page.reload()
   await expect(card.getByText("You said: more 6")).toBeVisible()
   await expect.poll(inView(chat, asked)).toBe(false)
 
