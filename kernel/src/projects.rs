@@ -1409,7 +1409,7 @@ impl Kernel {
     /// beside the file that took its place (`handed::replaced`), as
     /// [`Kernel::forget`] does, before any of the two is open.
     pub(crate) async fn forget_older(&self, project: ProjectId, data: &Path) {
-        tracing::info!(data = %data.display(), "the older copy of a Project that landed goes");
+        tracing::info!(data = %data.display(), "the older data of a Project that landed goes");
         self.forget_places(project).await;
         self.passes.revoke_project(project);
         let gone = put_away(data, data.with_file_name(format!("{project}{GONE}")));
