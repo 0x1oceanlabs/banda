@@ -558,6 +558,7 @@ test("an edit while arc is away keeps its text: Not saved: arc is away, and it s
 })
 
 test("paths: a path in arc's reply is found by arc, opens arc's file at its line, and the menu offers no app of this computer's", async () => {
+  test.skip(atDoor(), "the system's shell and clipboard are the desktop's")
   const { page, thread, composer, there, here } = await onArc({
     "src/long.ts": LONG,
   })
@@ -665,6 +666,7 @@ test("paths: a path in arc's reply is found by arc, opens arc's file at its line
 })
 
 test("links: a reply's public link opens in this device's browser, and arc's localhost too, through a forward of arc's port", async () => {
+  test.skip(atDoor(), "a link opens by the desktop's shell; a tab's in a tab")
   const { page, thread, composer } = await onArc()
   await window!.app.evaluate(({ shell }) => {
     const opened: string[] = []
