@@ -138,6 +138,27 @@ test("what left a Project is kept for the window to follow, each with its Projec
   expect(stores.moved.get()).toEqual([
     { item: "one", to: THERE, from: WORK, heard: 5 },
   ])
+  // One that came back and left again is waited for anew, in its place.
+  takeLeft(stores, WORK, [{ item: "two", to: THERE, at: 1 }], 8)
+  takeLeft(stores, WORK, [{ item: "three", to: THERE }], 8)
+  takeLeft(stores, WORK, [{ item: "two", to: THERE, at: 1 }], 9)
+  takeLeft(stores, WORK, [{ item: "two", to: THERE, at: 2 }], 10)
+  takeLeft(stores, WORK, [{ item: "two", to: THERE, at: 1 }], 11)
+  // Said twice in one list, the later is the one.
+  takeLeft(
+    stores,
+    WORK,
+    [
+      { item: "two", to: THERE, at: 3 },
+      { item: "two", to: THERE, at: 4 },
+    ],
+    12
+  )
+  expect(stores.moved.get()).toEqual([
+    { item: "one", to: THERE, from: WORK, heard: 5 },
+    { item: "two", to: THERE, at: 4, from: WORK, heard: 12 },
+    { item: "three", to: THERE, from: WORK, heard: 8 },
+  ])
 })
 
 test("a Task that moved on while the window was closed is followed to where it stopped", () => {
