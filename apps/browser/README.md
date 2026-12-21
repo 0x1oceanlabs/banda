@@ -84,7 +84,8 @@ PR.
     has them: only the shown tab's page follows the slot, and a tab is
     made a page the first time it shows. A page's new tabs, its icon and
     the downloads come from the desktop as `browser.listen`, by the page's
-    web contents ID; Banda's page shows no remote image, so the desktop
+    web contents ID; what is told of a tab goes to the window that holds
+    its page, Banda's or a Pane's own (#4887). Banda's page shows no remote image, so the desktop
     fetches the icon in the page's profile, of 64 KB at most, read as a
     machine's tab's is (`readIcon` in `driver/src/icons.ts`, #4348).
   - Agents drive tabs with Banda's tools (ADR 0029). Of the window's

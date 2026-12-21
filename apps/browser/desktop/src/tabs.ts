@@ -91,7 +91,8 @@ export class Tabs extends Context.Service<
     /** A Pane made the page, by its ID, for the tab asked for with
      * `request`; or none, when it could not. */
     created(request: string, page: number | null): Effect.Effect<void>
-    /** Tells the Panes `news` of their tabs. */
+    /** Tells the Panes `news` of their tabs: that of a tab in the window
+     * that holds its page, Banda's or a Pane's own (#4887). */
     tell(news: BrowserNews): void
   }
 >()("banda/Tabs") {
@@ -110,7 +111,13 @@ export class Tabs extends Context.Service<
       const creating = new Map<string, Deferred.Deferred<number | null>>()
       const publish = (change: Change) => PubSub.publishUnsafe(changed, change)
       const tell = (news: BrowserNews) =>
-        tellPage(window.now()?.webContents, BROWSER_BRIDGE.listen, news)
+        tellPage(
+          "from" in news
+            ? windowOf(pageOf(news.from))
+            : window.now()?.webContents,
+          BROWSER_BRIDGE.listen,
+          news
+        )
       /** Says `lending` of `lend`, the lend of `page`: to its Pane, unless
        * the page went, and to what follows the lends. */
       const said = (page: WebContents, lend: Lend, lending: Lending) => {
@@ -220,4 +227,11 @@ export function pageOf(id: number | null): WebContents | undefined {
   return page && !page.isDestroyed() && page.getType() === "webview"
     ? page
     : undefined
+}
+
+/** The page of the window that holds the browser's `page`, Banda's or a
+ * Pane's own (#4887); none once either is gone. */
+export function windowOf(page: WebContents | undefined): WebContents | null {
+  const its = page?.hostWebContents
+  return its && !its.isDestroyed() ? its : null
 }

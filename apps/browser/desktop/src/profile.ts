@@ -27,6 +27,7 @@ import {
   type WebContents,
   type WebPreferences,
 } from "electron"
+import { windowOf } from "./tabs"
 
 /** What a site asks for, in the words of the question; the rest is no. */
 const ASKED: Partial<Record<string, string>> = {
@@ -116,8 +117,8 @@ export function keepProfile(
   profile.on("will-download", (event, item, from) => {
     const url = item.getURL()
     const file = localFile(url)
-    const page = window()?.webContents
-    if (!page || !mine(from)) return keep(window, item)
+    const page = mine(from) && windowOf(from)
+    if (!page) return keep(window, item)
     // The tab's Pane could not show it, and downloads it again: saved.
     const again = `${from.id} ${url}`
     const now = Date.now()

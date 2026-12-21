@@ -484,6 +484,96 @@ test("a tab has one page, in the window that draws its Pane, and a lend of it en
   await expect.poll(pagesNow).toEqual([])
 })
 
+test("a page in a Task's own window asks there, and goes on once it is answered; a local file it cannot show opens in Files (#4887)", async () => {
+  const address = await serve({
+    "/": "<title>Alpha</title><p>A page</p>",
+  })
+  window = await startWindow()
+  const { app, page, dir } = window
+  // The harness's own client would dismiss the dialog behind Banda's UI.
+  const leaves = (each: Page) => each.on("dialog", () => {})
+  app.context().on("page", leaves)
+  app.context().pages().forEach(leaves)
+  const { composer } = await cardTask(window, "start")
+  const bar = await openBrowser(page)
+  await bar.fill(address.replace("http://", ""))
+  await bar.press("Enter")
+  await expect(page.getByRole("region", { name: "Alpha" })).toBeVisible()
+  await composer.click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
+  await popped.waitForLoadState()
+  await liesOver(popped.locator("[data-holds]"))
+  await popped.setViewportSize({ width: 1280, height: 800 })
+
+  await inPages(
+    app,
+    "setTimeout(() => (document.title = confirm('Remove tea?') ? 'Removed' : 'Kept')); 1"
+  )
+  const asks = popped.getByRole("dialog", { name: /says/ })
+  await expect(asks).toContainText("Remove tea?")
+  await expect(page.getByRole("dialog", { name: /says/ })).toHaveCount(0)
+  await popped.screenshot({ path: "test-results/browser-own-dialog.png" })
+  await asks.getByRole("button", { name: "OK", exact: true }).click()
+  await expect(asks).toHaveCount(0)
+  await expect(popped.getByRole("tab", { name: "Removed" })).toBeVisible()
+
+  const file = join(dir, "conf.toml")
+  writeFileSync(file, "x = 1\n")
+  await popped.evaluate((url) => {
+    const view = document.querySelector("webview") as HTMLElement & {
+      loadURL(url: string): Promise<void>
+    }
+    void view.loadURL(url).catch(() => {})
+  }, `file://${file}`)
+  await expect(
+    popped.getByRole("region", { name: "conf.toml" }).getByText("x = 1")
+  ).toBeVisible()
+})
+
+test("a link opened behind stays behind, in Banda's window and in a Task's own (#4887)", async () => {
+  const link = (to: string) =>
+    `<a href="/${to}" style="position:fixed;inset:0">${to}</a>`
+  const address = await serve({
+    "/": `<title>Alpha</title>${link("beta")}`,
+    "/beta": "<title>Beta</title>",
+  })
+  window = await startWindow()
+  const { app, page } = window
+  const { composer } = await cardTask(window, "start")
+  const bar = await openBrowser(page)
+  await bar.fill(address)
+  await bar.press("Enter")
+  await expect(page.getByRole("region", { name: "Alpha" })).toBeVisible()
+  /** Ctrl+click on the shown page's link, and the tabs then, by name and
+   * whether each shows. */
+  const opensBehind = async (at: Page, count: number) => {
+    await liesOver(at.locator("[data-holds]"))
+    await at.evaluate(() => {
+      const view = document.querySelector("webview") as HTMLElement & {
+        sendInputEvent(event: object): Promise<void>
+      }
+      const at = { x: 60, y: 60, button: "left", clickCount: 1 }
+      for (const type of ["mouseDown", "mouseUp"])
+        void view.sendInputEvent({ ...at, type, modifiers: ["control"] })
+    })
+    const tabs = at.getByRole("tablist", { name: "Tabs" }).getByRole("tab")
+    await expect(tabs).toHaveCount(count)
+    // Its page attached by now: that once brought it to the front.
+    await at.waitForTimeout(1000)
+    await expect(tabs.first()).toHaveAttribute("aria-selected", "true")
+  }
+  await opensBehind(page, 2)
+  await composer.click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
+  await popped.waitForLoadState()
+  await popped.setViewportSize({ width: 1280, height: 800 })
+  await opensBehind(popped, 3)
+})
+
 test("in the new window a Person's page keeps over its place as the card moves its Pane: along its row, behind another tab and below, the tiles' line, the side panel over the card and hidden, the zoom, the Agent's width and the window's size (#4378)", async () => {
   const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
   window = await startWindow()
