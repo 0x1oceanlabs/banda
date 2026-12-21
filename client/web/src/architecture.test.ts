@@ -592,6 +592,20 @@ test("only the Window gives Here to what it draws", () => {
   expect(giving).toEqual(["client/web/src/window/here.tsx"])
 })
 
+/** The stack decides where to return the keys. Esc in the wide list
+ * explicitly asks for the Pane, regardless of which field had them. */
+test("the Window gives its one stack and no control picks a fallback tile (#5043)", () => {
+  const web = join(app, "web/src")
+  const taking = (name: RegExp) =>
+    sources(web, { tests: false })
+      .filter((file) => name.test(code(file)))
+      .map((file) => relative(web, file))
+  expect(taking(/<KeysHeldContext\b|KeysHeldContext\.Provider/)).toEqual([
+    "window/here.tsx",
+  ])
+  expect(taking(/\bfocusedTile\b/)).toEqual(["sidebar/list/PickList.tsx"])
+})
+
 /**
  * What the Window draws runs an action by its id with the Window's own
  * `run` (`useRun`, ADR 0087, decision 11): only the Window gives it, as it

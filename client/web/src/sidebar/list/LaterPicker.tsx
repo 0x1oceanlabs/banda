@@ -19,12 +19,13 @@ import {
   SuggestionList,
 } from "@banda/ui/components/suggestions"
 import { clock, Store, useRun, useStore } from "@banda/core/react"
+import { useKeyReturn } from "@banda/ui/hooks/use-key-return"
 import { useMinute } from "@banda/ui/hooks/use-now"
 import { MENU_LABEL } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import { left } from "@banda/ui/lib/words"
 import type { Args } from "@banda/ui/module"
-import { focusedTile, type Listed } from "@banda/ui/pane"
+import type { Listed } from "@banda/ui/pane"
 import { asleep } from "@banda/ui/status"
 import {
   AlarmClockIcon,
@@ -70,16 +71,6 @@ export function pickLater(target: LaterTarget | undefined): void {
   }
   picking.set(target)
 }
-
-/** Where the focus goes as the picker closes. */
-const focusBack = () =>
-  back.outside
-    ? false
-    : back.to instanceof HTMLElement &&
-        back.to.isConnected &&
-        back.to !== document.body
-      ? back.to
-      : (focusedTile() ?? true)
 
 /** What is picked: a time for the Thread to come back at, its failed
  * turn going again then when it is a usage limit's reset (ADR 0074,
@@ -191,6 +182,7 @@ const TOP = {
 /** The picker, open for the Thread `pickLater` asked for: what is picked
  * runs its App's Later, or its wake, by the Window's `run`. */
 export function LaterPicker() {
+  const returnTo = useKeyReturn()
   const run = useRun()
   const target = useStore(picking, now)
   const onClose = () => pickLater(undefined)
@@ -226,7 +218,9 @@ export function LaterPicker() {
           side={target.anchor ? "right" : "bottom"}
           align="start"
           sideOffset={6}
-          finalFocus={focusBack}
+          finalFocus={() =>
+            back.outside ? false : (returnTo(back.to) ?? true)
+          }
           variant="menu"
         >
           <Picking

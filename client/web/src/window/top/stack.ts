@@ -23,6 +23,7 @@
  * or to the Pane in front. What took the focus meanwhile, as a Pane a
  * menu's row opened, keeps it.
  */
+import { keyTarget } from "@banda/ui/hooks/use-key-return"
 import { cancelFrame, onDraw } from "@banda/ui/lib/frames"
 import { FIELDS } from "@banda/ui/lib/keys"
 import { IN_PROGRAM, tileInFront } from "@banda/ui/pane"
@@ -196,6 +197,17 @@ export class Stack {
     if (this.#covers() && document.querySelector(LIST_ACROSS))
       this.#seenAgain =
         document.querySelector<HTMLElement>(COVERED)?.dataset.tile
+  }
+
+  /** A field or popup gives the keys back where they were. A Sheet or
+   * menu opened over that place keeps them. With the place gone they
+   * fall to the level now on top, as when a part closes (`#back`). */
+  returnTo(before: HTMLElement | null): HTMLElement | null {
+    if (!this.#covers()) return before ?? under()
+    const { place, root } = this.#level()
+    return root?.contains(before)
+      ? before
+      : (keyTarget(place?.inner ?? null) ?? root)
   }
 
   /** Another took the place under the Top layer, as the list across the

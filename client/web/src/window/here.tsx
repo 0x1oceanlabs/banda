@@ -24,6 +24,7 @@ import {
 } from "@banda/core/react"
 import { inFront } from "@banda/ui/hooks/use-in-front"
 import { ItemsContext } from "@banda/ui/hooks/use-item"
+import { KeysHeldContext } from "@banda/ui/hooks/use-key-return"
 import { paneHost } from "@banda/ui/pane"
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react"
 import { type OwnWindow, type Readable, Store } from "@banda/core"
@@ -37,7 +38,6 @@ import {
   AsideContext,
   FlowContext,
   KeptNamesContext,
-  KeysHeldContext,
   type Naming,
   NamingContext,
   PaneMenusContext,

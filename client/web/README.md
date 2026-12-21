@@ -61,7 +61,10 @@ PR.
   The Window routes the keys
   (`window/keys.ts`). What lies over what in the Top layer, which part
   an Esc takes away and where the keys go back as it goes is one stack,
-  `window/top/` (ADR 0110, step 3). A whole-window Quick Look leaves the
+  `window/top/` (ADR 0110, step 3). Through `KeysHeldContext` it tells a
+  Pane when to leave the keys alone and `useKeyReturn` where the title
+  field, Later and the small inbox can return them if the opener went
+  away (#5043). A whole-window Quick Look leaves the
   focus in the Pane below, but takes Esc before that Pane can act on it.
   The Window reaches the desktop only
   through the device's desktop adapter, `boot/desktop.ts`, by
