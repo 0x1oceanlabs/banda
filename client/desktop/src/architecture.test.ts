@@ -528,7 +528,7 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["motion.spec.ts", 1],
   ["overview.spec.ts", 5],
   ["placing.spec.ts", 6],
-  ["roma-day.spec.ts", 12],
+  ["roma-day.spec.ts", 9],
   ["settings.spec.ts", 2],
   ["sidebar-card.spec.ts", 3],
   ["sidebar-foot.spec.ts", 1],
