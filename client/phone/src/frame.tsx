@@ -40,7 +40,7 @@ import { behind, settled } from "./losses"
 import { Fade, Glass, Notice } from "./glass"
 import { Icon, Mark, Sign } from "./icons"
 import { dim, sheet, size, tone, type, useLook, weight } from "./look"
-import { type Asking, forget, kept, pair, type Paired } from "./pairing"
+import { forget, kept, pair, type Paired } from "./pairing"
 import { start } from "./start"
 import {
   type Chose,
@@ -58,6 +58,7 @@ import {
   agoSaid,
   linkSaid,
   notAsked,
+  notPaired,
   listSaid,
   pairSaid,
   rowSaid,
@@ -186,23 +187,6 @@ function Linked({
   )
 }
 
-/** Why a pairing did not happen, in the frame's words, with the link's
- * own where it said why no socket opened. An invitation has a link for
- * each place the machine's door is served, the relay's first, and they
- * read alike: the phone reaches a machine through its relay alone, so a
- * link for a tailnet's door ends here too. */
-function notPaired(asking: Asking, why?: string): string | undefined {
-  if (asking.state === "refused") return asking.refusal.message
-  if (asking.state === "lost")
-    return [
-      "The machine did not answer",
-      why ? ` (${why})` : "",
-      ". Check that it is on, and that this is the invitation's first link: ",
-      "the phone reaches a machine through its relay only. Then try again.",
-    ].join("")
-  return undefined
-}
-
 function Pair({
   native,
   link,
@@ -224,12 +208,12 @@ function Pair({
     if (asking) return
     let asked: ReturnType<typeof pair>
     try {
-      asked = pair(native, link, text, NAME, (now, paired) => {
+      asked = pair(native, link, text, NAME, (now, relay, paired) => {
         if (now.state === "asked") return
         stop.current = undefined
         if (paired) return onPaired(paired)
         setAsking(false)
-        setSaid(notPaired(now, link.why()))
+        setSaid(notPaired(now, relay, link.why()))
       })
     } catch (error) {
       return setSaid(error instanceof Error ? error.message : String(error))

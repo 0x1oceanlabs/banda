@@ -3,8 +3,16 @@ import { challengeMessage, pairedMessage } from "@banda/contract/door"
 import { afterEach, expect, test } from "vitest"
 
 import { link } from "./link"
-import { type Asking, forget, invitation, kept, pair } from "./pairing"
+import {
+  type Asking,
+  forget,
+  invitation,
+  kept,
+  pair,
+  type Paired,
+} from "./pairing"
 import { type Fake, fakeNative, keyPair } from "./testing"
+import { notPaired } from "./words"
 
 const SECRET = "s".repeat(43)
 let restore: (() => void) | undefined
@@ -37,15 +45,31 @@ function door(native: Fake, host = keyPair(), says = host.key) {
   return host
 }
 
+type Step = {
+  state: Asking["state"]
+  paired: Paired | undefined
+  said: string | undefined
+}
+
 const asked = (native: Fake, text: string) =>
-  new Promise<Asking[]>((done) => {
+  new Promise<Step[]>((done) => {
     const started = link(native)
     restore = runsOn(started.runs)
-    const states: Asking[] = []
-    const stop = pair(native, started, text, "Phone", (asking) => {
-      states.push(asking)
-      if (asking.state !== "asked") done(states)
-    })
+    const states: Step[] = []
+    const stop = pair(
+      native,
+      started,
+      text,
+      "Phone",
+      (asking, relay, paired) => {
+        states.push({
+          state: asking.state,
+          paired,
+          said: notPaired(asking, relay, started.why()),
+        })
+        if (asking.state !== "asked") done(states)
+      }
+    )
     if (typeof stop !== "function") done(states)
   })
 
@@ -75,6 +99,7 @@ test("the phone pairs by an invitation and keeps the pairing", async () => {
     hostKey: host.key,
     address,
   })
+  expect(states[1]?.paired).toEqual(kept(native))
   expect(native.opened.get(1)?.address).toBe(address)
   const asks = JSON.parse(native.opened.get(1)!.sent[0]) as Record<
     string,
@@ -131,5 +156,22 @@ test("what was kept is read only when it is whole", () => {
   native.write("paired.json", "{not json")
   expect(kept(native)).toBeUndefined()
   native.write("paired.json", JSON.stringify({ device: "d", hostKey: "h" }))
+  expect(kept(native)).toBeUndefined()
+})
+
+test("Pair explains how to let a new phone through Banda's relay (#4971)", async () => {
+  const native = fakeNative()
+  native.door = (socket) =>
+    native.heard({
+      socket,
+      ev: "closed",
+      why: "the relay refuses this device (this relay does not know this key)",
+    })
+  const text = `https://relay.banda.so/#${keyPair().key}.${SECRET}`
+  const states = await asked(native, text)
+  expect(states.map((step) => step.state)).toEqual(["lost"])
+  expect(states[0]?.said).toBe(
+    "This phone is not let in yet. Ask whoever set up your machines to add it, then scan a new invitation."
+  )
   expect(kept(native)).toBeUndefined()
 })

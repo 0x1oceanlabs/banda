@@ -2,7 +2,7 @@ import type { ListedThread } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 
 import { invitation } from "./pairing"
-import { agoSaid, notAsked, rowSaid } from "./words"
+import { agoSaid, notAsked, notPaired, rowSaid } from "./words"
 
 const task = (over: object) =>
   ({ id: "a", title: "a", asking: [], ...over }) as unknown as ListedThread
@@ -91,4 +91,21 @@ test("a text that is no door's link is said to be no invitation's link", () => {
     expect(said(text)).toBe("This is not an invitation's link.")
   // A whole link that reads is asked, and nothing is said of it.
   expect(said(`https://relay.example/#${KEY}.${SECRET}`)).toBeUndefined()
+})
+
+test("other relays, other link failures and the machine keep their own reasons", () => {
+  const banda = "https://relay.banda.so"
+  const unknown =
+    "the relay refuses this device (this relay does not know this key)"
+  const lost = { state: "lost" } as const
+  expect(notPaired(lost, "https://relay.banda.so.example", unknown)).toContain(
+    unknown
+  )
+  const other = "the relay refuses this device (not authorized)"
+  expect(notPaired(lost, banda, other)).toContain(other)
+  expect(notPaired(lost, banda)).toMatch(/^The machine did not answer\./)
+  const refusal = { code: "expired", message: "Invitation expired." } as const
+  expect(notPaired({ state: "refused", refusal }, banda, unknown)).toBe(
+    refusal.message
+  )
 })

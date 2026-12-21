@@ -39,6 +39,10 @@ sealed by an AES-GCM key of the Keystore; on iOS it is an item of the
 Keychain, this device's alone. The pairing (the device, the host key, the
 machine's address) is a text in the app's folder, and is no secret.
 
+When Banda's relay does not yet know the phone's key, Pair asks the
+Person to have the phone added and scan a fresh invitation (#4971).
+Other relays keep their own reason. This manual step lasts until #4960.
+
 ## The page in the frame
 
 The page is a second session of the same device (ADR 0202, decisions 3 to

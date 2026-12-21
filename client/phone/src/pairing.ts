@@ -50,9 +50,9 @@ export function invitation(link: string) {
 
 /**
  * Pairs by the invitation `text` holds, under the name the machine shows
- * this phone by. `heard` hears how it stands, last `paired`, `refused` or
- * `lost`; a pairing is kept before it is told. Returns how to stop the
- * asking, which the door hears; where none was asked, `"cut"` for a link
+ * this phone by. `heard` gets the state and relay origin. The last state
+ * is `paired`, `refused` or `lost`. A pairing is kept before it is told.
+ * Returns how to stop the asking, or, where none was asked, `"cut"` for a link
  * that does not read, cut short or mistyped, and nothing for a text that
  * is no invitation. What fails for another reason than the link's text
  * is thrown, for the screen to say as it is.
@@ -62,7 +62,7 @@ export function pair(
   link: Link,
   text: string,
   name: string,
-  heard: (asking: Asking, paired?: Paired) => void
+  heard: (asking: Asking, relay: string, paired?: Paired) => void
 ): (() => void) | "cut" | undefined {
   const read = invitation(text)
   if (!read || read === "cut") return read
@@ -80,10 +80,10 @@ export function pair(
     address,
     { key: link.key, sign: link.sign, name, kind: "phone" },
     (asking) => {
-      if (asking.state !== "paired") return heard(asking)
+      if (asking.state !== "paired") return heard(asking, read.relay)
       const paired = { device: asking.device, hostKey: asking.hostKey, address }
       native.write(KEPT, JSON.stringify(paired))
-      heard(asking, paired)
+      heard(asking, read.relay, paired)
     },
     read.invited
   )
