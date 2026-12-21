@@ -24,9 +24,10 @@ import {
   cardTask,
   firstThread,
   FREE,
+  lineOf,
+  nextCard,
   openTerminal,
   sharesOf,
-  sidebarOf,
   startAgent,
   startWindow,
   textOf,
@@ -265,13 +266,11 @@ test("only the window in front tidies: the empty workspace the Person looks at s
 
 test("a browser at the door has an arrangement of its own: what it opens is not in the window's, nor the window's in its, and what an Agent opens shows in each that shows its Task (ADR 0127, decision 3)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow({ old: true, files: FREE })
+  window = await startWindow()
   const { app, page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(page.getByText("You said: hello")).toBeVisible()
-  await expect.poll(() => kept(window)).toEqual([["agents.task"], []])
+  const { card } = await cardTask(window)
+  await expect(card.getByText("You said: hello")).toBeVisible()
+  await expect.poll(() => kept(window).flat()).toEqual(["agents.task"])
 
   // A browser, another device: a window with no desktop behind its page,
   // at the door, allowed as the Person does.
@@ -282,7 +281,7 @@ test("a browser at the door has an arrangement of its own: what it opens is not 
       }
     ).banda.engine()
   )
-  const door = doorOf(url, { old: true })
+  const door = doorOf(url)
   const [tab] = await Promise.all([
     app.waitForEvent("window"),
     app.evaluate(({ BrowserWindow }, door) => {
@@ -290,54 +289,57 @@ test("a browser at the door has an arrangement of its own: what it opens is not 
       void browser.loadURL(door)
     }, door),
   ])
-  const card = tab.locator('[data-pairing="asked"]')
-  await expect(card).toBeAttached()
-  const code = (await card.getByLabel("Code").textContent())!
+  const asked = tab.locator('[data-pairing="asked"]')
+  await expect(asked).toBeAttached()
+  const code = (await asked.getByLabel("Code").textContent())!
   window.banda("call", "network.allow", "--params", JSON.stringify({ code }))
 
-  // It starts on a desk of its own, with a Thread of its own: the
-  // window's Thread is not on it, and its Thread is not in the window's
-  // arrangement, which is the one a program on the machine reads.
-  const boxes = (of: Page) =>
-    of.getByRole("textbox", { name: "Message to Fake AI" })
-  await expect(boxes(tab)).toHaveCount(1, { timeout: 30_000 })
+  // It starts with a New Task of its own, which is not in the window's
+  // arrangement, the one a program on the machine reads while the Person
+  // is there; and the window's Task is not open in it. A window never
+  // shown has no size.
+  await tab.setViewportSize({ width: 1280, height: 800 })
+  const tabs = (of: Page) => nextCard(of).locator("[data-carries]")
+  await expect(
+    nextCard(tab).getByRole("region", { name: "New Task" })
+  ).toBeVisible({ timeout: 30_000 })
   await expect(tab.getByText("You said: hello")).toHaveCount(0)
-  await expect(boxes(page)).toHaveCount(1)
-  expect(kept(window)).toEqual([["agents.task"], []])
+  expect(kept(window).flat()).toEqual(["agents.task"])
 
-  // A terminal the Person opens in the window is the window's alone.
-  await openTerminal(page)
+  // A terminal the Person opens beside the Task in the window is the
+  // window's alone, once the Person opened the Task in the browser too.
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Terminal", exact: true }).click()
   await expect
     .poll(() => kept(window).flat())
     .toEqual(["agents.task", "terminal.terminal"])
-  await expect(page.locator("[data-tile]")).toHaveCount(2)
+  await expect(tabs(page)).toHaveCount(1)
+  await lineOf(tab, "hello").dispatchEvent("click")
+  await expect(tab.getByText("You said: hello")).toBeVisible()
   await page.waitForTimeout(600)
-  await expect(tab.locator("[data-tile]")).toHaveCount(1)
+  await expect(tabs(tab)).toHaveCount(0)
+
+  // And Files opened in the browser is the browser's.
+  await tab.keyboard.press("Alt+KeyE")
+  await expect(tabs(tab)).toHaveText(["Work"])
+  await page.waitForTimeout(600)
+  // A program on the machine now reads the browser's, where the Person
+  // was last (#4637): the window is asked by what it shows.
+  await expect(tabs(page)).toHaveText(["sh"])
 
   // What the Task's Agent opens shows beside the Task on each device
-  // that shows it, as one Pane: in the window, and in the browser once
-  // the Person opened the Task there. The browser is never shown, so its
-  // click is said.
-  const { pane: diff } = await agentAnswers(window, "open_pane", {
-    kind: "git.diff",
-    args: { scope: { kind: "changes" } },
-  })
-  const shown = (of: Page, pane: string) => of.locator(`[data-tile="${pane}"]`)
-  await expect(shown(page, diff)).toHaveAttribute("data-marked", "true")
-  await expect(tab.locator("[data-tile]")).toHaveCount(1)
-  await sidebarOf(tab).getByText("hello").first().dispatchEvent("click")
-  await expect(tab.getByText("You said: hello")).toBeAttached()
+  // that shows it, as one Pane, and its close takes it from both.
   const { pane: file } = await agentAnswers(window, "open_pane", {
     kind: "files.file",
     args: { path: "notes.md" },
   })
-  await expect(shown(page, file)).toBeAttached()
-  await expect(shown(tab, file)).toHaveAttribute("data-marked", "true")
-  await expect(shown(tab, diff)).toHaveCount(0)
-  // And its close takes it from both.
+  const shown = (of: Page) => nextCard(of).locator(`[data-carries="${file}"]`)
+  await expect(shown(page)).toBeAttached()
+  await expect(shown(tab)).toBeAttached()
+  await expect(tabs(tab)).toHaveCount(2)
   await agentAnswers(window, "close_pane", { pane: file })
-  await expect(shown(page, file)).toHaveCount(0)
-  await expect(shown(tab, file)).toHaveCount(0)
+  await expect(shown(page)).toHaveCount(0)
+  await expect(shown(tab)).toHaveCount(0)
 })
 
 test("two windows see the same warning after a lost reply and one retry posts once (#4397)", async () => {
