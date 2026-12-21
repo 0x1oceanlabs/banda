@@ -21,6 +21,9 @@ PR.
   One place takes the file through opening, a copy if needed, the folder
   and trust. A preview is for its own step only. A restore already sent
   still reports its result after the menu closes.
+- **A moved Task takes its Group** (`window/moved.ts`, ADR 0150). The
+  App's `PaneKind.moved` can ask which other Items went to the same
+  Project. A tab of a hidden Thread follows only when it too left.
 - **A Project removed takes its Panes with it** (`window/removed.ts`,
   #3970), whoever removed it: a machine's engine said it and then no more
   (`KeptHosts.removed`). A Pane that alone holds words its Person typed

@@ -523,8 +523,18 @@ test("a Thread moved to another Project leaves this list, and the other reads it
   const gone = applyThreads(two, out)
   expect(gone.tasks.map((t) => t.id)).toEqual(["t2"])
   expect(gone.at).toBe(out.seq)
-  // One this list does not have changes nothing.
-  expect(applyThreads(gone, left("t1"))).toBe(gone)
+  // A repeated departure changes nothing. A hidden tab has no row,
+  // but its first departure must still reach the window.
+  expect(applyThreads(gone, out)).toBe(gone)
+  const tab = left("side")
+  const side = applyThreads(two, tab)
+  expect(side.tasks).toEqual(two.tasks)
+  expect(leftOf(side)).toEqual([{ item: "side", to: "p2", at: tab.at }])
+  expect(leftOf(applyThreads(side, out))).toEqual([
+    { item: "side", to: "p2", at: tab.at },
+    { item: "t1", to: "p2", at: out.at },
+  ])
+  expect(leftOf(applyThreads(side, { ...tab, at: tab.at + 1, seq: tab.seq + 1 }))).toHaveLength(2)
   // Where each went is said once, for its Panes to follow (ADR 0150,
   // decision 7), and when, as the engine's list says it again: the list
   // only grows, and what it held stays the same.

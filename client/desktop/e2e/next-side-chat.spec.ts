@@ -4,7 +4,7 @@
  * knows the Task, and the Task hears none of it. Its pictures are
  * `next-side-chat-*.png`.
  */
-import { writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import {
@@ -280,4 +280,47 @@ test("a draft that arrives under a sub-agent screen leaves it in front", async (
     "aria-selected",
     "true"
   )
+})
+
+test("an open side tab follows its Task to another Project with its own conversation", async () => {
+  window = await startWindow()
+  const { card, composer } = await cardTask(window, "remember apples")
+  await expect(card.getByText("I will remember apples.")).toBeVisible()
+  const task = threadNamed(window, "remember apples")!.id
+  const folder = join(window.dir, "root", "Home")
+  mkdirSync(folder, { recursive: true })
+  const { id: project } = JSON.parse(window.banda("project", "add", folder)).ok
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await window.page.getByRole("menuitem", { name: "Side chat" }).click()
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("what do you remember")
+  await box.press("Enter")
+  await expect(side.getByText("I remember: apples.")).toBeVisible()
+  await expect(
+    side.getByRole("button", { name: "Put in my message" })
+  ).toBeEnabled()
+  call(window, "agents.move_task", { thread: task, project })
+  await expect(side).toContainText("Moved here from “Work”.")
+  await expect(card.getByText(/Moved here from “Work”/)).toHaveCount(2)
+  await expect(side.getByText("I remember: apples.")).toBeVisible()
+  await box.fill("remember pears")
+  await box.press("Enter")
+  await expect(side.getByText("I will remember pears.")).toBeVisible()
+  expect(threadNamed(window, "remember apples")).toBeUndefined()
+  const { tasks } = JSON.parse(
+    window.banda("call", "agents.tasks", "--project", project)
+  ).ok
+  expect(tasks).toMatchObject([{ id: task }])
+  await side.getByRole("button", { name: "Put in my message" }).click()
+  await expect(composer.first()).toContainText(
+    "Keep both layouts until the migration is complete."
+  )
+  await expect(
+    card
+      .getByRole("log")
+      .first()
+      .getByText(/Keep both layouts/)
+  ).toHaveCount(0)
+  await pictures(window, "side-project")
 })

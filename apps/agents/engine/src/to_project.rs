@@ -7,7 +7,8 @@
 //! Visuals' pages, the files kept for its Person's messages (ADR 0026),
 //! which its messages name in the new Project's data from then on, and its
 //! Claude Code sessions with their sub-agents' (ADR 0078, decision 3). An
-//! Arc takes its Memory (#3627).
+//! Arc takes its Memory (#3627). A Task takes its side chats in the
+//! same move and the same two writes, one per Project (ADR 0209).
 //! Its messages are found in the new Project's search, and no more in the old
 //! one's. Its session goes on there from its next turn, in the new
 //! Project's folder, and the Thread says so in a notice its Agent reads
@@ -99,62 +100,125 @@ pub async fn move_task(
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
     let there = call.other(project).await?;
     may_go_to(there.scratch())?;
-    let Leaving {
-        rows,
-        images,
-        mut files,
-        earlier,
-    } = here.read(move |sql| leaving(sql, thread, false)).await?;
-    // The files kept for its Person's messages go too, and there its
-    // messages name them there.
+    let members = here
+        .read(move |sql| {
+            let mut members = vec![(thread, leaving(sql, thread, false)?)];
+            for side in store::sides::beside(sql, thread)? {
+                members.push((side, taking(sql, side, false)?));
+            }
+            Ok(members)
+        })
+        .await?;
+    let mut held = Vec::new();
+    let mut originals = Vec::new();
+    let mut arriving = Vec::new();
+    let mut files = Vec::new();
+    let mut waits = false;
     let ours = kept::folder(here.data());
-    files.kept = rows.kept_in(&ours);
-    let mut came = rows.kept_moved(&ours, &kept::folder(there.data()), &files.kept);
-    if let Some(earlier) = earlier {
-        came = came.with_own("sessions", earlier);
-    }
-    let came = came.in_project((here.id(), &here.name()), project);
-    // The turns that wait in it start there once it left here, as its
-    // last word says (`moving::left`).
+    let theirs = kept::folder(there.data());
     let words = message.is_some();
-    let (came, waits) = came.held_while_carried(words);
-    // One there already is refused before anything of it is copied, as
-    // what it says there would be lost.
-    let found = came.clone();
-    there
-        .read(move |sql| already(sql, thread, &found, words))
+    let (home, id) = (here.id(), Uuid::new_v4());
+    // Each tab takes its own rows, queue, attachments and sessions.
+    // The move has just one landing and one last word for all of them.
+    for (member, mut one) in members {
+        if member != thread {
+            held.push(live.hold(member, Hold::Moving).map_err(Hold::refused)?);
+        }
+        one.files.kept = one.rows.kept_in(&ours);
+        let mut came = one.rows.kept_moved(&ours, &theirs, &one.files.kept);
+        if let Some(earlier) = one.earlier {
+            came = came.with_own("sessions", earlier);
+        }
+        let came = came.in_project((home, &here.name()), project);
+        let (came, queued) = came.held_while_carried(words && member == thread);
+        waits |= queued;
+        files.push((one.files, arc(member, &one.rows)));
+        originals.push((member, one.rows));
+        arriving.push((member, came, one.images));
+    }
+    // A copy that went on there refuses the whole move before any file
+    // is copied. A crash between arrival and departure can be retried.
+    let arriving = there
+        .read(move |sql| {
+            for (member, rows, _) in &arriving {
+                already(sql, *member, rows, words && *member == thread)?;
+            }
+            Ok(arriving)
+        })
         .await?;
     let (from, to) = (here.data().to_owned(), there.data().to_owned());
-    let arc = arc(thread, &rows);
-    let (home, id) = (here.id(), Uuid::new_v4());
     let copied = blocking(move || {
         pieces::sweep(&moves(&to));
-        copy_all(&from, &to, &files, arc)
+        // The Arc's Memory is replaced last, after all plain copies.
+        for (files, arc) in files.into_iter().rev() {
+            copy_all(&from, &to, &files, arc)?;
+        }
+        Ok(())
     });
     copied.await.map_err(refusal)?;
     let said = notice(&here.name(), &here.folder(), &there.folder(), NOTICE);
     let arrived = there
         .write(move |tx| {
             crate::moving::came::keep(tx, id, thread, None)?;
-            let home = (home, None);
-            arrive(tx, author, thread, (&came, &images), home, &said, message)
+            let mut arrived = Vec::new();
+            let mut message = message;
+            for (member, rows, images) in arriving {
+                let note = if member == thread { message.take() } else { None };
+                let written = arrive(tx, author, member, (&rows, &images), (home, None), &said, note)?;
+                arrived.push((member, written));
+            }
+            same_sides(tx.sql(), thread, &arrived)?;
+            Ok(arrived)
         })
         .await?;
+    let gone: Vec<_> = originals.iter().map(|(member, _)| *member).collect();
     let left = call
         .command(move |tx| {
             let how = format!("moved to the Project {project}");
-            crate::waits::task_gone(tx, author, thread, &how)?;
-            leave_sides(tx, author, thread, home)?;
+            crate::waits::tasks_gone(tx, author, &gone, &how)?;
             crate::moving::left(tx, thread, project, id, waits, words)?;
-            leave(tx, author, thread, &rows, (project, None))
+            leave_together(tx, author, thread, &originals, project)
         })
         .await;
     match &left {
-        // It is here no more, so nothing of it goes on here by itself.
-        Ok(()) => live.forget_thread(here.id(), thread).await,
+        Ok(()) => {
+            for (member, _) in arrived {
+                live.forget_thread(home, member).await;
+            }
+        }
         Err(_) => take_back(here, &there, author, thread, arrived).await,
     }
     left
+}
+
+/// A new or missing tab since the snapshot invalidates the whole move.
+/// The Task comes first, its side chats in the store's stable order.
+fn same_sides(
+    sql: &Connection,
+    task: ThreadId,
+    members: &[(ThreadId, ThreadRows)],
+) -> Result<(), Error> {
+    let sides = store::sides::beside(sql, task)?;
+    if sides.iter().ne(members.iter().skip(1).map(|(id, _)| id)) {
+        return Err(Refusal::conflict("The Task's side chats changed. Move it again.").into());
+    }
+    Ok(())
+}
+
+/// In the same write, for both departure and undo. Take the Task last
+/// so an unopened tab can check the session it will fork.
+fn leave_together(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    task: ThreadId,
+    members: &[(ThreadId, ThreadRows)],
+    to: ProjectId,
+) -> Result<(), Error> {
+    same_sides(tx.sql(), task, members)?;
+    for (member, rows) in members.iter().rev() {
+        leave(tx, author, *member, rows, (to, None))?;
+    }
+    Ok(())
 }
 
 /// A Thread about to move: its rows, the images its items name, and the
@@ -190,11 +254,16 @@ pub(crate) struct Files {
 /// `thread` whole, if it may move: `across`, to another machine, where
 /// its Copy's work goes with it, or to another Project of this one.
 pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Result<Leaving, Error> {
-    let rows = ThreadRows::read(sql, thread)?
-        .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
     if store::sides::of(sql, thread)?.is_some() {
         return Err(Refusal::conflict("A side chat stays beside its Task.").into());
     }
+    taking(sql, thread, across)
+}
+
+/// One member, either the Task itself or a side chat moving with it.
+fn taking(sql: &Connection, thread: ThreadId, across: bool) -> Result<Leaving, Error> {
+    let rows = ThreadRows::read(sql, thread)?
+        .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
     may_move(stands(sql, thread)?)?;
     if !across {
         moves_here(rows.own("copy"))?;
@@ -208,11 +277,18 @@ pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Resul
     // and there the Thread has none on that Harness, so going back to it
     // hands it its history, as to a Harness it never ran on.
     let all = before.len();
-    before.retain(|_, earlier| !earlier.forks());
+    if before.values().any(Evidence::forks) {
+        let source = source_sessions(sql, thread)?;
+        before.retain(|_, earlier| !earlier.forks() || comes_with(&source, earlier));
+    }
     let earlier = (before.len() < all)
         .then(|| serde_json::to_string(&before))
         .transpose()?;
-    let sessions = now.into_iter().chain(before.into_values());
+    // A side chat still to fork names the session its Task takes.
+    let sessions = now
+        .into_iter()
+        .chain(before.into_values())
+        .filter(|e| !e.forks());
     let files = Files {
         images: images.iter().map(|named| named.image.id).collect(),
         visuals: store::thread_visuals(sql, thread)?,
@@ -229,9 +305,34 @@ pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Resul
     })
 }
 
+/// Only a side chat moving with the very session it will fork may
+/// keep that marker. Its Task can have switched Harnesses since then.
+fn source_sessions(sql: &Connection, thread: ThreadId) -> Result<Vec<Evidence>, Error> {
+    let Some(task) = store::sides::of(sql, thread)? else {
+        return Ok(Vec::new());
+    };
+    let now = store::evidence::<Evidence>(sql, task)?;
+    let earlier = store::sessions::<Evidence>(sql, task)?;
+    Ok(now
+        .into_iter()
+        .chain(earlier.into_values())
+        .filter(|e| !e.forks())
+        .collect())
+}
+
+fn comes_with(source: &[Evidence], pending: &Evidence) -> bool {
+    source
+        .iter()
+        .any(|e| e.harness() == pending.harness() && e.session() == pending.session())
+}
+
 /// Where `thread`'s work stands, as the store has it now.
 pub(crate) fn stands(sql: &Connection, thread: ThreadId) -> Result<Stands, Error> {
-    let forks = store::evidence::<Evidence>(sql, thread)?.is_some_and(|now| now.forks());
+    let pending = store::evidence::<Evidence>(sql, thread)?.filter(Evidence::forks);
+    let forks = match pending {
+        None => false,
+        Some(pending) => !comes_with(&source_sessions(sql, thread)?, &pending),
+    };
     Ok(Stands {
         works: store::running(sql, thread)?.is_some(),
         lanes: store::lanes_unended(sql, thread)?,
@@ -440,16 +541,24 @@ async fn take_back(
     there: &ModuleProject,
     author: Participant,
     thread: ThreadId,
-    arrived: ThreadRows,
+    arrived: Vec<(ThreadId, ThreadRows)>,
 ) {
     let home = here.id();
-    let stayed = here.read(move |sql| Ok(ThreadRows::read(sql, thread)?.is_some()));
+    let originals: Vec<_> = arrived.iter().map(|(member, _)| *member).collect();
+    let stayed = here.read(move |sql| {
+        for member in originals {
+            if store::thread(sql, member)?.is_none() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    });
     if !matches!(stayed.await, Ok(true)) {
         tracing::warn!("a Task whose move failed is not where it was, so its copy stays");
         return;
     }
     let taken = there
-        .write(move |tx| leave(tx, author, thread, &arrived, (home, None)))
+        .write(move |tx| leave_together(tx, author, thread, &arrived, home))
         .await;
     if let Err(error) = taken {
         tracing::warn!(%error, "a Task that did not move is in both Projects");

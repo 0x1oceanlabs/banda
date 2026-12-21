@@ -138,10 +138,10 @@
 //! both, as a Harness that lost them would, and with
 //! `FAKE_AGENT_NO_RESUME` set it offers only to load them, as an ACP agent
 //! with no resume. With `FAKE_AGENT_SESSIONS` naming a folder it keeps
-//! there the sub-agents `sub-agents load` announced, so that a load in a
-//! later process replays them. `FAKE_AGENT_OUTLIVES_BY` says how many
-//! milliseconds a sub-agent of `sub-agents outlive` goes on after its
-//! turn's answer.
+//! the words of `remember` and the sub-agents `sub-agents load` announced
+//! there so another process can resume or fork at the same reply.
+//! `FAKE_AGENT_OUTLIVES_BY` says how many milliseconds a sub-agent of
+//! `sub-agents outlive` goes on after its turn's answer.
 //!
 //! With `FAKE_AGENT_GOES_ON_AT` naming a file, the turn a restart cut
 //! goes on until that file is there.
@@ -265,6 +265,20 @@ struct Fake {
 /// A word a session was asked to remember, and the ID of the reply that
 /// said so.
 type Kept = (String, String);
+
+/// What a session kept in another process, as when changing Projects.
+fn remembered(session: &SessionId) -> Vec<Kept> {
+    subagents::file_of(session)
+        .and_then(|path| std::fs::read(path.with_extension("words")).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn remember(session: &SessionId, words: &[Kept]) {
+    if let Some(path) = subagents::file_of(session) {
+        subagents::write_session(path.with_extension("words"), words).unwrap();
+    }
+}
 
 /// What a session runs with.
 #[derive(Clone)]
@@ -1131,10 +1145,17 @@ async fn turn(
         return Ok(StopReason::EndTurn);
     }
     if let Some(word) = words.strip_prefix("remember ") {
-        let id = format!("kept-{}", fake.sessions.fetch_add(1, Ordering::Relaxed));
+        let id = format!(
+            "kept-{}-{}",
+            std::process::id(),
+            fake.sessions.fetch_add(1, Ordering::Relaxed)
+        );
         let mut kept = fake.kept.lock().unwrap();
-        let session_kept = kept.entry(session.clone()).or_default();
+        let session_kept = kept
+            .entry(session.clone())
+            .or_insert_with(|| remembered(&session));
         session_kept.push((word.to_owned(), id.clone()));
+        remember(&session, session_kept);
         let chunk = text(&format!("I will remember {word}.")).message_id(MessageId::new(id));
         say(&cx, &session, SessionUpdate::AgentMessageChunk(chunk))?;
         return Ok(StopReason::EndTurn);
@@ -1145,10 +1166,11 @@ async fn turn(
         return Ok(StopReason::EndTurn);
     }
     if words.contains("what do you remember") {
-        let kept = fake.kept.lock().unwrap();
-        let words: Vec<&str> = (kept.get(&session).into_iter().flatten())
-            .map(|(word, _)| word.as_str())
-            .collect();
+        let mut kept = fake.kept.lock().unwrap();
+        let session_kept = kept
+            .entry(session.clone())
+            .or_insert_with(|| remembered(&session));
+        let words: Vec<&str> = session_kept.iter().map(|(word, _)| word.as_str()).collect();
         let reply = format!("I remember: {}.", words.join(", "));
         say(
             &cx,
@@ -2059,7 +2081,10 @@ async fn main() -> Result<(), Error> {
                         .and_then(|fork| fork.get("messageId")?.as_str().map(str::to_owned));
                     {
                         let mut kept = fake.kept.lock().unwrap();
-                        let mut copied = kept.get(&request.session_id).cloned().unwrap_or_default();
+                        let mut copied = kept
+                            .get(&request.session_id)
+                            .cloned()
+                            .unwrap_or_else(|| remembered(&request.session_id));
                         if let Some(at) = at {
                             let Some(end) = copied.iter().position(|(_, id)| *id == at) else {
                                 return responder.respond_with_error(
@@ -2068,6 +2093,7 @@ async fn main() -> Result<(), Error> {
                             };
                             copied.truncate(end + 1);
                         }
+                        remember(&id, &copied);
                         kept.insert(id.clone(), copied);
                     }
                     let options = fake.options(&id);

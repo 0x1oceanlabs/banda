@@ -542,7 +542,16 @@ function applied(state: ThreadList, event: Event): ThreadList {
     case "thread.left": {
       const { thread: id } = fact.payload
       const threads = state.tasks.filter((thread) => thread.id !== id)
-      if (threads.length === state.tasks.length) return state
+      // A side chat has no list row. It still leaves with its Task,
+      // and the tab needs the departure to follow its Group.
+      if (
+        threads.length === state.tasks.length &&
+        (fact.kind === "thread.deleted" ||
+          leftOf(state)?.some(
+            (one) => one.item === id && one.to === fact.payload.to && one.at === event.at
+          ))
+      )
+        return state
       // Where it went, for the Panes that show it to follow, and when,
       // as the engine keeps it in the list (`Went.at`).
       const went: Left[] =
