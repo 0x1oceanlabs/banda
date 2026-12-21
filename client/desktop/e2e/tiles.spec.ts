@@ -6,6 +6,8 @@
  * swipe or with its workspace, it has drawn what it printed meanwhile
  * before the first frame that shows it, so no stale screen is ever seen.
  * One far off screen draws nothing either, which motion.spec gates.
+ * That is the old window's Strip; on the new window's card, a terminal
+ * behind another tab or in another Task is hidden the same way.
  *
  * It counts with motion-probe.ts: each terminal's draws, on screen and
  * off, when it came on screen, and the text it drew before.
@@ -19,14 +21,17 @@ import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { writeFileSync } from "node:fs"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, type Locator, type Page, test } from "@playwright/test"
 import { install, read, reset, resetTexts } from "./motion-probe"
 import {
   atDoor,
+  cardTask,
   FREE,
   newTerminal,
+  nextCard,
   openNew,
-  pressInPage,
+  openTask,
+  sized,
   startWindow,
   textOf,
   type Window,
@@ -63,7 +68,7 @@ const drewBefore = async (page: Page, n: number) => {
   return (await counted(page, n)).before
 }
 
-test("a terminal draws nothing while it is hidden, and has drawn what it printed as it shows again", async () => {
+test("a terminal draws nothing while it is hidden on the old window's Strip, and has drawn what it printed as it shows again", async () => {
   test.setTimeout(150_000)
   window = await startWindow({ old: true, files: FREE })
   const { page, dir } = window
@@ -174,6 +179,76 @@ test("a terminal draws nothing while it is hidden, and has drawn what it printed
   expect(await drewBefore(page, 2), "drawn before it shows").toContain(saidAway)
 })
 
+test("a terminal behind another tab or in another Task draws nothing, and has drawn what it printed as it shows again", async () => {
+  test.setTimeout(150_000)
+  window = await startWindow()
+  const { page, dir } = window
+  await cardTask(window, "hello")
+  // Every Tile is hidden while the window is away: this one is not.
+  expect(await page.evaluate(() => document.visibilityState)).toBe("visible")
+  const lines = (printed: string) => textOf(printed).split("\n").length
+  const tabs = nextCard(page).locator("[data-tabs='0'] [data-carries]")
+  /** A terminal in a tab of its own, in front, which prints. */
+  const print = async (n: number) => {
+    const into = {
+      stop: join(dir, `${n}.stop`),
+      printed: join(dir, `${n}.printed`),
+    }
+    window.banda("act", "terminal.new")
+    await expect(tabs).toHaveCount(n + 1)
+    const screen = page.getByRole("region", { name: "Terminal screen" })
+    await expect(screen).toHaveAttribute("data-state", "running")
+    await screen.click()
+    await page.keyboard.type(printing(into.stop, into.printed))
+    await page.keyboard.press("Enter")
+    await expect.poll(() => lines(into.printed)).toBeGreaterThan(3)
+    return into
+  }
+  const behind = await print(0)
+  const front = await print(1)
+  await page.waitForTimeout(500)
+
+  // The one in front draws as it prints; the one behind its tab prints as
+  // much and draws nothing.
+  await page.evaluate(install)
+  await page.evaluate(reset, false)
+  const from = [behind, front].map(({ printed }) => lines(printed))
+  await page.waitForTimeout(2000)
+  for (const [n, { printed }] of [behind, front].entries())
+    expect(lines(printed) - from[n]!, `printed ${n}`).toBeGreaterThan(20)
+  expect((await counted(page, 1)).draws[0], "drawn in front").toBeGreaterThan(0)
+  expect((await counted(page, 0)).draws, "drawn behind").toEqual([0, 0])
+
+  // Its tab picked: it drew what it printed before the frame that shows it.
+  writeFileSync(behind.stop, "")
+  const saidBehind = await stopped(behind.printed)
+  await page.waitForTimeout(300)
+  await page.evaluate(resetTexts)
+  await tabs.first().click()
+  expect(await drewBefore(page, 0), "drawn before it shows").toContain(
+    saidBehind
+  )
+
+  // Another Task on the card: neither draws, though one prints on. Back,
+  // on its tab, it drew all of it before it shows.
+  await tabs.last().click()
+  await cardTask(window, "another")
+  await expect(tabs).toHaveCount(0)
+  await page.waitForTimeout(500)
+  await page.evaluate(reset, false)
+  const awayFrom = lines(front.printed)
+  await page.waitForTimeout(2000)
+  expect(lines(front.printed) - awayFrom, "printed away").toBeGreaterThan(20)
+  for (const n of [0, 1])
+    expect((await counted(page, n)).draws, `drawn away ${n}`).toEqual([0, 0])
+  writeFileSync(front.stop, "")
+  const saidAway = await stopped(front.printed)
+  await page.waitForTimeout(300)
+  await page.evaluate(resetTexts)
+  await openTask(page, "hello")
+  expect(await drewBefore(page, 1), "drawn before it shows").toContain(saidAway)
+})
+
 /** How far, on screen, each terminal's canvas is from its screen's size,
  * in the screen's pixels, and the browser's page from its slot, in CSS
  * pixels: 0 once each took the size it is laid out at. Off screen, a
@@ -233,37 +308,46 @@ test("a terminal and a browser's page take each size their Tile gives them, and 
   })
   await new Promise<void>((done) => site!.listen(0, "127.0.0.1", done))
   const address = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`
-  window = await startWindow({ old: true, files: FREE })
-  const { app, page, dir } = window
-  const screen = await newTerminal(page)
-  await openNew(page, "Browser")
+  window = await startWindow()
+  const { page, dir } = window
+  await cardTask(window, "hello")
+  await sized(window, 1440)
+  const card = nextCard(page)
+  const beside = async (name: string) => {
+    await card.getByRole("button", { name: "Open beside the Agent" }).click()
+    await page.getByRole("menuitem", { name, exact: true }).click()
+  }
+  await beside("Browser")
   const bar = page.getByRole("textbox", { name: "Address" })
   await bar.fill(address)
   await bar.press("Enter")
   const browser = page.getByRole("region", { name: "Page" })
   await expect(browser).toBeVisible()
+  await beside("Terminal")
+  const screen = page.getByRole("region", { name: "Terminal screen" })
+  await expect(screen).toHaveAttribute("data-state", "running")
+  /** Takes `from` a quarter down it, off the line between the tiles which
+   * meets the Agent's in the middle, `by` so far, and lets go. */
+  const carry = async (from: Locator, by: { x: number; y: number }) => {
+    const box = (await from.boundingBox())!
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 4 }
+    await page.mouse.move(at.x, at.y)
+    await page.mouse.down()
+    await page.mouse.move(at.x + by.x, at.y + by.y, { steps: 16 })
+    await page.mouse.up()
+    // What flew has landed.
+    await expect(page.locator("[data-carried]")).toHaveCount(0)
+  }
+  // The terminal's tab carried down: a tile of its own, under the page's.
+  await carry(card.locator("[data-tabs='0'] [data-carries]").last(), {
+    x: 0,
+    y: 650,
+  })
+  await expect(card.locator("[data-tabs='1'] [data-carries]")).toHaveCount(1)
   await expect.poll(() => off(page)).toEqual({ terminals: [0], page: 0 })
 
-  // The browser's column first, by a key from its page.
-  await bar.press("Escape")
-  const inPage = async (key: string, held: ("alt" | "control" | "shift")[]) =>
-    expect(await pressInPage(app, key, held, { focused: true })).toBe(true)
-  await inPage("Home", ["alt", "shift"])
-  await expect
-    .poll(async () => (await browser.boundingBox())!.x)
-    .toBeLessThan((await screen.boundingBox())!.x)
-  await page.waitForTimeout(700)
-  await expect.poll(() => fitted(page)).toBe(true)
-
-  // A step narrower and wider, by keys from its page.
-  for (const key of ["Left", "Right", "Right", "Left"]) {
-    await inPage(key, ["control", "alt"])
-    await page.waitForTimeout(700)
-    await expect.poll(() => fitted(page)).toBe(true)
-  }
-
-  // A hand drags the gap right of it: in each frame that lays its slot
-  // out at a new size, the page has taken it before the frame is drawn,
+  // A hand drags the Agent's width: in each frame that lays its slot out
+  // at a new size, the page has taken it before the frame is drawn,
   // as an observer of the slot made after the window's own sees.
   await page.evaluate(() => {
     const slot = document.querySelector("[data-holds]")!
@@ -282,14 +366,8 @@ test("a terminal and a browser's page take each size their Tile gives them, and 
       )
     }).observe(slot)
   })
-  const tile = (await browser.boundingBox())!
-  const from = { x: tile.x + tile.width + 6, y: tile.y + tile.height / 2 }
-  await page.mouse.move(from.x, from.y)
-  await page.mouse.down()
-  await expect(page.locator("html[data-drag]")).toHaveCount(1)
-  await page.mouse.move(from.x + 160, from.y, { steps: 16 })
-  await page.mouse.up()
-  await expect(page.locator("html[data-drag]")).toHaveCount(0)
+  const agent = card.getByRole("separator", { name: "The Agent's width" })
+  await carry(agent, { x: -160, y: 0 })
   const seen = await page.evaluate(
     () => (globalThis as { seen?: number[] }).seen!
   )
@@ -301,13 +379,21 @@ test("a terminal and a browser's page take each size their Tile gives them, and 
   await page.waitForTimeout(700)
   await expect.poll(() => fitted(page)).toBe(true)
 
-  // Over the whole window and back.
-  for (let i = 0; i < 2; i++) {
-    await inPage("F", ["alt", "shift"])
-    await page.waitForTimeout(700)
-    await expect.poll(async () => (await off(page)).page).toBe(0)
-  }
+  // The line between the two dragged up: each takes its new height.
+  await carry(
+    card.getByRole("separator", { name: "The upper tile's height" }),
+    { x: 0, y: -120 }
+  )
+  await page.waitForTimeout(700)
   await expect.poll(() => fitted(page)).toBe(true)
+
+  // Over the whole window and back, each in turn.
+  for (const one of [browser, page.getByRole("region").filter({ has: screen })])
+    for (const door of [/^Over the whole window/, /^Back in the card/]) {
+      await one.getByRole("button", { name: door }).click()
+      await page.waitForTimeout(700)
+      await expect.poll(() => fitted(page)).toBe(true)
+    }
 
   // The tabs in a row of their own, as browser.toml says, take the
   // slot's top inside the Tile, and on the left its left; and back on top.
@@ -325,17 +411,9 @@ test("a terminal and a browser's page take each size their Tile gives them, and 
   await expect(tabs).not.toHaveAttribute("aria-orientation", "vertical")
   await expect.poll(() => fitted(page)).toBe(true)
 
-  // The terminal's column, a step wider and back.
-  await screen.click()
-  await expect.poll(async () => (await off(page)).terminals).toEqual([0])
-  for (const key of ["Control+Alt+ArrowRight", "Control+Alt+ArrowLeft"]) {
-    await page.keyboard.press(key)
-    await page.waitForTimeout(700)
-    await expect.poll(() => fitted(page)).toBe(true)
-  }
-
   // The shell ends: the footer that says so takes its room from the
   // screen, which fits to what is left.
+  await screen.click()
   const before = await screen.evaluate((element) => element.clientHeight)
   await page.keyboard.type("exit")
   await page.keyboard.press("Enter")
