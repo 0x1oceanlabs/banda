@@ -1473,6 +1473,26 @@ export async function newTerminal(page: Page): Promise<Locator> {
   return screen
 }
 
+/** In the new window, a new shell in Project Work, opened as the Person
+ * does from a New Task's "or open", and its screen once it runs and its
+ * header says where it is. It takes the draft's place on the card. */
+export async function terminalIn(window: Window): Promise<Locator> {
+  const { thread } = await draftTask(window)
+  await thread
+    .getByRole("group", { name: "Or open" })
+    .getByRole("button", { name: "Terminal" })
+    .click()
+  const screen = window.page.getByRole("region", { name: "Terminal screen" })
+  await expect(screen).toHaveAttribute("data-state", "running")
+  await expect(
+    window.page
+      .locator("section[data-tile]")
+      .filter({ has: screen })
+      .locator("header")
+  ).toContainText("root/Work")
+  return screen
+}
+
 /** The tile in focus, by its own id: the same tile wherever the focus
  * goes after. */
 async function tileInFocus(page: Page): Promise<string | null> {
