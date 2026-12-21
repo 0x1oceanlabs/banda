@@ -85,6 +85,13 @@ const NO_ARCS: ArcsSum = { unread: 0, partial: false }
  * when the Window heard of it, in ms. */
 export type Moved = Left & { from: ProjectId; heard: number }
 
+/** Whether `it`, of the Task and the Project `was` left for, is another
+ * leave after it: one that came back and left again. An engine from
+ * before says no time, so its are the same one. */
+export function leftAgain(was: Left, it: Left): boolean {
+  return was.at !== undefined && it.at !== undefined && it.at > was.at
+}
+
 /** Keeps what `left` the Project `from`, for the Window to follow. */
 export function takeLeft(
   stores: Stores,
@@ -98,14 +105,13 @@ export function takeLeft(
   const all = [...stores.moved.get()]
   let taken = false
   for (const it of left) {
-    const at = all.findIndex(
+    const i = all.findIndex(
       (one) => one.item === it.item && one.from === from && one.to === it.to
     )
-    const was = all[at]
-    if (was && (was.at === undefined || it.at === undefined || was.at >= it.at))
-      continue
+    const was = all[i]
+    if (was && !leftAgain(was, it)) continue
     const one = { ...it, from, heard }
-    if (was) all[at] = one
+    if (was) all[i] = one
     else all.push(one)
     taken = true
   }
