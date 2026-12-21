@@ -19,6 +19,13 @@ impl Aside {
     ) -> Result<Aside, Error> {
         drop(opened_store(&self.0, modules, back_from)?);
         settled::whole(folder)?;
+        self.on_disk()
+    }
+
+    /// This, once all it holds is on the disk. Apart from
+    /// [`Aside::place_whole`], so a landing waits for it before it asks
+    /// that the older copy may go, not between that and its going.
+    pub(crate) fn on_disk(self) -> Result<Aside, Error> {
         settled::whole(&self.0)?;
         Ok(self)
     }
