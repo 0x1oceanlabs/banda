@@ -318,27 +318,30 @@ test("a part that takes the keys keeps them as the list comes across the card un
   expect(document.activeElement).toBe(list)
 })
 
-test("the Pane that had the keys before Settings leaves them to it as the list across the card goes, whichever of the two came first; another takes them, and so does it once Settings goes (#4838)", () => {
+test("the Pane in front in the card leaves the keys to Settings as the list across it goes, whichever of the two came first and whoever had them last; another takes them, and so does it once Settings goes (#4838)", () => {
+  // The keys were in a Pane closed since: the one now in front had none.
   pane().message.focus()
+  const card = put(document.body, "div", { "data-next-card": "" })
+  put(card, "section", { "data-tile": "t2", "data-selected": "true" })
   // Under Settings with no list, nothing is held: the Person goes to it.
   const settings = show("sheet", { layer: "sheet" })
-  expect(stack.held("t1")).toBe(false)
+  expect(stack.held("t2")).toBe(false)
   const first = across()
   stack.settle()
   first.parentElement?.remove()
-  expect(stack.held("t1")).toBe(true)
-  expect(stack.held("t2")).toBe(false)
+  expect(stack.held("t2")).toBe(true)
+  expect(stack.held("t3")).toBe(false)
   settings.drop()
-  expect(stack.held("t1")).toBe(false)
+  expect(stack.held("t2")).toBe(false)
 
   across()
   const again = show("sheet", { layer: "sheet" })
-  expect(stack.held("t1")).toBe(true)
+  expect(stack.held("t2")).toBe(true)
   // A menu over it changes nothing as it goes.
   show("menu").drop()
-  expect(stack.held("t1")).toBe(true)
+  expect(stack.held("t2")).toBe(true)
   again.drop()
-  expect(stack.held("t1")).toBe(false)
+  expect(stack.held("t2")).toBe(false)
 })
 
 test("while the list stands across the card, keys that fall to nothing go to it, and not those that went elsewhere (#4838)", async () => {
@@ -352,6 +355,15 @@ test("while the list stands across the card, keys that fall to nothing go to it,
   field.blur()
   await drawn()
   expect(document.activeElement).toBe(list)
+  // A dialog whose button rests while it works stays the Person's.
+  const dialog = put(document.body, "div", { role: "dialog", "data-open": "" })
+  const button = put(dialog, "button")
+  button.focus()
+  button.blur()
+  await drawn()
+  expect(document.activeElement).toBe(document.body)
+  dialog.remove()
+  list.focus()
   // Not once it goes, a fall just before it too.
   list.blur()
   leave()
