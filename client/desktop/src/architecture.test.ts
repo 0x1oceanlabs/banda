@@ -541,7 +541,6 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["sidebar-card.spec.ts", 8],
   ["sidebar-foot.spec.ts", 2],
   ["sidebar-group.spec.ts", 5],
-  ["sidebar-hidden.spec.ts", 4],
   ["sidebar-inbox.spec.ts", 9],
   ["sidebar-keys.spec.ts", 6],
   ["sidebar-panes.spec.ts", 4],
