@@ -2,7 +2,6 @@
  * follows the live edge (ADR 0058, ADR 0091). A sub-agent's Pane draws its
  * lane with it (ADR 0103, decision 21). */
 import { useCallback, useEffect, useMemo, useRef } from "react"
-import { useHere } from "@banda/core/react"
 import type { Item, Subagent, SubagentId } from "@banda/contract/agents"
 import {
   MessageScroller,
@@ -149,7 +148,6 @@ export function Transcript({
   // Its Later, to put it off until a usage limit's reset (ADR 0074).
   const later = writers.own?.later
   const turn = working(state)
-  const overlay = useHere((here) => here.next === true)
   const ofLane = lane !== undefined
   // In the new window each Question stands where it was asked (ADR 0199).
   const lines = useMemo(
@@ -260,7 +258,7 @@ export function Transcript({
       defaultScrollPosition="end"
       scrollPreviousItemPeek={PEEK}
     >
-      <MessageScroller overlay={overlay}>
+      <MessageScroller overlay>
         <MessageScrollerViewport
           ref={viewport}
           aria-label={ofLane ? `Sub-agent ${short}` : `Task with ${name}`}
@@ -402,7 +400,7 @@ export function Transcript({
         <div className={CHAT.end}>
           <ScrollToEnd queued={waits.length} forYou={forYou} />
         </div>
-        <Minimap card={overlay} messages={messages} viewport={viewport} />
+        <Minimap card messages={messages} viewport={viewport} />
         <ScrollPlace
           thread={lane?.id ?? thread}
           viewport={viewport}

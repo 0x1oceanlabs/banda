@@ -4,7 +4,7 @@
  * them without drawing any.
  */
 
-/** The workspaces, a widget the window always has (ADR 0064, decision 2). */
+/** The Pager id in existing bar layouts. */
 export const WORKSPACES = "workspaces.list"
 
 /** The workspaces set aside, while they are (ADR 0039, decision 2). */

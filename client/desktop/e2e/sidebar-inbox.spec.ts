@@ -31,7 +31,6 @@ import {
   addWork,
   agentCalls,
   call,
-  firstThread,
   GLASS,
   pickerOf,
   placeOf,
@@ -223,90 +222,6 @@ test("the list's sections: Your turn oldest first, Open newest first, every Task
   await shots(window, "later")
   await placeOf(sidebar, "Archive").last().click()
   await expect(rowsIn(sidebar, "Archive")).toHaveCount(4)
-})
-
-test("inbox zero says how many work and when the next wakes, once a week how many sleep until Someday, and each empty tab says what goes there (ADR 0098, S5b)", async () => {
-  test.setTimeout(300_000)
-  window = await startWindow({ old: true })
-  const { page } = window
-  await firstThread(page)
-  await wide(window)
-  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  const tab = (name: string) =>
-    sidebar.getByRole("tab", { name: new RegExp(`^${name}`) })
-  const panel = sidebar.getByRole("tabpanel")
-
-  // Nothing at all: inbox zero, and no Agent works.
-  await expect(panel).toContainText("Nothing waits for you")
-  await expect(panel).toContainText("No Agent works now")
-  await shots(window, "zero-empty")
-  // Each tab with nothing in it says what goes there; none starts a Thread
-  // (Roma, 2026-11-12).
-  await tab("Working").click()
-  await expect(panel).toContainText("No Agent works now")
-  await expect(panel.getByRole("button")).toHaveCount(0)
-  await shots(window, "working-empty")
-  await tab("Later").click()
-  await expect(panel).toContainText("Nothing for later")
-  await expect(panel).toContainText(/on a Task puts it here\./)
-  await shots(window, "later-empty")
-  await tab("Archive").click()
-  await expect(panel).toContainText("Nothing archived yet")
-  await expect(panel).toContainText(/on a Task closes it here\./)
-  await shots(window, "archive-empty")
-
-  // Two at work, one asleep till a time and one till Someday: inbox zero
-  // says so, and on the week's first, how many sleep until Someday.
-  await tab("Inbox").click()
-  await send(window, "wait one")
-  await send(window, "wait two")
-  await send(window, "soon")
-  call(window, "agents.later", { thread: idOf(window, "soon"), after: "2h" })
-  await send(window, "one day")
-  call(window, "agents.later", {
-    thread: idOf(window, "one day"),
-    someday: true,
-  })
-  await expect(tab("Inbox")).toHaveAccessibleName("Inbox")
-  await expect(panel).toContainText("Nothing waits for you")
-  await expect(panel).toContainText(/2 at work · next wakes at (\S+ )?\d/)
-  const someday = panel.getByRole("button", { name: "1 someday ›" })
-  await expect(someday).toBeVisible()
-  await shots(window, "zero")
-
-  // Told once this week, the next inbox zero in this window says no more:
-  // a call comes and is read and archived.
-  await send(window, "call again")
-  await expect(tab("Inbox")).toHaveAccessibleName("Inbox, 1")
-  await expect(someday).toBeHidden()
-  call(window, "agents.read", { thread: idOf(window, "call again") })
-  call(window, "agents.archive", { thread: idOf(window, "call again") })
-  await expect(tab("Inbox")).toHaveAccessibleName("Inbox")
-  await expect(panel).toContainText(/2 at work · next wakes at (\S+ )?\d/)
-  await expect(someday).toBeHidden()
-
-  // A week on, as this device forgets it told, the line shows Later at
-  // Someday, and the focus goes to Later's tab, never to the page.
-  await page.evaluate(() => {
-    localStorage.removeItem("banda.sidebar.someday")
-    localStorage.removeItem("banda.starts")
-  })
-  await page.reload()
-  await expect(someday).toBeVisible()
-  await someday.click()
-  await expect(tab("Later")).toHaveAttribute("aria-selected", "true")
-  await expect(tab("Later")).toBeFocused()
-  await expect(page.locator("body")).not.toBeFocused()
-  await expect(
-    panel.locator('[data-block="later:someday:head"]')
-  ).toBeInViewport()
-
-  // Told once this week, it tells no more, the window drawn again.
-  await page.evaluate(() => localStorage.removeItem("banda.starts"))
-  await page.reload()
-  await expect(tab("Inbox")).toHaveAttribute("aria-selected", "true")
-  await expect(panel).toContainText(/2 at work · next wakes at (\S+ )?\d/)
-  await expect(someday).toBeHidden()
 })
 
 test("under the pointer the list keeps its order: a call that comes waits, a card that left goes at once, and off the list the new order shows; no pill counts it (ADR 0098, decision 6)", async () => {

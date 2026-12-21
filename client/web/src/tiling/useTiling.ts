@@ -29,14 +29,7 @@ import {
   viewOf,
 } from "./arrange"
 import { type Facts, NO_FACTS, widthIn } from "./engine"
-import {
-  current,
-  focused,
-  type Gone,
-  NONE_GONE,
-  soloed,
-  type Workspaces,
-} from "./model"
+import { current, type Gone, NONE_GONE, soloed, type Workspaces } from "./model"
 import {
   answered,
   answeredTo,
@@ -196,7 +189,6 @@ export function useTiling({
           store.set(dropped(store.get(), id))
         }
       )
-      return drawn.want
     },
     [engine, store, unanswered]
   )
@@ -258,25 +250,18 @@ export function useTiling({
     if (command) sent({ command, focus: false })
   }, [workspaces, ready, front, sent, gone, flow])
 
-  // A change, worked out from what is drawn now and drawn at once; it
-  // gives the Pane it focuses. One the engine refuses is drawn no more
-  // once it says so.
-  const changing = useCallback(
-    (how: Change): Promise<string | undefined> => {
+  // Draw a change at once. If the engine refuses it, its answer
+  // removes that change from the view.
+  const change = useCallback(
+    async (how: Change): Promise<void> => {
       const seen = store.get()
       const now = drawing(seen.state)
       const next = how(now)
-      if (!next || next === now) return Promise.resolve(undefined)
-      if ("command" in next) return Promise.resolve(sent(next))
-      // The view alone.
-      store.set(look(seen, viewOf(next)))
-      return Promise.resolve(focused(next)?.id)
+      if (!next || next === now) return
+      if ("command" in next) sent(next)
+      else store.set(look(seen, viewOf(next)))
     },
     [store, sent, drawing]
-  )
-  const change = useCallback(
-    (how: Change) => changing(how).then(() => undefined),
-    [changing]
   )
   // A Pane's new args are drawn at once, and kept until their event is.
   const update = useCallback(
@@ -358,7 +343,6 @@ export function useTiling({
     standing,
     drawnNow,
     store: readable,
-    changing,
     change,
     update,
     name: naming.said,

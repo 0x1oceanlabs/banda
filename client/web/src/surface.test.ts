@@ -23,8 +23,6 @@ const writes = (source: string) => source.includes(LINE) || OWN.test(source)
 const ALLOWED = [
   // The door's card, alone on its page with a plain line: the door's.
   "client/web/src/door/DoorCard.tsx",
-  // The old window's tab, a tile of its own; it goes with that window.
-  "client/web/src/tiling/Tabs.tsx",
 ]
 
 test("a tile's surface is SURFACE, written once (#4425)", () => {

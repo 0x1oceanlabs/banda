@@ -20,7 +20,7 @@ import { takeLook } from "@banda/ui/lib/look"
 import type { Args } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
-import { arranging, targetsOf, TILING_ACTIONS, type Tiling } from "./actions"
+import { arranging, TILING_ACTIONS, type Tiling } from "./actions"
 import { type Change, NO_VIEW, type Plan, type Step, viewOf } from "./arrange"
 import {
   type Column,
@@ -486,12 +486,12 @@ test("pane.pick takes a Project and a Pane, as an Item carries it, and goes to i
 
   // A pick takes away what lies over the Panes, even to the Pane in
   // focus (ADR 0102, decision 5), and goes to the Pane as it opens on its
-  // Project's machine, the one change that brings it to the left.
+  // Project's machine.
   const reach = vi.fn()
   const hideList = vi.fn(() => true)
   const uncover = vi.fn(() => true)
   const tiling = tilingOf({
-    reach,
+    change: reach,
     hideList,
     uncover,
     paneOn: (_, picked) => ({
@@ -753,22 +753,6 @@ test("Alt+Shift+N onto another Project's workspace is the engine's to refuse in 
   // followed where it goes.
   expect(sent("free")).toMatchObject({ want: uid("e") })
   expect(sent("free")).not.toHaveProperty("refused")
-  // The Pane menu greys out the same workspace, and shows whose each is.
-  inFlow("row")
-  const projects = projectsOf({ [uid("a")]: "Banda", [uid("b")]: "Brand" })
-  const projectOf = lookupOf(projects)
-  const at = { workspace: 0, column: 0, entry: 0 }
-  expect(targetsOf(state, at, projectOf)).toEqual([
-    { owner: projects[0], refused: false },
-    { owner: projects[1], refused: true },
-    { owner: undefined, refused: false },
-  ])
-  inFlow("free")
-  expect(targetsOf(state, at, projectOf).map((one) => one.refused)).toEqual([
-    false,
-    false,
-    false,
-  ])
 })
 
 test("a refused move names the workspace by its number before the move, though the free one it leaves goes; a draft in the machine's own ID hears it is of no Project, as a scratch Project's Thread does (ADR 0102, decisions 1 and 6)", () => {
@@ -990,7 +974,7 @@ test("pane.beside brings what an Item carries beside the Pane in focus, and what
     current: 0,
   }
   expect(how(empty)).toEqual(
-    bringing(empty, uid("a"), pane, tiling.placing(), tiling.projectOf)
+    besiding(empty, uid("a"), pane, tiling.placing(), () => false)
   )
   expect(how(empty)).toBeDefined()
 })
@@ -1005,7 +989,6 @@ test("pane.beside in the new window puts the Task as a tab of the card in front;
     hideList: () => false,
     placing: () => placingOf("free", noProjectOf(projects)),
     projectOf: lookupOf(projects),
-    here: { get: () => ({ next: true }) } as Tiling["here"],
   })
   run(tiling, "pane.beside", { project: uid("a"), pane })
   run(tiling, "pane.unbeside", { thread: "t1" })

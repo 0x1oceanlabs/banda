@@ -6,11 +6,9 @@ import {
   bandaMenu,
   cardTask,
   draftTask,
-  firstThread,
   lineOf,
   nextCard,
   pictures,
-  sharesOf,
   startWindow,
   terminalIn,
   textOf,
@@ -1029,125 +1027,6 @@ test("Terminal: terminal.toml's rows write the file, and a terminal open follows
   await page.keyboard.press("Escape")
   await screen.click()
   await page.screenshot({ path: "test-results/terminal-toml.png" })
-})
-
-test("The old window's Tiling shows the Flow and the widths and writes tiling.toml, and what is the screen's stays look.toml's (ADR 0127, decision 4)", async () => {
-  window = await startWindow({
-    old: true,
-    files: {
-      "config/tiling.toml":
-        'flow = "free"\n\n[columns]\nheights = ["1/2"]\nalone = "1/2"\n' +
-        'default = "1/3"\n\n' +
-        '[rule.git.diff]\nwidth = "1/3"\nopens = "below"\n\n' +
-        '[rule.terminal.terminal]\nwidth = "2/5"\n',
-    },
-    look: "[columns]\nmin = 10\n",
-  })
-  const { page, dir } = window
-  const tiling = join(dir, "config/tiling.toml")
-  const look = join(dir, "config/look.toml")
-  const { thread, composer } = await firstThread(page)
-  await expect(composer).toBeVisible()
-  // The column alone is half the screen, as the file says.
-  await expect.poll(() => sharesOf(thread)).toEqual([50])
-
-  const settings = await openSettings(page)
-  await toSection(settings, "Tiling")
-  await expect(settings.getByRole("heading", { name: "Tiling" })).toBeVisible()
-
-  // The Flow, as the file says it.
-  const flow = settings.getByRole("radiogroup", { name: "Flow" })
-  await expect(flow.getByRole("radio", { name: "free" })).toBeChecked()
-  // The widths, each from its line in the file. A width is a menu of the
-  // Steps.
-  const width = settings.locator('[data-key="columns.default"]')
-  const menu = width.getByRole("combobox", { name: "New column" })
-  await expect(menu).toContainText("1/3")
-  await expect(width.getByRole("button", { name: /^Reset / })).toHaveAttribute(
-    "data-tip",
-    /tiling\.toml:6$/
-  )
-  await expect(
-    settings
-      .locator('[data-key="columns.display"]')
-      .getByRole("radio", { name: "stack" })
-  ).toBeChecked()
-  await page.screenshot({ path: "test-results/settings-tiling.png" })
-
-  // A step picked from the menu is written in the Tiling's file; what is
-  // the screen's stays in look.toml.
-  const written = () => readFileSync(tiling, "utf8")
-  await menu.click()
-  await page.getByRole("option", { name: "2/3" }).click()
-  await expect.poll(written).toContain('default = "2/3"\n')
-  expect(readFileSync(look, "utf8")).toBe("[columns]\nmin = 10\n")
-  await expect(width.getByRole("button", { name: /^Reset / })).toHaveAttribute(
-    "data-tip",
-    /tiling\.toml:\d+$/
-  )
-  // Another share is written through Other…, which is a field in the
-  // menu's place; no step, it is shown, first in the menu.
-  const field = width.getByRole("textbox", { name: "New column" })
-  await menu.click()
-  await page.getByRole("option", { name: "Other…" }).click()
-  await expect(field).toBeFocused()
-  await field.fill("2/5")
-  await field.press("Enter")
-  await expect.poll(written).toContain('default = "2/5"\n')
-  await expect(menu).toContainText("2/5")
-  await expect(menu).toBeFocused()
-  await menu.click()
-  // The menu's, not a row of the sidebar's list.
-  await expect(
-    page.getByRole("listbox").last().getByRole("option").first()
-  ).toHaveText("2/5")
-  await page.getByRole("listbox").last().getByRole("option").first().click()
-  // What is no share is refused in the file's check's words, at the row,
-  // and nothing is written; Esc leaves it as it was, and the Sheet stays.
-  await menu.click()
-  await page.getByRole("option", { name: "Other…" }).click()
-  await field.fill("wide")
-  await field.press("Enter")
-  await expect(width.getByRole("alert")).toContainText(
-    '"wide" is no width: a share of the screen'
-  )
-  await expect(field).toHaveAttribute("aria-invalid", "true")
-  await field.press("Escape")
-  await expect(width.getByRole("alert")).toHaveCount(0)
-  await expect(menu).toContainText("2/5")
-  expect(written()).toContain('default = "2/5"\n')
-
-  // What is the screen's stays in Appearance; the Flow left Agents.
-  // They are no rows there, and the search finds each (ADR 0149).
-  await find(settings, "columns.min")
-  await expect(
-    settings.getByRole("heading", { name: "Appearance" })
-  ).toBeVisible()
-  await expect(
-    settings
-      .locator('[data-key="columns.min"]')
-      .getByRole("button", { name: /^Reset / })
-  ).toHaveAttribute("data-tip", /look\.toml:2$/)
-  await find(settings, "columns.center")
-  await find(settings, "columns.snap")
-  await expect(settings.locator('[data-key="columns.default"]')).toHaveCount(0)
-  await toSection(settings, "Agents")
-  await expect(
-    settings.getByRole("heading", { name: "Agents", exact: true })
-  ).toBeVisible()
-  await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
-
-  // The search finds the Flow in the Tiling's section.
-  await page.keyboard.press("/")
-  await page.keyboard.type("flow")
-  await settings.getByRole("button", { name: /tiling\.toml · flow$/ }).click()
-  await expect(settings.getByRole("heading", { name: "Tiling" })).toBeVisible()
-  await settings.getByRole("button", { name: "Close Settings" }).click()
-
-  // The width chosen in Settings is the next column's: the Thread's is
-  // no longer alone, and both take the new width, two fifths.
-  await page.keyboard.press("Alt+Enter")
-  await expect.poll(() => sharesOf(thread)).toEqual([40, 40])
 })
 
 test("Layout shows the sidebar. Search finds and edits the Agent's steps and the tiles' heights, and shows the rules that tiling.toml keeps (#2742, walk 7)", async () => {

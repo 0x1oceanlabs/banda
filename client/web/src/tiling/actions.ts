@@ -14,7 +14,7 @@
  *   gives `TILING_ACTIONS`, which the Window lists among its own and
  *         every App's, and `platform/workspaces/window.json` copies for
  *         the engine, so `banda keys` names the workspaces as their owner
- *         `arranging` and `targetsOf`, for what the Window asks of the
+ *         `arranging`, for what the Window asks of the
  *         workspaces itself
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
@@ -40,7 +40,6 @@ import {
   closableAt,
   closingWorkspace,
   columnMoved,
-  keptOf,
   moved,
   type Plan,
   refusable,
@@ -48,12 +47,9 @@ import {
   type Step,
   workspaceMoved,
 } from "./arrange"
-import { refusedTo } from "./engine"
 import { isFlow, nextFlow } from "./flow"
 import { filling, grouping, regrouping, shiftingInside } from "./groups"
-import { floorsOf, roomLeft } from "./layout"
 import {
-  bringing,
   closing,
   closingShown,
   picking,
@@ -88,20 +84,15 @@ import {
   focusedColumn,
   fresh,
   go,
-  heighten,
   heightTo,
   isShowing,
-  maximize,
-  move,
   samePane,
   send,
   share,
   shift,
-  type Spot,
   step,
   takesGroup,
   toEdge,
-  widen,
   type Workspaces,
 } from "./model"
 import { factsOf } from "./useTiling"
@@ -111,10 +102,6 @@ import { factsOf } from "./useTiling"
 export type Tiling = {
   /** Changes the workspaces. */
   change: (how: Change) => void
-  /** Changes the workspaces to go to a Pane, which comes to the left of
-   * the screen once it is drawn (ADR 0065, decision 8). Only `pane.pick`
-   * and `pane.follow` ask it (ADR 0087, decision 7). */
-  reach: (how: Change) => void
   /** The workspaces as they are drawn now. */
   drawn: () => Workspaces
   /** A Pane of a Project as it opens on the machine that Project is on,
@@ -137,8 +124,6 @@ export type Tiling = {
   toggleOverview: () => void
   /** Shows the focused Pane over the whole window, or brings it back. */
   zoom: () => void
-  /** Brings the focused column to the middle of the screen, once. */
-  center: () => void
   /** In solo, the workspace in view as the row for a while, or back to
    * solo (ADR 0079); false when the Flow is not solo. */
   glance: () => boolean
@@ -170,37 +155,17 @@ const EDGES = [
   { side: "last", code: "End" },
 ] as const
 
-/**
- * Steps the focused column's width through the look's presets, by what
- * the window shows: a preset its `min` hides is passed over. The new
- * window's card has one border to size by (ADR 0188), so there it is the
- * Agent's column, whatever has the focus (`agentStep`; #2742, row 53).
- */
+/** The card has one border to size by. Its width steps are the
+ * Agent's, whatever has the focus (ADR 0188, #2742 row 53). */
 function resize(tiling: Tiling, by: 1 | -1, wrap = false) {
-  if (tiling.here.get().next) {
-    const room = cardRoom()
-    tiling.change((w) => agentStep(w, leads, room, columnsOf(), by, wrap))
-    return
-  }
-  tiling.change((w) => {
-    const workspace = current(w)
-    const column = workspace.columns[workspace.focus]
-    if (!column) return undefined
-    const look = columnsOf()
-    const floor = floorsOf(workspace.id, look)
-    return resized(w, widen(w, by, look, { floor, wrap }))
-  })
+  const room = cardRoom()
+  tiling.change((w) => agentStep(w, leads, room, columnsOf(), by, wrap))
 }
 
-/** Steps the focused Pane's height through the look's `heights`; in the
- * new window's card, the split panel's tile in focus (`tileStep`, #4201). */
+/** Steps the focused tile in a split side panel (#4201). */
 function heightening(tiling: Tiling, by: 1 | -1, wrap = false) {
-  if (tiling.here.get().next) {
-    const room = tileRoom()
-    tiling.change((w) => tileStep(w, leads, room, columnsOf(), by, wrap))
-    return
-  }
-  tiling.change((w) => resized(w, heighten(w, by, columnsOf(), { wrap })))
+  const room = tileRoom()
+  tiling.change((w) => tileStep(w, leads, room, columnsOf(), by, wrap))
 }
 
 /** Goes to a Pane where a workspace shows it, or opens it (`pane.pick`):
@@ -221,7 +186,7 @@ function pick(tiling: Tiling, args?: Args, follow = false): void {
     cardFollows((one) =>
       samePane(one, { project: picked.project, pane }, identityOf)
     )
-  tiling.reach((w) =>
+  tiling.change((w) =>
     picked && pane
       ? picking(w, picked.project, pane, tiling.placing())
       : focusEntry(w, entry as string)
@@ -356,26 +321,6 @@ const moveFocused = (tiling: Tiling, how: (w: Workspaces) => Workspaces) =>
     moving(w, how, tiling.projectOf, tiling.placing().scratch)
   )
 
-/** Each workspace as the Pane menu's "To workspace" offers it to the
- * Pane at `spot`, as `moving` would move it: its Project, and whether the
- * engine refuses the move there, as its rule foresees (ADR
- * 0102, decision 6). */
-export function targetsOf(
-  state: Workspaces,
-  spot: Spot,
-  projectOf: (project: ProjectId) => ProjectSummary | undefined
-): { owner?: ProjectSummary; refused: boolean }[] {
-  const workspace = state.list[spot.workspace]
-  const column = workspace.columns[spot.column]
-  const entry = column.entries[spot.entry].id
-  const whole = takesGroup(column)
-  const refused = refusedTo(keptOf(state), factsNow(), entry, whole)
-  return state.list.map((w) => ({
-    owner: w.project === undefined ? undefined : projectOf(w.project),
-    refused: refused.has(w.id),
-  }))
-}
-
 /** The Tiling's actions, as the top of this file says. */
 export const TILING_ACTIONS: readonly Action<Tiling>[] = [
   ...DIRECTIONS.map((direction) => ({
@@ -388,11 +333,7 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     // the overview the arrows are the overview's own.
     when: () => !cardCovered(),
     run: (tiling: Tiling) =>
-      tiling.change((w) =>
-        tiling.here.get().next
-          ? cardStep(w, leads, direction, !cardSides())
-          : move(w, direction)
-      ),
+      tiling.change((w) => cardStep(w, leads, direction, !cardSides())),
   })),
   ...DIRECTIONS.map((direction) => ({
     id: `pane.move-${direction}`,
@@ -424,46 +365,32 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
   })),
   {
     id: "column.wider",
-    section: "Columns",
-    title: "Make the column wider",
+    section: "Panes",
+    title: "Make the Agent wider",
     keys: [{ code: "ArrowRight", mod: true, more: true }],
     run: (tiling) => resize(tiling, 1),
   },
   {
     id: "column.narrower",
-    section: "Columns",
-    title: "Make the column narrower",
+    section: "Panes",
+    title: "Make the Agent narrower",
     keys: [{ code: "ArrowLeft", mod: true, more: true }],
     run: (tiling) => resize(tiling, -1),
   },
   {
     id: "column.next-width",
-    section: "Columns",
-    title: "The column's next width, round",
+    section: "Panes",
+    title: "Next width of the Agent",
     // As niri's Mod+R and Mod+Shift+R.
     keys: [{ code: "KeyR", mod: true }],
     run: (tiling) => resize(tiling, 1, true),
   },
   {
     id: "column.previous-width",
-    section: "Columns",
-    title: "The column's previous width, round",
-    // Alt+Shift+R is the height now, as niri's; Alt+Ctrl+Left steps back.
-    // In the new window, which has no heights, it is this one's
-    // (`keyedIn`).
+    section: "Panes",
+    title: "Previous width of the Agent",
+    // Also takes the keys of pane.next-height (`keyedIn`).
     run: (tiling) => resize(tiling, -1, true),
-  },
-  {
-    id: "column.fill",
-    section: "Columns",
-    title: "The column as wide as the room the others leave",
-    // As niri's Mod+Ctrl+F.
-    keys: [{ code: "KeyF", mod: true, more: true }],
-    run: (tiling) =>
-      tiling.change((w) => {
-        const width = roomLeft(current(w))
-        return width === undefined ? undefined : resized(w, fill(w, width))
-      }),
   },
   {
     id: "column.width",
@@ -477,14 +404,6 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
       if (typeof width !== "string" || share(width) === undefined) return
       tiling.change((w) => resized(w, fill(w, width)))
     },
-  },
-  {
-    id: "column.center",
-    section: "Columns",
-    title: "The column in the middle of the screen",
-    // As niri's Mod+C.
-    keys: [{ code: "KeyC", mod: true }],
-    run: (tiling) => tiling.center(),
   },
   // As niri's Mod+Home and End, and Mod+Ctrl+Home and End.
   ...EDGES.flatMap(({ side, code }) => [
@@ -659,8 +578,8 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
   },
   {
     id: "column.maximize",
-    section: "Columns",
-    title: "The column the whole screen wide, or back",
+    section: "Panes",
+    title: "The Agent or the side panel over the whole card, and back",
     // As niri's Mod+F. In the new window (ADR 0188) a column is a side of
     // the one card: the side in focus has the card whole, or gives it
     // back, which this device's view keeps and the engine's column does
@@ -671,17 +590,14 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     // same place.
     keys: [{ code: "KeyF", mod: true }],
     run: (tiling) => {
-      if (!tiling.here.get().next) tiling.change((w) => resized(w, maximize(w)))
-      else {
-        const sides = cardSides()
-        if (sides) tiling.change((w) => threadFirst(w, leads))
-        tiling.change((w) => sideWhole(w, sides))
-      }
+      const sides = cardSides()
+      if (sides) tiling.change((w) => threadFirst(w, leads))
+      tiling.change((w) => sideWhole(w, sides))
     },
   },
   {
     id: "overview.toggle",
-    section: "Workspaces",
+    section: "Tasks",
     title: "Overview of every window",
     keys: [{ code: "KeyO", mod: true }],
     run: (tiling) => tiling.toggleOverview(),
@@ -884,20 +800,14 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     section: "Panes",
     title: "Bring a Pane beside the one in focus",
     unlisted: true,
-    // In the new window (ADR 0188) it does another thing until the old
-    // one goes: one card shows one Group, so the Task comes as a tab of
-    // the card, which this device's view keeps (`besiding`, row 96).
+    // A Task brought beside another joins its card as a tab (row 96).
     run: (tiling, args) => {
       const picked = pickOf(args)
       if (!picked) return
       tiling.uncover()
       tiling.hideList()
       const { project, pane } = picked
-      tiling.change((w) =>
-        tiling.here.get().next
-          ? besiding(w, project, pane, tiling.placing(), leads)
-          : bringing(w, project, pane, tiling.placing(), tiling.projectOf)
-      )
+      tiling.change((w) => besiding(w, project, pane, tiling.placing(), leads))
     },
   },
   {

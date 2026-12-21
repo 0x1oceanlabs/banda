@@ -9,8 +9,6 @@
 import { useState } from "react"
 import { DEFAULT_KEYS, type Mod } from "@banda/contract/look"
 import { tomlOf } from "@banda/contract/settings"
-import type { Here } from "@banda/core"
-import { useHere } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import { Card } from "@banda/ui/components/card"
 import { Kbd } from "@banda/ui/components/kbd"
@@ -51,12 +49,6 @@ const HELD = [
   { one: "super", name: isMac ? "⌘ Command" : "Super" },
 ] as const
 
-const COLUMNS = [
-  ["column.next-width", "The column's next width"],
-  ["column.maximize", "The column the whole screen wide"],
-  ["column.wider", "The column wider"],
-  ["workspace.go-1", "Go to workspace 1"],
-] as const
 const CARDS = [
   ["column.next-width", "Next width of the Agent"],
   ["column.maximize", "The Agent or the side panel over the whole card"],
@@ -67,21 +59,17 @@ const CARDS = [
 /** Banda's keys Settings shows as they read with the mod, by action: the
  * window's own, with the Apps' usual ones (`Action.usual`) by their own
  * titles before the last two. It names no App's. */
-const shownIn = (next: boolean): readonly (readonly [string, string])[] => [
-  // The new window has neither columns nor workspaces (#3957).
-  ...(next ? CARDS : COLUMNS),
+const shown: readonly (readonly [string, string])[] = [
+  ...CARDS,
   ...usuals.map((action) => [action.id, action.title] as const),
   ["menu.open", "Banda menu"],
   ["pane.close", "Close the Pane"],
 ]
 
-const nextOf = (here: Here) => here.next === true
-
 /** The mod, picked; still, with `refused` said, where the Person may not
  * change it. */
 export function ModCard({ refused: still }: { refused?: string }) {
   const keys = useLookKeys()
-  const next = useHere(nextOf)
   const now = keys.mod
   const keyFor = useKeyLabel()
   const { refused, write } = useWrite({ against: now })
@@ -230,7 +218,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
         </div>
       )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-6 gap-y-1 text-meta">
-        {shownIn(next).map(([action, title]) => {
+        {shown.map(([action, title]) => {
           const key = keyFor(action)
           return (
             key && (

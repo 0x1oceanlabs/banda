@@ -1,7 +1,6 @@
 /**
  * The sidebar's card (ADR 0098, S6a) defaults to two lines in every
- * section. The old window defaults to three and sidebar-group.spec.ts
- * tries its other sizes. In the new window only the Mark takes the call's
+ * section. Only the Mark takes the call's
  * colour. An asking card says Asks and its question; Failed
  * is red, says why, and has nothing on its right; Done is green with its
  * note, which is never red; Woke is yellow and says who put it off. Later
@@ -12,41 +11,19 @@
  * Threads start from outside the Window, as `banda call` starts them: one
  * whose first message says "wait" works until it is finished, "fail" fails
  * and "ask" asks; any other is answered at once and, unseen, calls its
- * Person. A Thread away from its Project's workspace bears a small diamond
- * at the start of line 3's right (ADR 0102, decision 6), shot as
- * `sidebar-s6a-away-*`.
- *
- * S6b: another machine's card, arc's, is an ordinary card, its icon on
- * line 3, alone where sidebar.toml asks; a long title fades out at its end and shows whole beside the
- * sidebar after a 500 ms rest; the small inbox draws the same cards.
- * Shot as `sidebar-s6b-*.png`.
- *
- * A working card says what its Agent does, held as its Mark shows it (ADR
- * 0099, M3b): line 2's words, its time at a usage limit, and what a
- * screen reader hears. The Working tab with its
- * Agents each at something else is shot as `sidebar-m3b-working-*`.
- *
- * F1b: a Done card shows on line 2's right how many lines its last work
- * added and removed, `+2 −1` in grey; a Failed card nothing there. Shot as
- * `sidebar-f1b-diff-*`.
- *
- * F2: a Thread that links a pull request shows its chip there instead,
- * `#1061 ✓`, its glyph alone in a colour; several show how many. The
- * engine reads them through a `gh` of the test's own. Shot as
- * `sidebar-f2-chips-*`.
+ * Person.
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { GITHUB } from "../../../sdk/contract/test/built"
-import { fakeGh, standInGh } from "./gh"
+import { standInGh } from "./gh"
 import { type Arc, newArc, put, withArc } from "./arc"
 import {
   addWork,
   agentSays,
   call,
   finish,
-  firstThread,
   GLASS,
   leaveSidebar,
   placeOf,
@@ -70,22 +47,6 @@ test.afterEach(async () => {
   arc?.close()
   arc = stopArc = undefined
 })
-
-/** The Flow's button, on the bar beside the workspaces (ADR 0098,
- * decision 20). */
-const flowOf = (page: Page) =>
-  page.getByRole("banner").getByRole("button", { name: /^Flow: / })
-
-/** Picks the Flow `name` in its menu, which Esc then closes. */
-async function pickFlow(page: Page, name: "Free" | "Row") {
-  await flowOf(page).click()
-  await page
-    .getByRole("menuitemradio", { name: new RegExp(`^${name}`) })
-    .click()
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("menuitemradio")).toHaveCount(0)
-  await expect(flowOf(page)).toHaveAccessibleName(`Flow: ${name}`)
-}
 
 /** The id of Work's Thread named `title`. */
 const idOf = (window: Window, title: string) => threadNamed(window, title)!.id
@@ -172,23 +133,6 @@ async function shots(
         path: `test-results/sidebar-${step}-${name}-${card}-${mode}.png`,
         animations: "disabled",
       })
-  }
-}
-
-/**
- * `card` with the focus, its action over it, dark and light, as
- * `sidebar-s6a-<name>-focus-<mode>`. The action shows by the focus here:
- * Tailwind's hover asks for (hover: hover), which the window under test
- * does not match.
- */
-async function focusShots(window: Window, name: string, card: Locator) {
-  for (const mode of ["dark", "light"] as const) {
-    await look(window, mode)
-    await card.hover()
-    await card.locator("xpath=..").screenshot({
-      path: `test-results/sidebar-s6a-${name}-focus-${mode}.png`,
-    })
-    await leaveSidebar(window.page)
   }
 }
 
@@ -303,114 +247,6 @@ test("cards default to two lines in every section and only the Mark takes the ca
   const archived = cardOf(sidebar, "old one")
   await expect(linesOf(archived)).toHaveCount(2)
   await shots(window, "later", { later, archived })
-})
-
-test("a Thread away from its Project's workspace bears a small diamond at the start of line 3's right, which the card's acts never cover: the Later clock, or Wake in Later (ADR 0102, decision 6; S6b)", async () => {
-  test.setTimeout(180_000)
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
-  const { page } = window
-  await firstThread(page)
-  await wide(window)
-  const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
-  const stray = cardOf(panel, "stray one")
-  const asks = cardOf(panel, "please ask first")
-
-  // In free, two Threads of Work start on a workspace of no Project: one
-  // answered while the Person looks, one that asks.
-  await pickFlow(page, "Free")
-  await page.getByRole("button", { name: "New workspace" }).click()
-  const box = page
-    .getByRole("region", { name: "New Task" })
-    .getByRole("textbox", { name: "Message to Fake AI" })
-  const start = async (text: string) => {
-    await page.keyboard.press("Alt+Enter")
-    await expect(box).toBeFocused()
-    await box.fill(text)
-    await box.press("Enter")
-    await expect(
-      page.getByRole("region", { name: text, exact: true })
-    ).toBeVisible()
-  }
-  await start("stray one")
-  await expect
-    .poll(() => threadNamed(window, "stray one")?.latest?.state)
-    .toBe("done")
-  await start("please ask first")
-  await expect(asks).toContainText("Asks Run a check")
-  await expect(stray.locator(".lucide-diamond")).toHaveCount(0)
-
-  /** `card`'s diamond: at the start of line 3's right, after its Project
-   * and before its Harness's emblem, never on line 1's right. A screen
-   * reader hears it once, in the card's description. While the card's act
-   * `name` shows, the time hides under it and the diamond stays in
-   * sight. */
-  const away = async (card: Locator, name: string) => {
-    const diamond = linesOf(card).nth(2).locator(".lucide-diamond")
-    await expect(diamond).toBeVisible()
-    await expect(card.locator(".lucide-diamond")).toHaveCount(1)
-    await expect(diamond).toHaveAttribute("aria-hidden", "true")
-    await expect(
-      card.getByTitle("Away from its Project's workspace")
-    ).toBeVisible()
-    await expect(card).toHaveAttribute(
-      "aria-description",
-      /Away from its Project's workspace$/
-    )
-    const mark = (await diamond.boundingBox())!
-    // Line 3's right starts with it, before the emblem.
-    const third = linesOf(card).nth(2)
-    const right = third.locator(":scope > span").last().locator(":scope > *")
-    await expect(right.first()).toHaveAttribute(
-      "title",
-      "Away from its Project's workspace"
-    )
-    const project = (await third
-      .locator("[data-slot=fade-text]")
-      .boundingBox())!
-    const emblem = (await right.last().boundingBox())!
-    expect(mark.x).toBeGreaterThanOrEqual(project.x + project.width)
-    expect(mark.x + mark.width).toBeLessThanOrEqual(emblem.x)
-    // The acts show under the pointer: a card takes no focus (S7b).
-    await card.hover()
-    const action = card
-      .locator("xpath=..")
-      .locator(`[data-act="${name.toLowerCase()}"]`)
-    await expect(action).toBeVisible()
-    await expect(action).toHaveAttribute("aria-label", name)
-    // The time fades out where the acts show (spec S7a).
-    await expect(card.locator("[data-acts-time]")).toHaveCSS("opacity", "0")
-    await expect(diamond).toBeVisible()
-    const box = (await action.boundingBox())!
-    // §2.5's size, level with line 1.
-    const line = (await linesOf(card).first().boundingBox())!
-    expect(box.height).toBe(20)
-    expect(box.y + box.height / 2).toBeCloseTo(line.y + line.height / 2, 0)
-    await leaveSidebar(card.page())
-    await expect(card.locator("[data-acts-time]")).toHaveCSS("opacity", "1")
-  }
-
-  // Back in the row, Work has its own workspace: both stand away from it.
-  await pickFlow(page, "Row")
-  await leaveSidebar(page)
-  await expect(linesOf(stray)).toHaveCount(3)
-  await expect(linesOf(asks)).toHaveCount(3)
-  await away(stray, "Later")
-  await away(asks, "Later")
-  await shots(window, "away", { "open-3": stray, "turn-3-asks": asks })
-  await focusShots(window, "away-turn-3-asks", asks)
-
-  // Put off, its act is Wake: the diamond stays in sight beside it.
-  call(window, "agents.later", {
-    thread: idOf(window, "stray one"),
-    after: "2h",
-  })
-  await expect.poll(() => threadNamed(window, "stray one")?.later).toBeTruthy()
-  await sidebar.getByRole("tab", { name: /^Later/ }).click()
-  await leaveSidebar(page)
-  await expect(linesOf(stray)).toHaveCount(3)
-  await away(stray, "Wake")
-  await focusShots(window, "away-later-3", stray)
 })
 
 /** The counts always on the bar. */
@@ -588,35 +424,6 @@ test("another machine's card is an ordinary card, its icon on line 2; a long tit
  * "Thu 0:30" past midnight. */
 const GOES_ON = String.raw`([A-Z][a-z]{2} )?\d{1,2}:\d\d`
 
-// ADR 0099, step 3 (M3b): line 2 of a working card says what its Agent
-// does, by the same hold as its Mark. These are drawn in Your turn,
-// where the list holds each under the pointer as its Agent starts work
-// again.
-test("a Done card shows on line 2's right how many lines its last work added and removed, in grey; a Failed card nothing there (ADR 0098, decision 8; F1b)", async () => {
-  test.setTimeout(180_000)
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
-  const { page } = window
-  await firstThread(page)
-  await wide(window)
-  const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
-  await leaveSidebar(page)
-  // The fake Agent's edit takes notes.md from three lines to four, one of
-  // them changed: two added, one removed.
-  for (const text of ["edit the notes", "fail now"])
-    call(window, "agents.send", { harness: "fake", text, settings: null })
-  const done = cardOf(panel, "edit the notes")
-  const failed = cardOf(panel, "fail now")
-  await expect(done.getByRole("img", { name: "Done" })).toBeVisible()
-  await expect(failed.getByRole("img", { name: "Failed" })).toBeVisible()
-  const diff = done.locator("[data-diff]")
-  await expect(diff).toHaveText("+2 −1")
-  // In grey: the text's muted colour, never a call's.
-  expect(await colourOf(diff)).not.toBe(await markColourOf(done))
-  await expect(failed.locator("[data-diff]")).toHaveCount(0)
-  await shots(window, "diff", { done, failed }, "f1b")
-})
-
 // The engine, and the gh it runs, are not the Person's on GitHub: a token
 // in the tests' own shell, as an Agent's in a trusted Project has, never
 // reaches them, nor does the machine's gh sign-in (#3665).
@@ -660,97 +467,6 @@ process.exit(1)
   } finally {
     rmSync(bin, { recursive: true, force: true })
   }
-})
-
-// F2: line 2's right of a Thread that links a pull request (ADR 0098,
-// decision 8; ADR 0076).
-test("a Thread that links pull requests shows them on line 2's right, its glyph alone in a colour, several as how many; a Failed card nothing there; they make no row of their own (ADR 0098, decision 8; F2)", async () => {
-  test.setTimeout(240_000)
-  const bin = fakeGh({
-    1061: "SUCCESS",
-    1062: "RUNNING",
-    1063: "FAILURE",
-    1064: "MERGED",
-    1065: "FAILURE",
-    1066: "SUCCESS",
-    1067: "MERGED",
-    1068: "FAILURE",
-  })
-  window = await startWindow({
-    old: true,
-    look: 'mode = "dark"\n',
-    env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
-  })
-  const { page } = window
-  await firstThread(page)
-  await wide(window)
-  const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
-  await leaveSidebar(page)
-  // Each Thread, its title, and the pull requests it links.
-  const threads = [
-    ["chip one", "Ship the PR chip", [1061]],
-    ["chip two", "Run the window tests", [1062]],
-    ["chip three", "Mend the e2e on CI", [1063]],
-    ["chip four", "Land the card lines", [1064]],
-    ["chip five", "Split the sidebar work", [1065, 1066, 1067]],
-    ["fail now", "Bump the engine", [1068]],
-  ] as const
-  for (const [text, title] of threads) {
-    call(window, "agents.send", { harness: "fake", text, settings: null })
-    await expect.poll(() => threadNamed(window, text)?.id).toBeTruthy()
-    call(window, "agents.rename", { thread: idOf(window, text), title })
-  }
-  for (const [, title, pulls] of threads)
-    for (const number of pulls)
-      call(window, "pulls.link", {
-        pull: `https://github.com/o/r/pull/${number}`,
-        thread: idOf(window, title),
-      })
-  const [passed, running, failing, merged, several, failed] = threads.map(
-    ([, title]) => cardOf(panel, title)
-  )
-  await expect(failed!.getByRole("img", { name: "Failed" })).toBeVisible()
-  const chipOf = (card: Locator) => card.locator("[data-pull]")
-  for (const [card, text, state] of [
-    [passed, "#1061 ✓", "passed"],
-    [running, "#1062 •", "running"],
-    [failing, "#1063 ✗", "failed"],
-    [merged, "#1064 merged", "merged"],
-    // The first, failing, most needs the Person.
-    [several, "3 PRs ✗", "failed"],
-  ] as const) {
-    await expect(chipOf(card!)).toHaveText(text)
-    await expect(chipOf(card!)).toHaveAttribute("data-pull", state)
-  }
-  // Only the glyph takes a colour, its checks' own; the rest is grey.
-  const glyph = (card: Locator) => chipOf(card).locator("span")
-  expect(await colourOf(glyph(passed!))).toBe(await tokenOf(page, "--added"))
-  expect(await colourOf(glyph(failing!))).toBe(
-    await tokenOf(page, "--destructive")
-  )
-  expect(await colourOf(chipOf(passed!))).not.toBe(
-    await colourOf(glyph(passed!))
-  )
-  // A screen reader hears it in words.
-  await expect(passed!).toHaveAttribute(
-    "aria-description",
-    /Pull request 1061, checks passed/
-  )
-  await expect(several!).toHaveAttribute(
-    "aria-description",
-    /3 pull requests\. Pull request 1065, checks failed/
-  )
-  // Failed keeps nothing on the right; the items on the Threads are no
-  // rows of their own.
-  await expect(chipOf(failed!)).toHaveCount(0)
-  await expect(panel.getByRole("option", { name: /^#10/ })).toHaveCount(0)
-  await shots(
-    window,
-    "chips",
-    { passed, running, failing, merged, several } as Record<string, Locator>,
-    "f2"
-  )
 })
 
 test("a working card says what its Agent does as its Mark shows it: the command it runs, no events for 3m once it says nothing, and at its usage limit when it goes on, on line 1's right too (ADR 0099, M3b)", async () => {

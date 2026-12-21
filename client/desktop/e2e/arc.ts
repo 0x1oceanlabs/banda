@@ -694,16 +694,13 @@ export const withArc = async (
     dir,
     sidebar = 'group = "project"\n',
     files = {},
-    old = false,
   }: {
     dir?: string
     sidebar?: string
     files?: Record<string, string>
-    old?: boolean
   } = {}
 ) => {
   const window = await startWindow({
-    old,
     look: 'mode = "dark"\n',
     sidebar,
     files: {

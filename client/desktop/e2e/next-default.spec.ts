@@ -1,11 +1,14 @@
-/**
- * The new window is the default (ADR 0188, decision 2, as Roma said on
- * 2026-12-17, #4057): a device that never chose draws it, and one that
- * chose keeps its choice across a start, the old window too. Its pictures
- * are `next-default-*.png`.
- */
+/** The card is the only Window. Old device settings do not change the
+ * arrangement the engine keeps (ADR 0188, decision 6). */
 import { expect, test } from "@playwright/test"
-import { pictures, startWindow, type Window } from "./window"
+import {
+  cardTask,
+  cardTab,
+  nextCard,
+  pictures,
+  startWindow,
+  type Window,
+} from "./window"
 
 let window: Window | undefined
 test.afterEach(async () => {
@@ -22,35 +25,36 @@ async function leave({ app, page }: Window): Promise<void> {
   await app.close()
 }
 
-test("a device that never chose draws the new window; one that chose the old or the new keeps it when it starts again (#4057)", async () => {
+test("the card restores a Task with its tabs even when this device had chosen the old window (#5010)", async () => {
   window = await startWindow()
-  const drawn = (shown: Window) => ({
-    next: shown.page.locator("[data-next-side]"),
-    old: shown.page.locator("[data-strip]").first(),
-  })
-  // Never chose: the new window, and Settings says it is the default.
-  await expect(drawn(window).next).toBeVisible()
+  const { page, dir } = window
+  await expect(page.locator("[data-next-side]")).toBeVisible()
+  const { card } = await cardTask(window)
+  await page.keyboard.press("Alt+KeyE")
+  await expect(cardTab(page, "Work")).toBeVisible()
+  await expect(card.getByText("You said: hello")).toBeVisible()
   await pictures(window, "next-default")
+  const panes = () =>
+    JSON.parse(window!.banda("call", "workspaces.list")).ok.workspaces.flatMap(
+      (w: { columns: { panes: { id: string }[] }[] }) =>
+        w.columns.flatMap((c) => c.panes.map((p) => p.id))
+    )
+  await expect.poll(panes).toHaveLength(2)
+  const kept = panes()
+  await page.evaluate(() => localStorage.setItem("banda.window", "old"))
+  await leave(window)
+  window = await startWindow({ dir })
+  await expect(nextCard(window.page).getByText("You said: hello")).toBeVisible()
+  await expect(cardTab(window.page, "Work")).toBeVisible()
+  expect(panes()).toEqual(kept)
   await window.page.keyboard.press("Alt+Comma")
-  const row = window.page.locator('[data-key="window-next"]')
-  await expect(row).toContainText("It is the default now")
-  await expect(row.getByRole("switch")).toHaveAttribute("aria-checked", "true")
+  const settings = window.page.getByRole("region", {
+    name: "Settings",
+    exact: true,
+  })
+  await expect(settings).toBeVisible()
+  await expect(
+    settings.getByRole("switch", { name: "The new window" })
+  ).toHaveCount(0)
   await pictures(window, "next-default-settings")
-
-  // Chose the old window: it is kept, over the default, at the next start.
-  window.banda("act", "window.next")
-  await expect(drawn(window).next).toHaveCount(0)
-  const { dir } = window
-  await leave(window)
-  window = await startWindow({ dir })
-  await expect(drawn(window).old).toBeVisible()
-  await expect(drawn(window).next).toHaveCount(0)
-  await pictures(window, "next-default-old")
-
-  // Chose the new one again: kept too.
-  window.banda("act", "window.next")
-  await expect(drawn(window).next).toBeVisible()
-  await leave(window)
-  window = await startWindow({ dir })
-  await expect(drawn(window).next).toBeVisible()
 })

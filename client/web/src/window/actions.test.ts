@@ -18,8 +18,7 @@ import type { ActionKeys } from "@banda/contract/look"
 import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
-import { Which } from "./which"
-import { byHand, IN_NEXT, IN_OLD, keyedIn } from "./keys"
+import { byHand, CARD_ACTIONS, keyedIn } from "./keys"
 import { TILING_ACTIONS } from "../tiling/actions"
 import { sideWhole } from "../tiling/card"
 import { current, open, start } from "../tiling/model"
@@ -135,37 +134,16 @@ test("a Project's verbs and the menu at a route do what the sidebar's buttons di
   expect(settings).toHaveBeenCalledTimes(1)
 })
 
-test("bar.edit starts Edit bar in the new window alone, on the widget it names (#3926)", () => {
+test("bar.edit starts Edit bar, on the widget it names (#3926)", () => {
   const editBar = vi.fn()
-  const here = { get: () => ({ project: "a", next: true }) }
   runAction(shellOf({ editBar }), "bar.edit")
-  expect(editBar).not.toHaveBeenCalled()
-  runAction(shellOf({ editBar, here }), "bar.edit")
   expect(editBar).toHaveBeenLastCalledWith({})
-  runAction(shellOf({ editBar, here }), "bar.edit", { widget: "clock.now" })
+  runAction(shellOf({ editBar }), "bar.edit", { widget: "clock.now" })
   expect(editBar).toHaveBeenLastCalledWith({ card: "clock.now" })
 })
 
-test("window.next draws the old window on this device and back to the new one, its default, and writes no file nor calls the engine, as the choice is the device's (ADR 0188, decision 2; #4057)", () => {
-  const writeSetting = vi.fn(() => Promise.resolve([] as string[]))
-  const command = vi.fn(() => Promise.resolve({}))
-  const which = new Which()
-  const shell = shellOf({
-    switchWindow: which.switch,
-    writeSetting,
-    engine: { command },
-  })
-  expect(which.get()).toBe(true)
-  runAction(shell, "window.next")
-  expect(which.get()).toBe(false)
-  runAction(shell, "window.next")
-  expect(which.get()).toBe(true)
-  expect(writeSetting).not.toHaveBeenCalled()
-  expect(command).not.toHaveBeenCalled()
-})
-
-test("in the new window the Tiling's actions have no key in force but a new Pane's, a close's, a side whole, the Agent wider and narrower and its set widths, the split panel's tile taller and shorter, the zoom, the overview and the steps between the Agent and its tabs, which its card draws, and every other keeps its own (ADR 0188)", () => {
-  const left = new Set(IN_NEXT.map((action) => action.id))
+test("the card's actions and keys act on what it draws (ADR 0188)", () => {
+  const left = new Set(CARD_ACTIONS.map((action) => action.id))
   expect(
     TILING_ACTIONS.filter((action) => left.has(action.id)).map(({ id }) => id)
   ).toEqual([
@@ -187,53 +165,29 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     "pane.close",
     "pane.reopen",
   ])
-  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 17 - 4)
-  // Nor have the old sidebar's tabs, which a list in sections has none of.
-  expect(
-    IN_OLD.filter(({ id, scope }) => scope === "sidebar" && !left.has(id)).map(
-      ({ id }) => id
-    )
-  ).toEqual([
-    "sidebar.tab-inbox",
-    "sidebar.tab-working",
-    "sidebar.tab-later",
-    "sidebar.tab-archive",
-  ])
+  expect(CARD_ACTIONS.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 17)
   // None left there is named for a column or a workspace: it has neither.
   expect(
-    IN_NEXT.filter(({ title, section }) =>
+    CARD_ACTIONS.filter(({ title, section }) =>
       /column of|the column|columns$|workspace/i.test(`${title} ${section}`)
     ).map(({ id }) => id)
   ).toEqual([])
-  // The Task before, what brings back the Pane closed last, the key to the
-  // list and the pin of the card picked are the new window's alone: the
-  // one the Person knows, frozen, has no key for them (decision 7).
-  expect(
-    ACTIONS.filter((action) => !IN_OLD.includes(action)).map(({ id }) => id)
-  ).toEqual([
-    "group.before",
-    "pane.reopen",
-    "sidebar.focus",
-    "sidebar.pin-picked",
-  ])
   const runOf = new Map(ACTIONS.map(({ id, run }) => [id, run]))
   // A close there asks first where the Pane says what it ends
-  // (`closing.ts`); the window the Person knows closes as it did.
+  // (`closing.ts`).
   const close = (list: typeof ACTIONS) =>
     list.find((action) => action.id === "pane.close")
-  expect(close(IN_NEXT)?.run).not.toBe(close(ACTIONS)?.run)
+  expect(close(CARD_ACTIONS)?.run).not.toBe(close(ACTIONS)?.run)
   expect(
-    IN_NEXT.filter((action) => action.run !== runOf.get(action.id)).map(
+    CARD_ACTIONS.filter((action) => action.run !== runOf.get(action.id)).map(
       ({ id }) => id
     )
   ).toEqual(["pane.close"])
-  // Alt+Shift+R steps back there, where no Pane has a height, and is a
-  // height's still in the window the Person knows (row 53): Banda's own
-  // before the look comes, then as the engine says, the Person's too.
-  const runs = (next: boolean, code: string, inForce: ActionKeys[]) => {
+  // Alt+Shift+R steps back through the Agent's widths (row 53).
+  const runs = (code: string, inForce: ActionKeys[]) => {
     const down = { code, altKey: true, shiftKey: true }
     const press = { key: "", ctrlKey: false, metaKey: false, ...down }
-    return actionFor(keyedIn(next, inForce), press)?.id
+    return actionFor(keyedIn(inForce), press)?.id
   }
   const held = {
     alt: true,
@@ -247,34 +201,29 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     { id: "column.previous-width", keys: [] },
   ]
   for (const inForce of [[], said("KeyR")]) {
-    expect(runs(true, "KeyR", inForce)).toBe("column.previous-width")
-    expect(runs(false, "KeyR", inForce)).toBe("pane.next-height")
+    expect(runs("KeyR", inForce)).toBe("column.previous-width")
   }
-  expect(runs(true, "KeyY", said("KeyY"))).toBe("column.previous-width")
-  expect(runs(true, "KeyR", said("KeyY"))).toBeUndefined()
+  expect(runs("KeyY", said("KeyY"))).toBe("column.previous-width")
+  expect(runs("KeyR", said("KeyY"))).toBeUndefined()
   // The arrows that went on to the workspace past a column's end step the
   // tabs there, wherever the Person has put them (#3927).
-  const arrow = (next: boolean, code: string, inForce: ActionKeys[] = []) => {
+  const arrow = (code: string, inForce: ActionKeys[] = []) => {
     const down = { code, altKey: true, shiftKey: false }
     const press = { key: "", ctrlKey: false, metaKey: false, ...down }
-    return actionFor(keyedIn(next, inForce), press)?.id
+    return actionFor(keyedIn(inForce), press)?.id
   }
-  expect(arrow(true, "ArrowDown")).toBe("pane.focus-down")
-  expect(arrow(false, "ArrowDown")).toBe("pane.focus-down-or-workspace")
+  expect(arrow("ArrowDown")).toBe("pane.focus-down")
   const down = { id: "pane.focus-down-or-workspace" }
   const moved = [{ ...down, keys: [{ ...held, shift: false, code: "KeyJ" }] }]
-  expect(arrow(true, "KeyJ", moved)).toBe("pane.focus-down")
-  expect(arrow(true, "ArrowDown", moved)).toBeUndefined()
-  // The key of a column the whole screen wide gives the card's side in
-  // focus the card: a change of what this device looks at, where the
-  // window the Person knows asks the engine (#3254). The action itself
-  // chooses, so `banda act`, which is no hand, does what the key does.
+  expect(arrow("KeyJ", moved)).toBe("pane.focus-down")
+  expect(arrow("ArrowDown", moved)).toBeUndefined()
+  // The side in focus takes the whole card on this device (#3254).
   const whole = ACTIONS.find((action) => action.id === "column.maximize")
   // Only where the card draws two sides (`cardSides`, #3315): a narrow
   // card, or one with no Thread, has no side to give the card.
-  const ran = (next: boolean, sides = true) => {
+  const ran = (sides = true) => {
     const change = vi.fn()
-    const on = { change, here: { get: () => ({ next }) } }
+    const on = { change }
     vi.stubGlobal("document", { querySelector: () => (sides ? {} : null) })
     try {
       void whole?.run(on as unknown as Parameters<typeof whole.run>[0])
@@ -291,15 +240,13 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   const grouped = { ...two, list: [{ ...current(two), columns }] }
   const given = sideWhole(grouped)
   expect(given).not.toEqual(grouped)
-  expect(ran(true)(grouped)).toEqual(given)
+  expect(ran()(grouped)).toEqual(given)
   // With none, a side whole is only given back (`sideWhole`'s test).
-  expect(ran(true, false)(grouped)).toEqual(grouped)
-  expect(ran(false)(grouped)).not.toEqual(given)
+  expect(ran(false)(grouped)).toEqual(grouped)
   // And what the window draws runs it as the key does: a row's × asks
   // too. An action the card has no key for runs by its id, as it did.
-  expect(byHand("pane.close", true)).toBe(close(IN_NEXT))
-  expect(byHand("pane.close", false)).toBe("pane.close")
-  expect(byHand("workspace.new", true)).toBe("workspace.new")
+  expect(byHand("pane.close")).toBe(close(CARD_ACTIONS))
+  expect(byHand("workspace.new")).toBe("workspace.new")
 })
 
 test("flow.solo and a pick of Solo or the row write nothing, as Solo is this device's view; a pick between free and the row writes tiling.toml, and a word it does not know nothing (ADR 0127, decision 3)", async () => {
@@ -390,10 +337,9 @@ test("Alt+Minus goes to the Task before in the new window alone, and Alt+Shift+M
     metaKey: false,
     shiftKey,
   })
-  const next = withKeys(IN_NEXT, [])
+  const next = withKeys(CARD_ACTIONS, [])
   expect(pressFor(next, minus(false))?.action.id).toBe("group.before")
   expect(pressFor(next, minus(true))).toBeUndefined()
-  expect(pressFor(withKeys(IN_OLD, []), minus(false))).toBeUndefined()
 })
 
 test("Ctrl+Z is Undo Arrange by Project's among every owner's keys, but a Pane's own Undo comes first, and never a page's", () => {
@@ -762,7 +708,7 @@ function sheetOf(section: string): string[] {
       sources: {
         lists: {},
         projects: [],
-        actions: ACTIONS,
+        actions: CARD_ACTIONS,
         group: "none",
         theme: {
           now: {
@@ -795,9 +741,10 @@ test("the key sheet lists the Threads' and the Panes' rows by owner: the Apps', 
     "Wake the Task you look at from Later",
     "Stop the Task you look at waiting",
     "Open the side chat of the Task you look at",
+    "Overview of every window",
     "The Task shown before, and again the one after",
     "Archive the Task you look at, or bring it back",
-    "The drawer: a quick Task over the workspace",
+    "The drawer: a quick Task over the card",
     "Go to what calls you",
     "Show or hide the sidebar",
     "Turn Quiet on or off",
@@ -809,19 +756,17 @@ test("the key sheet lists the Threads' and the Panes' rows by owner: the Apps', 
     "New browser",
     "Files",
     "Focus a Pane",
-    "Move the Pane",
-    "Focus a Pane, or the workspace past it",
-    "Move the Pane, or to the workspace past it",
-    "The Pane's next height in its column, round",
+    "Make the Agent wider",
+    "Make the Agent narrower",
+    "Next width of the Agent",
+    "Previous width of the Agent",
     "Make the Pane taller",
     "Make the Pane shorter",
     "The Pane over the whole window, or back",
-    "Take the Pane into the column on the left, or out of its own",
-    "Take the Pane into the column on the right, or out of its own",
+    "The Agent or the side panel over the whole card, and back",
     "New Pane",
     "Close the Pane",
     "Reopen the Pane closed last",
-    "Move the Pane to a workspace",
     "The Pane in a window of its own, and back",
   ])
 })

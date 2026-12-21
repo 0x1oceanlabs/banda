@@ -47,11 +47,8 @@ export type Here = {
    * no Pane on screen, or for a Project no Thread starts in, as one
    * archived or whose folder is missing. */
   starts: ProjectId
-  /** This device draws the new window, built beside the one it knows
-   * (ADR 0188, decision 2); left out where it draws that one. */
-  next?: true
   /** This device opens a Task in a window of its own in place of beside,
-   * and what that window is: the new window's, on the desktop a window
+   * and what that window is: on the desktop a window
    * (#4263), in a browser that is no phone a tab (#4610). */
   windows?: OwnWindow
 }

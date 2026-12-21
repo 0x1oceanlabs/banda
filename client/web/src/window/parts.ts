@@ -27,7 +27,6 @@ import { lookingInto } from "../problems/look"
 import { showsOf } from "../registry"
 import { useOrderNow } from "../sidebar"
 import type { PickFlow } from "../tiling/flow"
-import type { Reveal } from "../tiling/layout"
 import { focused, focusEntry, projectIn } from "../tiling/model"
 import type { useTiling } from "../tiling/useTiling"
 import { runAction, type Shell as Parts } from "./actions"
@@ -62,7 +61,7 @@ export function useParts({
   stores,
   here,
   told,
-  tiling: { change, changing, drawnNow },
+  tiling: { change, drawnNow },
   placing: { placing, projectOf },
   docked: { over, hideOver, setShown, showSidebar },
   toggleOverview,
@@ -78,10 +77,8 @@ export function useParts({
   own,
   glance,
   pickFlow,
-  switchWindow,
   editBar,
   closing,
-  setReveal,
   setQuitting,
 }: {
   engine: Engine
@@ -94,7 +91,7 @@ export function useParts({
   stores: Stores
   here: ReturnType<typeof useKeptHere>
   told: ReturnType<Parts["look"]>
-  tiling: Pick<ReturnType<typeof useTiling>, "change" | "changing" | "drawnNow">
+  tiling: Pick<ReturnType<typeof useTiling>, "change" | "drawnNow">
   placing: Pick<ReturnType<typeof usePlacing>, "placing" | "projectOf">
   docked: Pick<
     ReturnType<typeof useDocked>,
@@ -114,11 +111,8 @@ export function useParts({
   own: () => void
   glance: () => boolean
   pickFlow: PickFlow
-  switchWindow: () => void
   editBar: Parts["editBar"]
   closing: Closing
-  /** Alt+C's column to the middle, and a Pane picked to the left. */
-  setReveal: (reveal: Reveal) => void
   /** How many Agents work, and terminals where a command runs, for the
    * Window to ask before it quits. */
   setQuitting: Dispatch<SetStateAction<AtWork | null>>
@@ -150,7 +144,6 @@ export function useParts({
       home,
       placing,
       hideList,
-      card: () => here.get().next === true,
     }),
     here,
     // The window's own entry, `from`, stays the window's.
@@ -161,20 +154,7 @@ export function useParts({
     tiled,
     items,
     calls: calling,
-    sight: (thing) =>
-      sightNow(
-        thing,
-        drawnNow(),
-        awayNow.current,
-        zoomed !== undefined,
-        here.get().next
-      ),
-    // The one answer to `pane.pick` (ADR 0087, decision 7): the Tiling
-    // goes to the Pane, or opens it, and it comes to the left once drawn.
-    reach: (how) =>
-      void changing(how).then((entry) => {
-        if (entry) setReveal({ entry, how: "left" })
-      }),
+    sight: (thing) => sightNow(thing, drawnNow(), awayNow.current),
     drawn: drawnNow,
     paneOn,
     // The Sheet, by the Top layer's one stack (ADR 0110, step 3); else
@@ -209,13 +189,8 @@ export function useParts({
     // A Task named opens where a pick would, to go to its window.
     popOut: (task) =>
       togglePopOut(task, (picked) =>
-        runAction(parts, byHand("pane.pick", here.get().next), picked)
+        runAction(parts, byHand("pane.pick"), picked)
       ),
-    // Each Alt+C brings the focused column to the middle, once.
-    center: () => {
-      const entry = focused(drawnNow())?.id
-      if (entry) setReveal({ entry, how: "middle" })
-    },
     // Alt+U: the next call below the Thread in front, as the sidebar lists
     // them, another machine's among this one's (ADR 0079, decision 4), picked.
     answer: () => {
@@ -229,7 +204,6 @@ export function useParts({
     fillPeek,
     glance,
     pickFlow: (to) => writeFlow(onThisDevice.set, pickFlow(to)),
-    switchWindow,
     editBar,
     closing,
     peek: (pane, project, how) => {
@@ -271,7 +245,7 @@ export function useParts({
       )(fingerprint),
     checkUpdates: () => openUpdates(updates, { check: true }),
     run: (action, args, from) =>
-      void runAction(parts, byHand(action, here.get().next), args, from),
+      void runAction(parts, byHand(action), args, from),
     engine,
     hosts: kept,
     ...useTops(kept),

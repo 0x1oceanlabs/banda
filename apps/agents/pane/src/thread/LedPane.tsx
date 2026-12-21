@@ -14,7 +14,7 @@
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { ThreadId } from "@banda/contract/agents"
-import { useHere, useMachines, useRun } from "@banda/core/react"
+import { useMachines, useRun } from "@banda/core/react"
 import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { ProjectSign } from "@banda/ui/components/project-sign"
@@ -131,8 +131,7 @@ function LedPane({ args, run }: PaneProps<LedArgs>) {
   const now = useMinute()
   // What a click does, as the window draws the Arc's Group: a tab of its
   // card in the new window, a Pane beside it in the old.
-  const next = useHere((here) => here.next === true)
-  const words = run && openWords(next ? "tab" : "beside")
+  const words = run && openWords("tab")
   const projects = useMemo(
     () =>
       new Map(

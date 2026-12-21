@@ -35,8 +35,7 @@ export type Sheeted = { project: ProjectId; pane: PaneState }
 /** Where a focus that goes takes the Sheet away: a tile, the dropped
  * drawer's, or the overview of them, the new window's too; in the new
  * window, its card (#4427). */
-const AWAY =
-  "[data-stack], [data-drawer], [data-overview-state], [data-next-card]"
+const AWAY = "[data-drawer], [data-overview-state], [data-next-card]"
 
 /** Whether the keys going to `element` take the Sheet away: there, or to
  * a page a tile holds in the layer, as a browser's. */

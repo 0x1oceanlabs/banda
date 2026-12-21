@@ -211,8 +211,6 @@ export const Card = memo(function Card({
     for (const { id } of starts)
       if (going.has(id)) frame.run("pane.close", { entry: id })
   }, [drafted, starts, frame])
-  // The card's Panes stand on no workspace the Person sees: no Pane menu
-  // of the Tiling's moves, and no header's double click (`Frame.stand`).
   // A hand's close asks first where the Pane says what closing it ends
   // (`closing.ts`, row 56): a head's × is the action the key runs, as
   // a tab's is.
@@ -590,11 +588,8 @@ export const Card = memo(function Card({
           return (
             <div
               key={entry.id}
-              className={cn(
-                "min-h-0 min-w-0 flex-col",
-                place ? "flex" : "hidden",
-                place
-              )}
+              hidden={!place}
+              className={cn("min-h-0 min-w-0 flex-col", place && "flex", place)}
               onPointerDownCapture={(event) => {
                 if (!holdsMod(event) || !lift(event, entry.id)) return
                 event.preventDefault()
@@ -618,26 +613,19 @@ export const Card = memo(function Card({
                   // the card shown, so going between Tasks draws it no more.
                   mixed={place !== undefined && !tabs}
                   frame={own}
+                  // The tab's own buttons stay with it behind other tabs.
+                  // Moving between Tasks need not redraw their side Panes.
                   actions={
-                    !place
-                      ? undefined
-                      : entry === lead && !zoom
-                        ? tabs
-                          ? undefined
-                          : head
-                        : doors.get(entry.id)
+                    entry === lead && !zoom
+                      ? tabs
+                        ? undefined
+                        : head
+                      : doors.get(entry.id)
                   }
-                  hidden={!place}
                   noRoom={one}
                   back={entry === lead ? back : undefined}
                   card={
-                    !place
-                      ? "tab"
-                      : entry === lead
-                        ? "lead"
-                        : tabs
-                          ? "tab"
-                          : "whole"
+                    entry === lead ? "lead" : !place || tabs ? "tab" : "whole"
                   }
                 />
               </Aside>
@@ -649,8 +637,7 @@ export const Card = memo(function Card({
   )
 })
 
-/** The card with no Pane in focus: what starts one, and the way back to
- * the window the Person knows, while this one is built beside it. */
+/** The card with no Pane in focus. */
 function Nothing() {
   const run = useRun()
   const key = useKeyLabel()("pane.new")
@@ -669,9 +656,6 @@ function Nothing() {
         <EmptyContent>
           <Button variant="outline" size="sm" onClick={() => run("pane.new")}>
             New{key && <span className="opacity-60">{key}</span>}
-          </Button>
-          <Button variant="link" size="sm" onClick={() => run("window.next")}>
-            Back to the window you know
           </Button>
         </EmptyContent>
       </Empty>

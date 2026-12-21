@@ -8,7 +8,6 @@ import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { besideOf, sightOf } from "../calls/sight"
 import type { Stores } from "../calls/stores"
-import { columnsOf } from "../look"
 import {
   besideCopy,
   copyOf,
@@ -18,9 +17,7 @@ import {
   sheetsOf,
   showsOf,
 } from "../registry"
-import { shownOf } from "../tiling/layout"
 import {
-  current,
   entries,
   find,
   focused,
@@ -56,7 +53,6 @@ export function openerOf({
   home,
   placing,
   hideList,
-  card,
 }: {
   drawer: Pick<ReturnType<typeof useDrawer>, "into" | "drawn">
   sheet: Pick<ReturnType<typeof useSheet>, "show">
@@ -68,9 +64,6 @@ export function openerOf({
   /** Takes away the list a narrow window shows over the Panes; false
    * when it shows none. */
   hideList: () => boolean
-  /** Whether the new window's card shows, which keeps the Person in its
-   * Task. */
-  card: () => boolean
 }): Shell["open"] {
   return (
     asked,
@@ -119,7 +112,7 @@ export function openerOf({
       // A click in the card's Task for what may be shown already: the one
       // in this Task, as the card's + opens it, never another Task's.
       const { from, focus } = how
-      if (from !== undefined && how.via === "click" && !again && !at && card())
+      if (from !== undefined && how.via === "click" && !again && !at)
         return openingHere(w, into, pane, placing, from, undefined, {
           update: update || undefined,
           focus,
@@ -129,7 +122,7 @@ export function openerOf({
       // Task's (#3956; ADR 0134, decision 2, as of 2026-12-17). A Task
       // opens as a key opens it, and with none there it opens alone.
       const lead =
-        how.via === "key" && from === undefined && !at && card()
+        how.via === "key" && from === undefined && !at
           ? leadOf(w, into, pane)
           : undefined
       if (lead !== undefined)
@@ -169,29 +162,12 @@ function leadOf(
   )?.id
 }
 
-/**
- * Where a thing is to the Person now (`WindowApi.sight`): what shows is
- * measured as it is asked, only for a Tile on the workspace on screen
- * (ADR 0087, decision 9). `zoomed`: under a zoom no other Tile shows.
- * In the new window's `card` (ADR 0188) what shows is what the card
- * drew, each Tile not hidden (`inCard`): no column's share is measured,
- * and a zoom left from the old window hides nothing.
- */
+/** Where a thing is now, by the Tiles the card drew (ADR 0087). */
 export function sightNow(
   thing: Parameters<WindowApi["sight"]>[0],
   state: Workspaces,
-  away: ReadonlySet<string>,
-  zoomed: boolean,
-  card = false
+  away: ReadonlySet<string>
 ): ReturnType<WindowApi["sight"]> {
   if (!thing) return inFront() ? "in-window" : "away"
-  if (card)
-    return sightOf(state, thing, inFront(), showsOf, { drawn: inCard, away })
-  const look = columnsOf()
-  return sightOf(state, thing, inFront(), showsOf, {
-    look,
-    shown: () => shownOf(current(state), look),
-    away,
-    zoomed,
-  })
+  return sightOf(state, thing, inFront(), showsOf, { drawn: inCard, away })
 }

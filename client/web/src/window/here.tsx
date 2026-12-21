@@ -68,8 +68,6 @@ export function useOwnWindow(): OwnWindow | undefined {
 export type Around = {
   /** The Sidebar shows. */
   sidebar: boolean
-  /** This device draws the new window (`which.ts`). */
-  next: boolean
   /** It opens a Task in a window of its own (`Here.windows`). */
   windows?: OwnWindow
   /** The Window is in front. */
@@ -124,7 +122,6 @@ export function hereOf(
       : null,
     project: projectIn(state) ?? around.home,
     starts: startsIn(workspace, entry, around),
-    ...(around.next && { next: true }),
     ...(around.windows && { windows: around.windows }),
   }
 }
@@ -178,8 +175,7 @@ export function useKeptHere(
           now.drawn(),
           {
             sidebar: now.sidebar,
-            next: now.next,
-            windows: now.next ? now.own : undefined,
+            windows: now.own,
             front: inFront(),
             home: now.home,
             machine: now.machine,

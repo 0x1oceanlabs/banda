@@ -1,9 +1,9 @@
 import { type Engine, type ProjectId, Refused } from "@banda/contract"
 import type { Workspace } from "@banda/contract/workspaces"
-import { afterEach, expect, test, vi } from "vitest"
+import { expect, test, vi } from "vitest"
 import { NO_VIEW, type View } from "./arrange"
 import { focused } from "./model"
-import { keepNext, loadNext, moveOver } from "./store"
+import { moveOver } from "./store"
 import { hear, look, unseen } from "./unheard"
 
 const HOME = "a0000000-0000-4000-8000-000000000001" as ProjectId
@@ -67,36 +67,4 @@ test("a window has no Pane to go to where the engine shows none, nor once the Pe
   const engine = took([ABOVE, EMPTY])
   const view = () => (engine.call.mock.calls.length > 0 ? opened : NO_VIEW)
   expect(await moveOver(engine, HOME, FIRST, view)).toBeUndefined()
-})
-
-afterEach(() => vi.unstubAllGlobals())
-
-/** A device's storage holding `window`, its page at `search`. */
-function device(window?: string, search = "") {
-  const kept = new Map(window ? [["banda.window", window]] : [])
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => kept.get(key) ?? null,
-    setItem: (key: string, value: string) => kept.set(key, value),
-    removeItem: (key: string) => kept.delete(key),
-  })
-  vi.stubGlobal("location", { search })
-  return kept
-}
-
-test("a device that never chose draws the new window, unless its page asks the old one; a choice, the old one too, is kept over both (#4057)", () => {
-  device()
-  expect(loadNext()).toBe(true)
-  device(undefined, "?window=old")
-  expect(loadNext()).toBe(false)
-  device("new", "?window=old")
-  expect(loadNext()).toBe(true)
-  const kept = device()
-  keepNext(false)
-  expect(kept.get("banda.window")).toBe("old")
-  expect(loadNext()).toBe(false)
-  keepNext(true)
-  expect(loadNext()).toBe(true)
-  // With no storage, as a page that may not keep any: the default.
-  vi.stubGlobal("localStorage", undefined)
-  expect(loadNext()).toBe(true)
 })

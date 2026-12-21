@@ -89,8 +89,6 @@ export type Shell = Omit<WindowApi, "open" | "peek" | "run"> & {
    * which `TopPart` draws. */
   tops: Store<TopAsked>
   toggleSidebar: () => void
-  /** To the new window on this device, or back (`which.ts`). */
-  switchWindow: () => void
   /** Starts Edit bar, with the card of the widget named open
    * (`next/bar/Bar.tsx`), or says why it may not (`next/bar/edit.ts`). */
   editBar: (edit: { card?: string }) => void
@@ -339,7 +337,7 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
   {
     id: "drawer.toggle",
     section: "Tasks",
-    title: "The drawer: a quick Task over the workspace",
+    title: "The drawer: a quick Task over the card",
     // As a terminal that drops down is: the key under Esc.
     keys: [{ code: "Backquote", mod: true }],
     overDialogs: true,
@@ -743,15 +741,6 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     run: (shell) => shell.toggleSidebar(),
   },
   {
-    // Which window this device draws (ADR 0188, decision 2): its view,
-    // so it writes no file. No key of its own while the new one is built.
-    id: "window.next",
-    section: "Banda",
-    title: "Switch between the new window and the old one",
-    run: (shell) => shell.switchWindow(),
-  },
-  {
-    // Edit bar (#2742, rows 32 and 33) is the new window's alone.
     id: "bar.edit",
     args: takes({
       widget: "the widget whose own settings it opens, by its id",
@@ -760,7 +749,6 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     title: "Edit the Bar",
     unlisted: true,
     run: (shell, args) => {
-      if (!shell.here.get().next) return
       const card = args?.widget
       // Where the Bar is fixed, the window's toast says why (#4642).
       shell.editBar(typeof card === "string" ? { card } : {})

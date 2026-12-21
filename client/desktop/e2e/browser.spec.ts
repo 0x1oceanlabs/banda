@@ -18,7 +18,6 @@ import {
   bandaMenu,
   cardTask,
   deadPort,
-  firstThread,
   FREE,
   GLASS,
   lineOf,
@@ -77,23 +76,6 @@ function inPages(app: ElectronApplication, code: string): Promise<unknown[]> {
     // it goes back.
     return Promise.all(pages.map((page) => page.executeJavaScript(code, true)))
   }, code)
-}
-
-/** Calls `method` of each browser page's web contents with `arg`. */
-function onPages<M extends "sendInputEvent" | "setZoomFactor">(
-  app: ElectronApplication,
-  method: M,
-  arg: Parameters<Electron.WebContents[M]>[0]
-): Promise<void> {
-  return app.evaluate(
-    ({ webContents }, { method, arg }) => {
-      for (const page of webContents.getAllWebContents()) {
-        if (page.getType() !== "webview") continue
-        ;(page[method] as (arg: unknown) => void)(arg)
-      }
-    },
-    { method, arg }
-  )
 }
 
 /** The page held in `slot` lies over it, in place and size. Both are
@@ -811,94 +793,6 @@ test("a link to an address this device cannot open says why in plain words, and 
   await expect(bar).toHaveValue(`127.0.0.1:${port}`)
 })
 
-test("a sideways swipe over a browser's page is the page's while it can scroll that way, and the Strip's otherwise", async () => {
-  const address = await serve({
-    "/": "<title>Narrow</title><p>A page as wide as its view</p>",
-    "/wide":
-      '<title>Wide</title><div style="width:3000px;height:10px">wide</div>',
-  })
-  window = await startWindow({ old: true, files: FREE })
-  const { app, page } = window
-  const { thread: draft } = await firstThread(page)
-  await expect(draft).toBeVisible()
-  const bar = await openBrowser(page)
-  await bar.fill(address.replace("http://", ""))
-  await bar.press("Enter")
-  const narrow = page.getByRole("region", { name: "Narrow" })
-  await expect(narrow).toBeVisible()
-  // The browser takes the whole screen; the Thread is out of view, left.
-  await narrow.locator("header").click()
-  await page.keyboard.press("Alt+Control+ArrowRight")
-  await page.keyboard.press("Alt+Control+ArrowRight")
-  const strip = page.locator("[data-column]").first().locator("xpath=..")
-  const scrolled = () => strip.evaluate((element) => element.scrollLeft)
-  // It comes to rest at the Strip's right end, once the column has grown.
-  await expect
-    .poll(async () => {
-      const before = await scrolled()
-      await page.waitForTimeout(300)
-      return before > 300 && before === (await scrolled())
-    })
-    .toBe(true)
-  const end = await scrolled()
-  /** One swipe in the page, as the Person's hand makes it: five wheel
-   * events of `x` pixels sideways, one after another, each drifting down
-   * a little. The page tells one swipe from the next by a pause. Chromium
-   * counts a wheel event's way against the page's. */
-  const swipe = async (x: number) => {
-    await page.waitForTimeout(300)
-    for (let i = 0; i < 5; i++) {
-      await onPages(app, "sendInputEvent", {
-        type: "mouseWheel",
-        x: 100,
-        y: 100,
-        deltaX: -x,
-        deltaY: -2,
-        hasPreciseScrollingDeltas: true,
-      })
-      await page.waitForTimeout(20)
-    }
-  }
-
-  // A page as wide as its view has nowhere to go: the Strip moves, as
-  // over any Pane, though the hand drifts down a little.
-  await swipe(-60)
-  await expect.poll(scrolled).toBe(end - 300)
-  await swipe(60)
-  await expect.poll(scrolled).toBe(end)
-  // Only the Person's hand counts: a wheel event the page makes up moves
-  // nothing of Banda's.
-  await inPages(
-    app,
-    "void dispatchEvent(new WheelEvent('wheel', { deltaX: -600, bubbles: true }))"
-  )
-  await page.waitForTimeout(300)
-  expect(await scrolled()).toBe(end)
-
-  // A page zoomed to twice its size counts the hand's way in half as
-  // many of its own pixels: the Strip moves by the window's all the same.
-  await onPages(app, "setZoomFactor", 2)
-  await swipe(-60)
-  await expect.poll(scrolled).toBe(end - 300)
-  await swipe(60)
-  await expect.poll(scrolled).toBe(end)
-  await onPages(app, "setZoomFactor", 1)
-
-  // A wide page scrolls itself first, and the Strip stays. At its left
-  // end, a swipe further left is the Strip's.
-  await inPages(app, "location.assign('/wide')")
-  await expect.poll(() => inPages(app, "document.title")).toEqual(["Wide"])
-  await swipe(60)
-  await expect.poll(() => inPages(app, "scrollX")).toEqual([300])
-  expect(await scrolled()).toBe(end)
-  await swipe(-60)
-  await expect.poll(() => inPages(app, "scrollX")).toEqual([0])
-  expect(await scrolled()).toBe(end)
-  await swipe(-60)
-  await expect.poll(scrolled).toBe(end - 300)
-  expect(await inPages(app, "scrollX")).toEqual([0])
-})
-
 test("the Agent's width dragged over a browser's page widens the Agent: the page lets the pointer by", async () => {
   const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
   window = await startWindow()
@@ -969,40 +863,6 @@ async function altPress({ app, page }: Window, held: Locator): Promise<void> {
   await page.mouse.move(shown.x + shown.width / 2, shown.y + shown.height / 2)
   await page.mouse.down()
 }
-
-test("with Alt held in a browser's page, the mouse moves its Pane from the page", async () => {
-  const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
-  window = await startWindow({
-    old: true,
-    files: FREE,
-    look: "[columns]\nmin = 10\n",
-  })
-  const { page } = window
-  const { thread: draft } = await firstThread(page)
-  await expect(draft).toBeVisible()
-  const bar = await openBrowser(page)
-  await bar.fill(address.replace("http://", ""))
-  await bar.press("Enter")
-  const alpha = page.getByRole("region", { name: "Alpha" })
-  await expect(alpha).toBeVisible()
-  const held = await altHeard(window)
-
-  // Alt and the left button on the page carry its Pane: to the Thread's
-  // left, a column of its own there.
-  const thread = (await draft.boundingBox())!
-  await altPress(window, held)
-  await page.mouse.move(thread.x + 10, thread.y + thread.height / 2, {
-    steps: 10,
-  })
-  await page.mouse.up()
-  await page.keyboard.up("Alt")
-  await expect
-    .poll(async () =>
-      Math.sign((await draft.boundingBox())!.x - (await alpha.boundingBox())!.x)
-    )
-    .toBe(1)
-  await expect(alpha).toHaveAttribute("data-focused", "true")
-})
 
 test("with Alt held in a browser's page, the mouse carries its Pane from the page, as by its tab, the tab under the pointer (#4415, #4505)", async () => {
   const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })

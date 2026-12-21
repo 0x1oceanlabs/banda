@@ -41,9 +41,8 @@ function ownTab(source: string): boolean {
 // list: tabs-own-look
 const ALLOWED = [
   // A Pane's own tabs, with their ×, drag and the card's focus: a card's
-  // (the card shell's item, #2742, 8th) and the old Deck's.
+  // (the card shell's item, #2742, 8th).
   "client/web/src/card/Tabs.tsx",
-  "client/web/src/tiling/Tabs.tsx",
   // A browser's pages, not a control.
   "apps/browser/pane/src/BrowserPane.tsx",
   // The Apps' and the platform parts' own, each its track's to move

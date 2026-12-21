@@ -11,35 +11,22 @@
  * An Agent whose first message says "wait" works until the test ends its
  * turn, so what calls and when is the test's to say, never a clock's.
  */
-import { join } from "node:path"
-import { expect, type Locator, type Page, test } from "@playwright/test"
+
+import { expect, test } from "@playwright/test"
 import {
   addWork,
   call,
   countNotes,
   finish,
-  firstThread,
-  FREE,
-  fromLeft,
-  layoutOf,
   leaveSidebar,
-  newTile,
-  ON_SCREEN,
   openTask,
-  openTerminal,
   pickerOf,
   placeOf,
-  pressAtOnce,
   send,
-  sharesOf,
-  shownOf,
   sidebarOf,
   startWindow,
-  TEN_KEYS,
-  textOf,
   threadNamed,
   toastsOf,
-  widths,
   type Window,
 } from "./window"
 
@@ -48,58 +35,6 @@ let window: Window
 test.afterEach(async () => {
   await window?.close()
 })
-
-/** Columns half the Strip wide, whatever Banda's default. */
-const HALVES = widths('default = "1/2"')
-
-/** The Flow's button, on the bar beside the workspaces (ADR 0098,
- * decision 20). */
-const flowOf = (page: Page) =>
-  page.getByRole("banner").getByRole("button", { name: /^Flow: / })
-
-/**
- * Sends `text` from the message `box`: the first message of its Thread,
- * which then names it. One that says "wait" starts a turn that goes on;
- * any other is answered, and its turn ends while the Person looks at it,
- * so it calls no one and makes no sound.
- */
-async function say(window: Window, box: Locator, text: string) {
-  const { page } = window
-  await box.fill(text)
-  await box.press("Enter")
-  const thread = page.getByRole("region", { name: text, exact: true })
-  if (text.includes("wait")) {
-    await expect(thread.getByText("Waiting.")).toBeVisible()
-    return thread
-  }
-  await expect(thread.getByText(`You said: ${text}`)).toBeVisible()
-  // Its turn is over in the engine, and the Window took it in, seen: its
-  // card's Mark has the open look (ADR 0099).
-  await expect.poll(() => threadNamed(window, text)?.latest?.state).toBe("done")
-  const row = sidebarOf(page).getByRole("option", { name: new RegExp(text) })
-  await expect(row.getByRole("img", { name: "Open" })).toBeVisible()
-  return thread
-}
-
-/** An Agent in the Project in front: a New Thread, started with `text`. */
-async function startAgent(window: Window, text: string) {
-  await window.page.keyboard.press("Alt+Enter")
-  const box = window.page
-    .getByRole("region", { name: "New Task" })
-    .getByRole("textbox", { name: "Message to Fake AI" })
-  await expect(box).toBeFocused()
-  return say(window, box, text)
-}
-
-/** Agents in the Project "Work", one a Thread started with each of
- * `texts`, in their order; the last is in front. */
-async function agents(window: Window, ...texts: string[]) {
-  const { composer: box } = await firstThread(window.page)
-  const threads = [await say(window, box, texts[0])]
-  for (const text of texts.slice(1))
-    threads.push(await startAgent(window, text))
-  return threads
-}
 
 /** Tasks of Work in the new window, one started with each of `texts`, in
  * their order, and the last open, seen: its card. */
@@ -110,17 +45,6 @@ async function tasks(window: Window, ...texts: string[]) {
   await expect(card).toHaveAttribute("data-focused", "true")
   await leaveSidebar(window.page)
   return card
-}
-
-/** Picks the Flow `name` in its menu, which Esc then closes. */
-async function pickFlow(page: Page, name: "Free" | "Row" | "Solo") {
-  await flowOf(page).click()
-  await page
-    .getByRole("menuitemradio", { name: new RegExp(`^${name}`) })
-    .click()
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("menuitemradio")).toHaveCount(0)
-  await expect(flowOf(page)).toHaveAccessibleName(`Flow: ${name}`)
 }
 
 /**
@@ -157,299 +81,6 @@ async function toastedOutOfView(
     toastsOf(page).getByRole("listitem").filter({ hasText: title })
   ).toContainText("Done")
 }
-
-test("the Flow is picked on the bar, after the workspaces: free and the row are kept in tiling.toml, Solo is this window's own and writes nothing, and Alt+Shift+M goes between the row and solo (ADR 0079, ADR 0098, ADR 0127)", async () => {
-  window = await startWindow({ old: true })
-  const { page, dir } = window
-  await firstThread(page)
-  const flow = flowOf(page)
-  const file = join(dir, "config/tiling.toml")
-  const written = () => textOf(file).match(/^flow = "(\w+)"$/m)?.[1]
-  // The row is the default, and nothing is written for it.
-  await expect(flow).toHaveAccessibleName("Flow: Row")
-  expect(written()).toBeUndefined()
-  // It stands on the bar's left, after the workspaces, and the sidebar's
-  // header has it no more: it arranges the desk, not the list.
-  const left = page
-    .getByRole("banner")
-    .locator('[data-part="left"] > [data-widget]')
-  await expect
-    .poll(() =>
-      left.evaluateAll((all) =>
-        all.map((one) => one.getAttribute("data-widget"))
-      )
-    )
-    .toEqual(["workspaces.list", "window.flow"])
-  await expect(
-    sidebarOf(page).getByRole("button", { name: /^Flow: / })
-  ).toHaveCount(0)
-
-  // Its menu names the three, in the prototype's words for Free and in
-  // ADR 0102's for the row and solo, and in the row offers Arrange by
-  // Project (ADR 0102, decision 9); a pick draws its icon, and Esc closes
-  // the menu.
-  const arrange = page.getByRole("menuitem", { name: "Arrange by Project" })
-  await flow.click()
-  await expect(page.getByRole("menuitemradio")).toHaveText([
-    /^Free\s*Windows stay where you put them/,
-    /^Row\s*Each Project on its own workspace/,
-    /^Solo\s*What has the focus, the whole screen wide/,
-  ])
-  await expect(arrange).toBeVisible()
-  await page.keyboard.press("Escape")
-  // Solo is this device's view: nothing is written for it (ADR 0127,
-  // decision 3; view.spec.ts holds a second window to it).
-  await pickFlow(page, "Solo")
-  expect(written()).toBeUndefined()
-
-  // Alt+Shift+M goes from solo to the row, and back, and writes nothing.
-  await page.keyboard.press("Alt+Shift+KeyM")
-  await expect(flow).toHaveAccessibleName("Flow: Row")
-  await page.keyboard.press("Alt+Shift+KeyM")
-  await expect(flow).toHaveAccessibleName("Flow: Solo")
-  expect(written()).toBeUndefined()
-
-  // Free is how the engine places: it is written. From free, the key
-  // goes to solo, which takes the row with it; free's menu offers no
-  // Arrange.
-  await pickFlow(page, "Free")
-  await expect.poll(written).toBe("free")
-  await flow.click()
-  await expect(page.getByRole("menuitemradio")).toHaveCount(3)
-  await expect(arrange).toHaveCount(0)
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("menuitemradio")).toHaveCount(0)
-  await page.keyboard.press("Alt+Shift+KeyM")
-  await expect(flow).toHaveAccessibleName("Flow: Solo")
-  await expect.poll(written).toBe("row")
-})
-
-test("in the row and solo the Flow menu's Arrange by Project takes each Pane to its Project's workspace (ADR 0102, decision 9)", async () => {
-  window = await startWindow({ old: true, files: FREE })
-  const { page } = window
-  await firstThread(page)
-  const workspaces = page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: /^Workspace \d/ })
-  const arrange = page.getByRole("menuitem", { name: "Arrange by Project" })
-  // Free put Work's New Thread on a workspace of no Project, and the row
-  // leaves it there.
-  await expect(workspaces).toHaveText(["1"])
-  await pickFlow(page, "Row")
-  await expect(workspaces).toHaveText(["1"])
-
-  // The menu's Arrange takes it to Work's workspace, the focus with it,
-  // and the free one, emptied, goes.
-  await flowOf(page).click()
-  await arrange.click()
-  await expect(page.getByRole("menuitemradio")).toHaveCount(0)
-  await expect(workspaces).toHaveText(["W"])
-
-  // Solo's menu offers it too.
-  await pickFlow(page, "Solo")
-  await flowOf(page).click()
-  await expect(arrange).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(arrange).toHaveCount(0)
-})
-
-test("a new Thread asked for on an empty workspace no Project owns opens there, in free as in solo (ADR 0065, ADR 0079; ADR 0134, decision 6)", async () => {
-  window = await startWindow({ old: true })
-  const { page } = window
-  await agents(window, "hello a")
-  const numbers = page.getByRole("navigation", { name: "Workspaces" })
-  const current = numbers.locator("[aria-current]:not([inert])")
-  const threads = page
-    .locator(`${ON_SCREEN} [data-strip]`)
-    .getByRole("textbox", { name: "Message to Fake AI" })
-  await expect(current).toHaveText("W")
-
-  // Free, picked in the menu: from an empty workspace, the new Thread
-  // stays there.
-  await pickFlow(page, "Free")
-  await page.getByRole("button", { name: "New workspace" }).click()
-  await expect(current).toHaveText("")
-  await page.keyboard.press("Alt+Enter")
-  await expect(current).toHaveText("2")
-  await expect(threads).toHaveCount(1)
-
-  // Solo places as the row does: from an empty workspace no Project owns,
-  // the new Thread stays there too, not on its Project's.
-  await page.keyboard.press("Alt+Shift+KeyM")
-  await expect(flowOf(page)).toHaveAccessibleName("Flow: Solo")
-  await page.getByRole("button", { name: "New workspace" }).click()
-  await expect(current).toHaveText("")
-  await page.keyboard.press("Alt+Enter")
-  await expect(current).toHaveText("3")
-  await expect(threads).toHaveCount(1)
-})
-
-test("in solo every Agent is the whole screen wide at once, and the Strip scrolls from one to the next (ADR 0079)", async () => {
-  window = await startWindow({ old: true, files: HALVES })
-  const { page } = window
-  const [a, b, c] = await agents(window, "hello a", "hello b", "hello c")
-  const shares = () => sharesOf(a, b, c)
-  // In the row each Agent takes half the Strip; the last is in front.
-  await expect.poll(shares).toEqual([50, 50, 50])
-  await expect(c).toHaveAttribute("data-focused", "true")
-
-  // Solo: every Agent fills the screen, not only the one in front.
-  await page.keyboard.press("Alt+Shift+KeyM")
-  await expect.poll(shares).toEqual([100, 100, 100])
-  await expect(c).toBeInViewport({ ratio: 0.99 })
-
-  // The focus past its Group's edge scrolls to the next Agent, already
-  // as wide: nothing grows or shrinks.
-  await page.keyboard.press("Alt+ArrowLeft")
-  await expect(b).toHaveAttribute("data-focused", "true")
-  await expect(b).toBeInViewport({ ratio: 0.99 })
-  expect(await shares()).toEqual([100, 100, 100])
-  await page.keyboard.press("Alt+ArrowLeft")
-  await expect(a).toHaveAttribute("data-focused", "true")
-  await expect(a).toBeInViewport({ ratio: 0.99 })
-  expect(await shares()).toEqual([100, 100, 100])
-
-  // Alt+M shows the row for a while, the focus where it was, and again
-  // goes back to solo: the window's own, as solo is.
-  await page.keyboard.press("Alt+KeyM")
-  await expect.poll(shares).toEqual([50, 50, 50])
-  await expect(a).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("Alt+KeyM")
-  await expect.poll(shares).toEqual([100, 100, 100])
-
-  // Back to the row, the room comes back.
-  await page.keyboard.press("Alt+Shift+KeyM")
-  await expect.poll(shares).toEqual([50, 50, 50])
-})
-
-test("in solo the focus past a Group's edge shows the next Group whole, from its first column, and Alt+R leaves an Agent alone the screen wide as it is (ADR 0102, decision 8)", async () => {
-  window = await startWindow({ old: true, files: HALVES })
-  const { page } = window
-  const [a, b] = await agents(window, "hello a", "hello b")
-  // A terminal opened at b by a key opens beside its Group (ADR 0134,
-  // decision 2), and the Person puts it into the Group, right of b, as a
-  // drag does; a new Agent comes last, a Group of its own.
-  const screen = await openTerminal(page)
-  const terminal = page.locator("section[data-tile]").filter({ has: screen })
-  const groupOf = (tile: Locator) =>
-    tile.evaluate(
-      (element) => element.closest<HTMLElement>("[data-column]")!.dataset.group
-    )
-  expect(await groupOf(terminal)).not.toBe(await groupOf(b))
-  const [pane, lead] = await Promise.all(
-    [terminal, b].map((tile) => tile.getAttribute("data-tile"))
-  )
-  const place = { to: "group", pane: lead }
-  // As the window itself: at a door, the tab's own arrangement.
-  await window.asWindow("workspaces.move_pane", { pane, place })
-  await expect.poll(() => groupOf(terminal)).toBe(await groupOf(b))
-  const c = await startAgent(window, "hello c")
-  expect(await groupOf(c)).not.toBe(await groupOf(b))
-  const shown = () =>
-    Promise.all([a, b, terminal, c].map((one) => shownOf(page, one)))
-
-  // Solo: the Agent in front fills the screen.
-  await page.keyboard.press("Alt+Shift+KeyM")
-  await expect(c).toHaveAttribute("data-focused", "true")
-  await expect.poll(shown).toEqual([0, 0, 0, 100])
-
-  // Past its edge, into the last column of b's Group: that Group shows
-  // whole, from b, and nothing of the Agents beside it.
-  await page.keyboard.press("Alt+ArrowLeft")
-  await expect(terminal).toHaveAttribute("data-focused", "true")
-  await expect.poll(shown).toEqual([0, 100, 100, 0])
-  await expect.poll(() => fromLeft(page, b)).toBeLessThan(3)
-  // Inside the Group, nothing moves.
-  await page.keyboard.press("Alt+ArrowLeft")
-  await expect(b).toHaveAttribute("data-focused", "true")
-  expect(await shown()).toEqual([0, 100, 100, 0])
-  await page.keyboard.press("Alt+ArrowLeft")
-  await expect(a).toHaveAttribute("data-focused", "true")
-  await expect.poll(shown).toEqual([100, 0, 0, 0])
-  // From the left, into its first column, the Group shows whole too.
-  await page.keyboard.press("Alt+ArrowRight")
-  await expect(b).toHaveAttribute("data-focused", "true")
-  await expect.poll(shown).toEqual([0, 100, 100, 0])
-  await page.keyboard.press("Alt+ArrowRight")
-  await page.keyboard.press("Alt+ArrowRight")
-  await expect(c).toHaveAttribute("data-focused", "true")
-  await expect.poll(shown).toEqual([0, 0, 0, 100])
-
-  // Alt+R on the Agent that fills the screen alone shows nothing, and
-  // does nothing: back in the row it is as wide as it was.
-  await page.keyboard.press("Alt+KeyR")
-  await page.keyboard.press("Alt+KeyR")
-  expect(await sharesOf(c)).toEqual([100])
-  await page.keyboard.press("Alt+Shift+KeyM")
-  await expect.poll(() => sharesOf(a, c)).toEqual([50, 50])
-})
-
-test("ten Agents of a Project work side by side on its workspace, and a pick brings one to the Strip's left, filled in solo (ADR 0065, ADR 0079)", async () => {
-  window = await startWindow({ old: true, files: HALVES })
-  const { page } = window
-  const names = "one two three four five six seven eight nine ten"
-    .split(" ")
-    .map((n) => `wait ${n}`)
-  const threads = await agents(window, ...names)
-  const [one, , , , five, six, , , , ten] = threads
-
-  // One workspace holds them all, the Project's, in the order they
-  // started, each a Group of its own; all ten at work at once.
-  const numbers = page.getByRole("navigation", { name: "Workspaces" })
-  const workspaces = numbers.getByRole("button", { name: /^Workspace \d/ })
-  await expect(workspaces).toHaveText(["W"])
-  const ids = await Promise.all(threads.map((t) => t.getAttribute("data-tile")))
-  expect(await layoutOf(page)).toEqual(ids.map((id) => [id]))
-  const plates = page.locator(`${ON_SCREEN} [data-group-plate]`)
-  const groups = await plates.evaluateAll((all) =>
-    all.map((plate) => plate.getAttribute("data-group-plate"))
-  )
-  expect(new Set(groups).size).toBe(10)
-  const sidebar = sidebarOf(page)
-  const rows = sidebar.locator("[data-row]")
-  // Nothing waits for the Person: the Working shelf shows the first six,
-  // and "+ 4 more" the rest (ADR 0098, decision 3).
-  await expect(sidebar.getByText("Nothing waits for you")).toBeVisible()
-  await expect(rows).toHaveCount(6)
-  await sidebar.getByRole("option", { name: "+ 4 more" }).click()
-  await expect(rows).toHaveCount(10)
-  await expect(rows.getByRole("img", { name: "Working" })).toHaveCount(10)
-  // Each Group's plate takes its Agent's state: at work, all ten.
-  await expect
-    .poll(() =>
-      plates.evaluateAll((all) =>
-        all.map((plate) => plate.getAttribute("data-state"))
-      )
-    )
-    .toEqual(Array(10).fill("working"))
-
-  // The last is in front; the first is far out of view, and a pick in the
-  // sidebar list brings it to the Strip's left. The others keep their
-  // order.
-  await expect(ten).toHaveAttribute("data-focused", "true")
-  await expect(one).not.toBeInViewport()
-  const row = (name: string) =>
-    sidebar.getByRole("option", { name: new RegExp(name) })
-  await row("wait one").click()
-  await expect(one).toHaveAttribute("data-focused", "true")
-  await expect.poll(() => fromLeft(page, one)).toBeLessThan(3)
-  await row("wait five").click()
-  await expect(five).toHaveAttribute("data-focused", "true")
-  await expect.poll(() => fromLeft(page, five)).toBeLessThan(3)
-  expect(await layoutOf(page)).toEqual(ids.map((id) => [id]))
-
-  // In solo every Agent is the screen wide; the focus and a pick scroll
-  // to one.
-  await page.keyboard.press("Alt+Shift+KeyM")
-  await expect.poll(() => sharesOf(five, six)).toEqual([100, 100])
-  await page.keyboard.press("Alt+ArrowRight")
-  await expect(six).toHaveAttribute("data-focused", "true")
-  await expect(six).toBeInViewport({ ratio: 0.99 })
-  await row("wait one").click()
-  await expect(one).toHaveAttribute("data-focused", "true")
-  await expect.poll(() => sharesOf(one, six)).toEqual([100, 100])
-  await expect(one).toBeInViewport({ ratio: 0.99 })
-})
 
 test("with the Sidebar hidden, Alt+U goes down what calls in the sidebar list's order, the counts in the bar's middle say whose turn it is and who works, and the small inbox they open lists the calls in that order (ADR 0079, ADR 0087, ADR 0098 decision 22)", async () => {
   window = await startWindow()
@@ -656,52 +287,13 @@ test("a Thread at work put off until it's done comes back as its turn ends, with
     .toBe("seen")
 })
 
-test("ten tiling keys pressed faster than the Window draws land in order, each on what the one before did", async () => {
-  window = await startWindow({ old: true, files: FREE })
-  const { page } = window
-  // The keys go to the Window once the New Thread has the focus.
-  const { composer: box } = await firstThread(page)
-  await expect(box).toBeFocused()
-  for (let n = 1; n <= 3; n++) await newTile(page)
-  // The New Thread, a Group of its own, then three launchers.
-  const [[thread], [one], [two], [three]] = await layoutOf(page)
-
-  // A Pane opened, moved first, the focus beside it, the Group moved
-  // last, the first Pane closed, so the focus goes back to the Group
-  // (ADR 0135, decision 7), which is last and moves right no further,
-  // the focus left, that one moved first. The ten go in at once, in one task of the
-  // page, as the Window's keys hear them: each lands before the one
-  // before is drawn, however fast the machine.
-  await pressAtOnce(page, TEN_KEYS)
-
-  await expect
-    .poll(() => layoutOf(page))
-    .toEqual([[three], [one], [two], [thread]])
-  await expect(page.locator(`[data-tile="${three}"]`)).toHaveAttribute(
-    "data-focused",
-    "true"
-  )
-})
-
-test("an Agent that finishes scrolled out of view on its workspace gets its toast (ADR 0087, decision 9)", async () => {
-  window = await startWindow({ old: true, files: HALVES })
-  const [a] = await agents(window, "wait a", "hello b", "hello c", "hello d")
-  // In the row the Strip follows the last Agent: the first is out of view,
-  // on the workspace on screen.
-  await expect(a).not.toBeInViewport()
-  await toastedOutOfView(window, "wait a", ["hello b", "hello c", "hello d"])
-})
-
-test("an Agent that finishes behind the Group that fills the screen in solo gets its toast (ADR 0087, decision 9)", async () => {
-  window = await startWindow({ old: true, files: HALVES })
-  const { page } = window
-  const [a, b] = await agents(window, "wait a", "hello b")
-  // In the row both show. In solo each Agent fills the Strip: the one in
-  // front from its left edge, and the other past that edge, on the
-  // workspace on screen.
-  await expect(a).toBeInViewport({ ratio: 0.99 })
-  await page.keyboard.press("Alt+Shift+KeyM")
-  await expect.poll(() => sharesOf(a, b)).toEqual([100, 100])
-  await expect.poll(() => fromLeft(page, b)).toBeLessThan(3)
+test("the Task behind the one on screen still calls with a sound and a toast (ADR 0087, decision 9)", async () => {
+  window = await startWindow()
+  const first = await tasks(window, "wait a")
+  await send(window, "hello b")
+  const second = await openTask(window.page, "hello b")
+  await expect(second).toBeInViewport()
+  await expect(first).not.toBeInViewport()
+  await leaveSidebar(window.page)
   await toastedOutOfView(window, "wait a", ["hello b"])
 })

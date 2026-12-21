@@ -7,7 +7,7 @@ export const CONNECTION = "window.connection"
 /** The cup: this machine kept awake by hand (`awake/Awake.tsx`). */
 export const AWAKE = "machines.awake"
 
-/** The Flow's picker, the window's own (`flow/Flow.tsx`). */
+/** The Flow picker id in existing bar layouts. */
 export const FLOW = "window.flow"
 
 /** The bell: Quiet and the last notices (`bell/Bell.tsx`, #4436), by the

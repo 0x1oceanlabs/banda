@@ -381,12 +381,10 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Focus the Pane down, or the workspace below (`pane.focus-down-or-workspace`), Alt+Down
 - Move the Pane up, or to the workspace above (`pane.move-up-or-to-workspace`), Alt+Shift+Up
 - Move the Pane down, or to the workspace below (`pane.move-down-or-to-workspace`), Alt+Shift+Down
-- Make the column wider (`column.wider`), Ctrl+Alt+Right
-- Make the column narrower (`column.narrower`), Ctrl+Alt+Left
-- The column's next width, round (`column.next-width`), Alt+R
-- The column's previous width, round (`column.previous-width`)
-- The column as wide as the room the others leave (`column.fill`), Ctrl+Alt+F
-- The column in the middle of the screen (`column.center`), Alt+C
+- Make the Agent wider (`column.wider`), Ctrl+Alt+Right
+- Make the Agent narrower (`column.narrower`), Ctrl+Alt+Left
+- Next width of the Agent (`column.next-width`), Alt+R
+- Previous width of the Agent (`column.previous-width`)
 - Focus the first column (`column.first`), Alt+Home
 - Move the column to the first place (`column.move-first`), Alt+Shift+Home
 - Focus the last column (`column.last`), Alt+End
@@ -408,7 +406,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Undo Arrange by Project (`workspaces.unarrange`), Ctrl+Z
 - Take the Pane into the column on the left, or out of its own (`pane.consume-left`), Alt+[
 - Take the Pane into the column on the right, or out of its own (`pane.consume-right`), Alt+]
-- The column the whole screen wide, or back (`column.maximize`), Alt+F
+- The Agent or the side panel over the whole card, and back (`column.maximize`), Alt+F
 - Overview of every window (`overview.toggle`), Alt+O
 - The Task shown before, and again the one after (`group.before`), Alt+-
 - The workspace above (`workspace.up`), Alt+PageUp
@@ -456,7 +454,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 
 - The Pane in a window of its own, and back (`pane.pop-out`)
 - Archive the Task you look at, or bring it back (`sidebar.archive`), Alt+S; takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus)
-- The drawer: a quick Task over the workspace (`drawer.toggle`), Alt+`
+- The drawer: a quick Task over the card (`drawer.toggle`), Alt+`
 - Go to what calls you (`calls.answer`), Alt+U
 - Banda menu (`menu.open`), Alt+Space; takes `source` (a source's id, to show its rows alone, as files.find)
 - Every action and its key (`menu.keys`), Alt+K
@@ -465,7 +463,6 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Quit Banda (`banda.quit`), Ctrl+Q
 - Banda's own keys, until keys.toml changes (`keys.reset`), Ctrl+Alt+Shift+K
 - Show or hide the sidebar (`sidebar.toggle`), Alt+A
-- Switch between the new window and the old one (`window.next`)
 - Turn Quiet on or off (`quiet.toggle`), Alt+Q
 - Go to the list of Tasks (`sidebar.focus`), Alt+L
 - Open the card picked, or go to where its unseen begins (`sidebar.open-picked`), Return, `[binds.sidebar]`
@@ -479,10 +476,6 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Open the menu of the card picked (`sidebar.menu-picked`), Shift+F10 or Menu, `[binds.sidebar]`
 - Delete the card picked in the Archive, after a confirmation (`sidebar.delete-picked`), Delete or Ctrl+Backspace, `[binds.sidebar]`
 - Search (`sidebar.search`), /, `[binds.sidebar]`
-- Show the Inbox (`sidebar.tab-inbox`), 1, `[binds.sidebar]`
-- Show Working (`sidebar.tab-working`), 2, `[binds.sidebar]`
-- Show Later (`sidebar.tab-later`), 3, `[binds.sidebar]`
-- Show the Archive (`sidebar.tab-archive`), 4, `[binds.sidebar]`
 - Search the settings (`settings.search`), /, `[binds.settings]`
 
 Its scopes, whose actions' keys work while the focus is in them and are bound in their own table of `keys.toml`: `settings` (the Settings), `sidebar` (the Sidebar).

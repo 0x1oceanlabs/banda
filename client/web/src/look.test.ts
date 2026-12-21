@@ -136,7 +136,6 @@ const LISTED: Listed[] = [
       "apps/browser/pane/src/pages.ts: black",
       "apps/files/pane/src/views/media.tsx: bg-black",
       "client/ui/src/components/dialog.tsx: bg-black/10",
-      "client/web/src/tiling/Overview.tsx: bg-black/50",
       "client/web/src/tiling/PaneFrame.tsx: bg-black",
       "client/web/src/window/Drawer.tsx: bg-black/10",
     ],
@@ -213,17 +212,6 @@ const LISTED: Listed[] = [
     why: "Stays: the kit's stop button, a square drawn in CSS: an icon, as lucide's are.",
     cases: ["docs/design/kit/kit.css: border-radius: 2.5px"],
   },
-  {
-    rule: "design.9",
-    why: "Stays: the Overview draws the levels at its scale.",
-    cases: [
-      "client/web/src/tiling/Overview.tsx: borderRadius",
-      "client/web/src/tiling/Overview.tsx: borderRadius",
-      "client/web/src/tiling/Overview.tsx: rounded-(--overview-plate)",
-      "client/web/src/tiling/Overview.tsx: rounded-(--overview-radius)",
-    ],
-  },
-
   // Type (design.10, decision 3): step 2 moved every case onto the scale,
   // with Roma's answers to Q1, Q2 and Q3.
   {
@@ -254,7 +242,6 @@ const LISTED: Listed[] = [
     why: "Step 5: the rest of the Window's own takes its layer's name: the sidebar and its edge with the sidebar's steps, a carried Pane's place with the Tiling's. The Top layer's are named (ADR 0110, step 3).",
     cases: [
       "client/web/src/sidebar/list/Edge.tsx: z-30",
-      "client/web/src/sidebar/list/Sidebar.tsx: z-20",
       "client/web/src/tiling/PaneMenu.tsx: z-40",
     ],
   },
@@ -263,7 +250,6 @@ const LISTED: Listed[] = [
     why: "Step 5: inside a Pane or a component, `z-raised` above its siblings or `z-float` for its floating bar and sticky head, once each Tile isolates its stacking.",
     cases: [
       "apps/agents/pane/src/entries/parts/Messages.tsx: z-10",
-      "apps/agents/pane/src/thread/Details.tsx: z-10",
       "apps/agents/pane/src/thread/Minimap.tsx: z-10",
       "apps/agents/pane/src/thread/Quote.tsx: z-20",
       "apps/files/pane/src/PathBar.tsx: z-20",
@@ -279,18 +265,9 @@ const LISTED: Listed[] = [
       "client/ui/src/components/select.tsx: z-10",
       "client/ui/src/components/virtual-list.tsx: z-10",
       "client/ui/src/components/zoom-badge.tsx: z-10",
-      "client/web/src/bar/Bar.tsx: z-10",
       "client/web/src/sidebar/cards/row.tsx: -z-10",
-      "client/web/src/tiling/Overview.tsx: z-1",
-      "client/web/src/tiling/Overview.tsx: z-1",
-      "client/web/src/tiling/Overview.tsx: z-1",
-      "client/web/src/tiling/Overview.tsx: z-10",
       "client/web/src/tiling/PaneFrame.tsx: z-10",
       "client/web/src/tiling/PaneFrame.tsx: z-10",
-      "client/web/src/tiling/PaneFrame.tsx: z-10",
-      "client/web/src/tiling/Strip.tsx: z-10",
-      "client/web/src/tiling/Workspaces.tsx: z-2",
-      'client/web/src/tiling/layout.ts: zIndex: "1"',
     ],
   },
 
@@ -341,7 +318,6 @@ const LISTED: Listed[] = [
       "client/ui/src/components/input-group.tsx: mr-[-0.15rem]",
       "client/ui/src/components/input-group.tsx: mr-[-0.3rem]",
       "client/ui/src/components/trace.tsx: size-[0.9375rem]",
-      "client/web/src/tiling/pager/Pager.tsx: left-[0.0625rem]",
     ],
   },
 ]

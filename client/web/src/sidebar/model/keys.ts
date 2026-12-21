@@ -6,13 +6,12 @@
  * focus is in the sidebar, and a field there types them; Delete's second
  * key holds Ctrl, Ctrl+Backspace, ⌘⌫ on a Mac. The acts on the pick work
  * while the focus is in the list; `/`, which opens the Banda menu, the one
- * search (Roma, 2026-11-12), and the tabs' digits anywhere in the
+ * search (Roma, 2026-11-12), works anywhere in the
  * sidebar. No key undoes: an archive's toast does (decision 10, as
  * amended). The arrows, Home, End, the pages and Esc are the list's
  * own, as a list's are. Pure, so plain tests cover it.
  */
 import type { Key } from "@banda/ui/lib/keys"
-import { TABS, type Tab } from "./inbox"
 
 /** The sidebar's scope: the aside. */
 export const SIDEBAR = "sidebar"
@@ -30,15 +29,6 @@ export type Does =
   | "menu"
   | "delete"
   | "search"
-  | `tab-${Tab}`
-
-/** What a tab's key is called, in the tabs' order. */
-const TAB_TITLES: Readonly<Record<Tab, string>> = {
-  inbox: "Show the Inbox",
-  working: "Show Working",
-  later: "Show Later",
-  archive: "Show the Archive",
-}
 
 /** Each key's action: what it does, its id for `keys.toml`, its title in
  * the key sheet, and Banda's keys for it. */
@@ -115,12 +105,6 @@ export const SIDEBAR_KEYS: readonly {
     title: "Search",
     keys: [{ code: "Slash" }],
   },
-  ...TABS.map((tab, at) => ({
-    does: `tab-${tab}` as const,
-    id: `sidebar.tab-${tab}`,
-    title: TAB_TITLES[tab],
-    keys: [{ code: `Digit${at + 1}` }],
-  })),
 ]
 
 /** The acts on a card that a key held down does not do again: a held `S`
@@ -134,11 +118,6 @@ export const ONCE: ReadonlySet<Does> = new Set([
   "suggest",
   "delete",
 ])
-
-/** The tab a key of the sidebar shows, if it shows one. */
-export function tabOf(does: Does): Tab | undefined {
-  return TABS.find((tab) => does === `tab-${tab}`)
-}
 
 /** The id of the action that does `does`. */
 export function keyId(does: Does): string {

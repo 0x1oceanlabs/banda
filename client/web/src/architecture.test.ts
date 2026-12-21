@@ -222,14 +222,9 @@ test("the Tiling imports no more of the Window than the list holds", () => {
   expect(imported).toEqual(TILING_STILL)
 })
 
-/**
- * The new window is built beside the one the Person knows (ADR 0188,
- * decision 1): its layout is `next/`, taken only by the Window's root,
- * through its door, and it takes none of the old layout: the root, the
- * workspaces and the overview. The sidebar past its door is refused
- * below. What both need is the page's shared part.
- */
-test("only the Window's root takes the new window, and the new window none of the old layout", () => {
+/** Only the Window root composes the layout. It takes the sidebar
+ * through its door and can only read the arrangement. */
+test("the Window root owns the layout and the card reads through its parts", () => {
   const root = join(app, "web/src")
   const next = /["'](?:\.\.?\/)+next(?:\/[^"']*)?["']/
   const taking = sources(root)
@@ -245,14 +240,14 @@ test("only the Window's root takes the new window, and the new window none of th
   ).toEqual(["../next"])
   // By the file each import names, whatever folder of `next/` it is in.
   // Of the Tiling it takes the tile and what reads the arrangement, by
-  // name: whatever else is there draws the old layout, or changes it.
-  const old =
+  // name. Changes go through the Window.
+  const forbidden =
     /^(window\/(Shell|DockedList|docked)|tiling\/(?!(PaneFrame|card|model|kept|shows|tiles)$).+|sidebar\/.+)$/
   const taken = sources(join(root, "next")).flatMap((file) =>
     imports(readFileSync(file, "utf8"))
       .filter((name) => name.startsWith("."))
       .map((name) => relative(root, join(dirname(file), name)))
-      .filter((path) => old.test(path))
+      .filter((path) => forbidden.test(path))
       .map((path) => `${relative(app, file)}: ${path}`)
   )
   expect(taken).toEqual([])
@@ -325,13 +320,7 @@ test("nothing in the Tiling draws a Thread's Mark", () => {
  * for the Deck's two. None joins the list, and one that goes leaves it.
  */
 // list: web-tiling-banda-mark
-const TILING_BANDA_MARK = [
-  "web/src/tiling/Tabs.tsx: BandaMark",
-  "web/src/tiling/Tabs.tsx: MARK_WORDS",
-  "web/src/tiling/plates.ts: GroupState",
-  "web/src/tiling/shows.ts: GroupState",
-  "web/src/tiling/usePlates.ts: GroupState",
-]
+const TILING_BANDA_MARK = ["web/src/tiling/shows.ts: GroupState"]
 
 test("the Tiling takes no more of Banda's mark than the list holds", () => {
   const files = sources(join(app, "web/src/tiling"))
@@ -358,10 +347,7 @@ test("the Tiling takes no more of Banda's mark than the list holds", () => {
       ] ?? []
     ).map((name) => `${relative(app, file)}: ${name}`)
   )
-  expect(values.sort()).toEqual([
-    "web/src/tiling/Tabs.tsx: BandaMark",
-    "web/src/tiling/Tabs.tsx: MARK_WORDS",
-  ])
+  expect(values.sort()).toEqual([])
 })
 
 /**
@@ -678,9 +664,6 @@ const SIDEBAR_CODE: Record<string, Record<string, string[]>> = {
   "web/src/sidebar/list/Edge.tsx": {
     Edge: ["onWidth", "onHide", "onHiding"],
   },
-  "web/src/sidebar/list/Sidebar.tsx": {
-    Sidebar: ["onDismiss", "isCurrent"],
-  },
   "web/src/sidebar/list/SectionView.tsx": {
     SectionView: ["isCurrent"],
   },
@@ -808,9 +791,8 @@ test("only the files listed work out by themselves whether to tell the Person", 
 /**
  * One action goes to an Agent, `pane.pick` (ADR 0087, decision 7): a
  * sidebar row, a card of the small inbox, a toast's button and Alt+U run
- * it. It is the Tiling's, and the Window answers its change in one place
- * (`Tiling.reach`), which alone brings a Pane to the left once drawn, and
- * only the action reaches that answer. No App is given another way to go
+ * it. The Tiling resolves the pick there or opens it beside a Task
+ * when asked. No App is given another way to go
  * to a Pane: the Window's API has no `goTo`.
  */
 test("one place answers a pick, and only the action reaches it", () => {
@@ -823,11 +805,12 @@ test("one place answers a pick, and only the action reaches it", () => {
           relative(app, file)
         )
       )
-  expect(places(/\bhow: "left"/g)).toEqual(["web/src/window/parts.ts"])
-  // The Window answers it as `parts` too: none is called but by the action.
-  expect(places(/\b(?:tiling|shell|parts)\.reach\(/g)).toEqual([
-    "web/src/tiling/actions.ts",
-  ])
+  // Only the action and its beside case may turn a pick into a change.
+  expect(
+    places(/\bpicking\(/g)
+      .filter((file) => file !== "web/src/tiling/opening.ts")
+      .sort()
+  ).toEqual(["web/src/tiling/actions.ts", "web/src/tiling/beside.ts"])
   const api = readFileSync(join(app, "ui/src/module.ts"), "utf8").match(
     /export type WindowApi = \{\n([\s\S]*?)\n\}/
   )
@@ -911,7 +894,7 @@ const WINDOW_LINES = 400
  * into a part, not the frame.
  */
 // list: sidebar-lines
-const SIDEBAR_LINES = 200
+const SIDEBAR_LINES = 150
 
 /**
  * Each frame's ceiling is `longCeiling` of its lines, so PRs in flight that
@@ -922,7 +905,7 @@ const SIDEBAR_LINES = 200
 test("the Window's root and the sidebar's frame keep under their ceilings, which follow them down", () => {
   const frames: [string, number, string][] = [
     ["web/src/window/Shell.tsx", WINDOW_LINES, "an area"],
-    ["web/src/sidebar/list/Sidebar.tsx", SIDEBAR_LINES, "a part"],
+    ["web/src/sidebar/list/Sections.tsx", SIDEBAR_LINES, "a part"],
   ]
   const wrong = frames.flatMap(([file, ceiling, part]) =>
     againstCeiling(
@@ -964,7 +947,6 @@ const LONG_FILES: [string, number][] = [
   ["client/web/src/menu/BandaMenu.tsx", 1100],
   ["client/web/src/settings/MachinesSettings.tsx", 1950],
   ["client/web/src/tiling/model.ts", 1300],
-  ["client/web/src/tiling/Overview.tsx", 1050],
   ["sdk/contract/src/engine.ts", 1550],
 ]
 
@@ -1019,7 +1001,6 @@ test("no file grows past its size, and a ceiling follows its file down", () => {
  */
 const MEMOIZED = [
   "web/src/tiling/PaneFrame.tsx: export const PaneFrame = memo(",
-  "web/src/tiling/Strip.tsx: export const Strip = memo(",
   "web/src/calls/Watches.tsx: export const Watches = memo(",
   "web/src/menu/BandaMenu.tsx: export const BandaMenu = memo(",
   "web/src/window/Drawer.tsx: export const Drawer = memo(",
@@ -1036,12 +1017,7 @@ test("the parts the Window draws on every move stay memoized", () => {
   expect(lost).toEqual([])
   // The window's own widgets the registry memoizes as a module's, by its
   // line above.
-  for (const id of [
-    "sidebar.counts",
-    "window.flow",
-    "workspaces.list",
-    "workspaces.aside",
-  ])
+  for (const id of ["sidebar.counts", "workspaces.aside"])
     expect(widgets.get(id)?.module, id).toBe(windowModule)
 })
 
@@ -1056,15 +1032,12 @@ test("the parts the Window draws on every move stay memoized", () => {
 test("the Tiling's widgets make no context of their own and name no change of the Tiling", () => {
   const widgets = join(app, "web/src/tiling/widgets.tsx")
   const names = ["createContext", "change", "Change"]
-  for (const file of [widgets, join(app, "web/src/tiling/pager/Pager.tsx")])
-    expect(
-      hasNode(
-        file,
-        (node) => ts.isIdentifier(node) && names.includes(node.text)
-      )
-    ).toBe(false)
-  // By context they read only the aside: the workspaces come
-  // by selector (`useTiled`).
+  expect(
+    hasNode(
+      widgets,
+      (node) => ts.isIdentifier(node) && names.includes(node.text)
+    )
+  ).toBe(false)
   const read: string[] = []
   hasNode(widgets, (node) => {
     if (
@@ -1112,15 +1085,11 @@ test("every widget on the Bar is given the engine, the Projects and the other ma
  * Nothing reads the mark until the phone's form (W4); a widget joins the
  * list as it gets a compact form.
  */
-test("compact marks the counts, the workspaces and the set-aside pill", () => {
+test("compact marks the counts and the set-aside pill", () => {
   const compact = [...widgets.values()]
     .filter(({ widget }) => widget.compact)
     .map(({ widget }) => widget.id)
-  expect(compact.sort()).toEqual([
-    "sidebar.counts",
-    "workspaces.aside",
-    "workspaces.list",
-  ])
+  expect(compact.sort()).toEqual(["sidebar.counts", "workspaces.aside"])
 })
 
 /** The `[unstable]` marks a module's manifest names. */
@@ -1217,8 +1186,6 @@ const OWN_FRAMES: Record<string, number> = {
   "client/ui/src/components/file-tree.tsx": 3,
   "client/ui/src/components/line-comment.tsx": 1,
   "client/web/src/sidebar/list/Edge.tsx": 1,
-  "client/web/src/tiling/reorder.ts": 1,
-  "client/web/src/tiling/useMoving.ts": 2,
   "client/web/src/titles/Title.tsx": 2,
 }
 
@@ -1317,9 +1284,6 @@ const MEASURING: Record<string, number> = {
   "client/ui/src/hooks/use-wider-than.ts": 1,
   // The Tiling's own boxes: the overview's room, a Strip's room, and the
   // Group plates' pieces.
-  "client/web/src/tiling/Overview.tsx": 1,
-  "client/web/src/tiling/Strip.tsx": 1,
-  "client/web/src/tiling/usePlates.ts": 1,
 }
 
 const observing = Object.fromEntries(
@@ -1487,7 +1451,7 @@ test("the sidebar list, the counts and Alt+U go by one order", () => {
   expect(taking(ordering, "useOrderNow")).toEqual([altU])
   // The parts that draw the list take its order as it comes.
   const drawing = [
-    "Sidebar.tsx",
+    "Sections.tsx",
     "SectionView.tsx",
     "HostPart.tsx",
     "ThreadRow.tsx",

@@ -1,4 +1,4 @@
-import { Badge, badgeVariants } from "@banda/ui/components/badge"
+import { badgeVariants } from "@banda/ui/components/badge"
 import {
   memo,
   type ReactNode,
@@ -25,11 +25,6 @@ import {
   EmptyTitle,
 } from "@banda/ui/components/empty"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@banda/ui/components/dropdown-menu"
-import {
   HeaderSlot,
   PaneHeader,
   TileHeader,
@@ -47,8 +42,6 @@ import { type OwnWindow, withHost } from "@banda/core"
 import type { Args } from "@banda/ui/module"
 import { holdTile, TileBox, TileContext } from "@banda/ui/lib/tile"
 import {
-  LayoutPanelLeftIcon,
-  Minimize2Icon,
   SquareArrowDownLeftIcon,
   SquareArrowOutUpRightIcon,
 } from "lucide-react"
@@ -72,7 +65,6 @@ import {
 } from "@banda/core/react"
 import { sayComposer } from "../window/attach"
 import { KeysHeldContext } from "./kept"
-import { heightAt } from "./layout"
 import type { Change, Plan } from "./arrange"
 import { type Entry, focusEntry } from "./model"
 
@@ -80,7 +72,6 @@ import { type MenuFrame, PaneMenu, type Stand } from "./PaneMenu"
 import { gateOf, PaneMount, usePaneHandles, useWelcome } from "./mount"
 import { type PaneMenus, useKeptName } from "./kept"
 import { PaneSlot } from "./PaneSlot"
-import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { PLAIN_TITLE, Title } from "../titles/Title"
 
 /** What a framed Pane asks of the workspaces. */
@@ -200,7 +191,7 @@ const FRAME =
 
 /** A tile's card, its focus frame and its states, as its `data-` say:
  * a Pane's, and the start an empty workspace shows (`Start`). */
-export const TILE = `${FRAME} ${SURFACE} after:pointer-events-none after:absolute after:inset-0 after:bg-black after:opacity-(--tile-dim) data-alone:rounded-none data-alone:border-0 data-alone:shadow-none data-alone:outline-none data-away:border-dashed data-away:bg-transparent data-away:shadow-none data-marked:border-attention data-zoomed:fixed data-zoomed:inset-0 data-zoomed:z-10 data-zoomed:rounded-none data-zoomed:border-0 data-zoomed:shadow-none data-zoomed:outline-none data-[selected=true]:border-focus data-[selected=true]:outline-[length:calc(var(--tile-border)+var(--focus-ring))] data-[selected=true]:outline-offset-[calc(-1*var(--tile-border))] data-[selected=true]:outline-focus data-[selected=true]:outline-solid data-[selected=true]:[--tile-shadow:var(--focus-shadow)] data-[selected=true]:after:opacity-0`
+export const TILE = `${FRAME} ${SURFACE} after:pointer-events-none after:absolute after:inset-0 after:bg-black after:opacity-(--tile-dim) data-alone:rounded-none data-alone:border-0 data-alone:shadow-none data-alone:outline-none data-away:border-dashed data-away:bg-transparent data-away:shadow-none data-marked:border-attention data-[selected=true]:border-focus data-[selected=true]:outline-[length:calc(var(--tile-border)+var(--focus-ring))] data-[selected=true]:outline-offset-[calc(-1*var(--tile-border))] data-[selected=true]:outline-focus data-[selected=true]:outline-solid data-[selected=true]:[--tile-shadow:var(--focus-shadow)] data-[selected=true]:after:opacity-0`
 
 const notHeld = () => false
 
@@ -221,8 +212,6 @@ export const PaneFrame = memo(function PaneFrame({
   focused,
   selected = focused,
   marked,
-  zoomed = false,
-  height,
   item: listed = false,
   project,
   mixed,
@@ -242,11 +231,6 @@ export const PaneFrame = memo(function PaneFrame({
   selected?: boolean
   /** An Agent opened it, and the Person has not looked at it yet. */
   marked: boolean
-  /** Over the whole window (`Alt+Shift+F`): its header says so, even a
-   * Pane that draws its own, and takes it back. */
-  zoomed?: boolean
-  /** Its share of its column's height; left out, an even one. */
-  height?: number
   /** It shows an Item, as its App lists what it shows: its header has the
    * Item's places for its Project and its title, which finds the Item. */
   item?: boolean
@@ -277,7 +261,6 @@ export const PaneFrame = memo(function PaneFrame({
    * of its lead (`next/Back.tsx`). */
   back?: ReactNode
 }) {
-  const keyFor = useKeyLabel()
   const kind = kindOf(entry.pane.kind)
   const element = useRef<HTMLElement>(null)
   const said = useLabel(entry.id)
@@ -389,48 +372,22 @@ export const PaneFrame = memo(function PaneFrame({
       }),
     [take]
   )
-  // Banda's buttons at the header's end (ADR 0066): the Pane menu, or in a window
-  // of its own, where nothing tiles, the way back.
+  // A Pane in its own window has the way back in the header.
   const popOut = frame.popOut
-  const placed = !alone && frame.stand !== undefined
   const menu = useMemo(() => menuOf(frame, entry.id), [frame, entry.id])
   const header = useMemo(() => {
-    const rows = placed && (
-      <Rows entry={entry.id} frame={frame} menu={menu} zoomed={zoomed} />
+    const end = alone && popOut && (
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label="Back in its place"
+        title="Back in its place in the workspace"
+        className="shrink-0"
+        onClick={() => popOut(entry.id)}
+      >
+        <SquareArrowDownLeftIcon />
+      </Button>
     )
-    const end = alone
-      ? popOut && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Back in its place"
-            title="Back in its place in the workspace"
-            className="shrink-0"
-            onClick={() => popOut(entry.id)}
-          >
-            <SquareArrowDownLeftIcon />
-          </Button>
-        )
-      : placed && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Pane menu"
-                  title="Pane menu, or a right click on the header"
-                  className="shrink-0"
-                />
-              }
-            >
-              <LayoutPanelLeftIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
-              {rows}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )
     return {
       // In whichever header the Pane has: the frame's, or its own.
       start: <PaneSlot project={entry.project} pane={entry.pane} at="start" />,
@@ -440,23 +397,9 @@ export const PaneFrame = memo(function PaneFrame({
           {end}
         </>
       ),
-      menu: rows || undefined,
-      onWide: placed ? () => menu.run("column.maximize") : undefined,
       ...(card === "lead" || card === "tab" ? { form: card } : {}),
     }
-  }, [
-    actions,
-    alone,
-    card,
-    placed,
-    popOut,
-    entry.id,
-    entry.project,
-    entry.pane,
-    frame,
-    menu,
-    zoomed,
-  ])
+  }, [actions, alone, card, popOut, entry.id, entry.project, entry.pane])
   return (
     <section
       ref={element}
@@ -465,14 +408,12 @@ export const PaneFrame = memo(function PaneFrame({
       data-focused={focused}
       data-selected={selected}
       data-marked={marked || undefined}
-      data-zoomed={zoomed || undefined}
       data-away={away || undefined}
       data-alone={alone || undefined}
       data-tile={entry.id}
       hidden={hidden}
       onPointerDownCapture={take}
       onFocusCapture={take}
-      style={height === undefined ? undefined : { flex: heightAt(height) }}
       // Its layout is its own: what changes in it lays out nothing outside
       // it (ADR 0088, decision 8). Not its paint, as the focus frame and a
       // Deck's names sit outside it; nor its content's yet: contained, the
@@ -487,7 +428,7 @@ export const PaneFrame = memo(function PaneFrame({
       <TileHeader value={header}>
         <HeaderSlot>
           {/* A stand-in draws the frame's header, as its Pane is not drawn. */}
-          {(zoomed || away || kind?.header !== false) && (
+          {(away || kind?.header !== false) && (
             <PaneHeader
               title={title}
               // Its Mark stands in its icon's place while it says one, as
@@ -540,17 +481,6 @@ export const PaneFrame = memo(function PaneFrame({
                 />
               )}
               {!item && <PaneSlot {...slot} at="project" />}
-              {zoomed && (
-                <Badge
-                  variant="chip"
-                  render={<button type="button" />}
-                  title={keyFor("pane.zoom", "Back in its column")}
-                  onClick={() => frame.run("pane.zoom")}
-                >
-                  <Minimize2Icon />
-                  Zoomed
-                </Badge>
-              )}
               {/* How the Group's Thread stands, at its head's end in
                   the card: it takes the room the title leaves, so the
                   buttons stand right after it. */}
@@ -725,35 +655,19 @@ export const menuOf = (
   popOut: frame.popOut && frame.own,
 })
 
-/**
- * The Pane menus where a list shows every workspace's Panes, as the
- * sidebar's rows (ADR 0143, decision 3): each the header's own rows, run
- * once its Pane has the focus, on whichever workspace it stands (`change`
- * takes the Strip there). Nothing is zoomed while a list shows, as a zoom
- * covers the window. In the new window (`card`) none that moves the Pane
- * where its card does not draw it (`PaneMenu`).
- */
+/** A Pane's rows in the sidebar. Focus that Pane before acting. */
 export function useListedMenus(
   frame: Frame,
-  change: (how: Change) => Promise<void>,
-  card = false
+  change: (how: Change) => Promise<void>
 ): PaneMenus {
   return useCallback(
     (entry: string) => {
       const menu = menuOf(frame, entry, (id) =>
         change((w) => focusEntry(w, id))
       )
-      return (
-        <Rows
-          entry={entry}
-          frame={frame}
-          menu={menu}
-          zoomed={false}
-          card={card}
-        />
-      )
+      return <Rows entry={entry} frame={frame} menu={menu} />
     },
-    [frame, change, card]
+    [frame, change]
   )
 }
 
@@ -762,23 +676,11 @@ function Rows({
   entry,
   frame,
   menu,
-  zoomed,
-  card = false,
 }: {
   entry: string
   frame: Frame
   menu: MenuFrame
-  zoomed: boolean
-  card?: boolean
 }) {
   const stand = frame.stand?.(entry)
-  return stand ? (
-    <PaneMenu
-      entry={entry}
-      stand={stand}
-      frame={menu}
-      zoomed={zoomed}
-      card={card}
-    />
-  ) : null
+  return stand ? <PaneMenu stand={stand} frame={menu} /> : null
 }

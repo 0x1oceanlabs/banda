@@ -21,7 +21,6 @@ import {
   PromptEditor,
   type PromptEditorHandle,
 } from "@banda/ui/components/prompt-editor"
-import { useHere } from "@banda/core/react"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useScope } from "@banda/ui/hooks/use-scope"
@@ -245,7 +244,6 @@ export function Composer({
   const stopped = useRef<string>(undefined)
   // The new window has one button and no sign beside it: the chat's last
   // line says what Esc does (#2742, row 60).
-  const next = useHere((here) => here.next === true)
   const stopKey = keyFor("agents.composer.stop")
   const send = async (steer: boolean) => {
     if (!ready) return
@@ -401,8 +399,8 @@ export function Composer({
                     steering && !takesOver,
                     skills.length > 0,
                     machine,
-                    next && enter === "queue",
-                    next ? arc : undefined
+                    enter === "queue",
+                    arc
                   )
                 }
                 known={known}
@@ -491,11 +489,6 @@ export function Composer({
             </Popover>
           )}
           <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
-            {!next && runs && written && stopKey && (
-              <span className="px-1.5 text-meta whitespace-nowrap text-muted-foreground">
-                {stopKey} stops
-              </span>
-            )}
             {!folds && children}
           </div>
           {usage && <ContextUsed usage={usage} />}
@@ -512,15 +505,11 @@ export function Composer({
             whenBack={whenBack}
             onStop={onStop}
             stopTitle={keyFor("agents.composer.stop", "Stop")}
-            plain={
-              next
-                ? {
-                    stop: runs && stopKey,
-                    send: keyFor("agents.composer.send"),
-                    other: keyFor("agents.composer.send-other"),
-                  }
-                : undefined
-            }
+            plain={{
+              stop: runs && stopKey,
+              send: keyFor("agents.composer.send"),
+              other: keyFor("agents.composer.send-other"),
+            }}
             onSend={(steer) => void send(steer)}
           />
         </div>

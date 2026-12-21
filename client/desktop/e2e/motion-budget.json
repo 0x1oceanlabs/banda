@@ -32,7 +32,7 @@
       "note": "read only in a phase with no Mark trick, whose frames each lay out (#738); the machine's load does not raise it (#1101)"
     },
     {
-      "measure": "workspace.moving.layouts",
+      "measure": "task.moving.layouts",
       "gate": "hard",
       "budget": 0,
       "note": "read only in a phase with no Mark trick, whose frames each lay out (#738); the machine's load does not raise it (#1101)"
@@ -76,7 +76,7 @@
       "budget": 0
     },
     {
-      "measure": "workspace.page.trailing",
+      "measure": "task.page.trailing",
       "gate": "hard",
       "budget": 0
     },
@@ -101,7 +101,7 @@
       "budget": 4
     },
     {
-      "measure": "workspace.moving.mainMs.p95",
+      "measure": "task.moving.mainMs.p95",
       "gate": "soft",
       "budget": 4
     },
@@ -129,10 +129,10 @@
       "note": "key to drawn, ms (ADR 0088, decision 11): about 33 before T-pred; keys.spec.ts records it at 0 and 150 ms late, and gates it in ms on a quiet machine only"
     },
     {
-      "measure": "workspace.keys.p95",
+      "measure": "task.keys.p95",
       "gate": "soft",
       "budget": 16,
-      "note": "key to drawn, ms (ADR 0088, decision 11): a workspace key sends no command, so T-pred left it as it was (keys.spec.ts: 12.0 before, 13.1 after, scale 1); over budget at 1.6x, #894"
+      "note": "key to drawn, ms (ADR 0088, decision 11), switching between two Tasks"
     },
     {
       "measure": "width.keys.framesLate.max",
@@ -153,7 +153,7 @@
       "note": "no wait for the host: no frame begins between a key and its commit (T-pred)"
     },
     {
-      "measure": "workspace.keys.framesLate.max",
+      "measure": "task.keys.framesLate.max",
       "gate": "hard",
       "budget": 0,
       "note": "no wait for the host: no frame begins between a key and its commit (T-pred)"
@@ -178,10 +178,10 @@
       "blocks": true
     },
     {
-      "measure": "workspace.renders.perStep.tiles",
+      "measure": "task.renders.perStep.tiles",
       "gate": "hard",
-      "budget": 1,
-      "note": "the Tile in focus, as its workspace leaves the screen or comes back",
+      "budget": 2,
+      "note": "both ends of a focus change between two live Tasks (ADR 0088, decision 7)",
       "blocks": true
     },
     {
@@ -196,7 +196,7 @@
       "budget": 8.3
     },
     {
-      "measure": "workspace.tasks.longestMs",
+      "measure": "task.tasks.longestMs",
       "gate": "soft",
       "budget": 8.3
     },
@@ -207,10 +207,10 @@
       "note": "never a long animation frame in a move that only translates"
     },
     {
-      "measure": "workspace.longFrames.count",
+      "measure": "task.longFrames.count",
       "gate": "soft",
       "budget": 0,
-      "note": "never a long animation frame in a move that only translates"
+      "note": "switching to a Task that is open already"
     },
     {
       "measure": "sidebar.ticks.sidebarReadsPerSecond",
@@ -270,7 +270,7 @@
       "measure": "agents.ticks.callbacksPerSecond",
       "gate": "hard",
       "budget": 2,
-      "note": "eleven Threads at work on Working's tab, ten of them each showing a doing of its own, as their loops play: a working phase, nothing moving, allows about two ticks a second (ADR 0088, decision 1); a Mark between news asks for none (ADR 0099, step 3)",
+      "note": "eleven Threads at work under Working, ten of them each showing a doing of its own, as their loops play: a working phase, nothing moving, allows about two ticks a second (ADR 0088, decision 1); a Mark between news asks for none (ADR 0099, step 3)",
       "blocks": true
     },
     {
@@ -293,7 +293,6 @@
       "printing.terminals.2.callsPerSecond.shown": 197.5,
       "printing.perSecond.ScriptDuration": 66,
       "focus.moving.layouts": 0,
-      "workspace.moving.layouts": 0.03,
       "width.moving.layouts": 1.39,
       "width.fits": 52,
       "printing.page.trailing": 0,
@@ -301,30 +300,23 @@
       "width.page.trailing": 0,
       "focus.page.trailing": 0,
       "maximize.page.trailing": 0,
-      "workspace.page.trailing": 0,
       "overview.page.trailing": 0,
       "width.moving.mainMs.p95": 4.5,
       "focus.moving.mainMs.p95": 3.6,
       "maximize.moving.mainMs.p95": 4.6,
-      "workspace.moving.mainMs.p95": 3.3,
       "overview.moving.mainMs.p95": 6.8,
       "width.keys.p95": 5.9,
       "focus.keys.p95": 7,
       "maximize.keys.p95": 6.7,
-      "workspace.keys.p95": 10.5,
       "width.keys.framesLate.max": 0,
       "focus.keys.framesLate.max": 0,
       "maximize.keys.framesLate.max": 0,
-      "workspace.keys.framesLate.max": 0,
       "focus.renders.perStep.tiles": 2,
       "width.renders.perStep.tiles": 0,
       "maximize.renders.perStep.tiles": 0,
-      "workspace.renders.perStep.tiles": 1,
       "focus.renders.perStep.widgets": 0,
       "focus.tasks.longestMs": 7.4,
-      "workspace.tasks.longestMs": 13.7,
-      "focus.longFrames.count": 0,
-      "workspace.longFrames.count": 0
+      "focus.longFrames.count": 0
     },
     "1.6": {
       "quiet.ticks.callbacksPerSecond": 0,
@@ -332,7 +324,6 @@
       "printing.terminals.2.callsPerSecond.shown": 3960.1,
       "printing.perSecond.ScriptDuration": 95,
       "focus.moving.layouts": 0,
-      "workspace.moving.layouts": 0.04,
       "width.moving.layouts": 1.38,
       "width.fits": 51,
       "printing.page.trailing": 0,
@@ -340,30 +331,23 @@
       "width.page.trailing": 0,
       "focus.page.trailing": 0,
       "maximize.page.trailing": 0,
-      "workspace.page.trailing": 0,
       "overview.page.trailing": 0,
       "width.moving.mainMs.p95": 4.9,
       "focus.moving.mainMs.p95": 4,
       "maximize.moving.mainMs.p95": 6.4,
-      "workspace.moving.mainMs.p95": 4.1,
       "overview.moving.mainMs.p95": 7.3,
       "width.keys.p95": 7.9,
       "focus.keys.p95": 9,
       "maximize.keys.p95": 5.5,
-      "workspace.keys.p95": 22.5,
       "width.keys.framesLate.max": 0,
       "focus.keys.framesLate.max": 0,
       "maximize.keys.framesLate.max": 0,
-      "workspace.keys.framesLate.max": 0,
       "focus.renders.perStep.tiles": 2,
       "width.renders.perStep.tiles": 0,
       "maximize.renders.perStep.tiles": 0,
-      "workspace.renders.perStep.tiles": 1,
       "focus.renders.perStep.widgets": 0,
       "focus.tasks.longestMs": 7.1,
-      "workspace.tasks.longestMs": 22.1,
-      "focus.longFrames.count": 0,
-      "workspace.longFrames.count": 0
+      "focus.longFrames.count": 0
     }
   }
 }

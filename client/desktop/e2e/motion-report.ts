@@ -181,7 +181,7 @@ function numbersOf({
     },
     /** The terminals' fits in the phase. */
     fits,
-    /** React's drawings of the Tiles, Strips, widgets and sidebar in the
+    /** React's drawings of the Tiles, card, widgets and sidebar in the
      * phase, and of each for each key pressed, where it pressed some. */
     renders: {
       ...counted.renders,
@@ -437,16 +437,14 @@ function summary(
     ),
     ...steppedOf(rows),
     "",
-    "React's drawings in the phase: of the Tiles in the Strips, the " +
-      "Strips, the bar's widgets but the workspaces' Group map, and the " +
-      "sidebar; and for each key pressed.",
+    "React's drawings in the phase and for each key, by Tile, card, widget and sidebar.",
     "",
     table(
       [
         "Phase",
         "Keys",
         "Tiles",
-        "Strips",
+        "Card",
         "Widgets",
         "Sidebar",
         "Tiles a key",
@@ -456,7 +454,7 @@ function summary(
         name,
         n.steps || "–",
         n.renders.tiles,
-        n.renders.strips,
+        n.renders.card,
         n.renders.widgets,
         n.renders.sidebar,
         cell(n.renders.perStep?.tiles),

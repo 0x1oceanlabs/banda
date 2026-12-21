@@ -1,13 +1,10 @@
 /**
  * How the Tiling moves, measured on the real app (ADR 0088, decision 13):
- * a Strip of three terminals and a browser Pane, the first terminal
- * printing off screen and, for a while, the last on screen, as Agents'
- * do; then the window left quiet, nothing holding the keyboard, a
- * column's width stepped, the focus stepped along the Strip, a column
- * maximized, the workspaces stepped, and the overview opened and closed;
- * then the sidebar list as an Agent's day moves it, and the window once
- * its batch is over. The browser's page shows in every phase but the
- * last two: the Marks, which only live, as their Threads take the Tiling
+ * a Task with three terminals in the upper half of the side panel, the
+ * first printing off screen and the last on screen, and a live browser
+ * below them. Then quiet, widths, focus, maximize, switching Tasks,
+ * Overview, the sidebar with its list changing and at rest, the Marks
+ * as their Threads take the Tiling
  * over (ADR 0099, decision 4), and ten Agents at work, each Mark showing
  * what its Agent does (ADR 0099, step 3). Their loops step 12 times a
  * second (ADR 0117): it fails where the window shows more than 20 frames
@@ -22,7 +19,7 @@
  * own counters; what motion-probe.ts counts in the page (ticks, layout read
  * inside them, each terminal's draws and fits, long tasks and frames, slow
  * keys, how far the page trails its slot, React's drawings of the Tiles,
- * Strips, widgets and sidebar, for each key a phase presses too); and,
+ * the card, widgets and sidebar, for each key a phase presses too); and,
  * from a trace of the phase
  * (motion-trace.ts), the frames presented and dropped and the main
  * thread's work in each moving frame. It fails where a measure has nothing
@@ -64,11 +61,12 @@ import {
 import {
   call,
   finish,
-  FREE,
+  cardTask,
+  lineOf,
+  placeOf,
   leaveSidebar,
   loadACore,
-  newTerminal,
-  openNew,
+  openBeside,
   pressInPage,
   send,
   sidebarOf,
@@ -123,10 +121,8 @@ const traced = tracing !== "off"
 const keep = tracing === "keep"
 const profiled = process.env.MOTION_PROFILE?.split(",") ?? []
 
-/** A window as each test here starts it: a Strip of three terminals and a
- * browser Pane, both terminals printing, the probe in its page, and how
- * a phase is measured into `phases`. */
-async function start() {
+/** Three terminals on top, a browser below them. */
+async function start(previous = false) {
   const scale = Number(test.info().project.metadata.scale ?? 1)
   site = createServer((_, response) => {
     response.writeHead(200, { "content-type": "text/html" })
@@ -137,37 +133,35 @@ async function start() {
   await new Promise<void>((done) => site!.listen(0, "127.0.0.1", done))
   const address = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`
 
-  // In the Flow free each Pane opens right of the one in front, so the
-  // terminals and the browser stand in the order they opened.
   window = current = await startWindow({
-    old: true,
     deviceScaleFactor: scale,
-    files: FREE,
     look: STILL_BAR,
   })
   const { app, page } = window
+  if (previous) await cardTask(window, "earlier")
+  const { card } = await cardTask(window, "hello 1")
+  const terminal = (n: number) =>
+    card.locator('[aria-label="Terminal screen"]').nth(n)
   // The first terminal, printing all the while, as an Agent's would, and
   // keeping what it printed where the test counts it, until the test
   // leaves a file where it looks.
   const stop = join(window.dir, "stop")
   const printed = join(window.dir, "printed")
   const lines = () => textOf(printed).split("\n").length - 1
-  const first = await newTerminal(page)
+  await openBeside(page, "Terminal")
+  const first = terminal(0)
+  await expect(first).toHaveAttribute("data-state", "running")
   await first.click()
   await page.keyboard.type(
     `while [ ! -e ${stop} ]; do date +%N | tee -a ${printed}; sleep 0.02; done`
   )
   await page.keyboard.press("Enter")
 
-  const open = async (kind: string) => {
-    await openNew(page, kind)
+  for (let i = 1; i <= 2; i++) {
+    await openBeside(page, "Terminal")
+    await expect(terminal(i)).toHaveAttribute("data-state", "running")
   }
-  for (let i = 0; i < 2; i++) {
-    await open("Terminal")
-    const screen = page.getByRole("region", { name: "Terminal screen" })
-    await expect(screen).toHaveCount(i + 2)
-  }
-  await open("Browser")
+  await openBeside(page, "Browser")
   const bar = page.getByRole("textbox", { name: "Address" })
   await bar.fill(address)
   await bar.press("Enter")
@@ -180,10 +174,20 @@ async function start() {
       )
     )
     .toBe(true)
-  // The keys go to the window from a terminal, not from the page.
-  await page.getByRole("region", { name: "Terminal screen" }).nth(2).click()
-  await page.keyboard.press("Alt+ArrowRight")
-  await page.getByRole("region", { name: "Terminal screen" }).nth(2).click()
+  // Split the panel, leaving a terminal in view as the browser moves.
+  const web = card.locator("[data-tabs='0'] [data-carries]").last()
+  const from = (await web.boundingBox())!
+  const floor = (await card.boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(
+    floor.x + floor.width - 200,
+    floor.y + floor.height - 60,
+    { steps: 8 }
+  )
+  await page.mouse.up()
+  await expect(card.locator("[data-tabs='1'] [data-carries]")).toHaveCount(1)
+  await terminal(2).click()
   await page.waitForTimeout(1000)
   const viewport = await page.evaluate(() => ({
     width: innerWidth,
@@ -349,8 +353,6 @@ async function start() {
     return went
   }
 
-  const terminal = (n: number) =>
-    page.getByRole("region", { name: "Terminal screen" }).nth(n)
   // The last terminal, on screen, prints too while the phase lasts: whole
   // lines, coloured in part, so its screen scrolls as an Agent's does. It
   // keeps what it printed in a file of its own, so the first terminal's
@@ -400,7 +402,9 @@ async function start() {
   // the focus for the moves.
   const moves = async (name: string, act: () => Promise<void>) => {
     for (let tries = 1; ; tries++) {
-      await terminal(2).click()
+      // Switch by the Task's lead, each time from the same place.
+      if (name === "task") await card.getByText("You said: hello 1").click()
+      else await terminal(2).click()
       await measure(name, act)
       if (phases[name].counted.marks === 0 || tries === 2) return
       await marksStill()
@@ -425,7 +429,7 @@ async function start() {
 
 test.describe("how the Tiling moves, against motion-budget.json", () => {
   test("printing, and quiet", async () => {
-    test.setTimeout(40_000)
+    test.setTimeout(90_000)
     const { lines, measureStill, phases, quiet, report, shownLines } =
       await start()
     const printedBefore = lines()
@@ -449,9 +453,9 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
   })
 
   test("the moves", async () => {
-    test.setTimeout(90_000)
+    test.setTimeout(150_000)
     const { inWindow, moves, page, phases, presses, quiet, report, terminal } =
-      await start()
+      await start(true)
     await quiet()
     // Through the widths short of the whole screen, and back: the browser
     // beside it stays in sight.
@@ -465,17 +469,17 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
         "Control+Alt+ArrowRight",
       ])
     })
-    // To the first terminal and back to the browser, its page sliding out
-    // and in, and from the page to the last terminal.
+    // Between terminal, Agent and the browser. The browser sends the
+    // last key through Electron's before-input-event.
     let went: string[] = []
     await moves("focus", async () => {
       went = await presses([
         "Alt+ArrowLeft",
-        "Alt+ArrowLeft",
         "Alt+ArrowRight",
-        "Alt+ArrowRight",
-        "Alt+ArrowRight",
-        "Alt+ArrowLeft",
+        "Alt+ArrowDown",
+        "Alt+ArrowUp",
+        "Alt+ArrowDown",
+        "Alt+ArrowUp",
       ])
     })
     // The last key went from the page, and reached the window: the last
@@ -492,15 +496,18 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     await moves("maximize", async () => {
       await presses(["Alt+KeyF", "Alt+KeyF", "Alt+KeyF", "Alt+KeyF"])
     })
-    await moves("workspace", async () => {
-      await presses([
-        "Alt+PageDown",
-        "Alt+PageUp",
-        "Alt+PageDown",
-        "Alt+PageUp",
-      ])
+    await moves("task", async () => {
+      for (const to of ["earlier", "hello 1", "earlier", "hello 1"]) {
+        await presses(["Alt+Minus"])
+        await expect(
+          page.getByRole("region", { name: to, exact: true })
+        ).toHaveAttribute("data-focused", "true")
+      }
+      await expect(terminal(2)).toBeVisible()
     })
-    const overview = page.getByRole("dialog", { name: "Overview" })
+    const overview = page.getByRole("dialog", {
+      name: "Overview of every window",
+    })
     await moves("overview", async () => {
       for (let i = 0; i < 2; i++) {
         await inWindow("Alt+KeyO")
@@ -511,11 +518,11 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
         await page.waitForTimeout(900)
       }
     })
-    report(["width", "focus", "maximize", "workspace", "overview"])
+    report(["width", "focus", "maximize", "task", "overview"])
   })
 
   test("the sidebar, and the window settled", async () => {
-    test.setTimeout(50_000)
+    test.setTimeout(90_000)
     const { inWindow, measure, measureStill, page, phases, quiet, report } =
       await start()
     await quiet()
@@ -526,8 +533,10 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     // which wait for it to leave. A row that comes fades in, by CSS, and
     // the list has no motion of its own besides.
     const sidebar = sidebarOf(page)
-    const rows = sidebar.getByRole("tabpanel").locator("[data-row]")
-    const row = (title: string) => rows.filter({ hasText: title })
+    const rows = sidebar
+      .getByRole("listbox", { name: "Tasks" })
+      .locator("[data-row]")
+    const row = (title: string) => lineOf(page, title)
     for (let i = 1; i <= 10; i++) await send(window, `wait ${i}`)
     await send(window, "read me")
     call(window, "agents.read", { thread: threadNamed(window, "read me")!.id })
@@ -535,45 +544,53 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     const opened = page.getByRole("region", { name: "read me", exact: true })
     await expect(opened).toHaveAttribute("data-focused", "true")
     await leaveSidebar(page)
-    await measure("sidebar", async () => {
-      for (let i = 1; i <= 6; i++) await send(window, `call ${i}`)
-      await expect(rows.filter({ hasText: /call \d/ })).toHaveCount(6)
-      // By its key: its card goes at once.
-      await inWindow("Alt+KeyS")
-      await expect(opened).toBeHidden()
-      await expect(row("read me")).toHaveCount(0)
-      // With the pointer on the list, its order stays while the eight
-      // changes come: what left goes at once, and what comes waits.
-      await rows.first().hover()
-      for (let i = 1; i <= 4; i++)
-        call(window, "agents.send", {
-          thread: threadNamed(window, `wait ${i}`)!.id,
-          text: "go",
-          steer: true,
-        })
-      for (const title of ["call 1", "call 2"])
-        call(window, "agents.archive", {
-          thread: threadNamed(window, title)!.id,
-        })
-      await send(window, "call 7")
-      await send(window, "call 8")
-      await expect
-        .poll(() =>
-          [1, 2, 3, 4].map(
-            (i) => threadNamed(window, `wait ${i}`)?.latest?.state
+    await measure(
+      "sidebar",
+      async () => {
+        for (let i = 1; i <= 6; i++) await send(window, `call ${i}`)
+        await expect(rows.filter({ hasText: /call \d/ })).toHaveCount(6)
+        // By its key: its card goes at once.
+        await inWindow("Alt+KeyS")
+        await expect(opened).toBeHidden()
+        await expect(row("read me")).toHaveCount(0)
+        // With the pointer on the list, its order stays while the eight
+        // changes come: what left goes at once, and what comes waits.
+        await rows.first().hover()
+        for (let i = 1; i <= 4; i++)
+          call(window, "agents.send", {
+            thread: threadNamed(window, `wait ${i}`)!.id,
+            text: "go",
+            steer: true,
+          })
+        for (const title of ["call 1", "call 2"])
+          call(window, "agents.archive", {
+            thread: threadNamed(window, title)!.id,
+          })
+        await send(window, "call 7")
+        await send(window, "call 8")
+        await expect
+          .poll(() =>
+            [1, 2, 3, 4].map(
+              (i) => threadNamed(window, `wait ${i}`)?.latest?.state
+            )
           )
+          .toEqual(["done", "done", "done", "done"])
+        for (const title of ["read me", "call 1", "call 2"])
+          await expect
+            .poll(() => threadNamed(window, title))
+            .toHaveProperty("archived")
+        await expect(placeOf(sidebar, "Archive").first()).toHaveText("Archive")
+        await expect(rows.filter({ hasText: /call [12]/ })).toHaveCount(0)
+        expect(await row("call 7").count(), "sidebar: a call come, held").toBe(
+          0
         )
-        .toEqual(["done", "done", "done", "done"])
-      await expect(
-        sidebar.getByRole("tab", { name: /^Archive/ })
-      ).toHaveAccessibleName("Archive, 3")
-      await expect(rows.filter({ hasText: /call [12]/ })).toHaveCount(0)
-      expect(await row("call 7").count(), "sidebar: a call come, held").toBe(0)
-      // The pointer leaves: what waited is drawn.
-      await leaveSidebar(page)
-      await expect(row("call 7")).toHaveCount(1)
-      await page.waitForTimeout(800)
-    })
+        // The pointer leaves: what waited is drawn.
+        await leaveSidebar(page)
+        await expect(row("call 7")).toHaveCount(1)
+        await page.waitForTimeout(800)
+      },
+      { browser: false }
+    )
     // A hard gate, whatever the budget file's mode: the list reads no layout
     // of its own in a frame. The Tiling and the browser's page read theirs
     // in the same ticks, as the archived Thread's Pane closes: those are not
@@ -596,8 +613,8 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     await expect(toastsOf(page).getByRole("listitem")).toHaveCount(0, {
       timeout: 30_000,
     })
-    await measureStill("settled")
-    const list = sidebar.getByRole("tabpanel")
+    await measureStill("settled", { browser: false })
+    const list = sidebar.getByRole("listbox", { name: "Tasks" })
     const own = await list.evaluate(
       (one) =>
         one.getAnimations({ subtree: true }).filter((animation) => {
@@ -621,29 +638,17 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     const { measureStill, page, phases, quiet, report } = await start()
     await quiet()
     const sidebar = sidebarOf(page)
-    // The Marks, as their Threads take the Tiling over, on an empty list:
-    // 5 Open and 2 Asks cards in the Inbox, 3 on Later's tab, and the bar's
-    // Mark asking, all in Work, the Project the terminals opened in. Between
-    // news a Mark asks for no tick: its loops play as CSS (ADR 0099,
-    // decision 4), held and stepped 12 times a second (ADR 0117). Each
-    // Thread starts as the Person starts one: the first from the New Thread
-    // Work opened with, beside the terminals since, the rest from
-    // Alt+Enter's.
-    await expect(
-      sidebar.getByRole("tabpanel").locator("[data-row]")
-    ).toHaveCount(0)
-    const composer = page
-      .getByRole("region", { name: "New Task" })
-      .getByRole("textbox", { name: "Message to Fake AI" })
-    const rowOf = (text: string) =>
-      sidebar.getByRole("option", { name: new RegExp(text) })
-    // Each answered while the Person looks at it: it calls no one.
+    // Five open Tasks (including the one with the terminals), three
+    // put off and two calls to answer. A Mark between updates asks for
+    // no tick (ADRs 0099, 0117).
+    const rowOf = (text: string) => lineOf(page, text)
     const hellos = Array.from({ length: 8 }, (_, i) => `hello ${i + 1}`)
     for (const [i, text] of hellos.entries()) {
-      if (i === 0) {
-        await composer.fill(text)
-        await composer.press("Enter")
-      } else await startAgent(page, text)
+      // The first Task was started by the CLI and finished before the
+      // window opened it. The others are answered in front of us.
+      if (i === 0)
+        call(window, "agents.read", { thread: threadNamed(window, text)!.id })
+      else await startAgent(page, text)
       const thread = page.getByRole("region", { name: text, exact: true })
       await expect(thread.getByText(`You said: ${text}`)).toBeVisible()
       await expect
@@ -651,15 +656,13 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
         .toBe("done")
       await expect(rowOf(text).getByRole("img", { name: "Open" })).toBeVisible()
     }
-    // Three put off for an hour, to Later's tab.
+    // Three put off for an hour, under Later.
     for (const text of hellos.slice(5))
       call(window, "agents.later", {
         thread: threadNamed(window, text)!.id,
         until: Date.now() + 3_600_000,
       })
-    await expect(
-      sidebar.getByRole("tab", { name: /^Later/ })
-    ).toHaveAccessibleName("Later, 3")
+    await expect(placeOf(sidebar, "Later").first()).toHaveText("Later · 3")
     // Two that ask, the bar's Mark with them.
     for (const text of ["please ask first 1", "please ask first 2"]) {
       const thread = await startAgent(page, text)
@@ -809,7 +812,7 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
 
     // Ten more Threads at work, each doing a thing of its own, as the engine
     // says it (ADR 0099, step 3), started from outside the window, all on
-    // Working's tab: a working phase, nothing moving but the Marks, which
+    // the list under Working: a working phase, nothing moving but the Marks, which
     // show what each does by their loops alone. ADR 0088's working allowance
     // is two ticks a second (decision 1); between news a working Mark asks
     // for none.
@@ -827,8 +830,6 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     ] as const
     for (const [, text] of doings)
       call(window, "agents.send", { harness: "fake", text, settings: null })
-    const tab = (name: RegExp) => sidebar.getByRole("tab", { name })
-    await tab(/^Working/).click()
     for (const [doing, text] of doings)
       await expect(
         rowOf(text).getByRole("img", { name: "Working" })

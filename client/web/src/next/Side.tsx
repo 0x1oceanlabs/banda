@@ -234,7 +234,7 @@ const List = memo(function List({
         {/* The list's view (Roma, 2026-12-18; #4241), as the old window's
             foot has it (#4192). Quiet is the Bar's bell's (#4436), here
             on a phone, which has no Bar (#3968). */}
-        <ViewMenu next />
+        <ViewMenu />
         {phone && <Bell engine={engine} />}
         <Button
           variant="ghost"

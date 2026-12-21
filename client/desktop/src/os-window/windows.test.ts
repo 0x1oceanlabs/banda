@@ -126,7 +126,7 @@ import type { Closing } from "../closing"
 import { Dock } from "./dock"
 import { DRAWS } from "./drawn"
 import { Material } from "./material"
-import { MAIN_PAGE } from "./page"
+import { PAGE } from "./page"
 import { Quitting } from "./quitting"
 import { SAID, stillRuns } from "./still-runs"
 import { type Root, Windows } from "./windows"
@@ -268,13 +268,13 @@ it.effect(
           webviewTag: true,
         },
       })
-      expect(opened.did).toEqual([`load ${MAIN_PAGE}`])
+      expect(opened.did).toEqual([`load ${PAGE}`])
       // The modules' parts hear of it.
       expect(heard).toEqual([opened.webContents])
       expect(main()).toBe(opened)
       expect(kit.now()).toBe(opened)
       opened.emit("ready-to-show")
-      expect(opened.did).toEqual([`load ${MAIN_PAGE}`, "show"])
+      expect(opened.did).toEqual([`load ${PAGE}`, "show"])
       // The Dock follows it, and a flashing frame stops as it is focused.
       opened.emit("show")
       opened.emit("minimize")
@@ -313,19 +313,14 @@ it.effect(
       expect(asked).toEqual([])
       const opened = yield* open(false)
       opened.emit("ready-to-show")
-      expect(opened.did).toEqual([`load ${MAIN_PAGE}`])
+      expect(opened.did).toEqual([`load ${PAGE}`])
       // Asked for, it comes to the front, out of the Dock if it is there;
       // the Dock's icon comes back first, and Banda takes the focus.
       opened.minimized = true
       dockShows()
       expect(inFront()).toBe(opened)
       expect(asked).toEqual(["showDock"])
-      expect(opened.did).toEqual([
-        `load ${MAIN_PAGE}`,
-        "restore",
-        "show",
-        "focus",
-      ])
+      expect(opened.did).toEqual([`load ${PAGE}`, "restore", "show", "focus"])
       yield* Effect.promise(() => Promise.resolve())
       expect(electron.focused).toEqual([{ steal: true }])
       // Open Banda brings it to the front, and opens no second one.
@@ -334,7 +329,7 @@ it.effect(
       opened.emit("closed")
       const again = (yield* openBanda) as Fake
       expect(again).not.toBe(opened)
-      expect(again.did).toEqual([`load ${MAIN_PAGE}`])
+      expect(again.did).toEqual([`load ${PAGE}`])
     }).pipe(Effect.provide(over(root)))
   }
 )

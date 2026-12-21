@@ -88,7 +88,6 @@ function Counts({ engine, projects }: WidgetProps) {
   const look = useLookSidebar()
   // What the sidebar draws says the counts, so they say what it says.
   const { drawn, lists } = useDrawn(projects, look, INBOX)
-  const ahead = useHere(useMemo(() => aheadOf(lists), [lists]))
   const settings = look.bar
   // The counts in `[bar] counts`' order; a count of none is left out.
   const tallies = settings.counts.flatMap((count) =>
@@ -99,6 +98,12 @@ function Counts({ engine, projects }: WidgetProps) {
   const working = drawn.tabs.working.count
   const shows =
     settings.show === "always" || (settings.show === "closed" && !sidebarShown)
+  // A title appears only beside counts. With nothing to count, moving
+  // in and out of the Agent leaves the calm Mark alone.
+  const title = shows && !sidebarShown && tallies.length > 0
+  const ahead = useHere(
+    useMemo(() => (title ? aheadOf(lists) : () => undefined), [title, lists])
+  )
   if (!shows) return null
   if (tallies.length === 0) {
     if (settings.empty === "hide" || !drawn.calm) return null
@@ -118,7 +123,7 @@ function Counts({ engine, projects }: WidgetProps) {
   const words = tallies.map((t) => `${t.count} ${WORDS[t.of]}`).join(" · ")
   return (
     <SmallInbox engine={engine} working={working} label={words}>
-      {ahead !== undefined && !sidebarShown && (
+      {ahead !== undefined && (
         <span className="max-w-40 truncate border-r border-border pr-2.5 font-medium text-foreground">
           {ahead}
         </span>

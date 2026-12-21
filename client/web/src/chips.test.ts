@@ -45,8 +45,6 @@ function drawsChip(tag: string): boolean {
 
 // list: chips-own-look
 const ALLOWED = [
-  // The Group's handle, which is dragged, not read.
-  "client/web/src/tiling/Strip.tsx",
   // An App's steps to pick from: the "pick one" item (#2742, 6th).
   "apps/agents/pane/src/asking/QuestionForm.tsx",
   // The Apps' own, each its track's to move (#4368).

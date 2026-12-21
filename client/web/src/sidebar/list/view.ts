@@ -37,10 +37,6 @@ function tellSomeday(at: number) {
   }
 }
 
-/** The tab's element's id, which the list and the panel are labelled by. */
-export const tabId = (tab: Tab) => `sb-tab-${tab}`
-
-/** The element a list scrolls in, inside the sidebar's `ScrollArea`. */
 const scrollerOf = (list: HTMLElement | null) =>
   list?.querySelector<HTMLElement>("[data-slot=scroll-area-viewport]")
 
@@ -105,11 +101,11 @@ export class SidebarView implements Readable<ViewState> {
   // The section whose first card is picked once it is drawn.
   #first: string | undefined
 
-  constructor(small = false, sections = false) {
+  constructor(small = false) {
     this.small = small
     this.#held = new Store<ViewState>({
       ...FIRST,
-      sections,
+      sections: !small,
       someday: small ? Date.now() : toldSomeday(),
     })
   }
@@ -178,43 +174,17 @@ export class SidebarView implements Readable<ViewState> {
     this.pick(this.get().tab, (card ?? head).getAttribute(PICK)!)
   }
 
-  /**
-   * Shows `next`, the tab, as it was left, or with the block keyed
-   * `block` at its top; a cut list shows cut again. A switch from the
-   * list keeps the focus there, on the tab's own pick; from elsewhere in
-   * the sidebar it takes the focus to the tab it shows, as the control
-   * that had it may go with the tab it was in: the focus never falls to
-   * the page.
-   */
+  /** Reveal a section once drawn, unfolding it if needed. The Inbox
+   * stays where it is. With `first`, pick the first card in the section. */
   readonly show = (next: Tab, block?: string, first = false): boolean => {
-    const { tab, sections, folded } = this.get()
-    // In sections the place is in the list already, and the tab stays the
-    // Inbox: its section unfolds, and its head, or `block`, comes to the
-    // top once it is drawn, Your turn's but for the Inbox, which stays.
-    // With `first`, its first card is picked then. It answers whether the
-    // section is drawn.
-    if (sections && !this.small) {
-      const section = next === "inbox" ? "turn" : next
-      const key = sectionKey(section)
-      if (!this.#list?.querySelector(`[data-block="${key}"]`)) return false
-      if (first) this.#first = key
-      if (next !== "inbox") this.#at = block ?? key
-      if (sectionFolded(section, folded)) this.toggle(key)
-      else this.scrollTo()
-      return true
-    }
-    if (this.small || next === tab) return false
-    const list = this.#list
-    const scroller = scrollerOf(list)
-    if (scroller) this.#scrolls.set(tab, scroller.scrollTop)
-    this.#at = block
-    this.#change({ tab: next, more: false })
-    const focused = document.activeElement
-    if (
-      list?.closest("aside")?.contains(focused) &&
-      focused?.getAttribute("role") !== "listbox"
-    )
-      document.getElementById(tabId(next))?.focus()
+    if (this.small) return false
+    const section = next === "inbox" ? "turn" : next
+    const key = sectionKey(section)
+    if (!this.#list?.querySelector(`[data-block="${key}"]`)) return false
+    if (first) this.#first = key
+    if (next !== "inbox") this.#at = block ?? key
+    if (sectionFolded(section, this.get().folded)) this.toggle(key)
+    else this.scrollTo()
     return true
   }
 
@@ -295,7 +265,7 @@ const whole = (view: ViewState) => view
 
 /** A view of the list in sections, for its place to keep while the list
  * comes and goes. */
-export const sectionsView = () => new SidebarView(false, true)
+export const sectionsView = () => new SidebarView()
 
 /**
  * A list's view, made as the list is first drawn (`small` for the small

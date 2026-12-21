@@ -2,7 +2,6 @@ import { expect, test } from "vitest"
 import { sidesOf } from "./sides"
 
 type Room = {
-  next: boolean
   narrow: boolean
   over: boolean
   sidebar: boolean
@@ -13,7 +12,6 @@ type Room = {
  * what `room` says. */
 const sides = (room: Partial<Room> = {}) => {
   const r = {
-    next: true,
     narrow: false,
     over: false,
     sidebar: true,
@@ -21,7 +19,7 @@ const sides = (room: Partial<Room> = {}) => {
     focused: true,
     ...room,
   }
-  return sidesOf(r.next, r.narrow, r.over, r.sidebar, r.zoomed, r.focused)
+  return sidesOf(r.narrow, r.over, r.sidebar, r.zoomed, r.focused)
 }
 
 test("the new window's list: beside the card where the sidebar is shown, none over a zoom, and narrow one at a time (rows 95 and 97)", () => {
@@ -37,7 +35,6 @@ test("the new window's list: beside the card where the sidebar is shown, none ov
   expect(hidden).toMatchObject({ shown: false, slides: true })
   expect(sides({ sidebar: false, zoomed: true }).slides).toBe(false)
   expect(sides({ sidebar: false, narrow: true }).slides).toBe(false)
-  expect(sides({ sidebar: false, next: false }).slides).toBe(false)
   expect(sides({ zoomed: true }).shown).toBe(false)
   // Narrow: the card while something has the focus, the list across it
   // when asked for or when nothing has.
@@ -51,6 +48,4 @@ test("the new window's list: beside the card where the sidebar is shown, none ov
   expect(sides({ narrow: true, sidebar: false, focused: false }).across).toBe(
     true
   )
-  // The old window draws its own sidebar.
-  expect(sides({ next: false }).shown).toBe(false)
 })

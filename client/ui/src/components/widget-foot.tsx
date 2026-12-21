@@ -1,12 +1,10 @@
-import { type Here, useHere, useRun } from "@banda/core/react"
+import { useRun } from "@banda/core/react"
 import { ChevronRightIcon, SettingsIcon } from "lucide-react"
-
-const nextOf = (here: Here) => here.next
 
 /**
  * The end of the card a widget with settings opens (`Widget.settings`):
  * the way to them in Edit bar (#3926), so the Person learns that it has
- * some. The old window has no Edit bar, and none of this.
+ * some.
  */
 export function WidgetFoot({
   widget,
@@ -17,9 +15,7 @@ export function WidgetFoot({
   /** Takes the card away, as it goes. */
   onLeave: () => void
 }) {
-  const next = useHere(nextOf)
   const run = useRun()
-  if (!next) return null
   return (
     <button
       type="button"

@@ -20,51 +20,37 @@ type Picked = NonNullable<ReturnType<typeof pickOf>>
 /** How long a Task picked is waited for, to go to its window. */
 const WAITED = 10_000
 
-/** The Window that shows each Pane also brings it back. A Task takes its
- * tabs in the new window only. Switching layouts brings the Tasks back,
- * since each window keeps the layout it started with. */
-function windowsOf(state: Workspaces, own: ReadonlySet<string>, next: boolean) {
-  const tasks = () =>
-    own.size === 0
-      ? []
-      : groupsOf(state, leads).flatMap(({ lead, panes }) =>
-          lead && own.has(lead.id) ? [{ id: lead.id, panes }] : []
-        )
-  // The old layout needs the Groups only on a switch.
-  const out = next ? tasks() : undefined
+/** A Task takes its tabs with it. If one already had a window of its
+ * own, it joins the Task there and its separate window closes. */
+function windowsOf(state: Workspaces, own: ReadonlySet<string>) {
   const tabs = new Map<string, string>()
-  for (const task of out ?? [])
-    for (const pane of task.panes) tabs.set(pane.id, task.id)
+  if (own.size)
+    for (const { lead, panes } of groupsOf(state, leads))
+      if (lead && own.has(lead.id))
+        for (const pane of panes) tabs.set(pane.id, lead.id)
   return {
     away: tabs.size ? new Set([...own, ...tabs.keys()]) : own,
     windowOf: (id: string) => tabs.get(id) ?? (own.has(id) ? id : undefined),
-    closing: (switched: boolean) =>
-      switched
-        ? (out ?? tasks()).map(({ id }) => id)
-        : [...tabs.keys()].filter((id) => own.has(id)),
+    closing: [...tabs.keys()].filter((id) => own.has(id)),
   }
 }
 
 export function usePoppedOut(
   drawnNow: () => Workspaces,
-  workspaces: Workspaces,
-  next: boolean
+  workspaces: Workspaces
 ) {
   const windows = useOwnWindow()
   const [own, setOwn] = useState<ReadonlySet<string>>(() => new Set())
   useEffect(() => device.popped.follow(setOwn), [])
   const { away, windowOf, closing } = useMemo(
-    () => windowsOf(workspaces, own, next),
-    [workspaces, own, next]
+    () => windowsOf(workspaces, own),
+    [workspaces, own]
   )
   const awayNow = useRef(away)
-  const was = useRef(next)
   useEffect(() => {
     awayNow.current = away
-    const switched = next !== was.current
-    was.current = next
-    for (const id of closing(switched)) device.popped.close(id)
-  }, [away, closing, next])
+    for (const id of closing) device.popped.close(id)
+  }, [away, closing])
   // Its window opens as big as its tile, or as the room of the Panes
   // where that is hidden, as a Task's the card shows not yet (#4263).
   const popOut = useCallback((entry: string) => {

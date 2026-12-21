@@ -21,13 +21,10 @@ function askedWith(how: { from?: string }) {
   return (plan.command?.params as { args: unknown }).args
 }
 
-/** What the Window's `open` makes of `state`, in the new window's `card`
- * or the old one. */
 function stepOf(
   pane: PaneState,
   how: Parameters<ReturnType<typeof openerOf>>[2],
   state = start(),
-  card = false,
   hideList = () => false
 ) {
   let step: ((w: Workspaces) => unknown) | undefined
@@ -46,7 +43,6 @@ function stepOf(
     home: P,
     placing: { scratch: () => false } as unknown as Placing,
     hideList,
-    card: () => card,
   })
   open(pane, P, how)
   return step?.(state)
@@ -55,7 +51,7 @@ function stepOf(
 test("what a key opens takes the list over the Panes away; what a click in a tile opens, or takes no focus, leaves it (#4870)", () => {
   const goes = (how: Parameters<typeof stepOf>[1]) => {
     const hideList = vi.fn(() => true)
-    stepOf(terminal, how, start(), true, hideList)
+    stepOf(terminal, how, start(), hideList)
     return hideList.mock.calls.length
   }
   expect(goes({ via: "key" })).toBe(1)
@@ -86,7 +82,6 @@ test("the Pane in focus closes by the key that opens it, but not from under the 
       terminal,
       { via: "key", toggle: true, again: false },
       state,
-      true,
       () => listed
     )
   expect(by(false)).toEqual(closing("x"))
@@ -128,31 +123,28 @@ test("in the card, what a click in a Task opens stands in that Task, though anot
     current: 0,
   } as unknown as Workspaces
   const how = { from: "a", via: "click", again: false, update: true } as const
-  expect(stepOf(table, how, state, true)).toMatchObject({
+  expect(stepOf(table, how, state)).toMatchObject({
     command: {
       method: "workspaces.open",
       params: { kind: "agents.table", from: "a", via: "click" },
     },
   })
   // One that leaves the focus opens here too, in sight, not over there.
-  expect(stepOf(table, { ...how, focus: false }, state, true)).toMatchObject({
+  expect(stepOf(table, { ...how, focus: false }, state)).toMatchObject({
     command: { method: "workspaces.open", params: { from: "a" } },
     focus: false,
   })
   // One here already keeps what it shows, unless it is to take these args.
   const mine = { ...how, from: "b" }
   const named = { ...table, args: { ...table.args, title: "T" } } as PaneState
-  expect(stepOf(named, mine, state, true)).toMatchObject({
+  expect(stepOf(named, mine, state)).toMatchObject({
     command: { method: "workspaces.update", params: { pane: "x" } },
   })
-  const kept = stepOf(named, { ...mine, update: undefined }, state, true)
+  const kept = stepOf(named, { ...mine, update: undefined }, state)
   expect(focused(kept as Workspaces)?.id).toBe("x")
-  // The old window goes to the one there is, and a Task is never twice.
+  // A Task is never opened twice.
   const focus = (step: unknown) => focused(step as Workspaces)?.id
-  expect(focus(stepOf(table, how, state))).toBe("x")
-  expect(focus(stepOf(other, { ...how, update: undefined }, state, true))).toBe(
-    "b"
-  )
+  expect(focus(stepOf(other, { ...how, update: undefined }, state))).toBe("b")
 })
 
 test("in the card, what a key or the Banda menu opens while a Task is there is a tab beside its Agent, and never another Task's; with none it opens alone, as does what no action opens (#3956)", () => {
@@ -184,7 +176,7 @@ test("in the card, what a key or the Banda menu opens while a Task is there is a
     }) as unknown as Workspaces
   const key = { again: false, via: "key" } as const
   // The Diff another Task has opens again in this one, beside its Agent.
-  expect(stepOf(diff, key, shown(0), true)).toMatchObject({
+  expect(stepOf(diff, key, shown(0))).toMatchObject({
     command: {
       method: "workspaces.open",
       params: { kind: "git.diff", from: "a", via: "click" },
@@ -193,28 +185,22 @@ test("in the card, what a key or the Banda menu opens while a Task is there is a
   // A terminal each press, the one there or not; from a tab of the panel
   // in focus too, beside the Agent and not below that tab.
   for (const focus of [0, 1])
-    expect(stepOf(terminal, { via: "key" }, shown(focus), true)).toMatchObject({
+    expect(stepOf(terminal, { via: "key" }, shown(focus))).toMatchObject({
       command: { params: { kind: "terminal.terminal", from: "a" } },
     })
   // In the Task that has it, it is the one there.
-  expect(focused(stepOf(diff, key, shown(2), true) as Workspaces)?.id).toBe("x")
+  expect(focused(stepOf(diff, key, shown(2)) as Workspaces)?.id).toBe("x")
   const alone = (step: unknown) =>
     (step as Plan).command?.params as { via?: string; from?: string }
   // A Task opens as a key opens it; a Pane alone in the card beside no
-  // Group; what no action opens, as the Sheet's, where the Flow says; and
-  // the old window's key as before.
-  expect(focused(stepOf(other, key, shown(0), true) as Workspaces)?.id).toBe(
-    "b"
-  )
-  expect(
-    alone(stepOf(terminal, { via: "key" }, shown(4), true))
-  ).toHaveProperty("via", "key")
-  expect(alone(stepOf(terminal, {}, shown(0), true))).not.toHaveProperty(
-    "via",
-    "click"
-  )
-  expect(alone(stepOf(terminal, { via: "key" }, shown(0)))).toHaveProperty(
+  // Group; what no action opens, as the Sheet's, where the Flow says.
+  expect(focused(stepOf(other, key, shown(0)) as Workspaces)?.id).toBe("b")
+  expect(alone(stepOf(terminal, { via: "key" }, shown(4)))).toHaveProperty(
     "via",
     "key"
+  )
+  expect(alone(stepOf(terminal, {}, shown(0)))).not.toHaveProperty(
+    "via",
+    "click"
   )
 })

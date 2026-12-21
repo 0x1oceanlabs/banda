@@ -9,11 +9,9 @@ import {
   PopoverTrigger,
 } from "@banda/ui/components/popover"
 import { Switch } from "@banda/ui/components/switch"
-import { MENU_BUTTON, MENU_LABEL, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
-import { FileCogIcon, ListFilterIcon } from "lucide-react"
-import { device } from "../../boot"
+import { MENU_LABEL } from "@banda/ui/lib/menu-row"
+import { ListFilterIcon } from "lucide-react"
 import { useLookSidebar } from "../../look"
-import { GROUP_WORDS } from "../model/settings"
 import { writeSidebar } from "./write-setting"
 
 /** A choice of the view, a key of `sidebar.toml`, its options in words. */
@@ -31,7 +29,7 @@ type Toggle = {
   on: (sidebar: Sidebar) => boolean
 }
 
-/** Your turn's order, in both windows' menus. */
+/** The order of Your turn. */
 const TURN: Choice = {
   label: "Your turn first",
   key: "inbox.order",
@@ -42,46 +40,8 @@ const TURN: Choice = {
   value: (sidebar) => sidebar.inbox.order,
 }
 
-/** The old window's choices, in the menu's order (ADR 0098, decisions 3,
- * 7 and 9): how the list is grouped, as it is drawn; how many lines a
- * card has, its 3 being by section, which it draws so and the new window
- * draws by place (#4241); and Your turn's order. */
-export const CHOICES: readonly Choice[] = [
-  {
-    label: "Group by",
-    key: "group",
-    options: Object.entries(GROUP_WORDS),
-    value: ({ group }) => group,
-  },
-  {
-    label: "Card lines",
-    key: "card",
-    options: [
-      ["section", "3"],
-      [2, "2"],
-      [1, "1"],
-    ],
-    value: ({ card }) => (card === 3 ? "section" : card),
-  },
-  TURN,
-]
-
-/** The old window's switches (decision 3). */
-export const SWITCHES: readonly Toggle[] = [
-  {
-    label: "Open in the inbox",
-    key: "inbox.open",
-    on: (sidebar) => sidebar.inbox.open,
-  },
-  {
-    label: "Working shelf in the inbox",
-    key: "inbox.working",
-    on: (sidebar) => sidebar.inbox.working,
-  },
-]
-
 /** Inbox or Projects changes the layout alone. Both have the same cards. */
-export const NEXT_ROWS: readonly (Choice | Toggle)[] = [
+const ROWS: readonly (Choice | Toggle)[] = [
   {
     label: "Layout",
     key: "group",
@@ -108,15 +68,8 @@ export const NEXT_ROWS: readonly (Choice | Toggle)[] = [
   },
 ]
 
-/**
- * The sidebar's view menu, in its foot (ADR 0098, decisions 7, 9 and 21):
- * how the list is grouped, how many lines a card has, Your turn's order,
- * and what the Inbox shows, each written into `sidebar.toml` by the
- * settings, whose look brings the list back so; and the file itself, in
- * the Person's editor. The new window's (`next`) has its own rows,
- * and Settings holds the file.
- */
-export function ViewMenu({ next = false }: { next?: boolean }) {
+/** The sidebar's view, written through the settings owner. */
+export function ViewMenu() {
   return (
     <Popover>
       <PopoverTrigger
@@ -133,21 +86,13 @@ export function ViewMenu({ next = false }: { next?: boolean }) {
         }
       />
       <PopoverContent side="top" align="start" aria-label="View" variant="menu">
-        <ViewRows sidebar={useLookSidebar()} next={next} />
+        <ViewRows sidebar={useLookSidebar()} />
       </PopoverContent>
     </Popover>
   )
 }
 
-/** The view menu's rows for `sidebar` as the look has it: the old
- * window's, or the new one's (`next`). */
-export function ViewRows({
-  sidebar,
-  next = false,
-}: {
-  sidebar: Sidebar
-  next?: boolean
-}) {
+export function ViewRows({ sidebar }: { sidebar: Sidebar }) {
   const row = (one: Choice | Toggle) =>
     "on" in one ? (
       <ToggleRow key={one.key} toggle={one} sidebar={sidebar} />
@@ -157,28 +102,7 @@ export function ViewRows({
   return (
     <>
       <div className={MENU_LABEL}>View</div>
-      {next ? (
-        NEXT_ROWS.map(row)
-      ) : (
-        <>
-          {CHOICES.map(row)}
-          <div role="separator" className={MENU_SEPARATOR} />
-          {SWITCHES.map(row)}
-          {device.has("open_outside") && (
-            <>
-              <div role="separator" className={MENU_SEPARATOR} />
-              <button
-                type="button"
-                className={MENU_BUTTON}
-                onClick={() => device.sidebar.edit()}
-              >
-                <FileCogIcon />
-                Edit sidebar.toml
-              </button>
-            </>
-          )}
-        </>
-      )}
+      {ROWS.map(row)}
     </>
   )
 }

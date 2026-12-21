@@ -34,13 +34,12 @@ export function pointedOf({ entry, project, pointed }: PointerWaits): Pointed {
  * reads them: as the chat opens, as the window comes to the front, and by
  * the cards' clock while one is counted, so one answered elsewhere leaves
  * the count. A page read earlier keeps them until the next read. None
- * with `on` false, for a chat that holds its whole Task, for another Task
+ * for a chat that holds its whole Task, for another Task
  * than the one read, or from an engine that answers no `pointing`. */
 export function usePointedEarly(
   engine: Engine,
   project: ProjectId,
   thread: ThreadId | null,
-  on: boolean,
   earlier: ItemId | undefined
 ): readonly Pointed[] {
   const front = useInFront()
@@ -48,7 +47,7 @@ export function usePointedEarly(
   const [read, setRead] = useState<{ of: string; rows: readonly Pointed[] }>()
   const [round, setRound] = useState(0)
   const again = useCallback(() => setRound((round) => round + 1), [])
-  const reads = on && !!thread && earlier !== undefined
+  const reads = !!thread && earlier !== undefined
   const ask = useEffectEvent(() =>
     engine.call(
       "agents.pointing",

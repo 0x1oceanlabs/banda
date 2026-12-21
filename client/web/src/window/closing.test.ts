@@ -203,7 +203,7 @@ test("the key leaves a Task's Agent, which has no ×, but for what lies over it,
   expect(named.run).toHaveBeenCalledWith(named.on, { entry: "agent" })
 })
 
-test("an archive or a delete closes the Task's Group with it in the new window, a Pane that ends something asked about first, one after another; Later, a move and the old window put away its Agent's Pane alone (#4249)", () => {
+test("an archive or a delete closes the Task's Group with it in the new window, a Pane that ends something asked about first, one after another; Later and a move put away its Agent's Pane alone (#4249)", () => {
   stops.push(drawn("files"), drawn("dev", "pnpm dev"), drawn("log", "tail -f"))
   const group = (id: string) => ({ id, active: 0, group: "g" })
   const tiled: Workspaces = {
@@ -229,12 +229,11 @@ test("an archive or a delete closes the Task's Group with it in the new window, 
     ],
     current: 0,
   }
-  const put = (next: boolean, group = true) => {
+  const put = (group = true) => {
     const run = vi.fn()
     const changes: unknown[] = []
     const closing = new Closing()
     const on = {
-      here: { get: () => ({ next }) },
       drawn: () => tiled,
       change: (how: (w: Workspaces) => unknown) => changes.push(how(tiled)),
       closing,
@@ -253,16 +252,13 @@ test("an archive or a delete closes the Task's Group with it in the new window, 
       })
     return { run, closing, closed }
   }
-  // The old window, and Later or a move, which ask no Group: the
-  // put-away alone, which closes the Agent's Pane.
-  for (const alone of [put(false), put(true, false)]) {
-    expect(alone.run).toHaveBeenCalledOnce()
-    expect(alone.closed()).toEqual([])
-    expect(alone.closing.get()).toBeUndefined()
-  }
-  // The new one: the put-away, then the Group's Files at once; the two
-  // that run a program are asked about in turn, and Keep leaves one.
-  const next = put(true)
+  // Later or a move asks for the Agent's Pane alone.
+  const alone = put(false)
+  expect(alone.run).toHaveBeenCalledOnce()
+  expect(alone.closed()).toEqual([])
+  expect(alone.closing.get()).toBeUndefined()
+  // Archiving closes Files at once and asks about both programs.
+  const next = put()
   expect(next.run).toHaveBeenCalledOnce()
   expect(next.closed()).toEqual(["files"])
   expect(next.closing.get()?.entry).toBe("dev")
@@ -274,7 +270,7 @@ test("an archive or a delete closes the Task's Group with it in the new window, 
   expect(next.closed()).toEqual(["files", "log"])
 })
 
-test("an archive's Undo brings back the Panes of the Group that closed at once, the one in front last, in front; not a terminal, nor twice, nor in the old window (#4312)", () => {
+test("an archive's Undo brings back the Panes of the Group that closed at once, the one in front last, in front; not a terminal, nor twice (#4312)", () => {
   stops.push(drawn("tree"), drawn("file"), drawn("dev", "pnpm dev"))
   const agent = {
     ...pane("agent"),
@@ -310,10 +306,9 @@ test("an archive's Undo brings back the Panes of the Group that closed at once, 
     current: 0,
   }
   const closing = new Closing()
-  const at = (next: boolean, tiled: Workspaces) => {
+  const at = (tiled: Workspaces) => {
     const steps: unknown[] = []
     const on = {
-      here: { get: () => ({ next }) },
       drawn: () => tiled,
       change: (how: (w: Workspaces) => unknown) => steps.push(how(picked)),
       closing,
@@ -330,16 +325,16 @@ test("an archive's Undo brings back the Panes of the Group that closed at once, 
   >)
   const args = { project: "p", pane: agent.pane, group: true }
   // The file was in front of the card as the Task went to the Archive.
-  put.run(at(true, withGroup(1)).on, { project: "p", item: "t1", group: true })
+  put.run(at(withGroup(1)).on, { project: "p", item: "t1", group: true })
   closing.answer(true)
   // A pick the window has not drawn yet opens nothing, and keeps them.
-  const early = at(true, {
+  const early = at({
     list: [{ id: "w", focus: 0, columns: [] }],
     current: 0,
   })
   pick.run(early.on, args)
   expect(early.steps).toEqual([])
-  const back = at(true, picked)
+  const back = at(picked)
   pick.run(back.on, args)
   expect(run).toHaveBeenLastCalledWith(back.on, args)
   // Each from the Agent, as the card's + opens one into its Group.
@@ -357,16 +352,14 @@ test("an archive's Undo brings back the Panes of the Group that closed at once, 
     ["files.file", undefined],
   ])
   // Taken once: a second pick opens the Agent alone.
-  const again = at(true, picked)
+  const again = at(picked)
   pick.run(again.on, args)
   expect(again.steps).toEqual([])
-  // A pick with no group, and the old window, bring back nothing.
-  put.run(at(true, withGroup(0)).on, { project: "p", item: "t1", group: true })
-  const plain = at(true, picked)
+  // A pick with no group brings back nothing.
+  put.run(at(withGroup(0)).on, { project: "p", item: "t1", group: true })
+  const plain = at(picked)
   pick.run(plain.on, { project: "p", pane: agent.pane })
-  const old = at(false, picked)
-  pick.run(old.on, args)
-  expect([...plain.steps, ...old.steps]).toEqual([])
+  expect(plain.steps).toEqual([])
 })
 
 test("a question asked while another stands waits for its answer, and comes in front as it shows (#4249)", () => {
