@@ -831,7 +831,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   with its ID and reply (`waits::of_task`, beside `waits::watch_ended`).
   So do a time that came, "The time this Agent waited for has come: …",
   and a wait that lasted its time, "Banda stopped watching #7 for this
-  Agent: no news for 24 h.", which names a Task by its title (#4743).
+  Agent: no news for 24 h.", which leaves one Task alone to the window,
+  by its ID, and names several by their titles (#4743).
   A wait asked again takes the words it gives, or none. The Agent's
   line, in that Task, carries them, and the list's entry of it as the Person it
   acts for reads it (`listing.rs`): no wait's fact, label or card, no

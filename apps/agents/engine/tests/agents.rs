@@ -2670,8 +2670,9 @@ fn the_persons_stop_ends_every_time_that_opened_the_turn() {
         assert_eq!(world.listed(&thread).await.waits.len(), 7);
         let view = world.until(&thread, |v| v.turns.len() == 2).await;
         let shown = &notices(&view)[0];
-        let came = "The times this Agent waited for have come: 09:00 every day, 09:01 every day, ";
-        assert!(shown.starts_with(came), "{shown}");
+        let came = "The times this Agent waited for have come: 09:00 every day, 09:01 every day, \
+                    09:02 every day and 3 more.";
+        assert_eq!(shown, came);
         let ask = json!({ "turn": view.turns[1].id });
         world
             .call(world.person(), "agents.stop", ask)
@@ -2725,7 +2726,7 @@ fn a_wait_on_a_task_that_lasted_its_time_names_it_to_the_person() {
         let alone = "Banda stopped watching a Task for this Agent: no news for 24 h.";
         let view = world.until(&one, told).await;
         assert_eq!(person_lines(&view), [(alone.to_owned(), Some(b))]);
-        let several = "Banda stopped watching \"good day\", \"greet\" for this Agent: \
+        let several = "Banda stopped watching \"good day\" and \"greet\" for this Agent: \
                        no news for 24 h.";
         let view = world.until(&two, told).await;
         assert_eq!(person_lines(&view), [(several.to_owned(), None)]);
