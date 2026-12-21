@@ -38,9 +38,11 @@ pub use catch_up::made;
 use catch_up::{catch_up, catch_ups, read_elsewhere};
 
 use crate::counts;
-use crate::model::{ArcOf, Calls, Fact, Stands, TaskKind, ThreadId, ThreadList, TurnId, gathered};
-use crate::sending::ArcSettings;
-use crate::{elsewhere, starters, store, waits};
+use crate::model::{
+    ArcOf, Calls, Fact, Stands, TaskKind, TaskStep, ThreadId, ThreadList, TurnId, gathered,
+};
+use crate::sending::{self, ArcSettings};
+use crate::{elsewhere, plans, starters, store, waits};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, EventFilter, Listener, ModuleProject, Outcome,
     Participant, PersonId, ProjectId, Refusal, Retry, Right, Tx, Undelivered,
@@ -49,6 +51,7 @@ use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ts_rs::TS;
@@ -231,9 +234,13 @@ struct Said {
 /// Listens, as `project` opens, for what wakes Arcs: where its Tasks stand,
 /// and the accounts of its machine that near their end. Its Arcs catch up
 /// once.
-pub async fn start(project: &ModuleProject, known: Arc<Known>) -> Result<(), Error> {
+pub async fn start(
+    project: &ModuleProject,
+    known: Arc<Known>,
+    config: Option<PathBuf>,
+) -> Result<(), Error> {
     let heard = project.listen(LISTENER, heard()).await?;
-    tokio::spawn(watch(heard, known));
+    tokio::spawn(watch(heard, known, config));
     let filter = project.hears(limits::LISTENER)?;
     if let Some(heard) = project.listen_to_machine(limits::LISTENER, filter).await? {
         tokio::spawn(limits::watch(heard));
@@ -273,16 +280,17 @@ async fn met(mut heard: Listener, opened: i64) {
 }
 
 /// Runs an effect of this module's: [`WAKE`], [`limits::WARN`] or
-/// [`CATCH_UP`].
+/// [`CATCH_UP`], as `rule` says, and `holds` ([`cause_of`]).
 pub async fn run(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
     rule: ArcSettings,
+    holds: bool,
 ) -> Outcome {
     match effect.kind.as_str() {
         limits::WARN => limits::carry(project, effect, known, rule).await,
-        CATCH_UP => catch_up(project, effect, known, rule).await,
+        CATCH_UP => catch_up(project, effect, known, rule, holds).await,
         WAKE => carry(project, effect, known, rule).await,
         other => Outcome::Fail(format!("no effect of kind {other} wakes an Arc")),
     }
@@ -303,7 +311,7 @@ fn heard() -> EventFilter {
 /// that came to its Person's turn, once: its ack is written with it. The
 /// facts that wake nothing are acked together, once no other is ready,
 /// and those that change which Arcs are here make `known` read again.
-async fn watch(mut heard: Listener, known: Arc<Known>) {
+async fn watch(mut heard: Listener, known: Arc<Known>, config: Option<PathBuf>) {
     let mut through = None;
     loop {
         let next = match through {
@@ -378,9 +386,11 @@ async fn watch(mut heard: Listener, known: Arc<Known>) {
             return;
         };
         let ack = heard.ack(&event);
+        // As the setting is now, read out of the write.
+        let holds = calls == Calls::Done && config.as_deref().is_none_or(sending::waits_in_inbox);
         let write = move |tx: &mut Tx<'_>| {
             tx.ack(&ack)?;
-            queue(tx, thread, calls)
+            queue(tx, thread, calls, holds)
         };
         if let Err(error) = project.write(write).await {
             tracing::warn!(%error, "what wakes an Arc was not queued");
@@ -392,7 +402,7 @@ async fn watch(mut heard: Listener, known: Arc<Known>) {
 /// Queues the wake of `thread`'s Arcs for `cause`, marked with its latest
 /// turn, ended or not, so the same standing wakes once and another of
 /// the same turn again: none for an Arc's own.
-fn queue(tx: &mut Tx<'_>, thread: ThreadId, cause: Calls) -> Result<(), Error> {
+fn queue(tx: &mut Tx<'_>, thread: ThreadId, cause: Calls, holds: bool) -> Result<(), Error> {
     let Some(task) = store::thread(tx.sql(), thread)? else {
         return Ok(());
     };
@@ -402,6 +412,7 @@ fn queue(tx: &mut Tx<'_>, thread: ThreadId, cause: Calls) -> Result<(), Error> {
     let Some(agent) = store::agent_of(tx.sql(), thread)? else {
         return Ok(());
     };
+    let cause = cause_of(cause, holds, &task.plan);
     let (mark, told) = store::latest_turn(tx.sql(), thread)?.unzip();
     // A Task woken from Later stands on no turn: none names its news.
     let told = told.flatten().filter(|_| cause != Calls::Woke);
@@ -413,6 +424,21 @@ fn queue(tx: &mut Tx<'_>, thread: ThreadId, cause: Calls) -> Result<(), Error> {
         told,
     };
     tx.enqueue(WAKE, &format!("wake:{thread}"), &woke)
+}
+
+/// Why a Task whose Plan is `plan`, standing at `calls`, wakes an Arc. A
+/// turn that ended well with a step of its Plan waiting for its Person
+/// calls as that step does, at once, where their `waits-in-inbox`
+/// `holds`: its Person's card says Done until they see it, and Held after
+/// (ADR 0163, decision 6; `standing::stands_for` owns that rule), and an
+/// Arc that hears only what needs it would hear neither until then
+/// (#4730). One cause for both, of the same turn, so an Arc that hears
+/// all is told once.
+fn cause_of(calls: Calls, holds: bool, plan: &[TaskStep]) -> Calls {
+    match calls {
+        Calls::Done if holds && plans::waits(plan).is_some() => Calls::Held,
+        calls => calls,
+    }
 }
 
 /// This Project's Arcs of its caller's Person, as `agents.arcs` answers:
@@ -448,7 +474,7 @@ pub struct AtTurn {
 /// Arc of a Project whose words this one's Person holds or refuses by
 /// name, as none of its Tasks wakes it (#3518). Answered to another
 /// machine, it makes this engine read its Arcs again ([`Known::forget`]).
-pub async fn at_turn(call: &Call, known: &Known) -> Result<Vec<AtTurn>, Refusal> {
+pub async fn at_turn(call: &Call, known: &Known, holds: bool) -> Result<Vec<AtTurn>, Refusal> {
     let Ok(person) = call.own(Right::Read).await else {
         return Ok(Vec::new());
     };
@@ -459,7 +485,7 @@ pub async fn at_turn(call: &Call, known: &Known) -> Result<Vec<AtTurn>, Refusal>
         {
             return Ok(None);
         }
-        at_turn_in(sql, here, person).map(Some)
+        at_turn_in(sql, here, person, holds).map(Some)
     };
     let Some(at_turn) = call.project().read(read).await? else {
         return Ok(Vec::new());
@@ -470,8 +496,14 @@ pub async fn at_turn(call: &Call, known: &Known) -> Result<Vec<AtTurn>, Refusal>
     Ok(at_turn)
 }
 
-/// `person`'s Tasks of `sql`, the Project `here`'s, at their turn.
-fn at_turn_in(sql: &Connection, here: ProjectId, person: PersonId) -> Result<Vec<AtTurn>, Error> {
+/// `person`'s Tasks of `sql`, the Project `here`'s, at their turn, and
+/// why, as `holds` ([`cause_of`]).
+fn at_turn_in(
+    sql: &Connection,
+    here: ProjectId,
+    person: PersonId,
+    holds: bool,
+) -> Result<Vec<AtTurn>, Error> {
     let mut read = sql.prepare(
         "SELECT id, stands FROM agents_threads
          WHERE kind != 'arc' AND archived IS NULL AND stands IS NOT NULL",
@@ -488,6 +520,11 @@ fn at_turn_in(sql: &Connection, here: ProjectId, person: PersonId) -> Result<Vec
             continue;
         };
         if starters::acts_for(sql, task)? == Some(person) {
+            let plan = match cause == Calls::Done && holds {
+                true => store::thread(sql, task)?.map(|task| task.plan),
+                false => None,
+            };
+            let cause = cause_of(cause, holds, &plan.unwrap_or_default());
             let mark = store::last_begun(sql, task)?.map(|latest| latest.turn);
             found.push(AtTurn {
                 task,
@@ -823,7 +860,15 @@ pub async fn shown(call: &Call, arc: Option<ThreadId>, list: &ThreadList) {
             let cause = stands
                 .filter(|stands| counts::for_person(Some(*stands)))?
                 .calls?;
-            Some(by_turn(task, cause, Some(mark?)))
+            Some((task, cause, mark?))
+        })
+        // A turn read as ended well is read as its step that waits too,
+        // which its wake may say instead ([`cause_of`]).
+        .flat_map(|(task, cause, mark)| {
+            let held = (cause == Calls::Done).then_some(Calls::Held);
+            std::iter::once(cause)
+                .chain(held)
+                .map(move |cause| by_turn(task, cause, Some(mark)))
         })
         .collect();
     if seen.is_empty() {

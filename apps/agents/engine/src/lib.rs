@@ -483,6 +483,12 @@ impl Agents {
         sending::arc(self.config.as_deref())
     }
 
+    /// Whether a Task whose Plan waits for its Person stays in Your turn,
+    /// as its `agents.toml` says now (ADR 0163, decision 6).
+    fn holds(&self) -> bool {
+        (self.config.as_deref()).is_none_or(sending::waits_in_inbox)
+    }
+
     /// Whom a Task calls of those who wrote in it, as its `agents.toml`
     /// says now (#3425).
     fn rings(&self) -> rings::Rings {
@@ -1563,7 +1569,7 @@ impl Agents {
             cards = self.cards_of(&call, &taken, asked).into_cards();
         } else {
             let now = banda_kernel::now_ms();
-            let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
+            let holds = self.holds();
             for thread in &mut threads {
                 thread.stands = Some(standing::stands(thread, now, holds));
                 thread.can = manages.map(|manages| thread.can(manages));
@@ -1629,7 +1635,7 @@ impl Agents {
         threads: &[model::ListedThread],
         asked: cards::CardsOf,
     ) -> cards::Cards {
-        let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
+        let holds = self.holds();
         let at = (banda_kernel::now_ms(), holds);
         cards::of(call.project(), threads, at, asked)
     }
@@ -2308,7 +2314,7 @@ impl Agents {
     }
 
     async fn at_turn(&self, call: Call, _: Nothing) -> Result<Vec<wakes::AtTurn>, Refusal> {
-        wakes::at_turn(&call, &self.arcs).await
+        wakes::at_turn(&call, &self.arcs, self.holds()).await
     }
 
     async fn make_arc(&self, call: Call, ask: arcs::MakeArc) -> Result<(), Refusal> {
@@ -2678,7 +2684,7 @@ impl Module for Agents {
             points::MOVED => points::carry_pointing(project, &effect, "pointed_moved").await,
             sent::SAID => sent::carry_said(project, &effect).await,
             wakes::WAKE | wakes::limits::WARN | wakes::CATCH_UP => {
-                wakes::run(project, &effect, &self.arcs, self.arc()).await
+                wakes::run(project, &effect, &self.arcs, self.arc(), self.holds()).await
             }
             arcs::ELECT => arcs::elect(project, &effect).await,
             memory::LOG => memory::carry(project, &effect).await,
@@ -2745,7 +2751,7 @@ impl Module for Agents {
         // Where each Task stands is said as it moves (ADR 0169).
         let heard = project.listen(standing::LISTENER, standing::moves());
         tokio::spawn(standing::watch(heard.await?, self.config.clone()));
-        wakes::start(&project, self.arcs.clone()).await?;
+        wakes::start(&project, self.arcs.clone(), self.config.clone()).await?;
         // A pointer of another machine hears as its Question moves (#4096).
         let heard = project.listen(points::LISTENER, points::moves());
         tokio::spawn(points::moved(heard.await?));
