@@ -52,6 +52,7 @@ pub use turns::{
     any_ongoing, every_thread, forget_turns, last_failed, ongoing_threads, queued, queued_word,
     told_since,
 };
+pub(crate) use turns::{before_prompt, ended_items};
 use views::marks_at;
 pub use views::{Marks, cleared, hidden, later, laters, marks_of, seen};
 pub use waits::{Wait, keep_wait, keep_words, renew_waits, wait_ends, waiting, waits, waits_up};
@@ -1471,45 +1472,6 @@ pub fn items(sql: &Connection, thread: ThreadId) -> Result<Vec<Item>, Error> {
     ))?;
     let rows = statement.query_map(params![thread], read_item)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The entries a new session may read, up to and including `through`
-/// or all ended turns. Exclude messages still in the queue or withdrawn.
-/// An opening message belongs to its turn by `message`, even when queued
-/// while another turn ran.
-pub(crate) fn ended_items(
-    sql: &Connection,
-    task: ThreadId,
-    through: Option<TurnId>,
-) -> Result<Vec<Item>, Error> {
-    let mut statement = sql.prepare_cached(&format!(
-        "WITH ended AS (
-             SELECT id, message FROM agents_turns
-             WHERE thread = ?1 AND state NOT IN (?3, ?4, ?5)
-               AND (?2 IS NULL OR rowid <= (SELECT rowid FROM agents_turns WHERE thread = ?1 AND id = ?2))
-         )
-         {ITEM} WHERE thread = ?1 AND sub IS NULL AND crew IS NULL
-           AND (turn IN (SELECT id FROM ended) OR id IN (SELECT message FROM ended))
-         ORDER BY rowid"
-    ))?;
-    let [queued, running, withdrawn] = unended();
-    let rows = statement.query_map(
-        params![task, through, queued, running, withdrawn],
-        read_item,
-    )?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// A retry reuses a failed turn's message. It is the current request
-/// again, so a handoff must not also quote it as an earlier message.
-pub(crate) fn before_prompt(
-    sql: &Connection,
-    thread: ThreadId,
-    message: ItemId,
-) -> Result<Vec<Item>, Error> {
-    let mut items = ended_items(sql, thread, None)?;
-    items.retain(|item| item.id != message);
-    Ok(items)
 }
 
 /// A Question of the Thread's that a lane asked, `?1`.
