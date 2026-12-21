@@ -7,6 +7,8 @@ import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import {
   bandaMenu,
+  cardTab,
+  draftTask,
   firstThread,
   startWindow,
   toSection,
@@ -82,9 +84,9 @@ test("an App that is a site opens as a Pane of its name with no address line; wh
     "/": '<title>Rooms</title><h1>The hub</h1><a href="/elsewhere" target="_blank">Out</a>',
     "/elsewhere": "<title>Elsewhere</title><h1>Out of the App</h1>",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
 
   // Installed as its Person, or their Agent, does: with what it asks for.
   window.banda("app", "install", hubApp(), "--set", `server=${address}`)
@@ -96,10 +98,11 @@ test("an App that is a site opens as a Pane of its name with no address line; wh
   await expect(row).toBeVisible()
   await row.click()
 
-  // Its header says the App and its site's host. It has the two acts of
-  // a site, and no address to type in.
+  // Its tab beside the Task says the App, and the Pane its site's host.
+  // It has the two acts of a site, and no address to type in.
   const pane = page.getByRole("region", { name: "Hub" })
-  await expect(pane.getByRole("heading", { name: "Hub" })).toBeVisible()
+  const tab = cardTab(page, "Hub")
+  await expect(tab).toHaveAttribute("aria-selected", "true")
   await expect(pane).toContainText(new URL(address).host)
   await expect(pane.getByRole("button", { name: "Reload" })).toBeVisible()
   await expect(pane.getByRole("textbox", { name: "Address" })).toHaveCount(0)
@@ -119,8 +122,8 @@ test("an App that is a site opens as a Pane of its name with no address line; wh
   await expect
     .poll(() => inPage(view, 'document.querySelector("a").click(); 1'))
     .toBe(1)
-  await expect(page.getByRole("tab", { name: "Elsewhere" })).toBeVisible()
-  await expect(pane.getByRole("heading", { name: "Hub" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Elsewhere" })).toBeVisible()
+  await expect(tab).toBeVisible()
 
   // Its site away, the Pane says so in Banda's words, and tries again.
   await new Promise<void>((done) => {
