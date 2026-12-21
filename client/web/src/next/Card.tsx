@@ -127,8 +127,7 @@ export const Card = memo(function Card({
   inset,
   zoomed,
   overview,
-  first = false,
-  moved = false,
+  first: moved,
 }: {
   modules: readonly string[]
   projectOf: (project: ProjectId) => ProjectSummary | undefined
@@ -153,11 +152,11 @@ export const Card = memo(function Card({
   /** The overview lies over it (row 99), drawn after the pages' layer
    * (`window/Overviews.tsx`, #4418): its Panes are not drawn. */
   overview?: boolean
-  /** No Project yet, not even No Project's: the first run. */
+  /** On the first run, with no Project yet, not even No Project's:
+   * whether the very first start's arrangement moved over (#4031), so no
+   * New Task of its comes after the first Arc's draft. On any other run,
+   * none. */
   first?: boolean
-  /** The very first start's arrangement moved over (#4031), so no New
-   * Task of its comes after the first Arc's draft. */
-  moved?: boolean
 }) {
   const workspaces = useTiled(asIs)
   // Every Pane there is: each stays drawn, and an App lists what it shows.
@@ -179,6 +178,7 @@ export const Card = memo(function Card({
   // shows no Task and is no draft is the very first start's New Task: one
   // that came in before this window drew gives way to the draft (#4031).
   const run = useRun()
+  const first = moved !== undefined
   const offered = useRef(false)
   const none = useItems(noArcYet)
   const here = useStore(useContext(HostsContext).machines, answered)
