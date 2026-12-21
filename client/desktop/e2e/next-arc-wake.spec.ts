@@ -59,7 +59,7 @@ test("an Arc's wake line is followed by the title of the Task it is of, cut befo
   await pictures(window, "next-arc-wake")
 
   // Narrow, the title is cut and the line's words are whole.
-  await page.setViewportSize({ width: 728, height: 900 })
+  await page.setViewportSize({ width: 480, height: 900 })
   const cut = (at: typeof line) =>
     at.evaluate((one) => one.scrollWidth > one.clientWidth)
   expect(await cut(title)).toBe(true)

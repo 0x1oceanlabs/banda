@@ -22290,7 +22290,7 @@ async fn an_arc_is_woken_once_as_a_task_of_its_person_comes_to_their_turn() {
     let (task, _) = work.finish(None, "the word is heron").await;
     let view = home.until(&arc, |v| woken_for(v, &task) == 1).await;
     assert!(notices(&view).iter().all(|said| !said.contains("heron")));
-    assert_eq!(lines_of(&view), [task.clone()]);
+    assert_eq!(lines_of(&view), std::slice::from_ref(&task));
     let told = home
         .until(&arc, |v| {
             v.turns.len() == 2 && !ongoing(v, &json!(v.turns[1].id))
