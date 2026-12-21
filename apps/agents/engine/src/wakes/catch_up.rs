@@ -166,11 +166,14 @@ pub(super) async fn catch_up(
         if !live(tx.sql(), arc, person)? {
             return Ok(());
         }
-        let mut new = 0;
+        let mut fresh = Vec::new();
         for one in found {
-            let fresh = told(tx, arc, by_turn(one.task, one.cause, one.mark))?;
-            new += usize::from(fresh && tells.lets(Some(one.cause)));
+            let first = told(tx, arc, by_turn(one.task, one.cause, one.mark))?;
+            if first && tells.lets(Some(one.cause)) {
+                fresh.push(one.task);
+            }
         }
+        let new = fresh.len();
         // What stands no more is let go after a week, a limit after a
         // month: a whole read kept what still stands just now.
         if whole {
@@ -203,7 +206,12 @@ pub(super) async fn catch_up(
             1 => format!("{yours}, a Task of yours came to your turn."),
             _ => format!("{yours}, {new} of your Tasks came to your turn."),
         };
-        waits::tell_within(tx, arc, (&says, &agent), rule.turns_a_day)
+        // The one Task it is of is named as a wake names it.
+        let task = match fresh[..] {
+            [one] => Some(one),
+            _ => None,
+        };
+        waits::tell_within(tx, arc, (&says, &agent), task, rule.turns_a_day)
     };
     match project.write(caught).await {
         Ok(()) => Outcome::Done,
