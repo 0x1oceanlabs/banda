@@ -16,7 +16,8 @@
  */
 import { randomBytes } from "node:crypto"
 import { createServer } from "node:http"
-import { NodeHttpServer } from "@effect/platform-node"
+import type { Socket as Connection } from "node:net"
+import { NodeHttpServer, NodeHttpServerRequest } from "@effect/platform-node"
 import type { Cause } from "effect"
 import {
   Console,
@@ -50,6 +51,12 @@ const BROWSER = "banda"
 const SOCKETS = "/devtools/tab/"
 /** How long an address handed out opens. */
 const HANDED = "10 seconds"
+/** The most a client may have waiting for it, sent and not read, besides
+ * its biggest message, in bytes, before it is cut. A screencast frame is
+ * some hundred kB and a picture of a whole page some tens of MB, so a
+ * client that reads never comes near it; one that stalls would otherwise
+ * grow main's heap for as long as it is there. */
+const HELD = 128 * 1024 * 1024
 
 /** What a socket uses of a tab's web contents. */
 type Page = Pick<
@@ -157,9 +164,8 @@ export class Cdp extends Context.Service<
         const handed = new Map<string, number>()
         /** Every session's route, by its ID. */
         const routes = new Map<string, Route>()
-        /** Each tab's target ID, once its debugger said it, and back. */
+        /** Each tab's target ID, once its debugger said it. */
         const ids = new WeakMap<Page, string>()
-        const byTarget = new Map<string, Page>()
         // What Electron's callbacks run stops with the layer.
         const run = yield* FiberSet.makeRuntime()
 
@@ -203,7 +209,6 @@ export class Cdp extends Context.Service<
                         "Target.getTargetInfo"
                       )) as { targetInfo: { targetId: string } }
                       ids.set(page, targetInfo.targetId)
-                      byTarget.set(targetInfo.targetId, page)
                     } catch (error) {
                       page.debugger.detach()
                       throw error
@@ -266,19 +271,19 @@ export class Cdp extends Context.Service<
         /** The target ID of the tab `client` sees; none while its
          * debugger refuses. */
         const target = (client: Client) => Effect.option(targetOf(client.tab))
-        /** The target `client` sees, by its ID. */
+        /** The target `client` sees, by its ID: its socket's one tab. */
         const targetById = (targetId: unknown, client: Client) =>
           Effect.gen(function* () {
             if (typeof targetId !== "string")
               return yield* new Refused({ message: "targetId is a string" })
-            if (!byTarget.has(targetId)) yield* target(client)
-            const page = byTarget.get(targetId)
-            if (page?.isDestroyed()) byTarget.delete(targetId)
-            if (!page || page.isDestroyed() || page !== client.tab)
+            if (
+              client.tab.isDestroyed() ||
+              !Option.contains(yield* target(client), targetId)
+            )
               return yield* new Refused({
                 message: "No target with given id found",
               })
-            return { page, targetId }
+            return { page: client.tab, targetId }
           })
 
         /** A session of `client`'s on `page`, held in a scope of its own. */
@@ -625,13 +630,42 @@ export class Cdp extends Context.Service<
             return Effect.void
           })
 
-        /** Serves a client on `socket`, of a browser that sees `page`. */
-        const serve = (socket: Socket.Socket, page: Page) =>
+        /** Serves a client on `socket`, of a browser that sees `page`;
+         * `connection` is the socket's own, which holds what it has not
+         * read yet: all of it, as `ws` compresses no message here. */
+        const serve = (
+          socket: Socket.Socket,
+          page: Page,
+          connection: Pick<
+            Connection,
+            "writableLength" | "destroy" | "destroyed"
+          >
+        ) =>
           Effect.gen(function* () {
-            const out = yield* Queue.unbounded<string, Cause.Done>()
+            const out = yield* Queue.unbounded<
+              { text: string; bytes: number },
+              Cause.Done
+            >()
+            /** What waits in `out`, in bytes, and the biggest
+             * message sent since the client last read all, which may be
+             * bigger than HELD alone. */
+            let queued = 0
+            let biggest = 0
             const client: Client = {
-              send: (message) =>
-                Queue.offerUnsafe(out, JSON.stringify(message)),
+              // A client hears all it is sent, in order, or loses its
+              // socket: one with more than HELD waiting for it, besides
+              // its biggest message, is cut, as if it left.
+              send: (message) => {
+                if (connection.destroyed) return
+                const waiting = queued + connection.writableLength
+                if (waiting === 0) biggest = 0
+                if (waiting - biggest > HELD) return void connection.destroy()
+                const text = JSON.stringify(message)
+                const bytes = Buffer.byteLength(text)
+                queued += bytes
+                biggest = Math.max(biggest, bytes)
+                Queue.offerUnsafe(out, { text, bytes })
+              },
               leave: () => Queue.endUnsafe(out),
               scope: yield* Effect.scope,
               discover: false,
@@ -690,7 +724,10 @@ export class Cdp extends Context.Service<
               )
             )
             const writing = Queue.take(out).pipe(
-              Effect.flatMap(write),
+              Effect.flatMap(({ text, bytes }) => {
+                queued -= bytes
+                return write(text)
+              }),
               Effect.forever,
               Effect.catch(() => Effect.ignore(write(new Socket.CloseEvent())))
             )
@@ -745,7 +782,8 @@ export class Cdp extends Context.Service<
             handed.delete(secret)
             const page = id === undefined ? undefined : pageWith(id)
             if (!page) return HttpServerResponse.empty({ status: 404 })
-            yield* serve(yield* request.upgrade, page)
+            const { socket } = NodeHttpServerRequest.toIncomingMessage(request)
+            yield* serve(yield* request.upgrade, page, socket)
             return HttpServerResponse.empty()
           }).pipe(
             Effect.catch(() =>

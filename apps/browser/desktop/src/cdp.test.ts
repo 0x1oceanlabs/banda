@@ -1,3 +1,7 @@
+import { randomBytes } from "node:crypto"
+import { once } from "node:events"
+import { request } from "node:http"
+import type { Socket } from "node:net"
 import { vi } from "vitest"
 vi.mock("electron", async () => {
   const { EventEmitter } = await import("node:events")
@@ -29,6 +33,7 @@ function fakeTab(id: number) {
   const reloaded: string[] = []
   const captured: number[] = []
   const sessions = new Set<string>()
+  let destroyed = false
   let attached = false
   let made = 0
   const emit = (event: string, ...args: unknown[]) =>
@@ -85,7 +90,7 @@ function fakeTab(id: number) {
       captured.push(id)
       return { toPNG: () => Buffer.from("native viewport") }
     },
-    isDestroyed: () => false,
+    isDestroyed: () => destroyed,
     setBackgroundThrottling: (allowed: boolean) => throttled.push(allowed),
     reload: () => reloaded.push("reload"),
     reloadIgnoringCache: () => reloaded.push("ignoring cache"),
@@ -99,6 +104,10 @@ function fakeTab(id: number) {
     throttled,
     reloaded,
     captured,
+    /** Its page goes, as a closed tab's does. */
+    close: () => {
+      destroyed = true
+    },
   }
 }
 
@@ -167,6 +176,112 @@ async function connect(url: string) {
   }
 }
 
+/** The first frame of what a server sent and what is left, or how many
+ * bytes it takes while it is not whole. A server's frames are not masked,
+ * nor split by `ws`. */
+function frameOf(
+  buffer: Buffer
+): { text?: string; rest: Buffer } | { wanted: number } {
+  if (buffer.length < 2) return { wanted: 2 }
+  const short = buffer[1]! & 0x7f
+  const start = short === 126 ? 4 : short === 127 ? 10 : 2
+  if (buffer.length < start) return { wanted: start }
+  const length =
+    short === 126
+      ? buffer.readUInt16BE(2)
+      : short === 127
+        ? Number(buffer.readBigUInt64BE(2))
+        : short
+  const end = start + length
+  if (buffer.length < end) return { wanted: end }
+  const text =
+    (buffer[0]! & 0x0f) === 1 ? buffer.toString("utf8", start, end) : undefined
+  return { text, rest: buffer.subarray(end) }
+}
+
+/** A CDP client on `url` over a bare socket, as `connect`'s but one that
+ * stops reading while `pause`d: a client that stalls. What it heard keeps
+ * no `data`, which would hold the test's memory. */
+async function stalling(url: string) {
+  const asked = request(url.replace(/^ws:/, "http:"), {
+    headers: {
+      Upgrade: "websocket",
+      Connection: "Upgrade",
+      "Sec-WebSocket-Key": randomBytes(16).toString("base64"),
+      "Sec-WebSocket-Version": "13",
+    },
+  })
+  asked.end()
+  const [, tcp, head] = (await once(asked, "upgrade")) as [
+    unknown,
+    Socket,
+    Buffer,
+  ]
+  const heard: Record<string, unknown>[] = []
+  let closed = false
+  /** What came and is not read yet, joined only once the next frame is
+   * whole: joined at each chunk, a frame of many MB takes seconds. */
+  let chunks: Buffer[] = []
+  let size = 0
+  let wanted = 0
+  const read = (chunk: Buffer) => {
+    chunks.push(chunk)
+    size += chunk.length
+    if (size < wanted) return
+    let buffer = chunks.length === 1 ? chunk : Buffer.concat(chunks)
+    let frame = frameOf(buffer)
+    while ("rest" in frame) {
+      if (frame.text !== undefined) {
+        const message = JSON.parse(frame.text) as {
+          params?: { data?: unknown }
+        }
+        delete message.params?.data
+        heard.push(message)
+      }
+      buffer = frame.rest
+      frame = frameOf(buffer)
+    }
+    wanted = frame.wanted
+    chunks = [buffer]
+    size = buffer.length
+  }
+  if (head.length > 0) read(head)
+  tcp.on("data", read)
+  tcp.on("close", () => (closed = true))
+  let id = 0
+  return {
+    heard,
+    closed: () => closed,
+    pause: () => tcp.pause(),
+    resume: () => tcp.resume(),
+    /** Sends a command, in a frame masked with zeros as a client's must
+     * be, and waits for its answer. */
+    send: async (method: string, params = {}) => {
+      const sent = ++id
+      const body = Buffer.from(JSON.stringify({ id: sent, method, params }))
+      const length =
+        body.length < 126
+          ? [0x80 | body.length]
+          : [0x80 | 126, body.length >> 8, body.length & 0xff]
+      tcp.write(
+        Buffer.concat([Buffer.from([0x81, ...length]), Buffer.alloc(4), body])
+      )
+      const answered = (message: Record<string, unknown>) => message.id === sent
+      await Effect.runPromise(until(() => heard.some(answered)))
+      return heard.find(answered)!
+    },
+    end: () => tcp.destroy(),
+  }
+}
+
+/** A frame of a screencast, some hundred kB as Chromium's are. */
+const FRAME = "x".repeat(200_000)
+/** The numbers of the frames `client` heard, in turn. */
+const framesOf = (client: { heard: Record<string, unknown>[] }) =>
+  client.heard
+    .filter((each) => each.method === "Page.screencastFrame")
+    .map((each) => (each.params as { n: number }).n)
+
 /** Whether a client can open a socket at `url`. */
 const opens = (url: string) =>
   Effect.promise(() =>
@@ -187,7 +302,9 @@ const until = (done: () => boolean) =>
 
 /** A session of `client` on the tab of `targetId`. */
 const sessionOn = (
-  client: Awaited<ReturnType<typeof connect>>,
+  client: {
+    send: (method: string, params?: object) => Promise<Record<string, unknown>>
+  },
   targetId: string
 ) =>
   Effect.promise(async () => {
@@ -433,3 +550,85 @@ it.live(
     }).pipe(Effect.provide(socketsOver([one.page])))
   }
 )
+
+it.live(
+  "a client that stops reading a while hears all it was sent, in order",
+  () => {
+    const one = fakeTab(1)
+    return Effect.gen(function* () {
+      const cdp = yield* Cdp
+      const client = yield* Effect.promise(() => stalling(cdp.tab(1)!))
+      const session = yield* sessionOn(client, "T1")
+      client.pause()
+      // Some 8 MB, well below what a client may leave unread.
+      for (let n = 0; n < 40; n++)
+        one.emit("message", "Page.screencastFrame", { n, data: FRAME }, session)
+      yield* Effect.sleep("200 millis")
+      client.resume()
+      yield* until(() => framesOf(client).length === 40)
+      expect(framesOf(client)).toEqual([...Array(40).keys()])
+      expect(client.closed()).toBe(false)
+      expect(one.sessions).toEqual(new Set([session]))
+      // One message larger than a client may leave unread goes whole to
+      // one that reads.
+      one.emit(
+        "message",
+        "Network.dataReceived",
+        { data: FRAME.repeat(700) },
+        session
+      )
+      // And what comes right after it, while it is still being read.
+      one.emit("message", "Page.screencastFrame", { n: 40, data: "" }, session)
+      yield* until(() => framesOf(client).length === 41)
+      expect(
+        client.heard.some((each) => each.method === "Network.dataReceived")
+      ).toBe(true)
+      expect(client.closed()).toBe(false)
+      client.end()
+    }).pipe(Effect.provide(socketsOver([one.page])))
+  },
+  30_000
+)
+
+it.live(
+  "a client that leaves too much unread is cut, and its session on the tab ends",
+  () => {
+    const one = fakeTab(1)
+    return Effect.gen(function* () {
+      const cdp = yield* Cdp
+      const client = yield* Effect.promise(() => stalling(cdp.tab(1)!))
+      const session = yield* sessionOn(client, "T1")
+      client.pause()
+      // Some 160 MB: more than a client may have waiting for it.
+      for (let n = 0; n < 800; n++)
+        one.emit("message", "Page.screencastFrame", { n, data: FRAME }, session)
+      yield* until(() => one.sessions.size === 0)
+      expect(one.debuggee.isAttached()).toBe(false)
+      client.resume()
+      yield* until(client.closed)
+      // What it heard before the cut came in order, and none after it.
+      const heard = framesOf(client)
+      expect(heard).toEqual([...Array(heard.length).keys()])
+      expect(heard.length).toBeLessThan(800)
+    }).pipe(Effect.provide(socketsOver([one.page])))
+  },
+  30_000
+)
+
+it.live("a tab that is gone is no target any more", () => {
+  const one = fakeTab(1)
+  return Effect.gen(function* () {
+    const cdp = yield* Cdp
+    const client = yield* Effect.promise(() => connect(cdp.tab(1)!))
+    yield* sessionOn(client, "T1")
+    one.close()
+    const refused = yield* Effect.promise(() =>
+      client.send("Target.attachToTarget", { targetId: "T1", flatten: true })
+    )
+    expect(refused.error).toEqual({
+      code: -32000,
+      message: "No target with given id found",
+    })
+    client.socket.close()
+  }).pipe(Effect.provide(socketsOver([one.page])))
+})
