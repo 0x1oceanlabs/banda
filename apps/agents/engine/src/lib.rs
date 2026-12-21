@@ -2381,10 +2381,9 @@ impl Agents {
             let found = turn_of(tx, turn)?;
             let thread = found.thread;
             let turns = store::turns(tx.sql(), thread)?;
-            let at = rules::position(&turns, turn);
             // A stale card must neither wake nor move a Thread whose
             // stopped turn has already gone on.
-            if !rules::retry(found.state, &at, found.opener.by_notice())? {
+            if !rules::retry(&turns, turn, found.opener.by_notice())? {
                 return Ok(None);
             }
             let was = (store::thread(tx.sql(), thread)?)

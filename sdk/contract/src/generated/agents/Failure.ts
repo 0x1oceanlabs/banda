@@ -9,4 +9,11 @@ export type Failure = { "class": "sign_in" } | { "class": "usage_limit",
  * When it may be used again, in milliseconds since the epoch, if
  * the Harness said.
  */
-until?: number, } | { "class": "harness_stopped" } | { "class": "provider" };
+until?: number, } | { "class": "harness_stopped" } | { "class": "provider", 
+/**
+ * The Harness refused what was asked, as it was asked, such as a
+ * command it does not run in a Task: it would refuse it again, so
+ * it is not tried again. No class of its own, which an older
+ * Banda could not read (ADR 0183, decision 7).
+ */
+refused?: boolean, };

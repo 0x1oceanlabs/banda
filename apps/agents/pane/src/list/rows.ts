@@ -35,6 +35,7 @@ import { threadPane } from "../ThreadPane"
 import { workWords } from "../thread/subagents"
 import { endedNote } from "../thread/crew"
 import { progress, waiting } from "../thread/plan"
+import { refusedAsAsked } from "./marks"
 
 /** The agents module's actions a toast's buttons run (index.ts). */
 export const ANSWER = "agents.answer"
@@ -129,13 +130,17 @@ export function listedOf(
   const asks =
     mark === "asking" ? thread.asking.map((one) => askOf(one, project)) : []
   const [first] = asks
+  // Why its Harness declined the latest command, which calls as done.
+  const refusedWhy = refusedAsAsked(latest?.failure)
+    ? latest?.reason
+    : undefined
   const calls =
     mark === "asking"
       ? first?.calls
       : mark === "failed"
         ? latest?.reason || NO_REASON
         : mark === "done"
-          ? (endedOf(thread) ?? latest?.note)
+          ? (endedOf(thread) ?? refusedWhy ?? latest?.note)
           : needs
   // What its Agent told its Person as its turn went into the wait (ADR
   // 0168): a card's line 2 says it after "Waits on".

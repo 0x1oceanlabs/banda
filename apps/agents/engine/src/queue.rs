@@ -604,8 +604,7 @@ pub(crate) fn retry(
 ) -> Result<Option<Sent>, Error> {
     let found = turn_of(tx, turn)?;
     let turns = store::turns(tx.sql(), found.thread)?;
-    let at = rules::position(&turns, found.id);
-    if !rules::retry(found.state, &at, found.opener.by_notice())? {
+    if !rules::retry(&turns, found.id, found.opener.by_notice())? {
         return Ok(None);
     }
     // Queued first, it starts before a held queue goes on.

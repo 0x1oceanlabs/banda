@@ -1142,10 +1142,11 @@ const ADAPTERS: [Adapter; 2] = [
         name: "Claude Code",
         short: "Claude",
         package: "@agentclientprotocol/claude-agent-acp",
-        version: "0.99.1",
-        // The adapter's Agent SDK 0.3.312 was built for Claude Code
-        // 2.1.312 (its `claudeCodeVersion`).
-        cli: ("claude", CLAUDE.cli.unwrap(), "2.1.312"),
+        version: "0.118.1",
+        // The oldest Claude Code the adapter runs on: it hands a session's
+        // MCP servers and settings over stdin, which Claude Code reads from
+        // 2.1.327 on, and refuses an older one (#4723).
+        cli: ("claude", CLAUDE.cli.unwrap(), "2.1.327"),
     },
     Adapter {
         id: CODEX.id,

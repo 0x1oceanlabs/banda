@@ -23,6 +23,7 @@ import {
 import type { Left } from "@banda/ui/pane"
 import { atRest, markSaid } from "@banda/ui/status"
 import { waiting } from "../thread/plan"
+import { refusedAsAsked } from "./marks"
 
 /** How much of a message the list keeps, as the engine does. */
 export const LISTED_MESSAGE = 200
@@ -640,16 +641,19 @@ function aheadOf(
  * What `thread`'s latest turn that ended tells its Person, seen or not:
  * "Mark as unread" makes it call again (ADR 0077, decision 6). One they
  * stopped tells nothing, and neither does one that went into a wait with
- * no step of its Plan waiting for them (ADR 0168, decision 1). The twin
+ * no step of its Plan waiting for them (ADR 0168, decision 1); one its
+ * Harness declined tells as one done (#4733). The twin
  * of `ended` in the engine's `standing.rs`, less whether it was seen,
  * until the engine says what its Person may do with a Task (#2526).
  */
 export function tells(thread: ListedThread): "done" | "failed" | undefined {
   const { latest } = thread
-  if (latest?.state === "failed" || latest?.state === "interrupted")
+  // One whose Harness declined its Person's command broke nothing.
+  const done = latest?.state === "done" || refusedAsAsked(latest?.failure)
+  if (!done && (latest?.state === "failed" || latest?.state === "interrupted"))
     return "failed"
-  if (latest?.state !== "done") return undefined
-  return latest.into_wait && !waiting(thread.plan) ? undefined : "done"
+  if (!done) return undefined
+  return latest?.into_wait && !waiting(thread.plan) ? undefined : "done"
 }
 
 /**

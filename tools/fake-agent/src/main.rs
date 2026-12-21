@@ -861,6 +861,14 @@ async fn turn(
     if words.contains("crash") {
         std::process::exit(1);
     }
+    // As Claude Code's adapter refuses a command that would start a
+    // conversation the session cannot follow.
+    if words.starts_with("/clear") {
+        return Err(Error::new(
+            -32600,
+            "/clear would start a new conversation that this session can't follow.",
+        ));
+    }
     if words.contains("fail") {
         return Err(Error::internal_error().data("the fake agent was told to fail"));
     }

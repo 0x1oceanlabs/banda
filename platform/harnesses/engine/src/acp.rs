@@ -208,6 +208,12 @@ impl Process {
         self.cli.as_ref()?.outdated(&self.name)
     }
 
+    /// The oldest version of its CLI the Harness supports, when the
+    /// Person's is older, as the latest look at it found.
+    pub fn older_than(&self) -> Option<&str> {
+        self.cli.as_ref()?.older_than()
+    }
+
     /// Whether a fresh start would pick up a different CLI version.
     pub async fn cli_changed(&self, harness: &Harness) -> bool {
         match &self.cli {

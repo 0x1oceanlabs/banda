@@ -289,7 +289,22 @@ pub enum Failure {
     /// The Harness's process stopped, or could not start.
     HarnessStopped,
     /// The model's provider, or the Harness, reported an error.
-    Provider,
+    Provider {
+        /// The Harness refused what was asked, as it was asked, such as a
+        /// command it does not run in a Task: it would refuse it again, so
+        /// it is not tried again. No class of its own, which an older
+        /// Banda could not read (ADR 0183, decision 7).
+        #[ts(optional, as = "Option<bool>")]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        refused: bool,
+    },
+}
+
+impl Failure {
+    /// The provider, or the Harness, reported an error.
+    pub const PROVIDER: Failure = Failure::Provider { refused: false };
+    /// The Harness refused what was asked, as it was asked.
+    pub const REFUSED: Failure = Failure::Provider { refused: true };
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

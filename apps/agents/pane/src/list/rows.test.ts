@@ -2,6 +2,7 @@ import type { ListedThread } from "@banda/contract/agents"
 import { NO_REASON } from "@banda/ui/pane"
 import { expect, test } from "vitest"
 import { ANSWER, listedOf, RETRY, SHOW } from "./rows"
+import { tells } from "./list"
 
 const thread = (more: Partial<ListedThread> = {}): ListedThread => ({
   id: "t1",
@@ -149,6 +150,25 @@ test("a done Thread says what its Agent told of its turn, once it is unseen", ()
   expect(listedOf(done(), "").calls).toBeUndefined()
   const seen = { ...done("PR #470 is open"), seen: "u1", stands: OPEN }
   expect(listedOf(seen, "").calls).toBeUndefined()
+})
+
+test("a command its Harness declined calls as done, saying why, and offers no Try again", () => {
+  const declined = thread({
+    latest: {
+      turn: "u1",
+      state: "failed",
+      began: 3,
+      reason: "Claude Code cannot clear its conversation inside a Task.",
+      failure: { class: "provider", refused: true },
+    },
+    stands: DONE,
+  })
+  expect(tells(declined)).toBe("done")
+  expect(listedOf(declined, "", "p")).toMatchObject({
+    mark: "done",
+    calls: "Claude Code cannot clear its conversation inside a Task.",
+  })
+  expect(listedOf(declined, "", "p").answers).toBeUndefined()
 })
 
 test("what it was asked shows only when it says more than the title", () => {

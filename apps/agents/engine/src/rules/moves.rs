@@ -24,6 +24,8 @@ pub struct TurnFacts {
     pub latest: bool,
     /// A restart cut it, and Banda goes on with it, once.
     pub restarted: bool,
+    /// It failed as its Harness refused what it asked ([`Failure::REFUSED`]).
+    pub refused: bool,
     /// Its Thread's queue waits for a Person.
     pub held: bool,
     /// It runs and was asked to stop: by a Person, or by Banda for a
@@ -52,6 +54,7 @@ impl TurnFacts {
             by_notice: false,
             by_person: true,
             restarted: false,
+            refused: false,
             first: true,
             latest: true,
             held: false,
@@ -230,6 +233,9 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         Event::Retry if !turn.latest => Err(Refusal::invalid(
             "Only the Task's latest turn can be tried again.",
         )),
+        Event::Retry if turn.refused => Err(Refusal::invalid(
+            "Its Harness refused that message as it was asked, and would refuse it again.",
+        )),
         Event::Retry => to(state),
         // It ran and ended, and its Thread does not work now.
         Event::Fork if matches!(state, Queued | Running | Withdrawn) => Err(Refusal::conflict(
@@ -274,7 +280,7 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
                 // nobody reads a stop that no one made.
                 Stopped if !turn.stopping => Ending::failed(
                     "The Agent's program ended the turn by itself.",
-                    Some(Failure::Provider),
+                    Some(Failure::PROVIDER),
                 ),
                 _ => ending,
             };

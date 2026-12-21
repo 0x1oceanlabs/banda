@@ -10,13 +10,15 @@ import {
 import { useNow } from "@banda/ui/hooks/use-now"
 import { sleeps } from "@banda/ui/lib/later"
 import { useThreadAround } from "../thread/context"
+import { refusedAsAsked } from "../list/marks"
 import { LimitCard, LimitPassed } from "./limit"
 import type { LineProps } from "./types"
 import { CircleAlertIcon, CircleSlashIcon, RotateCcwIcon } from "lucide-react"
 
 /** A turn that did not finish: why, what to do about it, and Try again
  * when its message can be sent again. One that failed says so in plain
- * words beside a red icon (ADR 0058, decision 1). One that failed because
+ * words beside a red icon (ADR 0058, decision 1); one whose Harness
+ * declined its command says so quietly. One that failed because
  * its Person must sign in offers the ways to, while it can go again. One
  * a usage limit stopped is a pause: its card (ADR 0078, decision 6). */
 export function EndedLine({ line, facts }: LineProps<"ended">) {
@@ -25,8 +27,11 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
   const { acts } = useThreadAround()
   const again = turn.can.retry
   const onRetry = again ? () => acts.retry(turn) : undefined
-  const failed = turn.state === "failed"
   const failure = turn.failure
+  // One whose Harness declined its Person's command broke nothing: a
+  // quiet line, as one stopped (#4733).
+  const refused = refusedAsAsked(failure)
+  const failed = turn.state === "failed" && !refused
   const limit = again && failure?.class === "usage_limit" ? failure : undefined
   const now = useNow(60_000, limit !== undefined)
   if (limit) {
@@ -58,7 +63,11 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
         className={failed ? "text-foreground" : undefined}
       >
         <TraceIcon>
-          {turn.state === "stopped" ? <CircleSlashIcon /> : <CircleAlertIcon />}
+          {turn.state === "stopped" || refused ? (
+            <CircleSlashIcon />
+          ) : (
+            <CircleAlertIcon />
+          )}
         </TraceIcon>
         <TraceTitle className="whitespace-normal">
           {turn.reason ?? (failed ? "This turn failed." : "Stopped.")}

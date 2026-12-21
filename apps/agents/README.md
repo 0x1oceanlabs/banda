@@ -396,10 +396,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
     that does not say "(Claude Code)" is passed over. It asks its version;
     a CLI that is not installed stops the start, so no bundled copy runs
     in its place.
-  - Its `minimum` is the oldest version the adapter supports, the one it
-    was built for: Claude Code 2.1.312, Codex 0.165.0. An older CLI runs,
-    and the settings Pane's Agents and the Threads warn. Checking the Harness again
-    finds the CLI again, so an update ends the warning without a restart.
+  - Its `minimum` is the oldest version the adapter supports: Claude
+    Code 2.1.327, Codex 0.165.0. Banda starts an older CLI all the same,
+    and the settings Pane's Agents and the Threads warn; the adapter may
+    refuse it, as Claude's does one older than 2.1.327. Checking the
+    Harness again finds the CLI again, so an update ends the warning
+    without a restart.
 - **A message queues a turn.** The outbox runs one Thread's turns one at a
   time, in order (`turn.start`, keyed by the Thread). Threads run side by
   side. A stop (`turn.stop`) and an answer
@@ -615,7 +617,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   is not timed so: once stopped, quiet ends it, a call it never ended too.
 - **A failed turn says why, and what can be done.** Its class is one of:
   sign-in needed, usage limit (with when it resets, if the Harness says),
-  Harness stopped, or provider error. The Thread's latest turn that failed
+  Harness stopped, or provider error. A provider error with `refused` is a
+  command its Harness would refuse again, as Claude Code's `/clear` in a
+  Task: said in Banda's words and never tried again, by any door. It broke
+  nothing, so its Task calls as for a turn that ended (#4733). A session that cannot open on a
+  CLI older than the Harness's minimum says that, in Banda's words. The
+  Thread's latest other turn that failed
   or was cut short can be tried again (`agents.retry`): its message goes
   in a new turn, and the failed one stays as it ended. A turn whose
   message went again already leaves nothing to do, and the retry answers
