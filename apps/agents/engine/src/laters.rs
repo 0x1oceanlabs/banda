@@ -11,7 +11,7 @@ use crate::marks::{Caller, set_later};
 use crate::model::{Fact, Later, ThreadId, TurnId, Until, Wake, Woke, WokeSeen};
 use crate::rules::later::{asleep, may_end, may_put_off, sees, wake_of, wakes};
 use crate::starters::whose;
-use crate::{emit, store};
+use crate::{emit, rules, store};
 use banda_kernel::{Error, Participant, PersonId, Refusal, Tx};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -140,6 +140,9 @@ fn resumed(tx: &Tx<'_>, thread: ThreadId, until: Until) -> Result<TurnId, Error>
     let failed = store::last_failed(tx.sql(), thread)?;
     let failed =
         failed.ok_or_else(|| Refusal::conflict("No turn of this Task failed to go on with."))?;
+    // One its Harness refused would be refused the same (#4733).
+    let turns = store::turns(tx.sql(), thread)?;
+    rules::retry(&turns, failed.id, failed.opener.by_notice())?;
     Ok(failed.id)
 }
 

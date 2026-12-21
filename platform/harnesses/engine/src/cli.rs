@@ -104,10 +104,20 @@ impl Located {
         false
     }
 
+    /// The version it said at the latest look.
+    fn said(&self) -> Option<String> {
+        SAID.lock().unwrap().get(&self.path).cloned()?
+    }
+
+    /// The `minimum` it is older than, as the latest look found.
+    pub fn older_than(&self) -> Option<&str> {
+        let minimum = self.minimum.as_deref()?;
+        older(&self.said()?, minimum).then_some(minimum)
+    }
+
     /// Why it is old, for the Harness `name`, as the latest look found.
     pub fn outdated(&self, name: &str) -> Option<String> {
-        let version = SAID.lock().unwrap().get(&self.path).cloned()??;
-        warning(name, &self.path, &version, self.minimum.as_deref()?)
+        warning(name, &self.path, &self.said()?, self.minimum.as_deref()?)
     }
 }
 
@@ -117,8 +127,8 @@ fn warning(name: &str, path: &str, version: &str, minimum: &str) -> Option<Strin
     older(version, minimum).then(|| {
         let program = Path::new(path).file_name().unwrap_or_default();
         format!(
-            "{} {version} is older than {minimum}, which Banda's {name} adapter was built \
-             for. It still runs, but some things may not work until you update it.",
+            "{} {version} is older than {minimum}, the oldest Banda's {name} adapter \
+             supports. It may not start, or not work in full, until you update it.",
             program.display(),
         )
     })

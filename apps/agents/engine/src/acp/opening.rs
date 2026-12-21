@@ -298,7 +298,15 @@ impl Connection {
     ) -> Result<R::Response, Ending> {
         let asked = self.process.cx().send_request(request).block_task();
         match timeout(OPENING, asked).await {
-            Ok(made) => made.map_err(|error| failed(self.process.name(), &error)),
+            Ok(made) => made.map_err(|error| {
+                // As Claude Code's adapter refuses a CLI too old to start.
+                if error.code == acp::ErrorCode::InternalError
+                    && let Some(minimum) = self.process.older_than()
+                {
+                    return too_old(self.process.name(), minimum, &error);
+                }
+                failed(self.process.name(), &error, false)
+            }),
             Err(_) => Err(Ending::failed(
                 format!("{} did not {doing} within a minute.", self.process.name()),
                 Some(Failure::HarnessStopped),

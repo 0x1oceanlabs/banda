@@ -1,7 +1,7 @@
 //! A Later's rules (ADR 0074): when a Thread may be put off, and what
 //! wakes one before its time. Pure: the caller brings the time.
 
-use crate::model::{Fact, Later, Until, Wake, WokeSeen};
+use crate::model::{Fact, Failure, Later, Until, Wake, WokeSeen};
 use banda_kernel::{Participant, PersonId, Refusal};
 use banda_look::later::LONGEST;
 
@@ -96,7 +96,12 @@ pub fn may_end(author: Participant, later: &Later) -> Result<(), Refusal> {
 pub fn wake_of(fact: &Fact, author: Participant) -> Option<Wake> {
     match fact {
         Fact::QuestionAsked { .. } => Some(Wake::Question),
-        Fact::TurnEnded { state, .. } if state.failed() => Some(Wake::Failure),
+        // One its Harness refused declined its Person's command: no failure.
+        Fact::TurnEnded { state, failure, .. }
+            if state.failed() && *failure != Some(Failure::REFUSED) =>
+        {
+            Some(Wake::Failure)
+        }
         // A message taken back never began a turn.
         Fact::TurnEnded { state, .. } if !state.withdrawn() => Some(Wake::Done),
         // Its Person writes to it, or answers what it asked.

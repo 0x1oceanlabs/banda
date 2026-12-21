@@ -185,7 +185,7 @@ const VERIFIED_TEXT = {
   // The Claude Agent SDK, under the Claude Code adapter, is under
   // Anthropic's own terms, not a license above: Roma decided Banda carries
   // it (ADR 0059), as T3 Code does. Each version's text is checked again.
-  "@anthropic-ai/claude-agent-sdk@0.3.312": {
+  "@anthropic-ai/claude-agent-sdk@0.3.347": {
     license: "LicenseRef-Anthropic",
     sha256: "8ce94b9478bb9868f9641f818e06cd722fbe55d4c22e2d2ed11971b20146173a",
     decided: true,

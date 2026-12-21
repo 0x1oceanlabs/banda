@@ -1743,10 +1743,10 @@ async fn a_failed_turn_says_what_kind_of_failure_it_was() {
             Failure::SignIn,
             "Fake needs you to sign in.",
         ),
-        ("fail now", Failure::Provider, "Fake reported an error."),
+        ("fail now", Failure::PROVIDER, "Fake reported an error."),
         (
             "quit now",
-            Failure::Provider,
+            Failure::PROVIDER,
             "The Agent's program ended the turn by itself.",
         ),
     ] {
@@ -1754,6 +1754,32 @@ async fn a_failed_turn_says_what_kind_of_failure_it_was() {
         assert_eq!(view.turns[0].failure, Some(failure), "{text}");
         assert_eq!(view.turns[0].reason.as_deref(), Some(reason), "{text}");
     }
+}
+
+/// A command its Harness refuses as asked fails in Banda's words, and is
+/// not tried again by any door: it would be refused the same. Its Task
+/// calls its Person as for a turn that ended, not one that broke (#4733).
+#[tokio::test]
+async fn a_command_its_harness_refuses_says_so_and_is_not_tried_again() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (sent, view) = failing(&world, "/clear").await;
+    let turn = &view.turns[0];
+    assert_eq!(turn.failure, Some(Failure::REFUSED));
+    assert_eq!(
+        turn.reason.as_deref(),
+        Some(
+            "Fake cannot clear its conversation inside a Task. Start a new Task for a clean \
+             start."
+        )
+    );
+    assert!(!turn.can.retry, "no Try again");
+    let refused = world.on_turn("agents.retry", &sent["turn"]).await;
+    assert!(refused.is_err(), "{refused:?}");
+    // Its Person's command was declined: the Task broke nothing.
+    world.stands_said(&sent["task"]).await;
+    let stands = world.listed(&sent["task"]).await.stands.unwrap();
+    assert_eq!(json!(stands.calls), "done", "{stands:?}");
 }
 
 #[tokio::test]
@@ -3745,8 +3771,8 @@ async fn a_cli_older_than_its_harness_supports_runs_and_its_threads_warn() {
     let (root, bin) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let cli = fake_cli(bin.path()).display().to_string();
     let world = World::new_with(root.path(), with_cli_since(&cli, Some("9.10.0"))).await;
-    let warning = "fake-cli 9.9.9 is older than 9.10.0, which Banda's Fake adapter was \
-                   built for. It still runs, but some things may not work until you update it.";
+    let warning = "fake-cli 9.9.9 is older than 9.10.0, the oldest Banda's Fake adapter \
+                   supports. It may not start, or not work in full, until you update it.";
     let account = world.account().await;
     assert_eq!(account["cli"]["outdated"], warning, "{account}");
     let (thread, view) = world.finish(None, "hello").await;
@@ -6365,7 +6391,7 @@ const CLAUDE_LANES: SubAgents = SubAgents {
                      reads a.txt and answers with its first line only. Answer `started` at \
                      once; when it is done, answer with what it said, and nothing else.",
             ],
-            goes_on: false,
+            goes_on: true,
             always: false,
             steps: &[],
         },
@@ -7344,7 +7370,11 @@ async fn claude_code_s_sub_agents_work_as_the_agent_s_own_and_write_no_reply_of_
         ]
     );
     assert!(full.turns.iter().all(|t| t.state == TurnState::Done));
-    assert_eq!(full.turns.len(), 3, "the background one held its turn");
+    assert_eq!(
+        full.turns.len(),
+        3,
+        "the background one held its turn on 0.99.1"
+    );
     // Every reply is the parent's: what a sub-agent said is only in the
     // result of its Agent call.
     assert_eq!(
@@ -7606,10 +7636,10 @@ async fn claudes_sub_agents_are_lanes_with_their_reports_and_no_think_rows() {
         ]
     );
     assert_eq!(view.turns[0].state, TurnState::Done);
-    for (title, read, report) in [
-        ("Read first line of a.txt", "Read a.txt", "alpha"),
-        ("Read first line of b.txt", "Read b.txt (1 - 1)", "bravo"),
-        ("Read first line of c.txt", "Read c.txt (1 - 1)", "charlie"),
+    for (title, file, report) in [
+        ("Read first line of a.txt", "a.txt", "alpha"),
+        ("Read first line of b.txt", "b.txt", "bravo"),
+        ("Read first line of c.txt", "c.txt", "charlie"),
     ] {
         let lane = lane(view, title);
         assert_eq!(
@@ -7618,45 +7648,56 @@ async fn claudes_sub_agents_are_lanes_with_their_reports_and_no_think_rows() {
             "{title}"
         );
         assert_eq!(lane.model.as_deref(), Some("Haiku 5.5"), "{title}");
-        assert_eq!(
-            entries(&world.subagent(lane).await.items),
-            [format!("tool: {read} (Done)"), format!("message: {report}")],
-            "{title}"
-        );
+        let own = entries(&world.subagent(lane).await.items);
+        assert!(reads(&own, file, report), "{title}: {own:?}");
     }
 }
 
-/// A background sub-agent of Claude Code holds its turn until it ends, and
-/// says no report of its own to its parent: its last words are its report.
+/// Whether a sub-agent's own work, `own`, is one tool that reads `file`,
+/// however the model chose to, then `report`: a tool's row names the
+/// replay's own folder, which each run makes anew.
+fn reads(own: &[String], file: &str, report: &str) -> bool {
+    matches!(own, [tool, said]
+        if tool.starts_with("tool: ") && tool.contains(file) && tool.ends_with("(Done)")
+            && *said == format!("message: {report}"))
+}
+
+/// A background sub-agent of Claude Code lets its turn end at once, and
+/// Claude goes on by itself once it is done, with its report: the
+/// adapter since 0.118 no longer holds the turn for it (#4723).
 #[tokio::test]
 #[cfg_attr(
     windows,
     ignore = "the recording the fake agent replays was made on Linux: it moves the recorded folder to this one, and the rest of each path keeps its /, as no Harness on Windows says it"
 )]
-async fn claudes_background_sub_agent_holds_its_turn_and_its_last_words_are_its_report() {
+async fn claudes_background_sub_agent_ends_its_turn_and_claude_goes_on_with_its_report() {
     let root = tempfile::tempdir().unwrap();
     let (world, views) = World::replay_sub_agents(root.path(), &CLAUDE_LANES).await;
     let view = &views[1];
-    assert_eq!(view.turns.len(), 1, "nothing went on by itself");
-    assert_eq!(view.turns[0].state, TurnState::Done);
+    assert_eq!(view.turns.len(), 2, "it went on by itself");
+    assert!(view.turns.iter().all(|t| t.state == TurnState::Done));
     let lane = &view.subagents[0];
     assert_eq!(
         texts(view),
         [
             format!("message: {}", CLAUDE_LANES.threads[1].sends[0]),
             anchor(lane),
-            "tool: true (Done)".into(),
+            "message: started".into(),
+            "notice: Fake went on by itself.".into(),
             "message: alpha".into(),
         ]
+    );
+    assert_eq!(
+        json!(lane.turn),
+        json!(view.turns[0].id),
+        "the turn it started in"
     );
     assert_eq!(
         (lane.state, lane.report.as_deref()),
         (SubagentState::Done, Some("alpha"))
     );
-    assert_eq!(
-        entries(&world.subagent(lane).await.items),
-        ["tool: Read a.txt (1 - 1) (Done)", "message: alpha"]
-    );
+    let own = entries(&world.subagent(lane).await.items);
+    assert!(reads(&own, "a.txt", "alpha"), "{own:?}");
 }
 
 /// A sub-agent Claude Code's own sub-agent starts is a lane of that lane,
@@ -7682,7 +7723,7 @@ async fn claudes_nested_sub_agent_is_a_lane_of_its_lane() {
         ],
         "the Task shows the one it started"
     );
-    assert_eq!(outer.title, "Read b.txt first line via nested agent");
+    assert_eq!(outer.title, "Nested haiku agent for b.txt");
     assert_eq!(inner.title, "Read first line of b.txt");
     assert_eq!((outer.parent, inner.parent), (None, Some(outer.id)));
     assert_eq!(inner.turn, outer.turn, "its root's turn");
@@ -7697,10 +7738,8 @@ async fn claudes_nested_sub_agent_is_a_lane_of_its_lane() {
     let below = world.subagent(outer).await;
     let ids: Vec<_> = below.subagents.iter().map(|lane| lane.id).collect();
     assert_eq!(ids, [inner.id]);
-    assert_eq!(
-        entries(&world.subagent(inner).await.items),
-        ["tool: Read b.txt (1 - 1) (Done)", "message: bravo"]
-    );
+    let own = entries(&world.subagent(inner).await.items);
+    assert!(reads(&own, "b.txt", "bravo"), "{own:?}");
 }
 
 /// A Claude Code sub-agent's Question is docked in its Thread and names
@@ -7728,9 +7767,9 @@ async fn a_claude_sub_agent_asks_in_its_thread_and_its_always_answer_holds_as_re
             "question: echo delta > d.txt (Answered)".into(),
             "message: done".into(),
             format!("message: {}", sends[1]),
-            "tool: echo delta > d.txt (Done)".into(),
             anchor(second),
             "question: echo delta > d.txt (Answered)".into(),
+            "tool: echo delta > d.txt (Done)".into(),
             "question: echo delta > d.txt (Answered)".into(),
             "message: done".into(),
         ]
@@ -7763,12 +7802,16 @@ async fn the_threads_stop_stops_claude_and_its_foreground_sub_agents() {
     let (world, views) = World::replay_sub_agents(root.path(), &CLAUDE_LANES).await;
     let view = &views[4];
     assert_eq!(view.turns[0].state, TurnState::Stopped);
-    for title in ["Sleep 60s, reply slept (1)", "Sleep 60s, reply slept (2)"] {
-        let lane = lane(view, title);
+    let foreground: Vec<_> = (view.subagents.iter())
+        .filter(|lane| !lane.background)
+        .collect();
+    assert_eq!(foreground.len(), 2, "{:?}", view.subagents);
+    for lane in foreground {
         assert_eq!(
             (lane.state, lane.why.as_deref(), lane.report.as_deref()),
             (SubagentState::Stopped, None, None),
-            "{title}"
+            "{}",
+            lane.title
         );
         let failed = ["tool: python3 -c \"import time; time.sleep(60)\" (Failed)"];
         world
@@ -7795,7 +7838,7 @@ fn at(lines: &[String], start: &str) -> usize {
 }
 
 /// Claude Code's SendMessage to a sub-agent at work, as Ask Claude about
-/// it has it steered into the running turn, is queued: it comes as a call
+/// it sends it, is queued: it comes as a call
 /// with no words, which the Thread shows as "Messaged" with none, where
 /// it came; the sub-agent shows no message, as none came to the client,
 /// and its report says what it was told all the same (ADR 0103, decision
@@ -7816,10 +7859,10 @@ async fn claudes_message_to_a_sub_agent_at_work_shows_as_messaged_with_no_words(
     let lines = texts(view);
     let asked = at(
         &lines,
-        "message: (about sub-agent 'Sleep then read first line') ",
+        "message: (about sub-agent 'Run sleep then read a.txt') ",
     );
     let went = at(&lines, &format!("messaged {}", lane.id));
-    let said = at(&lines, "message: I've sent the sub-agent the follow-up");
+    let said = at(&lines, "message: The message is queued for the sub-agent.");
     assert!(asked < went && went < said, "where it came: {lines:#?}");
     assert_eq!(
         (lane.state, lane.report.as_deref()),
@@ -7836,8 +7879,8 @@ async fn claudes_message_to_a_sub_agent_at_work_shows_as_messaged_with_no_words(
         entries(&own.items),
         [
             "tool: python3 -c \"import time; time.sleep(30)\" (Done)",
-            "tool: Read a.txt (1 - 1) (Done)",
-            "tool: Read b.txt (1 - 1) (Done)",
+            "tool: Read a.txt (Done)",
+            "tool: Read b.txt (Done)",
             "message: alpha, bravo",
         ]
     );
@@ -7865,19 +7908,15 @@ async fn claudes_message_to_a_sub_agent_that_is_done_shows_in_both_with_its_word
     let [Some(text)] = &words[..] else {
         panic!("one message with words: {words:?}")
     };
-    assert!(text.starts_with("Read the file c.txt in "), "{text}");
+    assert!(text.starts_with("Also read c.txt in "), "{text}");
     let lines = texts(view);
     let asked = at(
         &lines,
         "message: (about sub-agent 'Read first line of a.txt') ",
     );
-    let loaded = at(&lines, "tool: ToolSearch (Done)");
-    let went = at(
-        &lines,
-        &format!("messaged {}: Read the file c.txt", lane.id),
-    );
-    let said = at(&lines, "message: I've sent the request to the sub-agent");
-    assert!(asked < loaded && loaded < went && went < said, "{lines:#?}");
+    let went = at(&lines, &format!("messaged {}: Also read c.txt", lane.id));
+    let said = at(&lines, "message: The message was delivered");
+    assert!(asked < went && went < said, "{lines:#?}");
     assert_eq!(
         (lane.state, lane.report.as_deref()),
         (SubagentState::Done, Some("charlie"))
@@ -7890,16 +7929,11 @@ async fn claudes_message_to_a_sub_agent_that_is_done_shows_in_both_with_its_word
     let own = world.subagent(lane).await;
     assert_eq!(messaged(&own.items, lane), words, "the same words");
     let wrote = format!("messaged {}: {text}", lane.id);
-    assert_eq!(
-        entries(&own.items),
-        [
-            "tool: Read a.txt (1 - 1) (Done)",
-            "message: alpha",
-            &wrote,
-            "tool: Read c.txt (1 - 1) (Done)",
-            "message: charlie",
-        ]
-    );
+    let own = entries(&own.items);
+    assert_eq!(own.len(), 5, "{own:#?}");
+    assert!(reads(&own[..2], "a.txt", "alpha"), "{own:#?}");
+    assert_eq!(own[2], wrote);
+    assert!(reads(&own[3..], "c.txt", "charlie"), "{own:#?}");
 }
 
 /// Codex's sub-agents are lanes named from their tasks, each with its own
@@ -8029,8 +8063,8 @@ async fn claude_code_asks_before_it_edits_and_shows_the_change() {
             "tool: Read notes.txt (Done)".into(),
             "tool: Edit notes.txt (Done)".into(),
             "question: Edit notes.txt (Answered)".into(),
-            "message: I added `pears` as the last line of `notes.txt`. The file now holds a \
-             short list of two fruits, apples and pears, one per line."
+            "message: I added `pears` to the end of `notes.txt`, which now holds a two-item \
+             list of fruit: `apples` and `pears`."
                 .into(),
         ]
     );

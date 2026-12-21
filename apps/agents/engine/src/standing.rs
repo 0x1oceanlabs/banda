@@ -14,7 +14,9 @@
 //! the last of it, as a window that sent it waits for them.
 
 use crate::doing::AtWork;
-use crate::model::{Asking, Calls, Does, Fact, ListedThread, Stand, Stands, TaskCan, ThreadId};
+use crate::model::{
+    Asking, Calls, Does, Fact, Failure, ListedThread, Stand, Stands, TaskCan, ThreadId,
+};
 use crate::rings::Rings;
 use crate::rules::later::{asleep, woke_by_itself};
 use crate::starters::{self, By};
@@ -161,14 +163,15 @@ pub fn asked_since(thread: &ListedThread, asks: &Asking, now: i64) -> Option<i64
 /// What `thread`'s latest turn that ended calls its Person for, while
 /// they have not seen it. One they stopped tells them nothing, and
 /// neither does one that went into a wait (ADR 0168, decision 1), unless
-/// a step of its Plan waits for them.
+/// a step of its Plan waits for them. One whose Harness declined its
+/// Person's command ended as asked, broken nothing: it calls as done.
 fn ended(thread: &ListedThread, theirs: bool) -> Option<Calls> {
     let latest = thread.latest.as_ref()?;
     if thread.seen == Some(latest.turn) || !theirs {
         return None;
     }
     let state = latest.state;
-    if state.done() {
+    if state.done() || latest.failure == Some(Failure::REFUSED) {
         // It ended into a wait, with no step of its Plan for its Person.
         let quiet = latest.into_wait && plans::waits(&thread.thread.plan).is_none();
         (!quiet).then_some(Calls::Done)

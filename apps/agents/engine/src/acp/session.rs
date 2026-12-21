@@ -61,6 +61,13 @@ pub struct Prompt {
     pub images: Vec<PromptImage>,
 }
 
+/// Whether `text` asks to clear the conversation, as Claude Code's `/clear`
+/// and its other names do.
+pub(super) fn clears(text: &str) -> bool {
+    let first = text.split(char::is_whitespace).next();
+    matches!(first, Some("/clear" | "/reset" | "/new"))
+}
+
 /// An image as a Harness gets it: its kind and its bytes.
 pub struct PromptImage {
     pub mime: String,
@@ -398,6 +405,7 @@ impl Session {
         });
         let (routes, session) = (connection.routes.clone(), session.clone());
         let name = connection.process.name().to_owned();
+        let clears = clears(prompt.command.as_deref().unwrap_or(&prompt.text));
         let done = tokio::spawn(async move {
             // No answer means the connection's tasks have gone, as its
             // Harness has: the prompt was never sent, or never answered.
@@ -413,7 +421,7 @@ impl Session {
             routes.ended(&session, &route);
             match answer {
                 Some(Ok(answer)) => ending(&answer.stop_reason),
-                Some(Err(error)) if !gone(&error) => failed(&name, &error),
+                Some(Err(error)) if !gone(&error) => failed(&name, &error, clears),
                 _ => Ending::failed(
                     format!("{name} stopped while it worked."),
                     Some(Failure::HarnessStopped),
@@ -524,5 +532,20 @@ impl Session {
             .cx()
             .send_notification(cancel)
             .map_err(plain)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clears;
+
+    #[test]
+    fn only_a_command_that_clears_does() {
+        for text in ["/clear", "/reset", "/new", "/clear now", "/new\nand go"] {
+            assert!(clears(text), "{text}");
+        }
+        for text in ["/clearing", "/new/file.rs fails", "please /clear", ""] {
+            assert!(!clears(text), "{text}");
+        }
     }
 }

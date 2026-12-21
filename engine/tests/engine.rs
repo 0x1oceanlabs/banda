@@ -938,7 +938,7 @@ fn an_engine_no_window_started_runs_claude_codes_adapter_with_its_shim_on_the_ho
     // Banda's own Claude Code entry, with a stand-in of the Person's CLI
     // that only says its version: no model is asked.
     let cli = places._dir.path().join("claude");
-    std::fs::write(&cli, "#!/bin/sh\necho '2.1.312 (Claude Code)'\n").unwrap();
+    std::fs::write(&cli, "#!/bin/sh\necho '2.1.327 (Claude Code)'\n").unwrap();
     std::fs::set_permissions(&cli, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let list = format!(
         "[[harness]]\nid = \"claude\"\ncli = {{ program = {:?}, variable = \"CLAUDE_CODE_EXECUTABLE\" }}\n",
@@ -974,8 +974,8 @@ fn an_engine_no_window_started_runs_claude_codes_adapter_with_its_shim_on_the_ho
     // And it starts: the adapter answers who it is, run on that node.
     let account = places.ok("harnesses.account", None, json!({ "harness": "claude" }));
     let adapter = &account["account"]["adapter"];
-    assert_eq!(adapter["version"], "0.99.1", "{account}");
-    assert_eq!(account["account"]["cli"]["version"], "2.1.312");
+    assert_eq!(adapter["version"], "0.118.1", "{account}");
+    assert_eq!(account["account"]["cli"]["version"], "2.1.327");
 
     drop(stdin);
     assert!(engine.wait().unwrap().success());

@@ -136,19 +136,33 @@ pub fn may_rewind(
     next(&found, Event::Rewind).map(drop)
 }
 
-/// Whether a turn goes again: a Person asked for it, it failed or was cut
-/// short, and nothing came after it in its Thread. One whose message went
-/// again already leaves nothing to do: `false`, as `mkdir -p` answers.
-pub fn retry(state: TurnState, at: &Position, by_notice: bool) -> Result<bool, Refusal> {
+/// Whether `turn`, one of its Thread's `turns`, goes again: a Person asked
+/// for it, it failed or was cut short, its Harness did not refuse it, and
+/// nothing came after it. One whose message went again already leaves
+/// nothing to do: `false`, as `mkdir -p` answers.
+pub fn retry(turns: &[TurnView], turn: TurnId, by_notice: bool) -> Result<bool, Refusal> {
+    let found = (turns.iter().find(|one| one.id == turn))
+        .ok_or_else(|| Refusal::not_found("There is no such turn."))?;
+    let at = position(turns, turn);
     if at.again {
         return Ok(false);
     }
-    let turn = TurnFacts {
+    let facts = TurnFacts {
         latest: at.latest,
         by_notice,
-        ..TurnFacts::of(state)
+        ..own(Some(found))
     };
-    next(&turn, Event::Retry).map(|_| true)
+    next(&facts, Event::Retry).map(|_| true)
+}
+
+/// What a turn says of itself to the rules: its state, and whether its
+/// Harness refused it. One not among its Thread's turns yet is new: it
+/// waits.
+fn own(turn: Option<&TurnView>) -> TurnFacts {
+    turn.map_or(TurnFacts::of(TurnState::Queued), |turn| TurnFacts {
+        refused: turn.failure == Some(Failure::REFUSED),
+        ..TurnFacts::of(turn.state)
+    })
 }
 
 /// Where a turn stands among its Thread's turns, as its rules need it.
@@ -197,7 +211,7 @@ fn facts<'a>(
         let opener = opener_of(openers, turn.id);
         (
             turn,
-            works.facts(turn.state, opener, position(turns, turn.id)),
+            works.facts(own(Some(turn)), opener, position(turns, turn.id)),
         )
     })
 }
@@ -214,11 +228,10 @@ pub fn known(
     opener: Opener,
     stopping: bool,
 ) -> TurnFacts {
-    let found = turns.iter().find(|one| one.id == turn);
-    let state = found.map_or(TurnState::Queued, |one| one.state);
+    let found = own(turns.iter().find(|one| one.id == turn));
     TurnFacts {
         stopping,
-        ..Works::of(turns, openers, held, lanes).facts(state, opener, position(turns, turn))
+        ..Works::of(turns, openers, held, lanes).facts(found, opener, position(turns, turn))
     }
 }
 
@@ -255,9 +268,9 @@ impl Works {
         }
     }
 
-    /// What the rules know of one of its turns, in `state`, opened by
-    /// `opener`, standing at `position`.
-    fn facts(self, state: TurnState, opener: Opener, position: Position) -> TurnFacts {
+    /// What the rules know of one of its turns, which says `own` of
+    /// itself, opened by `opener`, standing at `position`.
+    fn facts(self, own: TurnFacts, opener: Opener, position: Position) -> TurnFacts {
         TurnFacts {
             by_itself: opener.by_itself(),
             by_notice: opener.by_notice(),
@@ -270,7 +283,7 @@ impl Works {
             waits: self.waits,
             lanes: self.lanes.work,
             lanes_direct: self.lanes.direct,
-            ..TurnFacts::of(state)
+            ..own
         }
     }
 }
@@ -419,7 +432,7 @@ mod tests {
             Some(Failure::UsageLimit { until: Some(3) }),
             "what the failure itself says wins"
         );
-        let other = Ending::failed("Down.", Some(Failure::Provider)).resets(Some(5));
-        assert_eq!(other.failure, Some(Failure::Provider));
+        let other = Ending::failed("Down.", Some(Failure::PROVIDER)).resets(Some(5));
+        assert_eq!(other.failure, Some(Failure::PROVIDER));
     }
 }
