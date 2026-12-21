@@ -185,6 +185,10 @@ SSO and limits wait.
        relay started again needs no machine to be awake. While the check
        does not answer, no new connection is let in; those held stay.
      - With the account, Bind takes the place of the list by hand.
+     - _Amended 2026-12-21 (#4960; Roma, "Руками, приглашение следом"
+       ("By hand, the invitation next")):_ until the invitation is built,
+       the list by hand holds a new phone's key too, as a phone pairs
+       through the relay alone.
    - A team's relay is the stock `iroh-relay` image with its own list of
      keys or hook, and works with no account (decision 3).
 
