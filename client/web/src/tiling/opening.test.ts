@@ -205,7 +205,7 @@ describe("Follow's file in sight beside the tree (#4635)", () => {
     const state = { ...start, list }
     let seen = hear(unseen(viewOf(state)), keptOf(state), 1)
     const wanted = { kind: "files.file", args: { path: "a.ts", line: 2 } }
-    for (const _ of [1, 2]) {
+    const asked = () => {
       const step = apart(seen.state, project, wanted, tree.id)
       if (step)
         seen =
@@ -213,6 +213,8 @@ describe("Follow's file in sight beside the tree (#4635)", () => {
             ? predict(seen, newId(), step, NO_FACTS).seen
             : look(seen, viewOf(step))
     }
+    asked()
+    asked()
     const { workspace, ...shown } = besideIn(seen.state, leads)
     const card = cardOf(workspace, leads, false, shown)
     return {
