@@ -203,7 +203,7 @@ async fn each_harnesss_limits_read_on_the_host_with_no_window_and_a_failed_read_
         claude["windows"][1]["used"], 0.0,
         "a window whose reset passed is spent none, till the next read"
     );
-    assert_eq!(codex["plan"], "Pro");
+    assert_eq!(codex["plan"], "Pro 200");
     assert_eq!(codex["windows"][0]["label"], "Weekly");
     assert_eq!(codex["windows"][0]["used"], 5.0);
     assert_eq!(codex["windows"][0]["resets_at"], 4_102_444_800_000_i64);

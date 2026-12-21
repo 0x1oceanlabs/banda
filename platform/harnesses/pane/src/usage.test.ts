@@ -2,16 +2,23 @@ import type {
   AccountList,
   HarnessView,
   UsageRow,
+  UsageNow,
   UsageTotal,
 } from "@banda/contract/harnesses"
 import { DAY } from "@banda/ui/lib/words"
 import { expect, test } from "vitest"
-import { paceOf } from "./limits"
+import { limitGroups, paceOf } from "./limits"
 import {
   COST,
+  comparison,
+  counterFor,
+  selected,
+  unit,
+  unpriced,
   TOKENS,
   accountsOf,
   byAccount,
+  breakdown,
   byModel,
   daysOf,
   changeWords,
@@ -189,4 +196,237 @@ test("the pace word compares the share with even spending", () => {
   expect(paceOf({ ...week, used: 20 }, now)?.words).toBe("Under pace")
   expect(paceOf({ ...week, used: 100 }, now)?.words).toBe("Out")
   expect(paceOf({ ...week, used: 20, lasts: undefined }, now)).toBeUndefined()
+})
+
+test("Limits keeps unread entries, hides disabled ones and folds shared logins", () => {
+  const list = answer([
+    ...views,
+    view("c3", "C3", "claude"),
+    view("alias", "Personal", "claude"),
+    view("grok", "Grok Build"),
+    { ...view("disabled", "Off"), enabled: false },
+  ])
+  const window = {
+    id: "week",
+    kind: "weekly",
+    label: "Weekly",
+    used: 100,
+  } as const
+  const limits = [
+    {
+      harness: "claude",
+      name: "Claude Code",
+      windows: [],
+      failed: { at: 1, why: "Offline" },
+    },
+    {
+      harness: "work",
+      name: "Work",
+      plan: "Max",
+      also: ["alias"],
+      windows: [window],
+    },
+    { harness: "c3", name: "C3", plan: "Max", windows: [window] },
+  ]
+  const groups = limitGroups(list, limits, 10)
+  expect(groups.map((g) => g.title)).toEqual([
+    "Claude Code",
+    "Codex",
+    "Grok Build",
+  ])
+  expect(groups[0]).toMatchObject({ plan: "Max", window: "Weekly", out: 2 })
+  expect(groups[0]?.accounts.map((a) => a.name)).toEqual([
+    "Claude Code",
+    "Work",
+    "C3",
+  ])
+  expect(groups[0]?.accounts[1]?.aliases).toEqual(["Personal"])
+  expect(groups[2]?.accounts[0]?.missing).toBe("Limits unavailable")
+})
+
+test("removing the only selected account still leaves sources to count", () => {
+  const off = new Set(["codex", "work"])
+  expect([
+    ...selected(accountsOf(list, ["codex", "claude", "work"]), off),
+  ]).toEqual(["claude"])
+  expect([...selected(accountsOf(list, ["codex", "work"]), off)]).toEqual([
+    "work",
+    "codex",
+  ])
+})
+
+const counted: UsageNow = {
+  at: 1,
+  reading: true,
+  since: 9 * DAY,
+  until: 11 * DAY,
+  price_revision: "test",
+  reads: [{ harness: "claude", name: "Claude Code", read_at: 1, problems: [] }],
+  total: rows[0]!.total,
+  rows: [rows[0]!],
+}
+
+test("periods picked during the first scan wait to compare the indexed history", async () => {
+  const calls: boolean[] = []
+  let finish!: (value: UsageNow) => void
+  const scan = new Promise<UsageNow>((resolve) => {
+    finish = resolve
+  })
+  const read = counterFor(({ read }) => {
+    calls.push(!!read)
+    return read ? scan : Promise.resolve(counted)
+  })
+  const week = read("7d")
+  const day = read("24h")
+  expect(calls).toEqual([true])
+  finish(counted)
+  expect((await week).before).toEqual(counted)
+  expect((await day).before).toEqual(counted)
+  expect(calls).toEqual([true, false, false, false])
+  expect((await read("90d")).before).toBeUndefined()
+  expect(calls.filter(Boolean)).toHaveLength(1)
+})
+
+test("the summary names a single prompt, request or token", () => {
+  expect(unit(1, "prompt")).toBe("prompt")
+  expect(unit(0, "prompt")).toBe("prompts")
+  expect(unit(1, "request")).toBe("request")
+  expect(unit(2, "request")).toBe("requests")
+  expect(unit(1, "token")).toBe("token")
+})
+
+test("a failed scan can be tried again", async () => {
+  const calls: boolean[] = []
+  const read = counterFor(async ({ read }) => {
+    calls.push(!!read)
+    if (calls.length === 1) throw Error("offline")
+    return counted
+  })
+  await expect(read("7d")).rejects.toThrow("offline")
+  await read("7d")
+  expect(calls).toEqual([true, true, false])
+})
+
+test("no invented session counts or models for prompt-only rows", () => {
+  const prompt = { ...total(0, 0), requests: 0 }
+  const some = [row(10, "claude", "unknown", prompt), ...rows]
+  expect(totalOf(some)).not.toHaveProperty("sessions")
+  expect(
+    byModel(some, accountsOf(list, ["claude"]), TOKENS).map((m) => m.model)
+  ).toEqual(["opus", "gpt-5"])
+})
+
+test("missing prices affect the estimate but not token comparisons", () => {
+  const on = new Set(["claude"])
+  const missing = {
+    ...counted.total,
+    cost_usd: 0,
+    unpriced: counted.total.requests,
+  }
+  const a = { ...counted, before: counted }
+  expect(comparison(a, on, counted.total, COST)).toBe(0)
+  expect(comparison(a, on, missing, COST)).toBeUndefined()
+  expect(comparison(a, on, missing, TOKENS)).toBe(0)
+  expect(
+    comparison(
+      {
+        ...a,
+        before: {
+          ...counted,
+          rows: [row(10, "claude", "opus", { ...missing, unpriced: 1 })],
+        },
+      },
+      on,
+      counted.total,
+      COST
+    )
+  ).toBeUndefined()
+  expect(unpriced(missing)).toBe(true)
+  expect(unpriced({ ...missing, unpriced: 1 })).toBe(false)
+  expect(dollars(0.000774)).toBe("<$0.01")
+})
+
+test("an incomplete or absent journal suppresses comparisons for that selection", () => {
+  const on = new Set(["claude"])
+  const partial = {
+    ...counted,
+    reads: [{ ...counted.reads[0]!, problems: ["Some data remains."] }],
+  }
+  expect(
+    comparison({ ...counted, before: partial }, on, counted.total, TOKENS)
+  ).toBeUndefined()
+  expect(
+    comparison({ ...partial, before: counted }, on, counted.total, TOKENS)
+  ).toBeUndefined()
+  expect(
+    comparison(
+      { ...counted, before: { ...counted, reads: [] } },
+      on,
+      counted.total,
+      TOKENS
+    )
+  ).toBeUndefined()
+})
+
+test("only counted values go into a cost chart and both tables explain the omissions", () => {
+  const account = accountsOf(list, ["claude", "work", "codex"])
+  const missing = { ...total(0, 100), unpriced: 3 }
+  const usage = {
+    ...counted,
+    reads: [
+      ...counted.reads,
+      { harness: "work", name: "Work", read_at: null, problems: [] },
+      { harness: "codex", name: "Codex", read_at: 1, problems: [] },
+    ],
+    rows: [...counted.rows, row(10, "codex", "new", missing)],
+  }
+  const cost = breakdown(usage, account, "cost")
+  expect(cost.amount).toBe("$2.00")
+  expect(cost.amounts.map((a) => a.amount)).toEqual(["$2.00", "—", "Unpriced"])
+  expect(cost.models.map((m) => m.amount)).toEqual(["$2.00", "Unpriced"])
+  expect(cost.chartAccounts.map((a) => a.id)).toEqual(["claude"])
+  expect(cost.issues.map((r) => r.harness)).toEqual(["work"])
+  expect(cost.shares).toBe(false)
+  const codexOnly = account.filter((a) => a.id === "codex")
+  expect(breakdown(usage, codexOnly, "cost")).toMatchObject({
+    amount: "Unpriced",
+    chartAccounts: [],
+    issues: [],
+    shares: false,
+  })
+  expect(breakdown(usage, codexOnly, "tokens")).toMatchObject({
+    amount: "110",
+    partial: false,
+    shares: true,
+  })
+})
+
+test("a successful empty read remains a zero while an incomplete one does not", () => {
+  const account = accountsOf(list, ["claude", "work"])
+  const read = { harness: "work", name: "Work", read_at: 1, problems: [] }
+  const view = (problems: string[]) =>
+    breakdown(
+      { ...counted, reads: [...counted.reads, { ...read, problems }] },
+      account,
+      "tokens"
+    )
+  expect(view([]).amounts[1]?.amount).toBe("0")
+  expect(view(["Offline"]).amounts[1]?.amount).toBe("—")
+})
+
+test("a day with only unpriced requests is a gap, unlike a quiet day or an explicit zero", () => {
+  const account = accountsOf(list, ["claude"])
+  const missing = { ...total(0, 100), unpriced: 3 }
+  const some = [
+    row(10, "claude", "priced", total(2, 100)),
+    row(11, "claude", "new", missing),
+    row(11, "claude", "unknown", { ...total(0, 0), requests: 0 }),
+    row(12, "claude", "new", missing),
+    row(12, "claude", "free", total(0, 100)),
+  ]
+  for (const rows of [some, [...some].reverse()]) {
+    const days = daysOf(rows, account, COST, 10 * DAY, 14 * DAY)
+    expect(days.map((day) => day.a0)).toEqual([2, null, 0, 0])
+    expect(daysOf(rows, account, TOKENS, 10 * DAY, 14 * DAY)[1]?.a0).toBe(110)
+  }
 })

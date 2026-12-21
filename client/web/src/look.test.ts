@@ -273,29 +273,6 @@ const LISTED: Listed[] = [
   // Lengths (design.13, decision 7): all move in step 5.
   {
     rule: "design.13",
-    why: "Step 5: the Usage Pane's, the limits' widget's and the spend card's lengths go onto Tailwind's steps.",
-    cases: [
-      "platform/harnesses/pane/src/LimitsWidget.tsx: -top-[3px]",
-      "platform/harnesses/pane/src/LimitsWidget.tsx: h-[3px]",
-      "platform/harnesses/pane/src/LimitsWidget.tsx: size-[5px]",
-      "platform/harnesses/pane/src/LimitsWidget.tsx: w-[22px]",
-      "platform/harnesses/pane/src/Spend.tsx: gap-x-[22px]",
-      "platform/harnesses/pane/src/Spend.tsx: mt-[18px]",
-      "platform/harnesses/pane/src/Spend.tsx: mt-[22px]",
-      "platform/harnesses/pane/src/Spend.tsx: mt-[22px]",
-      "platform/harnesses/pane/src/Spend.tsx: pb-[5px]",
-      "platform/harnesses/pane/src/Spend.tsx: pb-[5px]",
-      "platform/harnesses/pane/src/UsagePane.tsx: -top-[3px]",
-      "platform/harnesses/pane/src/UsagePane.tsx: gap-[22px]",
-      "platform/harnesses/pane/src/UsagePane.tsx: gap-[7px]",
-      "platform/harnesses/pane/src/UsagePane.tsx: h-[11px]",
-      "platform/harnesses/pane/src/UsagePane.tsx: h-[5px]",
-      "platform/harnesses/pane/src/UsagePane.tsx: mb-[18px]",
-      "platform/harnesses/pane/src/UsagePane.tsx: py-[18px]",
-    ],
-  },
-  {
-    rule: "design.13",
     why: "Step 5: lengths off the grid elsewhere go onto Tailwind's steps: the Agent's pointer in the browser, an input group's addons, a trace's icon, a limit's line, a widget's nudge, a Task setting's padding.",
     cases: [
       "apps/agents/pane/src/lines/limit.tsx: w-[1.5px]",

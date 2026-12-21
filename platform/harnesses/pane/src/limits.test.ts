@@ -1,24 +1,28 @@
 import type { Limits, LimitWindow } from "@banda/contract/harnesses"
+import { usedOf } from "@banda/ui/hooks/use-starts-on"
+import { lastDayWords } from "./usage"
 import { DAY, HOUR, MINUTE } from "@banda/ui/lib/words"
 import { expect, test } from "vitest"
 import {
+  awaiting,
   backWords,
+  percent,
+  limitGroups,
   elapsedOf,
   mostRoomOf,
   onceOf,
+  readAge,
   readAtOf,
   roomsOf,
   shareOf,
   shortName,
   someOut,
-  todayWords,
   tooltipOf,
   paceWords,
   remaining,
   resetWords,
   staleOf,
   toneOf,
-  usedOf,
 } from "./limits"
 
 const now = 10 * DAY
@@ -37,9 +41,15 @@ test("a reset immediately empties the widget and stops its pace estimate", () =>
   expect(paceWords(weekly, now)).toMatch(/^At this pace, out .*, 2d 15h early$/)
   const reset = weekly.resets_at!
   expect(usedOf(weekly, reset)).toBe(0)
+  expect(awaiting(weekly, reset)).toBe(true)
+  expect(awaiting({ ...weekly, used: 0 }, now)).toBe(false)
+  expect(awaiting({ ...weekly, resets_at: undefined }, now)).toBe(false)
   expect(elapsedOf(weekly, reset)).toBeUndefined()
   expect(paceWords(weekly, reset)).toBeUndefined()
   expect(resetWords(weekly, reset)).toContain("awaiting read")
+  expect(tooltipOf([{ ...codex, windows: [weekly] }], reset)).toBe(
+    "Codex: Weekly 0% (awaiting read)"
+  )
 })
 
 test("pace needs a known start and a week ahead of even spending", () => {
@@ -51,9 +61,9 @@ test("pace needs a known start and a week ahead of even spending", () => {
 })
 
 test("warnings respect the configured threshold and a full window is always red", () => {
-  expect(toneOf(79, 80)).toBe("text-muted-foreground")
+  expect(toneOf(79, 80)).toBeUndefined()
   expect(toneOf(80, 80)).toBe("text-warning")
-  expect(toneOf(80, 90)).toBe("text-muted-foreground")
+  expect(toneOf(80, 90)).toBeUndefined()
   expect(toneOf(100, 100)).toBe("text-destructive")
   expect(usedOf({ ...weekly, used: 110 }, now)).toBe(100)
 })
@@ -83,6 +93,11 @@ test("reset words handle full, unknown and minute boundaries", () => {
     "Reset unknown"
   )
   expect(remaining(now + HOUR + 14 * MINUTE, now)).toBe("1h 14m")
+  expect(remaining(now + HOUR, now)).toBe("1h")
+  expect(remaining(now + 2 * DAY, now)).toBe("2d")
+  expect(readAge(now, now)).toBe("now")
+  expect(readAge(now - 2 * MINUTE, now)).toBe("2m ago")
+  expect(readAge(now - 8 * DAY, now)).not.toContain("ago")
 })
 
 const session: LimitWindow = {
@@ -175,7 +190,7 @@ test("a Harness's name is short on the bar", () => {
   expect(shortName("Claude Code")).toBe("Claude")
 })
 
-test("the foot says today's usage only while it is read and holds some", () => {
+test("the foot says usage over the last 24 hours only while it is read and holds some", () => {
   const usage = {
     at: 0,
     reading: true,
@@ -193,10 +208,57 @@ test("the foot says today's usage only while it is read and holds some", () => {
       unpriced: 0,
     },
   }
-  expect(todayWords(usage)).toBe("Today · 3.0M tokens · $9.20")
-  expect(todayWords({ ...usage, reading: false })).toBeUndefined()
-  expect(todayWords(undefined)).toBeUndefined()
+  expect(lastDayWords(usage)).toBe("Last 24h · 3.0M tokens · $9.20")
+  expect(lastDayWords({ ...usage, reading: false })).toBeUndefined()
+  expect(lastDayWords(undefined)).toBeUndefined()
+  expect(
+    lastDayWords({
+      ...usage,
+      total: { ...usage.total, unpriced: 40, cost_usd: 0 },
+    })
+  ).toBe("Last 24h · 3.0M tokens · Unpriced")
+  expect(
+    lastDayWords({ ...usage, total: { ...usage.total, unpriced: 3 } })
+  ).toBe("Last 24h · 3.0M tokens · $9.20 · Partial")
+  expect(
+    lastDayWords({
+      ...usage,
+      reads: [{ harness: "work", name: "Work", read_at: null, problems: [] }],
+    })
+  ).toContain("Partial")
   expect(readAtOf([personal, { ...codex, read_at: now - HOUR }])).toBe(
     now - HOUR
   )
+})
+
+test("rounding cannot turn a small use into a fresh or spent window", () => {
+  expect([0, 0.1, 49.8, 99.5, 100].map(percent)).toEqual([
+    "0%",
+    "<1%",
+    "50%",
+    ">99%",
+    "100%",
+  ])
+})
+
+test("one section per Harness, one count per exhausted account, even for model limits", () => {
+  const full = { ...weekly, used: 100 }
+  const known = [
+    {
+      ...personal,
+      plan: "Max",
+      windows: [weekly, session, { ...full, id: "model" }],
+    },
+    codex,
+    { ...work, plan: "Pro", windows: [full, { ...full, id: "model" }] },
+  ]
+  const groups = limitGroups(undefined, known, now)
+  expect(groups.map((g) => [g.title, g.out])).toEqual([
+    ["Claude Code", 2],
+    ["Codex", 0],
+  ])
+  expect(groups[0]?.plan).toBeUndefined()
+  expect(groups[0]?.window).toBeUndefined()
+  expect(groups[0]?.accounts[0]?.limits?.windows).toHaveLength(3)
+  expect(limitGroups(undefined, known, now + 7 * DAY)[0]?.out).toBe(0)
 })

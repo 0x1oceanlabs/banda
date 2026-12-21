@@ -16,8 +16,9 @@
  */
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Locator, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
+import { codexEntry } from "./limits"
 import {
   agentAnswers,
   agentCalls,
@@ -517,71 +518,59 @@ test("what arc's Agent opens shows beside its Thread in this window, marked and 
   await expect(tabs).toHaveCount(2)
 })
 
-/** A Codex CLI at `path` that answers only its account and limits, by
- * its entry's `TEST_EMAIL` and `TEST_LIMIT_USED`. */
-function limitsCli(path: string): string {
+const sharedAccount = { id: "codex-shared", name: "Shared" }
+
+function arcWithLimits({ dir }: Arc) {
+  const list = join(dir, "config/harnesses.toml")
   writeFileSync(
-    path,
-    `#!/usr/bin/env node
-const lines = require("readline").createInterface({ input: process.stdin })
-lines.on("line", line => {
-  const { id, method } = JSON.parse(line)
-  if (id === undefined) return
-  const result = method === "initialize" ? {} : method === "account/read" ? {
-    account: { type: "chatgpt", email: process.env.TEST_EMAIL, planType: "pro" }
-  } : {
-    rateLimits: { planType: "pro", primary: { usedPercent: Number(process.env.TEST_LIMIT_USED), windowDurationMins: 10080, resetsAt: Math.floor(Date.now() / 1000) + 3 * 86400 } }
-  }
-  process.stdout.write(JSON.stringify({ id, result }) + "\\n")
-})
-`,
-    { mode: 0o755 }
+    list,
+    readFileSync(list, "utf8") + codexEntry(dir, "arc@example.com", 85)
   )
-  return path
 }
 
-/** A Codex entry of harnesses.toml on `cli`, signed in as `email` with
- * `used` of its week spent; a second account of it by another `id`. */
-const codexEntry = (cli: string, email: string, used: number, id = "codex") =>
-  `\n[[harness]]\nid = "${id}"\n${id === "codex" ? "" : `name = "Shared"\ncommand = "acp"\n`}cli = { program = ${JSON.stringify(cli)}, variable = "CODEX_PATH" }\nenv = { TEST_EMAIL = "${email}", TEST_LIMIT_USED = "${used}" }\n`
-
-test("Usage opened from arc's Thread counts arc, by the switch under its header; This Mac's is this machine's; while arc is away its pill says so (ADR 0120, decision 5)", async () => {
-  test.setTimeout(180_000)
-  // arc has a Codex account with limits; this machine has none.
-  const { page, composer } = await onArc([TITLE], (on) => {
-    const list = join(on.dir, "config/harnesses.toml")
-    const cli = limitsCli(join(on.dir, "limits-codex"))
-    writeFileSync(
-      list,
-      readFileSync(list, "utf8") + codexEntry(cli, "arc@example.com", 85)
-    )
-  })
-  arc!.banda("call", "harnesses.limits", "--params", '{"read":true}')
+async function openUsage(page: Page, composer: Locator) {
   await composer.focus()
   const menu = await bandaMenu(page)
   await menu.getByRole("combobox", { name: "Search" }).fill("Usage")
   await menu.getByRole("option", { name: "Usage", exact: true }).click()
   const usage = page.locator("[data-sheet]")
   await expect(usage).toHaveAttribute("aria-label", "Usage")
+  return usage
+}
+
+test("Usage opened from arc's Thread counts arc, by the switch under its header; This Mac's is this machine's; while arc is away its pill says so (ADR 0120, decision 5)", async () => {
+  test.setTimeout(180_000)
+  // arc has a Codex account with limits; this machine has none.
+  const { page, composer } = await onArc([TITLE], arcWithLimits)
+  arc!.banda("call", "harnesses.limits", "--params", '{"read":true}')
+  const usage = await openUsage(page, composer)
 
   // Opened from arc's Thread, it is arc's: arc's account and its limits.
   const whose = usage.getByRole("radiogroup", { name: "Usage for" })
   const arcs = whose.getByRole("radio", { name: "arc" })
   await expect(arcs).toHaveAttribute("aria-checked", "true")
-  await usage.getByRole("tab", { name: "Limits" }).click()
+  await expect(usage.getByRole("tab", { name: "Limits" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
   const weekly = usage.getByRole("meter", { name: "Weekly used" })
   await expect(weekly).toHaveAttribute("aria-valuenow", "85")
   await shot(page, "usage-for-arc")
 
   // This machine's own: no account here has limits. The pick stays as
   // the tab changes.
-  await whose.getByRole("radio").first().click()
-  await expect(usage.getByText(/^No limits to show/)).toBeVisible()
+  await arcs.press("ArrowLeft")
+  const here = whose.getByRole("radio").first()
+  await expect(here).toHaveAttribute("aria-checked", "true")
+  await expect(
+    usage
+      .getByRole("region", { name: "Fake AI" })
+      .getByText("Limits unavailable")
+  ).toBeVisible()
+  await expect(weekly).toHaveCount(0)
+  await expect(here).toBeFocused()
   await usage.getByRole("tab", { name: "Cost" }).click()
-  await expect(whose.getByRole("radio").first()).toHaveAttribute(
-    "aria-checked",
-    "true"
-  )
+  await expect(here).toHaveAttribute("aria-checked", "true")
   await usage.getByRole("tab", { name: "Limits" }).click()
   await arcs.click()
   await expect(weekly).toHaveAttribute("aria-valuenow", "85")
@@ -595,17 +584,37 @@ test("Usage opened from arc's Thread counts arc, by the switch under its header;
   await shot(page, "usage-for-arc-away")
 })
 
+test("Usage shares a journal filter between Tokens and Cost, never with the same account IDs on another machine", async () => {
+  test.setTimeout(180_000)
+  function twoAccounts({ dir }: { dir: string }) {
+    const list = join(dir, "config/harnesses.toml")
+    writeFileSync(
+      list,
+      readFileSync(list, "utf8") +
+        codexEntry(dir, "one@example.com", 10) +
+        codexEntry(dir, "two@example.com", 20, sharedAccount)
+    )
+  }
+  const { page, composer } = await onArc([TITLE], twoAccounts)
+  twoAccounts(window!)
+  const usage = await openUsage(page, composer)
+  await usage.getByRole("tab", { name: "Tokens" }).click()
+  const week = usage.getByRole("radio", { name: "7d" })
+  await expect(week).toHaveAttribute("aria-checked", "true")
+  const shared = usage.getByRole("button", { name: "Shared", exact: true })
+  await shared.click()
+  await usage.getByRole("tab", { name: "Cost" }).click()
+  await expect(shared).toHaveAttribute("aria-pressed", "false")
+
+  const whose = usage.getByRole("radiogroup", { name: "Usage for" })
+  await whose.getByRole("radio").first().click()
+  await expect(shared).toHaveAttribute("aria-pressed", "true")
+})
+
 test("the bar's Limits count arc's accounts too: listed under arc, dim as of when arc is away, and an account on both machines once (ADR 0120, decision 5)", async () => {
   test.setTimeout(180_000)
   // arc has a Codex account, 85% of its week spent; this machine none.
-  const { page } = await onArc([TITLE], (on) => {
-    const list = join(on.dir, "config/harnesses.toml")
-    const cli = limitsCli(join(on.dir, "limits-codex"))
-    writeFileSync(
-      list,
-      readFileSync(list, "utf8") + codexEntry(cli, "arc@example.com", 85)
-    )
-  })
+  const { page } = await onArc([TITLE], arcWithLimits)
   arc!.banda("call", "harnesses.limits", "--params", '{"read":true}')
   const widget = page.getByRole("button", { name: /^Usage limits:/ })
   await expect(widget).toHaveAttribute("title", "Codex: Weekly 85%")
@@ -621,8 +630,8 @@ test("the bar's Limits count arc's accounts too: listed under arc, dim as of whe
   // Harness over both machines, this machine's listed first.
   const mine = join(window!.dir, "config/harnesses.toml")
   const before = readFileSync(mine, "utf8")
-  const cli = limitsCli(join(window!.dir, "limits-codex"))
-  writeFileSync(mine, before + codexEntry(cli, "mac@example.com", 40))
+  const local = codexEntry(window!.dir, "mac@example.com", 40)
+  writeFileSync(mine, before + local)
   window!.banda("call", "harnesses.limits", "--params", '{"read":true}')
   await expect(widget).toHaveAttribute(
     "title",
@@ -649,8 +658,8 @@ test("the bar's Limits count arc's accounts too: listed under arc, dim as of whe
   writeFileSync(
     mine,
     before +
-      codexEntry(cli, "mac@example.com", 40) +
-      codexEntry(cli, "arc@example.com", 85, "codex-shared")
+      local +
+      codexEntry(window!.dir, "arc@example.com", 85, sharedAccount)
   )
   window!.banda("call", "harnesses.limits", "--params", '{"read":true}')
   await expect(widget).toHaveAttribute(

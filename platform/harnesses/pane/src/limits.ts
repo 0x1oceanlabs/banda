@@ -1,20 +1,115 @@
-import type { Limits, LimitWindow, UsageNow } from "@banda/contract/harnesses"
+import type {
+  AccountList,
+  Limits,
+  LimitWindow,
+} from "@banda/contract/harnesses"
 import { clock } from "@banda/core/react"
-import { DAY, HOUR, MINUTE } from "@banda/ui/lib/words"
+import { ago, agoOf, HOUR, MINUTE } from "@banda/ui/lib/words"
+import { groupedByHarness } from "@banda/ui/hooks/use-harnesses"
+import { outOf, usedOf } from "@banda/ui/hooks/use-starts-on"
 
-/** A reset that passed is empty until the engine reads again. */
-export function usedOf(window: LimitWindow, now: number): number {
-  return window.resets_at !== undefined && window.resets_at <= now
-    ? 0
-    : Math.max(0, Math.min(100, window.used))
+/** A spent window is exactly 100%. A small use is different from none. */
+export function percent(used: number): string {
+  if (used > 0 && used < 0.5) return "<1%"
+  if (used >= 99.5 && used < 100) return ">99%"
+  return `${Math.round(used)}%`
 }
 
-export function toneOf(used: number, warn: number): string {
+/** One row of Limits, including entries without a reader. The engine
+ * already collapsed entries sharing one login. Keep their names with
+ * that login instead of showing the others as unavailable. */
+type Entry = {
+  id: string
+  name: string
+  harness: string
+  limits?: Limits
+  aliases: string[]
+  missing?: string
+}
+
+export function limitGroups(
+  list: AccountList | undefined,
+  limits: readonly Limits[],
+  now: number
+) {
+  const views = list?.accounts ?? []
+  const by = new Map(limits.map((l) => [l.harness, l]))
+  const shared = new Set(limits.flatMap((l) => l.also ?? []))
+  const entries: Entry[] = []
+  for (const view of views) {
+    const l = by.get(view.id)
+    by.delete(view.id)
+    if (!view.enabled || shared.has(view.id)) continue
+    entries.push({
+      id: view.id,
+      name: view.name,
+      harness: l?.kind ?? view.harness,
+      limits: l,
+      aliases: (l?.also ?? []).map(
+        (id) => views.find((v) => v.id === id)?.name ?? id
+      ),
+      missing:
+        view.kind === "gateway"
+          ? "Gateway"
+          : view.kind === "api"
+            ? "API key"
+            : "Limits unavailable",
+    })
+  }
+  // Limits may arrive before the list, or the list may be refused.
+  for (const l of by.values()) {
+    entries.push({
+      id: l.harness,
+      name: l.name,
+      harness: harnessOf(l),
+      limits: l,
+      aliases: l.also ?? [],
+    })
+  }
+  return groupedByHarness(entries).map(([id, accounts]) => {
+    const known = accounts.flatMap((a) => (a.limits ? [a.limits] : []))
+    const title =
+      list?.harnesses.find((h) => h.id === id)?.title ??
+      (known[0] ? harnessName(known[0]) : accounts[0]!.name)
+    const windows = known.flatMap((l) => l.windows)
+    const common =
+      accounts.length > 1 &&
+      known.every((l) => l.windows.length <= 1) &&
+      windows.every((w) => w.label === windows[0]?.label)
+    // An unread login does not choose the heading. A known window with
+    // no plan, or a gateway beside a plan, must not inherit another's.
+    const plans = new Set(
+      known.filter((l) => l.plan || l.windows.length).map((l) => l.plan)
+    )
+    const plan =
+      plans.size === 1 &&
+      known.length === accounts.length &&
+      known.every((l) => l.plan || !l.note)
+        ? [...plans][0]
+        : undefined
+    return {
+      id,
+      title,
+      accounts,
+      window: common ? windows[0]?.label : undefined,
+      plan,
+      out: known.filter((l) => fullestOf(l, now) >= 100).length,
+    }
+  })
+}
+
+/** A window that reset is empty to the engine. A reader still has to
+ * confirm the new share before the Pane can show a measured zero. */
+export function awaiting(window: LimitWindow, now: number): boolean {
+  return window.resets_at !== undefined && window.resets_at <= now
+}
+
+export function toneOf(used: number, warn: number): string | undefined {
   return used >= 100
     ? "text-destructive"
     : used >= warn
       ? "text-warning"
-      : "text-muted-foreground"
+      : undefined
 }
 
 /** Even spending, only when the provider gave both ends of the window. */
@@ -53,10 +148,10 @@ export function paceOf(
 
 export function remaining(at: number, now: number): string {
   const minutes = Math.max(1, Math.ceil((at - now) / MINUTE))
-  if (minutes >= DAY / MINUTE)
-    return `${Math.floor(minutes / (DAY / MINUTE))}d ${Math.floor((minutes % (DAY / MINUTE)) / 60)}h`
-  if (minutes >= 60) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-  return `${minutes}m`
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h` + (minutes % 60 ? ` ${minutes % 60}m` : "")
+  return `${Math.floor(hours / 24)}d` + (hours % 24 ? ` ${hours % 24}h` : "")
 }
 
 export function resetWords(window: LimitWindow, now: number): string {
@@ -83,7 +178,7 @@ export function paceWords(
     return undefined
   const out =
     window.resets_at! - window.lasts! + (window.lasts! * elapsed) / used
-  return `At this pace, out ${clock(out, now)}, ${remaining(window.resets_at!, out)} early`
+  return `At this pace, out ${clock(out, now, { hours: 24 })}, ${remaining(window.resets_at!, out)} early`
 }
 
 export function staleOf(limits: Limits, now: number): boolean {
@@ -202,19 +297,10 @@ export function onceOf(machines: readonly (readonly Limits[])[]): Limits[][] {
   )
 }
 
-/** When an account that is out has room again: the last reset of its
- * spent windows; none when one of them has no reset. */
-export function backAt(limits: Limits, now: number): number | undefined {
-  const spent = limits.windows.filter((w) => usedOf(w, now) >= 100)
-  if (spent.length === 0 || spent.some((w) => w.resets_at === undefined))
-    return undefined
-  return Math.max(...spent.map((w) => w.resets_at!))
-}
-
 /** "back in 1h 12m", for an account that is out; "out" when its reset is
  * unknown. */
 export function backWords(limits: Limits, now: number): string {
-  const back = backAt(limits, now)
+  const back = outOf(limits, now)?.until
   return back === undefined ? "out" : `back in ${remaining(back, now)}`
 }
 
@@ -240,11 +326,19 @@ export function tooltipOf(limits: readonly Limits[], now: number): string {
         const fullest = l.windows.reduce((a, b) =>
           usedOf(b, now) > usedOf(a, now) ? b : a
         )
-        return `${name}${fullest.label} ${Math.round(usedOf(fullest, now))}%${failed}`
+        const amount = percent(usedOf(fullest, now))
+        const pending = awaiting(fullest, now) ? " (awaiting read)" : ""
+        return `${name}${fullest.label} ${amount}${pending}${failed}`
       })
       return `${harness}: ${accounts.join(" · ")}`
     })
     .join(" · ")
+}
+
+/** The short time becomes a calendar date past a week. */
+export function readAge(at: number, now: number): string {
+  const age = ago(at, now)
+  return agoOf(at, now).kind === "count" ? `${age} ago` : age
 }
 
 /** The oldest read of the accounts read: what "Read 2m ago" says. */
@@ -253,23 +347,4 @@ export function readAtOf(limits: readonly Limits[]): number | undefined {
     l.read_at === undefined ? [] : [l.read_at]
   )
   return reads.length === 0 ? undefined : Math.min(...reads)
-}
-
-/** The popover's foot: "Today · 3.0M tokens · $9.20", from the past
- * day's usage; none while Banda reads no journals, or they hold none. */
-export function todayWords(usage: UsageNow | undefined): string | undefined {
-  if (!usage?.reading) return undefined
-  const { tokens, cost_usd } = usage.total
-  const all =
-    tokens.input + tokens.cache_read + tokens.cache_write + tokens.output
-  if (all === 0) return undefined
-  return `Today · ${tokensWords(all)} tokens · $${cost_usd.toFixed(2)}`
-}
-
-/** A count of tokens in a few letters: 3.0M, 840k, 12. */
-export function tokensWords(n: number): string {
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B`
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`
-  if (n >= 1e3) return `${Math.round(n / 1e3)}k`
-  return `${Math.round(n)}`
 }

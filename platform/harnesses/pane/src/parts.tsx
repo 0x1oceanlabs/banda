@@ -1,46 +1,65 @@
 /** The Usage Pane's small parts, which its tabs share. */
+import type { LimitWindow } from "@banda/contract/harnesses"
+import { usedOf } from "@banda/ui/hooks/use-starts-on"
 import { cn } from "@banda/ui/lib/utils"
+import { awaiting, elapsedOf, percent, toneOf } from "./limits"
 import type { Account } from "./usage"
 
-/** A row of small buttons, one pressed: the period, the chart's form. */
-export function Segments({
-  label,
-  className,
-  children,
+/** The same track, even-pace tick and number in Usage and the bar's
+ * popover. The parent supplies the width of the track and the number. */
+export function LimitMeter({
+  window,
+  now,
+  warn,
 }: {
-  label: string
-  className?: string
-  children: React.ReactNode
+  window: LimitWindow
+  now: number
+  warn: number
 }) {
+  const used = usedOf(window, now)
+  if (awaiting(window, now))
+    return (
+      <>
+        <span className="text-meta text-muted-foreground">Awaiting read</span>
+        <span className="min-w-10 text-right text-muted-foreground tabular-nums">
+          {percent(used)}
+        </span>
+      </>
+    )
+  const elapsed = elapsedOf(window, now)
+  const tone = toneOf(used, warn)
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className={cn(
-        "inline-flex shrink-0 gap-0.5 rounded-control bg-muted/60 p-0.5",
-        className
-      )}
-    >
-      {children}
-    </div>
-  )
-}
-
-export function Segment({
-  pressed,
-  className,
-  ...props
-}: React.ComponentProps<"button"> & { pressed: boolean }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      className={cn(
-        "rounded-control px-2 py-0.5 text-meta text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-foreground/10 aria-pressed:text-foreground",
-        className
-      )}
-      {...props}
-    />
+    <>
+      <span
+        className="relative h-1 rounded-full bg-foreground/10"
+        role="meter"
+        aria-label={`${window.label} used`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={used}
+      >
+        <span
+          className={cn(
+            "absolute inset-y-0 left-0 rounded-full bg-current",
+            tone,
+            used < warn && "opacity-80"
+          )}
+          style={{ width: `${used}%` }}
+        />
+        {elapsed !== undefined && used < 100 && (
+          <span
+            className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 bg-muted-foreground"
+            style={{ left: `${elapsed}%` }}
+            title={`Even pace: ${Math.round(elapsed)}% used by now`}
+          />
+        )}
+      </span>
+      <span
+        className={cn("min-w-10 text-right font-medium tabular-nums", tone)}
+      >
+        {percent(used)}
+      </span>
+    </>
   )
 }
 

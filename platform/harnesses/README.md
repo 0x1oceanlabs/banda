@@ -257,10 +257,21 @@ PR.
   The Usage Pane counts one machine, the one whose engine it is given:
   the window's switch "Usage for" picks it, and the Pane says
   `elsewhere` (ADR 0120, decision 5).
-  `harnesses.usage_changed` tells a window to ask again. This method is
-  not an Agent tool: it describes all local sessions, including those
-  outside Banda. Price data ships with the engine; collection makes no
-  provider request.
+  The Pane opens on **Limits**. It groups enabled accounts by Harness
+  and keeps the engine's shared logins together. Codex plans follow
+  [its status display](https://github.com/openai/codex/blob/927d8ba2f91af85b9d8d87299693df3791c7a184/codex-rs/tui/src/subscription.rs),
+  with the account's limit taking precedence over a model's. A row opens to show
+  pace, the exact reset and the last read. After a reset, the engine's
+  zero says "Awaiting read" until confirmed. The bar's popover uses
+  the same meters, including model-specific windows.
+  **Tokens** and **Cost** filter only the journal sources the engine
+  names. Their first read asks for a scan before querying the preceding
+  interval. Every minute and on a change of sources the Pane reads again.
+  An incomplete read or missing price is visible and suppresses the
+  affected comparison. The popover's estimate covers the last 24 hours.
+  Usage is not an Agent tool. It describes all local sessions, including
+  those outside Banda. Price data ships with the engine and collection
+  makes no provider request.
 - **The accounts' window is this module's** (P5-4, #4702):
   `pane/src/accounts/` draws Settings → Agents' accounts, an account's
   page, signing in and setting a Harness up. Settings reads the starting

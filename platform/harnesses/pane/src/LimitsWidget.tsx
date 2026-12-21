@@ -13,7 +13,7 @@
  *                    `[limits] warn` and `look`, read again on each
  *                    `limits_changed` and each minute; as the popover
  *                    opens, the same with `read`, which reads them anew,
- *                    and `harnesses.usage` for today's usage; each
+ *                    and `harnesses.usage` for usage over the last 24 hours; each
  *                    account's Emblem (`useHarnesses`)
  *         writtenIn  the look as the file says it (`look.ts`): on a new
  *                    one, read again
@@ -32,29 +32,21 @@
  *         popover: each account by Harness, with its Emblem, its windows
  *         and their pace, and the Slot's fill beside a spent one; this
  *         machine's first, then each other machine's under its name and
- *         icon, dim "as of 14:02" while it is away; today's usage on
+ *         icon, dim "as of 14:02" while it is away; usage over the last 24 hours on
  *         this machine, when the limits were read, and Usage →
  *   runs  `harnesses.limits.look` from the right click's menu;
  *         `harnesses.usage` from Usage →, which opens the Usage Pane
  */
-import type {
-  Limits,
-  LimitsLook,
-  LimitsNow,
-  LimitWindow,
-  UsageNow,
-} from "@banda/contract/harnesses"
+import type { Limits, LimitsLook, UsageNow } from "@banda/contract/harnesses"
 import {
   Popover,
   PopoverContent,
   PopoverTitle,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
-import {
-  READ_AGAIN,
-  useMachineLive,
-  type Source,
-} from "@banda/ui/hooks/use-live"
+import { useLimitsLive } from "@banda/ui/hooks/use-starts-on"
+import { LimitMeter } from "./parts"
+import { lastDayWords } from "./usage"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useHarnesses } from "@banda/ui/hooks/use-harnesses"
 import { Emblem, emblemOf, type EmblemOf } from "@banda/ui/components/emblem"
@@ -63,22 +55,22 @@ import { WidgetFoot } from "@banda/ui/components/widget-foot"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { cn } from "@banda/ui/lib/utils"
 import { useLook } from "@banda/ui/lib/look"
-import { MINUTE, ago, fullDate, problem } from "@banda/ui/lib/words"
+import { MINUTE, fullDate, problem } from "@banda/ui/lib/words"
 import type { WidgetMachine, WidgetProps } from "@banda/ui/module"
 import { useSlot } from "@banda/ui/slots"
 import type { Engine } from "@banda/contract"
 import { GaugeIcon } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import {
   type Room,
   backWords,
-  elapsedOf,
   fullestOf,
   harnessName,
   harnessOf,
   mostRoomOf,
   onceOf,
   paceWords,
+  readAge,
   readAtOf,
   resetWords,
   roomsOf,
@@ -86,34 +78,13 @@ import {
   shortName,
   someOut,
   staleOf,
-  todayWords,
+  percent,
   toneOf,
   tooltipOf,
-  usedOf,
 } from "./limits"
 import { picked, writtenIn } from "./look"
 
 /** Whether the new window is drawn here. */
-
-/** A share's colour on the bar: the bar's own until `warn`. */
-function loudOf(used: number, warn: number): string | undefined {
-  return used >= warn ? toneOf(used, warn) : undefined
-}
-
-/** A machine's limits as last read, kept current: its snapshot and its
- * event log, and the snapshot again each `round`, as a change to
- * harnesses.toml (reading off among them) produces no limits event. */
-function useLimits(engine: Engine, round: number) {
-  const source = useMemo<Source<LimitsNow>>(
-    () => ({
-      read: () => engine.call("harnesses.limits", {}),
-      filter: { module: "harnesses", kinds: ["limits_changed"] },
-      apply: () => READ_AGAIN,
-    }),
-    [engine]
-  )
-  return useMachineLive(engine, source, round)
-}
 
 /** Another machine's limits, told to the widget as they are read: it
  * draws nothing. What it told last stands while the machine is away. */
@@ -126,7 +97,7 @@ function Theirs({
   round: number
   onLimits: (name: string, limits: readonly Limits[] | undefined) => void
 }) {
-  const live = useLimits(machine.engine, round)
+  const live = useLimitsLive(machine.engine, round)
   const limits = live.state === "ready" ? live.view.limits : undefined
   useEffect(() => {
     if (limits) onLimits(machine.name, limits)
@@ -147,7 +118,7 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   const run = useRun()
   const [round, setRound] = useState(0)
   const now = useNow(MINUTE)
-  const live = useLimits(engine, now + round)
+  const live = useLimitsLive(engine, now + round)
   const [theirs, setTheirs] = useState<ReadonlyMap<string, readonly Limits[]>>(
     new Map()
   )
@@ -247,7 +218,7 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
         />
         {someOut(limits, now) && (
           <span
-            className="-ml-0.5 size-[5px] shrink-0 rounded-full bg-warning"
+            className="-ml-0.5 size-1.5 shrink-0 rounded-full bg-warning"
             aria-hidden="true"
           />
         )}
@@ -336,15 +307,15 @@ export function Look({
   rooms: readonly Room[]
   warn: number
 }) {
-  const loud = loudOf(share, warn)
-  const shown = `${Math.round(share)}%`
+  const loud = toneOf(share, warn)
+  const shown = percent(share)
   switch (look) {
     case "meter":
       return (
         <>
           <span
             className={cn(
-              "relative h-[3px] w-[22px] overflow-hidden rounded-full bg-foreground/10",
+              "relative h-1 w-6 overflow-hidden rounded-full bg-foreground/10",
               loud
             )}
             aria-hidden="true"
@@ -366,8 +337,8 @@ export function Look({
           <span className="text-muted-foreground/70">
             {shortName(room.harness)}
           </span>
-          <span className={loudOf(room.share, warn)}>
-            {Math.round(room.share)}%
+          <span className={toneOf(room.share, warn)}>
+            {percent(room.share)}
           </span>
         </span>
       ))
@@ -478,8 +449,15 @@ function Account({
           )
         )}
       </div>
-      {limits.windows.slice(0, 2).map((w) => (
-        <WindowRow key={w.id} window={w} now={now} warn={warn} />
+      {limits.windows.map((w) => (
+        <div
+          key={w.id}
+          className="grid min-h-5 grid-cols-[1fr_2fr_auto] items-center gap-2 text-meta"
+          title={`${w.label}: ${resetWords(w, now)}${w.resets_at === undefined ? "" : `, ${fullDate(w.resets_at)}`}`}
+        >
+          <span className="wrap-anywhere text-muted-foreground">{w.label}</span>
+          <LimitMeter window={w} now={now} warn={warn} />
+        </div>
       ))}
       {pace && <p className="mt-2 text-meta text-warning">{pace}</p>}
       {limits.note && (
@@ -508,59 +486,7 @@ function Account({
   )
 }
 
-function WindowRow({
-  window,
-  now,
-  warn,
-}: {
-  window: LimitWindow
-  now: number
-  warn: number
-}) {
-  const used = usedOf(window, now)
-  const elapsed = elapsedOf(window, now)
-  const loud = loudOf(used, warn)
-  return (
-    <div
-      className="grid h-5 grid-cols-[56px_1fr_34px] items-center gap-2.5 text-meta"
-      title={`${window.label}: ${resetWords(window, now)}${window.resets_at === undefined ? "" : `, ${fullDate(window.resets_at)}`}`}
-    >
-      <span className="truncate text-muted-foreground">{window.label}</span>
-      <div
-        className="relative h-1 rounded-full bg-foreground/10"
-        role="meter"
-        aria-label={`${window.label} used`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={used}
-      >
-        <div
-          className={cn(
-            "absolute inset-y-0 left-0 rounded-full",
-            used >= 100
-              ? "bg-destructive"
-              : used >= warn
-                ? "bg-warning"
-                : "bg-foreground/85"
-          )}
-          style={{ width: `${used}%` }}
-        />
-        {elapsed !== undefined && used < 100 && (
-          <span
-            className="absolute -top-[3px] h-2.5 w-px bg-muted-foreground/70"
-            style={{ left: `${elapsed}%` }}
-            title={`Even pace: ${Math.round(elapsed)}% used by now`}
-          />
-        )}
-      </div>
-      <span className={cn("text-right tabular-nums", loud)}>
-        {Math.round(used)}%
-      </span>
-    </div>
-  )
-}
-
-/** Today's usage, when the limits were read, and the way to the Pane. */
+/** Usage over the last 24 hours, when the limits were read, and the way to the Pane. */
 function Foot({
   limits,
   usage,
@@ -572,18 +498,14 @@ function Foot({
   now: number
   onUsage: () => void
 }) {
-  const today = todayWords(usage)
+  const day = lastDayWords(usage)
   const read = readAtOf(limits)
-  const since = read === undefined ? undefined : ago(read, now)
   return (
     <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-meta text-muted-foreground/70">
       <div className="flex min-w-0 flex-col tabular-nums">
-        {today && <span className="truncate">{today}</span>}
+        {day && <span>{day}</span>}
         {read !== undefined && (
-          <span title={fullDate(read)}>
-            Read {since}
-            {since === "now" ? "" : " ago"}
-          </span>
+          <span title={fullDate(read)}>Read {readAge(read, now)}</span>
         )}
       </div>
       <button

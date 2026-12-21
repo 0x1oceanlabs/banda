@@ -72,6 +72,23 @@ const NO_LIMITS: Limits[] = []
 /** The engine's `[limits] warn` before it has said: its default. */
 const WARN = 80
 
+/** Settings, Usage and the bar follow the same limits. The clock also
+ * catches changes to reading and to the look, which have no event. */
+export function useLimitsLive(engine: Engine, round: number) {
+  const source = useMemo<Source<LimitsNow>>(
+    () => ({
+      read: () => engine.call("harnesses.limits", {}),
+      filter: {
+        module: "harnesses",
+        kinds: ["limits_changed", "list_changed"],
+      },
+      apply: () => READ_AGAIN,
+    }),
+    [engine]
+  )
+  return useMachineLive(engine, source, round)
+}
+
 /** The machine's limits as last read, read again as they change, and the
  * minute they hold at: each minute, as a reset passes. */
 export function useLimitsNow(engine: Engine): {
@@ -80,16 +97,8 @@ export function useLimitsNow(engine: Engine): {
   /** The share spent from which a use warns, in percent: `[limits] warn`. */
   warn: number
 } {
-  const source = useMemo<Source<LimitsNow>>(
-    () => ({
-      read: () => engine.call("harnesses.limits", {}),
-      filter: { module: "harnesses", kinds: ["limits_changed"] },
-      apply: () => READ_AGAIN,
-    }),
-    [engine]
-  )
   const now = useNow(MINUTE)
-  const live = useMachineLive(engine, source, now)
+  const live = useLimitsLive(engine, now)
   const limits = live.state === "ready" ? live.view.limits : NO_LIMITS
   const warn = live.state === "ready" ? live.view.warn : WARN
   return { limits, now, warn }
