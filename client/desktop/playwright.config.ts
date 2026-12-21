@@ -8,9 +8,8 @@ import { defineConfig } from "@playwright/test"
  * - `app-site`: a site's App draws its page in the desktop's webview;
  * - `settings`: its tests write the machine's own window's keys, which
  *   a tab shows and does not write (#4198);
- * - `placing`, `next-tiles`, `roma-day`: they try `banda` itself, whose calls reach
- *   the owner's arrangement, not the browser's (a spec's own go by
- *   `asWindow`);
+ * - `placing`: it tries `banda files` and a program's open, which land in
+ *   the owner's arrangement, not the tab's, until #4637;
  * Of those that hold the handle, `tiles`, `overview` (beside its glass),
  * `thread-save`, `remote-files`, `remote-panes` and `remote-terminal` do
  * so only in some tests.
@@ -43,6 +42,7 @@ const AT_THE_DOOR = [
   "next-modes.spec.ts",
   "next-questions.spec.ts",
   "next-sidebar.spec.ts",
+  "next-tiles.spec.ts",
   "next-trust.spec.ts",
   "next-waits-words.spec.ts",
   "next-widths.spec.ts",
@@ -57,6 +57,7 @@ const AT_THE_DOOR = [
   "remote-run.spec.ts",
   "remote-settings.spec.ts",
   "remote-terminal.spec.ts",
+  "roma-day.spec.ts",
   "safe.spec.ts",
   "same-path.spec.ts",
   "sidebar-panes.spec.ts",
