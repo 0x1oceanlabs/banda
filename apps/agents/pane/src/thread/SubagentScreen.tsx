@@ -176,7 +176,6 @@ function SubagentScreen({
         device={device}
         file={file}
         open={open}
-        opens="over"
         onSub={onSub}
         onAsk={onAsk}
       />

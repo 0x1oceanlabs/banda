@@ -57,7 +57,6 @@ import {
 } from "./beside"
 import { ThreadAroundProvider, type ThreadActs } from "./context"
 import { useWorkFolder } from "./folder"
-import type { Opens } from "./screens"
 import { useSubagent } from "./live-lane"
 import { useThread } from "./live-thread"
 import { turnDiffPane, zoomKey } from "./session"
@@ -322,7 +321,7 @@ export type SubagentLane = ReturnType<typeof useSubagentLane>
  * and entries, its brief the bubble its parent wrote, and its status bar
  * in the composer's place, which asks the Thread's Agent about it
  * (decision 25), then does `onAsk`. One of its own sub-agents opens as
- * `onSub` says, a level deeper; `opens` says how, for its rows' words.
+ * `onSub` says, a level deeper.
  */
 export function SubagentBody({
   lane,
@@ -335,7 +334,6 @@ export function SubagentBody({
   device,
   file,
   open,
-  opens,
   onSub,
   onAsk,
 }: {
@@ -349,7 +347,6 @@ export function SubagentBody({
   device: PaneProps<unknown>["device"]
   file: PaneProps<unknown>["file"]
   open: PaneProps<unknown>["open"]
-  opens?: Opens
   onSub: (child: SubagentId) => void
   onAsk: () => void
 }) {
@@ -443,7 +440,8 @@ export function SubagentBody({
                     reader={reader}
                     agent={short}
                     acts={acts}
-                    opens={opens}
+                    // A level deeper, in the same place (#4722).
+                    opens="over"
                   >
                     <Transcript
                       // Each level scrolls on its own.
