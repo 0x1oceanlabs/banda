@@ -197,12 +197,15 @@ accounts: CallMethod<Since, Array<AccountUse>>,
  */
 changes: CallMethod<ChangesAsk, TurnChanges>, 
 /**
- * The Tasks of this Project with a message, its Person's or an
- * Agent's, holding every one of `words`: each once, by its best
- * such message, the best first, with a line of it. Pass its
- * `item` to `read` as `entry` to read it whole.
+ * This Project's Tasks whose messages hold all `words`: each by
+ * its best message, best first, with a line of it. `read` takes
+ * its `item` as `entry`.
  */
 search: CallMethod<SearchAsk, Array<Found>>, 
+/**
+ * This Project's messages, searched for an Arc of another that hears it (#4898).
+ */
+search_for: CallMethod<SearchAsk, Array<Found>>, 
 /**
  * What a Thread's Harness, or a Harness a new Thread starts on,
  * replies to a prompt, in a short run of its own no Thread shows:
