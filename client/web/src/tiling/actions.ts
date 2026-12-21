@@ -26,6 +26,7 @@ import { type PaneState, paneOf } from "@banda/ui/pane"
 import { firstOf } from "../launcher"
 import { columnsOf } from "../look"
 import { identityOf, KINDS, leads, showsOf } from "../registry"
+import { keyTarget } from "./shortcuts"
 import { sayArranged, unarrange, undoesNow } from "./arranged"
 import {
   cardBefore,
@@ -863,6 +864,7 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = operations.map(
           ...action,
           keys: undefined,
           formerKeys: action.keys ?? [],
+          keysTo: keyTarget.get(action.id),
           unlisted: true,
         }
 )

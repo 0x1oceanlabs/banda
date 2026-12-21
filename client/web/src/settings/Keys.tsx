@@ -15,7 +15,7 @@ import { Kbd } from "@banda/ui/components/kbd"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import { keyLabel, keyText, keyToBind } from "@banda/ui/lib/keys"
 import { KeyboardIcon } from "lucide-react"
-import { bindPath, KEYS_FILE, RESET_KEY } from "../actions/actions"
+import { bindPath, KEYS_FILE, RESET_KEY, runs } from "../actions/actions"
 import { useLookKeys } from "../look"
 import { ModCard } from "./Mod"
 import { RowFrame } from "@banda/ui/components/setting-row"
@@ -58,6 +58,7 @@ export function Keys() {
             <Line
               key={bind.text}
               bind={bind}
+              action={runs(bind, keys.actions)}
               settings={binds ? undefined : onThisDevice}
               asking={asking === bind.text}
               ask={(on) => setAsking(on ? bind.text : undefined)}
@@ -77,11 +78,13 @@ export function Keys() {
 /** One line: its key, what it runs, and where it is. */
 function Line({
   bind,
+  action,
   settings,
   asking,
   ask,
 }: {
   bind: Bind
+  action?: string
   /** How it is written; none where the Person may not change it. */
   settings?: SettingsRenamer
   /** It waits for the next key pressed. */
@@ -112,10 +115,10 @@ function Line({
     <RowFrame
       dataKey={bind.text}
       title={
-        bind.action ? (
+        action ? (
           <span>
             <span className="font-normal">runs</span>{" "}
-            <span className="font-mono text-meta">{bind.action}</span>
+            <span className="font-mono text-meta">{action}</span>
           </span>
         ) : (
           <span className="font-normal text-muted-foreground">

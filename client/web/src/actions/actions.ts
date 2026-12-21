@@ -19,6 +19,7 @@ import {
   matches,
   type Pressed,
   realKey,
+  sameKey,
   sameMod,
   withMore,
 } from "@banda/ui/lib/keys"
@@ -56,11 +57,19 @@ export function pressFor<Context>(
       // Archive or Close in the window (#5010).
       if (held?.retired?.some((key) => key.scope === scope && takes(key)))
         return undefined
+      // On a Mac a primary shortcut also accepts ⌘. An explicit Super
+      // binding in this scope takes that press first (#5050).
+      let primary
       for (const action of actions) {
         if (action.scope !== scope) continue
-        const key = action.keys?.find(takes)
-        if (key) return { action, args: key.args }
+        for (const key of action.keys ?? []) {
+          if (!takes(key)) continue
+          const press = { action, args: key.args }
+          if (!event.metaKey || !key.primary) return press
+          primary ??= press
+        }
       }
+      if (primary) return primary
     }
     return undefined
   }
@@ -136,13 +145,24 @@ export function withKeys<Context>(
   }))
 }
 
+/** The action that actually took this line. Keep the written binding
+ * for rename and reset, even when it names an earlier command (#5050). */
+export function runs(
+  bind: Keys["binds"][number],
+  actions: readonly ActionKeys[]
+) {
+  return actions.find(({ keys }) =>
+    keys.some((key) => key.line === bind.line && sameKey(key, bind))
+  )?.id
+}
+
 /** A line of the Person's moved with a new mod (ADR 0068, decision 5):
  * to its new key, or out, for a `none`, whose key is no longer Banda's. */
-export type Move = { bind: Keys["binds"][number]; to?: Key }
+export type Move = { bind: Keys["binds"][number]; to?: Key; action?: string }
 
 /** The Person's lines that hold the mod `from`, alone or with one key
  * more, and where each goes with the mod `to`, at the same level. */
-export function movesOf(binds: Keys["binds"], from: Mod, to: Mod): Move[] {
+export function movesOf({ binds, mod: from, actions }: Keys, to: Mod): Move[] {
   const more = withMore(from)
   return binds.flatMap((bind): Move[] => {
     const level = sameMod(bind, from)
@@ -153,7 +173,7 @@ export function movesOf(binds: Keys["binds"], from: Mod, to: Mod): Move[] {
     if (!level) return []
     if (!bind.action) return [{ bind }]
     const written = { code: bind.code, shift: bind.shift, ...level }
-    return [{ bind, to: realKey(written, to) }]
+    return [{ bind, to: realKey(written, to), action: runs(bind, actions) }]
   })
 }
 

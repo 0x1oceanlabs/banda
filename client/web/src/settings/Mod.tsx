@@ -87,7 +87,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
   // once; then the lines that held the old one are shown, to move.
   const pick = (mod: Mod) => {
     if (sameMod(mod, now)) return
-    const moves = movesOf(keys.binds, now, mod)
+    const moves = movesOf(keys, mod)
     const answer = sameMod(mod, DEFAULT_KEYS.mod)
       ? onThisDevice.reset(KEYS_FILE, "mod")
       : onThisDevice.set(KEYS_FILE, "mod", tomlOf(modText(mod)))
@@ -184,7 +184,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
             {modLabel(asked.from)}, the main key before. Move them to{" "}
             {modLabel(asked.mod)}?
           </p>
-          {asked.moves.map(({ bind, to }) => (
+          {asked.moves.map(({ bind, to, action }) => (
             <div key={bind.text} className="flex items-center gap-1.5">
               <Kbd>{keyLabel(bind)}</Kbd>
               {to ? (
@@ -192,7 +192,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
                   <span className="text-muted-foreground">→</span>
                   <Kbd>{keyLabel(to)}</Kbd>
                   <span className="font-mono text-muted-foreground">
-                    {bind.action}
+                    {action ?? "goes to the Pane"}
                   </span>
                 </>
               ) : (

@@ -262,6 +262,9 @@ export type Action<Context = WindowApi> = {
   /** Present only on operations kept for `banda act`. The look can
    * recognize a saved line freeing a former shortcut (#5050). */
   formerKeys?: readonly Key[]
+  /** Only a binding of this operation follows the key to its new owner.
+   * `banda act` still runs the operation the caller named. */
+  keysTo?: string
   /** Run by its id alone, with the args another module gives: the Banda
    * menu and its key sheet leave it out. */
   unlisted?: true

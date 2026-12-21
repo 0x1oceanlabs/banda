@@ -19,6 +19,7 @@ import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
 import { byHand, CARD_ACTIONS } from "./keys"
+import { cardKeys } from "../tiling/shortcuts"
 import { TILING_ACTIONS } from "../tiling/actions"
 import { sideWhole } from "../tiling/card"
 import { current, open, start } from "../tiling/model"
@@ -195,7 +196,7 @@ test("the card's actions and keys act on what it draws (ADR 0188)", () => {
   const runs = (code: string, inForce: ActionKeys[]) => {
     const down = { code, altKey: true, shiftKey: true }
     const press = { key: "", ctrlKey: false, metaKey: false, ...down }
-    return actionFor(withKeys(CARD_ACTIONS, inForce), press)?.id
+    return actionFor(withKeys(CARD_ACTIONS, cardKeys(inForce)), press)?.id
   }
   const held = {
     alt: true,
@@ -217,21 +218,38 @@ test("the card's actions and keys act on what it draws (ADR 0188)", () => {
   const arrow = (code: string, inForce: ActionKeys[] = []) => {
     const down = { code, altKey: true, shiftKey: false }
     const press = { key: "", ctrlKey: false, metaKey: false, ...down }
-    return actionFor(withKeys(CARD_ACTIONS, inForce), press)?.id
+    return actionFor(withKeys(CARD_ACTIONS, cardKeys(inForce)), press)?.id
   }
   expect(arrow("ArrowDown")).toBe("pane.focus-down")
   const down = { id: "pane.focus-down" }
   const moved = [{ ...down, keys: [{ ...held, shift: false, code: "KeyJ" }] }]
   expect(arrow("KeyJ", moved)).toBe("pane.focus-down")
   expect(arrow("ArrowDown", moved)).toBeUndefined()
-  // The Window never assigns a key a second time after the look (#5050).
+  // An older engine may stay up (ADR 0086). Take only what it gives
+  // the earlier ids, including a moved key or no key at all (#5050).
   expect(arrow("ArrowDown", [{ ...down, keys: [] }])).toBeUndefined()
   expect(
     runs("KeyR", [
       { id: "pane.next-height", keys: [{ ...held, code: "KeyR" }] },
       { id: "column.previous-width", keys: [] },
     ])
+  ).toBe("column.previous-width")
+  const old = { id: "pane.focus-down-or-workspace" }
+  const assigned = [
+    { ...old, keys: [{ ...held, shift: false, code: "KeyN" }] },
+    ...moved,
+  ]
+  expect(arrow("KeyJ", assigned)).toBe("pane.focus-down")
+  expect(arrow("KeyN", assigned)).toBe("pane.focus-down")
+  expect(arrow("ArrowDown", assigned)).toBeUndefined()
+  expect(
+    arrow("ArrowDown", [
+      { ...old, keys: [] },
+      { ...down, keys: [] },
+    ])
   ).toBeUndefined()
+  const recent = [{ ...old, keys: [] }, ...moved]
+  expect(cardKeys(recent)).toBe(recent)
   // The side in focus takes the whole card on this device (#3254).
   const whole = ACTIONS.find((action) => action.id === "column.maximize")
   // Only where the card draws two sides (`cardSides`, #3315): a narrow

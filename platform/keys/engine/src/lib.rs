@@ -230,10 +230,7 @@ pub fn bind(settings: Settings, config: &Path, bind: &Bind) -> Result<String, Ve
     };
     let path = look::path_of(&key, bind.scope.as_deref());
     settings.set(config, FILE, &path, &value)?;
-    Ok(format!(
-        "{key} runs “{}” now",
-        title_of(settings, look::key_target(action))
-    ))
+    Ok(format!("{key} runs “{}” now", title_of(settings, action)))
 }
 
 /// Whether `by` may bind `bind`: only the Person binds a key whose action,
@@ -250,7 +247,7 @@ fn may_bind(settings: Settings, by: Participant, bind: &Bind) -> Result<(), Refu
         return Ok(());
     }
     let manifests = settings.manifests();
-    let action = declared(&manifests, look::key_target(id))?;
+    let action = declared(&manifests, look::key_target(&manifests, id))?;
     match as_person(action, bind.args.as_ref()) {
         None => Ok(()),
         Some(what) => Err(Refusal::forbidden(format!(
@@ -435,7 +432,7 @@ fn toml_of(value: &Value) -> toml_edit::Value {
 /// none such.
 fn title_of(settings: Settings, id: &str) -> String {
     let manifests = settings.manifests();
-    look::action_named(&manifests, id)
+    look::action_named(&manifests, look::key_target(&manifests, id))
         .map_or_else(|| id.to_owned(), |(_, action)| action.title.clone())
 }
 
