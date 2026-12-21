@@ -651,4 +651,6 @@ and that Pane reads only its top folder there.
   only the files listed read an Item (`useItem`, `web-item-readers`), as it
   lets an App read every one, or the Tasks the Agent of a Thread it names
   started (`useStarted`, `web-started-readers`), which gives those alone,
-  for the tab of the Tasks an Arc leads (#3886).
+  for the tab of the Tasks an Arc leads (#3886), or the title of
+  another machine's Task by its ID (`useTitleElsewhere`,
+  `web-title-readers`), for an Arc's wake line (#4729).

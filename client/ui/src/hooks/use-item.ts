@@ -77,3 +77,42 @@ export function useStarted(
   )
   return useStore(useContext(ItemsContext), select, sameStarted)
 }
+
+/** The title of the Task `thread` of another machine than `host`, a
+ * Pane's own (none: this one), as `lists` have it; none where no other
+ * machine than that lists it as a Task, or its Person archived it, as an
+ * engine's cards leave those out. */
+export function titleElsewhere(
+  lists: Lists,
+  thread: string,
+  host: string | undefined
+): string | undefined {
+  for (const listed of Object.values(lists)) {
+    const one = listed.find(
+      (one) =>
+        one.id === thread &&
+        one.host !== host &&
+        !one.archived &&
+        one.on === undefined &&
+        one.task !== false
+    )
+    if (one) return one.title
+  }
+  return undefined
+}
+
+/** What {@link titleElsewhere} says of `thread` in this window, drawn again
+ * only as the title changes: an App that names a Task by its ID alone,
+ * which its engine does not find, reads its title, never its Item. None for
+ * no Task, or where the window gives no Items. */
+export function useTitleElsewhere(
+  thread: string | null,
+  host: string | undefined
+): string | undefined {
+  const select = useCallback(
+    (lists: Lists) =>
+      thread ? titleElsewhere(lists, thread, host) : undefined,
+    [thread, host]
+  )
+  return useStore(useContext(ItemsContext), select)
+}

@@ -2,24 +2,29 @@
  * The title of the Task a notice is of, after its line (#4613): an Arc's
  * wake carries the Task's IDs alone, none of its words (ADR 0185, decision
  * 7), and the window reads its title as its Person does, by `tasks` across
- * their Projects. Muted, it gives way to the line: the title is cut, never
- * the line's words. It opens the Task as a Task's link does; one the read
- * does not find, as one gone or on a machine not reached, shows nothing.
- * A line stays shown while its Task goes: clicked, it reads it again, and
- * one gone since opens nothing and leaves the line alone. A Task
- * renamed since names the line anew (#4750), where it was found on this
- * machine; one of another, or moved since, as the line is mounted next.
+ * their Projects. That read stays on its machine: a Task it does not find
+ * has the title another machine lists it by in this window
+ * (`useTitleElsewhere`, #4729), and opens nothing, as a Pane opens no other
+ * machine's Project (ADR 0106, law 3). One no other machine lists either,
+ * as one gone or archived, shows nothing. Muted, it gives way to the
+ * line: the title is cut, never the line's words. It opens the Task as a
+ * Task's link does. A line stays shown while its Task goes: clicked, it
+ * reads it again, and one gone since opens nothing and leaves the line
+ * alone. A Task renamed since names the line anew (#4750); one moved
+ * between machines since, as the line is mounted next. A Pane in a window
+ * of its own is given no lists, so there another machine's Task has none.
  */
 import { useCallback, useMemo, useState } from "react"
 import type { Engine, Params, ProjectId } from "@banda/contract"
 import type { TaskCard, ThreadList } from "@banda/contract/agents"
+import { useTitleElsewhere } from "@banda/ui/hooks/use-item"
 import { READ_AGAIN, type Source, useLive } from "@banda/ui/hooks/use-live"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useThreadAround } from "../../thread/context"
 import { openElsewhere } from "./Messages"
 
 export function NoticeTask({ thread }: { thread: string }) {
-  const { engine, project, acts } = useThreadAround()
+  const { engine, project, host, acts } = useThreadAround()
   const read = useCallback(
     () => cardRead(engine, project, thread),
     [engine, project, thread]
@@ -33,6 +38,11 @@ export function NoticeTask({ thread }: { thread: string }) {
     [engine, home, thread]
   )
   const named = useLive(engine, home ?? project, source)
+  const listed = useTitleElsewhere(
+    found.state === "ready" && !card ? thread : null,
+    host
+  )
+  if (listed) return <Title title={listed} />
   if (!card || gone) return null
   const title = (named.state === "ready" && named.view.title) || card.title
   const opens = openElsewhere(acts.openFrom, {
@@ -43,15 +53,27 @@ export function NoticeTask({ thread }: { thread: string }) {
     machine: card.machine,
   })
   return (
+    <Title
+      title={title}
+      onOpen={
+        opens &&
+        (() =>
+          void read().then(
+            (now) => (now ? opens() : setGone(true)),
+            () => opens()
+          ))
+      }
+    />
+  )
+}
+
+/** The title after the line: a click opens its Task, where `onOpen` does. */
+function Title({ title, onOpen }: { title: string; onOpen?: () => void }) {
+  return (
     <button
       type="button"
-      disabled={!opens}
-      onClick={() =>
-        void read().then(
-          (now) => (now ? opens?.() : setGone(true)),
-          () => opens?.()
-        )
-      }
+      disabled={!onOpen}
+      onClick={onOpen}
       title={title}
       className="min-w-16 flex-1 truncate text-left text-muted-foreground/70 enabled:hover:text-foreground"
     >
