@@ -18,7 +18,7 @@ use banda_harnesses::{Cli, Harness, Harnesses, HarnessesModule, Secrets, account
 use banda_kernel::Whose;
 use banda_kernel::{
     AgentId, Caller, Code, CommandId, EventFilter, Fence, FenceLayer, FenceWhy, Holes, Kernel,
-    Participant, PersonId, ProjectId, Working,
+    Module as _, Participant, PersonId, ProjectId, Retry, Working,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -10608,6 +10608,67 @@ async fn a_task_that_moved_hears_a_refusal_on_the_road_as_one() {
     }
 }
 
+/// Banda's word for a machine away holds back no later word for the same
+/// Task where it is now (#3960). Two messages of a Task are held on arc:
+/// one it sent from the Mac, and one once it moved to arc. Refused while
+/// the Mac is away, the second is told at once, and the first as the Mac
+/// answers again.
+#[tokio::test]
+async fn bandas_word_for_a_machine_away_holds_back_none_for_the_task_elsewhere() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (home, _) = on_arc.beside("Home").await;
+    for from in [&on_mac, &home] {
+        let hold = json!({ "project": from.project, "says": "hold" });
+        (on_arc.call(on_arc.person(), "agents.set_inbound", hold))
+            .await
+            .unwrap();
+    }
+    let (b, _) = on_arc.finish(None, "hi there").await;
+    let (a, agent_a) = on_mac.at_work().await;
+    let ask = json!({ "thread": b, "project": on_arc.project, "text": "count" });
+    // Its Person says no to the one message held there.
+    let refused = async || {
+        let view = on_arc.until(&b, asking).await;
+        (on_arc.answer(open_question(&view).unwrap().id, "refuse")).await;
+    };
+
+    on_mac
+        .call(agent_a, "agents.send", ask.clone())
+        .await
+        .unwrap();
+    on_mac.rests(&a).await;
+    move_across(&on_mac, &home, &a).await.unwrap();
+    away.store(true, SeqCst);
+    refused().await;
+    home.call(agent_a, "agents.send", ask).await.unwrap();
+    refused().await;
+
+    let told = |view: &ThreadView| told_of(view, &b, "was refused");
+    let view = home.until(&a, |view| told(view) == 1).await;
+    assert!(sent_stand(1, "(Held)")(&view), "{:?}", sent(&view));
+    away.store(false, SeqCst);
+    let both = |view: &ThreadView| told(view) == 2 && sent_stand(1, "(Refused)")(view);
+    home.until(&a, both).await;
+}
+
+/// Banda's word waits a day for a machine away, as no one hears of one
+/// given up (Roma, 2026-12-21, #3960). A message, whose sender does, and
+/// an answer keep their ten minutes.
+#[test]
+fn bandas_word_waits_a_day_for_a_machine_away_and_a_message_ten_minutes() {
+    let agents = named("arc");
+    let waits = |kind: &str, minutes: u64, apart: u64| {
+        let tried = Retry::within(Duration::from_secs(minutes * 60))
+            .waiting(Duration::from_secs(1), Duration::from_secs(apart * 60));
+        assert_eq!(agents.retry(kind), tried, "{kind}");
+    };
+    waits("said-elsewhere", 24 * 60, 5);
+    waits("ask-elsewhere", 10, 1);
+    waits("answer-elsewhere", 10, 1);
+    waits("answer-on", 10, 1);
+}
+
 /// `a`, at work on arc with messages waiting, rests and moves to a
 /// Project "Home" of the Mac, or of arc: that one, where they wait still.
 async fn rests_and_moves(on_arc: &World, on_mac: &World, a: &Value, to_the_mac: bool) -> World {
@@ -10634,10 +10695,14 @@ async fn rests_and_moves(on_arc: &World, on_mac: &World, a: &Value, to_the_mac: 
 /// That `view`'s Agent was told once that its message to `of` came to
 /// nothing, `how`.
 fn told_once(view: &ThreadView, of: &Value, how: &str) {
+    assert_eq!(told_of(view, of, how), 1, "{:?}", texts(view));
+}
+
+/// How many times `view`'s Agent was told that of its messages to `of`.
+fn told_of(view: &ThreadView, of: &Value, how: &str) -> usize {
     let line = format!("Your message to Task {} {how}", of.as_str().unwrap());
-    let says = notices(view);
-    let says = says.iter().filter(|said| said.starts_with(&line));
-    assert_eq!(says.count(), 1, "{:?}", texts(view));
+    let says = notices(view).into_iter();
+    says.filter(|said| said.starts_with(&line)).count()
 }
 
 /// The machine an answer that `view`, a Task, was given names, if one is.
