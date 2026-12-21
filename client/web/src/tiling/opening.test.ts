@@ -267,7 +267,8 @@ describe("Follow's file in sight beside the tree (#4635)", () => {
       workspaces([agent, tile(tree), tile(wrapped)], []),
       project,
       { kind: "files.file", args: { path: "a.ts", line: 2 } },
-      tree.id
+      tree.id,
+      true
     )
     expect(step).toMatchObject({
       command: { params: { args: { path: "a.ts", line: 2, wrap: true } } },
