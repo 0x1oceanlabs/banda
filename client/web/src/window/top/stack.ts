@@ -4,14 +4,15 @@
  * go back as a part of it goes. Each part says its layer and how it
  * closes; nothing but the stack works out who is over whom.
  *
- * Esc. The stack hears an Esc last, at the window, so whoever keeps one
+ * Esc. The stack normally hears Esc last, at the window, so whoever keeps one
  * for itself stops it and the stack never hears it: a field, as a find
  * bar; a Pane's own key, which the keys' router stops; a terminal's
  * program; a menu, a select or a dialog of Banda UI, which closes itself
  * and stops the Esc it took. All of Banda UI's are on the layer `top`,
  * over every part the stack closes, so they go first. An Esc an input
  * method composes with is the field's. The rest takes away the part on
- * top, one for each Esc.
+ * top, one for each Esc. A whole-window Quick Look leaves focus in the
+ * Pane it covers. It takes Esc there before the Pane can act on it.
  *
  * The keys. The stack remembers where they last were on each level: in
  * each part that takes them, and under them all, in a Pane's tile or a
@@ -24,7 +25,7 @@
  */
 import { cancelFrame, onDraw } from "@banda/ui/lib/frames"
 import { FIELDS } from "@banda/ui/lib/keys"
-import { tileInFront } from "@banda/ui/pane"
+import { IN_PROGRAM, tileInFront } from "@banda/ui/pane"
 import { heightOf, type Layer } from "./layers"
 
 /** What a part of the Top layer says of itself while it shows. */
@@ -130,19 +131,22 @@ export class Stack {
   #told = new Set<() => void>()
 
   /** Follows the page for as long as the Window lives: where the keys
-   * go, and Esc, which it hears last. Gives what stops it. */
+   * go, and Esc. Gives what stops it. */
   follow(): () => void {
     this.#heard(document.activeElement, document.activeElement)
     const onFocus = (event: FocusEvent) =>
       this.#heard(event.target, event.composedPath()[0] ?? null)
     const onBlur = (event: FocusEvent) => this.#left(event.target)
+    const beforePane = (event: KeyboardEvent) => this.esc(event, true)
     const onKey = (event: KeyboardEvent) => this.esc(event)
     document.addEventListener("focusin", onFocus, true)
     document.addEventListener("focusout", onBlur, true)
+    window.addEventListener("keydown", beforePane, true)
     window.addEventListener("keydown", onKey)
     return () => {
       document.removeEventListener("focusin", onFocus, true)
       document.removeEventListener("focusout", onBlur, true)
+      window.removeEventListener("keydown", beforePane, true)
       window.removeEventListener("keydown", onKey)
     }
   }
@@ -248,14 +252,36 @@ export class Stack {
     return this.#highest(this.#shown)
   }
 
-  /** An Esc nothing kept takes the part on top away; one that closes
-   * itself has taken its own already. */
-  esc(event: KeyboardEvent): void {
+  /** Take a covered Pane's Esc before its actions, any other Esc after
+   * whatever keeps it has had a chance to stop it. */
+  esc(event: KeyboardEvent, beforePane = false): void {
     if (event.key !== "Escape" || event.isComposing) return
-    const close = this.onTop()?.close
-    if (!close) return
+    const part = this.onTop()
+    if (!part?.close) return
+    if (beforePane) {
+      // Only a plain Esc in a Pane behind a whole-window Quick Look
+      // (#4893). A popup or the field's own suggestions still go first.
+      const at = event.target
+      if (
+        part.layer !== "peek" ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        !(at instanceof Element) ||
+        !at.closest("[data-tile]") ||
+        at.closest(
+          `${PART}, ${IN_PROGRAM}, [data-takes-keys], [aria-autocomplete=list]`
+        ) ||
+        !rootOf(part.part)?.hasAttribute("data-whole") ||
+        document.querySelector(POPUP)
+      )
+        return
+      // The Window's key router listens on this same target.
+      event.stopImmediatePropagation()
+    }
     event.preventDefault()
-    close()
+    part.close()
   }
 
   /** Takes away the part on `layer`, wherever the focus is and whatever

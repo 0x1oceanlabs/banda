@@ -217,10 +217,10 @@ export function Shell({
   useProblemNews(engine, told.notify, parts.run)
   const api = useWindowApi(parts)
   useModulesStart(modules, api)
-  // The keys run the actions, before any Pane hears them (keys.ts); an
-  // Esc none kept, the Top layer's stack hears last (top/stack.ts).
-  useKeyRouter(parts, keyed, mod)
+  // The stack gets a covered Pane's Esc before its actions (even Stop
+  // in the composer), and otherwise hears Esc last (top/stack.ts).
   useTopFollows()
+  useKeyRouter(parts, keyed, mod)
   // Pinned, the drawer's Thread is a column where the Flow says.
   const pinDrawer = useCallback(() => {
     const entry = drawer.take()
