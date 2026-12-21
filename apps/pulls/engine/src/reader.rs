@@ -44,8 +44,9 @@ pub struct Live {
     /// The Threads whose Agent works now.
     pub(crate) working: Mutex<HashSet<String>>,
     state: Mutex<Read>,
-    /// What GitHub was asked for and nothing is kept of since.
-    asked: Mutex<Asked>,
+    /// What GitHub was asked for and nothing is kept of since; a list
+    /// waits on it for an answer that is on its way.
+    asked: watch::Sender<Asked>,
 }
 
 /// When each pull request was last asked for in vain, or is asked for
@@ -63,6 +64,39 @@ impl Ask {
     /// It is not asked for again yet.
     fn held(self, now: i64) -> bool {
         now - self.at < OPEN
+    }
+}
+
+/// `pulls`, being asked for: over once dropped, also where who asked let
+/// go of it halfway, so no list waits for it for ever.
+struct Asking<'a> {
+    asked: &'a watch::Sender<Asked>,
+    pulls: &'a [PullRef],
+}
+
+impl<'a> Asking<'a> {
+    fn new(asked: &'a watch::Sender<Asked>, pulls: &'a [PullRef], at: i64) -> Self {
+        let ask = Ask { at, over: false };
+        asked.send_modify(|asked| asked.extend(pulls.iter().map(|pull| (pull.clone(), ask))));
+        Asking { asked, pulls }
+    }
+
+    /// An answer is kept of `found`: nothing asks for them in vain.
+    fn kept(self, found: &HashSet<PullRef>) {
+        let kept = |asked: &mut Asked| asked.retain(|pull, _| !found.contains(pull));
+        self.asked.send_modify(kept);
+    }
+}
+
+impl Drop for Asking<'_> {
+    fn drop(&mut self) {
+        self.asked.send_modify(|asked| {
+            for pull in self.pulls {
+                if let Some(ask) = asked.get_mut(pull) {
+                    ask.over = true;
+                }
+            }
+        });
     }
 }
 
@@ -86,7 +120,7 @@ impl Live {
             watches: AtomicBool::new(false),
             working: Mutex::new(HashSet::new()),
             state: Mutex::new(Read::default()),
-            asked: Mutex::new(Asked::new()),
+            asked: watch::Sender::new(Asked::new()),
         })
     }
 
@@ -154,12 +188,18 @@ impl Live {
     /// left alone.
     pub async fn list(self: &Arc<Self>) -> Result<Listed, Error> {
         let rows = self.project()?.read(store::links).await?;
-        let mut unread = self.unread(&rows).await?;
+        let unread = self.unread(&rows).await?;
+        // One the loop or another list asks for now: its answer is waited
+        // for, not asked for twice.
+        let on_its_way = |asked: &Asked| {
+            let one = |pull| asked.get(pull).is_some_and(|ask: &Ask| !ask.over);
+            unread.iter().any(one)
+        };
+        let mut asked = self.asked.subscribe();
+        let _ = asked.wait_for(|asked| !on_its_way(asked)).await;
         let now = banda_kernel::now_ms();
-        {
-            let asked = self.asked.lock().unwrap();
-            unread.retain(|pull| !asked.get(pull).is_some_and(|ask| ask.over && ask.held(now)));
-        }
+        let mut unread = self.unread(&rows).await?;
+        unread.retain(|pull| !asked.borrow().get(pull).is_some_and(|ask| ask.held(now)));
         if !unread.is_empty() && !self.paused(now) {
             self.read(unread, now).await?;
             // The loop left it alone meanwhile.
@@ -203,12 +243,13 @@ impl Live {
     /// One turn of the loop: reads what is due, tells the list, and says
     /// when the next is due.
     async fn turn(&self, now: i64) -> Result<Option<Duration>, Error> {
+        let paused = self.paused(now);
+        // Paused, what was forced waits for the pause's end.
+        let force = !paused && self.force.swap(false, Ordering::Relaxed);
         let rows = self.project()?.read(store::links).await?;
         let known = self.known(&rows).await?;
-        // Paused, what was forced waits for the pause's end.
-        if !self.paused(now) {
-            let force = self.force.swap(false, Ordering::Relaxed);
-            let due = due(&known, &self.asked.lock().unwrap(), now, force);
+        if !paused {
+            let due = due(&known, &self.asked.borrow(), now, force);
             if !due.is_empty() {
                 self.read(due, now).await?;
             }
@@ -225,7 +266,7 @@ impl Live {
         self.watches
             .store(crate::watch::open(&rows, &known), Ordering::Relaxed);
         let paused_until = self.state.lock().unwrap().paused_until;
-        let next = next(&known, &self.asked.lock().unwrap(), banda_kernel::now_ms());
+        let next = next(&known, &self.asked.borrow(), banda_kernel::now_ms());
         let pause = Duration::from_millis((paused_until - now).max(0) as u64);
         Ok(next.map(|next| next.max(pause)))
     }
@@ -262,11 +303,7 @@ impl Live {
             hosts.entry(pull.host.clone()).or_default().push(pull);
         }
         for (_, pulls) in hosts {
-            let asks = |over| {
-                let ask = move |pull: &PullRef| (pull.clone(), Ask { at: now, over });
-                self.asked.lock().unwrap().extend(pulls.iter().map(ask));
-            };
-            asks(false);
+            let asking = Asking::new(&self.asked, &pulls, now);
             match github::read(&self.gh, &pulls, now).await {
                 Ok(read) => {
                     {
@@ -318,12 +355,9 @@ impl Live {
                             Ok(())
                         })
                         .await?;
-                    asks(true);
-                    let mut asked = self.asked.lock().unwrap();
-                    asked.retain(|pull, _| !kept.contains(pull));
+                    asking.kept(&kept);
                 }
                 Err(missed) => {
-                    asks(true);
                     let mut state = self.state.lock().unwrap();
                     if missed == Missed::RateLimited {
                         state.paused_until = now + PAUSE;
