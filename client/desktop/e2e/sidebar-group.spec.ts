@@ -28,6 +28,7 @@ import {
   groupBy,
   leaveSidebar,
   newProject,
+  nextCard,
   placeOf,
   projectId,
   send,
@@ -343,13 +344,12 @@ test("a Project whose folder is missing is a card in Your turn: Enter opens Loca
     created_at: 1,
   }
   window = await startWindow({
-    old: true,
     files: { [`data/projects/${id}/project.json`]: JSON.stringify(manifest) },
   })
   const { page } = window
-  await firstThread(page)
+  await expect(nextCard(page)).toBeVisible()
   await wide(window)
-  const panel = sidebarOf(page).getByRole("tabpanel")
+  const panel = sidebarOf(page).getByRole("listbox")
   const old = panel.getByRole("option", { name: "“old” is missing" })
   await expect(old).toContainText("Project /nonexistent/banda-old")
   await expect(old).toHaveAttribute(
@@ -362,8 +362,12 @@ test("a Project whose folder is missing is a card in Your turn: Enter opens Loca
   await shots(window, "missing-card", { step: "s11" })
 
   // Enter on it opens the Banda menu's Locate folder where it was.
-  await focusList(page)
-  await expect(old).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Alt+KeyL")
+  await expect(panel).toBeFocused()
+  await expect(async () => {
+    await page.keyboard.press("ArrowDown")
+    await expect(old).toHaveAttribute("aria-selected", "true", { timeout: 500 })
+  }).toPass()
   await page.keyboard.press("Enter")
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   await expect(menu.getByRole("combobox", { name: "Search" })).toHaveValue(
