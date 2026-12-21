@@ -271,18 +271,14 @@ pub fn ended_elsewhere(
         return Ok(());
     };
     let meant = meant(None, to.as_deref());
-    // Its Person reads the same whatever came: what came is that
-    // Project's word, or was left out.
-    let says = of_task("ended its turn or left");
-    match news {
-        Some(news) => tell_both(tx, thread, &says, Some(news), Some(on), &meant, None)?,
-        // Its answer came by itself, or what it replied is left out: what
-        // its Agent meant to do is told still.
-        None if !meant.is_empty() => {
-            let ended = format!("The watch on Task {on} ended.");
-            tell_both(tx, thread, &says, Some(&ended), Some(on), &meant, None)?;
-        }
-        None => {}
+    // Its answer came by itself, or what it replied is left out: what its
+    // Agent meant to do is told still.
+    let ended = format!("The watch on Task {on} ended.");
+    if let Some(reads) = news.or((!meant.is_empty()).then_some(ended.as_str())) {
+        // Its Person reads the same whatever came: what came is that
+        // Project's word, or was left out.
+        let says = of_task("ended its turn or left");
+        tell_both(tx, thread, &says, Some(reads), Some(on), &meant, None)?;
     }
     wait(tx, by, thread, (TASK, &subject, None), None)
 }
@@ -312,33 +308,35 @@ pub fn turn_ended(
         (state, Some(reply)) if state.done() => format!("Its last reply: {reply}"),
         (state, reply) => crate::rules::to_thread::answer_of(state, reason, reply),
     };
+    let title = store::title(tx.sql(), turn.thread)?.unwrap_or_default();
     // The watch's end goes first: a long reply is cut at its end.
-    let news = format!(
-        "{} {ended}",
-        watch_ended(tx, turn.thread, "ended its turn")?
+    let ended_its_turn = watch_ended(&title, turn.thread, "ended its turn");
+    let news = format!("{ended_its_turn} {ended}");
+    let told = (of_task(crate::rules::to_thread::ended_how(state)), news);
+    let answered = (
+        of_task("answered it"),
+        watch_ended(&title, turn.thread, "answered you"),
     );
-    let says = of_task(match state {
-        state if state.done() => "ended its turn",
-        TurnState::Stopped => "ended its turn, which was stopped",
-        TurnState::Interrupted => "ended its turn, which was cut off",
-        _ => "ended its turn, which failed",
-    });
-    let task = Some(turn.thread);
     for (waiter, _, to) in waiting {
         let meant = meant(None, to.as_deref());
-        match turn.answers() == Some(waiter) {
-            false => tell_both(tx, waiter, &says, Some(&news), task, &meant, None)?,
-            // Its answer comes whole by itself; what its Agent meant to do
-            // is told beside it.
-            true if !meant.is_empty() => {
-                let answered = watch_ended(tx, turn.thread, "answered you")?;
-                let says = of_task("answered it");
-                tell_both(tx, waiter, &says, Some(&answered), task, &meant, None)?;
-            }
-            true => {}
+        // Its answer comes whole by itself; what its Agent meant to do is
+        // told beside it.
+        let answers = turn.answers() == Some(waiter);
+        let (says, reads) = if answers { &answered } else { &told };
+        if !answers || !meant.is_empty() {
+            tell_both(
+                tx,
+                waiter,
+                says,
+                Some(reads),
+                Some(turn.thread),
+                &meant,
+                None,
+            )?;
         }
         wait(tx, by, waiter, (TASK, &subject, None), None)?;
     }
+    let news = told.1;
     let asked = match turn.opener {
         Opener::Asked if !watching.is_empty() => {
             store::asker_of_turn(tx.sql(), turn.id)?.map(|asker| asker.place)
@@ -369,11 +367,11 @@ pub fn task_gone(
     if waiting.is_empty() && watching.is_empty() {
         return Ok(());
     }
-    let news = watch_ended(tx, thread, how)?;
+    let title = store::title(tx.sql(), thread)?.unwrap_or_default();
+    let news = watch_ended(&title, thread, how);
     // By its title, a Task of this Project its Person had: gone, the
     // window reads it no more.
-    let title = store::title(tx.sql(), thread)?.unwrap_or_default();
-    let says = of_task(&format!("{}, {how}", quoted(&title)));
+    let says = of_task(&format!("{}, {how}", title_quoted(&title)));
     for (waiter, _, to) in waiting {
         if store::archived(tx.sql(), waiter)?.is_none() {
             let meant = meant(None, to.as_deref());
@@ -404,24 +402,23 @@ fn own_waits_end(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(
 }
 
 /// What a Person reads where the wait on a Task ended as it did `what`:
-/// a sentence of their own, the Task by its ID beside it, where its Agent
-/// reads [`watch_ended`]'s (#4731).
+/// a sentence of their own, read cold, where its Agent reads
+/// [`watch_ended`]'s; the Task by its ID beside it, while it is there
+/// (#4731).
 fn of_task(what: &str) -> String {
-    format!("A Task it waited on {what}.")
+    format!("A Task this Agent waited on {what}.")
 }
 
-/// Banda's words that the watch on `thread` ended, as it did `what`.
-fn watch_ended(tx: &Tx<'_>, thread: ThreadId, what: &str) -> Result<String, Error> {
-    let title = store::title(tx.sql(), thread)?.unwrap_or_default();
-    Ok(format!(
-        "Task {} ({thread}) {what}, and the watch on it ended with that.",
-        quoted(&title)
-    ))
+/// Banda's words that the watch on `thread`, called `title`, ended, as it
+/// did `what`.
+fn watch_ended(title: &str, thread: ThreadId, what: &str) -> String {
+    let title = title_quoted(title);
+    format!("Task {title} ({thread}) {what}, and the watch on it ended with that.")
 }
 
 /// A Task's `title` in quotes, one line of [`TITLE`] characters.
-fn quoted(title: &str) -> String {
-    format!("\"{}\"", start(&one_line(title), TITLE))
+fn title_quoted(title: &str) -> String {
+    crate::rules::prompt::quoted(&start(&one_line(title), TITLE))
 }
 
 /// Banda's words that the watch on `on`, a Task of another Project,
@@ -872,8 +869,9 @@ fn meant_each<'a>(ended: impl ExactSizeIterator<Item = (&'a str, Option<&'a str>
 }
 
 /// What an Agent meant to do as its wait called `label` ended, in its
-/// words `to` (#3446), as a sentence [`tell_news`] says after the news:
-/// by its label where more than one ended at once; nothing with no words.
+/// words `to` (#3446), as a sentence [`tell_both`] says after the
+/// Agent's line alone (#4731): by its label where more than one ended at
+/// once; nothing with no words.
 fn meant(label: Option<&str>, to: Option<&str>) -> String {
     let Some(to) = to else {
         return String::new();
