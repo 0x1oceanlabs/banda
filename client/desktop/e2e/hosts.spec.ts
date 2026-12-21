@@ -4,9 +4,9 @@
  * first on the window's PATH: it runs what main asks of arc's `banda`
  * on this machine, on arc's own folders, starts arc's engine as a service
  * manager would where `banda start` finds none, and forwards the port itself, as
- * ssh does, so main's check that ssh holds the port holds. arc's label
- * shows below this machine's Projects, with its Projects and Threads;
- * stopped there, it says so, and Start brings it back. Its Thread opens
+ * ssh does, so main's check that ssh holds the port holds. arc's Tasks
+ * show among this machine's, each with arc's mark; stopped there, it says
+ * so, and Start brings it back. Its Thread opens
  * from the sidebar on arc's engine, and waits while arc is away: Send
  * says why in the pill's words, from the window's start, and turns on as
  * arc is back. In a started Thread it reads Send when back instead: the
@@ -35,7 +35,7 @@
  * this checkout's engine says in its welcome: "arc", a server. In
  * Settings → Machines a row stays busy while any of its acts runs, as a
  * Test main holds outlasts an address refused meanwhile. arc says its
- * battery while it is live, in its row and its label's card (ADR 0097):
+ * battery while it is live, in its row and its mark's card (ADR 0097):
  * as its engine is this machine's, the runner's, so a laptop's shows and
  * CI's none. With BANDA_E2E_SHOTS set to a folder, it leaves pictures of
  * each state there for the Person to see.
@@ -63,8 +63,9 @@ import {
   bandaMenu,
   headerShows,
   leaveSidebar,
+  lineOf,
   newThreadIn,
-  placeOf,
+  openTask,
   startWindow,
   type Window,
 } from "./window"
@@ -344,7 +345,6 @@ const withArc = (
   latency = 0
 ) =>
   startWindow({
-    old: true,
     look: 'mode = "dark"\n',
     sidebar,
     files: {
@@ -398,13 +398,20 @@ function batteryHere(): boolean {
 const BATTERY =
   /^\d+% · (on battery|charging|on power)( · \d+:\d\d (left|to full))?$/
 
-/** The card a machine's label or mark opens as the pointer rests on it. */
+/** The card a machine's mark opens as the pointer rests on it. */
 const cardOf = (page: Page, name = "arc") =>
   page.getByRole("group", { name: `${name} facts` })
 
-/** arc's part of the sidebar: its label and what it holds. */
-const arcOf = (page: Page) =>
-  sidebarOf(page).getByRole("group", { name: "arc", exact: true })
+/** The lines of arc's Tasks in the sidebar, each with arc's mark, by the
+ * name arc says it has. */
+const arcOf = (page: Page, name = "arc") =>
+  sidebarOf(page)
+    .getByRole("option")
+    .filter({
+      has: page
+        .locator('[data-machine-card="arc"]')
+        .getByText(name, { exact: true }),
+    })
 
 /** arc's dot in the sidebar's foot (ADR 0098, decision 18): how it
  * stands, and in its tooltip how long it has been out of reach. */
@@ -419,9 +426,9 @@ const STOPPED = /^arc · stopped( \d+[smhd])?$/
 const stands = (page: Page, standing: "live" | "away", timeout?: number) =>
   expect(dotOf(page)).toHaveAttribute("data-standing", standing, { timeout })
 
-/** What a machine holds, dim, while the window does not reach it: its
- * cards. */
-const dimmed = (part: Locator) => part.locator("[data-card][data-away]")
+/** The lines of what a machine holds, dim while the window does not reach
+ * it. */
+const dimmed = (page: Page) => sidebarOf(page).locator("[data-card][data-away]")
 
 /** Why arc stands as it does, as its row in the foot's machines says it
  * in its tooltip: "arc has not answered since 14:02". */
@@ -521,7 +528,7 @@ async function sameWords(pane: Locator, ms: number) {
   }
 }
 
-test("another machine's Threads show under its name, below this one's; stopped there, Start brings it back", async () => {
+test("another machine's Tasks show among this one's with its mark; stopped there, Start brings it back", async () => {
   test.setTimeout(shots ? 300_000 : 120_000)
   arc = newArc()
   const banda = await seed(arc)
@@ -531,14 +538,16 @@ test("another machine's Threads show under its name, below this one's; stopped t
   const sidebar = sidebarOf(page)
   await expect(sidebar.getByText("Sidebar for arc")).toBeVisible()
 
-  // Live: arc's label, its icon and the name it says it has, nothing
-  // beside it, and its Project and Threads under it.
+  // Live: arc's Task among this machine's, with arc's mark, its icon and
+  // the name it says it has.
   const there = arcOf(page)
-  const label = there.getByRole("heading", { name: "arc" })
-  await expect(label).toBeVisible()
-  await expect(label.locator('[data-machine-icon="server"]')).toBeVisible()
-  await expect(placeOf(there, "banda").first()).toBeVisible()
-  await expect(there.getByText("Bench window tests")).toBeVisible()
+  const bench = there.filter({ hasText: "Bench window tests" })
+  const mark = bench.locator('[data-machine-card="arc"]')
+  await expect(mark).toHaveText("arc")
+  await expect(mark.locator('[data-machine-icon="server"]')).toBeVisible()
+  await expect(
+    lineOf(page, "Sidebar for arc").locator("[data-machine-card]")
+  ).toHaveCount(0)
   await stands(page, "live")
   // It is reached at arc's door, as the device its ssh login paired
   // there, with no secret of arc's owner in the page (ADR 0124, SE4).
@@ -561,16 +570,13 @@ test("another machine's Threads show under its name, below this one's; stopped t
   // A Thread started there shows as it starts, with how long it works.
   send(arc, banda, "Hosts over ssh, wait")
   await expect(
-    there
-      .getByRole("option")
-      .filter({ hasText: "Hosts over ssh, wait" })
-      .locator("[data-time]")
+    lineOf(page, "Hosts over ssh, wait").locator("[data-time]")
   ).toHaveText(SHORT_TIME)
   await shot(page, "pr2-1-projects-live")
-  // Its label's card has its longer facts: what it is, why it is awake,
+  // Its mark's card has its longer facts: what it is, why it is awake,
   // with its Agent at work there, its build and its address; its battery
   // where it has one (ADR 0097).
-  await label.hover()
+  await mark.hover()
   const card = cardOf(page)
   await expect(card).toContainText("live")
   await expect(card.getByRole("definition")).toContainText([
@@ -588,35 +594,10 @@ test("another machine's Threads show under its name, below this one's; stopped t
     await expect(terms).toContainText(["Awake", "Build", "Address"])
     await expect(terms.filter({ hasText: "Battery" })).toHaveCount(0)
   }
-  const box = await label.boundingBox()
+  const box = await mark.boundingBox()
   if (box) await shot(page, "machine-card", { x: box.x + 12, y: box.y + 8 })
   await page.mouse.move(900, 700)
   await expect(card).toHaveCount(0)
-  // Its rows have no menu yet.
-  await there.getByText("Bench window tests").click({ button: "right" })
-  await expect(page.getByRole("menu", { name: "Task menu" })).toHaveCount(0)
-  await page.keyboard.press("Escape")
-  // Its label's ⋯ folds it, opens the settings and stops Banda there. It
-  // shows under the pointer, or as Tab reaches it: headless, nothing
-  // hovers.
-  const more = there.getByRole("button", { name: "arc menu" })
-  await more.focus()
-  await page.keyboard.press("Enter")
-  const labelMenu = page.getByRole("menu")
-  await expect(
-    labelMenu.getByRole("menuitem", { name: "Machine settings" })
-  ).toBeVisible()
-  await expect(
-    labelMenu.getByRole("menuitem", { name: "Stop Banda on arc" })
-  ).toBeVisible()
-  await shot(page, "label-menu")
-  await labelMenu.getByRole("menuitem", { name: "Fold arc" }).click()
-  await expect(there.getByText("Bench window tests")).toHaveCount(0)
-  await more.focus()
-  await page.keyboard.press("Enter")
-  await page.getByRole("menuitem", { name: "Unfold arc" }).click()
-  await expect(there.getByText("Bench window tests")).toBeVisible()
-
   // The Banda menu finds arc by its name, and names it on its Threads.
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   await bandaMenu(page)
@@ -637,48 +618,11 @@ test("another machine's Threads show under its name, below this one's; stopped t
   await shot(page, "menu-thread")
   await page.keyboard.press("Escape")
 
-  // The Inbox: no label for a live host, and its rows among this
-  // machine's, each with its host's name.
-  writeFileSync(join(window.dir, "config/sidebar.toml"), 'group = "none"\n')
-  await expect(arcOf(page)).toHaveCount(0)
-  const tags = sidebar.getByRole("option").locator('[data-machine-card="arc"]')
-  await expect(tags).toHaveCount(2)
-  const mark = sidebar
-    .getByRole("option")
-    .filter({ hasText: "Bench window tests" })
-    .locator('[data-machine-card="arc"]')
-  await expect(mark).toHaveText("arc")
-  await expect(mark.locator('[data-machine-icon="server"]')).toBeVisible()
-  await expect(
-    sidebar
-      .getByRole("option")
-      .filter({ hasText: "Sidebar for arc" })
-      .locator('[data-machine-card="arc"]')
-  ).toHaveCount(0)
-  // Its mark opens the machine's card, as its label does.
-  await mark.hover()
-  await expect(cardOf(page)).toContainText("Address")
-  await page.mouse.move(900, 700)
-  await expect(cardOf(page)).toHaveCount(0)
-  await shot(page, "pr2-2-inbox-live")
-
   // The link drops and arc cannot be reached: away, its rows still there.
-  writeFileSync(join(window.dir, "config/sidebar.toml"), 'group = "project"\n')
-  await expect(there.getByText("Bench window tests")).toBeVisible()
   arc.down(true)
   arc.cut()
   await stands(page, "away")
   await expect(there.getByText("Bench window tests")).toBeVisible()
-  // Away, ssh would not reach it: its ⋯ has no Stop.
-  await more.focus()
-  await page.keyboard.press("Enter")
-  await expect(page.getByRole("menuitem", { name: "Fold arc" })).toBeVisible()
-  await expect(
-    page.getByRole("menuitem", { name: "Stop Banda on arc" })
-  ).toHaveCount(0)
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("menu")).toHaveCount(0)
-  await more.blur()
   // The foot's dot says since when: when the window last heard arc.
   await expect(dotOf(page)).toHaveAttribute("data-tip", AWAY)
   await shot(page, "pr2-3-away")
@@ -686,21 +630,21 @@ test("another machine's Threads show under its name, below this one's; stopped t
   await stands(page, "live", 60_000)
   await expect(there.getByText("Bench window tests")).toBeVisible()
 
-  // Stopped there from its label's ⋯: an Agent works there, so a toast
-  // asks first, and Stop anyway stops it too. Stopped, it says so, as of
-  // when it was last heard, its rows stay as they were, dim (#989), and
-  // Start brings it back. arc's engine started again as the
-  // link came back, so its Agent is given a turn that waits.
+  // Stopped there from its row in Settings → Machines, which the Banda
+  // menu finds: an Agent works there, so a toast asks first, and Stop
+  // anyway stops it too. Stopped, it says so, as of when it was last
+  // heard, its rows stay as they were, dim (#989), and Start brings it
+  // back. arc's engine started again as the link came back, so its Agent
+  // is given a turn that waits.
   send(arc, banda, "Hold arc, wait")
   await expect(
-    there
-      .getByRole("option")
-      .filter({ hasText: "Hold arc, wait" })
-      .locator("[data-time]")
+    lineOf(page, "Hold arc, wait").locator("[data-time]")
   ).toHaveText(SHORT_TIME)
-  await more.focus()
-  await page.keyboard.press("Enter")
-  await page.getByRole("menuitem", { name: "Stop Banda on arc" }).click()
+  await bandaMenu(page)
+  await menu.getByRole("combobox", { name: "Search" }).fill("arc")
+  await machines.click()
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  await settings.getByRole("button", { name: "Stop Banda on arc" }).click()
   const asks = page
     .getByRole("region", { name: "Notifications" })
     .getByRole("listitem")
@@ -708,51 +652,34 @@ test("another machine's Threads show under its name, below this one's; stopped t
   await expect(asks).toBeVisible()
   await stands(page, "live")
   if (shots) {
-    // The toasts spread under the pointer, once the menu has gone.
-    await expect(page.getByRole("menu")).toHaveCount(0)
+    // The toasts spread under the pointer.
     await asks.hover({ force: true })
     await page.waitForTimeout(1_000)
     await page.screenshot({ path: join(shots, "stop-asks.png") })
   }
   await asks.getByRole("button", { name: "Stop anyway" }).click()
   await expect(dotOf(page)).toHaveAttribute("data-tip", STOPPED)
-  // Stopped, its ⋯ has no Stop; its rows are still there to fold.
-  await more.focus()
-  await page.keyboard.press("Enter")
   await expect(
-    page.getByRole("menuitem", { name: "Machine settings" })
-  ).toBeVisible()
-  await expect(
-    page.getByRole("menuitem", { name: "Stop Banda on arc" })
+    settings.getByRole("button", { name: "Stop Banda on arc" })
   ).toHaveCount(0)
-  await expect(page.getByRole("menuitem", { name: "Fold arc" })).toBeVisible()
-  await page.keyboard.press("Escape")
-  // Closed, the menu gives ⋯ the focus back; the picture has none.
-  await expect(page.getByRole("menu")).toHaveCount(0)
-  await more.blur()
-  await expect(dimmed(there).getByText("Bench window tests")).toBeVisible()
-  await expect(dimmed(there).getByText("Hold arc, wait")).toBeVisible()
+  await expect(dimmed(page).getByText("Bench window tests")).toBeVisible()
+  await expect(dimmed(page).getByText("Hold arc, wait")).toBeVisible()
   await shot(page, "pr2-4-stopped")
-  await there.getByRole("button", { name: "Start" }).click()
+  await settings.getByRole("button", { name: "Start Banda on arc" }).click()
   await stands(page, "live", 60_000)
   // What arc lists anew lands as the pointer leaves: the list holds under
   // it (ADR 0098 decision 6, S5c).
   await leaveSidebar(page)
   await expect(there.getByText("Bench window tests")).toBeVisible()
-  await expect(dimmed(there)).toHaveCount(0)
+  await expect(dimmed(page)).toHaveCount(0)
 
-  // Renamed there, by hand in its machine.toml: the label says it at once.
+  // Renamed there, by hand in its machine.toml: its marks say it at once.
   writeFileSync(
     join(arc.dir, "config/machine.toml"),
     'name = "Studio"\nicon = "tower"\n'
   )
-  const studio = sidebar.getByRole("group", { name: "Studio", exact: true })
-  await expect(
-    studio
-      .getByRole("heading", { name: "Studio" })
-      .locator('[data-machine-icon="tower"]')
-  ).toBeVisible()
-  await expect(studio.getByText("Bench window tests")).toBeVisible()
+  const studio = arcOf(page, "Studio").filter({ hasText: "Bench window tests" })
+  await expect(studio.locator('[data-machine-icon="tower"]')).toBeVisible()
 })
 
 /** A Claude Code account whose folder holds a sign-in as `id`, as
@@ -819,7 +746,7 @@ test("a login this machine has and arc lacks is named in arc's Task's picker, wi
   } finally {
     mac.close()
   }
-  await arcOf(page).getByText("Bench window tests").click()
+  await lineOf(page, "Bench window tests").click()
   const thread = page.getByRole("region", {
     name: "Bench window tests",
     exact: true,
@@ -904,7 +831,7 @@ test("another machine's Thread opens from the sidebar on its engine, waits while
 
   // A click opens it as a Thread of this machine's opens, read live from
   // arc's engine.
-  await arcOf(page).getByText("Bench window tests").click()
+  await lineOf(page, "Bench window tests").click()
   const thread = page.getByRole("region", {
     name: "Bench window tests",
     exact: true,
@@ -919,6 +846,7 @@ test("another machine's Thread opens from the sidebar on its engine, waits while
     "project",
     "machine",
     "Bench window tests",
+    expect.stringMatching(/^Done /),
     "buttons",
   ])
   // It writes there, and its composer says so: arc's Agent answers.
@@ -995,7 +923,7 @@ test("another machine's Thread opens from the sidebar on its engine, waits while
   })
   await expect(waits).toHaveCount(0)
   const sending = thread.getByRole("button", { name: "Send", exact: true })
-  await expect(sending).not.toHaveAttribute("data-tip")
+  await expect(sending).toHaveAttribute("data-tip", /^Send · /)
   // arc's Agent answered it there, in the same Thread.
   await expect
     .poll(() => states(arc!, banda))
@@ -1014,10 +942,7 @@ test("another machine's Thread opens from the sidebar on its engine, waits while
   // key in hosts.toml, and the Thread writes there again.
   const machine = join(arc.dir, "config/machine.toml")
   writeFileSync(machine, 'name = "Studio"\nicon = "tower"\n')
-  const studio = sidebarOf(page).getByRole("group", {
-    name: "Studio",
-    exact: true,
-  })
+  const studio = arcOf(page, "Studio")
   await expect(studio.getByText("Bench window tests")).toBeVisible()
   expect(
     await page.evaluate(() =>
@@ -1076,7 +1001,7 @@ test("another machine's Thread says on Send what its pill says from the window's
   arc = newArc()
   await seed(arc)
   window = await withArc(arc)
-  await arcOf(window.page).getByText("Bench window tests").click()
+  await lineOf(window.page, "Bench window tests").click()
   const threadIn = (page: Page) =>
     page.getByRole("region", { name: "Bench window tests", exact: true })
   await expect(
@@ -1146,7 +1071,7 @@ test("another machine's Thread says on Send what its pill says from the window's
   )
   await expect(pill).toHaveCount(0, { timeout: 60_000 })
   await expect(sending).toBeEnabled({ timeout: SOON })
-  await expect(sending).not.toHaveAttribute("data-tip")
+  await expect(sending).toHaveAttribute("data-tip", /^Send · /)
   await composer.press("Enter")
   await expect(thread.getByText("You said: back on arc")).toBeVisible()
 })
@@ -1160,9 +1085,7 @@ test("another machine's Thread is seen, marked unread and archived on its engine
   await expect(sidebarOf(page).getByText("Sidebar for arc")).toBeVisible()
   const bench = () => threadsOf(arc!, banda)[0]!
   expect(bench().seen).toBeUndefined()
-  const row = arcOf(page)
-    .getByRole("option")
-    .filter({ hasText: "Bench window tests" })
+  const row = lineOf(page, "Bench window tests")
   const done = row.getByRole("img", { name: "Done" })
   await expect(done).toBeVisible()
 
@@ -1238,10 +1161,6 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
   })
   await page.reload()
   await expect(arcOf(page).getByText("Bench window tests")).toBeVisible()
-  await page
-    .getByRole("region", { name: "New Task" })
-    .getByRole("button", { name: "Close New Task", exact: true })
-    .click()
   const draft = page
     .getByRole("region", { name: "New Task" })
     .and(page.locator('[data-focused="true"]'))
@@ -1252,7 +1171,7 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
   const ASIDE = { x: 1200, y: 200 }
 
   // One in Work: its picker lists this machine's Projects with no label,
-  // then arc's under its label, as the sidebar does.
+  // then arc's under its label.
   const newInWork = () => newThreadIn(page, "Work")
   await newInWork()
   await draft.getByRole("button", { name: "Project: Work" }).click()
@@ -1282,7 +1201,9 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
   expect(await headerShows(draft)).toEqual([
     "",
     "New Task",
+    "project",
     "machine",
+    "",
     "buttons",
   ])
   // It writes to arc's Agent, and says so.
@@ -1311,9 +1232,7 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
     window.banda("call", "agents.tasks", "--project", local)
   ) as { ok: { tasks: { title: string }[] } }
   expect(ours.ok.tasks.map((one) => one.title)).toEqual(["Sidebar for arc"])
-  await expect(
-    arcOf(page).getByRole("option").filter({ hasText: "Started on arc" })
-  ).toBeVisible()
+  await expect(arcOf(page).filter({ hasText: "Started on arc" })).toBeVisible()
 
   // arc's No Project: its first message makes its folder there.
   await newInWork()
@@ -1368,7 +1287,7 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
   const held = draft.getByRole("textbox", { name: /^Message to / })
   await expect(held).toHaveAttribute(
     "aria-placeholder",
-    /^Write to .* on arc\. /
+    "arc is away. Send once it is back."
   )
   await held.fill("Waits for arc")
   const sending = draft.getByRole("button", { name: "Send", exact: true })
@@ -1528,10 +1447,6 @@ test("a popped-out Pane on arc picks from the window's machines: this machine's 
   const { page, app } = window
   await work(window)
   await expect(arcOf(page).getByText("Bench window tests")).toBeVisible()
-  await page
-    .getByRole("region", { name: "New Task" })
-    .getByRole("button", { name: "Close New Task", exact: true })
-    .click()
   // A new Thread in arc's banda, picked in the window.
   await newThreadIn(page, "Work")
   const draft = page
@@ -1548,11 +1463,9 @@ test("a popped-out Pane on arc picks from the window's machines: this machine's 
   ).toBeVisible()
 
   // In a window of its own, its picker lists what the window's does.
-  await draft.getByRole("button", { name: "Pane menu" }).click()
-  const [popped] = await Promise.all([
-    app.waitForEvent("window"),
-    page.getByRole("menuitem", { name: "In its own window" }).click(),
-  ])
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
   await popped.waitForLoadState()
   await popped.getByRole("button", { name: "Project: banda on arc" }).click()
   const menu = popped.getByRole("menu")
@@ -1729,7 +1642,7 @@ test("another machine's Thread that asks has its toast name arc, and Allow and T
 /** arc's Thread "Bench window tests", opened from the sidebar, with a
  * turn at work there that waits until it is stopped; its Pane. */
 async function working(page: Page) {
-  await arcOf(page).getByText("Bench window tests").click()
+  await lineOf(page, "Bench window tests").click()
   const thread = page.getByRole("region", {
     name: "Bench window tests",
     exact: true,
@@ -1844,7 +1757,7 @@ test("with arc away, the Banda menu's words for a new Thread on arc are refused 
     .getByRole("region", { name: "Notifications" })
     .getByRole("listitem")
   // In arc's Thread, so the menu's New Thread starts in arc's Project.
-  await arcOf(page).getByText("Bench window tests").click()
+  await lineOf(page, "Bench window tests").click()
   await expect(
     page
       .getByRole("region", { name: "Bench window tests", exact: true })
@@ -1935,11 +1848,10 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
   await page.reload()
   const sidebar = sidebarOf(page)
   await expect(sidebar.getByText("Sidebar for arc")).toBeVisible()
-  const there = arcOf(page)
   const toasts = page
     .getByRole("region", { name: "Notifications" })
     .getByRole("listitem")
-  await there.getByText("Bench window tests").click()
+  await lineOf(page, "Bench window tests").click()
   const thread = page.getByRole("region", {
     name: "Bench window tests",
     exact: true,
@@ -1983,8 +1895,8 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
   const around = [before - 16_000, before].map((at) => clockAt(page, at))
   const either = (await Promise.all(around)).map(anyDay).join("|")
   expect(why).toMatch(new RegExp(`^arc has not answered since (${either})$`))
-  await expect(dimmed(there).getByText("Bench window tests")).toBeVisible()
-  await expect(dimmed(sidebar).getByText("Sidebar for arc")).toHaveCount(0)
+  await expect(dimmed(page).getByText("Bench window tests")).toBeVisible()
+  await expect(dimmed(page).getByText("Sidebar for arc")).toHaveCount(0)
   await expect(pill).toHaveText("arc is away")
   await expect(pill.locator('[data-machine-icon="server"]')).toBeVisible()
   const later = thread.getByRole("button", { name: "Send when back" })
@@ -2015,7 +1927,7 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
   // and Send is on, the words still there; what it wrote meanwhile shows.
   arc.hush(false)
   await stands(page, "live", 10_000)
-  await expect(dimmed(there)).toHaveCount(0)
+  await expect(dimmed(page)).toHaveCount(0)
   await expect(pill).toHaveCount(0)
   await expect(sending).toBeEnabled({ timeout: SOON })
   await expect(composer).toHaveText(words)
@@ -2030,7 +1942,7 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
     await page.clock.fastForward("00:16")
     await stands(page, "away", 500)
   }).toPass({ timeout: 15_000 })
-  await expect(dimmed(there).getByText("Bench window tests")).toBeVisible()
+  await expect(dimmed(page).getByText("Bench window tests")).toBeVisible()
   arc.hush(false)
   await stands(page, "live", 10_000)
 
@@ -2048,7 +1960,7 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
   await expect(thread.getByText("You said: written while cut")).toBeVisible()
 
   // Banda stopped there: its rows stay, dim, with their words (Q8), its
-  // dot says stopped, and its label has Start; the pill says why, and
+  // dot says stopped, and the pill says why, with Start, and
   // Send waits for arc.
   await expect(sending).toBeEnabled({ timeout: 60_000 })
   expect(
@@ -2057,7 +1969,7 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
     )
   ).toBe("stopped")
   await expect(dotOf(page)).toHaveAttribute("data-tip", STOPPED)
-  await expect(dimmed(there).getByText("Bench window tests")).toBeVisible()
+  await expect(dimmed(page).getByText("Bench window tests")).toBeVisible()
   await expect(pill).toHaveText("Banda is stopped on arc·Start")
   await expect(later).toHaveAttribute(
     "data-tip",
@@ -2065,35 +1977,9 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
   )
   await shot(page, "h5c-2")
   await lightShot(window, "h5c-2-light")
-  // Its ⋯, shown as the pointer is over its label or as Tab reaches it
-  // (headless, nothing hovers), sits beside Start, never over it.
-  const starting = there.getByRole("button", { name: "Start" })
-  const more = there.getByRole("button", { name: "arc menu" })
-  await starting.focus()
-  await page.keyboard.press("Tab")
-  await expect(more).toBeFocused()
-  const box = async (part: Locator) => (await part.boundingBox())!
-  const start = await box(starting)
-  const dots = await box(more)
-  expect(dots.width).toBeGreaterThan(10)
-  const group = await box(there)
-  // Start's edge meets the ⋯, as it always did, but no more, to the
-  // rounding of a pixel.
-  expect(start.x + start.width).toBeCloseTo(dots.x, 0)
-  expect(dots.x + dots.width).toBeLessThanOrEqual(group.x + group.width + 1)
-  // The ⋯ took its place at once: a moment on, longer than a button's
-  // colours take to ease, Start has not slid along under it.
-  await page.waitForTimeout(300)
-  expect(await box(starting)).toEqual(start)
-  expect(await box(more)).toEqual(dots)
-  if (shots) {
-    await page.waitForTimeout(500)
-    await page.screenshot({ path: join(shots, "h5c-5.png") })
-  }
-  await more.blur()
-  await starting.click()
+  await pill.getByRole("button", { name: "Start" }).click()
   await stands(page, "live", 60_000)
-  await expect(dimmed(there)).toHaveCount(0, { timeout: 60_000 })
+  await expect(dimmed(page)).toHaveCount(0, { timeout: 60_000 })
   await expect(pill).toHaveCount(0)
   await stopEngine()
 })
@@ -2140,7 +2026,7 @@ test("with arc away, a message to its Thread waits as Send when back, shown at i
   await page.clock.install({ time: at(14, 30) })
   await page.reload()
   await expect(sidebarOf(page).getByText("Sidebar for arc")).toBeVisible()
-  await arcOf(page).getByText("Bench window tests").click()
+  await lineOf(page, "Bench window tests").click()
   const thread = page.getByRole("region", {
     name: "Bench window tests",
     exact: true,
@@ -2317,7 +2203,7 @@ async function again(was: Window, arc: Arc): Promise<Window> {
 /** Opens arc's Thread "Bench window tests", lets arc go, and queues
  * `words` there; what its row says of when it gives up: "until 14:42". */
 async function waitingOn(page: Page, words: string): Promise<string> {
-  await arcOf(page).getByText("Bench window tests").click()
+  await lineOf(page, "Bench window tests").click()
   const thread = benchIn(page)
   await expect(thread.getByText("You said: Bench window tests")).toBeVisible()
   arc!.down(true)
@@ -2365,19 +2251,20 @@ test("what waits for arc is this device's: the window started again with arc awa
   // Its header and its composer, from what the message kept: its
   // Project, arc, its title, and its Harness's name; no Mark, as the
   // window does not know how the Thread stands, nor model nor mode.
-  await expect(thread.locator("header").first()).toContainText("banda", {
-    timeout: 10_000,
-  })
+  await expect(
+    thread.locator("header").first().getByRole("img", { name: "banda" })
+  ).toBeVisible({ timeout: 10_000 })
   expect(await headerShows(thread)).toEqual([
     "project",
     "machine",
     "Bench window tests",
+    "",
     "buttons",
   ])
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(composer).toHaveAttribute(
     "aria-placeholder",
-    "Write to Fake AI on arc. @ files, / commands, $ skills"
+    "arc is away. Yours goes when it is back."
   )
   await expect(thread.getByRole("button", { name: /^Model: / })).toHaveCount(0)
   await expect(thread.getByRole("button", { name: /^Mode: / })).toHaveCount(0)
@@ -2433,7 +2320,7 @@ test("a window that starts while arc is away shows arc's rows as this device kep
   window = await again(window, arc)
   const { page } = window
   const there = arcOf(page)
-  await expect(dimmed(there).getByText("Bench window tests")).toBeVisible()
+  await expect(dimmed(page).getByText("Bench window tests")).toBeVisible()
   await expect(dotOf(page)).toHaveAttribute("data-tip", AWAY)
   await stands(page, "away")
   await shot(page, "as-of-1-away")
@@ -2442,7 +2329,7 @@ test("a window that starts while arc is away shows arc's rows as this device kep
   arc.down(false)
   await stands(page, "live", 60_000)
   await expect(there.getByText("Bench window tests")).toBeVisible()
-  await expect(dimmed(there)).toHaveCount(0, { timeout: 30_000 })
+  await expect(dimmed(page)).toHaveCount(0, { timeout: 30_000 })
   await shot(page, "as-of-2-live")
   await stopEngine()
 })
@@ -2615,21 +2502,19 @@ test("a message queued in a Thread in a window of its own is in this device's on
   // The clock moves on by hand from here, in each of the app's windows.
   await page.clock.install()
   await page.reload()
-  await arcOf(page).getByText("Bench window tests").click()
+  await lineOf(page, "Bench window tests").click()
   const bench = benchIn(page)
   await expect(bench.getByText("You said: Bench window tests")).toBeVisible()
 
   // Its Thread in a window of its own; another of arc's Threads in the
   // main window.
-  await bench.getByRole("button", { name: "Pane menu" }).click()
-  const [popped] = await Promise.all([
-    app.waitForEvent("window"),
-    page.getByRole("menuitem", { name: "In its own window" }).click(),
-  ])
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
   await popped.waitForLoadState()
   const alone = benchIn(popped)
   await expect(alone.getByText("You said: Bench window tests")).toBeVisible()
-  await arcOf(page).getByText("Profile the build").click()
+  await lineOf(page, "Profile the build").click()
   const other = page.getByRole("region", {
     name: "Profile the build",
     exact: true,
@@ -2683,21 +2568,25 @@ test("a message queued in a Thread in a window of its own is in this device's on
   await expect(pill).toHaveText(/^arc is away · \d+ min · 1 waiting$/)
   await expect(notSent).toHaveCount(1)
 
-  // Its window closed, the Pane is back in its place: the message still
-  // waits there, once.
+  // Its window closed, the Task is back in this one: opened from its
+  // line, the message still waits there, once.
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()
       .find((one) => one.webContents.getURL().includes("#pane/"))
       ?.close()
   )
+  await expect.poll(() => app.windows().length).toBe(1)
+  await expect(pill).toHaveText(/^arc is away · \d+ min · 1 waiting$/)
+  await openTask(page, "Bench window tests")
   const waits = bench.getByRole("list", { name: "Waiting for arc" })
   await expect(waits.getByRole("listitem")).toHaveCount(1)
   await expect(waits).toContainText(words)
-  await expect(pill).toHaveText(/^arc is away · \d+ min · 1 waiting$/)
+  const here = bench.locator("[data-machine-pill]")
+  await expect(here).toHaveText(/^arc is away · \d+ min · 1 waiting$/)
 
   // arc back: the main window sends it, once.
   arc.down(false)
-  await expect(pill).toHaveCount(0, { timeout: 60_000 })
+  await expect(here).toHaveCount(0, { timeout: 60_000 })
   await expect(waits).toHaveCount(0, { timeout: 10_000 })
   await expect.poll(() => sentOf(arc!, banda, only.id, words)).toBe(1)
   await page.waitForTimeout(2_000)
@@ -2773,7 +2662,6 @@ test("hosts.toml applies as it changes: a machine added by hand or through the b
   arc = newArc()
   await seed(arc)
   window = await startWindow({
-    old: true,
     look: 'mode = "dark"\n',
     sidebar: 'group = "project"\n',
     env: { PATH: `${arc.bin}:${process.env.PATH}` },
@@ -2896,7 +2784,6 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
     { mode: 0o755 }
   )
   window = await startWindow({
-    old: true,
     look: 'mode = "dark"\n',
     sidebar: 'group = "project"\n',
     files: {
@@ -3059,8 +2946,8 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   }
   await settingsShot(page, "2-other")
 
-  // Renamed on arc: its machine.toml has it, and the sidebar's label
-  // follows. m1pro's laptop is greyed, and still taken.
+  // Renamed on arc: its machine.toml has it, and the sidebar's marks
+  // follow. m1pro's laptop is greyed, and still taken.
   await row.getByRole("button", { name: "Edit" }).click()
   const icons = page.getByRole("radiogroup", { name: "Machine icon" })
   const icon = (name: string) =>
@@ -3075,12 +2962,8 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   await expect
     .poll(() => readFileSync(arcs, "utf8"))
     .toMatch(/name = "Studio"\nicon = "tower"/)
-  const studio = sidebarOf(page).getByRole("group", {
-    name: "Studio",
-    exact: true,
-  })
   await expect(
-    studio.getByRole("heading").locator('[data-machine-icon="tower"]')
+    arcOf(page, "Studio").locator('[data-machine-icon="tower"]')
   ).toBeVisible()
   // And back, for what follows.
   await name.fill("arc")
@@ -3151,10 +3034,7 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
 
   // Renamed by hand on arc, as two VMs both "Cloud": the window follows.
   writeFileSync(arcs, 'name = "Cloud"\nicon = "server"\n')
-  const cloud = sidebarOf(page).getByRole("group", {
-    name: "Cloud",
-    exact: true,
-  })
+  const cloud = arcOf(page, "Cloud")
   await expect(cloud.getByText("Bench window tests")).toBeVisible()
 
   // Remove… asks first; its Projects stay there.
@@ -3209,9 +3089,7 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
     "Added Cloud 2. Written on it: the name Cloud 2 and the tower icon. Change it in its row."
   )
   await expect(
-    sidebarOf(page)
-      .getByRole("group", { name: "Cloud 2", exact: true })
-      .getByText("Bench window tests")
+    arcOf(page, "Cloud 2").getByText("Bench window tests")
   ).toBeVisible()
   // The two are one network now (ADR 0164): each has both machines and
   // the same devices, and the window reaches arc still, as the device
@@ -3242,9 +3120,7 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   await expect(header).toContainText("Cloud 2")
   send(arc, project, "After the network")
   await expect(
-    sidebarOf(page)
-      .getByRole("group", { name: "Cloud 2", exact: true })
-      .getByText("After the network")
+    arcOf(page, "Cloud 2").getByText("After the network")
   ).toBeVisible({ timeout: 20_000 })
 
   // In one network a device is removed from every machine of it: Remove…
@@ -3340,7 +3216,6 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   arc = newArc()
   const banda = await seed(arc)
   window = await startWindow({
-    old: true,
     look: 'mode = "dark"\n',
     sidebar: 'group = "none"\n',
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
@@ -3406,90 +3281,61 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
     "data-lit"
   )
 
-  // How another machine shows on its cards, changed live, in the file: by
-  // its icon and name, on a Thread at work there too.
-  await expect(sidebar.getByText("Bench window tests")).toBeVisible()
+  // How another machine shows on its rows, changed live, in the file. The
+  // new window's lines have it by its icon, its name read out; one of one
+  // line, at work, says it in its description alone.
+  const line = lineOf(page, "Bench window tests")
+  const mark = line.locator('[data-machine-card="arc"]')
+  await expect(line).toBeVisible()
   send(arc, banda, "Hosts over ssh, wait")
-  const arcRow = sidebar
-    .getByRole("option")
-    .filter({ hasText: "Bench window tests" })
-  const mark = arcRow.locator('[data-machine-card="arc"]')
-  const name = mark.locator(".max-w-16")
-  const atWork = sidebar
-    .getByRole("option")
-    .filter({ hasText: "Hosts over ssh, wait" })
-  const workMark = atWork.locator('[data-machine-card="arc"]')
+  await expect(lineOf(page, "Hosts over ssh, wait")).toBeVisible()
   const choice = show.getByRole("radiogroup", { name: "Machine on rows" })
   const pick = (words: string) =>
     choice.getByRole("radio", { name: words, exact: true })
   await expect(pick("Icon and name")).toHaveAttribute("aria-checked", "true")
-  await expect(name).toHaveText("arc")
-  await expect(workMark.locator('[data-machine-icon="server"]')).toBeVisible()
-  await expect(workMark.locator(".max-w-16")).toHaveText("arc")
+  await expect(mark).toHaveText("arc")
+  await expect(mark.locator('[data-machine-icon="server"]')).toBeVisible()
   await shot(page, "show-rows-named")
   await pick("Icon").click()
   await expect
     .poll(() => readFileSync(shownIn, "utf8"))
     .toMatch(/rows = "icon"/)
   await expect(pick("Icon")).toHaveAttribute("aria-checked", "true")
-  await expect(mark).toBeVisible()
   await expect(mark.locator('[data-machine-icon="server"]')).toBeVisible()
-  await expect(name).toHaveCount(0)
-  await expect(workMark).toBeVisible()
   await shot(page, "show-rows-icon")
-  // Off is on no card, at work too.
+  // Off is on no line.
   await pick("Off").click()
   await expect(mark).toHaveCount(0)
-  await expect(atWork).toBeVisible()
-  await expect(workMark).toHaveCount(0)
+  await expect(line).toBeVisible()
   await shot(page, "show-rows-off")
 
-  // Written by hand, the card follows; with Off, arc's label still names
-  // it.
+  // Written by hand, the card follows.
   writeFileSync(shownIn, 'group = "none"\n[machines]\nrows = "named"\n')
   await expect(pick("Icon and name")).toHaveAttribute("aria-checked", "true")
-  await expect(name).toHaveText("arc")
-  writeFileSync(shownIn, 'group = "project"\n[machines]\nrows = "off"\n')
-  await expect(
-    arcOf(page).locator('[data-machine-icon="server"]').first()
-  ).toBeVisible()
+  await expect(mark).toHaveText("arc")
 
-  // Name this machine too: its rows, as the same choice has them, a label
-  // over its Projects, and its Panes' headers.
+  // Name this machine too: its rows, as the same choice has them, and its
+  // Panes' headers.
   writeFileSync(shownIn, 'group = "none"\n')
   await show.getByRole("switch", { name: "Name this machine too" }).click()
   await expect
     .poll(() => readFileSync(shownIn, "utf8"))
     .toMatch(/this-too = true/)
-  const ours = sidebar
-    .getByRole("option")
-    .filter({ hasText: "Sidebar for arc" })
-  await expect(ours.locator('[data-machine-icon="laptop"]')).toBeVisible()
-  await expect(ours.locator(".max-w-16")).toHaveText("mac")
+  const ours = lineOf(page, "Sidebar for arc")
+  const laptop = ours.locator('[data-machine-icon="laptop"]')
+  await expect(laptop).toBeVisible()
   await shot(page, "show-this-too-inbox")
   await pick("Off").click()
-  await expect(ours.locator('[data-machine-icon="laptop"]')).toHaveCount(0)
-
-  writeFileSync(shownIn, 'group = "project"\n[machines]\nthis-too = true\n')
-  const macOf = sidebar.getByRole("group", { name: "mac", exact: true })
-  await expect(macOf.getByText("Sidebar for arc")).toBeVisible()
-  await expect(arcOf(page).getByText("Bench window tests")).toBeVisible()
-  // The label says it: the rows under it carry no machine.
-  await expect(macOf.locator('[data-machine-icon="laptop"]')).toHaveCount(1)
-  await shot(page, "show-this-too-projects")
-  await macOf.getByText("Sidebar for arc").click()
-  const thread = page.getByRole("region", {
-    name: "Sidebar for arc",
-    exact: true,
-  })
+  await expect(laptop).toHaveCount(0)
+  await pick("Icon and name").click()
+  await expect(laptop).toBeVisible()
+  const thread = await openTask(page, "Sidebar for arc")
   await expect(
     thread.locator('[data-machine-icon="laptop"]').first()
   ).toBeVisible()
   await shot(page, "show-this-too-pane")
 
-  // arc's Thread of no Project stands in the No Project group, under this
-  // machine's label, and still names arc: the label names only this
-  // machine's cards.
+  // arc's Task of no Project names arc, and not this machine.
   await page.keyboard.press("Alt+Enter")
   const draft = page
     .getByRole("region", { name: "New Task" })
@@ -3514,15 +3360,15 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   // arc's new Project shows as arc says so (ADR 0127), once the pointer
   // the ✎ menu left over the list lets it move (ADR 0098).
   await leaveSidebar(page)
-  const scratch = macOf
-    .getByRole("option")
-    .filter({ hasText: "Scratch on arc" })
+  const scratch = lineOf(page, "Scratch on arc")
   await expect(scratch.locator('[data-machine-card="arc"]')).toBeVisible()
   await expect(scratch.locator('[data-machine-icon="laptop"]')).toHaveCount(0)
   await shot(page, "show-this-too-scratch")
 
   // Turned off, this machine's name goes everywhere; its Pane's too.
-  writeFileSync(shownIn, 'group = "project"\n')
-  await expect(macOf).toHaveCount(0)
+  writeFileSync(shownIn, 'group = "none"\n')
+  await expect(laptop).toHaveCount(0)
+  await openTask(page, "Sidebar for arc")
+  await expect(thread).toBeVisible()
   await expect(thread.locator('[data-machine-icon="laptop"]')).toHaveCount(0)
 })

@@ -524,7 +524,6 @@ test("the lint finds a judge made, imported or named, and none in a comment or o
 // list: e2e-old-window
 const OLD_WINDOW_SPECS: [string, number][] = [
   ["browser.spec.ts", 2],
-  ["hosts.spec.ts", 4],
   ["keys.spec.ts", 7],
   ["motion.spec.ts", 1],
   ["overview.spec.ts", 5],
