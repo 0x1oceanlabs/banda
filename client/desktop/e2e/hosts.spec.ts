@@ -3251,9 +3251,7 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
     `[[hosts]]\nname = "arc"\nssh = "arc"\nbanda = ${JSON.stringify(program)}\n`
   )
   await expect(show).toBeVisible()
-  await expect(show).toContainText(
-    "sidebar.toml on mac: how windows on mac name the machines."
-  )
+  await expect(show).toContainText("How windows on mac show the machines.")
   await expect(show).toContainText("Its name shows as you point at it.")
   await expect(show).toContainText(
     "mac's icon on its Tasks, and its name in its Panes."

@@ -350,8 +350,7 @@ export function ruleWords(rule: Rule): string {
 export const RULES_ROW: Row = {
   ...rowsOf(TILING_FILE.name).find((row) => row.key === "rule")!,
   title: "Rules by kind of Pane",
-  about:
-    "How wide a new column for a kind of Pane opens, and where: written in tiling.toml.",
+  about: "How wide a new column for a kind of Pane opens, and where.",
 }
 
 /** One rule: its kind's icon and name, as the kind says them, then what
