@@ -64,6 +64,7 @@ const AT_THE_DOOR = [
   "sidebar-panes.spec.ts",
   "terminal.spec.ts",
   "thread-card.spec.ts",
+  "thread-clear.spec.ts",
   "thread-code.spec.ts",
   "thread-copy.spec.ts",
   "thread-crew.spec.ts",

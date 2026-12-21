@@ -74,7 +74,8 @@ export function MovedEntry({ item }: EntryProps<"moved">) {
       <span className="text-foreground">{modeName(changed.mode)}</span>
     )
   }
-  if (changed.session) parts.push(SESSION[changed.session])
+  if (changed.cleared) parts.push(CLEARED)
+  else if (changed.session) parts.push(SESSION[changed.session])
   if (how.kind === "back") {
     parts.push(
       `back to its session · ${plural(how.messages + how.tools, "new entry", "new entries")}`
@@ -165,6 +166,9 @@ const SESSION: Record<SessionWent, string> = {
   afresh: "a new session · it remembers nothing said before",
   compacted: "context compacted · details before this are summarised",
 }
+
+/** And where its Person cleared the conversation (#4733). */
+const CLEARED = "conversation cleared · the Agent remembers nothing from before"
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`

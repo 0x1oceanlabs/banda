@@ -69,3 +69,10 @@ test("names that fit best come first, then descriptions", () => {
   expect(names(matching(all, "CONTEXT"))).toEqual(["compact"])
   expect(names(matching(all, "zzz"))).toEqual([])
 })
+
+test("Banda's /clear is a command of every Task, and a slip shows only once its Harness says its own", () => {
+  const clear = { name: "clear", description: "Forget what was said" }
+  expect(knownOf([clear], []).commands).toBeUndefined()
+  const said = [clear, { name: "review", description: "Review" }]
+  expect(knownOf(said, []).commands).toEqual(new Set(["clear", "review"]))
+})

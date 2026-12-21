@@ -190,9 +190,10 @@ pub(super) fn copy_turns(
     let mut insert = sql.prepare(
         "INSERT INTO agents_turns (id, thread, agent, author, message, state, reason,
              created_at, failure, settings, started_at, ended_at, opener, from_thread,
-             changed_lines, news, calls_from)
+             changed_lines, news, calls_from, forgotten)
          SELECT ?2, ?3, ?4, ?5, ?6, state, reason, created_at, failure, settings,
-             started_at, ended_at, opener, from_thread, changed_lines, news, calls_from
+             started_at, ended_at, opener, from_thread, changed_lines, news, calls_from,
+             forgotten
          FROM agents_turns WHERE id = ?1",
     )?;
     for (id, author, message) in turns {

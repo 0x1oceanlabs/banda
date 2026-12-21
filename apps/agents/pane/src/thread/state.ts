@@ -340,14 +340,18 @@ function withCan(state: ThreadState): ThreadState {
   const turns = state.turns.map((turn) => {
     const its = counted.filter((t) => t.message === turn.message)
     const waits = turn.state === "queued"
-    const fork = !works && !lanes && !waits && turn.state !== "withdrawn"
+    const free = !works && !lanes && !waits && turn.state !== "withdrawn"
+    // Its Agent goes back to nothing it does not remember (#4733), but to
+    // before the Task's first message, where a session starts anew.
+    const fork = free && !turn.forgotten
+    const back = free && (!turn.forgotten || counted[0]?.id === turn.id)
     // Whether a Person opened it, as the engine says (#2285); where an
     // engine from before says none, whether a Person wrote its message.
     const byPerson =
       turn.by_person ??
       state.items.find((item) => item.id === turn.message)?.author.kind ===
         "person"
-    const rewind = fork && !anyWaits && byPerson && its[0]?.id === turn.id
+    const rewind = back && !anyWaits && byPerson && its[0]?.id === turn.id
     // An engine from before says no `now` and never says `can` again:
     // nothing of the queue is offered there, where it would go stale.
     const said = state.now === undefined ? NOTHING : turn.can
@@ -504,12 +508,17 @@ function project(state: ThreadState, event: Event): ThreadState {
       const said = new Map(
         fact.payload.turns.map(({ turn, can }) => [turn, can])
       )
+      const forgotten = new Set(fact.payload.forgotten)
       // The same turns when it names none of them.
-      const named = state.turns.some((turn) => said.has(turn.id))
-      const turns = named
+      const names = (id: string) => said.has(id) || forgotten.has(id)
+      const turns = state.turns.some((turn) => names(turn.id))
         ? state.turns.map((turn) => {
-            const can = said.get(turn.id)
-            return can ? { ...turn, can } : turn
+            if (!names(turn.id)) return turn
+            const can = said.get(turn.id) ?? turn.can
+            // The engine says `forgotten` only where it is so.
+            return forgotten.has(turn.id)
+              ? { ...turn, can, forgotten: true }
+              : { ...turn, can }
           })
         : state.turns
       return { ...next, now: fact.payload.now, turns }

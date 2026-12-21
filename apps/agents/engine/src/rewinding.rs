@@ -3,6 +3,7 @@
 
 use crate::model::{Fact, ThreadId, ThreadSummary, TurnId};
 use crate::queue::turn_of;
+use crate::rules::Event;
 use crate::sending::{Starting, start_thread};
 use crate::{Forked, acp, emit, held, rules, store};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
@@ -19,12 +20,13 @@ pub(crate) fn rewinds_to(
     let thread = found.thread;
     let turns = store::turns(sql, thread)?;
     let lanes = store::lanes_at_work(sql, thread)?;
-    rules::may_rewind(turn, &turns, &store::openers(sql, thread)?, lanes)?;
+    let openers = store::openers(sql, thread)?;
+    rules::may_go_from(Event::Rewind, turn, &turns, &openers, lanes)?;
     // Its session goes back to the last reply before the message, or
-    // starts anew before the first.
+    // starts anew before the first it holds.
     let reply = store::named_reply_before(sql, thread, found.message)?;
-    let ran_before =
-        (turns.iter().take_while(|one| one.id != turn)).any(|one| !one.state.withdrawn());
+    let ran_before = (turns.iter().take_while(|one| one.id != turn))
+        .any(|one| !one.state.withdrawn() && !one.forgotten);
     if reply.is_none() && ran_before {
         let cannot = "Its Agent named no reply before this message to go back to.";
         return Err(Refusal::conflict(cannot).into());
@@ -78,9 +80,10 @@ fn forked(
     side_of: Option<ThreadId>,
 ) -> Result<(ThreadId, AgentId), Error> {
     let from = source.id;
-    let works = store::running(tx.sql(), from)?.is_some();
-    let state = turn_of(tx, turn)?.state;
-    rules::may_fork(state, works, store::lanes_at_work(tx.sql(), from)?)?;
+    let turns = store::turns(tx.sql(), from)?;
+    let openers = store::openers(tx.sql(), from)?;
+    let lanes = store::lanes_at_work(tx.sql(), from)?;
+    rules::may_go_from(Event::Fork, turn, &turns, &openers, lanes)?;
     let cannot = || Refusal::conflict("Its Agent named no reply of this turn to fork from.");
     let message = store::last_named_reply(tx.sql(), from, turn)?.ok_or_else(cannot)?;
     let evidence: acp::Evidence = store::evidence(tx.sql(), from)?.ok_or_else(cannot)?;

@@ -16,6 +16,14 @@ pub fn may_choose(author: Participant) -> Result<(), Refusal> {
     }
 }
 
+/// The command that clears the conversation `text` starts with, by the name
+/// it has there, if it does, with more after it or not: `/clear`, or
+/// another name Claude Code has for it (#4733).
+pub fn clears_by(text: &str) -> Option<&str> {
+    let name = text.split(char::is_whitespace).next()?.strip_prefix('/')?;
+    ["clear", "reset", "new"].contains(&name).then_some(name)
+}
+
 /// A Thread's title: the start of its first message, on one line.
 pub fn title(text: &str, images: &[Image]) -> String {
     const LONGEST: usize = 60;
@@ -224,6 +232,27 @@ pub fn own_thread(thread: Option<ThreadId>) -> Result<ThreadId, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_command_that_clears_does() {
+        for (text, name) in [
+            ("/clear", "clear"),
+            ("/reset", "reset"),
+            ("/clear now", "clear"),
+            ("/new\nand go", "new"),
+        ] {
+            assert_eq!(clears_by(text), Some(name), "{text}");
+        }
+        for text in [
+            "/clearing",
+            "/new/file.rs fails",
+            "please /clear",
+            "clear",
+            "",
+        ] {
+            assert_eq!(clears_by(text), None, "{text}");
+        }
+    }
 
     #[test]
     fn a_reply_reads_what_it_answers_first() {

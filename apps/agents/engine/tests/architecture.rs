@@ -568,7 +568,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
     ("issues", &["issues", "notes"]),
     ("upload", &["upload"]),
     ("pages", &["pages"]),
-    ("divider", &["divider"]),
+    ("divider", &["divider", "clearing"]),
     ("rewinding", &["rewinding"]),
     ("reactions", &["reactions"]),
 ];

@@ -50,6 +50,11 @@ by_person?: boolean,
  */
 requeued?: boolean, 
 /**
+ * Its Thread's session holds nothing of it: its Person cleared the
+ * conversation since, or its Harness lost it (#4733).
+ */
+forgotten?: boolean, 
+/**
  * What a Person may do with it now.
  */
 can: Can, };

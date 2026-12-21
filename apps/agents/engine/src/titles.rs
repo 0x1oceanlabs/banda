@@ -15,7 +15,7 @@
 use crate::images::blocking;
 use crate::model::{Fact, Settings, ThreadId};
 use crate::rules::{message, title};
-use crate::{emit, store};
+use crate::{clearing, emit, store};
 use banda_kernel::{Error, Participant, Refusal, Tx};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -30,16 +30,20 @@ pub struct AutoTitle {
 }
 
 /// Queues [`AUTO`] for `thread` as its first turn ends done, once: none
-/// for a Thread its Person named, nor after a later turn. Its key is
-/// its own, so the Thread's next turn does not wait for it.
+/// for a Thread its Person named, nor after a later turn; one that cleared
+/// the conversation is none (#4733). Its key is its own, so the Thread's next turn does not wait for it.
 pub fn after_first(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     if store::title_settled(tx.sql(), thread)? {
         return Ok(());
     }
-    let done = store::turns(tx.sql(), thread)?
-        .iter()
-        .filter(|turn| turn.state.done())
-        .count();
+    let mut done = 0;
+    for turn in store::turns(tx.sql(), thread)? {
+        let works = turn.state.done() && !clearing::cleared(tx.sql(), thread, turn.id)?;
+        done += usize::from(works);
+        if done > 1 {
+            break;
+        }
+    }
     if done != 1 {
         return Ok(());
     }

@@ -37,6 +37,11 @@ pub struct Changed {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<SessionWent>,
+    /// Its Person cleared the conversation, beside a `session` that starts
+    /// afresh (#4733).
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cleared: bool,
 }
 
 impl Changed {

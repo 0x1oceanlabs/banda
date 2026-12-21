@@ -22,17 +22,15 @@ pub(super) fn gone(error: &acp::Error) -> bool {
 
 /// How a turn ends on an error from its Harness: the class from ACP's code
 /// and the data the adapter attached, in the Harness's own words when it
-/// gave some. A message that `clears` the conversation, refused as invalid, is a refusal in Banda's words, its Harness's going to the log:
-/// it would start one the Task's turns before it are not in (#4733). Any
+/// gave some. A message that `clears` the conversation, refused as invalid,
+/// is a refusal in Banda's words, its Harness's going to the log: the
+/// command alone Banda runs itself, and this had more after it (#4733). Any
 /// other refused so may only have come at a bad time, as Claude Code's
 /// `/plugin` while it works, so it keeps those words and may go again.
 pub(super) fn failed(name: &str, error: &acp::Error, clears: bool) -> Ending {
     if clears && error.code == acp::ErrorCode::InvalidRequest {
         tracing::info!(%error, "the Harness refused to clear its conversation");
-        let reason = format!(
-            "{name} cannot clear its conversation inside a Task. Start a new Task for a clean \
-             start."
-        );
+        let reason = "Nothing was cleared: only /clear on its own, sent by you, does that.";
         return Ending::failed(reason, Some(Failure::REFUSED));
     }
     let data = error.data.as_ref();
@@ -114,10 +112,7 @@ mod tests {
         assert_eq!(ended.failure, Some(Failure::REFUSED));
         assert_eq!(
             ended.reason.as_deref(),
-            Some(
-                "Claude Code cannot clear its conversation inside a Task. Start a new Task for \
-                 a clean start."
-            ),
+            Some("Nothing was cleared: only /clear on its own, sent by you, does that."),
         );
     }
 

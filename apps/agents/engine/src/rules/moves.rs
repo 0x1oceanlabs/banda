@@ -45,6 +45,11 @@ pub struct TurnFacts {
     /// A direct one is, one the Agent started itself.
     #[expect(dead_code, reason = "the Task's Stop reaches them from ADR 0103's E2")]
     pub lanes_direct: bool,
+    /// Its Thread's session does not hold it: one before it was lost or
+    /// cleared.
+    pub forgotten: bool,
+    /// It is its Thread's first ([`super::Position::opens`]).
+    pub opens: bool,
 }
 
 impl TurnFacts {
@@ -68,6 +73,8 @@ impl TurnFacts {
             waits: false,
             lanes: false,
             lanes_direct: false,
+            forgotten: false,
+            opens: false,
         }
     }
 }
@@ -177,6 +184,8 @@ const PLAN_DECLINED: &str = "The plan was not approved. Tell the Agent what to c
 const TAKEN: &str = "The Agent has taken this message, so it can no longer be changed.";
 const READ: &str = "The Agent has read this message, so it can no longer be changed.";
 
+const FORGOTTEN: &str = "The Agent no longer remembers this part of the Task.";
+
 /// What `event` does to `turn`, or why it cannot happen. A late event, as
 /// a steer into a turn that ended, or a Harness ending a turn that ended,
 /// is refused like any other.
@@ -257,6 +266,8 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         Event::Fork if turn.lanes => Err(Refusal::conflict(
             "The Task can be forked once its sub-agents end.",
         )),
+        // A session goes back only to what it holds.
+        Event::Fork if turn.forgotten => Err(Refusal::conflict(FORGOTTEN)),
         Event::Fork => to(state),
         // A Person's message a turn ran first, that turn ended, and
         // nothing runs or waits in its Thread.
@@ -272,6 +283,8 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         Event::Rewind if turn.lanes => Err(Refusal::conflict(
             "The Task can go back once its sub-agents end.",
         )),
+        // Before the first, a session starts anew: it needs none.
+        Event::Rewind if turn.forgotten && !turn.opens => Err(Refusal::conflict(FORGOTTEN)),
         Event::Rewind => to(state),
         // A turn ends once, and the queue waits behind it when its Harness
         // stopped, whoever opened it (ADR 0018, decision 4), so a waiting

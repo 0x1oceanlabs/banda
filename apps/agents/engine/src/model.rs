@@ -216,7 +216,7 @@ pub struct Offer {
     #[serde(default)]
     pub plans: bool,
     /// What a message can start with to have the Harness run a command,
-    /// such as `/compact`.
+    /// such as `/compact`, or Banda, as `/clear` (#4733).
     #[serde(default)]
     pub slash_commands: Vec<SlashCommand>,
     /// The skills a message can name anywhere with `$` and a skill's
@@ -356,6 +356,11 @@ pub struct TurnView {
     #[ts(as = "Option<bool>", optional)]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub requeued: bool,
+    /// Its Thread's session holds nothing of it: its Person cleared the
+    /// conversation since, or its Harness lost it (#4733).
+    #[ts(as = "Option<bool>", optional)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub forgotten: bool,
     /// What a Person may do with it now.
     #[serde(default)]
     pub can: Can,
@@ -379,8 +384,9 @@ pub enum Now {
     /// The Agent went on by itself and asks its Person: it waits until
     /// they answer.
     Asks,
-    /// The turn that runs is stopping, or its queue is held: it waits
-    /// until the turn has stopped.
+    /// The turn that runs is stopping, its queue is held, or a message that
+    /// clears the conversation waits (#4733): it waits until the turn has
+    /// ended.
     Stopping,
     /// The engine drains before a restart: it waits in the queue and
     /// starts once Banda is back (ADR 0086, decision 6).
@@ -1482,6 +1488,11 @@ pub enum Fact in "agents/", version 1 {
         thread: ThreadId,
         now: Now,
         turns: Vec<TurnCan>,
+        /// Every turn that is [`TurnView::forgotten`], where there are
+        /// more or fewer than when it was last said.
+        #[ts(as = "Option<Vec<TurnId>>", optional)]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        forgotten: Vec<TurnId>,
     },
     /// The Thread is put away until `until`, or, without it, until the
     /// turn that runs ends (ADR 0074). Its author put it off.

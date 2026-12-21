@@ -884,6 +884,46 @@ test("whose turn a Person opened the engine says, and going back to it follows t
   expect(rewind).toEqual([true, false, true])
 })
 
+test("what the Agent forgot, the engine says: none of it forks, and only its first is gone back to (#4733)", () => {
+  const ran = (turn: string) => [
+    event(
+      "message.posted",
+      { item: `m-${turn}`, turn, text: "hi" },
+      { author: person }
+    ),
+    event("turn.started", { turn }),
+    event("turn.ended", { turn, state: "done" }),
+  ]
+  const stopped = () => [
+    event(
+      "message.posted",
+      { item: "m-s", turn: "s", text: "never read" },
+      { author: person }
+    ),
+    event("turn.ended", { turn: "s", state: "stopped" }),
+  ]
+  const before = play(...ran("u1"), ...stopped(), ...ran("u2"))
+  const cleared = apply(
+    before,
+    event("thread.can", {
+      thread: "t",
+      now: "starts",
+      turns: [],
+      forgotten: before.turns.map((turn) => turn.id),
+    })
+  )
+  const after = ran("u3").reduce(apply, cleared)
+  // Back to before the first message, a session starts anew.
+  const expected = {
+    fork: [false, false, false, true],
+    rewind: [true, false, false, true],
+  }
+  for (const can of ["fork", "rewind"] as const) {
+    expect(before.turns.map((turn) => turn.can[can])).not.toContain(false)
+    expect(after.turns.map((turn) => turn.can[can])).toEqual(expected[can])
+  }
+})
+
 test("a `now` this window does not know is carried, and the message is only Queued", () => {
   // An engine newer than the window says a `now` it has no words for
   // (ADR 0183): as this window's Stable did with `restarts`, it keeps it,

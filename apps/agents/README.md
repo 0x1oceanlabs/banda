@@ -385,6 +385,20 @@ A Task's list entry carries its Plan mode separately from its Plan steps
     `instead`, the model the session says runs in its place where no
     change of model says it. A compaction
     writes one too, where it starts.
+  - **`/clear`** (`clearing.rs`, #4733), Banda's own on every Harness: a
+    Person's message that is it alone (or `/reset` or `/new`, where the
+    Task has no command so named) asks the Harness nothing. Its turn drops
+    the sessions the Task had, on this Harness and those before, and ends
+    with the divider, whose `changed` says `cleared`; the log, the Plan and
+    the waits stay. The next message opens a new session, whose Agent is
+    told only what the Task owes, and a later move to another Harness hands
+    over nothing said before it. Sent into a turn, it waits for its end,
+    and what is sent after it waits behind it (`now` says `stopping`); while
+    sub-agents work, or its Agent went on by itself, it is refused, and holds the queue behind it.
+    A Task that waits for this one's turn is told nothing of it, and waits on. A session
+    the Harness lost and one cleared leave the same gap: each turn the session
+    does not hold is `forgotten`, as the Task as read and `thread.can` say,
+    and none of them is forked or gone back to.
   - Projects from before ADR 0006 kept their Agents in
     `.banda/agents/<name>.toml`, now `projects/<id>/agents/` (ADR 0026). Opening the module reads those files
     once to learn each older Thread's Harness, and leaves them as they are.
@@ -678,9 +692,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
 - **A failed turn says why, and what can be done.** Its class is one of:
   sign-in needed, usage limit (with when it resets, if the Harness says),
   Harness stopped, or provider error. A provider error with `refused` is a
-  command its Harness would refuse again, as Claude Code's `/clear` in a
-  Task: said in Banda's words and never tried again, by any door. It broke
-  nothing, so its Task calls as for a turn that ended (#4733). A session that cannot open on a
+  command its Harness would refuse again, as Claude Code's `/clear` with
+  more after it: said in Banda's words and never tried again, by any door.
+  It broke nothing, so its Task calls as for a turn that ended (#4733). A session that cannot open on a
   CLI older than the Harness's minimum says that, in Banda's words. The
   Thread's latest other turn that failed
   or was cut short can be tried again (`agents.retry`): its message goes
