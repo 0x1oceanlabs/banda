@@ -548,7 +548,10 @@ function applied(state: ThreadList, event: Event): ThreadList {
         threads.length === state.tasks.length &&
         (fact.kind === "thread.deleted" ||
           leftOf(state)?.some(
-            (one) => one.item === id && one.to === fact.payload.to && one.at === event.at
+            (one) =>
+              one.item === id &&
+              one.to === fact.payload.to &&
+              one.at === event.at
           ))
       )
         return state

@@ -439,6 +439,7 @@ pub async fn pack(
         images,
         mut files,
         earlier,
+        ..
     } = leaving;
     files.kept = rows.kept_in(&kept::folder(here.data()));
     // Its session's journal, where its Harness keeps it in its own home
@@ -802,7 +803,7 @@ pub async fn unpack(
     // The turns that wait in it start here once it left where it was
     // (`moved_on`).
     let (came, _) = came.held_while_carried(words);
-    let mut came = came.in_project((from.project, &from.name), here.id());
+    let mut came = came.in_project((from.project, &from.name), here.id(), &[thread]);
     let (staged, data) = (staging(here.data(), id), here.data().to_owned());
     let copied = staged.join("data");
     // From a Project that is none of this machine's, it comes from

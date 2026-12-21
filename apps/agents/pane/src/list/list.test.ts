@@ -534,7 +534,9 @@ test("a Thread moved to another Project leaves this list, and the other reads it
     { item: "side", to: "p2", at: tab.at },
     { item: "t1", to: "p2", at: out.at },
   ])
-  expect(leftOf(applyThreads(side, { ...tab, at: tab.at + 1, seq: tab.seq + 1 }))).toHaveLength(2)
+  expect(
+    leftOf(applyThreads(side, { ...tab, at: tab.at + 1, seq: tab.seq + 1 }))
+  ).toHaveLength(2)
   // Where each went is said once, for its Panes to follow (ADR 0150,
   // decision 7), and when, as the engine's list says it again: the list
   // only grows, and what it held stays the same.

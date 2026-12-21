@@ -13909,6 +13909,75 @@ async fn a_side_chat_can_move_with_a_session_the_task_used_before_a_switch() {
 }
 
 #[tokio::test]
+async fn an_unopened_side_chat_moves_even_when_its_task_cleared_the_source_session() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (task, _) = work.finish(None, "remember apples").await;
+    let old = work.side_chat(&task).await.unwrap();
+    work.finish(Some(&task), "remember later").await;
+    work.finish(Some(&task), "/clear").await;
+    work.finish(Some(&task), "remember pears").await;
+    work.move_to(work.person(), &task, home.project)
+        .await
+        .unwrap();
+    let side = home.side_chat(&task).await.unwrap();
+    assert_ne!(side, old);
+    let (sql, _) = store_in(root.path(), home.project);
+    let pending: Option<String> = sql
+        .query_row(
+            "SELECT evidence FROM agents_threads WHERE id = ?1",
+            [old.as_str().unwrap()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(pending.is_none(), "the old session stayed behind");
+    // The old tab still knows the Task only through its own cutoff.
+    let (_, read) = ask_read(&home, &old).await;
+    assert!(read.contains("[Person] remember apples"), "{read}");
+    assert!(
+        !read.contains("remember later") && !read.contains("pears"),
+        "{read}"
+    );
+    let (_, read) = ask_read(&home, &side).await;
+    assert!(!read.contains("apples"), "{read}");
+}
+
+#[tokio::test]
+async fn a_side_chat_keeps_links_to_its_task_local_when_both_move() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (other, _) = work.finish(None, "other").await;
+    let (task, _) = work.finish(None, "remember apples").await;
+    let side = work.side_chat(&task).await.unwrap();
+    work.send(Some(&side), "wait").await;
+    let at_work = work
+        .until(&side, |v| {
+            texts(v).contains(&"message: Waiting.".to_owned())
+        })
+        .await;
+    for recipient in [&task, &other] {
+        let tell = json!({ "thread": recipient, "project": work.project, "text": "noted" });
+        work.call(agent_of(&at_work), "agents.tell", tell)
+            .await
+            .unwrap();
+    }
+    work.rests(&side).await;
+    assert_eq!(
+        sent_named(&work.thread(&side).await),
+        [(None, None), (None, None)]
+    );
+    work.move_to(work.person(), &task, home.project)
+        .await
+        .unwrap();
+    assert_eq!(
+        sent_named(&home.thread(&side).await),
+        [(None, None), (Some("Work".to_owned()), None)]
+    );
+}
+
+#[tokio::test]
 async fn a_side_chat_and_its_task_do_not_wake_each_other_as_they_move() {
     let root = tempfile::tempdir().unwrap();
     let work = World::new(root.path()).await;
