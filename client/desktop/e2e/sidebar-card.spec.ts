@@ -43,6 +43,7 @@ import { GITHUB } from "../../../sdk/contract/test/built"
 import { fakeGh, standInGh } from "./gh"
 import { type Arc, newArc, put, withArc } from "./arc"
 import {
+  addWork,
   agentSays,
   call,
   finish,
@@ -192,21 +193,20 @@ async function focusShots(window: Window, name: string, card: Locator) {
   }
 }
 
-test("a card's three lines: Asks orange on its mark and time with its question, Failed red with why and nothing on its right, Done green with its note, Woke yellow; three lines for the rest too, grouped by Project as well (ADR 0098, S6a)", async () => {
+test("a card's lines by its section: two in Your turn, its question, why it failed, its note and who put it off, with the call's colour on its mark alone; one for the rest (ADR 0098, S6a; ADR 0206)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
+  window = await startWindow({ look: 'mode = "dark"\n' })
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
 
   const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
-  const asks = cardOf(panel, "please ask first")
-  const failed = cardOf(panel, "fail now")
-  const done = cardOf(panel, "wait toast")
-  const woke = cardOf(panel, "nap one")
-  const open = cardOf(panel, "read one")
-  const working = cardOf(panel, "wait one")
+  const asks = cardOf(sidebar, "please ask first")
+  const failed = cardOf(sidebar, "fail now")
+  const done = cardOf(sidebar, "wait toast")
+  const woke = cardOf(sidebar, "nap one")
+  const open = cardOf(sidebar, "read one")
+  const working = cardOf(sidebar, "wait one")
   // The list holds still under the pointer: it leaves.
   await leaveSidebar(page)
 
@@ -244,7 +244,7 @@ test("a card's three lines: Asks orange on its mark and time with its question, 
     text: "please ask first",
     settings: null,
   })
-  await expect(asks).toContainText("Asks Run a check")
+  await expect(asks).toContainText("Run a check")
   await send(window, "wait toast")
   await agentSays(window, "notify", { text: "Toast and a test added" })
   finish(window, "wait toast")
@@ -255,99 +255,55 @@ test("a card's three lines: Asks orange on its mark and time with its question, 
   const attention = await tokenOf(page, "--attention")
   const destructive = await tokenOf(page, "--destructive")
   const added = await tokenOf(page, "--added")
-  const yellow = await tokenOf(page, "--woke-text")
+  const yellow = await tokenOf(page, "--woke")
 
-  // Asks: orange on its mark and its time, and nowhere else; line 2 says
-  // Asks and its question, in the text's colours.
-  await expect(asks).toHaveAttribute("data-tone", "attention")
-  await expect(linesOf(asks)).toHaveCount(3)
-  expect(await markColourOf(asks)).toBe(attention)
-  expect(await colourOf(asks.locator("[data-time]"))).toBe(attention)
-  expect(
-    await colourOf(linesOf(asks).nth(1).locator(":scope > span"))
-  ).not.toBe(attention)
-  expect(
-    await colourOf(asks.getByText("please ask first", { exact: true }).first())
-  ).not.toBe(attention)
+  // Each has two lines. Its call's colour is its mark's alone, and so is
+  // its word, which a screen reader hears in its name: line 2 says the
+  // question, why it failed, the note, or who put it off.
+  for (const [card, tone, colour, word, says] of [
+    [asks, "attention", attention, "Asks", /^Run a check/],
+    [failed, "destructive", destructive, "Failed", /\S/],
+    [done, "added", added, "Done", /^Toast and a test added$/],
+    [woke, "woke", yellow, "Woke", /^You put it off /],
+  ] as const) {
+    await expect(card).toHaveAttribute("data-tone", tone)
+    await expect(card).toHaveAccessibleName(new RegExp(`, ${word}, `))
+    await expect(linesOf(card)).toHaveCount(2)
+    expect(await markColourOf(card)).toBe(colour)
+    expect(await colourOf(card.locator("[data-time]"))).not.toBe(colour)
+    const line = linesOf(card).nth(1).locator(":scope > span").first()
+    await expect(line).toHaveText(says)
+    expect(await colourOf(line)).not.toBe(colour)
+  }
 
-  // Failed: red on its mark and time, says why, and nothing on the right
-  // of line 2.
-  await expect(failed).toHaveAttribute("data-tone", "destructive")
-  await expect(linesOf(failed).nth(1)).toContainText(/^Failed \S/)
-  await expect(linesOf(failed).nth(1).locator(":scope > *")).toHaveCount(1)
-  expect(await markColourOf(failed)).toBe(destructive)
-  expect(await colourOf(failed.locator("[data-time]"))).toBe(destructive)
-
-  // Done: green on its mark and time, with its note, which is never red,
-  // nor green.
-  await expect(done).toContainText("Done Toast and a test added")
-  await expect(done).toHaveAttribute("data-tone", "added")
-  expect(await markColourOf(done)).toBe(added)
-  expect(await colourOf(done.locator("[data-time]"))).toBe(added)
-  const note = linesOf(done).nth(1).locator(":scope > span")
-  expect(await colourOf(note)).not.toBe(destructive)
-  expect(await colourOf(note)).not.toBe(added)
-
-  // Woke: yellow on its time, darker as small text on a light theme; it
-  // says who put it off.
-  await expect(woke).toHaveAttribute("data-tone", "woke")
-  await expect(linesOf(woke).nth(1)).toContainText(/^Woke You put it off /)
-  expect(await colourOf(woke.locator("[data-time]"))).toBe(yellow)
-
-  // Open and at work: three lines each too, with no colour; the time is
-  // short.
-  await expect(linesOf(open)).toHaveCount(3)
-  await expect(linesOf(working)).toHaveCount(3)
+  // Open and at work: one line each, with no colour; the time is short.
+  await expect(linesOf(open)).toHaveCount(1)
+  await expect(linesOf(working)).toHaveCount(1)
   await expect(open).not.toHaveAttribute("data-tone")
   await expect(working.locator("[data-time]")).toHaveText(/^(now|\d+[smh])$/)
-  // The open Thread's card has a fill of the text, with no shadow and no
-  // border.
   await open.click()
   await expect(open).toHaveAttribute("aria-current", "true")
-  expect(await open.evaluate((one) => getComputedStyle(one).boxShadow)).toBe(
-    "none"
-  )
   await shots(window, "inbox", {
-    "turn-3-asks": asks,
-    "turn-3-failed": failed,
-    "turn-3-done": done,
-    "turn-3-woke": woke,
-    "open-3": open,
-    "working-3": working,
+    "turn-asks": asks,
+    "turn-failed": failed,
+    "turn-done": done,
+    "turn-woke": woke,
+    open,
+    working,
   })
 
-  // Later and the Archive: three lines each.
-  const tab = (name: string) =>
-    sidebar.getByRole("tab", { name: new RegExp(`^${name}`) })
-  await tab("Later").click()
-  const later = cardOf(panel, "sleep one")
-  await expect(linesOf(later)).toHaveCount(3)
+  // Later and the Archive, folded until a click: one line each.
+  await placeOf(sidebar, "Later").first().click()
+  const later = cardOf(sidebar, "sleep one")
+  await expect(linesOf(later)).toHaveCount(1)
   // On 24 hours, whatever the system's locale: "18:30" or "Wed 9:00".
   await expect(later.locator("[data-time]")).toHaveText(
     /^([A-Z][a-z]{2} )?\d{1,2}:\d\d$/
   )
-  await shots(window, "later", { "later-3": later })
-  await tab("Archive").click()
-  const archived = cardOf(panel, "old one")
-  await expect(linesOf(archived)).toHaveCount(3)
-  await shots(window, "archive", { "archive-3": archived })
-  await tab("Inbox").click()
-  await leaveSidebar(page)
-
-  // Grouped by Project, the cards keep three lines: line 3 leaves the
-  // Project to the header.
-  writeFileSync(join(window.dir, "config/sidebar.toml"), 'group = "project"\n')
-  await expect(placeOf(sidebar, "Work").first()).toBeVisible()
-  for (const card of [asks, failed, woke, open]) {
-    await expect(linesOf(card)).toHaveCount(3)
-    await expect(linesOf(card).nth(2)).not.toContainText("Work")
-  }
-  await shots(window, "grouped", {
-    "turn-3-asks": asks,
-    "turn-3-failed": failed,
-    "turn-3-done": done,
-    "turn-3-woke": woke,
-  })
+  await placeOf(sidebar, "Archive").first().click()
+  const archived = cardOf(sidebar, "old one")
+  await expect(linesOf(archived)).toHaveCount(1)
+  await shots(window, "later", { later, archived })
 })
 
 test("a Thread away from its Project's workspace bears a small diamond at the start of line 3's right, which the card's acts never cover: the Later clock, or Wake in Later (ADR 0102, decision 6; S6b)", async () => {
@@ -458,17 +414,17 @@ test("a Thread away from its Project's workspace bears a small diamond at the st
   await focusShots(window, "away-later-3", stray)
 })
 
-/** The Inbox, with the counts always on the bar. */
-const INBOX = 'group = "none"\n[bar]\nshow = "always"\n'
+/** The counts always on the bar. */
+const COUNTS = '[bar]\nshow = "always"\n'
 
 /** A title too long for a card of the sidebar. */
 const LONG = "Bench the window tests on arc against the new sidebar cards"
 
-test("another machine's card is an ordinary card, its icon on line 3; a long title fades out at its end and shows whole beside the sidebar after a 500 ms rest, one that fits gets no fade and no tooltip; the small inbox draws the same cards (ADR 0098, S6b; #1067)", async () => {
+test("another machine's card is an ordinary card, its icon on line 2; a long title fades out at its end and shows whole beside the sidebar after a 500 ms rest, one that fits gets no fade and no tooltip; the small inbox draws each with its Project and its machine (ADR 0098, S6b; #1067)", async () => {
   test.setTimeout(300_000)
   // arc holds two Threads done in its Project banda; this machine, named
-  // mac, one in Work. The sidebar is the Inbox, so arc's cards stand among
-  // mac's, and the counts are always on the bar.
+  // mac, one in Work. arc's cards stand among mac's, and the counts are
+  // always on the bar.
   arc = newArc()
   stopArc = await arc.start()
   const folder = join(arc.code.arc, "banda")
@@ -481,38 +437,36 @@ test("another machine's card is an ordinary card, its icon on line 3; a long tit
       .toBe("done")
   }
   window = await withArc(arc, {
-    old: true,
-    sidebar: INBOX,
+    sidebar: COUNTS,
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
   })
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
   const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
   await leaveSidebar(page)
   await send(window, "Sidebar for arc")
-  const mac = cardOf(panel, "Sidebar for arc")
-  const there = cardOf(panel, LONG)
-  const fits = cardOf(panel, "Done on arc")
+  const mac = cardOf(sidebar, "Sidebar for arc")
+  const there = cardOf(sidebar, LONG)
+  const fits = cardOf(sidebar, "Done on arc")
   await expect(there).toBeVisible()
   await expect(mac).toBeVisible()
 
-  // Both are ordinary cards: three lines each, drawn alike; arc's names
-  // its machine on line 3, its icon and its name, and on no other line;
-  // mac's names none, as this machine's.
+  // Both are ordinary cards: two lines each, drawn alike; arc's names its
+  // machine on line 2, by its icon, whose name a screen reader hears, and
+  // on no other line; mac's names none, as this machine's.
   for (const card of [mac, there, fits])
-    await expect(linesOf(card)).toHaveCount(3)
+    await expect(linesOf(card)).toHaveCount(2)
   expect(await there.getAttribute("class")).toBe(
     await mac.getAttribute("class")
   )
-  const third = linesOf(there).nth(2)
-  await expect(third.locator('[data-machine-icon="server"]')).toBeVisible()
-  await expect(third).toContainText("banda")
-  await expect(third).toContainText("arc")
+  const arcMark = linesOf(there).nth(1).locator('[data-machine-card="arc"]')
+  await expect(arcMark.locator('[data-machine-icon="server"]')).toBeVisible()
+  await expect(arcMark.locator(".sr-only")).toHaveText("arc")
   await expect(there.locator("[data-machine-icon]")).toHaveCount(1)
   await expect(mac.locator("[data-machine-icon]")).toHaveCount(0)
-  await expect(linesOf(mac).nth(2)).toContainText("Work")
+  await expect(there).toHaveAttribute("aria-description", /banda/)
+  await expect(mac).toHaveAttribute("aria-description", /Work/)
 
   // The long title fades out at its end, with no "…"; one that fits has
   // no mask at all.
@@ -573,22 +527,9 @@ test("another machine's card is an ordinary card, its icon on line 3; a long tit
   }
   await shots(window, "machines", { mac, arc: there }, "s6b")
 
-  // Asked for its icon alone (`[machines] rows = "icon"`, ADR 0095), arc's
-  // card draws no name on line 3, which only a screen reader hears; named
-  // again, it draws it.
-  const sidebarToml = join(window.dir, "config/sidebar.toml")
-  const arcMark = third.locator('[data-machine-card="arc"]')
-  await expect(arcMark.locator(".sr-only")).toHaveCount(0)
-  writeFileSync(sidebarToml, `${INBOX}[machines]\nrows = "icon"\n`)
-  await expect(arcMark.locator(".sr-only")).toHaveText("arc")
-  await expect(arcMark.locator('[data-machine-icon="server"]')).toBeVisible()
-  await shots(window, "icon", { arc: there }, "s6b")
-  writeFileSync(sidebarToml, INBOX)
-  await expect(arcMark.locator(".sr-only")).toHaveCount(0)
-
   // The small inbox the counts open, with the sidebar hidden, draws each
-  // as the sidebar's card of three lines: its mark, its title, its time,
-  // its Project, and arc's icon where it is arc's.
+  // as the card of three lines: its mark, its title, its time, its
+  // Project, and arc's icon where it is arc's.
   const counts = page.getByRole("banner").getByRole("button", { name: /done/ })
   const waiting = page.getByRole("dialog", { name: "Inbox" })
   const items = waiting.getByRole("option")
@@ -695,7 +636,6 @@ process.exit(1)
   for (const name of GITHUB) process.env[name] = "ghp_the_shell_s"
   try {
     window = await startWindow({
-      old: true,
       env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
     })
   } finally {
@@ -819,27 +759,25 @@ test("a working card says what its Agent does as its Mark shows it: the command 
   // Stuck comes by the engine's clock (ADR 0169, decision 3): here after
   // 15 s of nothing said.
   window = await startWindow({
-    old: true,
     look: 'mode = "dark"\n',
     stuck: 15_000,
   })
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   // The page's clock is moved on by hand later, its timers made anew: a
   // card says how long ago by it.
   await page.clock.install()
   await page.reload()
   const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
   await expect(sidebar).toBeVisible()
   await leaveSidebar(page)
   for (const title of ["card one", "card two", "card three"])
     await send(window, title)
-  const runs = cardOf(panel, "card one")
-  const silent = cardOf(panel, "card two")
-  const limited = cardOf(panel, "card three")
+  const runs = cardOf(sidebar, "card one")
+  const silent = cardOf(sidebar, "card two")
+  const limited = cardOf(sidebar, "card three")
   for (const card of [runs, silent, limited])
-    await expect(linesOf(card)).toHaveCount(3)
+    await expect(linesOf(card)).toHaveCount(2)
 
   // The pointer rests on the list; each Agent starts work again.
   await runs.hover()
@@ -864,30 +802,30 @@ test("a working card says what its Agent does as its Mark shows it: the command 
   await expect(said(silent)).toHaveText("No events for 3m", { timeout: 40_000 })
   await expect(markOf(silent)).toHaveAttribute("data-doing", "stuck")
 
-  // Away, each goes to Working, of three lines still. At its limit, line
-  // 1's right says when it goes on; a screen reader hears what each does.
+  // Away, each goes to Working, of one line there. At its limit, its right
+  // says when it goes on; a screen reader hears what each does.
   const goesOn = (await said(limited).textContent())!.replace(
     "Usage limit · goes on at ",
     ""
   )
   await leaveSidebar(page)
-  await sidebar.getByRole("tab", { name: /^Working/ }).click()
-  await expect(linesOf(limited)).toHaveCount(3)
+  await expect(cardOf(placeOf(sidebar, "Working"), "card three")).toBeVisible()
+  await expect(linesOf(limited)).toHaveCount(1)
   await expect(limited.locator("[data-time]")).toHaveText(goesOn)
   await expect(limited).toHaveAccessibleName(
     new RegExp(`^card three, Working, goes on `)
   )
   await expect(limited).toHaveAttribute(
     "aria-description",
-    new RegExp(`^Usage limit\\. goes on at ${goesOn}\\. Work\\. `)
+    new RegExp(`^Usage limit\\. goes on at ${goesOn}\\. Work$`)
   )
   await expect(silent).toHaveAttribute(
     "aria-description",
-    /^No events for 3 minutes\. Work\. /
+    /^No events for 3 minutes\. Work$/
   )
 })
 
-/** What each Agent in the Working tab's shot does, as the fake Agent is
+/** What each Agent in the shot of Working does, as the fake Agent is
  * told it, under a title of the kind a Person gives. */
 const AT_WORK = [
   ["Plan the Later picker", "doing think about it"],
@@ -903,21 +841,20 @@ const AT_WORK = [
   ["waybar: show Banda's counts", "limit wait"],
 ] as const
 
-// The Working tab with ten Agents each at something else, one that says
+// Working with ten Agents each at something else, one that says
 // nothing and one at its usage limit, at 1440x900, dark and light, as
 // test-results/sidebar-m3b-working-<mode>.png, and the sidebar alone as
 // sidebar-m3b-working-list-<mode>.png.
-test("the Working tab: ten Agents each at something else, one stuck and one at its usage limit, in dark and light (ADR 0099, M3b)", async () => {
+test("Working: ten Agents each at something else, one stuck and one at its usage limit, in dark and light (ADR 0099, M3b)", async () => {
   test.setTimeout(240_000)
   // Stuck comes by the engine's clock (ADR 0169, decision 3): here after
   // 90 s of nothing said.
   window = await startWindow({
-    old: true,
     look: 'mode = "dark"\n',
     stuck: 90_000,
   })
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
   await page.clock.install()
   await page.reload()
@@ -938,21 +875,20 @@ test("the Working tab: ten Agents each at something else, one stuck and one at i
   await start("silent 600", "Keep awake while Agents work")
   await page.waitForTimeout(75_000)
   for (const [title, text] of AT_WORK) await start(text, title)
-  await sidebar.getByRole("tab", { name: /^Working/ }).click()
-  const panel = sidebar.getByRole("tabpanel")
-  await expect(panel.locator("[data-row]")).toHaveCount(AT_WORK.length + 1)
+  const working = placeOf(sidebar, "Working")
+  await expect(working.first()).toHaveText(`Working · ${AT_WORK.length + 1}`)
   await page.clock.fastForward("02:00")
-  const stuck = cardOf(panel, "Keep awake while Agents work")
+  const stuck = cardOf(sidebar, "Keep awake while Agents work")
   await expect(markOf(stuck)).toHaveAttribute("data-doing", "stuck", {
     timeout: 40_000,
   })
   for (const [title] of AT_WORK)
-    await expect(markOf(cardOf(panel, title))).not.toHaveAttribute(
+    await expect(markOf(cardOf(sidebar, title))).not.toHaveAttribute(
       "data-doing",
       "stuck"
     )
   await expect(
-    cardOf(panel, "waybar: show Banda's counts").locator("[data-time]")
+    cardOf(sidebar, "waybar: show Banda's counts").locator("[data-time]")
   ).toHaveText(new RegExp(`^${GOES_ON}$`))
   await expect(page.locator("aside [data-news]")).toHaveCount(0)
   await shots(window, "working", { list: sidebar }, "m3b")
