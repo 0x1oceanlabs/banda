@@ -5,7 +5,7 @@
  * (`stack.ts`, ADR 0110, step 3), and the part an App asks for
  * (`part.tsx`, ADR 0116).
  */
-export { POPUP } from "./stack"
+export { awayTo, POPUP } from "./stack"
 export {
   closeTop,
   Layered,
