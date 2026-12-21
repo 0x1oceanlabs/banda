@@ -2264,12 +2264,7 @@ test("an extension's button shows its popup, which opens a tab", async () => {
 
   // A tab it opens is a tab of this browser, and shows. The popup closes
   // as it does, so nothing waits on the page it ran in.
-  await app.evaluate(({ webContents }, url) => {
-    const popup = webContents
-      .getAllWebContents()
-      .find((each) => each.getURL().endsWith("/popup.html"))
-    void popup?.executeJavaScript(`void openTab(${JSON.stringify(url)})`)
-  }, `${address}/delta`)
+  await openInPopup(app, `${address}/delta`)
   await expect(tabs.getByRole("tab")).toHaveText(["Alpha", "Delta"])
   await expect(tabs.getByRole("tab", { name: "Delta" })).toHaveAttribute(
     "aria-selected",
@@ -2279,10 +2274,82 @@ test("an extension's button shows its popup, which opens a tab", async () => {
   await expect.poll(() => popupBox(app)).toBeNull()
 })
 
-/** Where an extension's popup shows in the window; none while none does. */
-function popupBox(app: ElectronApplication) {
-  return app.evaluate(({ BrowserWindow }) => {
-    const views = BrowserWindow.getAllWindows()[0]?.contentView.children ?? []
+test("with a Task in a window of its own, an extension's popup shows there, and the tab it opens is one of the browser there (#4889)", async () => {
+  const address = await serve({
+    "/": "<title>Alpha</title>",
+    "/delta": "<title>Delta</title>",
+    "/epsilon": "<title>Epsilon</title>",
+    "/gamma": "<title>Gamma</title>",
+  })
+  const { files } = storeExtension()
+  window = await startWindow({ files })
+  const { app, page } = window
+  const { composer } = await cardTask(window, "start")
+  const bar = await openBrowser(page)
+  await bar.fill(address)
+  await bar.press("Enter")
+  await expect(page.getByRole("region", { name: "Alpha" })).toBeVisible()
+  await composer.click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
+  await popped.waitForLoadState()
+  await liesOver(popped.locator("[data-holds]"))
+  await popped.setViewportSize({ width: 1280, height: 800 })
+
+  await popped.getByRole("button", { name: "Extensions" }).click()
+  await popped.getByRole("button", { name: "Pin Fixture" }).click()
+  await popped.keyboard.press("Escape")
+  const button = popped.getByRole("button", { name: /^Fixture/ })
+  await button.click()
+  const there = new URL(popped.url()).hash
+  await expect.poll(() => popupBox(app, there)).not.toBeNull()
+  const under = (await button.boundingBox())!
+  const shown = (await popupBox(app, there))!
+  expect(shown.y).toBeGreaterThan(under.y + under.height)
+
+  await openInPopup(app, `${address}/delta`)
+  const tabs = popped.getByRole("tablist", { name: "Tabs" }).getByRole("tab")
+  await expect(tabs).toHaveText(["Alpha", "Delta"])
+  await expect(tabs.last()).toHaveAttribute("aria-selected", "true")
+  await expect.poll(() => popupBox(app, there)).toBeNull()
+  await expect(page.locator("webview")).toHaveCount(0)
+
+  // With a browser in Banda's window too, each window's button shows the
+  // popup in its own, at the first click, and its tab opens there, though
+  // a headless window says not that it took the focus.
+  await cardTask(window, "second")
+  const here = await openBrowser(page)
+  await here.fill(`${address}/gamma`)
+  await here.press("Enter")
+  await expect(page.getByRole("region", { name: "Gamma" })).toBeVisible()
+  await page.getByRole("button", { name: /^Fixture/ }).click()
+  await expect.poll(() => popupBox(app)).not.toBeNull()
+  await button.click()
+  await expect.poll(() => popupBox(app, there)).not.toBeNull()
+  expect(await popupBox(app)).toBeNull()
+  await openInPopup(app, `${address}/epsilon`)
+  await expect(tabs).toHaveText(["Alpha", "Delta", "Epsilon"])
+})
+
+/** Asks the extension's popup for a tab at `url`. Its answer is not
+ * waited for: the popup closes as the tab takes the focus. */
+const openInPopup = (app: ElectronApplication, url: string) =>
+  app.evaluate(({ webContents }, url) => {
+    const popup = webContents
+      .getAllWebContents()
+      .find((each) => each.getURL().endsWith("/popup.html"))
+    void popup?.executeJavaScript(`void openTab(${JSON.stringify(url)})`)
+  }, url)
+
+/** Where an extension's popup shows in the window at `hash`, Banda's as it
+ * is left out; none while none does. */
+function popupBox(app: ElectronApplication, hash = "") {
+  return app.evaluate(({ BrowserWindow }, hash) => {
+    const window = BrowserWindow.getAllWindows().find(
+      (each) => new URL(each.webContents.getURL()).hash === hash
+    )
+    const views = window?.contentView.children ?? []
     const popup = views.find(
       (view) =>
         "webContents" in view &&
@@ -2291,7 +2358,7 @@ function popupBox(app: ElectronApplication) {
           .endsWith("/popup.html")
     )
     return popup?.getBounds() ?? null
-  })
+  }, hash)
 }
 
 test("a page that paints no background lies on white, as in a browser, unless it asks for dark", async () => {

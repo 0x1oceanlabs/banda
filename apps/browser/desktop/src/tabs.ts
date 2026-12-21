@@ -32,8 +32,13 @@ import { asRefused } from "./refused"
 /** How long a Pane has to make a tab it was asked for. */
 const CREATING = "10 seconds"
 
-/** A tab asked for: at `url`, blank when left out, in the Pane in front. */
-export type Creating = { url?: string }
+/** A tab asked for: at `url`, blank when left out, in the window of the
+ * page `by`, a Pane's own too (#4889), in the Pane in front there; in
+ * Banda's with none, or one gone. */
+export type Creating = { url?: string; by?: WebContents }
+
+/** News of a tab, by its page. */
+type TabNews = Extract<BrowserNews, { from: number }>
 
 /** A tab's page attached, or went. */
 export type Change = { kind: "attached" | "gone"; page: WebContents }
@@ -93,7 +98,7 @@ export class Tabs extends Context.Service<
     created(request: string, page: number | null): Effect.Effect<void>
     /** Tells the Panes `news` of their tabs: that of a tab in the window
      * that holds its page, Banda's or a Pane's own (#4887). */
-    tell(news: BrowserNews): void
+    tell(news: TabNews): void
   }
 >()("banda/Tabs") {
   static readonly layer = Layer.effect(Tabs)(
@@ -110,14 +115,8 @@ export class Tabs extends Context.Service<
       /** Tabs asked for, until a Pane made their pages. */
       const creating = new Map<string, Deferred.Deferred<number | null>>()
       const publish = (change: Change) => PubSub.publishUnsafe(changed, change)
-      const tell = (news: BrowserNews) =>
-        tellPage(
-          "from" in news
-            ? windowOf(pageOf(news.from))
-            : window.now()?.webContents,
-          BROWSER_BRIDGE.listen,
-          news
-        )
+      const tell = (news: TabNews) =>
+        tellPage(windowOf(pageOf(news.from)), BROWSER_BRIDGE.listen, news)
       /** Says `lending` of `lend`, the lend of `page`: to its Pane, unless
        * the page went, and to what follows the lends. */
       const said = (page: WebContents, lend: Lend, lending: Lending) => {
@@ -193,12 +192,16 @@ export class Tabs extends Context.Service<
         },
         byHands: (tab) => acting.has(tab),
         lends: Stream.fromPubSub(lendChanges),
-        create: ({ url = "about:blank" } = {}) =>
+        create: ({ url = "about:blank", by } = {}) =>
           Effect.gen(function* () {
             const request = randomUUID()
             const made = yield* Deferred.make<number | null>()
             creating.set(request, made)
-            tell({ kind: "create", request, url })
+            tellPage(
+              windowOf(by) ?? window.now()?.webContents,
+              BROWSER_BRIDGE.listen,
+              { kind: "create", request, url }
+            )
             const id = yield* Deferred.await(made).pipe(
               Effect.timeoutOption(CREATING),
               Effect.ensuring(Effect.sync(() => creating.delete(request)))

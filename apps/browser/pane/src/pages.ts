@@ -777,24 +777,34 @@ export function frontHolder(project?: ProjectId): Holder | undefined {
   return fronts.findLast(fits) ?? [...holding].findLast(fits)
 }
 
-/** Opens a tab at `url` for an extension, where it goes; the tab's ID. */
-type Opener = (url: string) => string
+/** Opens a tab at `url` for an extension, where it goes; the tab's ID,
+ * or none where nothing takes it. */
+type Opener = (url: string) => string | undefined
+
+/** In the browser the Person was in last, where no module starts: a
+ * Pane's own window (#4889). */
+const inFront: Opener = (url) => {
+  const id = newId()
+  const holder = frontHolder()
+  holder?.open(url, { id })
+  return holder && id
+}
 
 /** Where a tab an extension asks for opens: the module's start sets it,
  * as the window lets it find and open Panes. */
-let opener: Opener | null = null
+let opener = inFront
 
 /** Sets where a tab an extension asks for opens; returns how to stop. */
 export function openWith(open: Opener): () => void {
   opener = open
   return () => {
-    if (opener === open) opener = null
+    if (opener === open) opener = inFront
   }
 }
 
 /** Makes the tab an extension asked for, and tells the desktop its page. */
 function create(request: string, url: string): void {
-  const id = opener?.(url)
+  const id = opener(url)
   const page = id ? pageOf(id, url) : null
   if (!page) browserHost()?.created(request, null)
   else page.attached((contents) => browserHost()?.created(request, contents))

@@ -139,7 +139,9 @@ PR.
     Agent's mark and keeps drawing while hidden; a click on the mark sends
     `browser.stop`, which ends every session on it. A tab an extension
     asks for goes to the browser the Person was in last, or opens a new
-    one, through the browser module's `start` (`openFromExtension`);
+    one, through the browser module's `start` (`openFromExtension`); it
+    is asked of the window of the page the Person looks at, and in a
+    Pane's own goes to the browser there (#4889);
     tabs asked for while that new Pane is not drawn yet wait for it and
     go into it, each with the ID the extension was told (#4554).
     A tab waits so for a Pane `placeBeside` opened in its window, by
