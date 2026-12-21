@@ -6,6 +6,7 @@ import type { Status } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 
 import { PAUSED } from "./losses"
+import type { Asking } from "./pairing"
 
 /** What a row says under a Task's title: the word of what calls, and
  * what it is about. A Question is said by its own title; else the first
@@ -171,3 +172,28 @@ export const notAsked = (read: "cut" | undefined): string =>
   read === "cut"
     ? "This invitation's link does not read: it is cut short or mistyped. Copy it whole, or make a new one on your machine."
     : "This is not an invitation's link."
+
+/** The machine speaks for itself. Before a socket opens, the link says
+ * why. Only Banda's relay needs the manual step until #4960. */
+export function notPaired(
+  asking: Asking,
+  relay: string,
+  why?: string
+): string | undefined {
+  if (asking.state === "refused") return asking.refusal.message
+  if (asking.state !== "lost") return undefined
+  // platform/link wraps the reason in Link::refused.
+  if (
+    relay === "https://relay.banda.so" &&
+    why === "the relay refuses this device (this relay does not know this key)"
+  )
+    return "This phone is not let in yet. Ask whoever set up your machines to add it, then scan a new invitation."
+
+  // A tailnet invitation reads like a relay's but the phone cannot use it.
+  return [
+    "The machine did not answer",
+    why ? ` (${why})` : "",
+    ". Check that it is on, and that this is the invitation's first link: ",
+    "the phone reaches a machine through its relay only. Then try again.",
+  ].join("")
+}
