@@ -179,16 +179,28 @@ impl Renamed {
         filter
     }
 
+    /// The names a module called `now` had before.
+    fn before<'a>(&'a self, now: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+        (self.0.iter())
+            .filter(move |(_, n)| *n == now)
+            .map(|(was, _)| *was)
+    }
+
+    /// Whether a log holds the events of `module` under one name only.
+    fn alone(&self, module: &str) -> bool {
+        self.before(self.now(module)).next().is_none()
+    }
+
     /// Every id a log may hold the events of `module` under, as a JSON
     /// list: its name now and those it had before.
     fn held(&self, module: &str) -> String {
         let now = self.now(module);
-        let before = self
-            .0
-            .iter()
-            .filter(|(_, n)| *n == now)
-            .map(|(was, _)| *was);
-        serde_json::json!(std::iter::once(now).chain(before).collect::<Vec<_>>()).to_string()
+        serde_json::json!(
+            std::iter::once(now)
+                .chain(self.before(now))
+                .collect::<Vec<_>>()
+        )
+        .to_string()
     }
 }
 
@@ -251,12 +263,27 @@ pub(crate) fn append(sql: &Connection, event: &mut Event) -> rusqlite::Result<()
     Ok(())
 }
 
-/// The events after `?1` that match a filter: its module `?2`, subject `?3`
-/// and kinds `?5`, as [`matching`] binds them.
-const AFTER_MATCHING: &str = "seq > ?1 AND (?2 IS NULL OR module IN (SELECT value FROM json_each(?2))) AND (?3 IS NULL OR subject = ?3)
-           AND (?5 IS NULL OR kind IN (SELECT value FROM json_each(?5)))";
+/// The events after `?1` that match `filter`: its module `?2`, subject `?3`
+/// and kinds `?5`, as [`matching`] binds them. A filter that names a subject
+/// and a module with no name before is read by the subject's index, in its
+/// order, which needs the module as one value and no `IS NULL` beside it:
+/// on a log 100,000 events on, one subject's catch-up goes from 48 to 17 ms
+/// (#4840). Any other filter is read along the log, as a module of many
+/// names, or a module's index alone, would sort what it reads.
+fn after_matching(filter: &EventFilter, renamed: &Renamed) -> String {
+    let by_subject = filter.subject.is_some()
+        && (filter.module.as_deref()).is_some_and(|module| renamed.alone(module));
+    let module_and_subject = if by_subject {
+        "module = json_extract(?2, '$[0]') AND subject = ?3"
+    } else {
+        "(?2 IS NULL OR module IN (SELECT value FROM json_each(?2))) AND (?3 IS NULL OR subject = ?3)"
+    };
+    format!(
+        "seq > ?1 AND {module_and_subject} AND (?5 IS NULL OR kind IN (SELECT value FROM json_each(?5)))"
+    )
+}
 
-/// [`AFTER_MATCHING`]'s parameters for `filter` after `after`, with `?4`
+/// [`after_matching`]'s parameters for `filter` after `after`, with `?4`
 /// what its statement takes: how many to read, or to pass over.
 fn matching<'a>(
     after: i64,
@@ -281,8 +308,9 @@ pub(crate) fn after(
     limit: usize,
     renamed: &Renamed,
 ) -> rusqlite::Result<Vec<Event>> {
+    let matches = after_matching(filter, renamed);
     let mut statement = sql.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM kernel_events WHERE {AFTER_MATCHING} ORDER BY seq LIMIT ?4"
+        "SELECT {COLUMNS} FROM kernel_events WHERE {matches} ORDER BY seq LIMIT ?4"
     ))?;
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
     let rows = statement.query_map(matching(after, filter, limit, renamed), from_row)?;
@@ -299,8 +327,9 @@ pub(crate) fn beyond(
     count: i64,
     renamed: &Renamed,
 ) -> rusqlite::Result<bool> {
+    let matches = after_matching(filter, renamed);
     let mut statement = sql.prepare_cached(&format!(
-        "SELECT EXISTS (SELECT 1 FROM kernel_events WHERE {AFTER_MATCHING} LIMIT 1 OFFSET ?4)"
+        "SELECT EXISTS (SELECT 1 FROM kernel_events WHERE {matches} LIMIT 1 OFFSET ?4)"
     ))?;
     statement.query_row(matching(after, filter, count, renamed), |row| row.get(0))
 }
@@ -373,4 +402,59 @@ pub(crate) fn head(sql: &Connection) -> rusqlite::Result<i64> {
         [],
         |row| row.get(0),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{KERNEL, KERNEL_MIGRATIONS, migrate};
+
+    /// How SQLite reads the events after a place that match `filter`.
+    fn plan(filter: &EventFilter, renamed: &Renamed) -> String {
+        let mut sql = Connection::open_in_memory().unwrap();
+        migrate(&mut sql, KERNEL, KERNEL_MIGRATIONS).unwrap();
+        let matches = after_matching(filter, renamed);
+        let explain = format!(
+            "EXPLAIN QUERY PLAN SELECT seq FROM kernel_events WHERE {matches} ORDER BY seq LIMIT ?4"
+        );
+        let mut statement = sql.prepare(&explain).unwrap();
+        let params = matching(0, filter, 500, renamed);
+        let rows = statement
+            .query_map(params, |row| row.get::<_, String>(3))
+            .unwrap();
+        rows.map(Result::unwrap).collect::<Vec<_>>().join(" / ")
+    }
+
+    #[test]
+    fn a_subject_is_read_by_its_index_and_any_other_filter_along_the_log_and_none_sorts() {
+        let of = |module: &str, subject: Option<&str>, kinds: Option<&[&str]>| EventFilter {
+            module: Some(module.to_owned()),
+            subject: subject.map(str::to_owned),
+            kinds: kinds.map(|kinds| kinds.iter().map(|&kind| kind.to_owned()).collect()),
+        };
+        let renamed = Renamed::of([("now", &["was"][..])].into_iter());
+        let by_subject = [
+            of("one", Some("its"), None),
+            of("one", Some("its"), Some(&["said"])),
+        ];
+        // A module of many names, or a module's index alone, would sort
+        // what it reads.
+        let along = [
+            of("now", Some("its"), None),
+            of("was", Some("its"), None),
+            of("one", None, Some(&["said"])),
+            EventFilter::default(),
+        ];
+        for (filters, indexed) in [(&by_subject[..], true), (&along[..], false)] {
+            for filter in filters {
+                let plan = plan(filter, &renamed);
+                assert_eq!(
+                    plan.contains("kernel_events_by_subject"),
+                    indexed,
+                    "{filter:?}: {plan}"
+                );
+                assert!(!plan.contains("TEMP B-TREE"), "{filter:?}: {plan}");
+            }
+        }
+    }
 }

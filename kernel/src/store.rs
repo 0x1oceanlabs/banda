@@ -1474,6 +1474,15 @@ mod tests {
                 },
                 vec![],
             ),
+            // Read by the subject's index (#4840).
+            (
+                EventFilter {
+                    module: Some("notes".into()),
+                    subject: Some("a".into()),
+                    ..EventFilter::default()
+                },
+                vec!["one", "two"],
+            ),
         ];
         let all = store
             .read(|sql| {
