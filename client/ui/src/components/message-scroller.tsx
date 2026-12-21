@@ -174,11 +174,13 @@ function MessageScrollerButton({
  * the move it tells of goes up, as a Thread's place hears a hand's
  * (ADR 0094, decision 2).
  *
- * Our patch of it holds a stop so told until its content's end moves, or
- * its view moves off the end: still at the end till then, it would take
- * its next measure for their coming back, and what opens would pull the
- * view (#4891). A move that leaves it at the end, as the browser keeps
- * its place while what is below changes, holds it still. A wheel of the hand's, or one that goes down, is as it was.
+ * Our patch of it holds a stop that tells no move, as what opens tells,
+ * until its content's end moves, or its view moves off the end: still at
+ * the end till then, it would take its next measure for their coming
+ * back, and what opens would pull the view (#4891). A move that leaves it
+ * at the end, as the browser keeps its place while what is below
+ * changes, holds it still. A stop with `up`, a hand's wheel, or one that
+ * goes down, is as it was: back at the end, it follows again.
  */
 function stopFollowing(from: Element, up = false) {
   const view = from.closest("[data-slot=message-scroller-viewport]")
