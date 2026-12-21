@@ -25,8 +25,9 @@ import {
   bandaMenu,
   headerShows,
   newTile,
+  nextCard,
   offered,
-  plateOf,
+  openTask,
   type Window,
 } from "./window"
 
@@ -44,12 +45,6 @@ test.afterEach(async () => {
 /** The title of arc's Thread in its Project "banda". */
 const TITLE = "Bench remote Panes"
 
-/** arc's part of the sidebar: its label and what it holds. */
-const arcOf = (page: Page) =>
-  page
-    .getByRole("complementary", { name: "Sidebar" })
-    .getByRole("group", { name: "arc", exact: true })
-
 /** arc's Threads in `project`, each its title and whether it is archived,
  * as arc's engine lists them. */
 function archivedOn(on: Pick<Arc, "banda">, project: string) {
@@ -61,8 +56,8 @@ function archivedOn(on: Pick<Arc, "banda">, project: string) {
 
 /**
  * arc's Project "banda", with a Thread done for each of `titles`, open in
- * the window from arc's part of the sidebar: the first. arc's engine runs
- * apart from the window's ssh, so a link that goes leaves it working.
+ * the window from its line: the first. arc's engine runs apart from the
+ * window's ssh, so a link that goes leaves it working.
  * `before` readies arc's files before its engine starts.
  */
 async function onArc(titles = [TITLE], before?: (arc: Arc) => void) {
@@ -79,10 +74,9 @@ async function onArc(titles = [TITLE], before?: (arc: Arc) => void) {
       .poll(() => arc!.states(project).find(([one]) => one === title)?.[1])
       .toBe("done")
   }
-  window = await withArc(arc, { old: true })
+  window = await withArc(arc)
   const { page } = window
-  await arcOf(page).getByText(titles[0]!).click()
-  const thread = page.getByRole("region", { name: titles[0], exact: true })
+  const thread = await openTask(page, titles[0]!)
   await expect(thread.getByText(`You said: ${titles[0]}`)).toBeVisible()
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   return { page, thread, composer, project }
@@ -91,8 +85,7 @@ async function onArc(titles = [TITLE], before?: (arc: Arc) => void) {
 test("+ beside an Agent on arc, in the new window, opens what opens on arc and dims the rest, not on arc yet; while arc is away nothing is picked (#3968)", async () => {
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page } = await onArc()
-  window!.banda("act", "window.next")
-  const card = page.locator("[data-next-card]")
+  const card = nextCard(page)
   const item = (name: string) =>
     page.getByRole("menuitem", { name: new RegExp(`^${name}`) })
   const plus = async (name: string) => {
@@ -206,8 +199,7 @@ test("arc's Thread is archived on arc's engine from a key and from its Pane's me
       ])
     )
   // The other, from its header's menu.
-  await arcOf(page).getByText(second).click()
-  const other = page.getByRole("region", { name: second, exact: true })
+  const other = await openTask(page, second)
   await expect(other.getByText(`You said: ${second}`)).toBeVisible()
   await other
     .locator("header")
@@ -238,7 +230,7 @@ async function again(): Promise<Page> {
   const { dir, page } = window!
   await page.evaluate(() => localStorage.removeItem("banda.starts"))
   await window!.app.close()
-  window = await withArc(arc!, { old: true, dir })
+  window = await withArc(arc!, { dir })
   return window.page
 }
 
@@ -264,7 +256,10 @@ test("arc's Thread restored as the window starts again with arc away from the fi
   await expect(thread.locator("header").first()).toContainText("arc")
   await expect(
     thread.getByRole("textbox", { name: /^Message to / })
-  ).toHaveAttribute("aria-placeholder", /^Write to .+ on arc\./)
+  ).toHaveAttribute(
+    "aria-placeholder",
+    "arc is away. Yours goes when it is back."
+  )
   await expect(
     thread.getByRole("button", { name: "Send when back" })
   ).toHaveAttribute("data-tip", /^Sends once arc is back, until /)
@@ -310,21 +305,25 @@ test("what waits for arc still shows after a restart with arc held from the firs
   await expect(waits).toContainText(words)
   const pill = thread.locator("[data-machine-pill]")
   await expect(pill).toHaveText("arc is away · 1 waiting", { timeout: 60_000 })
-  // "banda · arc · its title" in its header, with its Mark as last heard.
+  // "banda · arc · its title" in its header, with its Mark and how it
+  // stood as last heard.
   expect(await headerShows(thread)).toEqual([
     "mark",
     "project",
     "machine",
     TITLE,
+    expect.stringMatching(/^Open /),
     "buttons",
   ])
-  await expect(thread.locator("header").first()).toContainText("banda")
+  await expect(
+    thread.locator("header").first().getByRole("img", { name: "banda" })
+  ).toBeVisible()
   await expect(thread.locator("header").first()).toContainText("arc")
   await expect(
     thread.getByRole("textbox", { name: "Message to Fake AI" })
   ).toHaveAttribute(
     "aria-placeholder",
-    "Write to Fake AI on arc. @ files, / commands, $ skills"
+    "arc is away. Yours goes when it is back."
   )
   await shot(page, "restored-away-waiting")
 
@@ -481,14 +480,13 @@ test("what arc's Agent opens shows beside its Thread in this window, marked and 
     await expect(diff).toHaveCount(1, { timeout: 2_000 })
   }).toPass()
 
-  // This window heard it, and its own engine placed it: right of the
-  // Thread, in its Group, marked as an Agent's, and the Thread keeps the
+  // This window heard it, and its own engine placed it: beside the Task
+  // on its card, as a tab, marked as an Agent's, and the Task keeps the
   // focus. It is arc's Diff, on arc's engine.
   await expect(tiles).toHaveCount(before + 1)
   await expect(diff.locator("header").first()).toContainText("arc")
-  const group = await plateOf(thread).getAttribute("data-group-plate")
-  expect(group).toBeTruthy()
-  await expect(plateOf(diff)).toHaveAttribute("data-group-plate", group!)
+  const tabs = nextCard(page).locator("[data-tabs] [data-carries]")
+  await expect(tabs).toHaveCount(1)
   await expect(diff).not.toHaveAttribute("data-focused", "true")
   await shot(page, "arc-agent-opens-a-diff")
 
@@ -502,12 +500,7 @@ test("what arc's Agent opens shows beside its Thread in this window, marked and 
     args: { path: "README.md" },
   })
   expect(file).toBeTruthy()
-  // The file goes into the Diff's Deck: its tab is there beside the
-  // Diff's.
-  const tabs = page
-    .locator("[data-column]")
-    .filter({ has: diff })
-    .getByRole("tab")
+  // The file's tab is there beside the Diff's.
   await expect(tabs).toHaveCount(2)
 })
 
