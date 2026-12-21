@@ -98,7 +98,8 @@ pub async fn write(
 ) -> Result<Sent, Refusal> {
     if let Some(project) = other(call, project) {
         let to = (project, thread);
-        return elsewhere::write_to(call, agent, to, message, opener, false, named).await;
+        let how = (opener, false);
+        return elsewhere::write_to(call, agent, to, message, how, named, None).await;
     }
     let author = call.participant();
     let fence = call.project().environment().fence();
@@ -116,6 +117,40 @@ pub async fn write(
     })
     .await
 }
+
+/// The Arc of the call's Task, `agent`'s, starts a Task in `project`,
+/// another Project of this machine or another, on `harness` there, with
+/// `message` as its first (#4670; Roma, 2026-12-21: «Только Arc»). The
+/// Task's ID is made here, so its entry shows in the Arc's Task as the
+/// message goes. Nothing waits in the outbox: a machine away, or a Banda
+/// there from before, starts no Task, and the Arc is told so at once.
+pub async fn start_in(
+    call: &Call,
+    agent: AgentId,
+    (project, harness): (ProjectId, String),
+    message: Message,
+    named: Option<String>,
+) -> Result<Sent, Refusal> {
+    elsewhere::reaches(call, project, ONLY_AN_ARC_STARTS).await?;
+    let to = (project, ThreadId::new());
+    let start = Some(elsewhere::StartIn { harness });
+    elsewhere::write_to(
+        call,
+        agent,
+        to,
+        message,
+        (Opener::Asked, false),
+        named,
+        start,
+    )
+    .await
+}
+
+/// The refusal for an Agent that starts a Task in another Project and is
+/// no Arc.
+const ONLY_AN_ARC_STARTS: &str = "Only an Arc starts a Task in another Project, of those it hears \
+                                  (ADR 0207). Ask a Task there with `send`, by its `task` as \
+                                  `tasks` lists it.";
 
 /// What an Agent tells a Task, with no reply asked.
 #[derive(Deserialize, TS, JsonSchema)]
@@ -202,7 +237,8 @@ async fn note(
         let text = quiet_line(&text)?.to_owned();
         let (to, images) = ((project, thread), Vec::new());
         let message = Message { text, images };
-        return elsewhere::write_to(call, agent, to, message, Opener::Tell, true, named).await;
+        let how = (Opener::Tell, true);
+        return elsewhere::write_to(call, agent, to, message, how, named, None).await;
     }
     let author = call.participant();
     call.command(move |tx| {

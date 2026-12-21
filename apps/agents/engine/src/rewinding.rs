@@ -89,6 +89,7 @@ fn forked(
     let chosen = store::full_access(tx.sql(), from)?;
     // A fork is no one's child, whoever forked it: it names its source.
     let of = Starting {
+        id: ThreadId::new(),
         harness: source.harness,
         title: title.to_owned(),
         parent: None,

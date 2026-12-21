@@ -691,6 +691,10 @@ const CARRIED_WORDS: &[(&str, &str)] = &[
     ),
     ("asked.asker.project_name", "a name beside what came in"),
     ("asked.asker.title", "a name beside what came in"),
+    (
+        "asked.start.harness",
+        "a Harness of this machine by its ID, or refused: `Agents::harness`, then whether it may start there",
+    ),
     ("asked.text", "come_in: the Person's rule, by `door`"),
     ("ended.news", "ended: the Person's rule, by `door`"),
     (

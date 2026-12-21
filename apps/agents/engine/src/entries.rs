@@ -17,7 +17,7 @@ use crate::model::{
 };
 use crate::own_asks;
 use crate::rules::title::one_line;
-use crate::{elsewhere, starters, store, wakes};
+use crate::{elsewhere, store};
 use banda_kernel::{AgentId, Call, ModuleProject, Participant, ProjectId, Refusal, Right};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -376,40 +376,13 @@ pub async fn read(
 /// as its row keeps it now, and one whose Person holds or refuses `to`'s
 /// words by name.
 pub async fn across(call: &Call, to: ProjectId, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
-    let (here, agent) = (call.project(), call.participant().agent());
-    if !here.trusted() {
-        let not = "This Project is not trusted: its Arc reads no Task of another.";
-        return Err(Refusal::forbidden(not));
-    }
-    // One that is no Agent is no Arc's.
-    let (arc, named) = here
-        .read(move |sql| {
-            let arc = wakes::reading(sql, agent)?;
-            let hears = arc
-                .map(|arc| starters::hears_project(sql, arc, to))
-                .transpose()?;
-            Ok((hears, elsewhere::named(sql, to)?))
-        })
-        .await?;
-    match arc {
-        None => return Err(Refusal::forbidden(ONLY_AN_ARC)),
-        Some(false) => {
-            let not = "Your Arc does not hear that Project: its Person sets which it hears.";
-            return Err(Refusal::forbidden(not));
-        }
-        Some(true) => {}
-    }
-    if named {
-        let not = "Your Person holds or refuses that Project's words by name: its Tasks are \
-                   not read here.";
-        return Err(Refusal::forbidden(not));
-    }
+    elsewhere::reaches(call, to, ONLY_AN_ARC).await?;
     let params = serde_json::to_value(EntriesAsk {
         project: None,
         ..ask
     })
     .map_err(|_| Refusal::internal())?;
-    let read = here
+    let read = (call.project())
         .ask(to, "entries_for", call.participant(), params)
         .await;
     banda_kernel::decode(read.map_err(|refused| elsewhere::reached(refused, "That Project"))?)

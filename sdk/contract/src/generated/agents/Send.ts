@@ -16,8 +16,8 @@ export type Send = {
  */
 thread?: ThreadId | null, 
 /**
- * The Project of that Task, when it is another of your Person's on
- * this machine. Words only, into a Task there is.
+ * The Project of that Task, when another of your Person's: words
+ * only. An Arc starts one there on a `harness`.
  */
 project?: ProjectId | null, 
 /**
