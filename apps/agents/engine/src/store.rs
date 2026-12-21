@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::collections::HashMap;
 
+pub(crate) mod arc_talk;
 mod elsewhere;
 mod forks;
 mod images;
@@ -1595,30 +1596,6 @@ pub fn switch(sql: &Connection, thread: ThreadId, harness: &str) -> Result<(), E
     Ok(())
 }
 
-/// Whether `thread` carries an Arc's conversation: it was an Arc's Task,
-/// or forked from or opened beside one that does (`arc_talk`, set as it
-/// is made so and never cleared: a fork keeps it with its source deleted
-/// or moved, and an Arc turned back keeps what it was told). An Arc's
-/// memory stays home (#3418), and a copy of it is the same memory, so
-/// none of them is read from another Project.
-pub fn carries_arc_talk(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    let carries = "SELECT arc_talk OR kind = 'arc' FROM agents_threads WHERE id = ?1";
-    let carries = sql.query_row(carries, params![thread], |row| row.get(0));
-    Ok(carries.optional()?.unwrap_or(false))
-}
-
-/// Makes `thread` carry an Arc's conversation if `from`, its source as a
-/// fork or a side chat, does ([`carries_arc_talk`]).
-pub fn take_arc_talk(sql: &Connection, thread: ThreadId, from: ThreadId) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET arc_talk = arc_talk
-             OR (SELECT arc_talk FROM agents_threads WHERE id = ?2)
-         WHERE id = ?1",
-        params![thread, from],
-    )?;
-    Ok(())
-}
-
 /// Makes a Thread of `kind` (ADR 0185), its Person's `main` Arc or not
 /// (ADR 0187), hearing the Projects in `hears`, as JSON, or every one.
 pub fn set_kind(
@@ -1633,17 +1610,7 @@ pub fn set_kind(
         params![thread, word(kind), main, hears],
     )?;
     if kind == TaskKind::Arc {
-        // It carries its conversation from now, and so do its forks and
-        // side chats that were made before ([`carries_arc_talk`]).
-        sql.execute(
-            "WITH RECURSIVE talk(id) AS (
-                 SELECT ?1
-                 UNION SELECT t.id FROM agents_threads t JOIN talk
-                     ON t.forked_from = talk.id OR t.side_of = talk.id
-             )
-             UPDATE agents_threads SET arc_talk = 1 WHERE id IN (SELECT id FROM talk)",
-            params![thread],
-        )?;
+        arc_talk::mark(sql, thread)?;
     }
     Ok(())
 }

@@ -537,7 +537,7 @@ pub async fn at_turn(call: &Call, known: &Known, holds: bool) -> Result<Vec<AtTu
 
 /// `person`'s Tasks of `sql`, the Project `here`'s, at their turn, and
 /// why, as `holds` ([`cause_of`]); for an Arc of `others`, none that
-/// carries an Arc's conversation (`store::carries_arc_talk`, #3418).
+/// carries an Arc's conversation (`store::arc_talk`, #3418).
 fn at_turn_in(
     sql: &Connection,
     (here, others): (ProjectId, bool),
@@ -668,7 +668,7 @@ impl Known {
 /// those it goes to where one of the first is not reached. Never `task`
 /// itself, made an Arc as its fact was carried; none, for a fact of no one
 /// Task. Of a Task that carries an Arc's conversation (`home`,
-/// `store::carries_arc_talk`), picked as if no other Project had Arcs
+/// `store::arc_talk`), picked as if no other Project had Arcs
 /// (#3418).
 fn picked(
     arcs: &[ArcOf],
@@ -712,7 +712,7 @@ async fn carry(
         if arc {
             return Ok(None);
         }
-        let home = store::carries_arc_talk(sql, task)?;
+        let home = store::arc_talk::carries(sql, task)?;
         Ok(starters::acts_for(sql, task)?.map(|person| (person, home)))
     });
     let Ok(Some((person, home))) = person.await else {

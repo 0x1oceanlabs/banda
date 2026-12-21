@@ -187,7 +187,7 @@ pub(super) async fn carry(
     // The Task it names, if it carries an Arc's conversation, is named to
     // this Project's Arcs alone (#3418).
     let task = near.task;
-    let home = project.read(move |sql| store::carries_arc_talk(sql, task));
+    let home = project.read(move |sql| store::arc_talk::carries(sql, task));
     let home = match home.await {
         Ok(home) => home,
         Err(error) => return Outcome::Retry(error.to_string()),

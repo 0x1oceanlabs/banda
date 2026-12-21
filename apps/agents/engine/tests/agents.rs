@@ -25291,12 +25291,10 @@ async fn an_arc_reads_no_task_that_carries_another_arcs_conversation() {
     let forked = fork(first.turns[0].id).await;
     let again = work.thread(&forked).await.turns[0].id;
     let forked_again = fork(again).await;
-    let refuses = |task: Value| {
-        let read = read_across(&home, reads, &task, work.project, json!({}));
-        async move {
-            let refused = forbidden(read.await);
-            assert!(refused.starts_with("An Arc's Task"), "{task}: {refused}");
-        }
+    let (to, there) = (&home, work.project);
+    let refuses = move |task: Value| async move {
+        let refused = forbidden(read_across(to, reads, &task, there, json!({})).await);
+        assert!(refused.starts_with("An Arc's Task"), "{task}: {refused}");
     };
     for task in [&forked, &forked_again, &beside] {
         refuses(task.clone()).await;
