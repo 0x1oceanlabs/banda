@@ -493,7 +493,10 @@ stay his to change.
      `files.file` the tree opened, else the one shown last in the Project,
      at the line named. It waits 5 s after a key or a click in a Files
      Pane, and while text or lines are picked or a comment is written
-     there. It moves only while the turn runs.
+     there. It moves only while the turn runs. *Amended 2026-12-21
+     (#4635):* in the new window the side panel splits, Files in one tile
+     and the followed file in the other, one opened where none was; the
+     focus stays, and nothing comes over the Pane the Person is in.
    - **The turn's marks** are `git.diff`'s Turn, with what its tool calls
      changed outside the folder, or `agents.changes` where git kept no
      checkpoint, read as the turn starts and again as it ends. While it

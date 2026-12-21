@@ -91,7 +91,7 @@ export type Frame = {
     project: ProjectId,
     pane: PaneState,
     from: string,
-    place?: Place
+    place?: Place | "apart"
   ) => void
   update: (entry: string, pane: PaneState) => void
   /** The Pane said what it shows, or that it shows none: the engine

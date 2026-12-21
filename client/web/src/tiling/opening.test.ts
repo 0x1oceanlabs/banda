@@ -1,17 +1,20 @@
-import type { ProjectId } from "@banda/contract"
+import { newId, type ProjectId } from "@banda/contract"
 import type { Closed } from "@banda/contract/workspaces"
 import type { PaneState } from "@banda/ui/pane"
-import { expect, test } from "vitest"
-import { identityOf } from "../registry"
+import { describe, expect, test } from "vitest"
+import { identityOf, leads } from "../registry"
 import { TILING_ACTIONS, type Tiling } from "./actions"
-import { closedIn as closedBy } from "./card"
+import { keptOf, viewOf } from "./arrange"
+import { besideIn, cardOf, closedIn as closedBy } from "./card"
+import { NO_FACTS } from "./engine"
 import { type Column, type Entry, focused, type Workspaces } from "./model"
-import { openingFrom, openingHere, reopening } from "./opening"
+import { apart, openingFrom, openingHere, reopening } from "./opening"
+import { hear, look, predict, unseen } from "./unheard"
 
 /** As the card reads it, by the registry's identity. */
 const closedIn = (state: Workspaces) => closedBy(state, identityOf)
 
-const project = "p" as ProjectId
+const project = newId() as string as ProjectId
 
 const entry = (id: string, kind: string, args = {}): Entry => ({
   id,
@@ -181,5 +184,94 @@ test("the lower tile's + opens under its last Pane, in this Task's Group, though
         place: { to: "stack", column: "c", index: 1 },
       },
     },
+  })
+})
+
+describe("Follow's file in sight beside the tree (#4635)", () => {
+  const G = newId()
+  const tree = entry(newId(), "files.files")
+  const diff = entry(newId(), "git.diff")
+  const task = entry(newId(), "agents.task", { thread: "t" })
+  const file = (path: string) => entry(newId(), "files.file", { path })
+  const agent = column(newId(), [task], G)
+  const tile = (...entries: Entry[]) => column(newId(), entries, G)
+
+  /** The card once Follow went to a.ts twice over, as the Frame asks, by
+   * the engine's own model: each tile's tabs, the front one starred, and
+   * the Pane in focus. */
+  const followed = (columns: Column[], focus = 0) => {
+    const start = workspaces(columns, [], focus)
+    const list = [{ ...start.list[0], id: newId() }]
+    const state = { ...start, list }
+    let seen = hear(unseen(viewOf(state)), keptOf(state), 1)
+    const wanted = { kind: "files.file", args: { path: "a.ts", line: 2 } }
+    for (const _ of [1, 2]) {
+      const step = apart(seen.state, project, wanted, tree.id)
+      if (step)
+        seen =
+          "command" in step
+            ? predict(seen, newId(), step, NO_FACTS).seen
+            : look(seen, viewOf(step))
+    }
+    const { workspace, ...shown } = besideIn(seen.state, leads)
+    const card = cardOf(workspace, leads, false, shown)
+    return {
+      tiles: card?.tiles.map(({ panes, front }) =>
+        panes.map(
+          ({ pane: { kind, args } }, at) =>
+            `${at === front ? "*" : ""}${String(args.path ?? kind)}`
+        )
+      ),
+      focus: focused(seen.state)?.pane.kind,
+    }
+  }
+
+  test("the panel splits for it, and the focus stays", () => {
+    expect(followed([agent, tile(tree)])).toEqual({
+      tiles: [["*files.files"], ["*a.ts"]],
+      focus: "agents.task",
+    })
+    expect(followed([agent, tile(tree)], 1).focus).toBe("files.files")
+  })
+
+  test("a tab of the tree's own tile that shows it goes below", () => {
+    const own = tile(tree, diff, file("a.ts"))
+    expect(followed([agent, own])).toEqual({
+      tiles: [["*files.files", "git.diff"], ["*a.ts"]],
+      focus: "agents.task",
+    })
+    expect(followed([agent, own, tile(file("b.ts"))]).tiles).toEqual([
+      ["*files.files", "git.diff"],
+      ["b.ts", "*a.ts"],
+    ])
+  })
+
+  test("in the other tile, the upper too, it comes to the front, never over the Pane the Person is in", () => {
+    const lower = tile(diff, file("a.ts"))
+    expect(followed([agent, tile(tree), lower])).toEqual({
+      tiles: [["*files.files"], ["git.diff", "*a.ts"]],
+      focus: "agents.task",
+    })
+    expect(followed([agent, tile(tree), lower], 2)).toEqual({
+      tiles: [["*files.files"], ["*git.diff", "a.ts"]],
+      focus: "git.diff",
+    })
+    expect(followed([agent, tile(tree), tile(diff)]).tiles).toEqual([
+      ["*files.files"],
+      ["git.diff", "*a.ts"],
+    ])
+    expect(followed([agent, tile(diff), tile(tree)]).tiles).toEqual([
+      ["git.diff", "*a.ts"],
+      ["*files.files"],
+    ])
+  })
+
+  test("nothing opens while the tree is behind another tab, its panel hidden, or in no Task's card", () => {
+    const behind = [["*git.diff", "files.files"]]
+    expect(followed([agent, tile(diff, tree)]).tiles).toEqual(behind)
+    const hides = { ...agent, whole: true as const }
+    expect(followed([hides, tile(tree)]).tiles).toEqual([["*files.files"]])
+    const alone = [column(newId(), [tree])]
+    expect(followed(alone).tiles).toEqual([["*files.files"]])
   })
 })

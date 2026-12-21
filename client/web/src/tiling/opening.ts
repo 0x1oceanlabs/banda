@@ -9,6 +9,7 @@
  *         Person works the Panes, as the Window lists the Projects
  *   gives `placed`, the one way a Pane the engine places opens; `opening`,
  *         at a place its caller named; `openingFrom`, as a tile asks;
+ *         `apart`, in sight beside the tile that asks;
  *         `bringing`, beside the Pane in focus; `picking`, to the Pane a
  *         pick names
  *         `closing` and `closingShown`, which take a Pane away;
@@ -31,7 +32,7 @@ import {
   refusable,
   type Step,
 } from "./arrange"
-import { closedIn } from "./card"
+import { besideIn, cardOf, closedIn, tabMoved } from "./card"
 import type { RowRefusal } from "./engine"
 import {
   bring,
@@ -345,6 +346,69 @@ export function openingHere(
     ...how,
     ...(shown.length > 0 && { again: true }),
   })
+}
+
+/**
+ * Shows a Pane in the tile of the card's side panel that the Pane `from`
+ * is not in, so both are in sight, as Files' Follow its file (#4635;
+ * Roma, 2026-12-21): the panel splits for it, a tab of `from`'s own tile
+ * that shows it goes over, and one there comes to the front, never over
+ * the Pane the Person is in. The focus stays where it is. None while
+ * `from` is not in sight itself, behind another tab or in a panel hidden.
+ * One step of two: what the engine places stands behind the tabs of its
+ * tile, and asked once more it comes to the front.
+ */
+export function apart(
+  workspaces: Workspaces,
+  project: ProjectId,
+  pane: PaneState,
+  from: string
+): Step {
+  const { workspace, ...shown } = besideIn(workspaces, leads)
+  const card = cardOf(workspace, leads, false, shown)
+  const own = card?.tiles.findIndex(
+    ({ panes, front }) => panes[front]?.id === from
+  )
+  if (!card?.thread || card.whole === "agent" || own === undefined || own < 0)
+    return undefined
+  const wanted = { project, pane }
+  const shows = (entry: Entry) => samePane(entry, wanted, identityOf)
+  const other = card.tiles[1 - own]
+  const there = other?.panes.find(shows)
+  const focus = focused(workspaces)
+  if (there) {
+    const seen = other.panes[other.front] === there
+    if (seen || !focus || other.panes.includes(focus)) return undefined
+    return focusEntry(focusEntry(workspaces, there.id), focus.id)
+  }
+  const here = card.tiles[own].panes.find(shows)
+  if (here) {
+    const spot = other ? { tile: 1 - own, at: other.panes.length } : "below"
+    const plan = tabMoved(workspaces, leads, here.id, spot)
+    return plan && { command: plan.command, focus: false }
+  }
+  const last = other?.panes.findLast((entry) => entry !== card.beside)
+  // Not `again`, so the same file two windows follow opens once; but one
+  // another Task shows is no one's to take.
+  const again = entries(workspaces).some((entry) => samePane(entry, wanted))
+  return {
+    command: {
+      method: "workspaces.open",
+      params: {
+        project,
+        kind: pane.kind,
+        args: pane.args,
+        // The Group's column after the upper tile's, or a first one there:
+        // what is put beside a Group's last stands in none.
+        place:
+          own > 0 && last
+            ? { to: "beside", pane: last.id, side: "below" }
+            : { to: "group", pane: from },
+        ...(again && { again }),
+      },
+    },
+    focus: false,
+  }
 }
 
 /** The Group a Pane stands in, by its workspace; none alone. */

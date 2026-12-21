@@ -219,9 +219,12 @@ export type PaneProps<A> = {
   /**
    * Opens a Pane of this Pane's Project, or of `project` when it is given; a
    * Pane already shown only gets the focus, unless it opens `instead` of
-   * the opener.
+   * the opener. `apart`, it comes in sight beside this one, in the other tile
+   * of the new window's side panel, which splits for it, and takes no
+   * focus, as the file Files' Follow goes to (#4635); elsewhere nothing
+   * opens.
    */
-  open: (pane: PaneState, place?: Place, project?: ProjectId) => void
+  open: (pane: PaneState, place?: Place | "apart", project?: ProjectId) => void
   /** Keeps new args for this Pane. */
   update: (args: A) => void
   /** Closes this Pane, as one that finished its job does. */

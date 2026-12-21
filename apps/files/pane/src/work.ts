@@ -72,20 +72,18 @@ export function showing(file: ShownFile): () => void {
 /**
  * Moves the `files.file` of `project` that shows `from`, else the one
  * drawn last there, to `to` at `line`; one that shows `to` already only
- * goes to the line. What it shows now, or none when no file is shown.
+ * goes to the line, and with no file shown nothing moves.
  */
 export function moveFile(
   project: ProjectId,
   from: string | null,
   to: string,
   line: number | null
-): string | null {
+): void {
   const here = shown.filter((file) => file.project === project)
   const pane =
     here.find((file) => file.path() === to) ??
     here.find((file) => file.path() === from) ??
     here.at(-1)
-  if (!pane) return null
-  pane.go(to, line)
-  return to
+  pane?.go(to, line)
 }

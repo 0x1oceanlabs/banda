@@ -498,7 +498,9 @@ export function FloatingPane({
   // machines, shows with no Pane too: it is the way to another machine.
   const { under } = useContext(TileHeader)
   const handle: Handle = {
-    open: (next, place, other) => open(other ?? project, next, place),
+    open: (next, place, other) =>
+      // Nothing stands beside Quick Look.
+      place !== "apart" && open(other ?? project, next, place),
     update: (args) => update({ kind: pane.kind, args }),
     close,
     label,
