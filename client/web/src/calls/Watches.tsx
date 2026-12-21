@@ -32,6 +32,7 @@ import {
   markAway,
   type Stores,
   StoresContext,
+  leftAgain,
   takeLeft,
   takeLists,
 } from "./stores"
@@ -84,15 +85,15 @@ export const Watches = memo(function Watches({
       const before = taken.current.get(key)
       if (left && left !== before) {
         const grew =
-          before?.every(
-            (one, i) =>
-              one.item === left[i]?.item &&
-              one.to === left[i]?.to &&
-              // An engine from before says no time, a live leave does.
-              (one.at === undefined ||
-                left[i]?.at === undefined ||
-                one.at === left[i]?.at)
-          ) ?? false
+          before?.every((one, i) => {
+            const it = left[i]
+            return (
+              it !== undefined &&
+              one.item === it.item &&
+              one.to === it.to &&
+              !leftAgain(one, it)
+            )
+          }) ?? false
         const news = grew ? left.slice(before?.length) : left
         takeLeft(stores, heard.project, news)
       }

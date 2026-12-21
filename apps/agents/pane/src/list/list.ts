@@ -46,7 +46,7 @@ export function withLeft(list: ThreadList): ThreadList {
   const left = list.went?.map(({ thread, to, at }): Left => ({
     item: thread,
     to,
-    ...(at !== undefined && { at }),
+    at,
   }))
   return left ? ({ ...rest, left } as ThreadList) : rest
 }
