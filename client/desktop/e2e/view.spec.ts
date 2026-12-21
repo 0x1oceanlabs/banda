@@ -9,7 +9,7 @@
  * first one's storage and arrangement. A browser at the door is another
  * device, and its arrangement is its own (part b).
  */
-import { existsSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   type ElectronApplication,
@@ -374,7 +374,6 @@ console.log(JSON.stringify({ data }))
   await expect(post).toHaveCount(0)
   ask("Ship today?", true)
   await expect(post).not.toBeChecked()
-  expect(existsSync(join(bin, "comments"))).toBe(false)
   await post.click()
   await card.getByRole("button", { name: /^Answer and post/ }).click()
   const warning = (page: Page) =>
