@@ -819,8 +819,8 @@ async fn a_pull_request_github_does_not_have_is_not_asked_for_each_second() {
     assert_eq!(runs(root), 2);
 }
 
-/// Once GitHub asked Banda to wait, a new link and each list wait too
-/// (#4766).
+/// Once GitHub asked Banda to wait, a new link and each list wait too, but
+/// for a link on another host, which asked for nothing (#4766).
 #[cfg(unix)]
 #[tokio::test]
 async fn a_pause_github_asked_for_holds_for_a_link_and_a_list() {
@@ -835,6 +835,13 @@ async fn a_pause_github_asked_for_holds_for_a_link_and_a_list() {
     }
     world.list().await;
     assert_eq!(runs(world._root.path()), 1);
+
+    let elsewhere = json!({ "pull": "https://git.example.com/o/r/pull/9", "thread": "t1" });
+    world
+        .call(world.person(), "pulls.link", elsewhere)
+        .await
+        .unwrap();
+    assert_eq!(runs(world._root.path()), 2);
 }
 
 /// A link still being read is read by no other: not by the loop, which
