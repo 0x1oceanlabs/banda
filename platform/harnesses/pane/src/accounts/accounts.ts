@@ -130,6 +130,38 @@ export function pickStart(
     .then(() => [])
 }
 
+/** Add a built-in offered by this machine, from Settings or first setup.
+ * The machine reports its new entry through list_changed. */
+export function addBuiltIn(engine: Engine, id: string): Promise<string[]> {
+  return engine
+    .command("keys.settings_set", {
+      file: "harnesses.toml",
+      key: "harness." + id + ".enabled",
+      value: "true",
+    })
+    .then(() => [])
+}
+
+/** Configured Agents and the built-ins this machine offers to add. */
+export function catalog(
+  answer: Pick<AccountList, "accounts" | "harnesses" | "available">
+) {
+  return [
+    ...groupsOf(answer).map((group) => ({
+      ...group,
+      entry: group.accounts[0]!,
+      available: false,
+    })),
+    ...(answer.available ?? []).map((entry) => ({
+      harness: entry.harness,
+      name: entry.name,
+      entry,
+      accounts: [],
+      available: true,
+    })),
+  ]
+}
+
 /** Keep each machine as the owner of its Accounts, even for equal IDs. */
 export function byAgent<
   T extends {
@@ -137,21 +169,8 @@ export function byAgent<
   },
 >(machines: readonly T[]) {
   return groupedByHarness(
-    machines.flatMap((target) => [
-      ...groupsOf(target.answer).map((group) => ({
-        ...group,
-        target,
-        entry: group.accounts[0]!,
-        available: false,
-      })),
-      ...(target.answer.available ?? []).map((entry) => ({
-        harness: entry.harness,
-        name: entry.name,
-        entry,
-        target,
-        accounts: [],
-        available: true,
-      })),
-    ])
+    machines.flatMap((target) =>
+      catalog(target.answer).map((group) => ({ ...group, target }))
+    )
   )
 }

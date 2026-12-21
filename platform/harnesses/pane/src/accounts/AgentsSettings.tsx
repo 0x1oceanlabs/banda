@@ -182,8 +182,6 @@ export function AgentsSettings({
             remote: !!props.there,
             engine,
             show: open,
-            add: (id) =>
-              props.harnesses.set("harness." + id + ".enabled", "true"),
             answer,
           }}
           others={props.others}

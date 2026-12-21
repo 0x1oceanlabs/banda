@@ -21,6 +21,7 @@ export function SetupSheet({
   open,
   onOpenChange,
   done,
+  note,
 }: {
   engine: Engine
   /** The entry it sets up, for its emblem. */
@@ -28,6 +29,7 @@ export function SetupSheet({
   setup: Setup
   open: boolean
   onOpenChange: (open: boolean) => void
+  note?: string
   /** What the button says once it is ready. */
   done?: string
 }) {
@@ -46,7 +48,7 @@ export function SetupSheet({
       onStop={() => engine.call("harnesses.setup_cancel", { harness })}
       done={done}
       alone={HISTORY}
-      foot={setup.login ? "Banda never sees your password." : undefined}
+      foot={setup.login ? "Banda never sees your password." : note}
     >
       {(act, busy) =>
         setup.login && (
