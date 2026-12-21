@@ -282,11 +282,13 @@ banda_kernel::methods! {
         command api_key(AccountKey) -> (), Administer;
         /// Keeps a GitHub token of the calling Person's own, or replaces
         /// it: theirs, beside the one the machine's `gh` is signed in
-        /// with, and given to no turn yet (#2950). The window never reads
-        /// it back. A Person's own to keep, and no Agent's.
+        /// with, for the turns that work for them alone, in a Project said
+        /// trusted. The window never reads it back. A Person's own to
+        /// keep, and no Agent's.
         // ADR 0179, decisions 18 and 21.
         command github_keep(GithubToken) -> Kept, Write;
-        /// Lets go of the calling Person's own GitHub token.
+        /// Lets go of the calling Person's own GitHub token: their turns
+        /// hold the machine's from the next one.
         command github_forget(Nothing) -> (), Write;
         /// Whether the calling Person keeps a GitHub token of their own.
         call github_kept(Nothing) -> bool, Read;
@@ -708,15 +710,13 @@ impl HarnessesModule {
         self.accounts.add_gateway(args).await
     }
     async fn github_keep(&self, call: Call, args: GithubToken) -> Result<Kept, Refusal> {
-        github::keep_own(self.accounts.secrets()?, keeper(&call)?, &args.token).await
+        github::keep_own(&self.accounts.secrets()?, keeper(&call)?, &args.token).await
     }
     async fn github_forget(&self, call: Call, _: Nothing) -> Result<(), Refusal> {
-        let own = github::own(keeper(&call)?);
-        self.accounts.secrets()?.forget(&own).await
+        github::forget_own(&self.accounts.secrets()?, keeper(&call)?).await
     }
     async fn github_kept(&self, call: Call, _: Nothing) -> Result<bool, Refusal> {
-        let own = github::own(keeper(&call)?);
-        self.accounts.secrets()?.has(&own).await
+        Ok(github::keeps(&self.accounts.secrets()?, keeper(&call)?))
     }
     async fn set_key(&self, _: Call, args: AccountKey) -> Result<Kept, Refusal> {
         self.accounts.set_key(args).await

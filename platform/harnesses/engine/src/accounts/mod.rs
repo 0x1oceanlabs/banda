@@ -91,7 +91,6 @@ pub struct Accounted {
 pub struct Accounts {
     harnesses: Harnesses,
     profiles: Option<Arc<Profiles>>,
-    secrets: Option<Secrets>,
     /// Held as a gateway is added: one at a time (#3138).
     adding: tokio::sync::Mutex<()>,
     logins: Logins,
@@ -109,7 +108,6 @@ impl Accounts {
         Self {
             harnesses,
             profiles: None,
-            secrets: None,
             adding: Default::default(),
             logins: Logins::default(),
             hosts: Hosts::new(IDLE),
@@ -126,10 +124,8 @@ impl Accounts {
         self
     }
 
-    pub(crate) fn secrets(&self) -> Result<&Secrets, Refusal> {
-        self.secrets
-            .as_ref()
-            .ok_or_else(|| Refusal::conflict("This engine keeps no secrets."))
+    pub(crate) fn secrets(&self) -> Result<Secrets, Refusal> {
+        (self.harnesses.secrets()).ok_or_else(|| Refusal::conflict("This engine keeps no secrets."))
     }
 
     /// Adds a gateway account (ADR 0078, decision 1): a new folder for its
@@ -173,7 +169,7 @@ impl Accounts {
             Ok(_) => secrets.settle(&id, true),
             // A keyring that did not answer keeps the key once it does: this
             // then takes it out, as it does where the entry is refused.
-            Err(_) => self.settle_key(secrets, &id),
+            Err(_) => self.settle_key(&secrets, &id),
         }
         let kept = kept?;
         let account = profiles.saved(&id)?;
@@ -472,7 +468,7 @@ impl Accounts {
     /// ended, as it starts; none while `harnesses.toml` does not read, as
     /// which are in use is not known then.
     pub(crate) fn settle_keys_left(&self) {
-        if let (Some(secrets), Ok(list)) = (&self.secrets, self.harnesses.read()) {
+        if let (Some(secrets), Ok(list)) = (self.harnesses.secrets(), self.harnesses.read()) {
             secrets.settle_left(|id| in_use(&list, id));
         }
     }
@@ -567,7 +563,7 @@ impl Accounts {
             .ok()
             .and_then(|u| u.host_str().map(str::to_owned))
             .unwrap_or_else(|| url.clone());
-        let kept = match &self.secrets {
+        let kept = match self.harnesses.secrets() {
             Some(secrets) => secrets.has(&harness.id).await?,
             None => false,
         };
@@ -595,7 +591,7 @@ impl Accounts {
             self.harnesses.clone(),
             store,
         )));
-        self.secrets = Some(secrets);
+        self.harnesses.secrets_in(secrets);
         self
     }
 
@@ -638,12 +634,12 @@ impl Accounts {
         // the engine ends right after: marked first. One turned off has one.
         let gateway =
             (self.harnesses.find(id)).is_some_and(|one| one.url.is_some() && one.retired.is_none());
-        let Some(secrets) = self.secrets.as_ref().filter(|_| gateway) else {
+        let Some(secrets) = self.harnesses.secrets().filter(|_| gateway) else {
             return profiles.remove(id, expected, by);
         };
         secrets.leaving(id);
         let removed = profiles.remove(id, expected, by);
-        self.settle_key(secrets, id);
+        self.settle_key(&secrets, id);
         removed
     }
 

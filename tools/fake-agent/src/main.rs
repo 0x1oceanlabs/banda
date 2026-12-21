@@ -56,6 +56,8 @@
 //! - `warn`: sends a notice, if the client shows them, then answers.
 //! - `crash`: exits at once, as a Harness that dies would.
 //! - `which session`: replies with the session's ID and its own process ID.
+//! - `which token`: replies with the GitHub token its process holds, if it
+//!   is a test's (`test-…`): never a real one.
 //! - `how many turns`: replies with how many turns run now, its own
 //!   among them, and how many sessions were closed (`session/close`).
 //! - `steps`: makes a plan of three steps and does them one by one; the
@@ -1549,6 +1551,18 @@ async fn turn(
             &cx,
             &session,
             SessionUpdate::AgentMessageChunk(text(&reply)),
+        )?;
+        return Ok(StopReason::EndTurn);
+    }
+    if words.contains("which token") {
+        let token = match std::env::var("GH_TOKEN") {
+            Ok(token) if token.starts_with("test-") => token,
+            _ => "none of a test's".to_owned(),
+        };
+        say(
+            &cx,
+            &session,
+            SessionUpdate::AgentMessageChunk(text(&format!("Token {token}"))),
         )?;
         return Ok(StopReason::EndTurn);
     }

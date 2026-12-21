@@ -1426,6 +1426,11 @@ pub enum Fact in "agents/", version 1 {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         harness: Option<String>,
+        /// The Person whose own GitHub token it holds (ADR 0179, decision
+        /// 18); none for the machine's, and in older logs.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token_of: Option<PersonId>,
     },
     #[serde(rename = "turn.ended")]
     TurnEnded {

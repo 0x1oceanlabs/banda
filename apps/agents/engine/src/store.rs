@@ -639,6 +639,9 @@ pub struct Turn {
     /// The words of the times that opened it, which a Stop of it ends
     /// (#4153); none for a turn kept before they were kept.
     pub times: Vec<String>,
+    /// The Person whose own GitHub token it holds, set as it starts to run
+    /// and said in its fact (#2950); no row keeps it.
+    pub token_of: Option<PersonId>,
 }
 
 impl Turn {
@@ -710,6 +713,7 @@ fn read_turn(row: &Row<'_>) -> rusqlite::Result<Turn> {
         stopping: row.get(7)?,
         news: row.get(8)?,
         times: column(row, 9)?,
+        token_of: None,
     })
 }
 
@@ -2246,6 +2250,7 @@ mod tests {
                 stopping: false,
                 news: None,
                 times: Vec::new(),
+                token_of: None,
             };
             insert_turn(&sql, &turn, by_person, at, &Settings::default()).unwrap();
             turn.id
@@ -2418,6 +2423,7 @@ mod tests {
             stopping: false,
             news: None,
             times: Vec::new(),
+            token_of: None,
         };
         let settings = Settings::default();
         insert_turn(&sql, &turn, Participant::Agent(agent), 10, &settings).unwrap();
@@ -2482,6 +2488,7 @@ mod tests {
                 stopping: false,
                 news: None,
                 times: Vec::new(),
+                token_of: None,
             };
             insert_turn(&sql, &turn, author, at, &settings).unwrap();
             turn.id
@@ -2620,6 +2627,7 @@ mod tests {
                 stopping: false,
                 news: None,
                 times: Vec::new(),
+                token_of: None,
             };
             insert_turn(&sql, &turn, author, at, &settings).unwrap();
             turn.id
@@ -2993,6 +3001,7 @@ mod tests {
                 stopping: false,
                 news: None,
                 times: Vec::new(),
+                token_of: None,
             };
             let author = message.author;
             insert_turn(&self.sql, &turn, author, 0, &Settings::default()).unwrap();
@@ -3199,6 +3208,7 @@ mod tests {
             stopping: false,
             news: None,
             times: Vec::new(),
+            token_of: None,
         };
         let author = Participant::Agent(kept.agent);
         insert_turn(&kept.sql, &running, author, 10, &Settings::default()).unwrap();
@@ -3929,6 +3939,7 @@ mod tests {
             stopping: false,
             news: None,
             times: Vec::new(),
+            token_of: None,
         };
         insert_turn(&sql, &turn, author, 1, &Settings::default()).unwrap();
         let notice = said(Body::Notice {
@@ -4047,6 +4058,7 @@ mod tests {
             stopping: false,
             news: None,
             times: Vec::new(),
+            token_of: None,
         };
         insert_turn(sql, &turn, author, 1, &Settings::default()).unwrap();
         let lines = ChangedLines {

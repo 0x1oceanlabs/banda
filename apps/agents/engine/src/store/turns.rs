@@ -21,6 +21,7 @@ impl Turn {
             stopping: false,
             news: None,
             times: Vec::new(),
+            token_of: None,
         }
     }
 }

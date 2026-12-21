@@ -25,12 +25,14 @@
 //! keeps whether its Harness was told.
 //!
 //! The Harness processes are one per Project and Harness entry: every Thread
-//! on that Harness in that Project is a session in the one process. A host
-//! with nothing to do is let go, and its Threads resume their sessions
-//! when it starts again. After a sign-in every host of that Harness entry
-//! is let go, so each reads the account again when it starts; and every
-//! host of a Project whose trust the Person changed, so its sessions load
-//! what the folder names only while it is trusted (ADR 0083, decision 5).
+//! on that Harness in that Project is a session in the one process, but
+//! where its turn holds a Person's own GitHub token, which has a process of
+//! its own (#2950). A host with nothing to do is let go, and its Threads
+//! resume their sessions when it starts again. After a sign-in every host
+//! of that Harness entry is let go, so each reads the account again when it
+//! starts; and every host of a Project whose trust the Person changed, so
+//! its sessions load what the folder names only while it is trusted (ADR
+//! 0083, decision 5).
 //!
 //! The `banda` an Agent runs in its shell acts under a pass walled to its
 //! Project (ADR 0019). Each Harness process carries one, which its Agents'
@@ -50,9 +52,9 @@ use crate::rules::prompt;
 use crate::touching::Touches;
 use crate::{Pipe, Reach, Read, Told, kept};
 use banda_harnesses::hosts::{Held, Hosts};
-use banda_harnesses::{Failed, Harness, Place};
+use banda_harnesses::{Failed, Harness, Harnesses, Place, github};
 use banda_kernel::{
-    AgentId, AtWork, Holes, Listener, ModuleProject, Pass, ProjectId, Refusal, Working,
+    AgentId, AtWork, Holes, Listener, ModuleProject, Pass, PersonId, ProjectId, Refusal, Working,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -136,7 +138,9 @@ impl Drop for Holding<'_> {
     }
 }
 
+mod cut;
 mod unanswered;
+pub use cut::Cut;
 
 #[derive(Default)]
 struct Turns {
@@ -183,34 +187,6 @@ struct LaneHeld {
     session: WeakSession,
     /// Why Banda cut it off, once it did.
     cut: Option<Cut>,
-}
-
-/// Why Banda cut a sub-agent off from its Harness's process, as it let the
-/// process go: the lane ends Lost in these words (ADR 0103, decision 3).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Cut {
-    /// The Person changed the Project's trust.
-    Trust,
-    /// The Harness's account changed.
-    Account,
-    /// Its Thread moved to another Harness entry, by its name.
-    Moved(String),
-    /// Its Thread's turn was stopped, and the Harness did not end it in
-    /// time (ADR 0109, decision 4).
-    Unanswered,
-}
-
-impl Cut {
-    /// Why a sub-agent or a Crew Banda cut off is Lost, its Harness named
-    /// `harness`.
-    pub fn words(&self, harness: &str) -> String {
-        match self {
-            Cut::Trust => "Stopped when you changed the Project's trust.".to_owned(),
-            Cut::Account => format!("Stopped when {harness}'s account changed."),
-            Cut::Moved(to) => format!("Stopped when the Task moved to {to}."),
-            Cut::Unanswered => "Stopped with its Task's turn.".to_owned(),
-        }
-    }
 }
 
 impl Turns {
@@ -436,11 +412,12 @@ impl Live {
         self.quiet
     }
 
-    /// The process of `harness` for `project`, started if it is not
-    /// running, with the pass its Agents' shells share and the Project's
-    /// trust as it is now: one started under the other is let go. Its
-    /// environment puts this `banda` first on its PATH (ADR 0141,
-    /// decision 4).
+    /// The process of `harness`, one of `harnesses`, for `project` and work
+    /// of `person`, whose own GitHub token it holds, or the machine's
+    /// ([`banda_harnesses::github`]). It is started if it is not running,
+    /// with the pass its Agents' shells share and the Project's trust as it
+    /// is now: one started under the other is let go. Its environment puts
+    /// this `banda` first on its PATH (ADR 0141, decision 4).
     ///
     /// It is one to start behind the fence, reading its sessions' extra
     /// roots there (ADR 0083, decision 1), and in the Project's folder once
@@ -449,7 +426,9 @@ impl Live {
     pub async fn connection(
         &self,
         project: &ModuleProject,
+        harnesses: &Harnesses,
         harness: &Harness,
+        person: Option<PersonId>,
     ) -> Result<Arc<Connection>, Failed> {
         // The process is the whole Project's, whichever Copy its caller
         // is seen in: its folder, and the pass its shells share.
@@ -475,10 +454,12 @@ impl Live {
             .collect(),
             ..Holes::default()
         };
-        // The Person's GitHub token, which `gh` behind the fence cannot
-        // read from the keyring, and their SSH agent go only to a Project
-        // the Person said they trust (ADR 0083, F0-3).
+        // The GitHub token, which `gh` behind the fence cannot read from
+        // the keyring, and the SSH agent go only to a Project the Person
+        // said they trust (ADR 0083, F0-3). Read once: both go, or neither.
         let said = project.trust_said();
+        let credentials = (github::credentials(harnesses, said, person).await)
+            .map_err(|refused| Failed::Lasting(refused.message))?;
         let started = harness.launch(Place {
             project: id,
             data,
@@ -487,7 +468,7 @@ impl Live {
             shells: &pass,
             trusted,
             said,
-            credentials: banda_harnesses::github::credentials(said).await,
+            credentials,
         });
         let connection = (self.hosts)
             .get(project.id(), project.environment(), &started)
@@ -496,20 +477,26 @@ impl Live {
         Ok(connection)
     }
 
-    /// Lets go of `thread`'s session in each process of `project` but
-    /// `keep`'s, as one of its turns starts on `keep`: a Thread's session
-    /// is open in one process only, the account it runs on now (ADR 0078).
+    /// Lets go of `thread`'s session in each process of `project` but `on`,
+    /// as one of its turns starts there: a Thread's session is open in one
+    /// process only, of the account it runs on now (ADR 0078) and with the
+    /// GitHub token its turn holds (#2950).
     /// Its sub-agents at work elsewhere are cut off: stopped where they
     /// can be, their Questions let go, before the session closes (ADR
     /// 0103, decision 11). Those that ended are left as they are.
-    pub async fn forget_elsewhere(&self, project: ProjectId, thread: ThreadId, keep: &Harness) {
-        for (harness, connection) in self.hosts.running(project).await {
-            if harness == keep.id {
+    pub async fn forget_elsewhere(
+        &self,
+        project: ProjectId,
+        thread: ThreadId,
+        on: &Arc<Connection>,
+    ) {
+        for (_, connection) in self.hosts.running(project).await {
+            if Arc::ptr_eq(&connection, on) {
                 continue;
             }
-            let moved = Cut::Moved(keep.name.clone());
-            self.cut_off(&moved, |held| {
-                (held.project, held.thread) == (project, thread) && held.harness == harness
+            self.cut_off(&Cut::going_on(&connection, on), |held| {
+                (held.project, held.thread) == (project, thread)
+                    && (held.session.upgrade()).is_some_and(|session| session.runs_in(&connection))
             });
             // Theirs is the Thread's session, which closes now.
             connection.forget_thread(thread).await;

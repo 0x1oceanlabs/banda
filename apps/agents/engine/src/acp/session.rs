@@ -171,6 +171,11 @@ impl Session {
         self.connection.process.harness()
     }
 
+    /// See [`Connection::token_of`].
+    pub fn token_of(&self) -> Option<PersonId> {
+        self.connection.token_of()
+    }
+
     /// Whether the Harness takes a message into a running turn.
     pub fn steers(&self) -> bool {
         self.connection.steers()

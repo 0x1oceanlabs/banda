@@ -3139,6 +3139,48 @@ async fn a_person_keeps_a_github_token_of_their_own_and_no_agent_does() {
     }
 }
 
+/// A member's turn holds the GitHub token they keep of their own, and the
+/// owner's turn in the same Task does not (#2950).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_members_own_github_token_goes_to_their_turns_alone() {
+    let engine = start_with_an_agent();
+    let made = r#"{"name":"Work","trusted":true}"#;
+    let made = engine.banda(&["call", "projects.create", "--params", made]);
+    let work = made["ok"]["id"].as_str().unwrap();
+    let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let mine = json!({ "token": "test-ann" });
+    let kept = commanded(&mut session, "harnesses.github_keep", None, mine).await;
+    assert!(kept["ok"].is_string(), "{kept}");
+
+    // The Agent's word in `sent`'s turn, once it ended.
+    let said = |sent: &Value| {
+        let params = json!({ "thread": sent["ok"]["task"] }).to_string();
+        let read = || {
+            let view = engine.banda(&[
+                "call",
+                "agents.task",
+                "--project",
+                work,
+                "--params",
+                &params,
+            ]);
+            let of_turn = |item: &&Value| item["turn"] == sent["ok"]["turn"];
+            (view["ok"]["items"].as_array()?.iter().filter(of_turn))
+                .filter_map(|item| item["body"]["text"].as_str())
+                .find(|text| text.starts_with("Token "))
+                .map(str::to_owned)
+        };
+        common::wait_for(Duration::from_secs(30), read).expect("the Agent answered")
+    };
+    let asks = json!({ "harness": "fake", "text": "which token" });
+    let sent = commanded(&mut session, "agents.send", Some(work), asks).await;
+    assert_eq!(said(&sent), "Token test-ann", "{sent}");
+    let asks = json!({ "thread": sent["ok"]["task"], "text": "which token" }).to_string();
+    let sent = engine.banda(&["call", "agents.send", "--project", work, "--params", &asks]);
+    assert_eq!(said(&sent), "Token none of a test's", "{sent}");
+}
+
 /// A gateway account's key is the machine admin's to read, and its own
 /// Harness's: an invited member is refused it (#3371).
 #[cfg(unix)]

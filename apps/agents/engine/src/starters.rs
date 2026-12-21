@@ -9,7 +9,7 @@
 //! the Task says so once. Its Arcs are read here too, each with whom it
 //! acts for, and what one hears is said to that Person.
 
-use crate::model::{ArcOf, Hears, TaskKind, ThreadId, ThreadSummary};
+use crate::model::{ArcOf, Body, Hears, ItemId, TaskKind, ThreadId, ThreadSummary};
 use crate::{notices, store};
 use banda_kernel::access::Role;
 use banda_kernel::{AgentId, Error, ModuleProject, Participant, PersonId, ProjectId, Tx};
@@ -150,6 +150,40 @@ fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, 
         }
     }
     Ok(writers)
+}
+
+/// The one Person the message `item` works for, whose own GitHub token its
+/// turn holds if they keep one (#2950; `banda_harnesses::github`): its
+/// author, where no other changed its words; for an Agent, and for what
+/// Banda tells a Task's Agent, the one Person that Task is for
+/// ([`writers`]). None where they are several, or one not known here: such
+/// words never work with one Person's token.
+pub fn works_for(sql: &Connection, item: ItemId) -> Result<Option<PersonId>, Error> {
+    let Some((thread, item)) = store::item(sql, item)? else {
+        return Ok(None);
+    };
+    let alone = |thread| Ok::<_, Error>(one(&writers(sql, thread)?));
+    let Body::Message { edited_by, .. } = &item.body else {
+        return alone(thread);
+    };
+    let mut by = Vec::new();
+    for author in std::iter::once(&item.author).chain(edited_by) {
+        by.push(match author {
+            Participant::Person(person) => Some(*person),
+            Participant::Agent(agent) => match store::thread_of(sql, *agent)? {
+                Some(task) => alone(task)?,
+                None => None,
+            },
+            Participant::Machine(_) => None,
+        });
+    }
+    Ok(one(&by))
+}
+
+/// The one Person `persons` all are, if they are one and known.
+fn one(persons: &[Option<PersonId>]) -> Option<PersonId> {
+    let first = *persons.first()?;
+    first.filter(|_| persons.iter().all(|person| *person == first))
 }
 
 /// What a Task says once its standing fell (#3374): why, and what to do.
@@ -375,6 +409,22 @@ pub(crate) mod tests {
         sql
     }
 
+    /// A message's words, that `edited_by` changed since.
+    fn message(edited_by: Vec<Participant>) -> crate::model::Body {
+        crate::model::Body::Message {
+            text: "hi".to_owned(),
+            images: Vec::new(),
+            answers: false,
+            tells: false,
+            from: None,
+            question: None,
+            replies: None,
+            reactions: Vec::new(),
+            edited_by,
+            points: None,
+        }
+    }
+
     /// A new Task in `sql`, that `author` started, of `agent`.
     pub(crate) fn task(sql: &Connection, author: Participant, agent: AgentId) -> ThreadId {
         let summary = ThreadSummary {
@@ -421,6 +471,57 @@ pub(crate) mod tests {
         assert_eq!(acts_for(&sql, ThreadId::new()).unwrap(), None);
     }
 
+    /// A message works for the one Person whose words it is: one that
+    /// several wrote, or no one known here, for none. An Agent's, and what
+    /// Banda tells one, is for the Person its Task is, where it is one's
+    /// alone.
+    #[test]
+    fn a_message_works_for_the_one_person_whose_words_it_is() {
+        let sql = migrated();
+        let (owner, ann) = (PersonId::new(), PersonId::new());
+        let (owners, anns) = (AgentId::new(), AgentId::new());
+        let first = task(&sql, Participant::Person(owner), owners);
+        task(&sql, Participant::Person(ann), anns);
+        let put = |author, body| {
+            let item = crate::model::Item {
+                id: ItemId::new(),
+                turn: None,
+                author,
+                at: 0,
+                body,
+            };
+            store::insert_item(&sql, first, &item, None).unwrap();
+            item.id
+        };
+        let told = || Body::Notice {
+            text: "The checks ended.".to_owned(),
+            agent: None,
+            task: None,
+        };
+        let who = |item| works_for(&sql, item).unwrap();
+        // Banda's news, while the Task is its Person's alone.
+        let news = put(Participant::Agent(owners), told());
+        assert_eq!(who(news), Some(owner));
+
+        let person = Participant::Person;
+        assert_eq!(who(put(person(ann), message(vec![]))), Some(ann));
+        let own = message(vec![Participant::Agent(anns)]);
+        assert_eq!(who(put(person(ann), own)), Some(ann), "her Agent's edit");
+        let edited = message(vec![person(owner)]);
+        assert_eq!(who(put(person(ann), edited)), None, "two wrote it");
+        let agents = put(Participant::Agent(anns), message(vec![]));
+        assert_eq!(who(agents), Some(ann));
+        for unknown in [
+            Participant::Agent(AgentId::new()),
+            Participant::Machine(banda_kernel::DeviceId::new()),
+        ] {
+            assert_eq!(who(put(unknown, message(vec![]))), None);
+        }
+        // Once others wrote in the Task, its news is no one Person's.
+        assert_eq!(who(news), None);
+        assert_eq!(who(ItemId::new()), None);
+    }
+
     /// A Task is for the one who started it, then each other who wrote a
     /// message in it or answered its Question, in it or up its chain, an
     /// Agent as its own Task's, another Project's Agent as no one known
@@ -438,18 +539,6 @@ pub(crate) mod tests {
                 body,
             };
             store::insert_item(&sql, thread, &item, None).unwrap();
-        };
-        let message = || crate::model::Body::Message {
-            text: "hi".to_owned(),
-            images: Vec::new(),
-            answers: false,
-            tells: false,
-            from: None,
-            question: None,
-            replies: None,
-            reactions: Vec::new(),
-            edited_by: Vec::new(),
-            points: None,
         };
         let (owner, ann, bo, carl, dan) = (
             PersonId::new(),
@@ -475,8 +564,8 @@ pub(crate) mod tests {
         };
         assert_eq!(read(child), sorted(vec![Some(owner)]));
 
-        put(first, Participant::Person(ann), message());
-        put(first, Participant::Agent(owners), message());
+        put(first, Participant::Person(ann), message(vec![]));
+        put(first, Participant::Agent(owners), message(vec![]));
         put(
             first,
             Participant::Person(carl),
@@ -486,10 +575,10 @@ pub(crate) mod tests {
                 task: None,
             },
         );
-        put(child, Participant::Agent(bos), message());
+        put(child, Participant::Agent(bos), message(vec![]));
         assert_eq!(read(first), sorted(vec![Some(owner), Some(ann)]));
         assert_eq!(read(child), sorted(vec![Some(owner), Some(bo), Some(ann)]));
-        put(first, Participant::Agent(AgentId::new()), message());
+        put(first, Participant::Agent(AgentId::new()), message(vec![]));
         assert_eq!(read(first), sorted(vec![Some(owner), Some(ann), None]));
         // Who answered a Question counts as who writes.
         let question = crate::model::Item {
@@ -547,18 +636,7 @@ pub(crate) mod tests {
         put(
             first,
             Participant::Person(owner),
-            crate::model::Body::Message {
-                text: "hi".to_owned(),
-                images: Vec::new(),
-                answers: false,
-                tells: false,
-                from: None,
-                question: None,
-                replies: None,
-                reactions: Vec::new(),
-                edited_by: vec![Participant::Person(eve), Participant::Agent(bos)],
-                points: None,
-            },
+            message(vec![Participant::Person(eve), Participant::Agent(bos)]),
         );
         assert_eq!(
             read(first),
@@ -586,12 +664,12 @@ pub(crate) mod tests {
         put(
             carried,
             Participant::Machine(banda_kernel::DeviceId::new()),
-            message(),
+            message(vec![]),
         );
         assert_eq!(read(carried), vec![Some(owner), None]);
         // A starter not known keeps the writer not known after it.
         let orphan = thread(Participant::Agent(AgentId::new()), AgentId::new());
-        put(orphan, Participant::Agent(AgentId::new()), message());
+        put(orphan, Participant::Agent(AgentId::new()), message(vec![]));
         assert_eq!(read(orphan), vec![None, None]);
         // Read by its indexes, never by every item of the Task.
         let mut plan = sql

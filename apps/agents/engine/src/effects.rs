@@ -38,8 +38,8 @@ use crate::model::{
 };
 use crate::rules::{Ending, Event};
 use crate::transcript::{Transcript, notice, offered, used};
-use crate::{emit, lanes, plain, queue, store, writer};
-use banda_harnesses::{Harness, Harnesses};
+use crate::{emit, lanes, plain, queue, starters, store, writer};
+use banda_harnesses::{Harness, Harnesses, github};
 use banda_kernel::{
     Effect, Error, ModuleProject, Outcome, Participant, PersonId, Refusal, Settled, Tx,
 };
@@ -194,11 +194,14 @@ pub async fn start(
     let fence = project.environment().fence();
     // Banda keeps a Thread Supervised for its Person, not its Agent.
     let banda = Participant::Person(banda(&project));
+    let (list, said) = (harnesses.clone(), project.trust_said());
     let begun = project
         .write(move |tx| {
-            let Some(turn) = store::turn(tx.sql(), start.turn)? else {
+            let Some(mut turn) = store::turn(tx.sql(), start.turn)? else {
                 return Ok(None);
             };
+            let person = starters::works_for(tx.sql(), turn.message)?;
+            turn.token_of = github::holder(&list, said, person);
             let agent = Participant::Agent(turn.agent);
             // A turn stopped while it waited never runs; one in a held
             // queue waits until a Person lets the queue go. The outbox
@@ -315,8 +318,14 @@ async fn after_questions(live: &Live, project: &ModuleProject, turn: TurnId) -> 
 /// Sends a message into the turn it was sent to. A turn that cannot take
 /// it leaves it to a turn of its own: one that ended or never began, one
 /// whose Harness says no turn runs, and one whose Harness cannot take a
-/// message while it works, which stops for it, as in T3 Code.
-pub async fn steer(live: &Live, project: ModuleProject, effect: &Effect) -> Outcome {
+/// message while it works, which stops for it, as in T3 Code; and one that
+/// holds another GitHub token than the message's own turn would (#2950).
+pub async fn steer(
+    live: &Live,
+    harnesses: &Harnesses,
+    project: ModuleProject,
+    effect: &Effect,
+) -> Outcome {
     let Ok(SteerEffect { item, turn }) = serde_json::from_value(effect.payload.clone()) else {
         return Outcome::Fail("The message could not be read.".to_owned());
     };
@@ -325,10 +334,11 @@ pub async fn steer(live: &Live, project: ModuleProject, effect: &Effect) -> Outc
             let Some(turn) = store::turn(sql, turn)? else {
                 return Ok(None);
             };
-            Ok(Message::read(sql, item)?.map(|message| (turn, message)))
+            let person = starters::works_for(sql, item)?;
+            Ok(Message::read(sql, item)?.map(|message| (turn, message, person)))
         })
         .await;
-    let (turn, message) = match found {
+    let (turn, message, person) = match found {
         Ok(Some(found)) => found,
         Ok(None) => return Outcome::Done,
         Err(error) => return Outcome::Retry(error.to_string()),
@@ -350,6 +360,9 @@ pub async fn steer(live: &Live, project: ModuleProject, effect: &Effect) -> Outc
         Ok(true) => {}
         Ok(false) => return requeued(),
         Err(error) => return Outcome::Retry(error.to_string()),
+    }
+    if session.token_of() != github::holder(harnesses, project.trust_said(), person) {
+        return requeued();
     }
     if !session.steers() {
         let text = format!(
@@ -496,7 +509,7 @@ async fn work(
     // The Agent has no name of its own: its Harness's is the one to show.
     let name = harness.name.clone();
     let connection = live
-        .connection(project, &harness)
+        .connection(project, harnesses, &harness, turn.token_of)
         .await
         .map_err(|failed| Ending::failed(failed.to_string(), Some(Failure::HarnessStopped)))?;
     // The process is not let go as idle while the turn opens its session
@@ -517,8 +530,9 @@ async fn work(
         .await
         .map_err(|e| unplanned(plain(e)))?;
     // The Thread's session lives in this process alone: one another account
-    // of it had goes (ADR 0078, decision 4).
-    live.forget_elsewhere(project.id(), thread, &harness).await;
+    // of it had goes (ADR 0078, decision 4), and one with another token.
+    live.forget_elsewhere(project.id(), thread, &connection)
+        .await;
     // Another account of the same Harness goes on with the same session.
     let kin = |other: &str| (harnesses.find(other)).is_some_and(|o| o.shares_sessions(&harness));
     // A failed process start records a turn on the new entry before it

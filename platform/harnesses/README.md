@@ -135,8 +135,16 @@ PR.
   caller's own, under their id in the same secrets, and take no Person.
   It is kept as typed, never a reference another program reads.
   It is the Person's to keep, and no Agent's: an Agent is refused, and no
-  pass or tool reaches them. No turn holds it yet: which turn does, and
-  whose a push goes with, comes next.
+  pass or tool reaches them. `github::credentials` is its one reader: work
+  for that Person, in a Project said trusted, holds theirs, and all other
+  work the machine's. One kept that cannot be read fails the turn, which
+  says why. Each secret has a note beside it, with an ID of that
+  keeping, so who keeps one is known with no keyring asked. A process holds one token
+  (`src/hosts.rs`): each a Person keeps of their own has a process apart.
+  One replaced reaches the next turn once the process has nothing to do
+  and nothing it started listens. One let go of is given to no turn from
+  then, and its process goes once it has nothing to do; one kept since is
+  another, with a process of its own.
 - **The engine runs a sign-in to its end** (ADR 0108, decision 5): as it
   ends the engine lets go of the Harness's processes and writes
   `account_changed`, then says it is done. The window watches it on

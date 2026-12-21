@@ -13,7 +13,7 @@ use banda_agents::{Agents, Pipe, chosen_modes};
 #[cfg(unix)]
 use banda_environments::How;
 use banda_environments::{Asks, Local, Recorded};
-use banda_harnesses::{Cli, Harness, Harnesses, HarnessesModule, account_changed};
+use banda_harnesses::{Cli, Harness, Harnesses, HarnessesModule, Secrets, account_changed};
 #[cfg(unix)]
 use banda_kernel::Whose;
 use banda_kernel::{
@@ -261,6 +261,19 @@ impl World {
     async fn told_all(root: &Path) -> World {
         let agents = Agents::new(harnesses()).config_in(tells_all(root));
         World::new_with(root, agents).await
+    }
+
+    /// A World whose Project is trusted, and where its Persons may keep
+    /// GitHub tokens of their own.
+    async fn with_secrets(root: &Path) -> (World, Secrets) {
+        let secrets = Secrets::with_keyring("banda-test", root.join("secrets"), None);
+        let list = harnesses();
+        list.secrets_in(secrets.clone());
+        let world = World::new_with(root, Agents::new(list)).await;
+        let trust = json!({ "project": world.project, "trusted": true });
+        let trusted = world.call_in(None, world.person(), "projects.trust", trust);
+        trusted.await.unwrap();
+        (world, secrets)
     }
 
     async fn new_with(root: &Path, agents: Agents) -> World {
@@ -4729,6 +4742,91 @@ async fn only_a_project_the_person_said_they_trust_gets_their_github_token_and_s
     };
     assert_eq!(agent_of(world.project), [(false, true)]);
     assert_eq!(agent_of(said.project), [(true, false)]);
+}
+
+/// A turn holds the GitHub token its message's writer keeps of their own,
+/// once they keep one, and the machine's once they keep none, in one Task
+/// too. A message sent into a turn that holds another token waits for a
+/// turn of its own (#2950).
+#[tokio::test]
+async fn a_turn_holds_the_github_token_its_messages_writer_keeps() {
+    use banda_harnesses::github;
+    let root = tempfile::tempdir().unwrap();
+    let (world, secrets) = World::with_secrets(root.path()).await;
+    const MACHINES: &str = "message: Token none of a test's";
+
+    let (task, view) = world.finish(None, "which token").await;
+    assert_eq!(last_reply(&view), MACHINES);
+    github::keep_own(&secrets, world.owner, "test-one")
+        .await
+        .unwrap();
+    let (_, view) = world.finish(Some(&task), "which token").await;
+    assert_eq!(last_reply(&view), "message: Token test-one");
+    let said = world.facts("turn.started").await;
+    let of = |n: usize| said[n].payload.get("token_of").cloned();
+    assert_eq!(
+        (of(0), of(1)),
+        (None, Some(json!(world.owner))),
+        "each says whose"
+    );
+    // Replaced, the next turn has it.
+    github::keep_own(&secrets, world.owner, "test-two")
+        .await
+        .unwrap();
+    let (_, view) = world.finish(Some(&task), "which token").await;
+    assert_eq!(last_reply(&view), "message: Token test-two");
+
+    // One sent into a turn that began with the one let go of waits.
+    let wait = world.waiting(Some(&task)).await;
+    github::forget_own(&secrets, world.owner).await.unwrap();
+    let into = world.steer(&task, "which token").await;
+    let its_turn = |view: &ThreadView| {
+        let item = (view.items.iter()).find(|item| json!(item.id) == into["item"]);
+        json!(item.unwrap().turn)
+    };
+    world.until(&task, |v| its_turn(v) != wait["turn"]).await;
+    // One that holds the same joins.
+    github::keep_own(&secrets, world.owner, "test-two")
+        .await
+        .unwrap();
+    world.steer(&task, "go on").await;
+    let view = world.ended(&wait).await;
+    assert_eq!(
+        last_reply_in(&view, &wait["turn"]),
+        "message: Steered: go on."
+    );
+    let view = (world.until(&task, |v| last_reply(v).starts_with("message: Token"))).await;
+    assert_eq!(last_reply(&view), "message: Token test-two");
+
+    // One that cannot be read ends the turn, which says so.
+    let file = format!("secrets/github.{}", world.owner);
+    std::fs::remove_file(root.path().join(file)).unwrap();
+    let (unread, view) = failing(&world, "which token").await;
+    assert_eq!(state(&view, &unread["turn"]), Some(TurnState::Failed));
+    let why = format!("{:?}", view.turns);
+    assert!(
+        why.contains("GitHub sign-in of the person this Agent works for could not be read"),
+        "{why}"
+    );
+}
+
+/// A turn the Agent opens by itself says whose GitHub token it holds, as
+/// the one before it whose process it goes on in (#2950).
+#[tokio::test]
+async fn the_agents_own_turn_says_whose_github_token_it_holds() {
+    let root = tempfile::tempdir().unwrap();
+    let (world, secrets) = World::with_secrets(root.path()).await;
+    (banda_harnesses::github::keep_own(&secrets, world.owner, "test-one").await).unwrap();
+    let sent = world.send(None, "background at once").await;
+    let ended = |v: &ThreadView| {
+        v.turns.len() == 2 && v.turns.iter().all(|turn| turn.state == TurnState::Done)
+    };
+    world.until(&sent["task"], ended).await;
+    let said = world.facts("turn.started").await;
+    let of: Vec<_> = (said.iter())
+        .map(|one| one.payload.get("token_of").cloned())
+        .collect();
+    assert_eq!(of, vec![Some(json!(world.owner)); 2]);
 }
 
 #[tokio::test]
@@ -19043,6 +19141,35 @@ async fn a_thread_handed_to_another_harness_takes_its_models_at_once() {
     (world.call(world.person(), "agents.switch", switch).await).unwrap();
     let view = world.thread(&thread).await;
     assert_eq!(view.offer.options, ran.offer.options);
+}
+
+/// A Task whose next turn holds another GitHub token has a process of its
+/// own for it, so its sub-agents left at work in the one before stop, and
+/// say why (#2950).
+#[tokio::test]
+async fn a_turn_with_another_github_token_stops_the_lanes_before_it() {
+    let root = tempfile::tempdir().unwrap();
+    let (world, secrets) = World::with_secrets(root.path()).await;
+    // From the machine's to one of their own, then to another they keep
+    // once they let go of that.
+    for token in ["test-one", "test-two"] {
+        let (sent, view) = world.outlived(None, "sub-agents slow outlive").await;
+        let (thread, was) = (&sent["task"], view.subagents[0].id);
+        if token == "test-two" {
+            (banda_harnesses::github::forget_own(&secrets, world.owner).await).unwrap();
+        }
+        (banda_harnesses::github::keep_own(&secrets, world.owner, token).await).unwrap();
+        world.finish(Some(thread), "hello").await;
+        let ended =
+            |v: &ThreadView| (v.subagents.iter()).any(|one| one.id == was && !one.state.works());
+        let view = world.until(thread, ended).await;
+        let lane = (view.subagents.iter()).find(|one| one.id == was).unwrap();
+        assert_eq!(lane.state, SubagentState::Lost, "{token}");
+        assert_eq!(
+            lane.why.as_deref(),
+            Some("Stopped: the next message works with another GitHub sign-in.")
+        );
+    }
 }
 
 /// A Thread moved to another account is not refused while its sub-agents
