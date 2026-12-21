@@ -2,8 +2,7 @@
  * A machine's name and icon, as Settings → Machines edits them (ADR 0095,
  * decisions 1 and 9): its name in a field, up to 16 characters; the
  * icons in their two groups, those other machines have greyed and still
- * taken; and how it
- * shows, on a label (the full form) and on a row (the compact form, after
+ * taken; and how it shows, on a label (the full form) and on a row (the compact form, after
  * the Project). The name is written on Enter or as the field loses the
  * focus, an icon as it is picked; where, the caller says.
  */

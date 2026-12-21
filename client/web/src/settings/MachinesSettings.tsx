@@ -8,9 +8,9 @@
  * `banda` written in `hosts.toml` through the desktop;
  * and Add a machine, which finds it first, then numbers a name and gives
  * a sign for an icon that clash with a machine shown, written on the new
- * machine once it first answers (decision 3). Every write here is the Person's:
- * the engines take them as theirs, and the desktop's calls are the
- * window's.
+ * machine once it first answers (decision 3). Every write here is the
+ * Person's: the engines take them as theirs, and the desktop's calls are
+ * the window's.
  */
 import {
   type ReactNode,
@@ -109,7 +109,6 @@ import {
   foundNamed,
   iconLeft,
   installSteps,
-  lacksIcon,
   lidWords,
   NAME_MOST,
   pluggedInThere,
@@ -125,6 +124,7 @@ import {
   nearOffered,
   OLDER_HERE,
   olderWords,
+  saidOlder,
   servedWords,
   Told,
   unwritten,
@@ -434,9 +434,7 @@ function ThisMachine({
       : undefined
   const set = (key: "name" | "icon", value: string | null) =>
     void ask(() =>
-      writeMachine(engine, key, value).catch((error: unknown) => {
-        throw key === "icon" && lacksIcon(error) ? new Told(OLDER_HERE) : error
-      })
+      writeMachine(engine, key, value).catch(saidOlder(OLDER_HERE))
     )
   // What machine.toml changed of what Banda finds, to take out.
   const changed = found
@@ -752,9 +750,7 @@ function HostRow({
   const writeThere = (
     field: "name" | "icon" | AwakeKey | "serve-door",
     value: string | boolean | null,
-    away: string,
-    /** Its refusal in the window's words, where they say more. */
-    refusedAs?: (error: unknown) => string | undefined
+    away: string
   ) =>
     ask(async () => {
       const engine = kept.engine(key)
@@ -763,16 +759,13 @@ function HostRow({
         engine.status.state !== "open"
       )
         throw new Told(away)
-      await writeMachine(engine, field, value).catch((error: unknown) => {
-        const words = refusedAs?.(error)
-        throw words === undefined ? error : new Told(words)
-      })
+      await writeMachine(engine, field, value).catch(
+        saidOlder(olderWords(name))
+      )
       return true
     })
   const rename = (field: "name" | "icon", value: string | null) =>
-    void writeThere(field, value, renameWords(name), (error) =>
-      field === "icon" && lacksIcon(error) ? olderWords(name) : undefined
-    )
+    void writeThere(field, value, renameWords(name))
   const test = () =>
     void ask(async () => {
       if (ssh === undefined) return

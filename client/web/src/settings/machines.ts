@@ -1,11 +1,11 @@
 /**
  * Settings → Machines' own rules and words (ADR 0095): the icons in
  * the picker's order, how Add numbers a name another machine shown has
- * and gives a sign for an icon one has (decision 3), what a Test says, when a
- * machine stays awake, why another is awake
- * now and what its lid does (ADR 0097), and what the Person's acts show
- * while several run. A machine's state, its build and what it says it
- * is are the Window's words (`../machines/words`). Pure, so plain tests
+ * and gives a sign for an icon one has (decision 3), what a Test says,
+ * when a machine stays awake, why another is awake now and what its lid
+ * does (ADR 0097), and what the Person's acts show while several run. A
+ * machine's state, its build and what it says it is are the Window's
+ * words (`../machines/words`). Pure, so plain tests
  * cover it.
  */
 import { Refused } from "@banda/contract"
@@ -82,11 +82,13 @@ export const ICON_WORDS: Readonly<Record<MachineIcon, string>> = {
   ...SIGNS,
 }
 
+const iconsOf = (words: object) => Object.keys(words) as MachineIcon[]
+
 /** The picker's two groups. */
 export const ICON_GROUPS = [
-  { title: "What it is", icons: Object.keys(DEVICES) as MachineIcon[] },
-  { title: "A sign of its own", icons: Object.keys(SIGNS) as MachineIcon[] },
-] as const
+  { title: "What it is", icons: iconsOf(DEVICES) },
+  { title: "A sign of its own", icons: iconsOf(SIGNS) },
+]
 
 /** The most characters a machine's name has. */
 export const NAME_MOST = 16
@@ -124,7 +126,7 @@ export function movedIcon(
   taken: readonly MachineIcon[]
 ): MachineIcon {
   if (!taken.includes(icon)) return icon
-  return ICON_GROUPS[1].icons.find((one) => !taken.includes(one)) ?? icon
+  return iconsOf(SIGNS).find((one) => !taken.includes(one)) ?? icon
 }
 
 /** What Add writes on a new machine, and why. */
@@ -288,6 +290,12 @@ export const renameWords = (name: string) => `Rename ${name} when it is back`
 /** Why machine `name` did not take the icon picked (`lacksIcon`). */
 export const olderWords = (name: string) =>
   `${name} runs an older Banda, which does not have this icon. Update it there first.`
+
+/** Throws a refusal on, in `words` where an older Banda has not the icon
+ * asked for (`lacksIcon`). */
+export const saidOlder = (words: string) => (error: unknown) => {
+  throw lacksIcon(error) ? new Told(words) : error
+}
 
 /** Why a machine just added did not take the sign Add gave it. */
 const OLDER_ADDED =

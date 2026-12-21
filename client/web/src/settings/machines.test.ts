@@ -63,8 +63,8 @@ test("an icon a machine shown has gives way to the first sign none has, and stay
   expect(movedIcon("laptop", ["laptop"])).toBe("anchor")
   expect(movedIcon("laptop", ["laptop", "anchor"])).toBe("sailboat")
   expect(movedIcon("anchor", ["anchor"])).toBe("sailboat")
-  const signs = ICON_GROUPS[1].icons
-  expect(movedIcon("laptop", ["laptop", ...signs])).toBe("laptop")
+  const every = ICON_GROUPS.flatMap((group) => group.icons)
+  expect(movedIcon("laptop", every)).toBe("laptop")
 })
 
 test("the picker has every icon once, in its two groups", () => {
