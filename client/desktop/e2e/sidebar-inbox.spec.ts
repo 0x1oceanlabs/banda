@@ -28,6 +28,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
+  addWork,
   agentCalls,
   call,
   firstThread,
@@ -37,6 +38,7 @@ import {
   leaveSidebar,
   send,
   sidebarOf,
+  sized,
   startWindow,
   threadNamed,
   toastsOf,
@@ -55,12 +57,17 @@ test.afterEach(async () => {
  * until it is listed. */
 const idOf = (window: Window, title: string) => threadNamed(window, title)?.id
 
+/** Whether the engine has the Task titled `title` archived. */
+const archived = (window: Window, title: string) =>
+  (threadNamed(window, title) as { archived?: object } | undefined)
+    ?.archived !== undefined
+
 /** Waits until the Person's Threads are Your turn's head and `titles`, in
  * that order, with nothing between, as the window draws them. The engine
  * says a Thread is done before the window's list has it there: the list
  * may draw it Open first, before its turn begins, then Working. */
 async function landed(sidebar: Locator, titles: string[]) {
-  await expect(placeOf(sidebar, "Tasks")).toHaveText([
+  await expect(placeOf(sidebar, "Your turn")).toHaveText([
     /^Your turn/,
     ...titles.map((title) => new RegExp(title)),
   ])
@@ -69,43 +76,6 @@ async function landed(sidebar: Locator, titles: string[]) {
 /** The colour `element`'s text is drawn in. */
 const colourOf = (element: Locator) =>
   element.evaluate((one) => getComputedStyle(one).color)
-
-/** Whether the Archive's tab stands whole inside the sidebar, the border
- * left out, with the sidebar `rem` wide. */
-async function archiveFits(page: Page, rem: number) {
-  await page.evaluate(
-    (width) =>
-      document.documentElement.style.setProperty("--sidebar-width", width),
-    `${rem}rem`
-  )
-  return page.evaluate(() => {
-    const aside = document.querySelector<HTMLElement>(
-      'aside[aria-label="Sidebar"]'
-    )!
-    const tab = document.getElementById("sb-tab-archive")!
-    const inside =
-      aside.getBoundingClientRect().left + aside.clientLeft + aside.clientWidth
-    return tab.getBoundingClientRect().right <= inside
-  })
-}
-
-/** The tabs whose words are cut short, with the sidebar `rem` wide. */
-async function cutTabs(page: Page, rem: number) {
-  await page.evaluate(
-    (width) =>
-      document.documentElement.style.setProperty("--sidebar-width", width),
-    `${rem}rem`
-  )
-  return page.evaluate(() =>
-    [
-      ...document.querySelectorAll<HTMLElement>(
-        'aside[aria-label="Sidebar"] [role="tab"] .truncate'
-      ),
-    ]
-      .filter((words) => words.scrollWidth > words.clientWidth)
-      .map((words) => words.textContent)
-  )
-}
 
 /** Each look a screenshot is taken in: dark and light, on glass and on a
  * solid desk. */
@@ -150,11 +120,15 @@ async function shots(window: Window, name: string) {
   }
 }
 
-test("the Inbox: Your turn oldest first, Open newest first under a hairline, the Working shelf's first six with + N more; 1–4, the arrows and a click show the tabs (ADR 0098, S5b)", async () => {
+/** The cards of the section `name`, top down. */
+const rowsIn = (sidebar: Locator, name: string) =>
+  placeOf(sidebar, name).locator("[data-row]")
+
+test("the list's sections: Your turn oldest first, Open newest first, every Task at work oldest first, each with its count; Later by day and the Archive's last three, folded until a click (ADR 0098, S5b; ADR 0188)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
   const calls = ["call one", "call two", "call three"]
   const read = ["read one", "read two", "read three", "read four"]
@@ -176,91 +150,50 @@ test("the Inbox: Your turn oldest first, Open newest first under a hairline, the
   }
   for (const text of working) await send(window, text)
 
-  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  const tab = (name: string) =>
-    sidebar.getByRole("tab", { name: new RegExp(`^${name}`) })
-  const panel = sidebar.getByRole("tabpanel")
-  const rows = panel.locator("[data-row]")
-  // The tabs count what each holds; the Inbox is in view.
-  await expect(tab("Inbox")).toHaveAccessibleName("Inbox, 7")
-  await expect(tab("Inbox")).toHaveAttribute("aria-selected", "true")
-  await expect(tab("Working")).toHaveAccessibleName("Working, 9")
-  await expect(tab("Later")).toHaveAccessibleName("Later")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive")
-
-  // Your turn, the oldest first, under its head; Open, the newest first,
-  // under a hairline.
-  const threads = placeOf(sidebar, "Tasks")
-  await expect(threads.first()).toContainText(/Your turn\s*· 3/)
-  await expect(threads.getByRole("separator")).toHaveCount(1)
-  await expect(threads.locator("[data-row]")).toHaveText([
+  const sidebar = sidebarOf(page)
+  const head = (name: string) => placeOf(sidebar, name).first()
+  await leaveSidebar(page)
+  await expect(head("Your turn")).toHaveText("Your turn · 3")
+  await expect(rowsIn(sidebar, "Your turn")).toHaveText([
     /call one/,
     /call two/,
     /call three/,
+  ])
+  await expect(head("Open")).toHaveText("Open · 4")
+  await expect(rowsIn(sidebar, "Open")).toHaveText([
     /read four/,
     /read three/,
     /read two/,
     /read one/,
   ])
-  // The Working shelf: its first six, the oldest first, and how many more,
-  // in grey, where Open is in the text's colour.
-  const shelf = placeOf(sidebar, "Working")
-  await expect(shelf.first()).toContainText(/Working\s*· 9/)
-  await expect(shelf.locator("[data-row]")).toHaveText(
-    working.slice(0, 6).map((text) => new RegExp(text))
+  // Working whole, in Open's own colour: its Mark says it works.
+  await expect(head("Working")).toHaveText("Working · 9")
+  await expect(rowsIn(sidebar, "Working")).toHaveText(
+    working.map((text) => new RegExp(text))
   )
-  expect(
-    await colourOf(shelf.getByText("wait one", { exact: true }).first())
-  ).not.toBe(
-    await colourOf(threads.getByText("read four", { exact: true }).first())
+  const title = (text: string) => sidebar.getByText(text, { exact: true })
+  expect(await colourOf(title("wait one"))).toBe(
+    await colourOf(title("read four"))
   )
-  const more = shelf.getByRole("option", { name: "+ 3 more" })
-  await expect(more).toBeVisible()
+  // With nothing in them, Later and the Archive are not drawn.
+  await expect(placeOf(sidebar, "Later")).toHaveCount(0)
+  await expect(placeOf(sidebar, "Archive")).toHaveCount(0)
   await shots(window, "inbox")
-  // It shows the rest in place, and the pick goes on to the first of them
-  // as it goes; the focus stays where it was, never on the page (S7b).
-  await more.click()
-  await expect(shelf.locator("[data-row]")).toHaveCount(9)
-  await expect(more).toBeHidden()
-  await expect(shelf.locator("[data-picked]")).toHaveText(/wait seven/)
-  await expect(page.locator("body")).not.toBeFocused()
 
-  // 1–4 show the tabs, from anywhere in the sidebar, the list too, which
-  // keeps the focus as it goes with the tab shown, never to the page. The
-  // arrows go along the tabs. Each draws at once.
-  const list = panel.getByRole("listbox")
-  await list.focus()
-  await page.keyboard.press("2")
-  await expect(tab("Working")).toHaveAttribute("aria-selected", "true")
-  await expect(list).toBeFocused()
-  await expect(page.locator("body")).not.toBeFocused()
-  await expect(panel).toHaveAccessibleName("Working, 9")
-  await expect(rows).toHaveCount(9)
-  await page.keyboard.press("3")
-  await expect(tab("Later")).toHaveAttribute("aria-selected", "true")
-  await expect(panel).toContainText("Nothing for later")
-  await page.keyboard.press("4")
-  await expect(tab("Archive")).toHaveAttribute("aria-selected", "true")
-  await expect(panel).toContainText("Nothing archived yet")
-  await page.keyboard.press("1")
-  await expect(tab("Inbox")).toHaveAttribute("aria-selected", "true")
-  // The shelf shows its first six again, as a tab switch cuts it.
-  await expect(shelf.locator("[data-row]")).toHaveCount(6)
-  await tab("Inbox").focus()
-  await page.keyboard.press("ArrowRight")
-  await expect(tab("Working")).toBeFocused()
-  await expect(tab("Working")).toHaveAttribute("aria-selected", "true")
-  await page.keyboard.press("End")
-  await expect(tab("Archive")).toHaveAttribute("aria-selected", "true")
-  await page.keyboard.press("Home")
-  await expect(tab("Inbox")).toHaveAttribute("aria-selected", "true")
+  // In a low window the list scrolls, and its scrollbar keeps an edge of its own:
+  // no card lies under it, nor the fill of the one under the pointer.
+  await sized(window, 1440, 500)
+  const bar = sidebar.locator('[data-slot="scroll-area-scrollbar"]')
+  await expect(bar).toHaveCount(1)
+  const barLeft = (await bar.boundingBox())!.x
+  const under = await sidebar
+    .locator("[data-row]")
+    .evaluateAll((all) => all.map((row) => row.getBoundingClientRect().right))
+  expect(under.filter((right) => right > barLeft)).toEqual([])
+  await sized(window, 1440)
 
-  // Working: every Thread at work, the oldest first.
-  await tab("Working").click()
-  await expect(rows).toHaveText(working.map((text) => new RegExp(text)))
-  await shots(window, "working")
-
-  // Later by day, Someday after a time; the Archive under Today.
+  // Later by day, Someday after a time; the Archive's last three, the last
+  // put away first, and how many there are.
   call(window, "agents.later", {
     thread: idOf(window, "call three"),
     after: "2h",
@@ -269,53 +202,27 @@ test("the Inbox: Your turn oldest first, Open newest first under a hairline, the
     thread: idOf(window, "read one"),
     someday: true,
   })
-  call(window, "agents.archive", { thread: idOf(window, "read two") })
-  await expect(tab("Later")).toHaveAccessibleName("Later, 2")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive, 1")
-  await expect(tab("Inbox")).toHaveAccessibleName("Inbox, 4")
-  // Three counts fit the tabs, at the sidebar's width and at its
-  // narrowest: at its width every word is whole, whichever tab is shown;
-  // at its narrowest the words are cut short, the Archive never.
-  const width = await page.evaluate(() =>
-    document.documentElement.style.getPropertyValue("--sidebar-width")
-  )
-  expect(await archiveFits(page, 16)).toBe(true)
-  expect(await cutTabs(page, 16)).toEqual([])
-  await tab("Working").click()
-  expect(await cutTabs(page, 16)).toEqual([])
-  await tab("Inbox").click()
-  expect(await archiveFits(page, 13)).toBe(true)
-  await page.evaluate(
-    (was) => document.documentElement.style.setProperty("--sidebar-width", was),
-    width
-  )
-  // The Inbox scrolls here, and its scrollbar keeps an edge of its own:
-  // no card lies under it, nor the fill of the one under the pointer.
-  const bar = sidebar.locator('[data-slot="scroll-area-scrollbar"]')
-  await expect(bar).toHaveCount(1)
-  const barLeft = (await bar.boundingBox())!.x
-  const under = await panel
-    .locator("[data-row]")
-    .evaluateAll((all) => all.map((row) => row.getBoundingClientRect().right))
-  expect(under.filter((right) => right > barLeft)).toEqual([])
-  await tab("Later").click()
-  // Later's two cards do not fill the list, so no scrollbar stays from
-  // the Inbox, which did.
+  for (const text of ["read two", "read three", "read four", "call two"])
+    call(window, "agents.archive", { thread: idOf(window, text) })
+  await expect(head("Your turn")).toHaveText("Your turn · 1")
+  await expect(placeOf(sidebar, "Open")).toHaveCount(0)
+  await expect(head("Later")).toHaveText("Later · 2")
+  await expect(rowsIn(sidebar, "Later")).toHaveCount(0)
+  await head("Later").click()
+  await expect(rowsIn(sidebar, "Later")).toHaveText([/call three/, /read one/])
   await expect(
-    sidebar.locator('[data-slot="scroll-area-scrollbar"]')
-  ).toHaveCount(0)
-  const later = placeOf(sidebar, "Later")
-  await expect(later.filter({ hasText: "Someday" })).not.toHaveCount(0)
-  await expect(later.locator("[data-row]")).toHaveText([
-    /call three/,
-    /read one/,
+    placeOf(sidebar, "Later").filter({ hasText: "Someday" })
+  ).not.toHaveCount(0)
+  await expect(head("Archive")).toHaveText("Archive")
+  await head("Archive").click()
+  await expect(rowsIn(sidebar, "Archive")).toHaveText([
+    /call two/,
+    /read four/,
+    /read three/,
   ])
   await shots(window, "later")
-  await tab("Archive").click()
-  const archive = placeOf(sidebar, "Archive")
-  await expect(archive.first()).toContainText("Today")
-  await expect(archive.locator("[data-row]")).toHaveText([/read two/])
-  await shots(window, "archive")
+  await placeOf(sidebar, "Archive").last().click()
+  await expect(rowsIn(sidebar, "Archive")).toHaveCount(4)
 })
 
 test("inbox zero says how many work and when the next wakes, once a week how many sleep until Someday, and each empty tab says what goes there (ADR 0098, S5b)", async () => {
@@ -404,26 +311,23 @@ test("inbox zero says how many work and when the next wakes, once a week how man
 
 test("under the pointer the list keeps its order: a call that comes waits, a card that left goes at once, and off the list the new order shows; no pill counts it (ADR 0098, decision 6)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
   const calls = ["call one", "call two", "call three"]
   for (const text of calls) await send(window, text)
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  const rows = sidebar.getByRole("tabpanel").locator("[data-row]")
+  const rows = rowsIn(sidebar, "Your turn")
   const titled = (title: string) => rows.filter({ hasText: title })
   const pill = sidebar.getByText(/\d+ updates?/)
   await landed(sidebar, calls)
 
-  // The pointer rests on the list: the call that comes waits, though the
-  // Inbox's tab counts it at once, and no card moves.
+  // The pointer rests on the list: the call that comes waits, and no
+  // card moves.
   await titled("call three").hover()
   const held = await topsOf(rows)
   await send(window, "call four")
-  await expect(
-    sidebar.getByRole("tab", { name: /^Inbox/ })
-  ).toHaveAccessibleName("Inbox, 4")
   await page.waitForTimeout(1_000)
   await expect(titled("call four")).toHaveCount(0)
   expect(await topsOf(rows)).toEqual(held)
@@ -487,9 +391,9 @@ const actOf = (scope: Locator, title: string, name: string) =>
 
 test("a card's acts: Archive acts at once, the card goes, and Archived · Undo brings it back where it was; Later opens the picker at the card, which goes once a time is picked; an asking card offers Later alone (ADR 0098, S7a)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
   const calls = ["call one", "call two", "call three"]
   for (const text of calls) await send(window, text)
@@ -499,73 +403,72 @@ test("a card's acts: Archive acts at once, the card goes, and Archived · Undo b
     settings: null,
   })
   const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
-  const rows = panel.locator("[data-row]")
-  const tab = (name: string) =>
-    sidebar.getByRole("tab", { name: new RegExp(`^${name}`) })
-  await expect(rowsNamed(panel, "please ask first")).toContainText(
-    "Asks Run a check"
+  const rows = rowsIn(sidebar, "Your turn")
+  await expect(rowsNamed(sidebar, "please ask first")).toContainText(
+    "Run a check"
   )
   await landed(sidebar, [...calls, "please ask first"])
 
   // An asking card offers Later alone, which names its key on the pick.
-  await rowsNamed(panel, "please ask first").hover()
-  const later = actOf(panel, "please ask first", "Later")
+  await rowsNamed(sidebar, "please ask first").hover()
+  const later = actOf(sidebar, "please ask first", "Later")
   await expect(later).toBeVisible()
   await expect(later).toHaveAttribute("data-tip", "Later (Z)")
-  await expect(actOf(panel, "please ask first", "Archive")).toHaveCount(0)
+  await expect(actOf(sidebar, "please ask first", "Archive")).toHaveCount(0)
 
   // A done one offers Later, then Archive; under the pointer its time
   // fades out where they stand.
-  const two = rowsNamed(panel, "call two")
+  const two = rowsNamed(sidebar, "call two")
   await two.hover()
-  const archive = actOf(panel, "call two", "Archive")
+  const archive = actOf(sidebar, "call two", "Archive")
   await expect(archive).toBeVisible()
   await expect(archive).toHaveAttribute("data-tip", "Archive (S)")
   await expect(two.locator("[data-acts-time]")).toHaveCSS("opacity", "0")
   const held = await topsOf(rows)
 
-  // Archive acts at once: the Archive's tab counts it, the card goes,
+  // Archive acts at once: the engine has it archived, the card goes,
   // under the pointer too, and the toast says so, with Undo, which brings
   // it back where it was.
   await archive.click()
-  await expect(tab("Archive")).toHaveAccessibleName("Archive, 1")
-  await expect(rowsNamed(panel, "call two")).toHaveCount(0)
+  await expect.poll(() => archived(window, "call two")).toBe(true)
+  await expect(rowsNamed(sidebar, "call two")).toHaveCount(0)
   await expect(rows).toHaveCount(3)
   const toast = toastsOf(page)
     .getByRole("listitem")
     .filter({ hasText: "Archived" })
   await expect(toast).toBeVisible()
   await toast.getByRole("button", { name: "Undo" }).click()
-  await expect(tab("Archive")).toHaveAccessibleName("Archive")
-  await expect(rowsNamed(panel, "call two")).toHaveCount(1)
+  await expect.poll(() => archived(window, "call two")).toBe(false)
+  await expect(rowsNamed(sidebar, "call two")).toHaveCount(1)
   await leaveSidebar(page)
   expect(await topsOf(rows)).toEqual(held)
 
   // Later opens the picker at the card: beside it, level with its top.
-  const one = rowsNamed(panel, "call one")
+  const one = rowsNamed(sidebar, "call one")
   await one.hover()
-  await actOf(panel, "call one", "Later").click()
+  await actOf(sidebar, "call one", "Later").click()
   const picker = pickerOf(page)
   await expect(picker).toContainText("call one")
   const card = (await one.boundingBox())!
   const box = (await picker.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(card.x + card.width)
   expect(Math.abs(box.y - card.y)).toBeLessThanOrEqual(8)
-  // Picked, the card goes to Later at once.
+  // Picked, the card goes at once, and Later has it once the pointer
+  // leaves the list.
   const field = picker.getByRole("textbox", { name: "When it comes back" })
   await field.fill("2h")
   await field.press("Enter")
-  await expect(tab("Later")).toHaveAccessibleName("Later, 1")
-  await expect(rowsNamed(panel, "call one")).toHaveCount(0)
+  await expect(rowsNamed(sidebar, "call one")).toHaveCount(0)
   await expect(rows).toHaveCount(3)
+  await leaveSidebar(page)
+  await expect(placeOf(sidebar, "Later")).toHaveText(["Later · 1"])
 })
 
 test("each place's card at rest and under the pointer, and the toast, dark and light (ADR 0098, S7a)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
   await send(window, "Bench the window tests")
   await send(window, "Review the sidebar spec")
@@ -583,27 +486,26 @@ test("each place's card at rest and under the pointer, and the toast, dark and l
     settings: null,
   })
   const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
-  const tab = (name: string) =>
-    sidebar.getByRole("tab", { name: new RegExp(`^${name}`) })
-  await expect(tab("Archive")).toHaveAccessibleName("Archive, 1")
-  await expect(tab("Later")).toHaveAccessibleName("Later, 1")
-  await expect(rowsNamed(panel, "please ask first")).toContainText("Asks")
+  // Later and the Archive show what they hold once a click unfolds them.
+  for (const name of ["Later", "Archive"])
+    await placeOf(sidebar, name).first().click()
+  await expect(rowsNamed(sidebar, "please ask first")).toContainText(
+    "Run a check"
+  )
   await leaveSidebar(page)
 
-  // Each place: its tab, its card, and the acts it shows.
+  // Each place: its card, and the acts it shows.
   const places = [
-    ["asks", "Inbox", "please ask first", ["Later"]],
-    ["done", "Inbox", "Bench the window tests", ["Later", "Archive"]],
-    ["working", "Working", "wait for the build", ["Later"]],
-    ["later", "Later", "Sleep till the review", ["Wake"]],
-    ["archive", "Archive", "Old notes", ["Unarchive"]],
+    ["asks", "please ask first", ["Later"]],
+    ["done", "Bench the window tests", ["Later", "Archive"]],
+    ["working", "wait for the build", ["Later"]],
+    ["later", "Sleep till the review", ["Wake"]],
+    ["archive", "Old notes", ["Unarchive"]],
   ] as const
   for (const mode of ["dark", "light"] as const) {
     await look(window, mode)
-    for (const [place, name, title, acts] of places) {
-      await tab(name).click()
-      const row = rowsNamed(panel, title)
+    for (const [place, title, acts] of places) {
+      const row = rowsNamed(sidebar, title)
       await expect(row).toHaveCount(1)
       await leaveSidebar(page)
       await expect(row.locator("[data-acts]")).toHaveCSS("opacity", "0")
@@ -628,16 +530,18 @@ test("each place's card at rest and under the pointer, and the toast, dark and l
     await leaveSidebar(page)
   }
 
-  // The toast, each look its own card archived.
+  // The toast, each look its own card archived; the Archive folded, the
+  // card goes under the pointer too.
+  await placeOf(sidebar, "Archive").first().click()
+  await leaveSidebar(page)
   for (const [mode, title] of [
     ["dark", "Bench the window tests"],
     ["light", "Review the sidebar spec"],
   ] as const) {
     await look(window, mode)
-    await tab("Inbox").click()
-    const row = rowsNamed(panel, title)
+    const row = rowsNamed(placeOf(sidebar, "Your turn"), title)
     await row.hover()
-    await actOf(panel, title, "Archive").click()
+    await actOf(sidebar, title, "Archive").click()
     await expect(row).toHaveCount(0)
     await expect(
       toastsOf(page).getByRole("listitem").filter({ hasText: "Archived" })
@@ -647,7 +551,7 @@ test("each place's card at rest and under the pointer, and the toast, dark and l
     })
     await leaveSidebar(page)
     await toastsOf(page).getByRole("button", { name: "Undo" }).click()
-    await expect(rowsNamed(panel, title)).toHaveCount(1)
+    await expect(rowsNamed(sidebar, title)).toHaveCount(1)
   }
 })
 
@@ -686,11 +590,26 @@ async function escAsShown(page: Page, key: string): Promise<boolean> {
   return early
 }
 
+/** The sidebar's list focused, and its pick at the card `title`, by the
+ * arrows from the top. */
+async function pickCard(page: Page, list: Locator, title: string) {
+  await list.focus()
+  await page.keyboard.press("Home")
+  const card = cardOf(list, title)
+  await expect(async () => {
+    if ((await card.getAttribute("aria-selected")) !== "true")
+      await page.keyboard.press("ArrowDown")
+    await expect(card).toHaveAttribute("aria-selected", "true", {
+      timeout: 200,
+    })
+  }).toPass()
+}
+
 test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Menu key at the card picked; Delete is the Archive's alone, asks first with Cancel in focus, and deletes (ADR 0098, S10a)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
   await send(window, "Bench the window tests")
   await send(window, "Review the sidebar spec")
@@ -700,10 +619,7 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
   call(window, "agents.archive", { thread: idOf(window, "Older notes") })
   const sidebar = sidebarOf(page)
   const list = sidebar.getByRole("listbox")
-  const tab = (name: string) =>
-    sidebar.getByRole("tab", { name: new RegExp(`^${name}`) })
   const menu = page.getByRole("menu", { name: "Task menu" })
-  await expect(tab("Archive")).toHaveAccessibleName("Archive, 2")
   await landed(sidebar, ["Bench the window tests", "Review the sidebar spec"])
 
   // A right click: the menu at the pointer; no
@@ -722,14 +638,7 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
 
   // Shift+F10 on the pick: the menu at its card, under its left edge, the
   // focus in it; Esc gives the focus back to the list.
-  await tab("Inbox").focus()
-  await page.keyboard.press("Tab")
-  await expect(list).toBeFocused()
-  await page.keyboard.press("ArrowDown")
-  await expect(cardOf(list, "Review the sidebar spec")).toHaveAttribute(
-    "aria-selected",
-    "true"
-  )
+  await pickCard(page, list, "Review the sidebar spec")
   const review = (await cardOf(list, "Review the sidebar spec").boundingBox())!
   await page.keyboard.press("Shift+F10")
   await expect(menu).toBeFocused()
@@ -758,13 +667,9 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
 
   // In the Archive, Delete asks first, Cancel in focus; Cancel keeps it,
   // and the focus goes back to the list.
-  await page.keyboard.press("4")
-  await expect(tab("Archive")).toHaveAttribute("aria-selected", "true")
-  await expect(list).toBeFocused()
-  await page.keyboard.press("Home")
-  const first = (await list
-    .locator('[aria-selected="true"]')
-    .getAttribute("aria-label"))!.split(",")[0]
+  await placeOf(sidebar, "Archive").first().click()
+  const first = "Older notes"
+  await pickCard(page, list, first)
   await page.keyboard.press("Delete")
   const ask = askOf(page, first)
   await expect(ask).toBeVisible()
@@ -776,7 +681,7 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
   expect(idOf(window, first)).toBeDefined()
 
   // Through the menu's Delete…, last on its own: Delete deletes it.
-  const other = first === "Old notes" ? "Older notes" : "Old notes"
+  const other = "Old notes"
   await cardOf(list, other).click({ button: "right" })
   const rows = menu.getByRole("menuitem")
   await expect(rows.last()).toHaveText(/^Delete…\s*Delete$/)
@@ -786,7 +691,7 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
   await expect(askOf(page, other)).toBeHidden()
   await expect.poll(() => idOf(window, other)).toBeUndefined()
   await leaveSidebar(page)
-  await expect(tab("Archive")).toHaveAccessibleName("Archive, 1")
+  await expect(cardOf(list, first)).toBeVisible()
   await expect(cardOf(list, other)).toHaveCount(0)
 
   // The view menu hears such an Esc too.
@@ -799,9 +704,9 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
 
 test("the card's menu on a done, a working and an archived card, and Delete's question, dark and light (ADR 0098, S10a)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
   await send(window, "Bench the window tests")
   await send(window, "Review the sidebar spec")
@@ -809,23 +714,19 @@ test("the card's menu on a done, a working and an archived card, and Delete's qu
   await send(window, "Old notes")
   call(window, "agents.archive", { thread: idOf(window, "Old notes") })
   const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
-  const tab = (name: string) =>
-    sidebar.getByRole("tab", { name: new RegExp(`^${name}`) })
   const menu = page.getByRole("menu", { name: "Task menu" })
-  await expect(tab("Archive")).toHaveAccessibleName("Archive, 1")
+  await placeOf(sidebar, "Archive").first().click()
   await leaveSidebar(page)
 
   const places = [
-    ["done", "Inbox", "Bench the window tests"],
-    ["working", "Working", "wait for the build"],
-    ["archived", "Archive", "Old notes"],
+    ["done", "Bench the window tests"],
+    ["working", "wait for the build"],
+    ["archived", "Old notes"],
   ] as const
   for (const mode of ["dark", "light"] as const) {
     await look(window, mode)
-    for (const [place, name, title] of places) {
-      await tab(name).click()
-      const row = rowsNamed(panel, title)
+    for (const [place, title] of places) {
+      const row = rowsNamed(sidebar, title)
       await expect(row).toHaveCount(1)
       await row.click({ button: "right", position: { x: 120, y: 12 } })
       await expect(menu).toBeVisible()
@@ -839,7 +740,7 @@ test("the card's menu on a done, a working and an archived card, and Delete's qu
       await expect(menu).toBeHidden()
     }
     // Delete's question, over the Archive.
-    await rowsNamed(panel, "Old notes").click({ button: "right" })
+    await rowsNamed(sidebar, "Old notes").click({ button: "right" })
     await menu.getByRole("menuitem", { name: /^Delete…/ }).click()
     const ask = askOf(page, "Old notes")
     await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused()
@@ -876,15 +777,14 @@ async function s14bShots({ page, dir }: Window, name: string) {
 
 test("a Thread an Agent started sits under its parent with ↳, past three a parent shows how many more at work, and when it asks it goes to Your turn by itself, naming its parent (ADR 0098, S14b)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  const panel = sidebar.getByRole("tabpanel")
   const shelf = placeOf(sidebar, "Working")
   const cardOf = (title: string) =>
-    panel.getByRole("option", { name: new RegExp(`^${title},`) })
+    sidebar.getByRole("option", { name: new RegExp(`^${title},`) })
 
   // The parent works until the test ends. Its Person names it anew: what
   // its Agent writes names it, and so says "wait" no more. Its Agent's
@@ -959,16 +859,16 @@ test("a Thread an Agent started sits under its parent with ↳, past three a par
   ])
   await expect(cardOf(more[0]!)).toHaveAttribute("aria-selected", "true")
 
-  // One that asks goes to Your turn by itself, line 3 naming its parent;
+  // One that asks goes to Your turn by itself, and says who started it;
   // the parent keeps working, its own mark, none of its child's.
   const asker = "Split Sidebar.tsx, ask first"
   await start(asker)
   await leaveSidebar(page)
-  const threads = placeOf(sidebar, "Tasks")
+  const threads = placeOf(sidebar, "Your turn")
   const asks = threads.getByRole("option", { name: new RegExp(`^${asker},`) })
-  await expect(asks).toContainText("Asks Run a check")
-  await expect(asks.locator(":scope > span").nth(2)).toHaveText(
-    new RegExp(`^↳${parent}`)
+  await expect(asks).toContainText("Run a check")
+  await expect(asks).toHaveAccessibleDescription(
+    new RegExp(`\\. Started by ${parent}$`)
   )
   await expect(shelf.getByText(asker)).toHaveCount(0)
   await expect(cardOf(parent)).toHaveAccessibleName(/, Working, /)
@@ -976,16 +876,16 @@ test("a Thread an Agent started sits under its parent with ↳, past three a par
 })
 
 test("a dialog that closes gives the focus back to what had it, not to the button of a popup shown before (#3240)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
   await send(window, "Old notes")
   call(window, "agents.archive", { thread: idOf(window, "Old notes") })
   const sidebar = sidebarOf(page)
   const list = sidebar.getByRole("listbox")
-  const archive = sidebar.getByRole("tab", { name: /^Archive/ })
-  await expect(archive).toHaveAccessibleName("Archive, 1")
+  const archive = placeOf(sidebar, "Archive").first()
+  await expect(archive).toBeVisible()
 
   const view = sidebar.getByRole("button", { name: "View", exact: true })
   await view.click()
@@ -996,8 +896,7 @@ test("a dialog that closes gives the focus back to what had it, not to the butto
   await expect(view).toBeFocused()
 
   await archive.click()
-  await list.focus()
-  await page.keyboard.press("Home")
+  await pickCard(page, list, "Old notes")
   await page.keyboard.press("Delete")
   const ask = askOf(page, "Old notes")
   await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused()
