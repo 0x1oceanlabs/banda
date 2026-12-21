@@ -94,7 +94,7 @@ export {
   paneHost,
   type PaneState,
   type Place,
-  PLACES,
+  panePlaces,
   withHost,
 } from "./pane"
 export { openProjects, shownProjects } from "./projects"

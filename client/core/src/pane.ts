@@ -19,8 +19,10 @@ export type PaneState = { kind: string; args: { [key: string]: JsonValue } }
  * `instead` is the word the engine's `workspaces.open` has (ADR 0087,
  * decision 14).
  */
-export const PLACES = ["right", "below", "instead", "group"] as const
-export type Place = (typeof PLACES)[number]
+export function panePlaces() {
+  return ["right", "below", "instead", "group"] as const
+}
+export type Place = ReturnType<typeof panePlaces>[number]
 
 /**
  * The device's own machine, as the core keys what it keeps of a machine
