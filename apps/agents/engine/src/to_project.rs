@@ -504,7 +504,7 @@ pub(crate) fn leave_sides(
 /// what was copied there, has it, and still at rest: what other Threads
 /// do for it is no row of its own, and what its Person saw of it
 /// meanwhile is let go. Those that wait on it are told by who moves it
-/// (`waits::task_gone`), in the same change: not for the copy of a move
+/// (`waits::tasks_gone`), in the same change: not for the copy of a move
 /// that failed, taken back out, since that Task never came.
 pub(crate) fn leave(
     tx: &mut Tx<'_>,

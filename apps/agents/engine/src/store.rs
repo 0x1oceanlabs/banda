@@ -1844,7 +1844,7 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 11] = [
     ("agents_answers", "thread = ?1"), // the answers it took, taken once where it is
     ("agents_notices", "thread = ?1"),
     // Its times alone (ADR 0159): what else it waits on is not where it
-    // goes, and ends as it leaves (`crate::waits::task_gone`, #2297).
+    // goes, and ends as it leaves (`crate::waits::tasks_gone`, #2297).
     ("agents_waits", "thread = ?1 AND source = 'agents.time'"),
     // Its sub-agents' lanes (ADR 0103), whose entries are its items.
     ("agents_subagents", "thread = ?1"),
@@ -4257,7 +4257,7 @@ mod tests {
     fn a_thread_gone_leaves_no_row_in_a_table_that_names_it() {
         const STAYS: [&str; 2] = [
             "agents_left",     // where it went
-            "agents_watchers", // let go before it, each told (`crate::waits::task_gone`)
+            "agents_watchers", // let go before it, each told (`crate::waits::tasks_gone`)
         ];
         let sql = migrated();
         let named = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
@@ -4454,7 +4454,7 @@ mod tests {
         // And where the Tasks that left went: the Project's own word,
         // which stays as they go (ADR 0150, decision 7).
         // And who of another Project waits for a turn of it to end: let
-        // go as it leaves (`crate::waits::task_gone`).
+        // go as it leaves (`crate::waits::tasks_gone`).
         // And what the Project does with messages from Projects not
         // trusted: the Project's own word, of no Task.
         // And what its session read as it opened (ADR 0165): where it
