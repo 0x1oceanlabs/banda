@@ -6,6 +6,7 @@
  * here first. Two hold sight (ADR 0087, decision 9): an Agent that
  * finishes scrolled out of view, or behind the Group Solo fills the
  * screen with, gets its toast. One on screen gets none, in window.spec.ts.
+ * What the new window has too starts it (#2742): Alt+U and the Laters.
  *
  * An Agent whose first message says "wait" works until the test ends its
  * turn, so what calls and when is the test's to say, never a clock's.
@@ -13,6 +14,7 @@
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
+  addWork,
   call,
   countNotes,
   finish,
@@ -23,9 +25,12 @@ import {
   leaveSidebar,
   newTile,
   ON_SCREEN,
+  openTask,
   openTerminal,
   pickerOf,
+  placeOf,
   pressAtOnce,
+  send,
   sharesOf,
   shownOf,
   sidebarOf,
@@ -94,6 +99,17 @@ async function agents(window: Window, ...texts: string[]) {
   for (const text of texts.slice(1))
     threads.push(await startAgent(window, text))
   return threads
+}
+
+/** Tasks of Work in the new window, one started with each of `texts`, in
+ * their order, and the last open, seen: its card. */
+async function tasks(window: Window, ...texts: string[]) {
+  await addWork(window)
+  for (const text of texts) await send(window, text)
+  const card = await openTask(window.page, texts.at(-1)!)
+  await expect(card).toHaveAttribute("data-focused", "true")
+  await leaveSidebar(window.page)
+  return card
 }
 
 /** Picks the Flow `name` in its menu, which Esc then closes. */
@@ -436,14 +452,11 @@ test("ten Agents of a Project work side by side on its workspace, and a pick bri
 })
 
 test("with the Sidebar hidden, Alt+U goes down what calls in the sidebar list's order, the counts in the bar's middle say whose turn it is and who works, and the small inbox they open lists the calls in that order (ADR 0079, ADR 0087, ADR 0098 decision 22)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const [a, b, c] = await agents(
-    window,
-    "wait a",
-    "wait b",
-    "wait c",
-    "hello d"
+  await tasks(window, "wait a", "wait b", "wait c", "hello d")
+  const [a, b, c] = ["wait a", "wait b", "wait c"].map((title) =>
+    page.getByRole("region", { name: title, exact: true })
   )
   const bar = page.getByRole("banner")
   const count = bar.locator("[data-widget='sidebar.counts'] button")
@@ -495,23 +508,25 @@ test("with the Sidebar hidden, Alt+U goes down what calls in the sidebar list's 
   await expect(logo).toHaveAccessibleName("Banda")
 })
 
-test("Alt+Z puts the Thread in front off until the time typed, its Pane closes, Undo wakes it, and so do Wake on its shelf and on its picker (ADR 0074)", async () => {
-  window = await startWindow({ old: true })
+test("Alt+Z puts the Thread in front off until the time typed, its Pane closes, Undo wakes it, and so do Wake on its card, in its menu and on its picker (ADR 0074)", async () => {
+  window = await startWindow()
   const { page } = window
-  const [, b] = await agents(window, "hello a", "hello b")
+  const b = await tasks(window, "hello a", "hello b")
   const sidebar = sidebarOf(page)
   const toasts = toastsOf(page)
   const picker = pickerOf(page)
   const row = sidebar.getByRole("option", { name: /hello b/ })
-  // Later is a tab of its own (ADR 0098, decision 2), the Inbox another.
-  const tab = sidebar.getByRole("tab", { name: /^Later/ })
-  const inbox = sidebar.getByRole("tab", { name: /^Inbox/ })
-  await expect(tab).toHaveAccessibleName("Later")
+  // Later is a section of its own, drawn only with something in it, its
+  // Tasks folded until a click.
+  const later = placeOf(sidebar, "Later")
+  const slept = later.filter({ hasText: "hello b" })
+  await expect(later).toHaveCount(0)
 
-  // The Pane menu's Later… opens the same picker, for its Pane's Thread
-  // (ADR 0087, decision 12); Esc leaves it awake.
-  await b.getByRole("button", { name: "Pane menu" }).click()
-  await page.getByRole("menuitem", { name: /^Later…/ }).click()
+  // Its line's Task menu has Later…, which opens the same picker; Esc
+  // leaves it awake.
+  const menu = page.getByRole("menu", { name: "Task menu" })
+  await row.click({ button: "right" })
+  await menu.getByRole("menuitem", { name: /^Later…/ }).click()
   await expect(picker).toContainText("hello b")
   await page.keyboard.press("Escape")
   await expect(picker).toBeHidden()
@@ -528,104 +543,93 @@ test("Alt+Z puts the Thread in front off until the time typed, its Pane closes, 
   await expect(picker).toContainText("in 2h")
   await field.press("Enter")
 
-  // Its Pane closes, a toast says until when, and its row goes to Later,
-  // whose tab counts it. A time past midnight reads with its weekday
-  // (`clock`).
+  // Its Pane closes, a toast says until when, and Later counts it. A time
+  // past midnight reads with its weekday (`clock`).
   await expect(picker).toBeHidden()
   await expect(b).toBeHidden()
-  const later = toasts.getByText(/^Later, until (\S+ )?\d/)
-  await expect(later).toBeVisible()
+  const until = toasts.getByText(/^Later, until (\S+ )?\d/)
+  await expect(until).toBeVisible()
   // A toast goes after a few seconds, but not under the pointer: Undo
   // stays there to click.
-  await later.hover()
-  await expect(tab).toHaveAccessibleName("Later, 1")
+  await until.hover()
+  await expect(later).toHaveText(["Later · 1"])
   await expect(row).toBeHidden()
 
-  // Undo wakes it: back in the list.
+  // Undo wakes it: back in the list, its Pane still closed.
   await toasts.getByRole("button", { name: "Undo" }).click()
   await expect(row).toBeVisible()
-  await expect(tab).toHaveAccessibleName("Later")
-
-  // The clock on its row puts it off too: it shows under the pointer.
-  const actions = sidebar.locator("[data-row]").filter({ hasText: "hello b" })
-  await row.hover()
-  await actions.locator('[data-act="later"]').click()
-  await expect(field).toBeFocused()
-  // Woken by Undo, its Pane stayed closed.
+  await expect(later).toHaveCount(0)
   await expect(b).toBeHidden()
-  await field.fill("45m")
-  await field.press("Enter")
-  await expect(tab).toHaveAccessibleName("Later, 1")
-  await expect(row).toBeHidden()
 
-  // The Later tab lists it with when it wakes, by the clock; Wake brings
-  // it back to the Inbox, where its time is how long ago it changed.
-  await tab.click()
-  await expect(tab).toHaveAttribute("aria-selected", "true")
-  await expect(row).toContainText(/\d:\d\d/)
-  await row.hover()
-  await actions.locator('[data-act="wake"]').click()
+  // Put off from its menu: Later, unfolded, lists it with when it wakes,
+  // by the clock, and its card's Wake brings it back to where it was.
   await leaveSidebar(page)
-  await expect(tab).toHaveAccessibleName("Later")
+  const putOff = async () => {
+    await row.click({ button: "right" })
+    await menu.getByRole("menuitem", { name: /^Later…/ }).click()
+    await expect(field).toBeFocused()
+    await field.fill("45m")
+    await field.press("Enter")
+    await leaveSidebar(page)
+    await expect(later.first()).toHaveText("Later · 1")
+  }
+  await putOff()
   await expect(row).toBeHidden()
-  await inbox.click()
-  await expect(row).toBeVisible()
+  await later.first().click()
+  await expect(slept).toContainText(/\d:\d\d/)
+  const wake = sidebar
+    .locator("[data-row]")
+    .filter({ hasText: "hello b" })
+    .locator('[data-act="wake"]')
+  await row.hover()
+  await wake.click()
+  // Its button goes from under the pointer, which then stands on the card:
+  // a pointer gone in that same moment leaves the list still.
+  await expect(wake).toHaveCount(0)
+  await page.waitForTimeout(100)
+  await leaveSidebar(page)
+  await expect(later).toHaveCount(0)
   await expect(row).not.toContainText(/\d:\d\d/)
 
-  // Its row's Thread menu puts it off too, and in Later, wakes it.
-  const menu = page.getByRole("menu", { name: "Task menu" })
-  await row.click({ button: "right" })
-  await menu.getByRole("menuitem", { name: /^Later…/ }).click()
-  await expect(field).toBeFocused()
-  await field.fill("45m")
-  await field.press("Enter")
-  await expect(row).toBeHidden()
-  await tab.click()
-  await expect(row).toContainText(/\d:\d\d/)
+  // So does its menu's Wake now: Later stays unfolded.
+  await putOff()
+  await expect(slept).toContainText(/\d:\d\d/)
   await row.click({ button: "right" })
   await menu.getByRole("menuitem", { name: "Wake now" }).click()
   await leaveSidebar(page)
-  await expect(tab).toHaveAccessibleName("Later")
-  await inbox.click()
-  await expect(row).toBeVisible()
+  await expect(later).toHaveCount(0)
   await expect(row).not.toContainText(/\d:\d\d/)
 
   // Opened while it sleeps, its picker wakes it too: its first line is
   // Wake now, so Z then Enter does it.
+  await putOff()
   await row.click()
-  await page.keyboard.press("Alt+KeyZ")
-  await field.fill("45m")
-  await field.press("Enter")
-  await tab.click()
-  await expect(row).toContainText(/\d:\d\d/)
-  await row.click()
+  await expect(b).toBeVisible()
   await page.keyboard.press("Alt+KeyZ")
   await expect(picker.getByRole("option").first()).toContainText("Wake now")
   await field.press("Enter")
   await expect(picker).toBeHidden()
   await leaveSidebar(page)
-  await expect(tab).toHaveAccessibleName("Later")
-  await inbox.click()
+  await expect(later).toHaveCount(0)
   await expect(row).not.toContainText(/\d:\d\d/)
 })
 
 test("a Thread at work put off until it's done comes back as its turn ends, with a toast that opens it (ADR 0074)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const [a] = await agents(window, "wait a")
+  const a = await tasks(window, "wait a")
   const sidebar = sidebarOf(page)
   const toasts = toastsOf(page)
   const row = sidebar.getByRole("option", { name: /wait a/ })
-  const tab = sidebar.getByRole("tab", { name: /^Later/ })
+  const later = placeOf(sidebar, "Later")
 
   // At work, it may sleep until its turn ends.
   await page.keyboard.press("Alt+KeyZ")
   await pickerOf(page).getByText("When it's done").click()
   await expect(a).toBeHidden()
   await expect(toasts.getByText("Later, until it's done")).toBeVisible()
-  await tab.click()
+  await later.first().click()
   await expect(row).toContainText("when done")
-  await sidebar.getByRole("tab", { name: /^Inbox/ }).click()
   await leaveSidebar(page)
 
   // Its turn ends. A word from its Person would wake it by itself (ADR
@@ -639,7 +643,7 @@ test("a Thread at work put off until it's done comes back as its turn ends, with
     .getByRole("listitem")
     .filter({ hasText: "Woke from Later" })
   await expect(woke).toContainText("wait a")
-  await expect(tab).toHaveAccessibleName("Later")
+  await expect(later).toHaveCount(0)
   await expect(row.getByRole("img", { name: "Woke" })).toBeVisible()
 
   // Open goes there, and the clock goes once its Person looks: its host
