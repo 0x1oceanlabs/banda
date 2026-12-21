@@ -1405,15 +1405,13 @@ impl Kernel {
         Ok(())
     }
 
-    /// Lets go of the older copy of `project` a start found in `data`
-    /// beside the file that took its place (`handed::replaced`), as
-    /// [`Kernel::forget`] does, before any of the two is open.
-    pub(crate) async fn forget_older(&self, project: ProjectId, data: &Path) {
-        tracing::info!(data = %data.display(), "the older data of a Project that landed goes");
+    /// Lets go of `project`, none of whose data in `data` is open: what
+    /// acts for it stops reaching Banda, and its data goes.
+    pub(crate) async fn closed_goes(&self, project: ProjectId, data: &Path) {
         self.forget_places(project).await;
         self.passes.revoke_project(project);
-        let gone = put_away(data, data.with_file_name(format!("{project}{GONE}")));
-        let _ = crate::host::remove_all(&gone);
+        let away = put_away(data, self.projects_data.join(format!("{project}{GONE}")));
+        tokio::task::spawn_blocking(move || crate::host::remove_all(&away));
     }
 
     /// Lets go of the places `project`'s modules kept in the machine's log.
@@ -1430,20 +1428,21 @@ impl Kernel {
     /// would lose it.
     pub(crate) async fn forget(&self, project: ProjectId) -> Result<(), Refusal> {
         self.may_go(project).await?;
-        let Some(entry) = self.projects.write().await.remove(&project) else {
-            return Ok(());
-        };
-        self.forget_places(project).await;
-        let gone = self.projects_data.join(format!("{project}{GONE}"));
+        self.goes(project).await;
+        Ok(())
+    }
+
+    /// [`Kernel::forget`], once [`Kernel::may_go`] let it.
+    pub(crate) async fn goes(&self, project: ProjectId) {
+        // Taken first, so no list waits for what follows.
+        let entry = self.projects.write().await.remove(&project);
         let project = match entry {
-            Entry::Open(project) => project,
-            // Nothing of it is open: its data goes now.
-            Entry::Closed { data, .. } => {
-                let away = put_away(&data, gone);
-                tokio::task::spawn_blocking(move || crate::host::remove_all(&away));
-                return Ok(());
-            }
+            None => return,
+            Some(Entry::Closed { data, .. }) => return self.closed_goes(project, &data).await,
+            Some(Entry::Open(project)) => project,
         };
+        self.forget_places(project.id()).await;
+        let gone = (self.projects_data).join(format!("{}{GONE}", project.id()));
         // A call that reaches it from another Project lands what it brings
         // first, and finds it removed after.
         let reached = project.reached.write().await;
@@ -1454,7 +1453,6 @@ impl Kernel {
         for module in project.modules().iter() {
             module.closing(project.module(module.name())).await;
         }
-        Ok(())
     }
 }
 

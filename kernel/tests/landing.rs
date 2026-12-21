@@ -26,6 +26,10 @@ impl Steps {
         *self.0.lock().unwrap() = Some((data.to_owned(), to.to_owned()));
     }
 
+    fn stop(&self) {
+        *self.0.lock().unwrap() = None;
+    }
+
     fn take(&self, step: &str) {
         if let Some((data, to)) = &*self.0.lock().unwrap() {
             let to = to.join(step).join(".data");
@@ -281,6 +285,18 @@ fn data_of(root: &Path) -> Vec<String> {
     names.filter(|name| !name.ends_with(".gone")).collect()
 }
 
+/// Waits till no engine holds `lock`: an effect still running may, a
+/// moment longer.
+async fn let_go(lock: &Path) {
+    for _ in 0..500 {
+        if fs::File::open(lock).unwrap().try_lock().is_ok() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the engine never let go of {}", lock.display());
+}
+
 /// A Project moves to `there`, which has none of it, and then back `here`,
 /// in the place of the copy it left.
 #[tokio::test]
@@ -332,7 +348,7 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
     // finds nothing, and says that it never landed.
     steps.watch(&at("there/.data"), &at("new"));
     let epoch = moved(&here, &there, "there", at("1.banda"), at("there/Atlas")).await;
-    steps.0.lock().unwrap().take();
+    steps.stop();
     let landed = async |kernel: &Kernel, epoch: u64| {
         let ask = json!({ "project": id, "epoch": epoch });
         let landed = kernel.call(by, "projects.landed", None, None, ask);
@@ -354,7 +370,7 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
     note(&there, by, id, "there").await;
     steps.watch(&at("here/.data"), &at("back"));
     let epoch = moved(&there, &here, "here", at("2.banda"), at("here/Back")).await;
-    steps.0.lock().unwrap().take();
+    steps.stop();
     let after = [(id, json!(["here", "there"]), whole)];
     assert_eq!(found(&here, by).await, after);
     // In place, and the older copy not put away; and the step before.
@@ -375,39 +391,28 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
     )
     .unwrap();
     let older = [(id, json!(["here"]), whole)];
-    for (step, finds, there_now) in [
-        ("being read", &older, false),
-        ("half the folder", &older, false),
-        ("the folder", &older, false),
-        ("whole", &older, false),
-        ("in place", &after, true),
-        ("put away", &after, true),
+    for (step, finds) in [
+        ("being read", &older),
+        ("half the folder", &older),
+        ("the folder", &older),
+        ("whole", &older),
+        ("in place", &after),
+        ("put away", &after),
     ] {
         let root = at("back").join(step);
         let started = engine(&root, "here", owner, &quiet).await;
         assert_eq!(found(&started, by).await, *finds, "{step}");
-        assert_eq!(landed(&started, epoch).await, json!(there_now), "{step}");
+        assert_eq!(
+            landed(&started, epoch).await,
+            json!(*finds == after),
+            "{step}"
+        );
         assert_eq!(data_of(&root).len(), 1, "{step}");
         // And so it is at the start after, once the one before let go.
         drop(started);
-        let again = async || {
-            let again = engine(&root, "here", owner, &quiet).await;
-            let open = again
-                .projects()
-                .await
-                .iter()
-                .all(|one| one.closed.is_none());
-            open.then_some(again)
-        };
-        let mut started = again().await;
-        for _ in 0..500 {
-            if started.is_some() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-            started = again().await;
-        }
-        let started = started.expect("the engine before let go");
+        let lock = root.join(".data/projects").join(&data_of(&root)[0]);
+        let_go(&lock.join("project.lock")).await;
+        let started = engine(&root, "here", owner, &quiet).await;
         assert_eq!(found(&started, by).await, *finds, "{step}, again");
     }
 }

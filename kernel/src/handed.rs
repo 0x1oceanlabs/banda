@@ -30,7 +30,6 @@ use crate::store::KERNEL;
 use crate::{Kernel, Participant, ProjectId, Refusal};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use ts_rs::TS;
 
@@ -186,31 +185,32 @@ fn holds(sql: &Connection, id: &str) -> Result<bool, Error> {
     Ok(sql.query_row(held, [id], |row| row.get(0))?)
 }
 
+/// The log of the Project whose data is `data`, to read it alone.
+pub(crate) fn log_of(data: &Path) -> Result<Connection, Error> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
+    Ok(Connection::open_with_flags(data.join(DATABASE), flags)?)
+}
+
 /// The data, of all `found` in `projects/`, of an older copy whose Project
 /// landed again here as the engine ended: a file takes a copy's place
 /// before that one goes (`Kernel::land`), so both have its ID, and their
 /// logs say which is the older. One whose store is gone already was going.
 pub(crate) fn replaced(found: &[PathBuf]) -> Vec<(ProjectId, PathBuf)> {
-    let placed = found.iter().filter(|data| data.extension().is_none());
-    let mut of: HashMap<ProjectId, Vec<&PathBuf>> = HashMap::new();
-    for data in placed {
-        if let Ok(manifest) = Manifest::read(data) {
-            of.entry(manifest.id).or_default().push(data);
-        }
-    }
+    let placed: Vec<(ProjectId, &PathBuf)> = (found.iter())
+        .filter(|data| data.extension().is_none())
+        .filter_map(|data| Some((Manifest::read(data).ok()?.id, data)))
+        .collect();
     let older = |at: &Path, than: &Path| -> Result<bool, Error> {
-        let log = |data: &Path| {
-            Connection::open_with_flags(data.join(DATABASE), OpenFlags::SQLITE_OPEN_READ_ONLY)
-        };
-        let than = log(than)?;
-        Ok(!at.join(DATABASE).exists() || went_past(&log(at)?, &than)?)
+        let than = log_of(than)?;
+        Ok(!at.join(DATABASE).exists() || went_past(&log_of(at)?, &than)?)
     };
-    let mut replaced = Vec::new();
-    for (id, both) in of.into_iter().filter(|(_, data)| data.len() > 1) {
-        let goes = |at: &&&PathBuf| both.iter().any(|than| older(at, than).unwrap_or(false));
-        replaced.extend(both.iter().filter(goes).map(|data| (id, (*data).clone())));
-    }
-    replaced
+    let goes = |(id, at): &&(ProjectId, &PathBuf)| {
+        let mut others = (placed.iter()).filter(|(of, than)| of == id && than != at);
+        others.any(|(_, than)| older(at, than).unwrap_or(false))
+    };
+    (placed.iter().filter(goes))
+        .map(|(id, at)| (*id, (*at).clone()))
+        .collect()
 }
 
 /// The Project's epoch, as its log says: how many times it was handed on.

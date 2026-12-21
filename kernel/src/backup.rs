@@ -486,7 +486,7 @@ impl Kernel {
                     manifest.id = ProjectId::new();
                     manifest.command = CommandId::new();
                 } else if let Some((id, there)) = held.iter().find(|(id, _)| *id == manifest.id) {
-                    meets = Some((*id, there.join(DATABASE)));
+                    meets = Some((*id, there.clone()));
                     manifest.id = ProjectId::new();
                 }
                 manifest.folder = into;
@@ -512,7 +512,7 @@ impl Kernel {
                 let Some((id, there)) = &meets else {
                     return Ok(None);
                 };
-                let there = Connection::open_with_flags(there, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                let there = crate::handed::log_of(there)?;
                 Ok(Some((
                     *id,
                     crate::handed::meets(&there, &sql, before.as_deref())?,
@@ -552,11 +552,8 @@ impl Kernel {
         self.copies_placed(&mut manifest, held.is_some());
         manifest.write(aside.path())?;
         let data = aside.place()?;
-        if let Some((id, _)) = met
-            && let Err(refused) = self.forget(id).await
-        {
-            let _ = crate::host::remove_all(&data);
-            return Err(refused);
+        if let Some((id, _)) = met {
+            self.goes(id).await;
         }
         let summary = self.open_placed(data, manifest).await?;
         // Made once the Project stands, so a landing that fails leaves none.

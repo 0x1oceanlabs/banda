@@ -299,7 +299,8 @@ impl KernelBuilder {
         // for the store, and never for one found later.
         let upgrading = crate::old::upgrading(&self.data);
         for (id, older) in replaced {
-            kernel.forget_older(id, &older).await;
+            tracing::info!(data = %older.display(), "the older data of a Project that landed goes");
+            kernel.closed_goes(id, &older).await;
         }
         let mut folders: HashMap<PathBuf, PathBuf> = Default::default();
         for (tried, data) in found.into_iter().enumerate() {

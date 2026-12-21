@@ -5,10 +5,8 @@
 
 use crate::backup::{Wrapped, contents, opened, opening};
 use crate::kernel::Kernel;
-use crate::project::DATABASE;
 use crate::projects::{Own, banda_s_own};
 use crate::{Error, ProjectId, Refusal};
-use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::PathBuf;
@@ -113,9 +111,10 @@ impl Kernel {
             return Ok(false);
         };
         let here = tokio::task::spawn_blocking(move || -> Result<bool, Error> {
-            let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
-            let sql = Connection::open_with_flags(data.join(DATABASE), flags)?;
-            Ok(!crate::handed::taken_by(&sql, epoch)?)
+            Ok(!crate::handed::taken_by(
+                &crate::handed::log_of(&data)?,
+                epoch,
+            )?)
         });
         Ok(here.await.map_err(|_| Error::Closed)??)
     }
