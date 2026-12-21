@@ -840,6 +840,14 @@ pub fn end_watch(
     news: Option<&str>,
     follows: Option<TurnId>,
 ) -> Result<(), Error> {
+    // Asked as it is queued, while the Task's row is here to ask, and
+    // again as it leaves (`carry_end`).
+    let news = match news {
+        Some(_) if store::arc_talk::carries(tx.sql(), thread)? => {
+            Some(waits::left_out(thread, store::arc_talk::ACROSS))
+        }
+        news => news.map(str::to_owned),
+    };
     let end = End {
         id: CommandId::new(),
         agent,
@@ -847,7 +855,7 @@ pub fn end_watch(
         ended: Ended {
             thread: watcher.thread,
             on: thread,
-            news: news.map(str::to_owned),
+            news,
             // Said as it is carried, as the Project's trust stands then.
             trusted: None,
             follows,
