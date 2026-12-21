@@ -50,7 +50,7 @@ pub(crate) fn leave_out(sql: &Connection, threads: &mut Vec<ListedThread>) -> Re
 /// its kind still, whatever its row says.
 pub(crate) fn carries(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     let carries = format!("SELECT {CARRIES} FROM agents_threads WHERE id = ?1");
-    let carries = sql.query_row(carries, params![thread], |row| row.get(0));
+    let carries = sql.query_row(&carries, params![thread], |row| row.get(0));
     Ok(carries.optional()?.unwrap_or(false))
 }
 

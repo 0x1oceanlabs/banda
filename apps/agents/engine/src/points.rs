@@ -83,9 +83,33 @@ struct Asker {
 /// the tool answers.
 pub async fn point(call: &Call, point: Point) -> Result<String, Refusal> {
     let (author, here) = (call.participant(), call.project().id());
-    let asker = match point.project.filter(|project| *project != here) {
-        Some(project) => Some(asker(call, project, point.task).await),
-        None => None,
+    let asker = match (
+        point.project.filter(|project| *project != here),
+        author.agent(),
+    ) {
+        (Some(project), Some(agent)) => {
+            // Asked there as the window will be: a Question of a Task that
+            // carries an Arc's conversation is shown to no other Project,
+            // so none points at it.
+            let (task, item) = (point.task, point.entry);
+            let shown = away(
+                call,
+                agent,
+                Pointer {
+                    project,
+                    task,
+                    item,
+                },
+            );
+            let (asker, shown) = tokio::join!(asker(call, project, task), shown);
+            if let Err(refused) = shown
+                && refused.message == store::arc_talk::ACROSS
+            {
+                return Err(refused);
+            }
+            Some(asker)
+        }
+        _ => None,
     };
     // Of a Project not trusted no Agent hears another's Questions move,
     // as none reads them (`away`).
