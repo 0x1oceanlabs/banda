@@ -218,6 +218,11 @@ for any Panes, and an Agent's Panes are simply its Group.
      the Person or kept from before, starts one for it, as it does for
      that Diff. A Thread an Agent opens starts a Group of its own and
      never joins the opener's.
+   - _2026-12-21, the new window (Roma, #4835)._ While a device shows
+     cards, an Agent opening a Pane to the left or right of its own Task
+     asks for the same tab as when it leaves out the place. A separate
+     column would be out of sight. Opening another Task, a place above
+     or below, a move and the old window keep their rules.
 
 8. **A picked Agent comes to the left.**
    - A pick from the Inbox, the bar's widget or `Alt+U` (go to what

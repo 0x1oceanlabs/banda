@@ -109,7 +109,7 @@ export function Shell({
   const docked = useDocked()
   const { sidebar, sidebarWidth, narrow, over, hideOver } = docked
   // The new window's layout, where this device switched to it (ADR 0188).
-  const { next, switchWindow } = useWhich()
+  const { next, switchWindow } = useWhich(engine)
   const { edit, editBar, fixed } = useBarEdit(engine)
   const [closing] = useState(() => new Closing(tiling.names))
   const shown = useOverviewShown()

@@ -360,6 +360,7 @@ window.requests	run	read	stream	-	-	-	-
 window.touched	run	act	call	-	-	-	-
 workspaces.arrange	write	act	command	-	-	-	-
 workspaces.bring_back	write	act	command	-	-	-	-
+workspaces.cards	read	read	stream	-	-	-	-
 workspaces.close	write	act	command	-	-	-	-
 workspaces.close_own	write	act	command	close_pane	-	-	-
 workspaces.display	write	act	command	-	-	-	-

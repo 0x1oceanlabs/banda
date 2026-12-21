@@ -2609,6 +2609,62 @@ fn ids(list: &Value) -> Vec<Value> {
 }
 
 #[tokio::test]
+async fn beside_its_own_task_is_a_tab_only_on_devices_showing_cards() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = Machine::open(root.path(), PersonId::new()).await;
+    let work = machine.project("Work").await;
+    let (agent, thread) = (AgentId::new(), Uuid::now_v7());
+    let task = json!({ "project": work, "kind": "agents.task", "args": { "thread": thread } });
+    let opened = machine.command("workspaces.open", task).await.unwrap();
+    let own = &opened["pane"];
+    // The same IDs in both arrangements. Only the tab draws cards.
+    let tab = machine.at(DeviceId::new());
+    let kept = json!({ "workspaces": machine.list().await["workspaces"] });
+    tab.command("workspaces.take", kept).await.unwrap();
+    let cards = || {
+        machine
+            .kernel
+            .stream(tab.caller(), "workspaces.cards", None, json!({}))
+    };
+    let first = cards().await.unwrap();
+    let second = cards().await.unwrap();
+    drop(first);
+    let open = |path: &str, at: &Value, side: &str| {
+        let file = json!({ "kind": "files.file", "args": { "path": path },
+            "beside": { "pane": at, "side": side } });
+        let caller = agent_in(agent, work, thread);
+        machine.answer_from(CommandId::new(), caller, "workspaces.open_pane", file)
+    };
+    for side in ["left", "right"] {
+        let file = open(&format!("{side}.md"), own, side).await.unwrap().value;
+        let pane = &file["pane"];
+        let here = machine.list().await;
+        assert!(ids(&here).contains(pane));
+        assert_eq!(group_of(&here, pane), Value::Null);
+        let card = tab.list().await;
+        assert!(group_of(&card, own).is_string());
+        assert_eq!(group_of(&card, pane), group_of(&card, own));
+        assert_ne!(column_of(&card, pane), column_of(&card, own));
+    }
+    let stacked = open("below.md", own, "below").await.unwrap().value;
+    let card = tab.list().await;
+    assert_eq!(column_of(&card, &stacked["pane"]), column_of(&card, own));
+    // A different Task is still an explicit column placement.
+    let other =
+        json!({ "project": work, "kind": "agents.task", "args": { "thread": Uuid::now_v7() } });
+    let other = tab.command("workspaces.open", other).await.unwrap();
+    let separate = open("other.md", &other["pane"], "left")
+        .await
+        .unwrap()
+        .value;
+    assert_eq!(group_of(&tab.list().await, &separate["pane"]), Value::Null);
+
+    drop(second);
+    let loose = open("loose.md", own, "left").await.unwrap().value;
+    assert_eq!(group_of(&tab.list().await, &loose["pane"]), Value::Null);
+}
+
+#[tokio::test]
 async fn what_an_agent_opens_shows_on_every_device_that_shows_its_task() {
     let root = tempfile::tempdir().unwrap();
     let machine = Machine::open(root.path(), PersonId::new()).await;

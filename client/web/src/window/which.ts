@@ -8,7 +8,8 @@
  * is drawn (`next`), for what draws by it. A page reads the choice as it
  * starts: another page of the same device follows at its next start.
  */
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import type { Engine } from "@banda/contract"
 import { Store } from "@banda/core"
 import { useSelected } from "@banda/core/react"
 import { keepNext, loadNext } from "../tiling/store"
@@ -29,8 +30,24 @@ export class Which {
 }
 
 /** Whether the new window is drawn here, kept current, and the switch. */
-export function useWhich(): { next: boolean; switchWindow: () => void } {
+export function useWhich(engine: Engine): {
+  next: boolean
+  switchWindow: () => void
+} {
   const [which] = useState(() => new Which())
   const next = useSelected(which.subscribe, which.get)
+  // Only while this device draws cards, a Pane an Agent opens beside
+  // its Task belongs in the card (#4835). An older engine keeps placing
+  // an explicit left or right in a separate column.
+  useEffect(() => {
+    if (next)
+      return engine.stream(
+        undefined,
+        "workspaces.cards",
+        {},
+        () => {},
+        () => {}
+      )
+  }, [engine, next])
   return { next, switchWindow: which.switch }
 }

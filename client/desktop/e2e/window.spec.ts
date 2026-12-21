@@ -3234,13 +3234,16 @@ test("an Agent opens a Pane beside its Thread without the focus, a tab marked un
   const mine = seen[0].columns[0].panes[0]
   expect(mine).toMatchObject({ kind: "agents.task", yours: false })
 
-  // A file of its Project, as its tool says.
+  // Naming this very Task opens the file in its card too (#4835).
   writeFileSync(join(dir, "root", "Work", "notes.md"), "The Agent's page\n")
   const { pane } = await agentAnswers(window, "open_pane", {
     kind: "files.file",
     args: { path: "notes.md" },
+    beside: { pane: mine.id, side: "right" },
   })
   const opened = page.locator(`[data-tile="${pane}"]`)
+  await expect(opened.getByText("The Agent's page")).toBeInViewport()
+  await expect(composer).toBeFocused()
   const tabOf = (id: string) => nextCard(page).locator(`[data-carries="${id}"]`)
   await expect(opened).toHaveAttribute("data-marked", "true")
   await expect(hello).toHaveAttribute("data-focused", "true")
