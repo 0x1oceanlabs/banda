@@ -24250,8 +24250,8 @@ async fn a_fork_of_an_arcs_task_wakes_no_arc_of_another_project() {
         "agents.fork",
         json!({ "turn": first.turns[0].id }),
     );
+    // Made, the fork stands at its Person's turn: its latest turn ended.
     let forked = forked.await.unwrap()["thread"].clone();
-    work.finish(Some(&forked), "go on").await;
     work.until(&own, |v| woken_for(v, &forked) == 1).await;
 
     // A Task of no Arc's goes to the Arc that names its Project, and not
