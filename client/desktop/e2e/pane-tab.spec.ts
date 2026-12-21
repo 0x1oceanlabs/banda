@@ -135,9 +135,18 @@ test("at a door a Pane's tab whose window closed asks it nothing, says so, and b
   await popped.keyboard.press("Enter")
 
   await page.close()
+  // Until the path is on the screen there is no link under the click, and
+  // the menu offers copy and paste alone (#4732): it closes, and is asked
+  // again.
   const canvas = screen.locator("canvas").first()
-  await canvas.click({ button: "right", position: { x: 24, y: 8 } })
-  await popped.getByRole("menuitem", { name: "Open in Banda" }).click()
+  const menu = popped.getByRole("menu", { name: "Terminal" })
+  const open = menu.getByRole("menuitem", { name: "Open in Banda" })
+  await expect(async () => {
+    if (await menu.isVisible()) await popped.keyboard.press("Escape")
+    await canvas.click({ button: "right", position: { x: 24, y: 8 } })
+    await expect(open).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await open.click()
   await expect(popped.getByText("Banda's window has closed")).toBeVisible()
   await popped.screenshot({ path: "test-results/pane-tab-left.png" })
   await popped.getByRole("button", { name: "Open Banda here" }).click()
