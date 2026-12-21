@@ -145,6 +145,46 @@ pub fn lines_of(items: &[Item], edits: &[Item]) -> Option<ChangedLines> {
     (sum.added > 0 || sum.removed > 0).then_some(sum)
 }
 
+/// One line for the Task (ADR 0209). An interrupted call can have shown
+/// a diff without ever applying it. Count only completed calls, before
+/// netting the edits, even if the turn itself was then stopped.
+pub(crate) fn side_notice(items: &[Item], edits: &[Item]) -> Option<String> {
+    let mut calls = merged(items, edits);
+    calls.retain(|item| {
+        matches!(
+            item.body,
+            Body::Tool {
+                status: ToolStatus::Done,
+                ..
+            }
+        )
+    });
+    let files = files_of(&calls);
+    // Quote paths, which can contain line breaks. Never cut a path into
+    // another file's name.
+    if files.is_empty() {
+        return None;
+    }
+    let mut line = "Side chat changed ".to_owned();
+    for (i, (path, ..)) in files.iter().enumerate() {
+        let name = format!("{path:?}");
+        let separator = if i == 0 { "" } else { ", " };
+        if line.chars().count() + separator.len() + name.chars().count() + 1
+            > crate::notices::NOTICE
+        {
+            let count = files.len();
+            return Some(match count {
+                1 => "Side chat changed a file.".to_owned(),
+                _ => format!("Side chat changed {count} files."),
+            });
+        }
+        line.push_str(separator);
+        line.push_str(&name);
+    }
+    line.push('.');
+    Some(line)
+}
+
 /// How many lines a change from `before` to `after` added and removed:
 /// the fewest, as Myers finds them, after the lines both start and end
 /// with. Without `before` the file is new.
@@ -485,8 +525,45 @@ mod tests {
         assert_eq!(lines_of(&items, &[]), Some(changed(4, 1)));
         assert_eq!(lines_of(&items[4..], &[]), None, "a file changed back");
         assert_eq!(lines_of(&[], &[]), None, "no file changed");
+        assert_eq!(
+            side_notice(&items, &[]).as_deref(),
+            Some(r#"Side chat changed "a.ts", "new.ts"."#)
+        );
+        assert_eq!(side_notice(&items[3..], &[]), None, "failed or put back");
         let empty = [edit(turn, ToolStatus::Done, "empty", None, "")];
         assert_eq!(lines_of(&empty, &[]), None, "no line changed");
+        assert_eq!(
+            side_notice(&empty, &[]).as_deref(),
+            Some(r#"Side chat changed "empty"."#)
+        );
+    }
+
+    #[test]
+    fn a_side_notice_is_one_bounded_line_even_when_a_name_is_not() {
+        let turn = TurnId::new();
+        let done = |path| edit(turn, ToolStatus::Done, path, None, "private");
+        let unusual = done("first\n\"second\"");
+        let line = side_notice(std::slice::from_ref(&unusual), &[]).unwrap();
+        assert_eq!(line, r#"Side chat changed "first\n\"second\""."#);
+        let many = [unusual, done(&"é".repeat(crate::notices::NOTICE))];
+        assert_eq!(
+            side_notice(&many, &[]).as_deref(),
+            Some("Side chat changed 2 files.")
+        );
+    }
+
+    #[test]
+    fn a_side_notice_leaves_out_unconfirmed_edits_and_reverts() {
+        let turn = TurnId::new();
+        for status in [ToolStatus::Pending, ToolStatus::Running] {
+            let undo = [edit(turn, status, "one", Some("new"), "old")];
+            assert_eq!(side_notice(&undo, &[]), None);
+            let wrote = [edit(turn, ToolStatus::Done, "one", Some("old"), "new")];
+            assert_eq!(
+                side_notice(&wrote, &undo).as_deref(),
+                Some(r#"Side chat changed "one"."#)
+            );
+        }
     }
 
     #[test]
@@ -508,6 +585,10 @@ mod tests {
         assert_eq!(lines, Some(changed(4, 1)));
         let alone = lines_of(&[], &edits);
         assert_eq!(alone, Some(changed(3, 1)), "its edits alone");
+        assert_eq!(
+            side_notice(&[], &edits).as_deref(),
+            Some(r#"Side chat changed "a.ts", "b.ts"."#)
+        );
         // The same files as the Thread's "Changed files" for that turn.
         let (_, files) = changes(
             &[ask, own],
