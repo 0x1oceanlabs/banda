@@ -805,6 +805,9 @@ mod tests {
             [
                 "agents.task",
                 "browser.browser",
+                // Opens none, and is seen without where its page stands
+                // (#4890).
+                "browser.site",
                 "files.file",
                 "files.tree",
                 "git.diff",

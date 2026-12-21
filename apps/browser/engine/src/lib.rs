@@ -68,17 +68,28 @@ pub use watching::{Driving, Point, PointerShape, Seen, Watch, WatchEnd, Watched}
 /// the Person's own browser is the device's (ADR 0101, decision 3).
 pub const SETTINGS: [banda_look::SettingsFile; 1] = [settings::FILE];
 
-/// The browser's Pane, as an Agent meets it: it opens none, as its tabs
-/// open with `browser_open` and show beside its Task, and of one that is
-/// open it sees which machine's tabs it shows (ADR 0083, decision 4).
-pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 1] = [banda_tiling::agent::AgentPane {
-    opens: with_browser_open,
-    seen: Some(tabs_seen),
-    ..banda_tiling::agent::AgentPane::shows(PANE)
-}];
+/// The browser's Panes, as an Agent meets them (ADR 0083, decision 4).
+/// It opens no browser, as its tabs open with `browser_open` and show
+/// beside its Task, and of one that is open it sees which machine's tabs
+/// it shows. It opens no App's site, and of one it sees the App and its
+/// site, not where the Person's page stands in it (#4890).
+pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 2] = [
+    banda_tiling::agent::AgentPane {
+        opens: with_browser_open,
+        seen: Some(tabs_seen),
+        ..banda_tiling::agent::AgentPane::shows(PANE)
+    },
+    banda_tiling::agent::AgentPane {
+        opens: no_site,
+        seen: Some(site_seen),
+        ..banda_tiling::agent::AgentPane::shows(SITE)
+    },
+];
 
 /// The kind of the browser's Pane.
 pub(crate) const PANE: &str = "browser.browser";
+/// The kind of the Pane of an App's site (ADR 0148, decision 4).
+const SITE: &str = "browser.site";
 
 /// The machine's tabs a browser Pane's args keep, each by where it is
 /// among the Pane's tabs and its id.
@@ -850,6 +861,23 @@ fn with_browser_open(_: &Value) -> Result<(), Refusal> {
     ))
 }
 
+/// An Agent opens no App's site: its page is the Person's, in their own
+/// profile.
+fn no_site(_: &Value) -> Result<(), Refusal> {
+    Err(Refusal::invalid(
+        "An App's site is your Person's to open: open its page with browser_open.",
+    ))
+}
+
+/// An App's site as an Agent sees its args: the App and its site's
+/// address alone, not `at`, where the Person's page stands in it, nor
+/// any arg it may keep later.
+fn site_seen(args: &Value, _: banda_kernel::ProjectId) -> Value {
+    let seen = ["app", "name", "url"].into_iter();
+    let kept = seen.filter_map(|arg| Some((arg.to_owned(), args.get(arg)?.clone())));
+    Value::Object(kept.collect())
+}
+
 /// A browser's Pane as an Agent sees its args: the machine's tabs it
 /// shows, each by its id alone, as `browser_tabs` lists it. The Person's
 /// own tabs are no Agent's to see (ADR 0083, decision 4), and what a
@@ -1282,5 +1310,22 @@ mod tests {
         // An address alone, as an Agent once opened a browser, shows none.
         let address = json!({ "url": "https://example.com/opened" });
         assert_eq!(seen(&address, work), json!({ "tabs": [], "shown": 0 }));
+    }
+
+    /// Of an App's site, an Agent sees the App and its site, not where the
+    /// Person's page stands in it, and opens none (#4890).
+    #[test]
+    fn an_agent_sees_an_apps_site_but_not_where_its_page_stands() {
+        use banda_kernel::{Code, ProjectId};
+        use serde_json::json;
+        let site = &super::AGENT_PANES[1];
+        assert_eq!(site.kind, "browser.site");
+        let app = json!({ "app": "notes", "name": "Notes", "url": "https://notes.test/" });
+        let mut went = app.clone();
+        went["at"] = json!("https://notes.test/private/42");
+        let seen = site.seen.unwrap();
+        assert_eq!(seen(&went, ProjectId::new()), app);
+        assert_eq!(seen(&app, ProjectId::new()), app);
+        assert_eq!((site.opens)(&app).unwrap_err().code, Code::Invalid);
     }
 }

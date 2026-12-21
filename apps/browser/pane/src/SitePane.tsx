@@ -48,6 +48,10 @@ export type SiteArgs = {
   name: string
   /** Its site's address. */
   url: string
+  /** Where its page stands, as it went from `url`: the next window that
+   * draws it goes on there (#4890). An Agent sees it not, as it sees no
+   * tab's address of the Person's (ADR 0083, decision 4). */
+  at?: string
 }
 
 /** The page of an App's site: one for the App at an address in a
@@ -93,22 +97,36 @@ function SitePane({
   // The Pane draws again on any page's change, as a browser's does.
   useSyncExternalStore(watchPages, pagesVersion)
   const id = pageId(project, args)
-  const page = pageOf(id, args.url)
+  const address = args.at ?? args.url
+  const page = pageOf(id, address)
   const state = page?.state ?? BLANK
   const slot = useRef<HTMLDivElement>(null)
 
   // A Pane kept since the App was installed again says the name and the
   // address the App has now, as it is drawn: read once, so args the menu
-  // gives it later are not taken back.
+  // gives it later are not taken back. At another address it starts at
+  // its site. And it keeps where its page goes, so the next window that
+  // draws it, and Banda as it starts, goes on there, as a tab does
+  // (#4890). One effect, as each change writes the args whole.
   const read = useMemo(() => () => engine.call("apps.installed", {}), [engine])
   const apps = useRead(read)
+  const taken = useRef(false)
+  const now = page?.state.url
   useEffect(() => {
-    if (apps.state !== "ready") return
-    const now = apps.value.flatMap((app) => siteArgsOf(app) ?? [])
-    const mine = now.find((each) => each.app === args.app)
-    if (mine && (mine.url !== args.url || mine.name !== args.name)) update(mine)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it is read
-  }, [apps])
+    let next = args
+    if (apps.state === "ready" && !taken.current) {
+      taken.current = true
+      const sites = apps.value.flatMap((app) => siteArgsOf(app) ?? [])
+      const mine = sites.find((each) => each.app === args.app)
+      if (mine && (mine.url !== args.url || mine.name !== args.name))
+        next =
+          mine.url === args.url && args.at ? { ...mine, at: args.at } : mine
+    }
+    if (now && next.url === args.url && now !== (next.at ?? next.url))
+      next = { ...next, at: now }
+    if (next !== args) update(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the App is read, and as its page goes
+  }, [apps, now])
   // The page at an address the Pane has left is let go.
   const last = useRef(id)
   useEffect(() => {
@@ -175,7 +193,7 @@ function SitePane({
           size="icon-xs"
           aria-label="Open in the browser"
           title="Open in the browser"
-          onClick={() => outside(state.url || args.url)}
+          onClick={() => outside(state.url || address)}
         >
           <ExternalLinkIcon />
         </Button>
@@ -187,11 +205,19 @@ function SitePane({
       >
         <Away
           name={args.name}
-          url={state.url || args.url}
+          url={state.url || address}
           failed={state.failed}
           crashed={state.crashed}
         >
-          <Button variant="default" size="sm" onClick={() => page?.reload()}>
+          {/* A page that does not answer goes to its site's start: where
+              it stood may answer no more, as Banda starts again. */}
+          <Button
+            variant="default"
+            size="sm"
+            onClick={() =>
+              state.failed ? page?.load(args.url) : page?.reload()
+            }
+          >
             Try again
           </Button>
         </Away>
