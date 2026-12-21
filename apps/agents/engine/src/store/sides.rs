@@ -1,8 +1,8 @@
 //! The link from a side chat to its Task and the turn it knows (ADR 0209).
 
-use super::{ITEM, json, read_item, unended};
+use super::{ended_items, json};
 use crate::handoff::SideHistory;
-use crate::model::{Body, Item, ItemId, QuestionState, ThreadId, TurnId};
+use crate::model::{Body, ItemId, QuestionState, ThreadId, TurnId};
 use banda_kernel::{Error, Refusal};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -80,10 +80,14 @@ pub(crate) fn keep(
     task: ThreadId,
     at: TurnId,
 ) -> Result<(), Error> {
-    let history = SideHistory::of(&through(sql, task, at)?);
+    let history = SideHistory::of(&ended_items(sql, task, Some(at))?);
+    set_history(sql, side, &history)
+}
+
+fn set_history(sql: &Connection, side: ThreadId, history: &SideHistory) -> Result<(), Error> {
     sql.execute(
         "UPDATE agents_threads SET side_history = ?2 WHERE id = ?1",
-        params![side, json(&history)?],
+        params![side, json(history)?],
     )?;
     Ok(())
 }
@@ -96,6 +100,15 @@ pub(super) fn before_rewind(
     turn: TurnId,
     discarded: &str,
 ) -> Result<(), Error> {
+    if of(sql, task)?.is_some() {
+        // Rewinding the very first turn can take the /clear divider
+        // itself away. The Task's context must stay forgotten even then.
+        let kept = ended_items(sql, task, None)?;
+        if crate::handoff::after_clear(&kept).len() != kept.len() {
+            set_history(sql, task, &SideHistory::of(&[]))?;
+        }
+        return Ok(());
+    }
     let mut statement = sql.prepare(&format!(
         "SELECT id, side_at FROM agents_threads WHERE side_of = ?1
            AND side_history IS NULL AND side_at IN ({discarded})"
@@ -119,33 +132,8 @@ pub(crate) fn history(sql: &Connection, side: ThreadId) -> Result<Option<SideHis
     match source {
         None => Ok(None),
         Some((_, _, Some(text))) => Ok(Some(serde_json::from_str(&text)?)),
-        Some((task, at, None)) => Ok(Some(SideHistory::of(&through(sql, task, at)?))),
+        Some((task, at, None)) => Ok(Some(SideHistory::of(&ended_items(sql, task, Some(at))?))),
     }
-}
-
-/// Only ended turns through the recorded turn. An opening message belongs
-/// to its turn by `message`, even when queued while another turn ran.
-pub(crate) fn through(
-    sql: &Connection,
-    task: ThreadId,
-    through: TurnId,
-) -> Result<Vec<Item>, Error> {
-    let mut statement = sql.prepare_cached(&format!(
-        "WITH ended AS (
-             SELECT id, message FROM agents_turns
-             WHERE thread = ?1 AND state NOT IN (?3, ?4, ?5)
-               AND rowid <= (SELECT rowid FROM agents_turns WHERE thread = ?1 AND id = ?2)
-         )
-         {ITEM} WHERE thread = ?1 AND sub IS NULL AND crew IS NULL
-           AND (turn IN (SELECT id FROM ended) OR id IN (SELECT message FROM ended))
-         ORDER BY rowid"
-    ))?;
-    let [queued, running, withdrawn] = unended();
-    let rows = statement.query_map(
-        params![task, through, queued, running, withdrawn],
-        read_item,
-    )?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// The side chats of `task`, the first made first.

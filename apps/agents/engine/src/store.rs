@@ -1472,6 +1472,33 @@ pub fn items(sql: &Connection, thread: ThreadId) -> Result<Vec<Item>, Error> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// The entries a new session may read, up to and including `through`
+/// or all ended turns. Exclude messages still in the queue or withdrawn.
+/// An opening message belongs to its turn by `message`, even when queued
+/// while another turn ran.
+pub(crate) fn ended_items(
+    sql: &Connection,
+    task: ThreadId,
+    through: Option<TurnId>,
+) -> Result<Vec<Item>, Error> {
+    let mut statement = sql.prepare_cached(&format!(
+        "WITH ended AS (
+             SELECT id, message FROM agents_turns
+             WHERE thread = ?1 AND state NOT IN (?3, ?4, ?5)
+               AND (?2 IS NULL OR rowid <= (SELECT rowid FROM agents_turns WHERE thread = ?1 AND id = ?2))
+         )
+         {ITEM} WHERE thread = ?1 AND sub IS NULL AND crew IS NULL
+           AND (turn IN (SELECT id FROM ended) OR id IN (SELECT message FROM ended))
+         ORDER BY rowid"
+    ))?;
+    let [queued, running, withdrawn] = unended();
+    let rows = statement.query_map(
+        params![task, through, queued, running, withdrawn],
+        read_item,
+    )?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// A Question of the Thread's that a lane asked, `?1`.
 const ASKED_BY: &str = "sub IS NULL AND json_extract(body, '$.kind') = 'question' AND json_extract(body, '$.sub') = ?1";
 
