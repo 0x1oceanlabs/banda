@@ -301,8 +301,9 @@ test("an App's question says its own answer, and a hand-off to another Harness i
   })
 })
 
-test("an answered form says what was taken, with its line and Claude's pick to open; own words in quotes; a secret never (#3439)", () => {
+test("an answered form says what was taken, with its line and the Agent's recommendation; own words in quotes; a secret never (#3439)", () => {
   const form = question({
+    app: "agents.asks",
     title: "Count seats, or machines?",
     choices: [choice("submit", true), choice("skip", false)],
     form: [
@@ -344,6 +345,11 @@ test("an answered form says what was taken, with its line and Claude's pick to o
       { name: "Per machine", taken: false },
     ],
   })
+  // A Harness's form default alone is no recommendation.
+  expect(
+    answeredOf({ ...form, app: undefined, values: { count: "seat" } })
+      .choices?.[0]
+  ).not.toHaveProperty("pick")
   // In their own words, in place of a choice.
   expect(answeredOf({ ...form, values: { words: "Crew" } })).toMatchObject({
     kind: "own",
@@ -545,7 +551,7 @@ test("what a Question is about folds to its first words, without marks", () => {
   expect(leadOf("## The pricing section\n\n| a |\n|---|")).toBe(
     "The pricing section"
   )
-  expect(holdsOf(about)).toEqual(["a table", "a picture"])
+  expect(holdsOf(about)).toEqual(["Table", "Picture"])
 })
 
 test("a table, a picture or a diagram first is no words: the first words after it are", () => {
@@ -560,12 +566,12 @@ test("a table, a picture or a diagram first is no words: the first words after i
     "Two roads, one owner.",
   ].join("\n")
   expect(leadOf(about)).toBe("Two roads, one owner.")
-  expect(holdsOf(about)).toEqual(["a table", "a picture", "a diagram"])
+  expect(holdsOf(about)).toEqual(["Table", "Picture", "Diagram"])
   expect(leadOf("| a |\n|---|")).toBe("")
   expect(holdsOf("Only words, with a - dash and a | bar.")).toEqual([])
   // A rule and a bar on the next line are no table, however long.
   expect(holdsOf(`${"-".repeat(20_000)}\n| a bar`)).toEqual([])
-  expect(holdsOf("a | b\n--- | ---")).toEqual(["a table"])
+  expect(holdsOf("a | b\n--- | ---")).toEqual(["Table"])
 })
 
 test("an issue's number starts words, and a link reads as its words", () => {

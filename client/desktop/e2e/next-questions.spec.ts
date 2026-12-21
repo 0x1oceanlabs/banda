@@ -33,11 +33,15 @@ async function nextWindow(text: string) {
 }
 
 /** The Task's Agent asks its Person to decide, by Banda's `ask`. */
-const ask = (task: string, title: string) =>
+const ask = (
+  task: string,
+  title: string,
+  about = "Both are built.\n\n| Way | Costs |\n| --- | --- |\n| A | 2 days |"
+) =>
   call(window, "agents.ask", {
     task,
     title,
-    about: "Both are built.\n\n| Way | Costs |\n| --- | --- |\n| A | 2 days |",
+    about,
     choices: [
       { name: "Keep both", note: "Nothing goes.", pick: true },
       { name: "Drop the old one" },
@@ -57,6 +61,58 @@ const inView = (chat: Locator, part: Locator) => async () => {
     box.y + box.height <= view.y + view.height + 1
   )
 }
+
+test("the full context opens in place without changing a draft or the recommendation", async () => {
+  const { task, question } = await nextWindow("hello")
+  ask(task, "Which layout stays?")
+  const layout = question("Which layout stays?")
+  const show = layout.getByRole("button", { name: /Show full context/ })
+  await expect(show).toHaveAttribute("aria-expanded", "false")
+  await layout.getByRole("radio", { name: /^Drop the old one/ }).click()
+  await layout.getByText("Both are built.").click()
+  await expect(layout.getByRole("table")).toContainText("2 days")
+  await expect(
+    layout.getByRole("radio", { name: /Keep both.*Recommended/ })
+  ).not.toBeChecked()
+  await expect(
+    layout.getByRole("radio", { name: /^Drop the old one/ })
+  ).toBeChecked()
+  const draft = layout.getByLabel("In your own words")
+  await draft.fill("Keep the new layout")
+  await layout.getByRole("button", { name: "Hide context" }).press("Enter")
+  await expect(layout.getByRole("table")).toHaveCount(0)
+  await expect(draft).toHaveValue("Keep the new layout")
+  await show.press("Space")
+  await expect(layout.getByRole("table")).toBeVisible()
+  await expect(draft).toHaveValue("Keep the new layout")
+})
+
+test("only hidden context needs a disclosure, including a table on its own", async () => {
+  const { task, question } = await nextWindow("hello")
+  const toggle = (title: string) =>
+    question(title).getByRole("button", { name: /Show full context/ })
+  ask(task, "When?", "Both are built.")
+  await expect(question("When?").getByText("Both are built.")).toBeVisible()
+  await expect(toggle("When?")).toHaveCount(0)
+  ask(task, "Which?", "Both are built. ".repeat(50))
+  await expect(toggle("Which?")).toBeVisible()
+  ask(task, "What cost?", "| Way | Costs |\n| --- | --- |\n| A | 2 days |")
+  await toggle("What cost?").click()
+  await expect(question("What cost?").getByRole("table")).toBeVisible()
+})
+
+test("opening long context at the end of the chat keeps its beginning in sight", async () => {
+  const { task, question } = await nextWindow("hello")
+  await window.page.setViewportSize({ width: 420, height: 840 })
+  ask(task, "When?", "Start here.\n\n" + "More to read.\n\n".repeat(60))
+  const card = question("When?")
+  await card.getByRole("button", { name: /Show full context/ }).click()
+  await expect(card.getByText("More to read.").last()).toBeAttached()
+  await expect(card.getByText("Start here.")).toBeInViewport()
+  await expect(
+    card.getByRole("button", { name: "Hide context" })
+  ).toBeInViewport()
+})
 
 test("a question stands in the chat, is answered there by its keys, and the line over the composer goes with it (#3805)", async () => {
   const { card, chat, box, line, question } = await nextWindow("hello")
@@ -343,7 +399,7 @@ test("an answered question is its line, once: what was asked over what was decid
   await opened.getByRole("button").click()
   await expect(opened).toHaveAttribute("data-open", "true")
   await expect(opened.getByText("taken")).toBeVisible()
-  await expect(opened.getByText("Fake AI's pick")).toBeVisible()
+  await expect(opened.getByText("Recommended")).toBeVisible()
   await expect(opened.getByText("Both are built.")).toBeVisible()
   await expect(opened).toContainText(
     /Fake AI asked at .*; you answered at .*, and Fake AI was told/

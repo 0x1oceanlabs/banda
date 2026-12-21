@@ -58,13 +58,12 @@ import { answersOf } from "./asking"
  * (#2361). Several have a step each,
  * named by the Harness's title, that goes back to it. The answer that says
  * no, with Esc, skips the form; the main one, with Enter, submits what was
- * filled in; any other skips it. A choice that comes picked, as the one
- * an Agent would choose, is a look too, and `pickLabel` names it (ADR
- * 0191). */
+ * filled in; any other skips it. A choice that comes picked is a look
+ * too. Only the Agent's own Question marks it as recommended (ADR 0191). */
 export function QuestionForm({
   form,
   choices,
-  pickLabel,
+  agentAsk,
   escStops,
   answering,
   onAnswer,
@@ -74,8 +73,8 @@ export function QuestionForm({
 }: {
   form: FormField[]
   choices: Choice[]
-  /** What marks the choice that comes picked: "Claude's pick". */
-  pickLabel?: string
+  /** A Question asked with Banda's ask (ADR 0191). */
+  agentAsk?: boolean
   /** Skip stays clickable while Esc belongs to the running turn. */
   escStops?: boolean
   answering: boolean
@@ -221,7 +220,7 @@ export function QuestionForm({
             <FormInput
               field={at}
               draft={draft}
-              pickLabel={pickLabel}
+              agentAsk={agentAsk}
               disabled={answering}
               onChange={(value) => set({ [at.id]: value })}
               onPick={(value) => pick(at, value)}
@@ -434,10 +433,30 @@ export function KeyHint({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** The Agent's recommendation stays with its choice as the Person picks another. */
+export function ChoiceName({
+  name,
+  recommended,
+}: {
+  name: string
+  recommended?: boolean
+}) {
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 wrap-anywhere">
+      <span className="min-w-0">{name}</span>
+      {recommended && (
+        <span className="text-meta font-normal whitespace-nowrap text-muted-foreground">
+          Recommended
+        </span>
+      )}
+    </span>
+  )
+}
+
 function FormInput({
   field,
   draft,
-  pickLabel,
+  agentAsk,
   disabled,
   onChange,
   onPick,
@@ -445,8 +464,7 @@ function FormInput({
 }: {
   field: FormField
   draft: Draft
-  /** What marks the choice that comes picked. */
-  pickLabel?: string
+  agentAsk?: boolean
   disabled: boolean
   onChange: (value: Draft[string]) => void
   onPick: (value: string) => void
@@ -508,6 +526,7 @@ function FormInput({
           {input.choices.map((choice) => (
             <QuestionnaireChoice
               key={choice.value}
+              className={agentAsk ? "border-transparent py-2" : undefined}
               value={choice.value}
               checked={checked(choice)}
               disabled={disabled}
@@ -515,14 +534,16 @@ function FormInput({
               onPointerEnter={() => setLooked(choice.value)}
               onFocus={() => setLooked(choice.value)}
             >
-              <span>
-                {choice.name}
-                {pickLabel && !many && input.default === choice.value && (
-                  <span className="ml-1.5 text-small text-muted-foreground">
-                    {pickLabel}
-                  </span>
-                )}
-              </span>
+              {agentAsk ? (
+                <span className="font-medium">
+                  <ChoiceName
+                    name={choice.name}
+                    recommended={!many && input.default === choice.value}
+                  />
+                </span>
+              ) : (
+                <span>{choice.name}</span>
+              )}
               {choice.description && (
                 <QuestionnaireChoiceDescription>
                   <Words className="text-meta!">{choice.description}</Words>
@@ -533,7 +554,7 @@ function FormInput({
           {other !== undefined && (
             <QuestionnaireInput
               aria-label="In your own words"
-              placeholder="Something else…"
+              placeholder={agentAsk ? "Your own answer…" : "Something else…"}
               shortcut={
                 input.choices.length < 9
                   ? String(input.choices.length + 1)

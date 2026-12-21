@@ -942,7 +942,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   eight answers, one of them marked as its pick. What it is about is
   required, markdown as a reply's, written for a Person who read nothing
   else of the Task: the Question keeps it as `about`, and the card shows
-  its first words in two lines and the whole of it in place. The Question
+  up to two lines. When there is more, the whole preview opens the full
+  context in place. “Recommended” stays with the Agent's pick, including
+  after the Person chooses another answer. The Question
   is the engine's to keep, as an App's is (`asks::write`), so no Harness
   waits for it: the end of the turn and a restart of the engine leave it
   open. It is a form of one choice, the pick its default, with the

@@ -8,8 +8,11 @@ import {
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Choice, ItemId, ToolKind } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
+import { FadeText, isCut } from "@banda/ui/components/fade-text"
+import { stopFollowing } from "@banda/ui/components/message-scroller"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useRead } from "@banda/ui/hooks/use-read"
+import { watchWidth } from "@banda/ui/hooks/use-wider-than"
 import { FIELDS } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { short } from "@banda/ui/lib/words"
@@ -28,9 +31,9 @@ import {
 } from "@banda/ui/components/trace"
 import {
   ChevronDownIcon,
-  ChevronRightIcon,
   ChevronUpIcon,
   ShieldQuestionIcon,
+  TableIcon,
 } from "lucide-react"
 import { AnsweredLine } from "./AnsweredLine"
 import { Docked } from "../entries/parts/Card"
@@ -217,7 +220,8 @@ export function QuestionCard({
   const [folded, setFolded] = useState(false)
   // An Agent's own Question on a page can post its answer there, off as
   // each comes (#4297; Roma's words of 2026-12-21).
-  const posts = on !== undefined && kept(item.body) && form !== undefined
+  const agentAsk = kept(item.body)
+  const posts = on !== undefined && agentAsk && form !== undefined
   const [posting, setPosting] = useState(false)
   const post = posts && posting
   const answerPosted: Answer = (choice, values) =>
@@ -321,7 +325,14 @@ export function QuestionCard({
       {!folded && !start && (
         <>
           {form ? (
-            <Words className="mt-0.5 max-h-64 shrink-0 overflow-y-auto font-[550]">
+            <Words
+              className={cn(
+                "max-h-64 shrink-0 overflow-y-auto",
+                agentAsk
+                  ? "mt-1 text-title! font-semibold"
+                  : "mt-0.5 font-[550]"
+              )}
+            >
               {title}
             </Words>
           ) : (
@@ -363,7 +374,7 @@ export function QuestionCard({
                 form={form}
                 escStops={escStops}
                 choices={choices}
-                pickLabel={kept(item.body) ? `${shortName}'s pick` : undefined}
+                agentAsk={agentAsk}
                 answering={answering}
                 onAnswer={answerPosted}
                 enter={formEnter}
@@ -402,38 +413,60 @@ export function QuestionCard({
 
 const MINUTE = 60_000
 
-/** What a Question is about, in its asker's words (ADR 0191): its first
- * words in two lines as it comes, and the whole of it in place on a
- * press, drawn as a reply is. The answers stay in sight under it. */
+/** A Question's first words (ADR 0191) open its full markdown in place.
+ * Only plain text that fits in two lines has nothing more to show. */
 function About({ children }: { children: string }) {
   const [open, setOpen] = useState(false)
+  const [cut, setCut] = useState(false)
   const [lead, holds] = useMemo(
-    () => [leadOf(children), holdsOf(children)],
+    () => [leadOf(children), holdsOf(children)] as const,
     [children]
   )
+  const plainText = lead === children.trim()
+  const measure = useCallback(
+    (element: HTMLSpanElement) =>
+      watchWidth(element, () => setCut(isCut(element))),
+    []
+  )
+  const preview = lead && (
+    <FadeText
+      data-wrap=""
+      ref={plainText ? measure : undefined}
+      className="block text-ui text-muted-foreground"
+    >
+      {lead}
+    </FadeText>
+  )
+  if (!open && plainText && !cut) return <div className="mt-1">{preview}</div>
   return (
-    <div className="mt-1 flex flex-col items-start gap-1">
-      {open ? (
-        <Words className="max-h-64 w-full overflow-y-auto">{children}</Words>
-      ) : (
-        <p className="line-clamp-2 text-ui wrap-break-word text-muted-foreground">
-          {lead}
-        </p>
-      )}
-      <Button
-        size="xs"
-        variant="ghost"
-        className="-ml-1.5 text-muted-foreground"
+    <div className="mt-2 min-w-0 rounded-control border bg-background/50">
+      <button
+        type="button"
+        className="flex w-full min-w-0 flex-col gap-1.5 rounded-control px-3 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={(event) => {
+          // Grow downward even when the chat was following its end.
+          if (!open) stopFollowing(event.currentTarget)
+          setOpen(!open)
+        }}
       >
-        {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
-        {open
-          ? "Show less"
-          : holds.length > 0
-            ? `Show all: ${holds.join(", ")}`
-            : "Show all"}
-      </Button>
+        {!open && preview}
+        <span className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-meta font-medium">
+          {open ? (
+            <ChevronUpIcon className="size-4" />
+          ) : (
+            <ChevronDownIcon className="size-4" />
+          )}
+          {open ? "Hide context" : "Show full context"}
+          {!open && holds.length > 0 && (
+            <span className="ml-auto flex items-center gap-1 font-normal text-muted-foreground">
+              {holds.includes("Table") && <TableIcon className="size-3.5" />}
+              {holds.join(" · ")}
+            </span>
+          )}
+        </span>
+      </button>
+      {open && <Words className="px-3 pb-3">{children}</Words>}
     </div>
   )
 }
