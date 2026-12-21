@@ -536,7 +536,7 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["sidebar-inbox.spec.ts", 1],
   ["tiles.spec.ts", 2],
   ["view.spec.ts", 4],
-  ["window.spec.ts", 100],
+  ["window.spec.ts", 49],
 ]
 
 test("the specs that start the old window are these, as often as this", () => {

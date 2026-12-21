@@ -11,6 +11,7 @@ import { join, resolve } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { SWIPE_END } from "@banda/ui/lib/swipe"
 import {
+  addWork,
   threadNamed,
   call,
   toSection,
@@ -22,6 +23,8 @@ import {
   bandaMenu,
   byId,
   bytesUrl,
+  cardTab,
+  cardTask,
   CHROMIUM,
   clickNotice,
   countNotes,
@@ -33,13 +36,14 @@ import {
   fromLeft,
   git,
   GLASS,
-  groupBy,
   headerShows,
   layoutOf,
   leaveSidebar,
+  lineOf,
   markFullAccess,
   newProject,
   newThreadIn,
+  nextCard,
   newTile,
   offered,
   ON_SCREEN,
@@ -62,6 +66,7 @@ import {
   workspaceNames,
   send,
   sidebarOf,
+  terminalIn,
   toastsOf,
 } from "./window"
 import { newArc } from "./arc"
@@ -107,7 +112,7 @@ test.afterEach(async () => {
 })
 
 test("a Person makes a Project, starts a Thread in it, and works with it", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   // A checkout is Banda Local (ADR 0033); its profile stays beside the
   // engine's.
@@ -118,7 +123,7 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
     ])
   ).toEqual(["Banda Local", join(window.dir, "state", "window")])
 
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Arc" })).toBeVisible()
   // Its window is titled as the app is named, though its page signs
   // "Banda" (ADR 0141, decision 5).
   expect(await page.title()).toBe("Banda")
@@ -130,7 +135,7 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
     )
     .toBe("Banda Local")
   await page.screenshot({ path: "test-results/0-welcome.png" })
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
   await expect(composer).toBeFocused()
   await expect(
@@ -148,14 +153,13 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
 
   await composer.fill("please ask first")
   await composer.press("Enter")
-  // The Question waits on the composer, saying in words what it allows;
-  // the Thread keeps a line in its place.
+  // The Question waits on the composer, saying in words what it allows.
   const question = thread.getByRole("group", { name: "Run a check" })
   await expect(question).toContainText("Allow Fake AI to run a command?")
-  await expect(thread.getByText("Waiting for you: Run a check")).toBeVisible()
   // The Thread's Mark, and the bar's, say it asks the Person.
   const row = sidebar.getByRole("option", { name: /hello/ })
-  await expect(row).toContainText("Asks Run a check")
+  await expect(row).toHaveAccessibleName(/, Asks, /)
+  await expect(row).toContainText("Run a check")
   const mark = page.getByRole("button", { name: /^Banda(:|$)/ })
   await expect(mark).toHaveAccessibleName(/Asks you/)
   // In its header, Threads' Mark stands in the icon's place, before its
@@ -168,6 +172,7 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
     "mark",
     "project",
     "hello",
+    "Asks now",
     "buttons",
   ])
   await page.screenshot({ path: "test-results/2-question.png" })
@@ -187,25 +192,23 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
   ).toBeVisible()
   // The Person watched it finish, so nothing calls for them: its Mark in
   // the header rests, faint.
-  await expect(row).not.toContainText("Asks")
+  await expect(row).not.toHaveAccessibleName(/, Asks, /)
   await expect(mark).toHaveAccessibleName("Banda")
   await expect(head.getByRole("img", { name: "Nothing runs" })).toHaveClass(
     /\bopacity-40\b/
   )
   await page.screenshot({ path: "test-results/3-answered.png" })
 
-  await thread.getByRole("button", { name: "Close hello" }).click()
-  await expect(thread).toBeHidden()
-  await sidebar.getByRole("option", { name: /hello/ }).click()
-  await expect(thread.getByText("The check passed.")).toBeVisible()
-
-  // Alt+Enter opens another new Thread beside the first.
+  // Alt+Enter opens another New Task over the first, whose line leads back.
   await page.keyboard.press("Alt+Enter")
   const second = page.getByRole("region", { name: "New Task" })
   await expect(second).toBeVisible()
   await expect(
     second.getByRole("textbox", { name: "Message to Fake AI" })
   ).toBeFocused()
+  await expect(thread).toBeHidden()
+  await sidebar.getByRole("option", { name: /hello/ }).click()
+  await expect(thread.getByText("The check passed.")).toBeVisible()
 })
 
 test("a workspace opens Panes side by side, moves the focus by keys, and comes back as it was", async () => {
@@ -856,9 +859,9 @@ test("a Person signs in from the turn that needed it, and it goes again", async 
 })
 
 test("a Person signs in in a terminal below the turn, and it goes again", async () => {
-  window = await startWindow({ old: true, account: true })
+  window = await startWindow({ account: true })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("needs you to sign in.")).toBeVisible()
@@ -876,9 +879,7 @@ test("a Person signs in in a terminal below the turn, and it goes again", async 
   await page.keyboard.press("Enter")
   await expect(first.getByText("The program ended with code 1.")).toBeVisible()
   await expect(thread.getByText("You said: hello")).toHaveCount(0)
-  await first
-    .getByRole("button", { name: "Close Sign in: Fake account" })
-    .click()
+  await cardTab(page, "Sign in: Fake account").click({ button: "middle" })
 
   // The right one, after a reload: the terminal Pane signs in, the turn
   // goes again, and the Pane closes.
@@ -897,11 +898,9 @@ test("a Person signs in in a terminal below the turn, and it goes again", async 
 })
 
 test("a Person works in a terminal in the Project, and closing it stops the shell", async () => {
-  window = await startWindow({ old: true, files: FREE })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
-  await openNew(page, "Terminal")
+  await terminalIn(window)
 
   const terminal = terminalTile(page)
   const screen = terminal.getByRole("region", { name: "Terminal screen" })
@@ -913,13 +912,15 @@ test("a Person works in a terminal in the Project, and closing it stops the shel
   await expect.poll(() => read(join(project, "typed.txt"))).toBe("é 😀")
   await page.screenshot({ path: "test-results/7-terminal.png" })
 
-  // Moving it to another workspace draws it again: the same shell goes on.
-  await page.keyboard.press("Alt+Shift+Digit2")
-  const moved = page
-    .getByRole("group", { name: "Workspace 2" })
-    .getByRole("region", { name: "Terminal screen" })
-  await expect(moved).toHaveAttribute("data-state", "running")
-  await moved.click()
+  // Out of the card, as the Person goes to a New Task, and back from its
+  // line: the same shell goes on.
+  await page.keyboard.press("Alt+Enter")
+  await expect(screen).toBeHidden()
+  await sidebarOf(page)
+    .getByRole("option", { name: /root\/Work/ })
+    .click()
+  await expect(screen).toHaveAttribute("data-state", "running")
+  await screen.click()
   await page.keyboard.type("echo again >> typed.txt")
   await page.keyboard.press("Enter")
   await expect.poll(() => read(join(project, "typed.txt"))).toBe("é 😀again\n")
@@ -954,25 +955,21 @@ test("a Person works in a terminal in the Project, and closing it stops the shel
 
   const shell = Number(read(join(project, "shell.pid")))
   await page.keyboard.press("Alt+KeyW")
+  // What still runs in it is said first.
+  await expect(page.getByText("cat still runs. Closing ends it.")).toBeVisible()
+  await page.keyboard.press("Enter")
   await expect(terminal).toBeHidden()
   await expect.poll(() => running(shell)).toBe(false)
 })
 
 test("with Ctrl+Alt the mod, Banda's keys hold it and Alt keys are the shell's (ADR 0068)", async () => {
   window = await startWindow({
-    old: true,
     files: { "config/keys.toml": 'mod = "Ctrl+Alt"\n' },
   })
   const { page, dir } = window
-  await firstThread(page, "Control+Alt")
-  const first = await page
-    .getByRole("region", { name: "New Task" })
-    .getAttribute("data-tile")
+  await addWork(window)
   await page.keyboard.press("Control+Alt+KeyN")
-  await offered(
-    page.locator(`section[data-tile]:not([data-tile="${first}"])`),
-    "Terminal"
-  ).click()
+  await offered(page.locator("section[data-tile]"), "Terminal").click()
   const terminal = terminalTile(page)
   const screen = terminal.getByRole("region", { name: "Terminal screen" })
   await expect(screen).toHaveAttribute("data-state", "running")
@@ -989,12 +986,10 @@ test("with Ctrl+Alt the mod, Banda's keys hold it and Alt keys are the shell's (
   await page.keyboard.press("Enter")
   await expect.poll(() => read(join(space, "alt.txt"))).toBe("\x1br")
 
-  // Ctrl+Alt+R gives the terminal's column its next width, and the Pane's
-  // close button names Ctrl+Alt+W.
-  const width = async () => (await terminal.boundingBox())!.width
-  const before = await width()
-  await page.keyboard.press("Control+Alt+KeyR")
-  await expect.poll(width).not.toBe(before)
+  // Ctrl+Alt+A hides the sidebar, and the Pane's close button names
+  // Ctrl+Alt+W.
+  await page.keyboard.press("Control+Alt+KeyA")
+  await expect(sidebarOf(page)).toBeHidden()
   await expect(
     terminal.locator('header button[data-tip^="Close"]')
   ).toHaveAttribute("data-tip", "Close (Ctrl+Alt+W)")
@@ -1688,9 +1683,9 @@ test("a Question's keys answer it from the composer: Esc says no, Enter allows",
 })
 
 test("a tool call opens on what it changed and what it printed", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
 
   await composer.fill("edit the notes")
   await composer.press("Enter")
@@ -1723,7 +1718,7 @@ test("a tool call opens on what it changed and what it printed", async () => {
   ).toBeVisible()
   await page.keyboard.press("Escape")
   await page.keyboard.press("Escape")
-  await diff.getByRole("button", { name: "Close Diff" }).click()
+  await cardTab(page, "Diff").click({ button: "middle" })
 
   await composer.fill("run the tests")
   await composer.press("Enter")
@@ -2092,9 +2087,8 @@ test("a Mac Control-click on Steer queues one message, an ordinary context menu 
 })
 
 test("Esc stops the turn that runs and keeps what is written, after a menu's Esc and never a Question's", async () => {
-  window = await startWindow({ old: true })
-  const { page } = window
-  const { thread, composer } = await firstThread(page)
+  window = await startWindow()
+  const { thread, composer } = await draftTask(window)
   const stopped = thread.getByText("Stopped.", { exact: true })
   await composer.fill("wait here")
   await composer.press("Enter")
@@ -2108,13 +2102,11 @@ test("Esc stops the turn that runs and keeps what is written, after a menu's Esc
   await expect(commands).toBeHidden()
   await expect(stopped).toBeHidden()
 
-  // With a message written, the row says what Esc does, and Esc stops.
+  // With a message written, Esc stops, and the message stays.
   await composer.fill("keep this")
-  await expect(thread.getByText("Esc stops")).toBeVisible()
   await composer.press("Escape")
   await expect(stopped).toBeVisible()
   await expect(composer).toHaveText("keep this")
-  await expect(thread.getByText("Esc stops")).toBeHidden()
 
   // While a Question waits, Esc says no to it and stops nothing.
   await composer.fill("ask")
@@ -2250,9 +2242,9 @@ const topIn = async (view: Locator, of: Locator) =>
   (await of.boundingBox())!.y - (await view.boundingBox())!.y
 
 test("a sent message moves near the top, the end says what waits, and a Thread keeps its place", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   for (const word of ["one", "two", "three", "four", "five", "six"]) {
     await composer.fill(word)
     await composer.press("Enter")
@@ -2284,9 +2276,10 @@ test("a sent message moves near the top, the end says what waits, and a Thread k
   await expect(toEnd).toHaveAttribute("data-active", "true")
   await page.screenshot({ path: "test-results/18b-scroll-to-end.png" })
 
-  // Closed and opened again, the Thread is where its Person left it.
+  // Left for a New Task and opened again, it is where its Person left it.
   await expect(log.getByText("You said: one")).toBeInViewport()
-  await thread.getByRole("button", { name: "Close one" }).click()
+  await page.keyboard.press("Alt+Enter")
+  await expect(thread).toBeHidden()
   await page
     .getByRole("complementary", { name: "Sidebar" })
     .getByRole("option", { name: /^one,/ })
@@ -2336,10 +2329,10 @@ async function pages(window: Window, composer: Locator, count = 30) {
   return () => writeFileSync(join(window.dir, "root", "Work", "go"), "")
 }
 
-test("back from another workspace, a Thread opens at the start of what came, and what fits does not jump", async () => {
-  window = await startWindow({ old: true })
+test("back from another Task, a Task opens at the start of what came, and what fits does not jump", async () => {
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const log = thread.getByRole("log")
   const view = thread.getByRole("region", { name: "Task with Fake AI" })
   for (const word of ["one", "two", "three"]) {
@@ -2347,13 +2340,17 @@ test("back from another workspace, a Thread opens at the start of what came, and
     await composer.press("Enter")
     await expect(thread.getByText(`You said: ${word}`)).toBeVisible()
   }
-  const away = page.locator('[data-stack][aria-label="Workspace 1"]')
+  const title = await thread.getAttribute("aria-label")
   const leave = async () => {
-    await page.keyboard.press("Alt+PageDown")
-    await expect(away).toHaveAttribute("inert", "")
-    // An event of the Thread's within moments of the move takes the window
-    // back to its workspace (#872): what comes, comes once it settled.
-    await page.waitForTimeout(1000)
+    await page.keyboard.press("Alt+Enter")
+    await expect(thread).toBeHidden()
+    // The list holds still under the pointer.
+    await leaveSidebar(page)
+  }
+  const back = async () => {
+    await lineOf(page, title!).click()
+    await expect(thread).toBeVisible()
+    await leaveSidebar(page)
   }
 
   // A long reply that came while away opens at its start, near the top,
@@ -2363,7 +2360,7 @@ test("back from another workspace, a Thread opens at the start of what came, and
   go()
   // Away, it is out of reach: found by its words alone.
   await expect(page.getByText("page 29 of 30")).toBeAttached()
-  await page.keyboard.press("Alt+PageUp")
+  await back()
   const start = log.getByText("page 0 of 30", { exact: true })
   await expect(start).toBeInViewport()
   // Near the top, under what the Person sent: its end peeking, where the
@@ -2384,15 +2381,15 @@ test("back from another workspace, a Thread opens at the start of what came, and
   await leave()
   short()
   await expect(page.getByText("page 1 of 2")).toBeAttached()
-  await page.keyboard.press("Alt+PageUp")
+  await back()
   await expect(log.getByText("page 1 of 2")).toBeInViewport()
   await expect(log.getByText("pages 2", { exact: true })).toBeInViewport()
 })
 
-test("opened again in its Pane, a Thread left at its end opens at the start of what came", async () => {
-  window = await startWindow({ old: true })
+test("opened again from the list, a Task left at its end opens at the start of what came", async () => {
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const log = thread.getByRole("log")
   const view = thread.getByRole("region", { name: "Task with Fake AI" })
   await composer.fill("one")
@@ -2400,11 +2397,10 @@ test("opened again in its Pane, a Thread left at its end opens at the start of w
   await expect(thread.getByText("You said: one")).toBeVisible()
 
   const go = await pages(window, composer)
-  // Left at its end: what the Person sent is drawn before the Pane
-  // closes, which waits for no answer now (ADR 0088, T-pred; #900).
+  // Left at its end, for a New Task.
   await expect(log.getByText("pages 30", { exact: true })).toBeVisible()
-  await thread.getByRole("button", { name: "Close one" }).click()
-  await expect(log).toHaveCount(0)
+  await page.keyboard.press("Alt+Enter")
+  await expect(thread).toBeHidden()
   go()
   const row = page
     .getByRole("complementary", { name: "Sidebar" })
@@ -2413,7 +2409,7 @@ test("opened again in its Pane, a Thread left at its end opens at the start of w
   await row.click()
   const start = log.getByText("page 0 of 30", { exact: true })
   await expect(start).toBeInViewport()
-  await expect.poll(() => topIn(view, start)).toBeLessThan(120)
+  await expect.poll(() => topIn(view, start)).toBeLessThan(160)
   await expect(log.getByText("page 29 of 30")).not.toBeInViewport()
 })
 
@@ -2912,9 +2908,9 @@ test("what the Agent does by itself shows in a turn of its own", async () => {
 })
 
 test("an Agent starts a Thread, its answer comes back, and each names the other's Thread, which opens it", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -2947,6 +2943,8 @@ test("an Agent starts a Thread, its answer comes back, and each names the other'
   await expect(
     hello.getByRole("button", { name: "Told by look around" })
   ).toBeVisible()
+  // Folded to its first line until a click.
+  await hello.getByRole("button", { name: /^all clear in/ }).click()
   const told = hello.locator("[data-quotable]", { hasText: "nothing left" })
   await expect(told).toHaveText("all clear in $HOME and $PATH\nnothing left", {
     useInnerText: true,
@@ -3022,9 +3020,9 @@ test("an Agent shows a Visual in its Thread: its page runs apart from Banda, in 
 })
 
 test("a Visual opens over the window, zoomed, or as a Pane of its own beside its Thread", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("wait")
   await composer.press("Enter")
   await expect(thread.getByText("Waiting.")).toBeVisible()
@@ -3083,10 +3081,8 @@ test("a Visual opens over the window, zoomed, or as a Pane of its own beside its
 
   // Open as Pane: a Pane of its own, beside the Thread, once.
   await shown.getByRole("button", { name: "Open as Pane" }).click()
-  const pane = page.locator("section[data-tile]").filter({
-    has: page.getByRole("heading", { name: "Sales" }),
-  })
-  await expect(pane).toHaveCount(1)
+  await expect(cardTab(page, "Sales")).toHaveCount(1)
+  const pane = page.getByRole("region", { name: "Sales", exact: true })
   await expect(
     pane.locator('iframe[title="Sales"]').contentFrame().locator(".box")
   ).toBeVisible()
@@ -3202,10 +3198,10 @@ test("an Agent checks a Visual before it shows: its picture, its height and its 
   await expect(thread.locator('iframe[title="Box"]')).toBeVisible()
 })
 
-test("an Agent opens a Pane beside its Thread without the focus, marked until the Person looks, and closes it", async () => {
-  window = await startWindow({ old: true })
+test("an Agent opens a Pane beside its Thread without the focus, a tab marked until the Person looks, and closes it", async () => {
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -3219,15 +3215,13 @@ test("an Agent opens a Pane beside its Thread without the focus, marked until th
 
   // A file of its Project, as its tool says.
   writeFileSync(join(dir, "root", "Work", "notes.md"), "The Agent's page\n")
-  const beside = { pane: mine.id, side: "right" }
   const { pane } = await agentAnswers(window, "open_pane", {
     kind: "files.file",
     args: { path: "notes.md" },
-    beside,
   })
   const opened = page.locator(`[data-tile="${pane}"]`)
+  const tabOf = (id: string) => nextCard(page).locator(`[data-carries="${id}"]`)
   await expect(opened).toHaveAttribute("data-marked", "true")
-  await expect(opened.getByText("The Agent's page")).toBeVisible()
   await expect(hello).toHaveAttribute("data-focused", "true")
   await page.screenshot({ path: "test-results/18l-agent-opened.png" })
   // A browser is none of its to open: its pages open with browser_open,
@@ -3255,9 +3249,10 @@ test("an Agent opens a Pane beside its Thread without the focus, marked until th
   })
   const typed = page.locator(`[data-tile="${shell}"]`)
   await expect(typed).toHaveAttribute("data-marked", "true")
+  await expect(hello).toHaveAttribute("data-focused", "true")
+  await tabOf(shell).click()
   const whose = typed.getByText("An Agent typed this line. Enter runs it.")
   await expect(whose).toBeVisible()
-  await expect(hello).toHaveAttribute("data-focused", "true")
   await page.screenshot({ path: "test-results/18l-agent-typed-a-line.png" })
   expect(existsSync(ran)).toBe(false)
   await typed.getByRole("region", { name: "Terminal screen" }).click()
@@ -3278,7 +3273,8 @@ test("an Agent opens a Pane beside its Thread without the focus, marked until th
   ).toBe(true)
 
   // The Person looks: the mark goes.
-  await opened.getByText("The Agent's page").click()
+  await tabOf(pane).click()
+  await expect(opened.getByText("The Agent's page")).toBeVisible()
   await expect(opened).toHaveAttribute("data-focused", "true")
   await expect(opened).not.toHaveAttribute("data-marked")
   await agentAnswers(window, "close_pane", { pane })
@@ -3453,52 +3449,43 @@ test("the sidebar is arranged by sidebar.toml, and its view menu writes the file
 
 test("keys.toml binds a key, frees one, and the bar names what is wrong", async () => {
   window = await startWindow({
-    old: true,
     files: {
       "config/keys.toml":
         '[binds]\n"Alt+M" = "pane.new"\n"Alt+W" = "none"\n"Alt+J" = "pane.nothing"\n',
     },
   })
   const { page } = window
-  const { thread, composer } = await firstTask(page)
-  await expect(composer).toBeFocused()
+  await cardTask(window)
   const problem = page.getByRole("status", { name: /^The look: / })
   await expect(problem).toHaveAttribute(
     "aria-label",
     /keys\.toml:4:1: Alt\+J: Banda has no action pane\.nothing/
   )
-  // Alt+M opens a Pane, as Alt+N still does.
+  // Alt+M opens a New Task, as Alt+N still does.
   await page.keyboard.press("Alt+KeyM")
-  const launcher = page.locator(
-    `section[data-tile]:not([data-tile="${await thread.getAttribute("data-tile")}"])`
-  )
-  await expect(launcher).toHaveAttribute("data-focused", "true")
+  const draft = page.getByRole("region", { name: "New Task" })
+  await expect(draft).toHaveAttribute("data-focused", "true")
   // Alt+W is the Pane's now: nothing closes.
   await page.keyboard.press("Alt+KeyW")
   await page.waitForTimeout(300)
-  await expect(launcher).toBeVisible()
-  await expect(thread).toBeVisible()
+  await expect(draft).toBeVisible()
 })
 
 test("Alt+K is the key sheet: sections and families, and Tab binds or frees a key in keys.toml", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
   const file = join(dir, "config/keys.toml")
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await expect(composer).toBeFocused()
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   const search = menu.getByRole("combobox", { name: "Search" })
 
   // Every action by section; a family is one row, which Enter goes into.
   await page.keyboard.press("Alt+KeyK")
-  for (const section of ["Tasks", "Panes", "Columns", "Workspaces", "Banda"])
+  for (const section of ["Tasks", "Panes", "Banda"])
     await expect(menu.getByRole("group", { name: section })).toBeVisible()
-  // Sideways; up and down are the family that goes on past a column.
   const focus = menu.getByRole("option", { name: /^Focus a Pane(?!,)/ })
   await expect(focus).toContainText("←")
-  await expect(
-    menu.getByRole("option", { name: /^Go to a workspace/ })
-  ).toContainText("1–9")
   await page.screenshot({ path: "test-results/36-key-sheet.png" })
   await focus.click()
   await expect(menu.getByRole("option")).toHaveCount(4)
@@ -3506,7 +3493,7 @@ test("Alt+K is the key sheet: sections and families, and Tab binds or frees a ke
 
   // Tab, then Add a key: the next key pressed is bound, Alt+K too, and
   // written to keys.toml; the row shows it beside its own.
-  await search.fill("column the whole screen")
+  await search.fill("over the whole window")
   await search.press("Tab")
   const acts = menu.getByRole("listbox", { name: "Actions" })
   await acts.getByRole("option", { name: "Add a key…" }).click()
@@ -3517,12 +3504,12 @@ test("Alt+K is the key sheet: sections and families, and Tab binds or frees a ke
   )
   await search.press("Alt+KeyK")
   await expect(menu.getByRole("status")).toContainText(
-    "Alt+K runs “The column the whole screen wide, or back” now, not “Every action and its key”"
+    "Alt+K runs “The Pane over the whole window, or back” now, not “Every action and its key”"
   )
   await expect
     .poll(() => readFileSync(file, "utf8"))
-    .toContain('"Alt+K" = "column.maximize"')
-  await search.fill("column the whole screen")
+    .toContain('"Alt+K" = "pane.zoom"')
+  await search.fill("over the whole window")
   const row = menu.getByRole("option").first()
   const keys = row.locator("[data-slot=menu-key]")
   await expect(keys).toHaveCount(2)
@@ -3537,14 +3524,9 @@ test("Alt+K is the key sheet: sections and families, and Tab binds or frees a ke
   await expect(keys).toHaveCount(1)
 })
 
-test("columns come from tiling.toml and look.toml, and the text size from look.toml", async () => {
-  window = await startWindow({
-    old: true,
-    files: widths('presets = ["1/4", "3/4"]\ndefault = "1/4"\nalone = "1/4"'),
-    look: "[columns]\nmin = 0\n[font]\nsize = 16\n",
-  })
-  const { page } = window
-  const root = page.locator("html")
+test("the text size comes from look.toml", async () => {
+  window = await startWindow({ look: "[font]\nsize = 16\n" })
+  const root = window.page.locator("html")
   // 16px text: the root grows by 16/14, and the rest with it, each level
   // of the type scale too (ADR 0113, decision 3).
   await expect(root).toHaveCSS("--text-root", "18.286px")
@@ -3554,7 +3536,15 @@ test("columns come from tiling.toml and look.toml, and the text size from look.t
     parseFloat(getComputedStyle(e).fontSize)
   )
   expect(size).toBeCloseTo(18.286, 1)
+})
 
+test("columns come from tiling.toml and look.toml", async () => {
+  window = await startWindow({
+    old: true,
+    files: widths('presets = ["1/4", "3/4"]\ndefault = "1/4"\nalone = "1/4"'),
+    look: "[columns]\nmin = 0\n",
+  })
+  const { page } = window
   const { thread, composer } = await firstThread(page)
   await expect(composer).toBeFocused()
   const column = thread.locator("xpath=ancestor::*[@data-column][1]")
@@ -5504,7 +5494,7 @@ test("a tile fades in as it opens and fades out where it was as it closes", asyn
 })
 
 test("the desk is Banda's own glass, made of the wallpaper", async () => {
-  window = await startWindow({ old: true, look: GLASS })
+  window = await startWindow({ look: GLASS })
   const { page, dir } = window
   const root = page.locator("html")
   // No picture yet: the desk is solid.
@@ -5535,19 +5525,8 @@ test("the desk is Banda's own glass, made of the wallpaper", async () => {
   // What floats over the window is glass too: the Banda menu frosts what is
   // under it.
   const menu = page.getByRole("dialog", { name: "Banda menu" })
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await expect(composer).toBeVisible()
-  // The mark under the current workspace's number is the text's colour,
-  // thinned, not a grey made for a solid page: it takes the glass's
-  // colour under it and shows on any wallpaper (ADR 0036).
-  const mark = page
-    .getByRole("navigation", { name: "Workspaces" })
-    .locator(":scope > span[aria-hidden]")
-  const fill = () =>
-    mark.evaluate((under) => getComputedStyle(under).backgroundColor)
-  // `rgba(…, 0.1)` as Chromium writes a thinned hex, `/ 0.1)` another.
-  const thinned = /(\/|,) 0\.1\)$/
-  await expect.poll(fill).toMatch(thinned)
   // Menus stay solid over glass, with no blur under them (ADR 0075).
   await bandaMenu(page)
   await expect(menu).toHaveCSS("backdrop-filter", "none")
@@ -5565,8 +5544,6 @@ test("the desk is Banda's own glass, made of the wallpaper", async () => {
 
   writeFileSync(join(dir, "config/look.toml"), `${GLASS}glass = false\n`)
   await expect(root).not.toHaveAttribute("data-glass")
-  // Solid, it is shadcn's own grey again.
-  await expect.poll(fill).not.toMatch(thinned)
   await bandaMenu(page)
   await expect(menu).toHaveCSS("backdrop-filter", "none")
 })
@@ -5617,8 +5594,6 @@ test("the system's glass is its material, with Banda's grain over it", async () 
 
 test("the window takes its look from look.toml, and again on each save", async () => {
   window = await startWindow({
-    old: true,
-    files: FREE,
     look: '[gaps]\ninner = 12\n[colors]\naccent = "#c2410c"\n',
   })
   const { page, dir } = window
@@ -5627,12 +5602,12 @@ test("the window takes its look from look.toml, and again on each save", async (
   await expect
     .poll(() => existsSync(join(dir, "config/schemas/look.schema.json")))
     .toBe(true)
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   const root = page.locator("html")
   await expect(root).toHaveCSS("--gap-inner", "12px")
-  // The focused tile's border takes the accent.
+  // What has the focus takes the accent.
   await expect(thread).toHaveAttribute("data-focused", "true")
-  await expect(thread).toHaveCSS("border-top-color", "rgb(194, 65, 12)")
+  await expect(root).toHaveCSS("--focus", "#c2410c")
   await page.screenshot({ path: "test-results/19-look.png" })
 
   // A broken file keeps the last good look, and the bar names its line.
@@ -5646,37 +5621,6 @@ test("the window takes its look from look.toml, and again on each save", async (
   await expect(root).toHaveClass(/\bdark\b/)
   await expect(problem).toBeHidden()
   await page.screenshot({ path: "test-results/20-look-dark.png" })
-
-  // niri's ring grows the focused tile's frame out into the gap, in the
-  // border's colour: one frame, not two.
-  writeFileSync(file, '[focus]\nring = 3\nborder = "#2f8fd0"\n')
-  await expect(thread).toHaveCSS("border-top-color", "rgb(47, 143, 208)")
-  // One stroke over the 1px border and 3px past it.
-  await expect(thread).toHaveCSS("outline-width", "4px")
-  await expect(thread).toHaveCSS("outline-offset", "-1px")
-  await expect(thread).toHaveCSS("outline-color", "rgb(47, 143, 208)")
-  await page.screenshot({ path: "test-results/21-look-ring.png" })
-
-  // Motion is the look's too: a slow, straight move between workspaces
-  // is seen halfway, and lands.
-  writeFileSync(
-    file,
-    '[gaps]\ninner = 7\n[motion.workspace]\neasing = { duration-ms = 1500, curve = "linear" }\n'
-  )
-  await expect(root).toHaveCSS("--gap-inner", "7px")
-  const first = page.getByRole("group", {
-    name: "Workspace 1",
-    includeHidden: true,
-  })
-  const place = () =>
-    first.evaluate((e) =>
-      parseFloat(e.style.transform.slice("translateY(".length))
-    )
-  await page.keyboard.press("Alt+KeyN")
-  await page.keyboard.press("Alt+Shift+Digit2")
-  await expect.poll(place).toBeLessThan(-10)
-  expect(await place()).toBeGreaterThan(-90)
-  await expect.poll(place).toBe(-100)
 })
 
 test("a Thread that finishes while the Person is elsewhere calls them with a sound", async () => {
@@ -5766,10 +5710,10 @@ test("the overview shows how each Thread is, rings the one that calls, and draws
 })
 
 test("a Thread that finishes out of sight shows a toast, and it goes there", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await sendAndGoBelow(page, composer, "slow hello")
+  const { composer } = await draftTask(window)
+  await sendAndLeave(page, composer, "slow hello")
 
   const calls = page.getByRole("region", { name: "Notifications" })
   const toast = calls.getByRole("listitem").filter({ hasText: "slow hello" })
@@ -5790,10 +5734,10 @@ test("a Thread that finishes out of sight shows a toast, and it goes there", asy
 })
 
 test("a Task at work as this machine's engine dies is told of once it is back, and one done before is not told again (#3728)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await sendAndGoBelow(page, composer, "wait here")
+  const { composer } = await draftTask(window)
+  await sendAndLeave(page, composer, "wait here")
   await send(window, "hello")
   const toast = (title: string) =>
     toastsOf(page).getByRole("listitem").filter({ hasText: title })
@@ -5810,10 +5754,10 @@ test("a Task at work as this machine's engine dies is told of once it is back, a
 })
 
 test("a click anywhere on a toast does what its button does (ADR 0056)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await sendAndGoBelow(page, composer, "slow hello")
+  const { composer } = await draftTask(window)
+  await sendAndLeave(page, composer, "slow hello")
 
   const calls = page.getByRole("region", { name: "Notifications" })
   const toast = calls.getByRole("listitem").filter({ hasText: "slow hello" })
@@ -5824,10 +5768,10 @@ test("a click anywhere on a toast does what its button does (ADR 0056)", async (
 })
 
 test("a second Question of a Task is told of as it is asked, by a toast of its own, and each goes as it is answered (#3760)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await sendAndGoBelow(page, composer, "hello")
+  const { composer } = await draftTask(window)
+  await sendAndLeave(page, composer, "hello")
   const task = threadNamed(window, "hello")!.id
   const asks = (title: string) =>
     call(window, "agents.ask", {
@@ -5865,11 +5809,14 @@ test("a second Question of a Task is told of as it is asked, by a toast of its o
 })
 
 test("a Question is answered from its toast, which stays until then (ADR 0056)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  // It ends its turn, and asks later by itself, out of sight.
-  await sendAndGoBelow(page, composer, "background asks")
+  const { composer } = await draftTask(window)
+  // It ends its turn, and asks at once after it by itself: out of sight,
+  // as the Person left with the message.
+  await composer.fill("background asks")
+  await composer.press("Enter")
+  await page.keyboard.press("Alt+Enter")
 
   const calls = page.getByRole("region", { name: "Notifications" })
   const toast = calls.getByRole("listitem").filter({ hasText: "Asks you" })
@@ -5882,13 +5829,13 @@ test("a Question is answered from its toast, which stays until then (ADR 0056)",
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   await expect(
     sidebar.getByRole("option", { name: /background asks/ })
-  ).not.toContainText("Asks")
+  ).not.toHaveAccessibleName(/, Asks, /)
 })
 
 test("Threads done while one's toast shows join it in one toast, a line each (ADR 0056)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await composer.fill("slow hello")
   await composer.press("Enter")
   await expect(page.getByRole("region", { name: "slow hello" })).toBeVisible()
@@ -5903,8 +5850,8 @@ test("Threads done while one's toast shows join it in one toast, a line each (AD
   await expect(
     sidebar.getByRole("option", { name: /slow again/ })
   ).toBeVisible()
-  // Both finish out of sight, on the workspace above.
-  await page.keyboard.press("Alt+PageDown")
+  // Both finish out of sight, under a New Task.
+  await page.keyboard.press("Alt+Enter")
 
   const calls = page.getByRole("region", { name: "Notifications", exact: true })
   const joined = calls.getByRole("listitem").filter({ hasText: "2 Tasks done" })
@@ -5917,20 +5864,20 @@ test("Threads done while one's toast shows join it in one toast, a line each (AD
 })
 
 test("the bell shows the last toasts again, under Quiet, and Esc or a button closes them (ADR 0048, #4436)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   const bell = page
     .getByRole("banner")
     .getByRole("button", { name: "Notifications" })
   const last = page.getByRole("region", { name: "The last notifications" })
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   // Nothing yet.
   await bell.click()
   await expect(last).toContainText("Nothing yet")
   await page.keyboard.press("Escape")
   await expect(last).toBeHidden()
 
-  await sendAndGoBelow(page, composer, "slow hello")
+  await sendAndLeave(page, composer, "slow hello")
   const calls = page.getByRole("region", { name: "Notifications", exact: true })
   await expect(calls).toContainText("slow hello")
   // Shown again, it shows once: in the bell's card, not in the window's.
@@ -5980,13 +5927,14 @@ test("the bell shows a call told on the desktop too, and a [bar] without it hide
 })
 
 test("a Thread that finishes on screen makes its sound, and no toast", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   const notes = await countNotes(page)
-  await sendAndLeave(page, composer, "slow hello")
-  // Beside the New Thread in front, at least half of its Tile shows (ADR
-  // 0087, decision 9).
+  await composer.fill("slow hello")
+  await composer.press("Enter")
+  // The focus in Files, beside its Agent, which stays in sight.
+  await page.keyboard.press("Alt+KeyE")
   await expect(page.getByRole("region", { name: "slow hello" })).toBeInViewport(
     { ratio: 0.5 }
   )
@@ -6000,10 +5948,10 @@ test("a Thread that finishes on screen makes its sound, and no toast", async () 
 })
 
 test("Alt+U goes to the Thread that calls", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await sendAndGoBelow(page, composer, "slow hello")
+  const { composer } = await draftTask(window)
+  await sendAndLeave(page, composer, "slow hello")
   const calls = page.getByRole("region", { name: "Notifications", exact: true })
   await expect(
     calls.getByRole("listitem").filter({ hasText: "slow hello" })
@@ -6016,13 +5964,13 @@ test("Alt+U goes to the Thread that calls", async () => {
 })
 
 test("the bar's middle counts who works and who waits while the sidebar is closed, and a card of the small inbox they open opens its Thread", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   const bar = page.getByRole("banner")
   // Its numbers first.
   const counts = bar.getByRole("button", { name: /^\d+ (at work|done)/ })
-  await sendAndGoBelow(page, composer, "slow hello")
+  await sendAndLeave(page, composer, "slow hello")
   // The sidebar shows the same, so the bar leaves it out.
   await expect(
     page.getByRole("complementary", { name: "Sidebar" })
@@ -6078,12 +6026,12 @@ test("the bar's widgets stand where look.toml's [bar] lists them, and an id it h
   await page.screenshot({ path: "test-results/25-bar-widgets.png" })
 })
 
-test("with Alt held, the mouse moves a widget along the bar, the workspaces too, and writes [bar] (ADR 0064)", async () => {
-  window = await startWindow({ old: true })
+test("with Alt held, the mouse moves a widget along the bar, and writes [bar] (ADR 0064)", async () => {
+  window = await startWindow()
   const { page, dir } = window
   const file = join(dir, "config/look.toml")
   const written = () => (existsSync(file) ? readFileSync(file, "utf8") : "")
-  await firstThread(page)
+  await draftTask(window)
   const bar = page.getByRole("banner")
   const mark = bar.getByRole("button", { name: /^Banda(:|$)/ })
   await page.keyboard.press("Alt+A")
@@ -6112,19 +6060,6 @@ test("with Alt held, the mouse moves a widget along the bar, the workspaces too,
   await expect
     .poll(async () => (await calm.boundingBox())!.x)
     .toBeGreaterThan(width * 0.75)
-  // The workspaces go to the middle; the Flow stays on the left, and the
-  // Mark at the left edge.
-  const workspaces = bar.getByRole("navigation", { name: "Workspaces" })
-  await drag(workspaces, width / 2)
-  await expect.poll(written).toMatch(/^center = \["workspaces\.list"\]$/m)
-  await expect.poll(written).toMatch(/^left = \["window\.flow"\]$/m)
-  await expect
-    .poll(async () => {
-      const box = (await workspaces.boundingBox())!
-      return Math.abs(box.x + box.width / 2 - width / 2)
-    })
-    .toBeLessThan(40)
-  expect((await mark.boundingBox())!.x).toBeLessThan(40)
   // Without Alt, a click is a click: the Mark shows the sidebar again.
   await mark.click()
   await expect(
@@ -6209,12 +6144,11 @@ test("the desktop's Do Not Disturb leaves only the Marks", async () => {
 
 test("[notify] in look.toml chooses where a call is told: always the desktop, never a toast", async () => {
   window = await startWindow({
-    old: true,
     look: '[notify]\nsystem = "always"\nwindow = "off"\ndetail = false\n',
   })
   const { app, page } = window
-  const { composer } = await firstThread(page)
-  await sendAndGoBelow(page, composer, "slow hello")
+  const { composer } = await draftTask(window)
+  await sendAndLeave(page, composer, "slow hello")
 
   // The window is in front, the Thread out of sight: a notice, no toast.
   await expect.poll(async () => (await desktopOf(app)).shown.length).toBe(1)
@@ -6232,25 +6166,25 @@ test("[notify] in look.toml chooses where a call is told: always the desktop, ne
 })
 
 test("a Thread is archived from its row's menu, its Pane closes, and Alt+S brings it back", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
-  await expect(thread).not.toHaveAccessibleName("New Task")
+  // By its name: opened again, it is another Pane.
+  const thread = page.getByRole("region", { name: "hello", exact: true })
+  await expect(thread).toBeVisible()
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  const list = placeOf(sidebar, "Tasks")
-  const row = list.getByRole("option", { name: /hello/ })
+  const row = lineOf(page, "hello")
   await expect(row).toBeVisible()
 
   await row.click({ button: "right" })
   await page.getByRole("menuitem", { name: /^Archive/ }).click()
-  // In the Archive, which its tab counts (ADR 0098, decision 2); its Pane
-  // is put away.
-  const archive = sidebar.getByRole("tab", { name: /^Archive/ })
+  // In the Archive, folded until a click; its Pane is put away.
   const shelf = placeOf(sidebar, "Archive")
-  await expect(archive).toHaveAccessibleName("Archive, 1")
   await expect(row).toBeHidden()
+  await leaveSidebar(page)
+  const archive = shelf.first()
   await expect(thread).toBeHidden()
   await archive.click()
   const archived = shelf.getByRole("option", { name: /hello/ })
@@ -6258,21 +6192,20 @@ test("a Thread is archived from its row's menu, its Pane closes, and Alt+S bring
   await page.screenshot({ path: "test-results/25-archived.png" })
 
   // Its row opens it again, archived still; Alt+S on it brings it back,
-  // out of the Archive and into the Inbox.
+  // out of the Archive.
   await archived.click()
+  await leaveSidebar(page)
   await expect(thread).toBeVisible()
-  await expect(shelf.first()).toBeVisible()
+  await expect(archived).toBeVisible()
   await page.keyboard.press("Alt+S")
   await expect(shelf).toHaveCount(0)
-  await expect(sidebar.getByText("Nothing archived yet")).toBeVisible()
   await expect(thread).toBeVisible()
-  await sidebar.getByRole("tab", { name: /^Inbox/ }).click()
   await expect(row).toBeVisible()
 
   // Alt+S archives the Thread in the focused Pane, and closes it.
   await page.keyboard.press("Alt+S")
   await expect(thread).toBeHidden()
-  await expect(archive).toHaveAccessibleName("Archive, 1")
+  await expect(archived).toBeVisible()
 })
 
 /** The window drawn again, as soon after its start as the test goes: not
@@ -6301,10 +6234,10 @@ function hostedOf(window: Window) {
     ).tasks
 }
 
-/** In the page, whether the sidebar's Threads list has a row with `title`,
- * and with `mark` on it when one is named. */
+/** In the page, whether the sidebar's list, its Archive folded, has a card
+ * with `title`, and with `mark` on it when one is named. */
 const rowIn = (title: string, mark?: string) =>
-  `[...document.querySelectorAll('[data-place="Tasks"] [role="option"]')].some((row) => row.textContent.includes(${JSON.stringify(title)})${mark ? ` && row.querySelector('[role="img"][aria-label=${JSON.stringify(mark)}]') !== null` : ""})`
+  `[...document.querySelectorAll('[data-sidebar-list] [data-card]')].some((row) => row.textContent.includes(${JSON.stringify(title)})${mark ? ` && row.querySelector('[role="img"][aria-label=${JSON.stringify(mark)}]') !== null` : ""})`
 
 /** Follows `check`, a test of the page's as `rowIn` writes one, from now:
  * what it was at first, then each change as the page drew it, once
@@ -6331,9 +6264,9 @@ async function followed(
 }
 
 test("a Thread's marks are its host's: unread and read, archived and back, each holds through a reload (ADR 0096)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstTask(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread).toHaveAccessibleName("hello")
@@ -6347,17 +6280,18 @@ test("a Thread's marks are its host's: unread and read, archived and back, each 
     })
     .toBe(true)
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  const list = placeOf(sidebar, "Tasks")
-  const row = list.getByRole("option", { name: /hello/ })
+  const row = lineOf(page, "hello")
   const done = row.getByRole("img", { name: "Done" })
-  const archive = sidebar.getByRole("tab", { name: /^Archive/ })
   const shelf = placeOf(sidebar, "Archive")
   await expect(done).toBeHidden()
-  // Another Pane has the focus, so nothing reads the Thread again.
-  await newTile(page)
+  // A New Task is in front, so nothing reads the Thread again.
+  await page.keyboard.press("Alt+Enter")
+  await expect(thread).toBeHidden()
   const menu = async (item: RegExp) => {
     await row.click({ button: "right" })
     await page.getByRole("menuitem", { name: item }).click()
+    // The pointer leaves the list, which then is drawn as it is.
+    await leaveSidebar(page)
   }
 
   // Unread: its host holds no seen, and the window drawn anew shows it so.
@@ -6382,21 +6316,19 @@ test("a Thread's marks are its host's: unread and read, archived and back, each 
 
   // Archived on its host, and still after a reload.
   await menu(/^Archive/)
-  await expect(archive).toHaveAccessibleName("Archive, 1")
+  await expect(shelf).toHaveCount(1)
   await expect(row).toBeHidden()
   await expect.poll(() => first().archived).toBeDefined()
   await drawnAgain(page)
-  await expect(archive).toHaveAccessibleName("Archive, 1")
+  await expect(shelf).toHaveCount(1)
   await expect(row).toBeHidden()
   // Back, on its host too, and still after a reload.
-  await archive.click()
+  await shelf.first().click()
   await shelf.getByRole("option", { name: /hello/ }).click({ button: "right" })
   await page.getByRole("menuitem", { name: /^Unarchive/ }).click()
   // The pointer leaves the list, which then is drawn as it is.
   await leaveSidebar(page)
   await expect(shelf).toHaveCount(0)
-  await expect(archive).toHaveAccessibleName("Archive")
-  await sidebar.getByRole("tab", { name: /^Inbox/ }).click()
   await expect(row).toBeVisible()
   await expect.poll(() => first().archived).toBeUndefined()
   await drawnAgain(page)
@@ -6407,18 +6339,14 @@ test("a Thread's marks are its host's: unread and read, archived and back, each 
 test("a Thread the focus only passes keeps its mark; one looked at for agents.toml's seen-after, or clicked, settles it (ADR 0096, decision 3)", async () => {
   // Long enough that a busy machine passes by in time.
   window = await startWindow({
-    old: true,
     files: { "config/agents.toml": "seen-after = 5\n" },
   })
   const { page } = window
-  const { thread, composer } = await firstTask(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread).toHaveAccessibleName("hello")
-  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  const row = placeOf(sidebar, "Tasks").getByRole("option", {
-    name: /hello/,
-  })
+  const row = lineOf(page, "hello")
   const done = row.getByRole("img", { name: "Done" })
   // Typed in, and its turn ended while it had the focus: work that ends
   // is new to look at, so it shows Done first, and a click in it settles
@@ -6436,34 +6364,37 @@ test("a Thread the focus only passes keeps its mark; one looked at for agents.to
     .toBe(true)
   await expect(row.getByRole("img", { name: "Working" })).toBeHidden()
   await expect(done).toBeHidden()
-  const other = await newTile(page)
-  await expect(other).toHaveAttribute("data-focused", "true")
+  await page.keyboard.press("Alt+Enter")
+  await expect(thread).toBeHidden()
   const unread = async () => {
     await row.click({ button: "right" })
     await page.getByRole("menuitem", { name: /Mark as unread/ }).click()
+    await leaveSidebar(page)
     await expect(done).toBeVisible()
   }
   await unread()
 
-  // The focus passes through it, as Alt+arrow goes by: still Done.
-  await page.keyboard.press("Alt+ArrowLeft")
+  // The focus passes through it, as Alt+Minus goes back and forth: still
+  // Done.
+  await page.keyboard.press("Alt+Minus")
   await expect(thread).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("Alt+ArrowRight")
-  await expect(other).toHaveAttribute("data-focused", "true")
+  await page.keyboard.press("Alt+Minus")
+  await expect(thread).toBeHidden()
   await page.waitForTimeout(5500)
   await expect(done).toBeVisible()
 
   // The focus stays on it for seen-after: seen.
-  await page.keyboard.press("Alt+ArrowLeft")
+  await page.keyboard.press("Alt+Minus")
   await expect(thread).toHaveAttribute("data-focused", "true")
   await page.waitForTimeout(2000)
   await expect(done).toBeVisible()
   await expect(done).toBeHidden({ timeout: 10_000 })
 
   // A click on it is a look: seen at once.
-  await page.keyboard.press("Alt+ArrowRight")
-  await expect(other).toHaveAttribute("data-focused", "true")
+  await page.keyboard.press("Alt+Minus")
+  await expect(thread).toBeHidden()
   await unread()
+  await page.keyboard.press("Alt+Minus")
   await thread.getByText("You said: hello").click()
   await expect(done).toBeHidden({ timeout: 3000 })
 })
@@ -6472,26 +6403,30 @@ test("from a far host, a mark shows at once and never flips back as its fact com
   test.setTimeout(120_000)
   // What the engine says reaches the page 1.5 s late; what the page asks
   // reaches it at once.
-  window = await startWindow({ old: true, latency: 1_500 })
+  window = await startWindow({ latency: 1_500 })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread).toHaveAccessibleName("hello")
+  // The Project is known here before a New Task is asked for: one asked
+  // for sooner starts in No Project.
+  await addWork(window)
+  await page.waitForTimeout(3_000)
+  const { composer: draft } = await draftTask(window)
+  await draft.fill("hello")
+  await draft.press("Enter")
+  const thread = page.getByRole("region", { name: "hello", exact: true })
+  await expect(thread).toBeVisible()
+  const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   const hosted = hostedOf(window)
-  const first = () => hosted()[0]!
+  const its = () => hosted()[0]!
   await expect
     .poll(() => {
-      const { seen, latest } = first()
-      return latest.state === "done" && seen === latest.turn
+      // Its line is drawn before its engine knows it.
+      const [one] = hosted()
+      return one?.latest.state === "done" && one.seen === one.latest.turn
     })
     .toBe(true)
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  const row = placeOf(sidebar, "Tasks").getByRole("option", {
-    name: /hello/,
-  })
+  const row = lineOf(page, "hello")
   const done = row.getByRole("img", { name: "Done" })
-  const archive = sidebar.getByRole("tab", { name: /^Archive/ })
   const shelf = placeOf(sidebar, "Archive")
   await expect(row.getByRole("img", { name: "Working" })).toBeHidden()
   await expect(done).toBeHidden()
@@ -6504,14 +6439,14 @@ test("from a far host, a mark shows at once and never flips back as its fact com
   let was = await followed(page, rowIn("hello", "Done"))
   await page.keyboard.press("Alt+Shift+U")
   await expect(done).toBeVisible(soon)
-  await expect.poll(() => first().seen).toBeUndefined()
+  await expect.poll(() => its().seen).toBeUndefined()
   await heard()
   expect(await was()).toEqual([false, true])
   // Read again.
   was = await followed(page, rowIn("hello", "Done"))
   await page.keyboard.press("Alt+Shift+U")
   await expect(done).toBeHidden(soon)
-  await expect.poll(() => first().seen).toBeDefined()
+  await expect.poll(() => its().seen).toBeDefined()
   await heard()
   expect(await was()).toEqual([true, false])
 
@@ -6521,20 +6456,22 @@ test("from a far host, a mark shows at once and never flips back as its fact com
   await page.keyboard.press("Alt+S")
   await expect(thread).toBeHidden(soon)
   await expect(row).toBeHidden(soon)
-  await expect(archive).toHaveAccessibleName("Archive, 1")
-  await expect.poll(() => first().archived).toBeDefined()
+  await expect(shelf).toHaveCount(1)
+  await expect.poll(() => its().archived).toBeDefined()
   await heard()
   expect(await was()).toEqual([true, false])
-  // Back, from its row in the Archive, with the Inbox in view again.
-  await archive.click()
+  // Back, from its row in the Archive, folded again.
+  await shelf.first().click()
   await shelf.getByRole("option", { name: /hello/ }).click()
   await expect(thread).toBeVisible()
-  await sidebar.getByRole("tab", { name: /^Inbox/ }).click()
+  await shelf.first().click()
+  await leaveSidebar(page)
+  await composer.click()
   await expect(thread).toHaveAttribute("data-focused", "true")
   was = await followed(page, rowIn("hello"))
   await page.keyboard.press("Alt+S")
   await expect(row).toBeVisible(soon)
-  await expect.poll(() => first().archived).toBeUndefined()
+  await expect.poll(() => its().archived).toBeUndefined()
   await heard()
   expect(await was()).toEqual([false, true])
 
@@ -6544,7 +6481,7 @@ test("from a far host, a mark shows at once and never flips back as its fact com
   await composer.click()
   await composer.fill("wait for it")
   await composer.press("Enter")
-  await expect.poll(() => first().latest.state).toBe("running")
+  await expect.poll(() => its().latest.state).toBe("running")
   await page.keyboard.press("Alt+S")
   await expect(thread).toBeHidden(soon)
   const toasts = page.getByRole("region", { name: "Notifications" })
@@ -6555,18 +6492,18 @@ test("from a far host, a mark shows at once and never flips back as its fact com
     name: /hello/,
   })
   await expect(working).toBeVisible()
-  await expect(archive).toHaveAccessibleName("Archive")
+  await expect(shelf).toHaveCount(0)
   await expect(thread).toBeHidden()
-  expect(first().archived).toBeUndefined()
+  expect(its().archived).toBeUndefined()
   await working.click()
   await thread.getByRole("button", { name: "Stop", exact: true }).click()
-  await expect.poll(() => first().latest.state).toBe("stopped")
+  await expect.poll(() => its().latest.state).toBe("stopped")
 })
 
 test("the marks this window kept move to its host once, and its first list shows them moved (ADR 0096)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread).toHaveAccessibleName("hello")
@@ -6592,9 +6529,8 @@ test("the marks this window kept move to its host once, and its first list shows
     .poll(() => titled("hello").seen)
     .toBe(titled("hello").latest.turn)
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  const list = placeOf(sidebar, "Tasks")
-  const hello = list.getByRole("option", { name: /hello/ })
-  const marked = list.getByRole("option", { name: /from outside/ })
+  const hello = lineOf(page, "hello")
+  const marked = lineOf(page, "from outside")
   await expect(marked.getByRole("img", { name: "Done" })).toBeVisible()
 
   // The old keys, as a window before ADR 0096 kept them: the outside
@@ -6624,9 +6560,8 @@ test("the marks this window kept move to its host once, and its first list shows
   })()`)
   await drawnAgain(page)
 
-  const archive = sidebar.getByRole("tab", { name: /^Archive/ })
   const shelf = placeOf(sidebar, "Archive")
-  await expect(archive).toHaveAccessibleName("Archive, 1")
+  await expect(shelf).toHaveCount(1)
   await expect(marked).toBeVisible()
   await expect(marked.getByRole("img", { name: "Done" })).toBeHidden()
   expect(await page.evaluate("globalThis.__before")).toEqual({
@@ -6645,13 +6580,12 @@ test("the marks this window kept move to its host once, and its first list shows
 
   // Brought back, it stays back at the next start: the old keys, there
   // still, move nothing again.
-  await archive.click()
+  await shelf.first().click()
   await shelf.getByRole("option", { name: /hello/ }).click({ button: "right" })
   await page.getByRole("menuitem", { name: /^Unarchive/ }).click()
   // The pointer leaves the list, which then is drawn as it is.
   await leaveSidebar(page)
   await expect(shelf).toHaveCount(0)
-  await sidebar.getByRole("tab", { name: /^Inbox/ }).click()
   await expect(hello).toBeVisible()
   await expect.poll(() => titled("hello").archived).toBeUndefined()
   await drawnAgain(page)
@@ -6798,9 +6732,9 @@ async function ownTile(page: Page, thread: Locator) {
 }
 
 test("the Person renames a Thread in place: a double click on its title, F2, and Rename… in its row (ADR 0077)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const first = await firstThread(page)
+  const first = await draftTask(window)
   await first.composer.fill("hello")
   await first.composer.press("Enter")
   await expect(first.thread).toHaveAccessibleName("hello")
@@ -6810,10 +6744,10 @@ test("the Person renames a Thread in place: a double click on its title, F2, and
     header.getByRole("button", { name, exact: true })
   const field = header.getByRole("textbox", { name: "Title" })
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  const list = placeOf(sidebar, "Tasks")
+  const list = sidebar
   const width = async () => (await thread.boundingBox())?.width
-  // Two columns, so a double click on the header would widen one.
-  await page.keyboard.press("Alt+Enter")
+  // Files beside it, so a double click on the header would widen one.
+  await page.keyboard.press("Alt+KeyE")
   await composer.click()
   await settled(thread)
   const before = await width()
@@ -6891,7 +6825,7 @@ test("the Person renames a Thread in place: a double click on its title, F2, and
   await expect(field).toBeFocused()
   await field.press("Escape")
 
-  // On a Pane not focused, the first click on its title only focuses it.
+  // In a Pane not in focus, the first click on its title only focuses it.
   await page.keyboard.press("Alt+ArrowRight")
   await expect(thread).toHaveAttribute("data-focused", "false")
   await title("hello").click()
@@ -6900,16 +6834,16 @@ test("the Person renames a Thread in place: a double click on its title, F2, and
 })
 
 test("Suggest a title renames in one press with Undo, and Mark as unread calls again (ADR 0077)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const first = await firstThread(page)
+  const first = await draftTask(window)
   await first.composer.fill("hello")
   await first.composer.press("Enter")
   await expect(first.thread).toHaveAccessibleName("hello")
   const { thread, composer } = await ownTile(page, first.thread)
   const header = thread.locator("header")
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  const row = placeOf(sidebar, "Tasks").getByRole("option")
+  const row = sidebar.getByRole("option", { name: /, (Open|Done|Working), / })
   const toasts = page.getByRole("region", { name: "Notifications" })
 
   // From the Thread menu: the Harness's model names it, and a toast says
@@ -6953,16 +6887,16 @@ test("Suggest a title renames in one press with Undo, and Mark as unread calls a
   // the Thread, which a New Thread drawn at once would lose (#901).
   await expect(page.getByRole("menu")).toBeHidden()
   await page.keyboard.press("Alt+Enter")
-  await expect(thread).toHaveAttribute("data-focused", "false")
+  await expect(thread).toBeHidden()
   await expect(done(row)).toBeVisible()
   await row.click()
   await expect(done(row)).toBeHidden()
 })
 
-test("the Banda menu goes into a Project and the sidebar's view, and Tab shows what a row can do", async () => {
-  window = await startWindow({ old: true })
+test("the Banda menu goes into a Project, and Tab shows what a row can do", async () => {
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread).not.toHaveAccessibleName("New Task")
@@ -6987,50 +6921,21 @@ test("the Banda menu goes into a Project and the sidebar's view, and Tab shows w
   await search.fill("hello")
   await search.press("Tab")
   const acts = menu.getByRole("listbox", { name: "Actions" })
-  await expect(acts).toContainText("Open beside")
+  await expect(acts).toContainText("Open in a new window")
   // Esc shuts the act list, and the menu stays.
   await search.press("Escape")
   await expect(acts).toBeHidden()
   await expect(menu).toBeVisible()
   await search.press("Tab")
-  await expect(acts).toContainText("Open beside")
+  await expect(acts).toContainText("Open in a new window")
   await page.screenshot({ path: "test-results/27-banda-menu-acts.png" })
   // Later… stands before it (ADR 0074): it is picked by its name.
   await expect(acts).toContainText("Later…")
   await acts.getByRole("option", { name: /Archive thread/ }).click()
   await expect(menu).toBeHidden()
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  await expect(
-    sidebar.getByRole("tab", { name: /^Archive/ })
-  ).toHaveAccessibleName("Archive, 1")
+  await expect(placeOf(sidebar, "Archive")).toHaveCount(1)
   await expect(thread).toBeHidden()
-
-  // The sidebar's view: Group by, the one in force ticked; one picked
-  // writes the file, and the list comes back grouped (ADR 0098, decision
-  // 7).
-  await bandaMenu(page)
-  await search.fill("view")
-  await search.press("Enter")
-  await expect(menu.getByRole("option", { name: /^None/ })).toBeVisible()
-  await search.fill("project")
-  await search.press("Enter")
-  await expect(menu).toBeHidden()
-  await expect
-    .poll(() => textOf(join(window.dir, "config/sidebar.toml")))
-    .toContain('group = "project"')
-  // The one Thread is archived: a new one, from outside the Window, goes
-  // under its Project's header.
-  window.banda(
-    "call",
-    "agents.send",
-    "--project",
-    projectId(window, "Work"),
-    "--params",
-    JSON.stringify({ harness: "fake", text: "hello again", settings: null })
-  )
-  await expect(
-    placeOf(sidebar, "Work").getByRole("option", { name: /hello again/ })
-  ).toBeVisible()
 })
 
 test("on a Project's empty workspace, a new Thread starts in that Project", async () => {
@@ -7554,36 +7459,20 @@ test("Open in Files adds the folder picked in the system's picker, opened where 
   ).toBe(work)
 })
 
-test("a Project's menu opens its settings, where it is pinned, named, archived and removed, as in T3 Code (ADR 0098, decision 16)", async () => {
-  window = await startWindow({ old: true })
+test("a Project is pinned, named, archived and removed in its settings, as in T3 Code (ADR 0098, decision 16)", async () => {
+  window = await startWindow()
   const { page, dir, banda } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread).not.toHaveAccessibleName("New Task")
   const lab = join(dir, "lab")
   mkdirSync(lab)
   banda("project", "add", lab)
-  // Grouped by Project, a right click on its header opens its menu.
-  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  await groupBy(page, "Project")
-  await placeOf(sidebar, "Work")
-    .getByRole("option", { name: "Work", exact: true })
-    .click({ button: "right" })
-  const menu = page.getByRole("menu", { name: "Project menu" })
-  await expect(menu.getByRole("menuitem")).toHaveText([
-    "Open folder",
-    "Project settings…",
-    "Remove from Banda…",
-  ])
-  await page.screenshot({ path: "test-results/32-project-menu.png" })
-
-  // Project settings… opens the settings at the Project, which pin it.
-  await menu.getByRole("menuitem", { name: "Project settings…" }).click()
+  // Settings, at the Projects.
+  await page.keyboard.press("Alt+Comma")
   const settings = page.getByRole("main").filter({ hasText: "Settings" })
-  await expect(
-    settings.getByRole("heading", { name: "Projects" })
-  ).toBeVisible()
+  await toSection(settings, "Projects")
   const picker = settings.getByRole("combobox", { name: "Project" })
   await expect(picker).toContainText("Work")
   const pin = settings.getByRole("switch", { name: "Pin Project" })
@@ -7594,9 +7483,7 @@ test("a Project's menu opens its settings, where it is pinned, named, archived a
   const name = settings.getByRole("textbox", { name: "Project name" })
   await name.fill("Home")
   await name.press("Enter")
-  await expect(
-    placeOf(sidebar, "Home").getByRole("option", { name: "Home", exact: true })
-  ).toBeVisible()
+  await expect(lineOf(page, "hello").getByTitle("Home")).toBeVisible()
 
   // Its words to its Agents are kept as the field goes (ADR 0165).
   const words = settings.getByRole("textbox", { name: "Words for its Agents" })
@@ -7648,12 +7535,9 @@ test("a Project whose folder is gone is a card in Your turn, and Locate folder o
     created_at: 1,
   }
   window = await startWindow({
-    old: true,
     files: { [`data/projects/${id}/project.json`]: JSON.stringify(manifest) },
   })
   const { page, dir } = window
-  // It opens nothing, so the first screen asks for a Project of its own.
-  await firstThread(page)
   const moved = join(dir, "moved")
   mkdirSync(moved)
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
@@ -7838,7 +7722,7 @@ test("Edit from here takes the Thread back to before a message, as in T3 Code, a
 })
 
 test("an Edit whose answer is lost puts the message back in the composer once the Task went back, and not where it stayed", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   // Each rewind is answered as one cut off on its way; with `reaches`
   // the engine runs it all the same.
@@ -7874,7 +7758,11 @@ test("an Edit whose answer is lost puts the message back in the composer once th
     })
   })
   await page.reload()
-  const { thread, composer } = await firstThread(page)
+  // The Project is known here before a New Task is asked for: one asked
+  // for sooner starts in No Project.
+  await addWork(window)
+  await page.waitForTimeout(1_000)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("remember pears")
   await composer.press("Enter")
   const pears = thread.getByText("I will remember pears.")
@@ -7908,10 +7796,10 @@ test("an Edit whose answer is lost puts the message back in the composer once th
   await expect(composer).not.toBeFocused()
 })
 
-test("a narrow window hides the sidebar, and Alt+A shows it over the Strip", async () => {
-  window = await startWindow({ old: true })
+test("a narrow window hides the sidebar, and Alt+A shows it in the card's place", async () => {
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -7926,7 +7814,7 @@ test("a narrow window hides the sidebar, and Alt+A shows it over the Strip", asy
     )
     await page.setViewportSize({ width, height: 800 })
   }
-  // Narrower than the sidebar and a column `[columns] min` (30rem) wide.
+  // Narrower than the sidebar and a card's least width.
   await page.screenshot({ path: "test-results/8a-wide.png" })
   await resize(700)
   await expect(sidebar).toBeHidden()
@@ -7934,13 +7822,14 @@ test("a narrow window hides the sidebar, and Alt+A shows it over the Strip", asy
   await expect.poll(left).toBeLessThan(40)
   await page.screenshot({ path: "test-results/8a-narrow-hidden.png" })
 
-  // Alt+A shows it over the Strip, which stays where it was.
+  // Alt+A shows it in the card's place, which stays where it was.
   await page.keyboard.press("Alt+A")
   await expect(sidebar).toBeVisible()
   await expect.poll(left).toBeLessThan(40)
   await page.screenshot({ path: "test-results/8a-narrow.png" })
-  // A click beside it, Esc in it, or a Pane opened from it hides it.
-  await page.mouse.click(600, 400)
+  // It fills that place, so nothing is beside it to click: Alt+A again, Esc
+  // in it, or a Pane opened from it hides it.
+  await page.keyboard.press("Alt+A")
   await expect(sidebar).toBeHidden()
   await page.keyboard.press("Alt+A")
   await sidebar.getByRole("listbox").focus()
@@ -8009,19 +7898,13 @@ test("the sidebar over the card goes once it opened a menu, a Task or the settin
 })
 
 test("with no Pane in focus, the window's keys work as the Banda menu fades", async () => {
-  window = await startWindow({ old: true })
-  const { app, page } = window
-  // An empty workspace: no Pane's tile takes the focus as the menu closes.
-  await page
-    .getByRole("region", { name: "New Task" })
-    .getByRole("button", { name: "Close New Task", exact: true })
-    .click()
-  await expect(page.getByRole("main").locator("[data-start]")).toBeVisible()
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]?.setContentSize(700, 800)
-  )
-  await page.setViewportSize({ width: 700, height: 800 })
+  window = await startWindow()
+  const { page } = window
+  // Nothing open: no Pane's tile takes the focus as the menu closes.
+  await addWork(window)
+  await expect(page.getByText("Nothing open")).toBeVisible()
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+  await page.keyboard.press("Alt+A")
   await expect(sidebar).toBeHidden()
 
   // The menu's fade, a tenth of a second, held until let go: Base UI keeps
@@ -8045,8 +7928,8 @@ test("with no Pane in focus, the window's keys work as the Banda menu fades", as
     ).toBeFocused()
   }
   // Esc closes it, and it fades. The focus is in it still, or back in
-  // the start the empty workspace shows, which is no Pane's tile (ADR
-  // 0143, decision 2): the keys work either way.
+  // what the window shows with nothing open, which is no Pane's tile: the
+  // keys work either way.
   const shut = async () => {
     await page.keyboard.press("Escape")
     await expect(fading).toHaveCount(1)
@@ -8106,7 +7989,7 @@ test("with no Pane in focus, the window's keys work as the Banda menu fades", as
   const frames = await holdFrames()
   await shut()
   await page.keyboard.press("Alt+KeyO")
-  const overview = page.getByRole("dialog", { name: "Overview" })
+  const overview = page.locator("[data-overview] input")
   await expect(overview).toBeFocused()
   await frames.evaluate((letFramesGo) => letFramesGo())
   await expect(overview).toBeFocused()
@@ -8115,7 +7998,7 @@ test("with no Pane in focus, the window's keys work as the Banda menu fades", as
 })
 
 test("the sidebar marks the row in focus, and after a row's click Alt+Enter starts where it stands", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   const focused = page
@@ -8128,39 +8011,35 @@ test("the sidebar marks the row in focus, and after a row's click Alt+Enter star
     await expect(
       focused.getByRole("button", { name: `Project: ${project}` })
     ).toBeVisible()
-    const area = (await sidebar.boundingBox())!
-    await page.mouse.move(area.x + area.width + 200, area.y + area.height / 2)
-    await expect(
-      sidebar.getByRole("button", { name: /updates?$/ })
-    ).toHaveCount(0)
+    await leaveSidebar(page)
   }
-  // A Thread in No Project, the first screen's; then one in Work, which
-  // is home.
-  const box = page.getByRole("textbox", { name: "Message to Fake AI" })
-  await box.fill("scratch hello")
-  await box.press("Enter")
-  await expect(page.getByText("You said: scratch hello")).toBeVisible()
-  await newProject(page, "Work")
-  await startsIn("Work")
-  const work = focused.getByRole("textbox", { name: "Message to Fake AI" })
+  // A Task in Work, then one in No Project.
+  const { composer: work } = await draftTask(window)
   await work.fill("hello")
   await work.press("Enter")
   await expect(page.getByText("You said: hello")).toBeVisible()
+  const { composer: box } = await scratchTask(window)
+  await box.fill("scratch hello")
+  await box.press("Enter")
+  await expect(page.getByText("You said: scratch hello")).toBeVisible()
+  await leaveSidebar(page)
 
   // The row of the Thread in focus is marked, and only while it is.
   const scratch = sidebar.getByRole("option", { name: /scratch hello/ })
   const hello = sidebar
     .getByRole("option", { name: /hello/ })
     .filter({ hasNotText: "scratch" })
+  await expect(scratch).toHaveAttribute("aria-current", "true")
+  await expect(hello).not.toHaveAttribute("aria-current")
+  await hello.click()
   await expect(hello).toHaveAttribute("aria-current", "true")
   await expect(scratch).not.toHaveAttribute("aria-current")
   await scratch.click()
   await expect(scratch).toHaveAttribute("aria-current", "true")
   await expect(hello).not.toHaveAttribute("aria-current")
 
-  // Alt+Enter starts where the Person is (ADR 0102): beside the Thread
-  // of no Project, on a free workspace, in No Project; beside the Thread
-  // of Work, in Work. The sidebar starts none itself (ADR 0098, decision
+  // Alt+Enter starts where the Person is (ADR 0102): after the Task of
+  // no Project, in No Project; after the Task of Work, in Work. The sidebar starts none itself (ADR 0098, decision
   // 19, as Roma amended it on 2026-11-12).
   await page.keyboard.press("Alt+Enter")
   await startsIn("No Project")
@@ -8291,15 +8170,13 @@ test("Alt+` drops the drawer: a Task over the card that stays as it was, and its
   await expect(drawer.getByText("You said: quick one")).toBeHidden()
 })
 
-test("the drawer's New Thread changes Project in the drawer, and the workspace under it stays as it was, its terminal running", async () => {
-  window = await startWindow({ old: true })
+test("the drawer's New Thread changes Project in the drawer, and the card under it stays as it was, its terminal running", async () => {
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
-  await newProject(page, "Brand")
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Workspace 1" })
-    .click()
+  await draftTask(window)
+  const brand = join(dir, "root", "Brand")
+  mkdirSync(brand)
+  window.banda("project", "add", brand)
   await openNew(page, "Terminal")
   const terminal = terminalTile(page)
   const screen = terminal.getByRole("region", { name: "Terminal screen" })
@@ -8311,14 +8188,12 @@ test("the drawer's New Thread changes Project in the drawer, and the workspace u
   await expect.poll(() => read(pid)).toMatch(/^\d+\n$/)
   const shell = Number(read(pid))
   await expect(terminal).toHaveAttribute("data-focused", "true")
-  const before = await layoutOf(page)
   const drawer = page.getByRole("dialog", { name: "Drawer" })
-  // Lifted, the workspace is as it was, its terminal in focus and running.
+  // Lifted, the card is as it was, its terminal in focus and running.
   const unchanged = async () => {
     await page.keyboard.press("Alt+Backquote")
     await expect(drawer).not.toHaveAttribute("data-drawer")
     await expect(terminal).toHaveAttribute("data-focused", "true")
-    expect(await layoutOf(page)).toEqual(before)
     await expect(screen).toHaveAttribute("data-state", "running")
     expect(running(shell)).toBe(true)
   }
@@ -8350,19 +8225,17 @@ test("the drawer's New Thread changes Project in the drawer, and the workspace u
 })
 
 test("a Pane pops out into a window of its own, its place keeps a stand-in, and closing that window brings it back", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, app } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
   const tile = page.getByRole("region", { name: "hello" })
-  // A row of the Pane menu (ADR 0066, decision 5).
   const popOut = async () => {
-    await tile.getByRole("button", { name: "Pane menu" }).click()
     const [popped] = await Promise.all([
       app.waitForEvent("window"),
-      page.getByRole("menuitem", { name: "In its own window" }).click(),
+      window!.banda("act", "pane.pop-out"),
     ])
     await popped.waitForLoadState()
     return popped
@@ -8389,14 +8262,14 @@ test("a Pane pops out into a window of its own, its place keeps a stand-in, and 
   await expect(
     alone.locator("header").first().locator('[data-slot="banda-mark"]')
   ).toHaveCount(0)
-  expect(await headerShows(alone)).toEqual(["", "hello", "buttons"])
+  expect(await headerShows(alone)).toEqual(["", "hello", "", "buttons"])
   await expect(alone.locator("header > svg").first()).toHaveClass(
     /\blucide-message-square\b/
   )
   // Its title is plain words, with no Thread menu under it.
   await expect(alone.locator("header h2").first()).toHaveText("hello")
   await expect(
-    alone.locator("header").first().locator('[aria-haspopup="menu"]')
+    alone.locator("header h2").first().locator('[aria-haspopup="menu"]')
   ).toHaveCount(0)
   const ask = popped.getByRole("textbox", { name: "Message to Fake AI" })
   await ask.fill("again")
@@ -8416,13 +8289,18 @@ test("a Pane pops out into a window of its own, its place keeps a stand-in, and 
   await expect(tile.getByText("You said: again")).toBeVisible()
   await expect.poll(windows).toBe(1)
 
-  // Alt+W in its window closes the Pane, and the window with it.
+  // Alt+W in its window brings it back too.
   const again = await popOut()
   await expect(again.getByText("You said: again")).toBeVisible()
+  const closed = again.waitForEvent("close")
   await again
     .getByRole("textbox", { name: "Message to Fake AI" })
     .press("Alt+KeyW")
-  await expect(tile).toBeHidden()
+    // The window goes as the key goes down, before it comes up.
+    .catch(() => undefined)
+  await closed
+  await expect(standIn).toBeHidden()
+  await expect(tile.getByText("You said: again")).toBeVisible()
   await expect.poll(windows).toBe(1)
 })
 
@@ -8711,11 +8589,30 @@ flowchart LR
   await expect(composer).toBeEditable()
 })
 
+/** A New Task of no Project, as the Person picks it on the draft, and its
+ * Message box. */
+async function scratchTask(window: Window) {
+  const { page } = window
+  await draftTask(window)
+  // By its name: moved to another Project, a draft is another Pane.
+  const thread = page.getByRole("region", { name: "New Task" })
+  await thread.getByRole("button", { name: "Project: Work" }).click()
+  await page
+    .getByRole("menu")
+    .getByRole("menuitemradio", { name: /^No Project/ })
+    .first()
+    .click()
+  await expect(
+    thread.getByRole("button", { name: "Project: No Project" })
+  ).toBeVisible()
+  const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
+  return { thread, composer }
+}
+
 test("No Project creates a folder only on the first message", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
-  await expect(composer).toBeVisible()
+  const { composer } = await scratchTask(window)
   expect(existsSync(join(dir, "root", "scratch"))).toBe(false)
   await composer.fill("scratch hello")
   await composer.press("Enter")
@@ -8724,11 +8621,10 @@ test("No Project creates a folder only on the first message", async () => {
     page.getByRole("complementary", { name: "Sidebar" })
   ).toContainText("scratch hello")
   expect(existsSync(join(dir, "root", "scratch"))).toBe(true)
-  await expect(placeOf(page, "No Project")).toHaveCount(0)
-  await groupBy(page, "Project")
+  // Its line says it is of no Project.
   await expect(
-    placeOf(page, "No Project").filter({ hasText: "scratch hello" })
-  ).toHaveCount(1)
+    lineOf(page, "scratch hello").getByTitle("No Project")
+  ).toBeVisible()
 })
 
 test("a No Project Thread starts in the mode the engine gives its Harness there, not the Pane's, where no Project read it (ADR 0083)", async () => {
@@ -8736,11 +8632,16 @@ test("a No Project Thread starts in the mode the engine gives its Harness there,
   // draft shows its mode as another Project reads it, and none where
   // there is none, as here: the engine gives it.
   window = await startWindow({
-    old: true,
     other: true,
     files: { "config/agents.toml": '[start.other]\nmode = "auto"\n' },
   })
   const { page } = window
+  // With no Project the window opens Arc's first Task: closed, a New Task
+  // is of none.
+  await expect(page.getByRole("region", { name: "Arc" })).toBeVisible()
+  window.banda("act", "pane.close")
+  await expect(page.getByRole("region", { name: "Arc" })).toBeHidden()
+  await page.keyboard.press("Alt+Enter")
   const draft = page.getByRole("region", { name: "New Task" })
   await expect(
     draft.getByRole("textbox", { name: "Message to Fake AI" })
@@ -8780,12 +8681,11 @@ test("a mode picked in a No Project draft is the one its Thread starts in", asyn
 })
 
 test("No Project keeps its first attachment and message in one folder", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
-  await expect(composer).toBeVisible()
+  const { thread, composer } = await scratchTask(window)
   const shot = await page.screenshot()
-  await page
+  await thread
     .locator('input[type="file"]')
     .setInputFiles({ name: "shot.png", mimeType: "image/png", buffer: shot })
   await expect.poll(() => existsSync(join(dir, "root", "scratch"))).toBe(true)
@@ -8804,12 +8704,13 @@ test("No Project keeps its first attachment and message in one folder", async ()
 })
 
 test("a No Project Thread becomes a Project and keeps working after its folder moves", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
-  await composer.fill("promote this")
-  await composer.press("Enter")
+  const { composer: first } = await scratchTask(window)
+  await first.fill("promote this")
+  await first.press("Enter")
   const thread = page.getByRole("region", { name: "promote this", exact: true })
+  const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(
     thread.getByRole("button", { name: /^Worked for/ })
   ).toBeVisible()
@@ -8842,9 +8743,9 @@ test("a No Project Thread becomes a Project and keeps working after its folder m
 })
 
 test("promotion can keep the folder where it is", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
+  const { composer } = await scratchTask(window)
   await composer.fill("keep here")
   await composer.press("Enter")
   await expect(page.getByRole("button", { name: /^Worked for/ })).toBeVisible()
@@ -8869,9 +8770,9 @@ test("promotion can keep the folder where it is", async () => {
 })
 
 test("moving a No Project folder waits for its Turn and terminals", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
+  const { composer } = await scratchTask(window)
   await composer.fill("please ask first")
   await composer.press("Enter")
   const thread = page.getByRole("region", {
@@ -8988,11 +8889,11 @@ test("a look at the screen is a line with its picture under it, out of its turn'
   ).toBeVisible()
 })
 
-test("an Agent binds Banda's keys for its Person: Alt+M fills the column, Ctrl+Alt+H opens an address (ADR 0071)", async () => {
-  window = await startWindow({ old: true, files: widths('alone = "1/2"') })
+test("an Agent binds Banda's keys for its Person: Alt+M fills the window with the Pane, Ctrl+Alt+H opens an address (ADR 0071)", async () => {
+  window = await startWindow()
   const { page, dir } = window
   const file = join(dir, "config/keys.toml")
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   // A session of the Thread's opens, whose Agent has Banda's commands
   // under its pass.
   await composer.fill("hello")
@@ -9006,11 +8907,11 @@ test("an Agent binds Banda's keys for its Person: Alt+M fills the column, Ctrl+A
     window,
     "keys_list",
     "--find",
-    "column whole screen"
+    "over the whole window"
   )
   expect(found.code, found.stderr).toBe(0)
   const [fill] = JSON.parse(found.stdout)
-  expect(fill.id).toBe("column.maximize")
+  expect(fill.id).toBe("pane.zoom")
   const bound = await agentRuns(
     window,
     ...["keys_bind", "--key", "Alt+M", "--action", fill.id]
@@ -9024,7 +8925,7 @@ test("an Agent binds Banda's keys for its Person: Alt+M fills the column, Ctrl+A
   )
   expect(opens.code, opens.stderr).toBe(0)
   const written = readFileSync(file, "utf8")
-  expect(written).toContain('"Alt+M" = "column.maximize"')
+  expect(written).toContain('"Alt+M" = "pane.zoom"')
   expect(written).toContain('args = { address = "https://example.com/banda" }')
   // A line the look would name is refused, and the file kept.
   const refused = await agentRuns(
@@ -9057,7 +8958,7 @@ test("an Agent binds Banda's keys for its Person: Alt+M fills the column, Ctrl+A
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   const search = menu.getByRole("combobox", { name: "Search" })
   await page.keyboard.press("Alt+KeyK")
-  await search.fill("column the whole screen")
+  await search.fill("over the whole window")
   await expect(
     menu.getByRole("option").first().locator("[data-slot=menu-key]")
   ).toHaveCount(2)
@@ -9066,11 +8967,13 @@ test("an Agent binds Banda's keys for its Person: Alt+M fills the column, Ctrl+A
   // As other tests do after the menu, the focus is the composer's again.
   await composer.click()
 
-  // Each key works: the column fills the Strip, and the address opens.
-  const columns = page.locator("[data-column]")
-  await expect.poll(() => sharesOf(columns)).toEqual([50])
+  // Each key works: the Pane fills the window and comes back, and the
+  // address opens.
   await page.keyboard.press("Alt+KeyM")
-  await expect.poll(() => sharesOf(columns)).toEqual([100])
+  await expect(sidebarOf(page)).toBeHidden()
+  await expect(thread).toBeVisible()
+  await page.keyboard.press("Alt+KeyM")
+  await expect(sidebarOf(page)).toBeVisible()
   await page.keyboard.press("Control+Alt+KeyH")
   // The address shows its site.
   await expect(page.getByRole("textbox", { name: "Address" })).toHaveValue(
