@@ -2716,9 +2716,7 @@ fn the_persons_stop_ends_every_time_that_opened_the_turn() {
 #[test]
 fn a_wait_on_a_task_that_lasted_its_time_names_it_to_the_person() {
     let root = tempfile::tempdir().unwrap();
-    let first = tokio::runtime::Runtime::new().unwrap();
-    let (owner, project, [one, two, b]) = first.block_on(async {
-        let world = World::new(root.path()).await;
+    let before = async |world: &World| {
         let (b, _) = world.finish(None, "good day").await;
         let (c, _) = world.finish(None, "greet").await;
         let (one, v1) = world.finish(None, "hello").await;
@@ -2729,25 +2727,15 @@ fn a_wait_on_a_task_that_lasted_its_time_names_it_to_the_person() {
                 .await
                 .unwrap();
         }
-        (world.owner, world.project, [one, two, b])
-    });
-    first.shutdown_timeout(Duration::from_secs(5));
-    let_go(root.path());
-    let store = root.path().join(".data/projects").join(project.to_string());
-    let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
-    let up = banda_kernel::now_ms() - 60_000;
-    let set = sql.execute("UPDATE agents_waits SET until = ?1", [up]);
-    assert_eq!(set.unwrap(), 3);
-    drop(sql);
-    let second = tokio::runtime::Runtime::new().unwrap();
-    second.block_on(async {
-        let kernel = World::open(root.path(), owner).await;
-        let world = World {
-            kernel,
-            owner,
-            project,
-            harness: "fake".into(),
-        };
+        (one, two, b)
+    };
+    let between = |_, project, _: &_| {
+        let (sql, _) = store_in(root.path(), project);
+        let up = banda_kernel::now_ms() - 60_000;
+        let set = sql.execute("UPDATE agents_waits SET until = ?1", [up]);
+        assert_eq!(set.unwrap(), 3);
+    };
+    let after = async |world: &World, (one, two, b): (Value, Value, Value)| {
         let told = |v: &ThreadView| !notices(v).is_empty();
         let alone = "Banda stopped watching a Task for this Agent: no news for 24 h.";
         let view = world.until(&one, told).await;
@@ -2756,7 +2744,9 @@ fn a_wait_on_a_task_that_lasted_its_time_names_it_to_the_person() {
                        no news for 24 h.";
         let view = world.until(&two, told).await;
         assert_eq!(person_lines(&view), [(several.to_owned(), None)]);
-    });
+    };
+    let agents = || Agents::new(harnesses());
+    across_a_restart_with(root.path(), agents, before, between, after);
 }
 
 /// Two times of one label, `every 60m` and `every 1h`: the first comes,
