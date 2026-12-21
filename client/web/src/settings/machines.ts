@@ -11,6 +11,7 @@
 import { Refused } from "@banda/contract"
 import type { Awake, MachineIcon, Named, Power } from "@banda/contract/machines"
 import { type Row, rowsOf, type Setting } from "@banda/contract/settings"
+import { isMachineIcon } from "@banda/ui/components/machine-icon"
 import { cleanNamed } from "@banda/ui/hooks/use-status"
 import { problem } from "@banda/ui/lib/words"
 import {
@@ -124,16 +125,23 @@ export type Beside = { name: string; icon?: MachineIcon }
 
 /** What Add makes of a new machine that names itself `found`, beside the
  * machines shown (`shown`: this one and the others): its name numbered
- * and a sign for its icon, as each clashes (decision 3). */
-export function settle(found: Named, shown: readonly Beside[]): Settled {
+ * and a sign for its icon, as each clashes (decision 3). An icon it
+ * `said` that this window has not, a newer Banda's, stays as it is. */
+export function settle(
+  found: Named,
+  shown: readonly Beside[],
+  said: { icon?: unknown } = found
+): Settled {
   const name = numbered(
     found.name,
     shown.map((one) => one.name)
   )
-  const icon = movedIcon(
-    found.icon,
-    shown.flatMap((one) => one.icon ?? [])
-  )
+  const icon = isMachineIcon(said.icon)
+    ? movedIcon(
+        found.icon,
+        shown.flatMap((one) => one.icon ?? [])
+      )
+    : found.icon
   const holder = shown.find((one) => one.icon === found.icon)
   return {
     named: { name, icon },
