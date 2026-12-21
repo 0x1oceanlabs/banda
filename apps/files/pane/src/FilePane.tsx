@@ -235,14 +235,14 @@ function FilePane({
     return () => cancelAnimationFrame(frame)
   }, [focused, peek, drawn])
 
-  const now = useRef(close)
+  const closeNow = useRef(close)
   useEffect(() => {
-    now.current = close
+    closeNow.current = close
   })
   // In Quick Look, the tree knows it shows, and how to close it.
   useEffect(() => {
     if (!peek) return
-    const close = () => now.current()
+    const close = () => closeNow.current()
     peeking(close)
     return () => peeking(null, close)
   }, [peek])

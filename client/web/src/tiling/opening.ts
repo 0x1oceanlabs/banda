@@ -370,7 +370,7 @@ export function apart(
   project: ProjectId,
   pane: PaneState,
   from: string,
-  sides = true
+  sides: boolean
 ): Step {
   const { workspace, ...shown } = besideIn(workspaces, leads)
   const card = cardOf(workspace, leads, false, shown)
