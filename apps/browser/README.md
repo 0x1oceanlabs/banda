@@ -135,8 +135,11 @@ PR.
     written down. No endpoint drives the whole browser. A tab's `webContents.debugger` is
     attached while a client uses it, and each client's session on it is a
     Chromium session of its own; a client is a scope, so one that leaves
-    detaches. A tab with a client's session is told `driven`: it shows the
-    Agent's mark and keeps drawing while hidden; a click on the mark sends
+    detaches. A client hears all it is sent, in order, or loses its
+    socket: one with more than `HELD` (128 MiB) sent and not read,
+    besides its biggest message, is cut, as if it left (#357). A tab
+    with a client's session is told `driven`: it shows the Agent's mark
+    and keeps drawing while hidden; a click on the mark sends
     `browser.stop`, which ends every session on it. A tab an extension
     asks for goes to the browser the Person was in last, or opens a new
     one, through the browser module's `start` (`openFromExtension`); it
