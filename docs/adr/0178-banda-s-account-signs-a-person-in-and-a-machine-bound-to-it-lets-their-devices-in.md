@@ -98,6 +98,10 @@ default where a behaviour could go two ways.
      `api`._
      _Amended 2026-12-14 by ADR 0195, decision 4: and for a one-time link
      by which its Person adds a passkey to the account._
+     _Amended 2026-12-21 by Roma's word (#3041): a machine that names
+     Banda's relay also tells the relay's access check, not `api`, the
+     keys of its network, as they change (ADR 0177, decision 6). The
+     directory still hears of no device._
    - **How it is undone:** Unbind, in the same place, by the same right.
      The machine forgets the issuer at once, takes no token from then on,
      asks the directory to drop its entry, and leaves Banda's relay.
@@ -187,6 +191,12 @@ default where a behaviour could go two ways.
    | `auth` | A Person's e-mail, passkeys' public keys, sessions; organisations, who is in, invitations (the machine's host key, its relay, the role offered, the secret until taken); its own signing key | The device key's thumbprint in each token it signs; when a Person signs in | A key that opens an engine; a session at a door; anything a machine holds |
    | `api` (the directory) | For each account or organisation, its machines' host keys and relays' URLs, signed by each machine | Which device asks for the list; the relay fetching the list of bound machines | Members' roles; content; a device's key; any key but machines' public ones |
    | Banda's relay | The host keys of bound machines, fetched from `api` and kept on its disk | Which keys connect and talk to which, when, and how many bytes; the tokens and tickets it checks as an endpoint connects | What they say; a key that opens a session; the members and roles of a machine |
+
+   _Amended 2026-12-21 (#3041): Banda's relay also keeps, for each
+   machine it lets in, the public keys of that machine's network, its
+   machines' and its devices', as the machine last said them. So it knows
+   which keys are one Person's before they meet; it still never has a
+   name, a private key, or what they say._
 
    _Amended 2026-12-14 by ADR 0195: `auth` also keeps the ID Google or
    Apple gives an account that signs in by them, and each of those two

@@ -166,6 +166,25 @@ SSO and limits wait.
      no device's key.
    - Until the account is built, Banda's relay lets in a list of keys
      kept by hand, for our own machines.
+
+     _Amended 2026-12-21 (#3041; Roma, "Сеть ручается" ("The network
+     vouches")): the list by hand holds a first machine alone, and the
+     network vouches for the rest._
+     - A machine that names Banda's relay tells the relay's access check
+       which keys its network's log holds now: its machines' host keys and
+       its devices' keys, public ones, with no name. It proves its own
+       host key as it does, and says them again as they change.
+     - The check lets a key in while a first machine names it, or a
+       machine let in so does, each by its latest word. So a machine or a
+       phone paired into the network is on the relay with nothing done by
+       hand, and one removed goes once the machines still in have said so.
+     - A member's device is in no network's log, so it is never named. The
+       relay stays for Roma's own network until the reviews before it
+       opens outside are done (#3192).
+     - The check keeps the last word of each machine on its disk, so a
+       relay started again needs no machine to be awake. While the check
+       does not answer, no new connection is let in; those held stay.
+     - With the account, Bind takes the place of the list by hand.
    - A team's relay is the stock `iroh-relay` image with its own list of
      keys or hook, and works with no account (decision 3).
 
