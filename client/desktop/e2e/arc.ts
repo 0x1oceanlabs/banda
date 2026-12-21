@@ -46,6 +46,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { type AddressInfo, connect } from "node:net"
+import type { Duplex } from "node:stream"
 import { tmpdir } from "node:os"
 import { createServer } from "node:tls"
 import { dirname, join, relative, resolve } from "node:path"
@@ -762,8 +763,9 @@ export async function handedArc(window: Window, arc: Arc): Promise<void> {
  * door a browser is handed is `https://` (ADR 0124): by a certificate
  * made for `localhost` in arc's folder, which the tab takes as its
  * context was told (`testCerts`), and none of Banda's. Each connection is
- * carried to the door as it is, its `Host` and `Origin` the tab's. It
- * listens until arc closes. Its port.
+ * carried to the door as it is, its `Host` and `Origin` the tab's, and
+ * held in arc's black hole as arc's link is. It listens until arc
+ * closes. Its port.
  */
 async function tlsDoor(arc: Arc, door: number): Promise<number> {
   const key = join(arc.dir, "door-key.pem")
@@ -774,13 +776,33 @@ async function tlsDoor(arc: Arc, door: number): Promise<number> {
   execFileSync("openssl", [...made.split(" "), "-keyout", key, "-out", cert], {
     stdio: "ignore",
   })
+  // In arc's black hole nothing moves, as on its link (`FORWARD`); once
+  // out, what waited goes, in order.
+  const hole = join(arc.bin, "blackhole")
+  const carry = (from: Duplex, into: Duplex) => {
+    const held: (Buffer | null)[] = []
+    const pump = () => {
+      while (held.length > 0 && !existsSync(hole) && !into.destroyed) {
+        const chunk = held.shift()!
+        if (chunk === null) into.end()
+        else into.write(chunk)
+      }
+      if (held.length > 0) setTimeout(pump, 50)
+    }
+    const take = (chunk: Buffer | null) => {
+      held.push(chunk)
+      if (held.length === 1) pump()
+    }
+    from.on("data", take)
+    from.on("end", () => take(null))
+    from.on("error", () => into.destroy())
+  }
   const server = createServer(
     { key: readFileSync(key), cert: readFileSync(cert) },
     (tab) => {
       const there = connect(door, "127.0.0.1")
-      tab.pipe(there).pipe(tab)
-      tab.on("error", () => there.destroy())
-      there.on("error", () => tab.destroy())
+      carry(tab, there)
+      carry(there, tab)
     }
   )
   server.listen(0, "127.0.0.1")
