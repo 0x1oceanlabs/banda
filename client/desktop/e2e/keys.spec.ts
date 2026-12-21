@@ -34,6 +34,7 @@ import {
   newTile,
   openNew,
   pressAtOnce,
+  projectId,
   read as fileText,
   startWindow,
   TEN_KEYS,
@@ -507,17 +508,25 @@ async function hearSent(page: Page) {
   await page.evaluate(() => {
     const kept = window as unknown as Sent
     kept.sent = {}
-    kept.widths = []
+    kept.widths = new Map()
     const send = WebSocket.prototype.send
     WebSocket.prototype.send = function (data) {
       if (typeof data !== "string") return send.call(this, data)
       const frame = JSON.parse(data) as {
         method?: string
+        command?: string
         params?: { width?: string }
       }
-      if (frame.method === "workspaces.size" && frame.params?.width) {
+      // A call on a closing socket goes nowhere. The engine can hear a
+      // command again after a reconnect, under the same ID.
+      if (
+        this.readyState === WebSocket.OPEN &&
+        frame.method === "workspaces.size" &&
+        frame.command &&
+        frame.params?.width
+      ) {
         kept.socket = this
-        kept.widths.push(frame.params.width)
+        kept.widths.set(frame.command, frame.params.width)
       }
       if (!frame.method) return send.call(this, data)
       kept.sent[frame.method] = (kept.sent[frame.method] ?? 0) + 1
@@ -532,7 +541,8 @@ async function hearSent(page: Page) {
 
 type Sent = {
   sent: Record<string, number>
-  widths: string[]
+  widths: Map<string, string>
+  back?: number
   first?: { width: number; focus?: string }
   socket?: WebSocket
   swallow?: Record<string, object>
@@ -540,7 +550,7 @@ type Sent = {
 
 /** Every step, in order, even where an earlier step had the final width too. */
 const widthsSent = (page: Page) =>
-  page.evaluate(() => (window as unknown as Sent).widths)
+  page.evaluate(() => [...(window as unknown as Sent).widths.values()])
 
 /** The page's warnings, as they come. */
 function warningsOf(page: Page): string[] {
@@ -683,6 +693,10 @@ test.describe("a key drawn before the engine answers", () => {
     expect(
       await app.evaluate(() => (globalThis as { pages?: object }).pages)
     ).toEqual({ made: 1, loaded: [address] })
+    const slot = card.locator(`[data-tile="${browser}"] [data-holds]`)
+    const holder = await slot.getAttribute("data-holds")
+    await expect(slot).toBeInViewport()
+    await expect(page.locator(`[data-held-by="${holder}"]`)).toBeInViewport()
     expect(warnings.filter((text) => text.includes("another ID"))).toEqual([])
   })
 
@@ -701,26 +715,27 @@ test.describe("a key drawn before the engine answers", () => {
           width: "2/3",
         },
       }
+      const readFrame = () => {
+        const width = Math.round(
+          (100 * parseFloat(getComputedStyle(element).gridTemplateColumns)) /
+            element.clientWidth
+        )
+        kept.first ??= {
+          width,
+          focus: element.querySelector<HTMLElement>(
+            '[data-tile][data-focused="true"]'
+          )?.dataset.tile,
+        }
+        if (width === 67) requestAnimationFrame(readFrame)
+        else kept.back = performance.now()
+      }
       globalThis.addEventListener(
         "keydown",
-        () => {
-          requestAnimationFrame(() => {
-            kept.first = {
-              width: Math.round(
-                (100 *
-                  parseFloat(getComputedStyle(element).gridTemplateColumns)) /
-                  element.clientWidth
-              ),
-              focus: element.querySelector<HTMLElement>(
-                '[data-tile][data-focused="true"]'
-              )?.dataset.tile,
-            }
-          })
-        },
+        () => requestAnimationFrame(readFrame),
         { capture: true, once: true }
       )
     })
-    await pressAtOnce(page, ["Alt+KeyR", "Alt+ArrowLeft"])
+    const { before } = await pressAtOnce(page, ["Alt+KeyR", "Alt+ArrowLeft"])
     const focus = await agent.getAttribute("data-tile")
     await expect
       .poll(() => page.evaluate(() => (window as unknown as Sent).first))
@@ -733,6 +748,9 @@ test.describe("a key drawn before the engine answers", () => {
       )
       .toHaveLength(1)
     await expect.poll(() => shareOf(card)).toBe(50)
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as Sent).back))
+      .toBeGreaterThanOrEqual(before + late)
     await expect(agent).toHaveAttribute("data-focused", "true")
     expect(thread().width).toBe("1/2")
     await stillThere()
@@ -744,10 +762,16 @@ test.describe("a key drawn before the engine answers", () => {
     const files = await card
       .locator('[data-tile][data-focused="true"]')
       .getAttribute("data-tile")
+    const column = columnOf(files).id
+    const project = projectId(window, "Work")
     await page.keyboard.press("Alt+KeyR")
-    await window.asWindow("workspaces.size", {
-      column: columnOf(files).id,
-      width: "1/4",
+    // This tab has to come from the engine, under the steps the card
+    // drew without waiting for it.
+    await window.asWindow("workspaces.open", {
+      project,
+      kind: "git.diff",
+      args: { scope: { kind: "changes" } },
+      place: { to: "stack", column, index: 1 },
     })
     await pressAtOnce(page, ["Alt+KeyR", "Alt+KeyR", "Alt+Shift+KeyR"])
     await expect
@@ -755,7 +779,9 @@ test.describe("a key drawn before the engine answers", () => {
       .toEqual(["2/3", "1/3", "1/2", "1/3"])
     await expect.poll(() => thread().width).toBe("1/3")
     await expect.poll(() => shareOf(card)).toBe(33)
-    expect(columnOf(files).width).toBe("1/4")
+    await expect(card.getByRole("tab")).toHaveCount(2)
+    expect(columnOf(files).panes).toHaveLength(2)
+    expect(await shareOf(card)).toBe(33)
     await stillThere()
   })
 
@@ -764,10 +790,12 @@ test.describe("a key drawn before the engine answers", () => {
     const late = 1500
     const { page, card, agent, thread, stillThere } = await besideFiles(late)
     await hearSent(page)
-    const { before } = await pressAtOnce(page, ["Alt+KeyR", "Alt+KeyR"])
+    // The last width, 1/3, came in neither the initial arrangement nor
+    // either call made before disconnecting.
+    const { before } = await pressAtOnce(page, ["Alt+KeyR", "Alt+Shift+KeyR"])
     await page.evaluate(() => (window as unknown as Sent).socket!.close())
     await pressAtOnce(page, ["Alt+KeyR", "Alt+KeyR", "Alt+ArrowLeft"])
-    await expect.poll(() => shareOf(card)).toBe(67)
+    await expect.poll(() => shareOf(card)).toBe(33)
     await expect(agent).toHaveAttribute("data-focused", "true")
     expect(
       (await page.evaluate(() => performance.now())) - before,
@@ -775,10 +803,12 @@ test.describe("a key drawn before the engine answers", () => {
     ).toBeLessThan(late)
     await expect
       .poll(() => widthsSent(page))
-      .toEqual(["2/3", "1/3", "1/2", "2/3"])
-    await expect.poll(() => thread().width).toBe("2/3")
+      .toEqual(["2/3", "1/2", "2/3", "1/3"])
+    await expect.poll(() => thread().width).toBe("1/3")
+    await expect.poll(() => shareOf(card)).toBe(33)
+    await expect(agent).toHaveAttribute("data-focused", "true")
     await stillThere()
     await page.reload()
-    await expect.poll(() => shareOf(card)).toBe(67)
+    await expect.poll(() => shareOf(card)).toBe(33)
   })
 })

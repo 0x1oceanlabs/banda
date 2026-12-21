@@ -344,6 +344,7 @@ test("a click on a widget in Edit bar opens its card: its own settings, written 
   await expect(page.locator("[data-carried]")).toHaveCount(0)
   await expect(card("Clock")).toHaveCount(0)
   // Editing ends with the page. The clock stays where it was dropped.
+  await expect.poll(lists).toMatch(/^center = \[.*"clock\.now".*\]$/m)
   await page.reload()
   await expect(
     bar.locator("[data-zone='center'] [data-widget='clock.now']")
