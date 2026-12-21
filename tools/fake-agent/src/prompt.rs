@@ -36,11 +36,18 @@ pub(super) fn asked(said: &str) -> &str {
 /// (ADR 0122) and of a side chat (ADR 0209), which it reads and does not
 /// say back: "what did you read" shows them.
 pub(super) fn past_context(said: &str) -> &str {
-    let said = match said.strip_prefix("[Banda: these are earlier entries for a side chat.") {
-        Some(history) => history
-            .rsplit_once("</history>\n\n")
-            .map_or(said, |(_, rest)| rest),
-        None => said,
+    // A word in quoted history, such as "wait", is not the request.
+    let said = if said.starts_with("[Banda: these are earlier entries for a side chat.")
+        || said.starts_with("[Banda: this Task ran on ")
+    {
+        let end = if said.contains("]\n\n<missed>\n") {
+            "</missed>\n\n"
+        } else {
+            "</history>\n\n"
+        };
+        said.rsplit_once(end).map_or(said, |(_, rest)| rest)
+    } else {
+        said
     };
     let lines = [
         "Your Person writes this from",

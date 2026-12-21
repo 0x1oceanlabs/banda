@@ -1,18 +1,20 @@
 //! A Task's history as ADR 0027 moves it: going back in it to before a
 //! message, whether it may and doing it, and a fork of it at a turn's end.
 
+use crate::handoff::{self, SideHistory};
 use crate::model::{Fact, ThreadId, ThreadSummary, TurnId};
 use crate::queue::turn_of;
 use crate::rules::Event;
 use crate::sending::{Starting, start_thread};
 use crate::{Forked, acp, emit, held, rules, store};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
+use rusqlite::Connection;
 
 /// The Thread `turn` is of and the reply its session goes back to, none
 /// before its first message, when it may go back to before `turn`'s
 /// message; else why it may not.
 pub(crate) fn rewinds_to(
-    sql: &rusqlite::Connection,
+    sql: &Connection,
     turn: TurnId,
 ) -> Result<(ThreadId, Option<String>), Error> {
     let found =
@@ -39,6 +41,21 @@ pub(crate) fn rewinds_to(
     Ok((thread, reply))
 }
 
+/// Normally a fork takes its context from the session. A new session
+/// reads the same turns from the log, bounded at the tab's opening.
+fn snapshot(sql: &Connection, task: ThreadId, at: TurnId) -> Result<SideHistory, Error> {
+    Ok(SideHistory::of(&store::ended_items(sql, task, Some(at))?))
+}
+
+pub(crate) fn side_history(sql: &Connection, side: ThreadId) -> Result<Option<SideHistory>, Error> {
+    use store::sides::Source;
+    match store::sides::source(sql, side)? {
+        None => Ok(None),
+        Some(Source::Saved(history)) => Ok(Some(history)),
+        Some(Source::Through(task, at)) => snapshot(sql, task, at).map(Some),
+    }
+}
+
 /// Goes back to before `turn`'s message; the Thread it went back in.
 pub(crate) fn rewind(
     tx: &mut Tx<'_>,
@@ -48,6 +65,13 @@ pub(crate) fn rewind(
     let (thread, reply) = rewinds_to(tx.sql(), turn)?;
     let evidence = store::evidence::<acp::Evidence>(tx.sql(), thread)?;
     if store::sides::of(tx.sql(), thread)?.is_some() {
+        // Even a rewind past the /clear divider must leave the Task's
+        // context forgotten, including in tabs from before ADR 0209's
+        // fallback was available.
+        let kept = store::ended_items(tx.sql(), thread, None)?;
+        if handoff::after_clear(&kept).len() != kept.len() {
+            store::sides::keep(tx.sql(), thread, &SideHistory::of(&[]))?;
+        }
         // After a handoff, even a named reply can belong to a different
         // session. Rebuild from the original Task and surviving side
         // entries. Discard parked sessions and undelivered prompts even
@@ -56,9 +80,15 @@ pub(crate) fn rewind(
         let none = std::collections::BTreeMap::<String, acp::Evidence>::new();
         store::set_sessions(tx.sql(), thread, fresh.as_ref(), &none)?;
         store::set_arrival(tx.sql(), thread, None::<&crate::effects::Arrived>)?;
-    } else if let Some(evidence) = evidence {
-        let back = evidence.forked_at(acp::ForkAt { message: reply });
-        store::set_evidence(tx.sql(), thread, &back)?;
+    } else {
+        for (chat, at) in store::sides::losing(tx.sql(), thread, turn)? {
+            let history = snapshot(tx.sql(), thread, at)?;
+            store::sides::keep(tx.sql(), chat, &history)?;
+        }
+        if let Some(evidence) = evidence {
+            let back = evidence.forked_at(acp::ForkAt { message: reply });
+            store::set_evidence(tx.sql(), thread, &back)?;
+        }
     }
     store::rewind(tx.sql(), thread, turn, tx.now())?;
     // A held message whose Question went with those entries is refused.
@@ -126,7 +156,8 @@ fn forked(
     // Take the bounded context now. The Person can rewind the Task or
     // ask another Question before writing in the side chat (ADR 0209).
     let Some((message, evidence)) = at else {
-        store::sides::keep(tx.sql(), thread, from, turn)?;
+        let history = snapshot(tx.sql(), from, turn)?;
+        store::sides::keep(tx.sql(), thread, &history)?;
         return Ok((thread, agent));
     };
     // Its session goes on from its source's, told of what that was.

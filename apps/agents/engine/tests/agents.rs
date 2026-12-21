@@ -13349,6 +13349,35 @@ async fn a_side_chat_and_its_task_never_handoff_a_withdrawn_message() {
     }
 }
 
+/// A retry is the same message in a new turn. It must not be quoted
+/// as part of the old session as well as being the new request.
+#[tokio::test]
+async fn a_side_chat_retry_on_another_harness_says_its_request_once() {
+    let (root, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let agents = Agents::new(fake_and_other(&kept.path().join("recordings")));
+    let world = World::new_with(root.path(), agents).await;
+    let (task, _) = world.finish(None, "hello").await;
+    let side = world.side_chat(&task).await.unwrap();
+    world.finish(Some(&side), "remember cherries").await;
+    let words = "flaky what did you read";
+    let failed = world.send(Some(&side), words).await;
+    let view = world.ended(&failed).await;
+    assert_eq!(state(&view, &failed["turn"]), Some(TurnState::Failed));
+    let go = json!({ "turn": failed["turn"], "harness": "other" });
+    let other = world
+        .call(world.person(), "agents.go_on", go)
+        .await
+        .unwrap();
+    // Fake fails once in each process.
+    let view = world.ended(&other).await;
+    assert_eq!(state(&view, &other["turn"]), Some(TurnState::Failed));
+    let retry = world.on_turn("agents.retry", &other["turn"]).await.unwrap();
+    let view = world.ended(&retry).await;
+    let read = last_reply(&view);
+    assert!(read.contains("[Person] remember cherries"), "{read}");
+    assert_eq!(read.matches(words).count(), 1, "{read}");
+}
+
 #[tokio::test]
 async fn a_side_chat_takes_only_its_history_when_the_reply_has_no_name() {
     let root = tempfile::tempdir().unwrap();

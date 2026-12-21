@@ -547,7 +547,7 @@ async fn work(
     let opening = connection.keep(None);
     // The session the Thread had, and the account its turn before this
     // one ran on.
-    let turn_id = turn.id;
+    let (turn_id, current) = (turn.id, turn.message);
     let forks = connection.forks();
     let entry = harness.id.clone();
     let (earlier, before, pending) = project
@@ -565,9 +565,9 @@ async fn work(
             // owed when the Person picks another Harness.
             let owed = pending.as_ref().is_some_and(|p| p.divider.1 != entry);
             if (fresh || owed)
-                && let Some(source) = store::sides::history(sql, thread)?
+                && let Some(source) = crate::rewinding::side_history(sql, thread)?
             {
-                let kept = store::ended_items(sql, thread, None)?;
+                let kept = store::before_prompt(sql, thread, current)?;
                 let arrived = Arrived::beside(entry, source, &kept);
                 let fresh = earlier.map(|e| e.forked_at(acp::ForkAt { message: None }));
                 return Ok((fresh, before, Some(arrived)));
@@ -883,17 +883,17 @@ async fn arrive(
         };
         return Ok((earlier, arrived));
     }
-    let (thread, turn_id) = (turn.thread, turn.id);
+    let (thread, turn_id, message) = (turn.thread, turn.id, turn.message);
     let next = here.clone();
     let (mut sessions, items, ran, source) = project
         .read(move |sql| {
             let sessions = store::sessions::<acp::Evidence>(sql, thread)?;
-            let items = store::ended_items(sql, thread, None)?;
+            let items = store::before_prompt(sql, thread, message)?;
             let ran = store::turns_ran(sql, thread, turn_id)?;
             let source = if sessions.contains_key(&next) {
                 None
             } else {
-                store::sides::history(sql, thread)?
+                crate::rewinding::side_history(sql, thread)?
             };
             Ok((sessions, items, ran, source))
         })
