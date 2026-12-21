@@ -67,17 +67,27 @@ impl Ask {
     }
 }
 
+/// `pull` is asked for now: its answer is on its way.
+fn on_its_way(asked: &Asked, pull: &PullRef) -> bool {
+    asked.get(pull).is_some_and(|ask| !ask.over)
+}
+
 /// `pulls`, being asked for: over once dropped, also where who asked let
 /// go of it halfway, so no list waits for it for ever.
 struct Asking<'a> {
     asked: &'a watch::Sender<Asked>,
-    pulls: &'a [PullRef],
+    pulls: Vec<PullRef>,
 }
 
 impl<'a> Asking<'a> {
-    fn new(asked: &'a watch::Sender<Asked>, pulls: &'a [PullRef], at: i64) -> Self {
-        let ask = Ask { at, over: false };
-        asked.send_modify(|asked| asked.extend(pulls.iter().map(|pull| (pull.clone(), ask))));
+    /// Asks for `pulls`, but for those another asks for now; forced, for
+    /// each.
+    fn new(asked: &'a watch::Sender<Asked>, mut pulls: Vec<PullRef>, at: i64, force: bool) -> Self {
+        asked.send_modify(|asked| {
+            pulls.retain(|pull| force || !on_its_way(asked, pull));
+            let ask = Ask { at, over: false };
+            asked.extend(pulls.iter().map(|pull| (pull.clone(), ask)));
+        });
         Asking { asked, pulls }
     }
 
@@ -91,7 +101,7 @@ impl<'a> Asking<'a> {
 impl Drop for Asking<'_> {
     fn drop(&mut self) {
         self.asked.send_modify(|asked| {
-            for pull in self.pulls {
+            for pull in &self.pulls {
                 if let Some(ask) = asked.get_mut(pull) {
                     ask.over = true;
                 }
@@ -188,20 +198,24 @@ impl Live {
     /// left alone.
     pub async fn list(self: &Arc<Self>) -> Result<Listed, Error> {
         let rows = self.project()?.read(store::links).await?;
-        let unread = self.unread(&rows).await?;
-        // One the loop or another list asks for now: its answer is waited
-        // for, not asked for twice.
-        let on_its_way = |asked: &Asked| {
-            let one = |pull| asked.get(pull).is_some_and(|ask: &Ask| !ask.over);
-            unread.iter().any(one)
-        };
-        let mut asked = self.asked.subscribe();
-        let _ = asked.wait_for(|asked| !on_its_way(asked)).await;
-        let now = banda_kernel::now_ms();
-        let mut unread = self.unread(&rows).await?;
-        unread.retain(|pull| !asked.borrow().get(pull).is_some_and(|ask| ask.held(now)));
-        if !unread.is_empty() && !self.paused(now) {
-            self.read(unread, now).await?;
+        let mut answers = self.asked.subscribe();
+        loop {
+            // As it stood before what is kept is read: an answer kept in
+            // between is met on the next round.
+            let asked = self.asked.borrow().clone();
+            let mut unread = self.unread(&rows).await?;
+            let now = banda_kernel::now_ms();
+            let in_vain = |ask: &Ask| ask.over && ask.held(now);
+            unread.retain(|pull| !asked.get(pull).is_some_and(in_vain));
+            if unread.is_empty() || self.paused(now) {
+                break;
+            }
+            let any = |asked: &Asked| unread.iter().any(|pull| on_its_way(asked, pull));
+            if any(&asked) {
+                let _ = answers.wait_for(|asked| !any(asked)).await;
+                continue;
+            }
+            self.read(unread, now, false).await?;
             // The loop left it alone meanwhile.
             self.poke(false);
         }
@@ -246,12 +260,14 @@ impl Live {
         let paused = self.paused(now);
         // Paused, what was forced waits for the pause's end.
         let force = !paused && self.force.swap(false, Ordering::Relaxed);
+        // Before what is kept is read, as in `list`.
+        let asked = self.asked.borrow().clone();
         let rows = self.project()?.read(store::links).await?;
         let known = self.known(&rows).await?;
         if !paused {
-            let due = due(&known, &self.asked.borrow(), now, force);
+            let due = due(&known, &asked, now, force);
             if !due.is_empty() {
-                self.read(due, now).await?;
+                self.read(due, now, force).await?;
             }
         }
         let listed = self.compose().await?;
@@ -296,15 +312,19 @@ impl Live {
             .collect())
     }
 
-    /// Reads `pulls` from GitHub, a query a host, and keeps what it says.
-    async fn read(&self, pulls: Vec<PullRef>, now: i64) -> Result<(), Error> {
+    /// Reads `pulls` from GitHub, a query a host, and keeps what it says;
+    /// but for those another reads now, unless by `force`.
+    async fn read(&self, pulls: Vec<PullRef>, now: i64, force: bool) -> Result<(), Error> {
         let mut hosts: BTreeMap<String, Vec<PullRef>> = BTreeMap::new();
         for pull in pulls {
             hosts.entry(pull.host.clone()).or_default().push(pull);
         }
         for (_, pulls) in hosts {
-            let asking = Asking::new(&self.asked, &pulls, now);
-            match github::read(&self.gh, &pulls, now).await {
+            let asking = Asking::new(&self.asked, pulls, now, force);
+            if asking.pulls.is_empty() {
+                continue;
+            }
+            match github::read(&self.gh, &asking.pulls, now).await {
                 Ok(read) => {
                     {
                         let mut state = self.state.lock().unwrap();
