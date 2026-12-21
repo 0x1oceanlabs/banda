@@ -7976,11 +7976,11 @@ test("the sidebar over the card goes once it opened a menu, a Task or the settin
   }
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   // Esc closes the menu, whose opener went with the sidebar: the Thread's
-  // tile has the focus at once, and Alt+A works as the menu fades, with
-  // no click first (#946).
+  // message has the keys at once, as it took them when the sidebar went
+  // (#4823), and Alt+A works as the menu fades, with no click first (#946).
   const shut = async () => {
     await page.keyboard.press("Escape")
-    await expect(thread).toBeFocused()
+    await expect(composer).toBeFocused()
     await over()
     await expect(menu).toBeHidden()
   }
