@@ -6,9 +6,9 @@
  * name and icon and whether it stays awake on power written on that
  * machine through its engine while it is live, its address and its
  * `banda` written in `hosts.toml` through the desktop;
- * and Add a machine, which finds it first, then numbers a name and moves
- * an icon that clash with a machine shown, written on the new machine
- * once it first answers (decision 3). Every write here is the Person's:
+ * and Add a machine, which finds it first, then numbers a name and gives
+ * a sign for an icon that clash with a machine shown, written on the new
+ * machine once it first answers (decision 3). Every write here is the Person's:
  * the engines take them as theirs, and the desktop's calls are the
  * window's.
  */
@@ -97,7 +97,9 @@ import {
   awakeValue,
   awayWords,
   foundNamed,
+  iconLeft,
   installSteps,
+  lacksIcon,
   lidWords,
   NAME_MOST,
   pluggedInThere,
@@ -111,6 +113,7 @@ import {
   shownOn,
   testWords,
   nearOffered,
+  olderWords,
   servedWords,
   Told,
   unwritten,
@@ -732,7 +735,9 @@ function HostRow({
   const writeThere = (
     field: "name" | "icon" | AwakeKey | "serve-door",
     value: string | boolean | null,
-    away: string
+    away: string,
+    /** Its refusal in the window's words, where they say more. */
+    refusedAs?: (error: unknown) => string | undefined
   ) =>
     ask(async () => {
       const engine = kept.engine(key)
@@ -741,11 +746,16 @@ function HostRow({
         engine.status.state !== "open"
       )
         throw new Told(away)
-      await writeMachine(engine, field, value)
+      await writeMachine(engine, field, value).catch((error: unknown) => {
+        const words = refusedAs?.(error)
+        throw words === undefined ? error : new Told(words)
+      })
       return true
     })
   const rename = (field: "name" | "icon", value: string | null) =>
-    void writeThere(field, value, renameWords(name))
+    void writeThere(field, value, renameWords(name), (error) =>
+      field === "icon" && lacksIcon(error) ? olderWords(name) : undefined
+    )
   const test = () =>
     void ask(async () => {
       if (ssh === undefined) return
@@ -1346,7 +1356,7 @@ function TestFound({
 
 /**
  * Waits for the first welcome of machine `key`'s `engine`, then numbers
- * its name and moves its icon past the machines `shown` then, and writes
+ * its name and gives it a sign past the machines `shown` then, and writes
  * what changed on it, in its machine.toml (ADR 0095, decision 3). It goes
  * on if Settings closes meanwhile; what it wrote, or why that was not
  * written (`failed`), as it never throws; nothing for an engine that
@@ -1371,12 +1381,17 @@ async function settleAdded(
   })
   if (!said) return undefined
   const found = cleanNamed(said, key)
-  const settled = settle(found, shown())
+  let settled = settle(found, shown())
   try {
     if (settled.sameName !== undefined)
       await writeMachine(engine, "name", settled.named.name)
     if (settled.sameIcon !== undefined)
-      await writeMachine(engine, "icon", settled.named.icon)
+      await writeMachine(engine, "icon", settled.named.icon).catch(
+        (error: unknown) => {
+          if (!lacksIcon(error)) throw error
+          settled = iconLeft(found, settled)
+        }
+      )
     return { settled }
   } catch (error) {
     return unwritten(found, settled, error)

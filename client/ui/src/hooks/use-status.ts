@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import type { Channel, Engine, Fence, ProjectId, Status } from "@banda/contract"
-import {
-  MACHINE_NAMED,
-  type MachineIcon,
-  type Named,
-} from "@banda/contract/machines"
+import { MACHINE_NAMED, type Named } from "@banda/contract/machines"
+import { isMachineIcon } from "../components/machine-icon"
 import { kept } from "../lib/kept"
 
 /** The engine connection's status, kept current. */
@@ -66,24 +63,6 @@ function useLastSaid<T>(
   return value
 }
 
-/** The ten icons a machine takes (ADR 0095, decision 1): the compiler
- * says when the contract gains one this leaves out. */
-const ICONS: Readonly<Record<MachineIcon, true>> = {
-  laptop: true,
-  desktop: true,
-  tower: true,
-  server: true,
-  database: true,
-  storage: true,
-  router: true,
-  vm: true,
-  phone: true,
-  tablet: true,
-}
-
-const isIcon = (icon: unknown): icon is MachineIcon =>
-  typeof icon === "string" && Object.hasOwn(ICONS, icon)
-
 /** The most characters a machine's name shows. */
 const NAME_MOST = 16
 
@@ -107,8 +86,8 @@ export function cleanText(said: unknown, most: number): string {
  * it (ADR 0095, decision 2): the first text a machine writes of itself
  * that the page shows, so it is cleaned before anything draws it
  * (`cleanText`), the name cut at 16 characters. A name left empty is
- * `key`, the machine's key in `hosts.toml`, and an icon not of the ten is
- * `desktop`. Drawn as text, never as markup.
+ * `key`, the machine's key in `hosts.toml`, and an icon this window has
+ * not is `desktop`. Drawn as text, never as markup.
  */
 export function cleanNamed(said: unknown, key: string): Named {
   const { name, icon } = (
@@ -116,7 +95,7 @@ export function cleanNamed(said: unknown, key: string): Named {
   ) as { name?: unknown; icon?: unknown }
   return {
     name: cleanText(name, NAME_MOST) || key,
-    icon: isIcon(icon) ? icon : "desktop",
+    icon: isMachineIcon(icon) ? icon : "desktop",
   }
 }
 

@@ -70,7 +70,8 @@ pub(crate) fn lenient<'de, D: Deserializer<'de>>(said: D) -> Result<Option<Named
 }
 
 /// The icons a host may take, each one of Lucide's, drawn in the text's
-/// colour (ADR 0095, decision 1). None of them is drawn like an account's
+/// colour (ADR 0095, decision 1): ten devices, and the signs, which say
+/// nothing of the host and tell two of a kind apart (#4878). None of them is drawn like an account's
 /// emblem (ADR 0093), and no colour sets one machine apart: colour is the
 /// account's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
@@ -97,4 +98,64 @@ pub enum MachineIcon {
     Phone,
     /// A tablet: `tablet`.
     Tablet,
+    /// An anchor, a sign: `anchor`.
+    Anchor,
+    /// A sailboat, a sign: `sailboat`.
+    Sailboat,
+    /// A rocket, a sign: `rocket`.
+    Rocket,
+    /// A plane, a sign: `plane`.
+    Plane,
+    /// A bike, a sign: `bike`.
+    Bike,
+    /// A tent, a sign: `tent`.
+    Tent,
+    /// A mountain, a sign: `mountain`.
+    Mountain,
+    /// A pine, a sign: `tree-pine`.
+    Pine,
+    /// A palm, a sign: `tree-palm`.
+    Palm,
+    /// A leaf, a sign: `leaf`.
+    Leaf,
+    /// A flower, a sign: `flower`.
+    Flower,
+    /// A clover, a sign: `clover`.
+    Clover,
+    /// A cherry, a sign: `cherry`.
+    Cherry,
+    /// An apple, a sign: `apple`.
+    Apple,
+    /// A flame, a sign: `flame`.
+    Flame,
+    /// A snowflake, a sign: `snowflake`.
+    Snowflake,
+    /// An umbrella, a sign: `umbrella`.
+    Umbrella,
+    /// A cat, a sign: `cat`.
+    Cat,
+    /// A dog, a sign: `dog`.
+    Dog,
+    /// A bird, a sign: `bird`.
+    Bird,
+    /// A fish, a sign: `fish`.
+    Fish,
+    /// A rabbit, a sign: `rabbit`.
+    Rabbit,
+    /// A turtle, a sign: `turtle`.
+    Turtle,
+    /// A ghost, a sign: `ghost`.
+    Ghost,
+    /// A guitar, a sign: `guitar`.
+    Guitar,
+    /// A heart, a sign: `heart`.
+    Heart,
+    /// A spade, a sign: `spade`.
+    Spade,
+    /// A gem, a sign: `gem`.
+    Gem,
+    /// A feather, a sign: `feather`.
+    Feather,
+    /// A castle, a sign: `castle`.
+    Castle,
 }

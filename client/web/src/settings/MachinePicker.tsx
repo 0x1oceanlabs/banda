@@ -1,19 +1,20 @@
 /**
  * A machine's name and icon, as Settings → Machines edits them (ADR 0095,
- * decisions 1 and 9): its name in a field, up to 16 characters; the ten
- * icons, those other machines have greyed and still taken; and how it
+ * decisions 1 and 9): its name in a field, up to 16 characters; the
+ * icons in their two groups, those other machines have greyed and still
+ * taken; and how it
  * shows, on a label (the full form) and on a row (the compact form, after
  * the Project). The name is written on Enter or as the field loses the
  * focus, an icon as it is picked; where, the caller says.
  */
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import type { ProjectSummary } from "@banda/contract"
 import type { MachineIcon as Icon, Named } from "@banda/contract/machines"
 import { Input } from "@banda/ui/components/input"
 import { MachineIcon, MachineMark } from "@banda/ui/components/machine-icon"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { cn } from "@banda/ui/lib/utils"
-import { ICON_WORDS, ICONS, NAME_MOST } from "./machines"
+import { ICON_GROUPS, ICON_WORDS, NAME_MOST } from "./machines"
 
 export function MachinePicker({
   named,
@@ -46,9 +47,7 @@ export function MachinePicker({
   }
   const holders = [
     ...new Set(
-      ICONS.filter((icon) => icon !== named.icon).flatMap(
-        (icon) => taken.get(icon) ?? []
-      )
+      [...taken].flatMap(([icon, has]) => (icon === named.icon ? [] : has))
     ),
   ]
   return (
@@ -74,36 +73,43 @@ export function MachinePicker({
       <div
         role="radiogroup"
         aria-label="Machine icon"
-        className="grid grid-cols-5 gap-1"
+        className="flex flex-col gap-1"
       >
-        {ICONS.map((icon) => {
-          const on = icon === named.icon
-          const has = taken.get(icon) ?? []
-          return (
-            <button
-              key={icon}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              aria-label={ICON_WORDS[icon]}
-              title={
-                has.length > 0
-                  ? `${ICON_WORDS[icon]} · ${has.join(", ")} has it`
-                  : ICON_WORDS[icon]
-              }
-              disabled={disabled}
-              data-taken={has.length > 0 || undefined}
-              onClick={() => !on && onIcon(icon)}
-              className={cn(
-                "flex aspect-square items-center justify-center rounded-control text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none",
-                on && "bg-accent text-foreground ring-1 ring-ring",
-                !on && has.length > 0 && "opacity-40"
-              )}
-            >
-              <MachineIcon icon={icon} size={20} />
-            </button>
-          )
-        })}
+        {ICON_GROUPS.map(({ title, icons }) => (
+          <Fragment key={title}>
+            <div className="text-meta text-muted-foreground">{title}</div>
+            <div className="grid grid-cols-8 gap-0.5">
+              {icons.map((icon) => {
+                const on = icon === named.icon
+                const has = taken.get(icon) ?? []
+                return (
+                  <button
+                    key={icon}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={ICON_WORDS[icon]}
+                    title={
+                      has.length > 0
+                        ? `${ICON_WORDS[icon]} · ${has.join(", ")} has it`
+                        : ICON_WORDS[icon]
+                    }
+                    disabled={disabled}
+                    data-taken={has.length > 0 || undefined}
+                    onClick={() => !on && onIcon(icon)}
+                    className={cn(
+                      "flex aspect-square items-center justify-center rounded-control text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none",
+                      on && "bg-accent text-foreground ring-1 ring-ring",
+                      !on && has.length > 0 && "opacity-40"
+                    )}
+                  >
+                    <MachineIcon icon={icon} size={20} />
+                  </button>
+                )
+              })}
+            </div>
+          </Fragment>
+        ))}
       </div>
       {holders.length > 0 && (
         <p className="text-meta text-muted-foreground">

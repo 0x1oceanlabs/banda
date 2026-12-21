@@ -6,4 +6,4 @@
  * emblem (ADR 0093), and no colour sets one machine apart: colour is the
  * account's.
  */
-export type MachineIcon = "laptop" | "desktop" | "tower" | "server" | "database" | "storage" | "router" | "vm" | "phone" | "tablet";
+export type MachineIcon = "laptop" | "desktop" | "tower" | "server" | "database" | "storage" | "router" | "vm" | "phone" | "tablet" | "anchor" | "sailboat" | "rocket" | "plane" | "bike" | "tent" | "mountain" | "pine" | "palm" | "leaf" | "flower" | "clover" | "cherry" | "apple" | "flame" | "snowflake" | "umbrella" | "cat" | "dog" | "bird" | "fish" | "rabbit" | "turtle" | "ghost" | "guitar" | "heart" | "spade" | "gem" | "feather" | "castle";

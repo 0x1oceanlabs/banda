@@ -39,7 +39,7 @@ test("another machine's name is cut at 16 characters, with no control or format 
   expect(name("<b>arc</b>").name).toBe("<b>arc</b>")
 })
 
-test("a name left empty is the machine's key in hosts.toml, and an icon not of the ten is desktop", () => {
+test("a name left empty is the machine's key in hosts.toml, and an icon this window has not is desktop", () => {
   expect(cleanNamed({ name: "", icon: "laptop" }, "m1pro")).toEqual({
     name: "m1pro",
     icon: "laptop",

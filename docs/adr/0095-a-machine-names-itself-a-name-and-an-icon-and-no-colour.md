@@ -104,6 +104,18 @@ Machines) and `clip-notes.png`.
      | `phone` | `smartphone` | a phone |
      | `tablet` | `tablet` | a tablet |
 
+     _Amended 2026-12-21 (Roma, #4878): a Task's row in the new window
+     shows the icon with no name, so two laptops looked the same. Beside
+     the ten devices the icon may be one of thirty signs, which say
+     nothing of the machine: `anchor`, `sailboat`, `rocket`, `plane`,
+     `bike`, `tent`, `mountain`, `pine`, `palm`, `leaf`, `flower`,
+     `clover`, `cherry`, `apple`, `flame`, `snowflake`, `umbrella`,
+     `cat`, `dog`, `bird`, `fish`, `rabbit`, `turtle`, `ghost`, `guitar`,
+     `heart`, `spade`, `gem`, `feather`, `castle`. None is an account's
+     emblem or a mark the window has for something else, as a star, a
+     moon, a crown or a cup are. An icon a build does not know draws as
+     `desktop`, as before._
+
    - None looks like one of the fifteen account emblems (ADR 0093,
      decision 2), even drawn grey. `square-terminal` is left out: it is
      Codex's `>_`, and a terminal's. So is `server-cog`: at 12 px it reads
@@ -200,6 +212,11 @@ Machines) and `clip-notes.png`.
      `tower` → `database`, and writes that there too. Other icons stay as
      they are: two laptops keep one icon, and their names tell them
      apart.
+
+     _Amended 2026-12-21 (Roma, #4878): one rule for every icon. A new
+     machine whose icon a machine shown has takes the first sign none
+     has, written on it as its number is; an older Banda there, which has
+     not the signs, keeps its own icon._
 
 4. **This machine is not named, unless the Person asks.**
    - Its rows and its Panes carry no machine: no name means here. With

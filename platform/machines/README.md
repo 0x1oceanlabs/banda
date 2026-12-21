@@ -2,8 +2,8 @@
 
 `platform/machines`, a part of the platform. What this machine is called and
 drawn by, the same in every window that shows it: a name of up to 16
-characters and one of ten icons, as its own machine.toml says, else as Banda
-finds them from its hostname and what it is (ADR 0095). The engine says them
+characters and an icon, a device or a sign, as its own machine.toml says,
+else as Banda finds them from its hostname and what it is (ADR 0095). The engine says them
 in its welcome, and on the stream machine.named as they change; only the
 Person changes them. It also keeps the machine from idle sleep while its
 Agents work, while on power if the Person says so, and by the Person's hand

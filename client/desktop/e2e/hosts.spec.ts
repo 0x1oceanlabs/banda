@@ -3069,7 +3069,7 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
     "Cloud is taken, so Add names the new machine Cloud 2 and writes that on it."
   )
   await expect(found).toContainText(
-    "Cloud has the server icon, so Add gives the new machine the tower."
+    "Cloud has the server icon, so Add gives the new machine the anchor."
   )
   await settingsShot(page, "5-add")
   await found.getByRole("button", { name: "Add" }).click()
@@ -3080,13 +3080,13 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
     .toBe('[[hosts]]\nname = "arc"\nssh = "arc"\n')
   await expect
     .poll(() => readFileSync(arcs, "utf8"))
-    .toMatch(/name = "Cloud 2"\nicon = "tower"/)
+    .toMatch(/name = "Cloud 2"\nicon = "anchor"/)
   // Its row opens, as the link still names arc.
   const header = row.getByRole("button", { expanded: true })
   await expect(header).toContainText("Cloud 2")
-  await expect(header.locator('[data-machine-icon="tower"]')).toBeVisible()
+  await expect(header.locator('[data-machine-icon="anchor"]')).toBeVisible()
   await expect(settings).toContainText(
-    "Added Cloud 2. Written on it: the name Cloud 2 and the tower icon. Change it in its row."
+    "Added Cloud 2. Written on it: the name Cloud 2 and the anchor icon. Change it in its row."
   )
   await expect(
     arcOf(page, "Cloud 2").getByText("Bench window tests")

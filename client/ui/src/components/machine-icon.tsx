@@ -1,7 +1,8 @@
 /**
  * Another machine as the window draws it (ADR 0095, decision 1): one of
- * ten Lucide icons in the text's colour, muted, with no ground and no
- * colour of its own, as colour is the account's; and its name, as its
+ * Lucide's icons, a device or a sign, in the text's colour, muted, with
+ * no ground and no colour of its own, as colour is the account's; and its
+ * name, as its
  * engine said it and the page cleaned it (`cleanNamed`), drawn as text.
  * The compact form, on a row: the icon at 12 px and the name in
  * `text-meta`. The full form, on a label or a Pane's header: the icon at
@@ -9,17 +10,47 @@
  */
 import type { MachineIcon as Icon, Named } from "@banda/contract/machines"
 import {
+  AnchorIcon,
+  AppleIcon,
+  BikeIcon,
+  BirdIcon,
+  CastleIcon,
+  CatIcon,
+  CherryIcon,
+  CloverIcon,
   DatabaseIcon,
+  DogIcon,
+  FeatherIcon,
+  FishIcon,
+  FlameIcon,
+  FlowerIcon,
+  GemIcon,
+  GhostIcon,
+  GuitarIcon,
   HardDriveIcon,
+  HeartIcon,
   LaptopIcon,
+  LeafIcon,
   type LucideIcon,
   MonitorCloudIcon,
   MonitorIcon,
+  MountainIcon,
   PcCaseIcon,
+  PlaneIcon,
+  RabbitIcon,
+  RocketIcon,
   RouterIcon,
+  SailboatIcon,
   ServerIcon,
   SmartphoneIcon,
+  SnowflakeIcon,
+  SpadeIcon,
   TabletIcon,
+  TentIcon,
+  TreePalmIcon,
+  TreePineIcon,
+  TurtleIcon,
+  UmbrellaIcon,
 } from "lucide-react"
 import { cn } from "@banda/ui/lib/utils"
 
@@ -34,7 +65,42 @@ const DRAWN: Readonly<Record<Icon, LucideIcon>> = {
   vm: MonitorCloudIcon,
   phone: SmartphoneIcon,
   tablet: TabletIcon,
+  anchor: AnchorIcon,
+  sailboat: SailboatIcon,
+  rocket: RocketIcon,
+  plane: PlaneIcon,
+  bike: BikeIcon,
+  tent: TentIcon,
+  mountain: MountainIcon,
+  pine: TreePineIcon,
+  palm: TreePalmIcon,
+  leaf: LeafIcon,
+  flower: FlowerIcon,
+  clover: CloverIcon,
+  cherry: CherryIcon,
+  apple: AppleIcon,
+  flame: FlameIcon,
+  snowflake: SnowflakeIcon,
+  umbrella: UmbrellaIcon,
+  cat: CatIcon,
+  dog: DogIcon,
+  bird: BirdIcon,
+  fish: FishIcon,
+  rabbit: RabbitIcon,
+  turtle: TurtleIcon,
+  ghost: GhostIcon,
+  guitar: GuitarIcon,
+  heart: HeartIcon,
+  spade: SpadeIcon,
+  gem: GemIcon,
+  feather: FeatherIcon,
+  castle: CastleIcon,
 }
+
+/** Whether `icon`, as a machine says it, is one this window draws: a
+ * newer Banda's may be none. */
+export const isMachineIcon = (icon: unknown): icon is Icon =>
+  typeof icon === "string" && Object.hasOwn(DRAWN, icon)
 
 /** A machine's icon, at `size` px, drawn only: its name says it. */
 export function MachineIcon({
