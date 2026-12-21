@@ -8,7 +8,7 @@ import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { useMinute } from "@banda/ui/hooks/use-now"
 import type { CSSProperties } from "react"
-import { Meta, ProjectEnd } from "../cards/parts"
+import { Meta, ProjectBadge } from "../cards/parts"
 import { ROW_ACT, RowActs, rowLook } from "../cards/row"
 import type { Tone } from "../cards/model"
 import { CardTime } from "../cards/Time"
@@ -112,7 +112,7 @@ export function PaneRow({
                   </span>
                 )
               )}
-              {summary && !under && <ProjectEnd project={summary} />}
+              {summary && !under && <ProjectBadge project={summary} />}
             </span>
             <span data-acts-room="" className="[grid-area:1/1]" />
           </span>

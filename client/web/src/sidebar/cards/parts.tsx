@@ -190,9 +190,9 @@ export function ProjectName({ project }: { project: ProjectSummary }) {
   )
 }
 
-/** A Project's sign alone, at a card's end, its name in its tooltip,
+/** A Project's sign alone, its name in its tooltip,
  * with the Arc that leads the Task, and whether that Arc is away. */
-export function ProjectEnd({
+export function ProjectBadge({
   project,
   leader,
 }: {

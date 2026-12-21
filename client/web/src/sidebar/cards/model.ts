@@ -37,7 +37,7 @@ import type { OnRow } from "../model/machine-on-row"
  * out; and how many lines each card has, the same everywhere (`card` in
  * `sidebar.toml`, decision 9 as amended again), three where it says
  * `"section"`. In `sections` (ADR 0188; #2742, rows 7, 8 and 15) each
- * ends with its Project's sign, the call's colour is on its mark alone,
+ * shows its Project's sign after the Mark, which alone takes the call's colour,
  * and `"section"`, the default, gives its place's lines: two in Your
  * turn, one anywhere else; else one or two everywhere, as it says, three
  * being two there, which has no third line (Roma, 2026-12-18; #4241). */
@@ -107,8 +107,8 @@ export type Slot =
    * (decision 8; F2): its number, or how many with `of`, and how the one
    * that most needs the Person stands. */
   | { kind: "pull"; number: number; of: number; state?: PullState }
-  /** Its Project's sign and name, on line 3; its sign `alone` at the end
-   * of a card in sections. */
+  /** Its Project's sign and name, on line 3; its sign `alone` after the
+   * Mark in sections. */
   | { kind: "project"; project: ProjectSummary; alone?: true }
   /** In the Project's place on line 3, a child's parent: ↳ and its
    * title (decision 24). */
@@ -132,10 +132,8 @@ export type Says = Extract<Slot, { kind: "says" }>
 
 export type PullChip = Extract<Slot, { kind: "pull" }>
 
-/** One line of a card: what stands at its left, and at its right; and
- * what `stays` before its right under the pointer, where a row's acts
- * take its right's place alone. */
-export type Line = { left: Slot[]; right: Slot[]; stays?: Slot[] }
+/** Under the pointer the row's actions replace the first line's right. */
+export type Line = { left: Slot[]; right: Slot[] }
 
 export type CardModel = {
   /** Where its Thread stands now, which its words say. */
@@ -237,9 +235,12 @@ export function cardOf(input: CardOf): CardModel {
   // Line 2's word: what it waits on, before its call's.
   const word =
     stand === "waits_on" ? "Waits on" : callWord(tone, listed.heldMessage)
+  const sign: Slot[] = view.sections
+    ? [{ kind: "project", project: row.project, alone: true }]
+    : []
   const lines: [Line, Line, Line] = [
     {
-      left: [{ kind: "mark", look }, { kind: "title" }],
+      left: [{ kind: "mark", look }, ...sign, { kind: "title" }],
       right: [
         ...(listed.plan ? [{ kind: "plan" as const, ...listed.plan }] : []),
         { kind: "time" },
@@ -310,7 +311,7 @@ export function cardOf(input: CardOf): CardModel {
     place,
     title: listed.title,
     ...(view.sections
-      ? sectionLines(lines, two, row)
+      ? sectionLines(lines, two, listed.planMode)
       : { lines: linesAt(lines, view.lines === "section" ? 3 : view.lines) }),
     ...(tone ? { tone } : {}),
     ...(word ? { word } : {}),
@@ -372,18 +373,17 @@ const iconOf = (third: Line): Slot[] =>
 function sectionLines(
   [first, second, third]: readonly [Line, Line, Line],
   two: boolean,
-  { project, listed }: Row
+  planMode: boolean | undefined
 ): Pick<CardModel, "lines" | "section"> {
   const lines: Line[] = [
     {
       left: first.left,
-      stays: [{ kind: "project", project, alone: true }],
       right: [{ kind: "time" }],
     },
   ]
   const machine = iconOf(third)
   const plan = first.right.filter((slot) => slot.kind === "plan")
-  const mode: Slot[] = listed.planMode ? [{ kind: "planMode" }] : []
+  const mode: Slot[] = planMode ? [{ kind: "planMode" }] : []
   if (!two) {
     return {
       lines,
@@ -392,9 +392,9 @@ function sectionLines(
   }
   lines.push({
     left: second.left,
-    right: [...(listed.planMode ? mode : plan), ...machine],
+    right: [...(planMode ? mode : plan), ...machine],
   })
-  return { lines, section: { hidden: listed.planMode ? plan : [] } }
+  return { lines, section: { hidden: planMode ? plan : [] } }
 }
 
 /** `machine`'s slot on `row`'s card: by its name too, unless it shows by
@@ -656,7 +656,7 @@ export function spokenOf(
   const name = [card.title, word, timeSaid(timeShown(card), at)].join(", ")
   const said = card.does ? [workSaid(card, at, agoSaid)] : []
   for (const line of card.lines)
-    for (const slot of [...line.left, ...(line.stays ?? []), ...line.right])
+    for (const slot of [...line.left, ...line.right])
       said.push(...slotSaid(slot, at))
   for (const slot of card.section?.hidden ?? [])
     said.push(...slotSaid(slot, at))

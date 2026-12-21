@@ -93,8 +93,8 @@ const card = (of: Row, more: Partial<Omit<CardOf, "row">> = {}): CardModel =>
 /** What each line of `card` holds, by kind: left | right. */
 const kinds = ({ lines }: CardModel) =>
   lines.map(
-    ({ left, stays = [], right }) =>
-      `${left.map((slot) => slot.kind).join(" ")} | ${[...stays, ...right].map((slot) => slot.kind).join(" ")}`
+    ({ left, right }) =>
+      `${left.map((slot) => slot.kind).join(" ")} | ${right.map((slot) => slot.kind).join(" ")}`
   )
 
 // ADR 0168: what it waits on stands in its time's place on a card of one
@@ -275,19 +275,18 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       })
     expect(
       kinds(at("turn", { plan: { done: 2, of: 5, waits: false } }))
-    ).toEqual(["mark title | project time", "says | plan machine"])
+    ).toEqual(["mark project title | time", "says | plan machine"])
     for (const place of ["open", "working", "later", "archived"] as const) {
-      expect(kinds(at(place))).toEqual(["mark title | project time"])
+      expect(kinds(at(place))).toEqual(["mark project title | time"])
       // A step that waits for the Person is still heard on a row.
       const planned = at(place, { plan: { done: 2, of: 5, waits: true } })
-      expect(kinds(planned)).toEqual(["mark title | project time"])
+      expect(kinds(planned)).toEqual(["mark project title | time"])
       expect(spokenOf(planned, NOW).description).toContain(
         "Plan 2 of 5, a step waits for you"
       )
     }
-    // Under the pointer its acts take its time's place alone: the sign
-    // stays, the last of what does.
-    expect(at("open").lines[0]!.stays?.at(-1)).toEqual({
+    // Under the pointer only the time gives way to the actions.
+    expect(at("open").lines[0]!.left[1]).toEqual({
       kind: "project",
       project: banda,
       alone: true,
@@ -322,7 +321,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       view: SECTIONS,
     })
     expect(kinds(started)).toEqual([
-      "mark title | project time",
+      "mark project title | time",
       "says | machine",
     ])
     expect(spokenOf(started, NOW).description).toContain(
@@ -332,7 +331,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
     // The Arc is still heard on both sizes.
     const led = { child: { parent: "Arc", arc: { away: false } } }
     const turn = card(row("turn", { parent: "t0" }), { ...led, view: SECTIONS })
-    expect(kinds(turn)).toEqual(["mark title | project time", "says | "])
+    expect(kinds(turn)).toEqual(["mark project title | time", "says | "])
     expect(spokenOf(turn, NOW).description).toContain("Led by Arc")
     // Outside sections no orb is drawn, and it is heard as started.
     expect(
@@ -343,7 +342,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       place: "open",
       view: SECTIONS,
     })
-    expect(kinds(open)).toEqual(["mark title | project time"])
+    expect(kinds(open)).toEqual(["mark project title | time"])
     expect(spokenOf(open, NOW).description).toContain("Led by Arc")
     // An Arc out of reach is heard away.
     const gone = card(row("turn", { parent: "t0" }), {
@@ -365,7 +364,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
           view: SECTIONS,
         })
       )
-    ).toEqual(["mark title | project time", "works | "])
+    ).toEqual(["mark project title | time", "works | "])
     const waits = card(
       row("waits_on", {
         mark: "rest",
@@ -373,7 +372,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       }),
       { view: SECTIONS }
     )
-    expect(kinds(waits)).toEqual(["mark title | project time"])
+    expect(kinds(waits)).toEqual(["mark project title | time"])
     expect(waits.time.kind).toBe("ago")
     expect(spokenOf(waits, NOW).description).toContain("Waits on #7")
     // One that waits on a fact and calls too is heard by what it waits

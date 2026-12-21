@@ -35,8 +35,8 @@ import { inSections, pickedOf, useView, ViewContext } from "./view"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 
 /** A card's Project sign in its Project's menu, as the list hands it:
- * with its name it fills line 3's left; alone, in sections, it is a
- * line's end. */
+ * with its name it fills line 3's left; alone, in sections, it
+ * keeps its width beside the Mark. */
 const signMenu = (
   project: ProjectSummary,
   sign: ReactElement,

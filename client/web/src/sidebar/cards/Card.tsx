@@ -18,12 +18,10 @@ import { ChildArrow } from "./parts"
 import { ROW_ACT, RowActs, rowLook } from "./row"
 
 /** One line of a card, drawn: what stands at its left, and at its right;
- * none at its right leaves it out. What `stays` stands before its right,
- * and keeps its place under the pointer. */
+ * none at its right leaves it out. */
 export type CardLine = {
   left: ReactNode
   right?: ReactNode
-  stays?: ReactNode
 }
 
 /** What a press on a card runs: an action by its id, with its args, as
@@ -219,16 +217,10 @@ function Line({
     >
       {first && under && <ChildArrow className="w-2.5" />}
       {line.left}
-      {line.stays && (
-        <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {line.stays}
-        </span>
-      )}
       {room ? (
         <span
           className={cn(
-            !line.stays && "ml-auto",
-            "grid shrink-0 items-center justify-items-end",
+            "ml-auto grid shrink-0 items-center justify-items-end",
             WAITS
           )}
         >
@@ -244,8 +236,7 @@ function Line({
         line.right && (
           <span
             className={cn(
-              !line.stays && "ml-auto",
-              "flex shrink-0 items-center justify-end gap-1.5",
+              "ml-auto flex shrink-0 items-center justify-end gap-1.5",
               WAITS
             )}
           >

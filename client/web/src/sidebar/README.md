@@ -104,8 +104,9 @@ of tabs has no folder, and an Arc stands there as the Task it is.
 
 By section the list draws two lines in Your turn and for a wait with
 the Agent's words, one elsewhere. An explicit size applies everywhere,
-with three drawn as two. In both sizes the Mark and title share the
-first line with the Project Sign and time (ADR 0206). Working uses
+with three drawn as two. At both sizes the first line shows the Mark,
+Project Sign, title and time. The second line starts under the Sign
+(ADRs 0206 and 0209). Working uses
 Open's title and time contrast. The Mark stays blue, and Tasks waiting
 on a fact stay dimmer. Line two gives
 the question, result, work or wait directly. It ends with Plan mode or
@@ -123,7 +124,7 @@ pointer too. A card put off or archived leaves at once. Even with
 Later or Archive unfolded it joins that section only when the pointer
 leaves, like any new card (ADR 0098, decision 6).
 Under the pointer only a card's time gives way to its acts on both
-sizes (`Line.stays`): its sign stays, with its tooltip and its menu
+sizes. The Sign keeps its tooltip and its menu
 (#2742, row 83).
 
 ## The open Panes

@@ -23,7 +23,8 @@ const NONE: ReadonlySet<string> = new Set()
  * and the keys walk both as one list. It is the sidebar's list as its tabs
  * show it, the same cards, pick, keys and acts, from the one answer
  * (`sidebarOf`), with no tabs, no groups and no other machine's part: each
- * card ends with its Project's sign. `look` is `sidebar.toml` as the Window resolves it.
+ * card shows its Project's sign after the Mark (ADR 0209). `look` is
+ * `sidebar.toml` as the Window resolves it.
  * Which card is the open one it reads from Here (`useCurrent`); it is
  * handed no verb. Over the card, in a window too narrow for both, it
  * lets itself go as the list over the Strip does, by the `Dismiss` its
