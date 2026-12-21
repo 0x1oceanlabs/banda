@@ -15,6 +15,7 @@ import {
   placeOf,
   send,
   sidebarOf,
+  sized,
   startWindow,
   textOf,
   threadNamed,
@@ -566,4 +567,67 @@ test("Alt+L reveals the current card after scrolling away and Enter uncovers its
   await expect(sidebar).toBeHidden()
   await page.keyboard.type("back")
   await expect(chat).toContainText("back")
+})
+
+test("in a narrow window the list shown in the card's place has the keys: the arrows pick, and Esc or Alt+A again gives them back to the chat; beside the card, Alt+A leaves them there (#4823)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await addWork(window)
+  for (const text of ["read one", "read two"]) await send(window, text)
+  const sidebar = sidebarOf(page)
+  const list = sidebar.getByRole("listbox")
+  const one = cardOf(sidebar, "read one")
+  const two = cardOf(sidebar, "read two")
+  await two.click()
+  await leaveSidebar(page)
+  const chat = page.getByRole("textbox", { name: "Message to Fake AI" })
+  await expect(chat).toBeFocused()
+
+  // Beside the card, the focus stays in the chat.
+  await page.keyboard.press("Alt+A")
+  await expect(sidebar).toHaveCount(0)
+  await page.keyboard.press("Alt+A")
+  await expect(sidebar).toBeVisible()
+  await expect(chat).toBeFocused()
+
+  await sized(window, 700, 800)
+  await expect(sidebar).toBeHidden()
+  await page.keyboard.press("Alt+A")
+  await expect(list).toBeFocused()
+  await expect(two).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("ArrowUp")
+  await expect(one).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Escape")
+  await expect(sidebar).toBeHidden()
+  await expect(chat).toBeFocused()
+
+  await page.keyboard.press("Alt+A")
+  await expect(list).toBeFocused()
+  await page.keyboard.press("Alt+A")
+  await expect(sidebar).toBeHidden()
+  await expect(chat).toBeFocused()
+
+  // By the logo and by the way back at the card's head too.
+  await page.locator("[data-logo]").click()
+  await expect(list).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(chat).toBeFocused()
+  await page.getByRole("button", { name: /^Back to the list/ }).click()
+  await expect(list).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(chat).toBeFocused()
+
+  // Shown under Settings, it has them once Settings goes.
+  window.banda("act", "settings.open")
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  const inSettings = () =>
+    settings.evaluate((settings) => settings.contains(document.activeElement))
+  await expect.poll(inSettings).toBe(true)
+  await page.keyboard.press("Alt+A")
+  await expect(sidebar).toBeVisible()
+  await page.waitForTimeout(200)
+  expect(await inSettings()).toBe(true)
+  await page.keyboard.press("Escape")
+  await expect(settings).toBeHidden()
+  await expect(list).toBeFocused()
 })
