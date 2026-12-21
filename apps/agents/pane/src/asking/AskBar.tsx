@@ -1,13 +1,21 @@
-/**
- * The line over the composer while Questions wait in the chat (ADR 0199,
- * #3805): how many, and the first of them. It opens to a row for each,
- * and a row goes to its Question. It answers none.
- */
-import { useState } from "react"
-import { useNow } from "@banda/ui/hooks/use-now"
-import { cn } from "@banda/ui/lib/utils"
+/** The line over the composer (ADR 0199, 0210). It takes the Person to
+ * a Question in the chat. Only several need a menu. */
+import { useCallback, useRef, useState } from "react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@banda/ui/components/dropdown-menu"
+import { useMinute } from "@banda/ui/hooks/use-now"
+import { watchWidth } from "@banda/ui/hooks/use-wider-than"
 import { short } from "@banda/ui/lib/words"
-import { ChevronDownIcon } from "lucide-react"
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronUpIcon,
+  CornerRightUpIcon,
+} from "lucide-react"
 import { AskMark } from "./AskMark"
 
 /** A Question that waits, as the line says it. */
@@ -22,72 +30,182 @@ export type Waits = {
   at: number
 }
 
-const MINUTE = 60_000
-
-export function AskBar({
-  waits,
-  onGo,
-}: {
-  /** The Questions that wait, the first asked first; at least one. */
+type Props = {
+  /** The Thread's Questions first, then those it points at. At least one. */
   waits: readonly Waits[]
+  inView: (id: string) => boolean
   onGo: (id: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const now = useNow(MINUTE, open)
+}
+
+export function AskBar(props: Props) {
+  const { waits, onGo } = props
   const [first] = waits
+  const many = waits.length > 1
+  const line = (
+    <button
+      type="button"
+      onClick={many ? undefined : () => onGo(first.id)}
+      title={first.who ? `${first.who}: ${first.words}` : first.words}
+      className="group flex h-9 w-full min-w-0 items-center gap-2.5 rounded-card border bg-block px-3 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-popup-open:bg-muted @max-md:gap-2"
+    >
+      <span className="flex shrink-0 items-center gap-1.5 text-meta font-semibold text-attention">
+        <AskMark other={!many && first.other} />
+        {many ? (
+          <span>
+            {waits.length}
+            <span className="@max-md:sr-only"> questions</span>
+          </span>
+        ) : (
+          "Question"
+        )}
+      </span>
+      <span aria-hidden className="h-3.5 w-px shrink-0 bg-input" />
+      <span className="min-w-0 flex-1 truncate text-ui">{first.words}</span>
+      {many ? (
+        <ChevronUpIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--dur-fast) group-data-popup-open:rotate-180 motion-reduce:transition-none" />
+      ) : (
+        <CornerRightUpIcon className="size-4 shrink-0 text-muted-foreground" />
+      )}
+    </button>
+  )
   return (
     <div
       role="group"
       aria-label="Questions that wait"
-      className="flex shrink-0 flex-col overflow-hidden rounded-card border [border-color:color-mix(in_srgb,var(--attention)_35%,var(--border))] bg-block text-meta"
+      className="@container shrink-0"
     >
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex h-8 w-full shrink-0 items-center gap-2.5 rounded-card pr-2.5 pl-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-      >
-        <span className="flex shrink-0 items-center gap-1.5 font-semibold text-attention">
-          <AskMark />
-          {waits.length === 1
-            ? "1 question waits"
-            : `${waits.length} questions wait`}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">
-          {!open && (first.who ? `${first.who}: ${first.words}` : first.words)}
-        </span>
-        <ChevronDownIcon
-          aria-hidden
-          className={cn(
-            "size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--dur-fast) motion-reduce:transition-none",
-            open && "rotate-180"
-          )}
-        />
-      </button>
-      {open && (
-        <ul className="max-h-48 overflow-y-auto px-1 pb-1">
-          {waits.map(({ id, who, other, words, at }) => (
-            <li key={id}>
-              <button
-                type="button"
-                onClick={() => onGo(id)}
-                className="flex h-7.5 w-full items-center gap-2 rounded-control px-2.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-              >
-                <AskMark other={other} />
-                {who && (
-                  <span className="max-w-32 shrink-0 truncate text-muted-foreground">
-                    {who}
-                  </span>
-                )}
-                <span className="min-w-0 flex-1 truncate">{words}</span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {short(at, now)}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {many ? (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger render={line} />
+          <DropdownMenuContent
+            aria-label="Open questions"
+            side="top"
+            sideOffset={6}
+            className="flex w-(--anchor-width) flex-col overflow-hidden"
+          >
+            <QuestionList {...props} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        line
       )}
     </div>
+  )
+}
+
+/** Keep the heading and the way to more rows in view. Measure actual
+ * rows, as a long title can wrap and the room above the line varies. */
+function QuestionList({ waits, inView, onGo }: Props) {
+  const now = useMinute()
+  const rows = useRef<HTMLDivElement>(null)
+  const [below, setBelow] = useState<number>()
+  const measure = useCallback((fit = false) => {
+    const view = rows.current
+    if (!view) return
+    // On opening and reflow, fit whole rows up to the CSS limit. A
+    // Question taller than the space can still be read by scrolling.
+    if (fit) view.style.height = ""
+    const items = view.firstElementChild!.children
+    const top = view.scrollTop
+    const end = top + view.clientHeight
+    for (let i = 0; i < items.length; i++) {
+      const row = items[i] as HTMLElement
+      if (row.offsetTop + row.offsetHeight <= end + 1) continue
+      const room = row.offsetTop - top
+      if (fit && room > 0) view.style.height = `${room}px`
+      setBelow(items.length - i)
+      return
+    }
+    setBelow(top > 0 ? 0 : undefined)
+  }, [])
+  const watch = useCallback(
+    (content: HTMLDivElement) => {
+      const resize = watchWidth(content, () =>
+        measure(!rows.current?.scrollTop)
+      )
+      const space = watchWidth(content.parentElement!, () => measure())
+      return () => {
+        resize()
+        space()
+      }
+    },
+    [measure]
+  )
+  const page = () => {
+    const view = rows.current!
+    if (below) {
+      // Page from the first unread row, even if its title wrapped.
+      const items = view.firstElementChild!.children
+      const next = items[items.length - below]
+      if (!(next instanceof HTMLElement) || next.offsetTop <= view.scrollTop) {
+        view.scrollTop += view.clientHeight
+        return
+      }
+      view.scrollTop = next.offsetTop
+    } else view.scrollTop = 0
+    measure(true)
+  }
+  return (
+    <>
+      <div className="flex shrink-0 items-center justify-between px-2.5 py-1.5 text-meta">
+        <span className="font-semibold">Open questions</span>
+        {waits.every((one, i) => !i || waits[i - 1].at <= one.at) && (
+          <span className="text-muted-foreground">Oldest first</span>
+        )}
+      </div>
+      <div
+        ref={rows}
+        onScroll={() => measure()}
+        className="relative max-h-56 overflow-y-auto overscroll-contain"
+      >
+        <div ref={watch}>
+          {waits.map(({ id, who, other, words, at }) => (
+            <DropdownMenuItem
+              key={id}
+              label={words}
+              onClick={() => onGo(id)}
+              className="gap-2.5 px-2.5 py-2"
+            >
+              <span className="grid w-3 shrink-0 place-items-center">
+                <AskMark other={other} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium wrap-anywhere">{words}</span>
+                <span className="mt-0.5 block truncate text-meta text-muted-foreground">
+                  {who && `${who} · `}
+                  {short(at, now)}
+                </span>
+              </span>
+              {inView(id) ? (
+                <span className="shrink-0 text-meta text-muted-foreground">
+                  In view
+                </span>
+              ) : (
+                <CornerRightUpIcon className="size-3.5" />
+              )}
+            </DropdownMenuItem>
+          ))}
+        </div>
+      </div>
+      {below !== undefined && (
+        <DropdownMenuItem
+          closeOnClick={false}
+          className="shrink-0 justify-center border-t text-meta text-muted-foreground"
+          onClick={page}
+        >
+          {below ? (
+            <>
+              <ArrowDownIcon className="size-3.5" />
+              {below} more
+            </>
+          ) : (
+            <>
+              <ArrowUpIcon className="size-3.5" />
+              Back to top
+            </>
+          )}
+        </DropdownMenuItem>
+      )}
+    </>
   )
 }

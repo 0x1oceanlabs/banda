@@ -204,7 +204,8 @@ The Thread's Pane and the Message box, as the Person sees them.
 | [0094](0094-a-thread-opens-where-what-the-person-has-not-seen-begins.md) | A Thread opens where what the Person has not seen begins | done | three scroll rules, each held by a window test |
 | [0114](0114-a-new-thread-says-whom-it-writes-to-and-where-and-the-message-box-says-who-and-how.md) | A new Thread says whom it writes to and where, and the Message box says who and how | done | start phrase, who and how pickers, agents.toml [models]; amends 0031 decisions 3, 6 |
 | [0193](0193-what-a-reply-shows-is-looked-at-in-quick-look-and-kept-as-a-pane.md) | What a reply shows is looked at in Quick Look and kept as a Pane | **standing** | amends 0037 (6), adds to 0073 (7); nothing built (#3467) |
-| [0199](0199-in-the-new-window-a-question-stands-in-the-chat-and-a-line-over-the-composer-counts-them.md) | In the new window a Question stands in the chat, and a line over the composer counts them | **standing** | replaces 0058 (6), first point, for the new window; the docked place goes with the old one (#2742); #3805 |
+| [0199](0199-in-the-new-window-a-question-stands-in-the-chat-and-a-line-over-the-composer-counts-them.md) | In the new window a Question stands in the chat, and a line over the composer counts them | **standing** | replaces 0058 (6), first point, for the new window; the docked place goes with the old one (#2742); #3805; 0210 amends decision 2 |
+| [0210](0210-the-line-goes-straight-to-a-question-that-waits-alone.md) | The line goes straight to a Question that waits alone | **standing** | amends 0199 (2) in the new window |
 
 ### The window
 

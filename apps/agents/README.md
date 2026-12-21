@@ -1095,9 +1095,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   where the answer is all it says, as for `ask` and a no to `ask_switch`,
   so the window can show it once (#3439; the window does not yet). One
   that says what came of the answer, or that its Person changed while it
-  waited, names none. A line over the
-  composer counts those open, and a row of it goes to its Question
-  (`pane/src/asking/AskBar.tsx`). Enter and Esc answer only one in sight
+  waited, names none. One line over the composer goes straight to a
+  lone Question. For several it shows the count and first title, and
+  opens a list above it. A row goes to its Question in the chat
+  (ADR 0210, `pane/src/asking/AskBar.tsx`). Enter and Esc answer only one in sight
   (`asking/in-view.ts`), and that one alone shows its keys. Another
   Task's Question an entry points at counts there too, after the
   Thread's own, each once: its card says to its Thread that it waits
