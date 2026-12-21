@@ -118,6 +118,7 @@ pub async fn move_task(
     let theirs = kept::folder(there.data());
     let words = message.is_some();
     let (home, id) = (here.id(), Uuid::new_v4());
+    let gone: Vec<_> = members.iter().map(|(member, _)| *member).collect();
     // Each tab takes its own rows, queue, attachments and sessions.
     // The move has just one landing and one last word for all of them.
     for (member, mut one) in members {
@@ -129,7 +130,10 @@ pub async fn move_task(
         if let Some(earlier) = one.earlier {
             came = came.with_own("sessions", earlier);
         }
-        let came = came.in_project((home, &here.name()), project);
+        if one.fresh {
+            came = came.with_own_or_none("evidence", None);
+        }
+        let came = came.in_project((home, &here.name()), project, &gone);
         let (came, queued) = came.held_while_carried(words && member == thread);
         waits |= queued;
         files.push((one.files, arc(member, &one.rows)));
@@ -163,15 +167,26 @@ pub async fn move_task(
             let mut arrived = Vec::new();
             let mut message = message;
             for (member, rows, images) in arriving {
-                let note = if member == thread { message.take() } else { None };
-                let written = arrive(tx, author, member, (&rows, &images), (home, None), &said, note)?;
+                let note = if member == thread {
+                    message.take()
+                } else {
+                    None
+                };
+                let written = arrive(
+                    tx,
+                    author,
+                    member,
+                    (&rows, &images),
+                    (home, None),
+                    &said,
+                    note,
+                )?;
                 arrived.push((member, written));
             }
             same_sides(tx.sql(), thread, &arrived)?;
             Ok(arrived)
         })
         .await?;
-    let gone: Vec<_> = originals.iter().map(|(member, _)| *member).collect();
     let left = call
         .command(move |tx| {
             let how = format!("moved to the Project {project}");
@@ -225,6 +240,9 @@ fn leave_together(
 /// files they name.
 pub(crate) struct Leaving {
     pub(crate) rows: ThreadRows,
+    /// An unopened side chat whose source session no longer travels.
+    /// The arriving chat takes its history from the log (#5006).
+    pub(crate) fresh: bool,
     pub(crate) images: Vec<ImageRow>,
     pub(crate) files: Files,
     /// The sessions of the Harnesses it ran on before as it has them in
@@ -264,7 +282,14 @@ pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Resul
 fn taking(sql: &Connection, thread: ThreadId, across: bool) -> Result<Leaving, Error> {
     let rows = ThreadRows::read(sql, thread)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-    may_move(stands(sql, thread)?)?;
+    let mut state = stands(sql, thread)?;
+    // A Task can clear or rewind its session after a tab opened. Leave
+    // that stale reference here. The tab's own cutoff goes with it.
+    let fresh = state.forks && store::sides::of(sql, thread)?.is_some();
+    if fresh {
+        state.forks = false;
+    }
+    may_move(state)?;
     if !across {
         moves_here(rows.own("copy"))?;
     }
@@ -299,6 +324,7 @@ fn taking(sql: &Connection, thread: ThreadId, across: bool) -> Result<Leaving, E
     };
     Ok(Leaving {
         rows,
+        fresh,
         images,
         files,
         earlier,

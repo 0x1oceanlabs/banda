@@ -531,8 +531,14 @@ impl ThreadRows {
     /// `here`: a message the Task sent a Task of the Project it left names
     /// that Project, and one to a Task of this one names none, as one it
     /// sends now does ([`named_anew`], #3960). The keys are
-    /// [`crate::sent::SentTo`]'s.
-    pub fn in_project(mut self, left: (ProjectId, &str), here: ProjectId) -> ThreadRows {
+    /// [`crate::sent::SentTo`]'s. A local recipient travelling in the
+    /// same move is local there too.
+    pub fn in_project(
+        mut self,
+        left: (ProjectId, &str),
+        here: ProjectId,
+        moving: &[ThreadId],
+    ) -> ThreadRows {
         if left.0 == here {
             return self;
         }
@@ -544,6 +550,12 @@ impl ThreadRows {
             else {
                 return false;
             };
+            if !to.contains_key("project")
+                && let Some(id) = to.get("thread").and_then(serde_json::Value::as_str)
+                && id.parse::<ThreadId>().is_ok_and(|id| moving.contains(&id))
+            {
+                return false;
+            }
             if !named_anew(to, "project", Some(&left_id), Some(&here)) {
                 return false;
             }
