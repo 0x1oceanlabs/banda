@@ -25455,7 +25455,7 @@ async fn a_question_of_a_task_that_carries_an_arcs_conversation_is_not_shown_acr
     let (question, ..) = own_asked(&view).unwrap();
     let (arc, agent) = world.at_work().await;
     let there = json!({ "task": far, "entry": question, "project": home.project });
-    (world.call(agent, "agents.point", there).await).unwrap();
+    (world.call(agent, "agents.point", there.clone()).await).unwrap();
     let entry = world.thread(&arc).await.items.pop().unwrap().id;
     let read = || world.call(world.person(), "agents.pointed", json!({ "entry": entry }));
     read().await.unwrap();
@@ -25464,6 +25464,9 @@ async fn a_question_of_a_task_that_carries_an_arcs_conversation_is_not_shown_acr
     let refused = read().await.unwrap_err();
     assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
     assert!(refused.message.contains("forked from it or beside it"));
+    // Nor is it pointed at again, as no window would show it.
+    let pointed = world.call(agent, "agents.point", there).await.unwrap_err();
+    assert_eq!(pointed, refused);
 }
 
 /// A Task that carries an Arc's conversation, an Arc's or a fork of it, is
