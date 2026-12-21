@@ -24314,15 +24314,17 @@ async fn an_arc_is_woken_once_as_a_task_of_its_person_comes_to_their_turn() {
 }
 
 /// A Task that carries an Arc's conversation, as a fork of an Arc's Task,
-/// wakes no Arc of another Project as it comes to its Person's turn, and
-/// an Arc of its own Project still (#3418).
+/// wakes no Arc of another Project as it comes to its Person's turn: its
+/// Arcs are picked as if other Projects had none, so where the Arc that
+/// names its Project is another's, its own that hears all is woken, once
+/// (#3418).
 #[tokio::test]
 async fn a_fork_of_an_arcs_task_wakes_no_arc_of_another_project() {
     let root = tempfile::tempdir().unwrap();
     let work = World::told_all(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let (arc, _) = home.finish(None, "keep it all in view").await;
-    make_arc(&home, &arc, None).await;
+    make_arc(&home, &arc, Some(vec![work.project])).await;
     let (own, _) = work.finish(None, "and this one too").await;
     make_arc(&work, &own, None).await;
     let (theirs, first) = work.finish(None, "the Person's own words").await;
@@ -24336,9 +24338,14 @@ async fn a_fork_of_an_arcs_task_wakes_no_arc_of_another_project() {
     work.finish(Some(&forked), "go on").await;
     work.until(&own, |v| woken_for(v, &forked) == 1).await;
 
+    // A Task of no Arc's goes to the Arc that names its Project, and not
+    // to its own that hears all.
     let (control, _) = work.finish(None, "a Task of no Arc's").await;
     let view = home.until(&arc, |v| woken_for(v, &control) == 1).await;
     assert_eq!(woken_for(&view, &forked), 0);
+    let mine = work.thread(&own).await;
+    assert_eq!(woken_for(&mine, &forked), 1, "once");
+    assert_eq!(woken_for(&mine, &control), 0);
 }
 
 /// What an Arc's Agent read in `tasks` it was told (#4583): a Task it saw

@@ -142,9 +142,24 @@ pub(super) async fn catch_up(
     let Ok(Some((person, this, made))) = whose.await else {
         return Outcome::Done;
     };
+    // Of this Project's, those that carry an Arc's conversation, which no
+    // other Project's Arc hears (`picked`); another's answers none.
     let mine = project
-        .read(move |sql| at_turn_in(sql, (here, false), person, holds))
+        .read(move |sql| {
+            let mine = at_turn_in(sql, (here, false), person, holds)?;
+            let mut home = Vec::new();
+            for one in &mine {
+                if store::carries_arc_talk(sql, one.task)? {
+                    home.push(one.task);
+                }
+            }
+            Ok((mine, home))
+        })
         .await;
+    let (mine, home) = match mine {
+        Ok((mine, home)) => (Ok(mine), home),
+        Err(error) => (Err(error), Vec::new()),
+    };
     let read = project.read_everywhere("at_turn", author, serde_json::json!({}));
     let (mut found, answered, reached) = gathered::<AtTurn>(read.await);
     let heard = now_ms();
@@ -167,7 +182,10 @@ pub(super) async fn catch_up(
     if !arcs.iter().any(|known| known.task == arc) {
         arcs.push(this);
     }
-    let to = |one: &AtTurn| picked(&arcs, Some(one.task), one.project).0;
+    let to = |one: &AtTurn| {
+        let home = one.project == here && home.contains(&one.task);
+        picked(&arcs, (Some(one.task), home), one.project).0
+    };
     found.retain(|one| !out.contains(&one.project) && to(one).iter().any(|to| to.task == arc));
     // Each is kept as told, and counted only where its Person's `[arc]
     // tells` lets it in, as a wake (ADR 0207, decision 2).
