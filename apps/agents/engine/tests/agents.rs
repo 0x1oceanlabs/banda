@@ -681,9 +681,11 @@ async fn a_message_gets_the_agents_reply() {
     // turn's first offer, or in another later, as it is quick.
     let mut offered = false;
     kinds.retain(|kind| kind != "thread.offered" || !std::mem::replace(&mut offered, true));
-    // Where it stands is said after each change, when the engine comes to
-    // it (ADR 0169): `where_a_task_stands_is_said_after_each_change` has it.
-    kinds.retain(|kind| kind != "thread.stands");
+    // Where it stands, and its row, are said after each change, when the
+    // engine comes to it (ADR 0169, P4-5):
+    // `where_a_task_stands_is_said_after_each_change` and
+    // `a_task_s_row_is_said_whole_with_no_reader_s_own_part` have them.
+    kinds.retain(|kind| kind != "thread.stands" && kind != "thread.listed");
     assert_eq!(
         kinds,
         [
@@ -22430,6 +22432,87 @@ async fn where_a_task_stands_names_whose_marks_it_was_read_with() {
     assert!(!said.is_empty());
     for fact in said {
         assert_eq!(fact.payload["person"], json!(world.owner), "{fact:?}");
+    }
+}
+
+/// The row the engine said last of `thread` by `thread.listed`, once it
+/// is the Task's part of what a list read says now: it says it after the
+/// change that moved the row, so a test waits for it.
+async fn row_said(world: &World, thread: &Value) -> Value {
+    let listed = json!(world.listed(thread).await.shared());
+    let said = async || {
+        let said = world.facts("thread.listed").await;
+        let last = said
+            .iter()
+            .rfind(|fact| fact.subject.as_deref() == thread.as_str());
+        last.map(|fact| fact.payload["row"].clone())
+    };
+    for _ in 0..500 {
+        if said().await.as_ref() == Some(&listed) {
+            return listed;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!(
+        "the engine did not say the row {listed}, but {:?}",
+        said().await
+    );
+}
+
+/// P4-5: after each change the engine says a Task's row whole, as a list
+/// reads it, but for what is its reader's own, which no fact carries: a
+/// fact is heard by every follower of the Project, so another Person
+/// hears no part of its Person's marks. A mark of theirs says no row, and
+/// a list says it follows rows.
+#[tokio::test]
+async fn a_task_s_row_is_said_whole_with_no_reader_s_own_part() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let person = world.person();
+    let (thread, _) = world.finish(None, "hello").await;
+    assert!(world.threads().await.rows);
+    row_said(&world, &thread).await;
+
+    // Their own marks: read, pinned and put off. Where it stands moves,
+    // and the row does not.
+    let rows = world.facts("thread.listed").await.len();
+    let read = json!({ "thread": thread });
+    world.call(person, "agents.read", read).await.unwrap();
+    let pin = json!({ "thread": thread, "pinned": true });
+    world.call(person, "agents.pin", pin).await.unwrap();
+    world
+        .later(person, &thread, Some(in_an_hour()))
+        .await
+        .unwrap();
+    let listed = world.listed(&thread).await;
+    assert!(listed.seen.is_some() && listed.pinned.is_some() && listed.later.is_some());
+    stands_said(&world, &thread).await;
+    assert_eq!(world.facts("thread.listed").await.len(), rows);
+
+    // What is the Task's says it again: its title, and a turn.
+    world.rename(&thread, Some("herons")).await.unwrap();
+    assert_eq!(row_said(&world, &thread).await["title"], "herons");
+    world.finish(Some(&thread), "and again").await;
+    row_said(&world, &thread).await;
+
+    let own = [
+        "later", "seen", "rung", "unread", "hears", "hidden", "pinned", "stands", "can", "manages",
+        "doing",
+    ];
+    for fact in world.facts("thread.listed").await {
+        let row = fact.payload["row"].as_object().unwrap();
+        let theirs: Vec<_> = own.iter().filter(|key| row.contains_key(**key)).collect();
+        assert!(theirs.is_empty(), "{theirs:?} in {row:?}");
+    }
+    // Another Person who reads the list, where they may, reads none of
+    // theirs either.
+    let stranger = Participant::Person(PersonId::new());
+    let theirs = world.call(stranger, "agents.tasks", json!({ "task": thread }));
+    if let Ok(theirs) = theirs.await {
+        let row = &theirs["tasks"][0];
+        for key in ["seen", "pinned", "later"] {
+            assert!(row.get(key).is_none(), "{key} in {row}");
+        }
     }
 }
 

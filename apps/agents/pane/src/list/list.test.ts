@@ -1209,3 +1209,186 @@ test("where a Task stands says what one who manages may do with it, which the ro
     expect(rowOf(applyThreads(said, told))?.can).toEqual(then)
   }
 })
+
+/** `three`, from an engine that says each row whole (P4-5), read for the
+ * Person `p`, whose own parts of `t1` it holds. */
+const rows: ThreadList = {
+  ...three,
+  rows: true,
+  reader: "p",
+  tasks: [
+    row("t3", 30),
+    row("t2", 20),
+    {
+      ...row("t1", 10),
+      seen: "u1",
+      pinned: 4,
+      stands: { stand: "open" },
+      doing: { what: "think", since: 1 },
+    },
+  ],
+}
+const isPart = (next: unknown) =>
+  typeof next === "object" && next !== null && !("tasks" in next)
+
+test("a row said whole is put in place with its reader's own parts kept, and no other fact changes the list (P4-5)", () => {
+  const { engine, asked } = rowEngine(async () => rows)
+  const source = threadsSource(engine, "p" as ProjectId)
+  const listed = event(
+    "thread.listed",
+    { row: { ...row("t1", 40), title: "herons" } },
+    { subject: "t1" }
+  )
+  const next = source.apply(rows, listed) as ThreadList
+  expect(next.tasks.map((t) => t.id)).toEqual(["t1", "t3", "t2"])
+  expect(next.tasks[0]).toEqual({
+    ...row("t1", 40),
+    title: "herons",
+    seen: "u1",
+    pinned: 4,
+    stands: { stand: "open" },
+    doing: { what: "think", since: 1 },
+  })
+  expect(next.at).toBe(listed.seq)
+  // What the Task's row says again, the engine says: nothing is worked
+  // out, and nothing is read.
+  for (const fact of [
+    event("message.posted", { text: "hi" }, { subject: "t1" }),
+    event("turn.started", { turn: "u2" }, { subject: "t1" }),
+    event("thread.renamed", { title: "x", was: "t1" }, { subject: "t1" }),
+    event(
+      "question.asked",
+      { item: "q", title: "?", choices: [] },
+      { subject: "t1" }
+    ),
+  ])
+    expect(source.apply(rows, fact), fact.kind).toBe(rows)
+  expect(asked).toEqual([])
+})
+
+test("what only the reader's read says is read by one row, and another Person's marks change nothing (P4-5)", () => {
+  const source = threadsSource(
+    rowEngine(async () => rows).engine,
+    "p" as ProjectId
+  )
+  for (const [kind, payload] of marks) {
+    const own = of(kind, { ...payload, person: "p" })
+    expect(isPart(source.apply(rows, own)), kind).toBe(true)
+    const theirs = of(kind, { ...payload, person: "q" })
+    expect(source.apply(rows, theirs), kind).toBe(rows)
+  }
+  // Where it stands for the reader is the engine's word, put in place;
+  // for another Person, their read says it.
+  const stands = of("thread.stands", {
+    stands: { stand: "working" },
+    person: "p",
+  })
+  const stood = source.apply(rows, stands) as ThreadList
+  expect(stood.tasks[2]?.stands).toEqual({ stand: "working" })
+  expect(stood.tasks[2]?.seen).toBe("u1")
+  const another = of("thread.stands", {
+    stands: { stand: "open" },
+    person: "q",
+  })
+  expect(isPart(source.apply(rows, another))).toBe(true)
+  // An Arc's kind and what it hears, and a wait's words, are the
+  // reader's read.
+  expect(isPart(source.apply(rows, of("thread.kind", { kind: "arc" })))).toBe(
+    true
+  )
+  const waits = event(
+    "thread.listed",
+    {
+      row: {
+        ...row("t1", 40),
+        waits: [{ source: "pulls", subject: "x", label: "#1", since: 1 }],
+      },
+    },
+    { subject: "t1" }
+  )
+  expect(isPart(source.apply(rows, waits))).toBe(true)
+  // A new title of a Task a row waits on, which that row names: whole.
+  const waiting: ThreadList = {
+    ...rows,
+    tasks: [
+      {
+        ...row("t3", 30),
+        waits: [{ source: "agents", subject: "t2", label: "t2", since: 1 }],
+      },
+      ...rows.tasks.slice(1),
+    ],
+  }
+  const renamed = event(
+    "thread.renamed",
+    { thread: "t2", title: "x", was: "t2" },
+    { subject: "t2" }
+  )
+  expect(source.apply(waiting, renamed)).toBe(READ_AGAIN)
+  expect(source.apply(rows, renamed)).toBe(rows)
+  // A row not held yet, and an Arc's, whose unread count and sum are the
+  // reader's.
+  const fresh = event(
+    "thread.listed",
+    { row: row("t9", 50) },
+    { subject: "t9" }
+  )
+  expect(isPart(source.apply(rows, fresh))).toBe(true)
+  const arc = event(
+    "thread.listed",
+    { row: { ...row("t2", 50), kind: "arc" } },
+    { subject: "t2" }
+  )
+  expect(isPart(source.apply(rows, arc))).toBe(true)
+  // Many rows moved: the list is read whole. One deleted leaves.
+  const moved = event("marks.moved", { marks: [] }, { subject: "t1" })
+  expect(source.apply(rows, moved)).toBe(READ_AGAIN)
+  const gone = event("thread.deleted", { thread: "t2" }, { subject: "t2" })
+  const left = source.apply(rows, gone) as ThreadList
+  expect(left.tasks.map((t) => t.id)).toEqual(["t3", "t1"])
+})
+
+test("another Person's list keeps none of the reader's parts a row said whole carries none of (P4-5)", () => {
+  // As `q` holds `t1`: no mark of `p`'s.
+  const theirs: ThreadList = { ...rows, reader: "q", tasks: [row("t1", 10)] }
+  const source = threadsSource(
+    rowEngine(async () => theirs).engine,
+    "p" as ProjectId
+  )
+  const listed = event(
+    "thread.listed",
+    { row: row("t1", 40) },
+    { subject: "t1" }
+  )
+  const next = source.apply(theirs, listed) as ThreadList
+  expect(next.tasks).toEqual([row("t1", 40)])
+  for (const [kind, payload] of marks)
+    expect(
+      source.apply(theirs, of(kind, { ...payload, person: "p" })),
+      kind
+    ).toBe(theirs)
+})
+
+test("the writers put a held row said whole with no read, an Arc's too, and read a new one (P4-5)", () => {
+  const { engine, asked } = rowEngine(async () => rows)
+  const writers = writersSource(engine, "p" as ProjectId, "t3")
+  const arc = event(
+    "thread.listed",
+    { row: { ...row("t2", 50), kind: "arc", title: "Memory" } },
+    { subject: "t2" }
+  )
+  const next = writers.apply(rows, arc) as ThreadList
+  expect(next.tasks.map((t) => [t.id, t.title])).toEqual([
+    ["t2", "Memory"],
+    ["t3", "t3"],
+    ["t1", "t1"],
+  ])
+  const fresh = event(
+    "thread.listed",
+    { row: row("t9", 60) },
+    { subject: "t9" }
+  )
+  expect(isPart(writers.apply(rows, fresh))).toBe(true)
+  const seen = of("thread.seen", { turn: "u1", person: "p" })
+  expect(writers.apply(rows, seen)).toBe(rows)
+  expect(asked).toEqual([])
+})

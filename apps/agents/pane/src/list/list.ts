@@ -8,10 +8,13 @@ import {
   decodeFact,
   type DoingNow,
   type Fact,
+  heardRow,
   LIST_KINDS,
+  MARKS,
   type ListedThread,
   type ThreadList,
   type ThreadsDoing,
+  withStands,
 } from "@banda/contract/agents"
 import { sameData } from "@banda/core/react"
 import {
@@ -65,6 +68,7 @@ export function threadsSource(
     read: () => readThreads(engine, project),
     filter: THREADS_FILTER,
     apply: (state, event) => {
+      if (state.rows) return followRows(engine, project, state, event)
       if (!readsAgain(state, event)) return applyThreads(state, event)
       const task = rowOf(event)
       return task
@@ -72,6 +76,38 @@ export function threadsSource(
         : READ_AGAIN
     },
   }
+}
+
+/**
+ * The list after `event`, from an engine that says each row whole (P4-5,
+ * `heardRow`): a Task's row put in place by its time, the latest first,
+ * with its reader's own parts kept; one read where only the reader's read
+ * says it; one dropped; or the list read whole.
+ */
+function followRows(
+  engine: Engine,
+  project: ProjectId,
+  state: ThreadList,
+  event: Event
+) {
+  const heard = heardRow(state, event)
+  if (heard === undefined) return state
+  if (heard === "whole") return READ_AGAIN
+  if ("read" in heard)
+    return readPart(() => readRow(engine, project, heard.read, event.seq))
+  if ("drop" in heard) return applyThreads(state, event)
+  return { ...state, tasks: placed(state.tasks, heard.row), at: event.seq }
+}
+
+/** `tasks` with `row` in place of the row of its ID, if any, at its place
+ * by its time (`placeOf`). */
+export function placed(
+  tasks: readonly ListedThread[],
+  row: ListedThread
+): ListedThread[] {
+  const others = tasks.filter((thread) => thread.id !== row.id)
+  others.splice(placeOf(others, row), 0, row)
+  return others
 }
 
 /**
@@ -119,8 +155,9 @@ export async function readRow(
   const at = Math.max(seq, read.at)
   return {
     view: (view) => {
-      const tasks = view.tasks.filter((thread) => thread.id !== task)
-      if (row) tasks.splice(placeOf(tasks, row), 0, row)
+      const tasks = row
+        ? placed(view.tasks, row)
+        : view.tasks.filter((thread) => thread.id !== task)
       const arcs = read.arcs ?? view.arcs
       return {
         ...view,
@@ -210,19 +247,6 @@ export function readsAgain(state: ThreadList, event: Event): boolean {
     (row.kind === "arc" && MOVES_UNREAD.has(fact.kind))
   )
 }
-
-/** The Person's marks of a Thread, each a fact that names whose it is
- * (#3425). */
-const MARKS: ReadonlySet<Fact["kind"]> = new Set([
-  "thread.seen",
-  "thread.unseen",
-  "thread.later",
-  "thread.woke",
-  "thread.woke_seen",
-  "thread.pinned",
-  "thread.archived",
-  "thread.unarchived",
-])
 
 /**
  * Whose a mark or a `thread.stands` is, as the list follows them (#3425):
@@ -390,12 +414,13 @@ function applied(state: ThreadList, event: Event): ThreadList {
       // The same row when it says what the row was drawn ahead to. What
       // one who manages may do moves with it (P1-11): a reader who does
       // takes it, and nothing is read again.
-      const { stands, can: said } = fact.payload
+      const { stands, can } = fact.payload
       return change(state, event, (thread) => {
-        const can = said && thread.manages ? said : thread.can
-        return sameData(thread.stands, stands) && sameData(thread.can, can)
+        const now = withStands(thread, stands, can)
+        return sameData(thread.stands, now.stands) &&
+          sameData(thread.can, now.can)
           ? thread
-          : { ...thread, stands, can }
+          : now
       })
     }
     case "question.asked": {

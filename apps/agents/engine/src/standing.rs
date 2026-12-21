@@ -196,11 +196,13 @@ fn woke(thread: &ListedThread, now: i64) -> Option<i64> {
 /// The name of the listener that says where Tasks stand.
 pub const LISTENER: &str = "stands";
 
-/// The facts after which a Task may stand elsewhere, beside those the bar
-/// counts again on (`counts::KINDS`): a sub-agent's or a Crew's, whose
-/// work keeps it at work, and those that bring a Task out of the Archive
-/// as something happens in it. What a turn only streams moves none.
-const MORE: [&str; 16] = [
+/// The facts after which a Task may stand elsewhere, or its row say
+/// something else, beside those the bar counts again on
+/// (`counts::KINDS`): a sub-agent's or a Crew's, whose work keeps it at
+/// work, those that bring a Task out of the Archive as something happens
+/// in it, and those that change only its row (P4-5). What a turn only
+/// streams moves none.
+const MORE: [&str; 18] = [
     "subagent.started",
     "subagent.changed",
     "subagent.ended",
@@ -217,6 +219,8 @@ const MORE: [&str; 16] = [
     "issue.answered",
     "wait.set",
     "wait.ended",
+    "thread.configured",
+    "crew.progressed",
 ];
 
 /// The facts [`watch`] hears.
@@ -334,8 +338,11 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
             let read = move |sql: &Connection| moved(sql, &look, &marked, (now, chosen), by);
             match project.read(read).await {
                 Ok(moved) if moved.is_empty() => Ok(Vec::new()),
-                Ok(_) => {
-                    let (which, again) = (which.clone(), again.clone());
+                Ok(moved) => {
+                    // Those that moved are looked at again as it writes,
+                    // and no other: most changes move a row now (P4-5).
+                    let which = Which::Some(moved.iter().map(|moved| moved.thread).collect());
+                    let again = again.clone();
                     let say = move |tx: &mut Tx<'_>| say(tx, &which, &again, chosen, by);
                     project.write(say).await
                 }
@@ -402,18 +409,30 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
     }
 }
 
+/// What is said of a Task that moved: where it stands, if that moved or
+/// a mark asks it again, and its row, if that changed (P4-5); and all of
+/// it, as it is kept.
+struct Moved {
+    thread: ThreadId,
+    agent: AgentId,
+    stands: bool,
+    row: bool,
+    now: Said,
+}
+
 /// The Tasks of `which` that stand at `now` elsewhere than was last said
-/// of them, and those of `again` wherever they stand, each with its Agent
-/// and where it stands. One none was said of is open, so a new Task is
-/// none of them until it moves. Where a Task stands is read by the marks
-/// `by` reads.
+/// of them, or whose row says something else, and those of `again`
+/// wherever they stand, each with its Agent and what is said. One none
+/// was said of is open, so a new Task is none of them until it moves; its
+/// row is said once. Where a Task stands is read by the marks `by` reads.
+/// A Task whose row was never kept is one too, to keep it, said or not.
 fn moved(
     sql: &Connection,
     which: &Which,
     again: &[ThreadId],
     (now, (holds, rings)): (i64, (bool, Rings)),
     by: By,
-) -> Result<Vec<(ThreadId, AgentId, Said)>, Error> {
+) -> Result<Vec<Moved>, Error> {
     let none = AtWork::new();
     let listed = match which {
         Which::All => listing::listed(sql, &none, (None, None), (by, rings))?,
@@ -431,31 +450,45 @@ fn moved(
         }
     };
     let mut moved = Vec::new();
-    for thread in listed {
-        let id = thread.thread.id;
+    for listed in listed {
+        let (thread, agent) = (listed.thread.id, listed.agent);
         let saying = Said {
-            stands: stands(&thread, now, holds),
-            can: Some(thread.can(true)),
+            stands: stands(&listed, now, holds),
+            can: Some(listed.can(true)),
+            row: Some(Box::new(listed.shared())),
         };
         // What may be done with it moves as it does, and where it stands
         // not always (their main Arc, a Question that rings no one); one
         // kept before it was is not said again for it.
-        let was = said(sql, id)?;
+        let was = said(sql, thread)?;
         let can = was.as_ref().and_then(|was| was.can);
+        // A row none was said of is said once; but one kept by an engine
+        // before rows were said is only kept, with no word: a list of
+        // this engine reads it whole (`rows`), and one of before folds.
+        let kept = was.as_ref().map(|was| &was.row);
+        let changed = kept != Some(&saying.row);
+        let row = changed && kept != Some(&None);
         let stood = was.map_or(OPEN, |was| was.stands);
-        if again.contains(&id)
+        let stands = again.contains(&thread)
             || stood != saying.stands
-            || can.is_some_and(|can| Some(can) != saying.can)
-        {
-            moved.push((id, thread.agent, saying));
+            || can.is_some_and(|can| Some(can) != saying.can);
+        if stands || changed {
+            moved.push(Moved {
+                thread,
+                agent,
+                stands,
+                row,
+                now: saying,
+            });
         }
     }
     Ok(moved)
 }
 
 /// Says each Task of `which` that moved, and each of `again`, and keeps
-/// what it said, naming whose marks it was read with. It answers each
-/// Task it said, with that word's place in the log.
+/// what it said: where it stands, naming whose marks it was read with,
+/// then its row where that changed. It answers each Task whose stand it
+/// said, with that word's place in the log.
 fn say(
     tx: &mut Tx<'_>,
     which: &Which,
@@ -464,33 +497,49 @@ fn say(
     by: By,
 ) -> Result<Vec<(ThreadId, i64)>, Error> {
     let mut said = Vec::new();
-    for (thread, agent, now) in moved(tx.sql(), which, again, (tx.now(), chosen), by)? {
+    for moved in moved(tx.sql(), which, again, (tx.now(), chosen), by)? {
+        let Moved {
+            thread,
+            agent,
+            stands,
+            row,
+            now,
+        } = moved;
         tx.sql().execute(
             "UPDATE agents_threads SET stands = ?2 WHERE id = ?1",
             params![thread, store::json(&now)?],
         )?;
-        let person = Some(starters::whose(tx.sql(), by, thread)?);
-        let fact = Fact::ThreadStands {
-            thread,
-            stands: now.stands,
-            person,
-            can: now.can,
-        };
-        let at = write_fact(tx, Participant::Agent(agent), Some(thread), &fact)?;
-        said.push((thread, at));
+        let author = Participant::Agent(agent);
+        if stands {
+            let person = Some(starters::whose(tx.sql(), by, thread)?);
+            let fact = Fact::ThreadStands {
+                thread,
+                stands: now.stands,
+                person,
+                can: now.can,
+            };
+            let at = write_fact(tx, author, Some(thread), &fact)?;
+            said.push((thread, at));
+        }
+        if row && let Some(row) = now.row {
+            write_fact(tx, author, Some(thread), &Fact::ThreadListed { row })?;
+        }
     }
     Ok(said)
 }
 
-/// What was last said of a Task: where it stands, and what one who holds
-/// `Manage` may do with it (P1-11), kept as one JSON that a reader of
-/// [`Stands`] reads as before. None of `can` where it was kept before.
+/// What was last said of a Task: where it stands, what one who holds
+/// `Manage` may do with it (P1-11), and its row (P4-5), kept as one JSON
+/// that a reader of [`Stands`] reads as before. None of `can` or `row`
+/// where it was kept before.
 #[derive(Serialize, Deserialize)]
 struct Said {
     #[serde(flatten)]
     stands: Stands,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     can: Option<TaskCan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    row: Option<Box<ListedThread>>,
 }
 
 /// What was last said of `thread`; none for one none was said of, or

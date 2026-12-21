@@ -484,6 +484,7 @@ pub async fn list(
         withheld: found.withheld,
         arcs,
         reader,
+        rows: true,
     }
 }
 

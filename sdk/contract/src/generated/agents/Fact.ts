@@ -20,6 +20,7 @@ import type { FromTask } from "./FromTask";
 import type { Image } from "./Image";
 import type { IssueState } from "./IssueState";
 import type { ItemId } from "./ItemId";
+import type { ListedThread } from "./ListedThread";
 import type { Moved } from "./Moved";
 import type { Now } from "./Now";
 import type { Offer } from "./Offer";
@@ -54,7 +55,9 @@ import type { WokeSeen } from "./WokeSeen";
 /**
  * What the agents module writes, version 1: each fact is an Event's
  * `kind` and `payload`. A fact says what happened, in its own fields, and
- * copies no view: the Event around it carries who and when. A Thread's
+ * copies no view, but for what the engine works out and says once, after
+ * the change that moved it (`thread.stands`, `thread.listed`): the Event
+ * around it carries who and when. A Thread's
  * facts have the Thread as their subject, so a Pane follows one Thread.
  */
 export type Fact = { "kind": "thread.started", "payload": { thread: ThreadId, 
@@ -188,7 +191,7 @@ person?: PersonId,
  * row's `can` says it to them: the list follows it so, and reads
  * nothing again. None in a fact from before.
  */
-can?: TaskCan, } } | { "kind": "thread.planned", "payload": { thread: ThreadId, steps: Array<TaskStep>, } } | { "kind": "thread.told", "payload": { thread: ThreadId, told: SessionTold, } } | { "kind": "thread.switched", "payload": { thread: ThreadId, harness: string, was: string, } } | { "kind": "thread.left", "payload": { thread: ThreadId, to: ProjectId, 
+can?: TaskCan, } } | { "kind": "thread.planned", "payload": { thread: ThreadId, steps: Array<TaskStep>, } } | { "kind": "thread.listed", "payload": { row: ListedThread, } } | { "kind": "thread.told", "payload": { thread: ThreadId, told: SessionTold, } } | { "kind": "thread.switched", "payload": { thread: ThreadId, harness: string, was: string, } } | { "kind": "thread.left", "payload": { thread: ThreadId, to: ProjectId, 
 /**
  * The machine `to` is on, by its name, when it is another (ADR
  * 0116).

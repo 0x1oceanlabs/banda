@@ -7,6 +7,9 @@ import type { Agents } from "./generated/agents/Agents"
 import type { Body } from "./generated/agents/Body"
 import type { Fact } from "./generated/agents/Fact"
 import type { Item } from "./generated/agents/Item"
+import type { ListedThread } from "./generated/agents/ListedThread"
+import type { Stands } from "./generated/agents/Stands"
+import type { TaskCan } from "./generated/agents/TaskCan"
 import type { ModuleFile } from "./look"
 import { VERSION } from "./generated/agents/VERSION"
 
@@ -193,6 +196,7 @@ export const LIST_KINDS = [
   "crew.ended",
   "wait.set",
   "wait.ended",
+  "thread.listed",
 ] satisfies Fact["kind"][]
 
 /** Every kind of fact; the compiler checks it against the generated union. */
@@ -221,6 +225,7 @@ const KINDS: ReadonlySet<string> = new Set(
     "thread.renamed": true,
     "thread.kind": true,
     "thread.planned": true,
+    "thread.listed": true,
     "thread.told": true,
     "thread.stands": true,
     "thread.switched": true,
@@ -295,6 +300,173 @@ export function decodeFact(event: Event): Fact | null {
     typeof event.payload === "object" &&
     event.payload !== null
   return known ? ({ kind: event.kind, payload: event.payload } as Fact) : null
+}
+
+/**
+ * What a list does with `event` where its engine says each row whole
+ * (`ThreadList.rows`, P4-5), so it works out nothing of a Task's:
+ * - `row`: a held Task's row as it is now, to put in its place: the
+ *   Task's part as `thread.listed` says it, with the reader's own parts
+ *   kept (`withOwn`), or the row held standing where the engine said it
+ *   stands for the reader (`withStands`);
+ * - `read`: read that Task's row (`agents.tasks {task}`), as only the
+ *   reader's read says their own parts: their marks, where it stands for
+ *   another, an Arc's unread count, sum and what it hears, a wait's
+ *   words, and a row not held yet;
+ * - `drop`: it was deleted, or left for another Project;
+ * - `whole`: read the list, as many rows moved, or the title of a Task
+ *   rows wait on;
+ * - none: nothing of the list changed, or a `thread.listed` says it.
+ * Another Person's marks are theirs: nothing of the list changes.
+ */
+export type RowHeard =
+  | { row: ListedThread }
+  | { read: string }
+  | { drop: string }
+  | "whole"
+  | undefined
+
+export function heardRow(
+  list: { tasks: readonly ListedThread[]; reader?: string },
+  event: Event
+): RowHeard {
+  const fact = decodeFact(event)
+  if (!fact) return undefined
+  const held = (id: string | null | undefined) =>
+    list.tasks.find((task) => task.id === id)
+  const task = event.subject ?? undefined
+  // Said for the reader, or with no Person, as before marks named one.
+  const forReader = (person: string | undefined) =>
+    person === undefined || list.reader === undefined || person === list.reader
+  switch (fact.kind) {
+    case "marks.moved":
+    case "thread.arrived":
+      return "whole"
+    case "thread.renamed":
+      // A row that waits on it names it by its title.
+      return list.tasks.some((row) =>
+        row.waits?.some((on) => on.subject === task)
+      )
+        ? "whole"
+        : undefined
+    case "thread.listed": {
+      const { row } = fact.payload
+      const was = held(row.id)
+      const own =
+        !was ||
+        was.kind === "arc" ||
+        row.kind === "arc" ||
+        (row.waits?.length ?? 0) > 0
+      return own ? { read: row.id } : { row: withOwn(row, was) }
+    }
+    case "thread.deleted":
+      // An Arc's goes with the Arcs' sum, which the list's read says.
+      return held(fact.payload.thread)?.kind === "arc"
+        ? "whole"
+        : { drop: fact.payload.thread }
+    case "thread.left":
+      return { drop: fact.payload.thread }
+    case "thread.rewound":
+      return held(fact.payload.thread)
+        ? { read: fact.payload.thread }
+        : undefined
+    case "thread.kind":
+      // An Arc's kind and what it hears are its Person's read.
+      return task && held(task) ? { read: task } : undefined
+    case "thread.stands": {
+      const was = held(task)
+      if (!was || !task) return undefined
+      const { stands, can, person } = fact.payload
+      return forReader(person)
+        ? { row: withStands(was, stands, can) }
+        : { read: task }
+    }
+    default: {
+      if (!MARKS.has(fact.kind)) return undefined
+      const person = "person" in fact.payload ? fact.payload.person : undefined
+      return forReader(person) && task && held(task)
+        ? { read: task }
+        : undefined
+    }
+  }
+}
+
+/** The Person's marks of a Task, each a fact that names whose it is
+ * (#3425). */
+export const MARKS: ReadonlySet<Fact["kind"]> = new Set([
+  "thread.seen",
+  "thread.unseen",
+  "thread.later",
+  "thread.woke",
+  "thread.woke_seen",
+  "thread.pinned",
+  "thread.archived",
+  "thread.unarchived",
+])
+
+/** `row` standing where the engine said it stands for its reader, and,
+ * where they hold `Manage`, with what it said they may do with it. */
+export function withStands(
+  row: ListedThread,
+  stands: Stands,
+  can?: TaskCan
+): ListedThread {
+  return { ...row, stands, ...(can && row.manages && { can }) }
+}
+
+/** Whether each field of a listed row is the Task's, the same for every
+ * reader, or its reader's own, as the engine's `ListedThread::shared`
+ * says them: one added to the row is named here, or the types refuse
+ * it. */
+const WHOSE = {
+  id: "task",
+  harness: "task",
+  title: "task",
+  updated_at: "task",
+  was: "task",
+  copy: "task",
+  plan: "task",
+  kind: "task",
+  main: "task",
+  plan_mode: "task",
+  agent: "task",
+  parent: "task",
+  latest: "task",
+  asking: "task",
+  message: "task",
+  waits: "task",
+  archived: "task",
+  changed_lines: "task",
+  subagents: "task",
+  crew: "task",
+  crew_ended: "task",
+  later: "reader",
+  seen: "reader",
+  rung: "reader",
+  unread: "reader",
+  hears: "reader",
+  hidden: "reader",
+  pinned: "reader",
+  stands: "reader",
+  can: "reader",
+  manages: "reader",
+  doing: "reader",
+  stepped: "reader",
+  compacting: "reader",
+  limit_until: "reader",
+  shows: "reader",
+} satisfies Record<keyof ListedThread, "task" | "reader">
+
+const OWN = (Object.keys(WHOSE) as (keyof ListedThread)[]).filter(
+  (key) => WHOSE[key] === "reader"
+)
+
+/** `row`, the Task's part as `thread.listed` says it, with the reader's
+ * own parts of `held`, the row they read. */
+export function withOwn(row: ListedThread, held: ListedThread): ListedThread {
+  const own: Partial<Record<keyof ListedThread, unknown>> = {}
+  for (const key of OWN) if (held[key] !== undefined) own[key] = held[key]
+  return { ...row, ...own } as ListedThread
 }
 
 /**
