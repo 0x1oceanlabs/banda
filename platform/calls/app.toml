@@ -1,0 +1,16 @@
+# The calls module, as it declares itself (ADR 0022). Its engine part says
+# a Person's window, or phone, what waits for them across this machine's
+# Projects, in one stream (P4-5b, #4967): the vision's `calls.inbox`.
+id = "calls"
+kind = "platform"
+name = "Calls"
+about = "What waits for you on this machine, across its Projects, in one stream for each of your windows."
+version = "0.1.0"
+# The major of the App API it is written to (ADR 0062, ADR 0082).
+api = 1
+from-banda = true
+settings = []
+
+# What it needs of Banda (ADR 0082, decision 2): it hears no other part,
+# and the rest it could declare here is not built yet.
+[needs]

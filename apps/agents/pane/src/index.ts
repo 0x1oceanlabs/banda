@@ -28,7 +28,7 @@ import { openBeside, subagentPane } from "./thread/SubagentPane"
 import { crewPane, openCrew } from "./thread/CrewPane"
 import { ledPane, openLed } from "./thread/LedPane"
 import { sidePane } from "./thread/SidePane"
-import { threadsWatch } from "./list/ThreadsWatch"
+import { threadsInbox, threadsWatch } from "./list/ThreadsWatch"
 import { askSource } from "./list/sources"
 import { NEW_THREAD } from "./thread/session"
 import { draftKey, goingWith, holds, putBack } from "./composer/drafts"
@@ -213,6 +213,7 @@ export const agents = defineModule({
     diagramPane,
   ],
   watches: [threadsWatch],
+  inbox: threadsInbox,
   actions: [
     newThread,
     newArc,

@@ -10,6 +10,7 @@
 import type { ComponentType, ReactNode } from "react"
 import type { LucideIcon } from "lucide-react"
 import type { Engine, JsonValue, ProjectId } from "@banda/contract"
+import type { Inbox } from "@banda/contract/calls"
 import type {
   ChangedLines,
   Doing,
@@ -777,6 +778,25 @@ export type WatchProps = {
  */
 export type Watch = {
   Watch: ComponentType<WatchProps>
+}
+
+/** A piece of a machine's `calls.inbox` about one Project's list of one
+ * module: its list, what changed in it, or what its work does now. */
+export type InboxPiece = Extract<Inbox, { module: string }>
+
+/**
+ * How a module's lists come from its machine's inbox, one stream for all
+ * its Projects (`calls.inbox`, P4-5b), where its engine says them: what it
+ * keeps of a Project from the pieces, and what it reports of that, as a
+ * Watch does with no read of its own. The window draws its `Watch` for each
+ * Project the inbox said a list of, and the module's `watches` only for an
+ * engine from before, which has no inbox (#4968).
+ */
+export type Inboxed<View = unknown> = {
+  /** What it keeps of a Project after `piece`: none where it cannot tell,
+   * as a change before its list. */
+  take: (view: View | undefined, piece: InboxPiece) => View | undefined
+  Watch: ComponentType<WatchProps & { view: View }>
 }
 
 /** How far a Task's Plan is (ADR 0163): how many of its steps are done,

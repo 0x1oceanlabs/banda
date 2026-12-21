@@ -17,6 +17,7 @@
     "./files": "./src/files.ts",
     "./harnesses": "./src/harnesses.ts",
     "./machines": "./src/machines.ts",
+    "./calls": "./src/calls.ts",
     "./notifications": "./src/notifications.ts",
     "./problems": "./src/problems.ts",
     "./pulls": "./src/pulls.ts",

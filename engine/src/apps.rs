@@ -98,6 +98,12 @@ pub struct HostContext<'a> {
     /// The windows that hear which Tasks to tell of, which the engine tells
     /// (ADR 0196).
     pub windows: &'a banda_notifications::Windows,
+    /// The streams of what waits for each Person, which the engine opens
+    /// once its kernel is (P4-5b).
+    pub inboxes: &'a banda_calls::Inboxes,
+    /// What the agents part's Tasks do now, which it says as it is built
+    /// and each Person's inbox hears (P4-5b).
+    pub doings: &'a banda_agents::HeardDoings,
     /// The Node this host runs what Banda carries on, when it has one:
     /// the adapters, an App's worker and the browser's driver.
     pub node: Option<&'a banda_system::host::Node>,
@@ -236,10 +242,12 @@ mod build {
         // that soon, for the end-to-end tests: its clock is the engine's
         // (ADR 0169, decision 3).
         let stuck = std::env::var("BANDA_TEST_STUCK").ok();
-        match stuck.and_then(|ms| ms.parse().ok()) {
+        let agents = match stuck.and_then(|ms| ms.parse().ok()) {
             Some(ms) => agents.stuck_after(std::time::Duration::from_millis(ms)),
             None => agents,
-        }
+        };
+        host.doings.by(&agents);
+        agents
     }
 
     /// What this engine runs, and the Apps installed from a folder, in
@@ -311,6 +319,12 @@ mod build {
 
     pub fn network(host: &HostContext<'_>) -> NetworkModule {
         NetworkModule::new(host.devices.clone(), crate::places::served_port())
+    }
+
+    /// What waits for each Person across this machine's Projects, as the
+    /// engine reads it for them (P4-5b).
+    pub fn calls(host: &HostContext<'_>) -> banda_calls::Calls {
+        banda_calls::Calls::new(host.inboxes.clone())
     }
 
     /// Whom this machine tells of a Task that calls, over the devices the
@@ -545,6 +559,8 @@ pub(crate) fn on_a_test_host<R>(with: impl FnOnce(&HostContext<'_>) -> R) -> R {
         apps: &Apps::new(crate::modules::described(), places.installed()),
         devices: &devices,
         windows: &banda_notifications::Windows::default(),
+        inboxes: &banda_calls::Inboxes::default(),
+        doings: &banda_agents::HeardDoings::default(),
         node: None,
         lays: &banda_agents::laying::LaysOut::new(),
         carries: &banda_agents::moving::Carries::new(),

@@ -3328,6 +3328,145 @@ async fn a_persons_marks_of_a_task_are_told_to_no_one_else() {
     follow.wait().unwrap();
 }
 
+/// What waits for each Person comes to their window in one stream,
+/// `calls.inbox` (P4-5b, #4967), as they read it themselves: Ann's marks of
+/// a Task say the owner's stream nothing at all, not even its row again,
+/// and a turn of it says its row to each, with their own marks alone. What
+/// a Project's Tasks do comes only after its list. An Agent is sent to
+/// `tasks`.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
+    let engine = start_with_an_agent();
+    let (work, task, _) = a_task(&engine);
+    let phone = key();
+    let secret = secret_of(&engine, &engine.banda(&["devices", "invite"]));
+    let device = invited_in(&engine, &secret, &phone, "Roma's phone").await;
+    let (mut owner, _) = come_in_from(engine.door(), &device, &phone, Some(BROWSER)).await;
+    let (_, _, mut ann) = a_member_comes_in(&engine, &key()).await;
+    let inbox = json!({ "type": "stream", "id": 7, "method": "calls.inbox" });
+    let piece = |frame: &Value| frame["data"].clone();
+    let is = |kind: &'static str| move |frame: &Value| frame["data"]["type"] == kind;
+    for session in [&mut owner, &mut ann] {
+        let opened = called(session, inbox.clone()).await;
+        assert_eq!(opened["ok"]["stream"], 7, "{opened}");
+        // Each Project's list, then that they are all, then what its Tasks
+        // do now.
+        let first = heard_until(session, is("whole")).await;
+        let (whole, lists) = first.split_last().unwrap();
+        assert!(lists.iter().all(is("listed")), "{first:?}");
+        let listed = (lists.iter().map(piece))
+            .find(|listed| listed["project"] == json!(work))
+            .unwrap_or_else(|| panic!("{first:?}"));
+        assert!(
+            (listed["list"]["tasks"].as_array().unwrap().iter()).any(|row| row["id"] == task),
+            "{listed}"
+        );
+        let projects = piece(whole)["projects"].clone();
+        assert!(
+            projects.as_array().unwrap().contains(&json!(work)),
+            "{projects}"
+        );
+        let works = |frame: &Value| is("doing")(frame) && frame["data"]["project"] == json!(work);
+        heard_until(session, works).await;
+    }
+
+    // Ann pins the Task and puts it off, for herself: her stream says her
+    // row after each, and the owner's says nothing.
+    let calls = [
+        (
+            "agents.pin",
+            json!({ "thread": task, "pinned": true }),
+            "pinned",
+        ),
+        (
+            "agents.later",
+            json!({ "thread": task, "after": "1h" }),
+            "later",
+        ),
+    ];
+    for (id, (method, params, field)) in calls.into_iter().enumerate() {
+        let call = json!({ "type": "call", "id": 100 + id, "method": method, "project": work,
+            "command": banda_kernel::CommandId::new(), "params": params });
+        say(&mut ann, call).await;
+        let answered = heard_until(&mut ann, |frame| frame["id"] == 100 + id).await;
+        let answer = answered.last().unwrap();
+        assert!(answer.get("error").is_none(), "{method}: {answer}");
+        let hers = |frame: &Value| {
+            let rows = frame["data"]["rows"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            rows.iter()
+                .any(|row| row["id"] == task && !row[field].is_null())
+        };
+        let mine = answered.iter().any(hers);
+        if !mine {
+            heard_until(&mut ann, hers).await;
+        }
+    }
+    // What another Project's Tasks do may come still: no list does.
+    let listing = async {
+        loop {
+            let frame = next(&mut owner).await;
+            if !is("doing")(&frame) {
+                break frame;
+            }
+        }
+    };
+    let quiet = tokio::time::timeout(Duration::from_secs(2), listing).await;
+    assert!(
+        quiet.is_err(),
+        "the owner hears nothing of Ann's marks: {quiet:?}"
+    );
+
+    // A turn of the Task says its row to the owner, with no mark of Ann's,
+    // and each change of it once.
+    let again = json!({ "task": task, "text": "again" }).to_string();
+    let sent = engine.banda(&[
+        "call",
+        "agents.send",
+        "--params",
+        &again,
+        "--project",
+        &work,
+    ]);
+    assert!(sent.get("error").is_none(), "{sent}");
+    let done = |frame: &Value| {
+        let rows = frame["data"]["rows"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        rows.iter()
+            .any(|row| row["id"] == task && row["latest"]["state"] == "done")
+    };
+    let owners = heard_until(&mut owner, done).await;
+    let rows: Vec<Value> = (owners.iter())
+        .filter(|frame| is("moved")(frame))
+        .flat_map(|frame| {
+            frame["data"]["rows"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .filter(|row| row["id"] == task)
+        .collect();
+    assert!(!rows.is_empty(), "{owners:?}");
+    for row in &rows {
+        assert!(row.get("pinned").is_none_or(Value::is_null), "{row}");
+        assert!(row.get("later").is_none_or(Value::is_null), "{row}");
+    }
+    for pair in rows.windows(2) {
+        assert_ne!(pair[0], pair[1], "a row is said again only as it changed");
+    }
+
+    // An Agent hears none: its pass keeps it in its Project, and the
+    // stream sends one that came through to `tasks`.
+    let refused = its_agent(&engine)(&["call", "calls.inbox"]);
+    let said = String::from_utf8_lossy(&refused.stdout) + String::from_utf8_lossy(&refused.stderr);
+    assert!(said.contains(r#""code":"forbidden""#), "{said}");
+}
+
 /// A gateway account's key is the machine admin's to read, and its own
 /// Harness's: an invited member is refused it (#3371).
 #[cfg(unix)]

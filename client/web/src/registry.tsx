@@ -25,6 +25,7 @@ import {
 } from "@banda/ui/module"
 import {
   type Draft,
+  type Inboxed,
   type Label,
   type PaneState,
   paneOf,
@@ -152,6 +153,13 @@ const byKind = new Map(
 export const watches: readonly { watch: Watch; module: Module }[] = all.flatMap(
   (module) => module.watches.map((watch) => ({ watch, module }))
 )
+
+/** The modules whose lists come from their machine's inbox where its
+ * engine says them there (P4-5b), each with its module. */
+export const inboxed: readonly { inbox: Inboxed; module: Module }[] =
+  all.flatMap((module) =>
+    module.inbox ? [{ inbox: module.inbox, module }] : []
+  )
 
 /** Where the Banda menu finds the modules' rows, each with its module. */
 export const sources: readonly { source: Source; module: Module }[] =

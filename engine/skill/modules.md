@@ -226,6 +226,12 @@ A file's bytes, and a page shown in a frame, served beside the engine's API by a
 
 Its methods, `banda call bytes.<method>`: `issue`, `upload`, `keep`.
 
+## Calls (`calls`)
+
+What waits for you on this machine, across its Projects, in one stream for each of your windows.
+
+Its methods, `banda call calls.<method>`: `inbox`.
+
 ## Agents (`harnesses`)
 
 The agent programs this computer can start, who is signed in to each, how much of its usage limits is spent, and the tokens and estimated API cost in its local journals.

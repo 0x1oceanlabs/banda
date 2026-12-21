@@ -3231,3 +3231,21 @@ test("a check that reads every drawing file says how long it may take, as READS_
     .map((file) => relative(repo, file).split(sep).join("/"))
   expect(short).toEqual([])
 })
+
+/**
+ * The modules that still read their engine for each Project themselves, by
+ * a Watch, where the machine's inbox says no list of theirs (`calls.inbox`,
+ * P4-5b, #4967). A module whose lists the inbox says declares `inbox`, and
+ * its Watch is drawn only for an engine from before (#4968). The list only
+ * falls: terminal's goes with b2.
+ */
+// list: web-inbox-watches
+const INBOX_WATCHES = ["browser", "pulls", "terminal"]
+
+test("only the listed modules read each Project themselves, beside the machine's inbox", () => {
+  const reading = modules
+    .filter((module) => module.watches.length > 0 && !module.inbox)
+    .map((module) => module.id)
+    .sort()
+  expect(reading).toEqual(INBOX_WATCHES)
+})

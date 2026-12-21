@@ -330,6 +330,7 @@ to the modules there are.
 | `terminal` | Terminal | Programs the Person runs in a terminal: a shell, or an Agent's sign-in. |
 | `apps` | Apps | The Apps on a machine, and those installed from a folder. |
 | `bytes` | Bytes | A file's bytes and a page in a frame, served by a token that lasts an hour. |
+| `calls` | Calls | What waits for the Person across a machine's Projects, said to each of their windows in one stream. |
 | `harnesses` | Agents | The Agents' programs a machine can start, their sign-ins, limits and usage. |
 | `keys` | Keys | Banda's actions and the keys that bind them. |
 | `look` | Look | How Banda looks on a machine: its theme and `look.toml`. |

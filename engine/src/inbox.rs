@@ -1,0 +1,251 @@
+//! What waits for a Person across this machine's Projects, said to a window
+//! or a phone of theirs in one stream, `calls.inbox` (P4-5b, #4967).
+//!
+//! It is read as `calling.rs` reads what calls them: in the engine's own
+//! process, as that Person and by their rights, `agents.tasks` of each
+//! Project whose folder is there, read again as a fact moves it. So whose
+//! marks a row carries is the agents module's one rule
+//! (`starters::Reader`), and this has none of its own.
+//!
+//! A fact is only a cue to read again: no part of it leaves this process.
+//! What the stream says is what that read answered, each row only where it
+//! is not the whole row it said last, so another Person's mark, which the
+//! kernel tells them alone, never shows in it, not even as a row said
+//! again (#4967).
+
+use crate::calling::Heard;
+use crate::status::Lists;
+use banda_agents::HeardDoings;
+use banda_calls::Inbox;
+use banda_kernel::{Kernel, PersonId, ProjectId, Stream, now_ms};
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+use tokio::sync::mpsc;
+use tokio::task::AbortHandle;
+
+/// How many pieces wait for a window that does not read them: one further
+/// behind has its stream end, and reads it whole again.
+const WAIT: usize = 64;
+
+/// The App whose lists it says.
+const AGENTS: &str = "agents";
+
+/// `person`'s stream, which ends as they let go of it.
+pub(crate) fn open(kernel: Arc<Kernel>, doings: HeardDoings, person: PersonId) -> Stream {
+    let (says, heard) = mpsc::channel(WAIT);
+    tokio::spawn(follow(kernel, doings, person, says));
+    heard
+}
+
+/// Says what waits for `person` on `says`, until it closes.
+async fn follow(
+    kernel: Arc<Kernel>,
+    doings: HeardDoings,
+    person: PersonId,
+    says: mpsc::Sender<serde_json::Value>,
+) {
+    let mut lists = Lists::open(kernel.machine());
+    let mut heard = Heard::new(kernel.clone(), person);
+    let mut said: HashMap<ProjectId, Said> = HashMap::new();
+    let mut doing: HashMap<ProjectId, AbortHandle> = HashMap::new();
+    let mut whole = false;
+    loop {
+        heard.catch_up(&mut lists).await;
+        let listed: BTreeMap<ProjectId, Value> = (lists.lists())
+            .filter_map(|(project, list)| Some((project, serde_json::to_value(list).ok()?)))
+            .collect();
+        let (mut pieces, mut begun) = (Vec::new(), Vec::new());
+        said.retain(|project, _| {
+            let stays = listed.contains_key(project);
+            if !stays {
+                pieces.push(Inbox::Gone { project: *project });
+                if let Some(doing) = doing.remove(project) {
+                    doing.abort();
+                }
+            }
+            stays
+        });
+        for (project, list) in listed {
+            match said.get_mut(&project) {
+                Some(was) => pieces.extend(was.moved(project, list)),
+                None => {
+                    said.insert(project, Said::of(&list));
+                    pieces.push(Inbox::Listed {
+                        project,
+                        module: AGENTS.to_owned(),
+                        list,
+                    });
+                    begun.push(project);
+                }
+            }
+        }
+        if !whole && lists.whole() {
+            whole = true;
+            let projects = said.keys().copied().collect();
+            pieces.push(Inbox::Whole { projects });
+        }
+        for piece in pieces {
+            if says.send(json!(piece)).await.is_err() {
+                return stop(doing);
+            }
+        }
+        // What a Project's work does is said after its list, which it
+        // goes with.
+        // Only a Project whose list this Person read: what they may read.
+        for project in begun {
+            if let Some(pieces) = doings.hear(project) {
+                let hears = hear_doing(pieces, project, says.clone());
+                doing.insert(project, tokio::spawn(hears).abort_handle());
+            }
+        }
+        let ms = now_ms();
+        let moved = tokio::select! {
+            moved = heard.moved() => Some(moved),
+            () = lists.looks_next(ms) => None,
+            () = says.closed() => return stop(doing),
+        };
+        if let Some(moved) = moved {
+            moved.tell(&mut lists);
+        }
+    }
+}
+
+/// Ends what tells what each Project's work does.
+fn stop(doing: HashMap<ProjectId, AbortHandle>) {
+    doing.into_values().for_each(|doing| doing.abort());
+}
+
+/// Says each piece of what `project`'s Tasks at work do, as `agents.doing`
+/// says it, until it ends or `says` closes.
+async fn hear_doing(mut pieces: Stream, project: ProjectId, says: mpsc::Sender<serde_json::Value>) {
+    while let Some(piece) = pieces.recv().await {
+        let piece = Inbox::Doing {
+            project,
+            module: AGENTS.to_owned(),
+            piece,
+        };
+        if says.send(json!(piece)).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// A Project's list as the stream said it last: each row whole by its ID,
+/// and its other fields but where it stands in the log, which moves with
+/// each read and says nothing of the list.
+#[derive(Debug, Default, PartialEq)]
+struct Said {
+    rows: BTreeMap<String, Value>,
+    head: Map<String, Value>,
+}
+
+impl Said {
+    fn of(list: &Value) -> Said {
+        let mut head = list.as_object().cloned().unwrap_or_default();
+        head.remove("at");
+        let rows = match head.remove("tasks") {
+            Some(Value::Array(rows)) => rows,
+            _ => Vec::new(),
+        };
+        let rows = (rows.into_iter())
+            .filter_map(|row| Some((row.get("id")?.as_str()?.to_owned(), row)))
+            .collect();
+        Said { rows, head }
+    }
+
+    /// What changed in `project`'s list, now `list`, since it was said:
+    /// each row and each other field compared whole. None where nothing
+    /// did, and then it says nothing.
+    fn moved(&mut self, project: ProjectId, list: Value) -> Option<Inbox> {
+        let now = Said::of(&list);
+        if now == *self {
+            return None;
+        }
+        let rows = (now.rows.iter())
+            .filter(|(id, row)| self.rows.get(*id) != Some(row))
+            .map(|(_, row)| row.clone())
+            .collect();
+        let gone = (self.rows.keys())
+            .filter(|id| !now.rows.contains_key(*id))
+            .cloned()
+            .collect();
+        let mut head: Map<String, Value> = (now.head.iter())
+            .filter(|(key, value)| self.head.get(*key) != Some(value))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        // A field gone is said as none.
+        for key in self.head.keys().filter(|key| !now.head.contains_key(*key)) {
+            head.insert(key.clone(), Value::Null);
+        }
+        *self = now;
+        Some(Inbox::Moved {
+            project,
+            module: AGENTS.to_owned(),
+            rows,
+            gone,
+            head,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list(at: i64, rows: Value, arcs: i64) -> Value {
+        json!({ "at": at, "tasks": rows, "arcs": { "unread": arcs }, "rows": true })
+    }
+
+    #[test]
+    fn a_list_read_again_says_only_what_changed_and_nothing_where_nothing_did() {
+        let project = ProjectId::new();
+        let first = list(
+            10,
+            json!([{ "id": "a", "title": "A" }, { "id": "b", "title": "B" }]),
+            0,
+        );
+        let mut said = Said::of(&first);
+        let again = list(
+            12,
+            json!([{ "id": "a", "title": "A" }, { "id": "b", "title": "B" }]),
+            0,
+        );
+        assert_eq!(
+            said.moved(project, again),
+            None,
+            "where it stands in the log is no change"
+        );
+        let moved = list(
+            14,
+            json!([{ "id": "b", "title": "B2" }, { "id": "c", "title": "C" }]),
+            2,
+        );
+        let Some(Inbox::Moved {
+            rows, gone, head, ..
+        }) = said.moved(project, moved)
+        else {
+            panic!("it moved");
+        };
+        assert_eq!(
+            rows,
+            vec![
+                json!({ "id": "b", "title": "B2" }),
+                json!({ "id": "c", "title": "C" })
+            ]
+        );
+        assert_eq!(gone, vec!["a".to_owned()]);
+        assert_eq!(Value::Object(head), json!({ "arcs": { "unread": 2 } }));
+    }
+
+    #[test]
+    fn a_field_the_list_no_longer_says_is_said_as_none() {
+        let project = ProjectId::new();
+        let mut said = Said::of(&json!({ "at": 1, "tasks": [], "went": [{ "thread": "a" }] }));
+        let Some(Inbox::Moved { head, .. }) = said.moved(project, json!({ "at": 2, "tasks": [] }))
+        else {
+            panic!("it moved");
+        };
+        assert_eq!(Value::Object(head), json!({ "went": null }));
+    }
+}
