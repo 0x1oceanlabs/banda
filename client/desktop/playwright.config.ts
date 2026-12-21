@@ -4,9 +4,6 @@ import { defineConfig } from "@playwright/test"
  * The specs that run at a door too, by their files' names. One that holds
  * no Electron handle comes in once it passes there, whole; of those,
  * these do not yet (#3666):
- * - `same-path`, `next-arc-away`, `next-composer`: they need a second
- *   machine, which a tab reaches at arc's door over TLS on loopback
- *   (`arc.ts`'s `tlsDoor`, as the `remote-*` specs do), in turn (#4187);
  * - `themes`, `overview`: the glass is the desktop's;
  * - `app-site`: a site's App draws its page in the desktop's webview;
  * - `settings`: its tests write the machine's own window's keys, which
@@ -34,11 +31,13 @@ const AT_THE_DOOR = [
   "files.spec.ts",
   "git.spec.ts",
   "limits.spec.ts",
+  "next-arc-away.spec.ts",
   "next-arc-new.spec.ts",
   "next-arc-orb.spec.ts",
   "next-arc-tasks.spec.ts",
   "next-arc.spec.ts",
   "next-bar.spec.ts",
+  "next-composer.spec.ts",
   "next-details.spec.ts",
   "next-mark.spec.ts",
   "next-modes.spec.ts",
@@ -57,6 +56,7 @@ const AT_THE_DOOR = [
   "remote-run.spec.ts",
   "remote-settings.spec.ts",
   "safe.spec.ts",
+  "same-path.spec.ts",
   "sidebar-panes.spec.ts",
   "terminal.spec.ts",
   "thread-card.spec.ts",

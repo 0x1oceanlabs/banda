@@ -209,6 +209,9 @@ test("after Up, Escape and Enter give the Message box the next words (#4501)", a
 })
 
 test("while the Task's machine is away the field says so and the message waits for it by the same button (#3808)", async () => {
+  // A silent link is ended in up to 45 s at a door, two of the page's own
+  // pings unanswered (`PING`), and comes back after.
+  test.setTimeout(180_000)
   arc = newArc()
   stopArc = await arc.start()
   const there = join(arc.code.arc, "banda")
@@ -234,7 +237,7 @@ test("while the Task's machine is away the field says so and the message waits f
   await expect(box).toHaveAttribute(
     "aria-placeholder",
     "arc is away. Yours goes when it is back.",
-    { timeout: 30_000 }
+    { timeout: 60_000 }
   )
   await pictures(window, "next-composer-away")
   await box.fill("back again")
@@ -250,7 +253,7 @@ test("while the Task's machine is away the field says so and the message waits f
 
   arc.blackhole(false)
   await expect(card.getByText("You said: back again")).toBeVisible({
-    timeout: 30_000,
+    timeout: 90_000,
   })
   await says("Write to Fake AI on arc. @ files, / commands, $ skills")
 })
