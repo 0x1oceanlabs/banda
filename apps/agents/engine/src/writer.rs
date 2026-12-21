@@ -306,6 +306,8 @@ pub fn rest(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<()
 /// Lets a held queue go on: its waiting turns start in the order they were
 /// sent, after any turn that was queued before.
 pub fn resume(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+    // What waits in a closed Task waits until it is reopened (#3425).
+    marks::open(tx.sql(), thread)?;
     if !held_to(tx, author, thread, false)? {
         return Ok(());
     }

@@ -472,6 +472,11 @@ pub fn unarchive(
     ArchiveAsk { thread, mine, .. }: ArchiveAsk,
 ) -> Result<(), Error> {
     store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
+    // Only a Person's gesture undoes their close (#3425).
+    if !mine && author.agent().is_some() && closed(store::archived(tx.sql(), thread)?) {
+        let theirs = "A Task closed for everyone is reopened by a Person who writes in it.";
+        return Err(Refusal::forbidden(theirs).into());
+    }
     let person = whose(tx.sql(), by, thread)?;
     let own = unarchived(tx, author, (thread, Some(person)))?;
     let everyone = !mine && unarchived(tx, author, (thread, None))?;
