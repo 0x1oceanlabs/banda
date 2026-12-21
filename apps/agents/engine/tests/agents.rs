@@ -16580,10 +16580,22 @@ async fn a_task_s_can_in_the_list_says_what_its_commands_do() {
     let held = async |thread: &Value| {
         let can = world.listed(thread).await.can;
         let can = can.expect("a Person reads what they may do");
+        // What the engine said last of it comes to the list: where it
+        // stands, and its `can`, which a main Arc changes alone, said a
+        // moment after the change (#4287).
         stands_said(&world, thread).await;
-        let said = world.facts("thread.stands").await;
-        let last = said.iter().rfind(|fact| fact.payload["thread"] == *thread);
-        assert_eq!(last.unwrap().payload["can"], json!(can), "{thread}");
+        let said_can = async || {
+            let said = world.facts("thread.stands").await;
+            let last = said.iter().rfind(|fact| fact.payload["thread"] == *thread);
+            last.map(|fact| fact.payload["can"].clone())
+        };
+        for _ in 0..500 {
+            if said_can().await == Some(json!(can)) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(said_can().await, Some(json!(can)), "{thread}");
         let pin = async |pinned: bool| {
             let params = json!({ "thread": thread, "pinned": pinned });
             world.call(person, "agents.pin", params).await
