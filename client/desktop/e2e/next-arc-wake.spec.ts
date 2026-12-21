@@ -32,6 +32,7 @@ test("an Arc's wake line is followed by the title of the Task it is of, cut befo
   const { page } = window
   await addWork(window)
   await send(window, "banda arc")
+  await send(window, "read one")
   call(window, "agents.make_arc", {
     task: threadNamed(window, "banda arc")!.id,
     arc: true,
@@ -80,6 +81,9 @@ test("an Arc's wake line is followed by the title of the Task it is of, cut befo
   call(window, "agents.archive", { thread: task.id })
   call(window, "agents.delete", { task: task.id })
   await expect.poll(() => threadNamed(window!, task.title)).toBeUndefined()
+  // Shown again: a line read its title as it was shown.
+  await sidebar.getByRole("option", { name: /^read one,/ }).click()
+  await expect(card.getByText("You said: read one")).toBeVisible()
   await sidebar.locator("[data-arc]").click()
   await expect(card.getByText(LINE, { exact: true })).toBeVisible()
   await expect(card.getByRole("button", { name: /^· / })).toHaveCount(0)
