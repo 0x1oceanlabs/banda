@@ -18,4 +18,9 @@ since?: number,
  * And to another machine, for how long, in ms. Neither from an engine
  * before (#4756).
  */
-stood?: number, };
+stood?: number, 
+/**
+ * It carries an Arc's conversation, so its Project's Arcs alone hear
+ * it (`picked`, #3418): answered to no other Project's.
+ */
+home?: boolean, };
