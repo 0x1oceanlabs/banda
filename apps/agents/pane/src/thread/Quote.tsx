@@ -151,6 +151,7 @@ type Selected = {
   selection: DOMRect
   column: DOMRect
   end: DOMRect
+  backward: boolean
   right: number
 }
 
@@ -178,8 +179,10 @@ function selected(box: HTMLElement): Selected | undefined {
   const reply = replyOf(range.startContainer)
   if (!reply || reply !== replyOf(range.endContainer) || !box.contains(reply))
     return undefined
+  // A Range is always in document order. Follow the end the Person moved.
+  const backward = selection.direction === "backward"
   const lines = range.getClientRects()
-  const end = lines[lines.length - 1]
+  const end = lines[backward ? 0 : lines.length - 1]
   const bounds = box.getBoundingClientRect()
   if (!end || end.bottom < bounds.top || end.top > bounds.bottom)
     return undefined
@@ -189,29 +192,39 @@ function selected(box: HTMLElement): Selected | undefined {
     selection: range.getBoundingClientRect(),
     column: reply.getBoundingClientRect(),
     end,
-    right: roomAfter(range),
+    backward,
+    right: backward ? 0 : roomAfter(range),
   }
 }
 
-/** Beside the end if it fits. Otherwise centre on the selection, above
- * it unless the top of the Pane leaves room only below. */
+/** Keep Quote near the release point. Drop below the line when words
+ * follow, without moving back to the middle of a long selection. */
 function place(
   button: HTMLElement,
-  { bounds, selection, column, end, right }: Selected
+  { bounds, selection, column, end, backward, right }: Selected
 ) {
   const { width, height } = button.getBoundingClientRect()
   const gap = 8
-  const beside = end.right + gap
+  const beside = backward ? end.left - gap - width : end.right + gap
   // Stay below the preceding line even when the pill is taller than text.
   const centre = (end.top + end.bottom - height) / 2
   const line = selection.top < end.top ? Math.max(end.top, centre) : centre
   const fits =
+    !backward &&
     beside + width <= Math.min(right, bounds.right - gap) &&
     line >= bounds.top + gap &&
     line + height <= bounds.bottom - gap
-  const above = selection.top - gap - height
-  const x = fits ? beside : (selection.left + selection.right - width) / 2
-  const y = fits ? line : above >= bounds.top + gap ? above : end.bottom + gap
+  const below = end.bottom + gap / 2
+  const above = end.top - gap / 2 - height
+  // With a backwards drag across lines the next line is selected too.
+  const preferAbove =
+    (backward && selection.bottom > end.bottom) ||
+    below + height > bounds.bottom - gap
+  const y = fits
+    ? line
+    : preferAbove && above >= bounds.top + gap
+      ? above
+      : below
   const top = Math.max(
     bounds.top + gap,
     Math.min(y, bounds.bottom - height - gap)
@@ -219,7 +232,7 @@ function place(
   const limit = Math.min(column.right, bounds.right - gap) - width
   let left = Math.max(
     bounds.left + gap,
-    Math.min(Math.max(column.left, x), limit)
+    Math.min(Math.max(column.left, beside), limit)
   )
   // Above the first line the work summary can be in the way. Leave its
   // button clickable when there is space next to it in the same column.
