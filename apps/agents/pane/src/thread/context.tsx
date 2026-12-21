@@ -178,9 +178,8 @@ export function useLit(sub: SubagentId): boolean {
   return useShownBeside(project, thread) === sub
 }
 
-/** How the Thread's sub-agents open from their rows: beside, or over its
- * Pane where it is alone. Apart from the rest, as it changes with the
- * window. */
+/** How the sub-agents open from their rows ({@link Opens}). Apart from
+ * the rest, as it changes with the window. */
 const OpensOf = createContext<Opens>("beside")
 
 /** How the Thread's sub-agents open from their rows, which their buttons
@@ -198,7 +197,7 @@ export function useOpened(sub: SubagentId): [boolean, (open: boolean) => void] {
 
 /** Gives a Thread's parts what they read: `acts` may be new on every
  * render, and the parts still see one set; and how its sub-agents open,
- * `opens`, beside by default. */
+ * `opens`, none where they do not. */
 export function ThreadAroundProvider({
   engine,
   project,
@@ -208,12 +207,12 @@ export function ThreadAroundProvider({
   agent,
   person,
   acts,
-  opens = "beside",
+  opens,
   arc = false,
   children,
 }: Omit<ThreadAround, "opened" | "card" | "arc"> & {
   arc?: boolean
-  opens?: Opens
+  opens: Opens | undefined
   children: React.ReactNode
 }) {
   const latest = useRef(acts)
@@ -335,7 +334,7 @@ export function ThreadAroundProvider({
   )
   return (
     <Around.Provider value={around}>
-      <OpensOf value={opens}>{children}</OpensOf>
+      <OpensOf value={opens ?? "beside"}>{children}</OpensOf>
     </Around.Provider>
   )
 }

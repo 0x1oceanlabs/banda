@@ -156,8 +156,8 @@ export function SubagentEntry({ item, subagentRow }: EntryProps<"subagent">) {
   )
 }
 
-/** Open's icon: a Pane at the right, beside; an arrow on, over the
- * Thread, which ← takes back. */
+/** Open's icon: a Pane at the right, beside; an arrow on, over what
+ * shows, which a step back takes away. */
 const ICONS: Record<Opens, typeof PanelRightIcon> = {
   beside: PanelRightIcon,
   // The new window's card has its tabs at the Agent's right.
@@ -207,7 +207,7 @@ function NowSaid({ now: { lead, text, mono } }: { now: Now }) {
 }
 
 /** A row opened in place: who asked it what, its work as one line, its
- * report, and Open beside, or Open over its Thread, where the Thread can.
+ * report, and Open beside, or Open over what shows, where the Thread can.
  * Its work is read once it opens, and followed while it shows. */
 function Opened({ row: { lane, said, asker } }: { row: SubagentRow }) {
   const { engine, project, thread, acts } = useThreadAround()

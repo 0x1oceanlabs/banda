@@ -346,9 +346,9 @@ function subagentPane(page: Window["page"]) {
 
 /** Opens sub-agent `name` of `scope` as a tab of its card, by its row's
  * Open as a tab, which the pointer shows in its time's place, and the keys
- * reach; or, as `words` says, by the same button's Open, over its Thread. By the keys
- * here: the window under test matches no (hover: hover), which Tailwind's
- * hover asks for. */
+ * reach; or by the same button where it reads `words`. By the keys here:
+ * the window under test matches no (hover: hover), which Tailwind's hover
+ * asks for. */
 async function openSub(scope: Locator, name: string, words = "Open as a tab") {
   const label = scope.page().getByRole("button", { name, exact: true })
   const row = scope.getByRole("button", { name, exact: true })
@@ -468,7 +468,7 @@ test("a nested sub-agent opens deeper in the same Pane, with its crumbs, and Esc
   await expect(beside.crumbs).toHaveCount(0)
   // Its own sub-agent is a row in it, one level down.
   await expect(beside.pane.locator("[data-slot=subagent]")).toHaveCount(1)
-  await openSub(beside.pane, "Explore", "Open beside")
+  await openSub(beside.pane, "Explore", "Open")
   // Deeper: the crumbs from its Thread, its label, then its title muted;
   // its parent asked it.
   await expect(beside.title).toHaveText("Explore")
@@ -500,12 +500,12 @@ test("a nested sub-agent opens deeper in the same Pane, with its crumbs, and Esc
   await expect(beside.title).toHaveText("Read a.txt one line")
   await expect(beside.pane).toBeVisible()
   // A crumb goes to its level, the Thread's to the Thread.
-  await openSub(beside.pane, "Explore", "Open beside")
+  await openSub(beside.pane, "Explore", "Open")
   await beside.crumbs
     .getByRole("button", { name: "Read a.txt one line" })
     .click()
   await expect(beside.title).toHaveText("Read a.txt one line")
-  await openSub(beside.pane, "Explore", "Open beside")
+  await openSub(beside.pane, "Explore", "Open")
   await beside.crumbs.getByRole("button", { name: "sub-agents nested" }).click()
   await expect(thread).toHaveAttribute("data-focused", "true")
 })

@@ -15,7 +15,8 @@ import { askerOf } from "./subagents"
 /** How a Thread's Pane opens one of its sub-agents from its row: beside
  * it, as a Pane in its Group, where the window has room; as a tab of its
  * card, the same Pane where the new window draws its Group (#2742, the
- * second-agent mock); or over it, as a screen, where the Pane is alone. */
+ * second-agent mock); or over it, as a screen, where the Pane is alone.
+ * A sub-agent's view shows its own in its place, wherever it is. */
 export type Opens = "beside" | "tab" | "over"
 
 /** How a Thread's Pane opens its sub-agents, `alone` or not, in the new
@@ -40,7 +41,7 @@ const WORDS: Record<Opens, string> = {
 }
 
 /** What a row's button that opens its sub-agent reads: "Open beside", "Open
- * as a tab" in the new window, or, over its Thread, "Open". */
+ * as a tab" in the new window, or "Open" over what shows. */
 export const openWords = (opens: Opens): string => WORDS[opens]
 
 /** The screens over a Thread's Pane, from the first one opened, one of
