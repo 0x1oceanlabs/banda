@@ -20,6 +20,7 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   call,
+  cardTask,
   draftTask,
   GLASS,
   leaveSidebar,
@@ -29,6 +30,7 @@ import {
   sidebarOf,
   sized,
   startWindow,
+  threadNamed,
   toastsOf,
   wallpaper,
   type Window,
@@ -112,6 +114,33 @@ async function pickCard(page: Page, list: Locator, title: string) {
   }
   await picked(page, list, title)
 }
+
+test("an old sidebar binding keeps Alt+S from archiving only while the list has focus (#5010)", async () => {
+  window = await startWindow({
+    files: {
+      "config/keys.toml": '[binds.sidebar]\n"Alt+S" = "sidebar.tab-working"\n',
+    },
+  })
+  const { page } = window
+  const { composer } = await cardTask(window, "call one")
+  // Archive must be available before checking which scope takes Alt+S.
+  await expect
+    .poll(() => threadNamed(window, "call one")?.latest?.state)
+    .toBe("done")
+  const list = sidebarOf(page).getByRole("listbox")
+  await list.focus()
+  await expect(list).toBeFocused()
+  await page.keyboard.press("Alt+S")
+  // The next key must still reach the same card.
+  await page.keyboard.press("z")
+  await expect(pickerOf(page)).toContainText("call one")
+  await page.keyboard.press("Escape")
+  await expect(list).toBeFocused()
+  await away(window, "archived", [])
+  await composer.focus()
+  await page.keyboard.press("Alt+S")
+  await away(window, "archived", ["call one"])
+})
 
 test("triage by keys, ↓ S ↓ Z Enter U: Alt+L goes into the list, the pick goes on as a card leaves, Enter opens the card in its Pane, and the focus is never on the page (ADR 0098, S7b)", async () => {
   test.setTimeout(240_000)

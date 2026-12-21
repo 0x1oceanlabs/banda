@@ -28,7 +28,12 @@ import type { Action, Args } from "@banda/ui/module"
 import { onThisDevice } from "../settings/write"
 
 /** The scopes whose keys work with the mod still held too, and the mod. */
-export type Held = { mod: Mod; scopes: ReadonlySet<string> }
+export type Held = {
+  mod: Mod
+  scopes: ReadonlySet<string>
+  /** A saved key whose action is gone stays free in its scope. */
+  retired?: Keys["binds"]
+}
 
 /**
  * The action a key press runs, if any, and what its key gives it: one of
@@ -46,12 +51,17 @@ export function pressFor<Context>(
     among: readonly (string | undefined)[],
     takes: (key: Key) => boolean
   ) => {
-    for (const scope of among)
+    for (const scope of among) {
+      // A retired key in the sidebar must not fall through to e.g.
+      // Archive or Close in the window (#5010).
+      if (held?.retired?.some((key) => key.scope === scope && takes(key)))
+        return undefined
       for (const action of actions) {
         if (action.scope !== scope) continue
         const key = action.keys?.find(takes)
         if (key) return { action, args: key.args }
       }
+    }
     return undefined
   }
   const exact = find([...scopes, undefined], (key) => matches(event, key))

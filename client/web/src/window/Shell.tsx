@@ -163,7 +163,7 @@ export function Shell({
   usePanesLetGo(standing, away, kept)
   usePanesFollow(projects, stores, placing, tiling, away, drawer)
   // The actions with the keys in force (keys.ts).
-  const { mod, binds, keyed, keys, own } = useKeys()
+  const { binds, keyed, held, keys, own } = useKeys()
   // The Sheet (ADR 0102, decision 5), in the Project the Person is in.
   const sheet = useSheet(() => projectIn(drawnNow()) ?? home)
   const { settings } = sheet
@@ -211,7 +211,7 @@ export function Shell({
   // The stack gets a covered Pane's Esc before its actions (even Stop
   // in the composer), and otherwise hears Esc last (top/stack.ts).
   useTopFollows()
-  useKeyRouter(parts, keyed, mod)
+  useKeyRouter(parts, keyed, held)
   // Pinned, the drawer's Thread is a column where the Flow says.
   const pinDrawer = useCallback(() => {
     const entry = drawer.take()

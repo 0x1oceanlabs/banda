@@ -129,6 +129,10 @@ pub struct Bind {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
+    /// A retired action keeps its key out of wider scopes too (#5010).
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retired: Option<bool>,
     /// The key as Banda writes it: `Ctrl+Alt+Shift+R`.
     pub text: String,
     /// Its line in the file, for a problem the window finds.
@@ -380,6 +384,7 @@ fn chord(text: &str) -> Result<Bind, String> {
         action: None,
         args: None,
         scope: None,
+        retired: None,
         text,
         line: 0,
     })
@@ -653,6 +658,11 @@ pub fn read_keys(
             }
         }
     }
+    for bind in &mut binds {
+        if bind.action.is_some() && retired(bind, keys.held) {
+            bind.retired = Some(true);
+        }
+    }
     keys.binds = binds;
     Some((settings, keys))
 }
@@ -871,7 +881,7 @@ pub fn in_force(
             Ok(index) => index,
             Err(_)
                 if let Some(id) = &bind.action
-                    && retired(bind, keys.held) =>
+                    && bind.retired == Some(true) =>
             {
                 problems.push(say(format!(
                     "{id} was retired. This key stays free until you change or remove this line"
@@ -1485,6 +1495,7 @@ mod tests {
         let mut problems = Vec::new();
         let text = r#"[binds.sidebar]
 "S" = "sidebar.tab-working"
+"Alt+W" = "sidebar.tab-archive"
 "1" = "none"
 "2" = "none"
 "3" = "none"
@@ -1493,9 +1504,13 @@ mod tests {
         let (_, keys) = read_keys(Path::new("keys.toml"), text, &mut problems).unwrap();
         let actions = in_force(&manifests, &keys, &mut problems);
         assert!(texts(&actions, "sidebar.archive").is_empty());
+        // Alt+W still closes a Pane everywhere outside the sidebar.
+        assert_eq!(texts(&actions, "pane.close"), ["Alt+W"]);
+        assert_eq!(keys.binds[1].retired, Some(true));
+        assert_eq!(keys.binds[2].retired, None);
         assert_eq!(
             problems.iter().map(|p| p.line).collect::<Vec<_>>(),
-            [Some(2), Some(7)]
+            [Some(2), Some(3), Some(8)]
         );
     }
 
