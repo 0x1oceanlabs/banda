@@ -24323,6 +24323,11 @@ async fn a_fork_of_an_arcs_task_wakes_no_arc_of_another_project() {
     let root = tempfile::tempdir().unwrap();
     let work = World::told_all(root.path()).await;
     let (home, _) = work.beside("Home").await;
+    // The main Arc hears all, as the first made: it is another's.
+    let (other, _) = work.beside("Other").await;
+    let (main, _) = other.finish(None, "all of it").await;
+    make_arc(&other, &main, None).await;
+    other.until(&main, |v| v.thread.main).await;
     let (arc, _) = home.finish(None, "keep it all in view").await;
     make_arc(&home, &arc, Some(vec![work.project])).await;
     let (own, _) = work.finish(None, "and this one too").await;
@@ -24344,8 +24349,10 @@ async fn a_fork_of_an_arcs_task_wakes_no_arc_of_another_project() {
     let view = home.until(&arc, |v| woken_for(v, &control) == 1).await;
     assert_eq!(woken_for(&view, &forked), 0);
     let mine = work.thread(&own).await;
-    assert_eq!(woken_for(&mine, &forked), 1, "once");
-    assert_eq!(woken_for(&mine, &control), 0);
+    let reads = agent_reads(&mine);
+    assert_eq!(woken_for(&mine, &forked), 1, "once: {reads:#?}");
+    assert_eq!(woken_for(&mine, &control), 0, "{reads:#?}");
+    assert_eq!(woken_for(&other.thread(&main).await, &forked), 0);
 }
 
 /// What an Arc's Agent read in `tasks` it was told (#4583): a Task it saw
@@ -25421,7 +25428,7 @@ async fn a_task_that_carries_an_arcs_conversation_is_waited_on_from_no_other_pro
     assert_eq!(wait().await.unwrap(), json!({ "goes_on": false }));
     make_arc(&home, &b, None).await;
     home.finish(Some(&b), "count again").await;
-    let told = work.until(&a, settled(2)).await;
+    let told = work.until(&a, |v| !agent_reads(v).is_empty()).await;
     let news = agent_reads(&told).first().cloned();
     let news = news.expect("Banda's line is in the Task");
     assert!(news.contains("Banda leaves out what it replied"), "{news}");
