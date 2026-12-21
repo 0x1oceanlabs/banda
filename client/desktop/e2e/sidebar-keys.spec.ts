@@ -28,6 +28,7 @@ import {
   pickerOf,
   send,
   sidebarOf,
+  sized,
   startWindow,
   toastsOf,
   wallpaper,
@@ -194,7 +195,7 @@ test("triage by keys, ↓ S ↓ Z Enter U: Tab goes into the list, the pick goes
 test("Esc goes out one layer a press: the picker, the title's field, the sidebar over the Strip, then back to the Pane in focus; a field types the sidebar's letters (ADR 0098, S7b)", async () => {
   test.setTimeout(240_000)
   window = await startWindow({ old: true })
-  const { app, page } = window
+  const { page } = window
   await firstThread(page)
   for (const text of ["call one", "call two"]) await send(window, text)
   const sidebar = sidebarOf(page)
@@ -240,10 +241,7 @@ test("Esc goes out one layer a press: the picker, the title's field, the sidebar
 
   // 5, over the Strip in a narrow window: Alt+A shows it and leaves the
   // focus where it was; Esc in it hides it, and the Pane has the focus.
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]?.setContentSize(700, 800)
-  )
-  await page.setViewportSize({ width: 700, height: 800 })
+  await sized(window, 700, 800)
   await expect(sidebar).toBeHidden()
   await page.keyboard.press("Alt+A")
   await expect(sidebar).toBeVisible()
@@ -343,12 +341,8 @@ test("the sidebar's keys are its own: a terminal and the menu's search type them
 
 /** The window at 1440×900, its desk's glass made of a picture. */
 async function wide(window: Window) {
-  const { app, page, dir } = window
-  wallpaper(dir)
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
-  )
-  await page.setViewportSize({ width: 1440, height: 900 })
+  wallpaper(window.dir)
+  await sized(window, 1440)
 }
 
 /** The window in `mode`, on its glass, with no motion. */
