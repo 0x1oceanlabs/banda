@@ -1,11 +1,11 @@
 /**
  * The Crew Pane (ADR 0103, decision 22; mock 03): it opens by itself once
- * a Crew, beside its Thread, and stays closed once closed; its header
+ * a Crew, as a tab of its Task's card, and stays closed once closed; its header
  * names the Crew and its Thread, with Phases, Timeline and a menu, and no
  * Stop; its phases are columns when it is wide and bands when it is
  * narrow; a click on an agent shows its detail, which Esc closes; once the
  * Crew ended its Result stands on top. Where the Thread's Pane is alone,
- * the Crew opens over it as a screen on top. The fake agent's `crew …`
+ * as in the Drawer, the Crew opens over it as a screen on top. The fake agent's `crew …`
  * words play one (tools/fake-agent/src/crew.rs); `rich` makes its agents
  * say what Claude's do, and `FAKE_AGENT_CREW_CUE` holds it in its Fix
  * phase until the cue's file is there.
@@ -14,7 +14,15 @@ import { expect, type Locator, type Page, test } from "@playwright/test"
 import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { firstThread, sized, startWindow, type Window } from "./window"
+import {
+  cardTab,
+  draftTask,
+  drawerTask,
+  nextCard,
+  sized,
+  startWindow,
+  type Window,
+} from "./window"
 
 let window: Window
 
@@ -46,16 +54,15 @@ function crewPane(page: Page) {
   const pane = page.locator("[data-slot=crew-pane]")
   return {
     pane,
-    tile: page.locator("[data-tile]", { has: pane }),
     body: pane.locator("[data-slot=crew-body]"),
     summary: pane.locator("[data-slot=crew-summary]"),
     agent: pane.locator("[data-slot=crew-agent]"),
   }
 }
 
-/** Sends `words` in the first Thread; its Crew's card once it shows. */
-async function started(page: Page, words: string) {
-  const { thread, composer } = await firstThread(page)
+/** Sends `words` in a New Task; its Crew's card once it shows. */
+async function started(window: Window, words: string) {
+  const { thread, composer } = await draftTask(window)
   await composer.fill(words)
   await composer.press("Enter")
   const card = thread.locator("[data-slot=crew]")
@@ -67,22 +74,27 @@ async function started(page: Page, words: string) {
 const row = (scope: Locator, key: string) =>
   scope.locator(`[data-agent="${key}"]`).first()
 
-test("a Crew's Pane opens by itself beside its Thread, wide in columns, with no Stop, and stays closed once closed", async () => {
+test("a Crew's Pane opens by itself as a tab of its Task's card, wide in columns, with no Stop, and stays closed once closed", async () => {
   const cue = cued()
-  window = await startWindow({ old: true, look: LOOK, env: cue.env })
+  window = await startWindow({ look: LOOK, env: cue.env })
   const { page } = window
   await sized(window, 1920, 1000)
-  const { thread, card } = await started(page, "crew rich long log")
+  const { thread, card } = await started(window, "crew rich long log")
   const crew = crewPane(page)
   // By itself, beside the Thread; the focus stays in the Thread.
   await expect(crew.pane).toBeVisible()
   await expect(thread.getByRole("textbox")).toBeFocused()
-  const header = crew.pane.locator("header")
-  await expect(header.getByRole("heading", { level: 2 })).toHaveText(
-    "Crew · audit-routes"
+  // Its tab of the Task's card names the Crew, its head its Thread.
+  await expect(cardTab(page, "Crew · audit-routes")).toHaveAttribute(
+    "aria-selected",
+    "true"
   )
-  await expect(header).toContainText("from crew rich long log")
-  await expect(header.getByRole("tab")).toHaveText(["Phases", "Timeline"])
+  await expect(
+    crew.pane.getByRole("button", { name: "from crew rich long log" })
+  ).toBeVisible()
+  await expect(
+    crew.pane.getByRole("tablist", { name: "View" }).getByRole("tab")
+  ).toHaveText(["Phases", "Timeline"])
   // Shows only: no Stop anywhere in it (Roma's call 11).
   await expect(crew.pane.getByRole("button", { name: /stop/i })).toHaveCount(0)
   // Held in Fix: its columns, one a phase.
@@ -120,7 +132,9 @@ test("a Crew's Pane opens by itself beside its Thread, wide in columns, with no 
   await crew.pane.getByRole("tab", { name: "Phases" }).click()
 
   // Closed, it stays closed for that Crew as it works on and ends.
-  await crew.pane.getByRole("button", { name: /^Close Crew/ }).click()
+  await nextCard(page)
+    .getByRole("button", { name: /^Close Crew/ })
+    .click()
   await expect(crew.pane).toHaveCount(0)
   cue.go()
   await expect(card).toHaveAttribute("data-state", "done", { timeout: 30_000 })
@@ -147,10 +161,10 @@ test("a Crew's Pane opens by itself beside its Thread, wide in columns, with no 
 
 test("narrow, a Crew of fifty agents is in bands: those at work show, the done fold, the queued wait for a slot", async () => {
   const cue = cued()
-  window = await startWindow({ old: true, look: LOOK, env: cue.env })
+  window = await startWindow({ look: LOOK, env: cue.env })
   const { page } = window
   await sized(window, 1440)
-  await started(page, "crew rich big")
+  await started(window, "crew rich big")
   const crew = crewPane(page)
   await expect(crew.pane).toBeVisible()
   await expect(crew.body).not.toHaveAttribute("data-wide")
@@ -181,21 +195,16 @@ test("narrow, a Crew of fifty agents is in bands: those at work show, the done f
   cue.go()
 })
 
-test("in a narrow window the Crew opens over its Thread as a screen on top, and ← and Esc go back", async () => {
+test("in the Drawer the Crew opens over its Thread as a screen on top, and ← and Esc go back", async () => {
   const cue = cued()
-  window = await startWindow({ old: true, look: LOOK, env: cue.env })
+  window = await startWindow({ look: LOOK, env: cue.env })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
-  // Narrower than the sidebar and a column: nothing can be drawn beside
-  // the Thread.
-  await sized(window, 728)
+  // The Drawer's Thread is alone: nothing can be drawn beside it.
+  const { drawer: tile, composer } = await drawerTask(window)
   await composer.fill("crew rich long")
   await composer.press("Enter")
-  const card = thread.locator("[data-slot=crew]")
+  const card = tile.locator("[data-slot=crew]")
   await expect(card).toBeVisible()
-  const tile = page.locator(
-    `[data-tile="${await thread.getAttribute("data-tile")}"]`
-  )
   // Alone, nothing opens by itself: a screen would cover the composer.
   await expect(page.locator("[data-slot=crew-pane]")).toHaveCount(0)
   await card.getByRole("button", { name: "Open", exact: true }).click()
@@ -205,9 +214,10 @@ test("in a narrow window the Crew opens over its Thread as a screen on top, and 
   await expect(screen.getByRole("heading", { level: 2 })).toHaveText(
     "Crew · audit-routes"
   )
-  await expect(screen.locator("[data-slot=crew-bands] > section")).toHaveCount(
-    3
-  )
+  // The Drawer is wide: its phases are columns.
+  await expect(
+    screen.locator("[data-slot=crew-columns] > section")
+  ).toHaveCount(3)
   await expect(screen.getByRole("button", { name: /stop/i })).toHaveCount(0)
   // Once what it covers has faded out.
   await page.waitForTimeout(400)
@@ -219,7 +229,7 @@ test("in a narrow window the Crew opens over its Thread as a screen on top, and 
   await expect(screen.locator("[data-slot=crew-agent]")).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(screen).toHaveCount(0)
-  await expect(thread.getByRole("textbox")).toBeVisible()
+  await expect(composer).toBeVisible()
   // A dot opens the screen on its agent; ← goes back.
   await card.locator("[data-slot=crew-strip] button").first().click()
   await expect(screen.locator("[data-slot=crew-agent]")).toBeVisible()

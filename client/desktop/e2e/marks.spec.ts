@@ -8,8 +8,8 @@
  * motion asked for, each is its still pose, so the pictures it takes, in
  * dark and light, show the look and nothing between.
  *
- * Later is only on the sheet: a Thread put off sleeps on Later's tab, out
- * of this test's way, and the bar's Mark leaves out what is put off. Plain
+ * Later is only on the sheet: a Thread put off sleeps under Later, out of
+ * this test's way, and the bar's Mark leaves out what is put off. Plain
  * tests cover its look (client/ui/src/status.test.ts).
  *
  * Then the Mark lives (ADR 0099, decision 4): each look's loops play as
@@ -34,7 +34,7 @@ import {
   bandaMenu,
   call,
   finish,
-  firstThread,
+  draftTask,
   leaveSidebar,
   record,
   type Recording,
@@ -231,7 +231,7 @@ function colorsOf(mark: Locator) {
 }
 
 test("the bar's Mark and each row draw ADR 0099's looks still, the loudest on the bar, and only the Agent's tile takes their colour (ADR 0099, step 1)", async () => {
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
+  window = await startWindow({ look: 'mode = "dark"\n' })
   const { app, page } = window
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
@@ -247,7 +247,7 @@ test("the bar's Mark and each row draw ADR 0099's looks still, the loudest on th
 
   // A Thread the Person saw end, and two at work; the last has the focus,
   // so the others' ends are not seen.
-  const { thread: hello, composer } = await firstThread(page)
+  const { thread: hello, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(hello.getByText("You said: hello")).toBeVisible()
@@ -353,7 +353,7 @@ test("the bar's Mark and each row draw ADR 0099's looks still, the loudest on th
 })
 
 test("the Mark lives: its loops play as CSS, news plays on the clock and hands them back, and woke arrives asleep, stretches, then rings (ADR 0099, step 1)", async () => {
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
+  window = await startWindow({ look: 'mode = "dark"\n' })
   const { app, page, dir } = window
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
@@ -363,7 +363,7 @@ test("the Mark lives: its loops play as CSS, news plays on the clock and hands t
   const sidebar = sidebarOf(page)
 
   // A Thread the Person saw end, and two at work; the last has the focus.
-  const { thread: hello, composer } = await firstThread(page)
+  const { thread: hello, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(hello.getByText("You said: hello")).toBeVisible()
@@ -560,12 +560,11 @@ test("the Mark lives: its loops play as CSS, news plays on the clock and hands t
 // (ADR 0169, decision 3): here after eight seconds, as the test asks it.
 test("a working Mark shows what its Agent does, and stuck once it says nothing for three minutes (ADR 0099, step 3)", async () => {
   window = await startWindow({
-    old: true,
     look: 'mode = "dark"\n',
     stuck: 8_000,
   })
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   const sidebar = sidebarOf(page)
   await expect(sidebar).toBeVisible()
 
@@ -634,7 +633,7 @@ test("a working Mark shows what its Agent does, and stuck once it says nothing f
 test("the looks the window draws live, recorded beside the approved mock's (ADR 0099, step 1)", async () => {
   test.setTimeout(120_000)
   const size = { width: 1440, height: 900 }
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
+  window = await startWindow({ look: 'mode = "dark"\n' })
   const { app, page } = window
   await app.evaluate(
     ({ BrowserWindow }, { width, height }) =>
@@ -680,7 +679,7 @@ test("the looks the window draws live, recorded beside the approved mock's (ADR 
       )
 
     // At work, then done, unseen, as another works on.
-    const { thread: hello, composer } = await firstThread(page)
+    const { thread: hello, composer } = await draftTask(window)
     await composer.fill("hello")
     await composer.press("Enter")
     await expect(hello.getByText("You said: hello")).toBeVisible()
@@ -774,7 +773,6 @@ test("each doing the window draws live, recorded in dark and light, laid out as 
   // Stuck comes by the engine's clock (ADR 0169, decision 3): here after
   // 75 s of nothing said, once the doings were recorded.
   window = await startWindow({
-    old: true,
     look: 'mode = "dark"\n',
     stuck: 75_000,
   })
@@ -785,14 +783,13 @@ test("each doing the window draws live, recorded in dark and light, laid out as 
     size
   )
   await page.setViewportSize(size)
-  await firstThread(page)
+  await draftTask(window)
   await expect(sidebarOf(page)).toBeVisible()
   for (const [, , , text] of DOINGS)
     call(window, "agents.send", { harness: "fake", text, settings: null })
-  // Working's tab lists them all, where the Inbox's shelf shows six.
+  // Working lists them all.
   const sidebar = sidebarOf(page)
-  await sidebar.getByRole("tab", { name: /^Working/ }).click()
-  await expect(sidebar.getByRole("tabpanel").locator("[data-row]")).toHaveCount(
+  await expect(sidebar.getByRole("option", { name: /, Working,/ })).toHaveCount(
     DOINGS.length
   )
   const markOf = (text: string) =>
@@ -975,7 +972,7 @@ async function pass(
 /** The Work Project with hello, answered as the Person looked, and two
  * Threads that ask, the last the open one. */
 async function calmDay(page: Page) {
-  const { thread: hello, composer } = await firstThread(page)
+  const { thread: hello, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(hello.getByText("You said: hello")).toBeVisible()
@@ -996,7 +993,7 @@ async function calmDay(page: Page) {
 // clock, and turns back 2.5 s after it stops; one asleep does not
 // (decision 6).
 test("the open Thread's asking mark does not hop, a card under the pointer turns its eyes, and an asleep one does not (ADR 0099, step 4)", async () => {
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
+  window = await startWindow({ look: 'mode = "dark"\n' })
   const { page } = window
   const { open, other } = await calmDay(page)
   await leaveSidebar(page)
@@ -1038,14 +1035,16 @@ test("the open Thread's asking mark does not hop, a card under the pointer turns
   expect(await eyeOf(open)).toBe(before)
   await expect(open).toHaveAttribute("data-loop", "asking")
 
-  // Put off for an hour, hello sleeps on Later's tab: under the pointer,
-  // it does not glance.
+  // Put off for an hour, hello sleeps under Later: under the pointer, it
+  // does not glance.
   call(window, "agents.later", {
     thread: threadNamed(window, "hello")!.id,
     until: Date.now() + 3_600_000,
   })
+  // The list holds still under the pointer: it leaves.
+  await leaveSidebar(page)
   await sidebarOf(page)
-    .getByRole("tab", { name: /^Later/ })
+    .getByRole("option", { name: /^Later · / })
     .click()
   const asleep = rowOf(page, "hello").getByRole("img", { name: "Later" })
   await expect(asleep).toHaveAttribute("data-loop", "later")
@@ -1069,7 +1068,7 @@ test("the open Thread's asking mark does not hop, a card under the pointer turns
 test("the calm of step 4, recorded in dark and light (ADR 0099, step 4)", async () => {
   test.setTimeout(150_000)
   const size = { width: 1440, height: 900 }
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
+  window = await startWindow({ look: 'mode = "dark"\n' })
   const { app, page, dir } = window
   await app.evaluate(
     ({ BrowserWindow }, { width, height }) =>

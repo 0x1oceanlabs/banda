@@ -1053,7 +1053,8 @@ export async function addWork(window: Window): Promise<void> {
 }
 
 /** The new window's card, where the Task in front and its side panel are. */
-const nextCard = (page: Page): Locator => page.locator("[data-next-card]")
+export const nextCard = (page: Page): Locator =>
+  page.locator("[data-next-card]")
 
 /** The new window's card with a Task of Work open in it, whose first
  * message is `text`, and its Message box: where `firstThread` and a first
@@ -1097,6 +1098,20 @@ export async function draftTask(
   const thread = await byId(draft)
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   return { thread, composer }
+}
+
+/** A New Task's Thread in the Drawer, where it is alone and nothing is
+ * drawn beside it, and its Message box. */
+export async function drawerTask(
+  window: Window
+): Promise<{ drawer: Locator; composer: Locator }> {
+  const { page } = window
+  await draftTask(window)
+  const drawer = page.getByRole("dialog", { name: "Drawer" })
+  await page.keyboard.press("Alt+Backquote")
+  await expect(drawer).toHaveAttribute("data-drawer")
+  const composer = drawer.getByRole("textbox", { name: "Message to Fake AI" })
+  return { drawer, composer }
 }
 
 /** The tab `name` of the new window's side panel: where a Pane opened
