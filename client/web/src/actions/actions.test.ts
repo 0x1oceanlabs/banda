@@ -158,6 +158,33 @@ test("a scope's key works with the mod still held, unless the window's takes it"
   expect(id("KeyB", ["launcher"])).toBeUndefined()
 })
 
+test("a retired sidebar key cannot fall through to the window's Archive (#5010)", () => {
+  const altS = press("KeyS", { altKey: true })
+  const held = {
+    mod: { alt: true, ctrl: false, super: false },
+    scopes: new Set<string>(),
+    retired: [
+      {
+        code: "KeyS",
+        alt: true,
+        ctrl: false,
+        super: false,
+        shift: false,
+        scope: "sidebar",
+        action: "sidebar.tab-working",
+        retired: true,
+        text: "Alt+S",
+        line: 2,
+      },
+    ],
+  }
+  const route = (...scopes: string[]) =>
+    pressFor(BANDA, altS, scopes, held)?.action.id
+  expect(route("sidebar")).toBeUndefined()
+  expect(route("composer")).toBe("sidebar.archive")
+  expect(route()).toBe("sidebar.archive")
+})
+
 test("an action acts as the Person always, or given an arg that makes it so", () => {
   const action = (runsAsPerson?: true | readonly string[]): Action<null> => ({
     id: "task.new",

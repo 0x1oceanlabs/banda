@@ -44,13 +44,21 @@ export function useKeys() {
   const inForce = shipped === said ? DEFAULT_KEYS : lookKeys
   const { mod } = inForce
   const keyed = useMemo(() => keyedIn(inForce.actions), [inForce])
+  const held: Held = useMemo(
+    () => ({
+      mod: inForce.mod,
+      scopes: HELD_SCOPES,
+      retired: inForce.binds.filter((bind) => bind.scope && bind.retired),
+    }),
+    [inForce]
+  )
   const keys = useMemo(() => keysInForce(mod, keyed), [mod, keyed])
   const saidNow = useRef(said)
   useEffect(() => {
     saidNow.current = said
   }, [said])
   const own = useCallback(() => setShipped(saidNow.current), [])
-  return { mod, binds: inForce.binds, keyed, keys, own }
+  return { binds: inForce.binds, keyed, held, keys, own }
 }
 
 /** The Window shows one Group (ADR 0188). Only actions on what the
@@ -117,10 +125,6 @@ const HELD_SCOPES: ReadonlySet<string> = new Set(
     .map((scope) => scope.id)
 )
 
-function heldBy(mod: Mod): Held {
-  return { mod, scopes: HELD_SCOPES }
-}
-
 /** The presses the window made to hand a key on, which it leaves alone. */
 const HANDED = new WeakSet<Event>()
 
@@ -168,13 +172,12 @@ function handOn(
 export function useKeyRouter(
   parts: Parts,
   keyed: readonly Action<Parts>[],
-  mod: Mod
+  routing: Held
 ): void {
   useEffect(() => {
+    const { mod } = routing
     // One key more and a key Banda takes hand that key to a program.
     const handing = withMore(mod)
-    // The launcher's letters still work with the mod held from Alt+N.
-    const stillHeld = heldBy(mod)
     const onKey = (event: KeyboardEvent) => {
       // A press the window handed on is the program's, and one an input
       // method is composing with is the field's.
@@ -182,7 +185,7 @@ export function useKeyRouter(
       const target = event.target instanceof Element ? event.target : null
       // A field that takes a key to bind takes every key.
       if (target?.closest("[data-takes-keys]")) return
-      const pressed = pressFor(keyed, event, scopesOf(target), stillHeld)
+      const pressed = pressFor(keyed, event, scopesOf(target), routing)
       if (!pressed) return handOn(event, target, keyed, mod, handing)
       // A press a page in a frame said, as a Visual's, is none of the
       // Person's: it runs no action that acts as them (ADR 0083, decision
@@ -216,7 +219,7 @@ export function useKeyRouter(
     }
     window.addEventListener("keydown", onKey, { capture: true })
     return () => window.removeEventListener("keydown", onKey, { capture: true })
-  }, [parts, keyed, mod])
+  }, [parts, keyed, routing])
 }
 
 /**
@@ -227,7 +230,7 @@ export function useKeyRouter(
  */
 export function usePoppedKeys(
   keyed: readonly Action<Parts>[],
-  mod: Mod,
+  routing: Held,
   close: () => void,
   back: () => void
 ): void {
@@ -236,12 +239,11 @@ export function usePoppedKeys(
       "pane.close": close,
       "pane.pop-out": back,
     }
-    const stillHeld = heldBy(mod)
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing) return
       const target = event.target instanceof Element ? event.target : null
       if (target?.closest("[data-takes-keys]")) return
-      const pressed = pressFor(keyed, event, scopesOf(target), stillHeld)
+      const pressed = pressFor(keyed, event, scopesOf(target), routing)
       if (!pressed || inScope(pressed, event)) return
       const run = own[pressed.action.id]
       if (!run) return
@@ -251,5 +253,5 @@ export function usePoppedKeys(
     }
     window.addEventListener("keydown", onKey, { capture: true })
     return () => window.removeEventListener("keydown", onKey, { capture: true })
-  }, [keyed, mod, close, back])
+  }, [keyed, routing, close, back])
 }

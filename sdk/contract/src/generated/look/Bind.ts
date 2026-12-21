@@ -20,6 +20,10 @@ args?: { [key in string]: JsonValue },
  */
 scope?: string, 
 /**
+ * A retired action keeps its key out of wider scopes too (#5010).
+ */
+retired?: boolean, 
+/**
  * The key as Banda writes it: `Ctrl+Alt+Shift+R`.
  */
 text: string, 
