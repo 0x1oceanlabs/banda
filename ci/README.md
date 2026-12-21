@@ -300,6 +300,9 @@ job again: that hides what must be fixed (#2563).
   flaky ones, from which the next flakes are found, and the quarantine's
   red ones, which gate no merge.
   A failed test is an error annotation on its line too.
+- **What a check keeps** (traces, numbers, that list) is no part of its
+  result: where GitHub's storage breaks off, the step is red and the check
+  stays as its tests left it (`scripts/artifacts.test.mjs`).
 
 ## The watch
 
