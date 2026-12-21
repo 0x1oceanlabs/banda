@@ -283,6 +283,9 @@ test("under the open overview the tiles take no keys: it does", () => {
   expect(document.activeElement).toBe(overview)
 })
 
+/** Past the next draw. */
+const drawn = () => new Promise((done) => setTimeout(done, 50))
+
 /** The list of Tasks across the card, in a narrow window. */
 const across = () =>
   put(put(document.body, "aside", { "data-across": "" }), "div", {
@@ -313,6 +316,51 @@ test("a part that takes the keys keeps them as the list comes across the card un
   expect(document.activeElement).toBe(settings.root)
   settings.drop()
   expect(document.activeElement).toBe(list)
+})
+
+test("the Pane that had the keys before Settings leaves them to it as the list across the card goes, whichever of the two came first; another takes them, and so does it once Settings goes (#4838)", () => {
+  pane().message.focus()
+  // Under Settings with no list, nothing is held: the Person goes to it.
+  const settings = show("sheet", { layer: "sheet" })
+  expect(stack.held("t1")).toBe(false)
+  const first = across()
+  stack.settle()
+  first.parentElement?.remove()
+  expect(stack.held("t1")).toBe(true)
+  expect(stack.held("t2")).toBe(false)
+  settings.drop()
+  expect(stack.held("t1")).toBe(false)
+
+  across()
+  const again = show("sheet", { layer: "sheet" })
+  expect(stack.held("t1")).toBe(true)
+  // A menu over it changes nothing as it goes.
+  show("menu").drop()
+  expect(stack.held("t1")).toBe(true)
+  again.drop()
+  expect(stack.held("t1")).toBe(false)
+})
+
+test("while the list stands across the card, keys that fall to nothing go to it, and not those that went elsewhere (#4838)", async () => {
+  const list = across()
+  const field = put(document.body, "input")
+  const leave = stack.stand()
+  expect(document.activeElement).toBe(list)
+  field.focus()
+  await drawn()
+  expect(document.activeElement).toBe(field)
+  field.blur()
+  await drawn()
+  expect(document.activeElement).toBe(list)
+  // Not once it goes, a fall just before it too.
+  list.blur()
+  leave()
+  await drawn()
+  expect(document.activeElement).toBe(document.body)
+  field.focus()
+  field.blur()
+  await drawn()
+  expect(document.activeElement).toBe(document.body)
 })
 
 test("the list that comes under Quick Look has the keys as Quick Look goes, so Esc closes it first (#4823)", () => {
@@ -382,22 +430,22 @@ test("a part the Person opens with the keys before a Pane ever had them holds th
   const stop = stack.subscribe(told)
   // Just after a start: Settings opens before the card is drawn.
   const sheet = show("sheet", { layer: "sheet" })
-  expect(stack.held()).toBe(true)
+  expect(stack.held("t1")).toBe(true)
   // Quick Look over it takes no keys, and changes nothing.
   show("look", { keys: false }).hide()
-  expect(stack.held()).toBe(true)
+  expect(stack.held("t1")).toBe(true)
   // Settings goes, and the keys go to the card's tile, drawn meanwhile:
   // nothing is held any more.
   const { tile } = pane()
   told.mockClear()
   sheet.drop()
   expect(document.activeElement).toBe(tile)
-  expect(stack.held()).toBe(false)
+  expect(stack.held("t1")).toBe(false)
   expect(told).toHaveBeenCalled()
   // A Pane had the keys: Settings opened now holds nothing, so a Pane the
   // Person asks for, as the Task "Ask an Agent" starts, takes them.
   show("sheet", { layer: "sheet" })
-  expect(stack.held()).toBe(false)
+  expect(stack.held("t1")).toBe(false)
   stop()
 })
 
@@ -408,12 +456,12 @@ test("the keys gone from Settings to a field of the Sidebar stay held from the c
   search.focus()
   sheet.drop()
   expect(document.activeElement).toBe(search)
-  expect(stack.held()).toBe(true)
+  expect(stack.held("t1")).toBe(true)
   pane().message.focus()
-  expect(stack.held()).toBe(false)
+  expect(stack.held("t1")).toBe(false)
 })
 
 test("the Drawer, which shows with the keys at a start, holds nothing from the Panes (#4563)", () => {
   show("drawer", { layer: "drawer" })
-  expect(stack.held()).toBe(false)
+  expect(stack.held("t1")).toBe(false)
 })

@@ -42,7 +42,7 @@ import { Bell } from "../bar/bell/Bell"
 import { usePhone } from "../phone"
 import { AskedTrust } from "../trust/TrustCard"
 import { FLOATING } from "../window/Peek"
-import { useTopSettles } from "../window/top"
+import { useTopStands } from "../window/top"
 import type { Sides } from "./sides"
 import { pointerSlide } from "./slide"
 
@@ -95,7 +95,7 @@ function Sidebar({ docked, sides, ...shown }: SideProps) {
     return (
       <Dismiss value={docked.hideOver}>
         <List {...list} hiding={false} place="across" />
-        <Settles />
+        <Stands />
       </Dismiss>
     )
   return (
@@ -114,9 +114,9 @@ function Sidebar({ docked, sides, ...shown }: SideProps) {
   )
 }
 
-/** The list across the card took its place, and its keys (#4823). */
-function Settles() {
-  useTopSettles()
+/** The list across the card took its place, and its keys (#4823, #4838). */
+function Stands() {
+  useTopStands()
   return null
 }
 

@@ -22,6 +22,7 @@
  * or to the Pane in front. What took the focus meanwhile, as a Pane a
  * menu's row opened, keeps it.
  */
+import { cancelFrame, onDraw } from "@banda/ui/lib/frames"
 import { FIELDS } from "@banda/ui/lib/keys"
 import { tileInFront } from "@banda/ui/pane"
 import { heightOf, type Layer } from "./layers"
@@ -114,10 +115,14 @@ export class Stack {
   #places = new Map<string, Place>()
   /** Where they last were under them all (`staysAt`). */
   #home: Place | undefined
-  /** Whether a Pane's tile has had the keys since the Window started. */
-  #paneHad = false
+  /** The Pane whose tile had the keys last; none has since the Window
+   * started. */
+  #pane: string | undefined
   /** Whether a part over the Panes took the keys before any Pane had them. */
   #over = false
+  /** The Pane that had the keys before a part over the Panes, once the
+   * list lay across the card under that part, for as long as one shows. */
+  #seenAgain: string | undefined
   /** Who hears `held` change. */
   #told = new Set<() => void>()
 
@@ -143,10 +148,12 @@ export class Stack {
    * back where they were. */
   show(shown: Shown): () => void {
     this.#shown.push(shown)
-    this.#over ||= shown.keys && OVER.has(shown.layer) && !this.#paneHad
+    this.#over ||= shown.keys && OVER.has(shown.layer) && !this.#pane
+    this.#across()
     this.#tell()
     return () => {
       this.#shown = this.#shown.filter((one) => one !== shown)
+      if (!this.#covers()) this.#seenAgain = undefined
       this.#back(rootOf(shown.part))
       this.#places.delete(shown.part)
       this.#tell()
@@ -158,14 +165,31 @@ export class Stack {
    * Pane had them since the Window started, and it shows still, or the
    * keys went from it to a field elsewhere than in a Pane, as the
    * Sidebar's search. The Pane in front, drawn after it, as a Task of
-   * another machine is, takes them once they come back to it. */
-  held(): boolean {
-    if (this.#paneHad || !this.#over) return false
+   * another machine is, takes them once they come back to it.
+   *
+   * So does the Pane `entry` that had them before such a part, seen again
+   * as the list across it goes under the part (#4838): one the Person
+   * asks for meanwhile, as a new Task, takes them. */
+  held(entry: string): boolean {
+    if (entry === this.#seenAgain) return true
+    if (this.#pane || !this.#over) return false
     const at = focusNow()
     return (
-      this.#shown.some((one) => one.keys && OVER.has(one.layer)) ||
+      this.#covers() ||
       (at !== null && at.matches(FIELDS) && at.closest(PART) === null)
     )
+  }
+
+  /** Whether a part that takes the keys lies over the Panes. */
+  #covers(): boolean {
+    return this.#shown.some((one) => one.keys && OVER.has(one.layer))
+  }
+
+  /** The list lies across the card under such a part, whichever came
+   * first: the Pane that had the keys is left to it. */
+  #across() {
+    if (this.#covers() && document.querySelector(LIST_ACROSS))
+      this.#seenAgain = this.#pane
   }
 
   /** Another took the place under the Top layer, as the list across the
@@ -173,10 +197,34 @@ export class Stack {
    * Look, whose Esc the list would take, or a popup that gives them back
    * itself; as that part goes, they do. */
   settle(): void {
+    this.#across()
     const at = document.activeElement
     if (this.#shown.length > 0 || at?.closest(POPUP)) return
     const to = under()
     if (!to?.contains(at)) to?.focus({ preventScroll: true })
+  }
+
+  /** Settles, and for as long as that one stands there, keys that fall
+   * to nothing go to it (#4838): what is no part of the stack, as the
+   * overview, the question before a Pane closes or a menu of the card,
+   * gives them back to a tile, which takes none under it. Gives what
+   * stops it. */
+  stand(): () => void {
+    this.settle()
+    let asked: number | undefined
+    // On the next draw: what goes may give them to another place yet.
+    const onFall = (event: FocusEvent) => {
+      if (event.relatedTarget !== null || asked !== undefined) return
+      asked = onDraw(() => {
+        asked = undefined
+        if (!focusNow()) this.settle()
+      })
+    }
+    document.addEventListener("focusout", onFall, true)
+    return () => {
+      document.removeEventListener("focusout", onFall, true)
+      if (asked !== undefined) cancelFrame(asked)
+    }
   }
 
   /** Hears `held` change; gives what stops it. */
@@ -245,9 +293,9 @@ export class Stack {
     if (part) this.#places.set(part, place)
     else if (staysAt(target)) this.#home = place
     // Until a Pane had the keys, where they go may hold or free it.
-    if (this.#paneHad) return
-    this.#paneHad = target.closest("[data-tile]") !== null
-    if (this.#over) this.#tell()
+    const had = this.#pane
+    this.#pane = target.closest<HTMLElement>("[data-tile]")?.dataset.tile ?? had
+    if (!had && this.#over) this.#tell()
   }
 
   /** The focus leaves `target`: the place there keeps its caret. */

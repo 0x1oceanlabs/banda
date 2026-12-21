@@ -358,9 +358,13 @@ export const PaneFrame = memo(function PaneFrame({
 
   // Focused, it takes the keys, and its Pane is told it has them; not
   // from a part the Person opened before any Pane had them, as Settings
-  // just after a start, until it goes (#4563).
+  // just after a start, until it goes (#4563, #4838).
   const keys = useContext(KeysHeldContext)
-  const held = useSyncExternalStore(keys.subscribe, () => keys.held(), notHeld)
+  const held = useSyncExternalStore(
+    keys.subscribe,
+    () => keys.held(entry.id),
+    notHeld
+  )
   const takes = focused && !held
   // As it is drawn focused, not a frame later: a key pressed meanwhile
   // would go to the tile that had the focus.
