@@ -19,7 +19,7 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, withArc } from "./arc"
 import {
-  firstThread,
+  addWork,
   GLASS,
   leaveSidebar,
   placeOf,
@@ -48,9 +48,6 @@ const INBOX = 'group = "none"\n'
 /** The card of the Thread named `title`: its name starts with it. */
 const cardOf = (scope: Locator, title: string) =>
   scope.getByRole("option", { name: new RegExp(`^${title},`) })
-
-/** A card's lines, top down. */
-const linesOf = (card: Locator) => card.locator(":scope > span")
 
 /** arc's dot in the sidebar's foot. */
 const dotOf = (page: Page) => sidebarOf(page).locator("[data-machines]")
@@ -164,24 +161,23 @@ test("with arc away, its cards stay where they are, dimmed, saying 'arc · away 
     "Done on arc",
   ])
   window = await withArc(arc, {
-    old: true,
     sidebar: INBOX,
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
   })
   const { page } = window
-  await firstThread(page)
+  await addWork(window)
   await wide(window)
   await leaveSidebar(page)
   await send(window, "Sidebar for arc")
   const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
+  const panel = sidebar.getByRole("listbox")
   const asks = cardOf(panel, "please ask first")
   const working = cardOf(panel, "Hold arc, wait")
   const done = cardOf(panel, "Done on arc")
   const mine = cardOf(panel, "Sidebar for arc")
   for (const card of [asks, working, done, mine])
     await expect(card).toBeVisible()
-  await expect(asks).toContainText("Asks Run a check")
+  await expect(asks).toContainText("Run a check")
   await expect(dotOf(page)).toHaveAttribute("data-standing", "live")
   await expect(working.locator("svg[data-look]")).toHaveAttribute(
     "data-look",
@@ -224,22 +220,18 @@ test("with arc away, its cards stay where they are, dimmed, saying 'arc · away 
     "data-look",
     "offline"
   )
-  await expect(placeOf(panel, "Working").getByRole("option")).toContainText([
-    "Hold arc, wait",
-  ])
+  await expect(placeOf(panel, "Working")).toContainText(["Hold arc, wait"])
   await expect(logo).toHaveAccessibleName(/arc is away with Agents at work/)
   // Its question is still the Person's turn, among the Threads under
   // Your turn, and says so.
-  await expect(placeOf(panel, "Tasks").getByRole("option")).toContainText([
-    "please ask first",
-  ])
+  await expect(placeOf(panel, "Your turn")).toContainText(["please ask first"])
   await expect(asks).toHaveAccessibleName(/^please ask first, Asks, /)
-  // Line 3 says it after arc's name, by a card's short steps, as the
-  // minute comes since the window last heard it.
-  const third = linesOf(asks).nth(2)
-  await expect(third.locator('[data-machine-card="arc"]')).toHaveText("arc")
-  await expect(third).toContainText("· away 1m", { timeout: 120_000 })
-  await expect(asks).toHaveAccessibleDescription(/arc is away, 1 minute/)
+  // Line 2 ends with arc's name, and the line's description says since
+  // when it is away, as the minute comes since the window last heard it.
+  await expect(asks.locator('[data-machine-card="arc"]')).toBeVisible()
+  await expect(asks).toHaveAccessibleDescription(/arc is away, 1 minute/, {
+    timeout: 120_000,
+  })
   expect(await topsOf(cards)).toEqual(tops)
 
   // The foot says it: arc's dot is grey, and its popover says since when.
@@ -302,7 +294,6 @@ test("the foot shows one dot for the machines, this one first in its name; a cli
 
   // With no other machine, the foot shows none.
   const alone = await withArc(arc, {
-    old: true,
     sidebar: INBOX,
     files: { "config/hosts.toml": "" },
   })
@@ -313,7 +304,6 @@ test("the foot shows one dot for the machines, this one first in its name; a cli
   await alone.close()
 
   window = await withArc(arc, {
-    old: true,
     sidebar: INBOX,
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
   })
@@ -341,11 +331,13 @@ test("the foot shows one dot for the machines, this one first in its name; a cli
     return colour
   })
   expect(green).toBe(added)
-  // The foot's other buttons stay on the left; the machines on the right.
+  // The machines are on the foot's left, its other buttons on the right
+  // (#4299).
   const settings = sidebarOf(page).getByRole("button", { name: "Settings" })
-  const left = (await settings.boundingBox())!
-  const right = (await machines.boundingBox())!
+  const left = (await machines.boundingBox())!
+  const right = (await settings.boundingBox())!
   const aside = (await sidebarOf(page).boundingBox())!
+  expect(left.x).toBeGreaterThanOrEqual(aside.x)
   expect(right.x).toBeGreaterThan(left.x + aside.width / 3)
   expect(right.x + right.width).toBeLessThanOrEqual(aside.x + aside.width)
 
