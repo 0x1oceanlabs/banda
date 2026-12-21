@@ -53,7 +53,7 @@ import {
   Undo2Icon,
 } from "lucide-react"
 import { THREAD } from "../scopes"
-import { openedSide } from "../thread/Outcome"
+import { discussing, openedSide } from "../thread/Outcome"
 import { OPEN_SIDE } from "../thread/side"
 import { sidePane } from "../thread/SidePane"
 import { textOf } from "./answering"
@@ -794,7 +794,11 @@ const side: ItemAction = {
         )
         const text = textOf(args, "ask")
         if (text)
-          return engine.command("agents.send", { thread, text }, project)
+          return engine.command(
+            "agents.send",
+            { thread, text, ...discussing(project, thread, listed.id) },
+            project
+          )
       })
     opened?.catch((error: unknown) => toast.error(problem(error, "Side chat")))
   },

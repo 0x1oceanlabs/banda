@@ -12825,6 +12825,82 @@ async fn a_side_chat_knows_its_task_and_the_task_hears_none_of_it() {
     assert_eq!(after.side_of, None);
 }
 
+/// The Question the Person chose is not necessarily in the fork, and
+/// another card may be open in the same Task or in another window.
+#[tokio::test]
+async fn a_side_chat_reads_only_the_question_its_message_discusses() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, first) = world.finish(None, "remember layouts").await;
+    let side = world.side_chat(&task).await.unwrap();
+    let when = world.asks(&task, "When do we ship?").await;
+    let which = world.asks(&task, "Which layout stays?").await;
+    let send = |to: &Value, id: ItemId| {
+        let ask = json!({ "task": to, "text": "what did you read", "discusses": id });
+        world.call(world.person(), "agents.send", ask)
+    };
+
+    for (id, yes, no) in [
+        (which, "Which layout", "When do we"),
+        (when, "When do we", "Which layout"),
+    ] {
+        let sent = send(&side, id).await.unwrap();
+        let view = world
+            .until(&side, |v| state(v, &sent["turn"]) == Some(TurnState::Done))
+            .await;
+        let read = last_reply(&view);
+        assert!(read.contains(yes) && !read.contains(no), "{read}");
+        for line in ["Both are built.", "Two plans", "Three columns"] {
+            assert!(read.contains(line), "{read}");
+        }
+        assert!(texts(&view).contains(&"message: what did you read".to_owned()));
+        assert!(open(&view).is_none());
+    }
+
+    let (other, _) = world.finish(None, "hello").await;
+    let theirs = world.asks(&other, "Not ours").await;
+    for (thread, entry) in [(&side, theirs), (&task, when), (&side, first.items[0].id)] {
+        assert_eq!(send(thread, entry).await.unwrap_err().code, Code::Invalid);
+    }
+    assert_eq!(world.thread(&side).await.turns.len(), 2);
+    assert_eq!(world.thread(&task).await.turns.len(), 1);
+    assert_eq!(world.listed(&task).await.asking.len(), 2);
+}
+
+#[tokio::test]
+async fn a_side_chat_goes_on_when_the_question_closes_or_is_rewound_away() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, first) = world.finish(None, "remember layouts").await;
+    let side = world.side_chat(&task).await.unwrap();
+    let id = world.asks(&task, "Which layout stays?").await;
+    let params = json!({ "task": side, "text": "what did you read", "discusses": id });
+    world.send(Some(&side), "please ask first").await;
+    let permission = open(&world.until(&side, asking).await).unwrap().0;
+    let send = || world.call(world.person(), "agents.send", params.clone());
+    let queued = send().await.unwrap();
+    assert_eq!(
+        state(&world.thread(&side).await, &queued["turn"]),
+        Some(TurnState::Queued)
+    );
+    world
+        .call(agent_of(&first), "agents.unask", json!({ "question": id }))
+        .await
+        .unwrap();
+    world.answer(permission, "reject").await;
+    let done = world.until(&side, settled(2)).await;
+    assert!(!last_reply(&done).contains("Which layout"));
+
+    world
+        .on_turn("agents.rewind", &json!(first.turns[0].id))
+        .await
+        .unwrap();
+    send().await.unwrap();
+    let done = world.until(&side, settled(3)).await;
+    assert!(last_reply(&done).ends_with("what did you read"));
+    assert!(!last_reply(&done).contains("Which layout"));
+}
+
 /// The latest side chat is the one opened, while its Task went no
 /// further; then a new one is made, which knows what came since.
 #[tokio::test]

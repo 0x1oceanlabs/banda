@@ -88,7 +88,8 @@ test("a side chat opens as a tab of its Task's card, knows the Task, and leaves 
   await expect(logs.first().getByText(/Keep both layouts/)).toHaveCount(0)
 })
 
-test("Talk it over drafts only the chosen answer and waits for Submit", async () => {
+/** Two Questions asked after the reply the side chat forks at. */
+async function twoQuestions() {
   window = await startWindow()
   const { card } = await cardTask(window, "remember layouts")
   await expect(card.getByText("I will remember layouts.")).toBeVisible()
@@ -104,6 +105,11 @@ test("Talk it over drafts only the chosen answer and waits for Submit", async ()
       ],
     })
   }
+  return { card, task }
+}
+
+test("Talk it over drafts only the chosen answer and waits for Submit", async () => {
+  const { card } = await twoQuestions()
   const question = card.getByRole("group", {
     name: "Which layout stays?",
     exact: true,
@@ -127,7 +133,49 @@ test("Talk it over drafts only the chosen answer and waits for Submit", async ()
     question.getByRole("radio", { name: /Keep both/ })
   ).not.toBeChecked()
   await pictures(window, "side-answer")
+  await field.click()
   await field.fill(text + " Check again next week.")
+  await expect(field).toHaveValue(text + " Check again next week.")
   await question.getByRole("button", { name: /Submit/ }).click()
   await expect(question).toHaveCount(0)
+  await expect(card.locator('[data-answered="own"]')).toContainText(
+    text + " Check again next week."
+  )
+})
+
+test("the side chat reads the selected card, and can draft again after a rewind", async () => {
+  const { card, task } = await twoQuestions()
+  const question = (name: string) =>
+    card.getByRole("group", { name, exact: true })
+  const open = (name: string) =>
+    question(name).getByRole("button", { name: "Talk it over" }).click()
+  await open("Which layout stays?")
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("what did you read")
+  await box.press("Enter")
+  await expect(side.getByText(/Which layout stays/)).toBeVisible()
+  await expect(side.getByText(/When do we ship/)).toHaveCount(0)
+  await open("When do we ship?")
+  await box.fill("what did you read")
+  await box.press("Enter")
+  await expect(side.getByText(/When do we ship/)).toBeVisible()
+  // Fake AI names this reply, so the turn after it can be rewound.
+  await box.fill("remember tomorrow")
+  await box.press("Enter")
+  await expect(side.getByText("I will remember tomorrow.")).toBeVisible()
+  const draft = side.getByRole("button", { name: "Put in my answer" })
+  await draft.click()
+  const field = question("When do we ship?").getByLabel("In your own words")
+  await expect(field).toHaveValue(/Keep both layouts/)
+  const { thread } = call(window, "agents.side_chat", { thread: task })
+  const { turns } = call(window, "agents.task", { thread })
+  call(window, "agents.rewind", { turn: turns.at(-1).id })
+  await expect(side.getByText(/Keep both layouts/)).toHaveCount(0)
+  await field.click()
+  await expect(field).toBeFocused()
+  await field.fill("Again:")
+  await expect(field).toHaveValue("Again:")
+  await draft.click()
+  await expect(field).toHaveValue(/Again: Keep both layouts/)
 })

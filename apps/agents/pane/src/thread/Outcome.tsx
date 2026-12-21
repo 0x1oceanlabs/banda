@@ -25,6 +25,10 @@ function subscribe(listener: () => void) {
 }
 const key = (...parts: string[]) => parts.join("\n")
 
+export function destinationOf(project: string, side: string) {
+  return targets.get(key(project, side))
+}
+
 /** A reused tab can be asked about a different Question. */
 export function openedSide(
   project: string,
@@ -32,18 +36,32 @@ export function openedSide(
   task: string,
   question?: string
 ) {
+  const current = destinationOf(project, side)
+  if (current?.task === task && current.question === question) return
   targets.set(key(project, side), { task, question })
   for (const listener of listeners) listener()
 }
 
-type Writer = { title: string; append: (text: string) => void }
+/** Capture the selected card at Send. A later change of tab or Question
+ * must not redirect a message already on its way. */
+export function discussing(
+  project: string,
+  side: string | null,
+  task?: string
+) {
+  const target = side && destinationOf(project, side)
+  return target && target.task === task && target.question
+    ? { discusses: target.question }
+    : {}
+}
+
+type Writer = (text: string) => void
 const cards = new Map<string, React.RefObject<Writer | null>>()
 
 export type Discussion = {
   project: string
   task: string
   question: string
-  title: string
 }
 export function useAnswerDraft(
   discussion: Discussion | undefined,
@@ -53,8 +71,7 @@ export function useAnswerDraft(
     discussion && key(discussion.project, discussion.task, discussion.question)
   const writer = useRef<Writer | null>(null)
   useLayoutEffect(() => {
-    writer.current =
-      discussion && append ? { title: discussion.title, append } : null
+    writer.current = discussion && append ? append : null
   })
   useLayoutEffect(() => {
     if (!id) return
@@ -82,8 +99,9 @@ export function Outcome({
   thread: string
   state: ThreadState
 }) {
-  const id = key(project, thread)
-  const target = useSyncExternalStore(subscribe, () => targets.get(id))
+  const target = useSyncExternalStore(subscribe, () =>
+    destinationOf(project, thread)
+  )
   const [request, setRequest] = useState<Request>()
   const turn =
     request?.turn && state.turns.find((one) => one.id === request.turn)
@@ -93,6 +111,8 @@ export function Outcome({
   useEffect(() => {
     if (!request || !turn || pending || delivered.current === turn.id) return
     delivered.current = turn.id
+    // A later rewind can remove this turn. It has already settled.
+    setRequest(undefined)
     if (target !== request.target || target.task !== state.sideOf) return
     const reply = state.items
       .filter((item) => item.turn === turn.id)
@@ -107,7 +127,7 @@ export function Outcome({
       request.writer?.current &&
       cards.get(key(project, target.task, target.question)) === request.writer
     )
-      request.writer.current.append(text)
+      request.writer.current(text)
     else toast("The question is no longer open. The draft is in Side chat.")
   }, [request, turn, pending, state, project, target])
 
@@ -121,8 +141,8 @@ export function Outcome({
       toast("Open the question and choose Talk it over again")
       return
     }
-    const purpose = writer?.current
-      ? "my answer to this question: " + writer.current.title
+    const purpose = target.question
+      ? "my answer to the quoted question"
       : "my next message to the main Task"
     const text =
       "From our discussion, draft " +
@@ -132,7 +152,7 @@ export function Outcome({
     try {
       const sent = await engine.command(
         "agents.send",
-        { thread, text },
+        { thread, text, ...discussing(project, thread, state.sideOf) },
         project
       )
       if (!sent.turn) throw new Error("No draft started")

@@ -388,7 +388,6 @@ export function QuestionCard({
                     project,
                     task: discussion.task,
                     question: item.id,
-                    title,
                   }
                 }
                 answering={answering}
