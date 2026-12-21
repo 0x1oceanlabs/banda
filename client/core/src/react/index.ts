@@ -26,6 +26,7 @@ export {
   useShownOf,
   useThisNamed,
   useWrittenFrom,
+  unreached,
 } from "./hosts"
 export { MachinesContext, useMachines } from "./machines"
 export { type Runs, RunContext, RunsContext, useRun, useRuns } from "./run"

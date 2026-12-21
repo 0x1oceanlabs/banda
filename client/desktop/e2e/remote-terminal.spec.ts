@@ -28,7 +28,7 @@ import {
   shot,
   withArc,
 } from "./arc"
-import { openNew, read, toastsOf, type Window } from "./window"
+import { atDoor, openNew, read, toastsOf, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -264,6 +264,7 @@ test("a key while arc is away says it was not sent and goes nowhere; arc back, t
 })
 
 test("a terminal closed on arc, in no network of this machine's, says its shell runs on there and how to change that, and the window asks arc nothing of it (ADR 0182)", async () => {
+  test.skip(atDoor(), "a tab reaches arc only once arc is in this network")
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, composer, folder } = await onArc()
   const screen = await terminalOn(page, composer)
@@ -366,6 +367,7 @@ test("opened while arc is away and pressed on, arc back with no shell: the words
 })
 
 test("a terminal restored while arc is held, then arc back: the same shell, and it takes the new size", async () => {
+  test.skip(atDoor(), "it starts the desktop's window again; a tab reloads")
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, composer, folder } = await onArc()
   const screen = await terminalOn(page, composer)
@@ -405,6 +407,9 @@ test("a terminal restored while arc is held, then arc back: the same shell, and 
 })
 
 test("Banda restarted on arc: the terminal says its shell ended with Banda, starts nothing by itself, and New shell here starts one on arc", async () => {
+  // The desktop asks arc's own `banda` by ssh; a tab has arc's door alone,
+  // and a stopped Banda there is away to it.
+  test.skip(atDoor(), "only the desktop tells a stopped Banda from an away arc")
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, composer, folder } = await onArc()
   const screen = await terminalOn(page, composer)
@@ -449,6 +454,7 @@ test("Banda restarted on arc: the terminal says its shell ended with Banda, star
 })
 
 test("paths: a path arc's terminal prints opens arc's file at its line; Ctrl and the menu offer no app of this computer's", async () => {
+  test.skip(atDoor(), "the apps of this computer are the desktop's to offer")
   const { page, composer, folder } = await onArc()
   put(arc!.disk(folder), {
     "src/a.ts": Array.from({ length: 14 }, (_, n) => `// ${n + 1}\n`).join(""),
@@ -504,6 +510,7 @@ test("paths: a path arc's terminal prints opens arc's file at its line; Ctrl and
 })
 
 test("a public link opens in this device's browser; arc's localhost opens here through a forward of arc's port, and says so; a page that answers to arc's port opens with that port here, the same or not at all; with arc away it says that at once", async () => {
+  test.skip(atDoor(), "a link opens by the desktop's shell; a tab's in a tab")
   test.setTimeout(180_000)
   const { page, composer, folder } = await onArc()
   // A dev server on arc. A test's arc is this computer, so its port is

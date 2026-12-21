@@ -150,6 +150,13 @@ export function useReach(project: ProjectId, named: string | undefined): Reach {
   }
 }
 
+/** Whether a Pane's place is out of reach as the Window shows it: another
+ * host not live, or, failing closed, no host the Window knows; never this
+ * machine's, whose own socket says so. What a Pane offers to open there
+ * waits on it, wherever it is offered. */
+export const unreached = (reach: Reach): boolean =>
+  reach.host !== undefined && reach.shown?.state.state !== "live"
+
 /** The other host a Pane of `project` is on (`KeptHosts.hostOf`, its args
  * naming host `named` only as an arrangement written before kept it), by
  * its name and icon, or the one this device last saw (`KeptHosts.seen`);

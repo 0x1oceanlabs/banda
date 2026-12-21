@@ -1,4 +1,4 @@
-import type { Engine } from "@banda/contract"
+import type { Engine, ProjectId } from "@banda/contract"
 import type { AnyPaneKind } from "@banda/ui/module"
 import { paneOf } from "@banda/ui/pane"
 import { expect, test } from "vitest"
@@ -22,7 +22,11 @@ const task = kind("task.task", {
 })
 const shell = kind("shell.shell", { start: {} })
 const kinds: Kinds = { all: [list, task, shell], runs: () => true }
-const props = { engine: {} as Engine, open: () => {} }
+const props = {
+  engine: {} as Engine,
+  open: () => {},
+  project: "p" as ProjectId,
+}
 
 test("a new tile opens as the first kind that has a start", () => {
   expect(firstOf(kinds)).toBe(task)
