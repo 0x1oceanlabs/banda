@@ -109,7 +109,7 @@ function Project({ engine, lit, run, runs }: Props) {
   // and the GitHub token where the fence holds (ADR 0083).
   const saying = offersSaying(project)
   const change = (how: Omit<UpdateProject, "project">) =>
-    void act(() => updateProject(engine, { project: project.id, ...how }))
+    act(() => updateProject(engine, { project: project.id, ...how }))
   // The Threads that go with it are the agents module's.
   const ask = async () => setRemoving(await removingOf(engine, project))
   // Locate picks the folder with this device's picker, which sees no

@@ -103,13 +103,14 @@ export function signAbout(project: ProjectSummary): string {
 export function SignField({
   project,
   busy,
-  onPick,
+  onPick: save,
   onFindAgain,
 }: {
   project: ProjectSummary
   busy: boolean
-  /** A sign picked, or `null` to go back to what Banda finds. */
-  onPick: (sign: SignPick | null) => void
+  /** Resolves after the Project saved the sign or reported a refusal.
+   * `null` goes back to what Banda finds. */
+  onPick: (sign: SignPick | null) => Promise<unknown>
   onFindAgain: () => void
 }) {
   const { sign } = project
@@ -119,6 +120,12 @@ export function SignField({
   )
   const file = useRef<HTMLInputElement>(null)
   const [refused, setRefused] = useState<string>()
+  // A second pick can come before the engine answers the first. Keep
+  // the picker live and write in order, even if the popover closes.
+  const writing = useRef<Promise<unknown>>(Promise.resolve())
+  const onPick = (pick: SignPick | null) => {
+    writing.current = writing.current.then(() => save(pick))
+  }
   const { color } = sign
   const isPicked = (kind: Sign["kind"], text: string) =>
     sign.picked && sign.kind === kind && sign.text === text
@@ -237,7 +244,6 @@ export function SignField({
           <IconPicker
             value={sign.kind === "icon" ? sign.text : undefined}
             suggested={ICONS}
-            disabled={busy}
             onPick={(icon) => onPick({ icon, color })}
           />
         )}
