@@ -33,6 +33,41 @@ export function unopenedWords(
   return { words: `${site} did not open on ${on}.`, name: why }
 }
 
+/** Whether a machine's tab opens `url`: a web page's address, by its
+ * scheme, as `address` in `apps/browser/engine` holds it (#4718). */
+export function webAddress(url: string): boolean {
+  return /^https?:\/\//i.test(url)
+}
+
+/** An address the Person gave that `on`, a machine, will not open, as
+ * not a web page's, said in the page's place (#4718). */
+export function NotAWebAddress({
+  url,
+  on,
+  onBack,
+}: {
+  url: string
+  on: string
+  onBack: () => void
+}) {
+  return (
+    <div role="alert" className="absolute inset-0">
+      <Words
+        action={
+          // The Person's keys come here, not to the page under it.
+          <Button variant="outline" size="sm" autoFocus onClick={onBack}>
+            Back to the page
+          </Button>
+        }
+      >
+        {on} opens only web pages. The address must start with http:// or
+        https://.
+        <span className="mt-2 block text-meta break-all">{url}</span>
+      </Words>
+    </div>
+  )
+}
+
 /** What the window's own tabs call where they are. */
 export const THIS_DEVICE = "this device"
 

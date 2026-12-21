@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { THIS_DEVICE, unopenedWords } from "./Unopened"
+import { THIS_DEVICE, unopenedWords, webAddress } from "./Unopened"
 
 test("an address that did not open says why in plain words, and Chromium's own name only where they do not (#2023)", () => {
   const on = (why: string, url: string, machine = "arc") =>
@@ -33,4 +33,12 @@ test("an address that did not open says why in plain words, and Chromium's own n
   expect(on("ERR_CONNECTION_REFUSED", "http://a.test/", THIS_DEVICE)).toEqual({
     words: "Nothing answers at a.test on this device.",
   })
+})
+
+test("a machine's tab opens a web page's address alone, by its scheme as the engine reads it (#4718)", () => {
+  expect(webAddress("https://a.test/")).toBe(true)
+  expect(webAddress("HTTP://a.test/")).toBe(true)
+  expect(webAddress("file:///etc/hostname")).toBe(false)
+  expect(webAddress("about:blank")).toBe(false)
+  expect(webAddress("a.test")).toBe(false)
 })

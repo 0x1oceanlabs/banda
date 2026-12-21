@@ -485,6 +485,28 @@ test("an address arc cannot open says why in plain words in place of the page, a
     late.closeAllConnections()
     late.close()
   }
+
+  // An address arc will not open, as a file's, says why in the page's
+  // place, and no toast does; Back to the page lets it go (#4718).
+  await go("file:///etc/hostname")
+  const refused = browser.getByText(
+    "arc opens only web pages. The address must start with http:// or https://."
+  )
+  await expect(refused).toBeVisible()
+  await expect(browser.getByText("file:///etc/hostname")).toBeVisible()
+  await expect(toastsOf(shown).getByText(/not an address/)).toHaveCount(0)
+  // The Agent that drives the tab still shows over them, with its Stop.
+  await expect(
+    browser.getByRole("status", { name: `${TITLE} drives this tab` })
+  ).toBeVisible()
+  await picture("refused-1440")
+  await shown.setViewportSize({ width: 728, height: 900 })
+  await settled(refused)
+  await picture("refused-728")
+  await shown.setViewportSize({ width: 1440, height: 900 })
+  await browser.getByRole("button", { name: "Back to the page" }).click()
+  await expect(refused).toHaveCount(0)
+  await expect(watched.getByRole("img", { name: "Started" })).toBeVisible()
 })
 
 test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its Task: its frames, arc's mark, the Agent's pill, and its docked tab on the Task's composer; closing the Pane stops watching, and Watch on the docked tab brings it back", async () => {
