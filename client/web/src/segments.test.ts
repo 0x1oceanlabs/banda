@@ -46,7 +46,6 @@ function drawsTrack(tag: string): boolean {
 // list: segments-own-look
 const ALLOWED = [
   "apps/agents/pane/src/composer/HowPicker.tsx", // its track's (#4388)
-  "platform/harnesses/pane/src/parts.tsx", // its track's (#4388)
 ]
 
 test("a pick-one is Segments, with no track of its own (#4386)", () => {
