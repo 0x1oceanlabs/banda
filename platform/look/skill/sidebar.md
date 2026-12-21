@@ -69,7 +69,8 @@ Person is still counted by the bar, and keeps inbox zero away.
 - "Only what is my turn in the Inbox": `[inbox]` `open = false` and
   `working = false`.
 - "Only the other machine's icon on its rows": `[machines]` `rows = "icon"`.
-- "Name this machine too": `[machines]` `this-too = true`.
+- "No icon of another machine on its Tasks": `[machines]` `rows = "off"`.
+- "Show this machine too": `[machines]` `this-too = true`.
 - "Keep my Arcs' Tasks out of the sidebar": `[arcs]` `tasks = false`.
 - "The Later picker offers half an hour and Friday afternoon": `[later]`
   `presets = ["30m", "fri 14"]`. Each is said as the picker's field reads

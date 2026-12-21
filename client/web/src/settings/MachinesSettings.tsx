@@ -25,6 +25,7 @@ import {
 import { type Door, doorIn, type Engine, type ProjectId } from "@banda/contract"
 import type { Serving } from "@banda/contract/network"
 import type { MachineIcon as Icon, Named } from "@banda/contract/machines"
+import { tomlOf } from "@banda/contract/settings"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import {
@@ -123,7 +124,7 @@ import {
   routeWords,
   stateWords,
 } from "../machines/words"
-import type { SectionProps } from "@banda/ui/settings"
+import type { CustomRow, SectionProps } from "@banda/ui/settings"
 import { RemoveMachine } from "./RemoveMachine"
 import { Keyed, RowFrame } from "@banda/ui/components/setting-row"
 import { SettingRow } from "./SettingRow"
@@ -351,12 +352,23 @@ function ShowCard({ name }: { name?: string }) {
             row={row}
             setting={keyed?.[row.key]}
             problems={problems.filter((one) => one.key === row.key)}
+            Custom={row.key === "machines.rows" ? OnTasks : undefined}
           />
         ))}
       </CardContent>
     </Card>
   )
 }
+
+/** Another machine's icon on its Tasks, on or off (#4821): the new list
+ * draws `named` and `icon` alike, so the file's three ways are two here. */
+const OnTasks: CustomRow = ({ row, setting, set }) => (
+  <Switch
+    label={row.title}
+    on={setting?.value !== "off"}
+    onChange={(on) => set(tomlOf(on ? "named" : "off"))}
+  />
+)
 
 /** This machine: its icon, which opens the picker; its name; what it is,
  * as its engine says; and when it stays awake, as the look reads its
