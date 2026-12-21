@@ -169,12 +169,12 @@ export class Stack {
   }
 
   /** Another took the place under the Top layer, as the list across the
-   * card (#4823): the keys go there, unless a part over it takes them, or
-   * a popup that gives them back itself; as that part goes, they do. */
+   * card (#4823): the keys go there, unless a part lies over it, as Quick
+   * Look, whose Esc the list would take, or a popup that gives them back
+   * itself; as that part goes, they do. */
   settle(): void {
     const at = document.activeElement
-    if (this.#shown.some((one) => one.keys)) return
-    if (at?.closest(POPUP)) return
+    if (this.#shown.length > 0 || at?.closest(POPUP)) return
     const to = under()
     if (!to?.contains(at)) to?.focus({ preventScroll: true })
   }
