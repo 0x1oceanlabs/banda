@@ -357,22 +357,22 @@ console.log(JSON.stringify({ data }))
   window = await startWindow({ env: { PATH: `${bin}:${process.env.PATH}` } })
   const { page, app } = window
   const { card } = await cardTask(window, "Release")
-  const ask = (title: string) =>
+  const ask = (title: string, pick: boolean) =>
     call(window, "agents.ask", {
       task: threadNamed(window, "Release")!.id,
       title,
       about: "All checks passed.",
       on: "https://github.com/o/r/issues/8",
-      choices: [{ name: "Ship", pick: true }, { name: "Wait" }],
+      choices: [{ name: "Ship", pick }, { name: "Wait" }],
     })
-  // Its switch is off as a Question comes, and was on for none before: a
-  // pick answers at once, and nothing goes.
+  // Its switch is off as each Question comes: with it so, a choice answers
+  // at once, as with no page, and nothing is posted.
   const post = card.getByRole("switch", { name: "Also post on o/r#8" })
-  ask("Freeze today?")
+  ask("Freeze today?", false)
   await expect(post).not.toBeChecked()
-  await card.getByRole("button", { name: /^Wait/ }).click()
+  await card.getByRole("radio", { name: /^Wait/ }).click()
   await expect(post).toHaveCount(0)
-  ask("Ship today?")
+  ask("Ship today?", true)
   await expect(post).not.toBeChecked()
   expect(existsSync(join(bin, "comments"))).toBe(false)
   await post.click()
