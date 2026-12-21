@@ -213,7 +213,8 @@ export type PaneProps<A> = {
   id?: string
   /** Whether this tile has the focus: keys go to it. */
   focused: boolean
-  /** Looks selected while the overview owns the keys; defaults to focused. */
+  /** Looks selected while the overview owns the keys, and always in the new
+   * window's card, which darkens none of its Panes; defaults to focused. */
   selected?: boolean
   /**
    * Opens a Pane of this Pane's Project, or of `project` when it is given; a
