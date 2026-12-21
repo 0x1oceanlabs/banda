@@ -1,5 +1,5 @@
 use super::files::{Batch, Cursor};
-use super::journal::Record;
+use super::journal::{Record, timestamp};
 use super::model::{UsageRead, UsageRow, UsageTotal};
 use super::{DAY, Source, prices};
 use crate::module::Fact;
@@ -116,63 +116,6 @@ pub(super) async fn prune(project: &ModuleProject, cutoff: i64) -> Result<(), Er
         .await
 }
 
-/// Accept only a well-formed provider timestamp before using the shared
-/// RFC3339 conversion; malformed numbers cannot overflow its arithmetic.
-fn timestamp(text: &str) -> Option<i64> {
-    let (date, rest) = text.split_once('T')?;
-    let (clock, zone) = rest.split_at(rest.find(['Z', '+', '-'])?);
-    let date: Vec<u32> = date
-        .split('-')
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .ok()?;
-    let time: Vec<u32> = clock
-        .split('.')
-        .next()?
-        .split(':')
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .ok()?;
-    if date.len() != 3
-        || time.len() != 3
-        || !(1..=9999).contains(&date[0])
-        || !(1..=12).contains(&date[1])
-        || !(1..=31).contains(&date[2])
-        || time[0] > 23
-        || time[1] > 59
-        || time[2] > 59
-    {
-        return None;
-    }
-    let leap =
-        date[0].is_multiple_of(4) && (!date[0].is_multiple_of(100) || date[0].is_multiple_of(400));
-    let days = match date[1] {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    };
-    if date[2] > days
-        || clock
-            .split_once('.')
-            .is_some_and(|(_, f)| f.is_empty() || !f.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return None;
-    }
-    if zone != "Z" {
-        let parts: Vec<u32> = zone
-            .get(1..)?
-            .split(':')
-            .map(str::parse)
-            .collect::<Result<_, _>>()
-            .ok()?;
-        if parts.len() != 2 || parts[0] > 23 || parts[1] > 59 {
-            return None;
-        }
-    }
-    crate::limits::instant(text)
-}
-
 #[derive(Default)]
 struct Sum {
     total: UsageTotal,
@@ -267,24 +210,4 @@ pub(super) fn view(
         });
     }
     Ok((all.finish(), rows, reads))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::timestamp;
-
-    #[test]
-    fn damaged_timestamps_do_not_overflow_or_become_another_day() {
-        for value in [
-            "999999999999999999-01-01T00:00:00Z",
-            "2026-02-29T00:00:00Z",
-            "2026-04-31T00:00:00Z",
-            "2026-11-04T24:00:00Z",
-            "2026-11-04T00:00:00.123oopsZ",
-            "2026-11-04T00:00:00+99:00",
-        ] {
-            assert_eq!(timestamp(value), None, "{value}");
-        }
-        assert_eq!(timestamp("2024-02-29T00:00:00Z"), Some(1_709_164_800_000));
-    }
 }

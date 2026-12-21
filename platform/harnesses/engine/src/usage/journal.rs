@@ -2,7 +2,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod claude;
+mod codex;
 use super::model::UsageTokens as Tokens;
+use crate::kinds::Journal;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Record {
@@ -20,32 +23,37 @@ fn number(value: &Value, key: &str) -> u64 {
     value.get(key).and_then(Value::as_u64).unwrap_or(0)
 }
 
-/// Claude repeats one message's usage on each content block. The store
-/// upserts this key instead of adding each appearance to the totals.
-pub(super) fn claude(value: &Value) -> Option<Record> {
-    if value["type"] != "assistant" {
-        return None;
+/// The scanner knows about byte offsets and complete lines. Only this
+/// decoder knows which lines represent requests and how to identify them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(super) struct Decoder {
+    codex: Option<codex::Codex>,
+}
+
+impl Decoder {
+    pub fn read(
+        &mut self,
+        format: Journal,
+        value: &Value,
+        offset: u64,
+        fallback: &str,
+        records: &mut Vec<Record>,
+    ) {
+        let start = records.len();
+        match format {
+            Journal::Claude => claude::read(value, offset, records),
+            Journal::Codex => {
+                records.extend(self.codex.get_or_insert_default().read(value, offset))
+            }
+        }
+        for record in &mut records[start..] {
+            if record.session.is_empty() {
+                record.session = fallback.to_owned();
+            }
+            record.key =
+                serde_json::to_string(&(&record.session, &record.key)).expect("strings serialize");
+        }
     }
-    let message = value.get("message")?;
-    let usage = message.get("usage")?.as_object()?;
-    let usage = Value::Object(usage.clone());
-    let id = message["id"].as_str()?;
-    let request = value["requestId"].as_str().unwrap_or("");
-    Some(Record {
-        key: serde_json::to_string(&(id, request)).ok()?,
-        timestamp: value["timestamp"].as_str()?.to_owned(),
-        model: message["model"].as_str()?.to_owned(),
-        session: value["sessionId"].as_str().unwrap_or("").to_owned(),
-        prompt: false,
-        recorded_cost: cost(value).or_else(|| cost(message)),
-        cache_write_long: number(&usage["cache_creation"], "ephemeral_1h_input_tokens"),
-        tokens: Tokens {
-            input: number(&usage, "input_tokens"),
-            cache_read: number(&usage, "cache_read_input_tokens"),
-            cache_write: number(&usage, "cache_creation_input_tokens"),
-            output: number(&usage, "output_tokens"),
-        },
-    })
 }
 
 /// Only an explicit per-request cost is accepted; never a session total.
@@ -57,230 +65,79 @@ fn cost(value: &Value) -> Option<f64> {
         .filter(|n| n.is_finite() && *n >= 0.0)
 }
 
-pub(super) fn claude_prompt(value: &Value, offset: u64) -> Option<Record> {
-    if value["type"] != "user" || value["isMeta"] == true {
-        return None;
-    }
-    let content = &value["message"]["content"];
-    if !content.is_string()
-        && !content.as_array().is_some_and(|parts| {
-            parts
-                .iter()
-                .any(|part| matches!(part["type"].as_str(), Some("text" | "image")))
-        })
+/// Accept only a well-formed provider timestamp before using the shared
+/// RFC3339 conversion; malformed numbers cannot overflow its arithmetic.
+pub(super) fn timestamp(text: &str) -> Option<i64> {
+    let (date, rest) = text.split_once('T')?;
+    let (clock, zone) = rest.split_at(rest.find(['Z', '+', '-'])?);
+    let date: Vec<u32> = date
+        .split('-')
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let time: Vec<u32> = clock
+        .split('.')
+        .next()?
+        .split(':')
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    if date.len() != 3
+        || time.len() != 3
+        || !(1..=9999).contains(&date[0])
+        || !(1..=12).contains(&date[1])
+        || !(1..=31).contains(&date[2])
+        || time[0] > 23
+        || time[1] > 59
+        || time[2] > 59
     {
         return None;
     }
-    Some(Record {
-        key: format!(
-            "prompt:{}",
-            value["uuid"]
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or_else(|| offset.to_string())
-        ),
-        timestamp: value["timestamp"].as_str()?.to_owned(),
-        model: "unknown".into(),
-        session: value["sessionId"].as_str().unwrap_or("").into(),
-        prompt: true,
-        tokens: Tokens::default(),
-        recorded_cost: None,
-        cache_write_long: 0,
-    })
-}
-
-/// State is kept beside a file's byte offset: later token counts can
-/// omit the model and repeat the same cumulative total.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(super) struct Codex {
-    model: Option<String>,
-    totals: Option<Tokens>,
-    session: String,
-    /// The turn under way already counted its prompt, or was an Agent's.
-    #[serde(default)]
-    prompted: bool,
-}
-
-impl Codex {
-    pub fn read(&mut self, value: &Value, offset: u64) -> Option<Record> {
-        if value["type"] == "session_meta" {
-            self.session = value["payload"]["id"].as_str().unwrap_or("").to_owned();
-        }
-        if value["type"] == "turn_context" {
-            self.model = value["payload"]["model"].as_str().map(str::to_owned);
-            return None;
-        }
-        // Codex starts a turn for each prompt: a Person's has no parent
-        // turn, an Agent it spawned has one. Older Codex also wrote a
-        // `user_message` in the same turn, and Codex before turns only that.
-        let started = value["type"] == "event_msg" && value["payload"]["type"] == "task_started";
-        let said = value["type"] == "event_msg" && value["payload"]["type"] == "user_message";
-        if said && std::mem::take(&mut self.prompted) {
-            return None;
-        }
-        if started {
-            self.prompted = true;
-            let parent = &value["payload"]["turn_attribution"]["parent_turn_id"];
-            if !parent.is_null() {
-                return None;
-            }
-        }
-        if started || said {
-            return Some(Record {
-                key: format!("prompt:{offset}"),
-                timestamp: value["timestamp"].as_str()?.to_owned(),
-                model: self.model.clone().unwrap_or_else(|| "unknown".into()),
-                session: self.session.clone(),
-                prompt: true,
-                recorded_cost: None,
-                cache_write_long: 0,
-                tokens: Tokens::default(),
-            });
-        }
-        if value["type"] != "event_msg" || value["payload"]["type"] != "token_count" {
-            return None;
-        }
-        let usage = value.pointer("/payload/info/total_token_usage")?;
-        if !usage.is_object() {
-            return None;
-        }
-        let timestamp = value["timestamp"].as_str()?.to_owned();
-        let totals = Tokens {
-            input: number(usage, "input_tokens"),
-            cache_read: number(usage, "cached_input_tokens"),
-            cache_write: number(usage, "cache_write_input_tokens"),
-            // Reasoning is already part of output_tokens.
-            output: number(usage, "output_tokens"),
-        };
-        let before = self.totals.clone().unwrap_or_default();
-        if self.totals.as_ref() == Some(&totals) {
-            return None;
-        }
-        // A reset starts a new cumulative series; never subtract it from
-        // earlier usage or lose the first request of the new series.
-        let before = if totals.input < before.input || totals.output < before.output {
-            Tokens::default()
-        } else {
-            before
-        };
-        let cached = totals.cache_read.saturating_sub(before.cache_read);
-        let input = totals.input.saturating_sub(before.input);
-        let tokens = Tokens {
-            input: input.saturating_sub(cached),
-            cache_read: cached,
-            cache_write: totals.cache_write.saturating_sub(before.cache_write),
-            output: totals.output.saturating_sub(before.output),
-        };
-        let key = serde_json::to_string(&(&timestamp, &totals)).ok()?;
-        self.totals = Some(totals);
-        Some(Record {
-            key,
-            timestamp,
-            model: self.model.clone().unwrap_or_else(|| "unknown".into()),
-            tokens,
-            session: self.session.clone(),
-            prompt: false,
-            recorded_cost: cost(&value["payload"]),
-            cache_write_long: 0,
-        })
+    let leap =
+        date[0].is_multiple_of(4) && (!date[0].is_multiple_of(100) || date[0].is_multiple_of(400));
+    let days = match date[1] {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if date[2] > days
+        || clock
+            .split_once('.')
+            .is_some_and(|(_, f)| f.is_empty() || !f.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
     }
+    if zone != "Z" {
+        let parts: Vec<u32> = zone
+            .get(1..)?
+            .split(':')
+            .map(str::parse)
+            .collect::<Result<_, _>>()
+            .ok()?;
+        if parts.len() != 2 || parts[0] > 23 || parts[1] > 59 {
+            return None;
+        }
+    }
+    crate::limits::instant(text)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use serde_json::json;
+    use super::timestamp;
 
     #[test]
-    fn claude_content_blocks_have_one_key_and_preserve_separate_cache_tokens() {
-        let mut value = json!({"type":"assistant","timestamp":"2026-11-04T01:00:00Z","requestId":"r","message":{"id":"m","model":"claude","usage":{"input_tokens":2,"cache_read_input_tokens":10,"cache_creation_input_tokens":20,"output_tokens":7}}});
-        let first = claude(&value).unwrap();
-        value["message"]["content"] = json!([{"type":"text","text":"not retained"}]);
-        assert_eq!(first, claude(&value).unwrap());
-        assert_eq!(
-            first.tokens,
-            Tokens {
-                input: 2,
-                cache_read: 10,
-                cache_write: 20,
-                output: 7
-            }
-        );
-    }
-
-    fn count(input: u64, cached: u64, output: u64) -> Value {
-        json!({"type":"event_msg","timestamp":"2026-11-04T01:00:00Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":input,"cached_input_tokens":cached,"output_tokens":output,"reasoning_output_tokens":3}}}})
-    }
-
-    #[test]
-    fn codex_repeated_totals_do_not_count_twice_and_cache_is_not_extra_input() {
-        let mut reader = Codex::default();
-        reader.read(
-            &json!({"type":"turn_context","payload":{"model":"codex"}}),
-            0,
-        );
-        let first = reader.read(&count(100, 60, 10), 1).unwrap();
-        assert_eq!(
-            first.tokens,
-            Tokens {
-                input: 40,
-                cache_read: 60,
-                cache_write: 0,
-                output: 10
-            }
-        );
-        assert!(reader.read(&count(100, 60, 10), 2).is_none());
-        let saved = serde_json::to_string(&reader).unwrap();
-        let mut reader: Codex = serde_json::from_str(&saved).unwrap();
-        let next = reader.read(&count(150, 80, 20), 3).unwrap();
-        assert_eq!(next.model, "codex");
-        assert_eq!(
-            next.tokens,
-            Tokens {
-                input: 30,
-                cache_read: 20,
-                cache_write: 0,
-                output: 10
-            }
-        );
-        assert_eq!(reader.read(&count(10, 0, 2), 4).unwrap().tokens.input, 10);
-    }
-
-    fn event(kind: &str, payload: Value) -> Value {
-        let mut payload = payload;
-        payload["type"] = json!(kind);
-        json!({"type":"event_msg","timestamp":"2026-11-04T01:00:00Z","payload":payload})
-    }
-
-    #[test]
-    fn codex_counts_a_prompt_per_turn_a_person_started() {
-        let prompts = |lines: &[Value]| {
-            let mut reader = Codex::default();
-            lines
-                .iter()
-                .enumerate()
-                .filter_map(|(at, line)| reader.read(line, at as u64))
-                .filter(|record| record.prompt)
-                .count()
-        };
-        let person = || {
-            event(
-                "task_started",
-                json!({"turn_attribution":{"parent_turn_id":null}}),
-            )
-        };
-        let agent = || {
-            event(
-                "task_started",
-                json!({"turn_attribution":{"parent_turn_id":"t"}}),
-            )
-        };
-        let said = || event("user_message", json!({"message":"hi"}));
-        // Codex now: turns alone, an Agent's not counted.
-        assert_eq!(prompts(&[person(), agent(), person()]), 2);
-        // Older Codex: a turn and its message are one prompt.
-        assert_eq!(prompts(&[person(), said(), person(), said()]), 2);
-        // Before turns: the message alone.
-        assert_eq!(prompts(&[said(), said()]), 2);
+    fn damaged_timestamps_do_not_overflow_or_become_another_day() {
+        for value in [
+            "999999999999999999-01-01T00:00:00Z",
+            "2026-02-29T00:00:00Z",
+            "2026-04-31T00:00:00Z",
+            "2026-11-04T24:00:00Z",
+            "2026-11-04T00:00:00.123oopsZ",
+            "2026-11-04T00:00:00+99:00",
+        ] {
+            assert_eq!(timestamp(value), None, "{value}");
+        }
+        assert_eq!(timestamp("2024-02-29T00:00:00Z"), Some(1_709_164_800_000));
     }
 }

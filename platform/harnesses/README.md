@@ -228,6 +228,19 @@ PR.
   also causes a scan every minute. `[usage] read = false` stops reading;
   previously counted totals remain available. Offsets and parser state
   are committed with counters, and records older than 92 days are pruned.
+  Each journal folder in `kinds.rs` names its decoder. The scanner owns
+  complete lines and offsets. The decoder owns request identity, token
+  categories and the state to resume. Claude Code counts advisor calls
+  separately and skips local placeholders. Codex uses
+  `token_usage_record` requests and treats the same turn's `token_count`
+  as a baseline. Older sessions use the last request or, when absent,
+  the change in cumulative totals. Cache reads and writes are both
+  included in Codex input, and reasoning is already in output.
+  At the start of a fork, the decoder skips the burst of inherited
+  counters (less than a second apart, a heuristic). Older cursors rebuild
+  on the next read when one batch can replace what was already counted.
+  Larger journals continue from their old counters, so their earlier
+  history keeps the previous calculation until it ages out.
   Repeated records and entries sharing a folder count once. The store
   retains counters and session identifiers, never conversation text.
   The Usage Pane counts one machine, the one whose engine it is given:

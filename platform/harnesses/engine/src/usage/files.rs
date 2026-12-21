@@ -1,7 +1,7 @@
 //! Bounded journal reads. A partial final line is retried next time;
 //! offsets and parser state are committed together with their records.
-use super::journal::{self, Codex, Record};
-use crate::kinds::Kind;
+use super::journal::{Decoder, Record};
+use crate::kinds::Journal;
 use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
@@ -14,7 +14,10 @@ const ANCHOR: u64 = 128;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct Cursor {
     pub offset: u64,
-    pub codex: Codex,
+    #[serde(flatten)]
+    decoder: Decoder,
+    #[serde(default)]
+    rebuilt: bool,
     pub anchor: u64,
     pub prefix: u64,
     pub modified: u128,
@@ -67,7 +70,7 @@ fn bytes(file: &mut File, offset: u64, size: u64) -> io::Result<Vec<u8>> {
     Ok(out)
 }
 
-pub(super) fn read(path: &Path, kind: Kind, mut cursor: Cursor) -> io::Result<Batch> {
+pub(super) fn read(path: &Path, format: Journal, mut cursor: Cursor) -> io::Result<Batch> {
     let mut file = File::open(path)?;
     let metadata = file.metadata()?;
     let length = metadata.len();
@@ -82,14 +85,20 @@ pub(super) fn read(path: &Path, kind: Kind, mut cursor: Cursor) -> io::Result<Ba
         cursor.offset.saturating_sub(ANCHOR),
         cursor.offset.min(ANCHOR),
     )?;
+    // A replacement discards old records. A decoder upgrade may do so
+    // only when one transaction can replace every previously read line.
+    // Resume larger journals at their old baseline, preserving history.
     let reset = cursor.offset > 0
-        && (length < cursor.offset
+        && ((!cursor.rebuilt && cursor.offset <= BATCH)
+            || length < cursor.offset
             || fingerprint(&prefix) != cursor.prefix
             || fingerprint(&anchor) != cursor.anchor
             || (length == cursor.length && modified != cursor.modified));
     if reset {
         cursor = Cursor::default();
     }
+    let fallback = path.file_stem().unwrap_or_default().to_string_lossy();
+    cursor.rebuilt = true;
     let start = cursor.offset;
     file.seek(SeekFrom::Start(start))?;
     let mut reader = BufReader::new(file);
@@ -119,27 +128,9 @@ pub(super) fn read(path: &Path, kind: Kind, mut cursor: Cursor) -> io::Result<Ba
         let offset = cursor.offset;
         cursor.offset += count as u64;
         match serde_json::from_slice(&line) {
-            Ok(value) => {
-                let record = match kind {
-                    Kind::Claude => {
-                        journal::claude(&value).or_else(|| journal::claude_prompt(&value, offset))
-                    }
-                    Kind::Codex => cursor.codex.read(&value, offset),
-                    Kind::Antigravity | Kind::Grok => None,
-                };
-                if let Some(mut record) = record {
-                    if record.session.is_empty() {
-                        record.session = path
-                            .file_stem()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                            .into_owned();
-                    }
-                    record.key = serde_json::to_string(&(&record.session, &record.key))
-                        .expect("strings serialize");
-                    records.push(record);
-                }
-            }
+            Ok(value) => cursor
+                .decoder
+                .read(format, &value, offset, &fallback, &mut records),
             Err(_) => skipped = skipped.saturating_add(1),
         }
         if cursor.offset - start >= BATCH {
@@ -164,4 +155,48 @@ pub(super) fn read(path: &Path, kind: Kind, mut cursor: Cursor) -> io::Result<Ba
         skipped,
         pending,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_legacy_journals_keep_their_baseline_and_prior_records() {
+        use std::io::Write;
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("large.jsonl");
+        let offset = BATCH + 1;
+        let mut file = File::create(&path).unwrap();
+        file.set_len(offset).unwrap();
+        file.seek(SeekFrom::Start(offset)).unwrap();
+        let line = r#"{"type":"event_msg","timestamp":"2026-12-01T04:05:06Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":120,"output_tokens":5}}}}"#;
+        writeln!(file, "{line}").unwrap();
+        let anchor = fingerprint(&[0; ANCHOR as usize]);
+        let old = serde_json::json!({"offset":offset,"anchor":anchor,"prefix":anchor,"length":offset,"modified":0,
+            "codex":{"model":"gpt-5","session":"s","totals":{"input":100,"cache_read":0,"cache_write":0,"output":2}}});
+        let batch = read(&path, Journal::Codex, serde_json::from_value(old).unwrap()).unwrap();
+        assert!(!batch.reset);
+        assert_eq!(batch.records.len(), 1);
+        assert_eq!(batch.records[0].model, "gpt-5");
+        assert_eq!(batch.records[0].tokens.input, 20);
+    }
+
+    #[test]
+    fn pre_ledger_cursor_rereads_available_history_only_once() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("session.jsonl");
+        let line = r#"{"type":"token_usage_record","timestamp":"2026-12-01T04:05:06Z","payload":{"response_id":"r1","usage":{"input_tokens":10,"output_tokens":5}}}"#;
+        std::fs::write(&path, format!("{line}\n")).unwrap();
+        let first = read(&path, Journal::Codex, Cursor::default()).unwrap();
+        let mut old = serde_json::to_value(first.cursor).unwrap();
+        old.as_object_mut().unwrap().remove("rebuilt");
+        old["codex"] = serde_json::json!({"model":null,"totals":null,"session":""});
+        let rebuilt = read(&path, Journal::Codex, serde_json::from_value(old).unwrap()).unwrap();
+        assert!(rebuilt.reset);
+        assert_eq!(rebuilt.records.len(), 1);
+        let again = read(&path, Journal::Codex, rebuilt.cursor).unwrap();
+        assert!(!again.reset);
+        assert!(again.records.is_empty());
+    }
 }
