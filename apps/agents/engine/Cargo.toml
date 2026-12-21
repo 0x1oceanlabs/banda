@@ -41,5 +41,10 @@ banda-environments = { path = "../../../platform/environments" }
 tempfile.workspace = true
 tracing-subscriber.workspace = true
 
+[target.'cfg(unix)'.dev-dependencies]
+# As many tests at once as there are cores open more files than a shell
+# allows.
+rustix.workspace = true
+
 [lints]
 workspace = true
