@@ -1756,7 +1756,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("kernel/system/src/host/pieces.rs", 1),
     ("kernel/src/old.rs", 9),
     ("kernel/src/passes.rs", 4),
-    ("kernel/src/project.rs", 9),
+    ("kernel/src/project.rs", 8),
     ("kernel/src/projects.rs", 5),
     ("kernel/src/scopes.rs", 4),
     ("kernel/src/sign.rs", 1),

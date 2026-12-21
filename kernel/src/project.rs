@@ -272,11 +272,7 @@ pub(crate) struct Shared {
 /// A Project's data written aside, as `projects/<id>.new`, until it is
 /// whole: gone with this unless it was put in place, so no start finds half
 /// a Project.
-pub(crate) struct Aside {
-    at: PathBuf,
-    /// `projects/<id>`, where it goes.
-    to: PathBuf,
-}
+pub(crate) struct Aside(PathBuf);
 
 impl Aside {
     /// Writes a Project's data aside: `fill` writes it, and `manifest`
@@ -286,39 +282,37 @@ impl Aside {
         manifest: &Manifest,
         fill: impl FnOnce(&Path) -> std::io::Result<()>,
     ) -> Result<Aside, Error> {
-        let aside = Aside {
-            at: projects.join(format!("{}{UNFINISHED}", manifest.id)),
-            to: projects.join(manifest.id.to_string()),
-        };
         // Said now, not once all of it is written.
-        if aside.to.exists() {
+        if projects.join(manifest.id.to_string()).exists() {
             return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists).into());
         }
-        if aside.at.exists() {
-            std::fs::remove_dir_all(&aside.at)?;
+        let aside = Aside(projects.join(format!("{}{UNFINISHED}", manifest.id)));
+        if aside.path().exists() {
+            crate::host::remove_all(aside.path())?;
         }
-        std::fs::create_dir_all(&aside.at)?;
-        fill(&aside.at)?;
-        manifest.write(&aside.at)?;
+        std::fs::create_dir_all(aside.path())?;
+        fill(aside.path())?;
+        manifest.write(aside.path())?;
         Ok(aside)
     }
 
     /// Where it is, till it is put in place.
     pub(crate) fn path(&self) -> &Path {
-        &self.at
+        &self.0
     }
 
-    /// Puts it in place, and answers where that is.
+    /// Puts it in place, as `projects/<id>`, and answers where that is.
     pub(crate) fn place(self) -> Result<PathBuf, Error> {
-        crate::host::rename(&self.at, &self.to)?;
-        Ok(self.to.clone())
+        let place = self.0.with_extension("");
+        crate::host::rename(&self.0, &place)?;
+        Ok(place)
     }
 }
 
 impl Drop for Aside {
     fn drop(&mut self) {
         // Put in place, there is none.
-        let _ = crate::host::remove_all(&self.at);
+        let _ = crate::host::remove_all(&self.0);
     }
 }
 
