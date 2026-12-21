@@ -19,12 +19,17 @@ use crate::rules::message::own_thread;
 use crate::rules::message::{ANOTHER, machine_said};
 use crate::store;
 use crate::{counts, plans};
-use banda_kernel::{AgentId, Call, Error, ModuleProject, PersonId, ProjectId, Refusal, decode};
+use banda_kernel::{
+    AgentId, Call, Code, Error, ModuleProject, PersonId, ProjectId, Refusal, decode,
+};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
+
+/// What `away` calls the other machines, where none was asked.
+const OTHERS: &str = "the other machines";
 
 /// What `away` and `partly` call this machine.
 pub const HERE: &str = "this machine";
@@ -325,7 +330,9 @@ pub struct Found {
 /// now, or is slow to answer, is left out. An Agent of a Project its Person has not trusted
 /// gets none, as it is told of no turn of theirs
 /// ([`crate::elsewhere::watched`]), and `withheld` says so: it writes to a
-/// Task whose ID its Person gave it. Between two Projects where either
+/// Task whose ID its Person gave it. `withheld` too where the kernel kept
+/// it from the other machines, as one whose Task is not the owner's own
+/// (`ReadEverywhere::elsewhere`): it gets this machine's. Between two Projects where either
 /// Person holds or refuses the other's words by name, no card goes
 /// ([`crate::elsewhere::named_out`]): the one asked refuses
 /// ([`crate::elsewhere::reads_cards`]), and so gave nothing, and none
@@ -396,9 +403,15 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
     // Each machine's, whole or not: this one's first, whose cards say no
     // machine; each of another says it, whatever that one said.
     let mut found = Found::default();
+    match &read.elsewhere {
+        Ok(_) => {}
+        // Whether it may ask them was not read: the next may.
+        Err(refused) if refused.code == Code::Busy => found.away.push(OTHERS.to_owned()),
+        Err(_) => found.withheld = true,
+    }
     let here = std::iter::once((None, Some(read.here)));
-    let elsewhere =
-        (read.elsewhere.into_iter()).map(|one| (Some(machine_named(one.machine)), one.read));
+    let elsewhere = (read.elsewhere.into_iter().flatten())
+        .map(|one| (Some(machine_named(one.machine)), one.read));
     for (machine, answers) in here.chain(elsewhere) {
         let name = || machine.clone().unwrap_or_else(|| HERE.to_owned());
         let Some(answers) = answers else {

@@ -28,12 +28,21 @@ impl banda_kernel::Starters for Starters {
     async fn acts_for(
         &self,
         project: &ModuleProject,
-        thread: uuid::Uuid,
-    ) -> Option<Vec<Option<PersonId>>> {
-        let thread = thread.to_string().parse::<ThreadId>().ok()?;
-        let read = project.read(move |sql| writers(sql, thread)).await;
-        read.inspect_err(|error| tracing::warn!(%error, "whom a Task acts for is not read"))
-            .ok()
+        agent: AgentId,
+        thread: Option<uuid::Uuid>,
+    ) -> Result<Option<(uuid::Uuid, Vec<Option<PersonId>>)>, Error> {
+        let named = thread.and_then(|thread| thread.to_string().parse::<ThreadId>().ok());
+        let read = project.read(move |sql| {
+            let thread = match named {
+                Some(thread) => Some(thread),
+                None => store::thread_of(sql, agent)?,
+            };
+            let persons = |thread| Ok::<_, Error>((thread, writers(sql, thread)?));
+            thread.map(persons).transpose()
+        });
+        let read = (read.await)
+            .inspect_err(|error| tracing::warn!(%error, "whom a Task acts for is not read"))?;
+        Ok(read.and_then(|(thread, persons)| Some((thread.to_string().parse().ok()?, persons))))
     }
 
     async fn fell(&self, project: &ModuleProject, thread: uuid::Uuid, now: Option<Role>) {

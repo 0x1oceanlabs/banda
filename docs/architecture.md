@@ -56,7 +56,7 @@ holds are in [`kernel/README.md`](../kernel/README.md).
 | Event log | Append-only typed facts, one log per Project, which windows and the CLI follow | `events.rs` |
 | Durable listeners | A module hears a log by a named listener, and a restart resumes where it had heard | `cursors.rs` |
 | Access decision | One function says whether a Participant may do an action, by their role on the machine (admin, member, viewer), before any module code runs; the members are the kernel's facts in the machine's log (ADR 0179) | `access.rs`, `members.rs` |
-| The Project wall | An Agent's pass calls only in its own Project; a module carries a command or a read to another only to a method that takes it, and so does a machine of the network at the door (ADR 0166); a machine's own word runs only a method marked for it, as no Person (ADR 0182) | `access.rs`, `project.rs` (`deliver`), `router.rs` (`carried`), `tests/deliver.rs`, `tests/door.rs` |
+| The Project wall | An Agent's pass calls only in its own Project; a module carries a command or a read to another only to a method that takes it, and so does a machine of the network at the door (ADR 0166); to another machine goes only an Agent of the owner's own Task (ADR 0179); a machine's own word runs only a method marked for it, as no Person (ADR 0182) | `access.rs`, `project.rs` (`deliver`), `peers.rs` (`road_for`), `router.rs` (`carried`), `tests/deliver.rs`, `tests/door.rs` |
 | This machine | One more store, for the modules whose data holds every Project's | `scopes.rs`, `kernel.rs` |
 | Tables by prefix | A module's SQL reaches only the tables of its own name | `tables.rs` |
 | Identity | A port: which Participant a connection's token names | `api.rs` |

@@ -47,6 +47,9 @@ trash.workspace = true
 ts-rs.workspace = true
 zip.workspace = true
 
+[dev-dependencies]
+uuid = { workspace = true, features = ["v7"] }
+
 [target.'cfg(unix)'.dependencies]
 nix.workspace = true
 

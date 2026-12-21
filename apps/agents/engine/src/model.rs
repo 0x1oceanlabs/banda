@@ -1172,9 +1172,10 @@ pub struct ThreadList {
     #[ts(as = "Option<Vec<String>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub partly: Vec<String>,
-    /// With `scope: person`: your Person has not trusted this Project, so
-    /// no other Project's Tasks were read. `elsewhere` is empty because you
-    /// may not look, not because none waits there.
+    /// With `scope: person`: some Tasks were not read, because you may not
+    /// look, not because none waits there. Your Person has not trusted this
+    /// Project, so `elsewhere` is empty; or this Task is not only the
+    /// machine's owner's, so it has none of the other machines'.
     #[ts(as = "Option<bool>", optional)]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub withheld: bool,

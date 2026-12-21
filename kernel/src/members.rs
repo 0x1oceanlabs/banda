@@ -11,7 +11,7 @@ use crate::devices::NewMember;
 use crate::methods::{Asks, Nothing, Reads};
 use crate::project::{ModuleProject, Project};
 use crate::projects::Own;
-use crate::{CommandId, Error, EventFilter, Participant, PersonId, Refusal};
+use crate::{AgentId, CommandId, Error, EventFilter, Participant, PersonId, Refusal};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
@@ -472,17 +472,21 @@ pub trait Starters: Send + Sync + 'static {
     /// The module whose tables say it.
     fn module(&self) -> &'static str;
 
-    /// The Persons an Agent's `subject` is for, the id its pass names, as
-    /// `project` keeps it: first the one who began it, then each other who
-    /// wrote to it, an Agent as the Persons of its own; none in place of
-    /// one whose Person is not known here, as another Project's Agent. None
-    /// at all where it cannot read them. What a subject is, the module
-    /// says: the kernel keeps its id and knows no more of it (ADR 0189).
+    /// The subject `agent` works on, as `project` keeps it, and the Persons
+    /// it is for: first the one who began it, then each other who wrote to
+    /// it, an Agent as the Persons of its own; none in place of one whose
+    /// Person is not known here, as another Project's Agent. The subject is
+    /// the one its pass names, if `subject` says it, else the one the
+    /// module knows the Agent by, as an effect queued before a restart runs
+    /// with no session of the Agent's; none at all where it keeps none.
+    /// What a subject is, the module says: the kernel keeps its id and
+    /// knows no more of it (ADR 0189).
     async fn acts_for(
         &self,
         project: &ModuleProject,
-        subject: Uuid,
-    ) -> Option<Vec<Option<PersonId>>>;
+        agent: AgentId,
+        subject: Option<Uuid>,
+    ) -> Result<Option<(Uuid, Vec<Option<PersonId>>)>, Error>;
 
     /// The standing of the Agent whose `subject` it is fell to `now`, as
     /// someone of a lower role, or one not known here, wrote to it: none
@@ -491,6 +495,42 @@ pub trait Starters: Send + Sync + 'static {
     async fn fell(&self, project: &ModuleProject, subject: Uuid, now: Option<Role>) {
         let _ = (project, subject, now);
     }
+}
+
+/// How long a read of whom an Agent acts for may take: past it, it is as
+/// one that failed.
+const LEARNS_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Has `members` learn whom `agent` acts for, by `subject` where its pass
+/// names one, as `starters` reads it in `asked`, and that module say it
+/// where the Agent's standing fell. Whether it was read: one that failed
+/// or came late is kept as unread ([`Members::unread`]), and nothing is
+/// said. An Agent with no subject is read well, and nothing learned.
+pub(crate) async fn learned(
+    members: &Members,
+    starters: &dyn Starters,
+    asked: &ModuleProject,
+    agent: AgentId,
+    subject: Option<Uuid>,
+) -> bool {
+    let read = starters.acts_for(asked, agent, subject);
+    let Ok(Ok(read)) = tokio::time::timeout(LEARNS_WITHIN, read).await else {
+        members.unread(agent);
+        return false;
+    };
+    let Some((subject, persons)) = read else {
+        return true;
+    };
+    let (started, wrote) = match persons.split_first() {
+        Some((started, wrote)) => (*started, wrote),
+        None => (None, &[][..]),
+    };
+    let unknown = wrote.iter().any(Option::is_none);
+    let wrote: Vec<PersonId> = wrote.iter().flatten().copied().collect();
+    if let Some(now) = members.acts_for(agent, started, &wrote, unknown) {
+        starters.fell(asked, subject, now).await;
+    }
+    true
 }
 
 #[cfg(test)]

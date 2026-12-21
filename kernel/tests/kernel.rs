@@ -23,7 +23,9 @@ use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;
 
 mod common;
+mod roles;
 use common::{Socket, next, say};
+use roles::write_role;
 
 /// A fact by its kind's string, at version 1, as a fake part writes
 /// another part's: a test's own declaration ([`banda_kernel::Declared`]).
@@ -7838,35 +7840,23 @@ impl banda_kernel::Starters for Notes {
     async fn acts_for(
         &self,
         _project: &ModuleProject,
-        thread: Uuid,
-    ) -> Option<Vec<Option<PersonId>>> {
+        _agent: AgentId,
+        thread: Option<Uuid>,
+    ) -> Result<Option<(Uuid, Vec<Option<PersonId>>)>, Error> {
         if self.unread.load(Ordering::SeqCst) {
-            return None;
+            return Err(Error::Closed);
         }
+        let Some(thread) = thread else {
+            return Ok(None);
+        };
         let started = self.started.lock().unwrap().get(&thread).copied();
         let wrote = self.wrote.lock().unwrap().get(&thread).cloned();
         let wrote = wrote.into_iter().flatten().map(Some);
-        Some(std::iter::once(started).chain(wrote).collect())
+        Ok(Some((
+            thread,
+            std::iter::once(started).chain(wrote).collect(),
+        )))
     }
-}
-
-/// Writes `person`'s `role` on the machine whose store is in `machine`, by
-/// hand in its log as an invitation will (S3), for the kernel to read as
-/// it opens; a `null` role takes theirs away.
-fn write_role(machine: &Path, by: PersonId, person: PersonId, role: Value) {
-    let sql = rusqlite::Connection::open(machine.join("project.sqlite3")).unwrap();
-    sql.execute(
-        "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload)
-         VALUES (?1, 'members', 'changed', 1, ?2, 'person', ?3, ?4, ?5)",
-        rusqlite::params![
-            Uuid::now_v7().to_string(),
-            person.to_string(),
-            by.to_string(),
-            now_ms(),
-            json!({ "person": person, "role": role }).to_string()
-        ],
-    )
-    .unwrap();
 }
 
 /// Answers where a path its caller names is, as the kernel's guard reads

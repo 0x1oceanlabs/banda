@@ -6,7 +6,8 @@
 //! fills the port ([`Kernel::reaches`](crate::Kernel::reaches)).
 
 use crate::{
-    Carried, CommandId, Kind, Module, ModuleProject, Participant, ProjectId, Refusal, Right,
+    Arrives, Carried, CommandId, Kind, Module, ModuleProject, Participant, ProjectId, Refusal,
+    Right,
 };
 use serde_json::Value;
 use std::sync::{Arc, OnceLock};
@@ -154,17 +155,25 @@ pub trait Machines: Send + Sync + 'static {
     /// by machine. A machine away, or one that refuses, says it gave none.
     async fn gather(&self, gather: Gather) -> Vec<Gathered>;
 
+    /// Whether the network has another machine at all: with none, there
+    /// is no road, and nothing is kept from it.
+    fn leads(&self) -> bool {
+        true
+    }
+
     /// The name the network gives the machine whose host key is `key`.
     fn name_of(&self, _key: &str) -> Option<String> {
         None
     }
 }
 
-/// The road, once the engine gave it, and the Projects this machine found
-/// as it started and has not opened yet, which a read waits for (#3186).
+/// The road, once the engine gave it, with whom it asks for whom an Agent
+/// acts, and the Projects this machine found as it started and has not
+/// opened yet, which a read waits for (#3186).
 #[derive(Default)]
 pub(crate) struct Peers {
     road: OnceLock<Arc<dyn Machines>>,
+    starters: Option<Arc<dyn crate::Starters>>,
     untried: watch::Sender<(Arc<[Option<ProjectId>]>, usize)>,
 }
 
@@ -172,6 +181,14 @@ pub(crate) struct Peers {
 const OPENING: Duration = Duration::from_secs(1);
 
 impl Peers {
+    /// Those of a machine whose Agents' Persons `starters` says.
+    pub(crate) fn of(starters: Option<Arc<dyn crate::Starters>>) -> Peers {
+        Peers {
+            starters,
+            ..Peers::default()
+        }
+    }
+
     /// The engine found `found` and tried the first `tried` of them.
     pub(crate) fn tried(&self, found: &Arc<[Option<ProjectId>]>, tried: usize) {
         self.untried.send_replace((found.clone(), tried));
@@ -193,9 +210,78 @@ impl Peers {
     pub(crate) fn road(&self) -> Option<Arc<dyn Machines>> {
         self.road.get().cloned()
     }
+
+    pub(crate) fn starters(&self) -> Option<Arc<dyn crate::Starters>> {
+        self.starters.clone()
+    }
 }
 
 impl ModuleProject {
+    /// Carries `method` to `to`, which this machine does not have, by the
+    /// road ([`ModuleProject::road_for`]): a command with its ID, a call
+    /// with none. With no road, there is no such Project.
+    pub(crate) async fn by_road(
+        &self,
+        to: ProjectId,
+        method: &str,
+        command: Option<CommandId>,
+        author: Participant,
+        params: Value,
+    ) -> Result<Value, Undelivered> {
+        let Some(road) = self.road_for(method, author).await? else {
+            return Err(crate::no_project().into());
+        };
+        let bring = Bring {
+            to,
+            method: format!("{}.{method}", self.module),
+            command,
+            carried: Carried {
+                from: self.id(),
+                author: author.agent(),
+            },
+            params,
+        };
+        Ok(road.bring(bring).await?)
+    }
+
+    /// The road to the Person's other machines for `method`, which this
+    /// Project says as `author`: the one place what leaves this machine
+    /// goes by. None where there is none, for a call that stands as a
+    /// member at most, which the road would not carry so, and for a
+    /// Person's word, which never goes between machines. Refused to an
+    /// Agent whose Task is not the owner's own ([`Members::crosses`]), but
+    /// for news ([`Arrives::NewsFromProjects`]); as `busy`, to be tried
+    /// again, where that could not be read. It is read here at each use,
+    /// as an effect goes with no call of its Agent's before it.
+    ///
+    /// [`Members::crosses`]: crate::access::Members::crosses
+    pub(crate) async fn road_for(
+        &self,
+        method: &str,
+        author: Participant,
+    ) -> Result<Option<Arc<dyn Machines>>, Refusal> {
+        let road = (self.road()).filter(|road| !self.at_most_member && road.leads());
+        let Some(road) = road else {
+            return Ok(None);
+        };
+        let news = |module: Arc<dyn Module>| module.arrives(method) == Arrives::NewsFromProjects;
+        let agent = match author {
+            Participant::Person(_) => return Ok(None),
+            Participant::Agent(agent) if !self.itself().is_ok_and(news) => agent,
+            _ => return Ok(Some(road)),
+        };
+        let members = self.project.members();
+        if let Some(starters) = self.starters() {
+            let asked = self.project.module(starters.module());
+            // With one member too, as this Agent's may be one no more.
+            if !crate::members::learned(members, &*starters, &asked, agent, None).await {
+                return Err(crate::access::unread());
+            }
+        }
+        members.crosses(agent)?;
+        Ok(Some(road))
+    }
+
     /// Asks `method`, a call of this module named without its prefix, of
     /// the same module in `to`, another Project of this machine or of
     /// another machine of the Person's network, for `author`, an Agent:
@@ -212,32 +298,20 @@ impl ModuleProject {
         author: Participant,
         params: Value,
     ) -> Result<Value, Refusal> {
-        let Participant::Agent(agent) = author else {
+        let Participant::Agent(_) = author else {
             return Err(Refusal::forbidden(
                 "Only an Agent's call is asked of another Project.",
             ));
         };
         reads_only(&*self.itself()?, method)?;
         let arrival = self.arrival(to, method, author, &params, None).await;
-        match (arrival, self.road()) {
-            (Ok(arrival), _) => arrival.read(method, params).await,
+        match arrival {
+            Ok(arrival) => arrival.read(method, params).await,
             // Not of this machine: by the road, as a command goes.
-            (Err(refused), Some(road))
-                if refused == crate::no_project() && !self.at_most_member =>
-            {
-                let bring = Bring {
-                    to,
-                    method: format!("{}.{method}", self.module),
-                    command: None,
-                    carried: Carried {
-                        from: self.id(),
-                        author: Some(agent),
-                    },
-                    params,
-                };
-                (road.bring(bring).await).map_err(|not| Undelivered::from(not).into())
+            Err(refused) if refused == crate::no_project() => {
+                Ok(self.by_road(to, method, None, author, params).await?)
             }
-            (Err(refused), _) => Err(refused),
+            Err(refused) => Err(refused),
         }
     }
 }

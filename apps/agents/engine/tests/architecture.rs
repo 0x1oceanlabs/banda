@@ -763,7 +763,7 @@ fn each_word_another_project_carries_here_has_its_door() {
     use banda_kernel::methods::MethodTable;
     let takes = banda_agents::Agents::takes_list();
     let mut found = Vec::new();
-    for method in banda_agents::FROM_PROJECTS {
+    for (method, _) in banda_agents::FROM_PROJECTS {
         let (_, schema) = (takes.iter())
             .find(|(name, _)| *name == method)
             .unwrap_or_else(|| panic!("`{method}` is no method of agents"));

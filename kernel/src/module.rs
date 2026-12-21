@@ -72,7 +72,14 @@ pub enum Arrives {
     Not,
     /// An Agent's, carried from another Project of this machine or of
     /// another machine of the Person's network (ADR 0166, decision 6).
+    /// To another machine it goes only from an Agent whose Task is the
+    /// owner's own ([`Members::crosses`](crate::access::Members::crosses)).
     FromProjects,
+    /// As [`Arrives::FromProjects`], news the module itself carries, which
+    /// tells the Agent it goes as nothing: an answer to one that asked, the
+    /// end of a wait, a wake, or the read of whom to wake. It goes to another machine whoever that
+    /// Agent's Task is for, as the one there asked for it.
+    NewsFromProjects,
     /// Another machine's own, as it says one in its own name by the host
     /// key its door proved, and with no Person's rights (ADR 0182): the
     /// mark is its whole right, and the kernel runs no other method so.

@@ -594,11 +594,9 @@ const AGENT_ASKED: &[(&str, usize)] = &[
     // A pull request linked to the Task of the Agent that asks.
     ("apps/pulls/engine/src/lib.rs", 1),
     // The kernel's own: whose Quiet an Agent's call is, an Agent's ask of
-    // another Project, what a Project's Agents see, its trust, and its
-    // members.
+    // another Project, its trust, and its members.
     ("kernel/src/module.rs", 1),
     ("kernel/src/peers.rs", 1),
-    ("kernel/src/project.rs", 1),
     ("kernel/src/projects.rs", 4),
     ("kernel/src/router.rs", 1),
     // A window's token for a file's bytes, an account's key for its own

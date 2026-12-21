@@ -1674,7 +1674,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   waits there may be missing. An Agent of a Project its
   Person has not trusted gets no cards, as it is told of no turn of
   theirs, and `withheld` says so, so none reads as "nothing waits": it
-  writes to a Task whose ID its Person gave it. Between two Projects
+  writes to a Task whose ID its Person gave it. An Agent whose Task is
+  not only the machine's owner's gets this machine's cards alone, and
+  `withheld` says that too. Between two Projects
   where either Person holds or refuses the other's words by name
   (`elsewhere::named_out`, #3518), no card goes, whoever asks: the one
   asked refuses (`elsewhere::reads_cards`), and so gave nothing, and
