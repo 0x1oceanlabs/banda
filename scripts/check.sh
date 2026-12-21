@@ -12,7 +12,8 @@
 #                                  Linux it builds every crate a second time
 #   scripts/check.sh borders       the Rust tests that hold the borders and the
 #                                  lists that only fall, before a push of any
-#                                  change to Rust: `rust` runs them all already
+#                                  change to Rust: `rust` runs these tests
+#                                  among all, CI the lists in `what changed`
 #   scripts/check.sh quarantine    only the flaky tests ci/quarantine.txt lists,
 #                                  which every other part leaves out
 set -euo pipefail
@@ -395,15 +396,27 @@ windows() {
 
 # The checks of another crate's shape that a change to one crate breaks
 # while its own tests pass, as a file grown past its ceiling (#4854): the
-# Rust rows of docs/architecture.md's checks that hold the shape.
+# Rust rows of docs/architecture.md's checks that hold the shape, but the
+# fence's and the agents engine's replays, which its own change runs. The
+# lists rise by the branch's List-Raise trailers, as CI reads its PR's.
 borders() {
   step "Rust: the tests that hold the borders"
-  cargo test --quiet -p banda-kernel -p banda-agents -p banda-environments --test architecture
-  cargo test --quiet -p banda-tiling --test leaf
-  cargo test --quiet -p banda --bin banda -- apps::tests modules::tests said::tests command::tests
+  local skip=() test before
+  while read -r test; do skip+=(--skip "$test"); done < <(quarantined rust)
+  before=$(changed)
+  cargo test --quiet -p banda-kernel -p banda-agents -p banda-environments --test architecture -- "${skip[@]}"
+  cargo test --quiet -p banda-tiling --test leaf -- "${skip[@]}"
+  cargo test --quiet -p banda-apps --test goldens -- "${skip[@]}"
+  cargo test --quiet -p banda-settings --lib -- "${skip[@]}"
+  cargo test --quiet -p banda --bin banda -- apps::tests modules::tests said::tests command::tests "${skip[@]}"
+  if [[ "$before" != "$(changed)" ]]; then
+    echo "The checkout changed as the tests ran: a test rewrote a stale file. Review it, commit it and run again." >&2
+    exit 1
+  fi
 
   step "The lists that only fall"
-  node scripts/lists.mjs
+  LIST_RAISE=$(git log --format=%B "$(git merge-base origin/main HEAD)..HEAD" | sed -n 's/^List-Raise:[[:space:]]*//p') \
+    node scripts/lists.mjs
 }
 
 for part in "${parts[@]}"; do "$part"; done
