@@ -79,7 +79,9 @@ PR.
   Person wrote there (`written`) the page sends by the Thread's send, as
   its composer would, and says `sent` or `unsent` with why; what the
   Thread would put in its composer goes to the box (`writes`). One
-  written under another route than the page shows goes nowhere. A new
+  written under another route than the page shows goes nowhere. While
+  the old Thread is still there or the new one awaits its first Account,
+  a message waits up to ten seconds for its own Thread (#5019). A new
   Task is the route's `new` (`NEW` of `@banda/contract/one`), only
   where the place writes: its first send makes it, and the page says it
   `opens` the made Task's Pane, whose route the app moves to (#4452).
