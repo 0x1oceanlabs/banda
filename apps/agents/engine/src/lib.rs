@@ -715,6 +715,8 @@ banda_kernel::methods! {
         /// such message, the best first, with a line of it. Pass its
         /// `item` to `read` as `entry` to read it whole.
         call search(SearchAsk) -> Vec<Found>, Read, tool "search";
+        /// This Project's messages, searched for an Arc of another that hears it (#4898).
+        call search_for(SearchAsk) -> Vec<Found>, Read;
         /// What a Thread's Harness, or a Harness a new Thread starts on,
         /// replies to a prompt, in a short run of its own no Thread shows:
         /// on the Thread's model at the least effort it offers, asking
@@ -1732,7 +1734,13 @@ impl Agents {
             .project
             .filter(|project| *project != call.project().id())
         {
-            Some(to) => entries::across(&call, to, ask).await,
+            Some(to) => {
+                let ask = EntriesAsk {
+                    project: None,
+                    ..ask
+                };
+                entries::across(&call, to, "entries_for", ask).await
+            }
             None => entries::read(call.project(), ask.task, ask.before, ask.entry).await,
         }
     }
@@ -1823,15 +1831,19 @@ impl Agents {
         Ok(TurnChanges { at, turns, files })
     }
 
-    async fn search(
-        &self,
-        call: Call,
-        SearchAsk { words, limit }: SearchAsk,
-    ) -> Result<Vec<Found>, Refusal> {
+    async fn search(&self, call: Call, ask: SearchAsk) -> Result<Vec<Found>, Refusal> {
+        if let Some(to) = ask.project.filter(|to| *to != call.project().id()) {
+            return search::across(&call, to, ask).await;
+        }
+        let SearchAsk { words, limit, .. } = ask;
         let found = call
             .project()
-            .read(move |sql| search::search(sql, &words, limit));
+            .read(move |sql| search::search(sql, &words, limit, true));
         Ok(found.await?)
+    }
+
+    async fn search_for(&self, call: Call, ask: SearchAsk) -> Result<Vec<Found>, Refusal> {
+        search::for_arc(&call, ask).await
     }
 
     async fn write(

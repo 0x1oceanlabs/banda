@@ -25693,6 +25693,71 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
     let refused = forbidden(read(reads, &task, work.project).await);
     assert!(refused.contains("does not hear that Project"), "{refused}");
 }
+/// An Arc searches the messages of a Project it hears, by the rule it
+/// reads them by, and reads on from a hit whole (#4898): no hit in an
+/// Arc's Task there, none for an Agent that is no Arc, and no one asks
+/// `search_for` but an Arc's engine.
+#[tokio::test]
+async fn an_arc_searches_a_project_it_hears_as_it_reads_it() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (arc, view) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc, Some(vec![work.project])).await;
+    let reads = agent_of(&view);
+    let (task, _) = work.finish(None, "the heron nests by the mill").await;
+    let (of_arc, _) = work.finish(None, "the heron is the Arc's").await;
+    make_arc(&work, &of_arc, Some(vec![home.project])).await;
+    let search = |who| {
+        let ask = json!({ "words": "heron", "project": work.project });
+        home.call(who, "agents.search", ask)
+    };
+
+    let found = search(reads).await.unwrap();
+    let threads: Vec<&Value> = (found.as_array().unwrap().iter())
+        .map(|hit| &hit["thread"])
+        .collect();
+    assert_eq!(threads, [&json!(task)], "no hit in an Arc's Task there");
+    let more = json!({ "entry": found[0]["item"] });
+    let whole = read_across(&home, reads, &task, work.project, more).await;
+    let whole = whole.unwrap()["whole"]["body"]["text"].clone();
+    assert!(whole.as_str().unwrap().contains("heron nests"), "{whole}");
+
+    let (_, other) = home.finish(None, "no Arc").await;
+    let refused = forbidden(search(agent_of(&other)).await);
+    assert!(refused.starts_with("Only an Arc"), "{refused}");
+    let straight = json!({ "words": "heron" });
+    forbidden(work.call(reads, "agents.search_for", straight).await);
+    let trust = |trusted| {
+        let trust = json!({ "project": work.project, "trusted": trusted });
+        work.call_in(None, work.person(), "projects.trust", trust)
+    };
+    trust(false).await.unwrap();
+    let refused = forbidden(search(reads).await);
+    assert!(refused.starts_with("That Project"), "{refused}");
+    trust(true).await.unwrap();
+}
+
+/// An Arc searches a Project on its Person's other machine, asked there
+/// (#4898); with that machine away, it is told so.
+#[tokio::test]
+async fn an_arc_searches_a_project_on_its_persons_other_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+    let (task, _) = on_mac.finish(None, "the word is heron").await;
+    let (all, view) = on_arc.finish(None, "all of it").await;
+    make_arc(&on_arc, &all, None).await;
+    let search = || {
+        let ask = json!({ "words": "heron", "project": on_mac.project });
+        on_arc.call(agent_of(&view), "agents.search", ask)
+    };
+
+    let found = search().await.unwrap();
+    assert_eq!(found[0]["thread"], json!(task), "{found}");
+    to_mac.away.store(true, SeqCst);
+    let refused = search().await.unwrap_err();
+    assert_eq!(refused, banda_kernel::machine_away());
+}
 
 /// An Arc of another Project reads no Task that carries an Arc's
 /// conversation (#3418): a fork of an Arc's Task, a fork of that fork,

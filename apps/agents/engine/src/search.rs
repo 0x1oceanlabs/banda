@@ -16,9 +16,10 @@
 //! keeps each letter one character, so where the index marks a match in
 //! its text is where it is in the message's own, which a snippet shows.
 
+use crate::entries;
 use crate::model::{ItemId, ThreadId};
 use crate::store::SHOWN;
-use banda_kernel::{Error, WeakModuleProject};
+use banda_kernel::{Call, Error, ProjectId, Refusal, WeakModuleProject};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
@@ -26,7 +27,7 @@ use ts_rs::TS;
 
 /// What `agents.search` is asked: the words the Person typed, without the
 /// filters the window reads itself, and how many Threads at most.
-#[derive(Deserialize, TS, schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct SearchAsk {
     /// In any case, with or without accents; from two letters on, a
@@ -36,6 +37,10 @@ pub struct SearchAsk {
     #[serde(default)]
     #[ts(optional)]
     pub limit: Option<u32>,
+    /// Its Project, if not yours: an Arc searches one it hears.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub project: Option<ProjectId>,
 }
 
 /// A Thread with a message that holds every word, by its best such
@@ -62,6 +67,29 @@ pub struct Found {
 pub struct Hit {
     pub from: u32,
     pub to: u32,
+}
+
+/// `search` of `to`, another Project, by an Arc's Agent, as it reads one
+/// there (`entries::across`), and answered there by [`for_arc`] (#4898).
+pub async fn across(call: &Call, to: ProjectId, ask: SearchAsk) -> Result<Vec<Found>, Refusal> {
+    let ask = SearchAsk {
+        project: None,
+        ..ask
+    };
+    entries::across(call, to, "search_for", ask).await
+}
+
+/// What this Project answers `search_for`: its messages, searched for an
+/// Arc of another by the rule it reads them by (`entries::may_read`), and
+/// none of an Arc's Task. The index holds messages only, so what a call
+/// printed stays here.
+pub async fn for_arc(call: &Call, ask: SearchAsk) -> Result<Vec<Found>, Refusal> {
+    entries::may_read(call).await?;
+    let SearchAsk { words, limit, .. } = ask;
+    let found = call
+        .project()
+        .read(move |sql| search(sql, &words, limit, false));
+    Ok(found.await?)
 }
 
 /// How many Threads a search gives when it is not told, and at most.
@@ -114,7 +142,9 @@ const SEARCH: &str = "WITH best AS (
                 PARTITION BY i.thread ORDER BY s.rank, i.at DESC, i.rowid DESC
             ) AS nth
             FROM agents_search s JOIN agents_items i ON i.rowid = s.rowid AND i.id = s.item
-            WHERE agents_search MATCH ?1
+            WHERE agents_search MATCH ?1 AND (?3 OR i.thread NOT IN (
+                SELECT id FROM agents_threads WHERE kind = 'arc'
+            ))
         ) WHERE nth = 1 ORDER BY score, at DESC, rowid DESC LIMIT ?2
     )
     SELECT i.thread, i.id, i.at, json_extract(i.body, '$.text'),
@@ -196,13 +226,20 @@ pub async fn backfill(project: WeakModuleProject) {
 
 /// The Threads whose messages hold every one of `words`, each once by its
 /// best message, the best first, at most `limit`.
-pub fn search(sql: &Connection, words: &str, limit: Option<u32>) -> Result<Vec<Found>, Error> {
+/// With `arcs` false, it leaves out the messages of an Arc's Task, which
+/// hold its Person's words and its memory (#3418).
+pub fn search(
+    sql: &Connection,
+    words: &str,
+    limit: Option<u32>,
+    arcs: bool,
+) -> Result<Vec<Found>, Error> {
     let Some(query) = query(words) else {
         return Ok(Vec::new());
     };
     let limit = limit.unwrap_or(LIMIT).clamp(1, MOST);
     let mut found = sql.prepare(SEARCH)?;
-    let rows = found.query_map(params![query, limit], |row| {
+    let rows = found.query_map(params![query, limit, arcs], |row| {
         let (text, marked): (String, String) = (row.get(3)?, row.get(4)?);
         let (snippet, hits) = snippet(&text, &matched(&marked, text.chars().count()));
         Ok(Found {
@@ -388,13 +425,13 @@ mod tests {
 
     /// Each Thread found, in order, with its snippet.
     fn found(sql: &Connection, words: &str) -> Vec<(ThreadId, String)> {
-        let found = search(sql, words, None).unwrap();
+        let found = search(sql, words, None, true).unwrap();
         found.into_iter().map(|f| (f.thread, f.snippet)).collect()
     }
 
     /// What each hit of each Thread found marks in its snippet.
     fn marked(sql: &Connection, words: &str) -> Vec<Vec<String>> {
-        let found = search(sql, words, None).unwrap();
+        let found = search(sql, words, None, true).unwrap();
         let each = |f: Found| {
             let units: Vec<u16> = f.snippet.encode_utf16().collect();
             let mark = |hit: &Hit| String::from_utf16(&units[hit.from as usize..hit.to as usize]);

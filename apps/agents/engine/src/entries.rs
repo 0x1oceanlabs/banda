@@ -20,6 +20,7 @@ use crate::rules::title::one_line;
 use crate::{elsewhere, store};
 use banda_kernel::{AgentId, Call, ModuleProject, Participant, ProjectId, Refusal, Right};
 use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -375,15 +376,19 @@ pub async fn read(
 /// other caller, an Arc of a Project not trusted, one that hears not `to`
 /// as its row keeps it now, and one whose Person holds or refuses `to`'s
 /// words by name.
-pub async fn across(call: &Call, to: ProjectId, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
+///
+/// `method` is what `to` answers it by: `entries_for`, or `search_for` for
+/// a search there (`search::across`).
+pub async fn across<T: DeserializeOwned>(
+    call: &Call,
+    to: ProjectId,
+    method: &str,
+    ask: impl Serialize,
+) -> Result<T, Refusal> {
     elsewhere::reaches(call, to, ONLY_AN_ARC).await?;
-    let params = serde_json::to_value(EntriesAsk {
-        project: None,
-        ..ask
-    })
-    .map_err(|_| Refusal::internal())?;
+    let params = serde_json::to_value(ask).map_err(|_| Refusal::internal())?;
     let read = (call.project())
-        .ask(to, "entries_for", call.participant(), params)
+        .ask(to, method, call.participant(), params)
         .await;
     banda_kernel::decode(read.map_err(|refused| elsewhere::reached(refused, "That Project"))?)
 }
@@ -402,16 +407,8 @@ const ONLY_AN_ARC: &str = "Only an Arc reads a Task of another Project, of those
 /// writes nothing, marks nothing seen, and reads a call's printed output
 /// to no one.
 pub async fn for_arc(call: &Call, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
-    let here = call.project();
-    elsewhere::from_elsewhere(call, None)?;
-    if !here.trusted() {
-        let not = "That Project is not trusted: no Arc reads its Tasks.";
-        return Err(Refusal::forbidden(not));
-    }
-    elsewhere::reads_cards(call).await?;
-    // A Person this machine does not know reads nothing here.
-    call.own(Right::Read).await?;
-    let task = ask.task;
+    may_read(call).await?;
+    let (here, task) = (call.project(), ask.task);
     let read = read(here, task, ask.before, ask.entry).await?;
     // Asked after it is read, so one made an Arc's as it was read is
     // refused still.
@@ -428,6 +425,22 @@ pub async fn for_arc(call: &Call, ask: EntriesAsk) -> Result<TaskEntries, Refusa
         ));
     }
     Ok(read)
+}
+
+/// Whether an Arc of another Project, whose engine let it ask here, reads
+/// this Project's messages: by `entries_for` or `search_for`. Only while
+/// this Project is trusted, its Person takes that one's words
+/// (`elsewhere::reads_cards`) and they may read here.
+pub async fn may_read(call: &Call) -> Result<(), Refusal> {
+    elsewhere::from_elsewhere(call, None)?;
+    if !call.project().trusted() {
+        let not = "That Project is not trusted: no Arc reads its Tasks.";
+        return Err(Refusal::forbidden(not));
+    }
+    elsewhere::reads_cards(call).await?;
+    // A Person this machine does not know reads nothing here.
+    call.own(Right::Read).await?;
+    Ok(())
 }
 
 /// The refusal for an entry the Task has not.
