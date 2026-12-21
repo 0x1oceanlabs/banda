@@ -262,7 +262,8 @@ class Coming {
   /**
    * Keeps the start of what came on screen, the `seen`th message on,
    * while it is still drawn: at the end, the scroller follows it as it
-   * grows, past its start. Moved near the top once, it stays.
+   * grows, past its start. Stop once placed or when the Person
+   * scrolls, including with the button to the end (#4924).
    */
   private hold(view: HTMLElement, seen: number) {
     const until = performance.now() + HOLD
@@ -282,13 +283,27 @@ class Coming {
     }
     if (place()) return
     this.holding = new AbortController()
+    const on = { passive: true, signal: this.holding.signal }
+    const release = () => this.holding?.abort()
+    for (const move of ["wheel", "touchmove", OWN, UNSEEN])
+      view.addEventListener(move, release, on)
+    view.addEventListener(
+      "keydown",
+      ({ key }) => {
+        if (["End", "PageDown", "ArrowDown", " "].includes(key)) release()
+      },
+      on
+    )
+    // The button is beside the view. A click covers keys and touch too.
+    view.parentElement
+      ?.querySelector("[data-slot=message-scroller-button]")
+      ?.addEventListener("click", release, on)
     view.addEventListener(
       "scroll",
       () => {
-        if (performance.now() > until || this.up || place())
-          this.holding?.abort()
+        if (performance.now() > until || this.up || place()) release()
       },
-      { passive: true, signal: this.holding.signal }
+      on
     )
   }
 }
