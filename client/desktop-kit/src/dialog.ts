@@ -8,9 +8,12 @@ import { app, type BrowserWindow, dialog } from "electron"
 export type Ask = { message: string; detail: string; yes: string; no: string }
 
 /** Asks the Person `ask`, over `window` when there is one; no is the
- * default. */
+ * default, and what a window that closes meanwhile answers: on Linux its
+ * question would stay, over nothing (#4902). */
 export const confirm = (window: BrowserWindow | null, ask: Ask) =>
   Effect.promise(async () => {
+    const gone = new AbortController()
+    const close = () => gone.abort()
     const options = {
       type: "question" as const,
       message: ask.message,
@@ -18,10 +21,13 @@ export const confirm = (window: BrowserWindow | null, ask: Ask) =>
       buttons: [ask.yes, ask.no],
       defaultId: 1,
       cancelId: 1,
+      signal: gone.signal,
     }
+    window?.once("closed", close)
     const { response } = window
       ? await dialog.showMessageBox(window, options)
       : await dialog.showMessageBox(options)
+    window?.off("closed", close)
     return response === 0
   })
 

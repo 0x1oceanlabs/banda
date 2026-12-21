@@ -10,14 +10,9 @@ vi.mock("electron", async () => {
 import { EventEmitter } from "node:events"
 import { type BrowserNews, PARTITION } from "@banda/browser-pane/desktop"
 import type { Ask } from "@banda/desktop-kit"
-import type {
-  BrowserWindow,
-  DownloadItem,
-  Session,
-  WebPreferences,
-} from "electron"
+import type { DownloadItem, Session, WebPreferences } from "electron"
 import { afterEach, expect, it } from "vitest"
-import { attaching, downloaded, keepProfile } from "./profile"
+import { attaching, downloads as listed, keepProfile } from "./profile"
 
 type Answer = (granted: boolean) => void
 type Request = (
@@ -61,22 +56,28 @@ function fakeProfile() {
   }
 }
 
-/** A site's request of `permission` in `fake`, answered as `asked` says. */
+/** A site's request of `permission` in `fake`, from `page`, answered as
+ * `asked` says. */
 const ask = (
   fake: ReturnType<typeof fakeProfile>,
   permission: string,
-  site = "https://a.test/page"
+  page: object = {}
 ) =>
   new Promise<boolean>((done) =>
-    fake.set.request!({}, permission, done, { requestingUrl: site })
+    fake.set.request!(page, permission, done, {
+      requestingUrl: "https://a.test/page",
+    })
   )
+
+/** Whether Banda saved `path` this run. */
+const downloaded = (path: string) => listed().some((each) => each.path === path)
 
 it("the browser's profile says Chrome, asks the Person once a site, and saves to their Downloads", async () => {
   const fake = fakeProfile()
   const asks: Ask[] = []
   keepProfile(
     fake.profile,
-    () => null,
+    () => {},
     async (asked) => {
       asks.push(asked)
       return true
@@ -137,10 +138,30 @@ function fakeItem(url: string, first = url) {
   return item as typeof item & DownloadItem
 }
 
-/** A profile kept with `mine` as the Person's own pages; what Banda's page
+it("a site's question names the page it comes from, and one its window closed on is asked again (#4902)", async () => {
+  const fake = fakeProfile()
+  const pages: unknown[] = []
+  const said: (boolean | undefined)[] = [undefined, false]
+  keepProfile(
+    fake.profile,
+    () => {},
+    async (_, page) => {
+      pages.push(page)
+      return said.shift()
+    },
+    () => true
+  )
+  const from = {}
+  expect(await ask(fake, "geolocation", from)).toBe(false)
+  expect(await ask(fake, "geolocation", from)).toBe(false)
+  expect(await ask(fake, "geolocation")).toBe(false)
+  expect(pages).toEqual([from, from])
+})
+
+/** A profile kept with `mine` as the Person's own pages; what every window
  * hears of its downloads, and each download of the profile's, refused or
  * saved where. What the page of the window that holds the tabs hears is
- * in `there`, Banda's too where that is left out. */
+ * in `there`, with the rest where that is left out. */
 function keptWith(
   mine: (page: { id: number }) => boolean,
   there?: BrowserNews[]
@@ -152,9 +173,6 @@ function keptWith(
     send: (_: string, news: BrowserNews) => (there ?? heard).push(news),
   }
   const downloads: { url: string; refused: boolean; saved: string }[] = []
-  const window = {
-    webContents: { send: (_: string, news: BrowserNews) => heard.push(news) },
-  } as unknown as BrowserWindow
   const download = (url: string, page = 7, first = url) => {
     const item = fakeItem(url, first)
     let refused = false
@@ -167,7 +185,7 @@ function keptWith(
   }
   keepProfile(
     fake.profile,
-    () => window,
+    (news) => heard.push(news),
     async () => false,
     mine
   )
@@ -200,7 +218,7 @@ it("a local file the Person's own tab would download is not saved, and its Pane 
   expect(heard.map((news) => news.kind)).toEqual([
     "file",
     "downloading",
-    "download",
+    "downloads",
   ])
 
   // Once only, and only from that tab, and only soon after.
@@ -218,8 +236,50 @@ it("a tab in a Pane's own window hears there of the file it asked for and of its
   download("file:///home/person/code/own.ts")
   download("https://a.test/site.zip")
   expect(there.map((news) => news.kind)).toEqual(["file", "downloading"])
-  // How a download goes is Banda's window's to list.
-  expect(heard.map((news) => news.kind)).toEqual(["download"])
+  // Every window lists the download.
+  expect(heard.map((news) => news.kind)).toEqual(["downloads"])
+})
+
+it("every window hears this run's downloads whole, those before it too, as one goes on and ends (#4902)", () => {
+  vi.useFakeTimers()
+  const fake = fakeProfile()
+  const heard: BrowserNews[] = []
+  keepProfile(
+    fake.profile,
+    // As it is sent: the list itself goes on.
+    (news) => heard.push(structuredClone(news)),
+    async () => false,
+    () => false
+  )
+  const before = listed().length
+  const save = (name: string) => {
+    let state = "progressing"
+    const item = Object.assign(fakeItem(`https://a.test/${name}`), {
+      getState: () => state,
+    })
+    fake.events.emit("will-download", {}, item, { id: 7 })
+    return { item, ends: () => (state = "completed") }
+  }
+  const now = () => {
+    const news = heard.at(-1)
+    return news?.kind === "downloads"
+      ? news.downloads.slice(before).map(({ name, state }) => [name, state])
+      : []
+  }
+  const first = save("one.zip")
+  save("two.zip")
+  expect(now()).toEqual([
+    ["one.zip", "running"],
+    ["two.zip", "running"],
+  ])
+  first.ends()
+  first.item.emit("done")
+  expect(now()).toEqual([
+    ["one.zip", "done"],
+    ["two.zip", "running"],
+  ])
+  // What a window that opens now reads.
+  expect(heard.at(-1)).toEqual({ kind: "downloads", downloads: listed() })
 })
 
 it("no Agent's reach and no site's download is held back to show a file: each is saved as it comes, and the Person's tab hears of its own (#3366)", () => {
@@ -242,9 +302,9 @@ it("no Agent's reach and no site's download is held back to show a file: each is
     },
   ])
   expect(heard.map((news) => news.kind)).toEqual([
-    "download",
+    "downloads",
     "downloading",
-    "download",
+    "downloads",
   ])
   expect(heard[1]).toEqual({
     kind: "downloading",

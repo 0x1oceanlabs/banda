@@ -72,7 +72,10 @@ export type BrowserNews =
   | { kind: "open"; from: number; url: string; background: boolean }
   /** A page's icon, as a data URL: Banda's page shows no other images. */
   | { kind: "icon"; from: number; icon: string }
-  | { kind: "download"; download: Download }
+  /** This run's downloads, the latest last, as one starts, goes on or
+   * ends: they are the profile's, so every window hears them, and as a
+   * Pane says its keys, its window those before it. */
+  | { kind: "downloads"; downloads: readonly Download[] }
   /** The Person's own tab would download `file`, a local file Chromium
    * will not show, as a `.ts`, at `url` (#2763): nothing is saved, and
    * the tab's Pane shows it in Banda where it can, or else downloads it
@@ -214,7 +217,8 @@ export const BROWSER_BRIDGE = {
   },
   /** The keys in force in a page, as the window holds them (ADR 0071,
    * decision 4): main gives the window these, and leaves the mod's keys
-   * alone to the page, for the mouse's moves. */
+   * alone to the page, for the mouse's moves. A Pane says them as it
+   * starts, and its window hears this run's downloads in turn. */
   keys: send<[keys: PageKeys]>(),
   /** A key main took from a browser page, by its web contents' ID: the
    * window presses it on the page's element (`pages.ts`), so Banda's
