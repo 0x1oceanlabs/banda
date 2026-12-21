@@ -1,6 +1,6 @@
 /**
  * An extension's popup, under its button in the browser's row (ADR 0013,
- * decision 6). It is a view in Banda's window, not a window of its own,
+ * decision 6). It is a view in the window of its button, not a window of its own,
  * which Hyprland would tile; so it lies over everything in the window, as
  * Chrome's does, and is as large as its page asks. It closes as Chrome's
  * does: when it loses the focus, on Escape, when the page closes itself,
@@ -31,12 +31,13 @@ const MEASURE = `(() => {
   }
 })()`
 
+/** An extension's popup, in the window of its button. */
 type Open = { extension: string; view: WebContentsView; window: BrowserWindow }
 
 export class Popup {
   readonly #profile: Session
   #open: Open | null = null
-  #closed = { extension: "", at: 0 }
+  #closed: (Open & { at: number }) | null = null
 
   constructor(profile: Session) {
     this.#profile = profile
@@ -50,13 +51,13 @@ export class Popup {
     url: string,
     under: Box
   ): void {
-    const recent = performance.now() - this.#closed.at < TOGGLE
-    const was =
-      this.#open?.extension ?? (recent ? this.#closed.extension : undefined)
+    const closed = this.#closed
+    const recent = closed && performance.now() - closed.at < TOGGLE
+    const was = this.#open ?? (recent ? closed : undefined)
     this.close()
-    if (was === extension) {
+    if (was?.extension === extension && was.window === window) {
       // That click closed it: the next opens it again.
-      this.#closed = { extension: "", at: 0 }
+      this.#closed = null
       return
     }
     const view = new WebContentsView({
@@ -111,7 +112,7 @@ export class Popup {
     const open = this.#open
     if (!open) return
     this.#open = null
-    this.#closed = { extension: open.extension, at: performance.now() }
+    this.#closed = { ...open, at: performance.now() }
     if (!open.window.isDestroyed()) {
       open.window.contentView.removeChildView(open.view)
     }

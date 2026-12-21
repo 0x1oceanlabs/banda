@@ -105,7 +105,7 @@ it.effect("a tab asked for is the page a Pane made for it, or refused", () => {
 })
 
 it.effect(
-  "news of a tab goes to the window that holds its page, and of no tab to Banda's (#4887)",
+  "news of a tab goes to the window that holds its page (#4887)",
   () => {
     const told: unknown[] = []
     const own: unknown[] = []
@@ -117,8 +117,6 @@ it.effect(
         [],
         [{ kind: "close", from: out.id }],
       ])
-      tabs.tell({ kind: "create", request: "r", url: "https://a.test/" })
-      expect(told).toHaveLength(1)
       // One whose window goes, or that is gone, is in none.
       const holder = out.hostWebContents!
       holder.isDestroyed = () => true
@@ -126,7 +124,26 @@ it.effect(
       holder.isDestroyed = () => false
       ;(out as unknown as EventEmitter).emit("destroyed")
       tabs.tell({ kind: "close", from: out.id })
-      expect([told.length, own.length]).toEqual([1, 0])
+      expect([told, own]).toEqual([[], []])
+    }).pipe(Effect.provide(tabsTelling(told)))
+  }
+)
+
+it.effect(
+  "a tab is asked for in the window of the page it comes from, and in Banda's once that is gone (#4889)",
+  () => {
+    const told: unknown[] = []
+    const own: unknown[] = []
+    return Effect.gen(function* () {
+      const tabs = yield* Tabs
+      const by = pageOf(17, own)
+      yield* Effect.forkChild(tabs.create({ by }))
+      yield* Effect.yieldNow
+      expect([told, own.splice(0)]).toMatchObject([[], [{ kind: "create" }]])
+      by.hostWebContents!.isDestroyed = () => true
+      yield* Effect.forkChild(tabs.create({ by }))
+      yield* Effect.yieldNow
+      expect([told, own]).toMatchObject([[{ kind: "create" }], []])
     }).pipe(Effect.provide(tabsTelling(told)))
   }
 )

@@ -414,8 +414,10 @@ export const browserAnswers: Answers<
   actions: {
     popup: [
       Schema.Tuple([Schema.String, Schema.String, BoxArg]),
-      ([extension, url, under]) =>
-        Extensions.use((extensions) => extensions.popup(extension, url, under)),
+      ([extension, url, under], event) =>
+        Extensions.use((extensions) =>
+          extensions.popup(extension, url, under, event.sender)
+        ),
     ],
   },
 }

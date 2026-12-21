@@ -14,6 +14,7 @@
 import { type Box, PARTITION } from "@banda/browser-pane/desktop"
 import { Context, Effect, FiberSet, Layer, Schema } from "effect"
 import {
+  app,
   BrowserWindow,
   type ContextMenuParams,
   type MenuItem,
@@ -27,7 +28,7 @@ import {
 } from "electron-chrome-web-store"
 import { confirm, Refused, Window } from "@banda/desktop-kit"
 import { Popup } from "./popup"
-import { pageOf, Tabs } from "./tabs"
+import { pageOf, Tabs, windowOf } from "./tabs"
 
 /** Where a button is in the page, which its popup shows under. */
 export const BoxArg = Schema.Struct({
@@ -52,9 +53,15 @@ export class Extensions extends Context.Service<
     /** Removes the extension `id`, once the Person says so over the
      * window of `from`, Banda's page there; whether it went. */
     remove(id: string, from: WebContents): Effect.Effect<boolean, Refused>
-    /** Shows the popup `url` of the extension `id` under `under`, or
-     * closes it; a popup is a page of the extension's own. */
-    popup(id: string, url: string, under: Box): Effect.Effect<void, Refused>
+    /** Shows the popup `url` of the extension `id` under `under`, in the
+     * window of `from`, Banda's page there, or closes it; a popup is a
+     * page of the extension's own. */
+    popup(
+      id: string,
+      url: string,
+      under: Box,
+      from: WebContents
+    ): Effect.Effect<void, Refused>
   }
 >()("banda/Extensions") {
   static readonly layer = Layer.effect(Extensions)(
@@ -68,13 +75,17 @@ export class Extensions extends Context.Service<
       yield* Effect.addFinalizer(() => Effect.sync(() => popup.close()))
       /** The active tab's web contents. */
       let active = -1
+      /** The page the Person looks at in each window, by Banda's page
+       * there: the active tab is the one of the window they are in. */
+      const looked = new WeakMap<WebContents, number>()
       /** Whether the library is given a page now: it takes each for the
        * active one, which no one asked for. */
       let adding = false
-      /** The tab an extension asked for, in Banda's window. */
+      /** The tab an extension asked for, in the window of the page the
+       * Person looks at. An extension sees one window, Banda's. */
       const create = (url?: string) =>
         Effect.gen(function* () {
-          const page = yield* tabs.create({ url })
+          const page = yield* tabs.create({ url, by: pageOf(active) })
           const opened = window.now()
           if (!opened)
             return yield* new Refused({ message: "Banda's window is closed." })
@@ -133,6 +144,29 @@ export class Extensions extends Context.Service<
         console.error("banda: the Chrome Web Store did not start:", error)
       )
 
+      const look = (id: number) => {
+        const page = pageOf(id)
+        if (!page) return
+        const its = windowOf(page)
+        if (its) looked.set(its, id)
+        if (id === active) return
+        active = id
+        popup.close()
+        extensions.selectTab(page)
+      }
+      // The browser a window shows has the focus there still as the Person
+      // comes back to it, and says nothing. A window with no browser has
+      // no active tab: one asked for opens in Banda's window.
+      const entered = (_: unknown, at: BrowserWindow) => {
+        const id = looked.get(at.webContents)
+        if (id !== undefined && pageOf(id)) look(id)
+        else active = -1
+      }
+      app.on("browser-window-focus", entered)
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => app.off("browser-window-focus", entered))
+      )
+
       return {
         attached: (page) => {
           const shown = window.now()
@@ -145,14 +179,7 @@ export class Extensions extends Context.Service<
           const at = pageOf(active)
           if (at) extensions.selectTab(at)
         },
-        shown: (id) =>
-          Effect.sync(() => {
-            const page = pageOf(id)
-            if (!page || page.id === active) return
-            active = page.id
-            popup.close()
-            extensions.selectTab(page)
-          }),
+        shown: (id) => Effect.sync(() => look(id)),
         named,
         menuItems: (page, params) =>
           extensions.getContextMenuItems(page, params),
@@ -171,15 +198,19 @@ export class Extensions extends Context.Service<
               )
             return yes
           }),
-        popup: (id, url, under) =>
+        popup: (id, url, under, from) =>
           Effect.gen(function* () {
             yield* named(id)
             if (!url.startsWith(`chrome-extension://${id}/`))
               return yield* new Refused({
                 message: `${url} is not a page of the extension ${id}.`,
               })
-            const shown = window.now()
-            if (shown) popup.show(shown, id, url, under)
+            const shown = BrowserWindow.fromWebContents(from)
+            if (!shown) return
+            // Its button's window is the one the Person is in, whether
+            // the window said it took the focus or not.
+            look(looked.get(from) ?? -1)
+            popup.show(shown, id, url, under)
           }),
       }
     })
