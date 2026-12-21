@@ -166,13 +166,13 @@ machines paired it apart (`log::Member::also`), or an add a machine
 removed wrote that its removal did not see, which counts for nothing
 else (#3712). One removed is let go of, and has none as it is paired
 again: an add that removal did not come before gives it nothing.
-A machine handed that is no member and was handed a road short is asked
-by its hold, once live, the roads it says itself (`network.shown` there):
-its first door and its relay, of the forms a window hands, kept in
-`said.json` by its host key (`Said`, #3045 PR 5). It is reached by such a
-road only where it was handed none: what a window handed it proved, or
-the Person wrote. Only a hold writes `said.json`, never `network.hand`,
-and it keeps only machines some device is handed.
+A hold asks a machine outside the network what roads it has
+(`network.shown` there) if the device was handed a road short or brings
+the machine by ssh. Its answer replaces the last one in `said.json` by
+host key, including when it gives up a road. If the read fails the last
+answer stands. What a window handed it proved, or the Person wrote, so
+that wins. Only a hold writes `said.json`, which keeps the first door
+and relay of machines handed or brought (#3045, #3877).
 
 A device this machine has not paired asks at its door, and the Person
 allows it by its code; or they make an invitation first
@@ -468,8 +468,11 @@ holds the window there while it is heard (`engine/src/bringing.rs`,
 #3380). A row not brought yet is asked by ssh how its Banda runs, which
 is started where it may be; the window is paired there by the login, and
 the host key it said and the device are kept in `brought.json`, so it is
-asked so once. Then it is held as `network.hold` holds any machine, with
-ssh as the last road (`engine/src/by_row.rs`): asked 3 s after the others, or as they
+asked so once. While the row goes to that same ssh address, the device
+that brought it reaches it by the roads the machine says it has. The
+pairing stays in `brought.json` and puts nothing in `handed.json`. A
+machine known to the network goes by its log, even after removal.
+It is held as `network.hold` holds any machine, with ssh as the last road (`engine/src/by_row.rs`): asked 3 s after the others, or as they
 come to nothing, beside them, as it may wait for the Person, with waits
 of its own, 2 s doubling to a minute; each window that brings it has it
 go now. A line stays as the record here changes or the door there closes

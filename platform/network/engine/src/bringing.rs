@@ -156,7 +156,7 @@ pub(crate) struct Brought {
     pub(crate) name: String,
     ssh: String,
     /// The window's device key, public, that was paired there.
-    key: String,
+    pub(crate) key: String,
     /// The host key its Banda said over ssh.
     pub(crate) host_key: String,
     /// The device this machine's window is there.
@@ -544,20 +544,42 @@ impl Paired {
         (self.0.here.get()).ok_or_else(|| Not::Away("this engine starts no ssh".to_owned()))
     }
 
-    /// Row `name` as it was brought for the window of `seed`, where it goes
-    /// now; while `hosts.toml` does not read, where it went.
+    /// Rows still going where they went when brought. The first row of a
+    /// name decides, as in `Row::among`. A file that does not read proves
+    /// no row for publication, but does not erase any pairing.
+    pub(crate) fn brought_rows(&self) -> Vec<Brought> {
+        let Some(here) = self.0.here.get() else {
+            return Vec::new();
+        };
+        let mut brought = self.0.brought.lock().unwrap().clone();
+        if brought.is_empty() {
+            return brought;
+        }
+        let mut first = std::collections::HashMap::new();
+        for row in crate::ssh::rows(&here.config).unwrap_or_default() {
+            first.entry(row.name).or_insert(row.ssh);
+        }
+        brought.retain(|one| first.get(&one.name).and_then(Option::as_ref) == Some(&one.ssh));
+        brought
+    }
+
+    /// The row asked for by name, as it was brought for the window of
+    /// `seed`. While `hosts.toml` does not read, keep its pairing.
     pub(crate) fn brought(&self, name: &str, seed: &Seed) -> Option<Brought> {
         let (here, key) = (self.0.here.get()?, seed.public_text());
-        let rows = crate::ssh::rows(&here.config).ok();
-        let goes = |one: &Brought| {
-            (rows.as_ref()).is_none_or(|rows| {
-                (rows.iter()).any(|row| row.name == name && row.ssh.as_ref() == Some(&one.ssh))
-            })
+        let one = {
+            let brought = self.0.brought.lock().unwrap();
+            (brought.iter())
+                .find(|one| one.name == name && one.key == key)
+                .cloned()?
         };
-        let brought = self.0.brought.lock().unwrap();
-        (brought.iter())
-            .find(|one| one.name == name && one.key == key && goes(one))
-            .cloned()
+        if let Ok(rows) = crate::ssh::rows(&here.config) {
+            let row = rows.iter().find(|row| row.name == name)?;
+            if row.ssh.as_ref() != Some(&one.ssh) {
+                return None;
+            }
+        }
+        Some(one)
     }
 
     /// The machine of `host_key` as a row of `hosts.toml` brought it for
@@ -662,7 +684,13 @@ impl Paired {
         let paired = self.clone();
         tokio::spawn(async move {
             tokio::select! {
-                () = said.closed() => {}
+                () = said.closed() => {
+                    // Main lets go of the old bring when hosts.toml is
+                    // edited outside Settings. There is no unhand then.
+                    if said.borrow().host_key.is_some() && paired.brought(&ask.name, &ask.seed).is_none() {
+                        paired.0.kept.send_modify(|kept| *kept += 1);
+                    }
+                }
                 () = paired.bringing(&doors, &ask, &said) => {}
             }
         });
@@ -904,6 +932,156 @@ pub(crate) mod tests {
         assert_eq!(own_name(&"x".repeat(200)).len(), 64);
         assert_eq!(crate::ssh::cli_name("Roma's MacBook"), "Romas MacBook CLI");
         assert_eq!(crate::ssh::cli_name(" $() "), "banda CLI");
+    }
+
+    /// The window of this machine paired at arc by ssh.
+    pub(crate) fn at_arc(relays: bool) -> (tempfile::TempDir, Paired, Seed, DeviceId) {
+        let (dir, paired, seed) = here(ARC, relays);
+        let window = Add {
+            kind: DeviceKind::Desktop,
+            origin: Some(banda_kernel::api::APP_ORIGIN.to_owned()),
+            ..crate::tests::add(&seed.public_text(), "window")
+        };
+        let id = paired.add_as(window, None, paired.0.owner).unwrap().id;
+        paired.adopts("arc", &seed, was(2)).unwrap();
+        (dir, paired, seed, id)
+    }
+
+    #[test]
+    fn a_row_uses_what_its_machine_says_for_its_device_alone_while_it_goes_there() {
+        use crate::handed::Said;
+        let (dir, paired, seed, window) = at_arc(true);
+        let row = paired.brought("arc", &seed).unwrap();
+        let other = crate::tests::add(&key(3), "other");
+        let other = paired.add_as(other, None, paired.0.owner).unwrap().id;
+        let reached = || paired.reached(Some(window));
+        let door = Some("https://arc.example.ts.net".to_owned());
+        let relay = Some("https://relay.example.net".to_owned());
+        let say = |door, relay| {
+            paired
+                .says_roads(&row.host_key, Said { door, relay })
+                .unwrap()
+        };
+        assert!(reached().is_empty());
+        say(door.clone(), relay.clone());
+        assert_eq!(
+            reached(),
+            [Machine {
+                door,
+                relay: relay.clone(),
+                ..row.machine()
+            }]
+        );
+        assert!(paired.bringer(&seed).unwrap().machines.is_empty());
+        assert!(paired.reached(Some(other)).is_empty());
+        assert!(paired.other_doors().is_empty());
+
+        // A hand from before a new pairing still names the door, but
+        // the device must be the one that just said hello over ssh.
+        let handed = Machine {
+            name: "before".to_owned(),
+            device: DeviceId::new(),
+            door: Some("https://handed.example.ts.net".to_owned()),
+            ..row.machine()
+        };
+        paired
+            .hand(Owner::machine(), window, vec![handed.clone()])
+            .unwrap();
+        say(None, relay.clone());
+        assert_eq!(
+            reached(),
+            [Machine {
+                device: row.device,
+                relay: relay.clone(),
+                ..handed
+            }]
+        );
+        paired
+            .unhand(Owner::machine(), window, &row.host_key)
+            .unwrap();
+        assert_eq!(
+            reached(),
+            [Machine {
+                door: None,
+                relay,
+                ..row.machine()
+            }]
+        );
+        say(None, None);
+        assert!(reached().is_empty());
+
+        say(Some("https://moved.example.ts.net".to_owned()), None);
+        let hosts = dir.path().join("hosts.toml");
+        let moved = ARC.replace("roma@arc", "elsewhere");
+        for text in [
+            format!("{moved}{ARC}"),
+            moved,
+            String::new(),
+            "[[".to_owned(),
+        ] {
+            std::fs::write(&hosts, text).unwrap();
+            assert!(reached().is_empty());
+        }
+        std::fs::write(&hosts, ARC).unwrap();
+        assert_eq!(reached().len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn removing_a_row_tells_whoever_hears_its_machines_even_with_no_hand() {
+        let (dir, paired, _, device) = at_arc(true);
+        let said = crate::handed::Said {
+            door: Some("https://arc.example.ts.net".to_owned()),
+            relay: None,
+        };
+        paired.says_roads(&key(2), said).unwrap();
+        let mut machines = paired.machines_of(Some(device));
+        assert_eq!(machines.recv().await.unwrap()[0]["name"], "arc");
+        std::fs::write(dir.path().join("hosts.toml"), "").unwrap();
+        paired.unhand(Owner::machine(), device, &key(2)).unwrap();
+        let next = tokio::time::timeout(Duration::from_secs(1), machines.recv()).await;
+        assert_eq!(next.unwrap().unwrap(), json!([]));
+    }
+
+    #[test]
+    fn a_row_never_restores_a_member_s_roads_or_a_relay_this_engine_cannot_use() {
+        use crate::handed::Said;
+        use crate::joining::tests::{machine, pair};
+        let (_dir, paired, seed) = here(ARC, false);
+        let (_other, arc) = machine();
+        let cli = Add {
+            kind: DeviceKind::Cli,
+            origin: None,
+            ..crate::tests::add(&seed.public_text(), "cli")
+        };
+        let id = paired.add_as(cli, None, paired.0.owner).unwrap().id;
+        let host_key = arc.host_key_text();
+        let row = Was {
+            host_key: host_key.clone(),
+            device: DeviceId::new(),
+        };
+        paired.adopts("arc", &seed, row).unwrap();
+        let say = |door| {
+            paired
+                .says_roads(
+                    &host_key,
+                    Said {
+                        door,
+                        relay: Some("https://relay.example.net".to_owned()),
+                    },
+                )
+                .unwrap()
+        };
+        let reached = || paired.reached(Some(id));
+        say(None);
+        assert!(reached().is_empty());
+        say(Some("https://arc.example.ts.net".to_owned()));
+        assert_eq!(reached()[0].relay, None);
+        pair(&paired, &arc);
+        assert!(reached().is_empty());
+        paired
+            .remove_machine(Owner::machine(), &host_key, None)
+            .unwrap();
+        assert!(reached().is_empty());
     }
 
     #[test]

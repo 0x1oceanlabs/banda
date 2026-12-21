@@ -2,13 +2,11 @@
 //! a window brings (`bringing.rs`): when ssh goes, beside the hold's other
 //! roads (`holding.rs`), and what a go of it comes to.
 
-use crate::bringing::{Brought, Not, SSH_FIRST, Waits, row_of};
+use crate::bringing::{Not, SSH_FIRST, Waits, row_of};
 use crate::going::{Gone, HELD_LONG, Hello, Reach, Welcomed};
-use crate::handed::Said;
-use crate::holding::{Held, says_there};
-use crate::invited::Owner;
+use crate::holding::Held;
 use crate::ssh::{Line, Signs};
-use crate::{Machine, Paired, Seed};
+use crate::{Paired, Seed};
 use banda_kernel::Code;
 use std::sync::Arc;
 use std::time::Duration;
@@ -419,43 +417,10 @@ impl Go {
                 }
             }
         };
-        // One of this machine's network says its roads in the log.
-        if !paired.is_other(&brought.host_key) {
-            let said = says_there(session.as_mut()).await.unwrap_or_else(|why| {
-                tracing::debug!(machine = self.name, why, "it says no roads of its own");
-                Said::default()
-            });
-            paired.keeps_roads(seed, &brought, said);
-        }
+        paired
+            .learn_roads(session.as_mut(), &brought.host_key)
+            .await;
         Ok(Came { line, session })
-    }
-}
-
-impl Paired {
-    /// Hands the window, or the `banda` CLI, of `seed` the machine
-    /// `brought` with the roads `said` there, and each it says none of as
-    /// it had it, as the device it is there now.
-    fn keeps_roads(&self, seed: &Seed, brought: &Brought, said: Said) {
-        let Some(window) = self.bringer(seed).map(|one| one.id) else {
-            return;
-        };
-        let had = (self.reached(Some(window)).into_iter())
-            .find(|one| one.host_key == brought.host_key)
-            .map_or_else(Said::default, |had| Said {
-                door: had.door,
-                relay: had.relay,
-            });
-        let machine = Machine {
-            door: said.door.or(had.door),
-            relay: said.relay.or(had.relay),
-            ..brought.machine()
-        };
-        if !machine.has_road() {
-            return;
-        }
-        if let Err(refusal) = self.hand(Owner::machine(), window, vec![machine]) {
-            tracing::debug!(machine = brought.name, %refusal, "its roads were not kept");
-        }
     }
 }
 
@@ -609,55 +574,6 @@ mod tests {
         assert!(row.next().await.is_none());
         let said = row.says(Held::of(Reach::Connecting));
         assert_eq!(said.sign_in.as_deref(), Some(link));
-    }
-
-    /// A road that machine says none of is kept as the window had it; and
-    /// beside an engine that goes there by the same key, no relay is a road.
-    #[test]
-    fn the_roads_it_says_are_kept_beside_those_it_says_none_of() {
-        let (door, relay) = ("https://arc.tail1.ts.net", "https://relay.example.net");
-        let says = |door: Option<&str>, relay: Option<&str>| Said {
-            door: door.map(str::to_owned),
-            relay: relay.map(str::to_owned),
-        };
-        // What is kept after each of `said`, where relays are gone to or not.
-        let kept = |relays: bool, said: &[Said]| {
-            let (_dir, paired, seed) = crate::bringing::tests::here("", relays);
-            let window = crate::Add {
-                kind: crate::DeviceKind::Desktop,
-                origin: Some(banda_kernel::api::APP_ORIGIN.to_owned()),
-                ..crate::tests::add(&seed.public_text(), "window")
-            };
-            let window = paired.add_as(window, None, paired.0.owner).unwrap().id;
-            let host_key = Seed([1; 32]).public_text();
-            let brought: Brought = serde_json::from_value(serde_json::json!({
-                "name": "arc",
-                "ssh": "roma@arc",
-                "key": seed.public_text(),
-                "host_key": host_key,
-                "device": banda_kernel::DeviceId::new(),
-            }))
-            .unwrap();
-            for said in said {
-                paired.keeps_roads(&seed, &brought, said.clone());
-            }
-            // However it came to be kept, as a hold hears it there too.
-            paired
-                .says_roads(&host_key, says(None, Some(relay)))
-                .unwrap();
-            let found = paired.reached(Some(window)).into_iter().next();
-            found.map(|one| (one.door, one.relay))
-        };
-        let door_alone = says(Some(door), None);
-        let relay_alone = says(None, Some(relay));
-        let both = (Some(door.to_owned()), Some(relay.to_owned()));
-        let said = [door_alone.clone(), relay_alone.clone(), says(None, None)];
-        assert_eq!(kept(true, &said), Some(both));
-        assert_eq!(kept(false, &[relay_alone]), None);
-        assert_eq!(
-            kept(false, &[door_alone]),
-            Some((Some(door.to_owned()), None))
-        );
     }
 
     /// A road that moves, as from its door to its relay, says no away: ssh

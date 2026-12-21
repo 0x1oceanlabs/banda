@@ -359,17 +359,7 @@ impl Paired {
     /// member's device brings none.
     pub(crate) fn bringer(&self, seed: &crate::dialled::Seed) -> Option<PairedDevice> {
         let key = seed.public_text();
-        self.find(|one| {
-            paired_by(one, &key)
-                && one.person.is_none()
-                && match one.kind {
-                    crate::DeviceKind::Cli => one.origin.is_none(),
-                    crate::DeviceKind::Desktop => {
-                        one.origin.as_deref() == Some(banda_kernel::api::APP_ORIGIN)
-                    }
-                    _ => false,
-                }
-        })
+        self.find(|one| one.brings(&key))
     }
 
     /// The device paired now by `key`, the network's or a member's, from
@@ -822,6 +812,22 @@ pub(crate) fn removed_words(add: &Add) -> String {
         add.key,
         crate::ssh::for_shell(add.name.trim()),
     )
+}
+
+impl PairedDevice {
+    /// Whether this device may bring a row by ssh with `key` and use the
+    /// roads it learned there.
+    pub(crate) fn brings(&self, key: &str) -> bool {
+        paired_by(self, key)
+            && self.person.is_none()
+            && match self.kind {
+                crate::DeviceKind::Cli => self.origin.is_none(),
+                crate::DeviceKind::Desktop => {
+                    self.origin.as_deref() == Some(banda_kernel::api::APP_ORIGIN)
+                }
+                _ => false,
+            }
+    }
 }
 
 /// Whether `one` is paired now by `key`.
