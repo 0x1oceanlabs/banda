@@ -111,6 +111,9 @@ test("section cards say the question directly and keep the first line clear", ()
   const one = show(1)
   // A Task that strayed keeps its diamond after the title (ADR 0102, 6).
   for (const html of [one, show(2)]) {
+    const sign = html.indexOf("data-sign=")
+    expect(sign).toBeGreaterThan(html.indexOf("data-look="))
+    expect(sign).toBeLessThan(html.indexOf(">Bench window tests<"))
     const diamond = html.indexOf("lucide-diamond")
     expect(diamond).toBeGreaterThan(html.indexOf(">Bench window tests<"))
     expect(diamond).toBeLessThan(html.indexOf("data-time="))
@@ -119,6 +122,8 @@ test("section cards say the question directly and keep the first line clear", ()
   expect(one).not.toContain("lucide-server")
   expect(one).toContain("Plan 2 of 5, a step waits for you")
   const two = show(2)
+  // The words clear only the Mark, starting under the Sign (ADR 0209).
+  expect(two).toContain("pl-5.5")
   expect(two).not.toContain(">Asks<")
   expect(two).toContain(">Which port for the dev server?</span>")
   expect(two).not.toContain("data-diff=")

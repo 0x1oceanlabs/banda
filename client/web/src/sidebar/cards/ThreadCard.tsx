@@ -49,7 +49,7 @@ import {
   PaneIcons,
   Parent,
   PlanCount,
-  ProjectEnd,
+  ProjectBadge,
   ProjectName,
   PullChip,
   Says,
@@ -73,9 +73,8 @@ export type CardAct = {
   run: (card: Element) => void
 }
 
-/** The Project's menu its sign on a card's line 3 has (ADR 0098, decision
- * 14), this machine's alone; none outside the sidebar's list, which hands
- * it. The sign `alone` is a line's end, not its left. */
+/** The sidebar gives this machine's Project Sign its menu (ADR 0098,
+ * decision 14), with its name on line 3 or alone beside the Mark. */
 export const SignMenu = createContext<
   | ((
       project: ProjectSummary,
@@ -183,7 +182,6 @@ export function ThreadCard({
           {strayed && !three && <Strayed />}
         </>
       ),
-      stays: line.stays && <>{line.stays.map(slot)}</>,
       right: ((strayed && three) || line.right.length > 0) && (
         <>
           {strayed && three && <Strayed />}
@@ -325,7 +323,7 @@ function Piece({
       return <PullChip pull={slot} />
     case "project": {
       const sign = slot.alone ? (
-        <ProjectEnd
+        <ProjectBadge
           project={slot.project}
           leader={
             card.child?.arc
