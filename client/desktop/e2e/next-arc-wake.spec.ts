@@ -68,11 +68,15 @@ test("an Arc's wake line is followed by the title of the Task it is of, cut befo
 
   // It opens the Task.
   await title.click()
-  await expect(
-    page.getByRole("region", { name: task.title, exact: true })
-  ).toBeVisible()
+  const opened = page.getByRole("region", { name: task.title, exact: true })
+  await expect(opened).toBeVisible()
 
   // Gone since, the read finds it no more: the line alone, and no error.
+  // A Task that asks is answered before it is deleted.
+  await opened.getByRole("button", { name: "Allow" }).first().click()
+  await expect
+    .poll(() => threadNamed(window!, task.title)?.latest?.state)
+    .toBe("done")
   call(window, "agents.delete", { task: task.id })
   await expect.poll(() => threadNamed(window!, task.title)).toBeUndefined()
   await sidebar.locator("[data-arc]").click()
