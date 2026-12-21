@@ -488,9 +488,11 @@ test("pane.pick takes a Project and a Pane, as an Item carries it, and goes to i
   // focus (ADR 0102, decision 5), and goes to the Pane as it opens on its
   // Project's machine, the one change that brings it to the left.
   const reach = vi.fn()
+  const hideList = vi.fn(() => true)
   const uncover = vi.fn(() => true)
   const tiling = tilingOf({
     reach,
+    hideList,
     uncover,
     paneOn: (_, picked) => ({
       ...picked,
@@ -500,6 +502,7 @@ test("pane.pick takes a Project and a Pane, as an Item carries it, and goes to i
   })
   run(tiling, "pane.pick", { project: "project-a", pane })
   run(tiling, "pane.pick", { project: "project-a" })
+  expect(hideList).toHaveBeenCalledOnce()
   expect(uncover).toHaveBeenCalledOnce()
   expect(reach).toHaveBeenCalledOnce()
   const [how] = reach.mock.calls[0] as [Change]
@@ -517,6 +520,7 @@ test("pane.close takes away what lies over the Panes while it shows, else closes
   const tiling = tilingOf({
     change: (how) => void steps.push(how(state)),
     uncover: () => over.shows,
+    hideList: () => false,
     here: { get: () => ({ project: "project-b" }) } as Tiling["here"],
     placing: () => placingOf("row", []),
   })
@@ -965,9 +969,11 @@ test("pane.beside brings what an Item carries beside the Pane in focus, and what
   const pane = thread("t1")
   const projects = projectsOf({ [uid("a")]: "Banda" })
   const change = vi.fn()
+  const hideList = vi.fn(() => true)
   const uncover = vi.fn(() => true)
   const tiling = tilingOf({
     change,
+    hideList,
     uncover,
     placing: () => placingOf("free", noProjectOf(projects)),
     projectOf: lookupOf(projects),
@@ -975,6 +981,7 @@ test("pane.beside brings what an Item carries beside the Pane in focus, and what
   })
   run(tiling, "pane.beside", { project: uid("a"), pane })
   run(tiling, "pane.beside", { project: uid("a") })
+  expect(hideList).toHaveBeenCalledOnce()
   expect(uncover).toHaveBeenCalledOnce()
   expect(change).toHaveBeenCalledOnce()
   const [how] = change.mock.calls[0] as [Change]
@@ -994,7 +1001,8 @@ test("pane.beside in the new window puts the Task as a tab of the card in front;
   const change = vi.fn()
   const tiling = tilingOf({
     change,
-    uncover: vi.fn(() => true),
+    uncover: () => false,
+    hideList: () => false,
     placing: () => placingOf("free", noProjectOf(projects)),
     projectOf: lookupOf(projects),
     here: { get: () => ({ next: true }) } as Tiling["here"],

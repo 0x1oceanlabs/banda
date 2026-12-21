@@ -123,6 +123,9 @@ export type Tiling = {
   /** Takes away what lies over the Panes in their place, as the Sheet,
    * while it shows (ADR 0102, decision 5); false when nothing does. */
   uncover: () => boolean
+  /** Takes away the list a narrow window shows over the Panes, for the
+   * one that opens to be seen (#4870); false when it shows none. */
+  hideList: () => boolean
   /** How the Person works the Panes now: the Flow, and which Projects are
    * of no Project (`placingOf`). */
   placing: () => Placing
@@ -212,6 +215,7 @@ function pick(tiling: Tiling, args?: Args, follow = false): void {
   // To a Pane, even the one in focus, which no focus goes to: what lies
   // over the Panes goes (ADR 0102, decision 5).
   tiling.uncover()
+  tiling.hideList()
   const pane = picked && tiling.paneOn(picked.project, picked.pane)
   if (follow && picked && pane)
     cardFollows((one) =>
@@ -777,6 +781,7 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
       const first = firstOf(KINDS)
       if (!first?.start) return
       const pane = paneOf(first, first.start)
+      tiling.hideList()
       tiling.change((w) =>
         placed(w, tiling.here.get().project, pane, tiling.placing(), {
           again: true,
@@ -817,7 +822,10 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     title: "Reopen the Pane closed last",
     keys: [{ code: "KeyT", primary: true, shift: true }],
     when: (tiling) => reopening(shownFrom(tiling.drawn())) !== undefined,
-    run: (tiling) => tiling.change((w) => reopening(shownFrom(w))),
+    run: (tiling) => {
+      tiling.hideList()
+      tiling.change((w) => reopening(shownFrom(w)))
+    },
   },
   {
     // What an App asks once an Item is put away, as a Thread put off or
@@ -883,6 +891,7 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
       const picked = pickOf(args)
       if (!picked) return
       tiling.uncover()
+      tiling.hideList()
       const { project, pane } = picked
       tiling.change((w) =>
         tiling.here.get().next

@@ -133,6 +133,11 @@ export function useParts({
   const [items] = useState(() => itemsOf(stores))
   const [calling] = useState(() => callingOf(stores))
   const tiled = useTiled(drawnNow)
+  const hideList = () => {
+    if (over) hideOver()
+    // Under a zoom it is not drawn, and covers nothing.
+    return over && zoomed === undefined
+  }
   const parts = useSteady<Parts>({
     change,
     home,
@@ -144,6 +149,7 @@ export function useParts({
       stores,
       home,
       placing,
+      hideList,
       card: () => here.get().next === true,
     }),
     here,
@@ -173,7 +179,8 @@ export function useParts({
     paneOn,
     // The Sheet, by the Top layer's one stack (ADR 0110, step 3); else
     // the list, where a narrow window shows it over the Panes.
-    uncover: () => closeTop("sheet") || (over && (hideOver(), true)),
+    uncover: () => closeTop("sheet") || hideList(),
+    hideList,
     look: () => told,
     quiet: quiet.on,
     telling,
