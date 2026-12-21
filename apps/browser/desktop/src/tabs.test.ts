@@ -17,14 +17,22 @@ const other = "0199a3c4-0000-7000-8000-000000000002"
 const agent: Participant = { kind: "agent", id: "agent-1" }
 const person: Participant = { kind: "person", id: "person-1" }
 
-/** A tab's page, until it is destroyed. */
-function pageOf(id: number) {
+/** A window's page, which keeps what main tells it in `told`. */
+const windowPage = (told: unknown[]) => ({
+  isDestroyed: () => false,
+  send: (_: string, news: unknown) => told.push(news),
+})
+
+/** A tab's page, until it is destroyed, in a window that keeps what main
+ * tells it in `told`. */
+function pageOf(id: number, told: unknown[] = []) {
   let gone = false
   const page = Object.assign(new EventEmitter(), {
     id,
     isDestroyed: () => gone,
     getType: () => "webview",
     getTitle: () => `Tab ${id}`,
+    hostWebContents: windowPage(told),
   }) as unknown as WebContents
   page.once("destroyed", () => (gone = true))
   known.set(id, page)
@@ -49,10 +57,10 @@ const lendsOf = (tabs: Tabs["Service"], count: number) =>
     )
   })
 
-/** Tabs over a window whose page hears what main tells it. */
+/** Tabs over Banda's window, whose page keeps what it is told in `told`. */
 function tabsTelling(told: unknown[]) {
   const shown = {
-    webContents: { send: (_: string, news: unknown) => told.push(news) },
+    webContents: windowPage(told),
   } as unknown as BrowserWindow
   return Tabs.layer.pipe(Layer.provide(Window.layer(() => shown)))
 }
@@ -96,6 +104,33 @@ it.effect("a tab asked for is the page a Pane made for it, or refused", () => {
   }).pipe(Effect.provide(tabsTelling(told)))
 })
 
+it.effect(
+  "news of a tab goes to the window that holds its page, and of no tab to Banda's (#4887)",
+  () => {
+    const told: unknown[] = []
+    const own: unknown[] = []
+    return Effect.gen(function* () {
+      const tabs = yield* Tabs
+      const out = pageOf(15, own)
+      tabs.tell({ kind: "close", from: out.id })
+      expect([told, own.splice(0)]).toEqual([
+        [],
+        [{ kind: "close", from: out.id }],
+      ])
+      tabs.tell({ kind: "create", request: "r", url: "https://a.test/" })
+      expect(told).toHaveLength(1)
+      // One whose window goes, or that is gone, is in none.
+      const holder = out.hostWebContents!
+      holder.isDestroyed = () => true
+      tabs.tell({ kind: "close", from: out.id })
+      holder.isDestroyed = () => false
+      ;(out as unknown as EventEmitter).emit("destroyed")
+      tabs.tell({ kind: "close", from: out.id })
+      expect([told.length, own.length]).toEqual([1, 0])
+    }).pipe(Effect.provide(tabsTelling(told)))
+  }
+)
+
 const lendTo = (id: string, project = work) => ({
   agent: id,
   thread: `thread of ${id}`,
@@ -108,7 +143,7 @@ it.effect(
     const told: unknown[] = []
     return Effect.gen(function* () {
       const tabs = yield* Tabs
-      const mine = pageOf(20)
+      const mine = pageOf(20, told)
       const loose = pageOf(22)
       tabs.attached(mine)
       const heard = yield* lendsOf(tabs, 4)
@@ -163,7 +198,9 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const tabs = yield* Tabs
-      const [closing, kept, other, last] = [30, 31, 32, 33].map(pageOf)
+      const [closing, kept, other, last] = [30, 31, 32, 33].map((id) =>
+        pageOf(id)
+      )
       for (const page of [closing, kept, other, last]) tabs.attached(page)
       const heard = yield* lendsOf(tabs, 8)
 

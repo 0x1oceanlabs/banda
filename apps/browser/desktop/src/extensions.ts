@@ -68,6 +68,9 @@ export class Extensions extends Context.Service<
       yield* Effect.addFinalizer(() => Effect.sync(() => popup.close()))
       /** The active tab's web contents. */
       let active = -1
+      /** Whether the library is given a page now: it takes each for the
+       * active one, which no one asked for. */
+      let adding = false
       /** The tab an extension asked for, in Banda's window. */
       const create = (url?: string) =>
         Effect.gen(function* () {
@@ -99,7 +102,8 @@ export class Extensions extends Context.Service<
         // back would show that tab again over what the Person did since,
         // as a tab Ctrl+T opened meanwhile.
         selectTab: (page) => {
-          if (page.id !== active) tabs.tell({ kind: "select", from: page.id })
+          if (!adding && page.id !== active)
+            tabs.tell({ kind: "select", from: page.id })
         },
         removeTab: (page) => tabs.tell({ kind: "close", from: page.id }),
       })
@@ -132,7 +136,14 @@ export class Extensions extends Context.Service<
       return {
         attached: (page) => {
           const shown = window.now()
-          if (shown) extensions.addTab(page, shown)
+          if (!shown) return
+          adding = true
+          extensions.addTab(page, shown)
+          adding = false
+          // A tab opened behind stays there: the one the Person looks at
+          // is active still (#4887).
+          const at = pageOf(active)
+          if (at) extensions.selectTab(at)
         },
         shown: (id) =>
           Effect.sync(() => {

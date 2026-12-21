@@ -139,10 +139,18 @@ function fakeItem(url: string, first = url) {
 
 /** A profile kept with `mine` as the Person's own pages; what Banda's page
  * hears of its downloads, and each download of the profile's, refused or
- * saved where. */
-function keptWith(mine: (page: { id: number }) => boolean) {
+ * saved where. What the page of the window that holds the tabs hears is
+ * in `there`, Banda's too where that is left out. */
+function keptWith(
+  mine: (page: { id: number }) => boolean,
+  there?: BrowserNews[]
+) {
   const fake = fakeProfile()
   const heard: BrowserNews[] = []
+  const hostWebContents = {
+    isDestroyed: () => false,
+    send: (_: string, news: BrowserNews) => (there ?? heard).push(news),
+  }
   const downloads: { url: string; refused: boolean; saved: string }[] = []
   const window = {
     webContents: { send: (_: string, news: BrowserNews) => heard.push(news) },
@@ -151,7 +159,10 @@ function keptWith(mine: (page: { id: number }) => boolean) {
     const item = fakeItem(url, first)
     let refused = false
     const event = { preventDefault: () => (refused = true) }
-    fake.events.emit("will-download", event, item, { id: page })
+    fake.events.emit("will-download", event, item, {
+      id: page,
+      hostWebContents,
+    })
     downloads.push({ url, refused, saved: item.saved })
   }
   keepProfile(
@@ -199,6 +210,16 @@ it("a local file the Person's own tab would download is not saved, and its Pane 
   vi.advanceTimersByTime(2000)
   download(url)
   expect(downloads[4]!.refused).toBe(true)
+})
+
+it("a tab in a Pane's own window hears there of the file it asked for and of its download (#4887)", () => {
+  const there: BrowserNews[] = []
+  const { heard, download } = keptWith(() => true, there)
+  download("file:///home/person/code/own.ts")
+  download("https://a.test/site.zip")
+  expect(there.map((news) => news.kind)).toEqual(["file", "downloading"])
+  // How a download goes is Banda's window's to list.
+  expect(heard.map((news) => news.kind)).toEqual(["download"])
 })
 
 it("no Agent's reach and no site's download is held back to show a file: each is saved as it comes, and the Person's tab hears of its own (#3366)", () => {
