@@ -24,7 +24,11 @@ import {
   OwnEngine,
   Stop,
 } from "./engine"
-import { Refused as EngineRefused, helloTo } from "@banda/contract"
+import {
+  Engine as Client,
+  Refused as EngineRefused,
+  helloTo,
+} from "@banda/contract"
 import { windowKey } from "./key"
 import { Program } from "./program"
 import { script } from "./testing"
@@ -299,6 +303,54 @@ const keyedOwn = (door: string) => {
     Layer.provide(NodeServices.layer)
   )
 }
+
+it.live(
+  "the window logs each retry of the same pairing refusal without the engine's secret or key",
+  () =>
+    Effect.gen(function* () {
+      const log: string[] = []
+      const said = (line: string) => {
+        log.push(line)
+      }
+      const refused = new EngineRefused({
+        code: "forbidden",
+        message: "No entry.",
+      })
+      const spies = [
+        vi.spyOn(console, "info").mockImplementation(said),
+        vi.spyOn(console, "error").mockImplementation(said),
+        vi.spyOn(Client.prototype, "watch").mockImplementation((hear) => {
+          hear({ state: "open", engine: "test", boot: "test", modules: [] })
+          return () => {}
+        }),
+        vi.spyOn(Client.prototype, "command").mockRejectedValue(refused),
+      ]
+      try {
+        yield* Effect.gen(function* () {
+          const own = yield* OwnEngine
+          const why = yield* Effect.flip(own.reached)
+          expect(why.message).toContain("No entry.")
+          const failures = () =>
+            log.filter((one) => one.includes("failed code=forbidden"))
+          while (failures().length < 2) yield* Effect.sleep("20 millis")
+          const start = "banda: pairing window machine=local device=unknown"
+          expect(log.filter((one) => one === `${start} attempt`)).toHaveLength(
+            2
+          )
+          expect(failures()).toEqual(
+            Array(2).fill(`${start} failed code=forbidden words="No entry."`)
+          )
+          expect(log.join("\n")).not.toMatch(/s3|H0ST/)
+        }).pipe(
+          Effect.provide(keyedOwn(',"door":1,"host_key":"H0ST"')),
+          Effect.timeout("8 seconds")
+        )
+      } finally {
+        for (const spy of spies) spy.mockRestore()
+      }
+    }),
+  { timeout: 12_000 }
+)
 
 it.live(
   "a window with a key gives its page no secret for an engine with no door: it says it was not let in, why, and what to do, and signs nothing for it",

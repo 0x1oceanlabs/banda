@@ -735,8 +735,12 @@ export class Hosts extends Context.Service<
         const again = (name: string, states: Link["state"][]) =>
           Effect.gen(function* () {
             const one = reached.get(name)
-            const state = (yield* keptOf(name))?.link.state
-            if (!one || !state || !states.includes(state)) return
+            const kept = yield* keptOf(name)
+            if (!one || !kept || !states.includes(kept.link.state)) return
+            if (kept.link.state === "live")
+              yield* Console.info(
+                `banda: pairing window machine=${name} device=${kept.address?.door.device ?? "unknown"} attempt`
+              )
             yield* Fiber.interrupt(one.fiber)
             yield* reach(one.entry, false, false)
           })

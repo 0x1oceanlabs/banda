@@ -163,6 +163,10 @@ pub trait Devices: Send + Sync + 'static {
     fn removed_keys(&self) -> Vec<[u8; 32]> {
         Vec::new()
     }
+    /// A proved hello just refused as revoked. The ID is the one the
+    /// machine knows where it has one. Otherwise, only the key names
+    /// the device this machine removed. Never called for a lost session.
+    fn refused_revoked(&self, _id: DeviceId, _key: &[u8; 32]) {}
     /// Says each time this machine removed a device: every session a
     /// device has open then asks whether it is still paired, and ends if
     /// not.
@@ -891,13 +895,20 @@ fn admit(
         // An ID never paired here, by a key this machine removed: as a
         // window its own machine paired again (ADR 0164, decision 5).
         let keys = door.devices.removed_keys();
-        let removed = keys.iter().take(REMOVED_TRIED).any(signs);
-        return Err(if removed { revoked() } else { forbidden() });
+        let Some(key) = keys.iter().take(REMOVED_TRIED).find(|key| signs(key)) else {
+            return Err(forbidden());
+        };
+        door.devices.refused_revoked(device, key);
+        return Err(revoked());
     };
     if paired.origin.as_deref() != origin || !signs(&paired.key) {
         return Err(forbidden());
     }
-    stands(door, &paired)?;
+    stands(door, &paired).inspect_err(|reason| {
+        if reason.code == Code::Revoked && paired.guest.is_none() {
+            door.devices.refused_revoked(now, &paired.key);
+        }
+    })?;
     let welcome = api::Welcomed {
         protocol: pick(protocol, version.as_deref())?,
         door: Some(Proved {

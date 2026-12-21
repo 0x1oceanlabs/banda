@@ -2367,6 +2367,10 @@ it.live(
         expect(yield* hosts.address("arc")).toMatchObject({
           door: { device: "device-here", hostKey: key },
         })
+        yield* hosts.pair("arc")
+        expect(logged).toContain(
+          "banda: pairing window machine=arc device=device-here attempt"
+        )
         // Nothing of it in main's old file: a Stable from before finds no
         // pairing for its row, and says so in words.
         expect(existsSync(join(fake.dir, "host-doors.json"))).toBe(false)
@@ -2853,6 +2857,12 @@ it.live(
         })
         const refused = yield* reaches((host) => host.state === "refused")
         expect(refused).toMatchObject({ why: words })
+        yield* until(() =>
+          logged.includes(
+            `banda: harbor is refused device=device-7 code=forbidden words=${JSON.stringify(words)}`
+          )
+        )
+        expect(logged.join("\n")).not.toContain(key)
       }).pipe(
         Effect.scoped,
         Effect.provide(hostsOn(fake, {}, "", KEY, proved, dial, roads))

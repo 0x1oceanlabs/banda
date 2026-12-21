@@ -123,7 +123,7 @@ impl NetworkModule {
                     paired.remove(owner, device, gesture)?;
                     true
                 }
-                None => paired.remove_apart(device)?,
+                None => paired.remove_apart(device, gesture)?,
             };
             if !removed {
                 return Ok(RemovedOwn::Gone);

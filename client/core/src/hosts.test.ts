@@ -1,4 +1,9 @@
-import type { ProjectId, ProjectSummary, Status } from "@banda/contract"
+import type {
+  Address,
+  ProjectId,
+  ProjectSummary,
+  Status,
+} from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { afterEach, expect, test, vi } from "vitest"
 import type { HostState } from "./device"
@@ -225,6 +230,60 @@ test("a host's Projects are its engine's, none archived, and never one shown bef
   const picture = { kind: "picture", text: "v1", picked: true } as const
   hosts.projects("arc", [project("pic", { name: "émile", sign: picture })])
   expect(hosts.get()[0]!.projects[0]!.sign).toEqual(picture)
+})
+
+test("the window logs the remote refusal before asking the desktop to pair again", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("WebSocket", Socket)
+  Socket.opened = []
+  const { device, tell } = desktop()
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  const pair = vi.fn()
+  let finish!: (address: Address) => void
+  const late = new Promise<Address>((resolve) => {
+    finish = resolve
+  })
+  const engineAt = vi
+    .fn<(name: string) => Promise<Address>>(device.engine)
+    .mockImplementationOnce(() => late)
+  const hosts = new KeptHosts({ ...device, engine: engineAt, pair }, FORGETTING)
+  const stop = hosts.follow()
+  tell([live])
+  const engine = hosts.engine("arc")
+  await vi.advanceTimersByTimeAsync(0)
+  tell([away])
+  tell([live])
+  await vi.advanceTimersByTimeAsync(0)
+  Socket.opened[0]!.say(opened)
+  // The earlier lookup finishes after the new session opened. Its
+  // device is not the one the door is about to refuse.
+  finish({
+    url: "ws://127.0.0.1:1/old",
+    door: { device: "stale", hostKey: "not-shown", sign: async () => "" },
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  const words = "Removed.\n" + "x".repeat(800)
+  Socket.opened[0]!.say({
+    type: "goodbye",
+    reason: { code: "revoked", message: words },
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(pair).toHaveBeenCalledWith("arc")
+  expect(warn).toHaveBeenCalledWith(
+    `banda: window refused machine="arc" device=unknown code=revoked words=${JSON.stringify(words.slice(0, 512))}`
+  )
+  // Refused again before opening, even with no words from the door.
+  // The log says so but a second retry must not start.
+  engine.anew()
+  await vi.advanceTimersByTimeAsync(0)
+  Socket.opened.at(-1)!.say({ type: "goodbye", reason: { code: "protocol" } })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(warn).toHaveBeenLastCalledWith(
+    'banda: window refused machine="arc" device=unknown code=protocol words=""'
+  )
+  expect(pair).toHaveBeenCalledTimes(1)
+  engine.close()
+  stop()
 })
 
 test("a host's engine asks the desktop where it listens on each connect, once the host is live", async () => {
@@ -1969,6 +2028,7 @@ test("a window's own engine that ends its session as revoked has the desktop pai
   const pair = vi.fn(async () => {
     device = "d2"
   })
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
   const engine = ownEngineOf(address, pair)
   await vi.advanceTimersByTimeAsync(0)
   Socket.opened[0]!.say(opened)
@@ -1980,9 +2040,15 @@ test("a window's own engine that ends its session as revoked has the desktop pai
       message: "This device was removed from this machine. Pair it again.",
     },
   }
-  Socket.opened[0]!.say(revoked)
+  Socket.opened[0]!.say({
+    type: "goodbye",
+    reason: { code: "revoked", message: {} },
+  })
   await vi.advanceTimersByTimeAsync(0)
   expect(pair).toHaveBeenCalledTimes(1)
+  expect(warn).toHaveBeenCalledWith(
+    'banda: window refused machine="local" device=unknown code=revoked words=""'
+  )
   expect(Socket.opened.at(-1)!.url).toBe("ws://127.0.0.1:1/d2")
   Socket.opened.at(-1)!.say(opened)
   expect(engine.status.state).toBe("open")
@@ -2003,7 +2069,9 @@ test("a window's own engine that ends its session as revoked has the desktop pai
     refusal: { code: "revoked", message: revoked.reason.message },
   })
   expect(said).toHaveBeenCalledWith(
-    expect.stringContaining("refused this window again")
+    expect.stringContaining(
+      'refused this window again once paired anew: machine="local" device=unknown code=revoked'
+    )
   )
   engine.close()
 })
