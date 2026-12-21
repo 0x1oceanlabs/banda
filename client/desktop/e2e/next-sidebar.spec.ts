@@ -721,6 +721,16 @@ test("in a narrow window Settings keeps the keys and stays as the list under it 
   await expect(settings).toBeHidden()
   await expect(composer).toBeFocused()
 
+  // So does Enter on it, from the list the keys are given to.
+  await open()
+  await toggled(true)
+  await toggled(false)
+  await page.keyboard.press("Alt+L")
+  await expect(sidebar.getByRole("listbox")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(settings).toBeHidden()
+  await expect(composer).toBeFocused()
+
   // So does a new Task, whose Pane only comes, though the one before it
   // had left Settings the keys.
   await open()

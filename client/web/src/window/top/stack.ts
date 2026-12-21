@@ -123,8 +123,8 @@ export class Stack {
   #paneHad = false
   /** Whether a part over the Panes took the keys before any Pane had them. */
   #over = false
-  /** The Pane in front in the card, once the list lay across it under a
-   * part over the Panes, until a Pane has the keys again. */
+  /** The Pane that is only seen again (`seeAgain`), until a Pane has the
+   * keys or the list comes back over it. */
   #seenAgain: string | undefined
   /** Who hears `held` change. */
   #told = new Set<() => void>()
@@ -168,22 +168,30 @@ export class Stack {
    * Sidebar's search. The Pane in front, drawn after it, as a Task of
    * another machine is, takes them once they come back to it.
    *
-   * So does the Pane `entry` that is only seen again, as the list across
-   * the card goes under such a part (#4838): another, which the Person
-   * asked for meanwhile, as a new Task, takes them. */
+   * So does the Pane `entry` that is only seen again (`seeAgain`): another,
+   * which the Person asks for, as a new Task, takes them. */
   held(entry: string): boolean {
-    const covers = this.#shown.some((one) => one.keys && OVER.has(one.layer))
-    // Asked as the Pane is drawn, so as the list goes the page has it
-    // still, and the Pane in front under it, whichever that is by now.
-    if (covers && document.querySelector(LIST_ACROSS))
-      this.#seenAgain =
-        document.querySelector<HTMLElement>(COVERED)?.dataset.tile
     if (entry !== this.#seenAgain && (this.#paneHad || !this.#over))
       return false
     const at = focusNow()
     return (
-      covers || (at !== null && at.matches(FIELDS) && at.closest(PART) === null)
+      this.#covers() ||
+      (at !== null && at.matches(FIELDS) && at.closest(PART) === null)
     )
+  }
+
+  /** Whether a part that takes the keys lies over the Panes. */
+  #covers(): boolean {
+    return this.#shown.some((one) => one.keys && OVER.has(one.layer))
+  }
+
+  /** The Person is about to take the list across the card away, and asks
+   * for no Pane by it: under such a part, as Settings, the one in front in
+   * the card leaves it the keys (#4838). */
+  seeAgain(): void {
+    if (this.#covers() && document.querySelector(LIST_ACROSS))
+      this.#seenAgain =
+        document.querySelector<HTMLElement>(COVERED)?.dataset.tile
   }
 
   /** Another took the place under the Top layer, as the list across the
@@ -200,22 +208,21 @@ export class Stack {
   /** Settles, and for as long as that one stands there, keys that fall
    * to nothing go to it (#4838): what is no part of the stack, as the
    * overview, the question before a Pane closes or a menu of the card,
-   * gives them back to a tile, which takes none under it. A popup that is
-   * open still keeps its own, as a dialog whose button rests while it
-   * works. Gives what stops it. */
+   * gives them back to a tile, which takes none under it. A popup open
+   * still has them first, as a dialog whose button rests while it works.
+   * Gives what stops it. */
   stand(): () => void {
+    this.#seenAgain = undefined
     this.settle()
     let asked: number | undefined
     // On the next draw: what goes may give them to another place yet.
-    const onFall = ({ target, relatedTarget }: FocusEvent) => {
-      if (relatedTarget !== null || !(target instanceof Element)) return
-      const popup = target.closest<HTMLElement>(POPUP)
-      if (asked !== undefined) cancelFrame(asked)
+    const onFall = (event: FocusEvent) => {
+      if (event.relatedTarget !== null || asked !== undefined) return
       asked = onDraw(() => {
         asked = undefined
         if (focusNow()) return
-        if (popup?.isConnected && popup.matches(POPUP))
-          popup.focus({ preventScroll: true })
+        const popup = [...document.querySelectorAll<HTMLElement>(POPUP)].at(-1)
+        if (popup) popup.focus({ preventScroll: true })
         else this.settle()
       })
     }

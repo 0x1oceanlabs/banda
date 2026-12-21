@@ -45,7 +45,7 @@ import { type usePlacing, writeFlow } from "./placing"
 import type { usePoppedOut } from "./popped-out"
 import type { useSheet } from "./Sheet"
 import { useSteady } from "./steady"
-import { closeTop, useTops } from "./top"
+import { closeTop, seeAgain, useTops } from "./top"
 import type { useZoom } from "./zoom"
 
 /**
@@ -181,7 +181,10 @@ export function useParts({
     projects: () => open,
     projectOf,
     placing: () => placing,
-    toggleSidebar: () => setShown((shows) => !shows),
+    toggleSidebar: () => {
+      seeAgain()
+      setShown((shows) => !shows)
+    },
     showSidebar,
     toggleOverview,
     // The drawer (ADR 0025, decision 8). Dropped with none, it gets a new

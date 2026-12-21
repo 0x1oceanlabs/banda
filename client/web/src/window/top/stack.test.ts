@@ -318,41 +318,36 @@ test("a part that takes the keys keeps them as the list comes across the card un
   expect(document.activeElement).toBe(list)
 })
 
-/** A Pane in front in the card, by its tile. */
-const inCard = (id: string) => {
-  const card =
-    document.querySelector("[data-next-card]") ??
-    put(document.body, "div", { "data-next-card": "" })
-  card.querySelector("[data-selected]")?.removeAttribute("data-selected")
-  return put(card, "section", { "data-tile": id, "data-selected": "true" })
-}
+/** The Pane in front in the card, by its tile. */
+const inCard = (id: string) =>
+  put(put(document.body, "div", { "data-next-card": "" }), "section", {
+    "data-tile": id,
+    "data-selected": "true",
+  })
 
-test("the Pane in front in the card leaves the keys to Settings as the list across it goes, whichever of the two came first; one the Person asks for takes them (#4838)", () => {
-  // The keys were in a Pane closed since: the one now in front had none.
+test("the Pane in front in the card leaves the keys to Settings as the Person takes the list across it away; one they ask for takes them (#4838)", () => {
   pane().message.focus()
   inCard("t2")
-  // Under Settings with no list, nothing is held: the Person goes to it.
   const settings = show("sheet", { layer: "sheet" })
+  // With no list there, the Person goes to it.
+  stack.seeAgain()
   expect(stack.held("t2")).toBe(false)
-  const first = across()
-  // Another came to the front under the list, by itself.
-  inCard("t3")
-  // It is asked as it is drawn, with the list on the page still.
-  expect(stack.held("t3")).toBe(true)
-  first.parentElement?.remove()
-  expect(stack.held("t3")).toBe(true)
-  expect(stack.held("t4")).toBe(false)
-  settings.drop()
+  const list = across()
+  // A pick in the list, which goes for it.
+  expect(stack.held("t2")).toBe(false)
+  stack.seeAgain()
+  list.parentElement?.remove()
+  expect(stack.held("t2")).toBe(true)
   expect(stack.held("t3")).toBe(false)
-
-  across()
-  const again = show("sheet", { layer: "sheet" })
-  expect(stack.held("t3")).toBe(true)
   // A menu over it changes nothing as it goes.
   show("menu").drop()
-  expect(stack.held("t3")).toBe(true)
-  again.drop()
-  expect(stack.held("t3")).toBe(false)
+  expect(stack.held("t2")).toBe(true)
+  settings.drop()
+  expect(stack.held("t2")).toBe(false)
+  // With nothing over the card, it has the keys as the list goes.
+  across()
+  stack.seeAgain()
+  expect(stack.held("t2")).toBe(false)
 })
 
 test("a field of the Sidebar keeps the keys as Settings goes, until a Pane has them again (#4838)", () => {
@@ -362,7 +357,7 @@ test("a field of the Sidebar keeps the keys as Settings goes, until a Pane has t
   const tile = inCard("t2")
   const list = across()
   const settings = show("sheet", { layer: "sheet" })
-  expect(stack.held("t2")).toBe(true)
+  stack.seeAgain()
   // The window is made wide: the list stands beside the card.
   list.parentElement?.removeAttribute("data-across")
   const search = put(document.body, "input")

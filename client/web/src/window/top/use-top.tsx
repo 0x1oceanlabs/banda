@@ -25,6 +25,12 @@ export function closeTop(layer: Layer): boolean {
   return top.close(layer)
 }
 
+/** The list across the card is taken away by hand, for no Pane
+ * (`Stack.seeAgain`). */
+export function seeAgain(): void {
+  top.seeAgain()
+}
+
 /** What draws it stands in the Panes' place, under the Top layer: as it
  * comes, the keys go there, and there they fall (`Stack.stand`). */
 export function useTopStands() {
