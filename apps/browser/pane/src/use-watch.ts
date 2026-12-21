@@ -51,8 +51,11 @@ const sameFit = (a: Fit | null, b: Fit | null) =>
 
 /** The frame drawn last of each machine's tab, by its Project and id, for
  * the latest few: a tab shown again draws it at once while its watch gets
- * its first, and never says it is getting the page (#4696). */
-const lastFrames = new Map<string, Frame>()
+ * its first, and never says it is getting the page (#4696). While the tab
+ * is not shown, `held` is that picture: an image takes a frame at once
+ * only while the browser has it, and it frees one no image holds, as it
+ * likes (#4784). */
+const lastFrames = new Map<string, { frame: Frame; held?: HTMLImageElement }>()
 const KEPT_FRAMES = 8
 /** How long a kept frame shows with no fresh one, in ms: then the tab
  * says it is getting the page, as the Person's acts wait for it. */
@@ -63,9 +66,17 @@ const srcOf = (frame: Frame) => `data:image/jpeg;base64,${frame.data}`
 
 function keepFrame(key: string, frame: Frame): void {
   lastFrames.delete(key)
-  lastFrames.set(key, frame)
+  lastFrames.set(key, { frame })
   if (lastFrames.size > KEPT_FRAMES)
     lastFrames.delete(lastFrames.keys().next().value!)
+}
+
+/** Holds the picture of `key`'s kept frame, as its watch ends. */
+function holdFrame(key: string): void {
+  const last = lastFrames.get(key)
+  if (!last) return
+  last.held = new Image()
+  last.held.src = srcOf(last.frame)
 }
 
 /** What a watch told, and where its picture is. */
@@ -173,7 +184,7 @@ export function useWatch(
   // its place.
   useLayoutEffect(() => {
     const last =
-      tab === undefined ? undefined : lastFrames.get(keyOf(project, tab))
+      tab === undefined ? undefined : lastFrames.get(keyOf(project, tab))?.frame
     const into = image.current
     page.current = null
     if (last && into) {
@@ -262,6 +273,7 @@ export function useWatch(
       clearTimeout(stale)
       stop?.()
       one.hidden()
+      holdFrame(key)
       sending.drop()
       if (watching.current === one) watching.current = null
       if (acts.current === sending) acts.current = null
