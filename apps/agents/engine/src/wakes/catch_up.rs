@@ -99,6 +99,7 @@ pub(super) async fn catch_up(
     effect: &Effect,
     known: &Known,
     rule: ArcSettings,
+    holds: bool,
 ) -> Outcome {
     let Ok(CatchUp {
         arc,
@@ -136,7 +137,9 @@ pub(super) async fn catch_up(
     let Ok(Some((person, this))) = whose.await else {
         return Outcome::Done;
     };
-    let mine = project.read(move |sql| at_turn_in(sql, here, person)).await;
+    let mine = project
+        .read(move |sql| at_turn_in(sql, here, person, holds))
+        .await;
     let read = project.read_everywhere("at_turn", author, serde_json::json!({}));
     let (mut found, answered, reached) = gathered::<AtTurn>(read.await);
     let whole = mine.is_ok() && answered && reached;

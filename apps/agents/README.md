@@ -156,7 +156,13 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   6 and 7; `wakes.rs`). The listener `arc-wakes` hears `thread.stands`;
   where `counts::for_person` holds, it queues the effect `wake-arcs` in
   the same transaction, marked with the Task's latest turn and why it
-  calls (`Calls`). The effect reads the Arcs of the Task's Person with
+  calls (`Calls`): a turn that ended well with a step of its Plan
+  waiting for its Person calls as that step, Held, at once, where
+  `waits-in-inbox` keeps such a Task in Your turn, though its Person's
+  card says Done until they see it; so an Arc that hears only what needs
+  it hears it then, and one that hears all hears it once (`cause_of`;
+  an Arc's read of `tasks` counts a Done as that Held too, #4730). The
+  effect reads the Arcs of the Task's Person with
   `agents.arcs`, on this machine and the Person's others, each Project
   answering for the caller's Person as it names them, none from a
   Project not trusted or archived; a read stands ten minutes, a minute

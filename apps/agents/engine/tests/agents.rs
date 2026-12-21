@@ -23402,6 +23402,57 @@ async fn an_arc_is_woken_only_for_the_news_its_person_said_it_tells() {
     assert_eq!(told, [0, 0, 0]);
 }
 
+/// #4730: a turn that ends with a step of its Plan waiting for its Person
+/// wakes an Arc at once, as that step, under `needs` too, though its
+/// Person's card says Done until they see it; and an Arc that hears all is
+/// told of it once, before they see it and after. Where their
+/// `waits-in-inbox` is off, such a step holds nothing: it is a turn that
+/// ended, which `needs` lets by.
+#[tokio::test]
+async fn an_arc_is_woken_at_once_and_once_by_a_plan_step_that_waits() {
+    for (tells, holds) in [("needs", true), ("all", true), ("needs", false)] {
+        let (root, config) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let toml = format!("waits-in-inbox = {holds}\n[arc]\ntells = \"{tells}\"\n");
+        std::fs::write(config.path().join("agents.toml"), toml).unwrap();
+        let agents = Agents::new(harnesses()).config_in(config.path().to_owned());
+        let work = World::new_with(root.path(), agents).await;
+        let (home, _) = work.beside("Home").await;
+        let (arc, _) = home.finish(None, "keep it all in view").await;
+        make_arc(&home, &arc, None).await;
+
+        // Its Agent keeps a step for its Person as its turn goes on.
+        let sent = work.send(None, "slow work").await;
+        let task = sent["task"].clone();
+        let agent = Participant::Agent(work.listed(&task).await.agent);
+        let steps = json!([{ "text": "Amend it", "state": "waits", "needs": "Read #1" }]);
+        (work.call(agent, "agents.plan", json!({ "steps": steps })))
+            .await
+            .unwrap();
+        let case = format!("{tells}, holds {holds}");
+        if holds {
+            let view = home.until(&arc, |v| woken_for(v, &task) == 1).await;
+            let id = task.as_str().unwrap();
+            let line = agent_reads(&view)
+                .into_iter()
+                .find(|said| said.contains(id));
+            let line = line.unwrap();
+            assert!(
+                line.contains("waits for your Person on a step of its Plan"),
+                "{case}: {line}"
+            );
+        } else {
+            work.ended(&sent).await;
+        }
+
+        // Seen, it stands Held, of the same turn: no Arc is told again.
+        let read = json!({ "thread": task });
+        work.call(work.person(), "agents.read", read).await.unwrap();
+        let control = work.send(None, "choose a colour").await["task"].clone();
+        let view = home.until(&arc, |v| woken_for(v, &control) == 1).await;
+        assert_eq!(woken_for(&view, &task), usize::from(holds), "{case}");
+    }
+}
+
 /// ADR 0187, #3186: a second main Arc in another Project of the machine,
 /// and a third beside the oldest in its own, as a move or an engine from
 /// before #3229 left them; at the next start, the oldest alone stays main.
