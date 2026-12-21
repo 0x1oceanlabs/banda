@@ -2843,6 +2843,12 @@ fn a_moment_missed_while_the_engine_was_off_opens_one_turn() {
         let said = told[0]["agent"].as_str().unwrap();
         assert!(said.starts_with("Your time came: "), "{said}");
         assert!(said.contains("It was due at "), "{said}");
+        // The Person reads its moment once.
+        let shown = told[0]["text"].as_str().unwrap();
+        assert!(
+            shown.ends_with(". It is late: this machine was asleep or Banda was off."),
+            "{shown}"
+        );
         assert!(world.listed(&thread).await.waits.is_empty(), "it ended");
     });
 }
