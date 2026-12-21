@@ -3,7 +3,7 @@
 # can be moved by whoever publishes it, a digest cannot.
 services:
   relay:
-    image: docker.io/n0computer/iroh-relay:v1.6.0@sha256:2afcc01c0176e61667f31e9f7e9f4bee6b9255132001e5f267ec2d78e409b8a8
+    image: docker.io/n0computer/iroh-relay:v1.7.0@sha256:078355bb51c14833cdf023563767df6e76d72d08f19c47e983c27608b4f229c0
     command: ["--config-path", "/etc/iroh-relay/config.toml"]
     # Host networking: UDP 7842 must see the client's own address.
     network_mode: host
