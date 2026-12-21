@@ -24,11 +24,11 @@ const Overlay = React.createContext(false)
 
 // A drag or wheel on the overlay is outside the viewport. Let the
 // scroller stop following a growing reply just as it does on a wheel.
-function onBar(bar: Element, up: boolean) {
+function onBar(bar: Element, deltaY: number) {
   const view = bar.parentElement?.querySelector(
     ":scope > [data-slot=message-scroller-viewport]"
   )
-  if (view) stopFollowing(view, up)
+  if (view) tell(view, deltaY)
 }
 
 function MessageScroller({
@@ -52,11 +52,9 @@ function MessageScroller({
       {overlay && (
         <ScrollBar
           onPointerDownCapture={(event) => {
-            if (event.button === 0) onBar(event.currentTarget, true)
+            if (event.button === 0) onBar(event.currentTarget, -1)
           }}
-          onWheelCapture={(event) =>
-            onBar(event.currentTarget, event.deltaY < 0)
-          }
+          onWheelCapture={(event) => onBar(event.currentTarget, event.deltaY)}
           className="opacity-0 transition-opacity duration-(--dur-fast) active:opacity-100 data-scrolling:opacity-100 motion-reduce:transition-none [&:hover]:opacity-100"
         />
       )}
@@ -175,13 +173,20 @@ function MessageScrollerButton({
  * its viewport, so it is told by a wheel that moves nothing. `up` says
  * the move it tells of goes up, as a Thread's place hears a hand's
  * (ADR 0094, decision 2).
+ *
+ * Our patch of it holds a stop so told until its view moves or its content
+ * grows or shrinks: still at the end till then, it would take its next
+ * measure for their coming back, and what opens would pull the view
+ * (#4891). A wheel of the hand's, or one that goes down, is as it was.
  */
 function stopFollowing(from: Element, up = false) {
-  from
-    .closest("[data-slot=message-scroller-viewport]")
-    ?.dispatchEvent(
-      new WheelEvent("wheel", { bubbles: true, deltaY: up ? -1 : 0 })
-    )
+  const view = from.closest("[data-slot=message-scroller-viewport]")
+  if (view) tell(view, up ? -1 : 0)
+}
+
+/** Tells the scroller whose viewport is `view` of a move by `deltaY`. */
+function tell(view: Element, deltaY: number) {
+  view.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY }))
 }
 
 export {

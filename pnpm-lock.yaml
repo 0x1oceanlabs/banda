@@ -30,7 +30,7 @@ overrides:
 patchedDependencies:
   '@agentclientprotocol/codex-acp@2.5.0': 31d6f3c4614c39cf664cd3d72dd90a979f2ef32c1140669ea1eee8786a4f9cf3
   '@pierre/diffs@1.6.2': f8300dcf3c27752172b60da1f2cdb1c4090c3803ea607710a79ff56ec7c8b0ab
-  '@shadcn/react@0.3.1': ae6fe63d8a065b43b08caeb682d6cddb555fef792cfb31b6eeccbbe8fb8dab90
+  '@shadcn/react@0.3.1': a1bd72d00a773c3cec2d0c72345ce0477583d8430cebd657aff2c88bff3367a5
 
 importers:
 
@@ -588,7 +588,7 @@ importers:
         version: 1.0.0-beta.6(@pierre/theme@2.0.0)(@shikijs/themes@4.5.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(shiki@4.5.0)
       '@shadcn/react':
         specifier: ^0.3.1
-        version: 0.3.1(patch_hash=ae6fe63d8a065b43b08caeb682d6cddb555fef792cfb31b6eeccbbe8fb8dab90)(@types/react@19.3.0)(react@19.3.1)
+        version: 0.3.1(patch_hash=a1bd72d00a773c3cec2d0c72345ce0477583d8430cebd657aff2c88bff3367a5)(@types/react@19.3.0)(react@19.3.1)
       '@streamdown/code':
         specifier: ^2.0.0
         version: 2.0.0(react@19.3.1)
@@ -8479,7 +8479,7 @@ snapshots:
 
   '@sec-ant/readable-stream@0.4.1': {}
 
-  '@shadcn/react@0.3.1(patch_hash=ae6fe63d8a065b43b08caeb682d6cddb555fef792cfb31b6eeccbbe8fb8dab90)(@types/react@19.3.0)(react@19.3.1)':
+  '@shadcn/react@0.3.1(patch_hash=a1bd72d00a773c3cec2d0c72345ce0477583d8430cebd657aff2c88bff3367a5)(@types/react@19.3.0)(react@19.3.1)':
     optionalDependencies:
       '@types/react': 19.3.0
       react: 19.3.1
