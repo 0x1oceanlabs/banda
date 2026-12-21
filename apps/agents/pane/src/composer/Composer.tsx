@@ -42,7 +42,8 @@ import { useIntake } from "./intake"
 import { LONGEST, measure, sendable } from "./message"
 import { placeholder as says } from "./placeholder"
 import { SendButton } from "./SendButton"
-import { knownOf, ownCommand, type Suggested } from "./slash"
+import { toast } from "@banda/ui/components/sonner"
+import { knownOf, ownCommand, sideWords, type Suggested } from "./slash"
 import { useStray } from "./stray"
 import { useSuggestions } from "./suggestions"
 
@@ -89,6 +90,7 @@ export function Composer({
   images,
   dropping,
   onPlanMode,
+  onSide,
   findFiles,
   keep,
   onEditLast,
@@ -151,6 +153,9 @@ export function Composer({
   dropping: boolean
   /** Switches the Thread's plan mode, for `/plan` and `/default`. */
   onPlanMode: (on: boolean) => void
+  /** Asks the Task's side chat the words after `/side`, or only opens it
+   * with none; none where no side chat opens. */
+  onSide?: (words: string) => void
   /** Finds files in the Project's folder, for `@`. */
   findFiles?: FindFiles
   /** Keeps a file in the Project for the message to name; resolves its
@@ -206,6 +211,7 @@ export function Composer({
     skills,
     findFiles,
     onPlanMode,
+    onSide,
   })
   const known = useMemo(
     () => ({ ...knownOf(commands, skills), subagents: about }),
@@ -243,6 +249,15 @@ export function Composer({
   const stopKey = keyFor("agents.composer.stop")
   const send = async (steer: boolean) => {
     if (!ready) return
+    const aside = sideWords(text, commands)
+    if (aside !== undefined && onSide) {
+      // Never into the Task's own chat: what goes along is put there.
+      if (images.adding.length > 0 || comments.length > 0)
+        return void toast("Open the side chat first, then attach it there")
+      onSide(aside)
+      setText("")
+      return
+    }
     // A message that is only `/plan` or `/default` switches plan mode.
     const mode =
       images.adding.length === 0 && comments.length === 0

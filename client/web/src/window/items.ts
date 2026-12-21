@@ -105,30 +105,32 @@ export function rowsOf(listed: Listed, at: ItemAt): Shown[] {
   })
 }
 
-/** The rows of `listed` offered `where`, the Pane menu or the Banda
- * menu's Tab: those on, as a row that is off is left out there. */
+/** The rows of `listed` offered `where`, the Pane menu, the Banda menu's
+ * Tab or the card's +: those on, as a row that is off is left out there. */
 function offeredOf(
   listed: Listed,
   at: ItemAt,
-  where: "pane" | "menu"
+  where: "pane" | "menu" | "beside"
 ): Shown[] {
   return rowsOf(listed, at).filter(
     ({ action, row }) => action.offered?.includes(where) && !row.off
   )
 }
 
-/** The Pane menu's rows for `listed`, the Item a Pane of `project` shows:
- * those its item actions offer there now, each with what runs it. */
-export function paneRowsOf(
+/** The rows for `listed`, the Item a Pane of `project` shows, of the Pane
+ * menu or of the card's + (`where`): those its item actions offer there
+ * now, each with what runs it. */
+export function standRowsOf(
   listed: Listed,
   project: ProjectId,
-  projects: readonly ProjectSummary[]
+  projects: readonly ProjectSummary[],
+  where: "pane" | "beside"
 ): StandRow[] {
   const at: ItemAt = {
     project: projects.find((one) => one.id === project),
     now: Date.now(),
   }
-  return offeredOf(listed, at, "pane").map(({ action, row }) => ({
+  return offeredOf(listed, at, where).map(({ action, row }) => ({
     id: action.id,
     title: row.title,
     icon: row.icon,

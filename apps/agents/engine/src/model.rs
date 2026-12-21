@@ -952,6 +952,11 @@ pub struct ThreadView {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forked_from: Option<ThreadId>,
+    /// The Task it is a side chat of (`agents.side_chat`, ADR 0209), if it
+    /// is one.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_of: Option<ThreadId>,
     /// It is in Full access its Person chose where the fence does not
     /// hold (ADR 0083): it runs so, its Agent acting as the Person.
     #[ts(optional, as = "Option<bool>")]
@@ -1355,6 +1360,11 @@ pub enum Fact in "agents/", version 1 {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         copy: Option<String>,
+        /// The Task it is a side chat of (ADR 0209): no list of Tasks
+        /// shows it. None for any other.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        side_of: Option<ThreadId>,
     },
     /// A message to the Agent, which queues a turn.
     #[serde(rename = "message.posted")]

@@ -27,6 +27,7 @@ import { diagramPane, showDiagram } from "./diagram/DiagramPane"
 import { openBeside, subagentPane } from "./thread/SubagentPane"
 import { crewPane, openCrew } from "./thread/CrewPane"
 import { ledPane, openLed } from "./thread/LedPane"
+import { sidePane } from "./thread/SidePane"
 import { threadsWatch } from "./list/ThreadsWatch"
 import { askSource } from "./list/sources"
 import { NEW_THREAD } from "./thread/session"
@@ -203,6 +204,7 @@ export const agents = defineModule({
   panes: [
     threadPane,
     subagentPane,
+    sidePane,
     crewPane,
     ledPane,
     visualPane,

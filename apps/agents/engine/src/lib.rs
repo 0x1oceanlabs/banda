@@ -73,6 +73,7 @@ mod queued;
 mod reactions;
 mod retirements;
 mod rewinding;
+mod sides;
 pub mod rings;
 mod rules;
 mod search;
@@ -797,6 +798,10 @@ banda_kernel::methods! {
         /// A new Thread with the conversation to the end of an ended turn:
         /// its turns and items, and a fork of its session there (ADR 0027).
         command fork(OneTurn) -> Forked, Write;
+        /// A Task's side chat (ADR 0209): a Thread beside it whose session
+        /// is a fork of the Task's at its last turn, listed nowhere. The
+        /// one there is while the Task went no further, else a new one.
+        command side_chat(OneThread) -> Forked, Write;
         /// Takes the Thread back to before a turn's message, to edit it:
         /// that turn and the ones after it leave it, and its session goes
         /// back to the reply before (ADR 0027).
@@ -1499,7 +1504,8 @@ pub struct Sent {
     pub paused: Option<String>,
 }
 
-/// What `agents.fork` answers: the new Thread.
+/// What `agents.fork` answers: the new Thread; and `agents.side_chat`, the
+/// side chat.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Forked {
@@ -1681,6 +1687,7 @@ impl Agents {
                     held,
                     now: Some(now),
                     forked_from: store::forked_from(sql, thread)?,
+                    side_of: sides::of(sql, thread)?,
                     unfenced,
                     subagents: store::subagents(sql, thread)?,
                     crews: store::crews(sql, thread)?,
@@ -2060,6 +2067,15 @@ impl Agents {
         call.command(move |tx| fork(tx, author, turn)).await
     }
 
+    async fn side_chat(
+        &self,
+        call: Call,
+        OneThread { thread }: OneThread,
+    ) -> Result<Forked, Refusal> {
+        let author = call.participant();
+        call.command(move |tx| sides::open(tx, author, thread)).await
+    }
+
     async fn rewind(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<(), Refusal> {
         let author = call.participant();
         call.command(move |tx| marks::rewound(rewind(tx, author, turn)?, tx.sql()))
@@ -2288,11 +2304,12 @@ impl Agents {
         let author = call.participant();
         // Not while it moves to another Project, nor moves as it goes.
         let _held = (self.live.hold(thread, Hold::Deleting)).map_err(Hold::refused)?;
-        let copy = call
+        let (copy, sides) = call
             .command(move |tx| deleting::delete(tx, author, thread))
             .await?;
+        // Its side chats' sessions close before its Copy goes.
         let copy = copy.map(|name| deleting::Leaves { name, lose });
-        deleting::let_go(&self.live, call.project(), thread, copy);
+        deleting::let_go(&self.live, call.project(), (thread, sides), copy);
         Ok(())
     }
 

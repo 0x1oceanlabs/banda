@@ -90,12 +90,13 @@ import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { movedArgs } from "../composer/NewThread"
 import { WorksIn } from "../composer/WorksIn"
 import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
+import { sideOpener } from "./side"
 import { threadPane } from "../ThreadPane"
 import { taskDoors } from "./doors"
 import { Transcript } from "./Transcript"
 import { CHAT } from "./chat-layout"
 import { Centered } from "./Centered"
-import { OWN, UNSEEN } from "./ScrollPlace"
+import { stepToOwn, UNSEEN } from "./ScrollPlace"
 import { WaitsAlone, WaitsFor } from "./WhenBack"
 import { useWriters } from "./writers"
 import { ThreadAroundProvider, type ThreadActs } from "./context"
@@ -206,7 +207,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     moveTo,
   })
   const { moves, who, how, howActs, handoff } = choice
-  const { commands, known: said } = useOffered(offer)
+  const onSide = sideOpener(run, project, thread, state)
+  const { commands, known: said } = useOffered(offer, onSide !== undefined)
   // Learn more, wherever the fence is spoken of: Settings → General, at
   // the Fence row (ADR 0083).
   const learn = () => run?.("settings.open", { link: FENCE_LINK })
@@ -312,7 +314,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     wide,
     args.details !== false,
     (shown) => update({ ...args, details: shown ? undefined : false }),
-    unplaced ? null : { plan: state?.plan ?? [], told: state?.told, arc: ofArc }
+    // A side chat's rows are its Task's, beside it.
+    unplaced || state?.sideOf !== undefined
+      ? null
+      : { plan: state?.plan ?? [], told: state?.told, arc: ofArc }
   )
   const { shown: detailsShown, show: setDetailsShown } = details
   // What the key last asked for: a wide Thread's card is in its args, which
@@ -361,27 +366,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // under it; its keys and its composer's wait.
   const covered = screens.length > 0 || crewScreen !== undefined
 
-  // A step between its Person's messages; false when there was none to
-  // take. Not under a screen. A key pressed in a field is the field's,
-  // as in a draft, where it moves the caret: all but the empty composer's.
-  const toOwn = (by: -1 | 1, pressed?: KeyboardEvent) => {
-    const field =
-      pressed?.target instanceof Element
-        ? pressed.target.closest("input, textarea, [contenteditable]")
-        : null
-    const theirs =
-      field !== null && (!field.closest(COMPOSER_SCOPE) || !!field.textContent)
-    if (covered || theirs) return false
-    const view = root.current?.querySelector(
-      "[data-slot=message-scroller-viewport]"
-    )
-    return (
-      !!view &&
-      !view.dispatchEvent(
-        new CustomEvent(OWN, { detail: by, cancelable: true })
-      )
-    )
-  }
+  const toOwn = (by: -1 | 1, pressed?: KeyboardEvent) =>
+    !covered && stepToOwn(root.current, by, pressed)
 
   // Its keys (ADR 0071, decision 1): its zoom, which sizes its words, its
   // details, and Ctrl+F (⌘F) to find in it, as in T3 Code; and where its
@@ -906,6 +892,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             images={images}
             dropping={dropping}
             onPlanMode={setPlan}
+            onSide={onSide}
             onEditLast={editLast}
             findFiles={findFiles}
             keep={keep}

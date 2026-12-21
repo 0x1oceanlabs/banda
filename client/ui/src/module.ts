@@ -410,13 +410,15 @@ export type ItemAction<Context = WindowApi> = Action<Context> & {
     | "move"
     | "stop"
     | "fork"
+    | "side"
     | "copy"
     | "make-project"
     | "unread"
     | "unseen"
-  /** Where else its row is: the Pane menu, the Banda menu's Tab. Those
-   * leave out a row that is off. */
-  offered?: readonly ("pane" | "menu")[]
+  /** Where else its row is: the Pane menu, the Banda menu's Tab, and the
+   * card's +, for what opens beside the Item. Those leave out a row that
+   * is off. */
+  offered?: readonly ("pane" | "menu" | "beside")[]
   /** It runs once the menu has gone, as what takes the focus must: a
    * field, a picker. */
   later?: true

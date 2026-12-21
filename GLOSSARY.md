@@ -148,7 +148,7 @@ _Avoid_: plan (that is the Task's), todos.
 **Slash command**:
 What a Harness runs when a message starts with `/` and its name, such as
 `/compact`. Each Harness has its own; the window adds `/plan` and `/default`,
-which switch plan mode.
+which switch plan mode, and `/side`, which asks in the Task's side chat.
 _Avoid_: command (that is a request to an App).
 
 **Visual**:
@@ -187,6 +187,13 @@ answer goes back to the Harness unchanged. A decision an Agent asks with
 Banda's `ask` says what it is about and stays open past its turn; its
 answer comes to the Agent as the Person's message (ADR 0191).
 _Avoid_: prompt, approval request.
+
+**Side chat**:
+A talk beside a Task with an Agent that knows it up to where it was opened,
+and that the Task hears none of: a tab of the Task's card. It is a fork of
+the Task's session and no Task of its own, so no list has it, and it is
+deleted with its Task (ADR 0209).
+_Avoid_: fork (that is a Task of its own), sub-agent.
 
 **Sub-agent**:
 A Harness's helper at work inside a Task, such as Claude Code's Agent

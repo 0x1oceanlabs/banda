@@ -590,7 +590,8 @@ pub type ThreadRow = (
 /// The Project's Threads' rows, the latest first, or `only` that one;
 /// the latest `limit` of them and every one `person` pinned, reading no
 /// more than those (#3279): each with its Agent and parent, and
-/// `person`'s marks. What the list says of each is `listing`'s.
+/// `person`'s marks. A side chat is none of them, and has no row even as
+/// `only`: it is no Task of the Project's (ADR 0209, `sides`). What the list says of each is `listing`'s.
 pub fn thread_rows(
     sql: &Connection,
     only: Option<ThreadId>,
@@ -603,9 +604,10 @@ pub fn thread_rows(
                 archived, v.later, v.seen, v.pinned, v.hidden, copy, plan, kind, main,
                 COALESCE(json_extract(settings, '$.plan'), 0)
          FROM agents_threads LEFT JOIN agents_views v ON v.thread = id AND v.person = ?3
-         WHERE (?1 IS NULL OR id = ?1)
+         WHERE side_of IS NULL AND (?1 IS NULL OR id = ?1)
            AND (?2 < 0 OR v.pinned IS NOT NULL OR id IN
-             (SELECT id FROM agents_threads ORDER BY updated_at DESC, id DESC LIMIT ?2))
+             (SELECT id FROM agents_threads WHERE side_of IS NULL
+              ORDER BY updated_at DESC, id DESC LIMIT ?2))
          ORDER BY updated_at DESC, id DESC",
     )?;
     // -1: no limit, every row.

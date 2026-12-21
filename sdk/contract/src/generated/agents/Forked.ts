@@ -2,7 +2,8 @@
 import type { ThreadId } from "./ThreadId";
 
 /**
- * What `agents.fork` answers: the new Thread.
+ * What `agents.fork` answers: the new Thread; and `agents.side_chat`, the
+ * side chat.
  */
 export type Forked = { thread: ThreadId, 
 /**

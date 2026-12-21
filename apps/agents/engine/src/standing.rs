@@ -20,7 +20,7 @@ use crate::model::{
 use crate::rings::Rings;
 use crate::rules::later::{asleep, woke_by_itself};
 use crate::starters::{self, By};
-use crate::{counts, listing, plans, sending, store, write_fact};
+use crate::{counts, listing, plans, sending, sides, store, write_fact};
 use banda_kernel::{AgentId, Error, EventFilter, Listener, ModuleProject, Participant, Tx, now_ms};
 use banda_system::Watch;
 use rusqlite::{Connection, params};
@@ -438,7 +438,11 @@ fn moved(
         Which::All => listing::listed(sql, &none, (None, None), (by, rings))?,
         Which::Some(tasks) => {
             let mut listed = Vec::new();
-            for task in tasks {
+            // What moves a side chat may move its Task's Questions (ADR 0209).
+            let tasks = (tasks.iter())
+                .map(|task| Ok(sides::of(sql, *task)?.unwrap_or(*task)))
+                .collect::<Result<BTreeSet<ThreadId>, Error>>()?;
+            for task in &tasks {
                 listed.extend(listing::listed(
                     sql,
                     &none,

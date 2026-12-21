@@ -38,7 +38,7 @@ import {
   takes,
   type WindowApi,
 } from "@banda/ui/module"
-import type { Listed } from "@banda/ui/pane"
+import { type Listed, paneOf } from "@banda/ui/pane"
 import { asleep } from "@banda/ui/status"
 import {
   AlarmClockIcon,
@@ -46,12 +46,16 @@ import {
   CircleIcon,
   FolderInputIcon,
   FolderPlusIcon,
+  MessagesSquareIcon,
   PencilIcon,
   SparklesIcon,
   TimerOffIcon,
   Undo2Icon,
 } from "lucide-react"
 import { THREAD } from "../scopes"
+import { OPEN_SIDE } from "../thread/side"
+import { sidePane } from "../thread/SidePane"
+import { textOf } from "./answering"
 import { markdownOf } from "./copy"
 import { busy, MOVE } from "./moving"
 import { SHOW } from "./rows"
@@ -750,6 +754,47 @@ const fork: ItemAction = {
   },
 }
 
+/**
+ * Opens the Task's side chat beside it (ADR 0209), and asks it `ask`, if
+ * given: its host makes one, or gives the one there while the Task went no
+ * further. The Task comes into view first, so the side chat joins its
+ * Group. What the host refuses, a toast says.
+ */
+const side: ItemAction = {
+  id: OPEN_SIDE,
+  section: "Tasks",
+  title: "Open the side chat of the Task you look at",
+  args: itemArgs({ ask: "what to ask there at once" }),
+  // Its `ask` goes to an Agent at once.
+  runsAsPerson: ["ask"],
+  group: "other",
+  does: "side",
+  offered: ["pane", "menu", "beside"],
+  row: (item) =>
+    item.archived ? null : { title: "Side chat", icon: MessagesSquareIcon },
+  run: (window, args) => {
+    const at = threadAt(window, args)
+    if (!at) return
+    const { project, listed } = at
+    const engine = reached(window, at, "Side chat")
+    const asked = { thread: listed.id as ThreadId }
+    const opened = engine
+      ?.command("agents.side_chat", asked, project)
+      .then(({ thread }) => {
+        window.run("pane.pick", { project, pane: listed.pane })
+        window.open(
+          paneOf(sidePane, { thread, harness: listed.harness ?? "" }),
+          project,
+          { again: false, ...(listed.agent && { beside: listed.agent }) }
+        )
+        const text = textOf(args, "ask")
+        if (text)
+          return engine.command("agents.send", { thread, text }, project)
+      })
+    opened?.catch((error: unknown) => toast.error(problem(error, "Side chat")))
+  },
+}
+
 /** Copies the Thread as Markdown, what was said in it (`markdownOf`): the
  * card's Copy as Markdown (ADR 0098, decision 14), whose row the Window
  * draws. */
@@ -789,5 +834,6 @@ export const threadItems: readonly ItemAction[] = [
   move,
   stop,
   fork,
+  side,
   copy,
 ]

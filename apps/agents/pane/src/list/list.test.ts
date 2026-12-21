@@ -79,6 +79,15 @@ test("a new Thread joins the list once, with its Harness and Agent", () => {
   ])
 })
 
+test("a side chat's start puts no Task in the list (ADR 0209)", () => {
+  const started = event(
+    "thread.started",
+    { thread: "t2", agent: "a2", title: "Side chat", side_of: "t1" },
+    { subject: "t2" }
+  )
+  expect(applyThreads(empty, started)).toBe(empty)
+})
+
 test("a Thread from an older log names no Harness", () => {
   const started = event(
     "thread.started",

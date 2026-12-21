@@ -585,6 +585,7 @@ describe("its branches and acts", () => {
       "Open",
       "Open beside",
       "Later…",
+      "Side chat",
       "Archive thread",
     ])
     if (t2.kind !== "thread" || t3.kind !== "thread")
@@ -611,7 +612,7 @@ describe("its branches and acts", () => {
     expect(
       actsOf(asks, sources).map((act) => act.title),
       "one that asks may be put off, not archived (ADR 0098, decision 11)"
-    ).toEqual(["Open", "Open beside", "Later…"])
+    ).toEqual(["Open", "Open beside", "Later…", "Side chat"])
     // The new window on the desktop opens it in a window of its own.
     const [, own] = actsOf(t2, { ...sources, windows: "window" })
     expect(own).toMatchObject({

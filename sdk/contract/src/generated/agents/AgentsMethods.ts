@@ -336,6 +336,12 @@ retry: CommandMethod<OneTurn, Sent | null>,
  */
 fork: CommandMethod<OneTurn, Forked>, 
 /**
+ * A Task's side chat (ADR 0209): a Thread beside it whose session
+ * is a fork of the Task's at its last turn, listed nowhere. The
+ * one there is while the Task went no further, else a new one.
+ */
+side_chat: CommandMethod<OneThread, Forked>, 
+/**
  * Takes the Thread back to before a turn's message, to edit it:
  * that turn and the ones after it leave it, and its session goes
  * back to the reply before (ADR 0027).

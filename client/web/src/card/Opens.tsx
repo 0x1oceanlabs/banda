@@ -2,7 +2,8 @@
  * + after a card's tabs (#2742, row 38): the new window's card and a
  * Task's own window both draw it (#4425), so it is one of the card's
  * parts both take. It keeps nothing: a pick is the Pane's own open into
- * the Group (`handleOf`). It ends with what the Task closed last, while
+ * the Group (`handleOf`). First come what the Task's own App opens beside
+ * it, as its side chat, by its item actions (`Stand.beside`). It ends with what the Task closed last, while
  * the engine keeps one (row 56): the line runs the action its key runs
  * (`pane.reopen`).
  */
@@ -72,6 +73,7 @@ export const Opens = memo(function Opens({
         <PlusIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
+        <Beside from={from} away={away} frame={frame} />
         {choices.map(({ pane, kind, why }) => {
           const Icon = kind.icon
           return (
@@ -116,3 +118,29 @@ export const Opens = memo(function Opens({
     </DropdownMenu>
   )
 })
+
+/** What the App of the Item `from` shows opens beside it, as the menu
+ * opens: a Task's side chat. */
+function Beside({
+  from,
+  away,
+  frame,
+}: {
+  from: Entry
+  away: boolean
+  frame: Frame
+}) {
+  return frame.stand?.(from.id)?.beside.map(({ id, title, icon, args }) => {
+    const Icon = icon
+    return (
+      <DropdownMenuItem
+        key={id}
+        disabled={away}
+        onClick={() => frame.run(id, args)}
+      >
+        <Icon />
+        {title}
+      </DropdownMenuItem>
+    )
+  })
+}

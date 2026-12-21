@@ -63,7 +63,7 @@ pub fn may_pin(
 /// Whether a Thread is idle, so it may be put away: not at work, and not
 /// one that asks, which comes first. `doing` and `act` name what is
 /// asked, in the refusal's words.
-fn idle(works: bool, asks: bool, (doing, act): (&str, &str)) -> Result<(), Refusal> {
+pub(crate) fn idle(works: bool, asks: bool, (doing, act): (&str, &str)) -> Result<(), Refusal> {
     if asks {
         return Err(Refusal::conflict(format!(
             "This Task asks its Person: answer it before {doing} it."

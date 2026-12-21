@@ -696,6 +696,7 @@ pub(crate) fn send(
                 // writes from (ADR 0098, decision 24).
                 parent: from_thread,
                 copy: start.copy.as_deref(),
+                side_of: None,
             };
             let (thread, agent) = start_thread(tx, author, of, &settings, chosen)?;
             if let Some(arc) = arc {
@@ -731,6 +732,8 @@ pub(crate) struct Starting<'a> {
     pub(crate) title: String,
     pub(crate) parent: Option<ThreadId>,
     pub(crate) copy: Option<&'a str>,
+    /// The Task it is a side chat of (`sides.rs`).
+    pub(crate) side_of: Option<ThreadId>,
 }
 
 /// A new Thread as `of` says it, and its own Agent, the only one: in
@@ -744,6 +747,7 @@ pub(crate) fn start_thread(
         title,
         parent,
         copy,
+        side_of,
     }: Starting<'_>,
     settings: &Settings,
     chosen: Option<full_access::Chosen>,
@@ -776,6 +780,7 @@ pub(crate) fn start_thread(
         agent: Some(agent),
         parent,
         copy: summary.copy,
+        side_of,
     };
     emit(tx, author, summary.id, &fact)?;
     Ok((summary.id, agent))

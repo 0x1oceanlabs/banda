@@ -1727,6 +1727,7 @@ mod tests {
                     "agents.stop",
                     "agents.retry",
                     "agents.fork",
+                    "agents.side_chat",
                     "agents.rewind",
                     "agents.delete",
                     "agents.switch",

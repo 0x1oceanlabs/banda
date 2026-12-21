@@ -319,6 +319,8 @@ function applied(state: ThreadList, event: Event): ThreadList {
   switch (fact.kind) {
     case "thread.started": {
       const { thread: id, title, harness = "", agent = "" } = fact.payload
+      // A side chat is no Task of the list's (ADR 0209).
+      if (fact.payload.side_of) return state
       if (state.tasks.some((thread) => thread.id === id)) return state
       const at = event.at
       // Its parent, the Thread whose Agent started it, is said only here

@@ -286,6 +286,14 @@ export function Transcript({
                 {lane.brief}
               </MessageScrollerItem>
             )}
+            {state.sideOf !== undefined && state.earlier === undefined && (
+              <MessageScrollerItem key="side-of">
+                <p className="text-center text-meta text-balance text-muted-foreground">
+                  Knows the Task up to here. What you say here stays out of the
+                  main chat.
+                </p>
+              </MessageScrollerItem>
+            )}
             {forkedFrom && state.earlier === undefined && (
               <MessageScrollerItem key="forked-from">
                 <Writer

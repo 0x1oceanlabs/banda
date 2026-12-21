@@ -12,6 +12,11 @@
       "icon": "Orbit"
     },
     {
+      "kind": "agents.side",
+      "icon": "MessagesSquare",
+      "elsewhere": true
+    },
+    {
       "kind": "agents.crew",
       "icon": "Users"
     },
@@ -1033,6 +1038,33 @@
         },
         "additionalProperties": false
       }
+    },
+    {
+      "id": "agents.side.open",
+      "title": "Open the side chat of the Task you look at",
+      "section": "Tasks",
+      "keys": [],
+      "args": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "the Project of the Item it acts on"
+          },
+          "item": {
+            "type": "string",
+            "description": "the Item's id in its Project, as a Task's; none for the one in focus"
+          },
+          "ask": {
+            "type": "string",
+            "description": "what to ask there at once"
+          }
+        },
+        "additionalProperties": false
+      },
+      "runsAsPerson": [
+        "ask"
+      ]
     },
     {
       "id": "agents.copy-task",

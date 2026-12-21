@@ -130,6 +130,7 @@ pub async fn move_task(
         .command(move |tx| {
             let how = format!("moved to the Project {project}");
             crate::waits::task_gone(tx, author, thread, &how)?;
+            crate::sides::left(tx, author, thread, home)?;
             crate::moving::left(tx, thread, project, id, waits)?;
             leave(tx, author, thread, &rows, (project, None))
         })
@@ -177,6 +178,9 @@ pub(crate) struct Files {
 pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Result<Leaving, Error> {
     let rows = ThreadRows::read(sql, thread)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+    if crate::sides::of(sql, thread)?.is_some() {
+        return Err(Refusal::conflict("A side chat stays beside its Task.").into());
+    }
     may_move(stands(sql, thread)?)?;
     if !across {
         moves_here(rows.own("copy"))?;

@@ -76,6 +76,8 @@ export type ThreadState = {
   now?: Now
   /** The Thread it was forked from, by its ID, if it was. */
   forkedFrom?: string
+  /** The Task it is a side chat of, by its ID, if it is one (ADR 0209). */
+  sideOf?: string
   /** Its sub-agents, nested ones with their parent, in the order they
    * started (ADR 0103, decision 10). */
   subagents: Subagent[]
@@ -202,6 +204,7 @@ export function fromView(view: ThreadView): ThreadState {
   const { at, items, turns, settings, offer, usage, held } = view
   const { title, harness, copy, kind, plan = [] } = view.task
   const forkedFrom = view.forked_from
+  const sideOf = view.side_of
   return {
     at,
     title,
@@ -218,6 +221,7 @@ export function fromView(view: ThreadView): ThreadState {
     held,
     ...(view.now !== undefined && { now: view.now }),
     forkedFrom,
+    ...(sideOf !== undefined && { sideOf }),
     // An engine from before sub-agents says neither.
     subagents: view.subagents ?? [],
     crews: view.crews ?? [],

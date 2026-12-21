@@ -2,6 +2,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useMessageScroller } from "@banda/ui/components/message-scroller"
 import { cancelFrame, onDraw } from "@banda/ui/lib/frames"
 import { TileContext } from "@banda/ui/lib/tile"
+import { COMPOSER } from "../scopes"
 
 /** The Threads whose place it remembers, the latest left last. */
 const KEEP = 50
@@ -478,4 +479,25 @@ export function ScrollPlace({
   useEffect(() => () => cancelFrame(follow.current.frame), [])
 
   return null
+}
+
+/** A step between its Person's messages in the Thread `pane` draws; false
+ * when there was none to take. A key pressed in a field is the field's, as
+ * in a draft, where it moves the caret: all but the empty composer's. */
+export function stepToOwn(
+  pane: Element | null,
+  by: -1 | 1,
+  pressed?: KeyboardEvent
+): boolean {
+  const field =
+    pressed?.target instanceof Element
+      ? pressed.target.closest("input, textarea, [contenteditable]")
+      : null
+  const composer = `[data-scope="${COMPOSER}"]`
+  if (field && (!field.closest(composer) || !!field.textContent)) return false
+  const view = pane?.querySelector("[data-slot=message-scroller-viewport]")
+  return (
+    !!view &&
+    !view.dispatchEvent(new CustomEvent(OWN, { detail: by, cancelable: true }))
+  )
 }

@@ -74,6 +74,7 @@ const stand: Stand = {
   heights: [],
   floor: 0,
   items: [],
+  beside: [],
 }
 
 test("To workspace shows a Project's workspace by its Sign, and greys out the ones the Pane may not go to", () => {
