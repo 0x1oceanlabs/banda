@@ -6,13 +6,13 @@ import { useId, useMemo } from "react"
 
 import {
   Streamdown,
-  defaultRehypePlugins,
   defaultRemarkPlugins,
   type StreamdownProps,
 } from "streamdown"
 import { useDiagramLook } from "../lib/diagram-look"
 import { lineBreaks } from "../lib/markdown-breaks"
 import { plainDollars } from "../lib/markdown-dollars"
+import { htmlSteps } from "../lib/markdown-html"
 import {
   fileUrls,
   proseFiles,
@@ -51,14 +51,7 @@ const components = {
 const remarkPlugins = [...Object.values(defaultRemarkPlugins), fileUrls]
 const messagePlugins = [...remarkPlugins, lineBreaks]
 
-// The sanitizer keeps a link's and an image's schemes to the web's; it
-// is all rehype-harden did, as Streamdown lets every prefix and scheme
-// through, but harden also blocked a path to a local file (ADR 0063).
-const rehypePlugins = [
-  defaultRehypePlugins.raw,
-  defaultRehypePlugins.sanitize,
-  proseFiles,
-]
+const rehypePlugins = [...htmlSteps, proseFiles]
 
 /** None of Streamdown's own: a code block draws Banda's actions
  * (`markdown-code`), a table its own (`markdown-table`), a diagram its

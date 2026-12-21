@@ -4,35 +4,47 @@
  * again in its message's text by its place among them, as the page draws
  * them in that order.
  */
-import type { Nodes, Table } from "mdast"
-import { fromMarkdown } from "mdast-util-from-markdown"
-import { gfmFromMarkdown } from "mdast-util-gfm"
-import { toString } from "mdast-util-to-string"
-import { gfm } from "micromark-extension-gfm"
+import type { Element, ElementContent, Root } from "hast"
+import { bodyOf } from "./markdown-html"
 
 /** The `nth` table of `markdown`, from 0, as rows of its cells' words,
- * its head first; none where it has fewer, or where that one is written
- * in HTML. Counted as the page draws them in a reply's body: a table of
- * HTML counts, and a note's tables do not (`MarkdownTable`). */
+ * its head first. Count only the tables the page draws in the body,
+ * including HTML and leaving notes out, as `MarkdownTable` does (#4070). */
 export function tableOf(markdown: string, nth: number): string[][] | null {
-  const tree = fromMarkdown(markdown, {
-    extensions: [gfm()],
-    mdastExtensions: [gfmFromMarkdown()],
-  })
-  const tables: (Table | null)[] = []
-  const walk = (node: Nodes) => {
-    if (node.type === "table") tables.push(node)
-    else if (node.type === "html")
-      tables.push(...Array.from(node.value.matchAll(/<table\b/gi), () => null))
-    else if (node.type !== "footnoteDefinition" && "children" in node)
-      node.children.forEach(walk)
+  let at = 0
+  const find = (node: Root | Element): Element | undefined => {
+    for (const child of node.children) {
+      if (child.type !== "element") continue
+      if (
+        child.tagName === "section" &&
+        child.properties.dataFootnotes !== undefined
+      )
+        continue
+      if (child.tagName === "table" && at++ === nth) return child
+      const found = find(child)
+      if (found) return found
+    }
   }
-  walk(tree)
-  return (
-    tables[nth]?.children.map((row) =>
-      row.children.map((cell) => toString(cell))
-    ) ?? null
-  )
+  const table = find(bodyOf(markdown))
+  if (!table) return null
+  // Only the rows of this table. A table inside a cell has its own turn
+  // in the order above.
+  return elements(table)
+    .flatMap(elements)
+    .filter((row) => row.tagName === "tr")
+    .map((row) => elements(row).map(words))
+}
+
+function elements(node: Element): Element[] {
+  return node.children.filter((child) => child.type === "element")
+}
+
+function words(node: ElementContent): string {
+  if (node.type === "text") return node.value
+  if (node.type !== "element") return ""
+  if (node.tagName === "br") return "\n"
+  if (node.tagName === "img") return String(node.properties.alt ?? "")
+  return node.children.map(words).join("")
 }
 
 /** Rows as CSV (RFC 4180): a cell with a comma, a quote or a line break

@@ -1395,7 +1395,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Open as Pane above it are the Pane `agents.table` (its Task, message and
   which table of it), which the action `agents.table.show` peeks or keeps:
   it reads the message with `agents.task`, finds the table again in its
-  Markdown (`tableOf`), and draws its rows as CSV with the window's CSV
+  Markdown (`tableOf`) by the order of the body tables after HTML parsing
+  and sanitizing, and draws its rows as CSV with the window's CSV
   previewer, Files' table.
 - **A diagram and a Visual open larger the same two ways** (ADR 0193;
   #3636), their buttons above them, always shown (`LookButtons` of
