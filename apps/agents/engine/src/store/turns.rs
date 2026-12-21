@@ -1,10 +1,10 @@
 //! A Task's turns as code outside the turn core asks for them (#3189): those
 //! that wait, the last that failed, those Banda opened by telling, the
 //! Tasks with one going on, a new one that waits, and those its session
-//! holds no more (#4733).
+//! holds no more (#4733). A new session reads the ended turns only (#5006).
 
-use super::{TURN, Turn, read_turn, word};
-use crate::model::{ItemId, Opener, ThreadId, TurnId, TurnState};
+use super::{ITEM, TURN, Turn, read_item, read_turn, unended, word};
+use crate::model::{Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use banda_kernel::{AgentId, Error};
 use rusqlite::{Connection, params};
 
@@ -101,4 +101,43 @@ pub fn forget_turns(sql: &Connection, thread: ThreadId, but: Option<TurnId>) -> 
         params![thread, queued_word(), but],
     )?;
     Ok(())
+}
+
+/// The entries a new session may read, up to and including `through`
+/// or all ended turns. Exclude messages still in the queue or withdrawn.
+/// An opening message belongs to its turn by `message`, even when queued
+/// while another turn ran.
+pub(crate) fn ended_items(
+    sql: &Connection,
+    task: ThreadId,
+    through: Option<TurnId>,
+) -> Result<Vec<Item>, Error> {
+    let mut statement = sql.prepare_cached(&format!(
+        "WITH ended AS (
+             SELECT id, message FROM agents_turns
+             WHERE thread = ?1 AND state NOT IN (?3, ?4, ?5)
+               AND (?2 IS NULL OR rowid <= (SELECT rowid FROM agents_turns WHERE thread = ?1 AND id = ?2))
+         )
+         {ITEM} WHERE thread = ?1 AND sub IS NULL AND crew IS NULL
+           AND (turn IN (SELECT id FROM ended) OR id IN (SELECT message FROM ended))
+         ORDER BY rowid"
+    ))?;
+    let [queued, running, withdrawn] = unended();
+    let rows = statement.query_map(
+        params![task, through, queued, running, withdrawn],
+        read_item,
+    )?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// A retry reuses a failed turn's message. It is the current request
+/// again, so a handoff must not also quote it as an earlier message.
+pub(crate) fn before_prompt(
+    sql: &Connection,
+    thread: ThreadId,
+    message: ItemId,
+) -> Result<Vec<Item>, Error> {
+    let mut items = ended_items(sql, thread, None)?;
+    items.retain(|item| item.id != message);
+    Ok(items)
 }
