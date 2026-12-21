@@ -60,9 +60,8 @@ export type Stores = {
    * of a host's Tasks counts it: `panes` merges them. None of a host out
    * of reach, whose Panes no look reaches. */
   beside: Map<string, Lists>
-  /** The other hosts out of the Window's reach since they last listed,
-   * whose lists stand marked as last heard (`markAway`), until their
-   * Watches list again. */
+  /** The other hosts whose rows stand marked as last heard (`markAway`),
+   * all or some, until their Watches have listed each again. */
   away: Set<string>
   /** What left a Project for another, as its Watch said, until the
    * Window put the Panes that showed it again there (`window/moved.ts`). */
@@ -189,13 +188,13 @@ function mergedLists(hosts: ReadonlyMap<string, Lists>): Lists {
  * yet, as before its Tasks are read, has no Arc to miss), and a host out
  * of reach whose list holds an Arc, which may have been written to since.
  */
-function arcsIn({ hosts, sums, away }: Stores): ArcsSum {
+function arcsIn({ hosts, sums }: Stores): ArcsSum {
   let unread = 0
   let partial = false
   for (const [host, project, listed] of firstLists(hosts)) {
     const said = sums.get(host)?.[project]
     unread += said ?? 0
-    partial ||= away.has(host)
+    partial ||= listed.some((one) => one.away)
       ? listed.some((one) => one.arc !== undefined)
       : said === undefined && listed.some((one) => one.task !== false)
   }
@@ -204,12 +203,17 @@ function arcsIn({ hosts, sums, away }: Stores): ArcsSum {
 
 /** Takes what host `host`'s Watches list now: the items hold it with
  * every other host's, another host's marked as that host's (`onHost`).
- * `sums` is what its lists said of their Arcs (`Report.arcs`). */
+ * `sums` is what its lists said of their Arcs (`Report.arcs`). The
+ * Watches say theirs one by one: a Project's Tasks that stand as last
+ * heard (`markAway`) stand whole, with their sum, while the Watch of one
+ * of them is `silent`, so a host that breaks off again before it spoke
+ * loses none. */
 export function takeLists(
   stores: Stores,
   lists: Lists,
   host = HERE,
-  sums: Sums = {}
+  sums: Sums = {},
+  silent: (project: ProjectId, row: Listed) => boolean = () => false
 ): void {
   const placed = host === HERE ? lists : onHost(lists, host)
   // The Tasks, and apart what is none (`Listed.task`): each Project in
@@ -220,10 +224,19 @@ export function takeLists(
     tasks[key as ProjectId] = listed.filter((one) => one.task !== false)
     rest[key as ProjectId] = listed.filter((one) => one.task === false)
   }
+  const arcs = { ...sums }
+  let stands = false
+  for (const [key, listed] of Object.entries(stores.hosts.get(host) ?? {})) {
+    const project = key as ProjectId
+    if (!listed.some((row) => row.away && silent(project, row))) continue
+    stands = true
+    tasks[project] = listed
+    arcs[project] = stores.sums.get(host)?.[project]
+  }
   stores.hosts.set(host, tasks)
-  stores.sums.set(host, sums)
+  stores.sums.set(host, arcs)
   stores.beside.set(host, rest)
-  stores.away.delete(host)
+  if (!stands) stores.away.delete(host)
   merge(stores)
 }
 
@@ -260,9 +273,7 @@ export function markAway(
   let marked = false
   for (const name of names) {
     const said = stores.hosts.get(name)
-    // Away already, it is marked again only for what `mark` adds.
-    if (name === HERE || !said || (stores.away.has(name) && !mark.unfit))
-      continue
+    if (name === HERE || !said) continue
     stores.away.add(name)
     stores.hosts.set(name, withAll(said, { away: true, ...mark }))
     // A Pane that called there calls no one meanwhile: no look reaches

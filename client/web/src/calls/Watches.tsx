@@ -35,7 +35,7 @@ import {
 } from "./stores"
 import { AS_OF, followRows } from "./as-of"
 import { useLowBattery } from "./battery"
-import { runs, watches } from "../registry"
+import { moduleOf, runs, watches } from "../registry"
 import { type Bandas, otherBanda, unfitSaid } from "../machines/words"
 import type { Telling } from "../problems/keep"
 import { useListedOn } from "../window/machines"
@@ -65,11 +65,12 @@ export const Watches = memo(function Watches({
 }) {
   const stores = useContext(StoresContext)
   const [reports, setReports] = useState<Record<string, Heard>>({})
-  // Another host's says nothing before its first report, so what it
-  // listed before it went away stands until then; with no Project, it
-  // has none to wait for.
-  const [told, setTold] = useState(host === undefined)
-  const says = told || projects.length === 0
+  // Another host's says nothing before its first report, as which Apps
+  // it runs may not be known yet; with no Project, it has none to wait for.
+  const says =
+    host === undefined ||
+    projects.length === 0 ||
+    Object.keys(reports).length > 0
   // What each Watch said left its Project, to take each once: its
   // list only grows, until it reads anew and starts another.
   const taken = useRef(new Map<string, readonly Left[]>())
@@ -84,7 +85,6 @@ export const Watches = memo(function Watches({
       }
       if (left) taken.current.set(key, left)
       else taken.current.delete(key)
-      if (heard) setTold(true)
       setReports((reports) => {
         const before = reports[key]
         if (
@@ -116,39 +116,54 @@ export const Watches = memo(function Watches({
     for (const project in lists) lists[project] = folded(lists[project]!)
     return { lists, sums }
   }, [reports])
-  useEffect(() => {
-    if (says) takeLists(stores, lists, host, sums)
-  }, [stores, lists, sums, host, says])
-
-  const drawn = watches
-    .filter(({ module }) =>
-      host === undefined
-        ? runs(module, modules)
-        : module.engine && modules.includes(module.id)
-    )
-    .flatMap(({ watch, module }) =>
-      projects.map((project) => {
-        const key = `${module.id}:${project.id}`
-        return (
-          <One
-            key={key}
-            id={key}
-            watch={watch}
-            engine={engine}
-            project={project.id}
-            host={host}
-            hear={hear}
-          />
+  const asked = useMemo(
+    () =>
+      watches
+        .filter(({ module }) =>
+          host === undefined
+            ? runs(module, modules)
+            : module.engine && modules.includes(module.id)
         )
-      })
+        .flatMap(({ watch, module }) =>
+          projects.map(({ id }) => ({
+            key: keyOf(module.id, id),
+            watch,
+            project: id,
+          }))
+        ),
+    [host, modules, projects]
+  )
+  useEffect(() => {
+    if (!says) return
+    const silent = new Set(
+      asked.map(({ key }) => key).filter((key) => !reports[key])
     )
+    takeLists(stores, lists, host, sums, (project, { pane }) =>
+      silent.has(keyOf(moduleOf(pane.kind), project))
+    )
+  }, [stores, asked, reports, lists, sums, host, says])
+
   return (
     <>
-      {drawn}
+      {asked.map(({ key, watch, project }) => (
+        <One
+          key={key}
+          id={key}
+          watch={watch}
+          engine={engine}
+          project={project}
+          host={host}
+          hear={hear}
+        />
+      ))}
       {host === undefined && <Elsewhere />}
     </>
   )
 })
+
+/** What `module`'s Watch of `project` goes by. */
+const keyOf = (module: string | undefined, project: ProjectId) =>
+  `${module}:${project}`
 
 /**
  * One Watches for each other host that is live (ADR 0081, decision 4),

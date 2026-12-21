@@ -761,7 +761,9 @@ export type WatchProps = {
   /**
    * Says what the Project lists now; called on each change, first once
    * the module has read its list. What calls in the first
-   * report already was, and is no news (ADR 0011, decision 6).
+   * report already was, and is no news (ADR 0011, decision 6). Another
+   * machine's Tasks stand as last heard until then, so one whose engine
+   * refuses the list reports an empty one.
    */
   report: (report: Report) => void
 }
