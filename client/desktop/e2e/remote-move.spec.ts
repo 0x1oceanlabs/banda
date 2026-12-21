@@ -110,8 +110,7 @@ async function onBoth() {
   }
 }
 
-/** The Panes this machine's window shows, as its engine keeps them. */
-function panesOf(): {
+type Pane = {
   id: string
   project: string
   kind: string
@@ -120,13 +119,17 @@ function panesOf(): {
     thread?: string | null
     terminal?: string | null
   }
-}[] {
-  const { workspaces } = JSON.parse(window!.banda("call", "workspaces.list")).ok
-  const all: ReturnType<typeof panesOf> = workspaces.flatMap(
-    (one: { columns: { panes: [] }[] }) =>
-      one.columns.flatMap((column) => column.panes)
-  )
-  return all.filter((pane) => pane.kind !== "agents.task" || pane.args.thread)
+}
+
+/** The Panes this machine's window shows, as its engine keeps them for
+ * it: the window's own arrangement, a tab's at a door. */
+async function panesOf() {
+  const { workspaces } = (await window!.asWindow("workspaces.list")) as {
+    workspaces: { columns: { panes: Pane[] }[] }[]
+  }
+  return workspaces
+    .flatMap((one) => one.columns.flatMap((column) => column.panes))
+    .filter((pane) => pane.kind !== "agents.task" || pane.args.thread)
 }
 
 /** The card's "Move to Project", open: this machine's other Projects,
@@ -169,19 +172,19 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
   const was = git(here, "status", "--porcelain")
   const head = git(here, "rev-parse", "HEAD")
   // Files beside the Thread, in its Group, on a folder of this machine.
-  const [lead] = panesOf()
+  const [lead] = await panesOf()
   const files = { dir: here, open: [], selected: "feed.txt" }
   const place = { to: "group", pane: lead!.id }
-  window!.banda(
-    "call",
-    "workspaces.open",
-    "--params",
-    JSON.stringify({ project: ours, kind: "files.tree", args: files, place })
-  )
+  await window!.asWindow("workspaces.open", {
+    project: ours,
+    kind: "files.tree",
+    args: files,
+    place,
+  })
   await expect
-    .poll(() => panesOf().map((pane) => pane.kind))
+    .poll(async () => (await panesOf()).map((pane) => pane.kind))
     .toEqual(["agents.task", "files.tree"])
-  const [, beside] = panesOf()
+  const [, beside] = await panesOf()
   // And a shell, which waits for what is typed: its header says where
   // it is once the engine said what runs in it.
   const shell = { terminal: null, title: "Terminal", shell: true, done: null }
@@ -191,11 +194,15 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
     args: shell,
     place,
   }
-  window!.banda("call", "workspaces.open", "--params", JSON.stringify(opened))
+  await window!.asWindow("workspaces.open", opened)
   await expect
-    .poll(() => panesOf().find((pane) => pane.kind === "terminal.terminal"))
+    .poll(async () =>
+      (await panesOf()).find((pane) => pane.kind === "terminal.terminal")
+    )
     .toMatchObject({ args: { terminal: expect.any(String) } })
-  const idle = panesOf().find((pane) => pane.kind === "terminal.terminal")!
+  const idle = (await panesOf()).find(
+    (pane) => pane.kind === "terminal.terminal"
+  )!
   await expect(
     page.locator(`section[data-tile="${idle.id}"] header`)
   ).toContainText("banda")
@@ -267,8 +274,8 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
   // the Thread's, and Files, on arc's folder from its top, with no row
   // of this machine's picked.
   await expect
-    .poll(() =>
-      panesOf().map(({ id, project, args }) => [
+    .poll(async () =>
+      (await panesOf()).map(({ id, project, args }) => [
         id,
         project,
         args.selected ?? null,
@@ -282,7 +289,10 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
   // The shell that waited is a fresh one there, and the one it was
   // stopped where it ran.
   await expect
-    .poll(() => panesOf().find((pane) => pane.id === idle.id)?.args.terminal)
+    .poll(
+      async () =>
+        (await panesOf()).find((pane) => pane.id === idle.id)?.args.terminal
+    )
     .not.toBe(idle.args.terminal)
   await expect.poll(() => typed(idle.args.terminal!)).toBe("gone")
   await expect(
@@ -388,14 +398,17 @@ test("Move to Project… in the Pane's Thread menu opens Move Thread, and a Proj
   // A window that was closed as it moved still has its Pane in the
   // Project it left: as it opens, that Project says where it went, and
   // the Pane follows (ADR 0150, decision 7).
-  const id = panesOf()[0].args.thread
-  expect(panesOf().map((pane) => pane.project)).toEqual([beside])
+  const panes = await panesOf()
+  const id = panes[0]!.args.thread
+  expect(panes.map((pane) => pane.project)).toEqual([beside])
   const back = { thread: id, from: beside, to: ours, panes: [], projects: [] }
-  window!.banda("call", "workspaces.follow", "--params", JSON.stringify(back))
-  expect(panesOf().map((pane) => pane.project)).toEqual([ours])
+  await window!.asWindow("workspaces.follow", back)
+  await expect
+    .poll(async () => (await panesOf()).map((pane) => pane.project))
+    .toEqual([ours])
   await page.reload()
   await expect
-    .poll(() => panesOf().map((pane) => pane.project))
+    .poll(async () => (await panesOf()).map((pane) => pane.project))
     .toEqual([beside])
   await expect(thread).toContainText("Moved here from “banda”.")
 })
