@@ -92,6 +92,8 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
     () => ({
       focus: () => undefined,
       open: (project, opened, from, place) =>
+        // Beside this Pane there is nothing: its window is its own.
+        place !== "apart" &&
         device.popped.ask({
           open: { project, pane: opened, from, ...(place && { place }) },
         }),

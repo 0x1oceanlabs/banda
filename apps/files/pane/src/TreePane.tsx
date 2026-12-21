@@ -22,7 +22,8 @@
  * The Agents' work shows on it (decisions 3 and 9): the row of the file
  * each running turn works on pulses in its Agent's colour, and a quiet
  * dot sits on what the turn of its Thread changed. Follow, off at first,
- * moves the pick and the file it opened to the file that Agent works on.
+ * moves the pick and the open file to the file that Agent works on, and
+ * shows that file in the side panel's other tile (#4635).
  *
  * It shows its folder three ways over one pick (decision 3, step F6): the
  * tree, Columns, or a Gallery, by Ctrl+1, 2 and 3 or its header; and the
@@ -152,6 +153,7 @@ import {
   wholeOf,
   within,
 } from "./where"
+import { filePane } from "./FilePane"
 import { holding, moveFile, workedAt, workedIn } from "./work"
 import { peeked } from "./peek"
 import type { Undoable } from "./undo"
@@ -463,6 +465,7 @@ function FolderView({
   file,
   home,
   projectTop,
+  open: openPane,
   showing,
   thumbnails,
   pinned,
@@ -496,7 +499,7 @@ function FolderView({
   const tree = useRef<FolderTreeHandle>(null)
   const area = useRef<HTMLDivElement>(null)
   const filterField = useRef<HTMLInputElement>(null)
-  // The file this tree opened last, which Follow moves.
+  // The file this tree opened last or Follow went to, which it moves on.
   const opened = useRef<string | null>(null)
 
   // The folders open and the row picked, as the tree says them; kept
@@ -1041,10 +1044,12 @@ function FolderView({
       setWaiting(false)
       const path = within(here, to.path)
       if (path) setPicked(path)
-      opened.current =
-        moveFile(project, opened.current, to.path, to.line) ?? opened.current
+      moveFile(project, opened.current, to.path, to.line)
+      opened.current = to.path
+      // In sight beside the tree, by the file it moved or a new one.
+      openPane(paneOf(filePane, { path: to.path, line: to.line }), "apart")
     },
-    [here, project]
+    [here, project, openPane]
   )
   const [looked, setLooked] = useState(0)
   useEffect(() => {

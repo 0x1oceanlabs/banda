@@ -61,23 +61,14 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
     tree.getByRole("treeitem", { name, exact: true })
   await row("src").click()
   await expect(row("util.ts")).toBeVisible()
-  // A file opened beside it: the one Follow moves.
+  // A file opened from it, a tab before its own: the one Follow moves.
   await row("README.md").dblclick()
   const readme = page.getByRole("region", { name: "README.md", exact: true })
   await expect(readme).toBeVisible()
-  // Its tab carried below the tree, so the two are seen together.
-  const card = (await nextCard(page).boundingBox())!
-  const from = (await cardTab(page, "README.md").boundingBox())!
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(card.x + card.width - 200, card.y + card.height - 150, {
-    steps: 8,
-  })
-  await page.mouse.up()
-  await expect(
-    nextCard(page).locator("[data-tabs='1'] [data-carries]")
-  ).toHaveCount(1)
+  await cardTab(page, "Work").click()
   await expect(tree).toBeVisible()
+  const lower = nextCard(page).locator("[data-tabs='1'] [data-carries]")
+  await expect(lower).toHaveCount(0)
 
   // Follow is off at first, and kept with the Pane once on.
   const follow = pane.getByRole("button", { name: "Follow the Agent" })
@@ -89,7 +80,8 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
   )
 
   // The turn reads notes.md at its line 2: the row pulses, and Follow
-  // picks it and takes the file there.
+  // picks it and takes the file there, below the tree, as the panel splits
+  // for it (#4635). The keys stay in the composer.
   await composer.click()
   await composer.fill("walk the files")
   await composer.press("Enter")
@@ -99,7 +91,10 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
   await expect(row("notes.md")).toHaveAttribute("aria-selected", "true")
   const notes = page.getByRole("region", { name: "notes.md", exact: true })
   await expect(notes).toBeVisible()
+  await expect(lower).toHaveCount(1)
+  await expect(tree).toBeVisible()
   await expect(readme).toHaveCount(0)
+  await expect(composer).toBeFocused()
   await page.screenshot({ path: "test-results/files-agent-read.png" })
 
   // It edits src/util.ts at its line 2: the pulse goes there, and Follow
@@ -120,6 +115,8 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
     "2"
   )
   await expect(notes).toHaveCount(0)
+  await expect(lower).toHaveCount(1)
+  await expect(tree).toBeVisible()
   await page.screenshot({ path: "test-results/files-agent-follow.png" })
 
   // The turn ends: nothing pulses, Follow stays on, and what the turn

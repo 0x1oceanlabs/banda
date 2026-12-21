@@ -16,9 +16,10 @@ import {
   heightsOf,
   share,
   widthIn,
+  type Workspaces,
 } from "../tiling/model"
 import { inSight } from "../tiling/beside"
-import { closing, openingFrom, openingHere } from "../tiling/opening"
+import { apart, closing, openingFrom, openingHere } from "../tiling/opening"
 import type { Frame } from "../tiling/PaneFrame"
 import type { useTiling } from "../tiling/useTiling"
 import type { Shell } from "./actions"
@@ -51,19 +52,27 @@ export function useFrame({
       focus: (entry) =>
         change((w) => (inSight(w, entry) ? focusEntry(w, entry) : undefined)),
       // A Pane that comes as the Sheet comes so, asked for from a tile too.
-      open: (project, pane, ...asked) =>
-        sheetsOf(pane)
-          ? parts.open(pane, project)
-          : change((w) =>
-              // The new window's card keeps the Person in its Task.
-              (parts.here.get().next ? openingHere : openingFrom)(
-                w,
-                project,
-                pane,
-                parts.placing(),
-                ...asked
-              )
-            ),
+      open: (project, pane, from, place) => {
+        if (place === "apart") {
+          // Only the new window's panel has two tiles.
+          if (!parts.here.get().next) return
+          const step = (w: Workspaces) => apart(w, project, pane, from)
+          void change(step)
+          return change(step)
+        }
+        if (sheetsOf(pane)) return parts.open(pane, project)
+        return change((w) =>
+          // The new window's card keeps the Person in its Task.
+          (parts.here.get().next ? openingHere : openingFrom)(
+            w,
+            project,
+            pane,
+            parts.placing(),
+            from,
+            place
+          )
+        )
+      },
       update,
       name,
       close: (entry) => change(() => closing(entry)),

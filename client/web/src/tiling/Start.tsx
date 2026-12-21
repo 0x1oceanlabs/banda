@@ -108,7 +108,7 @@ function StartPane({
   const { runs } = usePaneHandles(owner, run, onHost)
   const handle = useMemo<Handle>(
     () => ({
-      open: (next: PaneState, _place?: Place, into = project) =>
+      open: (next: PaneState, _place?: Place | "apart", into = project) =>
         onStart(next, into),
       update: (next: Args) => {
         // Kept, so what was sent still shows should the Pane not land here.
