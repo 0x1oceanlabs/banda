@@ -816,6 +816,7 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Waiting, Refusal> {
         if store::thread(tx.sql(), thread)?.is_none() {
             return Err(Refusal::not_found("There is no such Task.").into());
         }
+        store::arc_talk::not_across(tx.sql(), thread)?;
         store::keep_watcher(tx.sql(), thread, watcher)?;
         let goes_on = store::goes_on(tx.sql(), thread)?;
         Ok(Waiting {
@@ -860,7 +861,8 @@ pub fn end_watch(
 /// Carries a queued end of a watch to its Project. The rule is asked again
 /// each time it leaves, a day on at most: a Project the Person named since
 /// its watch was kept hears that the watch ended, and none of what the
-/// Task replied.
+/// Task replied; nor does any of a Task that carries an Arc's conversation
+/// since (`store::arc_talk`).
 pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(End {
         id,
@@ -874,12 +876,16 @@ pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
     // Its watch was kept for a Project trusted: what is asked now is what
     // the Person said of it by name.
     if ended.news.is_some() {
-        match project.read(move |sql| named(sql, to)).await {
-            Ok(true) => {
+        let on = ended.on;
+        let asked =
+            move |sql: &Connection| Ok((named(sql, to)?, store::arc_talk::carries(sql, on)?));
+        match project.read(asked).await {
+            Ok((true, _)) => {
                 let why = "its Person said so of your Project since you began to wait.";
-                ended.news = Some(waits::left_out(ended.on, why));
+                ended.news = Some(waits::left_out(on, why));
             }
-            Ok(false) => {}
+            Ok((false, true)) => ended.news = Some(waits::left_out(on, store::arc_talk::ACROSS)),
+            Ok((false, false)) => {}
             Err(error) => return Outcome::Retry(error.to_string()),
         }
     }

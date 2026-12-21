@@ -4,12 +4,40 @@
 //! never cleared: a fork keeps it with its source deleted or moved, a
 //! side chat as it is detached, and an Arc turned back what it was told.
 //! A move carries it with the row. An Arc's memory stays home, and a copy
-//! of it is the same memory: no other Project's Arc reads such a Task
-//! (`entries::for_arc`), nor is woken for it (`wakes::picked`).
+//! of it is the same memory: no Agent of another Project reads such a
+//! Task (`entries::for_arc`), waits on it for its reply (`elsewhere::watched`,
+//! `elsewhere::carry_end`), is shown its Questions (`points::pointed`,
+//! `pointer_watch`) or its card (`agents.cards`), and no other Project's
+//! Arc is woken for it (`wakes::picked`, `wakes::at_turn`).
 
-use crate::model::ThreadId;
-use banda_kernel::Error;
+use crate::model::{ListedThread, ThreadId};
+use banda_kernel::{Error, Refusal};
 use rusqlite::{Connection, OptionalExtension, params};
+use std::collections::HashSet;
+
+/// What an Agent of another Project is told of such a Task, whatever it
+/// asked: the same words each time.
+pub(crate) const ACROSS: &str = "An Arc's Task, or one forked from it or beside it, is not read \
+                                 from another Project: ask it with `send`.";
+
+/// Refuses `thread` to an Agent of another Project where it carries an
+/// Arc's conversation.
+pub(crate) fn not_across(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    match carries(sql, thread)? {
+        true => Err(Refusal::forbidden(ACROSS).into()),
+        false => Ok(()),
+    }
+}
+
+/// Leaves out of `threads` those that carry an Arc's conversation.
+pub(crate) fn leave_out(sql: &Connection, threads: &mut Vec<ListedThread>) -> Result<(), Error> {
+    let mut carried =
+        sql.prepare("SELECT id FROM agents_threads WHERE arc_talk OR kind = 'arc'")?;
+    let carried = (carried.query_map([], |row| row.get::<_, ThreadId>(0))?)
+        .collect::<Result<HashSet<_>, _>>()?;
+    threads.retain(|task| !carried.contains(&task.thread.id));
+    Ok(())
+}
 
 /// Whether `thread` carries an Arc's conversation: an Arc's Task does by
 /// its kind still, whatever its row says.
