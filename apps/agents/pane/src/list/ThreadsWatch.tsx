@@ -78,15 +78,25 @@ export const threadsInbox: Inboxed<InboxView> = {
     report,
     view,
   }: WatchProps & { view: InboxView }) {
+    // Reported once its marks moved, as the Watch reads once they did.
+    const [over, setOver] = useState<readonly unknown[]>()
     useEffect(() => {
-      void move.over(engine, project, host)
+      let gone = false
+      void move.over(engine, project, host).then(() => {
+        if (!gone) setOver([engine, project, host])
+      })
+      return () => {
+        gone = true
+      }
     }, [engine, project, host])
+    const moved =
+      over?.[0] === engine && over[1] === project && over[2] === host
     return (
       <ThreadsReport
         engine={engine}
         project={project}
         report={report}
-        list={view.list}
+        list={moved ? view.list : undefined}
         doings={view.doings}
         refused={false}
       />

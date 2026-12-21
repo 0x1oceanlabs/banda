@@ -44,7 +44,13 @@ export function takeInbox(
       for (const [key, value] of Object.entries(piece.head ?? {}))
         if (value === null) delete list[key]
         else list[key] = value
-      return { ...view, list: withLeft(list as unknown as ThreadList) }
+      // Those that left are taken anew only as the engine says them anew:
+      // the same ones else, so none is followed again.
+      const now = list as unknown as ThreadList
+      return {
+        ...view,
+        list: "went" in (piece.head ?? {}) ? withLeft(now) : now,
+      }
     }
     case "doing":
       return (

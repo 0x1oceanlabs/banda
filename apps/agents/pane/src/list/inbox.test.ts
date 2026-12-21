@@ -61,3 +61,25 @@ test("before its list, the inbox's changes and doings are let go", () => {
   const moved: InboxPiece = { type: "moved", project, module: "agents" }
   expect(takeInbox(undefined, moved)).toBeUndefined()
 })
+
+test("a change that says nothing of those that left keeps them the same, and where the list stands moves with it", () => {
+  const first = takeInbox(
+    undefined,
+    listed({
+      at: 5,
+      tasks: [row("t1", 10)],
+      went: [{ thread: "t9", to: "q" as ProjectId }],
+    } as ThreadList)
+  )
+  const left = (first?.list as { left?: unknown }).left
+  const moved = takeInbox(first, {
+    type: "moved",
+    project,
+    module: "agents",
+    rows: [row("t1", 40)] as never,
+    head: { at: 9 },
+  })
+  expect(moved?.list.at).toBe(9)
+  // The same ones, so the window follows none of them again.
+  expect((moved?.list as { left?: unknown }).left).toBe(left)
+})
