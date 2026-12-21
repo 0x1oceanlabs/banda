@@ -4,8 +4,8 @@
 //! never cleared: a fork keeps it with its source deleted or moved, a
 //! side chat as it is detached, and an Arc turned back what it was told.
 //! A move carries it with the row. An Arc's memory stays home, and a copy
-//! of it is the same memory: no other Project's Arc reads such a Task,
-//! finds it, or hears its news.
+//! of it is the same memory: no other Project's Arc reads such a Task
+//! (`entries::for_arc`), nor is woken for it (`wakes::picked`).
 
 use crate::model::ThreadId;
 use banda_kernel::Error;
