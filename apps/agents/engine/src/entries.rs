@@ -12,8 +12,8 @@
 
 use crate::model::{
     Body, Crew, CrewId, CrewState, FromTask, Input, IssueState, Item, ItemId, PlanStep,
-    QuestionState, SentBody, Subagent, SubagentId, SubagentState, TaskKind, ThreadId,
-    ThreadSummary, ToolContent, ToolKind, ToolStatus, TurnId, TurnState, TurnView,
+    QuestionState, SentBody, Subagent, SubagentId, SubagentState, ThreadId, ThreadSummary,
+    ToolContent, ToolKind, ToolStatus, TurnId, TurnState, TurnView,
 };
 use crate::own_asks;
 use crate::rules::title::one_line;
@@ -397,7 +397,8 @@ const ONLY_AN_ARC: &str = "Only an Arc reads a Task of another Project, of those
 /// of it, read for an Arc of another, which its own engine let read here
 /// ([`across`]). Only while this Project is trusted, its Person takes that
 /// one's words (`elsewhere::reads_cards`) and they may read here; and no
-/// Arc's Task, which holds its Person's words and its memory (#3418). It
+/// Task that carries an Arc's conversation (`store::ARCS_TALK`), which
+/// holds its Person's words and its memory (#3418). It
 /// writes nothing, marks nothing seen, and reads a call's printed output
 /// to no one.
 pub async fn for_arc(call: &Call, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
@@ -410,12 +411,17 @@ pub async fn for_arc(call: &Call, ask: EntriesAsk) -> Result<TaskEntries, Refusa
     elsewhere::reads_cards(call).await?;
     // A Person this machine does not know reads nothing here.
     call.own(Right::Read).await?;
-    let read = read(here, ask.task, ask.before, ask.entry).await?;
-    if read.task.kind == TaskKind::Arc {
+    let task = ask.task;
+    if here
+        .read(move |sql| store::carries_arcs_talk(sql, task))
+        .await?
+    {
         return Err(Refusal::forbidden(
-            "An Arc's Task is not read from another Project: ask it with `send`.",
+            "An Arc's Task, or one forked from it or beside it, is not read from another \
+             Project: ask it with `send`.",
         ));
     }
+    let read = read(here, ask.task, ask.before, ask.entry).await?;
     if read
         .whole
         .as_ref()

@@ -1595,6 +1595,25 @@ pub fn switch(sql: &Connection, thread: ThreadId, harness: &str) -> Result<(), E
     Ok(())
 }
 
+/// The Tasks that carry an Arc's conversation, as the common table
+/// `arcs_talk(id)` of a query that starts `WITH RECURSIVE`: an Arc's
+/// Task, and each forked from one of them (ADR 0027) or beside one, a
+/// side chat (ADR 0209). An Arc's memory stays home (#3418), and a copy
+/// of it is the same memory, so none of them is read from another
+/// Project.
+pub const ARCS_TALK: &str = "arcs_talk(id) AS (
+        SELECT id FROM agents_threads WHERE kind = 'arc'
+        UNION SELECT t.id FROM agents_threads t JOIN arcs_talk a
+            ON t.forked_from = a.id OR t.side_of = a.id
+    )";
+
+/// Whether `thread` carries an Arc's conversation ([`ARCS_TALK`]).
+pub fn carries_arcs_talk(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    let carries =
+        format!("WITH RECURSIVE {ARCS_TALK} SELECT EXISTS (SELECT 1 FROM arcs_talk WHERE id = ?1)");
+    Ok(sql.query_row(&carries, params![thread], |row| row.get(0))?)
+}
+
 /// Makes a Thread of `kind` (ADR 0185), its Person's `main` Arc or not
 /// (ADR 0187), hearing the Projects in `hears`, as JSON, or every one.
 pub fn set_kind(
