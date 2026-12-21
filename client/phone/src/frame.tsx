@@ -39,7 +39,7 @@ import { type Drafts, drafts } from "./drafts"
 import type { Link, Native } from "./link"
 import { behind, settled } from "./losses"
 import { Fade, Glass, Notice } from "./glass"
-import { Icon, Mark, Sign } from "./icons"
+import { Dot, Icon, Mark, Sign } from "./icons"
 import { dim, sheet, size, tone, type, useLook, weight } from "./look"
 import { kept, owner, pair, type Paired } from "./pairing"
 import { PublicKey, Settings } from "./settings"
@@ -170,7 +170,7 @@ function Linked({
   const [paired, setPaired] = useState(() => kept(native))
   const [again, setAgain] = useState(false)
   const written = useMemo(
-    () => paired && drafts(native, owner(paired)),
+    () => paired && drafts(native, paired.scoped ? owner(paired) : undefined),
     [native, paired]
   )
   const cancel = useCallback(() => setAgain(false), [])
@@ -186,6 +186,7 @@ function Linked({
     <Pair
       native={native}
       link={link}
+      previous={paired}
       onCancel={paired ? cancel : undefined}
       onPaired={(next) => {
         setPaired(next)
@@ -199,14 +200,17 @@ function Pair({
   native,
   link,
   onPaired,
+  previous,
   onCancel,
 }: {
   native: Native
   link: Link
+  previous: Paired | undefined
   onPaired: (paired: Paired) => void
   onCancel?: () => void
 }) {
-  const [text, setText] = useState("")
+  const text = useRef("")
+  const [empty, setEmpty] = useState(true)
   const [asking, setAsking] = useState(false)
   const [said, setSaid] = useState<string>()
 
@@ -227,21 +231,28 @@ function Pair({
     return () => back.remove()
   }, [leave, onCancel])
 
-  const ask = () => {
+  const ask = (invitation: string) => {
     if (stop.current) return
     let asked: ReturnType<typeof pair>
     try {
-      asked = pair(native, link, text, NAME, (now, relay, paired) => {
-        if (now.state === "asked") return
-        stop.current = undefined
-        if (paired) return onPaired(paired)
-        setAsking(false)
-        setSaid(
-          now.state === "paired"
-            ? pairSaid.notKept
-            : notPaired(now, relay, link.why())
-        )
-      })
+      asked = pair(
+        native,
+        link,
+        invitation,
+        NAME,
+        (now, relay, paired) => {
+          if (now.state === "asked") return
+          stop.current = undefined
+          if (paired) return onPaired(paired)
+          setAsking(false)
+          setSaid(
+            now.state === "paired"
+              ? pairSaid.notKept
+              : notPaired(now, relay, link.why())
+          )
+        },
+        previous
+      )
     } catch (error) {
       return setSaid(error instanceof Error ? error.message : String(error))
     }
@@ -253,7 +264,7 @@ function Pair({
 
   const styles = useStyles()
   const look = useLook()
-  const off = asking || text.trim() === ""
+  const off = asking || empty
   return (
     <Hello>
       <Text style={styles.how}>{pairSaid.how}</Text>
@@ -262,16 +273,18 @@ function Pair({
         autoCapitalize="none"
         autoCorrect={false}
         editable={!asking}
-        onChangeText={setText}
-        onSubmitEditing={ask}
+        onChangeText={(value) => {
+          text.current = value
+          setEmpty(!value.trim())
+        }}
+        onSubmitEditing={({ nativeEvent }) => ask(nativeEvent.text)}
         placeholder={pairSaid.link}
         placeholderTextColor={look.muted}
         returnKeyType="go"
         selectionColor={look.foreground}
         style={styles.field}
-        value={text}
       />
-      <Main off={off} onPress={ask}>
+      <Main off={off} onPress={() => ask(text.current)}>
         {asking ? pairSaid.pairing : pairSaid.pair}
       </Main>
       {said ? <Text style={styles.calm}>{said}</Text> : null}
@@ -374,7 +387,10 @@ function Tasks({
     // A link that starts while the app is behind already is paused too.
     if (AppState.currentState === "background") heard("background")
     const state = AppState.addEventListener("change", heard)
-    return () => state.remove()
+    return () => {
+      ++turn
+      state.remove()
+    }
   }, [engine, link])
 
   const lost = status.state === "lost" || status.state === "away"
@@ -431,6 +447,10 @@ function Tasks({
   // ends clear of it.
   const [foot, setFoot] = useState(0)
   const [settings, setSettings] = useState(false)
+  const here = {
+    name: machine ?? listSaid.machine,
+    open: status.state === "open",
+  }
   const back = useCallback(() => setFront(0), [])
   const started = useCallback(
     (project: ProjectId, task: string) =>
@@ -479,10 +499,8 @@ function Tasks({
                 {listSaid.title}
               </Text>
               <View style={styles.under}>
-                <View
-                  style={[styles.dot, status.state === "open" && styles.dotOn]}
-                />
-                <Text style={styles.meta}>{machine ?? listSaid.machine}</Text>
+                <Dot open={here.open} />
+                <Text style={styles.meta}>{here.name}</Text>
               </View>
             </View>
           }
@@ -565,12 +583,7 @@ function Tasks({
           </View>
           {settings ? (
             <Settings
-              machines={[
-                {
-                  name: machine ?? listSaid.machine,
-                  open: status.state === "open",
-                },
-              ]}
+              machines={[here]}
               publicKey={link.key}
               onPair={onPair}
               onClose={() => setSettings(false)}
@@ -736,13 +749,6 @@ const useStyles = sheet((look) => ({
     paddingBottom: size.s2,
     paddingTop: size.s1,
   },
-  dot: {
-    backgroundColor: look.muted,
-    borderRadius: size.full,
-    height: size.s2,
-    width: size.s2,
-  },
-  dotOn: { backgroundColor: look.linked },
   meta: { ...type.meta, color: look.muted },
   empty: { ...type.ui, color: look.muted, padding: size.s3 },
   section: {

@@ -2,8 +2,16 @@ import { runsOn } from "@banda/contract"
 import { challengeMessage, pairedMessage } from "@banda/contract/door"
 import { afterEach, expect, test } from "vitest"
 
+import { drafts } from "./drafts"
 import { link } from "./link"
-import { type Asking, invitation, kept, pair, type Paired } from "./pairing"
+import {
+  type Asking,
+  invitation,
+  kept,
+  owner,
+  pair,
+  type Paired,
+} from "./pairing"
 import { type Fake, fakeNative, keyPair } from "./testing"
 import { notPaired } from "./words"
 
@@ -44,7 +52,7 @@ type Step = {
   said: string | undefined
 }
 
-const asked = (native: Fake, text: string) =>
+const asked = (native: Fake, text: string, previous?: Paired) =>
   new Promise<Step[]>((done) => {
     const started = link(native)
     restore = runsOn(started.runs)
@@ -61,7 +69,8 @@ const asked = (native: Fake, text: string) =>
           said: notPaired(asking, relay, started.why()),
         })
         if (asking.state !== "asked") done(states)
-      }
+      },
+      previous
     )
     if (typeof stop !== "function") done(states)
   })
@@ -91,6 +100,7 @@ test("the phone pairs by an invitation and keeps the pairing", async () => {
     device: "device-1",
     hostKey: host.key,
     address,
+    scoped: true,
   })
   expect(states[1]?.paired).toEqual(kept(native))
   expect(native.opened.get(1)?.address).toBe(address)
@@ -174,9 +184,16 @@ test("cancel, refusal and a failed write leave the current pairing usable", asyn
   const url = `http://relay:1/#${host.key}.${SECRET}`
   const started = link(native)
   restore = runsOn(started.runs)
-  const stop = pair(native, started, url, "Phone", () => {
-    throw new Error("cancelled")
-  })
+  const stop = pair(
+    native,
+    started,
+    url,
+    "Phone",
+    () => {
+      throw new Error("cancelled")
+    },
+    old
+  )
   expect(typeof stop).toBe("function")
   if (typeof stop === "function") stop()
   await new Promise((resolve) => setTimeout(resolve, 0))
@@ -184,7 +201,8 @@ test("cancel, refusal and a failed write leave the current pairing usable", asyn
   restore()
   const refused = await asked(
     native,
-    `http://relay:1/#${keyPair().key}.${SECRET}`
+    `http://relay:1/#${keyPair().key}.${SECRET}`,
+    old
   )
   expect(refused.at(-1)?.state).toBe("refused")
   expect(kept(native)).toEqual(old)
@@ -193,12 +211,48 @@ test("cancel, refusal and a failed write leave the current pairing usable", asyn
   native.write = () => {
     throw new Error("read-only")
   }
-  const failed = await asked(native, url)
+  const failed = await asked(native, url, old)
   expect(failed.at(-1)?.paired).toBeUndefined()
   expect(kept(native)).toEqual(old)
   restore?.()
   native.write = write
-  const allowed = await asked(native, url)
+  const allowed = await asked(native, url, old)
   expect(allowed.at(-1)?.paired?.hostKey).toBe(host.key)
   expect(kept(native)?.hostKey).toBe(host.key)
+})
+
+test("an unreadable or unsaved legacy draft spends no invitation", async () => {
+  const native = fakeNative()
+  const old = { hostKey: "before", address: "from before", device: "phone" }
+  native.write("paired.json", JSON.stringify(old))
+  drafts(native, undefined).keep("new", "private")
+  const host = door(native)
+  const url = `http://relay:1/#${host.key}.${SECRET}`
+  const { read, write } = native
+  native.read = () => {
+    throw new Error("locked")
+  }
+  await expect(asked(native, url, old)).rejects.toThrow("locked")
+  restore?.()
+  native.read = read
+  native.write = () => {
+    throw new Error("full")
+  }
+  await expect(asked(native, url, old)).rejects.toThrow("full")
+  restore?.()
+  expect(native.opened.size).toBe(0)
+  expect(kept(native)).toEqual(old)
+  expect(drafts(native, undefined).of("new")).toBe("private")
+  native.write = write
+  native.read = (name) => {
+    if (name === "paired.json") throw new Error("already read")
+    return read(name)
+  }
+  const allowed = await asked(native, url, old)
+  native.read = read
+  const next = kept(native)!
+  expect(allowed.at(-1)?.paired).toEqual(next)
+  expect(next.scoped).toBe(true)
+  expect(drafts(native, owner(old)).of("new")).toBe("private")
+  expect(drafts(native, owner(next)).of("new")).toBe("")
 })

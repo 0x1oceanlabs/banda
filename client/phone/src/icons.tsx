@@ -81,7 +81,20 @@ export function Sign({ name }: { name: string }) {
   )
 }
 
+/** Whether the link to a machine is open. */
+export function Dot({ open }: { open: boolean }) {
+  const styles = useStyles()
+  return <View style={[styles.dot, open && styles.dotOn]} />
+}
+
 const useStyles = sheet((look) => ({
+  dot: {
+    backgroundColor: look.muted,
+    borderRadius: size.full,
+    height: size.s2,
+    width: size.s2,
+  },
+  dotOn: { backgroundColor: look.linked },
   sign: {
     alignItems: "center",
     backgroundColor: look.raised,

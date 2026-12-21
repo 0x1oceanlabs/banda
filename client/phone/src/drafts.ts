@@ -12,18 +12,14 @@ const ORIGINAL = "drafts.json"
 const file = (owner: string) => `drafts-${owner}.json`
 type Files = Pick<Native, "read" | "write">
 
-/** Before another pairing can replace the old one, give the old drafts
- * their machine's name. A newer write to that machine always wins. A
- * failed move stops the switch, so no draft goes to another machine. */
-export function separate(native: Files, owner: string | undefined) {
+/** Copy the old pairing's drafts before spending an invitation. Until
+ * paired.json changes, the original is still the authoritative file,
+ * including after a cancellation, a refusal or a failed write. */
+export function separate(native: Files, owner: string) {
   const old = native.read(ORIGINAL)
-  if (!old) return
-  // An old file without a readable pairing has no known owner. Keep
-  // it apart from any new invitation, including the first one.
-  const name = file(owner ?? "unassigned")
-  if (native.read(name) === null) native.write(name, old)
-  native.write(ORIGINAL, "")
+  if (old) native.write(file(owner), old)
 }
+
 /** The most Tasks a draft is kept for: the oldest written goes first. */
 export const MOST = 50
 /** The longest draft kept, in characters: more is cut at its end. */
@@ -39,9 +35,7 @@ export type Drafts = {
 /** What the file holds, if it reads: the drafts, the oldest first. */
 function read(native: Files, name: string): Map<string, string> {
   try {
-    const held: unknown = JSON.parse(
-      native.read(name) ?? native.read(ORIGINAL) ?? "[]"
-    )
+    const held: unknown = JSON.parse(native.read(name) ?? "[]")
     if (!Array.isArray(held)) return new Map()
     return new Map(
       held.flatMap((one: unknown) =>
@@ -61,8 +55,8 @@ function read(native: Files, name: string): Map<string, string> {
 /** The drafts kept through `native`, read once and written at each
  * change. The bounds are the file's: what the app holds while it lives
  * is whole. */
-export function drafts(native: Files, owner: string): Drafts {
-  const name = file(owner)
+export function drafts(native: Files, owner: string | undefined): Drafts {
+  const name = owner === undefined ? ORIGINAL : file(owner)
   const kept = read(native, name)
   /** Whether the file is behind what is held: a write failed. */
   let stale = false
