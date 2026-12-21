@@ -24,8 +24,9 @@ export type VirtualListHandle = {
   /** Brings row `index` into the view: to its top, its middle, or as
    * near as needs. */
   scrollTo: (index: number, align?: "start" | "center" | "nearest") => void
-  /** The rows in view now, first to last. */
-  shown: () => { first: number; last: number }
+  /** The rows in view now, first to last, but one of which `slack` px or
+   * less show at the top. */
+  shown: (slack?: number) => { first: number; last: number }
   /** Gives the list the keys. */
   focus: () => void
 }
@@ -114,11 +115,11 @@ export function VirtualList({
         list.scrollTop = to
         setScroll(list.scrollTop)
       },
-      shown: () => {
+      shown: (slack = 0) => {
         const list = scroller.current
         const { first, last } = drawnAt(
           { ...range.current, overscan: 0 },
-          list?.scrollTop ?? 0
+          (list?.scrollTop ?? 0) + slack
         )
         return { first, last }
       },

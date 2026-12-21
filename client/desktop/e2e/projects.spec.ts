@@ -13,7 +13,9 @@ import {
   lineOf,
   nextCard,
   pictures,
+  sized,
   startWindow,
+  toSection,
   type Window,
 } from "./window"
 
@@ -186,4 +188,91 @@ test("before a Project is removed, the window says a message in one of its Tasks
   await asks.getByRole("button", { name: "Cancel" }).click()
   await expect(asks).toBeHidden()
   await expect(message).toHaveText("and then the tests")
+})
+
+test("a Project's sign is any icon of Lucide's, searched for or found in its group, and picked by hand or by the keys (#4878)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await cardTask(window, "Stay here")
+  await page.keyboard.press("Alt+Comma")
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  await expect(settings).toBeVisible()
+  await toSection(settings, "Projects")
+  const change = settings.getByRole("button", {
+    name: "Change the Project's sign",
+  })
+  await change.click()
+  await page.getByRole("tab", { name: "Icon", exact: true }).click()
+  const search = page.getByRole("combobox", { name: "Search icons" })
+  const icons = page.getByRole("listbox", { name: "Icons" })
+  const icon = (name: string) =>
+    icons.getByRole("option", { name, exact: true })
+  const sign = () => {
+    const [work] = JSON.parse(window.banda("call", "projects.list")).ok as {
+      sign: { kind: string; text: string }
+    }[]
+    return `${work!.sign.kind} ${work!.sign.text}`
+  }
+  // It has the keys as it opens, the 16 suggested first, and few of the
+  // icons drawn.
+  await expect(search).toBeFocused()
+  await expect(icon("terminal").first()).toBeVisible()
+  expect(await icons.getByRole("option").count()).toBeLessThan(200)
+  await pictures(window, "icon-picker", [1440])
+
+  // By a word, and the keys.
+  await search.fill("sailboat")
+  await search.press("Enter")
+  await expect.poll(sign).toBe("icon sailboat")
+  await expect(icon("sailboat")).toHaveAttribute("aria-selected", "true")
+  await search.fill("no such icon")
+  await expect(page.getByText("No icon for “no such icon”.")).toBeVisible()
+  // Esc takes the words, and the next one the picker.
+  await search.press("Escape")
+  await expect(search).toHaveValue("")
+  await search.press("ArrowDown")
+  await search.press("ArrowDown")
+  await search.press("ArrowRight")
+  await search.press("Enter")
+  await expect.poll(sign).toBe("icon camera")
+
+  // By its group, and a click. Weather is the last, too short to come to
+  // the top.
+  const group = page.getByRole("combobox", { name: "Group" })
+  await group.click()
+  await page.getByRole("option", { name: "Weather", exact: true }).click()
+  await expect(group).toContainText("Weather")
+  await icon("cloud-rain").click()
+  await expect.poll(sign).toBe("icon cloud-rain")
+  // The keys go on in the search, from the icon clicked.
+  await expect(group).toContainText("Weather")
+  await expect(search).toBeFocused()
+  await search.press("ArrowRight")
+  await search.press("Enter")
+  await expect.poll(sign).toBe("icon cloud-rain-wind")
+  // Scrolled away, it is in hand no more, and Enter picks nothing.
+  await icons.hover()
+  await page.mouse.wheel(0, -3000)
+  await expect(search).not.toHaveAttribute("aria-activedescendant", /./)
+  await search.press("Enter")
+  // The keys start at the group chosen, though it is not at the top.
+  await group.click()
+  await page.getByRole("option", { name: "Weather", exact: true }).click()
+  await search.focus()
+  await search.press("ArrowDown")
+  await search.press("Enter")
+  await expect.poll(sign).toBe("icon cloud")
+  await search.fill("sail")
+  await search.press("Escape")
+  await expect(group).toContainText("Suggested")
+
+  // In a low window the popover shows whole, and its icons scroll.
+  await page.keyboard.press("Escape")
+  await expect(icons).toBeHidden()
+  await sized(window, 1280, 420)
+  await change.click()
+  await expect(page.getByRole("radiogroup", { name: "Colour" })).toBeInViewport(
+    { ratio: 1 }
+  )
+  await expect(search).toBeInViewport({ ratio: 1 })
 })

@@ -9,6 +9,7 @@
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
     "erasableSyntaxOnly": true,
+    "allowArbitraryExtensions": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "skipLibCheck": true,

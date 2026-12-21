@@ -46,3 +46,11 @@ test("a row is scrolled to the top, the middle, or as near as needs", () => {
   expect(scrollFor(tall, 999_999, "start", 0)).toBe(9800)
   expect(scrollFor({ ...rows, count: 3 }, 2, "start", 0)).toBe(0)
 })
+
+test("a list scrolled to a row starts with it, and not with the one above by a rounding (#4878)", () => {
+  const rows = { count: 506, row: 36, view: 288, overscan: 0 }
+  const lost = Array.from({ length: 499 }, (_, row) => row).filter(
+    (row) => drawnAt(rows, scrollFor(rows, row, "start", 0)).first !== row
+  )
+  expect(lost).toEqual([])
+})

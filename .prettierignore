@@ -17,6 +17,8 @@ platform/workspaces/traces/
 # Written by the contract's visual-dress test, for the engine's copy of
 # a Visual's dress.
 sdk/contract/visual-dress.json
+# Written by scripts/lucide-icons.mjs, an icon in a line.
+client/ui/src/lib/lucide-icons.json
 client/desktop/test-results/
 *.md
 *.rs
