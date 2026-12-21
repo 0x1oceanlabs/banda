@@ -102,8 +102,11 @@ test("a list said again whole with the same ones that left keeps them the same, 
       { thread: "t8", to: "q" as ProjectId },
     ])
   )
-  expect((more?.list as { left?: unknown }).left).toEqual([
+  const grown = (more?.list as { left?: unknown[] }).left
+  expect(grown).toEqual([
     { item: "t9", to: "q" },
     { item: "t8", to: "q" },
   ])
+  // The one before is the same one, so only the new one is news.
+  expect(grown?.[0]).toBe((left as unknown[])[0])
 })

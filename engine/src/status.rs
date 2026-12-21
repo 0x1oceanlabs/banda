@@ -503,6 +503,13 @@ impl Lists {
                 self.forget(project);
                 return;
             }
+            Listing::Later => {
+                self.unheard();
+                if self.projects.contains_key(&project) {
+                    return;
+                }
+                None
+            }
         };
         match (self.projects.get_mut(&project), name) {
             (Some(known), name) => {
@@ -552,6 +559,7 @@ impl Lists {
             self.at = None;
         }
         self.projects.remove(&log);
+        self.listed.remove(&log);
         self.unheard();
     }
 
@@ -625,6 +633,9 @@ enum Listing {
     Unread(serde_json::Error),
     /// It refused, as for a Project that went.
     Refused,
+    /// It does not answer now, as its App starts: what was read stays, and
+    /// is read again in a moment.
+    Later,
 }
 
 /// What the lists are read from: two reads, and nothing that acts.
@@ -663,6 +674,9 @@ async fn threads(reader: &mut impl Reads, project: ProjectId) -> Result<Listing,
     match reader.read(Listed::Threads(project)).await {
         Ok(list) => Ok(serde_json::from_value(list)
             .map_or_else(Listing::Unread, |list| Listing::Read(Box::new(list)))),
+        Err(Failure::Refused(refusal)) if refusal.code == Code::AppUnavailable => {
+            Ok(Listing::Later)
+        }
         Err(Failure::Refused(_)) => Ok(Listing::Refused),
         Err(broken) => Err(broken),
     }
@@ -1054,11 +1068,12 @@ mod tests {
     }
 
     /// An engine that lists `projects`, each with no Task, and refuses the
-    /// Threads of one.
+    /// Threads of one, and those of another as its App starts.
     #[derive(Default)]
     struct Engine {
         projects: Vec<ProjectSummary>,
         refuses: Option<ProjectId>,
+        starts: Option<ProjectId>,
         asked: Vec<&'static str>,
     }
     impl Reads for Engine {
@@ -1069,6 +1084,9 @@ mod tests {
                 Listed::Threads(project) if Some(project) == self.refuses => {
                     Err(Failure::Refused(Refusal::not_found("Not here.")))
                 }
+                Listed::Threads(project) if Some(project) == self.starts => Err(
+                    Failure::Refused(Refusal::app_unavailable("It starts.")),
+                ),
                 Listed::Threads(_) => Ok(json!({ "threads": [], "at": 7 })),
             }
         }
@@ -1095,6 +1113,36 @@ mod tests {
         assert!(lists.catch_up(&mut engine).await.is_ok());
         assert_eq!(lists.logs().collect::<Vec<_>>(), [(machine, 3), (read, 7)]);
         assert_eq!(lists.away(), [archived, missing]);
+    }
+
+    /// A Project whose App starts as it is read again keeps the list read
+    /// before, so a Person's inbox says nothing went; one refused goes,
+    /// from what the engine listed too.
+    #[tokio::test]
+    async fn a_list_its_app_cannot_answer_yet_stays_and_one_refused_goes() {
+        let project = listed(false, false, false);
+        let mut engine = Engine {
+            projects: vec![project.clone()],
+            ..Engine::default()
+        };
+        let mut lists = Lists::open(Some(ProjectId::new()));
+        assert!(lists.catch_up(&mut engine).await.is_ok());
+        let said = |lists: &Lists| lists.lists().map(|(id, _)| id).collect::<Vec<_>>();
+        assert_eq!(said(&lists), [project.id]);
+
+        engine.starts = Some(project.id);
+        lists.moved(project.id);
+        assert!(lists.catch_up(&mut engine).await.is_ok());
+        assert_eq!(said(&lists), [project.id], "its App starts: it stays");
+        assert!(lists.listed().contains(&project.id));
+        assert!(lists.whole());
+
+        engine.refuses = Some(project.id);
+        engine.starts = None;
+        lists.moved(project.id);
+        assert!(lists.catch_up(&mut engine).await.is_ok());
+        assert!(said(&lists).is_empty(), "refused: it goes");
+        assert!(lists.listed().is_empty());
     }
 
     /// At rest nothing is read, however long: only what a fact moved is,

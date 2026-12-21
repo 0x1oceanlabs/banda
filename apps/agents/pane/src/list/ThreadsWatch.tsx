@@ -12,7 +12,7 @@ import {
   threadsSource,
   withDoing,
 } from "./list"
-import { type InboxView, takeInbox } from "./inbox"
+import { type InboxView, leftKept, takeInbox } from "./inbox"
 import { move } from "./marks-moved"
 import { listedOf } from "./rows"
 import { settle, shown, useSending } from "./sent"
@@ -87,18 +87,24 @@ export const threadsInbox: Inboxed<InboxView> = {
       () => async () => {
         const moves = move.moves(project, host)
         await move.over(engine, project, host)
-        return moves ? readThreads(engine, project) : undefined
+        // One that cannot be read shows the inbox's.
+        return moves
+          ? readThreads(engine, project).catch(() => undefined)
+          : undefined
       },
       [engine, project, host]
     )
     const read = useRead(over)
     const after = read.state === "ready" ? read.value : undefined
-    const list =
-      read.state === "loading"
-        ? undefined
-        : after && after.at > view.list.at
-          ? after
-          : view.list
+    const list = useMemo(
+      () =>
+        read.state === "loading"
+          ? undefined
+          : after && after.at > view.list.at
+            ? after
+            : leftKept(view.list, after),
+      [read.state, after, view.list]
+    )
     return (
       <ThreadsReport
         engine={engine}
