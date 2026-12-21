@@ -1655,7 +1655,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         .collect();
     assert_eq!(whole.len(), names.len() + 25, "{whole:?}");
     assert!(whole.iter().any(|name| name == "keys_bind"), "{whole:?}");
-    let (error, said) = codex.call(3, "keys_list", json!({ "find": "column whole screen" }));
+    let (error, said) = codex.call(3, "keys_list", json!({ "find": "panel whole card" }));
     assert!(!error && said.contains("column.maximize"), "{said}");
     drop(codex);
     // Under its session's pass, in its shell, it binds a key that stays in
