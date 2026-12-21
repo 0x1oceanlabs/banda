@@ -44,6 +44,26 @@ pub struct Live {
     /// The Threads whose Agent works now.
     pub(crate) working: Mutex<HashSet<String>>,
     state: Mutex<Read>,
+    /// What GitHub was asked for and nothing is kept of since.
+    asked: Mutex<Asked>,
+}
+
+/// When each pull request was last asked for in vain, or is asked for
+/// now: until an answer is kept, it is not due again before [`OPEN`].
+type Asked = HashMap<PullRef, Ask>;
+
+#[derive(Clone, Copy)]
+struct Ask {
+    at: i64,
+    /// Its answer came, or none did.
+    over: bool,
+}
+
+impl Ask {
+    /// It is not asked for again yet.
+    fn held(self, now: i64) -> bool {
+        now - self.at < OPEN
+    }
 }
 
 /// How the last read went.
@@ -66,6 +86,7 @@ impl Live {
             watches: AtomicBool::new(false),
             working: Mutex::new(HashSet::new()),
             state: Mutex::new(Read::default()),
+            asked: Mutex::new(Asked::new()),
         })
     }
 
@@ -128,14 +149,27 @@ impl Live {
         heard
     }
 
-    /// The list as it is kept now, the links not read yet read first.
-    pub async fn list(&self) -> Result<Listed, Error> {
+    /// The list as it is kept now, the links not read yet read first; but
+    /// for those just asked for in vain, and none while GitHub is to be
+    /// left alone.
+    pub async fn list(self: &Arc<Self>) -> Result<Listed, Error> {
         let rows = self.project()?.read(store::links).await?;
-        let unread = self.unread(&rows).await?;
-        if !unread.is_empty() {
-            self.read(unread, banda_kernel::now_ms()).await?;
+        let mut unread = self.unread(&rows).await?;
+        let now = banda_kernel::now_ms();
+        {
+            let asked = self.asked.lock().unwrap();
+            unread.retain(|pull| !asked.get(pull).is_some_and(|ask| ask.over && ask.held(now)));
+        }
+        if !unread.is_empty() && !self.paused(now) {
+            self.read(unread, now).await?;
+            // The loop left it alone meanwhile.
+            self.poke(false);
         }
         self.compose().await
+    }
+
+    fn paused(&self, now: i64) -> bool {
+        now < self.state.lock().unwrap().paused_until
     }
 
     async fn read_while_followed(self: Arc<Self>) {
@@ -169,12 +203,12 @@ impl Live {
     /// One turn of the loop: reads what is due, tells the list, and says
     /// when the next is due.
     async fn turn(&self, now: i64) -> Result<Option<Duration>, Error> {
-        let force = self.force.swap(false, Ordering::Relaxed);
         let rows = self.project()?.read(store::links).await?;
         let known = self.known(&rows).await?;
-        let paused = now < self.state.lock().unwrap().paused_until;
-        if !paused {
-            let due = due(&known, now, force);
+        // Paused, what was forced waits for the pause's end.
+        if !self.paused(now) {
+            let force = self.force.swap(false, Ordering::Relaxed);
+            let due = due(&known, &self.asked.lock().unwrap(), now, force);
             if !due.is_empty() {
                 self.read(due, now).await?;
             }
@@ -190,16 +224,10 @@ impl Live {
         let known = self.known(&rows).await?;
         self.watches
             .store(crate::watch::open(&rows, &known), Ordering::Relaxed);
-        let (paused_until, missed) = {
-            let state = self.state.lock().unwrap();
-            (state.paused_until, state.missing.is_some())
-        };
-        // GitHub was not read: not again before a minute, whatever is due.
-        let least = if missed { OPEN } else { 0 };
-        Ok(next(&known, banda_kernel::now_ms()).map(|next| {
-            let wait = (paused_until - now).max(least);
-            next.max(Duration::from_millis(wait as u64))
-        }))
+        let paused_until = self.state.lock().unwrap().paused_until;
+        let next = next(&known, &self.asked.lock().unwrap(), banda_kernel::now_ms());
+        let pause = Duration::from_millis((paused_until - now).max(0) as u64);
+        Ok(next.map(|next| next.max(pause)))
     }
 
     /// Each linked pull request, once, with what was kept of it.
@@ -234,6 +262,11 @@ impl Live {
             hosts.entry(pull.host.clone()).or_default().push(pull);
         }
         for (_, pulls) in hosts {
+            let asks = |over| {
+                let ask = move |pull: &PullRef| (pull.clone(), Ask { at: now, over });
+                self.asked.lock().unwrap().extend(pulls.iter().map(ask));
+            };
+            asks(false);
             match github::read(&self.gh, &pulls, now).await {
                 Ok(read) => {
                     {
@@ -242,6 +275,7 @@ impl Live {
                         state.synced_at = Some(now);
                     }
                     let found = read.pulls;
+                    let kept: HashSet<PullRef> = found.keys().cloned().collect();
                     let project = self.project()?;
                     let author = Participant::Person(project.owner());
                     project
@@ -284,8 +318,12 @@ impl Live {
                             Ok(())
                         })
                         .await?;
+                    asks(true);
+                    let mut asked = self.asked.lock().unwrap();
+                    asked.retain(|pull, _| !kept.contains(pull));
                 }
                 Err(missed) => {
+                    asks(true);
                     let mut state = self.state.lock().unwrap();
                     if missed == Missed::RateLimited {
                         state.paused_until = now + PAUSE;
@@ -373,32 +411,47 @@ fn every(known: &[(PullRef, Option<(Snapshot, bool)>)], now: i64) -> i64 {
 }
 
 /// Which pull requests are due to be read now: one never read; an open
-/// one read longer ago than [`every`] says, or every open one with
-/// `force`; one merged or closed once more, then never.
-pub fn due(known: &[(PullRef, Option<(Snapshot, bool)>)], now: i64, force: bool) -> Vec<PullRef> {
+/// one read longer ago than [`every`] says; one merged or closed once
+/// more, then never; and one `asked` for in vain a minute ago, not before.
+/// With `force`, each that is not final.
+fn due(
+    known: &[(PullRef, Option<(Snapshot, bool)>)],
+    asked: &Asked,
+    now: i64,
+    force: bool,
+) -> Vec<PullRef> {
     let every = every(known, now);
     known
         .iter()
-        .filter(|(_, kept)| match kept {
-            None => true,
-            Some((_, true)) => false,
-            Some((snapshot, false)) if snapshot.state != State::Open => true,
-            Some((snapshot, false)) => force || now - snapshot.synced_at >= every,
+        .filter(|(pull, kept)| match (kept, asked.get(pull)) {
+            (Some((_, true)), _) => false,
+            _ if force => true,
+            (_, Some(ask)) => !ask.held(now),
+            (Some((snapshot, _)), None) if snapshot.state == State::Open => {
+                now - snapshot.synced_at >= every
+            }
+            _ => true,
         })
         .map(|(pull, _)| pull.clone())
         .collect()
 }
 
 /// When the next read is due; none while nothing is open.
-pub fn next(known: &[(PullRef, Option<(Snapshot, bool)>)], now: i64) -> Option<Duration> {
+fn next(
+    known: &[(PullRef, Option<(Snapshot, bool)>)],
+    asked: &Asked,
+    now: i64,
+) -> Option<Duration> {
     let every = every(known, now);
     known
         .iter()
-        .filter_map(|(_, kept)| match kept {
-            None => Some(0),
-            Some((_, true)) => None,
-            Some((snapshot, false)) if snapshot.state != State::Open => Some(0),
-            Some((snapshot, false)) => Some((every - (now - snapshot.synced_at)).max(0)),
+        .filter_map(|(pull, kept)| match (kept, asked.get(pull)) {
+            (Some((_, true)), _) => None,
+            (_, Some(ask)) => Some((ask.at + OPEN - now).max(0)),
+            (Some((snapshot, _)), None) if snapshot.state == State::Open => {
+                Some((every - (now - snapshot.synced_at)).max(0))
+            }
+            _ => Some(0),
         })
         .min()
         .map(|ms| Duration::from_millis(ms.max(1000) as u64))
@@ -531,22 +584,52 @@ mod tests {
                 Some((read(State::Merged, now - 10_000, busy), true)),
             ),
         ];
+        let none = Asked::new();
         let numbers = |due: Vec<PullRef>| due.iter().map(|p| p.number).collect::<Vec<_>>();
-        assert_eq!(numbers(due(&known, now, false)), [1, 2, 4]);
-        assert_eq!(numbers(due(&known, now, true)), [1, 2, 3, 4]);
+        assert_eq!(numbers(due(&known, &none, now, false)), [1, 2, 4]);
+        assert_eq!(numbers(due(&known, &none, now, true)), [1, 2, 3, 4]);
         // Quiet for half an hour: every five minutes.
         let quiet = vec![(
             pull(2),
             Some((read(State::Open, now - OPEN, now - QUIET_AFTER), false)),
         )];
-        assert!(due(&quiet, now, false).is_empty());
+        assert!(due(&quiet, &none, now, false).is_empty());
         assert_eq!(
-            next(&quiet, now),
+            next(&quiet, &none, now),
             Some(Duration::from_millis((QUIET - OPEN) as u64))
         );
         // Nothing open: nothing due until something changes.
         let landed = vec![(pull(5), Some((read(State::Merged, now, busy), true)))];
-        assert_eq!(next(&landed, now), None);
+        assert_eq!(next(&landed, &none, now), None);
+    }
+
+    /// Asked for with nothing kept, whichever it is, it is asked for again
+    /// after a minute and not before, but as it is forced (#4766).
+    #[test]
+    fn what_was_asked_for_in_vain_is_asked_for_again_after_a_minute() {
+        let now = 10 * QUIET_AFTER;
+        let quiet = now - QUIET_AFTER;
+        let known = vec![
+            (pull(1), None),
+            (pull(2), Some((read(State::Open, now - OPEN, quiet), false))),
+            (
+                pull(3),
+                Some((read(State::Merged, now - OPEN, quiet), false)),
+            ),
+            (
+                pull(4),
+                Some((read(State::Merged, now - OPEN, quiet), true)),
+            ),
+        ];
+        let numbers = |due: Vec<PullRef>| due.iter().map(|p| p.number).collect::<Vec<_>>();
+        let asked = |at| (1..=4).map(|n| (pull(n), Ask { at, over: true })).collect();
+        let just: Asked = asked(now - 10_000);
+        assert!(due(&known, &just, now, false).is_empty());
+        assert_eq!(numbers(due(&known, &just, now, true)), [1, 2, 3]);
+        let wait = Duration::from_millis(OPEN as u64 - 10_000);
+        assert_eq!(next(&known, &just, now), Some(wait));
+        let then: Asked = asked(now - OPEN);
+        assert_eq!(numbers(due(&known, &then, now, false)), [1, 2, 3]);
     }
 
     #[test]
