@@ -15,6 +15,9 @@ export type Box = {
   /** What became of the last one that has no `sent`, in words; its text
    * is back in `text`. */
   unsent?: string
+  /** The machine and Project of a failed start. A draft can move, but
+   * it can only be retried where the Person sent it. */
+  to?: string
 }
 
 export const EMPTY: Box = { text: "" }
@@ -25,7 +28,7 @@ export type Does =
   /** The Person sent what is written. */
   | { does: "sent" }
   /** What became of what was going. */
-  | { does: "went"; went: Went }
+  | { does: "went"; went: Went; to?: string }
   /** The page would put this in the box (`PageTells`' `writes`). */
   | { does: "writes"; text: string; quote?: true }
 
@@ -33,6 +36,14 @@ export type Does =
  * its way. */
 export const sends = (box: Box): boolean =>
   box.going === undefined && box.text.trim() !== ""
+
+/** New has a shared draft until the first message makes a Task. A
+ * follow-up belongs in that Task's own box, never in the next New. */
+export const editable = (box: Box, to?: string) =>
+  to === undefined || box.going === undefined
+
+export const retry = (box: Box, to?: string) =>
+  box.to === to ? box.unsent : undefined
 
 /** `text` as a quotation, in markdown: each line after `> `, and a line
  * free under it to answer on. */
@@ -62,7 +73,11 @@ export function boxed(box: Box, did: Does): Box {
       // What did not go is back before what was written since.
       return "sent" in did.went
         ? { text: box.text }
-        : { text: under(box.going, box.text), unsent: did.went.unsent }
+        : {
+            text: under(box.going, box.text),
+            unsent: did.went.unsent,
+            to: did.to,
+          }
     case "writes":
       return {
         ...box,

@@ -590,6 +590,32 @@ test("an engine that said goodbye is made anew as its host is live again", async
   anew.close()
 })
 
+test("a browser can receive a new admission under the same name after a refusal", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("WebSocket", Socket)
+  Socket.opened = []
+  const { device, tell } = desktop()
+  const hosts = new KeptHosts(
+    { ...device, alone: true },
+    FORGETTING,
+    ownEngine().engine
+  )
+  const stop = hosts.follow()
+  tell([live])
+  const first = hosts.engine("arc")
+  await vi.advanceTimersByTimeAsync(0)
+  Socket.opened[0]!.say({
+    type: "goodbye",
+    reason: { code: "forbidden", message: "no" },
+  })
+  expect(first.status.state).toBe("refused")
+  tell([live])
+  const next = hosts.engine("arc")
+  expect(next).not.toBe(first)
+  next.close()
+  stop()
+})
+
 test("a host live again has its engine try at once, not after its wait", async () => {
   vi.useFakeTimers()
   vi.stubGlobal("WebSocket", Socket)

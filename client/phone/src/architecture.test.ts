@@ -75,6 +75,22 @@ test("the frame imports the contract and the core, and no page, window or Pane",
   ).toEqual(["@banda/contract", "@banda/core"])
 })
 
+test("hosts alone reads addresses and follows the network, and KeptHosts owns the engines", () => {
+  const outside = files.filter((path) => {
+    if (!path.startsWith(join(phone, "src")) || /\.test\.ts$/.test(path))
+      return false
+    const code = readFileSync(path, "utf8")
+    return (
+      /\bnew\s+Engine\b|\bconnect\s*\(/.test(code) ||
+      (path !== join(phone, "src/hosts.ts") &&
+        /\bnew\s+KeptHosts\b|\bnative\.machine\s*\(|["']network\.machines["']/.test(
+          code
+        ))
+    )
+  })
+  expect(outside.map((path) => relative(phone, path))).toEqual([])
+})
+
 test("the frame names no iroh", () => {
   const naming = files.filter(
     (path) =>

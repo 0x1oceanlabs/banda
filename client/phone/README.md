@@ -5,8 +5,8 @@ with Expo and React Native
 ([ADR 0202](../../docs/adr/0202-the-phone-is-a-native-frame-and-a-pane-in-it-is-the-page.md)).
 The frame draws the phone's own screens; a Pane in it is the page
 (`client/web`'s one Pane with no shell). Today it pairs with a machine by
-an invitation, shows the live list of that machine's Tasks, and opens a
-Task as the page under a bar of its own.
+an invitation and follows the machines that let the phone in. Their Tasks
+share one list. A Task opens as the page of its machine under a native bar.
 
 ## What is where
 
@@ -15,15 +15,17 @@ Task as the page under a bar of its own.
 | `src/start.ts` | The start: the link, and the client set on its ports. A link that does not start is said, and started when the Person asks again |
 | `src/link.ts` | The client's ports on the link: `runsOn` takes its socket, its checks and its origin from here. No word of the protocol |
 | `src/pairing.ts` | Reads an invitation's link, asks at the door with the contract's `askAtDoor`, keeps the pairing |
-| `src/tasks.ts` | Each Project's `agents.tasks`, read again as its Agents say anything. A row is the contract's `ListedThread`: the frame keeps no model of a Task |
+| `src/hosts.ts` | The phone's port for `KeptHosts`. The first machine hands over the others on `network.machines`. The phone keeps their relay addresses by host key in `machines.json` for this pairing alone, so it can reach them while the first is away |
+| `src/tasks.ts` | Follows each machine's Projects and each Project's `agents.tasks`. A row is the contract's `ListedThread`, updated by `heardRow`. Losing a link leaves its last rows in memory. Removal or refusal drops them |
 | `src/words.ts` | The frame's own words: what a row says, how long ago, where a Task stands, why there is no link |
 | `src/look.ts` | The look, written once (#4494): the Banda look's colours for the system's light and dark, its type scale and lengths. A test refuses a colour or a length anywhere else in the frame |
 | `src/glass.tsx` | Glass, the control layer's material, and never the content's: the system's Liquid Glass where the phone has it (`expo-glass-effect`), a solid material where it does not, Android among them |
 | `src/icons.tsx`, `src/marks.ts` | The frame's few icons, and Banda's Mark by the state it shows. `scripts/marks.mjs` writes the Marks from the kit's drawing (`docs/design/kit/mark.js`), and a test holds them to it |
 | `src/frame.tsx` | The screens: pair, then the machine's screens side by side, the list of Tasks and a Task beside it, paged by a swipe |
+| `src/inbox.tsx` | The grouped list of Tasks on every machine. Each row opens on its own machine and keeps clear of the controls at the bottom |
 | `src/settings.tsx` | Settings beside New, with the connected machines, the public device key for relay admission, and Pair again |
 | `src/screens.ts` | The list's groups and a row's Mark, by where the engine says a Task stands (`stands`), and what the second screen holds (the Task chosen, else the first that waits, else the latest; or a Task being started), the count beside its back, and the page's route to it |
-| `src/task.tsx` | The second screen: the frame's bar, with the title the page says, over the page, over the message box. One view of the page serves every Task: its route changes |
+| `src/task.tsx` | The second screen opens on a tap or as a swipe begins. Tasks on the same machine share one page by changing its route. Choosing another machine replaces the page |
 | `src/message.tsx`, `src/box.ts` | The message box and its rule: what is written, what is on its way, what did not go. The page sends it (`Bridge.written`): the frame asks the machine to send nothing, and a test holds that |
 | `src/losses.ts`, `src/drafts.ts` | Behind, the phone has no link (ADR 0202, decision 7): the app's state pauses the link, which then closes each socket asked of it, the frame's and the page's alike, and in front the frame's session dials at once. What is written and not sent is kept by Task in a file of the app's own, so it outlives the app; the phone sends none of it later by itself (#4457) |
 | `src/page.ts` | The app's side of the bridge to the page (`@banda/contract/phone`): its place, its hello's signature, its sockets on the link, and what the Person wrote, told to the page |
@@ -54,6 +56,20 @@ When Banda's relay does not yet know the phone's key, Pair asks the
 Person to have the phone added and scan a fresh invitation (#4971).
 Other relays keep their own reason. This manual step lasts until #4960.
 
+On first pairing, a second machine can learn about the phone a moment
+after the phone learns about it. If that machine's first answer is a
+signed `forbidden`, the phone greets just that machine once more after
+five seconds. This never repeats a message, reopens a revoked session
+or retries machines saved on a previous launch.
+
+New starts on the open Task's machine if it is available, otherwise on
+the first one with Projects ready. The Agent label also picks a machine.
+Machines with the same name carry a number that stays with them through
+a reorder. Changing machines changes the Projects offered and keeps
+the text. If the chosen Project disappears, the draft waits for another
+choice. While the first message is on its way, the box waits too. Once
+a Task exists, its draft belongs to that Task on that machine alone.
+
 ## The page in the frame
 
 The page is a second session of the same device (ADR 0202, decisions 3 to
@@ -64,7 +80,7 @@ in `@banda/contract/phone`. The app's side holds five rules, each with a
 test in `src/page.test.ts`:
 
 - **The device's key signs one thing for the page:** its hello to the door
-  of the machine the phone paired with, from the link's origin
+  of the Task's machine, from the link's origin
   (`helloTo`). The page never pairs.
 - **A socket opens to that machine alone,** on the link's one connection
   to it, beside the frame's own session.
@@ -118,7 +134,9 @@ core's bindings would take the window's from their own folder.
 `pnpm install`. The tests run the real `askAtDoor` and the ports over a
 link with no phone under it (`src/testing.ts`), and hold the borders: the
 frame imports `@banda/contract` and `@banda/core` and nothing of the page,
-the window or a module's Pane, and names no iroh.
+the window or a module's Pane, and names no iroh. Only `hosts.ts` reads
+machine addresses and follows the network. The shared `KeptHosts` makes
+the engines.
 
 ## Building an app
 

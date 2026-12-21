@@ -56,6 +56,9 @@ export type HostsDevice = {
   /** No one but a host's own connection says whether it answers, as in
    * a browser, with no desktop to say so: one that stays lost is away. */
   alone?: boolean
+  /** A host's key identifies a single admission. A new device on the
+   * same machine has a new key. In a browser the key is just its name. */
+  byAdmission?: true
   /** This machine's own engine as the desktop says it (#3583), first
    * of the hosts it tells; none in a browser, whose page only its
    * connection tells. */
@@ -706,6 +709,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       this.#judgeHere()
     }
     const hosts = told.filter((one) => one.name !== HERE)
+    const previous = this.#told
     this.#told = told
     const was = new Map(this.get().map((one) => [one.name, one]))
     const now = hosts
@@ -717,8 +721,15 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       if (!holds(one)) this.#listed.delete(one.name)
       // An engine that said goodbye tries no more: a host live again gets
       // a new one.
-      if (live(one) && this.#engines.get(one.name)?.status.state === "refused")
-        this.#engines.delete(one.name)
+      if (!live(one) || this.#engines.get(one.name)?.status.state !== "refused")
+        continue
+      // Another host's welcome does not change this admission.
+      if (
+        this.#device.byAdmission &&
+        previous.some((host) => host.name === one.name && host.state === "live")
+      )
+        continue
+      this.#engines.delete(one.name)
     }
     this.#shown.set(this.#placed(now))
     this.#hearPowers()
@@ -849,6 +860,26 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     } catch {
       // The act that asked is refused, in its words.
     }
+  }
+
+  /** One new greeting when a newly handed host may have heard of this
+   * device since its first answer. Never replace another session, or
+   * one refused by anyone but the paired machine itself. */
+  confirm(name: string, engine: Engine): void {
+    const status = engine.status
+    if (
+      !this.#device.byAdmission ||
+      this.#engines.get(name) !== engine ||
+      status.state !== "refused" ||
+      !status.signed ||
+      status.another ||
+      status.refusal.code !== "forbidden" ||
+      !this.#told.some((host) => host.name === name && host.state === "live")
+    )
+      return
+    this.#engines.delete(name)
+    engine.close()
+    this.#shown.set([...this.get()])
   }
 
   /**
