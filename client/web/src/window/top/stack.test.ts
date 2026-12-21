@@ -315,6 +315,18 @@ test("a part that takes the keys keeps them as the list comes across the card un
   expect(document.activeElement).toBe(list)
 })
 
+test("the list that comes under Quick Look has the keys as Quick Look goes, so Esc closes it first (#4823)", () => {
+  const { message } = pane()
+  message.focus()
+  const peek = show("peek", { layer: "peek", keys: false })
+  const list = across()
+  message.blur()
+  stack.settle()
+  expect(document.activeElement).toBe(document.body)
+  peek.drop()
+  expect(document.activeElement).toBe(list)
+})
+
 test("a dialog that is no part of the stack keeps the keys as the list comes; one that fades does not (#4823)", () => {
   const list = across()
   const dialog = put(document.body, "div", {
