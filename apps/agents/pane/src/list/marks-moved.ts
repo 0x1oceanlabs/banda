@@ -348,6 +348,16 @@ export class Move {
     this.#starts.clear()
   }
 
+  /** Whether this window keeps marks of `project` its host has not yet. */
+  moves(project: ProjectId, host?: string): boolean {
+    const storage = this.#storage()
+    return (
+      host === undefined &&
+      keptOf(storage) !== undefined &&
+      !movedOf(storage).has(project)
+    )
+  }
+
   /**
    * Resolves once `project` of `engine` may be read: at once for another
    * host's, by its name in `hosts.toml`, and for a Project whose marks

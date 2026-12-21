@@ -347,6 +347,9 @@ pub(crate) struct Lists {
     moved: BTreeSet<ProjectId>,
     /// Those the engine lists and the bar does not count.
     away: Vec<ProjectId>,
+    /// Those it reads, as the engine listed them last: one whose Threads
+    /// it could not read this time stays one.
+    listed: BTreeSet<ProjectId>,
     /// The engine listed its Projects in words this program does not read.
     unread: bool,
     /// Which Projects it reads the Threads of.
@@ -366,6 +369,7 @@ impl Lists {
             due: Some(Instant::now()),
             moved: BTreeSet::new(),
             away: Vec::new(),
+            listed: BTreeSet::new(),
             unread: false,
             keeps: counts_its_threads,
             heard: counts::heard,
@@ -393,6 +397,12 @@ impl Lists {
     pub(crate) fn lists(&self) -> impl Iterator<Item = (ProjectId, &ThreadList)> {
         (self.projects.iter())
             .filter_map(|(project, counted)| Some((*project, counted.list.as_ref()?)))
+    }
+
+    /// The Projects whose Threads it reads, as the engine listed them last,
+    /// whether it could read their Threads this time or not.
+    pub(crate) fn listed(&self) -> &BTreeSet<ProjectId> {
+        &self.listed
     }
 
     /// A fact in `log`, one of [`Lists::logs`], says what it lists may read
@@ -461,6 +471,7 @@ impl Lists {
         }
         let (counted, away): (Vec<_>, Vec<_>) = listed.into_iter().partition(self.keeps);
         self.away = away.iter().map(|project| project.id).collect();
+        self.listed = counted.iter().map(|project| project.id).collect();
         (self.projects).retain(|id, _| counted.iter().any(|project| project.id == *id));
         for project in counted {
             match self.projects.get_mut(&project.id) {

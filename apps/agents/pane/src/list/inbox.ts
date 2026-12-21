@@ -15,6 +15,7 @@ import type { InboxPiece } from "@banda/ui/pane"
 import {
   type Doings,
   heardDoing,
+  leftOf,
   NOTHING_DOING,
   placed,
   withLeft,
@@ -29,11 +30,22 @@ export function takeInbox(
   piece: InboxPiece
 ): InboxView | undefined {
   switch (piece.type) {
-    case "listed":
+    case "listed": {
+      // Said again whole, as on a reconnect: those that left are the same
+      // ones where the engine says the same, so none is followed again.
+      const list = withLeft(piece.list as unknown as ThreadList)
+      const was = view && leftOf(view.list)
+      const left = leftOf(list)
+      const same =
+        was?.length === left?.length &&
+        (left ?? []).every(
+          (one, i) => one.item === was?.[i]?.item && one.to === was[i]?.to
+        )
       return {
-        list: withLeft(piece.list as unknown as ThreadList),
+        list: same && was ? ({ ...list, left: was } as ThreadList) : list,
         doings: view?.doings ?? NOTHING_DOING,
       }
+    }
     case "moved": {
       if (!view) return undefined
       const gone = new Set(piece.gone)

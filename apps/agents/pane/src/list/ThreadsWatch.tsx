@@ -8,6 +8,7 @@ import {
   type Doings,
   hearDoing,
   leftOf,
+  readThreads,
   threadsSource,
   withDoing,
 } from "./list"
@@ -79,18 +80,31 @@ export const threadsInbox: Inboxed<InboxView> = {
     report,
     view,
   }: WatchProps & { view: InboxView }) {
-    // Reported once its marks moved, as the Watch reads once they did.
+    // Reported once its marks moved, as the Watch reads once they did. A
+    // window that moved some reads its list once after, as the inbox may
+    // have read it before, and shows that until the inbox says one newer.
     const over = useMemo(
-      () => () => move.over(engine, project, host),
+      () => async () => {
+        const moves = move.moves(project, host)
+        await move.over(engine, project, host)
+        return moves ? readThreads(engine, project) : undefined
+      },
       [engine, project, host]
     )
-    const moved = useRead(over).state === "ready"
+    const read = useRead(over)
+    const after = read.state === "ready" ? read.value : undefined
+    const list =
+      read.state === "loading"
+        ? undefined
+        : after && after.at > view.list.at
+          ? after
+          : view.list
     return (
       <ThreadsReport
         engine={engine}
         project={project}
         report={report}
-        list={moved ? view.list : undefined}
+        list={list}
         doings={view.doings}
         refused={false}
       />

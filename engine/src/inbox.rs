@@ -55,9 +55,12 @@ async fn follow(
         let listed: BTreeMap<ProjectId, Value> = (lists.lists())
             .filter_map(|(project, list)| Some((project, serde_json::to_value(list).ok()?)))
             .collect();
-        let (mut pieces, mut begun) = (Vec::new(), Vec::new());
+        let mut pieces = Vec::new();
+        // A Project goes only as the engine lists it no more: one whose
+        // Tasks were not read this time, as its App starts, keeps what was
+        // said of it, so nothing shown blinks.
         said.retain(|project, _| {
-            let stays = listed.contains_key(project);
+            let stays = lists.listed().contains(project);
             if !stays {
                 pieces.push(Inbox::Gone { project: *project });
                 if let Some(doing) = doing.remove(project) {
@@ -76,11 +79,10 @@ async fn follow(
                         module: AGENTS.to_owned(),
                         list,
                     });
-                    begun.push(project);
                 }
             }
         }
-        if !whole && lists.whole() {
+        if !whole && lists.whole() && lists.listed().iter().all(|it| said.contains_key(it)) {
             whole = true;
             let projects = said.keys().copied().collect();
             pieces.push(Inbox::Whole { projects });
@@ -91,9 +93,12 @@ async fn follow(
             }
         }
         // What a Project's work does is said after its list, which it
-        // goes with.
+        // goes with, and heard again where it ended.
         // Only a Project whose list this Person read: what they may read.
-        for project in begun {
+        for &project in said.keys() {
+            if doing.get(&project).is_some_and(|hears| !hears.is_finished()) {
+                continue;
+            }
             if let Some(pieces) = doings.hear(project) {
                 let hears = hear_doing(pieces, project, says.clone());
                 doing.insert(project, tokio::spawn(hears).abort_handle());
