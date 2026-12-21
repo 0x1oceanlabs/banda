@@ -8,4 +8,14 @@ import type { TurnId } from "./TurnId";
  * A Task at its Person's turn, as `agents.at_turn` says it: why it calls
  * and as which turn, and nothing of its words.
  */
-export type AtTurn = { task: ThreadId, project: ProjectId, cause: Calls, mark?: TurnId, };
+export type AtTurn = { task: ThreadId, project: ProjectId, cause: Calls, mark?: TurnId, 
+/**
+ * Since when it calls, in ms since the epoch: said on this machine
+ * alone, as no machine reads another's clock.
+ */
+since?: number, 
+/**
+ * And to another machine, for how long, in ms. Neither from an engine
+ * before (#4756).
+ */
+stood?: number, };

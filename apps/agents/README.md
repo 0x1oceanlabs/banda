@@ -221,7 +221,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   the Projects a wake would pick it for. What it was told is kept by
   Task, cause and turn, never by a time of another machine, and while
   the Task stands so: a week after it stands so no more. An Arc made now
-  keeps what stands then as told. The network coming back under a running
+  keeps what stood before it as told; of a Task that came to its turn
+  since, as `at_turn` says it, it is told as by its wake, once
+  whichever comes first (#4756). The network coming back under a running
   engine catches it up the same way (#3170): the network says `met` on the
   machine's log as it and another machine meet again after either did not
   reach the other, which listener `arc-met` hears, and the Arc's line says
