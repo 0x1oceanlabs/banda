@@ -172,17 +172,26 @@ fn move_one(folder: &Path, projects: &Path, named: &mut Vec<PathBuf>) -> Result<
     // An older Banda that has it open holds this lock.
     let lock = project::locked(&old.join(LOCK))?;
     // One rename on one disk; a copy across two, which takes the old
-    // folder away only once the copy is in place.
+    // folder away only once the copy is in place and on the disk.
     manifest.write(&old)?;
     match std::fs::rename(&old, &data) {
         Ok(()) => return Ok(true),
         Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {}
         Err(error) => return Err(error.into()),
     }
-    project::Aside::write(projects, &manifest, |to| copy(&old, to))?.place()?;
+    copied_out(&old, projects, &manifest)?;
     drop(lock);
     std::fs::remove_dir_all(&old)?;
     Ok(true)
+}
+
+/// Copies `old` into `projects` as `manifest`'s Project, in place and on
+/// the disk, as a landing is (`Aside::place_whole`), so a power cut after
+/// the old one goes takes nothing.
+fn copied_out(old: &Path, projects: &Path, manifest: &Manifest) -> Result<PathBuf, Error> {
+    project::Aside::write(projects, manifest, |to| copy(old, to))?
+        .on_disk()?
+        .place_whole()
 }
 
 /// Copies what the folder `from` holds into the folder `to`, all but the
@@ -268,17 +277,6 @@ mod tests {
     use super::*;
     use crate::{CommandId, Participant, PersonId, ProjectId};
 
-    #[test]
-    fn a_copy_holds_all_but_the_lock() {
-        let (from, to) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        std::fs::create_dir_all(from.path().join("kept/1")).unwrap();
-        std::fs::write(from.path().join("kept/1/a.md"), "a").unwrap();
-        std::fs::write(from.path().join(LOCK), "").unwrap();
-        copy(from.path(), to.path()).unwrap();
-        assert_eq!(std::fs::read(to.path().join("kept/1/a.md")).unwrap(), b"a");
-        assert!(!to.path().join(LOCK).exists());
-    }
-
     fn old_project(root: &Path, name: &str) -> ProjectId {
         let old = root.join(name).join(OLD);
         std::fs::create_dir_all(old.join("kept/1")).unwrap();
@@ -326,6 +324,30 @@ mod tests {
         assert_eq!(std::fs::read(moved.join("project.sqlite3")).unwrap(), b"db");
         assert!(!root.path().join("Work").join(OLD).exists());
         assert!(root.path().join("Work/README.md").is_file());
+    }
+
+    /// Across two disks its data is copied, placed whole and on the disk
+    /// (#4897), before the old one goes.
+    #[test]
+    fn a_project_copied_out_is_in_place_with_all_but_the_lock() {
+        let (root, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let id = old_project(root.path(), "Work");
+        let old = root.path().join("Work").join(OLD);
+        rename_files(&old).unwrap();
+        std::fs::write(old.join(LOCK), "").unwrap();
+        let manifest = Manifest::read(&old).unwrap();
+
+        let placed = copied_out(&old, data.path(), &manifest).unwrap();
+
+        assert_eq!(placed, data.path().join(id.to_string()));
+        assert_eq!(Manifest::read(&placed).unwrap().id, id);
+        assert_eq!(
+            std::fs::read(placed.join("kept/1/notes.md")).unwrap(),
+            b"# hi"
+        );
+        assert!(!placed.join(LOCK).exists());
+        let left = std::fs::read_dir(data.path()).unwrap().count();
+        assert_eq!(left, 1, "nothing aside is left");
     }
 
     #[test]
