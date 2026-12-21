@@ -15,6 +15,7 @@
 # by = "attention"                   # "attention", "changed" or "title"
 
 # [projects]
+# origin = true                      # group Projects by Git origin across machines
 # order = "changed"                  # "changed" or "name"
 # rollup = true                      # a Project shows its loudest mark and count
 

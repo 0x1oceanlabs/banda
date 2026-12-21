@@ -176,12 +176,11 @@ test("a card whose Agent said what it does as its wait ends says Waits: and thos
   expect(spokenOf(of(3), NOW).description).toContain(
     "Waits: merge it and tell you"
   )
-  // In sections, where a card of Working has one line, it has line 2 for
-  // the words; with none, one line as before.
+  // In two lines a wait always has room for its words.
   const placed = (on: typeof waitsOn) =>
     card(row("waits_on", { mark: "rest", waitsOn: on }), {
       place: "working",
-      view: { group: "none", lines: "section", sections: true },
+      view: { group: "none", lines: 2, sections: true },
     }).lines.length
   expect(placed(waitsOn)).toBe(2)
   // One whose turn still works says what it does there, in one line,
@@ -190,7 +189,7 @@ test("a card whose Agent said what it does as its wait ends says Waits: and thos
     row("waits_on", { mark: "working", pulls: [pull(3698)], waitsOn }),
     {
       place: "working",
-      view: { group: "none", lines: "section", sections: true },
+      view: { group: "none", lines: 1, sections: true },
     }
   )
   expect(busy.lines).toHaveLength(1)
@@ -218,7 +217,7 @@ test("a card whose Agent said what it does as its wait ends says Waits: and thos
     tip: "Waits: merge it and tell you · #3698, Engine move · merges on green",
   })
   const none = waitsOn.map(({ label, since }) => ({ label, since }))
-  expect(placed(none)).toBe(1)
+  expect(placed(none)).toBe(2)
   expect(
     card(row("waits_on", { mark: "rest", waitsOn: none }), {
       view: { group: "none", lines: 3 },
@@ -242,17 +241,24 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
           expect(
             card(row(place), { view: { group, lines } }).lines
           ).toHaveLength(lines)
-    // By section, the new window's default, is three in the old list.
-    for (const place of places)
-      expect(
-        card(row(place), { view: { group: "none", lines: "section" } }).lines
-      ).toHaveLength(3)
   })
 
-  const SECTIONS: CardView = { group: "none", lines: "section", sections: true }
+  const SECTIONS: CardView = { group: "none", lines: 2, sections: true }
+  const compact: CardView = { ...SECTIONS, lines: 1 }
+  test("a grouped section leaves the Sign to its header and keeps the machine on line two", () => {
+    const grouped = card(row("turn", {}, "arc"), {
+      machine: arc,
+      view: { ...SECTIONS, group: "project" },
+    })
+    expect(kinds(grouped)).toEqual(["mark title | time", "says | machine"])
+    expect(grouped.lines[1]?.right[0]).toMatchObject({
+      kind: "machine",
+      named: true,
+    })
+  })
 
   test("Working uses Open's contrast in sections while waits stay dimmer", () => {
-    for (const lines of [1, 2, "section"] as const) {
+    for (const lines of [1, 2] as const) {
       const view = { ...SECTIONS, lines }
       const working = card(row("working", { mark: "working" }), { view })
       expect(working.quiet).toBeUndefined()
@@ -271,7 +277,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       card(row(place, more, "arc"), {
         machine: arc,
         panes: [{ id: "p", project: banda.id, pane: { kind: "k", args: {} } }],
-        view: SECTIONS,
+        view: place === "turn" ? SECTIONS : compact,
       })
     expect(
       kinds(at("turn", { plan: { done: 2, of: 5, waits: false } }))
@@ -340,7 +346,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
     const open = card(row("turn", { parent: "t0" }), {
       ...led,
       place: "open",
-      view: SECTIONS,
+      view: compact,
     })
     expect(kinds(open)).toEqual(["mark project title | time"])
     expect(spokenOf(open, NOW).description).toContain("Led by Arc")
@@ -353,7 +359,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
     // Its word is on the model, so a card of one line says it too.
     const held = card(row("turn", { heldMessage: true }), {
       place: "open",
-      view: SECTIONS,
+      view: compact,
     })
     expect(held.lines).toHaveLength(1)
     expect(spokenOf(held, NOW).name).toContain(", Held, ")
@@ -370,7 +376,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
         mark: "rest",
         waitsOn: [{ label: "#7", since: NOW - 60_000 }],
       }),
-      { view: SECTIONS }
+      { view: compact }
     )
     expect(kinds(waits)).toEqual(["mark project title | time"])
     expect(waits.time.kind).toBe("ago")

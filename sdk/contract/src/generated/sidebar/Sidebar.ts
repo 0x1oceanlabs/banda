@@ -24,7 +24,6 @@ file: string, group: GroupBy,
  */
 card: Card, 
 /**
- * Whether `card` says "section": the new window's list in sections
- * gives a card its section's lines (#4241).
+ * Whether `card` says "section", for clients with the former layout.
  */
 bySection: boolean, inbox: Inbox, sort: Sort, projects: Projects, bar: BarCounts, later: Later, machines: Machines, arcs: Arcs, };

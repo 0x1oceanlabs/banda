@@ -2,9 +2,8 @@
 
 /**
  * How many lines a card has (ADR 0098, decision 9, as amended again):
- * 3, 2 or 1 wherever it stands; or, the default, by the section it
- * stands in, which the new window draws (two in Your turn, one
- * elsewhere) and the old one draws as three (Roma, 2026-12-18; #4241).
+ * one or two in the new window. The legacy section value and three
+ * both give two there, three in the old window (#4976).
  * The window reads it as lines, "section" as 3, which a Banda of the
  * last Stable reads too, and `Sidebar::by_section` beside it.
  */

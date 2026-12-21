@@ -57,6 +57,11 @@ omitting `files` still takes the whole work tree.
 decision 8): `Worktrees`, the kernel's `Copier`, which the engine gives
 it.
 
+- **Grouping.** For a repository root the adapter reads the fetch URL of
+  `origin` locally. Its key is a digest of host, nonstandard port and
+  repository path, ignoring credentials and the usual `.git` suffix.
+  SSH and HTTPS can name the same source. Local paths give no key.
+  The engine reads it on opening, adding or rediscovering the Project.
 - **Making one.** A worktree in the folder the kernel names, on a new
   branch `banda/<name>`, from the tip of the default branch on its
   primary remote: fetched first, as the Person's own git fetches, for 20

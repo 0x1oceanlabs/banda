@@ -160,6 +160,12 @@ pub enum Left {
 /// its programs run.
 #[async_trait::async_trait]
 pub trait Copier: Send + Sync + 'static {
+    /// An opaque key shared by folders with the same source, for display
+    /// only. A folder without a known source stands alone.
+    async fn source(&self, _of: &Path) -> Option<String> {
+        None
+    }
+
     /// Whether it makes Copies of `of`, or why not in plain words, as for
     /// a folder that is no git repository: what a new Task's start says
     /// before anyone asks for one.

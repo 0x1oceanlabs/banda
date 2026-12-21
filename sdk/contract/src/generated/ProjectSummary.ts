@@ -2,7 +2,11 @@
 import type { ProjectId } from "./ProjectId";
 import type { Sign } from "./Sign";
 
-export type ProjectSummary = { id: ProjectId, name: string, 
+export type ProjectSummary = { 
+/**
+ * Opaque key of a common source, for grouping in the list only.
+ */
+source?: string, id: ProjectId, name: string, 
 /**
  * Where the Project's folder is on this machine.
  */

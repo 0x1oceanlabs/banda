@@ -20,6 +20,10 @@ decisions 2 and 3):
   again each time `look.read` answers otherwise. A client reads again on
   each, and asks on no timer.
 
+In the new window `sidebar.toml` selects Inbox or Projects with `group`.
+`[projects] origin` defaults to true. It lets the list group Projects
+with the same source without changing the folders.
+
 One follower in the engine reads the look for every client. The engine's
 one watcher tells it of a change in the folders its files are in; it then
 reads again only when those files hold something else. A file that does

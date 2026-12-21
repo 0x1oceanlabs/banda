@@ -13,7 +13,7 @@
     },
     "card": {
       "title": "Card lines",
-      "description": "How many lines a card has: by its section, or 3, 2 or 1 everywhere.",
+      "description": "How many lines a card has throughout the list.",
       "x-person": true,
       "$ref": "#/$defs/Card",
       "x-class": "shared"
@@ -61,13 +61,13 @@
       "description": "How the list is grouped (ADR 0098, decision 7, as amended): one list,\nthe Inbox, or by Project.",
       "oneOf": [
         {
-          "title": "One list",
+          "title": "Inbox",
           "description": "One list.",
           "type": "string",
           "const": "none"
         },
         {
-          "title": "By Project",
+          "title": "Projects",
           "description": "Each Project under its header.",
           "type": "string",
           "const": "project"
@@ -75,11 +75,11 @@
       ]
     },
     "Card": {
-      "description": "How many lines a card has: by its section, or 3, 2 or 1 everywhere.",
+      "description": "How many lines a card has throughout the list.",
       "oneOf": [
         {
           "title": "By section",
-          "description": "Two lines in Your turn, one elsewhere; the old window draws three.",
+          "description": "Two lines in the new window and three in the old one.",
           "const": "section"
         },
         {
@@ -166,6 +166,12 @@
     "ProjectsSettings": {
       "type": "object",
       "properties": {
+        "origin": {
+          "title": "Group projects by Git origin",
+          "description": "Show Tasks from the same repository together across machines. Files stay where they are.",
+          "type": "boolean",
+          "x-person": true
+        },
         "order": {
           "title": "Projects order",
           "description": "The order of the Projects.",

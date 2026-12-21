@@ -23,17 +23,16 @@ use ts_rs::TS;
 #[ts(export, export_to = "sidebar/")]
 pub enum GroupBy {
     /// One list.
-    #[schemars(title = "One list")]
+    #[schemars(title = "Inbox")]
     None,
     /// Each Project under its header.
-    #[schemars(title = "By Project")]
+    #[schemars(title = "Projects")]
     Project,
 }
 
 /// How many lines a card has (ADR 0098, decision 9, as amended again):
-/// 3, 2 or 1 wherever it stands; or, the default, by the section it
-/// stands in, which the new window draws (two in Your turn, one
-/// elsewhere) and the old one draws as three (Roma, 2026-12-18; #4241).
+/// one or two in the new window. The legacy section value and three
+/// both give two there, three in the old window (#4976).
 /// The window reads it as lines, "section" as 3, which a Banda of the
 /// last Stable reads too, and `Sidebar::by_section` beside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, TS)]
@@ -100,12 +99,12 @@ impl JsonSchema for Card {
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         schemars::json_schema!({
-            "description": "How many lines a card has: by its section, or 3, 2 or 1 everywhere.",
+            "description": "How many lines a card has throughout the list.",
             "oneOf": [
                 {
                     "const": "section",
                     "title": "By section",
-                    "description": "Two lines in Your turn, one elsewhere; the old window draws three."
+                    "description": "Two lines in the new window and three in the old one."
                 },
                 { "const": 3, "title": "3" },
                 { "const": 2, "title": "2" },
@@ -219,7 +218,7 @@ pub struct SidebarSettings {
     /// header.
     #[schemars(title = "Group by", extend("x-person" = true))]
     pub group: Option<GroupBy>,
-    /// How many lines a card has: by its section, or 3, 2 or 1 everywhere.
+    /// How many lines a card has throughout the list.
     #[schemars(title = "Card lines", extend("x-person" = true))]
     pub card: Option<Card>,
     /// What the Inbox shows, and in what order.
@@ -302,6 +301,9 @@ pub struct SortSettings {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct ProjectsSettings {
+    /// Show Tasks from the same repository together across machines. Files stay where they are.
+    #[schemars(title = "Group projects by Git origin", extend("x-person" = true))]
+    pub origin: Option<bool>,
     /// The order of the Projects.
     #[schemars(title = "Projects order", extend("x-person" = true))]
     pub order: Option<ProjectOrder>,
@@ -340,8 +342,7 @@ pub struct Sidebar {
     /// A card's lines as the old window draws them, "section" as 3.
     #[serde(serialize_with = "Card::lines")]
     pub card: Card,
-    /// Whether `card` says "section": the new window's list in sections
-    /// gives a card its section's lines (#4241).
+    /// Whether `card` says "section", for clients with the former layout.
     pub by_section: bool,
     pub inbox: Inbox,
     pub sort: Sort,
@@ -405,6 +406,7 @@ pub struct Sort {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "sidebar/")]
 pub struct Projects {
+    pub origin: bool,
     pub order: ProjectOrder,
     /// A Project shows its loudest mark and how many need the Person.
     pub rollup: bool,
@@ -487,6 +489,7 @@ impl OneFile for SidebarSettings {
             },
             projects: ProjectsSettings {
                 order: self.projects.order.or(under.projects.order),
+                origin: self.projects.origin.or(under.projects.origin),
                 rollup: self.projects.rollup.or(under.projects.rollup),
             },
             bar: BarSettings {
@@ -524,6 +527,7 @@ impl OneFile for SidebarSettings {
             },
             projects: ProjectsSettings {
                 order: Some(ProjectOrder::Changed),
+                origin: Some(true),
                 rollup: Some(true),
             },
             bar: BarSettings {
@@ -567,6 +571,7 @@ impl OneFile for SidebarSettings {
             },
             projects: Projects {
                 order: all.projects.order.unwrap_or(ProjectOrder::Changed),
+                origin: all.projects.origin.unwrap_or(true),
                 rollup: all.projects.rollup.unwrap_or(true),
             },
             bar: BarCounts {
@@ -914,7 +919,7 @@ mod tests {
         );
         assert_eq!(keys(def("InboxSettings")), ["open", "order", "working"]);
         assert_eq!(consts("InboxOrder"), ["oldest", "newest"]);
-        assert_eq!(keys(def("ProjectsSettings")), ["order", "rollup"]);
+        assert_eq!(keys(def("ProjectsSettings")), ["order", "origin", "rollup"]);
         assert_eq!(keys(def("ArcsSettings")), ["tasks"]);
     }
 

@@ -318,7 +318,7 @@ test("Quiet is the Bar's bell's, with the last notices under it: its switch turn
   await expect(bell).toHaveAccessibleName("Notifications")
 })
 
-test("the view button in the new sidebar's foot, before the gear, opens its three rows: Your turn first, Arc's Tasks and Card lines, by section by default, 1 or 2 everywhere, each written in sidebar.toml (#4241)", async () => {
+test("the view button in the new sidebar's foot, before the gear, switches layout and lines, each written in sidebar.toml (#4241)", async () => {
   window = await startWindow()
   const { page, dir } = window
   await cardTask(window)
@@ -337,22 +337,24 @@ test("the view button in the new sidebar's foot, before the gear, opens its thre
     await expect.poll(() => lines("read one")).toBe(turn)
     await expect.poll(() => lines("wait one")).toBe(other)
   }
-  // By section: two in Your turn, one elsewhere.
+  // Two lines throughout.
   await expect(cardOf(placeOf(sidebar, "Your turn"), "read one")).toBeVisible()
-  await linesAre(2, 1)
+  await linesAre(2, 2)
 
   const menu = page.getByRole("dialog", { name: "View" })
   await view.click()
   await expect(menu.getByRole("radio")).toHaveText([
-    "Oldest",
-    "Newest",
-    "By section",
+    "Inbox",
+    "Projects",
     "1",
     "2",
+    "Oldest",
+    "Newest",
   ])
   await expect(menu.getByRole("radio", { checked: true })).toHaveText([
+    "Inbox",
+    "2",
     "Oldest",
-    "By section",
   ])
   await expect(
     menu.getByRole("switch", { name: "Show Arc's Tasks in the sidebar" })
@@ -362,7 +364,10 @@ test("the view button in the new sidebar's foot, before the gear, opens its thre
   await expect(menu.getByText("Edit sidebar.toml")).toHaveCount(0)
   await shoot("view-menu")
 
-  const pick = async (choice: "1" | "2" | "By section", line: RegExp) => {
+  const pick = async (
+    choice: "1" | "2" | "Projects" | "Inbox",
+    line: RegExp
+  ) => {
     await menu.getByRole("radio", { name: choice, exact: true }).click()
     await expect
       .poll(() => textOf(join(dir, "config/sidebar.toml")))
@@ -381,16 +386,22 @@ test("the view button in the new sidebar's foot, before the gear, opens its thre
   await leaveSidebar(page)
   await shoot("lines-2")
   await view.click()
-  await pick("By section", /^card = "section"$/m)
-  await linesAre(2, 1)
+  await pick("Projects", /^group = "project"$/m)
+  const project = sidebar.locator("[data-head] [data-group]").first()
+  await expect(project).toBeVisible()
+  await expect(cardOf(sidebar, "read one")).toBeVisible()
+  await pick("Inbox", /^group = "none"$/m)
+  await expect(project).toBeHidden()
+  await linesAre(2, 2)
   // At the width of a reply the card stands over the list, and the menu
   // is opened from the list again.
   await page.setViewportSize({ width: 728, height: 900 })
   await page.getByRole("button", { name: /^Back to the list/ }).click()
   await view.click()
   await expect(menu.getByRole("radio", { checked: true })).toHaveText([
+    "Inbox",
+    "2",
     "Oldest",
-    "By section",
   ])
   await shoot("view-menu-728")
 })

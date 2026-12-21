@@ -34,16 +34,10 @@ import type { OnRow } from "../model/machine-on-row"
 
 /** How the list is viewed, as its cards take it: grouped by Project
  * (decision 7), a group's header names the Project its cards then leave
- * out; and how many lines each card has, the same everywhere (`card` in
- * `sidebar.toml`, decision 9 as amended again), three where it says
- * `"section"`. In `sections` (ADR 0188; #2742, rows 7, 8 and 15) each
- * shows its Project's sign after the Mark, which alone takes the call's colour,
- * and `"section"`, the default, gives its place's lines: two in Your
- * turn, one anywhere else; else one or two everywhere, as it says, three
- * being two there, which has no third line (Roma, 2026-12-18; #4241). */
+ * out. The new window draws one or two lines in every section. */
 export type CardView = {
   group: GroupBy
-  lines: Card | "section"
+  lines: Card
   sections?: boolean
 }
 
@@ -235,9 +229,10 @@ export function cardOf(input: CardOf): CardModel {
   // Line 2's word: what it waits on, before its call's.
   const word =
     stand === "waits_on" ? "Waits on" : callWord(tone, listed.heldMessage)
-  const sign: Slot[] = view.sections
-    ? [{ kind: "project", project: row.project, alone: true }]
-    : []
+  const sign: Slot[] =
+    view.sections && view.group !== "project"
+      ? [{ kind: "project", project: row.project, alone: true }]
+      : []
   const lines: [Line, Line, Line] = [
     {
       left: [{ kind: "mark", look }, ...sign, { kind: "title" }],
@@ -296,23 +291,15 @@ export function cardOf(input: CardOf): CardModel {
     (view.sections && stand === "working")
       ? undefined
       : stand
-  // In sections its place says how many lines it has, where the Person
-  // left it to (`"section"`), and its time is grey: the call's colour is
-  // its mark's alone. By section, one that waits with its Agent's words
-  // has line 2 for them, wherever it stands (#3446); a card of one line
-  // has none.
   const words = !does && stand === "waits_on" && meant(listed) !== ""
-  const two =
-    view.lines === "section"
-      ? !view.sections || place === "turn" || words
-      : view.lines > 1
+  const two = view.lines > 1
   return {
     stand,
     place,
     title: listed.title,
     ...(view.sections
-      ? sectionLines(lines, two, listed.planMode)
-      : { lines: linesAt(lines, view.lines === "section" ? 3 : view.lines) }),
+      ? sectionLines(lines, two, listed.planMode, view.group === "project")
+      : { lines: linesAt(lines, view.lines) }),
     ...(tone ? { tone } : {}),
     ...(word ? { word } : {}),
     ...(quiet ? { quiet } : {}),
@@ -373,7 +360,8 @@ const iconOf = (third: Line): Slot[] =>
 function sectionLines(
   [first, second, third]: readonly [Line, Line, Line],
   two: boolean,
-  planMode: boolean | undefined
+  planMode: boolean | undefined,
+  grouped: boolean
 ): Pick<CardModel, "lines" | "section"> {
   const lines: Line[] = [
     {
@@ -381,7 +369,9 @@ function sectionLines(
       right: [{ kind: "time" }],
     },
   ]
-  const machine = iconOf(third)
+  const machine = grouped
+    ? third.right.filter((slot) => slot.kind === "machine")
+    : iconOf(third)
   const plan = first.right.filter((slot) => slot.kind === "plan")
   const mode: Slot[] = planMode ? [{ kind: "planMode" }] : []
   if (!two) {

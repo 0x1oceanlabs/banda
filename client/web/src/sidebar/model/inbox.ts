@@ -15,6 +15,7 @@ import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
 import { atOf, lookOf, STAND_WORDS, type Stand } from "@banda/ui/status"
 import type { Drawn, SidebarInput } from "./drawn"
 import { itemKey, keyOf, type Row, rowKey } from "./rows"
+import { groupsOf, placeOf, type Parts } from "./groups"
 import type { Settings } from "./settings"
 import { dayAt } from "../../calls/later-time"
 import { folderGone } from "@banda/ui/lib/projects"
@@ -31,7 +32,7 @@ export type EmptyAt = Exclude<Tab, "inbox">
  * it: how it is grouped, and Your turn's order and whether the Inbox
  * shows Open and the Working shelf, each as by default when left out. */
 export type InboxView = SidebarInput["view"] &
-  Partial<Pick<Settings, "group" | "arcs">> &
+  Partial<Pick<Settings, "group" | "arcs" | "projects">> &
   Partial<Settings["inbox"]>
 
 /** A row as its place draws it, with the moment its time counts from:
@@ -152,6 +153,14 @@ export type Block =
       mark: MarkState
       waiting: number
       working: number
+      /** In sections a shared heading is no one Project's menu. */
+      summary?: {
+        total: number
+        asking: number
+        done: number
+        shared: boolean
+        first: Partial<Record<"asking" | "done" | "working", string>>
+      }
     }
   /** The hairline above Open (decision 3). */
   | { kind: "divider"; key: string }
@@ -255,11 +264,6 @@ export const PANES = "Panes"
 
 /** The word of the Tasks the Person pinned, a section's. */
 const PINNED = "Pinned"
-
-/** The Inbox's parts, in their order (decision 3). */
-const PARTS = ["turn", "open", "working"] as const
-type Part = (typeof PARTS)[number]
-type Parts = Partial<Record<Part, Entry[]>>
 
 /** A Thread at work and its children at work under it, theirs too, each
  * by when it began. */
@@ -475,15 +479,29 @@ export function inboxOf(
           () => pinnedOf(pinned.map(entryOf)),
           (sectionFolded("pinned", folded) && calls) || null
         ),
-        ...section("turn", STAND_WORDS.turn, turns.length + asks.length, () =>
-          partsOf({ turn: turns }, "", folded, asks)
-        ),
-        ...section("open", STAND_WORDS.open, opens.length, () => [
-          cards("open", "open", opens),
-        ]),
-        ...section("working", ...shelfSays(busy), () =>
-          workingOf("working", familiesOf(busy), folded)
-        ),
+        ...(byProject
+          ? grouped(
+              { turn: turns, open: opens, working: busy },
+              folded,
+              now,
+              rootOf,
+              asks,
+              view.projects?.origin !== false
+            )
+          : [
+              ...section(
+                "turn",
+                STAND_WORDS.turn,
+                turns.length + asks.length,
+                () => partsOf({ turn: turns }, "", folded, asks)
+              ),
+              ...section("open", STAND_WORDS.open, opens.length, () => [
+                cards("open", "open", opens),
+              ]),
+              ...section("working", ...shelfSays(busy), () =>
+                workingOf("working", familiesOf(busy), folded)
+              ),
+            ]),
         {
           kind: "section",
           key: sectionKey("panes"),
@@ -795,9 +813,6 @@ function workingOf(
   return rows.length > 0 ? [...blocks, cards(part, "working", rows)] : blocks
 }
 
-/** Where a group is: its Project and the other machine it is on. */
-type Place = Pick<Row, "project" | "host">
-
 /** Each Project's group with something to show: its header, then,
  * unless it is folded, the Projects of it that `asks`, and its rows by
  * place, Open under a divider. Projects go by name, with no Project's
@@ -809,31 +824,28 @@ function grouped(
   folded: ReadonlySet<string>,
   now: number,
   rootOf: (row: Row) => Row,
-  asks: readonly ProjectCall[] = []
+  asks: readonly ProjectCall[] = [],
+  // Only the new window asks for the summary, with or without joining.
+  origin?: boolean
 ): Block[] {
-  type Group = { first: Place; parts: Parts; asks: ProjectCall[] }
-  const groups = new Map<string, Group>()
-  const groupOf = (place: Place) => {
-    const key = groupKey(place)
-    const group = groups.get(key) ?? { first: place, parts: {}, asks: [] }
-    groups.set(key, group)
-    return group
-  }
-  for (const call of asks) groupOf({ project: call.project }).asks.push(call)
-  for (const part of PARTS)
-    for (const entry of parts[part] ?? []) {
-      const group = groupOf(rootOf(entry.row))
-      ;(group.parts[part] ??= []).push(entry)
-    }
-  return [...groups]
-    .sort(([, a], [, b]) => groupOrder(a.first, b.first))
-    .flatMap(([key, group]): Block[] => {
-      const { turn = [], working = [] } = group.parts
+  return groupsOf(parts, rootOf, asks, origin === true).flatMap(
+    ([key, group]): Block[] => {
+      const { turn = [], open = [], working = [] } = group.parts
       const shut = folded.has(key)
+      const calls = turn.map(({ row }) => lookOf(row.listed, now).look)
       const looks = [
         ...group.asks.map(({ asks }) => PROJECT_LOOK[asks]),
-        ...turn.map(({ row }) => lookOf(row.listed, now).look),
+        ...calls,
       ]
+      const first: Partial<Record<"asking" | "done" | "working", string>> = {}
+      if (shut && origin !== undefined) {
+        for (const [index, look] of calls.entries()) {
+          if (look === "asking" || look === "done")
+            first[look] ??= itemKey(turn[index]!.row)
+        }
+        const busy = working.find((entry) => entry.row.stand === "working")
+        if (busy) first.working = itemKey(busy.row)
+      }
       return [
         {
           kind: "group",
@@ -841,39 +853,31 @@ function grouped(
           ...placeOf(group.first),
           folded: shut,
           mark: loudest(looks),
+          ...(origin === undefined
+            ? {}
+            : {
+                summary: {
+                  total: looks.length + open.length + working.length,
+                  asking: looks.filter((mark) => mark === "asking").length,
+                  done: looks.filter((mark) => mark === "done").length,
+                  shared: group.shared,
+                  first,
+                },
+              }),
           waiting: looks.length,
           working: atWork(working),
         },
-        ...(shut ? [] : partsOf(group.parts, `${key}:`, folded, group.asks)),
+        ...(shut
+          ? []
+          : partsOf(
+              group.parts,
+              `${key}:`,
+              folded,
+              group.asks,
+              origin === undefined
+            )),
       ]
-    })
-}
-
-/** A group's key: its Project's, another machine's after its name, and
- * one for every Thread with no Project. */
-function groupKey({ project, host }: Place): string {
-  if (project.scratch) return "project:none"
-  return `project:${host === undefined ? "" : `${host}/`}${project.id}`
-}
-
-/** What a group's header names: its Project, and the other machine it
- * is on. The group of no Project names neither. */
-function placeOf({ project, host }: Place): {
-  project?: ProjectSummary
-  host?: string
-} {
-  if (project.scratch) return {}
-  return { project, ...(host === undefined ? {} : { host }) }
-}
-
-/** The groups' order, by the first row of each: by name, Projects with
- * no Project's last; this machine's first, then the others by name. */
-function groupOrder(a: Place, b: Place): number {
-  return (
-    Number(a.project.scratch) - Number(b.project.scratch) ||
-    a.project.name.localeCompare(b.project.name) ||
-    Number(a.host !== undefined) - Number(b.host !== undefined) ||
-    (a.host ?? "").localeCompare(b.host ?? "")
+    }
   )
 }
 
@@ -885,7 +889,8 @@ function partsOf(
   parts: Parts,
   prefix: string,
   unfolded: ReadonlySet<string>,
-  asks: readonly ProjectCall[] = []
+  asks: readonly ProjectCall[] = [],
+  divider = true
 ): Block[] {
   const { turn = [], open = [], working = [] } = parts
   const yours = turn.length + asks.length > 0
@@ -896,7 +901,7 @@ function partsOf(
       ...call,
     })),
     ...(turn.length > 0 ? [cards(`${prefix}turn`, "turn", turn)] : []),
-    ...(yours && open.length > 0
+    ...(divider && yours && open.length > 0
       ? [{ kind: "divider" as const, key: `${prefix}divider` }]
       : []),
     ...(open.length > 0 ? [cards(`${prefix}open`, "open", open)] : []),

@@ -8,12 +8,12 @@ import { ProjectSign } from "@banda/ui/components/project-sign"
 import { NO_PROJECT } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronRightIcon, EllipsisIcon } from "lucide-react"
-import { useState } from "react"
+import { useContext, useRef, useState } from "react"
 import { TONES } from "../cards/Time"
 import { HOVER_FILL } from "../cards/row"
 import type { GroupBlock } from "../model/inbox"
 import type { Settings } from "../model/settings"
-import { pickProps } from "./usePick"
+import { Expand, pickProps } from "./usePick"
 
 /**
  * A group's header in the sidebar list (ADR 0098, decision 7): its sign,
@@ -47,7 +47,35 @@ export function GroupHeader({
 }) {
   const { project, folded } = group
   // ⋯ is this machine's Projects' alone.
-  const menu = group.host === undefined && project !== undefined
+  const menu =
+    group.host === undefined && project !== undefined && !group.summary?.shared
+  const expand = useContext(Expand)
+  const head = useRef<HTMLButtonElement>(null)
+  const showMenu =
+    menu && !(group.summary && folded && settings.projects.rollup)
+  const badge = (state: "asking" | "done" | "working", count: number) => {
+    if (!count) return null
+    return (
+      <button
+        type="button"
+        tabIndex={-1}
+        onClick={() => {
+          if (head.current) expand(head.current, group.summary?.first[state])
+        }}
+        className="flex items-center gap-1 rounded-control text-muted-foreground hover:text-foreground"
+        title={MARK_WORDS[state]}
+      >
+        <BandaMark
+          variant="agent"
+          state={state}
+          playful={0}
+          label={MARK_WORDS[state]}
+          className="size-3.5"
+        />
+        {count}
+      </button>
+    )
+  }
   const tone = callColor(group.mark)
   // A click that folds or unfolds keeps the rollup in sight until the
   // pointer leaves the header (`globals.css`).
@@ -66,11 +94,23 @@ export function GroupHeader({
     >
       <button
         type="button"
+        ref={head}
         aria-expanded={!folded}
         data-group={group.key}
         {...pickProps(stop, picked)}
         tabIndex={-1}
-        title={project?.folder}
+        aria-description={
+          group.summary && folded && settings.projects.rollup
+            ? [
+                group.summary.asking && `${group.summary.asking} asking`,
+                group.summary.done && `${group.summary.done} done`,
+                group.working && `${group.working} working`,
+              ]
+                .filter(Boolean)
+                .join(", ") || undefined
+            : undefined
+        }
+        title={group.summary?.shared ? project?.name : project?.folder}
         className="flex min-w-0 flex-1 items-center gap-1.5 rounded-control text-left outline-none"
         // The focus stays where it was: on the list, or in a Pane.
         onMouseDown={(event) => event.preventDefault()}
@@ -88,6 +128,12 @@ export function GroupHeader({
         >
           {project?.name ?? NO_PROJECT}
         </span>
+        {group.summary && (
+          <span className="shrink-0 text-meta text-muted-foreground">
+            {group.host && !group.summary.shared && <>{group.host} · </>}
+            {group.summary.total}
+          </span>
+        )}
         <ChevronRightIcon
           aria-hidden
           className={cn(
@@ -101,39 +147,52 @@ export function GroupHeader({
         focus in the header, the acts in its place, which it keeps room
         for. A click that folds leaves the rollup in sight. */}
       <span
-        data-head-rollup={menu ? "" : undefined}
+        data-head-rollup={showMenu ? "" : undefined}
         className={cn(
           "flex shrink-0 items-center justify-end gap-1.5 text-meta tabular-nums",
-          menu && "min-w-5"
+          showMenu && "min-w-5"
         )}
       >
-        {settings.projects.rollup && folded && tone && (
-          <BandaMark
-            variant="agent"
-            state={group.mark}
-            playful={0}
-            label={MARK_WORDS[group.mark]}
-            className="size-3.5"
-          />
-        )}
-        {settings.projects.rollup && group.waiting > 0 && (
-          <span
-            aria-label={`${group.waiting} waiting`}
-            className={cn("font-semibold", tone && TONES[tone])}
-          >
-            {group.waiting}
-          </span>
-        )}
-        {group.working > 0 && (
-          <span
-            aria-label={`${group.working} working`}
-            className="text-muted-foreground/60"
-          >
-            {group.working}
-          </span>
+        {group.summary ? (
+          folded &&
+          settings.projects.rollup && (
+            <>
+              {badge("asking", group.summary.asking)}
+              {badge("done", group.summary.done)}
+              {badge("working", group.working)}
+            </>
+          )
+        ) : (
+          <>
+            {settings.projects.rollup && folded && tone && (
+              <BandaMark
+                variant="agent"
+                state={group.mark}
+                playful={0}
+                label={MARK_WORDS[group.mark]}
+                className="size-3.5"
+              />
+            )}
+            {settings.projects.rollup && group.waiting > 0 && (
+              <span
+                aria-label={`${group.waiting} waiting`}
+                className={cn("font-semibold", tone && TONES[tone])}
+              >
+                {group.waiting}
+              </span>
+            )}
+            {group.working > 0 && (
+              <span
+                aria-label={`${group.working} working`}
+                className="text-muted-foreground/60"
+              >
+                {group.working}
+              </span>
+            )}
+          </>
         )}
       </span>
-      {menu && (
+      {showMenu && (
         <span
           data-head-acts=""
           className="absolute inset-y-0 right-2 flex items-center"

@@ -80,27 +80,31 @@ export const SWITCHES: readonly Toggle[] = [
   },
 ]
 
-/** The new window's rows, what its list in sections reads (Roma,
- * 2026-12-18; #4241): Your turn's order, the Tasks an Arc leads, and a
- * card's lines, by its section or one or two everywhere, three being two
- * there. */
+/** Inbox or Projects changes the layout alone. Both have the same cards. */
 export const NEXT_ROWS: readonly (Choice | Toggle)[] = [
-  TURN,
   {
-    label: "Show Arc's Tasks in the sidebar",
-    key: "arcs.tasks",
-    on: (sidebar) => sidebar.arcs.tasks,
+    label: "Layout",
+    key: "group",
+    options: [
+      ["none", "Inbox"],
+      ["project", "Projects"],
+    ],
+    value: ({ group }) => group,
   },
   {
     label: "Card lines",
     key: "card",
     options: [
-      ["section", "By section"],
       [1, "1"],
       [2, "2"],
     ],
-    value: ({ card, bySection }) =>
-      bySection ? "section" : card === 3 ? 2 : card,
+    value: ({ card }) => (card === 1 ? 1 : 2),
+  },
+  TURN,
+  {
+    label: "Show Arc's Tasks in the sidebar",
+    key: "arcs.tasks",
+    on: (sidebar) => sidebar.arcs.tasks,
   },
 ]
 
@@ -109,7 +113,7 @@ export const NEXT_ROWS: readonly (Choice | Toggle)[] = [
  * how the list is grouped, how many lines a card has, Your turn's order,
  * and what the Inbox shows, each written into `sidebar.toml` by the
  * settings, whose look brings the list back so; and the file itself, in
- * the Person's editor. The new window's (`next`) has its own three rows,
+ * the Person's editor. The new window's (`next`) has its own rows,
  * and Settings holds the file.
  */
 export function ViewMenu({ next = false }: { next?: boolean }) {

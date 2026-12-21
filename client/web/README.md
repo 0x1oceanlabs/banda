@@ -274,7 +274,7 @@ PR.
   `tiling/card.ts`, which the old window's actions run there); the ones that
   move a column or go to a workspace rest, and Workspaces are not drawn
   (ADR 0188, decision 5). The old sidebar's tabs' digits rest there too,
-  the menu has no row for the list's groups, which sections have none of,
+  the View menu switches the list between Inbox and Projects,
   and an action named for a column has the new window's words (`NEXT_WORDS`
   of `window/keys.ts`), until the old window goes (#3957). A close by the hand asks once before it ends a
   program that runs (row 56): a Pane says what its close ends in its

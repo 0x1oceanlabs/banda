@@ -108,7 +108,18 @@ From the audit (`2-code.md`):
    waits for the pointer to leave. There is no ghost line and no dimmed
    card, no hold by a key, a popup or check mode, and no motion of the
    list's own but a fade in._
-7. **One view, grouped or not.** The three presets go. The view menu's
+7. **One view, grouped or not.**
+
+   _Amended 2026-12-21 by Roma (#4976). The new window offers Inbox
+   and Projects. Projects groups Your turn, Open and Working, showing
+   the Sign once on the header (an exception to ADR 0211). Folded, it
+   counts questions, results and work separately. By default Projects
+   with the same Git origin share a header across machines. Settings
+   can turn that off. The Project summary may carry an opaque source
+   key from the folder adapter solely for display grouping. It confers
+   no rights and neither merges Projects nor moves files._
+
+   The three presets go. The view menu's
    **Group by: None, Project, Machine** arranges the list, and
    `sidebar.toml` keeps it as `group = "none" | "project" | "machine"`.
    - **By Project**: each Project with something to show is a header in
@@ -198,6 +209,9 @@ From the audit (`2-code.md`):
    sections, draws it as 3, and its menu's 3 writes it. The new window's
    menu offers By section, 1 and 2, and draws 3 as 2. `card = "auto"` still reads as the default,
    and is told so at the line._
+
+   _Amended 2026-12-21 by Roma (#4976). In the new window choose one
+   or two lines everywhere. An old three or section setting gives two._
 
 ### Acting on it
 
