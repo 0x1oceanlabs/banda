@@ -77,10 +77,7 @@ export function MachinePicker({
         taken={new Map([...taken].map(([icon, has]) => [lucideOf(icon), has]))}
         without={NOT_A_MACHINE}
         disabled={disabled}
-        onPick={(name) => {
-          const icon = machineIconOf(name)
-          if (icon !== named.icon) onIcon(icon)
-        }}
+        onPick={(name) => onIcon(machineIconOf(name))}
       />
       <div
         aria-label="How it shows"

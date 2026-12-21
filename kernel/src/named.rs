@@ -4,7 +4,6 @@
 //! host's), else as Banda found it; the engine says it in its `welcome`,
 //! and again on the `machine.named` stream whenever it changes.
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
 
@@ -17,6 +16,7 @@ pub const NAME_MOST: usize = 16;
 pub struct Named {
     /// Up to 16 characters, never empty.
     pub name: String,
+    #[serde(flatten)]
     pub icon: MachineIcon,
 }
 
@@ -55,43 +55,60 @@ pub fn clean_name(said: &str) -> String {
 /// cannot read at all is none, so a newer engine's icon never stops it
 /// connecting, as `banda mcp` does again after an update.
 pub(crate) fn lenient<'de, D: Deserializer<'de>>(said: D) -> Result<Option<Named>, D::Error> {
-    #[derive(Deserialize)]
-    struct Said {
-        name: String,
-        icon: serde_json::Value,
-    }
-    let said = Option::<serde_json::Value>::deserialize(said)?;
-    let said = said.and_then(|said| serde_json::from_value::<Said>(said).ok());
-    Ok(said.map(|said| Named {
-        name: said.name,
-        icon: serde_json::from_value(said.icon).unwrap_or_default(),
-    }))
+    let Some(value) = Option::<serde_json::Value>::deserialize(said)? else {
+        return Ok(None);
+    };
+    Ok(value["name"]
+        .as_str()
+        .filter(|_| value.get("icon").is_some())
+        .map(|name| Named {
+            name: name.to_owned(),
+            icon: MachineIcon::deserialize(&value).unwrap_or_default(),
+        }))
 }
 
-/// The icon a host is drawn by, in the text's colour (ADR 0095, decision
-/// 1): any of Lucide's by its name, as `sailboat`, so two of a kind are
-/// told apart (#4878). Five words are Banda's own, from when it had ten
-/// icons, and are kept for a Banda of then: `desktop` is Lucide's
-/// `monitor`, `tower` its `pc-case`, `storage` its `hard-drive`, `vm` its
-/// `monitor-cloud` and `phone` its `smartphone`. Checked in form alone: a
-/// window draws a name it has not as `desktop`. No colour sets one machine
-/// apart: colour is the account's.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+/// The ten words every version understands (ADR 0095).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+enum DeviceIcon {
+    Laptop,
+    #[default]
+    Desktop,
+    Tower,
+    Server,
+    Database,
+    Storage,
+    Router,
+    Vm,
+    Phone,
+    Tablet,
+}
+
+/// The wire keeps the ten original values of `icon`. A new drawing
+/// travels alongside `desktop`, so Stable still reads the whole answer.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MachineIcon {
+    icon: DeviceIcon,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    lucide: Option<LucideName>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(try_from = "String")]
-#[ts(export, type = "string")]
-#[schemars(extend("minLength" = 1, "maxLength" = 40))]
-pub struct MachineIcon(String);
+#[ts(export, rename = "MachineIcon", type = "string")]
+struct LucideName(String);
 
-impl Default for MachineIcon {
-    fn default() -> Self {
-        "desktop".into()
-    }
-}
+impl TryFrom<String> for LucideName {
+    type Error = &'static str;
 
-/// An icon Banda's own code names.
-impl From<&'static str> for MachineIcon {
-    fn from(name: &'static str) -> Self {
-        MachineIcon(name.to_owned())
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        if lucide(&name) {
+            Ok(Self(name))
+        } else {
+            Err("an icon is a Lucide name, as sailboat")
+        }
     }
 }
 
@@ -99,11 +116,20 @@ impl TryFrom<String> for MachineIcon {
     type Error = &'static str;
 
     fn try_from(name: String) -> Result<Self, Self::Error> {
-        if lucide(&name) {
-            Ok(MachineIcon(name))
-        } else {
-            Err("an icon is a Lucide name, as sailboat")
+        use serde::de::value::{Error, StrDeserializer};
+        match DeviceIcon::deserialize(StrDeserializer::<Error>::new(&name)) {
+            Ok(icon) => Ok(Self { icon, lucide: None }),
+            Err(_) => Ok(Self {
+                icon: DeviceIcon::Desktop,
+                lucide: Some(name.try_into()?),
+            }),
         }
+    }
+}
+
+impl From<&'static str> for MachineIcon {
+    fn from(name: &'static str) -> Self {
+        Self::try_from(name.to_owned()).expect("a built-in icon")
     }
 }
 
@@ -111,4 +137,40 @@ impl TryFrom<String> for MachineIcon {
 pub(crate) fn lucide(name: &str) -> bool {
     (1..=40).contains(&name.len())
         && (name.bytes()).all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn stable_reads_every_name_and_new_windows_get_the_drawing_too() {
+        for word in [
+            "laptop",
+            "desktop",
+            "tower",
+            "server",
+            "database",
+            "storage",
+            "router",
+            "vm",
+            "phone",
+            "tablet",
+            "tree-pine",
+        ] {
+            let named = Named {
+                name: "arc".into(),
+                icon: word.into(),
+            };
+            let value = serde_json::to_value(&named).unwrap();
+            let expected = if word == "tree-pine" {
+                json!({"name":"arc","icon":"desktop","lucide":word})
+            } else {
+                json!({"name":"arc","icon":word})
+            };
+            assert_eq!(value, expected);
+            assert_eq!(serde_json::from_value::<Named>(value).unwrap(), named);
+        }
+    }
 }

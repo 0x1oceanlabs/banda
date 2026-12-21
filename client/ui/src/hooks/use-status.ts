@@ -91,13 +91,20 @@ export function cleanText(said: unknown, most: number): string {
  * `monitor`, is that word. Drawn as text, never as markup.
  */
 export function cleanNamed(said: unknown, key: string): Named {
-  const { name, icon } = (
-    typeof said === "object" && said !== null ? said : {}
-  ) as { name?: unknown; icon?: unknown }
+  const name =
+    typeof said === "object" && said && "name" in said ? said.name : undefined
   return {
     name: cleanText(name, NAME_MOST) || key,
-    icon: isMachineIcon(icon) ? machineIconOf(icon) : "desktop",
+    icon: knownIcon(said) ?? "desktop",
   }
+}
+
+/** A drawing we know. An unknown drawing still belongs to the machine,
+ * so Add must not move it to free up the desktop fallback. */
+export function knownIcon(said: unknown) {
+  if (!said || typeof said !== "object" || !("icon" in said)) return
+  const icon = "lucide" in said ? said.lucide : said.icon
+  return isMachineIcon(icon) ? machineIconOf(icon) : undefined
 }
 
 /** The last name and icon this device saw of each other machine, by its

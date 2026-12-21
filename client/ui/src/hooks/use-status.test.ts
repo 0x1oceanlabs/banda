@@ -54,6 +54,9 @@ test("a name left empty is the machine's key in hosts.toml, and an icon this win
   expect(
     cleanNamed({ name: "watch", icon: "no-such-icon" }, "m1pro").icon
   ).toBe("desktop")
+  expect(
+    cleanNamed({ name: "arc", icon: "desktop", lucide: "tree-pine" }, "arc")
+  ).toEqual({ name: "arc", icon: "tree-pine" })
   // Written by hand by Lucide's name, it is the same icon as `desktop`.
   expect(cleanNamed({ name: "mini", icon: "monitor" }, "m1pro").icon).toBe(
     "desktop"

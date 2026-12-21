@@ -4,8 +4,13 @@
 drawn by, the same in every window that shows it: a name of up to 16
 characters and an icon, any of Lucide's by its name, as its own
 machine.toml says, else as Banda finds them from its hostname and what it
-is (ADR 0095). The engine says them in its welcome, and on the stream machine.named as they change; only the
-Person changes them. It also keeps the machine from idle sleep while its
+is (ADR 0095). The engine says them in its welcome and on the stream
+machine.named as they change. Only the Person changes them. The ten
+original icons keep their names on the wire. For any other drawing,
+`icon` is `desktop` and `lucide` carries the name from machine.toml. Older
+windows read the fallback, including when adding a machine over SSH.
+
+The engine also keeps the machine from idle sleep while its
 Agents work, while on power if the Person says so, and by the Person's hand
 until a time or until turned off (`awake-until`), as machine.toml says,
 and says its battery and why it is awake on the stream machine.power, read

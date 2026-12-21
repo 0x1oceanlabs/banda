@@ -12,7 +12,10 @@
     },
     "icon": {
       "description": "Its icon: any of Lucide's by its name, as sailboat. Left out: what\nBanda finds the machine is, as a laptop by its battery.",
-      "$ref": "#/$defs/MachineIcon",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "default": null,
       "x-class": "machine"
     },
     "start-at-login": {
@@ -54,12 +57,6 @@
   "additionalProperties": false,
   "x-class": "machine",
   "$defs": {
-    "MachineIcon": {
-      "description": "The icon a host is drawn by, in the text's colour (ADR 0095, decision\n1): any of Lucide's by its name, as `sailboat`, so two of a kind are\ntold apart (#4878). Five words are Banda's own, from when it had ten\nicons, and are kept for a Banda of then: `desktop` is Lucide's\n`monitor`, `tower` its `pc-case`, `storage` its `hard-drive`, `vm` its\n`monitor-cloud` and `phone` its `smartphone`. Checked in form alone: a\nwindow draws a name it has not as `desktop`. No colour sets one machine\napart: colour is the account's.",
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 40
-    },
     "TakeUpdates": {
       "description": "Whether this machine takes Banda's updates by itself (ADR 0119,\ndecision 3).",
       "oneOf": [

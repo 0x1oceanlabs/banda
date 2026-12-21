@@ -11,8 +11,7 @@
 import { Refused } from "@banda/contract"
 import type { Awake, MachineIcon, Named, Power } from "@banda/contract/machines"
 import { type Row, rowsOf, type Setting } from "@banda/contract/settings"
-import { isMachineIcon } from "@banda/ui/components/machine-icon"
-import { cleanNamed } from "@banda/ui/hooks/use-status"
+import { cleanNamed, knownIcon } from "@banda/ui/hooks/use-status"
 import { problem } from "@banda/ui/lib/words"
 import {
   awakeWords,
@@ -130,13 +129,13 @@ export type Beside = { name: string; icon?: MachineIcon }
 export function settle(
   found: Named,
   shown: readonly Beside[],
-  said: { icon?: unknown } = found
+  said: unknown = found
 ): Settled {
   const name = numbered(
     found.name,
     shown.map((one) => one.name)
   )
-  const icon = isMachineIcon(said.icon)
+  const icon = knownIcon(said)
     ? movedIcon(
         found.icon,
         shown.flatMap((one) => one.icon ?? [])

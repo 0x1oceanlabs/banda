@@ -40,7 +40,8 @@ const OWN_WORDS: Readonly<Record<string, string>> = {
 export const NOT_A_MACHINE = "phone"
 
 /** Lucide's name of a machine's `icon`. */
-export const lucideOf = (icon: Icon): string => OWN_WORDS[icon] ?? icon
+export const lucideOf = (icon: Icon): string =>
+  Object.hasOwn(OWN_WORDS, icon) ? OWN_WORDS[icon]! : icon
 
 /** What a machine keeps for Lucide's icon `name`: one word for one icon,
  * so two machines that draw alike say alike. */

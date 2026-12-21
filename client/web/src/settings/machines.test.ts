@@ -152,7 +152,7 @@ test("a machine never heard has no icon to clash with, and its name counts (#487
   })
   expect(settle({ ...mini, name: "studio" }, [mini]).named.icon).toBe("anchor")
   // One a newer Banda has, drawn as a desktop here, stays its own.
-  const newer = { icon: "toaster-9000" }
+  const newer = { icon: "desktop", lucide: "toaster-9000" }
   expect(settle({ ...mini, name: "studio" }, [mini], newer)).toEqual({
     named: { ...mini, name: "studio" },
   })

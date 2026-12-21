@@ -28,6 +28,7 @@ import {
 import { base64Of, dataUrl } from "@banda/ui/lib/files"
 import { cn } from "@banda/ui/lib/utils"
 import { RefreshCwIcon, UploadIcon } from "lucide-react"
+import { usePicks } from "./usePicks"
 
 type Way = "auto" | "letters" | "emoji" | "icon" | "picture"
 
@@ -120,12 +121,7 @@ export function SignField({
   )
   const file = useRef<HTMLInputElement>(null)
   const [refused, setRefused] = useState<string>()
-  // A second pick can come before the engine answers the first. Keep
-  // the picker live and write in order, even if the popover closes.
-  const writing = useRef<Promise<unknown>>(Promise.resolve())
-  const onPick = (pick: SignPick | null) => {
-    writing.current = writing.current.then(() => save(pick))
-  }
+  const onPick = usePicks(save)
   const { color } = sign
   const isPicked = (kind: Sign["kind"], text: string) =>
     sign.picked && sign.kind === kind && sign.text === text

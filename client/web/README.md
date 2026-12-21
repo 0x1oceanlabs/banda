@@ -553,8 +553,9 @@ PR.
     `SettingRow` draws a row and finds its own problems, a section's
     `Body` draws what the schema cannot (Appearance's theme cards, the
     Settings files' list), and `FileLine.tsx` says whose copy a file is.
-  - A Project's sign (`SignField.tsx`) accepts the next icon while the
-    engine saves the first. It sends picks in order through `projects.update`.
+  - The Project and machine pickers accept the next icon while the engine
+    saves the first. `usePicks` keeps each row's writes in order through
+    `projects.update` for a Project and `keys.settings_set` for a machine.
   - A section with a part of the machine's shows the machine picked
     (`use-shown-machine.ts`). One writer per section,
     `writerOf` in `machine-settings.ts`, writes a machine's key through
