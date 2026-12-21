@@ -567,6 +567,18 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     };
     let labels: Vec<&str> = up.iter().map(|(on, ..)| on.label.as_str()).collect();
     let (labels, hours) = (labels.join(", "), (lasted / HOUR).max(1));
+    // One Task alone is named beside the line, as where its turn ended.
+    let task = match &up[..] {
+        [(on, ..)] if on.source == TASK => on.subject.parse().ok(),
+        _ => None,
+    };
+    let named = match task {
+        Some(_) => "a Task".to_owned(),
+        None => {
+            let named: Vec<String> = up.iter().map(|(on, ..)| called(on)).collect();
+            named.join(", ")
+        }
+    };
     let meant = meant_each(
         up.iter()
             .map(|(on, ..)| (on.label.as_str(), on.words.as_deref())),
@@ -574,7 +586,18 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     let news = format!(
         "No news of {labels} for {hours} h: Banda no longer watches it for your Task. {rest}"
     );
-    tell_news(tx, thread, &news, &meant, None)
+    let says = format!("Banda stopped watching {named} for this Agent: no news for {hours} h.");
+    tell_both(tx, thread, &says, Some(&news), task, &meant, None)
+}
+
+/// What a wait is on, as its Person knows it: a Task of this Project by
+/// its title in quotes, one of another as [`ELSEWHERE`] says, and else
+/// what its App calls it.
+fn called(on: &WaitsOn) -> String {
+    match on.source == TASK && on.label != ELSEWHERE {
+        true => title_quoted(&on.label),
+        false => on.label.clone(),
+    }
 }
 
 /// [`tell`], of a wake no one asked for, for an Arc whose Person bounds
@@ -646,6 +669,7 @@ fn came(
     let archived = store::archived(tx.sql(), thread)?.is_some();
     let quiet = told_waits(&openers) || stays(&openers) || archived;
     let (mut lines, mut ended) = (Vec::new(), Vec::new());
+    let mut was_due = None;
     for (on, every, due) in up {
         let line = match every {
             0 => {
@@ -666,10 +690,12 @@ fn came(
             }
         };
         let late = match now - due > LATE {
-            true => format!(
-                " It was due at {}: this machine slept, or Banda was off.",
-                times::when(due)
-            ),
+            true => {
+                let due = times::when(due);
+                let late = format!(" It was due at {due}: this machine slept, or Banda was off.");
+                was_due = Some(due);
+                late
+            }
             false => String::new(),
         };
         lines.push(format!("{line}{late}"));
@@ -678,7 +704,7 @@ fn came(
     if lines.is_empty() {
         return Ok(());
     }
-    let says = format!("Your time came: {}", lines.join(" "));
+    let reads = format!("Your time came: {}", lines.join(" "));
     let labels = ended.iter().map(|(label, ..)| label.as_str());
     let labels = labels.collect::<Vec<_>>().join(", ");
     let meant = meant_each(
@@ -686,8 +712,25 @@ fn came(
             .iter()
             .map(|(label, to, _)| (label.as_str(), to.as_deref())),
     );
+    let says = came_to_person(&labels, ended.len() > 1, was_due.as_deref());
     let times = ended.into_iter().map(|(.., subject)| subject).collect();
-    tell_news(tx, thread, &says, &meant, Some((&labels, times)))
+    let news = Some((labels.as_str(), times));
+    tell_both(tx, thread, &says, Some(&reads), None, &meant, news)
+}
+
+/// What a Person reads as the times `labels` an Agent waited for came
+/// (#4743), `many` or one, and late where one `was_due` before.
+fn came_to_person(labels: &str, many: bool, was_due: Option<&str>) -> String {
+    let came = match many {
+        true => format!("The times this Agent waited for have come: {labels}."),
+        false => format!("The time this Agent waited for has come: {labels}."),
+    };
+    let off = "this machine was asleep or Banda was off.";
+    match was_due {
+        None => came,
+        Some(_) if many => format!("{came} Not all on time: {off}"),
+        Some(due) => format!("{came} It was due at {due}, but {off}"),
+    }
 }
 
 /// Tells `thread`'s Agent `says`: Banda's line in the Task, and a turn it
@@ -898,6 +941,27 @@ pub fn prompt(says: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_person_reads_the_times_that_came_in_a_sentence_of_their_own() {
+        let once = came_to_person("Dec 21, 09:00", false, None);
+        assert_eq!(
+            once,
+            "The time this Agent waited for has come: Dec 21, 09:00."
+        );
+        let late = came_to_person("every 1 h", false, Some("Dec 21, 08:00"));
+        assert_eq!(
+            late,
+            "The time this Agent waited for has come: every 1 h. It was due at Dec 21, 08:00, \
+             but this machine was asleep or Banda was off."
+        );
+        let several = came_to_person("Dec 21, 09:00, every 1 h", true, Some("Dec 21, 08:00"));
+        assert_eq!(
+            several,
+            "The times this Agent waited for have come: Dec 21, 09:00, every 1 h. Not all on \
+             time: this machine was asleep or Banda was off."
+        );
+    }
 
     #[test]
     fn a_move_takes_along_its_times_alone_by_their_source() {

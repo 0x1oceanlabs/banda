@@ -2041,9 +2041,14 @@ async fn a_wait_that_lasted_its_time_with_no_news_ends_and_its_agent_reports() {
     world.call(world.person(), "pulls.say", wait).await.unwrap();
     world.until(&thread, |v| v.turns.len() == 2).await;
     let told = world.events_of(&thread, "notice.posted").await;
-    let said = told[0]["text"].as_str().unwrap();
+    let said = told[0]["agent"].as_str().unwrap();
     assert!(said.starts_with("No news of #7 for"), "{said}");
     assert!(said.contains("waits on nothing more"), "{said}");
+    // Its Person reads a sentence of their own (#4743).
+    assert_eq!(
+        told[0]["text"],
+        "Banda stopped watching #7 for this Agent: no news for 1 h."
+    );
     assert_eq!(world.events_of(&thread, "wait.ended").await.len(), 1);
     assert!(world.listed(&thread).await.waits.is_empty());
 }
@@ -2146,9 +2151,14 @@ async fn a_wait_on_a_time_opens_one_turn_at_its_moment_and_ends() {
     assert_eq!(world.listed(&thread).await.waits.len(), 1);
     world.until(&thread, |v| v.turns.len() == 2).await;
     let told = world.events_of(&thread, "notice.posted").await;
-    let said = told[0]["text"].as_str().unwrap();
+    let said = told[0]["agent"].as_str().unwrap();
     assert!(said.starts_with("Your time came: "), "{said}");
     assert!(said.contains("Banda waits on it no more"), "{said}");
+    // Its Person reads a sentence of their own (#4743).
+    let set = world.events_of(&thread, "wait.set").await;
+    let label = set[0]["label"].as_str().unwrap();
+    let came = format!("The time this Agent waited for has come: {label}.");
+    assert_eq!(told[0]["text"], came);
     assert_eq!(world.events_of(&thread, "wait.ended").await.len(), 1);
     assert!(world.listed(&thread).await.waits.is_empty());
 
@@ -2599,12 +2609,19 @@ fn moments_missed_while_the_engine_was_off_open_one_turn() {
         assert_eq!(world.thread(&thread).await.turns.len(), 2, "one turn");
         let told = world.events_of(&thread, "notice.posted").await;
         assert_eq!(told.len(), 1);
-        let said = told[0]["text"].as_str().unwrap();
+        let said = told[0]["agent"].as_str().unwrap();
         assert!(
             said.starts_with("Your time came: every 1 h; next at "),
             "{said}"
         );
         assert!(said.contains("It was due at "), "{said}");
+        let shown = told[0]["text"].as_str().unwrap();
+        let (came, late) = shown.split_once(" It was due at ").unwrap();
+        assert_eq!(came, "The time this Agent waited for has come: every 1 h.");
+        assert!(
+            late.ends_with(", but this machine was asleep or Banda was off."),
+            "{shown}"
+        );
         assert_eq!(world.listed(&thread).await.waits.len(), 1, "it comes again");
     });
     let sql = rusqlite::Connection::open(&kept).unwrap();
@@ -2652,6 +2669,9 @@ fn the_persons_stop_ends_every_time_that_opened_the_turn() {
         };
         assert_eq!(world.listed(&thread).await.waits.len(), 7);
         let view = world.until(&thread, |v| v.turns.len() == 2).await;
+        let shown = &notices(&view)[0];
+        let came = "The times this Agent waited for have come: 09:00 every day, 09:01 every day, ";
+        assert!(shown.starts_with(came), "{shown}");
         let ask = json!({ "turn": view.turns[1].id });
         world
             .call(world.person(), "agents.stop", ask)
@@ -2660,6 +2680,55 @@ fn the_persons_stop_ends_every_time_that_opened_the_turn() {
         let left = world.listed(&thread).await.waits;
         let left: Vec<_> = left.iter().map(|on| on.label.as_str()).collect();
         assert_eq!(left, ["09:06 every day"]);
+    });
+}
+
+/// Waits on Tasks that lasted their time (#4743): the Person reads one
+/// alone as a Task, with its ID for the window to name, and several each
+/// by its title.
+#[test]
+fn a_wait_on_a_task_that_lasted_its_time_names_it_to_the_person() {
+    let root = tempfile::tempdir().unwrap();
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let (owner, project, [one, two, b]) = first.block_on(async {
+        let world = World::new(root.path()).await;
+        let (b, _) = world.finish(None, "good day").await;
+        let (c, _) = world.finish(None, "greet").await;
+        let (one, v1) = world.finish(None, "hello").await;
+        let (two, v2) = world.finish(None, "hello again").await;
+        for (view, on) in [(&v1, &b), (&v2, &b), (&v2, &c)] {
+            let on = json!({ "task": on });
+            (world.call(agent_of(view), "agents.wait", on))
+                .await
+                .unwrap();
+        }
+        (world.owner, world.project, [one, two, b])
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root.path());
+    let store = root.path().join(".data/projects").join(project.to_string());
+    let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
+    let up = banda_kernel::now_ms() - 60_000;
+    let set = sql.execute("UPDATE agents_waits SET until = ?1", [up]);
+    assert_eq!(set.unwrap(), 3);
+    drop(sql);
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let kernel = World::open(root.path(), owner).await;
+        let world = World {
+            kernel,
+            owner,
+            project,
+            harness: "fake".into(),
+        };
+        let told = |v: &ThreadView| !notices(v).is_empty();
+        let alone = "Banda stopped watching a Task for this Agent: no news for 24 h.";
+        let view = world.until(&one, told).await;
+        assert_eq!(person_lines(&view), [(alone.to_owned(), Some(b))]);
+        let several = "Banda stopped watching \"good day\", \"greet\" for this Agent: \
+                       no news for 24 h.";
+        let view = world.until(&two, told).await;
+        assert_eq!(person_lines(&view), [(several.to_owned(), None)]);
     });
 }
 
@@ -2754,7 +2823,7 @@ fn a_moment_missed_while_the_engine_was_off_opens_one_turn() {
         assert_eq!(world.thread(&thread).await.turns.len(), 2, "one turn");
         let told = world.events_of(&thread, "notice.posted").await;
         assert_eq!(told.len(), 1);
-        let said = told[0]["text"].as_str().unwrap();
+        let said = told[0]["agent"].as_str().unwrap();
         assert!(said.starts_with("Your time came: "), "{said}");
         assert!(said.contains("It was due at "), "{said}");
         assert!(world.listed(&thread).await.waits.is_empty(), "it ended");
