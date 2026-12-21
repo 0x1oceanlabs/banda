@@ -24,7 +24,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use ts_rs::TS;
 
@@ -349,28 +349,30 @@ impl crate::Paired {
     }
 
     fn reached_of(&self, it: impl Fn(&PairedDevice) -> bool) -> Vec<Machine> {
+        // The log before the devices, as in settle. Only its in-memory
+        // view distinguishes a withdrawn relay from one never named.
+        let log = self.0.log.lock().unwrap();
         let known = self.0.known.lock().unwrap();
         let Some(device) = (known.iter()).find(|one| one.removed_at.is_none() && it(one)) else {
             return Vec::new();
         };
         let handed = |key: &str| device.machines.iter().find(|one| one.host_key == key);
-        let mut machines: Vec<Machine> = (self.0.members.borrow().iter())
-            .filter(|one| !one.here && (!one.doors.is_empty() || one.relay.is_some()))
+        let here = self.host_key_text();
+        let mut machines: Vec<Machine> = (log.read().signing())
+            .filter(|one| one.key != here && (!one.doors.is_empty() || one.relay.is_some()))
             .filter_map(|one| {
-                // What it says no more, or an engine from before never
-                // said: the road handed stands.
-                let had = handed(&one.host_key);
+                let had = handed(&one.key);
                 let door = (one.doors.first().cloned()).or_else(|| had?.door.clone());
                 let relay = (one.relay.clone()).or_else(|| had?.relay.clone());
                 // The network's first has no name another gave it: its
                 // door's, then, or by its host key where it says none.
                 let named = || crate::door_name(door.as_deref()?);
-                let keyed = || format!("machine {}", one.host_key.get(..6).unwrap_or_default());
+                let keyed = || format!("machine {}", one.key.get(..6).unwrap_or_default());
                 let before = had.map(|had| had.name.clone());
                 Some(Machine {
                     name: (before.or_else(|| one.name.clone()).or_else(named))
                         .unwrap_or_else(keyed),
-                    host_key: one.host_key.clone(),
+                    host_key: one.key.clone(),
                     door,
                     relay,
                     device: device.id,
@@ -391,10 +393,19 @@ impl crate::Paired {
             })
             .collect();
         machines.extend(more);
-        if self.0.here.get().is_some_and(|here| !here.relays) {
-            machines.iter_mut().for_each(|one| one.relay = None);
-            machines.retain(Machine::has_road);
-        }
+        // A member with no roads left can still be in the handed list.
+        // Neither the hand nor a hold restores a relay it withdrew (#3086).
+        let withdrawn: HashSet<_> = (log.read().signing())
+            .filter(|one| one.named_relay && one.relay.is_none())
+            .map(|one| &one.key)
+            .collect();
+        let off = self.0.here.get().is_some_and(|here| !here.relays);
+        machines.retain_mut(|machine| {
+            if off || withdrawn.contains(&machine.host_key) {
+                machine.relay = None;
+            }
+            machine.has_road()
+        });
         machines
     }
 
@@ -551,6 +562,75 @@ mod tests {
         // What a machine handed to none says is not kept.
         assert!(paired.says_roads(&encode(9), Said::default()).unwrap());
         assert!(!paired.0.says.lock().unwrap().contains_key(&encode(9)));
+    }
+
+    #[test]
+    fn a_relay_the_member_withdrew_is_not_restored_by_a_hand_or_a_hold() {
+        use crate::joining::tests::{machine, pair};
+        let ((at_arc, arc), (_at_mac, mac)) = (machine(), machine());
+        let add = crate::tests::add(&URL_SAFE_NO_PAD.encode([7; 32]), "phone");
+        let phone = arc.add_as(add, None, arc.0.owner).unwrap().id;
+        let owner = Owner::machine;
+        let old = Some("https://old.example.net".to_owned());
+        let handed = Machine {
+            name: "Mac".to_owned(),
+            host_key: mac.host_key_text(),
+            device: DeviceId::new(),
+            door: None,
+            relay: old.clone(),
+        };
+        arc.hand(owner(), phone, vec![handed.clone()]).unwrap();
+        let door = "https://mac.example.ts.net".to_owned();
+        mac.served_at(vec![door.clone()]);
+        pair(&arc, &mac);
+        let reached = |arc: &crate::Paired| arc.reached(Some(phone));
+        // A machine from before the log said relays keeps the handed road.
+        assert_eq!(reached(&arc)[0].relay, old);
+
+        let relay = Some("https://relay.example.net".to_owned());
+        let (says, at) = tokio::sync::watch::channel(None);
+        mac.0.relay.set(at).unwrap();
+        let tell = |arc: &crate::Paired, relay| {
+            says.send_replace(relay);
+            mac.say_doors().unwrap();
+            arc.take(owner(), mac.entries()).unwrap();
+        };
+        // The announcement and withdrawal reach arc together. Its last
+        // view of the Mac's doors alone would look unchanged.
+        says.send_replace(relay.clone());
+        mac.say_doors().unwrap();
+        tell(&arc, None);
+        let here = &reached(&arc)[0];
+        assert_eq!(here.relay, None);
+        assert_eq!(here.door, Some(door.clone()));
+        assert_eq!((&here.name, here.device), (&handed.name, phone));
+
+        // With no road left the handed relay cannot bring the row back.
+        mac.served_at(Vec::new());
+        tell(&arc, None);
+        assert!(reached(&arc).is_empty());
+        // Nor can a relay learned at a door by a hold.
+        let key = handed.host_key.clone();
+        let by_door = Machine {
+            door: Some(door),
+            relay: None,
+            ..handed
+        };
+        arc.hand(owner(), phone, vec![by_door.clone()]).unwrap();
+        arc.says_roads(
+            &key,
+            Said {
+                door: None,
+                relay: old,
+            },
+        )
+        .unwrap();
+        assert_eq!(reached(&arc), std::slice::from_ref(&by_door));
+        drop(arc);
+        let again = crate::Paired::open(at_arc.path(), banda_kernel::PersonId::new()).unwrap();
+        assert_eq!(reached(&again), [by_door]);
+        tell(&again, relay.clone());
+        assert_eq!(reached(&again)[0].relay, relay);
     }
 
     /// After a rollback, an engine from before writes the file again with

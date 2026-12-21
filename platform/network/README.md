@@ -148,9 +148,12 @@ on the machine, which is no device, names the one it asks for. What a
 device was handed besides
 (`network.hand`), in `handed.json`, is for machines from before the
 network and members that say no road: a member that says one is said
-once, by the name the device was handed it by, with the road it was
-handed where it says none, and one the network removed is handed to none
-any more. A machine is handed with its door, its relay or both, and one
+once, by the name the device was handed it by. A handed door fills a
+missing door. A handed or learned relay fills a gap only until that
+member first names a relay in the log. If it later withdraws the relay,
+the old address stays out even if it was the last road (#3086).
+A machine the network removed is handed to none any more.
+A machine is handed with its door, its relay or both, and one
 with no door is no road for a page: `door` is optional (#3045).
 `handed.json` keeps a door as text, empty for none, so an engine from
 before reads the file whole after a rollback (`handed.rs`). It keeps no

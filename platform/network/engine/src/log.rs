@@ -280,6 +280,9 @@ pub(crate) struct Host {
     pub doors: Vec<String>,
     /// The relay it is dialled at, as it last said; none before it said.
     pub relay: Option<String>,
+    /// Once the signer has named a relay, an entry without one withdraws it.
+    /// Before then it may be an engine from before the log said relays.
+    pub named_relay: bool,
     /// The logins it holds, as it last said; none before it said.
     pub logins: Vec<SaidLogin>,
 }
@@ -738,6 +741,7 @@ fn read_but<'a>(
                     removed_at: None,
                     doors: Vec::new(),
                     relay: None,
+                    named_relay: false,
                     logins: Vec::new(),
                 });
             }
@@ -800,6 +804,7 @@ fn read_but<'a>(
                         removed_at: None,
                         doors: Vec::new(),
                         relay: None,
+                        named_relay: false,
                         logins: Vec::new(),
                     });
                 }
@@ -861,6 +866,7 @@ fn read_but<'a>(
                 if let Some(one) = (read.machines.iter_mut()).find(|one| one.key == body.signer) {
                     one.doors = doors_said(doors);
                     one.relay = relay.as_deref().and_then(relay_said);
+                    one.named_relay |= one.relay.is_some();
                 }
             }
             // A machine says its own logins, and no other's.
