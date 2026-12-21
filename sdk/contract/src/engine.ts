@@ -286,7 +286,8 @@ const hostTime = (at: number | undefined, offset: number | undefined) =>
  * - A command sent `once` fails at once while the connection is down,
  *   and as it breaks; on another machine, in that machine's words.
  * - A subscription goes on after a reconnect from the last event it
- *   delivered, so a Pane sees no gap and no repeat.
+ *   delivered, or the place the engine said it passed (`passed`), so a
+ *   Pane sees no gap and no repeat.
  * - A stream that reads is heard again after a reconnect: from its start,
  *   or from where its caller says it was (its `params` as a function);
  *   one that acts, or is heard `once`, ends instead.
@@ -1183,6 +1184,7 @@ export class Engine {
       after: following.last,
       filter: following.filter,
       ...(following.view && { view: true }),
+      passed: true,
     })
   }
 
@@ -1312,6 +1314,13 @@ export class Engine {
           following.last = frame.event.seq
           following.onEvent(frame.event)
         }
+        break
+      }
+      case "passed": {
+        // Every event up to `at` it hears was said: a reconnect goes on
+        // from there (#4865). An older engine says none.
+        const following = this.#following.get(frame.subscription)
+        if (following && frame.at > following.last) following.last = frame.at
         break
       }
       case "resync": {

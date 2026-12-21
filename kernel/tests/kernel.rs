@@ -3918,6 +3918,80 @@ async fn a_view_far_behind_reads_again_once_and_events_alone_are_heard_whole() {
     }
 }
 
+/// A follower that asks is told how far it passed the log: as it catches
+/// up, then once each thousand events of the log, however few of them it
+/// hears; never before an event up to there that it hears, so one that
+/// follows on from there loses none. One that did not ask, as a client
+/// that decodes each frame strictly, is told nothing of it (#4865).
+#[tokio::test]
+async fn a_follower_that_asks_is_told_how_far_it_passed_the_log_and_no_other_is() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let notes = Notes::default();
+    let kernel = open(root.path(), owner, &notes).await;
+    let project = create(&kernel, owner, "Work").await;
+    let by = Participant::Person(owner);
+    // Events the followers below do not hear.
+    let many = |count: u64| {
+        let many = json!({ "count": count });
+        kernel.call(
+            by,
+            "notes.many",
+            Some(project.id),
+            Some(CommandId::new()),
+            many,
+        )
+    };
+    add(&kernel, by, &project, "first").await.unwrap();
+    many(1_500).await.unwrap();
+    let hello = json!({ "type": "hello", "protocol": 1, "token": "secret" });
+    let address = serve(&kernel, owner).await;
+    let (mut asks, _) = connect(address, hello.clone()).await;
+    let (mut strict, _) = connect(address, hello).await;
+    let list = json!({ "type": "call", "id": 9, "method": "notes.list", "project": project.id });
+    say(&mut asks, list).await;
+    let head = next(&mut asks).await["ok"]["at"].as_i64().unwrap();
+    let first = head - 1_500;
+    let feed = json!({ "module": "notes", "subject": "feed" });
+    let follow = |id: u64, after: i64, passed: bool| json!({ "type": "subscribe", "id": id, "project": project.id, "after": after, "filter": feed, "passed": passed });
+    let passed = |id: u64, at: i64| json!({ "type": "passed", "subscription": id, "at": at });
+    async fn seq(socket: &mut Socket) -> i64 {
+        let heard = next(socket).await;
+        heard["event"]["seq"]
+            .as_i64()
+            .unwrap_or_else(|| panic!("{heard}"))
+    }
+
+    // Caught up, it is told so after the one event it hears.
+    say(&mut asks, follow(1, first - 1, true)).await;
+    assert_eq!(next(&mut asks).await["ok"]["subscription"], 1);
+    assert_eq!(seq(&mut asks).await, first);
+    assert_eq!(next(&mut asks).await, passed(1, head));
+    say(&mut strict, follow(2, first - 1, false)).await;
+    assert_eq!(next(&mut strict).await["ok"]["subscription"], 2);
+    assert_eq!(seq(&mut strict).await, first);
+
+    // Live, a thousand events of the log on, after the event it hears
+    // among them and before the next.
+    many(600).await.unwrap();
+    add(&kernel, by, &project, "among").await.unwrap();
+    many(400).await.unwrap();
+    add(&kernel, by, &project, "next").await.unwrap();
+    assert_eq!(seq(&mut asks).await, head + 601);
+    assert_eq!(next(&mut asks).await, passed(1, head + 1_000));
+    assert_eq!(seq(&mut asks).await, head + 1_002);
+    // One that did not ask hears the events alone, past 2,500 it does not
+    // hear.
+    assert_eq!(seq(&mut strict).await, head + 601);
+    assert_eq!(seq(&mut strict).await, head + 1_002);
+
+    // Following on from where it was told it stands, it loses nothing.
+    say(&mut asks, follow(3, head + 1_000, true)).await;
+    assert_eq!(next(&mut asks).await["ok"]["subscription"], 3);
+    assert_eq!(seq(&mut asks).await, head + 1_002);
+    assert_eq!(next(&mut asks).await, passed(3, head + 1_002));
+}
+
 /// The welcome lists each App with its version and API, word for word as
 /// here: a client of another build reads this shape (ADR 0082, decision
 /// 14; ADR 0124, decision 3).
@@ -8127,6 +8201,51 @@ async fn an_agent_hears_its_persons_own_once_who_wrote_is_read() {
     mark(max).await;
     let ended = next(&mut maxs).await;
     assert_eq!(ended["type"], "resync", "{ended}");
+}
+
+/// A follower that asks how far it passed the log is told so the same
+/// whatever of the log it may not hear: another Person's own fact counts
+/// as passed, as one its filter does not match (#4865).
+#[tokio::test]
+async fn a_follower_passes_what_it_may_not_hear_as_what_it_does_not_match() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, notes) = (PersonId::new(), Notes::default());
+    let person = Participant::Person(owner);
+    let (kernel, work, max) = beside_max(root.path(), owner, &notes).await;
+    let mark = async |whose: PersonId| {
+        let (command, whose) = (Some(CommandId::new()), json!({ "person": whose }));
+        let marked = kernel.call(person, "notes.mark", Some(work.id), command, whose);
+        marked.await.unwrap();
+    };
+    let many = async |count: u64| {
+        let (command, many) = (Some(CommandId::new()), json!({ "count": count }));
+        let wrote = kernel.call(person, "notes.many", Some(work.id), command, many);
+        wrote.await.unwrap();
+    };
+    let hello = json!({ "type": "hello", "protocol": 1, "token": "secret" });
+    let (mut owners, _) = connect(serve(&kernel, owner).await, hello).await;
+    let follow = json!({
+        "type": "subscribe", "id": 1, "project": work.id, "after": 0,
+        "filter": { "kinds": ["marked"] }, "passed": true
+    });
+    say(&mut owners, follow).await;
+    assert_eq!(next(&mut owners).await["ok"]["subscription"], 1);
+    let caught_up = next(&mut owners).await;
+    assert_eq!(caught_up["type"], "passed", "{caught_up}");
+    let start = caught_up["at"].as_i64().unwrap();
+    let passed = |at: i64| json!({ "type": "passed", "subscription": 1, "at": at });
+
+    // A thousand events on, one of them Max's own: passed, and not heard.
+    mark(max).await;
+    many(999).await;
+    assert_eq!(next(&mut owners).await, passed(start + 1_000));
+    // A thousand none of which it may hear: passed alike.
+    many(1_000).await;
+    assert_eq!(next(&mut owners).await, passed(start + 2_000));
+    // Its Person's own is heard.
+    mark(owner).await;
+    let heard = next(&mut owners).await;
+    assert_eq!(heard["event"]["seq"], start + 2_001, "{heard}");
 }
 
 #[tokio::test]

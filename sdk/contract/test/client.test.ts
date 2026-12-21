@@ -305,6 +305,39 @@ test("a subscription follows on after a reconnect from the last event it heard",
   engine.close()
 })
 
+test("a subscription asks to be told how far it passed the log, and a reconnect follows on from there; an older place moves nothing (#4865)", async () => {
+  const engine = new Engine(address)
+  await flush()
+  Socket.made[0].welcome()
+  const heard: number[] = []
+  engine.follow(
+    "project",
+    4,
+    {},
+    (event) => heard.push(event.seq),
+    () => {}
+  )
+  const subscribe = Socket.made[0].sent[1]
+  expect(subscribe).toMatchObject({ type: "subscribe", after: 4, passed: true })
+  const say = (frame: object) =>
+    Socket.made.at(-1)!.say({ subscription: subscribe.id, ...frame })
+  say({ type: "event", event: { seq: 5 } })
+  say({ type: "passed", at: 1_005 })
+  say({ type: "passed", at: 900 })
+  Socket.made[0].close()
+
+  await vi.advanceTimersByTimeAsync(250)
+  Socket.made[1].welcome()
+  expect(Socket.made[1].sent[1]).toMatchObject({
+    type: "subscribe",
+    id: subscribe.id,
+    after: 1_005,
+  })
+  say({ type: "event", event: { seq: 1_006 } })
+  expect(heard).toEqual([5, 1_006])
+  engine.close()
+})
+
 test("a follower of a view says so, and a reconnect far behind ends it to read the view again; one with the events alone says nothing (#4826)", async () => {
   const engine = new Engine(address)
   await flush()

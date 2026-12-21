@@ -105,6 +105,14 @@ pub enum EngineFrame {
         subscription: u64,
         event: Event,
     },
+    /// Every event up to `at` that the subscription hears was said: it
+    /// may follow on from `at`. Only to one that asked (`passed`).
+    Passed {
+        #[ts(type = "number")]
+        subscription: u64,
+        #[ts(type = "number")]
+        at: i64,
+    },
     /// The subscription ended, as the engine could not go on with it or its
     /// Project has another log now: read the view again, and follow from
     /// its place, never from the old one.

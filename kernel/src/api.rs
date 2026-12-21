@@ -219,6 +219,12 @@ pub enum ClientFrame {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[ts(optional, as = "Option<bool>")]
         view: bool,
+        /// It is told how far it passed the log (`passed`), to follow on
+        /// from there after a reconnect (#4865). One that decodes each
+        /// frame strictly, as `banda follow`, says nothing and hears none.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        passed: bool,
     },
     Unsubscribe {
         #[ts(type = "number")]
@@ -701,6 +707,7 @@ pub(crate) async fn session(
                 after,
                 filter,
                 view,
+                passed,
             } => {
                 match kernel.follow_held(caller.clone(), project).await {
                     Ok((project, held, told)) => {
@@ -709,7 +716,8 @@ pub(crate) async fn session(
                         let _ = out.send(result(id, Ok(ok))).await;
                         let again = open_again(&kernel, project.id());
                         let to = out.clone();
-                        let hears = follow(project, again, id, after, view, filter, told, to);
+                        let hears =
+                            follow(project, again, id, after, view, passed, filter, told, to);
                         let follower = tokio::spawn(while_held(id, held, out.clone(), hears));
                         if let Some(old) = subscriptions.insert(id, follower) {
                             old.abort();
