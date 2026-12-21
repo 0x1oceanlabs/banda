@@ -5,55 +5,6 @@ import { setState } from "./gang"
 import { reduced, whileVisible } from "./mark"
 import type { GangState } from "./paint"
 
-interface Step {
-  state: GangState
-  who: string
-  msg: string
-  answer?: string
-  ms: number
-}
-
-const SCRIPT: Step[] = [
-  {
-    state: "asks",
-    who: "Agent · Claude Code · asks",
-    msg: "Tests pass. Allow <code>pnpm publish</code>?",
-    answer: "Allow.",
-    ms: 5200,
-  },
-  {
-    state: "working",
-    who: "Agent · working",
-    msg: '<span class="work">Ran 1 command · publishing</span>',
-    ms: 3600,
-  },
-  {
-    state: "done",
-    who: "Agent · done",
-    msg: "Published. The notes are in CHANGELOG.md.",
-    ms: 4200,
-  },
-  {
-    state: "asks",
-    who: "Agent · Codex · asks",
-    msg: "Two ways to fix the flaky test. Which one?",
-    answer: "The second.",
-    ms: 5200,
-  },
-  {
-    state: "working",
-    who: "Agent · working",
-    msg: '<span class="work">Edited 2 files +38 −9</span>',
-    ms: 3600,
-  },
-  {
-    state: "done",
-    who: "Agent · done",
-    msg: "Fixed. All tests pass.",
-    ms: 4200,
-  },
-]
-
 const TONE: Record<GangState, string> = {
   calm: "var(--gang-calm)",
   working: "var(--gang-working)",
@@ -68,12 +19,39 @@ export function playBubble(canvas: HTMLElement) {
   const $ = (name: string) =>
     canvas.querySelector<HTMLElement>(`[data-say-${name}]`)!
   const lines = $("lines")
-  const who = $("who")
   const msg = $("msg")
   const dot = $("dot")
   const you = $("you")
   const answer = $("answer")
   const lead = canvas.querySelector<HTMLElement>(".lead > .ch")!
+
+  // The painting already shows the first exchange without JavaScript.
+  const steps: {
+    state: GangState
+    msg: string
+    answer?: string
+    ms: number
+  }[] = [
+    {
+      state: "asks",
+      msg: msg.textContent.trim(),
+      answer: answer.textContent,
+      ms: 4800,
+    },
+    {
+      state: "asks",
+      msg: "Separate Codex logins on that server?",
+      answer: "Yes, one each.",
+      ms: 5100,
+    },
+    { state: "working", msg: "Checking the team setup guide…", ms: 2200 },
+    // docs/team-server.md, step 6. Revisit when members can sign in separately.
+    {
+      state: "done",
+      msg: "I’d wait. Everyone on that server uses one login.",
+      ms: 5100,
+    },
+  ]
 
   let step = 0
   let timers: number[] = []
@@ -81,11 +59,10 @@ export function playBubble(canvas: HTMLElement) {
     timers.push(window.setTimeout(fn, ms))
 
   function show(i: number) {
-    const s = SCRIPT[i]
+    const s = steps[i]
     lines.classList.add("fade")
     later(() => {
-      who.textContent = s.who
-      msg.innerHTML = s.msg
+      msg.textContent = s.msg
       dot.style.background = TONE[s.state]
       dot.style.borderRadius = s.state === "working" ? "50%" : "2px"
       lines.classList.remove("fade")
@@ -96,13 +73,14 @@ export function playBubble(canvas: HTMLElement) {
       }
       setState(lead, s.state)
     }, 280)
-    later(() => show((step = (i + 1) % SCRIPT.length)), s.ms)
+    later(() => show((step = (i + 1) % steps.length)), s.ms)
   }
 
   if (reduced) return
   whileVisible(
     canvas,
-    () => later(() => show((step = (step + 1) % SCRIPT.length)), 4200),
+    () =>
+      later(() => show((step = (step + 1) % steps.length)), steps[step]!.ms),
     () => {
       timers.forEach(clearTimeout)
       timers = []
