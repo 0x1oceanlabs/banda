@@ -270,6 +270,33 @@ test("Esc goes out one layer a press: the picker, the title's field, the sidebar
   await expect(list).toBeFocused()
   await expect(sidebar).toBeVisible()
 
+  // Settings covers the card. The wide list stays usable beside it, and
+  // both controls give the keys back there without closing Settings (#5043).
+  window.banda("act", "settings.open")
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  await expect(settings).toBeVisible()
+  await expect
+    .poll(() =>
+      settings.evaluate((root) => root.contains(document.activeElement))
+    )
+    .toBe(true)
+  await list.focus()
+  await page.keyboard.press("z")
+  await expect(picker).toContainText("call one")
+  await page.keyboard.press("Escape")
+  await expect(picker).toBeHidden()
+  await expect(list).toBeFocused()
+  await page.keyboard.press("F2")
+  await expect(field).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(field).toBeHidden()
+  await expect(list).toBeFocused()
+  await expect(settings).toBeVisible()
+  await settings.focus()
+  await page.keyboard.press("Escape")
+  await expect(settings).toBeHidden()
+  await list.focus()
+
   // 3, check mode, and 4, the search, went with the sidebar's own (Roma,
   // 2026-11-12 and 2026-11-14). 6, docked: back to the Pane in focus, the
   // sidebar stays.

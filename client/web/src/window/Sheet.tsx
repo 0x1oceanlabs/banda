@@ -17,7 +17,7 @@ import {
 } from "@banda/core/react"
 import { TileHeader } from "@banda/ui/components/pane-header"
 import { onDraw } from "@banda/ui/lib/frames"
-import { holderOf, onPage, type PaneState, paneOf } from "@banda/ui/pane"
+import { onPage, type PaneState, paneOf } from "@banda/ui/pane"
 import { kindOf, labelOf, sheetsOf } from "../registry"
 import { settingsPane } from "../settings/pane"
 import { SettingsFor } from "../settings/SettingsFor"
@@ -27,21 +27,10 @@ import { closing } from "../tiling/opening"
 import type { Shell } from "./actions"
 import { MachinePill } from "./named"
 import { FLOATING, FloatingPane } from "./Peek"
-import { useTop } from "./top"
+import { awayTo, useTop } from "./top"
 
 /** What the Sheet shows: a Pane of a Project. */
 export type Sheeted = { project: ProjectId; pane: PaneState }
-
-/** Where a focus that goes takes the Sheet away: a tile, the dropped
- * drawer's, or the overview of them, the new window's too; in the new
- * window, its card (#4427). */
-const AWAY = "[data-drawer], [data-overview-state], [data-next-card]"
-
-/** Whether the keys going to `element` take the Sheet away: there, or to
- * a page a tile holds in the layer, as a browser's. */
-export function awayTo(element: Element | null): boolean {
-  return element?.closest(AWAY) != null || holderOf(element) !== null
-}
 
 /** Puts the keys in the Sheet's `panel`. A toast's button gives them back
  * where they were as it blurs, so they come in again. */

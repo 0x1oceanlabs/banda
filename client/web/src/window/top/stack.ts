@@ -26,7 +26,7 @@
 import { keyTarget } from "@banda/ui/hooks/use-key-return"
 import { cancelFrame, onDraw } from "@banda/ui/lib/frames"
 import { FIELDS } from "@banda/ui/lib/keys"
-import { IN_PROGRAM, tileInFront } from "@banda/ui/pane"
+import { holderOf, IN_PROGRAM, tileInFront } from "@banda/ui/pane"
 import { heightOf, type Layer } from "./layers"
 
 /** What a part of the Top layer says of itself while it shows. */
@@ -69,6 +69,16 @@ function inSidebar(element: HTMLElement): boolean {
 
 /** The overview while it is open: under it the tiles take no keys. */
 const OPEN_OVERVIEW = '[data-overview-state="open"]'
+
+/** The Sheet closes if the keys go to a Pane, a page it holds, the
+ * Drawer or the Overview. The wide sidebar and Bar stay in use. */
+export function awayTo(element: Element | null): boolean {
+  return (
+    element?.closest(
+      "[data-drawer], [data-overview-state], [data-next-card]"
+    ) != null || holderOf(element) !== null
+  )
+}
 
 function rootOf(part: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-top="${CSS.escape(part)}"]`)
@@ -203,11 +213,17 @@ export class Stack {
    * menu opened over that place keeps them. With the place gone they
    * fall to the level now on top, as when a part closes (`#back`). */
   returnTo(before: HTMLElement | null): HTMLElement | null {
-    if (!this.#covers()) return before ?? under()
-    const { place, root } = this.#level()
-    return root?.contains(before)
-      ? before
-      : (keyTarget(place?.inner ?? null) ?? root)
+    const { layer, place, root } = this.#level()
+    if (!layer || !OVER.has(layer)) return before ?? root
+    if (
+      before &&
+      (root?.contains(before) ||
+        (layer === "sheet" &&
+          !awayTo(before) &&
+          !before.closest("[data-across]")))
+    )
+      return before
+    return keyTarget(place?.inner ?? null) ?? root
   }
 
   /** Another took the place under the Top layer, as the list across the
@@ -309,14 +325,14 @@ export class Stack {
    * highest part that takes them, else under them all, if it is still
    * there; and what they fall to with that place gone: the part's root,
    * or the tile of the Pane in front, none with no Pane. */
-  #level(): { place?: Place; root: HTMLElement | null } {
+  #level(): { layer?: Layer; place?: Place; root: HTMLElement | null } {
     const holder = this.#highest(this.#shown.filter((one) => one.keys))
     const root = holder ? rootOf(holder.part) : under()
     const place = holder ? this.#places.get(holder.part) : this.#home
     const there =
       place?.at.isConnected &&
       (root?.contains(place.at) || (!holder && inSidebar(place.at)))
-    return { place: there ? place : undefined, root }
+    return { layer: holder?.layer, place: there ? place : undefined, root }
   }
 
   #highest(parts: readonly Shown[]): Shown | undefined {

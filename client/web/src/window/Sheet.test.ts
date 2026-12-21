@@ -1,7 +1,8 @@
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
 import { open, start } from "../tiling/model"
-import { awayTo, sheetEntries, take } from "./Sheet"
+import { sheetEntries, take } from "./Sheet"
+import { awayTo } from "./top"
 
 /** An element as the Sheet's check reads it: what it is in, as
  * `[data-next-card]`. */
