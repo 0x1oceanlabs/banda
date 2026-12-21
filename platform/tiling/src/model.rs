@@ -35,20 +35,24 @@ use uuid::Uuid;
 
 banda_base::id!(
     /// A workspace's ID.
-    WorkspaceId, export_to = "workspaces/"
+    WorkspaceId,
+    export_to = "workspaces/"
 );
 banda_base::id!(
     /// A column's ID, which it keeps as it moves.
-    ColumnId, export_to = "workspaces/"
+    ColumnId,
+    export_to = "workspaces/"
 );
 banda_base::id!(
     /// A Pane's ID, which it keeps as it moves.
-    PaneId, export_to = "workspaces/"
+    PaneId,
+    export_to = "workspaces/"
 );
 banda_base::id!(
     /// A Group's ID: columns side by side that move and look as one (ADR
     /// 0065).
-    GroupId, export_to = "workspaces/"
+    GroupId,
+    export_to = "workspaces/"
 );
 
 /// The workspaces from the top down.

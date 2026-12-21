@@ -72,16 +72,26 @@ pub const AGENTS: [&str; 4] = [
     "BANDA_SPACE",
 ];
 
-/// Builds the fake agent, next to this test's own binary.
+/// Builds the fake agent, where cargo says it put it: a test's own
+/// binary is no longer beside it since cargo 1.100's build directory.
 pub fn fake_agent() -> PathBuf {
-    let status = Command::new(env!("CARGO"))
-        .args(["build", "-q", "-p", "banda-fake-agent"])
-        .status()
+    let built = Command::new(env!("CARGO"))
+        .args([
+            "build",
+            "-q",
+            "-p",
+            "banda-fake-agent",
+            "--message-format=json",
+        ])
+        .output()
         .expect("cargo runs");
-    assert!(status.success(), "the fake agent builds");
-    let deps = std::env::current_exe().unwrap();
-    let profile = deps.parent().and_then(Path::parent).unwrap();
-    profile.join("banda-fake-agent")
+    let said = String::from_utf8_lossy(&built.stderr);
+    assert!(built.status.success(), "the fake agent builds: {said}");
+    String::from_utf8_lossy(&built.stdout)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find_map(|message| message["executable"].as_str().map(PathBuf::from))
+        .expect("cargo says where the fake agent is")
 }
 
 /// Lists the fake agent as the one Harness in `config`: it writes what
