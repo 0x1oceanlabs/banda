@@ -497,8 +497,8 @@ stay his to change.
      (#4635):* in the new window the side panel splits, Files in one tile
      and the followed file in the other. The window picks the Pane, of
      the same Task: the one that shows that file, which goes over from
-     Files' own tile, else the file in the other tile, else one it opens. The focus stays, and nothing comes over
-     the Pane the Person is in.
+     Files' own tile, else the file in the other tile, else one it opens.
+     The focus stays, and nothing comes over the Pane the Person is in.
    - **The turn's marks** are `git.diff`'s Turn, with what its tool calls
      changed outside the folder, or `agents.changes` where git kept no
      checkpoint, read as the turn starts and again as it ends. While it
