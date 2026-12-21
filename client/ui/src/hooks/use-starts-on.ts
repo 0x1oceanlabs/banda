@@ -133,8 +133,9 @@ const STARTS_CHANGE = {
 /** Where a new Thread starts now on `engine`'s machine, as that machine's
  * engine says, read again as what it hangs on changes and each minute, as
  * a reset passes; none till it said, so a Thread never starts on the first
- * account by being quicker than its machine's answer. */
-export function useStartsOn(engine: Engine): StartsOn | undefined {
+ * account by being quicker than its machine's answer. An answer with
+ * no `starts` means the machine has no Account on. */
+export function useStartsOn(engine: Engine): StartsOnNow | undefined {
   const source = useMemo<Source<StartsOnNow>>(
     () => ({
       read: () => engine.call("harnesses.starts_on", {}),
@@ -148,9 +149,9 @@ export function useStartsOn(engine: Engine): StartsOn | undefined {
   if (!machine) return undefined
   // While a Pane that just opened reads it again, it starts where its
   // machine last said: a draft never blinks to no account.
-  if (live.state === "ready") said.set(machine, live.view.starts)
+  if (live.state === "ready") said.set(machine, live.view)
   return said.get(machine)
 }
 
 /** Where a new Thread starts, as each machine last said, by its name. */
-const said = new Map<string, StartsOn | undefined>()
+const said = new Map<string, StartsOnNow>()

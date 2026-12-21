@@ -24,7 +24,7 @@ import { settingsThrough } from "./settings/write"
 import { device } from "./boot"
 import { phoneSays } from "./boot/phone"
 import { DIRECTORY } from "./directory"
-import { oneOf, oneRoute, type Shown } from "@banda/contract/one"
+import { oneOf, oneRoute } from "@banda/contract/one"
 
 // Whether the page is in Banda's desktop window, which alone draws a page
 // in it: a browser's is at a machine's door.
@@ -133,23 +133,25 @@ function open(engine: Engine) {
       : one
         ? import("./one/One").then(({ One, IN_TAB }) => {
             const hosts = hostsBeside(engine)
-            const drawn = (shown: Shown) => (
-              <HostsContext value={hosts}>
-                <One
-                  engine={engine}
-                  shown={shown}
-                  said={phoneSays?.(oneRoute(shown)) ?? IN_TAB}
-                />
-              </HostsContext>
-            )
-            // The place names another Thread by the route, and it shows.
-            // Another route is another start.
-            window.addEventListener("hashchange", () => {
-              const next = oneOf(location.hash)
-              if (next) draw(drawn(next))
-              else location.reload()
-            })
-            return drawn(one)
+            // The route can change while One loads, before the first draw.
+            const drawn = () => {
+              const shown = oneOf(location.hash)
+              if (!shown) {
+                location.reload()
+                return null
+              }
+              return (
+                <HostsContext value={hosts}>
+                  <One
+                    engine={engine}
+                    shown={shown}
+                    said={phoneSays?.(oneRoute(shown)) ?? IN_TAB}
+                  />
+                </HostsContext>
+              )
+            }
+            window.addEventListener("hashchange", () => draw(drawn()))
+            return drawn()
           })
         : import("./App").then(({ App }) => <App engine={engine} />)
     void comes(view.then(draw))

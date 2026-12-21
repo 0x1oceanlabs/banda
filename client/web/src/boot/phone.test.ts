@@ -219,6 +219,7 @@ const bare = (line: Record<string, unknown>) =>
 
 test("what the one Pane says goes to the app", async () => {
   const { phoneSays } = await import("./phone")
+  vi.stubGlobal("location", { hash: ROUTE })
   const said = phoneSays!(ROUTE)
   said.title("A Task")
   said.opens("p1" as never, { kind: "files.file", args: { path: "a" } })
@@ -334,13 +335,21 @@ test("the first message waits for its own Thread, even during a change of route 
   const old = vi.fn()
   const next = vi.fn(async () => ({ sent: true }) as const)
   vi.stubGlobal("location", { hash: ROUTE })
-  const leave = phoneSays!(ROUTE).writes.takes(old)
+  const previous = phoneSays!(ROUTE)
+  const leave = previous.writes.takes(old)
   const route = "#one/p2/agents.task/new/writes"
   location.hash = route
   app.hears!(JSON.stringify({ says: "written", id: 1, text: "hello", route }))
   expect(old).not.toHaveBeenCalled()
   leave()
-  phoneSays!(ROUTE).writes.takes(old)
+  previous.writes.takes(old)
+  previous.opens("p1" as never, {
+    kind: "agents.task",
+    args: { thread: "old" },
+  })
+  previous.writes.put({ text: "late" })
+  previous.writes.asking(true)
+  previous.title("The old Task")
   expect(old).not.toHaveBeenCalled()
   phoneSays!(route).writes.takes(next)
   await settle()

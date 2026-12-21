@@ -100,6 +100,7 @@ free. The working line shows the hint on hover while that editor has focus.
 On the phone, a new Task takes the frame's first message once its machine
 has named the Account it starts on. Until then the page keeps the message
 for that Task alone, under the same time limit as while the Thread loads.
+If the machine has no Account on, the message stays in the box with why.
 
 ## A new entry
 

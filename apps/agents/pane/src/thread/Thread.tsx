@@ -151,6 +151,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     configure,
     startOn,
     startsOn,
+    waitingForAccount,
     plan,
     setPlan,
     modeShown,
@@ -276,7 +277,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const ofArc = own?.kind === "arc"
   const replies = useReplying(thread, state, send, composer)
   // The page keeps the first message until Send has an Account or a refusal.
-  const takes = thread === null && !harness && !holds ? undefined : place
+  const takes = waitingForAccount && !holds ? undefined : place
   useWrittenThere(composer, takes, replies.send, holds, steering, asks.open)
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it

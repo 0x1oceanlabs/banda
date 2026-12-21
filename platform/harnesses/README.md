@@ -256,7 +256,9 @@ PR.
   provider request.
 - **The accounts' window is this module's** (P5-4, #4702):
   `pane/src/accounts/` draws Settings → Agents' accounts, an account's
-  page, signing in and setting a Harness up. It fills the agents App's
+  page, signing in and setting a Harness up. Settings reads the starting
+  Account from the same `harnesses.starts_on` answer as a new Task.
+  It fills the agents App's
   places (`fill.tsx`): `settings.accounts`, `task.signin` on a turn,
   `task.signin_elsewhere` for a login another machine has, and
   `task.connect` as "Connect an Agent". Its account page leaves
