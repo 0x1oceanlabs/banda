@@ -2267,7 +2267,7 @@ fn only_the_relay_s_adapter_names_iroh_in_the_network_module() {
     let found = counted(&network, |name, _, code| {
         match adapter.iter().any(|file| name.ends_with(file)) {
             true => 0,
-            false => holds(&cut::code(code), &["iroh::"]),
+            false => holds(&cut::code(code), &["iroh::", "iroh_relay::"]),
         }
     });
     falls(

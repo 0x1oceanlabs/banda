@@ -24,6 +24,9 @@ bip39.workspace = true
 futures.workspace = true
 # The door by the host key, through a relay (ADR 0177, decision 2).
 iroh.workspace = true
+# What this machine tells its relay of its network, on a connection of its
+# own (ADR 0177, decision 6, as amended 2026-12-21).
+iroh-relay.workspace = true
 reqwest.workspace = true
 ring.workspace = true
 schemars.workspace = true

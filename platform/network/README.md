@@ -258,6 +258,24 @@ one whose other side is gone ends after 30 s, and a device the machine
 removes loses its connections at once. This crate is the
 one that names iroh, which `kernel/tests/architecture.rs` holds.
 
+The relay lets in whoever its network vouches for (ADR 0177, decision 6,
+as amended 2026-12-21): each machine tells its relay the host keys of the
+machines that sign for its network and the keys of its devices not
+removed, and only a network's first machine is listed on the relay by
+hand (the list in `engine/src/vouched.rs`, told by `relayed.rs`). It
+tells on a short connection of its own, by its host key and relay
+protocol 3 alone, with the list as the token; the relay's refusal says
+whether it took it, and the connection the endpoint holds goes on. It
+tells each time the endpoint comes to its relay, and as the list changes
+while it is there, one telling at a time; a list not taken is told again
+after a wait that grows from a second to a minute. The keys go only to
+Banda's relay, over `https`, or to a relay at a loopback or tailnet
+address, and never a part of a list: past 64 machines or 448 devices it
+tells nothing, and its log says the network is too large for its relay.
+A relay with no check of Banda's, which lets the telling in, is told once
+each time this machine comes to it. A device is paired where its
+machine's door is reachable; the relay carries what is paired.
+
 A Project's file is sealed here (ADR 0184, decision 5;
 `engine/src/sealed.rs`): `Paired` is the kernel's `Sealer`, and seals with
 age to the recovery phrase the log's last `recovery` entry says, by `at`:
