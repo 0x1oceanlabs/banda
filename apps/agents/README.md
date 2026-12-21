@@ -1169,6 +1169,22 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   keyboard focus. The scrollbar on the right fades after scrolling and
   takes no room from the text. The old window keeps its native scrollbar
   and marks.
+- **A Task's row, said whole (P4-5).** The same listener says each row
+  that changed by `thread.listed`, after `thread.stands` and in the same
+  write: the row `listing::listed` reads, the one `agents.tasks` answers,
+  with only what is the Task's (`ListedThread::shared`). Every follower
+  of the Project hears a fact, so a row carries nothing that is one
+  reader's own: their marks, how it reaches them, an Arc's unread count
+  and what it hears, where it stands for them and what they may do, a
+  wait's words. The last row said is kept with what `thread.stands` said
+  (`agents_threads.stands`, `row`); a Task kept before rows were said is
+  kept with no word. `agents.tasks` says `rows: true`, and a list of it,
+  the window's and the phone's, does what `heardRow` in the contract
+  says: it puts a row in place with the reader's own parts kept, puts
+  the reader's own `thread.stands` in the row, and reads one row
+  (`{task}`) for the rest. A list of an engine before, which says no
+  `rows`, folds each fact as it did (`applyThreads`), until no engine
+  the window takes is older (ADR 0183's `min`).
 - **Where a Task stands.** Its Person's turn, open, at work, put off
   until Later or archived, and why when it is their turn: it asks, it
   failed, it is done, it woke, a step of its Plan waits (ADR 0169). One

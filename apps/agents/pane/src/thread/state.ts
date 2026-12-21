@@ -735,7 +735,9 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "thread.told":
       return { ...next, told: fact.payload.told }
     case "thread.stands":
-      // Where it stands is the list's to keep (ADR 0169).
+    case "thread.listed":
+      // Where it stands, and its row, are the list's to keep (ADR 0169,
+      // P4-5).
       return next
     case "thread.kind": {
       // An ordinary Task's is left out, as a view has it.

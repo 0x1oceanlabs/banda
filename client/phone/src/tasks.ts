@@ -1,17 +1,25 @@
 /**
  * A machine's Tasks, as the frame's list shows them: each Project's list
- * as `agents.tasks` gives it, read again as that Project's Agents say a
- * fact a list shows. The frame applies no fact itself and keeps no model
- * of a Task: a row is the contract's `ListedThread`.
+ * as `agents.tasks` gives it, with each row its engine says whole put in
+ * place (P4-5, `heardRow`), or read again as that Project's Agents say a
+ * fact a list shows where its engine says no rows. The frame works out
+ * nothing of a Task and keeps no model of one: a row is the contract's
+ * `ListedThread`.
  */
 import {
   type Engine,
+  type Event,
   type EventFilter,
   type ProjectId,
   type ProjectSummary,
   Refused,
 } from "@banda/contract"
-import { LIST_KINDS, type ListedThread } from "@banda/contract/agents"
+import {
+  heardRow,
+  LIST_KINDS,
+  type ListedThread,
+  type ThreadList,
+} from "@banda/contract/agents"
 
 import { startSaid } from "./words"
 
@@ -64,7 +72,7 @@ export function followTasks(
   let over = false
   /** The Projects shown, by name, once their list was read. */
   let names = new Map<ProjectId, string>()
-  const lists = new Map<ProjectId, ListedThread[]>()
+  const lists = new Map<ProjectId, ThreadList>()
   const stops = new Map<ProjectId, () => void>()
   /** What is being read, and whether it changed meanwhile: a Project's
    * Tasks by its ID, the Projects' list by `PROJECTS`. */
@@ -85,7 +93,7 @@ export function followTasks(
       told(
         [...lists]
           .flatMap(([project, tasks]) =>
-            tasks
+            tasks.tasks
               .filter((task) => !task.archived)
               .map((task) => ({ project, in: names.get(project) ?? "", task }))
           )
@@ -138,7 +146,7 @@ export function followTasks(
     once(project, async () => {
       const list = await engine.call("agents.tasks", {}, { project })
       if (over || !names.has(project)) return
-      lists.set(project, list.tasks)
+      lists.set(project, list)
       tell()
       if (!stops.has(project))
         stops.set(
@@ -147,7 +155,7 @@ export function followTasks(
             project,
             list.at,
             TASKS,
-            () => void tasks(project),
+            (event) => heard(project, event),
             (refusal) => {
               stops.delete(project)
               // Ended with no refusal, the list is to be read again.
@@ -157,6 +165,51 @@ export function followTasks(
           )
         )
     })
+
+  /** `project`'s list with `task`'s row as `put` says it: in place of
+   * the one held, or none where the engine has none. */
+  const putRow = (project: ProjectId, task: string, put?: ListedThread) => {
+    const list = lists.get(project)
+    if (!list) return
+    const others = list.tasks.filter((one) => one.id !== task)
+    lists.set(project, { ...list, tasks: put ? [put, ...others] : others })
+    tell()
+  }
+
+  /** `putRow` for a fact heard: a read of the list or of that row on its
+   * way began before it, so it runs once more, and its answer leaves no
+   * older row. */
+  const heardPut = (project: ProjectId, task: string, put?: ListedThread) => {
+    for (const key of [project, `${project} ${task}`])
+      if (reading.has(key)) reading.set(key, true)
+    putRow(project, task, put)
+  }
+
+  /** Reads `task`'s row as `project`'s list has it. */
+  const row = (project: ProjectId, task: string): Promise<void> =>
+    once(`${project} ${task}`, async () => {
+      const read = await engine.call("agents.tasks", { task }, { project })
+      if (over || !names.has(project)) return
+      putRow(
+        project,
+        task,
+        read.tasks.find((one) => one.id === task)
+      )
+    })
+
+  /** What the list does with `event`: from an engine that says each row
+   * whole (P4-5), it puts that row in place, reads one row where only the
+   * reader's read says it, or drops one; from one before, it reads the
+   * list again. */
+  const heard = (project: ProjectId, event: Event) => {
+    const list = lists.get(project)
+    const said = list?.rows ? heardRow(list, event) : "whole"
+    if (said === undefined) return
+    if (said === "whole") return void tasks(project)
+    if ("read" in said) return void row(project, said.read)
+    if ("drop" in said) return heardPut(project, said.drop)
+    heardPut(project, said.row.id, said.row)
+  }
 
   const projects = (): Promise<void> =>
     once(PROJECTS, async () => {

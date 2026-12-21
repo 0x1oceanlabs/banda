@@ -1,4 +1,4 @@
-import type { Engine, ProjectId } from "@banda/contract"
+import type { Engine, Event, ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 import { expect, test, vi } from "vitest"
 
@@ -13,8 +13,9 @@ const task = (id: string, updated_at: number, more: object = {}) =>
     ...more,
   }) as unknown as ListedThread
 
-/** An engine with two Projects, whose lists a test changes and says. */
-function machine() {
+/** An engine with two Projects, whose lists a test changes and says;
+ * with `rows`, one that says each row whole (P4-5). */
+function machine(rows = false) {
   const lists = new Map<string, ListedThread[]>([
     ["a", [task("a1", 10), task("a2", 30, { archived: { at: 1 } })]],
     ["b", [task("b1", 20)]],
@@ -26,7 +27,11 @@ function machine() {
   ])
   const following = new Map<
     string,
-    { filter: object; onEvent: () => void; onEnd: (refusal?: object) => void }
+    {
+      filter: object
+      onEvent: (event?: Event) => void
+      onEnd: (refusal?: object) => void
+    }
   >()
   const stopped: string[] = []
   /** Set, the next `agents.tasks` fails as a read lost with the link. */
@@ -49,6 +54,7 @@ function machine() {
       return Promise.resolve({
         at: 7,
         tasks: lists.get(options!.project!) ?? [],
+        ...(rows && { rows: true, reader: "p" }),
       })
     }
   )
@@ -64,7 +70,7 @@ function machine() {
       project: string,
       _after: number,
       filter: object,
-      onEvent: () => void,
+      onEvent: (event?: Event) => void,
       onEnd: () => void
     ) => {
       following.set(project, { filter, onEvent, onEnd })
@@ -81,7 +87,17 @@ function machine() {
     watcher({ state: "lost", retryIn: 0 })
     watcher({ state: "open", machine: "m" })
   }
-  return { engine, lists, projects, following, stopped, reads, lost, again }
+  return {
+    engine,
+    lists,
+    projects,
+    following,
+    stopped,
+    reads,
+    lost,
+    again,
+    call,
+  }
 }
 
 const settled = () => new Promise((done) => setTimeout(done, 0))
@@ -269,4 +285,64 @@ test("the list follows the kinds the window's list does, and no streamed reply",
   await settled()
   expect(following.get("a")!.filter).toBe(TASKS)
   expect(TASKS.kinds).not.toContain("reply.grew")
+})
+
+/** A fact of `kind` about `subject`, as a Project's Agents say it. */
+const fact = (kind: string, payload: object, subject: string, seq = 8) =>
+  ({
+    seq,
+    id: `e${seq}`,
+    module: "agents",
+    kind,
+    version: 1,
+    subject,
+    author: { kind: "person", id: "p" },
+    at: seq,
+    payload,
+  }) as unknown as Event
+
+test("from an engine that says each row whole, a row is put in place with no read, and only the reader's own parts are read (P4-5)", async () => {
+  const { engine, lists, following, reads, call } = machine(true)
+  let rows: Row[] | undefined
+  followTasks(
+    engine,
+    (now) => (rows = now),
+    () => undefined
+  )
+  await settled()
+  expect(reads("a")).toBe(1)
+
+  const a1 = task("a1", 50, { title: "herons" })
+  following.get("a")!.onEvent(fact("thread.listed", { row: a1 }, "a1"))
+  await settled()
+  expect(ids(rows)).toEqual(["a1", "b1"])
+  expect(rows?.[0]?.task.title).toBe("herons")
+  // What the row says again is not read, nor another Person's mark.
+  following.get("a")!.onEvent(fact("message.posted", { text: "hi" }, "a1"))
+  following
+    .get("a")!
+    .onEvent(fact("thread.seen", { thread: "a1", person: "q" }, "a1"))
+  await settled()
+  expect(reads("a")).toBe(1)
+
+  // The reader's own mark reads that row alone.
+  lists.set("a", [task("a1", 50, { title: "herons", pinned: 9 })])
+  following
+    .get("a")!
+    .onEvent(
+      fact("thread.pinned", { thread: "a1", person: "p", pinned: true }, "a1")
+    )
+  await settled()
+  expect(reads("a")).toBe(2)
+  expect(call).toHaveBeenLastCalledWith(
+    "agents.tasks",
+    { task: "a1" },
+    { project: "a" }
+  )
+  expect(rows?.[0]?.task).toMatchObject({ pinned: 9 })
+  // One deleted leaves, with no read.
+  following.get("a")!.onEvent(fact("thread.deleted", { thread: "a1" }, "a1"))
+  await settled()
+  expect(ids(rows)).toEqual(["b1"])
+  expect(reads("a")).toBe(2)
 })

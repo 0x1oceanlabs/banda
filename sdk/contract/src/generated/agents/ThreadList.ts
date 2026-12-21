@@ -66,4 +66,11 @@ arcs?: ArcsUnread,
  * whose Tasks are each read for their own Person, and from an engine
  * from before.
  */
-reader?: PersonId, };
+reader?: PersonId, 
+/**
+ * This engine says each row's change whole, in `thread.listed`
+ * (P4-5): a list it answers puts that row in place and works out
+ * nothing of the Task's. An engine from before leaves it out, and a
+ * list of it follows each fact as before.
+ */
+rows?: boolean, };

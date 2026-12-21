@@ -1194,6 +1194,13 @@ pub struct ThreadList {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reader: Option<PersonId>,
+    /// This engine says each row's change whole, in `thread.listed`
+    /// (P4-5): a list it answers puts that row in place and works out
+    /// nothing of the Task's. An engine from before leaves it out, and a
+    /// list of it follows each fact as before.
+    #[ts(as = "Option<bool>", optional)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rows: bool,
 }
 
 /// One of the Person's other Projects with no Task but archived ones, as `tasks` with
@@ -1354,6 +1361,70 @@ impl ListedThread {
         let lanes = self.subagents.as_ref().is_some_and(|subs| subs.working > 0);
         runs || lanes || self.crew.is_some()
     }
+
+    /// The row with only what is the Task's, the same for every reader, as
+    /// `thread.listed` says it (P4-5): its reader's own parts left out,
+    /// their marks, how it reaches them, an Arc's unread count, where it
+    /// stands for them and what they may do with it, what its Agent meant
+    /// to do as a wait ends, which only its Person reads (#3446), and what
+    /// it does now, which `agents.doing` says. Each field is named, so one
+    /// added is put on one side or the other.
+    pub fn shared(self) -> ListedThread {
+        let ListedThread {
+            plan_mode,
+            thread,
+            agent,
+            parent,
+            latest,
+            asking,
+            message,
+            waits,
+            later: _,
+            seen: _,
+            rung: _,
+            unread: _,
+            hears: _,
+            archived,
+            hidden: _,
+            pinned: _,
+            now: _,
+            changed_lines,
+            subagents,
+            crew,
+            crew_ended,
+            stands: _,
+            can: _,
+            manages: _,
+        } = self;
+        ListedThread {
+            plan_mode,
+            thread,
+            agent,
+            parent,
+            latest,
+            asking,
+            message,
+            waits: (waits.into_iter())
+                .map(|on| WaitsOn { words: None, ..on })
+                .collect(),
+            later: None,
+            seen: None,
+            rung: Ring::default(),
+            unread: 0,
+            hears: None,
+            archived,
+            hidden: None,
+            pinned: None,
+            now: DoingNow::default(),
+            changed_lines,
+            subagents,
+            crew,
+            crew_ended,
+            stands: None,
+            can: None,
+            manages: None,
+        }
+    }
 }
 
 /// A Question that waits for an answer, as a list names it.
@@ -1460,7 +1531,9 @@ pub struct WaitsOn {
 banda_kernel::facts! {
 /// What the agents module writes, version 1: each fact is an Event's
 /// `kind` and `payload`. A fact says what happened, in its own fields, and
-/// copies no view: the Event around it carries who and when. A Thread's
+/// copies no view, but for what the engine works out and says once, after
+/// the change that moved it (`thread.stands`, `thread.listed`): the Event
+/// around it carries who and when. A Thread's
 /// facts have the Thread as their subject, so a Pane follows one Thread.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fact in "agents/", version 1 {
@@ -1778,6 +1851,14 @@ pub enum Fact in "agents/", version 1 {
         thread: ThreadId,
         steps: Vec<TaskStep>,
     },
+    /// The Thread's row in its Project's list changed (P4-5): `row` is the
+    /// whole of what is the Task's, as `agents.tasks` lists it, said after
+    /// the change that moved it. Every follower of the Project hears it,
+    /// so it carries nothing that is one reader's own
+    /// ([`ListedThread::shared`]): a reader's marks, and where the Task
+    /// stands for them, are read by `agents.tasks {task}`.
+    #[serde(rename = "thread.listed")]
+    ThreadListed { row: Box<ListedThread> },
     /// The Thread's session opened and was told of Banda (ADR 0165,
     /// decision 6).
     #[serde(rename = "thread.told")]
