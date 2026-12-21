@@ -324,12 +324,8 @@ test("in solo the focus past a Group's edge shows the next Group whole, from its
     [terminal, b].map((tile) => tile.getAttribute("data-tile"))
   )
   const place = { to: "group", pane: lead }
-  window.banda(
-    "call",
-    "workspaces.move_pane",
-    "--params",
-    JSON.stringify({ pane, place })
-  )
+  // As the window itself: at a door, the tab's own arrangement.
+  await window.asWindow("workspaces.move_pane", { pane, place })
   await expect.poll(() => groupOf(terminal)).toBe(await groupOf(b))
   const c = await startAgent(window, "hello c")
   expect(await groupOf(c)).not.toBe(await groupOf(b))

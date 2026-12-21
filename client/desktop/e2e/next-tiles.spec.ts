@@ -6,6 +6,7 @@
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
+import type { Arranged } from "@banda/contract/workspaces"
 import {
   agentCalls,
   addWork,
@@ -291,20 +292,15 @@ test("a Task the old window arranged, a Pane before its Thread and three columns
   window = await startWindow()
   const { page } = window
   const { card, composer } = await cardTask(window)
-  type Kept = { id: string; panes: { id: string; kind: string }[] }
-  const call = (method: string, params: object = {}) =>
-    JSON.parse(window.banda("call", method, "--params", JSON.stringify(params)))
-      .ok
-  const columns = (): Kept[] =>
-    call("workspaces.list").workspaces.flatMap(
-      (one: { columns: Kept[] }) => one.columns
+  // As the window itself: at a door, the tab's own arrangement.
+  const listed = async () =>
+    (await window.asWindow("workspaces.list")) as Arranged
+  const columns = async () =>
+    (await listed()).workspaces.flatMap((one) => one.columns)
+  const kinds = async () =>
+    (await columns()).map(({ panes }) =>
+      panes.map(({ kind }) => kind.split(".")[0])
     )
-  const kinds = () =>
-    columns().map(({ panes }) => panes.map(({ kind }) => kind.split(".")[0]))
-  const of = (kind: string) =>
-    columns()
-      .flatMap(({ panes }) => panes)
-      .find((pane) => pane.kind.startsWith(kind))!.id
 
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const name of ["Files", "Terminal", "Browser"]) {
@@ -318,31 +314,35 @@ test("a Task the old window arranged, a Pane before its Thread and three columns
     }).toPass()
   }
   await expect
-    .poll(() => columns().flatMap(({ panes }) => panes))
+    .poll(async () => (await columns()).flatMap(({ panes }) => panes))
     .toHaveLength(4)
   // As the old window's gestures leave it: each Pane a column of its own,
   // the files before the Thread.
+  // A Pane keeps its id as it moves.
+  const panes = (await columns()).flatMap(({ panes }) => panes)
+  const of = (kind: string) =>
+    panes.find((pane) => pane.kind.startsWith(kind))!.id
   const put = (kind: string, beside: string, side: string) =>
-    call("workspaces.move_pane", {
+    window.asWindow("workspaces.move_pane", {
       pane: of(kind),
       place: { to: "beside", pane: of(beside), side },
     })
-  put("browser", "files", "right")
-  put("terminal", "files", "right")
-  const thread = columns().find(({ panes }) =>
+  await put("browser", "files", "right")
+  await put("terminal", "files", "right")
+  const { workspaces } = await listed()
+  const home = workspaces.find((one) =>
+    one.columns.some(({ panes }) => panes[0].kind.startsWith("agents."))
+  )!
+  const thread = home.columns.find(({ panes }) =>
     panes[0].kind.startsWith("agents.")
   )!
-  const { workspaces } = call("workspaces.list")
-  const home = workspaces.find((one: { columns: Kept[] }) =>
-    one.columns.some(({ id }) => id === thread.id)
-  )
-  call("workspaces.move_column", {
+  await window.asWindow("workspaces.move_column", {
     column: thread.id,
     workspace: home.id,
     index: 1,
   })
   const mixed = [["files"], ["agents"], ["terminal"], ["browser"]]
-  expect(kinds()).toEqual(mixed)
+  await expect.poll(kinds).toEqual(mixed)
 
   const upper = card.locator("[data-tabs='0'] [data-carries]").getByRole("tab")
   const lower = card.locator("[data-tabs='1'] [data-carries]").getByRole("tab")
@@ -357,7 +357,7 @@ test("a Task the old window arranged, a Pane before its Thread and three columns
   )
   await expect(lower.nth(1)).toHaveAttribute("aria-selected", "true")
   // To look at it moved nothing.
-  expect(kinds()).toEqual(mixed)
+  await expect.poll(kinds).toEqual(mixed)
 
   const press = (name: string) =>
     card.getByRole("button", { name, exact: true }).click()
