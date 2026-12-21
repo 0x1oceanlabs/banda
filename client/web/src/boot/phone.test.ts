@@ -354,15 +354,21 @@ test("a message that expired behind another never goes later (#5019)", async () 
 
 test("the first message waits for its own Thread, even during a change of route (#5019)", async () => {
   const { phoneSays } = await import("./phone")
-  const old = vi.fn()
+  let finish!: () => void
+  const pending = new Promise<void>((done) => (finish = done))
+  const old = vi.fn(async () => {
+    await pending
+    return { sent: true } as const
+  })
   const next = vi.fn(async () => ({ sent: true }) as const)
   vi.stubGlobal("location", { hash: ROUTE })
   const previous = phoneSays!(ROUTE)
+  write(2, "for the first Task")
   const leave = previous.writes.takes(old)
   const route = "#one/p2/agents.task/new/writes"
   location.hash = route
   write(1, "hello", route)
-  expect(old).not.toHaveBeenCalled()
+  expect(old.mock.calls).toEqual([["for the first Task"]])
   leave()
   previous.writes.takes(old)
   previous.opens("p1" as never, {
@@ -372,11 +378,17 @@ test("the first message waits for its own Thread, even during a change of route 
   previous.writes.put({ text: "late" })
   previous.writes.asking(true)
   previous.title("The old Task")
-  expect(old).not.toHaveBeenCalled()
+  expect(old).toHaveBeenCalledTimes(1)
   phoneSays!(route).writes.takes(next)
   await settle()
   expect(next.mock.calls).toEqual([["hello"]])
   expect(app.said.map(bare)).toEqual([{ says: "sent", id: 1 }])
+  finish()
+  await settle()
+  expect(app.said.map(bare)).toEqual([
+    { says: "sent", id: 1 },
+    { says: "sent", id: 2 },
+  ])
 })
 
 test("what lies under the app's controls is the page's to pad by, as it changes (#4512)", async () => {

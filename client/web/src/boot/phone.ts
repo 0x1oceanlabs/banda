@@ -107,19 +107,19 @@ export const TAKES_IN = 10_000
 /** What was written before a Thread took the box, sent once one does. */
 const early = new Set<() => Promise<void>>()
 
-/** One sender at a time, even if the Thread hands over the box again
+/** One sender per route, even if the Thread hands over the box again
  * while a send is pending. A message still waiting keeps its deadline. */
-let taking = false
-async function takeEarly() {
-  if (taking) return
-  taking = true
+const taking = new Set<string>()
+async function takeEarly(route: string) {
+  if (taking.has(route)) return
+  taking.add(route)
   try {
     for (const next of early) {
-      if (box?.route !== location.hash) break
+      if (box?.route !== route || route !== location.hash) break
       await next()
     }
   } finally {
-    taking = false
+    taking.delete(route)
   }
 }
 
@@ -317,7 +317,7 @@ const forRoute = (route: string) => {
       takes: (send: (text: string) => Promise<Sent>) => {
         if (route !== location.hash) return () => {}
         const taken = (box = { route, send })
-        void takeEarly()
+        void takeEarly(route)
         return () => {
           if (box === taken) box = undefined
         }
