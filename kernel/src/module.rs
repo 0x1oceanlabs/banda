@@ -533,6 +533,17 @@ impl Call {
         self.device
     }
 
+    /// The device where the Person is as they make this call: its own at
+    /// the door ([`Call::device`]); for a program they run on this
+    /// machine, as `banda`, that of their window touched last, as `banda
+    /// act` reaches it (ADR 0127, decision 3, as built 2026-12-21). None
+    /// for an Agent's call and the window's own page's, and where that
+    /// window is this machine's own or none is open: what it does is done
+    /// here then, as before.
+    pub fn person_at(&self) -> Option<DeviceId> {
+        (self.device).or_else(|| self.project.project.window.at(&self.participant))
+    }
+
     /// Refused unless its caller is a program on this machine, as the
     /// window's main is: no device at the door, as the page there, no pass
     /// and no Agent. What a `methods!` line marked `here` asks before its

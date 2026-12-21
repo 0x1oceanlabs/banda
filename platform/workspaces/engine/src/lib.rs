@@ -273,12 +273,13 @@ impl Workspaces {
         self
     }
 
-    /// Whose arrangement `call` reads and writes: its device's, or with
-    /// none this machine's own window's, as for the window itself and for
-    /// a program on the machine (ADR 0127, decision 3).
+    /// Whose arrangement `call` reads and writes: that of the device where
+    /// its Person is ([`Call::person_at`]), at the door or for `banda`;
+    /// else this machine's own window's, as for the window itself and an
+    /// Agent (ADR 0127, decision 3).
     fn whose(&self, call: &Call) -> Whose {
         let own = |device: &DeviceId| self.own.as_ref().is_some_and(|own| own(*device));
-        Whose(call.device().filter(|device| !own(device)))
+        Whose(call.person_at().filter(|device| !own(device)))
     }
 
     /// The kinds of Pane that open as a Group of their own, as a Thread

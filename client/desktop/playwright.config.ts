@@ -8,8 +8,6 @@ import { defineConfig } from "@playwright/test"
  * - `app-site`: a site's App draws its page in the desktop's webview;
  * - `settings`: its tests write the machine's own window's keys, which
  *   a tab shows and does not write (#4198);
- * - `placing`: it tries `banda files` and a program's open, which land in
- *   the owner's arrangement, not the tab's, until #4637;
  * `thread-save` stays out: its one test holds the handle. A spec that
  * holds it in some tests only comes in with those skipped at a door, each
  * with why (`remote-*`, `tiles`, `overview`).
@@ -48,6 +46,7 @@ const AT_THE_DOOR = [
   "next-widths.spec.ts",
   "overview.spec.ts",
   "pane-tab.spec.ts",
+  "placing.spec.ts",
   "projects.spec.ts",
   "push-bell.spec.ts",
   "remote-bytes.spec.ts",

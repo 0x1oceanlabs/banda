@@ -78,7 +78,7 @@ use crate::access::{Caller, Carried};
 use crate::devices::{Protocols, Proved, pick};
 use crate::events::{Event, EventFilter};
 use crate::router::Queue;
-use crate::window::SESSION;
+use crate::window::{SESSION, Session};
 use crate::{
     Answer, Code, CommandId, Kernel, PROTOCOL, Participant, PersonId, ProjectId, Refusal, now_ms,
 };
@@ -156,6 +156,14 @@ pub enum ClientFrame {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[ts(optional, as = "Option<bool>")]
         pongs: bool,
+        /// A program the Person runs on this machine, as `banda`: what it
+        /// does that names no device is done where the Person is, at
+        /// their window touched last (ADR 0127, decision 3; #4637). A
+        /// window's own page and an Agent's pass never say it, and a
+        /// claim grants nothing: an Agent's call places as an Agent's.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        program: bool,
     },
     Call {
         #[ts(type = "number")]
@@ -600,12 +608,18 @@ pub(crate) struct Welcomed {
     pub(crate) door: Option<Proved>,
     /// Its hello said it answers pings: silent, it ends.
     pub(crate) pongs: bool,
+    /// Its hello said it is a program the Person runs
+    /// ([`Session::program`]).
+    pub(crate) program: bool,
 }
 
 async fn serve(api: Arc<Api>, socket: WebSocket) {
     let (sink, mut stream) = socket.split();
     let hello = first::<ClientFrame>(&mut stream).await;
-    let pongs = matches!(hello, Some(ClientFrame::Hello { pongs: true, .. }));
+    let (pongs, program) = match hello {
+        Some(ClientFrame::Hello { pongs, program, .. }) => (pongs, program),
+        _ => (false, false),
+    };
     let unknown =
         || Refusal::forbidden("The first frame must be hello with a token this engine knows.");
     let who = match hello {
@@ -633,6 +647,7 @@ async fn serve(api: Arc<Api>, socket: WebSocket) {
         protocol: who.as_ref().map_or(PROTOCOL, |(_, picked)| *picked),
         door: None,
         pongs,
+        program,
     };
     // A session by the API ends only with its connection.
     let never = std::future::pending();
@@ -690,7 +705,11 @@ pub(crate) async fn session(
     // Each call and stream runs knowing its session, which the window's
     // road keys a holder by (`window::SESSION`), and what it writes says
     // it came by (ADR 0190).
-    let this = uuid::Uuid::now_v7();
+    let this = Session {
+        id: uuid::Uuid::now_v7(),
+        device: caller.device,
+        program: welcomed.program,
+    };
     let (out, mut outgoing) = mpsc::channel::<Outgoing>(1024);
     let writing = Arc::new(AtomicBool::new(false));
     let still_writing = writing.clone();

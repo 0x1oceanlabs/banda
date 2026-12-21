@@ -318,7 +318,7 @@ pub struct Project {
     /// The modules that run here: [`Project::modules`].
     modules: std::sync::RwLock<Arc<[Arc<dyn Module>]>>,
     passes: Arc<Passes>,
-    window: Arc<Window>,
+    pub(crate) window: Arc<Window>,
     pub(crate) environment: Arc<dyn Environment>,
     copies: crate::copies::Copies,
     /// Held while a Copy is made or removed: one at a time.

@@ -561,7 +561,7 @@ impl Kernel {
             by: By::Call,
             member,
             device: caller.device,
-            session: crate::window::SESSION.try_with(|session| *session).ok(),
+            session: crate::window::SESSION.try_with(|session| session.id).ok(),
             subject: caller.subject,
             machine: caller.device.filter(|_| brought),
             command,

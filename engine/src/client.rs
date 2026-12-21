@@ -186,7 +186,7 @@ impl Client {
             "Banda's engine does not answer at {}, where {ENGINE_VARIABLE} says it listens.",
             pass.engine
         );
-        let said = Client::hello(&pass.engine, pass.token.clone(), &nowhere).await;
+        let said = Client::hello(&pass.engine, pass.token.clone(), &nowhere, false).await;
         said.map_err(|failure| match failure {
             Failure::Refused(refusal) if refusal.code == Code::Forbidden => {
                 Failure::Refused(Refusal::forbidden(format!(
@@ -202,8 +202,15 @@ impl Client {
 
     /// Connects to the engine at `url` and says hello with `token`: the
     /// owner's secret, or an Agent's pass. `nowhere` says that no engine
-    /// answers there.
-    pub(crate) async fn hello(url: &str, token: String, nowhere: &str) -> Result<Client, Failure> {
+    /// answers there. `program` says it is `banda` run by the Person, not
+    /// under an Agent's pass: what it does that names no device is done
+    /// where they are (#4637). It is a claim, and grants nothing.
+    pub(crate) async fn hello(
+        url: &str,
+        token: String,
+        nowhere: &str,
+        program: bool,
+    ) -> Result<Client, Failure> {
         use tokio_tungstenite::tungstenite::client::IntoClientRequest;
         let nowhere = || Failure::Away(nowhere.to_owned());
         let request = url.into_client_request().map_err(|_| nowhere())?;
@@ -223,6 +230,7 @@ impl Client {
                 // A hand wrote what this sends (ADR 0171, decision 4).
                 strict: true,
                 pongs: false,
+                program,
             })
             .await?;
         client.welcomed(None).await.map(|_| client)

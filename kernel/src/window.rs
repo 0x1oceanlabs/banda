@@ -22,7 +22,7 @@
 //! is kept: a request lives while its asker waits, and a touch in memory.
 
 use crate::access::Members;
-use crate::{Nothing, Participant, PersonId, ProjectId, Refusal, Stream};
+use crate::{DeviceId, Nothing, Participant, PersonId, ProjectId, Refusal, Stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -37,10 +37,23 @@ const QUEUE: usize = 64;
 
 tokio::task_local! {
     /// The session a call or stream runs in, which the API's session sets
-    /// around each one (`api::session`): a window touched is the one that
-    /// says so, and names none. Its v7 UUID is the one what the session
-    /// writes keeps in its source (ADR 0190).
-    pub(crate) static SESSION: uuid::Uuid;
+    /// around each one (`api::session`).
+    pub(crate) static SESSION: Session;
+}
+
+/// What a call or stream knows of the session it runs in.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Session {
+    /// A window touched is the one that says so, and names none. This v7
+    /// UUID is the one what the session writes keeps in its source (ADR
+    /// 0190).
+    pub(crate) id: uuid::Uuid,
+    /// The device whose key opened it, at the door: none on this machine.
+    pub(crate) device: Option<DeviceId>,
+    /// Its hello said it is a program the Person runs on this machine, as
+    /// `banda`: what it does that names no device is done where they are
+    /// ([`Window::at`]). A claim, which grants nothing.
+    pub(crate) program: bool,
 }
 
 /// What a window can do for the one who asks it, a closed list (ADR
@@ -125,6 +138,8 @@ type Answered = oneshot::Sender<Result<Value, Refusal>>;
 struct Holder {
     person: PersonId,
     session: Option<uuid::Uuid>,
+    /// The device it is at; none for this machine's own window.
+    device: Option<DeviceId>,
     can: Vec<Can>,
     touched: Option<Instant>,
     send: mpsc::Sender<Value>,
@@ -153,6 +168,15 @@ impl State {
     fn hearing(&mut self) -> &mut Vec<Holder> {
         self.holders.retain(|holder| !holder.send.is_closed());
         &mut self.holders
+    }
+
+    /// The window of `whose` that can do `need` and hears still, touched
+    /// last, else the newest: a touch outranks none.
+    fn front(&mut self, members: &Members, whose: PersonId, need: Can) -> Option<&mut Holder> {
+        (self.hearing().iter_mut().enumerate())
+            .filter(|(_, holder)| holder.is(members, whose) && holder.can.contains(&need))
+            .max_by_key(|(at, holder)| (holder.touched, *at))
+            .map(|(_, holder)| holder)
     }
 }
 
@@ -183,7 +207,7 @@ crate::methods! {
 
 /// The session a call runs in, if any.
 fn session() -> Option<uuid::Uuid> {
-    SESSION.try_with(|session| *session).ok()
+    SESSION.try_with(|session| session.id).ok()
 }
 
 fn not_open() -> Refusal {
@@ -240,7 +264,9 @@ impl Window {
     async fn requests(&self, by: Participant, holding: Holding) -> Result<Stream, Refusal> {
         let person = self.person(by)?;
         let (send, hear) = mpsc::channel(QUEUE);
-        let session = session();
+        let session = SESSION.try_with(|session| *session).ok();
+        let device = session.and_then(|session| session.device);
+        let session = session.map(|session| session.id);
         let can = holding.can.unwrap_or_else(|| vec![Can::Act, Can::Browser]);
         let mut state = self.0.lock().unwrap();
         let holders = state.hearing();
@@ -248,6 +274,7 @@ impl Window {
         holders.push(Holder {
             person,
             session,
+            device,
             can,
             touched: None,
             send,
@@ -302,6 +329,21 @@ impl Window {
         })
     }
 
+    /// Where the Person is, for a call of a program they run on this
+    /// machine ([`Session::program`]), as `banda`: the device of their
+    /// window that can act, the one [`Window::ask`] would ask. None for
+    /// any other call, for an Agent's, and where that window is this
+    /// machine's own or none holds the road.
+    pub(crate) fn at(&self, by: &Participant) -> Option<DeviceId> {
+        let program = SESSION.try_with(|session| session.program);
+        if !program.unwrap_or(false) {
+            return None;
+        }
+        let whose = self.person(*by).ok()?;
+        let mut state = self.0.lock().unwrap();
+        state.front(&self.1, whose, Can::Act)?.device
+    }
+
     /// Asks the one window that can do `need` of the Person `by` stands as
     /// ([`Members::own`]), touched last or else the newest, and waits for
     /// its answer, at most `within`. Refused where `by`'s Person is not
@@ -320,12 +362,7 @@ impl Window {
             let mut state = self.0.lock().unwrap();
             let id = state.next;
             state.next += 1;
-            // Touched last, else the newest: a touch outranks none.
-            let holder = (state.hearing().iter_mut().enumerate())
-                .filter(|(_, holder)| holder.is(&self.1, whose) && holder.can.contains(&need))
-                .max_by_key(|(at, holder)| (holder.touched, *at))
-                .map(|(_, holder)| holder);
-            let holder = holder.ok_or_else(not_open)?;
+            let holder = state.front(&self.1, whose, need).ok_or_else(not_open)?;
             let (answered, answer) = oneshot::channel();
             holder.waiting.insert(id, answered);
             (id, holder.send.clone(), answer)
@@ -410,22 +447,30 @@ mod tests {
         tokio::spawn(async move { asked(&window, need, SOON).await })
     }
 
+    /// A session of this machine's, as the API's: by its number.
+    fn on(session: u128) -> Session {
+        let id = uuid::Uuid::from_u128(session);
+        Session {
+            id,
+            device: None,
+            program: false,
+        }
+    }
+
     async fn hold(window: &Window) -> Stream {
         (window.stream(person(), "requests", Value::Null).await).unwrap()
     }
 
     /// Holds the road in `session`, as a window that can do `can`.
     async fn hold_in(window: &Window, session: u128, can: &[Can]) -> Stream {
-        let session = uuid::Uuid::from_u128(session);
         let holding = json!({ "can": can });
         let held = window.stream(person(), "requests", holding);
-        (SESSION.scope(session, held).await).unwrap()
+        (SESSION.scope(on(session), held).await).unwrap()
     }
 
     async fn touch(window: &Window, session: u128) -> Result<Value, Refusal> {
-        let session = uuid::Uuid::from_u128(session);
         let touched = window.call(person(), "touched", Value::Null);
-        SESSION.scope(session, touched).await
+        SESSION.scope(on(session), touched).await
     }
 
     async fn heard(hear: &mut Stream) -> WindowRequest {
@@ -443,11 +488,7 @@ mod tests {
         let answer = json!(WindowAnswer { request, ok, error });
         let answered = window.call(person(), "answer", answer);
         match session {
-            Some(session) => {
-                SESSION
-                    .scope(uuid::Uuid::from_u128(session), answered)
-                    .await
-            }
+            Some(session) => SESSION.scope(on(session), answered).await,
             None => answered.await,
         }
     }
@@ -655,9 +696,9 @@ mod tests {
         let mut anns = hold_in(&window, 1, &[Can::Act]).await;
         let bob = Participant::Person(PersonId::new());
         let held = window.stream(bob, "requests", json!({ "can": [Can::Act] }));
-        let mut bobs = (SESSION.scope(uuid::Uuid::from_u128(2), held).await).unwrap();
+        let mut bobs = (SESSION.scope(on(2), held).await).unwrap();
         let touched = window.call(bob, "touched", Value::Null);
-        (SESSION.scope(uuid::Uuid::from_u128(2), touched).await).unwrap();
+        (SESSION.scope(on(2), touched).await).unwrap();
         let asked = asking(&window);
         let request = heard(&mut anns).await.id;
         assert!(
@@ -672,7 +713,7 @@ mod tests {
             error: None
         });
         let bobs_answer = window.call(bob, "answer", answer);
-        let refused = SESSION.scope(uuid::Uuid::from_u128(2), bobs_answer).await;
+        let refused = SESSION.scope(on(2), bobs_answer).await;
         assert_eq!(refused.unwrap_err().code, Code::NotFound);
         let elsewhere = reply(&window, Some(3), request, None).await;
         assert_eq!(elsewhere.unwrap_err().code, Code::NotFound);
@@ -685,6 +726,58 @@ mod tests {
         assert!(!window.open(Can::Act, Some(&person())), "none of Ann's");
         assert!(window.open(Can::Act, Some(&bob)), "Bob's");
         assert!(window.open(Can::Act, None), "anyone's");
+    }
+
+    #[tokio::test]
+    async fn a_program_of_the_person_is_at_the_device_of_their_window_touched_last() {
+        let window = road();
+        let at = |program: bool, by: Participant| {
+            let session = Session { program, ..on(9) };
+            SESSION.sync_scope(session, || window.at(&by))
+        };
+        assert_eq!(at(true, person()), None, "no window holds the road: here");
+        let _desk = hold_in(&window, 1, &[Can::Act, Can::Browser]).await;
+        let tab = DeviceId::new();
+        let held = window.stream(person(), "requests", json!({ "can": [Can::Act] }));
+        let at_tab = Session {
+            device: Some(tab),
+            ..on(2)
+        };
+        let _tab = (SESSION.scope(at_tab, held).await).unwrap();
+        assert_eq!(
+            at(true, person()),
+            Some(tab),
+            "none touched: the newest, the tab"
+        );
+        touch(&window, 1).await.unwrap();
+        assert_eq!(
+            at(true, person()),
+            None,
+            "the desk touched: this machine's own window"
+        );
+        touch(&window, 2).await.unwrap();
+        assert_eq!(at(true, person()), Some(tab), "the tab touched since");
+        // `program` grants nothing: a window's own page, and a CLI from
+        // before, which say nothing, stay here; an Agent's that says it
+        // stays where an Agent is.
+        assert_eq!(
+            at(false, person()),
+            None,
+            "a window's own page, an older CLI: here"
+        );
+        let agent = Participant::Agent(crate::AgentId::new());
+        assert_eq!(at(true, agent), None, "an Agent's call places as it did");
+        // Bob's window, at a device of his and touched last, is never Ann's.
+        let bob = Participant::Person(PersonId::new());
+        let held = window.stream(bob, "requests", Value::Null);
+        let his = Session {
+            device: Some(DeviceId::new()),
+            ..on(3)
+        };
+        let _bobs = (SESSION.scope(his, held).await).unwrap();
+        let touched = window.call(bob, "touched", Value::Null);
+        (SESSION.scope(on(3), touched).await).unwrap();
+        assert_eq!(at(true, person()), Some(tab), "Ann's tab still");
     }
 
     #[tokio::test]
