@@ -5,6 +5,7 @@ import type { ThreadId } from "./ThreadId";
 
 /**
  * What `pointer_watch` takes: the pointer `entry` of Task `at` points at
- * Question `item` of this Project's Task `task`.
+ * Question `item` of this Project's Task `task`; an Arc's `follows` what
+ * comes of the answer, which an engine from before neither says nor reads.
  */
-export type PointerWatch = { task: ThreadId, item: ItemId, at: Place, entry: ItemId, };
+export type PointerWatch = { task: ThreadId, item: ItemId, at: Place, entry: ItemId, follows?: boolean, };

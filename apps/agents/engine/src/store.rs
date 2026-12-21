@@ -45,7 +45,7 @@ pub use lanes::{
 };
 pub use latest::{last_begun, outlasted, set_calls_from};
 pub use migrations::MIGRATIONS;
-pub use points::{keep_pointer, take_pointers};
+pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
 pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use turns::{
@@ -1839,13 +1839,14 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 11] = [
 /// And which rows of a Thread are of no use where it goes, and go as it
 /// leaves: the waits [`THREAD_TABLES`] leaves out, its move's ask, how it
 /// came by one, what its session was told, and the pointers of another
-/// machine at its Questions, whose cards read them again where they are.
+/// machine at its Questions, whose cards read them again where they are,
+/// and its own pointers, as an Arc, at this Project's.
 const THREAD_LEAVES: [(&str, &str); 5] = [
     ("agents_waits", "thread = ?1"),
     ("agents_moves", "thread = ?1"),
     ("agents_landed", "thread = ?1"),
     ("agents_told", "thread = ?1"),
-    ("agents_pointer_watches", "thread = ?1"),
+    ("agents_pointer_watches", "thread = ?1 OR pointer = ?1"),
 ];
 
 /// Takes `thread`, which moved, out of the module's tables. The images its

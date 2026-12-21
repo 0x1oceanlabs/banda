@@ -593,4 +593,13 @@ CREATE TABLE agents_pointer_watches (
     "ALTER TABLE agents_threads ADD COLUMN side_of TEXT;
      ALTER TABLE agents_threads ADD COLUMN side_at TEXT;
      CREATE INDEX agents_sides ON agents_threads (side_of) WHERE side_of IS NOT NULL;",
+    // An Arc's pointer `follows` what comes of the answer (#4673;
+    // `points.rs`): its row stays past it, with the message that is the
+    // `answer`, until the turn that takes that message ends.
+    r#"
+ALTER TABLE agents_pointer_watches ADD COLUMN follows INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE agents_pointer_watches ADD COLUMN answer TEXT;
+CREATE INDEX agents_pointer_watches_answered ON agents_pointer_watches (thread)
+    WHERE answer IS NOT NULL;
+"#,
 ];

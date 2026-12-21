@@ -15568,6 +15568,172 @@ async fn a_pointed_question_of_another_machine_says_when_it_moves() {
     assert_eq!(on_arc.events_of(arc_task, "pointed.moved").await.len(), 2);
 }
 
+impl World {
+    /// `asker` asks its Person a Question called `title`: its entry.
+    async fn asks(&self, asker: &Value, title: &str) -> ItemId {
+        let agent = agent_of(&self.thread(asker).await);
+        let asked = json!({ "title": title, "about": "Both are built.", "choices": [{ "name": "Two plans" }, { "name": "Three columns" }] });
+        self.call(agent, "agents.ask", asked).await.unwrap();
+        let view = (self.until(asker, |v| {
+            own_asked(v).is_some_and(|(_, said, ..)| said == title)
+        }))
+        .await;
+        own_asked(&view).unwrap().0
+    }
+
+    /// An Arc at work.
+    async fn arc_at_work(&self) -> Value {
+        let (arc, _) = self.at_work().await;
+        make_arc(self, &arc, None).await;
+        arc
+    }
+
+    /// `pointing` points at Question `entry` of `task` of `world`.
+    async fn points_at(&self, world: &World, pointing: &Value, task: &Value, entry: ItemId) {
+        let agent = agent_of(&self.thread(pointing).await);
+        let point = json!({ "task": task, "entry": entry, "project": world.project });
+        self.call(agent, "agents.point", point).await.unwrap();
+    }
+
+    /// Waits until this Project, of the machine at `root`, keeps `count`
+    /// pointers of Arcs: one of another Project comes from its outbox.
+    async fn keeps_pointers(&self, root: &Path, count: i64) {
+        let kept = (root.join(".data/projects"))
+            .join(self.project.to_string())
+            .join("project.sqlite3");
+        let sql = rusqlite::Connection::open(kept).unwrap();
+        sql.busy_timeout(Duration::from_secs(5)).unwrap();
+        let rows = "SELECT COUNT(*) FROM agents_pointer_watches WHERE follows";
+        for _ in 0..3000 {
+            let kept: i64 = sql.query_row(rows, [], |row| row.get(0)).unwrap();
+            if kept == count {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the Project never kept {count} pointers");
+    }
+
+    /// Its Person answers Question `item`.
+    async fn answers(&self, item: ItemId) {
+        let answer = json!({ "item": item, "choice": "accept", "values": { "answer": "1" } });
+        (self.call(self.person(), "agents.answer", answer).await).unwrap();
+    }
+
+    /// The news Banda told `thread`'s Agent that a Task it follows or
+    /// waits on ended its turn, once there are `count`.
+    async fn followed(&self, thread: &Value, count: usize) -> Vec<String> {
+        let news = |view: &ThreadView| {
+            let mut news = agent_reads(view);
+            news.retain(|line| line.contains("ended its turn, and the watch"));
+            news
+        };
+        news(&self.until(thread, |view| news(view).len() >= count).await)
+    }
+}
+
+/// Roma, 2026-12-21 (#4673): an Arc that pointed its Person at a Task's
+/// Question hears, with no `wait` of its Agent's, how the turn that took
+/// their answer ended, once: two Arcs each, here and in another Project,
+/// and each answer of one Task by itself, one its Person edited too. Not
+/// at the end of the turn that ran as they answered, nor of an answer
+/// taken back; and a Task that is no Arc hears nothing.
+#[tokio::test]
+async fn arcs_that_pointed_at_a_question_each_hear_once_what_came_of_its_answer() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (home, _) = world.beside("Home").await;
+    let (task, _) = world.at_work().await;
+    let (here, there) = (world.arc_at_work().await, home.arc_at_work().await);
+    let none = world.arc_at_work().await;
+    let (plain, _) = world.at_work().await;
+    let layout = world.asks(&task, "Which layout?").await;
+    let colour = world.asks(&task, "Which colour?").await;
+    let taken = world.asks(&task, "Which name?").await;
+    world.points_at(&world, &here, &task, layout).await;
+    world.points_at(&world, &here, &task, colour).await;
+    home.points_at(&world, &there, &task, layout).await;
+    world.points_at(&world, &none, &task, taken).await;
+    world.points_at(&world, &plain, &task, layout).await;
+    world.keeps_pointers(root.path(), 4).await;
+
+    let mut turns = Vec::new();
+    for question in [layout, colour, taken] {
+        world.answers(question).await;
+        let view = world
+            .until(&task, |v| v.turns.len() == 2 + turns.len())
+            .await;
+        turns.push(json!(view.turns.last().unwrap().id));
+    }
+    let person = world.person();
+    let edited = json!({ "turn": turns[0], "text": "Neither, a slider" });
+    (world.call(person, "agents.edit", edited).await).unwrap();
+    world.on_turn("agents.withdraw", &turns[2]).await.unwrap();
+    // No wait of the Arc's own, which would quiet what it says.
+    assert!(world.listed(&here).await.waits.is_empty());
+
+    // The turn that ran as they answered ends: it took no answer.
+    let ran = json!(world.thread(&task).await.turns[0].id);
+    world.on_turn("agents.stop", &ran).await.unwrap();
+    world.until(&task, |v| !ongoing(v, &ran)).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(world.followed(&here, 0).await.is_empty());
+    assert!(home.followed(&there, 0).await.is_empty());
+
+    let resume = json!({ "thread": task });
+    (world.call(person, "agents.resume", resume).await).unwrap();
+    let ended = |v: &ThreadView| !ongoing(v, &turns[0]) && !ongoing(v, &turns[1]);
+    world.until(&task, ended).await;
+    world.followed(&here, 2).await;
+    home.followed(&there, 1).await;
+    // Another turn of it is no news of an answer.
+    world.finish(Some(&task), "count").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let news = world.followed(&here, 2).await;
+    assert_eq!(news.len(), 2, "{news:?}");
+    assert!(news[0].contains("slider"), "{news:?}");
+    assert_eq!(home.followed(&there, 1).await.len(), 1);
+    assert!(world.followed(&none, 0).await.is_empty());
+    assert!(world.followed(&plain, 0).await.is_empty());
+    world.keeps_pointers(root.path(), 1).await;
+}
+
+/// The same of a Task of another machine (#4673): told once where its
+/// Agent waits on that Task too, with what it meant to do; and nothing of
+/// a Question closed unanswered.
+#[tokio::test]
+async fn an_arc_hears_what_came_of_an_answer_on_another_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _, _) = two_machines_with(arc.path(), mac.path(), named).await;
+    let (far, view) = on_mac.finish(None, "hi there").await;
+    let closed = on_mac.asks(&far, "Ship it?").await;
+    let first = on_arc.arc_at_work().await;
+    on_arc.points_at(&on_mac, &first, &far, closed).await;
+    on_mac.keeps_pointers(mac.path(), 1).await;
+    let why = json!({ "question": closed, "why": "Settled by hand." });
+    (on_mac.call(agent_of(&view), "agents.unask", why).await).unwrap();
+    on_mac.keeps_pointers(mac.path(), 0).await;
+
+    let question = on_mac.asks(&far, "Tag it?").await;
+    let (second, third) = (on_arc.arc_at_work().await, on_arc.arc_at_work().await);
+    on_arc.points_at(&on_mac, &second, &far, question).await;
+    on_arc.points_at(&on_mac, &third, &far, question).await;
+    on_mac.keeps_pointers(mac.path(), 2).await;
+    let agent = agent_of(&on_arc.thread(&third).await);
+    let wait = json!({ "task": far, "project": on_mac.project, "to": "tell Roma which" });
+    on_arc.call(agent, "agents.wait", wait).await.unwrap();
+    on_mac.answers(question).await;
+    let news = on_arc.followed(&second, 1).await;
+    assert!(news[0].contains("Its last reply"), "{news:?}");
+    let news = on_arc.followed(&third, 1).await;
+    let meant = " You meant to: tell Roma which.";
+    assert!(news[0].ends_with(meant), "{news:?}");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(on_arc.followed(&second, 1).await.len(), 1);
+    assert_eq!(on_arc.followed(&third, 1).await.len(), 1);
+    assert!(on_arc.followed(&first, 0).await.is_empty());
+}
+
 /// The first reply of `view`'s Agent, by its entry.
 fn view_of_reply(view: &ThreadView) -> ItemId {
     let agent = agent_of(view);

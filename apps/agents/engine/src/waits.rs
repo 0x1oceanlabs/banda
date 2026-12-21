@@ -77,7 +77,7 @@ use crate::rules::Event;
 use crate::rules::message::own_thread;
 use crate::rules::title::{one_line, start};
 use crate::rules::to_thread::IN_A_ROW;
-use crate::{elsewhere, emit, laters, store, times, writer};
+use crate::{elsewhere, emit, laters, store, times, wakes, writer};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx, hidden};
 use rusqlite::Connection;
 
@@ -254,21 +254,30 @@ pub fn stopped(tx: &mut Tx<'_>, by: Participant, turn: &store::Turn) -> Result<(
 /// there, as `news` says; with none, its answer came by itself, or no
 /// one watches there: `thread`, if it waits on it still, is told, and
 /// waits on it no longer. Of a Task that is this Project's by
-/// now, as one moved here, the word is late: its turns end here.
+/// now, as one moved here, the word is late: its turns end here. An Arc
+/// that pointed at the Question whose answer that turn took, `follows`, is
+/// told though it waits on nothing, once for the turn (#4673).
 pub fn ended_elsewhere(
     tx: &mut Tx<'_>,
     by: Participant,
     thread: ThreadId,
     on: ThreadId,
     news: Option<&str>,
+    follows: Option<TurnId>,
 ) -> Result<(), Error> {
     if store::thread(tx.sql(), on)?.is_some() {
         return Ok(());
     }
+    let first = match follows {
+        Some(turn) => wakes::first_of_answer(tx, thread, on, turn)?,
+        None => false,
+    };
     let subject = on.to_string();
     let waiting = store::waiting(tx.sql(), TASK, &subject)?;
-    let Some((.., to)) = waiting.into_iter().find(|(w, ..)| *w == thread) else {
-        return Ok(());
+    let to = match waiting.into_iter().find(|(w, ..)| *w == thread) {
+        Some((.., to)) => to,
+        None if first => None,
+        None => return Ok(()),
     };
     let meant = meant(None, to.as_deref());
     // Its answer came by itself, or what it replied is left out: what its
@@ -288,7 +297,9 @@ pub fn ended_elsewhere(
 /// it no longer. A message taken back or stopped before its turn began
 /// ended no turn, and is the writer's to leave out. The Task that asked
 /// for this turn gets its answer whole by itself, so its wait only ends.
-/// Those of other Projects are told from the outbox.
+/// Those of other Projects are told from the outbox. An Arc that pointed
+/// its Person at a Question whose answer this turn took is told the same,
+/// waiting or not (#4673).
 pub fn turn_ended(
     tx: &mut Tx<'_>,
     by: Participant,
@@ -297,8 +308,23 @@ pub fn turn_ended(
     reason: Option<&str>,
 ) -> Result<(), Error> {
     let subject = turn.thread.to_string();
-    let waiting = store::waiting(tx.sql(), TASK, &subject)?;
-    let watching = store::take_watchers(tx.sql(), turn.thread)?;
+    let mut waiting = store::waiting(tx.sql(), TASK, &subject)?;
+    let mut watching = store::take_watchers(tx.sql(), turn.thread)?;
+    // The Arcs that follow its answer; another Project's are told from
+    // the outbox as its watchers.
+    let mut follows = Vec::new();
+    for arc in store::take_followers(tx.sql(), turn)? {
+        if store::thread(tx.sql(), arc.thread)?.is_none() {
+            if !watching.contains(&arc) {
+                watching.push(arc);
+            }
+            follows.push(arc);
+        } else if wakes::first_of_answer(tx, arc.thread, turn.thread, turn.id)?
+            && !waiting.iter().any(|(waiter, ..)| *waiter == arc.thread)
+        {
+            waiting.push((arc.thread, None, None));
+        }
+    }
     if waiting.is_empty() && watching.is_empty() {
         return Ok(());
     }
@@ -345,7 +371,8 @@ pub fn turn_ended(
     };
     for watcher in watching {
         let news = (asked != Some(watcher)).then_some(news.as_str());
-        elsewhere::end_watch(tx, turn.agent, turn.thread, watcher, news)?;
+        let follows = follows.contains(&watcher).then_some(turn.id);
+        elsewhere::end_watch(tx, turn.agent, turn.thread, watcher, news, follows)?;
     }
     Ok(())
 }
@@ -381,7 +408,7 @@ pub fn task_gone(
     }
     if let Some(agent) = store::agent_of(tx.sql(), thread)? {
         for watcher in watching {
-            elsewhere::end_watch(tx, agent, thread, watcher, Some(&news))?;
+            elsewhere::end_watch(tx, agent, thread, watcher, Some(&news), None)?;
         }
     }
     Ok(())

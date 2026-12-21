@@ -1019,10 +1019,11 @@ banda_kernel::methods! {
         /// The pointers of a Task whose Question waits, of its latest
         /// (#4102): a window counts those it holds no page of yet.
         call pointing(points::PointingAsk) -> Vec<points::PointerWaits>, Read;
-        /// Keeps that a pointer of another machine's Task points at a
-        /// Question here, to tell it as the Question moves (#4096).
+        /// Keeps that a pointer of another Project's Task points at a
+        /// Question here, to tell it as the Question moves (#4096), and
+        /// an Arc what comes of the answer (#4673).
         command pointer_watch(points::PointerWatch) -> (), Write;
-        /// That a Question a pointer here points at, on another machine,
+        /// That a Question a pointer here points at, in another Project,
         /// moved there: its window reads it again (#4096).
         command pointed_moved(points::PointedMove) -> (), Write;
         /// What your Person decided in this Project: the latest 50
@@ -2106,12 +2107,14 @@ impl Agents {
         }
         let attempt = call.command_id()?;
         let author = call.participant();
+        let here = call.project().id();
         let (live, harnesses) = (self.live.clone(), self.harnesses.clone());
         call.command(move |tx| {
             let answered = questions::answer(tx, &live, author, item, choice.clone(), values)?;
             // The engine's own: an Agent's ask (ADR 0191), a move's (#2866)
             // and a held message's (ADR 0166).
             own_asks::decided(tx, author, item, &answered)?;
+            points::tell(tx, here, item)?;
             if post {
                 posts::post(tx, author, item, &answered, attempt)?;
             }

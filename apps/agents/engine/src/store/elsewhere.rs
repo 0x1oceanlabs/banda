@@ -88,11 +88,13 @@ pub fn take_watchers(sql: &Connection, thread: ThreadId) -> Result<Vec<Place>, E
 }
 
 /// No other Project hears of a turn of this one any more: none waits for
-/// one to end, and one of them that asked for a turn, which ended without
-/// an answer or has not ended, is no longer answered, as if it had told
-/// and not asked. Who wrote its message stays known.
+/// one to end, no pointer, of this Project's Arcs neither, hears its
+/// Questions move, and one of them that asked for a turn, which ended
+/// without an answer or has not ended, is no longer answered, as if it had
+/// told and not asked. Who wrote its message stays known.
 pub fn answers_nobody(sql: &Connection) -> Result<(), Error> {
     sql.execute("DELETE FROM agents_watchers", [])?;
+    sql.execute("DELETE FROM agents_pointer_watches", [])?;
     let [answered, tell] = Opener::NO_REPLY.map(word);
     sql.execute(
         "UPDATE agents_turns SET opener = ?1 WHERE state != ?2 AND opener != ?3
