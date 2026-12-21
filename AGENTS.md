@@ -162,12 +162,20 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
 2. **Show it first**, if Roma will see the change ([below](#show-it-first)).
 3. **Build it**, and try it in the window if it shows there
    ([below](#see-what-you-changed)).
-4. **Review it for bugs**, if it changes what Banda does: read the whole
-   diff as a stranger would, for what is wrong and not for how it reads.
+4. **Review it for bugs.** Read the whole diff as a stranger would.
    In Claude Code that is `/code-review medium`, and `high` for the
-   kernel, the contract, access and the fence. A change to documents,
-   mocks or tests alone skips this step; a small one does not. A review
-   that read another diff than yours has not run: run it again.
+   kernel, the contract, access and the fence. Outside Codex, skip this
+   step only for changes confined to documents, mocks or tests. Repeat
+   a review that read a different diff.
+
+   **In Codex, before every PR**, also ask a sub-agent who did not write
+   the change to review the whole diff against the PR's base.
+   Use `medium` or the higher level [the files require](scripts/reviewed.mjs).
+   Ask it to report bugs, regressions and missing tests without editing
+   files. Wait for its review, check each finding yourself and fix the
+   confirmed problems. If the diff changes, including during step 5,
+   have the sub-agent review the final diff before opening the PR.
+   On the `Review:` line in step 7, mention the sub-agent after the level.
 5. **Simplify it**: look for what the code base has already, what can be
    shorter, and what sits at the wrong depth; in Claude Code,
    `/simplify`. After the review, so nothing is polished that will change.
