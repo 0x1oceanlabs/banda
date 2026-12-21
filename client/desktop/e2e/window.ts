@@ -284,6 +284,8 @@ function nameShots(page: Page) {
  * page hears the engine, as from a host far away (`BANDA_TEST_LATENCY`).
  * `stuck` is after how many ms of nothing said the engine says an Agent
  * stuck, instead of three minutes (`BANDA_TEST_STUCK`).
+ * With `testCerts`, a tab at a door takes a certificate made for the
+ * test, as a door served on loopback has (`arc.ts`).
  * `env` is more of the window's environment; `dir`, the throwaway folder
  * of a window before, to open again on what it left. It draws the new
  * window, the default since #4057; with `old`, the old one, which a spec
@@ -303,6 +305,7 @@ export async function startWindow({
   stuck = 0,
   env: more = {} as Record<string, string>,
   browser = false,
+  testCerts = false,
   dir = mkdtempSync(join(tmpdir(), "banda-window-")),
 } = {}): Promise<Window> {
   mkdirSync(join(dir, "config"), { recursive: true })
@@ -379,7 +382,7 @@ export async function startWindow({
     ...(old && { BANDA_WINDOW: "old" }),
     ...more,
   }
-  if (atDoor()) return atTheDoor(dir, variables, deviceScaleFactor)
+  if (atDoor()) return atTheDoor(dir, variables, deviceScaleFactor, testCerts)
   const app = await electron.launch({
     ...inUnit(
       desktop,
@@ -530,7 +533,8 @@ function keepIfFailed(dir: string, debug: readonly string[]) {
 async function atTheDoor(
   dir: string,
   variables: NodeJS.ProcessEnv,
-  deviceScaleFactor: number
+  deviceScaleFactor: number,
+  testCerts: boolean
 ): Promise<Window> {
   test.skip(
     !CHROMIUM,
@@ -573,6 +577,9 @@ async function atTheDoor(
     // A headless browser has none of a Person's window focus, so the
     // page's own writes need the grant too.
     permissions: ["clipboard-read", "clipboard-write"],
+    // A door a test serves on loopback, by a certificate made for it
+    // (`arc.ts`'s `tlsDoor`): this spec's tab alone takes it.
+    ignoreHTTPSErrors: testCerts,
   })
   await hearSessions(context)
   const page = await context.newPage()
