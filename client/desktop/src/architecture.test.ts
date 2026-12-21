@@ -525,7 +525,6 @@ test("the lint finds a judge made, imported or named, and none in a comment or o
 const OLD_WINDOW_SPECS: [string, number][] = [
   ["act.spec.ts", 3],
   ["browser.spec.ts", 2],
-  ["files-tree.spec.ts", 1],
   ["hosts.spec.ts", 4],
   ["keys.spec.ts", 7],
   ["links.spec.ts", 3],

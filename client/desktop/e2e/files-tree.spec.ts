@@ -9,11 +9,11 @@ import {
   cardTab,
   draftTask,
   editorsOn,
-  firstThread,
   leaveSidebar,
   openedIn,
   pictures,
   projectId,
+  sidebarOf,
   startWindow,
   type Window,
 } from "./window"
@@ -367,15 +367,13 @@ test("Files says its Project's folder is not there, and lists it once it is loca
     created_at: 1,
   }
   window = await startWindow({
-    old: true,
     files: {
       [`data/projects/${project}/project.json`]: JSON.stringify(manifest),
     },
   })
   const { page, dir } = window
-  await firstThread(page)
-  window.banda("act", "window.next")
-  // Brought forward by its row: the new window shows one at a time.
+  await expect(sidebarOf(page)).toBeVisible()
+  // Brought forward by its row: the window shows one at a time.
   const front = async (pane: string) => {
     await page.locator(`[data-pane="${pane}"]`).click()
     // The list holds still under the pointer (ADR 0098): away from it.
