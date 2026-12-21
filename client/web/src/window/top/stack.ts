@@ -46,6 +46,10 @@ const OVER: ReadonlySet<Layer> = new Set<Layer>(["sheet", "top"])
 /** A part's root says its name. */
 const PART = "[data-top]"
 
+/** A menu or a dialog of Banda UI while it is open, not as it fades. */
+export const POPUP =
+  "[data-open]:is([role=menu], [role=dialog], [role=alertdialog])"
+
 /** Under the Top layer the keys stay in a Pane's tile, or in a field of
  * the Sidebar; a button pressed on the way, as its gear, is not a place
  * they stay. */
@@ -67,10 +71,19 @@ function rootOf(part: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-top="${CSS.escape(part)}"]`)
 }
 
-/** Who has the keys under the Top layer: the open overview, else the
- * tile of the Pane in front. The lifted Drawer's own is inert. */
+/** The list of Tasks where it stands in the card's place, in a narrow
+ * window: the tiles under it take no keys (`next/Side.tsx`). */
+const LIST_ACROSS = "[data-across] [role=listbox]"
+
+/** Who has the keys under the Top layer: the open overview, else the list
+ * across the card, else the tile of the Pane in front. The lifted
+ * Drawer's own is inert. */
 function under(): HTMLElement | null {
-  return document.querySelector<HTMLElement>(OPEN_OVERVIEW) ?? tileInFront()
+  return (
+    document.querySelector<HTMLElement>(OPEN_OVERVIEW) ??
+    document.querySelector<HTMLElement>(LIST_ACROSS) ??
+    tileInFront()
+  )
 }
 
 /** What has the focus; none while it is nowhere. */
@@ -153,6 +166,17 @@ export class Stack {
       this.#shown.some((one) => one.keys && OVER.has(one.layer)) ||
       (at !== null && at.matches(FIELDS) && at.closest(PART) === null)
     )
+  }
+
+  /** Another took the place under the Top layer, as the list across the
+   * card (#4823): the keys go there, unless a part over it takes them, or
+   * a popup that gives them back itself; as that part goes, they do. */
+  settle(): void {
+    const at = document.activeElement
+    if (this.#shown.some((one) => one.keys)) return
+    if (at?.closest(POPUP)) return
+    const to = under()
+    if (!to?.contains(at)) to?.focus({ preventScroll: true })
   }
 
   /** Hears `held` change; gives what stops it. */

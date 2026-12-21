@@ -56,7 +56,9 @@ card gives the focus to its chat. Alt+L (`sidebar.focus`, the new
 window's alone) shows the sidebar and scrolls the open Task's card
 into view as the list takes focus (`askList` in `list/showing.ts`,
 #4225). Esc and Enter on the current card return to the Pane, closing
-the sidebar if it covered the Pane.
+the sidebar if it covered the Pane. In a narrow window, where the list
+stands in the card's place, it has the card's keys, however it came
+(`under` in `window/top/stack.ts`, #4823).
 The frame is handed no verb: which card is the open one it reads from
 Here (`useCurrent` in `sources.ts`), and `sidebar.toml`'s look comes in
 as data. The new window's folder only places it.

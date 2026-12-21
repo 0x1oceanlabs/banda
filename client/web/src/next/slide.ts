@@ -10,6 +10,7 @@
  */
 import { Store } from "@banda/core/react"
 import { FIELDS } from "@banda/ui/lib/keys"
+import { POPUP } from "../window/top"
 
 /** How long the pointer rests on the logo first. */
 export const RESTS = 300
@@ -58,13 +59,12 @@ export function newSlide(held: () => boolean = () => false) {
 const LOGO = "[data-logo]"
 /** The window's left edge, and the sidebar that is out (`Side.tsx`). */
 const SIDE = "[data-side-edge], [data-slid]"
-/** An open menu or question, the list's while the sidebar is out. */
-const POPUP = "[data-open]:is([role=menu], [role=dialog], [role=alertdialog])"
 
 /** What has the keys in it: a field, the list as they walk it, or a
  * button they came to. */
 const KEYED = `${FIELDS}, [data-keyed], :focus-visible`
 
+/** The open menus and questions, the list's while the sidebar is out. */
 const popups = () => [...document.querySelectorAll(POPUP)]
 
 /** Whether what the Person does in it holds the sidebar out. `others`
