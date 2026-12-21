@@ -2638,10 +2638,8 @@ impl Module for Agents {
     }
 
     fn arrives(&self, method: &str) -> banda_kernel::Arrives {
-        match FROM_PROJECTS.contains(&method) {
-            true => banda_kernel::Arrives::FromProjects,
-            false => banda_kernel::Arrives::Not,
-        }
+        let how = FROM_PROJECTS.iter().find(|(name, _)| *name == method);
+        how.map_or(banda_kernel::Arrives::Not, |(_, how)| *how)
     }
 
     /// A title waits for a Harness's model to write it.

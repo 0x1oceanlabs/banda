@@ -239,6 +239,7 @@ impl World {
             .environment(environment)
             .copier(Folders)
             .sealer(InTheClear)
+            .starters(banda_agents::starters::Starters)
             .module(HarnessesModule::new(agents.harnesses()))
             .module(agents)
             .module(Telling("git", "git.acted"))
@@ -9841,6 +9842,60 @@ async fn an_agent_asks_a_task_on_another_machine_and_its_answer_comes_back() {
     assert_eq!(answerer.machine.as_deref(), Some("m1pro"));
     let answered = |answers: Vec<Value>| answers.iter().filter(|a| **a == json!(true)).count();
     assert_eq!(answered(on_arc.posted_answers(&a).await), 1);
+}
+
+/// The owner's other machines are open to the Agent of the owner's own
+/// Task, once it has an answer of another Project's too, and closed to
+/// that of another member's (ADR 0179, decision 10), whose answer still
+/// goes back to the Task there that asked.
+#[tokio::test]
+async fn only_the_owners_own_task_reads_and_asks_those_of_the_owners_other_machines() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (a, va) = on_arc.finish(None, "hello").await;
+    // Two, as one whose Person is no member stands as no one once read.
+    let (c, vc) = on_arc.finish(None, "good day").await;
+    let (d, vd) = on_arc.finish(None, "good night").await;
+    let (b, vb) = on_mac.finish(None, "hi there").await;
+    let ann = serde_json::to_string(&Participant::Person(PersonId::new())).unwrap();
+    let kept = project_data(arc.path()).join("project.sqlite3");
+    let sql = rusqlite::Connection::open(kept).unwrap();
+    let hers = "UPDATE agents_threads SET author = ?1 WHERE id IN (?2, ?3)";
+    let [one, other] = [&c, &d].map(|task| task.as_str().unwrap());
+    assert_eq!(sql.execute(hers, [&ann, one, other]).unwrap(), 2);
+    let everywhere = || json!({ "scope": "person" });
+    let ask = || json!({ "thread": b, "project": on_mac.project, "text": "count" });
+
+    let owners = agent_of(&va);
+    for turns in [2, 3] {
+        let read = on_arc.call(owners, "agents.tasks", everywhere());
+        let read = read.await.unwrap();
+        assert_eq!(read["elsewhere"][0]["task"], b, "{read}");
+        assert!(read.get("withheld").is_none(), "{read}");
+        on_arc.call(owners, "agents.send", ask()).await.unwrap();
+        // Its answer is back: one not known here wrote in it.
+        on_arc.until(&a, settled(turns)).await;
+    }
+
+    let read = on_arc.call(agent_of(&vc), "agents.tasks", everywhere());
+    let read = read.await.unwrap();
+    assert!(read.get("elsewhere").is_none(), "{read}");
+    assert_eq!(read["withheld"], true, "{read}");
+    let refused = on_arc.call(agent_of(&vd), "agents.send", ask()).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    assert!(
+        refused.message.contains("cannot reach other machines"),
+        "{refused:?}"
+    );
+    assert_eq!(on_mac.thread(&b).await.turns.len(), 3);
+
+    let back = json!({ "thread": c, "project": on_arc.project, "text": "count" });
+    on_mac
+        .call(agent_of(&vb), "agents.send", back)
+        .await
+        .unwrap();
+    on_mac.until(&b, settled(4)).await;
 }
 
 #[tokio::test]

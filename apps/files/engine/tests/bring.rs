@@ -7,12 +7,14 @@
 use banda_files::Files;
 use banda_files::model::{Done, Job};
 use banda_kernel::{
-    AgentId, Caller, Code, CommandId, DeviceId, Kernel, Participant, PersonId, ProjectId, Refusal,
+    AgentId, Caller, Code, CommandId, DeviceId, Error, Kernel, ModuleProject, Participant,
+    PersonId, ProjectId, Refusal,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+use uuid::Uuid;
 
 /// A module of the machine: with one, a Project reaches the others.
 struct Desk;
@@ -44,6 +46,25 @@ impl banda_kernel::Module for Desk {
     }
 }
 
+/// Who began every Agent's Task of a machine, as its engine says it.
+struct Began(PersonId);
+
+#[async_trait::async_trait]
+impl banda_kernel::Starters for Began {
+    fn module(&self) -> &'static str {
+        "files"
+    }
+
+    async fn acts_for(
+        &self,
+        _: &ModuleProject,
+        _: AgentId,
+        _: Option<Uuid>,
+    ) -> Result<Option<(Uuid, Vec<Option<PersonId>>)>, Error> {
+        Ok(Some((Uuid::now_v7(), vec![Some(self.0)])))
+    }
+}
+
 /// A machine: its kernel with Files, and its owner.
 struct Machine {
     kernel: Arc<Kernel>,
@@ -53,12 +74,18 @@ struct Machine {
 
 impl Machine {
     async fn open(root: &Path, owner: PersonId) -> Machine {
+        Machine::open_with_tasks_of(root, owner, owner).await
+    }
+
+    /// The same, its Agents' Tasks begun by `person`.
+    async fn open_with_tasks_of(root: &Path, owner: PersonId, person: PersonId) -> Machine {
         let files = Files::new()
             .config_in(root.join("config"))
             .thumbs_in(root.join(".cache"), Some(root.join(".thumbnails")));
         let kernel = Kernel::builder(root, root.join(".data"), owner)
             .module(files)
             .module(Desk)
+            .starters(Began(person))
             .machine(root.join("machine"))
             .open()
             .await
@@ -371,4 +398,33 @@ async fn an_agent_brings_a_file_of_a_project_of_another_machine_by_the_road() {
     let refused = on_arc.bring(agent, ask).await.unwrap_err();
     assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
     assert!(!folder.join("secret.txt").exists());
+}
+
+/// An Agent of a Task another member of its machine began brings none:
+/// the owner's other machines are not its Person's (ADR 0179, decision
+/// 10).
+#[tokio::test]
+async fn an_agent_of_another_members_task_brings_no_file_of_another_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (owner, ann) = (PersonId::new(), PersonId::new());
+    let on_arc = Machine::open_with_tasks_of(arc.path(), owner, ann).await;
+    let on_mac = Machine::open(mac.path(), owner).await;
+    let (here, folder) = on_arc.project("here").await;
+    let (there, theirs) = on_mac.project("there").await;
+    on_arc.trust(here).await;
+    write(&theirs.join("plan.txt"), b"plan");
+    on_arc.kernel.reaches(Arc::new(Road {
+        to: on_mac.kernel.clone(),
+        owner,
+        as_device: DeviceId::new(),
+    }));
+
+    let ask = json!({ "project": there, "path": "plan.txt", "into": "" });
+    let refused = on_arc.bring(on_arc.agent(here), ask).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    assert!(
+        refused.message.contains("cannot reach other machines"),
+        "{refused:?}"
+    );
+    assert!(!folder.join("plan.txt").exists());
 }

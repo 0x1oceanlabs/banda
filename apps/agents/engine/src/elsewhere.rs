@@ -37,6 +37,7 @@ use crate::sent::{self, Arrived};
 use crate::talk::By;
 use crate::{Sent, Waiting, waits};
 use crate::{held, queued, store};
+use banda_kernel::Arrives::{self, FromProjects, NewsFromProjects};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant, ProjectId,
     Refusal, Tx, Undelivered,
@@ -47,24 +48,26 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-/// The methods another Project's engine carries here. Each word one of
-/// them takes is listed with the door it goes through, by the check
-/// `agents-carried-words` (#3035).
-pub const FROM_PROJECTS: [&str; 14] = [
-    "asked",
-    "answered",
-    "cards",
-    "watched",
-    "ended",
-    "said",
-    "wake_arc",
-    "warn_arc",
-    "arcs",
-    "at_turn",
-    "pointed",
-    "pointer_watch",
-    "pointed_moved",
-    "entries_for",
+/// The methods another Project's engine carries here, each with how it
+/// arrives: news, or what finds whom to tell it, is what Banda itself
+/// sends and shows to no Agent it goes as, and each other one is what an
+/// Agent asks something by. Each word one of them takes is listed with the
+/// door it goes through, by the check `agents-carried-words` (#3035).
+pub const FROM_PROJECTS: [(&str, Arrives); 14] = [
+    ("asked", FromProjects),
+    ("answered", NewsFromProjects),
+    ("cards", FromProjects),
+    ("watched", FromProjects),
+    ("ended", NewsFromProjects),
+    ("said", NewsFromProjects),
+    ("wake_arc", NewsFromProjects),
+    ("warn_arc", NewsFromProjects),
+    ("arcs", NewsFromProjects),
+    ("at_turn", FromProjects),
+    ("pointed", FromProjects),
+    ("pointer_watch", FromProjects),
+    ("pointed_moved", NewsFromProjects),
+    ("entries_for", FromProjects),
 ];
 
 /// Whether `call` is of an Agent of a Project its Person has not trusted:

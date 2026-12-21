@@ -3,7 +3,7 @@
 //! from `model.rs` for its size; the model's, as the rest.
 
 use super::{ItemId, ThreadId};
-use banda_kernel::{ProjectId, ReadEverywhere, decode};
+use banda_kernel::{Code, ProjectId, ReadEverywhere, decode};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -64,11 +64,15 @@ pub enum Hears {
 }
 
 /// What `read` gathered, decoded; whether each Project that was asked
-/// answered, and whether each machine was reached.
+/// answered, and whether each machine was reached: so too where this one
+/// keeps its Agent from the others, but not where that is still to be read.
 pub fn gathered<T: DeserializeOwned>(read: ReadEverywhere) -> (Vec<T>, bool, bool) {
-    let reached = read.elsewhere.iter().all(|one| one.read.is_some());
+    let reached = match &read.elsewhere {
+        Ok(elsewhere) => elsewhere.iter().all(|one| one.read.is_some()),
+        Err(refused) => refused.code != Code::Busy,
+    };
     let mut answers = read.here;
-    for one in read.elsewhere {
+    for one in read.elsewhere.into_iter().flatten() {
         answers.extend(one.read.unwrap_or_default());
     }
     let (mut all, mut answered) = (Vec::new(), true);

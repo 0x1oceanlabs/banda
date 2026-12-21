@@ -212,7 +212,7 @@ impl KernelBuilder {
             .collect();
         found.sort();
         // What a read of every Project waits for as the machine starts.
-        let peers = Arc::new(crate::peers::Peers::default());
+        let peers = Arc::new(crate::peers::Peers::of(self.starters.clone()));
         let named = |data: &PathBuf| data.file_name()?.to_str()?.parse().ok();
         let ids: Arc<[Option<crate::ProjectId>]> = found.iter().map(named).collect();
         peers.tried(&ids, 0);

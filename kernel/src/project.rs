@@ -1259,34 +1259,24 @@ impl ModuleProject {
             (Participant::Machine(_), _) => Err(crate::no_project()),
             _ => (self.arrival(to, method, author, &params, Some(command))).await,
         };
-        match (arrival, author, self.road()) {
-            (Ok(arrival), ..) => Ok(arrival.run(method, params, Ok(())).await?),
-            // Not of this machine: an Agent's command goes by the road
-            // (what goes between machines is never a Person's word), but
-            // not one of a call that stands as a member at most, which
-            // the road would not carry so.
-            (Err(refused), Participant::Agent(_) | Participant::Machine(_), Some(road))
-                if refused == crate::no_project() && !self.at_most_member =>
-            {
-                let bring = crate::peers::Bring {
-                    to,
-                    method: format!("{}.{method}", self.module),
-                    command: Some(command),
-                    carried: crate::Carried {
-                        from: self.id(),
-                        author: author.agent(),
-                    },
-                    params,
-                };
-                Ok(road.bring(bring).await?)
+        match arrival {
+            Ok(arrival) => Ok(arrival.run(method, params, Ok(())).await?),
+            // Not of this machine: by the road, if it takes this one's word.
+            Err(refused) if refused == crate::no_project() => {
+                (self.by_road(to, method, Some(command), author, params)).await
             }
-            (Err(refused), ..) => Err(refused.into()),
+            Err(refused) => Err(refused.into()),
         }
     }
 
     /// The road to the Person's other machines, once the engine gave it.
     pub(crate) fn road(&self) -> Option<Arc<dyn crate::peers::Machines>> {
         self.machine().peers.as_ref()?.road()
+    }
+
+    /// Who says for whom an Agent of this machine acts, as the engine gave it.
+    pub(crate) fn starters(&self) -> Option<Arc<dyn crate::Starters>> {
+        self.machine().peers.as_ref()?.starters()
     }
 
     /// This machine's own scope.
@@ -1328,20 +1318,21 @@ impl ModuleProject {
             read_here(&projects, peers, Some(self.id()), read).await
         };
         let elsewhere = async {
-            let (Participant::Agent(author), Some(road), false) =
-                (author, self.road(), self.at_most_member)
-            else {
-                return Vec::new();
+            let Participant::Agent(agent) = author else {
+                return Ok(Vec::new());
+            };
+            let Some(road) = self.road_for(method, author).await? else {
+                return Ok(Vec::new());
             };
             let gather = crate::peers::Gather {
                 method: format!("{}.{method}", self.module),
                 carried: crate::Carried {
                     from: self.id(),
-                    author: Some(author),
+                    author: Some(agent),
                 },
                 params: params.clone(),
             };
-            road.gather(gather).await
+            Ok(road.gather(gather).await)
         };
         let ((here, unanswered), elsewhere) = futures::join!(here, elsewhere);
         ReadEverywhere {
@@ -1816,10 +1807,12 @@ fn beside(other: Arc<Project>, module: &'static str) -> Result<ModuleProject, Re
 
 /// What [`ModuleProject::read_everywhere`] read: what this machine's
 /// other Projects answered, and each of the Person's other machines.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ReadEverywhere {
     pub here: Vec<Value>,
-    pub elsewhere: Vec<crate::Gathered>,
+    /// Refused where this machine kept the Agent from the others, as
+    /// `busy` where that could not be read ([`ModuleProject::road_for`]).
+    pub elsewhere: Result<Vec<crate::Gathered>, Refusal>,
     /// The Projects here that gave no answer, each a null in `here`:
     /// refused, late, missing, or not opened yet (#3186).
     pub unanswered: Vec<ProjectId>,

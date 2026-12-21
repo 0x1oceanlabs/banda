@@ -4,6 +4,8 @@
 //! [`Module::right`](crate::Module::right) (ADR 0002, decision 9). The
 //! kernel asks here before it runs any of them.
 
+mod away;
+
 use crate::{AgentId, Code, DeviceId, Participant, PersonId, ProjectId, Refusal};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
@@ -190,11 +192,11 @@ pub(crate) fn arrives(
     author: &Participant,
     name: &str,
 ) -> Result<bool, Refusal> {
-    use crate::Arrives::{FromMachines, FromProjects};
+    use crate::Arrives::{FromMachines, FromProjects, NewsFromProjects};
     match (marked, author) {
         (FromMachines, Participant::Machine(_)) => Ok(true),
         (_, Participant::Machine(_)) => Err(only_marked_for_a_machine()),
-        (FromProjects, _) => Ok(false),
+        (FromProjects | NewsFromProjects, _) => Ok(false),
         _ => Err(Refusal::forbidden(format!(
             "{name} takes nothing from another Project."
         ))),

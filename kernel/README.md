@@ -383,7 +383,17 @@ The kernel holds only what every module needs, and it names no module.
   one with nothing to give; `ModuleProject::ask`
   goes as a command does, with no command, and the machine that has
   the Project answers that call alone. A Person's word goes
-  to no other machine, and with no road there is no such Project
+  to no other machine, and with no road there is no such Project.
+  All three leave by one place, `ModuleProject::road_for`. The other
+  machines are the owner's, and take an Agent of this one for the
+  owner's, so it lets out only an Agent whose Task the owner began, and
+  no other member wrote in (`Members::crosses`; ADR 0179, decision 10).
+  Whom the Agent acts for it asks the port `Starters` itself, by the
+  Agent (`acts_for` with no subject), as an effect goes with no call
+  before it. Any other Agent is refused in words, or told in
+  `ReadEverywhere::elsewhere` that no other machine was asked. What a
+  module sends of its own as news of what one there asked for goes
+  whoever's Task it is (`Arrives::NewsFromProjects`)
   (`tests/deliver.rs`).
 - **This machine** (ADR 0025, decision 1). A module whose data holds
   every Project's, as the workspaces do, is the machine's

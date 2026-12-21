@@ -310,10 +310,6 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
-/// How long a pass's hello waits to learn whom its Agent acts for: past
-/// it, the session goes on as if no Task named it.
-const LEARNS_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
-
 impl Kernel {
     pub fn owner(&self) -> PersonId {
         self.members.owner()
@@ -366,29 +362,19 @@ impl Kernel {
         let Some(starters) = &self.starters else {
             return Ok(());
         };
-        let unread = || {
-            self.members.unread(agent);
-            match self.members.may_fall(agent) {
-                true => Err(access::unread()),
-                false => Ok(()),
-            }
+        let unread = || match self.members.may_fall(agent) {
+            true => Err(access::unread()),
+            false => Ok(()),
         };
         let Ok(project) = open_in(&self.projects, project).await else {
+            self.members.unread(agent);
             return unread();
         };
         let asked = project.module(starters.module());
-        let read = starters.acts_for(&asked, subject);
-        let Ok(Some(persons)) = tokio::time::timeout(LEARNS_WITHIN, read).await else {
+        let read =
+            crate::members::learned(&self.members, &**starters, &asked, agent, Some(subject));
+        if !read.await {
             return unread();
-        };
-        let (started, wrote) = match persons.split_first() {
-            Some((started, wrote)) => (*started, wrote),
-            None => (None, &[][..]),
-        };
-        let unknown = wrote.iter().any(Option::is_none);
-        let wrote: Vec<PersonId> = wrote.iter().flatten().copied().collect();
-        if let Some(now) = self.members.acts_for(agent, started, &wrote, unknown) {
-            starters.fell(&asked, subject, now).await;
         }
         Ok(())
     }
