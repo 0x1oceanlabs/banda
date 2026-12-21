@@ -757,6 +757,32 @@ async fn the_words_of_a_reply_find_its_thread_with_their_line() {
     assert_eq!(search("zed").await.unwrap(), json!([]));
 }
 
+/// An Agent searches its Project's messages with its tool `search`, and
+/// reads the message a hit names whole with `read` (#4898).
+#[tokio::test]
+async fn an_agent_finds_a_message_and_reads_it_whole() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, view) = world.finish(None, "the heron nests by the mill").await;
+    let words = json!({ "words": "heron mill" });
+    let found = world.call(world.agent(), "agents.search", words).await;
+    let found = found.unwrap();
+    assert_eq!(found.as_array().unwrap().len(), 1, "{found:?}");
+    assert_eq!(found[0]["thread"], json!(task));
+    let ask = json!({ "task": task, "entry": found[0]["item"] });
+    let whole = world.call(world.agent(), "agents.entries", ask).await;
+    let whole = whole.unwrap();
+    let said = view
+        .items
+        .iter()
+        .find(|item| json!(item.id) == found[0]["item"]);
+    assert!(said.is_some(), "the hit is an entry of that Task");
+    assert!(
+        (whole["whole"]["body"]["text"].as_str().unwrap()).contains("heron nests by the mill"),
+        "{whole}"
+    );
+}
+
 /// Once a Person takes a message back before it runs, its Thread shows it
 /// nowhere, and the search finds it nowhere either.
 #[tokio::test]
@@ -8968,6 +8994,13 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
     // And `copy`: an Agent may start a Task in a Copy too (ADR 0145);
     // `project`, for a Task of another Project (ADR 0166).
     assert_eq!(given, ["task", "project", "harness", "text", "copy"]);
+    // `search`: the window's own call, an Agent's tool too (#4898).
+    let search = tools.as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(
+        (&search["name"], &search["method"], &search["does"]),
+        (&json!("search"), &json!("agents.search"), &json!("read"))
+    );
+    assert_eq!(search["schema"]["required"], json!(["words"]));
     let thread = json!({
         "type": "string",
         "format": "uuid",

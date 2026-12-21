@@ -1367,6 +1367,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
             &[
                 "tasks",
                 "read",
+                "search",
                 "send",
                 "tell",
                 "show_visual",
@@ -1440,6 +1441,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         [
             "tasks",
             "read",
+            "search",
             "preview_visual",
             "browser_tabs",
             "browser_snapshot",
