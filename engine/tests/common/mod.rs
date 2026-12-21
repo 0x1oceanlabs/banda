@@ -2,8 +2,10 @@
 // Each test file uses some of these.
 #![allow(dead_code)]
 
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 /// Makes `root` its repository's top, so whether a Project in it looks
@@ -72,27 +74,32 @@ pub const AGENTS: [&str; 4] = [
     "BANDA_SPACE",
 ];
 
-/// Builds the fake agent, where cargo says it put it: a test's own
+/// Builds the fake agent once, where cargo says it put it: a test's own
 /// binary is no longer beside it since cargo 1.100's build directory.
 pub fn fake_agent() -> PathBuf {
-    let built = Command::new(env!("CARGO"))
-        .args([
-            "build",
-            "-q",
-            "-p",
-            "banda-fake-agent",
-            "--message-format=json-render-diagnostics",
-        ])
-        .output()
-        .expect("cargo runs");
-    let said = String::from_utf8_lossy(&built.stderr);
-    assert!(built.status.success(), "the fake agent builds: {said}");
-    String::from_utf8_lossy(&built.stdout)
-        .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .filter(|message| message["target"]["name"] == "banda-fake-agent")
-        .find_map(|message| message["executable"].as_str().map(PathBuf::from))
-        .expect("cargo says where the fake agent is")
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    BUILT
+        .get_or_init(|| {
+            let built = Command::new(env!("CARGO"))
+                .args([
+                    "build",
+                    "-q",
+                    "-p",
+                    "banda-fake-agent",
+                    "--message-format=json-render-diagnostics",
+                ])
+                .output()
+                .expect("cargo runs");
+            let said = String::from_utf8_lossy(&built.stderr);
+            assert!(built.status.success(), "the fake agent builds: {said}");
+            String::from_utf8_lossy(&built.stdout)
+                .lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .filter(|message| message["target"]["name"] == "banda-fake-agent")
+                .find_map(|message| message["executable"].as_str().map(PathBuf::from))
+                .expect("cargo says where the fake agent is")
+        })
+        .clone()
 }
 
 /// Lists the fake agent as the one Harness in `config`: it writes what
