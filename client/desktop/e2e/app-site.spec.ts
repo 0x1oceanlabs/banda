@@ -9,7 +9,6 @@ import {
   bandaMenu,
   cardTab,
   draftTask,
-  firstThread,
   startWindow,
   toSection,
   type Window,
@@ -150,9 +149,9 @@ test("an App that is a site opens as a Pane of its name with no address line; wh
 })
 
 test("Settings lists the Apps installed with where each came from, and one dialog changes what an App asks for (ADR 0148, decision 3)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   const app = hubApp()
   window.banda("app", "install", app, "--set", "server=https://old.example")
 
@@ -194,9 +193,9 @@ test("Settings lists the Apps installed with where each came from, and one dialo
 })
 
 test("Add App looks at a git repository, shows what the App is and asks for, and installs it (ADR 0148, decisions 1 and 3)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   // The App's repository, a folder of this machine's.
   const repository = hubApp()
   const git = (...args: string[]) =>
