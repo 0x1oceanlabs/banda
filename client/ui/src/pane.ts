@@ -431,9 +431,13 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    * now, or takes away; or `null`, when what it showed is the other
    * Project's alone and it closes. A kind that says nothing, or
    * `undefined` for this Pane, stays as it is, on the Project the Task
-   * left: a terminal where a program runs.
+   * left: a terminal where a program runs. A Pane that shows another
+   * Item can ask whether that Item went to the same Project too.
    */
-  moved?: (args: A) => A | null | undefined
+  moved?: (
+    args: A,
+    wentAlong?: (item: string) => boolean
+  ) => A | null | undefined
   Pane: ComponentType<PaneProps<A>>
 }
 

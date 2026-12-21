@@ -112,6 +112,25 @@ test("a moved Task's Group follows it: each Pane as its kind says, in the Task's
   expect(projects).toEqual([[THERE], [THERE, THERE, WORK], [OTHER], [WORK]])
 })
 
+test("a side tab follows only when its own Thread travelled to the same Project", () => {
+  const kept = shown()
+  const entries = kept.list[0].columns[1].entries
+  entries[0].pane = { kind: "agents.side", args: { thread: "side" } }
+  const projects = (left: (typeof moved)[]) => {
+    const plan = following(kept, moved, { pane: task() }, placing, left)!
+    const ran = apply(keptOf(kept), plan.command, pane(9))
+    if (!("list" in ran)) throw new Error(ran.message)
+    return ran.list[0].columns[1].panes.map((one) => one.project)
+  }
+  const side = { ...moved, item: "side" }
+  expect(projects([moved])).toEqual([WORK, THERE, WORK])
+  expect(projects([{ ...side, to: OTHER }, moved])).toEqual([WORK, THERE, WORK])
+  expect(projects([side, moved])).toEqual([THERE, THERE, WORK])
+  expect(
+    projects([{ ...side, to: OTHER }, { ...side, from: OTHER }, moved])
+  ).toEqual([THERE, THERE, WORK])
+})
+
 test("a Task that works in the folder there takes no Copy along, and one no Pane shows asks nothing", () => {
   const there = { pane: task() }
   const plan = following(shown(), moved, there, placing)

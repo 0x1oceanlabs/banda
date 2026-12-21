@@ -24,6 +24,8 @@ export const sidePane = definePane<SideArgs>({
   // As its Task's Pane, whose engine it asks (ADR 0081).
   elsewhere: true,
   identity: (args) => args.thread,
+  // Follow the Group only when this Thread actually left with it.
+  moved: (args, wentAlong) => (wentAlong?.(args.thread) ? args : undefined),
   Pane: SidePane,
 })
 

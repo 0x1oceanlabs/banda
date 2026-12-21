@@ -23,3 +23,14 @@ test("reopening the same Question keeps an in-flight draft, changing the target 
   openedSide("work", "side", "task")
   expect(discussing("work", "side", "task")).toEqual({})
 })
+
+test("a travelling tab never reuses a Question from the Project it left", () => {
+  openedSide("work", "moving", "task", "old")
+  const old = destinationOf("work", "moving")
+  openedSide("home", "moving", "task")
+  expect(destinationOf("work", "moving")).toBeUndefined()
+  expect(discussing("home", "moving", "task")).toEqual({})
+  openedSide("work", "moving", "task")
+  expect(destinationOf("work", "moving")).not.toBe(old)
+  expect(discussing("work", "moving", "task")).toEqual({})
+})

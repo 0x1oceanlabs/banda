@@ -318,10 +318,12 @@ pub fn resume(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<
 /// The Thread left where it was: its queue goes on, where only its move
 /// held it. A hold made since, as by its Person's stop, stays.
 pub fn arrived(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
-    match store::held_by_move(tx.sql(), thread)? {
-        true => resume(tx, author, thread),
-        false => Ok(()),
+    for member in std::iter::once(thread).chain(store::sides::beside(tx.sql(), thread)?) {
+        if store::held_by_move(tx.sql(), member)? {
+            resume(tx, author, member)?;
+        }
     }
+    Ok(())
 }
 
 /// Whether the Thread's queue was not `held` before.

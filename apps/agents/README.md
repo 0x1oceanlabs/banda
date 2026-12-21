@@ -60,7 +60,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Only its ID is kept (`agents_items.side_question`). The store checks
   that the Question belongs to this Task. The Agent reads the open card's
   words as a quote, without the draft or an answer. A side chat is deleted
-  with its Task, and a Task that moves leaves it a Task (`to_project::leave_sides`). In the
+  with its Task. A move between Projects here takes every side chat with it
+  (`to_project::move_task`). The whole set must be at rest and unchanged
+  for departure or rollback. The move's final word releases the queues
+  the move held (`writer::arrived`). A move to another machine still
+  leaves the chats as Tasks here (`to_project::leave_sides`). In the
   window it is the Pane `agents.side` (`thread/SidePane.tsx`), the Task's
   own drawn under another kind, which the item action `agents.side.open`
   opens in the Task's Group: from the card's +, its menus and `/side`.

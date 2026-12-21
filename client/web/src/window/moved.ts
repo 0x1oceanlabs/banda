@@ -68,7 +68,7 @@ function useMovedFollow(
       for (const one of all) {
         const moved = { ...one, to: wentOn(all, one) }
         const there = itemIn(stores.items.get(), moved.to, moved.item)
-        if (there) void change((w) => following(w, moved, there, placing))
+        if (there) void change((w) => following(w, moved, there, placing, all))
         else if (now - moved.heard < WAIT) still.push(one)
       }
       if (still.length !== stores.moved.get().length) stores.moved.set(still)
@@ -129,7 +129,8 @@ export function following(
   workspaces: Workspaces,
   moved: Pick<Moved, "item" | "from" | "to">,
   there: Pick<Listed, "pane" | "copy">,
-  { scratch }: Pick<Placing, "scratch">
+  { scratch }: Pick<Placing, "scratch">,
+  left: readonly Pick<Moved, "item" | "from" | "to">[] = []
 ): Plan | undefined {
   const all = entries(workspaces)
   const lead = all.find(
@@ -143,6 +144,13 @@ export function following(
   const columns = workspaces.list[at.workspace].columns
   const { start, end } = runOf(columns, at.column)
   const copy = there.copy ?? copyOf(there.pane) ?? undefined
+  const wentAlong = (item: string) =>
+    left.some(
+      (one) =>
+        one.item === item &&
+        one.from === moved.from &&
+        wentOn(left, one) === moved.to
+    )
   const panes = columns
     .slice(start, end)
     .flatMap((column) => column.entries)
@@ -150,7 +158,7 @@ export function following(
     .flatMap((entry) => {
       const says = kindOf(entry.pane.kind)?.moved
       if (!says) return []
-      const args = says(entry.pane.args)
+      const args = says(entry.pane.args, wentAlong)
       // This one stays, as its kind says.
       if (args === undefined) return []
       return [

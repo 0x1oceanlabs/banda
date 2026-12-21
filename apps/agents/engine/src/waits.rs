@@ -387,7 +387,32 @@ pub fn task_gone(
     thread: ThreadId,
     how: &str,
 ) -> Result<(), Error> {
-    own_waits_end(tx, by, thread)?;
+    tasks_gone(tx, by, &[thread], how)
+}
+
+/// Threads that leave in one move tell those staying behind. A wait
+/// between two moving Threads ends with the old Project's rows and
+/// cannot start a turn in the middle of their own departure.
+pub fn tasks_gone(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    threads: &[ThreadId],
+    how: &str,
+) -> Result<(), Error> {
+    for &thread in threads {
+        own_waits_end(tx, by, thread)?;
+        tell_left(tx, by, thread, how, threads)?;
+    }
+    Ok(())
+}
+
+fn tell_left(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    thread: ThreadId,
+    how: &str,
+    leaving: &[ThreadId],
+) -> Result<(), Error> {
     let subject = thread.to_string();
     let waiting = store::waiting(tx.sql(), TASK, &subject)?;
     let watching = store::take_watchers(tx.sql(), thread)?;
@@ -400,6 +425,9 @@ pub fn task_gone(
     // window reads it no more.
     let says = format!("A Task this Agent waited on, {}, {how}.", titled(&title));
     for (waiter, _, to) in waiting {
+        if leaving.contains(&waiter) {
+            continue;
+        }
         if store::archived(tx.sql(), waiter)?.is_none() {
             let meant = meant(None, to.as_deref());
             tell_both(tx, waiter, &says, Some(&news), None, &meant, None)?;

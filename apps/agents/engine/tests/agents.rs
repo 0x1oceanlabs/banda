@@ -13772,26 +13772,203 @@ async fn a_task_is_deleted_with_its_side_chats_once_they_rest() {
     assert_eq!(gone.code, Code::NotFound);
 }
 
-/// A Task that moves leaves its side chats behind, as Tasks of their own:
-/// what was said in them is found.
+/// The Task's sessions and every tab go together, including one that
+/// has not yet forked at a reply. Only the Task appears in the list.
 #[tokio::test]
-async fn a_task_that_moves_leaves_its_side_chat_a_task() {
+async fn a_task_moves_with_its_side_chats_and_their_sessions() {
+    let (root, sessions) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = [("FAKE_AGENT_SESSIONS", sessions.path().to_str().unwrap())];
+    let work = World::new_with(root.path(), Agents::new(harnesses_with(&env))).await;
+    let (home, _) = work.beside("Home").await;
+    let person = work.person();
+    let (task, _) = work.finish(None, "remember apples").await;
+    let side = work.side_chat(&task).await.unwrap();
+    work.finish(Some(&side), "remember cherries").await;
+    let (_, (session, process)) = ask_session(&work, Some(&side)).await;
+    let shot = work
+        .attach(person, "image/png", PNG, Some("side.png"))
+        .await
+        .unwrap();
+    let with_image = json!({ "thread": side, "text": "what is this", "images": [shot["id"]] });
+    let sent = work.call(person, "agents.send", with_image).await.unwrap();
+    let before = work.ended(&sent).await;
+    work.finish(Some(&task), "remember pears").await;
+    let latest = work.side_chat(&task).await.unwrap();
+    assert_ne!(side, latest);
+    let refused = work.move_to(person, &side, home.project).await;
+    assert_eq!(refused.unwrap_err().code, Code::Conflict, "not on its own");
+
+    work.move_to(person, &task, home.project).await.unwrap();
+    assert_eq!(home.all_listed().await, std::slice::from_ref(&task));
+    assert!(work.all_listed().await.is_empty());
+    assert_eq!(home.side_chat(&task).await.unwrap(), latest);
+    for tab in [&side, &latest] {
+        let gone = work
+            .call(person, "agents.task", json!({ "thread": tab }))
+            .await;
+        assert_eq!(gone.unwrap_err().code, Code::NotFound);
+        assert_eq!(json!(home.thread(tab).await.side_of), task);
+    }
+    let view = home.thread(&side).await;
+    assert!(texts(&view).starts_with(&texts(&before)));
+    let image = home
+        .call(person, "agents.image", json!({ "image": shot["id"] }))
+        .await
+        .unwrap();
+    assert_eq!(BASE64.decode(image["data"].as_str().unwrap()).unwrap(), PNG);
+    let (_, (again, there)) = ask_session(&home, Some(&side)).await;
+    assert_eq!(again, session);
+    assert_ne!(process, there);
+    let (_, earlier) = home.finish(Some(&side), "what do you remember").await;
+    assert_eq!(
+        last_reply(&earlier),
+        "message: I remember: apples, cherries."
+    );
+    let (_, later) = home.finish(Some(&latest), "what do you remember").await;
+    assert_eq!(last_reply(&later), "message: I remember: apples, pears.");
+    let (_, main) = home.finish(Some(&task), "what do you remember").await;
+    assert_eq!(last_reply(&main), "message: I remember: apples, pears.");
+}
+
+#[tokio::test]
+async fn a_task_stays_when_one_of_its_side_chats_asks_or_works() {
     let root = tempfile::tempdir().unwrap();
     let work = World::new(root.path()).await;
     let (home, _) = work.beside("Home").await;
+    let person = work.person();
     let (task, _) = work.finish(None, "remember apples").await;
     let side = work.side_chat(&task).await.unwrap();
-    work.finish(Some(&side), "what do you remember").await;
-    let refused = work.move_to(work.person(), &side, home.project).await;
-    assert_eq!(refused.unwrap_err().code, Code::Conflict, "not on its own");
+    for words in ["wait", "please ask first"] {
+        let sent = work.send(Some(&side), words).await;
+        work.until(&side, |view| {
+            if words == "wait" {
+                ongoing(view, &sent["turn"])
+            } else {
+                asking(view)
+            }
+        })
+        .await;
+        let refused = work.move_to(person, &task, home.project).await.unwrap_err();
+        assert_eq!(refused.code, Code::Conflict);
+        assert_eq!(work.all_listed().await, std::slice::from_ref(&task));
+        assert_eq!(work.side_chat(&task).await.unwrap(), side);
+        assert!(home.facts("thread.arrived").await.is_empty());
+        assert!(work.facts("thread.left").await.is_empty());
+        let stop = json!({ "turn": sent["turn"] });
+        work.call(person, "agents.stop", stop).await.unwrap();
+        work.ended(&sent).await;
+    }
+    work.move_to(person, &task, home.project).await.unwrap();
+    assert_eq!(home.side_chat(&task).await.unwrap(), side);
+}
+
+#[tokio::test]
+async fn a_move_does_not_release_the_persons_hold_on_a_side_chat() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let person = work.person();
+    let (task, _) = work.finish(None, "remember apples").await;
+    let side = work.side_chat(&task).await.unwrap();
+    let first = work.send(Some(&side), "wait").await;
+    work.until(&side, |view| ongoing(view, &first["turn"]))
+        .await;
+    let waits = work.send(Some(&side), "and then this").await;
+    work.call(person, "agents.stop", json!({ "turn": first["turn"] }))
+        .await
+        .unwrap();
+    assert!(work.ended(&first).await.held);
+    work.move_to(person, &task, home.project).await.unwrap();
+    let view = home.thread(&side).await;
+    assert!(view.held);
+    assert_eq!(state(&view, &waits["turn"]), Some(TurnState::Queued));
+    home.call(person, "agents.resume", json!({ "thread": side }))
+        .await
+        .unwrap();
+    assert_eq!(
+        state(&home.ended(&waits).await, &waits["turn"]),
+        Some(TurnState::Done)
+    );
+}
+
+#[tokio::test]
+async fn a_side_chat_can_move_with_a_session_the_task_used_before_a_switch() {
+    let (root, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let agents = Agents::new(fake_and_other(&kept.path().join("recordings")));
+    let work = World::new_with(root.path(), agents).await;
+    let (home, _) = work.beside("Home").await;
+    let person = work.person();
+    let (task, _) = work.finish(None, "remember apples").await;
+    let side = work.side_chat(&task).await.unwrap();
+    let switch = json!({ "thread": task, "harness": "other" });
+    work.call(person, "agents.switch", switch).await.unwrap();
+    work.finish(Some(&task), "remember pears").await;
+    work.move_to(person, &task, home.project).await.unwrap();
+    assert_eq!(json!(home.thread(&side).await.side_of), task);
+    assert_eq!(home.all_listed().await, [task]);
+}
+
+#[tokio::test]
+async fn a_side_chat_and_its_task_do_not_wake_each_other_as_they_move() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (task, main) = work.finish(None, "remember apples").await;
+    let side = work.side_chat(&task).await.unwrap();
+    let (_, chat) = work.finish(Some(&side), "remember pears").await;
+    let (other, external) = work.finish(None, "hello").await;
+    for (from, on) in [(&main, &side), (&chat, &task), (&external, &task)] {
+        let wait = json!({ "task": on });
+        work.call(agent_of(from), "agents.wait", wait)
+            .await
+            .unwrap();
+    }
     work.move_to(work.person(), &task, home.project)
         .await
         .unwrap();
-    assert_eq!(home.all_listed().await, [task]);
-    assert_eq!(work.all_listed().await, std::slice::from_ref(&side));
-    let view = work.thread(&side).await;
-    assert_eq!(view.thread.title, "Side chat: remember apples");
-    assert_eq!(view.side_of, None);
+    assert_eq!(home.thread(&task).await.turns.len(), 1);
+    assert_eq!(home.thread(&side).await.turns.len(), 1);
+    let told = work.until(&other, settled(2)).await;
+    assert!(
+        agent_reads(&told)
+            .iter()
+            .any(|text| text.contains("moved to the Project"))
+    );
+}
+
+#[tokio::test]
+async fn only_the_side_chat_has_a_turn_to_resume_when_the_task_moved_on() {
+    let root = tempfile::tempdir().unwrap();
+    let carrier = Stepping::new();
+    let work = World::new_with(root.path(), carrier.agents()).await;
+    let (home, _) = work.beside("Home").await;
+    let (task, _) = work.finish(None, "remember apples").await;
+    let side = work.side_chat(&task).await.unwrap();
+    work.finish(Some(&side), "hello").await;
+    let turn = waiting_turn(root.path(), &work, &side);
+    work.move_to(work.person(), &task, home.project)
+        .await
+        .unwrap();
+    assert_eq!(carrier.next().await, "rest");
+    assert!(home.thread(&side).await.held);
+    assert!(!home.thread(&task).await.held);
+    let (sql, _) = store_in(root.path(), home.project);
+    let id: String = sql
+        .query_row(
+            "SELECT id FROM agents_landed WHERE thread = ?1",
+            [task.as_str().unwrap()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let moved = json!({ "move": id });
+    home.call(home.person(), "agents.moved_on", moved)
+        .await
+        .unwrap();
+    let view = home
+        .until(&side, |v| state(v, &turn) == Some(TurnState::Done))
+        .await;
+    assert!(!view.held);
+    assert_eq!(home.thread(&task).await.turns.len(), 1);
 }
 
 #[tokio::test]
@@ -22461,9 +22638,31 @@ async fn a_thread_that_changes_as_it_moves_stays_whole_and_its_copy_is_taken_bac
     };
     let asked = TurnId::new();
 
-    // Its Person renames it; then another Thread takes up what its Agent
-    // asked, which is no row of its own, so it is at rest no more.
-    for (round, change) in ["renamed", "awaited"].into_iter().enumerate() {
+    // A tab opened after the move was packed belongs here with its
+    // Task, even when no existing Thread changed.
+    there.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let (moved, side) = tokio::join!(work.move_to(person, &thread, home.project), async {
+        while !copied.is_file() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let side = work.side_chat(&thread).await.unwrap();
+        there.execute_batch("ROLLBACK").unwrap();
+        side
+    });
+    let refused = moved.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict, "{refused:?}");
+    assert!(
+        refused.message.contains("side chats changed"),
+        "{refused:?}"
+    );
+    assert!(work.lists(&thread).await && !home.lists(&thread).await);
+    assert_eq!(work.side_chat(&thread).await.unwrap(), side);
+    work.finish(Some(&side), "hello").await;
+    std::fs::remove_file(&copied).unwrap();
+
+    // Its Person renames it or its side chat. Then another Thread takes
+    // up what its Agent asked, so it is at rest no more.
+    for (round, change) in ["renamed", "side", "awaited"].into_iter().enumerate() {
         // The other Project's store is held, so the move waits there to
         // write the Thread, once its files are copied.
         there.execute_batch("BEGIN IMMEDIATE").unwrap();
@@ -22480,6 +22679,8 @@ async fn a_thread_that_changes_as_it_moves_stays_whole_and_its_copy_is_taken_bac
             }
             if change == "renamed" {
                 work.rename(&thread, Some("Apples")).await.unwrap();
+            } else if change == "side" {
+                work.rename(&side, Some("Pears")).await.unwrap();
             } else {
                 let opened = here.execute(
                     "INSERT INTO agents_turns
@@ -22495,7 +22696,7 @@ async fn a_thread_that_changes_as_it_moves_stays_whole_and_its_copy_is_taken_bac
 
         let refused = moved.unwrap_err();
         assert_eq!(refused.code, Code::Conflict, "{refused:?}");
-        let why = if change == "renamed" {
+        let why = if change != "awaited" {
             "changed as it moved"
         } else {
             "works on what this one asked"
@@ -22509,9 +22710,25 @@ async fn a_thread_that_changes_as_it_moves_stays_whole_and_its_copy_is_taken_bac
             home.facts("thread.arrived").await,
             home.facts("thread.left").await,
         );
-        assert_eq!((came.len(), went.len()), (round + 1, round + 1));
-        assert!(came[round].seq < went[round].seq);
-        assert_eq!(went[round].payload["to"], json!(work.project));
+        let n = 1 + 2 * round;
+        assert_eq!((came.len(), went.len()), (n + 2, n + 2));
+        for member in [&thread, &side] {
+            let at = |events: &[banda_kernel::Event]| {
+                events[n..]
+                    .iter()
+                    .position(|event| event.payload["thread"] == *member)
+                    .unwrap()
+                    + n
+            };
+            let left = &went[at(&went)];
+            assert!(came[at(&came)].seq < left.seq);
+            assert_eq!(left.payload["to"], json!(work.project));
+        }
+        let gone = home
+            .call(person, "agents.task", json!({ "thread": side }))
+            .await;
+        assert_eq!(gone.unwrap_err().code, Code::NotFound);
+        assert_eq!(json!(work.thread(&side).await.side_of), thread);
         assert_eq!(found(&work).await, std::slice::from_ref(&thread));
         assert!(found(&home).await.is_empty());
         std::fs::remove_file(&copied).unwrap();
@@ -22526,6 +22743,7 @@ async fn a_thread_that_changes_as_it_moves_stays_whole_and_its_copy_is_taken_bac
     work.move_to(person, &thread, home.project).await.unwrap();
     assert!(home.lists(&thread).await && !work.lists(&thread).await);
     assert_eq!(found(&home).await, std::slice::from_ref(&thread));
+    assert_eq!(home.thread(&side).await.thread.title, "Pears");
 }
 
 /// A Thread whose Agent goes on by itself while it moves stays, and that

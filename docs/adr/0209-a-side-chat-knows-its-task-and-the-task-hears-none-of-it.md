@@ -65,9 +65,11 @@ Roma chose on 2026-12-21, each by a Question:
    The notice starts no turn and answers no Question.
 
 5. **It goes with its Task.** A Task is deleted with its side chats, once
-   they rest. A Task that moves to another Project or machine leaves them
-   where they are, as Tasks named after it, till #4909's last slice takes
-   them along.
+   they rest. A move to another Project here takes all its side chats
+   together (#5015). If one changes during the move, all stay. A tab still
+   waiting to fork may go with the very session it will fork, since its
+   Task takes that session along. A move to another machine still leaves
+   them here as Tasks named after it until the machine move carries them.
 
 ## What it costs
 

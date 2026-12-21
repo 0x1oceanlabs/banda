@@ -924,11 +924,21 @@ impl Parent {
             Some(before) => *before = now,
             None => all.push(now),
         }
-        if let Some(folder) = file.parent() {
-            let _ = std::fs::create_dir_all(folder);
-        }
-        let _ = std::fs::write(file, serde_json::to_vec(&all).unwrap_or_default());
+        let _ = write_session(file, &all);
     }
+}
+
+/// A session can survive the process that first wrote it. Its announced
+/// sub-agents and the words it remembers each have a file under the
+/// test's FAKE_AGENT_SESSIONS.
+pub(super) fn write_session(
+    file: PathBuf,
+    value: &(impl Serialize + ?Sized),
+) -> std::io::Result<()> {
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    std::fs::write(file, serde_json::to_vec(value)?)
 }
 
 /// How long after its parent's answer a sub-agent that outlives its turn
@@ -982,7 +992,7 @@ struct Announced {
 /// Where `load` saves the sub-agents `session` announced: in the folder
 /// `FAKE_AGENT_SESSIONS` names, so that a load in another process finds
 /// them. None without it, or for an ID that is no file's name.
-fn file_of(session: &SessionId) -> Option<PathBuf> {
+pub(super) fn file_of(session: &SessionId) -> Option<PathBuf> {
     let folder = PathBuf::from(std::env::var_os("FAKE_AGENT_SESSIONS")?);
     let id = &*session.0;
     let named = (id.chars()).all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');

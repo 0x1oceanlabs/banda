@@ -21,7 +21,9 @@ import { threadArgs } from "./session"
 import { isReply, type ThreadState, working } from "./state"
 
 type Destination = { task: string; question?: string }
-const targets = new Map<string, Destination>()
+// Like its draft, a Thread keeps its ID when it moves. A Question
+// cannot move while open. Scope the destination to the current Project.
+const targets = new Map<string, { project: string; to: Destination }>()
 const listeners = new Set<() => void>()
 function subscribe(listener: () => void) {
   listeners.add(listener)
@@ -30,7 +32,8 @@ function subscribe(listener: () => void) {
 const key = (...parts: string[]) => parts.join("\n")
 
 export function destinationOf(project: string, side: string) {
-  return targets.get(key(project, side))
+  const current = targets.get(side)
+  return current?.project === project ? current.to : undefined
 }
 
 /** A reused tab can be asked about a different Question. */
@@ -42,7 +45,7 @@ export function openedSide(
 ) {
   const current = destinationOf(project, side)
   if (current?.task === task && current.question === question) return
-  targets.set(key(project, side), { task, question })
+  targets.set(side, { project, to: { task, question } })
   for (const listener of listeners) listener()
 }
 
@@ -106,6 +109,12 @@ export function Outcome({
   pick?: Run
   state: ThreadState
 }) {
+  // A tab restored or carried to another Project did not open by the
+  // action. Its own live Thread identifies the Task it can write to.
+  useLayoutEffect(() => {
+    if (state.sideOf && !destinationOf(project, thread))
+      openedSide(project, thread, state.sideOf)
+  }, [project, thread, state.sideOf])
   const target = useSyncExternalStore(subscribe, () =>
     destinationOf(project, thread)
   )
