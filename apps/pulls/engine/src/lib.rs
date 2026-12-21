@@ -244,7 +244,8 @@ impl Pulls {
             .await?;
         let live = self.live(call.project());
         // Read first and the loop woken after: at once, both would ask
-        // GitHub for it (#2280).
+        // GitHub for it (#2280). Woken by another meanwhile, it may still
+        // (#4766).
         let listed = live.list().await;
         live.poke(false);
         listed?

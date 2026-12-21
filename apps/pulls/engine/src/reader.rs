@@ -156,8 +156,8 @@ impl Live {
             let watches = self.watches.load(Ordering::Relaxed);
             let poked = rest(&self.wake, &self.listed, watches, next).await;
             let mut reading = self.reading.lock().unwrap();
-            // Poked, now or as it came to stop, it reads again before it
-            // may: what poked it may be a pull request to watch.
+            // A poke since the rest counts too: what poked it may be a
+            // pull request to watch.
             let poked = poked || pin!(self.wake.notified()).enable();
             if !poked && !watches && self.listed.receiver_count() == 0 {
                 *reading = false;
@@ -316,9 +316,8 @@ impl Live {
     }
 }
 
-/// Rests until `next`, an hour with none, or until it is poked, which it
-/// says. While nothing `watches`, the last follower's going ends it too:
-/// with none, at once.
+/// Rests until `next`, an hour with none, or until it is poked: true then.
+/// Where nothing is watched, it ends too as no one follows `listed`.
 async fn rest<T>(
     wake: &Notify,
     listed: &watch::Sender<T>,
