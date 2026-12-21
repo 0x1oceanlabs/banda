@@ -40,7 +40,8 @@ impl Asks {
         let exe = format!("{program}{}", std::env::consts::EXE_SUFFIX);
         let runs = |asked: &Asked| {
             let path = std::path::Path::new(&asked.program.program);
-            path.file_name().is_some_and(|name| name == program || name == exe.as_str())
+            path.file_name()
+                .is_some_and(|name| name == program || name == exe.as_str())
         };
         self.all().into_iter().filter(runs).collect()
     }
