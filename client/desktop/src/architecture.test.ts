@@ -530,7 +530,6 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["files-tree.spec.ts", 1],
   ["hosts.spec.ts", 4],
   ["keys.spec.ts", 7],
-  ["limits.spec.ts", 1],
   ["links.spec.ts", 3],
   ["motion.spec.ts", 1],
   ["next-arc-tasks.spec.ts", 1],

@@ -1,16 +1,15 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
-import { atDoor, firstThread, startWindow, type Window } from "./window"
+import { atDoor, draftTask, startWindow, type Window } from "./window"
 
 let window: Window
 test.afterEach(async () => window?.close())
 
 test("the limits widget follows the machine, lists its accounts, changes its look, and hides with reading off", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  await draftTask(window)
   const widget = page.getByRole("button", { name: /^Usage limits:/ })
   await expect(widget).toHaveCount(0)
   const cli = join(dir, "codex")
@@ -90,16 +89,8 @@ lines.on("line", line => {
   await expect(popup).toHaveCSS("opacity", "1")
   await page.screenshot({ path: test.info().outputPath("limits.png") })
   await page.keyboard.press("Escape")
-  // Its context menu picks the look, and writes it to the file.
-  await widget.click({ button: "right" })
-  await page.getByRole("menuitemradio", { name: "Share", exact: true }).click()
-  await expect(widget).toHaveText("85%")
-  expect(readFileSync(join(dir, "config/harnesses.toml"), "utf8")).toMatch(
-    /look = "number"/
-  )
-  // In the new window its card ends with the way to its settings, in Edit
-  // bar, and a right-click there starts Edit bar, as on any widget (#3926).
-  window.banda("act", "window.next")
+  // Its card ends with the way to its settings, in Edit bar, and a
+  // right-click there starts Edit bar, as on any widget (#3926).
   const list = () => readFileSync(join(dir, "config/harnesses.toml"), "utf8")
   await widget.click()
   await popup.getByRole("button", { name: "Widget settings" }).click()
@@ -118,9 +109,10 @@ lines.on("line", line => {
     await expect(tray).toBeVisible()
     const card = page.getByRole("dialog", { name: "Limits", exact: true })
     const looks = card.getByRole("radiogroup", { name: "Shows" })
-    await expect(
-      looks.getByRole("radio", { name: "Share", exact: true })
-    ).toBeChecked()
+    // Its card picks the look, and writes it to the file.
+    await looks.getByRole("radio", { name: "Share", exact: true }).click()
+    await expect.poll(list).toMatch(/look = "number"/)
+    await expect(widget).toHaveText("85%")
     await looks.getByRole("radio", { name: "Share of each Agent" }).click()
     await expect.poll(list).toMatch(/look = "providers"/)
     // The widget says so at once, under the card still open.
@@ -138,11 +130,10 @@ lines.on("line", line => {
     await expect(page.getByRole("menuitemradio")).toHaveCount(0)
     await tray.getByRole("button", { name: "Done" }).click()
   }
-  config = readFileSync(join(dir, "config/harnesses.toml"), "utf8")
-  writeFileSync(
-    join(dir, "config/harnesses.toml"),
-    config.replace("[limits]\n", "[limits]\nread = false\n")
-  )
+  // At a door nothing was written of the look, so the file has no table yet.
+  if (atDoor()) config += "\n[limits]\nread = false\n"
+  else config = list().replace("[limits]\n", "[limits]\nread = false\n")
+  writeFileSync(join(dir, "config/harnesses.toml"), config)
   // Opening asks for a new snapshot too, so reading off hides it without a reload.
   await widget.click()
   await expect(widget).toHaveCount(0)
