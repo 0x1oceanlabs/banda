@@ -25230,6 +25230,41 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
     assert!(refused.contains("does not hear that Project"), "{refused}");
 }
 
+/// An Arc of another Project reads no Task that carries an Arc's
+/// conversation (#3418): a fork of an Arc's Task, a fork of that fork,
+/// nor a side chat beside it; a Task forked from one that is no Arc's it
+/// reads.
+#[tokio::test]
+async fn an_arc_reads_no_task_that_carries_another_arcs_conversation() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (arc, view) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc, Some(vec![work.project])).await;
+    let reads = agent_of(&view);
+    let (theirs, first) = work.finish(None, "the Person's own words").await;
+    make_arc(&work, &theirs, Some(vec![home.project])).await;
+    let fork = |turn: TurnId| {
+        let fork = work.call(work.person(), "agents.fork", json!({ "turn": turn }));
+        async { fork.await.unwrap()["thread"].clone() }
+    };
+    let forked = fork(first.turns[0].id).await;
+    let again = work.thread(&forked).await.turns[0].id;
+    let forked_again = fork(again).await;
+    let beside = work.side_chat(&theirs).await.unwrap();
+    for task in [&forked, &forked_again, &beside] {
+        let refused = forbidden(read_across(&home, reads, task, work.project, json!({})).await);
+        assert!(refused.starts_with("An Arc's Task"), "{refused}");
+    }
+
+    let (plain, view) = work.finish(None, "no Arc's words").await;
+    let plain_fork = fork(view.turns[0].id).await;
+    assert_ne!(plain_fork, plain);
+    read_across(&home, reads, &plain_fork, work.project, json!({}))
+        .await
+        .unwrap();
+}
+
 /// An Arc reads a Task of its Person's other machine, asked there (ADR
 /// 0207, decision 1); with that machine away, it is told so.
 #[tokio::test]
