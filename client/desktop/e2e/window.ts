@@ -125,6 +125,8 @@ export type Window = {
   app: ElectronApplication
   page: Page
   dir: string
+  /** The scale it draws at, as `startWindow` was given it. */
+  scale: number
   /** The engine's pid, main's child `banda start --with-parent`, which
    * serves the engine for a checkout's window (engine.ts), and only
    * follows it where it runs as a service; none while it restarts. Main's
@@ -398,6 +400,7 @@ export async function startWindow({
     app,
     page,
     dir,
+    scale: deviceScaleFactor,
     banda: (...args) => {
       // The engine starts beside the window, which is drawn before it
       // answers: the first call waits until it says where it listens, as
@@ -594,6 +597,7 @@ async function atTheDoor(
     },
     page,
     dir,
+    scale: deviceScaleFactor,
     banda,
     asWindow,
     clipboard: {
@@ -1910,15 +1914,19 @@ export async function toSection(settings: Locator, name: string) {
 }
 
 /** The window at `width` by `height`, drawn at that size: the desktop's
- * window and its page, or at a door the browser's page alone. */
+ * window and its page, or at a door the browser's page alone. Playwright's
+ * viewport holds the page at a scale of 1: on the desktop at another, the
+ * window's own size is the page's, as `startWindow` has it. */
 export async function sized(window: Window, width: number, height = 900) {
-  if (!atDoor())
+  const door = atDoor()
+  if (!door)
     await window.app.evaluate(
       ({ BrowserWindow }, [width, height]) =>
         BrowserWindow.getAllWindows()[0]!.setContentSize(width, height),
       [width, height]
     )
-  await window.page.setViewportSize({ width, height })
+  if (door || window.scale === 1)
+    await window.page.setViewportSize({ width, height })
   await window.page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
   )

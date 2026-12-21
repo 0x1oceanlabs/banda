@@ -22,7 +22,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { newTerminal, read, startWindow, type Window } from "./window"
+import { newTerminal, read, sized, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -96,7 +96,7 @@ const png = (buffer: Buffer) =>
 for (const scale of [1, 1.6, 2]) {
   test(`a terminal's pixels as it prints, scrolls, selects and resizes, at a scale of ${scale} (ADR 0088)`, async () => {
     window = await startWindow({ old: true, deviceScaleFactor: scale })
-    const { app, page, dir } = window
+    const { page, dir } = window
     const project = join(dir, "root", "Work")
     const screen = await newTerminal(page)
     writeFileSync(join(project, "paint.sh"), PAINT)
@@ -211,10 +211,7 @@ for (const scale of [1, 1.6, 2]) {
     await state("selected")
 
     // A narrower, shorter window: the screen takes its new size.
-    if (scale === 1) await page.setViewportSize({ width: 1100, height: 700 })
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]?.setContentSize(1100, 700)
-    )
+    await sized(window, 1100, 700)
     await expect
       .poll(async () => (await canvas.boundingBox())!.width)
       .toBeLessThan(box.width)
