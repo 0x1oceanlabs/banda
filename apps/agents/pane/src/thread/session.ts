@@ -266,6 +266,7 @@ export function useThreadSession({
   engine,
   project,
   args,
+  writes,
   focused,
   open,
   update,
@@ -338,9 +339,9 @@ export function useThreadSession({
     thread === null && machine && readIn ? offered : null,
     told.count
   )
-  const first = useStartsOn(engine)
-  const startsOn = first.starts
   const machineChooses = thread === null && !args.harness
+  const first = useStartsOn(engine, machineChooses && !!writes)
+  const startsOn = first.starts
   const harness =
     thread === null
       ? args.harness || startsOn?.id || ""

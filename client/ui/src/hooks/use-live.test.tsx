@@ -164,6 +164,23 @@ function againOf() {
 const passes = (ms: number) =>
   act(() => new Promise((done) => setTimeout(done, ms)))
 
+test.each([false, true])(
+  "a view waits for the next answer only when requested (clearOnRead: %s)",
+  async (clearOnRead) => {
+    const { engine, says } = engineOf()
+    const { source, reads } = againOf()
+    if (clearOnRead) source.clearOnRead = true
+    const heard = await mount(engine, source)
+    expect(heard()).toEqual(["read 1"])
+    reads.answer = false
+    await says("changed")
+    expect(heard()).toEqual(clearOnRead ? null : ["read 1"])
+    reads.answer = true
+    await heard.round()
+    expect(heard()).toEqual(["read 3"])
+  }
+)
+
 test("a view read again in a hidden Tile is held, and drawn as the Tile shows, though it is read once more then", async () => {
   const { engine, says } = engineOf()
   const { source, reads } = againOf()

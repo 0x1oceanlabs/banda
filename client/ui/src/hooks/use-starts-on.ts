@@ -134,14 +134,15 @@ const STARTS_CHANGE = {
  * engine says, read again as what it hangs on changes and each minute, as
  * a reset passes. A draft can show the last Account while it waits. A
  * first message sent by its place waits for the current answer. */
-export function useStartsOn(engine: Engine) {
+export function useStartsOn(engine: Engine, waitForChanges = false) {
   const source = useMemo<Source<StartsOnNow>>(
     () => ({
       read: () => engine.call("harnesses.starts_on", {}),
+      clearOnRead: waitForChanges,
       filter: STARTS_CHANGE,
       apply: () => READ_AGAIN,
     }),
-    [engine]
+    [engine, waitForChanges]
   )
   const live = useMachineLive(engine, source, useNow(MINUTE))
   const machine = useMachine(engine)
