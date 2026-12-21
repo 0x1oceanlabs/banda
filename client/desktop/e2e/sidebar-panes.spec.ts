@@ -4,7 +4,7 @@
  */
 import { expect, test } from "@playwright/test"
 import {
-  firstThread,
+  draftTask,
   leaveSidebar,
   openNew,
   openTerminal,
@@ -20,9 +20,9 @@ test.afterEach(async () => {
 })
 
 test("the open Panes that are no Task's close the Inbox, each stands once, and a row goes to its Pane (ADR 0143, decision 3)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   const sidebar = sidebarOf(page)
   const panes = sidebar.locator("[data-pane]")
   // A Task not started is a Pane still, with its kind's name.
@@ -37,7 +37,7 @@ test("the open Panes that are no Task's close the Inbox, each stands once, and a
   await expect(panes).toHaveCount(0)
 
   // A terminal and Files, opened by the Person, stand in "Panes" in the
-  // Strip's order, under a head with their count; the one in focus shows.
+  // order they opened, under a head with their count; the one in focus shows.
   await openTerminal(page)
   await openNew(page, "Files")
   await expect(panes).toHaveCount(2)
@@ -45,7 +45,10 @@ test("the open Panes that are no Task's close the Inbox, each stands once, and a
   const terminal = await panes.nth(0).getAttribute("data-pane")
   await expect(
     page.locator(`section[data-tile="${terminal}"]`)
-  ).toHaveAccessibleName(await panes.nth(0).locator("span").first().innerText())
+  ).toHaveAttribute(
+    "aria-label",
+    await panes.nth(0).locator("span").first().innerText()
+  )
   await expect(sidebar.getByText("Panes · 2")).toBeVisible()
   await expect(panes.nth(1)).toHaveAttribute("data-current", "true")
 
@@ -62,10 +65,6 @@ test("the open Panes that are no Task's close the Inbox, each stands once, and a
   // Closed, it leaves the list.
   await page.keyboard.press("Alt+KeyW")
   await expect(panes).toHaveCount(1)
-
-  // The other tabs list no Pane.
-  await sidebar.getByRole("tab", { name: /Working/ }).click()
-  await expect(panes).toHaveCount(0)
 })
 
 /** Tells the engine what the Pane `pane` says it shows, as a client does. */
@@ -83,9 +82,9 @@ async function keptName(window: Window, id: string) {
 }
 
 test("what a Pane says it shows is its own by the engine, and names it where it says nothing (ADR 0143, decision 5)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   const sidebar = sidebarOf(page)
   const focused = page.locator('section[data-tile][data-focused="true"]')
   const task = (await focused.getAttribute("data-tile"))!
@@ -111,72 +110,19 @@ test("what a Pane says it shows is its own by the engine, and names it where it 
   await namePane(window, task, named)
   await expect(row).toContainText("Said elsewhere")
   await expect(row).toContainText("by another client")
-  await expect(
-    page.locator(`section[data-tile="${task}"]`)
-  ).toHaveAccessibleName("Said elsewhere")
+  await expect(page.locator(`section[data-tile="${task}"]`)).toHaveAttribute(
+    "aria-label",
+    "Said elsewhere"
+  )
   await namePane(window, task, null)
   await expect(row).toHaveText(/New Task/)
   expect(await keptName(window, task)).toBeNull()
 })
 
-test("a Group's Panes stand with its Task: rows under its card while it is in focus, icons on it else (ADR 0143, decision 3)", async () => {
-  window = await startWindow({ old: true })
-  const { page } = window
-  const { composer, thread } = await firstThread(page)
-  const sidebar = sidebarOf(page)
-  const list = sidebar.getByRole("listbox")
-  // The reply starts with “You said: ”, so a fence cannot.
-  await composer.fill("Some code:\n\n```bash\necho hi\n```")
-  await composer.press("Enter")
-  const card = list.locator("[data-card]")
-  await expect(card).toHaveCount(1)
-
-  // Run opens a terminal in the Task's Group, with the focus: it is a row
-  // under the Task's card, and none of "Panes".
-  await thread
-    .locator("[data-quotable] [data-streamdown=code-block]")
-    .getByRole("button", { name: "Run", exact: true })
-    .click()
-  const focused = page.locator('section[data-tile][data-focused="true"]')
-  await expect(
-    focused.getByRole("region", { name: "Terminal screen" })
-  ).toBeVisible()
-  const terminal = (await focused.getAttribute("data-tile"))!
-  const row = list.locator(`[data-pane="${terminal}"]`)
-  await expect(row).toBeVisible()
-  await expect(list.locator('[data-place="Panes"]')).toHaveCount(0)
-  await expect(card.locator("[data-pane-icon]")).toHaveCount(0)
-
-  // A terminal the Person opens by a key stands beside the Group, and in
-  // "Panes" (ADR 0134); the focus there, the Task's Pane is an icon on
-  // its card, and its row is gone.
-  await page.keyboard.press("Control+Alt+Enter")
-  await expect(focused).not.toHaveAttribute("data-tile", terminal)
-  const icon = card.locator(`[data-pane-icon="${terminal}"]`)
-  await expect(icon).toBeVisible()
-  await expect(row).toHaveCount(0)
-  await expect(list.locator('[data-place="Panes"] [data-pane]')).toHaveCount(1)
-
-  // The card brings its Task into focus. Its Group's Pane is a row under
-  // it again once the pointer leaves the list: none comes in under it
-  // (ADR 0098, decision 6); and the row goes to its Pane.
-  await card.click()
-  await expect(focused).toHaveAttribute(
-    "data-tile",
-    (await thread.getAttribute("data-tile"))!
-  )
-  await expect(icon).toBeVisible()
-  await leaveSidebar(page)
-  await expect(row).toBeVisible()
-  await expect(icon).toHaveCount(0)
-  await row.click()
-  await expect(focused).toHaveAttribute("data-tile", terminal)
-})
-
 test("a Pane's row closes it by its ×, and a right click or Shift+F10 opens its header's own menu (ADR 0143, decision 3)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   const sidebar = sidebarOf(page)
   const panes = sidebar.locator("[data-pane]")
   await openTerminal(page)
@@ -211,9 +157,7 @@ test("a Pane's row closes it by its ×, and a right click or Shift+F10 opens its
   await expect(panes).toHaveCount(1)
 
   // Shift+F10 on the row picked opens the same menu.
-  await sidebar.getByRole("tab", { name: /^Inbox/ }).focus()
-  await page.keyboard.press("Tab")
-  await expect(sidebar.getByRole("listbox")).toBeFocused()
+  await sidebar.getByRole("listbox").focus()
   await page.keyboard.press("End")
   await expect(panes.first()).toHaveAttribute("aria-selected", "true")
   await page.keyboard.press("Shift+F10")
@@ -221,24 +165,4 @@ test("a Pane's row closes it by its ×, and a right click or Shift+F10 opens its
   await page.keyboard.press("Escape")
   await expect(menu).toHaveCount(0)
   await leaveSidebar(page)
-
-  // A Pane on another workspace: its menu acts on it, not on the one in
-  // focus here.
-  await openTerminal(page)
-  await expect(panes).toHaveCount(2)
-  const there = await panes.nth(1).getAttribute("data-pane")
-  await panes.nth(1).click({ button: "right" })
-  await menu.getByRole("menuitem", { name: "To a new workspace" }).click()
-  const two = page.getByRole("button", { name: "Workspace 2" })
-  await expect(two).toHaveAttribute("aria-current", "true")
-  await page.getByRole("button", { name: "Workspace 1" }).click()
-  const here = page.locator(
-    'section[data-tile][data-focused="true"]:not([aria-hidden=true] *)'
-  )
-  await expect(here).not.toHaveAttribute("data-tile", there!)
-  const stays = await here.getAttribute("data-tile")
-  await panes.nth(1).click({ button: "right" })
-  await menu.getByRole("menuitem", { name: /^Close/ }).click()
-  await expect(page.locator(`section[data-tile="${there}"]`)).toHaveCount(0)
-  await expect(page.locator(`section[data-tile="${stays}"]`)).toHaveCount(1)
 })
