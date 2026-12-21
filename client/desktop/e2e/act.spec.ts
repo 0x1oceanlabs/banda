@@ -7,7 +7,7 @@ import { expect, type Page, test } from "@playwright/test"
 import {
   agentCalls,
   agentSays,
-  firstThread,
+  draftTask,
   hearSessions,
   letInAtDoor,
   startWindow,
@@ -35,9 +35,9 @@ function refused(...args: string[]): { status: number; message: string } {
 }
 
 test("banda act runs an action in the window by its id, as its key does: the Overview and a terminal; and one that does not run says why, and exits by it", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
 
   expect(JSON.parse(window.banda("act", "overview.toggle"))).toEqual({
     ok: "Banda's window ran “Overview of every window”",
@@ -77,9 +77,9 @@ test("banda act runs an action in the window by its id, as its key does: the Ove
 })
 
 test("an Agent runs an action with its act tool, and what acts as its Person stays theirs (ADR 0083, decision 3)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   // A session of the Thread's opens, whose Agent has Banda's tools.
   await composer.fill("hello")
   await composer.press("Enter")
@@ -113,42 +113,39 @@ test("an Agent runs an action with its act tool, and what acts as its Person sta
   expect(paste.content[0].text).toContain("Only your Person runs edit.paste")
 })
 
-// The Window holds the road the same under the new window and the old
-// (`useAsked` in `window/Shell.tsx`).
-for (const next of [true, false])
-  test(`at a door with no desktop anywhere, banda act runs in the browser the Person touched last, and in the other once it is touched, in the ${next ? "new" : "old"} window (P1-7, #4185)`, async () => {
-    test.skip(
-      test.info().project.metadata.door !== true,
-      "two browsers at a door, with no desktop: the page at a door's alone"
-    )
-    // Its page is let in at the door already: it needs no Task.
-    window = await startWindow({ old: !next })
-    const one = window.page
-    // A second device: another browser at the same door, let in by its code.
-    const context = await one
-      .context()
-      .browser()!
-      .newContext({
-        viewport: { width: 1280, height: 800 },
-      })
-    try {
-      await hearSessions(context)
-      const two = await context.newPage()
-      await letInAtDoor(two, one.url(), window.banda)
-      const overview = (page: Page) =>
-        page.getByRole("dialog", { name: "Overview" })
+test("at a door with no desktop anywhere, banda act runs in the browser the Person touched last, and in the other once it is touched (P1-7, #4185)", async () => {
+  test.skip(
+    test.info().project.metadata.door !== true,
+    "two browsers at a door, with no desktop: the page at a door's alone"
+  )
+  // Its page is let in at the door already: it needs no Task.
+  window = await startWindow()
+  const one = window.page
+  // A second device: another browser at the same door, let in by its code.
+  const context = await one
+    .context()
+    .browser()!
+    .newContext({
+      viewport: { width: 1280, height: 800 },
+    })
+  try {
+    await hearSessions(context)
+    const two = await context.newPage()
+    await letInAtDoor(two, one.url(), window.banda)
+    const overview = (page: Page) =>
+      page.getByRole("dialog", { name: "Overview" })
 
-      await touch(two)
-      window.banda("act", "overview.toggle")
-      await expect(overview(two)).toBeVisible()
-      await expect(overview(one)).toBeHidden()
+    await touch(two)
+    window.banda("act", "overview.toggle")
+    await expect(overview(two)).toBeVisible()
+    await expect(overview(one)).toBeHidden()
 
-      await touch(one)
-      window.banda("act", "overview.toggle")
-      await expect(overview(one)).toBeVisible()
-      // The other was not asked: its Overview stays as it was.
-      await expect(overview(two)).toBeVisible()
-    } finally {
-      await context.close()
-    }
-  })
+    await touch(one)
+    window.banda("act", "overview.toggle")
+    await expect(overview(one)).toBeVisible()
+    // The other was not asked: its Overview stays as it was.
+    await expect(overview(two)).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
