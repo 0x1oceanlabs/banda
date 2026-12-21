@@ -90,6 +90,7 @@ import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { movedArgs } from "../composer/NewThread"
 import { WorksIn } from "../composer/WorksIn"
 import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
+import { Outcome } from "./Outcome"
 import { sideOpener } from "./side"
 import { threadPane } from "../ThreadPane"
 import { taskDoors } from "./doors"
@@ -248,6 +249,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     thread,
     state,
     claimed,
+    onSide,
     listed: writers.own?.asking,
     readEarlier: live.readEarlier,
     name,
@@ -779,6 +781,15 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         inert={covered}
         className={cn(CHAT.composer, covered && "invisible")}
       >
+        {thread && state?.sideOf && (
+          <Outcome
+            key={thread}
+            engine={engine}
+            project={project}
+            thread={thread}
+            state={state}
+          />
+        )}
         {offer.outdated && (
           <div className="px-1">
             <Warning>{offer.outdated}</Warning>

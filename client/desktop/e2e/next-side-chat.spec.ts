@@ -7,7 +7,16 @@
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
-import { cardTask, GLASS, startWindow, wallpaper, type Window } from "./window"
+import {
+  call,
+  pictures,
+  threadNamed,
+  cardTask,
+  GLASS,
+  startWindow,
+  wallpaper,
+  type Window,
+} from "./window"
 
 let window: Window
 test.afterEach(async () => window?.close())
@@ -70,4 +79,55 @@ test("a side chat opens as a tab of its Task's card, knows the Task, and leaves 
         path: `test-results/next-side-chat-${width}-${mode}.png`,
       })
     }
+
+  // With no Question targeted, the outcome goes only to the main draft.
+  await side.getByRole("button", { name: "Put in my message" }).click()
+  await expect(composer.first()).toContainText(
+    "Keep both layouts until the migration is complete."
+  )
+  await expect(logs.first().getByText(/Keep both layouts/)).toHaveCount(0)
+})
+
+test("Talk it over drafts only the chosen answer and waits for Submit", async () => {
+  window = await startWindow()
+  const { card } = await cardTask(window, "remember layouts")
+  await expect(card.getByText("I will remember layouts.")).toBeVisible()
+  const task = threadNamed(window, "remember layouts")!.id
+  for (const title of ["When do we ship?", "Which layout stays?"]) {
+    call(window, "agents.ask", {
+      task,
+      title,
+      about: "The old and new layouts both work.",
+      choices: [
+        { name: "Keep both", pick: true },
+        { name: "Drop the old one" },
+      ],
+    })
+  }
+  const question = card.getByRole("group", {
+    name: "Which layout stays?",
+    exact: true,
+  })
+  const field = question.getByLabel("In your own words")
+  await field.fill("For now:")
+  await question.getByRole("button", { name: "Talk it over" }).click()
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("Keep both until migration is complete.")
+  await box.press("Enter")
+  await side.getByRole("button", { name: "Put in my answer" }).click()
+  const text = "For now: Keep both layouts until the migration is complete."
+  await expect(field).toHaveValue(text)
+  await expect(
+    card
+      .getByRole("group", { name: "When do we ship?", exact: true })
+      .getByLabel("In your own words")
+  ).toHaveValue("")
+  await expect(
+    question.getByRole("radio", { name: /Keep both/ })
+  ).not.toBeChecked()
+  await pictures(window, "side-answer")
+  await field.fill(text + " Check again next week.")
+  await question.getByRole("button", { name: /Submit/ }).click()
+  await expect(question).toHaveCount(0)
 })

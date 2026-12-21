@@ -1,6 +1,14 @@
 import type { Field } from "@banda/contract/agents"
 import { expect, test } from "vitest"
-import { asked, draftOf, filled, problem, ready, summary } from "./form"
+import {
+  asked,
+  draftOf,
+  filled,
+  problem,
+  ready,
+  summary,
+  writeOwn,
+} from "./form"
 
 const colours = [
   { value: "red", name: "Red" },
@@ -157,4 +165,25 @@ test("one's own words read with the question they answer", () => {
       question_1_custom: "Green",
     })
   ).toEqual({ question_1: ["blue"], question_1_custom: "Green" })
+})
+
+test("a side chat appends to the current answer and clears only an exclusive pick", () => {
+  const field: Field = { ...FORM[0], other: "note" }
+  const draft = { colour: "red", note: "Keep", count: "3" }
+  expect(writeOwn(draft, field, "both", true)).toEqual({
+    colour: "",
+    note: "Keep both",
+    count: "3",
+  })
+  expect(writeOwn(draft, field, "instead")).toEqual({
+    colour: "",
+    note: "instead",
+    count: "3",
+  })
+  const many = { ...FORM[3], other: "note" }
+  expect(writeOwn({ also: ["red"], note: "" }, many, "blue", true)).toEqual({
+    also: ["red"],
+    note: "blue",
+  })
+  expect(writeOwn(draft, FORM[0], "ignore", true)).toBe(draft)
 })

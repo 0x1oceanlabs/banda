@@ -45,7 +45,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Move the Task you look at to Later, or wake it (`task.later`), Alt+Z; takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus), `until` (when it wakes, in milliseconds since 1970), `resume` (with until, its failed turn goes again then), `done` (it sleeps until its turn ends), `someday` (it sleeps with no time, until something wakes it)
 - Wake the Task you look at from Later (`task.wake`); takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus)
 - Stop the Task you look at waiting (`agents.task.stop-waiting`); takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus)
-- Open the side chat of the Task you look at (`agents.side.open`); takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus), `ask` (what to ask there at once)
+- Open the side chat of the Task you look at (`agents.side.open`); takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus), `ask` (what to ask there at once), `question` (the Question whose answer to draft)
 
 Its scopes, whose actions' keys work while the focus is in them and are bound in their own table of `keys.toml`: `composer` (the Composer, a field), `task` (the Task), `subagent` (the Sub-agent), `crew` (the Crew), `visual` (the Visual).
 

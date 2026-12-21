@@ -17,7 +17,13 @@ export function sideOpener(
   project: string,
   thread: string | null,
   state: Pick<ThreadState, "sideOf"> | undefined
-): ((ask: string) => void) | undefined {
+): ((ask: string, question?: string) => void) | undefined {
   if (!run || !thread || !state || state.sideOf !== undefined) return undefined
-  return (ask) => run(OPEN_SIDE, { project, item: thread, ...(ask && { ask }) })
+  return (ask, question) =>
+    run(OPEN_SIDE, {
+      project,
+      item: thread,
+      ...(ask && { ask }),
+      ...(question && { question }),
+    })
 }

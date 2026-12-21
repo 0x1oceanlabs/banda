@@ -47,7 +47,9 @@ import {
   problem,
   ready,
   type Values,
+  writeOwn,
 } from "./form"
+import { useAnswerDraft, type Discussion } from "../thread/Outcome"
 import { answersOf } from "./asking"
 
 /** A Question that asks for a form, as shadcn's Questionnaire asks (ADR
@@ -63,6 +65,7 @@ import { answersOf } from "./asking"
  * filled in; any other skips it. A choice that comes picked is a look
  * too. Only the Agent's own Question marks it as recommended (ADR 0191). */
 export function QuestionForm({
+  discussion,
   form,
   choices,
   agentAsk,
@@ -73,6 +76,7 @@ export function QuestionForm({
 }: {
   form: FormField[]
   choices: Choice[]
+  discussion?: Discussion
   /** A Question asked with Banda's ask (ADR 0191). */
   agentAsk?: boolean
   /** Skip stays clickable while Esc belongs to the running turn. */
@@ -135,13 +139,12 @@ export function QuestionForm({
     if (picked) submit(next)
     else if (!last && !looks) setPage(page + 1)
   }
-  const write = (at: FormField, text: string) => {
-    if (at.other === undefined) return
-    const changes: Draft = { [at.other]: text }
-    // Of one choice, the own words are the answer in place of a pick.
-    if (at.input.kind === "choice" && text.trim() !== "") changes[at.id] = ""
-    set(changes)
-  }
+  useAnswerDraft(
+    discussion,
+    answering || !field?.other
+      ? undefined
+      : (text) => setDraft((now) => writeOwn(now, field, text, true))
+  )
   // The key after the choices goes to the own words, which the
   // Questionnaire gives no key; Enter in a field of text moves on, as in a
   // form, or in the own words sends them. Its choices take theirs.
@@ -216,7 +219,7 @@ export function QuestionForm({
               disabled={answering}
               onChange={(value) => set({ [at.id]: value })}
               onPick={(value) => pick(at, value)}
-              onWrite={(text) => write(at, text)}
+              onWrite={(text) => setDraft((now) => writeOwn(now, at, text))}
             />
           </QuestionnaireItem>
         ))}

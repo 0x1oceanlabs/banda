@@ -37,6 +37,7 @@ export function useThreadAsks({
   running,
   answering,
   onAnswer,
+  onSide,
   onGo,
 }: {
   engine: Engine
@@ -55,6 +56,7 @@ export function useThreadAsks({
   /** A turn of the Thread's runs. */
   running: boolean
   answering: boolean
+  onSide?: (ask: string, question?: string) => void
   onAnswer: (ask: Item["id"], choice: string, values?: Values) => void
   /** Scrolls the chat to a Question. */
   onGo: (ask: string) => void
@@ -102,6 +104,17 @@ export function useThreadAsks({
       engine={engine}
       project={project}
       item={ask}
+      discussion={
+        thread &&
+        inChat &&
+        onSide &&
+        !running &&
+        kept(ask.body) &&
+        !byOther(ask.body) &&
+        state?.turns.some((turn) => turn.can.fork)
+          ? { task: thread, open: () => onSide("", ask.id) }
+          : undefined
+      }
       about={state && aboutOf(state.items, ask)}
       asker={askerIn(ask)}
       name={name}

@@ -53,6 +53,7 @@ import {
   Undo2Icon,
 } from "lucide-react"
 import { THREAD } from "../scopes"
+import { openedSide } from "../thread/Outcome"
 import { OPEN_SIDE } from "../thread/side"
 import { sidePane } from "../thread/SidePane"
 import { textOf } from "./answering"
@@ -764,7 +765,10 @@ const side: ItemAction = {
   id: OPEN_SIDE,
   section: "Tasks",
   title: "Open the side chat of the Task you look at",
-  args: itemArgs({ ask: "what to ask there at once" }),
+  args: itemArgs({
+    ask: "what to ask there at once",
+    question: "the Question whose answer to draft",
+  }),
   // Its `ask` goes to an Agent at once.
   runsAsPerson: ["ask"],
   group: "other",
@@ -781,6 +785,7 @@ const side: ItemAction = {
     const opened = engine
       ?.command("agents.side_chat", asked, project)
       .then(({ thread }) => {
+        openedSide(project, thread, listed.id, textOf(args, "question"))
         window.run("pane.pick", { project, pane: listed.pane })
         window.open(
           paneOf(sidePane, { thread, harness: listed.harness ?? "" }),
