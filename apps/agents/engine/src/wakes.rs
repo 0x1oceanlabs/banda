@@ -492,6 +492,11 @@ pub struct AtTurn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub stood: Option<i64>,
+    /// It carries an Arc's conversation, so its Project's Arcs alone hear
+    /// it (`picked`, #3418): answered to no other Project's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional)]
+    pub home: bool,
 }
 
 /// This Project's Tasks of its caller's Person at their turn, but Arcs
@@ -540,24 +545,28 @@ fn at_turn_in(
     holds: bool,
 ) -> Result<Vec<AtTurn>, Error> {
     let mut read = sql.prepare(
-        "SELECT id, stands FROM agents_threads
+        "SELECT id, stands, arc_talk FROM agents_threads
          WHERE kind != 'arc' AND archived IS NULL AND stands IS NOT NULL
              AND NOT (?1 AND arc_talk)",
     )?;
     let rows = read.query_map(params![others], |row| {
-        Ok((row.get::<_, ThreadId>(0)?, row.get::<_, String>(1)?))
+        Ok((
+            row.get::<_, ThreadId>(0)?,
+            row.get::<_, String>(1)?,
+            row.get(2)?,
+        ))
     })?;
     let mut calling = Vec::new();
     for row in rows {
-        let (task, stands) = row?;
+        let (task, stands, home) = row?;
         let stands = serde_json::from_str::<Stands>(&stands).ok();
         let stands = stands.filter(|stands| counts::for_person(Some(*stands)));
-        calling.extend(stands.and_then(|stands| Some((task, stands, stands.calls?))));
+        calling.extend(stands.and_then(|stands| Some((task, stands, stands.calls?, home))));
     }
     let ids: Vec<ThreadId> = calling.iter().map(|(task, ..)| *task).collect();
     let persons = starters::acts_for_each(sql, &ids)?;
     let mut found = Vec::new();
-    for (task, stands, calls) in calling {
+    for (task, stands, calls, home) in calling {
         if persons.get(&task) != Some(&Some(person)) {
             continue;
         }
@@ -573,6 +582,7 @@ fn at_turn_in(
             mark: mark_of(stands, latest),
             since: stands.since,
             stood: None,
+            home,
         });
     }
     Ok(found)
