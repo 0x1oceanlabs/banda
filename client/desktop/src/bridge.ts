@@ -79,8 +79,9 @@ export const BRIDGE = bridge({
     HostEntry
   >(),
   /** Takes host `name` out of `hosts.toml`, the rest kept, and ends its
-   * ssh; its Projects stay there. */
-  hostRemove: invoke<[name: string]>(),
+   * ssh; its Projects stay there. One handed is let go of by the host key
+   * its row showed (#3020). */
+  hostRemove: invoke<[name: string, hostKey: string | null]>(),
   /** What is at `ssh`, with `banda` or this build's own, starting nothing
    * there: Test connection, and Add's Connect. An empty `banda` is none. */
   hostTest: invoke<[ssh: string, banda: string | null], HostTest>(),

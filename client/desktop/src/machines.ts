@@ -124,10 +124,10 @@ export function machinesAnswers(latency: number) {
     ],
     // One its own machine's engine hands is let go of there too.
     hostRemove: [
-      text,
-      ([name]) =>
+      Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)]),
+      ([name, hostKey]) =>
         Effect.flatMap(ownHands, ({ unhand }) =>
-          Hosts.use((hosts) => hosts.remove(name, unhand))
+          Hosts.use((hosts) => hosts.remove(name, unhand, hostKey ?? undefined))
         ),
     ],
     hostTest: [

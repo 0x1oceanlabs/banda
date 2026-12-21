@@ -743,7 +743,7 @@ function HostRow({
   const remove = () => {
     setRemoving(false)
     void ask(async () => {
-      await device.hosts.remove(key)
+      await device.hosts.remove(key, state.handed && state.hostKey)
       forgetNamed(key)
     })
   }
