@@ -215,6 +215,21 @@ it.effect(
       expect(main!.webContents.heard).toEqual([
         [BRIDGE.popped.asked.name, asked],
       ])
+      // The main page also handles a Task's +, without covering its tab.
+      const tab = {
+        open: {
+          project: "p",
+          pane: { kind: "terminal", args: {} },
+          from: "p-1",
+          place: "group",
+        },
+      } as const
+      yield* ask([tab], from(made[0]!))
+      expect(front).toEqual([main])
+      expect(main!.webContents.heard.at(-1)).toEqual([
+        BRIDGE.popped.asked.name,
+        tab,
+      ])
       // Its window closed, it asks nothing more.
       made[0]!.close()
       main!.webContents.heard.length = 0
