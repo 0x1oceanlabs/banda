@@ -1,33 +1,45 @@
 # Banda
 
-A tiling workspace for working with Agents: a desktop app first, then your own
-server or our cloud, then teams.
+![Get your gang together.](docs/images/gang.png)
 
-![Banda: a Project with a Thread and a terminal side by side](docs/images/banda.png)
+**Banda is an open-source workspace for you, your team, and your AI agents.**
 
-Each folder you work in is a Project. In it, Panes sit side by side in columns you scroll
-through: Threads where you work with an Agent (Claude Code or Codex), the
-terminal, a browser, the Diff of what changed. You work with Agents you
-already have, in the folders you already have.
+Choose your agents. Connect your computers. Keep your work yours.
 
-Banda runs on Linux (x64), macOS (Apple silicon) and Windows (x64). It
-comes as two apps side by side: **Banda**, the Stable, a Dev promoted on
-Roma's word, and **Banda Dev**, published after each green push to
-`main`. Each keeps its own data and settings. The commands below install
-Banda; for Banda Dev, take the `banda-dev` cask or files instead.
+[**Download**](https://github.com/0x1oceanlabs/banda/releases/latest) ·
+[Website](https://banda.so) · [Install](#install-it) ·
+[Team setup](docs/team-server.md) · [Contributing](CONTRIBUTING.md)
+
+![A demo Task in Banda beside the poster for Basement Radio](docs/images/banda.png)
+
+## What you can do
+
+- **Bring your own Agent.** Use Claude Code, Codex, Antigravity, Grok Build,
+  or any Agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com/).
+- **Work side by side.** Open a terminal, browser, file or diff beside a
+  conversation. The Inbox shows which Agents need you.
+- **Switch Agents mid-conversation.** Banda keeps the conversation and
+  gives the next Agent a selection of its history.
+- **Put that old ThinkPad to work.** Run Tasks on [another machine](docs/hosts.md)
+  from your laptop or invite teammates to [a shared server](docs/team-server.md).
+- **Build a tool together.** Ask one Agent to make a Banda App. Use it yourself
+  or with another Agent in the same Project.
 
 ## Install it
 
 ### macOS
 
-Install [Homebrew](https://brew.sh), then Banda from our tap:
+On Apple silicon, install Banda with [Homebrew](https://brew.sh).
 
 ```sh
 brew install --cask 0x1oceanlabs/banda/banda
 ```
 
-Open **Banda** from Applications. The app is signed ad hoc and is not
-notarized yet; the cask removes its quarantine so macOS lets it open.
+Open **Banda** from Applications. The build is signed ad hoc and isn't
+notarized. The cask removes the quarantine flag.
+
+<details>
+<summary>Mac login items and uninstalling</summary>
 
 Banda's engine, which runs your Agents, starts as you log in to the Mac,
 and keeps running if the app quits unexpectedly. macOS says "Background
@@ -44,12 +56,12 @@ Agents, and so does logging out.
 - `brew uninstall --zap --cask banda` removes everything, the login
   start too. A plain `brew uninstall` leaves it.
 
+</details>
+
 ### Linux
 
-Download `banda-…-x86_64.AppImage` from the
-[latest release](https://github.com/0x1oceanlabs/banda/releases/latest),
-make that file executable, and start it from the folder containing the
-download:
+Download the x64 [AppImage](https://github.com/0x1oceanlabs/banda/releases/latest)
+and run these commands in the download folder.
 
 ```sh
 chmod +x ./banda-*-x86_64.AppImage
@@ -62,14 +74,37 @@ It needs FUSE 3 and adds itself to your launcher on its first start.
 
 Download `banda-…-x64.exe` from the
 [latest release](https://github.com/0x1oceanlabs/banda/releases/latest)
-and run it: it installs for you alone, with no administrator. It is
-unsigned yet: SmartScreen warns once (**More info**, then **Run
-anyway**), and where Smart App Control is on, Windows refuses it.
+and run it. The installer works for your user without administrator rights.
+It's unsigned, so SmartScreen may warn and Smart App Control can block it.
+
+## What it needs
+
+Install an Agent on the machine where you want it to work and sign in if
+it needs an account. Banda includes adapters for Claude Code and Codex.
+To add your own ACP Agent, open **Settings → Agents**
+and enter its launch command under **Add an Agent**.
+
+Add a folder as a **Project**, start a **Task** and give your Agent a job.
+
+## What it sends
+
+You can run Banda on your own machines without a Banda account.
+If you opt in, Banda sends problem reports or usage counts to PostHog
+in the US. **Settings → Sharing** shows
+what was sent. See [the full list of events and fields](docs/sharing.md).
+
+Your Agents can send requests and project context to their providers.
+The browser connects to the sites you and your Agents open.
 
 ## Updates
 
-Banda Dev is published after a green push to `main`; Banda, when Roma
-promotes a Dev that held. The widget on the bar shows the running version and checks for a new one a minute after launch,
+<details>
+<summary>Stable and Dev releases, automatic updates and restarts</summary>
+
+Banda is the stable release. Banda Dev follows each green push to `main`.
+To install Dev, use the `banda-dev` cask or the files named `banda-dev`.
+
+The widget on the bar checks for updates a minute after launch,
 then every hour. The Banda menu's **Check for updates** checks at once.
 
 - **Linux AppImage:** downloads a new version in the background and
@@ -91,33 +126,15 @@ then every hour. The Banda menu's **Check for updates** checks at once.
 Banda and Banda Dev keep their data and settings apart from each other
 and from Banda Local, which runs from a checkout.
 
-## What it needs
-
-- **A Harness**: Claude Code (`claude`) or Codex (`codex`), installed and
-  signed in, and recent: Banda says so if it is too old. It runs as it
-  would in your terminal, so its account, its plan and its settings are
-  yours.
-
-Nothing else: Banda carries the Agent Client Protocol adapter it talks to
-each Harness through, and runs it on its own Node.
-
-## What it sends
-
-Nothing of its own unless you turn it on. There is no account, and a
-crash is kept on your machine. At the first run Banda asks whether to
-send problem reports and usage counts, both unticked; Settings → Sharing
-changes it, and shows each event exactly as it went. They go to PostHog
-(US) with a random ID, no IP and no location, and only from a released
-Banda: the code that sends is `platform/sharing`, and nothing else does.
-[docs/sharing.md](docs/sharing.md) lists every event and every field.
-Your Agents talk to their providers as they do in a terminal, and the
-browser loads the pages you or your Agents open.
+</details>
 
 ## Build it
 
-How it is built: [`docs/architecture.md`](docs/architecture.md), the
-decisions in [`docs/adr/`](docs/adr/), the words in
-[`GLOSSARY.md`](GLOSSARY.md). How to help: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+[Architecture](docs/architecture.md) · [Decisions](docs/adr/) ·
+[Glossary](GLOSSARY.md) · [Contributing](CONTRIBUTING.md)
+
+<details>
+<summary>Run, test and package Banda from source</summary>
 
 ### Run it from a checkout
 
@@ -136,9 +153,8 @@ it runs beside an installed Banda without touching its Projects (ADR 0033).
 `BANDA_CHANNEL=stable` or `dev`, set for `cargo build` and the window's
 build alike, makes it Banda or Banda Dev instead.
 
-Without `~/.config/banda-local/harnesses.toml` the engine offers Claude Code
-and Codex. To try the window without a paid model, list the fake agent
-there instead:
+To try the window without a paid model on Linux, put this in
+`~/.config/banda-local/harnesses.toml`:
 
 ```toml
 [[harness]]
@@ -161,7 +177,7 @@ It builds the tree and opens a Banda Local window from it, with a trial
 of its own in `~/.local/state/banda-trial/<slug>`: its Projects and
 settings never touch the Banda you work in, and trials of several
 branches run at once. The fake agent is its Harness, so a trial costs no
-tokens; `--real` offers Claude Code and Codex instead, `--fresh` forgets
+tokens; `--real` offers real Agents instead, `--fresh` forgets
 the trial's Projects, `--no-build` starts what was built last, `--list` and
 `--forget` look after the trials. Set `CARGO_TARGET_DIR` to one folder
 for every tree and only Banda's own crates build again.
@@ -203,8 +219,14 @@ scripts/check.sh               # everything: Rust, types, lints, tests, the wind
 scripts/check.sh --no-window   # without the window's end-to-end tests
 ```
 
+</details>
+
 ## License
 
 Banda is under the [Apache License 2.0](LICENSE). It includes code from T3
 Code, Ghostty and the Nerd Fonts under their MIT licenses; [`NOTICE`](NOTICE)
 says which and where.
+
+---
+
+**Let's keep computers personal.**
