@@ -361,12 +361,13 @@ function ShowCard({ name }: { name?: string }) {
 }
 
 /** Another machine's icon on its Tasks, on or off (#4821): the new list
- * draws `named` and `icon` alike, so the file's three ways are two here. */
+ * draws `named` and `icon` alike, so the file's three ways are two here;
+ * on writes `icon`, as the row says. */
 const OnTasks: CustomRow = ({ row, setting, set }) => (
   <Switch
     label={row.title}
     on={setting?.value !== "off"}
-    onChange={(on) => set(tomlOf(on ? "named" : "off"))}
+    onChange={(on) => set(tomlOf(on ? "icon" : "off"))}
   />
 )
 

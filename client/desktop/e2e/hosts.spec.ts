@@ -3305,6 +3305,9 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   await shot(page, "show-rows-off")
 
   await icon.click()
+  await expect
+    .poll(() => readFileSync(shownIn, "utf8"))
+    .toMatch(/rows = "icon"/)
   await expect(mark).toHaveText("arc")
 
   // Written by hand, the card follows: either way with the icon is on.
