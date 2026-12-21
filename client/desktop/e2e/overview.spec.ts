@@ -2,9 +2,11 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import {
+  atDoor,
   firstThread,
   GLASS,
   newTile,
+  sized,
   startWindow,
   wallpaper,
   type Window,
@@ -14,6 +16,7 @@ let window: Window
 test.afterEach(async () => window?.close())
 
 test("the open overview follows the theme and keeps the desk's glass tinted once", async () => {
+  test.skip(atDoor(), "the desk's glass is the desktop's")
   window = await startWindow({
     old: true,
     look: 'mode = "light"\n[motion]\noff = true\n',
@@ -337,7 +340,7 @@ test("the overview zooms live workspaces, reverses halfway, and returns focus af
 
 test("overview frames stay aligned on resize, and reduced motion and motion off land immediately", async () => {
   window = await startWindow({ old: true, look: 'mode = "dark"\nradius = 0\n' })
-  const { page, app, dir } = window
+  const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   await expect(composer).toBeFocused()
   const id = await thread.getAttribute("data-tile")
@@ -359,10 +362,7 @@ test("overview frames stay aligned on resize, and reduced motion and motion off 
   await page.screenshot({
     path: "test-results/overview-polished-dark-square.png",
   })
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]!.setContentSize(720, 650)
-  )
-  await page.setViewportSize({ width: 720, height: 650 })
+  await sized(window, 720, 650)
   await expect
     .poll(async () => {
       const [over, under] = await Promise.all([

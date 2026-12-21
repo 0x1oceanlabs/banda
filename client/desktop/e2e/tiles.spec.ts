@@ -22,6 +22,7 @@ import { writeFileSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test"
 import { install, read, reset, resetTexts } from "./motion-probe"
 import {
+  atDoor,
   FREE,
   newTerminal,
   openNew,
@@ -221,6 +222,10 @@ const fitted = async (page: Page) => {
 }
 
 test("a terminal and a browser's page take each size their Tile gives them, and what their Pane keeps inside it", async () => {
+  test.skip(
+    atDoor(),
+    "a key goes into a browser's page by the desktop's Electron"
+  )
   test.setTimeout(120_000)
   site = createServer((_, response) => {
     response.writeHead(200, { "content-type": "text/html" })
