@@ -12901,6 +12901,45 @@ async fn a_side_chat_goes_on_when_the_question_closes_or_is_rewound_away() {
     assert!(!last_reply(&done).contains("Which layout"));
 }
 
+/// The Task hears of the files, never of the discussion. It opens no
+/// turn and its Agent sees the notice once, on the next prompt.
+#[tokio::test]
+async fn the_task_hears_once_when_a_side_chat_changes_files() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, first) = world.finish(None, "remember apples").await;
+    let side = world.side_chat(&task).await.unwrap();
+    world.finish(Some(&side), "what do you remember").await;
+    assert_eq!(notices(&world.thread(&task).await), notices(&first));
+
+    let waiting = world.send(Some(&task), "please ask first").await;
+    let before = world.until(&task, asking).await;
+    let item = open(&before).unwrap().0;
+    world
+        .finish(Some(&side), "please edit the notes in private")
+        .await;
+    let after = world.thread(&task).await;
+    let line = r#"Side chat changed "/work/notes.md"."#;
+    assert_eq!(notices(&after), [line]);
+    assert_eq!(after.turns.len(), before.turns.len());
+    assert_eq!(state(&after, &waiting["turn"]), Some(TurnState::Running));
+    assert_eq!(open(&after).unwrap().0, item);
+    world.answer(item, "reject").await;
+    world.until(&task, settled(2)).await;
+    let (_, read) = world.finish(Some(&task), "what did you read").await;
+    let prompt = last_reply(&read);
+    assert_eq!(prompt.matches(line).count(), 1, "{prompt}");
+    assert!(!prompt.contains("in private"), "{prompt}");
+    let (_, again) = world.finish(Some(&task), "what did you read").await;
+    assert!(!last_reply(&again).contains(line));
+    let (_, ordinary) = world.finish(Some(&task), "edit the notes").await;
+    assert_eq!(
+        notices(&ordinary),
+        [line],
+        "only the side chat reports back"
+    );
+}
+
 /// The latest side chat is the one opened, while its Task went no
 /// further; then a new one is made, which knows what came since.
 #[tokio::test]

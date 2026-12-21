@@ -30,8 +30,8 @@ Roma chose on 2026-12-21, each by a Question:
 ## Decision
 
 1. **A side chat is a fork of its Task's session** (ADR 0027) at the last
-   turn that may fork. It knows all the Task knew there, and nothing is
-   written into the Task. None of the Task's entries is copied, so nothing
+   turn that may fork. It knows all the Task knew there. The conversation
+   stays in the side chat. None of the Task's entries is copied, so nothing
    is found twice and no Question stands twice. The digest of ADR 0034 is
    not made: the session itself carries what the Task knows.
 
@@ -51,6 +51,12 @@ Roma chose on 2026-12-21, each by a Question:
    stays the Task's, so the fork reads the prompt cache the Task wrote.
    These are words and no fence: its mode and its rights are the Task's.
    Banda sets no bound of its own (ADR 0109).
+
+   As agreed with the outcome button on 2026-12-21 (#4909), a turn that
+   changed files leaves **one notice** in the Task (#5003). The Agent
+   reads it with the next message. It names the files changed by completed
+   tool calls, or how many when their names do not fit.
+   The notice starts no turn and answers no Question.
 
 5. **It goes with its Task.** A Task is deleted with its side chats, once
    they rest. A Task that moves to another Project or machine leaves them

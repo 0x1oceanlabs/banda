@@ -63,6 +63,14 @@ test("a side chat opens as a tab of its Task's card, knows the Task, and leaves 
       .filter({ hasText: "Side chat" })
   ).toHaveCount(1)
 
+  // Only an edit is reported back. The request and the reply stay here.
+  await box.fill("Please edit the notes")
+  await box.press("Enter")
+  await expect(
+    logs.first().getByText('Side chat changed "/work/notes.md".')
+  ).toBeVisible()
+  await expect(logs.first().getByText("Please edit the notes")).toHaveCount(0)
+
   wallpaper(dir)
   for (const mode of ["light", "dark"] as const)
     for (const width of [1440, 728]) {

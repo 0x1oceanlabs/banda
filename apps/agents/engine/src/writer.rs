@@ -261,6 +261,11 @@ fn end(
     // E3).
     let (own, edits) = store::turn_calls(tx.sql(), turn.thread, turn.id)?;
     let changed_lines = changes::lines_of(&own, &edits);
+    if let Some(task) = store::sides::of(tx.sql(), turn.thread)?
+        && let Some(line) = changes::side_notice(&own, &edits)
+    {
+        crate::notices::post(tx, author, task, &line)?;
+    }
     store::set_changed_lines(tx.sql(), turn.id, changed_lines)?;
     let ended = Fact::TurnEnded {
         turn: turn.id,

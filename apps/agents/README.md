@@ -54,6 +54,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   window it is the Pane `agents.side` (`thread/SidePane.tsx`), the Task's
   own drawn under another kind, which the item action `agents.side.open`
   opens in the Task's Group: from the card's +, its menus and `/side`.
+  When a side turn ends, `writer::end` posts one notice in its Task.
+  `changes::side_notice` uses the Changed files calculation on completed
+  tool calls only, including those of sub-agents. Only the changed paths
+  are named, or their count if too long. As with other notices the Agent
+  reads it with its next prompt. Shell writes without a reported diff and
+  later edits by a background sub-agent are outside that turn's list.
 
 - **A Task is of a kind** (ADR 0185): an ordinary one, or an Arc, which
   keeps its Person's work in view (`TaskKind`, `agents_threads.kind`, on
