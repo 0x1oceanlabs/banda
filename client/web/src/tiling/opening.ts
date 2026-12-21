@@ -351,15 +351,16 @@ export function openingHere(
 /**
  * Shows a Pane in the tile of the card's side panel that the Pane `from`
  * is not in, so both are in sight, as Files' Follow its file (#4635;
- * Roma, 2026-12-21). One of its kind there takes its args, the one that
- * shows the same or else the one in front; a tab of `from`'s own tile that
- * shows the same goes over, and with neither one opens there, the panel
- * split for it. It comes to the front, never over the Pane the Person is
- * in, and the focus stays where it is.
+ * Roma, 2026-12-21). One that shows the same takes its args, and from
+ * `from`'s own tile goes over; else one of its kind there does, the one in
+ * front first; else one opens there, the panel split for it. It comes to
+ * the front, never over the Pane the Person is in, and the focus stays
+ * where it is.
  *
  * Only a Pane of the card's own Task is taken. While `from` is not in
  * sight itself, behind another tab or in a panel hidden, or the card draws
- * no two `sides`, one there takes its args still, and nothing else moves.
+ * no two `sides`, one there takes its args still, and nothing else moves;
+ * so it is for a Pane on no tile of the card (`apartThere`).
  *
  * One step at a time: asked again of what it drew, it gives the next one,
  * and none once it stands so.
@@ -376,30 +377,32 @@ export function apart(
   const own = card?.tiles.findIndex(({ panes }) =>
     panes.some((entry) => entry.id === from)
   )
-  if (!card?.thread || own === undefined || own < 0) return undefined
+  if (!card?.thread || own === undefined || own < 0)
+    return apartThere(workspaces, project, pane, from)
   const wanted = { project, pane }
   const same = (entry: Entry) => samePane(entry, wanted, identityOf)
   const mine = card.tiles[own]
   const other = card.tiles[1 - own]
   const front = other?.panes[other.front]
+  const here = mine.panes.find(same)
   const there =
     other?.panes.find(same) ??
+    here ??
     [front, ...(other?.panes ?? [])].find((entry) => kin(entry, wanted))
   const taken = there && taking(there, wanted)
   if (taken) return taken
   if (!sides || card.whole === "agent" || mine.panes[mine.front]?.id !== from)
     return undefined
-  if (there) {
-    const focus = focused(workspaces)
-    if (there === front || !focus || other.panes.includes(focus))
-      return undefined
-    return focusEntry(focusEntry(workspaces, there.id), focus.id)
-  }
-  const here = mine.panes.find(same)
-  if (here) {
+  if (there && there === here) {
     const spot = other ? { tile: 1 - own, at: other.panes.length } : "below"
     const plan = tabMoved(workspaces, leads, here.id, spot)
     return plan && { command: plan.command, focus: false }
+  }
+  if (there) {
+    const focus = focused(workspaces)
+    if (there === front || !focus || other?.panes.includes(focus))
+      return undefined
+    return focusEntry(focusEntry(workspaces, there.id), focus.id)
   }
   const last = other?.panes.findLast((entry) => entry !== card.beside)
   // Not `again`, so the same file two windows follow opens once; but one
@@ -425,18 +428,26 @@ export function apart(
   }
 }
 
-/** As `apart`, in the old window, which has no such tiles: the last Pane
- * of its kind on the workspace takes its args, and with none nothing
- * opens. */
-export function apartBefore(
+/** As `apart`, where there are no such tiles, as in the old window or a
+ * Task's own: beside `from`, in its Group or its workspace's Panes in
+ * none, the Pane that shows the same takes its args, else the last of its
+ * kind, and with none nothing opens. */
+export function apartThere(
   workspaces: Workspaces,
   project: ProjectId,
-  pane: PaneState
-): Step {
+  pane: PaneState,
+  from: string
+): Plan | undefined {
   const wanted = { project, pane }
-  const there = current(workspaces)
-    .columns.flatMap((column) => column.entries)
-    .findLast((entry) => kin(entry, wanted))
+  const spot = find(workspaces, from)
+  const columns = spot ? workspaces.list[spot.workspace].columns : []
+  const group = spot && columns[spot.column].group
+  const beside = columns
+    .filter((column) => column.group === group)
+    .flatMap((column) => column.entries)
+  const there =
+    beside.find((entry) => samePane(entry, wanted, identityOf)) ??
+    beside.findLast((entry) => kin(entry, wanted))
   return there && taking(there, wanted)
 }
 

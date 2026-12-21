@@ -495,9 +495,9 @@ stay his to change.
      Pane, and while text or lines are picked or a comment is written
      there. It moves only while the turn runs. *Amended 2026-12-21
      (#4635):* in the new window the side panel splits, Files in one tile
-     and the followed file in the other. The window picks the Pane: the
-     file of the same Task in that other tile, else one it opens; a file in
-     Files' own tile is left be. The focus stays, and nothing comes over
+     and the followed file in the other. The window picks the Pane, of
+     the same Task: the one that shows that file, which goes over from
+     Files' own tile, else the file in the other tile, else one it opens. The focus stays, and nothing comes over
      the Pane the Person is in.
    - **The turn's marks** are `git.diff`'s Turn, with what its tool calls
      changed outside the folder, or `agents.changes` where git kept no

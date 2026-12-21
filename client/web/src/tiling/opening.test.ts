@@ -8,7 +8,13 @@ import { keptOf, viewOf } from "./arrange"
 import { besideIn, cardOf, closedIn as closedBy } from "./card"
 import { NO_FACTS } from "./engine"
 import { type Column, type Entry, focused, type Workspaces } from "./model"
-import { apart, openingFrom, openingHere, reopening } from "./opening"
+import {
+  apart,
+  apartThere,
+  openingFrom,
+  openingHere,
+  reopening,
+} from "./opening"
 import { hear, look, predict, unseen } from "./unheard"
 
 /** As the card reads it, by the registry's identity. */
@@ -295,6 +301,33 @@ describe("Follow's file in sight beside the tree (#4635)", () => {
       ["git.diff", "*a.ts 2"],
       ["*files.files"],
     ])
+  })
+
+  test("the file it goes to is one tab, not two: from the tree's own tile it goes over to the other's files", () => {
+    const own = tile(tree, file("a.ts"))
+    expect(followed([agent, own, tile(file("b.ts"))]).tiles).toEqual([
+      ["*files.files"],
+      ["b.ts", "*a.ts 2"],
+    ])
+  })
+
+  test("in no card, the file of the tree's own Group that shows the same takes the line, else the last one there goes on", () => {
+    const [a, b] = [file("a.ts"), file("b.ts")]
+    const theirs = column(newId(), [file("a.ts")], newId())
+    const taken = (path: string, ...columns: Column[]) => {
+      const command = apartThere(
+        workspaces(columns, []),
+        project,
+        { kind: "files.file", args: { path, line: 2 } },
+        tree.id
+      )?.command
+      return command?.method === "workspaces.update"
+        ? command.params.pane
+        : undefined
+    }
+    expect(taken("a.ts", theirs, tile(tree, a, b))).toBe(a.id)
+    expect(taken("c.ts", tile(tree), tile(a, b), theirs)).toBe(b.id)
+    expect(taken("a.ts", tile(tree), theirs)).toBeUndefined()
   })
 
   test("nothing opens while the tree is behind another tab, its panel hidden, or in no Task's card", () => {

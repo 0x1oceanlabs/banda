@@ -61,8 +61,8 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
     tree.getByRole("treeitem", { name, exact: true })
   await row("src").click()
   await expect(row("util.ts")).toBeVisible()
-  // A file the Person opened from it is a tab of its own, which Follow
-  // leaves be.
+  // A file the Person opened from it stays a tab beside it while Follow
+  // goes to others.
   await row("README.md").dblclick()
   const readme = page.getByRole("region", { name: "README.md", exact: true })
   await expect(readme).toBeVisible()

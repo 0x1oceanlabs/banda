@@ -21,7 +21,7 @@ import {
 import { inSight } from "../tiling/beside"
 import {
   apart,
-  apartBefore,
+  apartThere,
   closing,
   openingFrom,
   openingHere,
@@ -62,7 +62,7 @@ export function useFrame({
       open: (project, pane, from, place) => {
         if (place === "apart") {
           if (!parts.here.get().next)
-            return change((w) => apartBefore(w, project, pane))
+            return change((w) => apartThere(w, project, pane, from))
           // Asked until it stands: opened or gone over, given its line,
           // then brought to the front. What drew nothing, as one refused,
           // is not asked again.
