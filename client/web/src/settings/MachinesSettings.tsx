@@ -56,7 +56,12 @@ import {
   withRefused,
   writeMachine,
 } from "./machine-settings"
-import { cleanNamed, forgetNamed, useStatus } from "@banda/ui/hooks/use-status"
+import {
+  cleanNamed,
+  everNamed,
+  forgetNamed,
+  useStatus,
+} from "@banda/ui/hooks/use-status"
 import { shownProjects } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import {
@@ -97,7 +102,6 @@ import {
   awakeValue,
   awayWords,
   type Beside,
-  besideOf,
   foundNamed,
   iconLeft,
   installSteps,
@@ -115,6 +119,7 @@ import {
   shownOn,
   testWords,
   nearOffered,
+  OLDER_HERE,
   olderWords,
   servedWords,
   Told,
@@ -161,7 +166,7 @@ const shownBeside = (
   ...(here ? [here] : []),
   ...hosts
     .filter((one) => one.name !== except)
-    .map((one) => besideOf(one.name, one.named)),
+    .map(({ name, named }) => (everNamed(name) ? named : { name: named.name })),
 ]
 
 /** How often an open row reads its machine's last round trip. */
@@ -424,7 +429,11 @@ function ThisMachine({
       ? /^banda (\S+)/.exec(status.engine)?.[1]
       : undefined
   const set = (key: "name" | "icon", value: string | null) =>
-    void ask(() => writeMachine(engine, key, value))
+    void ask(() =>
+      writeMachine(engine, key, value).catch((error: unknown) => {
+        throw key === "icon" && lacksIcon(error) ? new Told(OLDER_HERE) : error
+      })
+    )
   // What machine.toml changed of what Banda finds, to take out.
   const changed = found
     ? (["name", "icon"] as const).filter((key) => now[key] !== found[key])

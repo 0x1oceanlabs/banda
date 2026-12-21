@@ -145,10 +145,6 @@ export type Settled = {
  * is no icon of its own. */
 export type Beside = { name: string; icon?: MachineIcon }
 
-/** Machine `key` of `hosts.toml`, shown as `named`, as one beside. */
-export const besideOf = (key: string, named: Named): Beside =>
-  named.name === key && named.icon === "desktop" ? { name: key } : named
-
 /** What Add makes of a new machine that names itself `found`, beside the
  * machines shown (`shown`: this one and the others): its name numbered
  * and a sign for its icon, as each clashes (decision 3). */
@@ -288,6 +284,11 @@ export const renameWords = (name: string) => `Rename ${name} when it is back`
 /** Why machine `name` did not take the icon picked (`lacksIcon`). */
 export const olderWords = (name: string) =>
   `${name} runs an older Banda, which does not have this icon. Update it there first.`
+
+/** Why this machine did not: its engine runs on until nothing works, after
+ * the window took an update. */
+export const OLDER_HERE =
+  "Banda has not restarted on its update here yet. Pick this icon once it has."
 
 /** Why whether another machine stays awake on power cannot be set now, as
  * its name cannot (ADR 0097). */

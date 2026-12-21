@@ -2,7 +2,13 @@ import type { Engine, Status } from "@banda/contract"
 import { MACHINE_NAMED } from "@banda/contract/machines"
 import { cleanText, followThisNamed, forgetNamed } from "./use-status"
 import { afterEach, expect, test, vi } from "vitest"
-import { cleanNamed, followNamed, seenNamed, useSeenNamed } from "./use-status"
+import {
+  cleanNamed,
+  everNamed,
+  followNamed,
+  seenNamed,
+  useSeenNamed,
+} from "./use-status"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -118,6 +124,7 @@ test("a machine taken out is forgotten: added again, it is its key until its fir
   open({ name: "Cloud 2", icon: "tower" })
   stop()
   expect(seenNamed("box")).toEqual({ name: "Cloud 2", icon: "tower" })
+  expect(everNamed("box")).toBe(true)
 
   forgetNamed("box")
   expect(seenNamed("box")).toEqual({ name: "box", icon: "desktop" })
@@ -127,6 +134,7 @@ test("a machine taken out is forgotten: added again, it is its key until its fir
   // Forgetting one never seen changes nothing.
   forgetNamed("never")
   expect(seenNamed("never")).toEqual({ name: "never", icon: "desktop" })
+  expect(everNamed("never")).toBe(false)
 })
 
 test("this machine's own name and icon come from its welcome and each change, cleaned, and nothing is kept on the device", () => {

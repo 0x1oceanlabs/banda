@@ -55,7 +55,7 @@
   "x-class": "machine",
   "$defs": {
     "MachineIcon": {
-      "description": "The icons a host may take, each one of Lucide's, drawn in the text's\ncolour (ADR 0095, decision 1). None of them is drawn like an account's\nemblem (ADR 0093), and no colour sets one machine apart: colour is the\naccount's.",
+      "description": "The icons a host may take, each one of Lucide's, drawn in the text's\ncolour (ADR 0095, decision 1): ten devices, and the signs, which say\nnothing of the host and tell two of a kind apart (#4878). None of them\nis drawn like an account's emblem (ADR 0093), and no colour sets one\nmachine apart: colour is the account's.",
       "oneOf": [
         {
           "description": "A laptop: Lucide's `laptop`.",
@@ -106,6 +106,156 @@
           "description": "A tablet: `tablet`.",
           "type": "string",
           "const": "tablet"
+        },
+        {
+          "description": "An anchor, a sign: `anchor`.",
+          "type": "string",
+          "const": "anchor"
+        },
+        {
+          "description": "A sailboat, a sign: `sailboat`.",
+          "type": "string",
+          "const": "sailboat"
+        },
+        {
+          "description": "A rocket, a sign: `rocket`.",
+          "type": "string",
+          "const": "rocket"
+        },
+        {
+          "description": "A plane, a sign: `plane`.",
+          "type": "string",
+          "const": "plane"
+        },
+        {
+          "description": "A bike, a sign: `bike`.",
+          "type": "string",
+          "const": "bike"
+        },
+        {
+          "description": "A tent, a sign: `tent`.",
+          "type": "string",
+          "const": "tent"
+        },
+        {
+          "description": "A mountain, a sign: `mountain`.",
+          "type": "string",
+          "const": "mountain"
+        },
+        {
+          "description": "A pine, a sign: `tree-pine`.",
+          "type": "string",
+          "const": "pine"
+        },
+        {
+          "description": "A palm, a sign: `tree-palm`.",
+          "type": "string",
+          "const": "palm"
+        },
+        {
+          "description": "A leaf, a sign: `leaf`.",
+          "type": "string",
+          "const": "leaf"
+        },
+        {
+          "description": "A flower, a sign: `flower`.",
+          "type": "string",
+          "const": "flower"
+        },
+        {
+          "description": "A clover, a sign: `clover`.",
+          "type": "string",
+          "const": "clover"
+        },
+        {
+          "description": "A cherry, a sign: `cherry`.",
+          "type": "string",
+          "const": "cherry"
+        },
+        {
+          "description": "An apple, a sign: `apple`.",
+          "type": "string",
+          "const": "apple"
+        },
+        {
+          "description": "A flame, a sign: `flame`.",
+          "type": "string",
+          "const": "flame"
+        },
+        {
+          "description": "A snowflake, a sign: `snowflake`.",
+          "type": "string",
+          "const": "snowflake"
+        },
+        {
+          "description": "An umbrella, a sign: `umbrella`.",
+          "type": "string",
+          "const": "umbrella"
+        },
+        {
+          "description": "A cat, a sign: `cat`.",
+          "type": "string",
+          "const": "cat"
+        },
+        {
+          "description": "A dog, a sign: `dog`.",
+          "type": "string",
+          "const": "dog"
+        },
+        {
+          "description": "A bird, a sign: `bird`.",
+          "type": "string",
+          "const": "bird"
+        },
+        {
+          "description": "A fish, a sign: `fish`.",
+          "type": "string",
+          "const": "fish"
+        },
+        {
+          "description": "A rabbit, a sign: `rabbit`.",
+          "type": "string",
+          "const": "rabbit"
+        },
+        {
+          "description": "A turtle, a sign: `turtle`.",
+          "type": "string",
+          "const": "turtle"
+        },
+        {
+          "description": "A ghost, a sign: `ghost`.",
+          "type": "string",
+          "const": "ghost"
+        },
+        {
+          "description": "A guitar, a sign: `guitar`.",
+          "type": "string",
+          "const": "guitar"
+        },
+        {
+          "description": "A heart, a sign: `heart`.",
+          "type": "string",
+          "const": "heart"
+        },
+        {
+          "description": "A spade, a sign: `spade`.",
+          "type": "string",
+          "const": "spade"
+        },
+        {
+          "description": "A gem, a sign: `gem`.",
+          "type": "string",
+          "const": "gem"
+        },
+        {
+          "description": "A feather, a sign: `feather`.",
+          "type": "string",
+          "const": "feather"
+        },
+        {
+          "description": "A castle, a sign: `castle`.",
+          "type": "string",
+          "const": "castle"
         }
       ]
     },

@@ -10,7 +10,6 @@ import {
   awakeOn,
   awakeSaid,
   awakeValue,
-  besideOf,
   ended,
   failedWords,
   foundNamed,
@@ -142,14 +141,12 @@ test("an older engine, which has not the sign, leaves the machine its icon, and 
 })
 
 test("a machine never heard has no icon to clash with, and its name counts (#4878)", () => {
-  const unheard = besideOf("arc", { name: "arc", icon: "desktop" })
-  const mini = { name: "arc", icon: "desktop" as const }
-  expect(settle(mini, [unheard])).toEqual({
-    named: { name: "arc 2", icon: "desktop" },
-    sameName: "arc",
+  const mini = { name: "mini", icon: "desktop" as const }
+  expect(settle(mini, [{ name: "mini" }])).toEqual({
+    named: { name: "mini 2", icon: "desktop" },
+    sameName: "mini",
   })
-  const heard = besideOf("arc", { name: "Studio", icon: "desktop" })
-  expect(settle(mini, [heard]).named.icon).toBe("anchor")
+  expect(settle({ ...mini, name: "studio" }, [mini]).named.icon).toBe("anchor")
 })
 
 test("a member who adds a machine is told of a name that stays shared, and of no icon (#4078)", () => {
