@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
-import { firstThread, newTerminal, startWindow, type Window } from "./window"
+import { draftTask, terminalIn, startWindow, type Window } from "./window"
 
 let window: Window
 let site: Server
@@ -19,7 +19,7 @@ test("Thread web links open in Banda, Ctrl+click externally, including a popped 
   })
   await new Promise<void>((done) => site.listen(0, "127.0.0.1", done))
   const address = `http://127.0.0.1:${(site.address() as AddressInfo).port}/path?q=one#two`
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
   // Record the real desktop route without launching another application.
   await app.evaluate(({ shell }) => {
@@ -31,7 +31,7 @@ test("Thread web links open in Banda, Ctrl+click externally, including a popped 
   })
   const external = () =>
     app.evaluate(() => (globalThis as { linkOpens?: string[] }).linkOpens)
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill(
     `[Destination](${address})\n\nhttps://github.com/0x1oceanlabs/banda/issues/493?example=long-address-for-display&source=thread#discussion`
   )
@@ -60,11 +60,10 @@ test("Thread web links open in Banda, Ctrl+click externally, including a popped 
   expect(page.url()).toContain("app://banda")
   await expect(thread).toBeVisible()
 
-  await thread.getByRole("button", { name: "Pane menu" }).click()
-  const [popped] = await Promise.all([
-    app.waitForEvent("window"),
-    page.getByRole("menuitem", { name: "In its own window" }).click(),
-  ])
+  await composer.click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
   await popped.waitForLoadState()
   const poppedLink = popped
     .locator('[data-slot="markdown"]')
@@ -73,13 +72,14 @@ test("Thread web links open in Banda, Ctrl+click externally, including a popped 
   await expect.poll(external).toEqual([address, address])
   await poppedLink.focus()
   await poppedLink.press("Enter")
-  await expect(page.locator("webview")).toHaveCount(2)
+  // Its browser came along with the Task, and the link opens beside it.
+  await expect(popped.locator("webview")).toHaveCount(2)
   expect(await external()).toEqual([address, address])
   expect(popped.url()).toContain("#pane/")
 })
 
 test("a terminal's paths open in Files at their line, and Ctrl+click opens them in their app", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
   const project = join(dir, "root", "Work")
   const notes = join(project, "notes.txt")
@@ -93,7 +93,7 @@ test("a terminal's paths open in Files at their line, and Ctrl+click opens them 
   })
   const outside = () =>
     app.evaluate(() => (globalThis as { pathOpens?: string[] }).pathOpens)
-  const screen = await newTerminal(page)
+  const screen = await terminalIn(window)
   writeFileSync(notes, "Notes\nsecond\nthird\n")
   await screen.click()
   // The path, line and column as a compiler prints them, on the first row.
@@ -129,9 +129,9 @@ test("a terminal's paths open in Files at their line, and Ctrl+click opens them 
 })
 
 test("a reply's note is a click away and back, in its own reply, and says its words on hover", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const replies = thread.locator("[data-quotable]")
   const filler = Array.from({ length: 40 }, (_, n) => `Filler line ${n}.`)
   for (const [n, [name, more]] of (
