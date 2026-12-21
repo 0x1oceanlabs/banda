@@ -15,7 +15,6 @@ import type { InboxPiece } from "@banda/ui/pane"
 import {
   type Doings,
   heardDoing,
-  leftOf,
   NOTHING_DOING,
   placed,
   withLeft,
@@ -33,10 +32,7 @@ export function takeInbox(
     case "listed":
       // Said again whole, as on a reconnect.
       return {
-        list: leftKept(
-          withLeft(piece.list as unknown as ThreadList),
-          view?.list
-        ),
+        list: withLeft(piece.list as unknown as ThreadList),
         doings: view?.doings ?? NOTHING_DOING,
       }
     case "moved": {
@@ -53,10 +49,7 @@ export function takeInbox(
       const now = list as unknown as ThreadList
       return {
         ...view,
-        list:
-          "went" in (piece.head ?? {})
-            ? leftKept(withLeft(now), view.list)
-            : now,
+        list: "went" in (piece.head ?? {}) ? withLeft(now) : now,
       }
     }
     case "doing":
@@ -70,27 +63,4 @@ export function takeInbox(
         }
       )
   }
-}
-
-/**
- * `list` with those that left as `was` had them, each the same one where the
- * engine says it again: the window follows a Thread that left once, by
- * which ones it was told before (`Watches`), so only one new is news.
- */
-export function leftKept(
-  list: ThreadList,
-  was: ThreadList | undefined
-): ThreadList {
-  const before = was && leftOf(was)
-  const left = leftOf(list)
-  if (!before || !left || before.length > left.length) return list
-  const same = before.every(
-    (one, i) => one.item === left[i]?.item && one.to === left[i]?.to
-  )
-  if (!same || before.length === 0) return list
-  const kept =
-    before.length === left.length
-      ? before
-      : [...before, ...left.slice(before.length)]
-  return { ...list, left: kept } as ThreadList
 }

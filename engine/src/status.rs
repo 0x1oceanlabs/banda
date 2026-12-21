@@ -505,13 +505,12 @@ impl Lists {
     /// where it is new to the bar. One it refused goes; one this program
     /// cannot read stays, its counts not known.
     fn take(&mut self, project: ProjectId, name: Option<String>, listing: Listing) {
+        if !matches!(listing, Listing::Later) {
+            self.later.remove(&project);
+        }
         let list = match listing {
-            Listing::Read(list) => {
-                self.later.remove(&project);
-                Some(*list)
-            }
+            Listing::Read(list) => Some(*list),
             Listing::Unread(error) => {
-                self.later.remove(&project);
                 let known = self.projects.get(&project);
                 if known.is_none_or(|known| known.list.is_some()) {
                     tracing::warn!(%project, %error, "a Project's Tasks are not read: no counts");
@@ -520,7 +519,6 @@ impl Lists {
                 None
             }
             Listing::Refused => {
-                self.later.remove(&project);
                 self.forget(project);
                 return;
             }

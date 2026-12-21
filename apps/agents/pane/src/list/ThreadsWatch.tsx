@@ -12,7 +12,7 @@ import {
   threadsSource,
   withDoing,
 } from "./list"
-import { type InboxView, leftKept, takeInbox } from "./inbox"
+import { type InboxView, takeInbox } from "./inbox"
 import { move } from "./marks-moved"
 import { listedOf } from "./rows"
 import { settle, shown, useSending } from "./sent"
@@ -84,14 +84,11 @@ export const threadsInbox: Inboxed<InboxView> = {
     // window that moved some reads its list once after, as the inbox may
     // have read it before, and shows that until the inbox says one newer.
     const over = useMemo(
-      () => async () => {
-        const moves = move.moves(project, host)
-        await move.over(engine, project, host)
+      () => async () =>
         // One that cannot be read shows the inbox's.
-        return moves
+        (await move.over(engine, project, host))
           ? readThreads(engine, project).catch(() => undefined)
-          : undefined
-      },
+          : undefined,
       [engine, project, host]
     )
     const read = useRead(over)
@@ -102,7 +99,7 @@ export const threadsInbox: Inboxed<InboxView> = {
           ? undefined
           : after && after.at > view.list.at
             ? after
-            : leftKept(view.list, after),
+            : view.list,
       [read.state, after, view.list]
     )
     return (

@@ -243,3 +243,22 @@ test("an engine with an inbox has the agents' lists of all its Projects in one s
   ).toEqual(["a"])
   await act(() => now.root.unmount())
 })
+
+test("one that left, said again by a list read anew, is followed once", async () => {
+  const arc = await arcLive()
+  const left = (...items: string[]) =>
+    act(() =>
+      says.get(`agents ${p}`)!({
+        listed: [],
+        left: items.map((item) => ({ item, to: q })),
+      })
+    )
+  await left("t9")
+  expect(arc.stores.moved.get().map((one) => one.item)).toEqual(["t9"])
+  // The Window followed it.
+  arc.stores.moved.set([])
+  await left("t9")
+  expect(arc.stores.moved.get()).toEqual([])
+  await left("t9", "t8")
+  expect(arc.stores.moved.get().map((one) => one.item)).toEqual(["t8"])
+})

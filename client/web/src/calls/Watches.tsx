@@ -75,14 +75,18 @@ export const Watches = memo(function Watches({
     projects.length === 0 ||
     Object.keys(reports).length > 0
   // What each Watch said left its Project, to take each once: its
-  // list only grows, until it reads anew and starts another.
+  // list only grows, until it reads anew and starts another. One said
+  // again is the same one, by which Task went where.
   const taken = useRef(new Map<string, readonly Left[]>())
   const hear = useCallback(
     (key: string, heard?: Heard) => {
       const left = heard?.left
       const before = taken.current.get(key)
       if (left && left !== before) {
-        const grew = before?.every((one, i) => one === left[i]) ?? false
+        const grew =
+          before?.every(
+            (one, i) => one.item === left[i]?.item && one.to === left[i]?.to
+          ) ?? false
         const news = grew ? left.slice(before?.length) : left
         takeLeft(stores, heard.project, news)
       }

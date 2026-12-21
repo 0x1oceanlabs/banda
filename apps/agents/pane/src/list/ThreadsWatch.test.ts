@@ -10,7 +10,7 @@ afterEach(() => {
 // Another host's list reads without waiting for this machine's marks to
 // move, because the Watch tells the move whose host it is (#1061).
 test("the Watch reads a Project's Threads once the marks moved, telling the move its host", async () => {
-  const over = vi.spyOn(move, "over").mockResolvedValue()
+  const over = vi.spyOn(move, "over").mockResolvedValue(false)
   const engine = {
     call: async () => ({ at: 7, threads: [] }),
   } as unknown as Engine
