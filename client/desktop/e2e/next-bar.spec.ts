@@ -343,11 +343,11 @@ test("a click on a widget in Edit bar opens its card: its own settings, written 
   ).toBeVisible()
   await expect(page.locator("[data-carried]")).toHaveCount(0)
   await expect(card("Clock")).toHaveCount(0)
-  // Edit bar ends with the window it is in.
-  window.banda("act", "window.next")
-  await expect(tray).toHaveCount(0)
-  window.banda("act", "window.next")
-  await expect(clock).toBeVisible()
+  // Editing ends with the page. The clock stays where it was dropped.
+  await page.reload()
+  await expect(
+    bar.locator("[data-zone='center'] [data-widget='clock.now']")
+  ).toBeVisible()
   await expect(tray).toHaveCount(0)
 })
 

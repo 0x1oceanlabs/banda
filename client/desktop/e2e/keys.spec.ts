@@ -20,11 +20,12 @@ import type { AddressInfo } from "node:net"
 import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Locator, type Page, test } from "@playwright/test"
 import { install, read, reset, type Reading, STILL_BAR } from "./motion-probe"
 import { keysOf } from "./motion-report"
 import {
   busy,
+  cardTask,
   firstThread,
   FREE,
   layoutOf,
@@ -506,11 +507,18 @@ async function hearSent(page: Page) {
   await page.evaluate(() => {
     const kept = window as unknown as Sent
     kept.sent = {}
+    kept.widths = []
     const send = WebSocket.prototype.send
     WebSocket.prototype.send = function (data) {
-      kept.socket = this
       if (typeof data !== "string") return send.call(this, data)
-      const frame = JSON.parse(data) as { method?: string; params?: object }
+      const frame = JSON.parse(data) as {
+        method?: string
+        params?: { width?: string }
+      }
+      if (frame.method === "workspaces.size" && frame.params?.width) {
+        kept.socket = this
+        kept.widths.push(frame.params.width)
+      }
       if (!frame.method) return send.call(this, data)
       kept.sent[frame.method] = (kept.sent[frame.method] ?? 0) + 1
       const instead = kept.swallow?.[frame.method]
@@ -524,14 +532,15 @@ async function hearSent(page: Page) {
 
 type Sent = {
   sent: Record<string, number>
+  widths: string[]
+  first?: { width: number; focus?: string }
   socket?: WebSocket
   swallow?: Record<string, object>
 }
 
-/** What a frame drew, by the page's time `at`: the share of the column
- * watched, the column in focus, and the share of the column before the
- * watched one. */
-type Frame = { at: number; share: number; focus?: string; prior?: number }
+/** Every step, in order, even where an earlier step had the final width too. */
+const widthsSent = (page: Page) =>
+  page.evaluate(() => (window as unknown as Sent).widths)
 
 /** The page's warnings, as they come. */
 function warningsOf(page: Page): string[] {
@@ -542,88 +551,65 @@ function warningsOf(page: Page): string[] {
   return warnings
 }
 
-/** Each column's share of its Strip, in hundredths, by its ID. */
-function sharesNow(page: Page): Promise<Record<string, number>> {
-  return page.evaluate(() =>
-    Object.fromEntries(
-      [
-        ...document.querySelectorAll<HTMLElement>(
-          "[data-strip] > [data-column]"
-        ),
-      ].map((column) => {
-        const strip = column.parentElement!
-        const style = getComputedStyle(strip)
-        const gap = parseFloat(style.columnGap) || 0
-        const room =
-          strip.clientWidth -
-          parseFloat(style.paddingLeft) -
-          parseFloat(style.paddingRight) +
-          gap
-        const share = ((column.offsetWidth + gap) / room) * 100
-        return [column.dataset.column!, Math.round(share)]
-      })
+/** What the card actually draws as the Agent's share of its width. */
+const shareOf = (card: Locator) =>
+  card.evaluate((element) =>
+    Math.round(
+      (100 * parseFloat(getComputedStyle(element).gridTemplateColumns)) /
+        element.clientWidth
     )
   )
+
+/** The column of a Pane as the engine keeps it. */
+function columnOf(id: string | null) {
+  return arrangedOf(window)
+    .flatMap((w) => w.columns)
+    .find((c) => c.panes.some((p) => p.id === id))!
 }
 
-/** Columns drawn as narrow as the engine keeps them, so each one's share
- * on screen is its width. */
-const NARROW = "[columns]\nmin = 0\n"
-
-/** Each column's width as drawn, by its ID: what React set, before any
- * motion. */
-function widthsNow(page: Page): Promise<Record<string, string>> {
-  return page.evaluate(() =>
-    Object.fromEntries(
-      [
-        ...document.querySelectorAll<HTMLElement>(
-          "[data-strip] > [data-column]"
-        ),
-      ].map((column) => [column.dataset.column!, column.style.width])
-    )
-  )
-}
-
-/** The share column `column` is drawn at once its motion is over. */
-async function widthShare(page: Page, column: string): Promise<number> {
-  const width = (await widthsNow(page))[column]
-  return Number(/^calc\(([\d.]+) \*/.exec(width)![1])
-}
-
-/** The Tile in focus, and its column's ID. */
-async function inFocus(page: Page) {
-  const tile = page.locator('[data-tile][data-focused="true"]')
-  const id = (await tile.getAttribute("data-tile"))!
-  const column = await tile.evaluate(
-    (tile) => tile.closest<HTMLElement>("[data-column]")!.dataset.column!
-  )
-  return { tile, id, column }
-}
-
-/** Two terminals, side by side after the first Thread; the second in
- * focus. */
-async function twoTerminals(page: Page) {
-  const first = await newTerminal(page)
-  const screens = page.getByRole("region", { name: "Terminal screen" })
-  await page.keyboard.press("Control+Alt+Enter")
-  await expect(screens).toHaveCount(2)
-  await expect(screens.nth(1)).toHaveAttribute("data-state", "running")
-  await screens.nth(1).click()
-  return first
+/** The Agent and Files, half the card each, the focus in Files. */
+async function besideFiles(latency: number) {
+  window = await startWindow({ latency })
+  const { page } = window
+  const { card } = await cardTask(window)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Files", exact: true }).click()
+  const tiles = card.locator("section[data-tile]")
+  const agent = card.getByRole("region", { name: "hello", exact: true })
+  await expect(tiles.locator("visible=true")).toHaveCount(2)
+  const id = await agent.getAttribute("data-tile")
+  const thread = () => columnOf(id)
+  await window.asWindow("workspaces.size", {
+    column: thread().id,
+    width: "1/2",
+  })
+  await expect.poll(() => shareOf(card)).toBe(50)
+  await expect(agent).toHaveAttribute("data-focused", "false")
+  const drawn = await tiles.elementHandles()
+  const stillThere = async () => {
+    for (const tile of drawn)
+      expect(await tile.evaluate((tile) => tile.isConnected)).toBe(true)
+  }
+  return { page, card, agent, thread, stillThere }
 }
 
 test.describe("a key drawn before the engine answers", () => {
   test("a Pane drawn before the engine has it stays the one drawn: its terminal keeps its stream, its page its document", async () => {
     test.setTimeout(120_000)
-    // Long enough for a launcher's clicks and typing to land before it.
+    // Long enough to open a tab and type before the engine answers.
     const late = 1500
     const address = await pageSite()
-    window = await startWindow({ old: true, latency: late })
+    window = await startWindow({ latency: late })
     const { app, page, dir } = window
     const warnings = warningsOf(page)
-    await newTerminal(page)
+    const { card } = await cardTask(window)
     const sent = await hearSent(page)
-    const tiles = page.locator("section[data-tile]")
+    const tiles = card.locator("section[data-tile]")
+    const kept = () =>
+      arrangedOf(window).flatMap((w) =>
+        w.columns.flatMap((c) => c.panes.map((p) => p.id))
+      )
     const before = await tiles.count()
 
     // A terminal, drawn at once: its Tile is taken as drawn, before the
@@ -631,13 +617,14 @@ test.describe("a key drawn before the engine answers", () => {
     const pressed = Date.now()
     await page.keyboard.press("Control+Alt+Enter")
     await expect(tiles).toHaveCount(before + 1)
-    const { tile, id } = await inFocus(page)
+    const tile = card.locator('section[data-tile][data-focused="true"]')
+    const id = (await tile.getAttribute("data-tile"))!
     const drawn = await tile.elementHandle()
     expect(Date.now() - pressed, "taken before the engine spoke").toBeLessThan(
       late - 100
     )
     // The engine's fact draws it by the same ID, in the same Tile.
-    await expect.poll(() => apart(page, window)).toEqual([])
+    await expect.poll(kept).toContain(id)
     const screen = page
       .locator(`[data-tile="${id}"]`)
       .getByRole("region", { name: "Terminal screen" })
@@ -654,7 +641,7 @@ test.describe("a key drawn before the engine answers", () => {
       "terminal.watch": 1,
     })
 
-    // A page, opened from the launcher and given its address before the
+    // A page, opened from the card and given its address before the
     // engine's word comes: one page, loaded once.
     await app.evaluate(({ app }) => {
       const pages = { made: 0, loaded: [] as string[] }
@@ -667,8 +654,9 @@ test.describe("a key drawn before the engine answers", () => {
         )
       })
     })
+    await card.getByRole("button", { name: "Open beside the Agent" }).click()
     const opened = Date.now()
-    await openNew(page, "Browser")
+    await page.getByRole("menuitem", { name: "Browser", exact: true }).click()
     const bar = page.getByRole("textbox", { name: "Address" })
     await bar.fill(address)
     await bar.press("Enter")
@@ -677,7 +665,9 @@ test.describe("a key drawn before the engine answers", () => {
       Date.now() - opened,
       "its page made before the engine spoke"
     ).toBeLessThan(late - 100)
-    await expect.poll(() => apart(page, window)).toEqual([])
+    const browser = (await tile.getAttribute("data-tile"))!
+    expect(browser).not.toBe(id)
+    await expect.poll(kept).toContain(browser)
     await expect
       .poll(() =>
         app.evaluate(({ webContents }) =>
@@ -696,207 +686,99 @@ test.describe("a key drawn before the engine answers", () => {
     expect(warnings.filter((text) => text.includes("another ID"))).toEqual([])
   })
 
-  test("a change the engine refuses is drawn until its refusal comes, and the changes after it stay", async () => {
-    const late = 150
-    window = await startWindow({ old: true, latency: late, look: NARROW })
-    const { page } = window
+  test("a width the engine refuses is drawn at once, then put back without undoing the next key", async () => {
+    const late = 500
+    const { page, card, agent, thread, stillThere } = await besideFiles(late)
     const warnings = warningsOf(page)
-    await twoTerminals(page)
-    const { column: maximized } = await inFocus(page)
-    const shares = await sharesNow(page)
-    expect(shares[maximized]).toBeLessThan(100)
-    const order = arrangedOf(window)[0].columns.map((column) => column.id)
-    const prior = order[order.indexOf(maximized) - 1]
-    expect(prior, "a column before the one in focus").toBeDefined()
     await hearSent(page)
-    // The engine is asked to maximize a column it has none of, and
-    // refuses: the window drew the one in focus maximized.
-    await page.evaluate(() => {
+    // Send a column the engine does not have. Read the very first frame
+    // after the keys, even if the test runner itself is slow.
+    await card.evaluate((element) => {
       const kept = window as unknown as Sent
       kept.swallow = {
-        "workspaces.maximize": {
+        "workspaces.size": {
           column: "00000000-0000-4000-8000-0000000000ff",
-          full: true,
+          width: "2/3",
         },
       }
+      globalThis.addEventListener(
+        "keydown",
+        () => {
+          requestAnimationFrame(() => {
+            kept.first = {
+              width: Math.round(
+                (100 *
+                  parseFloat(getComputedStyle(element).gridTemplateColumns)) /
+                  element.clientWidth
+              ),
+              focus: element.querySelector<HTMLElement>(
+                '[data-tile][data-focused="true"]'
+              )?.dataset.tile,
+            }
+          })
+        },
+        { capture: true, once: true }
+      )
     })
-    // As each frame draws them: the column's share, as its width moves to
-    // where the Tiling puts it (layout.ts), the column in focus, and the
-    // share of the one before it.
-    await page.evaluate(
-      ({ maximized, prior }) => {
-        const seen: Frame[] = []
-        Object.assign(window, { seen })
-        const shareOf = (column: string) => {
-          const one = document.querySelector<HTMLElement>(
-            `[data-column="${column}"]`
-          )
-          const share = one && /^calc\(([\d.]+) \*/.exec(one.style.width)?.[1]
-          return share ? Number(share) : undefined
-        }
-        const look = () => {
-          const share = shareOf(maximized)
-          const focus = document
-            .querySelector('[data-tile][data-focused="true"]')
-            ?.closest<HTMLElement>("[data-column]")?.dataset.column
-          if (share !== undefined)
-            seen.push({
-              at: performance.now(),
-              share,
-              focus,
-              prior: shareOf(prior),
-            })
-          if (seen.length < 600) requestAnimationFrame(look)
-        }
-        requestAnimationFrame(look)
-      },
-      { maximized, prior }
-    )
-    const was = await widthShare(page, maximized)
-    const wide = await widthShare(page, prior)
-    // Then the column before it, in focus, and a width of its own: changes
-    // that leave the maximized one as it is. The three in one task of the
-    // page, so the two after it are drawn before its refusal can be heard,
-    // however slow the machine, and the time is the keys' own.
-    const { before: key, after } = await pressAtOnce(page, [
-      "Alt+KeyF",
-      "Alt+ArrowLeft",
-      "Control+Alt+ArrowLeft",
-    ])
-    await expect.poll(() => apart(page, window), { timeout: 5000 }).toEqual([])
-    // Its motion back over too.
-    const last = () =>
-      page.evaluate(
-        () => (window as unknown as { seen: Frame[] }).seen.at(-1)!.share
+    await pressAtOnce(page, ["Alt+KeyR", "Alt+ArrowLeft"])
+    const focus = await agent.getAttribute("data-tile")
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as Sent).first))
+      .toEqual({ width: 67, focus })
+    await expect
+      .poll(() =>
+        warnings.filter((text) =>
+          text.startsWith("The workspaces did not change")
+        )
       )
-    await expect.poll(last).toBe(was)
-    const seen = await page.evaluate(
-      () => (window as unknown as { seen: Frame[] }).seen
-    )
-    const moving = seen.filter((frame) => frame.at > after)
-    // It grows toward the whole screen from the frame after the keys. A
-    // window that waited for the engine would draw it no wider at all, as
-    // the engine refuses.
-    const grows = moving.findIndex((frame) => frame.share > was + 0.01)
-    expect(grows, "drawn maximized at once").toBeGreaterThanOrEqual(0)
-    // Within the first frames after the keys: a count, which holds however
-    // slow the page is, as the frames late do, where a bound in ms does not
-    // (#1091). The first two show too little of it: each frame here is
-    // read before the spring steps in it, and the spring's time runs from
-    // the keys (motion.ts), so its first step covers only the moments
-    // between them and that frame's start, none at all on a busy page,
-    // where the frame began before them. The third has grown: a slow
-    // page's frames are long, and the spring goes further in each.
-    expect(
-      grows,
-      "maximized within the first frames after the keys"
-    ).toBeLessThanOrEqual(3)
-    // It is drawn widest about when its refusal is heard: the spring keeps
-    // its speed a frame or so past it (motion.ts).
-    const peak = moving.reduce(
-      (top, frame, i) => (frame.share > moving[top].share ? i : top),
-      grows
-    )
-    // The keys that followed are drawn on top of it while it still grows:
-    // the column before it in focus, and on its way to its new width.
-    const next = moving.findIndex(
-      (frame) =>
-        frame.focus === prior &&
-        frame.prior !== undefined &&
-        Math.abs(frame.prior - wide) > 0.01
-    )
-    expect(next, "the next keys drawn").toBeGreaterThanOrEqual(0)
-    expect(
-      next,
-      "the next keys drawn while it is maximized"
-    ).toBeLessThanOrEqual(peak)
-    // And they take none of it back: it grows each frame until the refusal.
-    const shrank = moving.findIndex(
-      (frame, i) => i > grows && i <= peak && frame.share < moving[i - 1].share
-    )
-    expect(shrank, "a frame drawn narrower before the refusal").toBe(-1)
-    // Back as the refusal comes, no sooner than the engine can speak: the
-    // first frame drawn narrower. Not the widest, which may begin before
-    // `late` is up, the refusal heard between it and the next.
-    const back = moving.findIndex(
-      (frame, i) => i > peak && frame.share < moving[peak].share
-    )
-    expect(moving[back].at - key, "back once refused").toBeGreaterThanOrEqual(
-      late
-    )
-    expect(moving.at(-1)!.share).toBe(was)
-    expect(moving.at(-1)!.focus, "the column before it still in focus").toBe(
-      prior
-    )
-    expect(
-      warnings.filter((text) =>
-        text.startsWith("The workspaces did not change")
-      )
-    ).toHaveLength(1)
+      .toHaveLength(1)
+    await expect.poll(() => shareOf(card)).toBe(50)
+    await expect(agent).toHaveAttribute("data-focused", "true")
+    expect(thread().width).toBe("1/2")
+    await stillThere()
   })
 
-  test("a change from elsewhere while keys wait for their answers is drawn under them", async () => {
-    window = await startWindow({ old: true, latency: 150, look: NARROW })
-    const { page } = window
-    await twoTerminals(page)
-    const tiles = await page.locator("section[data-tile]").elementHandles()
-    const { column } = await inFocus(page)
-    const others = arrangedOf(window)[0].columns.filter((c) => c.id !== column)
-    const keys = [
-      "Control+Alt+ArrowLeft",
-      "Control+Alt+ArrowLeft",
-      "Control+Alt+ArrowRight",
-    ]
-    await page.keyboard.press(keys[0])
-    // An Agent's width, or another device's, for a column the keys leave.
-    window.banda(
-      "call",
-      "workspaces.size",
-      "--params",
-      JSON.stringify({ column: others[0].id, width: "1/4" })
-    )
-    for (const key of keys.slice(1)) await page.keyboard.press(key)
-    await expect.poll(() => apart(page, window)).toEqual([])
-    expect(arrangedOf(window)[0].columns[0].width).toBe("1/4")
-    // Nothing was made again.
-    for (const tile of tiles)
-      expect(await tile.evaluate((tile) => tile.isConnected)).toBe(true)
+  test("a change from elsewhere while keys wait for their answers stays under them", async () => {
+    const { page, card, thread, stillThere } = await besideFiles(500)
+    await hearSent(page)
+    const files = await card
+      .locator('[data-tile][data-focused="true"]')
+      .getAttribute("data-tile")
+    await page.keyboard.press("Alt+KeyR")
+    await window.asWindow("workspaces.size", {
+      column: columnOf(files).id,
+      width: "1/4",
+    })
+    await pressAtOnce(page, ["Alt+KeyR", "Alt+KeyR", "Alt+Shift+KeyR"])
+    await expect
+      .poll(() => widthsSent(page))
+      .toEqual(["2/3", "1/3", "1/2", "1/3"])
+    await expect.poll(() => thread().width).toBe("1/3")
+    await expect.poll(() => shareOf(card)).toBe(33)
+    expect(columnOf(files).width).toBe("1/4")
+    await stillThere()
   })
 
   test("keys pressed as the connection breaks land in order, drawn as the engine then has them", async () => {
+    test.setTimeout(120_000)
     const late = 1500
-    window = await startWindow({ old: true, latency: late, look: NARROW })
-    const { page } = window
-    await twoTerminals(page)
+    const { page, card, agent, thread, stillThere } = await besideFiles(late)
     await hearSent(page)
-    const tiles = await page.locator("section[data-tile]").elementHandles()
-    const { column } = await inFocus(page)
-    const pressed = Date.now()
-    // Down two widths and maximized; the connection breaks with their
-    // answers on the way; back from the whole screen and up a width.
-    for (const key of [
-      "Control+Alt+ArrowLeft",
-      "Control+Alt+ArrowLeft",
-      "Alt+KeyF",
-    ])
-      await page.keyboard.press(key)
+    const { before } = await pressAtOnce(page, ["Alt+KeyR", "Alt+KeyR"])
     await page.evaluate(() => (window as unknown as Sent).socket!.close())
-    for (const key of ["Alt+KeyF", "Control+Alt+ArrowRight", "Alt+ArrowLeft"])
-      await page.keyboard.press(key)
-    // What the keys drew, once its motion is over, before the engine
-    // answered them.
-    await page.waitForTimeout(600)
-    const drawn = await widthsNow(page)
-    expect(Date.now() - pressed, "read before the engine spoke").toBeLessThan(
-      late - 100
-    )
-    await expect.poll(() => apart(page, window)).toEqual([])
-    // The engine ran each in order: it has what was drawn, each width a
-    // key set being whole, so nothing moved as it answered.
-    const kept = arrangedOf(window)[0].columns.find((c) => c.id === column)!
-    expect(kept.full ?? false).toBe(false)
-    expect(await widthsNow(page)).toEqual(drawn)
-    for (const tile of tiles)
-      expect(await tile.evaluate((tile) => tile.isConnected)).toBe(true)
+    await pressAtOnce(page, ["Alt+KeyR", "Alt+KeyR", "Alt+ArrowLeft"])
+    await expect.poll(() => shareOf(card)).toBe(67)
+    await expect(agent).toHaveAttribute("data-focused", "true")
+    expect(
+      (await page.evaluate(() => performance.now())) - before,
+      "drawn before the engine spoke"
+    ).toBeLessThan(late)
+    await expect
+      .poll(() => widthsSent(page))
+      .toEqual(["2/3", "1/3", "1/2", "2/3"])
+    await expect.poll(() => thread().width).toBe("2/3")
+    await stillThere()
+    await page.reload()
+    await expect.poll(() => shareOf(card)).toBe(67)
   })
 })
