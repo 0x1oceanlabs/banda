@@ -37,6 +37,9 @@ pub struct Live {
     /// Read every open one at the next turn of the loop, as after a push.
     force: AtomicBool,
     reading: Mutex<bool>,
+    /// Held from what is found due until its read is kept: a link's own
+    /// read and the loop's would ask GitHub twice at once (#2280).
+    one: tokio::sync::Mutex<()>,
     /// A Task waits on an open pull request (ADR 0159, decision 4), as
     /// the last turn found: it is read with no window too.
     watches: AtomicBool,
@@ -62,6 +65,7 @@ impl Live {
             wake: Notify::new(),
             force: AtomicBool::new(false),
             reading: Mutex::new(false),
+            one: tokio::sync::Mutex::new(()),
             watches: AtomicBool::new(false),
             working: Mutex::new(HashSet::new()),
             state: Mutex::new(Read::default()),
@@ -130,17 +134,20 @@ impl Live {
     /// The list as it is kept now, the links not read yet read first.
     pub async fn list(&self) -> Result<Listed, Error> {
         let rows = self.project()?.read(store::links).await?;
-        let unread = self.unread(&rows).await?;
-        if !unread.is_empty() {
-            self.read(unread, banda_kernel::now_ms()).await?;
+        if !self.unread(&rows).await?.is_empty() {
+            let _one = self.one.lock().await;
+            // The loop may have read them while this waited.
+            let unread = self.unread(&rows).await?;
+            if !unread.is_empty() {
+                self.read(unread, banda_kernel::now_ms()).await?;
+            }
         }
         self.compose().await
     }
 
     async fn read_while_followed(self: Arc<Self>) {
         loop {
-            let now = banda_kernel::now_ms();
-            let next = match self.turn(now).await {
+            let next = match self.turn().await {
                 Ok(next) => next,
                 // Its Project closed: the list ends, and what follows it.
                 Err(Error::Closed) => {
@@ -173,7 +180,11 @@ impl Live {
 
     /// One turn of the loop: reads what is due, tells the list, and says
     /// when the next is due.
-    async fn turn(&self, now: i64) -> Result<Option<Duration>, Error> {
+    async fn turn(&self) -> Result<Option<Duration>, Error> {
+        let one = self.one.lock().await;
+        // The time after the wait: older than the read it waited for, its
+        // own would not be kept.
+        let now = banda_kernel::now_ms();
         let force = self.force.swap(false, Ordering::Relaxed);
         let rows = self.project()?.read(store::links).await?;
         let known = self.known(&rows).await?;
@@ -184,6 +195,7 @@ impl Live {
                 self.read(due, now).await?;
             }
         }
+        drop(one);
         let listed = self.compose().await?;
         self.listed.send_if_modified(|was| {
             let changed = was.as_deref() != Some(&listed);

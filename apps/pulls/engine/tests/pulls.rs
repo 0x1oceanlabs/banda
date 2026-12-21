@@ -326,11 +326,11 @@ async fn the_person_links_a_pull_request_and_sees_what_it_needs() {
     // Linked by the Person, nothing tells an Agent: the Person's turn.
     assert_eq!(linked["turn"], "person");
 
-    // Read once; the list reads it no more until it is due.
-    let read = runs(world._root.path());
+    // Read once, by the link or by the loop it woke and never by both
+    // (#2280); the list reads it no more until it is due.
     let listed = world.list().await;
     assert_eq!(listed["pulls"].as_array().unwrap().len(), 1);
-    assert_eq!(runs(world._root.path()), read);
+    assert_eq!(runs(world._root.path()), 1);
 
     // A watch says the list as it is.
     let mut watch = world
@@ -508,23 +508,27 @@ fn on(head: &str, state: &str) -> Value {
     answer
 }
 
-/// `answer` as GitHub's now, read once more.
+/// `answer` as GitHub's now, read once more and kept: a run of `gh` that
+/// found its script busy beside another test's fork is asked for again.
 #[cfg(unix)]
 async fn read_again(world: &World, answer: Value) {
     let root = world._root.path();
-    std::fs::write(root.join("answer.json"), answer.to_string()).unwrap();
-    let before = runs(root);
-    world
-        .call(world.person(), "pulls.refresh", json!({}))
-        .await
-        .unwrap();
+    // Put in place whole: a `gh` that runs now reads the one or the other.
+    std::fs::write(root.join("next.json"), answer.to_string()).unwrap();
+    std::fs::rename(root.join("next.json"), root.join("answer.json")).unwrap();
+    let asked = banda_kernel::now_ms();
     for _ in 0..100 {
-        if runs(root) > before {
-            break;
-        }
+        world
+            .call(world.person(), "pulls.refresh", json!({}))
+            .await
+            .unwrap();
         tokio::time::sleep(Duration::from_millis(50)).await;
+        let read = &world.list().await["pulls"][0]["snapshot"]["synced_at"];
+        if read.as_i64().is_some_and(|read| read >= asked) {
+            return;
+        }
     }
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    panic!("GitHub was not read again");
 }
 
 /// A pull request its Agent made is watched for its Task with no window
@@ -569,31 +573,23 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     }
     let waits = say("wait.set", json!({ "source": "pulls", "subject": pull }));
     world.call(agent, "agents.say", waits).await.unwrap();
-    // Read once: red already, as it was linked, it is the baseline.
-    let until = |runs_then: usize| async move {
-        for _ in 0..100 {
-            if runs(&root) > runs_then {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+    // Read with no list asked for: red already, as it was linked, it is
+    // the baseline once it is kept.
+    for _ in 0..100 {
+        if runs(&root) > 0 {
+            break;
         }
-        panic!("gh was not run again");
-    };
-    until(0).await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(runs(&root) > 0, "gh was not run");
+    world
+        .list_until(|listed| listed["pulls"][0]["snapshot"]["commit"] == "aaaaaaa1")
+        .await;
     assert_eq!(news(&world, pull).await.len(), 1, "only the wait it asked");
 
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
     read_again(&world, on("bbbbbbb2", "MERGED")).await;
-    // The last read is kept a moment after gh ran, longer on a busy
-    // machine.
-    for _ in 0..100 {
-        if news(&world, pull).await.len() == 4 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
     assert_eq!(
         news(&world, pull).await,
         [
