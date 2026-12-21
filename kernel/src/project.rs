@@ -290,6 +290,10 @@ impl Aside {
             at: projects.join(format!("{}{UNFINISHED}", manifest.id)),
             to: projects.join(manifest.id.to_string()),
         };
+        // Said now, not once all of it is written.
+        if aside.to.exists() {
+            return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists).into());
+        }
         if aside.at.exists() {
             std::fs::remove_dir_all(&aside.at)?;
         }

@@ -1405,6 +1405,26 @@ impl Kernel {
         Ok(())
     }
 
+    /// Lets go of the older copy of `project` a start found in `data`
+    /// beside the file that took its place (`handed::replaced`), as
+    /// [`Kernel::forget`] does, before any of the two is open.
+    pub(crate) async fn forget_older(&self, project: ProjectId, data: &Path) {
+        tracing::info!(data = %data.display(), "the older copy of a Project that landed goes");
+        self.forget_places(project).await;
+        self.passes.revoke_project(project);
+        let gone = put_away(data, data.with_file_name(format!("{project}{GONE}")));
+        let _ = crate::host::remove_all(&gone);
+    }
+
+    /// Lets go of the places `project`'s modules kept in the machine's log.
+    async fn forget_places(&self, project: ProjectId) {
+        if let Some(machine) = &self.machine
+            && let Err(error) = cursors::forget(machine, project).await
+        {
+            tracing::warn!(%error, "a removed Project's places in the machine's log stayed");
+        }
+    }
+
     /// Takes the Project out of the list and its data out of sight, as
     /// `projects.remove` does: refused where its Copies or another Banda
     /// would lose it.
@@ -1413,11 +1433,7 @@ impl Kernel {
         let Some(entry) = self.projects.write().await.remove(&project) else {
             return Ok(());
         };
-        if let Some(machine) = &self.machine
-            && let Err(error) = cursors::forget(machine, project).await
-        {
-            tracing::warn!(%error, "a removed Project's places in the machine's log stayed");
-        }
+        self.forget_places(project).await;
         let gone = self.projects_data.join(format!("{project}{GONE}"));
         let project = match entry {
             Entry::Open(project) => project,
