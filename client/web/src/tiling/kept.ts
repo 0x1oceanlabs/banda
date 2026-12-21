@@ -150,7 +150,8 @@ export function useKeptNames(): KeptNames {
 const same = <T>(value: T) => value
 
 /** Whether a part over the Panes keeps the keys from the Pane `entry`
- * (#4563): the Window's Top layer says it (`top.held`); with none, nothing is held. */
+ * (#4563): the Window's Top layer says it (`top.held`); with none,
+ * nothing is held. */
 export type KeysHeld = {
   held: (entry: string) => boolean
   subscribe: (listener: () => void) => () => void
