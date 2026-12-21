@@ -1,10 +1,10 @@
 //! The settings writer's door for Accounts. Their keys, policy and folder
 //! lifetimes belong to banda_harnesses::accounts; this only writes text.
 use banda_harnesses::accounts::{AccountFile, AccountStore};
-use banda_look::file::settled;
 use std::path::PathBuf;
 #[cfg(unix)]
 use {
+    banda_look::file::settled,
     std::path::Path,
     toml_edit::{DocumentMut, Item},
 };
@@ -111,7 +111,10 @@ fn name(file: AccountFile) -> &'static str {
 impl AccountStore for Store {
     fn read(&self, file: AccountFile) -> Option<String> {
         let path = self.config.join(name(file));
-        let text = settled(&path).ok()?.unwrap_or_default();
+        if !path.exists() {
+            return Some(String::new());
+        }
+        let text = std::fs::read_to_string(&path).ok()?;
         self.settings
             .check_text(&path, &text)
             .is_empty()
