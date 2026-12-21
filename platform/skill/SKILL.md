@@ -255,7 +255,9 @@ them says what to do.
 Your Person's other Tasks are yours to reach, in this Project and
 others: `tasks` lists them (`scope: person`: every Project), with
 `started` those you started, by their Plans: read them before asking
-for a report. `read` reads one. `send` asks a Task, and its answer
+for a report. `read` reads one. `search` finds this Project's Tasks
+by the words of their messages: pass a hit's `item` to `read` as
+`entry` to read that message whole. `send` asks a Task, and its answer
 opens your turn; `tell` asks for no reply, and with `quiet` no turn;
 `wait` has Banda tell you as its turn ends, or at a time (`at`,
 `after`, `every`), which `later` never does. End your turn meanwhile;
