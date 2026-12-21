@@ -6,6 +6,7 @@ import type { Event } from "./generated/Event"
 import type { Agents } from "./generated/agents/Agents"
 import type { Body } from "./generated/agents/Body"
 import type { Fact } from "./generated/agents/Fact"
+import { LIST_KINDS as LISTED } from "./generated/agents/LIST_KINDS"
 import type { Item } from "./generated/agents/Item"
 import type { ListedThread } from "./generated/agents/ListedThread"
 import type { Stands } from "./generated/agents/Stands"
@@ -156,48 +157,10 @@ export { VERSION }
  * The facts a list of Threads is read by: which Threads there are, in
  * what order, what each is called, where each one's work stands and the
  * Person's marks on it. A reply as it streams is none of them. Every
- * client's list follows these: the window's and the phone's.
+ * client's list follows these: the window's and the phone's, and each
+ * machine's inbox (`calls.inbox`), as the agents' engine writes them.
  */
-export const LIST_KINDS = [
-  "thread.started",
-  "message.posted",
-  "message.steered",
-  "message.edited",
-  "turn.queued",
-  "turn.started",
-  "turn.ended",
-  "thread.rewound",
-  "thread.deleted",
-  "thread.renamed",
-  "thread.kind",
-  "thread.planned",
-  "thread.configured",
-  "thread.stands",
-  "question.asked",
-  "question.answered",
-  "question.closed",
-  "thread.later",
-  "thread.woke",
-  "thread.woke_seen",
-  "thread.switched",
-  "thread.seen",
-  "thread.unseen",
-  "thread.archived",
-  "thread.unarchived",
-  "thread.pinned",
-  "marks.moved",
-  "thread.left",
-  "thread.arrived",
-  "subagent.started",
-  "subagent.changed",
-  "subagent.ended",
-  "crew.started",
-  "crew.progressed",
-  "crew.ended",
-  "wait.set",
-  "wait.ended",
-  "thread.listed",
-] satisfies Fact["kind"][]
+export const LIST_KINDS: Fact["kind"][] = [...LISTED]
 
 /** Every kind of fact; the compiler checks it against the generated union. */
 const KINDS: ReadonlySet<string> = new Set(

@@ -84,29 +84,23 @@ test("a change that says nothing of those that left keeps them the same, and whe
   expect((moved?.list as { left?: unknown }).left).toBe(left)
 })
 
-test("a list said again whole with the same ones that left keeps them the same, and takes new ones", () => {
+test("a list said again whole says those that left again, and new ones after them", () => {
   const list = (went: { thread: string; to: ProjectId }[]) =>
     listed({ at: 5, tasks: [row("t1", 10)], went } as ThreadList)
   const first = takeInbox(
     undefined,
     list([{ thread: "t9", to: "q" as ProjectId }])
   )
-  const left = (first?.list as { left?: unknown }).left
-  const again = takeInbox(first, list([{ thread: "t9", to: "q" as ProjectId }]))
-  // As on a reconnect: none is followed again.
-  expect((again?.list as { left?: unknown }).left).toBe(left)
   const more = takeInbox(
-    again,
+    first,
     list([
       { thread: "t9", to: "q" as ProjectId },
       { thread: "t8", to: "q" as ProjectId },
     ])
   )
-  const grown = (more?.list as { left?: unknown[] }).left
-  expect(grown).toEqual([
+  // The Watches take only the new one (`Watches.hear`).
+  expect((more?.list as { left?: unknown[] }).left).toEqual([
     { item: "t9", to: "q" },
     { item: "t8", to: "q" },
   ])
-  // The one before is the same one, so only the new one is news.
-  expect(grown?.[0]).toBe((left as unknown[])[0])
 })

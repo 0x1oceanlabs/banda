@@ -332,7 +332,7 @@ test("a window that kept no marks asks its engine nothing", async () => {
   // Nor does a Project's list, which moves none alone.
   const move = new Move(() => held)
   move.start(engine)
-  await move.over(engine, P1 as ProjectId)
+  expect(await move.over(engine, P1 as ProjectId)).toBe(false)
   expect(asked).toEqual([])
   expect(held.getItem("banda.marks.moved")).toBeNull()
 })
@@ -399,7 +399,11 @@ test("the move starts once, on the engine it is given, and its lists read once i
   const arc = slowEngine()
   // A list asks before the window's module started.
   let read = false
-  const reading = move.over(here.engine, P).then(() => (read = true))
+  const reading = move.over(here.engine, P).then((kept) => {
+    read = true
+    // It kept marks this engine had not yet, so its list reads anew.
+    return kept
+  })
   move.start(here.engine)
   move.start(arc.engine)
   // Another engine's list waits for nothing.
@@ -407,7 +411,7 @@ test("the move starts once, on the engine it is given, and its lists read once i
   await vi.waitFor(() => expect(here.asked).toContain("agents.import_marks"))
   expect(read).toBe(false)
   here.go()
-  await reading
+  expect(await reading).toBe(true)
   expect(here.asked).toEqual([
     "projects.list",
     "agents.tasks",
@@ -416,7 +420,7 @@ test("the move starts once, on the engine it is given, and its lists read once i
   expect(arc.asked).toEqual([])
   // Moved, a Project's list reads at once from then on.
   expect(JSON.parse(held.getItem("banda.marks.moved")!)).toEqual([P1])
-  await move.over(here.engine, P)
+  expect(await move.over(here.engine, P)).toBe(false)
 })
 
 test("a move that fails holds no list up, and one moved already holds none", async () => {
@@ -480,7 +484,7 @@ test("another host's list reads at once, before any start, and moves nothing the
     // Nor for the move, once this machine's started.
     const here = slowEngine()
     move.start(here.engine)
-    await move.over(arc.engine, P, "arc")
+    expect(await move.over(arc.engine, P, "arc")).toBe(false)
     expect(arc.asked).toEqual([])
   } finally {
     vi.useRealTimers()

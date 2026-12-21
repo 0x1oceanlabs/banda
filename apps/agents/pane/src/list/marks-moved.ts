@@ -348,28 +348,24 @@ export class Move {
     this.#starts.clear()
   }
 
-  /** Whether this window keeps marks of `project` its host has not yet. */
-  moves(project: ProjectId, host?: string): boolean {
-    const storage = this.#storage()
-    return (
-      host === undefined &&
-      keptOf(storage) !== undefined &&
-      !movedOf(storage).has(project)
-    )
-  }
-
   /**
    * Resolves once `project` of `engine` may be read: at once for another
    * host's, by its name in `hosts.toml`, and for a Project whose marks
    * moved; for another engine's once the move started; else once the
    * move is over, as it went, and the Project moved alone if the move did
    * not take it. It waits for the move to start, then for it to end, then
-   * for the Project's own, at most `MOVE_WAIT` each.
+   * for the Project's own, at most `MOVE_WAIT` each. True where this
+   * window kept marks of `project` its host had not yet.
    */
-  async over(engine: Engine, project: ProjectId, host?: string): Promise<void> {
+  async over(
+    engine: Engine,
+    project: ProjectId,
+    host?: string
+  ): Promise<boolean> {
     // Another host's marks are its own window's to move (decision 9).
-    if (host !== undefined) return
-    if (movedOf(this.#storage()).has(project)) return
+    if (host !== undefined) return false
+    if (movedOf(this.#storage()).has(project)) return false
+    const kept = keptOf(this.#storage()) !== undefined
     if (!this.#move && this.#none) {
       // The module's start may come in the commit this list reads in, as
       // the window's effect runs after its children's: one tick for it.
@@ -384,10 +380,10 @@ export class Move {
       }
     }
     const move = this.#move
-    if (move?.engine !== engine) return
-    if (!(await within(move.over, this.#wait))) return
+    if (move?.engine !== engine) return kept
+    if (!(await within(move.over, this.#wait))) return kept
     const storage = this.#storage()
-    if (movedOf(storage).has(project)) return
+    if (movedOf(storage).has(project)) return kept
     // One the move did not take, as one missing at the start and located
     // since, or one whose move failed: once, as a failure goes again at
     // the next start, not in a loop.
@@ -400,6 +396,7 @@ export class Move {
       this.#alone.set(project, alone)
     }
     await within(alone, this.#wait)
+    return kept
   }
 }
 
