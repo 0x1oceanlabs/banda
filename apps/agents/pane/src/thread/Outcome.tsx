@@ -9,11 +9,15 @@ import {
   useSyncExternalStore,
 } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
+import type { Run } from "@banda/core/react"
+import { paneOf } from "@banda/ui/pane"
 import { Button } from "@banda/ui/components/button"
 import { toast } from "@banda/ui/components/sonner"
 import { problem } from "@banda/ui/lib/words"
 import { ArrowLeftIcon } from "lucide-react"
+import { threadPane } from "../ThreadPane"
 import { draftIn } from "./ask-about"
+import { threadArgs } from "./session"
 import { isReply, type ThreadState, working } from "./state"
 
 type Destination = { task: string; question?: string }
@@ -92,11 +96,14 @@ export function Outcome({
   engine,
   project,
   thread,
+  pick,
   state,
 }: {
   engine: Engine
   project: ProjectId
   thread: string
+  /** Only while this tab is in front and the Task does not fit beside it. */
+  pick?: Run
   state: ThreadState
 }) {
   const target = useSyncExternalStore(subscribe, () =>
@@ -128,8 +135,17 @@ export function Outcome({
       cards.get(key(project, target.task, target.question)) === request.writer
     )
       request.writer.current(text)
-    else toast("The question is no longer open. The draft is in Side chat.")
-  }, [request, turn, pending, state, project, target])
+    else {
+      toast("The question is no longer open. The draft is in Side chat.")
+      return
+    }
+    // Only the Person still looking at this tab needs the Task revealed.
+    // Leave the discussion open so they can come back to it.
+    pick?.("pane.pick", {
+      project,
+      pane: paneOf(threadPane, threadArgs({ thread: target.task })),
+    })
+  }, [request, turn, pending, state, project, target, pick])
 
   if (!target || target.task !== state.sideOf || !state.items.some(isReply))
     return null
