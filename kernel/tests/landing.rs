@@ -357,12 +357,21 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
     steps.0.lock().unwrap().take();
     let after = [(id, json!(["here", "there"]), whole)];
     assert_eq!(found(&here, by).await, after);
-    // The step between: the file whole, and the older copy not put away.
-    copied(&at("back/put away"), &at("back/whole"));
-    let projects = at("back/whole/.data/projects");
+    // In place, and the older copy not put away; and the step before.
+    let left = |step: &str| at("back").join(step).join(".data/projects");
+    for step in ["in place", "whole"] {
+        copied(&at("back/put away"), &at("back").join(step));
+        // Windows moves no data that is open: there it stayed.
+        let gone = left(step).join(format!("{id}.gone"));
+        if gone.exists() {
+            fs::rename(gone, left(step).join(id.to_string())).unwrap();
+        }
+    }
+    let names = data_of(&at("back/whole"));
+    let landed_in = names.iter().find(|name| **name != id.to_string()).unwrap();
     fs::rename(
-        projects.join(format!("{id}.gone")),
-        projects.join(id.to_string()),
+        left("whole").join(landed_in),
+        left("whole").join(format!("{landed_in}.new")),
     )
     .unwrap();
     let older = [(id, json!(["here"]), whole)];
@@ -371,6 +380,7 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
         ("half the folder", &older, false),
         ("the folder", &older, false),
         ("whole", &older, false),
+        ("in place", &after, true),
         ("put away", &after, true),
     ] {
         let root = at("back").join(step);
@@ -378,10 +388,26 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
         assert_eq!(found(&started, by).await, *finds, "{step}");
         assert_eq!(landed(&started, epoch).await, json!(there_now), "{step}");
         assert_eq!(data_of(&root).len(), 1, "{step}");
-        // And so it is at the start after.
+        // And so it is at the start after, once the one before let go.
         drop(started);
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        let again = engine(&root, "here", owner, &quiet).await;
-        assert_eq!(found(&again, by).await, *finds, "{step}, again");
+        let again = async || {
+            let again = engine(&root, "here", owner, &quiet).await;
+            let open = again
+                .projects()
+                .await
+                .iter()
+                .all(|one| one.closed.is_none());
+            open.then_some(again)
+        };
+        let mut started = again().await;
+        for _ in 0..500 {
+            if started.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            started = again().await;
+        }
+        let started = started.expect("the engine before let go");
+        assert_eq!(found(&started, by).await, *finds, "{step}, again");
     }
 }

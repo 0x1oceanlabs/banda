@@ -84,9 +84,9 @@ The kernel holds only what every module needs, and it names no module.
   newer format. It stays aside, as `projects/<id>.new`, till its log, its
   folder and its id are there, and is renamed into place last
   (`project::Aside`, #4828). Where the engine ends in it, the next start
-  takes it away, leaves what came into the folder, and has the older copy
-  here as it was; or, that copy put away already, puts the file in its
-  place (`project::landed`). `projects.backup {project, to}` writes the file on this
+  takes it away and leaves what came into the folder. The older copy it
+  replaces goes only then, so a start may find both, of one id: their
+  logs say which is the older, and that one goes (`handed::replaced`). `projects.backup {project, to}` writes the file on this
   machine, its folder made where it is not, beside it until it is whole and on the disk
   (`host::NewFile`) and never over a file there, for a Person the
   machine lets manage Projects (`Manage`), the owner alone while a

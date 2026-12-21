@@ -522,7 +522,7 @@ impl Kernel {
         })
         .await
         .map_err(|_| Error::Closed)??;
-        let ((contents, mut manifest, mut aside), met) = read;
+        let ((contents, mut manifest, aside), met) = read;
         if let Some((id, false)) = met {
             let file = contents.projects.first().map_or(0, |held| held.epoch);
             let peers = self.machine.as_ref().and_then(|own| own.peers.as_ref());
@@ -542,18 +542,22 @@ impl Kernel {
             let _ = crate::host::remove_left(&from);
         }
         // The file takes the Project's own id, its data the folder it was
-        // written for; the older copy here then goes as a removal takes it.
-        // In this order: where the engine ends between, the id says to the
-        // next start that the file is whole (`project::landed`).
-        manifest.id = met.map_or(manifest.id, |(id, _)| id);
+        // written for, and is whole now: put in place, and only then the
+        // older copy here goes, as a removal takes it. Where the engine ends
+        // between, the next start tells them apart (`handed::replaced`).
+        if let Some((id, _)) = met {
+            manifest.id = id;
+            self.may_go(id).await?;
+        }
         self.copies_placed(&mut manifest, held.is_some());
         manifest.write(aside.path())?;
-        if let Some((id, _)) = met {
-            aside.stays = true;
-            let forgotten = self.forget(id).await;
-            forgotten.inspect_err(|_| aside.stays = false)?;
-        }
         let data = aside.place()?;
+        if let Some((id, _)) = met
+            && let Err(refused) = self.forget(id).await
+        {
+            let _ = crate::host::remove_all(&data);
+            return Err(refused);
+        }
         let summary = self.open_placed(data, manifest).await?;
         // Made once the Project stands, so a landing that fails leaves none.
         let carried = (contents.projects.first()).map_or(&[][..], |held| &held.copies[..]);
