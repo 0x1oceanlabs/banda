@@ -30,7 +30,7 @@ import {
 } from "lucide-react"
 import { Fragment, useState } from "react"
 import type { Answered } from "./asking"
-import { Preview } from "./QuestionForm"
+import { ChoiceName, Preview } from "./QuestionForm"
 
 const MARKS: Record<Answered["kind"], LucideIcon> = {
   chose: CheckIcon,
@@ -200,13 +200,8 @@ function Opened({
                   choice.taken ? "border-4 border-foreground" : "border-border"
                 )}
               />
-              <span className="min-w-0 flex-1">
-                {choice.name}
-                {choice.pick && (
-                  <span className="ml-1.5 text-meta text-muted-foreground">
-                    {agent ? `${agent}'s pick` : "its pick"}
-                  </span>
-                )}
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                <ChoiceName name={choice.name} recommended={choice.pick} />
                 {choice.sub && (
                   <span className="block text-meta text-muted-foreground">
                     {choice.sub}

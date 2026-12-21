@@ -12,6 +12,7 @@ import type {
 } from "@banda/contract/agents"
 import { CODE, firstLine, PICTURE } from "../entries/parts/messageText"
 import { type Said, summary } from "./form"
+import { kept } from "../thread/kept"
 import { rowsOf, tasksField } from "./switch-ask"
 import { type Asked, byApp, byOther, type QuestionBody } from "../thread/asks"
 
@@ -109,9 +110,9 @@ const wordless = (line: string): boolean =>
 
 /** What a Question is about as it comes, folded (ADR 0191): its first
  * paragraph of words, in one run without markdown's marks, or its heading
- * when it says no more. What it holds besides is behind "Show all". */
+ * when it says no more. What it holds besides is behind "Show full context". */
 export function leadOf(about: string): string {
-  // A picture is behind "Show all", among words too.
+  // A picture is behind "Show full context", among words too.
   const lines = about
     .split("\n")
     .map((line) => line.replace(PICTURES, "").trim())
@@ -133,15 +134,14 @@ export function leadOf(about: string): string {
   return firstLine(said) ?? firstLine(lines.find(heads)) ?? ""
 }
 
-/** What it holds that is more than words, as "Show all" names it: "a
- * table", "a picture", "a diagram". */
+/** What the preview names beside "Show full context". */
 export function holdsOf(about: string): string[] {
   const holds: string[] = []
   // A table's rule under its head: one line of bars, dashes and colons.
   if (/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\|[ \t:|-]*$/m.test(about))
-    holds.push("a table")
-  if (PICTURE.test(about)) holds.push("a picture")
-  if (/^\s*(```|~~~)mermaid\b/m.test(about)) holds.push("a diagram")
+    holds.push("Table")
+  if (PICTURE.test(about)) holds.push("Picture")
+  if (/^\s*(```|~~~)mermaid\b/m.test(about)) holds.push("Diagram")
   return holds
 }
 
@@ -306,12 +306,13 @@ function formAnswered(
   if (input.kind !== "choice" && input.kind !== "choices")
     return { kind: "own", asked, decided: `“${only.value}”` }
   const taken = new Set([values[only.id]].flat().map(String))
-  const picks = new Set([input.default].flat().map(String))
+  const pick =
+    kept(question) && input.kind === "choice" ? input.default : undefined
   const choices = input.choices.map((choice) => ({
     name: choice.name,
     ...(choice.description && { sub: choice.description }),
     taken: taken.has(choice.value),
-    ...(picks.has(choice.value) && { pick: true }),
+    ...(pick === choice.value && { pick: true }),
   }))
   if (!only.value)
     return { kind: "own", asked, decided: `“${only.own ?? ""}”`, choices }
