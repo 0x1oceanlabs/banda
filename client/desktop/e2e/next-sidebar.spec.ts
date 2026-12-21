@@ -493,7 +493,9 @@ test("Alt+L gives the list the focus on the open Task's card, from the chat or w
   window = await startWindow()
   const { page } = window
   await addWork(window)
-  for (const text of ["read one", "read two"]) await send(window, text)
+  // Working follows both Your turn and Open. Reading the first answer
+  // cannot move it below the next card while the list has the keys (#5047).
+  for (const text of ["read one", "wait two"]) await send(window, text)
   const sidebar = sidebarOf(page)
   const list = sidebar.getByRole("listbox")
   const chat = page
@@ -516,14 +518,14 @@ test("Alt+L gives the list the focus on the open Task's card, from the chat or w
   await shoot("list-key")
 
   // The arrows walk it, and Enter opens the card picked, its chat in focus.
-  const two = cardOf(sidebar, "read two")
-  await expect(async () => {
-    if ((await two.getAttribute("aria-selected")) !== "true")
-      await page.keyboard.press("ArrowDown")
-    await expect(two).toHaveAttribute("aria-selected", "true", {
-      timeout: 200,
-    })
-  }).toPass()
+  const two = cardOf(sidebar, "wait two")
+  await page.keyboard.press("ArrowDown")
+  await expect(list.getByRole("option", { name: /^Working/ })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  await page.keyboard.press("ArrowDown")
+  await expect(two).toHaveAttribute("aria-selected", "true")
   await page.keyboard.press("Enter")
   await expect(two).toHaveAttribute("aria-current", "true")
   await expect(chat).toBeFocused()
@@ -585,11 +587,13 @@ test("in a narrow window the list shown in the card's place has the keys: the ar
   window = await startWindow()
   const { page } = window
   await addWork(window)
-  for (const text of ["read one", "read two"]) await send(window, text)
+  // Keep the cards consecutive. An answer read while the list is hidden
+  // could put a section heading between them (#5047).
+  for (const text of ["wait one", "wait two"]) await send(window, text)
   const sidebar = sidebarOf(page)
   const list = sidebar.getByRole("listbox")
-  const one = cardOf(sidebar, "read one")
-  const two = cardOf(sidebar, "read two")
+  const one = cardOf(sidebar, "wait one")
+  const two = cardOf(sidebar, "wait two")
   await two.click()
   await leaveSidebar(page)
   const chat = page.getByRole("textbox", { name: "Message to Fake AI" })
