@@ -726,20 +726,11 @@ pub fn turn(sql: &Connection, id: TurnId) -> Result<Option<Turn>, Error> {
         .optional()?)
 }
 
-/// `thread`'s latest turn that began, ended or not, and the news that
-/// opened it: what marks a wake. It is its row's `latest`
-/// ([`last_begun`]), so what an Arc read of it in `tasks` marks it so too
-/// (#4583).
-pub fn latest_turn(
-    sql: &Connection,
-    thread: ThreadId,
-) -> Result<Option<(TurnId, Option<String>)>, Error> {
-    let Some(latest) = last_begun(sql, thread)? else {
-        return Ok(None);
-    };
+/// The news that opened `turn`, if any did.
+pub fn news_of(sql: &Connection, turn: TurnId) -> Result<Option<String>, Error> {
     let news = "SELECT news FROM agents_turns WHERE id = ?1";
-    let news = sql.query_row(news, params![latest.turn], |row| row.get(0))?;
-    Ok(Some((latest.turn, news)))
+    let news = sql.query_row(news, params![turn], |row| row.get(0));
+    Ok(news.optional()?.flatten())
 }
 
 /// Every Thread's turns that run.
@@ -1609,6 +1600,21 @@ pub fn set_kind(
         "UPDATE agents_threads SET kind = ?2, main = ?3, hears = ?4 WHERE id = ?1",
         params![thread, word(kind), main, hears],
     )?;
+    Ok(())
+}
+
+/// Since when a Thread is the Arc it is, by this machine's clock: none for
+/// one made by an engine before #4778, or landed from another machine.
+pub fn arc_since(sql: &Connection, thread: ThreadId) -> Result<Option<i64>, Error> {
+    let since = "SELECT arc_since FROM agents_threads WHERE id = ?1";
+    let since = sql.query_row(since, params![thread], |row| row.get(0));
+    Ok(since.optional()?.flatten())
+}
+
+/// Keeps that a Thread is an Arc since `now`.
+pub fn set_arc_since(sql: &Connection, thread: ThreadId, now: i64) -> Result<(), Error> {
+    let since = "UPDATE agents_threads SET arc_since = ?2 WHERE id = ?1";
+    sql.execute(since, params![thread, now])?;
     Ok(())
 }
 

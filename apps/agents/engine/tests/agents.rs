@@ -24678,6 +24678,66 @@ async fn an_arc_catches_up_once_as_a_machine_is_met_again_under_its_running_engi
     assert_eq!(caught_up_back(&home.thread(&arc_task).await).len(), 1);
 }
 
+/// An Arc made while a machine was away is not told, as it is met, of what
+/// stood there before it was an Arc, but of what came since (#4778).
+#[tokio::test]
+async fn an_arc_made_while_a_machine_was_away_is_told_only_of_what_came_there_since() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let agents = |name: &str| {
+        let root = if name == "arc" {
+            arc.path()
+        } else {
+            mac.path()
+        };
+        named(name).config_in(tells_all(root))
+    };
+    let (on_arc, on_mac, to_mac, to_arc) = two_machines_with(arc.path(), mac.path(), agents).await;
+    let (home, _) = on_mac.beside("Home").await;
+    let (arc_task, _) = home.finish(None, "keep it all in view").await;
+    let (before, _) = on_arc.finish(None, "before").await;
+    let away = |away| [&to_mac, &to_arc].map(|road| road.away.store(away, SeqCst));
+    away(true);
+    // How long it stood is said by the machine it is on: the two seconds
+    // hold it well before the Arc, however long the answer takes.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    make_arc(&home, &arc_task, None).await;
+    let (since, _) = on_arc.finish(None, "since").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(caught_up_back(&home.thread(&arc_task).await).is_empty());
+
+    away(false);
+    met_again(&on_mac).await;
+    let view = home
+        .until(&arc_task, |v| !caught_up_back(v).is_empty())
+        .await;
+    let told = caught_up_back(&view);
+    assert!(told[0].contains("1 of your Person's Tasks"), "{told:?}");
+    let lines = lines_of(&view);
+    assert!(lines.contains(&since), "{lines:?}");
+    assert!(!lines.contains(&before), "{lines:?}");
+}
+
+/// Since when a Task is an Arc stays by the clock that said it: one that
+/// lands from another machine has none (#4778).
+#[tokio::test]
+async fn an_arc_from_another_machine_leaves_its_time_there() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (task, _) = on_arc.finish(None, "keep it all in view").await;
+    make_arc(&on_arc, &task, None).await;
+    // The election writes in it too, and a Task that changes as it moves
+    // stays.
+    on_arc.until(&task, |v| v.thread.main).await;
+    let since = |root: &Path| -> Option<i64> {
+        let kept = "SELECT arc_since FROM agents_threads WHERE id = ?1";
+        let row = store_of(root).query_row(kept, [task.as_str().unwrap()], |row| row.get(0));
+        row.unwrap()
+    };
+    assert!(since(arc.path()).is_some());
+    move_across(&on_arc, &on_mac, &task).await.unwrap();
+    assert_eq!(since(mac.path()), None);
+}
+
 /// arc and the Mac start again, the road between them away or not, with
 /// `kept`, the owner, arc's Project and the Mac's Home: arc's Project,
 /// for the caller to keep open, and that Home, where its Arc is.

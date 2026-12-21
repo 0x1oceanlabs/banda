@@ -236,10 +236,19 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   and is told in one turn of those `agents_woken` does not hold yet, of
   the Projects a wake would pick it for. What it was told is kept by
   Task, cause and turn, never by a time of another machine, and while
-  the Task stands so: a week after it stands so no more. An Arc made now
-  keeps what stood before it as told; of a Task that came to its turn
-  since, as `at_turn` says it, it is told as by its wake, once
-  whichever comes first (#4756). The network coming back under a running
+  the Task stands so: a week after it stands so no more. The turn is the
+  one the standing counts from, not one begun since. A standing heard
+  after a later turn began wakes no Arc: that turn says its own as it
+  ends. What came to its turn before the Arc was one (`arc_since`) no
+  catch-up tells it of
+  (#4778): as an Arc is made, a quiet one keeps that as told, and tells it
+  of a Task that came to its turn since, as `at_turn` says it, as by its
+  wake, once whichever comes first (#4756). A machine away then is read so
+  as it is met. A Task marked unread or brought out of the Archive counts
+  from when it first called, and so does one of a Project the Arc comes
+  to hear later: it is told of what comes to its turn there since, and
+  reads the rest with `tasks`. An Arc that lands from another machine is
+  woken anew, as that time was by the other's clock. The network coming back under a running
   engine catches it up the same way (#3170): the network says `met` on the
   machine's log as it and another machine meet again after either did not
   reach the other, which listener `arc-met` hears, and the Arc's line says
