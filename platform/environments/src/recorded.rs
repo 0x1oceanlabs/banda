@@ -34,11 +34,13 @@ impl Asks {
         self.0.lock().unwrap().clone()
     }
 
-    /// Each program asked so far that runs `program`, as its path ends.
+    /// Each program asked so far that runs `program`, as its path ends,
+    /// with or without the `.exe` of Windows.
     pub fn of(&self, program: &str) -> Vec<Asked> {
+        let exe = format!("{program}{}", std::env::consts::EXE_SUFFIX);
         let runs = |asked: &Asked| {
             let path = std::path::Path::new(&asked.program.program);
-            path.file_name().is_some_and(|name| name == program)
+            path.file_name().is_some_and(|name| name == program || name == exe.as_str())
         };
         self.all().into_iter().filter(runs).collect()
     }
