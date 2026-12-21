@@ -1999,11 +1999,15 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
     .poll(() => keptOf(arc!, banda, only!.id))
     .toContain("You said: written while quiet")
   await expect(thread.getByText("You said: written while quiet")).toHaveCount(0)
-  // A while on, the pill and the dot say for how long; why stays.
+  // A while on, the pill and the dot say for how long; why stays, but for
+  // the weekday it gains once midnight is past (#2691).
   await page.clock.fastForward("02:00")
   await expect(pill).toHaveText("arc is away · 2 min")
   await expect(dotOf(page)).toHaveAttribute("data-tip", "arc · away 2m")
-  expect(await machineWhy(page)).toBe(why)
+  const since = "arc has not answered since "
+  expect(await machineWhy(page)).toMatch(
+    new RegExp(`^${since}${anyDay(why.slice(since.length))}$`)
+  )
   await shot(page, "h5c-1")
   await lightShot(window, "h5c-1-light")
 
