@@ -25396,7 +25396,7 @@ async fn a_task_that_carries_an_arcs_conversation_is_in_no_other_projects_cards(
             .collect::<Vec<_>>()
     };
 
-    assert_eq!(cards(agent_of(&va)).await, [plain.clone()]);
+    assert_eq!(cards(agent_of(&va)).await, std::slice::from_ref(&plain));
     let shown = cards(work.person()).await;
     for one in [&plain, &theirs, &forked] {
         assert!(shown.contains(one), "{shown:?}");
