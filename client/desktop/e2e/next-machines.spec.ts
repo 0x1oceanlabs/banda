@@ -9,7 +9,7 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import { type Arc, newArc, withArc } from "./arc"
-import { GLASS, sidebarOf, wallpaper, type Window } from "./window"
+import { GLASS, sidebarOf, sized, wallpaper, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -46,13 +46,10 @@ test("in the new window, with another machine, the sidebar's foot has the machin
   window = await withArc(arc, {
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
   })
-  const { app, page } = window
+  const { page } = window
   const sidebar = sidebarOf(page)
   await expect(sidebar).toBeVisible()
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
-  )
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await sized(window, 1440)
   const machines = sidebar.getByRole("button", { name: /^Machines: / })
   await expect(machines).toHaveAccessibleName(
     "Machines: mac, this; arc, live",
