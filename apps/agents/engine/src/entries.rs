@@ -411,10 +411,12 @@ pub async fn for_arc(call: &Call, ask: EntriesAsk) -> Result<TaskEntries, Refusa
     elsewhere::reads_cards(call).await?;
     // A Person this machine does not know reads nothing here.
     call.own(Right::Read).await?;
-    let (task, read) = (ask.task, read(here, ask.task, ask.before, ask.entry).await?);
+    let task = ask.task;
+    let read = read(here, task, ask.before, ask.entry).await?;
     // Asked after it is read, so one made an Arc's as it was read is
     // refused still.
-    (here.read(move |sql| store::arc_talk::not_across(sql, task))).await?;
+    here.read(move |sql| store::arc_talk::not_across(sql, task))
+        .await?;
     if read
         .whole
         .as_ref()
