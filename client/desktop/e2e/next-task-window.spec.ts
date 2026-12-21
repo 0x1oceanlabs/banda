@@ -238,6 +238,34 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
   await shoot("asks", written, said)
 })
 
+test("in a Task's own window + opens a tab there, the first from the Agent's head and the next after it (#4839)", async () => {
+  window = await startWindow()
+  const { app } = window
+  const { card } = await cardTask(window)
+  await card.getByText("You said: hello").click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const own = await going
+  await own.waitForLoadState()
+  await own.setViewportSize({ width: 1100, height: 760 })
+  await expect(own.getByText("You said: hello")).toBeVisible()
+  const tabs = own.getByRole("tab")
+  const opens = async (name: string) => {
+    await own.getByRole("button", { name: "Open beside the Agent" }).click()
+    await own.getByRole("menuitem", { name, exact: true }).click()
+  }
+  await opens("Files")
+  await expect(tabs).toHaveText(["Work"])
+  await opens("Terminal")
+  await expect(tabs).toHaveText(["Work", "sh"])
+  await expect(own.getByRole("tab", { name: "sh" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  // The Window has the Task away still, and none of them.
+  await expect(card.getByText(/^In its own window/).first()).toBeVisible()
+})
+
 /** A terminal beside the Agent, which runs `sleep 300`. */
 async function sleeping(window: Window, card: Locator) {
   const { page } = window
