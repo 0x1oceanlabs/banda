@@ -2949,20 +2949,24 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
 
   // Renamed on arc: its machine.toml has it, and the sidebar's marks
   // follow. m1pro's laptop is greyed, and still taken.
-  await row.getByRole("button", { name: "Edit" }).click()
+  const edit = row.getByRole("button", { name: "Edit" })
   const icons = page.getByRole("radiogroup", { name: "Machine icon" })
   const icon = (name: string) =>
     icons.getByRole("radio", { name: `A ${name}`, exact: true })
-  await expect(icon("laptop")).toHaveAttribute("data-taken", "true")
-  await expect(icon("server")).toBeChecked()
-  await settingsShot(page, "3-picker")
-  // In the lowest window it stays whole, and its icons scroll.
+  // In the lowest window the picker shows whole, and its icons scroll.
   await sized(window, 1280, 420)
+  await edit.click()
   await expect(page.getByLabel("How it shows")).toBeInViewport({ ratio: 1 })
   await icon("castle").scrollIntoViewIfNeeded()
   await expect(icon("castle")).toBeInViewport({ ratio: 1 })
   await settingsShot(page, "3-picker-low")
+  await page.keyboard.press("Escape")
+  await expect(icons).toBeHidden()
   await sized(window, 1280, 800)
+  await edit.click()
+  await expect(icon("laptop")).toHaveAttribute("data-taken", "true")
+  await expect(icon("server")).toBeChecked()
+  await settingsShot(page, "3-picker")
   const name = page.getByRole("textbox", { name: "Machine name" })
   await name.fill("Studio")
   await name.press("Enter")
