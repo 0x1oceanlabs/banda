@@ -9,7 +9,7 @@
  * first one's storage and arrangement. A browser at the door is another
  * device, and its arrangement is its own (part b).
  */
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   type ElectronApplication,
@@ -357,13 +357,25 @@ console.log(JSON.stringify({ data }))
   window = await startWindow({ env: { PATH: `${bin}:${process.env.PATH}` } })
   const { page, app } = window
   const { card } = await cardTask(window, "Release")
-  call(window, "agents.ask", {
-    task: threadNamed(window, "Release")!.id,
-    title: "Ship today?",
-    about: "All checks passed.",
-    on: "https://github.com/o/r/issues/8",
-    choices: [{ name: "Ship", pick: true }, { name: "Wait" }],
-  })
+  const ask = (title: string) =>
+    call(window, "agents.ask", {
+      task: threadNamed(window, "Release")!.id,
+      title,
+      about: "All checks passed.",
+      on: "https://github.com/o/r/issues/8",
+      choices: [{ name: "Ship", pick: true }, { name: "Wait" }],
+    })
+  // Its switch is off as a Question comes, and was on for none before: a
+  // pick answers at once, and nothing goes.
+  const post = card.getByRole("switch", { name: "Also post on o/r#8" })
+  ask("Freeze today?")
+  await expect(post).not.toBeChecked()
+  await card.getByRole("button", { name: /^Wait/ }).click()
+  await expect(post).toHaveCount(0)
+  ask("Ship today?")
+  await expect(post).not.toBeChecked()
+  expect(existsSync(join(bin, "comments"))).toBe(false)
+  await post.click()
   await card.getByRole("button", { name: /^Answer and post/ }).click()
   const warning = (page: Page) =>
     page.getByText(

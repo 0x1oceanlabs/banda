@@ -955,7 +955,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   fork's copy is its source's while the source holds that Question and
   the fork answered none of it. The Person's answer to a Question with
   `on` goes on that page as their comment when they answer with `post`
-  (`agents.answer`, which asks them for `Run` too; `posts.rs`, #4297):
+  (`agents.answer`, which asks them for `Run` too; `posts.rs`, #4297),
+  by a switch on its card, off as each Question comes:
   its words, made there alone, are the question in bold, the answer, and
   "Answered in Banda.", nothing else of the Task. The question and the
   choice's name are the Agent's and go as plain text, so no mention,
