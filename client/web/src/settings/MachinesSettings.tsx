@@ -36,7 +36,11 @@ import {
   CardTitle,
 } from "@banda/ui/components/card"
 import { Input } from "@banda/ui/components/input"
-import { MachineIcon, MachineMark } from "@banda/ui/components/machine-icon"
+import {
+  isMachineIcon,
+  MachineIcon,
+  MachineMark,
+} from "@banda/ui/components/machine-icon"
 import {
   Popover,
   PopoverContent,
@@ -1394,17 +1398,16 @@ async function settleAdded(
   })
   if (!said) return undefined
   const found = cleanNamed(said, key)
-  let settled = settle(found, shown())
+  const clashing = settle(found, shown())
+  // An icon a newer Banda has, and this window not, stays as it is.
+  const settled = isMachineIcon((said as Partial<Named>).icon)
+    ? clashing
+    : iconLeft(found, clashing)
   try {
     if (settled.sameName !== undefined)
       await writeMachine(engine, "name", settled.named.name)
     if (settled.sameIcon !== undefined)
-      await writeMachine(engine, "icon", settled.named.icon).catch(
-        (error: unknown) => {
-          if (!lacksIcon(error)) throw error
-          settled = iconLeft(found, settled)
-        }
-      )
+      await writeMachine(engine, "icon", settled.named.icon)
     return { settled }
   } catch (error) {
     return unwritten(found, settled, error)

@@ -15,7 +15,6 @@ import {
   foundNamed,
   ICON_GROUPS,
   ICON_WORDS,
-  iconLeft,
   lacksIcon,
   lidWords,
   movedIcon,
@@ -121,15 +120,15 @@ test("Add settles a new machine beside the ones shown, and says what it will wri
   expect(addedWords("arc")).toBe("Added arc.")
 })
 
-test("an older engine, which has not the sign, leaves the machine its icon, and the name Add wrote stays (#4878)", () => {
+test("an older engine, which has not the sign, is said, and the name Add wrote stays (#4878)", () => {
   const found = { name: "arc", icon: "server" as const }
-  const settled = settle(found, [found])
-  expect(iconLeft(found, settled)).toEqual({
-    named: { name: "arc 2", icon: "server" },
-    sameName: "arc",
+  const older = new Refused({
+    code: "invalid",
+    message: "icon: unknown variant `anchor`, expected one of `laptop`",
   })
-  expect(addedWords("arc", iconLeft(found, settled))).toBe(
-    "Added arc 2. Written on it: the name arc 2. Change it in its row."
+  const { settled, failed } = unwritten(found, settle(found, [found]), older)
+  expect(addedWords("arc", settled, failed)).toBe(
+    "Added arc 2, but Banda could not write the anchor icon on it: Banda is older there and has no such icon. Update it, then pick one in its row."
   )
   const refused = (message: string) =>
     lacksIcon(new Refused({ code: "invalid", message }))

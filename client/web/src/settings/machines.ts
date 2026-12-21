@@ -177,7 +177,7 @@ export const lacksIcon = (error: unknown) =>
   error.refusal.message.includes("unknown variant")
 
 /** `settled` with the icon the machine names itself by (`found`), where
- * Add could not write the sign: no failure, as the machine has one. */
+ * no sign is written in its place. */
 export const iconLeft = (
   found: Named,
   { named, sameName }: Settled
@@ -190,12 +190,16 @@ export const iconLeft = (
  * `error` kept it from writing `settled` on it, and why (`failed`). An
  * icon alone that the Person may not change there, as a member, stays the
  * machine's own and is no failure (#4078); a name two machines share is
- * said. */
+ * said. A sign an older Banda has not is said too, the name written
+ * before it standing. */
 export function unwritten(
   found: Named,
   settled: Settled,
   error: unknown
 ): { settled: Settled; failed?: string } {
+  const { named, sameIcon } = settled
+  if (lacksIcon(error))
+    return { settled: { named, sameIcon }, failed: OLDER_ADDED }
   const failed = failedWords(error)
   if (!(error instanceof Refused && error.refusal.code === "forbidden"))
     return { settled, failed }
@@ -284,6 +288,10 @@ export const renameWords = (name: string) => `Rename ${name} when it is back`
 /** Why machine `name` did not take the icon picked (`lacksIcon`). */
 export const olderWords = (name: string) =>
   `${name} runs an older Banda, which does not have this icon. Update it there first.`
+
+/** Why a machine just added did not take the sign Add gave it. */
+const OLDER_ADDED =
+  "Banda is older there and has no such icon. Update it, then pick one in its row."
 
 /** Why this machine did not: its engine runs on until nothing works, after
  * the window took an update. */
