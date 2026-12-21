@@ -854,7 +854,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | File | What it holds |
 | --- | --- |
 | `access.rs` | The one place that decides whether a Participant may do something, by the right a method names |
-| `api.rs` | The engine's API: JSON frames over one WebSocket, `hello` and identity, and a file's bytes served by token; `api/origin.rs`, where a connection may come from, and `api/hearing.rs`, what a session hears |
+| `api.rs` | The engine's API: JSON frames over one WebSocket, `hello` and identity, and a file's bytes served by token; `api/frames.rs`, what the engine says, `api/origin.rs`, where a connection may come from, and `api/hearing.rs`, what a session hears |
 | `apps.rs` | The Apps this engine runs, as the engine's scan of their manifests found them |
 | `backup.rs` | A Project's file: its backup and its move, one sealed tar stream (ADR 0184); `backup/said.rs` reads what one says it holds |
 | `copies.rs` | A Project's Copies, folders for a Task to work in apart (ADR 0145) |
