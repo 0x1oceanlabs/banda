@@ -30,14 +30,13 @@ use ts_rs::TS;
 #[derive(Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct SearchAsk {
-    /// In any case, with or without accents; from two letters on, a
-    /// word's start too.
+    /// In any case or accents; a word's start too.
     pub words: String,
-    /// 20 by default, and 100 at most.
+    /// 20 by default, 100 at most.
     #[serde(default)]
     #[ts(optional)]
     pub limit: Option<u32>,
-    /// Its Project, if not yours: an Arc searches one it hears.
+    /// Another Project an Arc hears, to search there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub project: Option<ProjectId>,
@@ -45,7 +44,7 @@ pub struct SearchAsk {
 
 /// A Thread with a message that holds every word, by its best such
 /// message.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Found {
     pub thread: ThreadId,
@@ -62,7 +61,7 @@ pub struct Found {
 
 /// Where a word is in a snippet, in UTF-16 code units, as JavaScript
 /// slices a string: from `from` to before `to`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Hit {
     pub from: u32,
@@ -552,7 +551,7 @@ mod tests {
         post(&sql, none, "Nothing to see here.", 4);
         let order: Vec<ThreadId> = found(&sql, "sidebar").into_iter().map(|(t, _)| t).collect();
         assert_eq!(order, [often, once], "each Task once, the most first");
-        let found = search(&sql, "sidebar", Some(1)).unwrap();
+        let found = search(&sql, "sidebar", Some(1), true).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].at, 2, "by its best message");
         // Every word, each the start of one.
@@ -665,7 +664,7 @@ mod tests {
         let queued = post(&sql, at, "queued words", 1);
         post(&sql, at, "after it", 2);
         store::move_last(&sql, queued).unwrap();
-        let found = search(&sql, "queued", None).unwrap();
+        let found = search(&sql, "queued", None, true).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].item, queued);
         let rows: i64 = sql
@@ -909,7 +908,7 @@ mod tests {
             .unwrap();
         assert_eq!(below, 0);
         assert_eq!(
-            search(&sql, "apple", None).unwrap().len(),
+            search(&sql, "apple", None, true).unwrap().len(),
             2,
             "each Task once"
         );
@@ -980,7 +979,7 @@ mod tests {
         let searches = || {
             for words in ["sidebar", "the", "a", "сообщ", "thread pane", "zzzz"] {
                 let started = Instant::now();
-                let found = search(&sql, words, None).unwrap();
+                let found = search(&sql, words, None, true).unwrap();
                 println!(
                     "  {words:?}: {} Tasks in {:?}",
                     found.len(),
