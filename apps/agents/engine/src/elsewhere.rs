@@ -18,6 +18,10 @@
 //!   Project ([`watch`]): `watched` keeps there who watches, and as a turn
 //!   of it ends, or it leaves, the news goes back from its outbox
 //!   ([`ENDED`]), and `ended` takes it here ([`crate::waits`]).
+//! - An Arc starts a Task of another Project with `send`, that Project
+//!   and a Harness there (`talk::start_in`, #4670): the Task comes with its
+//!   first message, in one `asked`, so there it is written with it or
+//!   not at all, as the Person whose Agent asked it.
 //! - What comes in meets this Project's rule at one door ([`come_in`],
 //!   decision 3): a message, and the answer of a Task too. From a Project
 //!   its Person has not trusted it is held (`held.rs`) until they say;
@@ -27,8 +31,12 @@
 //! and is never its Person's word (ADR 0083).
 
 mod answers;
+mod starts;
 
 pub use answers::{ANSWER, ANSWER_ON, Answered, answer, answered, carry, carry_on};
+pub(crate) use starts::reaches;
+pub use starts::{New, StartIn, starts_for};
+use starts::{not_started, start};
 
 use crate::model::{FromTask, ItemId, Opener, ThreadId, TurnId};
 use crate::rules;
@@ -150,20 +158,27 @@ pub struct Asked {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub(crate) quiet: bool,
+    /// `thread` is a new Task an Arc starts with this message, its first
+    /// (`talk::start_in`). A Banda from before takes none, and refuses a Task
+    /// it has not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub(crate) start: Option<StartIn>,
 }
 
 /// The Agent of the call's Task asks `thread` of `project`, another
-/// Project of this machine or another, or tells it, as `opener` says:
-/// only with words, into a Task there is. `named` is this machine's name,
-/// which a Project of another machine shows.
+/// Project of this machine or another, or tells it, as `opener` says, in
+/// a line that opens no turn where `quiet`: only with words, into a Task
+/// there is, or one an Arc starts there with them (`start`). `named` is
+/// this machine's name, which a Project of another machine shows.
 pub async fn write_to(
     call: &Call,
     agent: AgentId,
     (project, thread): (ProjectId, ThreadId),
     message: Message,
-    opener: Opener,
-    quiet: bool,
+    (opener, quiet): (Opener, bool),
     named: Option<String>,
+    start: Option<StartIn>,
 ) -> Result<Sent, Refusal> {
     if !message.images.is_empty() {
         return Err(Refusal::invalid(
@@ -220,6 +235,7 @@ pub async fn write_to(
         trusted: here.trusted(),
         tells: opener == Opener::Tell,
         quiet,
+        start,
     };
     let id = call.command_id()?;
     // Now or behind: while an earlier message of this Task to that one
@@ -230,7 +246,15 @@ pub async fn write_to(
         BEHIND.to_owned()
     } else {
         let params = serde_json::to_value(&asked).map_err(|_| Refusal::internal())?;
-        let sent = here.deliver(project, id, "asked", call.participant(), params);
+        let starts = asked.start.is_some();
+        // A start does not wait, so its entry says it went nowhere.
+        let sent = async {
+            let sent = here.deliver(project, id, "asked", call.participant(), params);
+            (sent.await).map_err(|undelivered| match starts {
+                true => Undelivered::Refused(not_started(undelivered)),
+                false => undelivered,
+            })
+        };
         match sent::going(here, (from, agent), (project, &asked), sent).await {
             Ok(sent) => return serde_json::from_value(sent).map_err(|_| Refusal::internal()),
             // Its machine does not answer now, or its Banda is older (ADR
@@ -486,8 +510,14 @@ pub async fn inbound(call: &Call) -> Result<Inbounds, Refusal> {
 }
 
 /// Takes what another Project's Agent asks a Task of this one, `on` this
-/// machine, by its name.
-pub async fn asked(call: Call, mut asked: Asked, on: Option<String>) -> Result<Arrived, Refusal> {
+/// machine, by its name; a Task it starts here first, as `new` says
+/// ([`starts_for`]).
+pub async fn asked(
+    call: Call,
+    mut asked: Asked,
+    on: Option<String>,
+    new: Option<New>,
+) -> Result<Arrived, Refusal> {
     // The machine it wrote from is said only of another machine, and
     // cleaned as a window cleans a machine's name.
     let said = asked.asker.machine.take();
@@ -497,6 +527,7 @@ pub async fn asked(call: Call, mut asked: Asked, on: Option<String>) -> Result<A
     asked.asker.answers = None;
     let author = from_elsewhere(&call, Some(asked.asker.place.project))?;
     let here = call.project().clone();
+    let fence = here.environment().fence();
     let on = on.filter(|_| call.delivered_from_machine().is_some());
     call.command(move |tx| {
         let (thread, trusted) = (asked.thread, Some(asked.trusted));
@@ -504,6 +535,9 @@ pub async fn asked(call: Call, mut asked: Asked, on: Option<String>) -> Result<A
             "The Project \"{}\" takes no message from your Project: its Person said so.",
             here.name()
         );
+        if let Some(new) = new {
+            start(tx, new, &asked, (&here.name(), &fence))?;
+        }
         let sent = come_in(tx, author, asked, trusted, &refused)?;
         sent::arrived(tx, sent, thread, (&here, on))
     })

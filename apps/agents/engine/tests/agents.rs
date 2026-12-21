@@ -9685,11 +9685,11 @@ async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
     let to = |thread: &Value, project: ProjectId, text: &str| json!({ "thread": thread, "project": project, "text": text });
     let code = |written: Result<Value, banda_kernel::Refusal>| written.unwrap_err().code;
 
-    // Words only, into a Task there is.
+    // Words only, into a Task there is: only an Arc starts one there.
     let new = json!({ "harness": "fake", "project": home.project, "text": "count" });
     assert_eq!(
         code(work.call(agent_a, "agents.send", new).await),
-        Code::Invalid
+        Code::Forbidden
     );
 
     // A asks B, of Home, while its turn goes on: B asks A nothing back.
@@ -24139,6 +24139,190 @@ async fn an_arc_reads_a_task_on_its_persons_other_machine() {
     to_mac.away.store(true, SeqCst);
     let refused = read().await.unwrap_err();
     assert_eq!(refused, banda_kernel::machine_away());
+}
+
+/// Who started `task` of `world`, as its first fact says.
+async fn started_by(world: &World, task: &Value) -> Participant {
+    let filter = EventFilter {
+        module: Some("agents".to_owned()),
+        subject: task.as_str().map(str::to_owned),
+        kinds: Some(vec!["thread.started".to_owned()]),
+    };
+    let project = world.kernel.project(world.project).await.unwrap();
+    let events = project.events_after(0, filter, usize::MAX).await.unwrap();
+    events.first().expect("the Task started").author
+}
+
+/// An Arc starts a Task in another Project it hears, on a Harness it
+/// names (#4670): there it is the Arc's Person's, its child, and its
+/// answer comes back once. No other Agent starts one, nor on a Harness
+/// that machine has not, nor with a Task named too; nor where that
+/// Project's Person holds the Arc's words by name, or has not trusted it:
+/// none of them leaves a Task there.
+#[tokio::test]
+async fn an_arc_starts_a_task_in_another_project_and_hears_its_answer_once() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (arc, view) = home.finish(None, "work's").await;
+    make_arc(&home, &arc, Some(vec![work.project])).await;
+    let reads = agent_of(&view);
+    let start = |who, harness: &str| {
+        let params = json!({ "project": work.project, "harness": harness, "text": "count" });
+        home.call(who, "agents.send", params)
+    };
+    let turns = home.until(&arc, |v| !v.turns.is_empty()).await;
+    let turns = home
+        .until(&arc, settled(turns.turns.len()))
+        .await
+        .turns
+        .len();
+
+    let sent = start(reads, "fake").await.unwrap();
+    let task = sent["task"].clone();
+    work.until(&task, settled(1)).await;
+    let listed = work.listed(&task).await;
+    assert_eq!(json!(listed.parent), arc, "the Arc's Task started it");
+    assert_eq!(listed.thread.harness, "fake");
+    assert_eq!(started_by(&work, &task).await, work.person());
+    home.until(&arc, settled(turns + 1)).await;
+    let answered = |answers: Vec<Value>| answers.iter().filter(|a| **a == json!(true)).count();
+    assert_eq!(answered(home.posted_answers(&arc).await), 1);
+
+    let there = work.threads().await.threads.len();
+    let (_, other) = home.finish(None, "no Arc").await;
+    let refused = forbidden(start(agent_of(&other), "fake").await);
+    assert!(refused.starts_with("Only an Arc starts"), "{refused}");
+    let none = start(reads, "nobody").await.unwrap_err();
+    assert_eq!(none.code, Code::Invalid, "{none:?}");
+    let both = json!({ "project": work.project, "task": task, "harness": "fake", "text": "x" });
+    let both = home.call(reads, "agents.send", both).await.unwrap_err();
+    assert_eq!(both.code, Code::Invalid, "{both:?}");
+
+    let said = |says: Value| {
+        let said = json!({ "project": home.project, "says": says });
+        work.call(work.person(), "agents.set_inbound", said)
+    };
+    said(json!("hold")).await.unwrap();
+    let refused = forbidden(start(reads, "fake").await);
+    assert!(refused.contains("starts no Task for yours"), "{refused}");
+    said(Value::Null).await.unwrap();
+    let trust = |trusted| {
+        let trust = json!({ "project": work.project, "trusted": trusted });
+        work.call_in(None, work.person(), "projects.trust", trust)
+    };
+    trust(false).await.unwrap();
+    let refused = forbidden(start(reads, "fake").await);
+    assert!(
+        refused.starts_with("That Project is not trusted"),
+        "{refused}"
+    );
+    trust(true).await.unwrap();
+    assert_eq!(
+        work.threads().await.threads.len(),
+        there,
+        "none started there"
+    );
+}
+
+/// An Arc starts a Task on its Person's other machine (#4670), whose
+/// answer comes back once. With that machine away, or its Banda older,
+/// none starts, and nothing waits to go: the Arc is told so at once. Of
+/// that machine, what comes not carried from another Project's engine,
+/// or names a Task there is, starts none.
+#[tokio::test]
+async fn an_arc_starts_a_task_on_its_persons_other_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+    let (all, view) = on_arc.finish(None, "all of it").await;
+    make_arc(&on_arc, &all, None).await;
+    let reads = agent_of(&view);
+    let start = || {
+        let params = json!({ "project": on_mac.project, "harness": "fake", "text": "count" });
+        on_arc.call(reads, "agents.send", params)
+    };
+    let turns = on_arc.until(&all, |v| !v.turns.is_empty()).await;
+    let turns = on_arc
+        .until(&all, settled(turns.turns.len()))
+        .await
+        .turns
+        .len();
+
+    let sent = start().await.unwrap();
+    let task = sent["task"].clone();
+    on_mac.until(&task, settled(1)).await;
+    assert_eq!(json!(on_mac.listed(&task).await.parent), all);
+    assert_eq!(started_by(&on_mac, &task).await, on_mac.person());
+    // Its Person's Arc hears all: what came of that Task wakes it too.
+    let after = |v: &ThreadView| v.turns.len() > turns && settled(v.turns.len())(v);
+    on_arc.until(&all, after).await;
+    let answered = |answers: Vec<Value>| answers.iter().filter(|a| **a == json!(true)).count();
+    assert_eq!(answered(on_arc.posted_answers(&all).await), 1);
+
+    let there = on_mac.threads().await.threads.len();
+    to_mac.away.store(true, SeqCst);
+    let refused = start().await.unwrap_err();
+    assert!(refused.message.contains("not reachable now"), "{refused:?}");
+    to_mac.away.store(false, SeqCst);
+    to_mac.older.store(true, SeqCst);
+    let refused = start().await.unwrap_err();
+    assert!(refused.message.contains("is older"), "{refused:?}");
+    to_mac.older.store(false, SeqCst);
+
+    // Asked of that machine straight: not carried, and over a Task there.
+    let asked = |thread: &Value| {
+        json!({
+            "thread": thread,
+            "text": "count",
+            "asker": {
+                "place": { "project": on_arc.project, "thread": all },
+                "project_name": "Arc's",
+                "title": "all of it",
+            },
+            "trusted": true,
+            "start": { "harness": "fake" },
+        })
+    };
+    let straight = on_mac.call(
+        reads,
+        "agents.asked",
+        asked(&json!(banda_agents::model::ThreadId::new())),
+    );
+    forbidden(straight.await);
+    let road = Road {
+        to: Arc::downgrade(&on_mac.kernel),
+        owner: on_arc.owner,
+        as_device: banda_kernel::DeviceId::new(),
+        away: Default::default(),
+        cut: Default::default(),
+        older: Default::default(),
+        refused: Default::default(),
+        unsaid: Default::default(),
+        answers: Default::default(),
+        stalled: Default::default(),
+        name: "arc",
+    };
+    let Participant::Agent(author) = reads else {
+        unreachable!("an Arc's Agent")
+    };
+    let carried = banda_kernel::Carried {
+        from: on_arc.project,
+        author: Some(author),
+    };
+    let over = road.door(
+        "agents.asked",
+        Some(on_mac.project),
+        Some(CommandId::new()),
+        carried,
+        asked(&task),
+    );
+    assert_eq!(over.await.unwrap_err().code, Code::Conflict);
+    assert_eq!(
+        on_mac.threads().await.threads.len(),
+        there,
+        "none started there"
+    );
+    assert_eq!(on_mac.until(&task, settled(1)).await.turns.len(), 1);
 }
 
 /// What its Person's `[arc] tells` lets in opens an Arc's turn (ADR 0207,

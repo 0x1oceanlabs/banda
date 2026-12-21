@@ -1570,7 +1570,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   where the call was, and leaves out the `send` and `tell` calls of its
   turn that went well; Banda's words to the Agent stay.
 - **To a Task of another Project** (ADR 0166, `elsewhere.rs`): `send`
-  with `project` beside `task`, words only, into a Task there is. The
+  with `project` beside `task`, words only, into a Task there is; an Arc
+  starts one there with `harness` in place of `task` (#4670,
+  `talk::start_in`): its ID is made here and goes with the first
+  message in one `asked` (`Asked.start`), so there the Task is written
+  with it or not at all, its row the Person's that `Call::own` names, the
+  Arc's Task its parent; that Project's door, trust and Harness are asked
+  there, and a machine away or an older Banda, which finds no such Task,
+  starts none and queues nothing. The
   engine carries it there at once (`ModuleProject::deliver` to
   `agents.asked`), so a refusal is the Agent's answer. A Project on
   another machine of the Person's network is reached the same: the

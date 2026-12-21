@@ -59,7 +59,15 @@ Project it hears, on any of its Person's machines, with `read` and that
 Task's `project`, as its Person could read it there. Where it cannot
 read (what a call printed, another Arc's Task, a machine whose older
 engine refuses), it asks the Task with `send`. The read marks nothing
-seen. An Arc is a place and a wake, not a power.
+seen.
+
+It starts a Task in a Project it hears, on any of its Person's machines
+(#4670): `send` with that `project`, a `harness` of that machine, and the
+first message. The Task stands as its Person's, with that Project's own
+mode, access and Copy, is listed as one it started, and its answer comes
+back as an answer does. A machine away or an older Banda there starts
+none, and nothing waits to go: ask again later. An Arc is a place and a
+wake, not a power.
 
 What stays the Person's stays so: the answer to a Question, trusting a
 Project, and a gesture only the Person makes. Ask them with `ask` and

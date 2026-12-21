@@ -249,6 +249,7 @@ fn take_answer(
         trusted: trusted.unwrap_or(false),
         tells: false,
         quiet: false,
+        start: None,
     };
     let refused = "Your Project takes no word from that Task's Project: your Person said so.";
     match come_in(tx, author, asked, trusted, refused) {

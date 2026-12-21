@@ -1930,7 +1930,29 @@ impl Agents {
     }
 
     async fn asked(&self, call: Call, asked: elsewhere::Asked) -> Result<sent::Arrived, Refusal> {
-        elsewhere::asked(call, asked, self.machine_named()).await
+        let on = self.machine_named();
+        let Some(elsewhere::StartIn { harness }) = asked.start.clone() else {
+            return elsewhere::asked(call, asked, on, None).await;
+        };
+        // A Task an Arc of another Project starts here (#4670): on the
+        // Harness it names, as a Task here starts, in a Copy where this
+        // Project starts its Tasks in one.
+        let person = elsewhere::starts_for(&call, &asked).await?;
+        let mut target = self.target(&call, None, Some(harness)).await?;
+        let made = task_copies::make(&call, &mut target, None, &asked.text).await?;
+        let Target::New(harness, start, _) = target else {
+            return Err(Refusal::internal());
+        };
+        let project = call.project().clone();
+        let new = elsewhere::New {
+            person,
+            harness,
+            start,
+        };
+        let arrived = elsewhere::asked(call, asked, on, Some(new)).await;
+        let sent = arrived.as_ref().map(|arrived| &arrived.sent);
+        task_copies::settle(&project, made, sent).await;
+        arrived
     }
 
     async fn answered(&self, call: Call, answered: elsewhere::Answered) -> Result<(), Refusal> {
@@ -1956,11 +1978,9 @@ impl Agents {
             arcs::may_start(&call, thread, arc).await?;
         }
         if let Some(project) = elsewhere.filter(|project| *project != call.project().id()) {
-            let (Some(thread), None, None, false, None, None) =
-                (thread, &harness, &settings, steer, copy, replies)
-            else {
+            let (None, false, None, None) = (&settings, steer, copy, replies) else {
                 return Err(Refusal::invalid(
-                    "A message to another Project's Task names the Task, and only says words.",
+                    "A message to another Project's Task only says words.",
                 ));
             };
             let Participant::Agent(agent) = call.participant() else {
@@ -1968,9 +1988,21 @@ impl Agents {
                     "A Person writes in a Task of another Project from that Project.",
                 ));
             };
-            let (to, message) = ((Some(project), thread), Message { text, images });
-            let named = self.machine_named();
-            return talk::write(&call, agent, to, message, Opener::Asked, named).await;
+            let (message, named) = (Message { text, images }, self.machine_named());
+            return match (thread, harness) {
+                (Some(thread), None) => {
+                    let to = (Some(project), thread);
+                    talk::write(&call, agent, to, message, Opener::Asked, named).await
+                }
+                // An Arc starts one there (#4670).
+                (None, Some(harness)) => {
+                    let to = (project, harness);
+                    talk::start_in(&call, agent, to, message, named).await
+                }
+                _ => Err(Refusal::invalid(
+                    "Name a Task of that Project, or a Harness of its machine to start one on.",
+                )),
+            };
         }
         let mut target = self.target(&call, thread, harness).await?;
         let author = call.participant();
@@ -2009,7 +2041,7 @@ impl Agents {
         if starts_arc && sent.is_ok() {
             self.arcs.forget();
         }
-        task_copies::settle(&project, made, &sent).await;
+        task_copies::settle(&project, made, sent.as_ref()).await;
         sent
     }
 

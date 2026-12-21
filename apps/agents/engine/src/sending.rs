@@ -518,8 +518,8 @@ pub(crate) struct Send {
     #[serde(default, rename = "task", alias = "thread")]
     #[ts(optional = nullable, rename = "thread")]
     pub(crate) thread: Option<ThreadId>,
-    /// The Project of that Task, when it is another of your Person's on
-    /// this machine. Words only, into a Task there is.
+    /// The Project of that Task, when another of your Person's: words
+    /// only. An Arc starts one there on a `harness`.
     #[serde(default)]
     #[ts(optional = nullable)]
     pub(crate) project: Option<ProjectId>,
@@ -671,34 +671,10 @@ pub(crate) fn send(
             let given = given.flatten();
             let named = given.is_some();
             let title = given.unwrap_or_else(|| rules::message::title(&text, &images));
-            // No one chose: as the composer would have shown it.
-            let settings = match settings {
-                // An own mode picked in its draft sets the mode, as it
-                // would in a Thread there is.
-                Some(settings) => full_access::own_mode_kept(&Settings::default(), settings, &[]),
-                None => fresh(tx.sql(), &harness, &start, fence)?.0,
-            };
-            let chosen = full_access::chosen(settings.mode, fence);
-            // Its Copy was made for it: one a Thread works in already,
-            // by a name that happened to be the same, is not its own.
-            if let Some(copy) = &start.copy
-                && store::threads_in_copy(tx.sql(), copy)? > 0
-            {
-                return Err(Refusal::conflict(format!(
-                    "Another Task works in the Copy {copy}: send it again for a Copy of its own."
-                ))
-                .into());
-            }
-            let of = Starting {
-                harness,
-                title,
-                // An Agent's new Thread is the child of the Thread it
-                // writes from (ADR 0098, decision 24).
-                parent: from_thread,
-                copy: start.copy.as_deref(),
-                side_of: None,
-            };
-            let (thread, agent) = start_thread(tx, author, of, &settings, chosen)?;
+            // An Agent's new Thread is the child of the Thread it writes
+            // from (ADR 0098, decision 24).
+            let of = (ThreadId::new(), title, from_thread);
+            let (thread, agent) = start_new(tx, author, (harness, &start), of, settings, fence)?;
             if let Some(arc) = arc {
                 let (arc, project) = *arc;
                 // Trusted now, not as its Copy began to be made.
@@ -725,9 +701,52 @@ pub(crate) fn send(
     )
 }
 
-/// What a Thread is as it starts, and stays: its Harness, its first
-/// title, the Thread whose Agent started it, and the Copy it works in.
+/// A new Thread on `harness` by `author`, as `of` names it: its ID, its
+/// title and the Thread whose Agent started it. With `settings` no one
+/// chose, as the composer would have shown it, from its entry's `start`;
+/// in the Copy `start` names, never one another Thread works in.
+pub(crate) fn start_new(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    (harness, start): (String, &Start),
+    (id, title, parent): (ThreadId, String, Option<ThreadId>),
+    settings: Option<Settings>,
+    fence: &Fence,
+) -> Result<(ThreadId, AgentId), Error> {
+    let settings = match settings {
+        // An own mode picked in its draft sets the mode, as it would in
+        // a Thread there is.
+        Some(settings) => full_access::own_mode_kept(&Settings::default(), settings, &[]),
+        None => fresh(tx.sql(), &harness, start, fence)?.0,
+    };
+    let chosen = full_access::chosen(settings.mode, fence);
+    // Its Copy was made for it: one a Thread works in already, by a name
+    // that happened to be the same, is not its own.
+    if let Some(copy) = &start.copy
+        && store::threads_in_copy(tx.sql(), copy)? > 0
+    {
+        return Err(Refusal::conflict(format!(
+            "Another Task works in the Copy {copy}: send it again for a Copy of its own."
+        ))
+        .into());
+    }
+    let copy = start.copy.as_deref();
+    let of = Starting {
+        id,
+        harness,
+        title,
+        parent,
+        copy,
+        side_of: None,
+    };
+    start_thread(tx, author, of, &settings, chosen)
+}
+
+/// What a Thread is as it starts, and stays: its ID, its Harness, its
+/// first title, the Thread whose Agent started it, and the Copy it works
+/// in.
 pub(crate) struct Starting<'a> {
+    pub(crate) id: ThreadId,
     pub(crate) harness: String,
     pub(crate) title: String,
     pub(crate) parent: Option<ThreadId>,
@@ -743,6 +762,7 @@ pub(crate) fn start_thread(
     tx: &mut Tx<'_>,
     author: Participant,
     Starting {
+        id,
         harness,
         title,
         parent,
@@ -753,7 +773,7 @@ pub(crate) fn start_thread(
     chosen: Option<full_access::Chosen>,
 ) -> Result<(ThreadId, AgentId), Error> {
     let summary = ThreadSummary {
-        id: ThreadId::new(),
+        id,
         harness,
         title,
         updated_at: tx.now(),

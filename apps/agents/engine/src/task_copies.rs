@@ -74,7 +74,7 @@ pub(crate) async fn make(
 pub(crate) async fn settle(
     project: &ModuleProject,
     made: Option<String>,
-    sent: &Result<Sent, Refusal>,
+    sent: Result<&Sent, &Refusal>,
 ) {
     let Some(name) = made else {
         return;
