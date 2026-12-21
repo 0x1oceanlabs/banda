@@ -267,8 +267,10 @@ function BrowserPane({
     return holdersChanged
   }, [watched])
 
-  // A tab keeps where its page went, so it comes back there; a title that
-  // keeps changing, as an unread count, is kept once a load settles.
+  // A tab keeps where its page goes, so it comes back there, as it goes:
+  // the Pane may go to another window while the page loads (#4802). A
+  // title that keeps changing, as an unread count, is kept once a load
+  // settles.
   const loading = useRef(new Map<string, boolean>())
   useEffect(() => {
     let next = args
@@ -277,7 +279,10 @@ function BrowserPane({
       if (!state) continue
       const ended = loading.current.get(tab.id) && !state.loading
       loading.current.set(tab.id, state.loading)
-      if (state.loading) continue
+      if (state.loading) {
+        next = withChanged(next, { ...tab, url: state.url || tab.url })
+        continue
+      }
       if (ended || state.url !== tab.url || (!tab.title && state.title)) {
         next = withChanged(next, {
           ...tab,

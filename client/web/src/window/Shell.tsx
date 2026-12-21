@@ -27,7 +27,7 @@ import { DockedList } from "./DockedList"
 import { useGoes } from "./goes"
 import { useParts } from "./parts"
 import { useRunsHere } from "./actions"
-import { useLetsGo } from "./let-go"
+import { usePanesLetGo } from "./let-go"
 import { useMarked } from "./looked"
 import { useChosen, useMenuOpening } from "./menu"
 import { useOverviewShown } from "./overview"
@@ -127,10 +127,7 @@ export function Shell({
   // it in focus, the window in front (ADR 0032).
   const marked = useMarked(workspaces, front && !overview)
 
-  // A Pane that leaves every workspace lets its module let go, as a
-  // terminal stops its program; one moved, or drawn still, has not left.
   const kept = useContext(HostsContext)
-  useLetsGo(standing, kept)
 
   // What the Apps list and what calls the Person (`stores`), for the Marks,
   // the rings and Alt+U, kept outside React: a list that changes draws
@@ -168,6 +165,8 @@ export function Shell({
   // The Panes in windows of their own (ADR 0025, decision 9).
   const popped = usePoppedOut(drawnNow, workspaces, next)
   const { away, awayNow, popOut, togglePopOut } = popped
+  // The Panes that left, or are in windows of their own, are let go of.
+  usePanesLetGo(standing, away, kept)
   usePanesFollow(projects, stores, placing, tiling, away, drawer)
   const { goTo, stepBy } = useGoes(change)
   // The actions with the keys in force (keys.ts).

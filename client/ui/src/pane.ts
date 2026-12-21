@@ -398,11 +398,12 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    */
   identity?: (args: A) => JsonValue
   /**
-   * What its module lets go of on this device once the Pane leaves every
-   * workspace: it closed, or its place shows another Pane or the same with
-   * other args. A Pane drawn again, as when it moves to another column or
-   * workspace, has not left. What its Project's machine keeps, as a
-   * terminal's shell, that machine's engine lets go of by itself as the
+   * What its module lets go of in this window once the window draws the
+   * Pane no more: it closed, its place shows another Pane or the same with
+   * other args, or it went to a window of its own, or back from there. A
+   * Pane drawn again, as when it moves to another column or workspace, or
+   * out of sight on one, has not left. What its Project's machine keeps, as
+   * a terminal's shell, that machine's engine lets go of by itself as the
    * workspaces say the Pane left (P1-8, ADR 0182).
    */
   closed?: (left: { project: ProjectId; args: A }) => void

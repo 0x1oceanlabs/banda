@@ -35,6 +35,7 @@ import { Toaster } from "@banda/ui/components/sonner"
 import { Asks } from "./Asks"
 import { PageLayer } from "./PageLayer"
 import { askingFirst, Closing } from "./closing"
+import { useLetsGo } from "./let-go"
 
 /**
  * A Pane in a window of its own (ADR 0025, decision 9). The window keeps
@@ -118,6 +119,13 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
     kept,
     pane,
     around
+  )
+  // What it draws no more, as a tab closed here, its module lets go of.
+  useLetsGo(
+    useMemo(
+      () => kept && (group?.panes ?? (entry ? [entry] : [])),
+      [kept, group, entry]
+    )
   )
   // Its head's × and Alt+W, as the hand's close.
   const byHand = useCallback(

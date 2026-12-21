@@ -11,7 +11,8 @@
  * rest it costs nothing (ADR 0088, decision 3). Its slot's new size comes
  * from its Tile, as the resize gate lets it through (decision 5). A page
  * whose slot is gone waits out of sight until its Pane comes back, or
- * leaves every workspace.
+ * leaves every workspace. One whose Pane goes to a window of its own goes:
+ * that window has the page until the Pane is back (#4802).
  */
 import type { Dialog } from "@banda/contract/browser"
 import { newId, type ProjectId } from "@banda/contract"
@@ -322,6 +323,8 @@ export class Page {
 
   destroy(): void {
     if (this.contents !== null) byContents.delete(this.contents)
+    // No Thread waits for the Person on a page that is gone.
+    if (this.state.waits.length) this.waited([])
     this.stopWatching()
     this.box.remove()
   }

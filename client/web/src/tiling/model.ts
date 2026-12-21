@@ -515,9 +515,19 @@ export function left(
   after: Workspaces,
   identity: Identity = WHOLE
 ): Entry[] {
-  const stays = entries(after)
-  return entries(before).filter(
-    (entry) => !stays.some((other) => samePane(entry, other, identity))
+  return leftOf(entries(before), entries(after), identity)
+}
+
+/** The Panes of `before` that are not in `after`. */
+export function leftOf(
+  before: readonly Entry[],
+  after: readonly Entry[],
+  identity: Identity = WHOLE
+): Entry[] {
+  return before.filter(
+    (entry) =>
+      !after.includes(entry) &&
+      !after.some((other) => samePane(entry, other, identity))
   )
 }
 

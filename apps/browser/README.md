@@ -72,6 +72,14 @@ PR.
     inside it.
   - A page takes the keys as an iframe does, with no focus event of its
     own; its tile takes the focus once the window blurs.
+  - A page is of the window that draws its Pane, and there is one for a
+    tab (#4802): as a Pane goes to a window of its own, Banda's window
+    lets its pages go, and that window loads the tab at its address; as
+    it comes back, the tab loads where it stood there. Electron moves no
+    `<webview>` between windows, so what was typed in the page or its
+    scroll does not come along, and a lend of the tab ends, as of one
+    closed. An App's site (`SitePane`) opens at its start again: its
+    Pane keeps no address of a page in it.
   - A Pane keeps its tabs in its args, and holds their pages while it
     has them: only the shown tab's page follows the slot, and a tab is
     made a page the first time it shows. A page's new tabs, its icon and
