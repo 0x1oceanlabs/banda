@@ -371,10 +371,7 @@ pub fn task_gone(
     let news = watch_ended(&title, thread, how);
     // By its title, a Task of this Project its Person had: gone, the
     // window reads it no more.
-    let says = format!(
-        "A Task this Agent waited on, {}, {how}.",
-        title_quoted(&title)
-    );
+    let says = format!("A Task this Agent waited on, {}, {how}.", titled(&title));
     for (waiter, _, to) in waiting {
         if store::archived(tx.sql(), waiter)?.is_none() {
             let meant = meant(None, to.as_deref());
@@ -419,7 +416,13 @@ fn watch_ended(title: &str, thread: ThreadId, what: &str) -> String {
     format!("Task {title} ({thread}) {what}, and the watch on it ended with that.")
 }
 
-/// A Task's `title` in quotes, one line of [`TITLE`] characters.
+/// A Task's `title` as its Person reads it in a line: as it is, in quotes
+/// and one line of [`TITLE`] characters.
+fn titled(title: &str) -> String {
+    format!("\"{}\"", start(&one_line(title), TITLE))
+}
+
+/// The same as an Agent reads it, no quote of its own ending it.
 fn title_quoted(title: &str) -> String {
     crate::rules::prompt::quoted(&start(&one_line(title), TITLE))
 }
@@ -572,12 +575,9 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
         [(on, ..)] if on.source == TASK => on.subject.parse().ok(),
         _ => None,
     };
-    let named = match task {
-        Some(_) => "a Task".to_owned(),
-        None => {
-            let named: Vec<String> = up.iter().map(|(on, ..)| called(on)).collect();
-            named.join(", ")
-        }
+    let named = match &up[..] {
+        [(on, ..)] if task.is_some() && on.label != ELSEWHERE => "a Task".to_owned(),
+        up => several(up.iter().map(|(on, ..)| called(on)).collect()),
     };
     let meant = meant_each(
         up.iter()
@@ -595,8 +595,24 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
 /// what its App calls it.
 fn called(on: &WaitsOn) -> String {
     match on.source == TASK && on.label != ELSEWHERE {
-        true => title_quoted(&on.label),
+        true => titled(&on.label),
         false => on.label.clone(),
+    }
+}
+
+/// `names` as a Person reads them in a line, "a, b and c": three at most,
+/// and how many more, so what the line says after them is not cut.
+fn several(mut names: Vec<String>) -> String {
+    const NAMED: usize = 3;
+    let more = names.len().saturating_sub(NAMED);
+    if more > 0 {
+        names.truncate(NAMED);
+        names.push(format!("{more} more"));
+    }
+    let last = names.pop().unwrap_or_default();
+    match names.is_empty() {
+        true => last,
+        false => format!("{} and {last}", names.join(", ")),
     }
 }
 
@@ -712,20 +728,22 @@ fn came(
             .iter()
             .map(|(label, to, _)| (label.as_str(), to.as_deref())),
     );
-    let says = came_to_person(&labels, ended.len() > 1, was_due.as_deref());
+    let came = ended.iter().map(|(label, ..)| label.clone()).collect();
+    let says = came_to_person(came, was_due.as_deref());
     let times = ended.into_iter().map(|(.., subject)| subject).collect();
     let news = Some((labels.as_str(), times));
     tell_both(tx, thread, &says, Some(&reads), None, &meant, news)
 }
 
-/// What a Person reads as the times `labels` an Agent waited for came
-/// (#4743), `many` or one, and late where one `was_due` before.
-fn came_to_person(labels: &str, many: bool, was_due: Option<&str>) -> String {
+/// What a Person reads as the times an Agent waited for came, by their
+/// `labels` (#4743), and late where one `was_due` before.
+fn came_to_person(labels: Vec<String>, was_due: Option<&str>) -> String {
+    let off = "this machine was asleep or Banda was off.";
+    let (many, labels) = (labels.len() > 1, several(labels));
     let came = match many {
         true => format!("The times this Agent waited for have come: {labels}."),
         false => format!("The time this Agent waited for has come: {labels}."),
     };
-    let off = "this machine was asleep or Banda was off.";
     match was_due {
         None => came,
         Some(_) if many => format!("{came} Not all on time: {off}"),
@@ -944,23 +962,41 @@ mod tests {
 
     #[test]
     fn the_person_reads_the_times_that_came_in_a_sentence_of_their_own() {
-        let once = came_to_person("Dec 21, 09:00", false, None);
+        let once = came_to_person(vec!["Dec 21, 09:00".into()], None);
         assert_eq!(
             once,
             "The time this Agent waited for has come: Dec 21, 09:00."
         );
-        let late = came_to_person("every 1 h", false, Some("Dec 21, 08:00"));
+        let late = came_to_person(vec!["every 1 h".into()], Some("Dec 21, 08:00"));
         assert_eq!(
             late,
             "The time this Agent waited for has come: every 1 h. It was due at Dec 21, 08:00, \
              but this machine was asleep or Banda was off."
         );
-        let several = came_to_person("Dec 21, 09:00, every 1 h", true, Some("Dec 21, 08:00"));
+        let two = vec!["Dec 21, 09:00".into(), "every 1 h".into()];
         assert_eq!(
-            several,
-            "The times this Agent waited for have come: Dec 21, 09:00, every 1 h. Not all on \
+            came_to_person(two, Some("Dec 21, 08:00")),
+            "The times this Agent waited for have come: Dec 21, 09:00 and every 1 h. Not all on \
              time: this machine was asleep or Banda was off."
         );
+    }
+
+    #[test]
+    fn what_a_wait_was_on_is_said_as_its_person_knows_it() {
+        let on = |source: &str, label: &str| WaitsOn {
+            source: source.into(),
+            subject: String::new(),
+            label: label.into(),
+            since: 0,
+            words: None,
+        };
+        let names = |on: &[WaitsOn]| several(on.iter().map(called).collect());
+        let pull = on("pulls", "#7");
+        let task = on(TASK, "Fix \"Save\"");
+        let other = on(TASK, ELSEWHERE);
+        assert_eq!(names(&[other]), "a Task of another Project");
+        assert_eq!(names(&[pull.clone(), task]), "#7 and \"Fix \"Save\"\"");
+        assert_eq!(names(&vec![pull; 5]), "#7, #7, #7 and 2 more");
     }
 
     #[test]
