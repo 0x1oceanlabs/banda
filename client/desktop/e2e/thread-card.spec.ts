@@ -377,7 +377,7 @@ test("the Task card keeps the whole reply selectable and Quote in the Pane as it
   await expect(card.locator("blockquote")).toContainText("Quote these words.")
 })
 
-test("Quote fits beside a finished line and clears a selection with text after it", async () => {
+test("Quote sits beside a finished line and follows the moving end below a partial line", async () => {
   window = await startWindow()
   const { page } = window
   const { composer } = await draftTask(window)
@@ -404,24 +404,36 @@ test("Quote fits beside a finished line and clears a selection with text after i
   const next = (await reply.locator("p").nth(1).boundingBox())!
   expect(pill.y + pill.height).toBeLessThan(next.y)
 
-  // A partial selection has words to its right. Quote must go above it.
+  // With more words on the line, stay just below the released end.
+  const partial = await first.evaluate((el) => {
+    const node = el.firstChild!
+    const selection = document.getSelection()!
+    selection.setBaseAndExtent(node, 0, node, node.textContent!.length)
+    const { left, right, bottom } = selection
+      .getRangeAt(0)
+      .getBoundingClientRect()
+    return { left, right, bottom }
+  })
+  await expect
+    .poll(async () => (await quote.boundingBox())!.y)
+    .toBeGreaterThan(partial.bottom)
+  const forward = (await quote.boundingBox())!
+  expect(forward.x).toBeGreaterThan(partial.right)
+  expect(forward.x - partial.right).toBeLessThan(forward.height)
+  expect(forward.y - partial.bottom).toBeLessThan(forward.height)
+
+  // Reverse the same selection. The release point is now the left edge.
   await first.evaluate((el) => {
     const node = el.firstChild!
     document
       .getSelection()!
       .setBaseAndExtent(node, node.textContent!.length, node, 0)
   })
-  const top = (await first.boundingBox())!.y
   await expect
-    .poll(async () => {
-      const button = (await quote.boundingBox())!
-      return button.y + button.height
-    })
-    .toBeLessThan(top)
-  const work = (await card
-    .getByRole("button", { name: /^Worked for/ })
-    .boundingBox())!
-  expect((await quote.boundingBox())!.x).toBeGreaterThan(work.x + work.width)
+    .poll(async () => (await quote.boundingBox())!.x)
+    .toBeCloseTo(partial.left, 0)
+  expect((await quote.boundingBox())!.y).toBeGreaterThan(partial.bottom)
+  await card.getByRole("button", { name: /^Worked for/ }).click({ trial: true })
   await quote.click()
   await expect(card.locator("blockquote")).toHaveText("You said: A short")
 })

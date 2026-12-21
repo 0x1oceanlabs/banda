@@ -37,8 +37,10 @@ a second size right after holds them too (#4567).
 The transcript lets a row paint into the chat gutter so its rounded Plan
 highlight cannot cut off a letter or a focus ring. Quote and the button
 to the end paint their floating surface through the border. Quote follows
-the selection as the Pane resizes. It sits beside a paragraph’s last words
-if there is room, otherwise above the selection or, at the top, below it.
+the moving end of the selection as the Pane resizes. It sits beside a
+paragraph’s last words when there is room. With more words on that line
+it sits just below, on the side where the drag ended. It can go above
+to clear a backwards selection across lines or the bottom of the Pane.
 
 A Question that fits in the chat takes the Pane's answer keys only
 when the whole card is in view. For one taller than the chat its foot
