@@ -1284,6 +1284,19 @@ test("the reader's own marks fold, as one gesture asks one call; what only the r
     (seen as ThreadList).tasks.find((task) => task.id === "t1")?.seen
   ).toBe("u1")
   expect(asked).toEqual([])
+  // An Arc's own mark moves its unread count and the Arcs' sum, which
+  // its read says.
+  const arcs: ThreadList = {
+    ...rows,
+    tasks: rows.tasks.map((task) =>
+      task.id === "t1" ? { ...task, kind: "arc" as const } : task
+    ),
+  }
+  for (const [kind, payload] of marks)
+    expect(
+      isPart(source.apply(arcs, of(kind, { ...payload, person: "p" }))),
+      kind
+    ).toBe(true)
   // Where it stands for the reader is the engine's word, put in place;
   // for another Person, their read says it.
   const stands = of("thread.stands", {

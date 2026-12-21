@@ -313,9 +313,9 @@ export function decodeFact(event: Event): Fact | null {
  *   reader's read says their own parts: their marks, where it stands for
  *   another, an Arc's unread count, sum and what it hears, a wait's
  *   words, and a row not held yet;
- * - `mark`: the reader's own mark of that Task: a list that folds the
- *   reader's marks folds it, as one gesture asks one call; one that does
- *   not reads its row;
+ * - `mark`: the reader's own mark of a Task, not an Arc: a list that
+ *   folds the reader's marks folds it, as one gesture asks one call; one
+ *   that does not reads its row;
  * - `drop`: it was deleted, or left for another Project;
  * - `whole`: read the list, as many rows moved, or the title of a Task
  *   rows wait on;
@@ -388,9 +388,12 @@ export function heardRow(
     default: {
       if (!MARKS.has(fact.kind)) return undefined
       const person = "person" in fact.payload ? fact.payload.person : undefined
-      return forReader(person) && task && held(task)
-        ? { mark: task }
-        : undefined
+      if (!forReader(person) || !task) return undefined
+      const was = held(task)
+      if (!was) return undefined
+      // An Arc's row is its reader's read, as for `thread.listed`: its
+      // unread count and the Arcs' sum move with its marks.
+      return was.kind === "arc" ? { read: task } : { mark: task }
     }
   }
 }
