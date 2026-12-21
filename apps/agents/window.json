@@ -1062,6 +1062,10 @@
           "ask": {
             "type": "string",
             "description": "what to ask there at once"
+          },
+          "question": {
+            "type": "string",
+            "description": "the Question whose answer to draft"
           }
         },
         "additionalProperties": false

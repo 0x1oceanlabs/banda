@@ -8,6 +8,27 @@ import type { Field, FieldValue } from "@banda/contract/agents"
  * An empty string is a field left alone, a toggle among them. */
 export type Draft = Record<string, string | boolean | string[]>
 
+/** Typing replaces the answer. A side chat appends to the latest draft,
+ * even if the Person edited it while waiting. Own words replace a single
+ * pick and accompany multiple picks. */
+export function writeOwn(
+  draft: Draft,
+  field: Field,
+  text: string,
+  append = false
+): Draft {
+  const { other } = field
+  if (other === undefined) return draft
+  const before = draft[other]
+  const words =
+    append && typeof before === "string" && before ? before + " " + text : text
+  return {
+    ...draft,
+    [other]: words,
+    ...(field.input.kind === "choice" && words.trim() && { [field.id]: "" }),
+  }
+}
+
 /** What the Person filled in, by field. */
 export type Values = Record<string, FieldValue>
 

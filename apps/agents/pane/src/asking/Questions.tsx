@@ -33,6 +33,7 @@ import {
 import {
   ChevronDownIcon,
   ChevronUpIcon,
+  MessagesSquareIcon,
   ShieldQuestionIcon,
   TableIcon,
 } from "lucide-react"
@@ -168,6 +169,7 @@ function WaitingLine({ title }: { title: string }) {
  * marks the answer its Agent would choose (ADR 0191).
  */
 export function QuestionCard({
+  discussion,
   engine,
   project,
   item,
@@ -187,6 +189,7 @@ export function QuestionCard({
   /** Its Task's Project, where what was decided before is read. */
   project: ProjectId
   item: Asked
+  discussion?: { task: string; open: () => void }
   /** The kind of tool call it asks about, if any. */
   about?: ToolKind
   /** What names the sub-agent that asks; none for the Agent's own. */
@@ -285,6 +288,19 @@ export function QuestionCard({
             Needs you
           </span>
         )}
+        {discussion && form && (
+          <Button
+            type="button"
+            className="ml-auto"
+            size="xs"
+            variant="outline"
+            disabled={answering}
+            onClick={discussion.open}
+          >
+            <MessagesSquareIcon />
+            Talk it over
+          </Button>
+        )}
         {folded && (
           <span className="min-w-0 truncate font-[550]">
             {start ? start.title : words}
@@ -367,6 +383,14 @@ export function QuestionCard({
                 escStops={escStops}
                 choices={choices}
                 agentAsk={agentAsk}
+                discussion={
+                  discussion && {
+                    project,
+                    task: discussion.task,
+                    question: item.id,
+                    title,
+                  }
+                }
                 answering={answering}
                 onAnswer={onAnswer}
                 enter={formEnter}

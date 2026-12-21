@@ -1,0 +1,162 @@
+/** A side chat's outcome (ADR 0209). Only the live card in this window
+ * can take it. Capture the destination before asking and check it again
+ * when that exact turn ends. Nothing here can submit a Question. */
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
+import type { Engine, ProjectId } from "@banda/contract"
+import { Button } from "@banda/ui/components/button"
+import { toast } from "@banda/ui/components/sonner"
+import { problem } from "@banda/ui/lib/words"
+import { ArrowLeftIcon } from "lucide-react"
+import { draftIn } from "./ask-about"
+import { isReply, type ThreadState, working } from "./state"
+
+type Destination = { task: string; question?: string }
+const targets = new Map<string, Destination>()
+const listeners = new Set<() => void>()
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+const key = (...parts: string[]) => parts.join("\n")
+
+/** A reused tab can be asked about a different Question. */
+export function openedSide(
+  project: string,
+  side: string,
+  task: string,
+  question?: string
+) {
+  targets.set(key(project, side), { task, question })
+  for (const listener of listeners) listener()
+}
+
+type Writer = { title: string; append: (text: string) => void }
+const cards = new Map<string, React.RefObject<Writer | null>>()
+
+export type Discussion = {
+  project: string
+  task: string
+  question: string
+  title: string
+}
+export function useAnswerDraft(
+  discussion: Discussion | undefined,
+  append?: (text: string) => void
+) {
+  const id =
+    discussion && key(discussion.project, discussion.task, discussion.question)
+  const writer = useRef<Writer | null>(null)
+  useLayoutEffect(() => {
+    writer.current =
+      discussion && append ? { title: discussion.title, append } : null
+  })
+  useLayoutEffect(() => {
+    if (!id) return
+    cards.set(id, writer)
+    return () => {
+      if (cards.get(id) === writer) cards.delete(id)
+    }
+  }, [id])
+}
+
+type Request = {
+  target: Destination
+  turn?: string
+  writer?: React.RefObject<Writer | null>
+}
+
+export function Outcome({
+  engine,
+  project,
+  thread,
+  state,
+}: {
+  engine: Engine
+  project: ProjectId
+  thread: string
+  state: ThreadState
+}) {
+  const id = key(project, thread)
+  const target = useSyncExternalStore(subscribe, () => targets.get(id))
+  const [request, setRequest] = useState<Request>()
+  const turn =
+    request?.turn && state.turns.find((one) => one.id === request.turn)
+  const pending =
+    !!request && (!turn || turn.state === "running" || turn.state === "queued")
+  const delivered = useRef<string>(undefined)
+  useEffect(() => {
+    if (!request || !turn || pending || delivered.current === turn.id) return
+    delivered.current = turn.id
+    if (target !== request.target || target.task !== state.sideOf) return
+    const reply = state.items
+      .filter((item) => item.turn === turn.id)
+      .findLast(isReply)
+    const text = reply?.body.text.trim()
+    if (turn.state !== "done" || !text) {
+      toast.error("The side chat returned no draft")
+      return
+    }
+    if (!target.question) draftIn(project, target.task, text)
+    else if (
+      request.writer?.current &&
+      cards.get(key(project, target.task, target.question)) === request.writer
+    )
+      request.writer.current.append(text)
+    else toast("The question is no longer open. The draft is in Side chat.")
+  }, [request, turn, pending, state, project, target])
+
+  if (!target || target.task !== state.sideOf || !state.items.some(isReply))
+    return null
+  const ask = async () => {
+    const writer = target.question
+      ? cards.get(key(project, target.task, target.question))
+      : undefined
+    if (target.question && !writer?.current) {
+      toast("Open the question and choose Talk it over again")
+      return
+    }
+    const purpose = writer?.current
+      ? "my answer to this question: " + writer.current.title
+      : "my next message to the main Task"
+    const text =
+      "From our discussion, draft " +
+      purpose +
+      ". Return only one short sentence in my language. Do not use tools, act, or send anything."
+    setRequest({ target, writer })
+    try {
+      const sent = await engine.command(
+        "agents.send",
+        { thread, text },
+        project
+      )
+      if (!sent.turn) throw new Error("No draft started")
+      setRequest({ target, writer, turn: sent.turn })
+    } catch (error) {
+      setRequest(undefined)
+      toast.error(problem(error, "Draft"))
+    }
+  }
+  return (
+    <div className="flex">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={pending || !!working(state)}
+        onClick={() => void ask()}
+      >
+        <ArrowLeftIcon />
+        {pending && request?.target === target
+          ? "Drafting…"
+          : target.question
+            ? "Put in my answer"
+            : "Put in my message"}
+      </Button>
+    </div>
+  )
+}

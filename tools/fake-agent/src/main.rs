@@ -1139,6 +1139,11 @@ async fn turn(
         say(&cx, &session, SessionUpdate::AgentMessageChunk(chunk))?;
         return Ok(StopReason::EndTurn);
     }
+    if words.starts_with("From our discussion, draft ") {
+        let reply = text("Keep both layouts until the migration is complete.");
+        say(&cx, &session, SessionUpdate::AgentMessageChunk(reply))?;
+        return Ok(StopReason::EndTurn);
+    }
     if words.contains("what do you remember") {
         let kept = fake.kept.lock().unwrap();
         let words: Vec<&str> = (kept.get(&session).into_iter().flatten())
