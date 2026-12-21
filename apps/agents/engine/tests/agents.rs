@@ -25232,7 +25232,8 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
 
 /// An Arc of another Project reads no Task that carries an Arc's
 /// conversation (#3418): a fork of an Arc's Task, a fork of that fork,
-/// nor a side chat beside it; a Task forked from one that is no Arc's it
+/// nor a side chat beside it, nor that Task turned back, and a fork still
+/// after its source is deleted; a Task forked from one that is no Arc's it
 /// reads.
 #[tokio::test]
 async fn an_arc_reads_no_task_that_carries_another_arcs_conversation() {
@@ -25252,10 +25253,23 @@ async fn an_arc_reads_no_task_that_carries_another_arcs_conversation() {
     let again = work.thread(&forked).await.turns[0].id;
     let forked_again = fork(again).await;
     let beside = work.side_chat(&theirs).await.unwrap();
+    let refuses = |task: Value| {
+        let read = read_across(&home, reads, &task, work.project, json!({}));
+        async move {
+            let refused = forbidden(read.await);
+            assert!(refused.starts_with("An Arc's Task"), "{task}: {refused}");
+        }
+    };
     for task in [&forked, &forked_again, &beside] {
-        let refused = forbidden(read_across(&home, reads, task, work.project, json!({})).await);
-        assert!(refused.starts_with("An Arc's Task"), "{refused}");
+        refuses(task.clone()).await;
     }
+    let back = json!({ "task": theirs, "arc": false });
+    (arc_asked(&work, work.person(), work.project, back).await).unwrap();
+    refuses(theirs.clone()).await;
+    let person = work.person();
+    work.archive(person, &theirs, true).await.unwrap();
+    work.delete(person, &theirs).await.unwrap();
+    refuses(forked.clone()).await;
 
     let (plain, view) = work.finish(None, "no Arc's words").await;
     let plain_fork = fork(view.turns[0].id).await;

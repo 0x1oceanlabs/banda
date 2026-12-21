@@ -609,4 +609,16 @@ CREATE INDEX agents_pointer_watches_answered ON agents_pointer_watches (thread)
     // The bounded part of the Task a side chat takes into a fresh session
     // when it cannot fork, kept through rewinds of either chat (#5006).
     "ALTER TABLE agents_threads ADD COLUMN side_history TEXT;",
+    // Whether a Task carries an Arc's conversation (#3418;
+    // `store::carries_arc_talk`): an Arc's Task, and each forked from or
+    // opened beside one that does, as the rows say it now.
+    r#"
+ALTER TABLE agents_threads ADD COLUMN arc_talk INTEGER NOT NULL DEFAULT 0;
+WITH RECURSIVE talk(id) AS (
+    SELECT id FROM agents_threads WHERE kind = 'arc'
+    UNION SELECT t.id FROM agents_threads t JOIN talk
+        ON t.forked_from = talk.id OR t.side_of = talk.id
+)
+UPDATE agents_threads SET arc_talk = 1 WHERE id IN (SELECT id FROM talk);
+"#,
 ];

@@ -152,6 +152,7 @@ fn forked(
         side_of,
     };
     let (thread, agent) = start_thread(tx, author, of, &settings, chosen)?;
+    store::take_arc_talk(tx.sql(), thread, from)?;
     store::set_offer(tx.sql(), thread, &store::offer(tx.sql(), from)?)?;
     // Take the bounded context now. The Person can rewind the Task or
     // ask another Question before writing in the side chat (ADR 0209).
