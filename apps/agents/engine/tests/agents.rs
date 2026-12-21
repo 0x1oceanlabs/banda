@@ -20441,12 +20441,12 @@ async fn a_person_moves_a_thread_to_another_project_whole_and_its_session_goes_o
         [&json!({ "thread": thread, "to": home.project })]
     );
     // Its list keeps where it went, for a window that was closed then
-    // (ADR 0150, decision 7); the list it is in keeps nothing.
-    let went = json!([{ "thread": thread, "to": home.project }]);
-    assert_eq!(
-        serde_json::to_value(work.threads().await.went).unwrap(),
-        went
-    );
+    // (ADR 0150, decision 7), and when, as one that comes back and
+    // leaves again is another leave; the list it is in keeps nothing.
+    let mut went = serde_json::to_value(work.threads().await.went).unwrap();
+    let at = went[0].as_object_mut().and_then(|one| one.remove("at"));
+    assert!(at.is_some_and(|at| at.is_i64()), "when it left");
+    assert_eq!(went, json!([{ "thread": thread, "to": home.project }]));
     assert!(home.threads().await.went.is_empty());
     // It is in the other whole, its marks too, and says it came.
     let there = home.listed(&thread).await;

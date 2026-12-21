@@ -338,6 +338,11 @@ pub struct Went {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
+    /// When it left, in ms: one that comes back and leaves again is
+    /// another leave, which a window follows anew.
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
 }
 
 /// How much a Project's Threads use one account, a Harness entry, as its

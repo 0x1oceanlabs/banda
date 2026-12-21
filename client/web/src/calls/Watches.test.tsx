@@ -244,21 +244,26 @@ test("an engine with an inbox has the agents' lists of all its Projects in one s
   await act(() => now.root.unmount())
 })
 
-test("one that left, said again by a list read anew, is followed once", async () => {
+test("one that left, said again by a list read anew, is followed once, and again only as it leaves again", async () => {
   const arc = await arcLive()
-  const left = (...items: string[]) =>
+  const left = (...items: [string, number][]) =>
     act(() =>
       says.get(`agents ${p}`)!({
         listed: [],
-        left: items.map((item) => ({ item, to: q })),
+        left: items.map(([item, at]) => ({ item, to: q, at })),
       })
     )
-  await left("t9")
+  await left(["t9", 1])
   expect(arc.stores.moved.get().map((one) => one.item)).toEqual(["t9"])
   // The Window followed it.
   arc.stores.moved.set([])
-  await left("t9")
+  await left(["t9", 1])
   expect(arc.stores.moved.get()).toEqual([])
-  await left("t9", "t8")
+  // It came back and left again for the same Project while the link was
+  // down: the list read anew says another leave.
+  await left(["t9", 3])
+  expect(arc.stores.moved.get().map((one) => one.item)).toEqual(["t9"])
+  arc.stores.moved.set([])
+  await left(["t9", 3], ["t8", 4])
   expect(arc.stores.moved.get().map((one) => one.item)).toEqual(["t8"])
 })
