@@ -1,6 +1,14 @@
 import { expect, test } from "vitest"
 
-import { boxed, EMPTY, sends, type Box, type Does } from "./box"
+import {
+  boxed,
+  editable,
+  EMPTY,
+  retry,
+  sends,
+  type Box,
+  type Does,
+} from "./box"
 
 const after = (...did: Does[]) => did.reduce<Box>(boxed, EMPTY)
 
@@ -22,6 +30,17 @@ test("what is sent leaves the box at once, and nothing else goes until it has it
   })
 })
 
+test("only New waits for its own box before accepting a follow-up", () => {
+  const to = "studio:site"
+  const going = after({ does: "typed", text: "hello" }, { does: "sent" })
+  expect(editable(going, to)).toBe(false)
+  expect(editable(going)).toBe(true)
+  expect(editable(EMPTY, to)).toBe(true)
+  const back = boxed(going, { does: "went", went: { unsent: "away" }, to })
+  expect(back.text).toBe("hello")
+  expect(editable(back, to)).toBe(true)
+})
+
 test("what did not go is back in the box, before what was written since, with why", () => {
   const unsent = after(
     { does: "typed", text: "hello" },
@@ -38,6 +57,21 @@ test("what did not go is back in the box, before what was written since, with wh
     text: "",
     going: "hello\nand more",
   })
+})
+
+test("a draft follows the picker, a retry stays at the original machine and Project", () => {
+  const box = after(
+    { does: "typed", text: "Send me the plan" },
+    { does: "sent" },
+    { does: "went", went: { unsent: "No link" }, to: "studio:site" }
+  )
+  expect(box.text).toBe("Send me the plan")
+  expect(retry(box, "workshop:site")).toBeUndefined()
+  expect(retry(box, "studio:office")).toBeUndefined()
+  expect(retry(box, "studio:site")).toBe("No link")
+  expect(
+    retry(boxed(box, { does: "typed", text: "Changed" }), "studio:site")
+  ).toBeUndefined()
 })
 
 test("a word of what went with nothing on its way changes nothing", () => {

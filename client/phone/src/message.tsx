@@ -16,7 +16,15 @@ import {
 import { selectionAsync } from "expo-haptics"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
-import { type Box, boxed, type Does, sends, under } from "./box"
+import {
+  type Box,
+  boxed,
+  type Does,
+  editable,
+  retry,
+  sends,
+  under,
+} from "./box"
 import type { Drafts } from "./drafts"
 import { behind, goes } from "./losses"
 import { Glass, Notice } from "./glass"
@@ -31,7 +39,7 @@ export type Writes = Extract<Told, { says: "writes" }>
 /** What is on its way, by the box's name, and the box that hears its
  * word: a box that opens meanwhile holds it as going and hears it; with
  * none open, what did not go is the Task's draft. */
-type Sending = { text: string; hears?: (went: Went) => void }
+type Sending = { text: string; hears?: (went: Went, to?: string) => void }
 const sending = new WeakMap<Drafts, Map<string, Sending>>()
 
 function pending(drafts: Drafts) {
@@ -45,6 +53,7 @@ function pending(drafts: Drafts) {
 
 export function MessageBox({
   task,
+  to,
   drafts,
   asks = boxSaid.asks,
   away,
@@ -53,6 +62,8 @@ export function MessageBox({
 }: {
   /** The Task it writes to, by its box's name (`boxOf`). */
   task: string
+  /** Where a new Task starts, even if the picker moves before a reply. */
+  to?: string
   /** What was written and not sent, by the Task (`drafts.ts`): there
    * again when its screen opens, and after the app was ended. */
   drafts: Drafts
@@ -61,8 +72,9 @@ export function MessageBox({
   /** The machine there is no link to now, by its name; none while the
    * link is open. */
   away: string | undefined
-  /** Tells the page what was written (`Bridge.written`). */
-  written: (text: string) => Promise<Went>
+  /** Tells the page what was written (`Bridge.written`). None if the
+   * chosen Project disappeared while the Person was writing. */
+  written: ((text: string) => Promise<Went>) | undefined
   /** Takes the box's way to put in it what the page would write, and
    * answers how to give it back. */
   takes: (put: (tells: Writes) => void) => () => void
@@ -81,8 +93,8 @@ export function MessageBox({
     set(now.current)
   }, [])
   const hears = useCallback(
-    (went: Went) => {
-      does({ does: "went", went })
+    (went: Went, to?: string) => {
+      does({ does: "went", went, to })
       // What was kept behind held what was on its way: it has its word.
       drafts.keep(task, now.current.text)
     },
@@ -115,7 +127,7 @@ export function MessageBox({
   )
 
   const send = () => {
-    if (!sends(now.current)) return
+    if (!written || !sends(now.current)) return
     const text = now.current.text.trim()
     does({ does: "sent" })
     // The system's own tick under the finger, where the phone has one.
@@ -129,13 +141,14 @@ export function MessageBox({
     onWay.set(task, way)
     void went.then((went) => {
       onWay.delete(task)
-      if (way.hears) way.hears(went)
+      if (way.hears) way.hears(went, to)
       // No box of the Task is open: what did not go is before its draft,
       // as it would be in the box.
       else if ("unsent" in went) drafts.keep(task, under(text, drafts.of(task)))
     })
   }
-  const able = sends(box)
+  const able = !!written && sends(box)
+  const unsent = written && retry(box, to)
   const lost = away ? boxSaid.away(away) : undefined
   const styles = useStyles()
   const look = useLook()
@@ -152,9 +165,9 @@ export function MessageBox({
       ]}
     >
       {/* With no link the notice under it says why already. */}
-      {box.unsent && !lost ? (
+      {unsent && !lost ? (
         <View style={styles.unsent}>
-          <Text style={styles.quiet}>{box.unsent} ·</Text>
+          <Text style={styles.quiet}>{unsent} ·</Text>
           <Pressable
             accessibilityRole="button"
             hitSlop={size.s3}
@@ -174,13 +187,16 @@ export function MessageBox({
       <Glass style={styles.box}>
         <TextInput
           accessibilityLabel={asks}
+          editable={editable(box, to)}
           multiline
           placeholder={asks}
           placeholderTextColor={look.muted}
           selectionColor={look.foreground}
           style={styles.input}
           value={box.text}
-          onChangeText={(text) => does({ does: "typed", text })}
+          onChangeText={(text) => {
+            if (editable(now.current, to)) does({ does: "typed", text })
+          }}
         />
         <Pressable
           accessibilityLabel={boxSaid.send}

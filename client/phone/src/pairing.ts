@@ -7,6 +7,7 @@
 import { askAtDoor, type Asking, doorIn } from "@banda/contract"
 
 import type { Drafts } from "./drafts"
+import { addressOf, admission } from "./hosts"
 import { type Link, type Native, refused } from "./link"
 
 export type { Asking }
@@ -24,7 +25,7 @@ export type Paired = {
 /** A machine and who it admitted. Another invitation on the same
  * machine can belong to a different Person. */
 export const owner = (paired: Paired): string =>
-  `${paired.hostKey}.${paired.device}`
+  admission({ host_key: paired.hostKey, device: paired.device })
 
 const KEPT = "paired.json"
 const text = (value: unknown): value is string =>
@@ -74,7 +75,7 @@ export function pair(
   if (!read || read === "cut") return read
   let address: string
   try {
-    address = native.machine(read.invited.hostKey, read.relay)
+    address = addressOf(native, read.invited.hostKey, read.relay)
   } catch (error) {
     // The crate's refusal is a key that is no key, or a relay's address
     // that does not read: a link of an invitation's shape with a wrong

@@ -8,20 +8,35 @@ import type { ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 import { NEW, oneRoute } from "@banda/contract/one"
 
+import { FIRST } from "./hosts"
 import type { MARKS } from "./marks"
-import type { Named, Row } from "./tasks"
+import type { Named, Reached, Row } from "./tasks"
 
-/** What the second screen holds: a Task, by its Project and its ID, with
- * its row where the list has it; or one not started yet, of the Project
- * the Person names. */
+/** A new Task is addressed to one Project on one machine. */
+export type Start = { machine: string; starts: ProjectId }
+
+/** What the second screen holds: a Task, by its machine, its Project and
+ * its ID, with its row where the list has it; or one not started yet, of
+ * the machine and the Project the Person names. */
 export type Second =
-  { project: ProjectId; task: string; row?: Row } | { starts: ProjectId }
+  { machine: string; project: ProjectId; task: string; row?: Row } | Start
 
 /** What the Person chose for the second screen: a Task of the list, one
  * that `started` on this phone a moment ago and the list may not have
  * yet, or one they are starting. */
 export type Chose =
-  { project: ProjectId; task: string; started?: true } | { starts: ProjectId }
+  { machine: string; project: ProjectId; task: string; started?: true } | Start
+
+/** A machine that is merely offline keeps the screen and its draft.
+ * If it left or refused the phone, turn back to the list. */
+export const missing = (
+  machines: readonly Pick<Reached, "key" | "status">[],
+  chose: Chose | undefined
+) =>
+  !!chose &&
+  !machines.some(
+    ({ key, status }) => key === chose.machine && status.state !== "refused"
+  )
 
 /** Whether a Task waits for its Person, as the engine says it: its
  * `calls` (`rowSaid` says which). One put off calls no one. */
@@ -62,8 +77,8 @@ export function shows(task: ListedThread): keyof typeof MARKS {
 
 /** How many Tasks wait for the Person beside the one on the second
  * screen: the count beside its back. */
-export const waiting = (rows: readonly Row[], open: string | undefined) =>
-  rows.filter(({ task }) => task.id !== open && waits(task)).length
+export const waiting = (rows: readonly Row[], open: Row | undefined) =>
+  rows.filter((row) => row !== open && waits(row.task)).length
 
 /**
  * What the second screen holds. What the Person chose stays: a Task as
@@ -78,11 +93,36 @@ export function second(
 ): Second | undefined {
   if (chose && "starts" in chose) return chose
   const of = (row: Row | undefined) =>
-    row && { project: row.project, task: row.task.id, row }
-  const listed = chose && rows.find(({ task }) => task.id === chose.task)
+    row && {
+      machine: row.machine,
+      project: row.project,
+      task: row.task.id,
+      row,
+    }
+  const listed =
+    chose &&
+    rows.find(
+      ({ machine, task }) => task.id === chose.task && machine === chose.machine
+    )
   if (listed) return of(listed)
-  if (chose?.started) return { project: chose.project, task: chose.task }
+  if (chose?.started)
+    return { machine: chose.machine, project: chose.project, task: chose.task }
   return of(rows.find(({ task }) => waits(task)) ?? rows[0])
+}
+
+/** Keep a page for what the Person chose. Until a swipe begins the
+ * default row can change machines without loading either one's page. */
+export function onSwipe(chose: Chose | undefined, beside: Second | undefined) {
+  if (!beside || "starts" in beside) return chose
+  const { machine, project, task } = beside
+  if (
+    chose &&
+    "task" in chose &&
+    chose.machine === machine &&
+    chose.task === task
+  )
+    return chose
+  return { machine, project, task }
 }
 
 /**
@@ -95,20 +135,43 @@ export const asListed = (
   beside: Second | undefined
 ): Chose | undefined =>
   chose && "task" in chose && chose.started && beside && "row" in beside
-    ? { project: chose.project, task: chose.task }
+    ? { machine: chose.machine, project: chose.project, task: chose.task }
     : chose
 
-/** The Project a new Task starts in until the Person names another: the
- * one of the Task on the second screen, or of the one being started
- * there, if it is among those shown, else
- * the first, which is No Project where the machine has no other. None
- * while no Project was read. */
+/** Keep unavailable machines in the picker, but never start work on
+ * one whose link is down or whose Projects are still unknown. */
+const canStart = (machine: Pick<Reached, "projects" | "status">) =>
+  machine.status.state === "open" && machine.projects.length > 0
+
+/** When the chosen Project disappears, the draft stays unaddressed
+ * until the Person picks again, even if only No Project remains. */
+export function projectOf(projects: readonly Named[], chosen?: ProjectId) {
+  const named = projects.find(({ id }) => id === chosen)
+  return { named, canPick: projects.length > (named ? 1 : 0) }
+}
+
+/** A fresh start takes the open Task's machine and Project where
+ * available, else the first that can start work. Reopening New keeps
+ * the choice the Person made, even if they must now pick again. */
 export const startsIn = (
-  projects: readonly Named[],
+  machines: readonly Pick<Reached, "key" | "status" | "projects">[],
   beside: Second | undefined
-): ProjectId | undefined => {
-  const of = beside && ("starts" in beside ? beside.starts : beside.project)
-  return (projects.find(({ id }) => id === of) ?? projects[0])?.id
+): Start | undefined => {
+  const has = machines.filter(canStart)
+  const on = has.find(({ key }) => key === beside?.machine) ?? has[0]
+  if (!on) return undefined
+  if (
+    beside &&
+    "starts" in beside &&
+    machines.some(({ key }) => key === beside.machine)
+  )
+    return beside
+  const of =
+    beside?.machine === on.key && "project" in beside
+      ? beside.project
+      : undefined
+  const starts = (on.projects.find(({ id }) => id === of) ?? on.projects[0]!).id
+  return { machine: on.key, starts }
 }
 
 /** The kind of a Task's Thread as a Pane, the Agents module's. */
@@ -122,15 +185,19 @@ export const routeTo = (second: Second): string =>
   oneRoute({
     project: "starts" in second ? second.starts : second.project,
     kind: TASK,
-    shows: boxOf(second),
+    shows: "starts" in second ? NEW : second.task,
     writes: true,
   }).slice(1)
 
-/** The name a box keeps what is written under: a Task's own, and one
- * name for a Task not started, whatever its Project, so naming another
- * Project takes nothing the Person wrote. */
+/** Existing drafts at the first machine keep their old names. Other
+ * machines have their own drafts, even with matching Task IDs. One
+ * draft follows a new Task across a choice of machine or Project. */
 export const boxOf = (second: Second): string =>
-  "starts" in second ? NEW : second.task
+  "starts" in second
+    ? NEW
+    : second.machine === FIRST
+      ? second.task
+      : `${second.machine}:${second.task}`
 
 /** The Task a Pane the page would open is, if it is one: what the page
  * tells once a Thread it started is a Task. */

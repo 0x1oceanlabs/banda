@@ -5,8 +5,11 @@
 import type { Status } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 
+import { clock } from "@banda/core"
+
 import { PAUSED } from "./losses"
 import type { Asking } from "./pairing"
+import type { Followed } from "./tasks"
 
 /** What a row says under a Task's title: the word of what calls, and
  * what it is about. A Question is said by its own title; else the first
@@ -55,7 +58,8 @@ export const listSaid = {
   /** The machine in a line, while its name is not known. */
   yours: "your machine",
   groups: { turn: "Your turn", open: "Open", working: "Working" },
-  none: "No Tasks on this machine yet.",
+  none: "No Tasks yet.",
+  away: (name: string) => `${name} away`,
   reading: "Reading your Tasks…",
   pairAgain: "Pair again",
 }
@@ -73,6 +77,52 @@ export const settingsSaid = {
   change:
     "A new invitation replaces this connection. Your drafts stay with their machine.",
   rest: "The rest of Banda’s settings are on your computers.",
+}
+
+/** Machines that share a name keep their numbers when the list is
+ * reordered. Their keys stay off the screen. A real name like "arc (1)"
+ * still belongs to the machine that chose it. */
+export function machineLabels(hosts: ReturnType<Followed["get"]>) {
+  const keys = new Map<string, string[]>()
+  for (const { name: key, named } of hosts) {
+    const name = named.name || listSaid.machine
+    const group = keys.get(name)
+    if (group) group.push(key)
+    else keys.set(name, [key])
+  }
+  const labels = new Map<string, string>()
+  for (const [name, group] of keys) {
+    if (group.length < 2) continue
+    let n = 1
+    for (const key of group.sort()) {
+      while (keys.has(`${name} (${n})`)) n++
+      labels.set(key, `${name} (${n++})`)
+    }
+  }
+  return labels
+}
+
+/** One dot for the names reached together. A lost link says nothing
+ * about whether the machine is asleep or the phone is offline. */
+export function machineLines(
+  machines: readonly { name: string; status: Status }[]
+) {
+  const up: string[] = []
+  const down: string[] = []
+  for (const { name, status } of machines) {
+    const label = name || listSaid.machine
+    if (status.state === "open") up.push(label)
+    else
+      down.push(
+        status.state === "away" || status.state === "lost"
+          ? listSaid.away(label)
+          : label
+      )
+  }
+  if (!machines.length) down.push(listSaid.machine)
+  return [up, down]
+    .filter((group) => group.length)
+    .map((group) => ({ name: group.join(", "), open: group === up }))
 }
 
 /** The Pair screen's words. */
@@ -104,6 +154,7 @@ export const startSaid = {
   how: "Say it as you would to a colleague. The Agent asks you when something is unclear.",
   box: "Describe the work…",
   project: "The Project it starts in",
+  choose: "Choose a Project",
   /** A Task of no Project, as the window calls where it is. */
   none: "No Project",
   /** The Agent that takes it: the machine's own choice, on the machine. */
@@ -179,6 +230,42 @@ export function linkSaid(status: Status, why?: string): string | undefined {
       return status.refusal.code === "protocol"
         ? `This app and your machine's Banda do not match: ${status.refusal.message}`
         : `Your machine refused this phone: ${status.refusal.message}`
+  }
+}
+
+/** What the frame says of its links to several machines, each with its
+ * own: nothing of a link while one of them is reached, only why a
+ * reached one's list did not read. A refusal of the pairing stays
+ * actionable. With all links down, give the oldest known time. */
+export function linksSaid(
+  machines: readonly { status: Status; failed?: string; asOf?: number }[],
+  why?: string
+): { text: string; action?: "retry" | "pair" } | undefined {
+  const [first] = machines
+  if (!first) return
+  if (first.status.state === "refused")
+    return { text: linkSaid(first.status, why)!, action: "pair" }
+  const reached = machines.filter(({ status }) => status.state === "open")
+  if (reached.length) {
+    const text = reached.find(({ failed }) => failed)?.failed
+    return text ? { text } : undefined
+  }
+  const retry = machines.some(
+    ({ status }) => status.state === "lost" || status.state === "away"
+  )
+  if (machines.length === 1)
+    return {
+      text: linkSaid(first.status, why)!,
+      ...(retry && { action: "retry" }),
+    }
+  if (!retry) return { text: "Connecting to your machines…" }
+  const since = Math.min(...machines.map(({ asOf }) => asOf ?? Infinity))
+  const when = Number.isFinite(since)
+    ? ` You see the Inbox as it was at ${clock(since)}.`
+    : ""
+  return {
+    text: `Can't reach your machines.${when} Trying again…`,
+    action: "retry",
   }
 }
 

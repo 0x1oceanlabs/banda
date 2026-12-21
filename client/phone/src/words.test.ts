@@ -1,11 +1,33 @@
+import type { Status } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 
 import { invitation } from "./pairing"
-import { agoSaid, notAsked, notPaired, rowSaid } from "./words"
+import {
+  agoSaid,
+  linkSaid,
+  linksSaid,
+  machineLabels,
+  machineLines,
+  notAsked,
+  notPaired,
+  rowSaid,
+} from "./words"
 
 const task = (over: object) =>
   ({ id: "a", title: "a", asking: [], ...over }) as unknown as ListedThread
+
+test("a number given to a machine never hides one with that actual name", () => {
+  const labels = machineLabels([
+    { name: "first", named: { name: "arc" } },
+    { name: "second", named: { name: "arc" } },
+    { name: "third", named: { name: "arc (1)" } },
+  ])
+  expect([...labels]).toEqual([
+    ["first", "arc (2)"],
+    ["second", "arc (3)"],
+  ])
+})
 
 test("a time is short and still: now, minutes, hours, days", () => {
   const now = 1_000_000_000
@@ -108,4 +130,59 @@ test("other relays, other link failures and the machine keep their own reasons",
   expect(notPaired({ state: "refused", refusal }, banda, unknown)).toBe(
     refusal.message
   )
+})
+
+test("of several machines the link is said only when none is reached", () => {
+  const open = { state: "open" } as unknown as Status
+  const lost = { state: "lost" } as unknown as Status
+  // One machine reads as it did.
+  expect(linksSaid([{ status: lost }], "no route")).toEqual({
+    text: linkSaid(lost, "no route"),
+    action: "retry",
+  })
+  expect(linksSaid([{ status: open, failed: "busy" }])).toEqual({
+    text: "busy",
+  })
+  expect(linksSaid([{ status: open }])).toBeUndefined()
+  // One reached: nothing of the other's link, only a list that did not read.
+  expect(linksSaid([{ status: lost }, { status: open }])).toBeUndefined()
+  expect(
+    linksSaid([{ status: lost }, { status: open, failed: "busy" }])
+  ).toEqual({ text: "busy" })
+  const refused: Status = {
+    state: "refused",
+    refusal: { code: "revoked", message: "Device removed." },
+  }
+  expect(
+    linksSaid([{ status: refused }, { status: open, failed: "busy" }])
+  ).toEqual({ text: linkSaid(refused), action: "pair" })
+  // Never claim to have a snapshot when neither has been heard.
+  expect(linksSaid([{ status: lost }, { status: lost }])).toEqual({
+    text: "Can't reach your machines. Trying again…",
+    action: "retry",
+  })
+  expect(
+    linksSaid([{ status: lost, asOf: Date.now() }, { status: lost }])?.text
+  ).toContain("Inbox as it was at")
+  expect(
+    linksSaid([
+      { status: { state: "connecting" } },
+      { status: { state: "connecting" } },
+    ])
+  ).toEqual({ text: "Connecting to your machines…" })
+  expect(linksSaid([])).toBeUndefined()
+})
+
+test("the Inbox names the machines reached together, and the one away separately", () => {
+  const status = { state: "open" } as Status
+  expect(
+    machineLines([
+      { name: "arc", status },
+      { name: "devbox", status },
+      { name: "mac", status: { state: "away" } },
+    ])
+  ).toEqual([
+    { name: "arc, devbox", open: true },
+    { name: "mac away", open: false },
+  ])
 })

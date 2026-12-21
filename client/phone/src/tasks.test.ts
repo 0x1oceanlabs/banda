@@ -2,7 +2,14 @@ import type { Engine, Event, ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 import { expect, test, vi } from "vitest"
 
-import { followTasks, type Named, type Row, TASKS } from "./tasks"
+import {
+  followMachines,
+  followTasks,
+  type Listed,
+  type Named,
+  type Row,
+  TASKS,
+} from "./tasks"
 
 const task = (id: string, updated_at: number, more: object = {}) =>
   ({
@@ -58,13 +65,24 @@ function machine(rows = false) {
       })
     }
   )
-  let watcher: (status: object) => void = () => undefined
+  const watchers = new Set<(status: object) => void>()
+  let status: object = { state: "open", machine: "m" }
+  const say = (next: object) => {
+    status = next
+    for (const watcher of watchers) watcher(status)
+  }
   const engine = {
     call,
+    get status() {
+      return status
+    },
     watch: (heard: (status: object) => void) => {
-      watcher = heard
-      heard({ state: "open", machine: "m" })
-      return () => stopped.push("watch")
+      watchers.add(heard)
+      heard(status)
+      return () => {
+        watchers.delete(heard)
+        stopped.push("watch")
+      }
     },
     follow: (
       project: string,
@@ -84,8 +102,8 @@ function machine(rows = false) {
     ).length
   /** The link drops and opens again. */
   const again = () => {
-    watcher({ state: "lost", retryIn: 0 })
-    watcher({ state: "open", machine: "m" })
+    say({ state: "lost", retryIn: 0 })
+    say({ state: "open", machine: "m" })
   }
   return {
     engine,
@@ -96,6 +114,7 @@ function machine(rows = false) {
     reads,
     lost,
     again,
+    say,
     call,
   }
 }
@@ -109,6 +128,7 @@ test("every Project's Tasks are one list, the latest first, with none archived",
   let starts: Named[] | undefined
   followTasks(
     engine,
+    "first",
     (now, of) => {
       rows = now
       starts = of
@@ -124,7 +144,7 @@ test("every Project's Tasks are one list, the latest first, with none archived",
   })
   // A Task starts in a Project by its name, or in none: the machine's
   // own ID, last.
-  expect(starts?.at(-1)).toEqual({ id: "m", name: "No Project" })
+  expect(starts?.at(-1)).toEqual({ id: "m", name: "No Project", none: true })
   expect(starts?.map(({ id }) => id).sort()).toEqual(["a", "b", "m"])
 })
 
@@ -133,6 +153,7 @@ test("a Project's list is read again as its Agents say anything, once for a burs
   let rows: Row[] | undefined
   followTasks(
     engine,
+    "first",
     (now) => (rows = now),
     () => undefined
   )
@@ -152,6 +173,7 @@ test("a subscription the engine ends is read and followed again; a refused one i
   const { engine, following, reads } = machine()
   followTasks(
     engine,
+    "first",
     () => undefined,
     () => undefined
   )
@@ -172,6 +194,7 @@ test("stopping ends each subscription, and a read that fails is said", async () 
   const { engine, stopped } = machine()
   const stop = followTasks(
     engine,
+    "first",
     () => undefined,
     () => undefined
   )
@@ -190,6 +213,7 @@ test("stopping ends each subscription, and a read that fails is said", async () 
   }
   const end = followTasks(
     broken as unknown as Engine,
+    "first",
     () => undefined,
     (why) => failed.push(why)
   )
@@ -205,6 +229,7 @@ test("a read that failed is asked again after a wait, with no act of the Person'
   lost.next = true
   const stop = followTasks(
     engine,
+    "first",
     (now) => (rows = now),
     (why) => failed.push(why)
   )
@@ -221,6 +246,7 @@ test("a link that opens again reads nothing while its subscriptions stand", asyn
   const { engine, reads, again } = machine()
   const stop = followTasks(
     engine,
+    "first",
     () => undefined,
     () => undefined
   )
@@ -239,6 +265,7 @@ test("a Project made while the list is open shows its Tasks, and one archived le
   let rows: Row[] | undefined
   followTasks(
     engine,
+    "first",
     (now) => (rows = now),
     () => undefined
   )
@@ -267,6 +294,7 @@ test("an archived Project and one whose folder is missing are not read", async (
   let rows: Row[] | undefined
   followTasks(
     engine,
+    "first",
     (now) => (rows = now),
     () => undefined
   )
@@ -279,6 +307,7 @@ test("the list follows the kinds the window's list does, and no streamed reply",
   const { engine, following } = machine()
   followTasks(
     engine,
+    "first",
     () => undefined,
     () => undefined
   )
@@ -306,6 +335,7 @@ test("from an engine that says each row whole, a row is put in place with no rea
   let rows: Row[] | undefined
   followTasks(
     engine,
+    "first",
     (now) => (rows = now),
     () => undefined
   )
@@ -355,4 +385,128 @@ test("from an engine that says each row whole, a row is put in place with no rea
   await settled()
   expect(ids(rows)).toEqual(["b1"])
   expect(reads("a")).toBe(3)
+})
+
+test("the machines' Tasks are one list, each row on its machine, as machines come and go", async () => {
+  const arc = machine()
+  const devbox = machine()
+  devbox.lists.set("a", [task("d1", 25)])
+  devbox.lists.set("b", [])
+  const closed: string[] = []
+  const engines = new Map(
+    Object.entries({ first: arc, devbox }).map(([name, { engine }]) => [
+      name,
+      Object.assign(engine, { close: () => closed.push(name) }),
+    ])
+  )
+  let shown = [{ name: "first", named: { name: "arc" } }]
+  const listeners = new Set<() => void>()
+  let now: Listed | undefined
+  const stop = followMachines(
+    {
+      get: () => shown,
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      engine: (name) => engines.get(name)!,
+    },
+    (listed) => (now = listed)
+  )
+  // Before a list was read there are no rows, and the machine is there.
+  expect(now).toMatchObject({ machines: [{ key: "first", name: "arc" }] })
+  expect(now?.rows).toBeUndefined()
+  await settled()
+  expect(ids(now?.rows)).toEqual(["b1", "a1"])
+
+  shown = [...shown, { name: "devbox", named: { name: "devbox" } }]
+  listeners.forEach((listener) => listener())
+  await settled()
+  expect(now?.rows?.map(({ machine, task }) => [machine, task.id])).toEqual([
+    ["devbox", "d1"],
+    ["first", "b1"],
+    ["first", "a1"],
+  ])
+  expect(now?.machines.map(({ key, status }) => [key, status.state])).toEqual([
+    ["first", "open"],
+    ["devbox", "open"],
+  ])
+  expect(now?.machines[1]?.projects.map(({ name }) => name)).toContain(
+    "Project a"
+  )
+  // A rename can take place without a change of Tasks. The labels
+  // stay with their machines if the list then comes in another order.
+  shown = shown.map((one) => ({ ...one, named: { name: "arc" } }))
+  listeners.forEach((listener) => listener())
+  const labels = () => now?.machines.map(({ name }) => name)
+  expect(labels()).toEqual(["arc (2)", "arc (1)"])
+  shown.reverse()
+  listeners.forEach((listener) => listener())
+  expect(labels()).toEqual(["arc (1)", "arc (2)"])
+  shown.reverse()
+  listeners.forEach((listener) => listener())
+  const before = now?.rows
+  devbox.say({ state: "away" })
+  expect(now?.rows).toBe(before)
+  expect(now?.machines[1]?.status.state).toBe("away")
+  devbox.say({
+    state: "refused",
+    refusal: { code: "revoked", message: "Removed." },
+  })
+  expect(ids(now?.rows)).toEqual(["b1", "a1"])
+  expect(now?.machines[1]?.projects).toEqual([])
+
+  // One gone from the hosts is followed no more, and its engine is the
+  // hosts' to end.
+  shown = [shown[0]!]
+  listeners.forEach((listener) => listener())
+  expect(ids(now?.rows)).toEqual(["b1", "a1"])
+  expect(devbox.stopped).toContain("watch")
+  expect(closed).toEqual([])
+
+  stop()
+  expect(closed).toEqual(["first"])
+})
+
+test("when a host replaces its engine the old listener and rows go with it", async () => {
+  const first = machine()
+  const next = machine()
+  next.lists.set("a", [task("other", 60)])
+  next.lists.set("b", [])
+  let current = Object.assign(first.engine, { close: vi.fn() })
+  const started: Engine[] = []
+  const stopped: Engine[] = []
+  let take!: () => void
+  let rows: Row[] | undefined
+  const stop = followMachines(
+    {
+      get: () => [{ name: "first", named: { name: "arc" } }],
+      subscribe: (hear) => {
+        take = hear
+        return () => {}
+      },
+      engine: () => current,
+    },
+    (listed) => {
+      rows = listed.rows
+    },
+    (_, engine) => {
+      started.push(engine)
+      return () => {
+        stopped.push(engine)
+      }
+    }
+  )
+  await settled()
+  expect(ids(rows)).toEqual(["b1", "a1"])
+  current = Object.assign(next.engine, { close: vi.fn() })
+  take()
+  expect(rows).toBeUndefined()
+  expect(stopped).toEqual([first.engine])
+  await settled()
+  expect(ids(rows)).toEqual(["other"])
+  take()
+  expect(started).toEqual([first.engine, next.engine])
+  stop()
+  expect(stopped).toEqual(started)
 })

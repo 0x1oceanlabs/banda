@@ -11,9 +11,10 @@ import type { ProjectSummary } from "@banda/contract"
 export function shownProjects(
   projects: readonly ProjectSummary[]
 ): ProjectSummary[] {
+  // filter makes a new array. The phone’s Hermes lacks toSorted (#4532).
   return projects
     .filter((project) => !project.archived && !project.scratch)
-    .toSorted((a, b) => Number(b.pinned) - Number(a.pinned))
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned))
 }
 
 /** The Projects whose folder is there: a missing one opens nothing until

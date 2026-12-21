@@ -1,15 +1,15 @@
 /**
  * The frame's screens (ADR 0202, decision 1; #4452): take an invitation,
- * then the paired machine's screens side by side, as the window's columns
- * lie: the live list of its Tasks, and beside it a Task as the page
+ * then the screens side by side, as the window's columns lie: the live
+ * list of the Tasks of every machine the phone reaches (`hosts.ts`,
+ * #4532), and beside it a Task as its machine's page
  * (`task.tsx`). A swipe goes between them. They draw what `pairing.ts`,
  * `tasks.ts` and `screens.ts` say and hold no rule of their own.
  */
-import { Engine, type ProjectId, type Status } from "@banda/contract"
+import type { ProjectId } from "@banda/contract"
 import {
   type ComponentRef,
   type ReactNode,
-  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -24,7 +24,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  SectionList,
   Text,
   TextInput,
   useWindowDimensions,
@@ -37,41 +36,36 @@ import {
 
 import { type Drafts, drafts } from "./drafts"
 import type { Link, Native } from "./link"
+import { followNetwork, hosts } from "./hosts"
 import { behind, settled } from "./losses"
 import { Fade, Glass, Notice } from "./glass"
-import { Dot, Icon, Mark, Sign } from "./icons"
-import { dim, sheet, size, tone, type, useLook, weight } from "./look"
+import { Icon, Mark } from "./icons"
+import { Inbox } from "./inbox"
+import { dim, sheet, size, type, useLook, weight } from "./look"
 import { kept, owner, pair, type Paired } from "./pairing"
 import { PublicKey, Settings } from "./settings"
 import { start } from "./start"
 import {
   type Chose,
-  type Group,
-  grouped,
   asListed,
+  missing,
+  onSwipe,
   second,
-  shows,
   startsIn,
   waiting,
 } from "./screens"
 import { type Shown, Task } from "./task"
-import { followTasks, type Named, type Row } from "./tasks"
+import { type Listed, type Row } from "./tasks"
 import {
-  agoSaid,
-  linkSaid,
+  linksSaid,
   notAsked,
   notPaired,
   listSaid,
   pairSaid,
-  rowSaid,
   settingsSaid,
   startSaid,
-  titleSaid,
   TRY_NOW,
 } from "./words"
-
-/** A group of the list, with its rows. */
-type Section = { group: Group; data: Row[] }
 
 /** What the machine shows this phone by until the Person names it. */
 const NAME = Platform.OS === "ios" ? "iPhone" : "Android phone"
@@ -176,6 +170,7 @@ function Linked({
   const cancel = useCallback(() => setAgain(false), [])
   return session && !again ? (
     <Tasks
+      native={native}
       link={link}
       paired={session.paired}
       shown={shown}
@@ -305,34 +300,34 @@ function Pair({
 }
 
 function Tasks({
+  native,
   link,
   paired,
   shown,
   drafts,
   onPair,
 }: {
+  native: Native
   link: Link
   paired: Paired
   shown: Shown
   drafts: Drafts
   onPair: () => void
 }) {
-  const engine = useMemo(
-    () =>
-      new Engine(() =>
-        Promise.resolve({
-          url: paired.address,
-          door: {
-            device: paired.device,
-            hostKey: paired.hostKey,
-            sign: link.sign,
-          },
-        })
-      ),
-    [link, paired]
-  )
-  const [status, setStatus] = useState<Status>({ state: "connecting" })
-  const [rows, setRows] = useState<Row[]>()
+  // The machines this phone reaches (#4532): the one it paired at and
+  // those that one hands it, each with an engine of its own, kept as
+  // the client keeps its hosts.
+  // `fronts` are told as the app is in front again.
+  const { machines, fronts } = useMemo(() => {
+    const fronts = new Set<() => void>()
+    const machines = hosts(native, link, paired, (take) => {
+      fronts.add(take)
+      return () => void fronts.delete(take)
+    })
+    return { machines, fronts }
+  }, [native, link, paired])
+  const [listed, setListed] = useState<Listed>({ machines: [] })
+  const { rows } = listed
   /** The time the rows' times are said from: when the list was read, and
    * each half minute after while the app is in front. */
   const [read, setRead] = useState(0)
@@ -342,32 +337,21 @@ function Tasks({
     }, 30_000)
     return () => clearInterval(tick)
   }, [])
-  const [projects, setProjects] = useState<Named[]>([])
-  const [failed, setFailed] = useState<string>()
 
-  useEffect(() => {
-    const unwatch = engine.watch(setStatus)
-    const stop = followTasks(
-      engine,
-      (now, of) => {
-        setRows(now)
+  useEffect(
+    () =>
+      followNetwork(machines, (now) => {
+        setListed(now)
         setRead(Date.now())
-        setProjects(of)
-        setFailed(undefined)
-      },
-      setFailed
-    )
-    return () => {
-      stop()
-      unwatch()
-      engine.close()
-    }
-  }, [engine])
+      }),
+    [machines]
+  )
 
   // Behind, the phone has no link (ADR 0202, decision 7): the link
   // pauses, and with it the page's sockets, which are the link's too. In
-  // front again, the frame's session dials at once and does not wait out
-  // its try; its list goes on from where it stood.
+  // front again, each machine's session dials at once and does not wait
+  // out its try (`KeptHosts`, as the hosts say the app is shown); the
+  // list goes on from where it stood.
   // What is on its way to the page has its word first, a moment at
   // most; back in front before that, the link never paused.
   useEffect(() => {
@@ -382,7 +366,7 @@ function Tasks({
         })
       else {
         link.resume()
-        engine.wake()
+        for (const take of fronts) take()
         setRead(Date.now())
       }
     }
@@ -393,24 +377,28 @@ function Tasks({
       ++turn
       state.remove()
     }
-  }, [engine, link])
+  }, [fronts, link])
 
-  const lost = status.state === "lost" || status.state === "away"
-  const said = linkSaid(status, link.why()) ?? failed
-  // The name the machine last gave stays while the link is away.
-  const named = status.state === "open" ? status.named?.name : undefined
-  const [machine, setMachine] = useState<string>()
-  if (named !== undefined && named !== machine) setMachine(named)
+  const reached = listed.machines
+  const said = linksSaid(reached, link.why())
   // What the Person chose for the second screen, and which screen is in
   // front: the list, or the one beside it.
   const [chose, setChose] = useState<Chose>()
-  const beside = useMemo(() => second(rows ?? [], chose), [rows, chose])
+  const gone = missing(reached, chose)
+  const beside = useMemo(
+    () => (gone ? undefined : second(rows ?? [], chose)),
+    [rows, chose, gone]
+  )
+  if (gone) setChose(undefined)
   const [front, setFront] = useState(0)
   const { width } = useWindowDimensions()
   const pager = useRef<ComponentRef<typeof ScrollView>>(null)
   // The pager follows the screen in front once it is drawn: the second
   // screen may be made in the same turn as it is turned to.
-  const there = beside !== undefined
+  // The place its page is shown at: its machine's, while the phone
+  // reaches it.
+  const place = beside && machines.at(beside.machine)
+  const there = place !== undefined
   useEffect(() => {
     pager.current?.scrollTo({ x: (there ? front : 0) * width, animated: true })
     // The list has no box: the keyboard of the one beside it goes.
@@ -419,29 +407,17 @@ function Tasks({
   // With no second screen the list is in front, and stays so when one
   // comes later.
   if (!there && front !== 0) setFront(0)
-  // The Task the Person looks at stays: the default rule picks one only
-  // for a screen nobody has turned to.
-  if (
-    front === 1 &&
-    beside &&
-    "task" in beside &&
-    !(chose && "task" in chose && chose.task === beside.task)
-  )
-    setChose({ project: beside.project, task: beside.task })
+  // Reserve the width for a first swipe. Mount the machine's page only
+  // when the Person turns to it, then keep it when they turn back.
+  const opening = onSwipe(chose, beside)
+  if (front === 1 && opening !== chose) setChose(opening)
   // One that started here is a Task as any other once the list has it:
   // gone from the list later, it gives its place to the next.
   if (asListed(chose, beside) !== chose) setChose(asListed(chose, beside))
-  const open = useCallback(({ project, task }: Row) => {
-    setChose({ project, task: task.id })
+  const open = useCallback(({ machine, project, task }: Row) => {
+    setChose({ machine, project, task: task.id })
     setFront(1)
   }, [])
-  const sections = useMemo(() => grouped(rows ?? []), [rows])
-  const renderRow = useCallback(
-    ({ item, section }: { item: Row; section: Section }) => (
-      <TaskRow row={item} group={section.group} now={read} onOpen={open} />
-    ),
-    [open, read]
-  )
   const styles = useStyles()
   const look = useLook()
   const insets = useSafeAreaInsets()
@@ -449,21 +425,21 @@ function Tasks({
   // ends clear of it.
   const [foot, setFoot] = useState(0)
   const [settings, setSettings] = useState(false)
-  const here = {
-    name: machine ?? listSaid.machine,
-    open: status.state === "open",
-  }
   const back = useCallback(() => setFront(0), [])
+  // An old page's reply cannot open its Task on the new machine.
   const started = useCallback(
-    (project: ProjectId, task: string) =>
-      setChose({ project, task, started: true }),
+    (machine: string, project: ProjectId, task: string) =>
+      setChose((was) =>
+        was && "starts" in was && was.machine === machine
+          ? { machine, project, task, started: true }
+          : was
+      ),
     []
   )
-  const startsOf = useCallback((starts: ProjectId) => setChose({ starts }), [])
-  const into = startsIn(projects, beside)
-  // Only a link that is down: one still dialing, or refused, is said by
-  // the list in its own words.
-  const away = lost ? (machine ?? listSaid.yours) : undefined
+  // Until the first message has an answer, even New in the Inbox
+  // must not redirect that message or its retry to another Project.
+  const [sending, setSending] = useState(false)
+  const into = sending ? undefined : startsIn(reached, beside)
   return (
     // The screens side by side, paged by the system's own scroll: a swipe
     // left anywhere goes to the next, as the window's columns lie.
@@ -477,50 +453,15 @@ function Tasks({
       overScrollMode="never"
       scrollEnabled={there}
       showsHorizontalScrollIndicator={false}
+      onScrollBeginDrag={() => {
+        if (opening !== chose) setChose(opening)
+      }}
       onMomentumScrollEnd={({ nativeEvent }) =>
         setFront(Math.round(nativeEvent.contentOffset.x / width))
       }
     >
       <View style={[styles.screen, { width }]}>
-        <SectionList<Row, Section>
-          sections={sections}
-          keyExtractor={(row) => row.task.id}
-          stickySectionHeadersEnabled={false}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[
-            styles.list,
-            {
-              paddingTop: insets.top + size.s2,
-              paddingBottom:
-                insets.bottom + Math.max(foot, size.capsule) + size.s6,
-            },
-          ]}
-          ListHeaderComponent={
-            <View style={styles.head}>
-              <Text accessibilityRole="header" style={styles.big}>
-                {listSaid.title}
-              </Text>
-              <View style={styles.under}>
-                <Dot open={here.open} />
-                <Text style={styles.meta}>{here.name}</Text>
-              </View>
-            </View>
-          }
-          ListEmptyComponent={
-            <Text style={styles.empty}>
-              {rows ? listSaid.none : listSaid.reading}
-            </Text>
-          }
-          renderSectionHeader={({ section }) => (
-            <View style={styles.section}>
-              <Text style={styles.meta}>{listSaid.groups[section.group]}</Text>
-              {section.group === "turn" ? (
-                <Text style={styles.count}>{section.data.length}</Text>
-              ) : null}
-            </View>
-          )}
-          renderItem={renderRow}
-        />
+        <Inbox listed={listed} now={read} foot={foot} onOpen={open} />
         {/* The rows go under the clock and under the glass below with no
             line: the ground takes them at both edges. */}
         <Fade solid={insets.top} fades={size.s4} />
@@ -536,8 +477,8 @@ function Tasks({
         >
           {said ? (
             <Notice>
-              <Text style={styles.noticeText}>{said}</Text>
-              {status.state === "refused" ? (
+              <Text style={styles.noticeText}>{said.text}</Text>
+              {said.action === "pair" ? (
                 <Pressable
                   accessibilityRole="button"
                   hitSlop={size.s3}
@@ -546,11 +487,13 @@ function Tasks({
                   <Text style={styles.act}>{listSaid.pairAgain}</Text>
                 </Pressable>
               ) : null}
-              {lost ? (
+              {said.action === "retry" ? (
                 <Pressable
                   accessibilityRole="button"
                   hitSlop={size.s3}
-                  onPress={() => engine.wake()}
+                  onPress={() => {
+                    for (const take of fronts) take()
+                  }}
                 >
                   <Text style={styles.act}>{TRY_NOW}</Text>
                 </Pressable>
@@ -567,12 +510,16 @@ function Tasks({
                 <Icon name="settings" color={look.foreground} at={size.glyph} />
               </Glass>
             </Pressable>
-            {into ? (
+            {reached.some(({ projects }) => projects.length) ? (
               <Pressable
+                disabled={!into}
+                accessibilityState={{ disabled: !into }}
+                style={!into && styles.off}
                 accessibilityLabel={startSaid.title}
                 accessibilityRole="button"
                 onPress={() => {
-                  setChose({ starts: into })
+                  if (!into) return
+                  setChose(into)
                   setFront(1)
                 }}
               >
@@ -585,7 +532,10 @@ function Tasks({
           </View>
           {settings ? (
             <Settings
-              machines={[here]}
+              machines={reached.map(({ name, status }) => ({
+                name: name || listSaid.machine,
+                open: status.state === "open",
+              }))}
               publicKey={link.key}
               onPair={onPair}
               onClose={() => setSettings(false)}
@@ -593,102 +543,31 @@ function Tasks({
           ) : null}
         </View>
       </View>
-      {beside ? (
+      {beside && place ? (
         <View style={{ width }}>
-          <Task
-            link={link}
-            paired={paired}
-            second={beside}
-            front={front === 1}
-            projects={projects}
-            machine={machine ?? listSaid.yours}
-            waiting={waiting(
-              rows ?? [],
-              "task" in beside ? beside.task : undefined
-            )}
-            shown={shown}
-            drafts={drafts}
-            away={away}
-            onBack={back}
-            onStarted={started}
-            onStartsIn={startsOf}
-          />
+          {opening === chose ? (
+            <Task
+              link={link}
+              paired={place}
+              second={beside}
+              front={front === 1}
+              machines={reached}
+              waiting={waiting(
+                rows ?? [],
+                "row" in beside ? beside.row : undefined
+              )}
+              shown={shown}
+              drafts={drafts}
+              onBack={back}
+              onStarted={started}
+              sending={sending}
+              onSending={setSending}
+              onStartsIn={setChose}
+            />
+          ) : null}
         </View>
       ) : null}
     </ScrollView>
-  )
-}
-
-/** How long ago a Task came to stand as it does, said from `now`. */
-const agoOf = (task: Row["task"], now: number) =>
-  agoSaid(task.stands?.since ?? task.updated_at, now)
-
-/** A row is drawn again only as its own Task reads otherwise: a Project
- * not read again gives the same Tasks. */
-const TaskRow = memo(
-  TaskLine,
-  (was, now) =>
-    was.row.task === now.row.task &&
-    was.row.in === now.row.in &&
-    was.group === now.group &&
-    agoOf(was.row.task, was.now) === agoOf(now.row.task, now.now)
-)
-
-function TaskLine({
-  row,
-  group,
-  now,
-  onOpen,
-}: {
-  row: Row
-  group: Group
-  /** The time the list was read at: a row's time is said from it. */
-  now: number
-  onOpen: (row: Row) => void
-}) {
-  const styles = useStyles()
-  const look = useLook()
-  const state = shows(row.task)
-  const color = tone(look, state)
-  const calls = group === "turn"
-  const said = calls ? rowSaid(row.task) : undefined
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => onOpen(row)}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-    >
-      <View style={styles.rowMark}>
-        <Mark shows={state} color={color} />
-      </View>
-      <View style={styles.rowBody}>
-        <View style={styles.rowTop}>
-          <Text
-            numberOfLines={1}
-            style={[styles.rowTitle, group === "working" && styles.rowQuiet]}
-          >
-            {titleSaid(row.task)}
-          </Text>
-          <Text style={[styles.time, calls && { color }]}>
-            {agoOf(row.task, now)}
-          </Text>
-        </View>
-        {said ? (
-          <Text numberOfLines={1} style={styles.rowSaid}>
-            {said.word ? <Text style={styles.word}>{said.word} </Text> : null}
-            {said.text}
-          </Text>
-        ) : null}
-        {calls && row.in ? (
-          <View style={styles.rowIn}>
-            <Sign name={row.in} />
-            <Text numberOfLines={1} style={styles.meta}>
-              {row.in}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-    </Pressable>
   )
 }
 
@@ -717,7 +596,7 @@ const useStyles = sheet((look) => ({
     backgroundColor: look.block,
     borderColor: look.input,
     borderRadius: size.box,
-    borderWidth: 1,
+    borderWidth: size.line,
     color: look.foreground,
     lineHeight: undefined,
     minHeight: size.capsule,
@@ -740,56 +619,6 @@ const useStyles = sheet((look) => ({
   off: { opacity: dim.off },
   pressed: { opacity: dim.pressed },
   calm: { ...type.ui, color: look.muted, textAlign: "center" },
-  // The list.
-  list: { paddingHorizontal: size.s2 },
-  head: { paddingHorizontal: size.s3, paddingTop: size.s3 },
-  big: { ...type.figure, color: look.foreground },
-  under: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: size.s2,
-    paddingBottom: size.s2,
-    paddingTop: size.s1,
-  },
-  meta: { ...type.meta, color: look.muted },
-  empty: { ...type.ui, color: look.muted, padding: size.s3 },
-  section: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingBottom: size.s2,
-    paddingHorizontal: size.s3,
-    paddingTop: size.s4,
-  },
-  count: { ...type.meta, color: look.faint, fontVariant: ["tabular-nums"] },
-  row: {
-    borderRadius: size.control,
-    flexDirection: "row",
-    gap: size.s2,
-    minHeight: size.touch,
-    paddingHorizontal: size.s3,
-    paddingVertical: size.s3,
-  },
-  rowPressed: { backgroundColor: look.current },
-  rowMark: { height: type.prose.lineHeight, justifyContent: "center" },
-  rowBody: { flex: 1, gap: size.s1 },
-  rowTop: { alignItems: "center", flexDirection: "row", gap: size.s2 },
-  rowTitle: {
-    ...type.prose,
-    color: look.foreground,
-    flex: 1,
-    fontWeight: weight.medium,
-  },
-  rowQuiet: { color: look.quiet, fontWeight: type.prose.fontWeight },
-  time: {
-    ...type.meta,
-    color: look.muted,
-    fontVariant: ["tabular-nums"],
-    fontWeight: weight.medium,
-  },
-  rowSaid: { ...type.ui, color: look.muted },
-  word: { color: look.foreground, fontWeight: weight.medium },
-  rowIn: { alignItems: "center", flexDirection: "row", gap: size.s2 },
   // What floats over the list.
   foot: {
     gap: size.s2,
