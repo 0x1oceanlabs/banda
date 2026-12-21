@@ -5,7 +5,9 @@ import { defineConfig } from "@playwright/test"
  * no Electron handle comes in once it passes there, whole; of those,
  * these do not yet (#3666):
  * - `remote-bytes`, `-git`, `-move`, `-run`, `-settings`, `same-path`,
- *   `next-arc-away`, `next-composer`: they need a second machine over ssh;
+ *   `next-arc-away`, `next-composer`: they need a second machine, which a
+ *   tab reaches at arc's door over TLS on loopback (`arc.ts`'s `tlsDoor`,
+ *   as `remote-files` does), one spec at a time (#4187);
  * - `themes`, `overview`: the glass is the desktop's;
  * - `app-site`: a site's App draws its page in the desktop's webview;
  * - `settings`: its tests write the machine's own window's keys, which
@@ -48,6 +50,7 @@ const AT_THE_DOOR = [
   "next-widths.spec.ts",
   "pane-tab.spec.ts",
   "projects.spec.ts",
+  "remote-files.spec.ts",
   "push-bell.spec.ts",
   "safe.spec.ts",
   "sidebar-panes.spec.ts",
