@@ -1629,11 +1629,22 @@ pub fn set_kind(
     hears: Option<&str>,
 ) -> Result<(), Error> {
     sql.execute(
-        "UPDATE agents_threads SET kind = ?2, main = ?3, hears = ?4,
-             arc_talk = arc_talk OR ?2 = 'arc'
-         WHERE id = ?1",
+        "UPDATE agents_threads SET kind = ?2, main = ?3, hears = ?4 WHERE id = ?1",
         params![thread, word(kind), main, hears],
     )?;
+    if kind == TaskKind::Arc {
+        // It carries its conversation from now, and so do its forks and
+        // side chats that were made before ([`carries_arc_talk`]).
+        sql.execute(
+            "WITH RECURSIVE talk(id) AS (
+                 SELECT ?1
+                 UNION SELECT t.id FROM agents_threads t JOIN talk
+                     ON t.forked_from = talk.id OR t.side_of = talk.id
+             )
+             UPDATE agents_threads SET arc_talk = 1 WHERE id IN (SELECT id FROM talk)",
+            params![thread],
+        )?;
+    }
     Ok(())
 }
 

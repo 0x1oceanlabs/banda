@@ -512,7 +512,8 @@ pub async fn at_turn(call: &Call, known: &Known, holds: bool) -> Result<Vec<AtTu
         {
             return Ok(Vec::new());
         }
-        at_turn_in(sql, here, person, holds)
+        let others = from.is_some_and(|from| from != here);
+        at_turn_in(sql, (here, others), person, holds)
     };
     // Before it reads: a Task that comes to its turn meanwhile is in the
     // answer, or its wake goes to the Arcs as they are now.
@@ -530,18 +531,20 @@ pub async fn at_turn(call: &Call, known: &Known, holds: bool) -> Result<Vec<AtTu
 }
 
 /// `person`'s Tasks of `sql`, the Project `here`'s, at their turn, and
-/// why, as `holds` ([`cause_of`]).
+/// why, as `holds` ([`cause_of`]); for an Arc of `others`, none that
+/// carries an Arc's conversation (`store::carries_arc_talk`, #3418).
 fn at_turn_in(
     sql: &Connection,
-    here: ProjectId,
+    (here, others): (ProjectId, bool),
     person: PersonId,
     holds: bool,
 ) -> Result<Vec<AtTurn>, Error> {
     let mut read = sql.prepare(
         "SELECT id, stands FROM agents_threads
-         WHERE kind != 'arc' AND archived IS NULL AND stands IS NOT NULL",
+         WHERE kind != 'arc' AND archived IS NULL AND stands IS NOT NULL
+             AND NOT (?1 AND arc_talk)",
     )?;
-    let rows = read.query_map(params![], |row| {
+    let rows = read.query_map(params![others], |row| {
         Ok((row.get::<_, ThreadId>(0)?, row.get::<_, String>(1)?))
     })?;
     let mut calling = Vec::new();

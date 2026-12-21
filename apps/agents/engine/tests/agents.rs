@@ -25349,7 +25349,8 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
 
 /// An Arc of another Project reads no Task that carries an Arc's
 /// conversation (#3418): a fork of an Arc's Task, a fork of that fork,
-/// nor a side chat beside it, nor that Task turned back, and a fork still
+/// nor a side chat beside it, opened before it was an Arc too, nor that
+/// Task turned back, and a fork still
 /// after its source is deleted; a Task forked from one that is no Arc's it
 /// reads.
 #[tokio::test]
@@ -25361,6 +25362,9 @@ async fn an_arc_reads_no_task_that_carries_another_arcs_conversation() {
     make_arc(&home, &arc, Some(vec![work.project])).await;
     let reads = agent_of(&view);
     let (theirs, first) = work.finish(None, "the Person's own words").await;
+    // A side chat opened before the Task is an Arc carries what is said
+    // beside it after.
+    let beside = work.side_chat(&theirs).await.unwrap();
     make_arc(&work, &theirs, Some(vec![home.project])).await;
     let fork = |turn: TurnId| {
         let fork = work.call(work.person(), "agents.fork", json!({ "turn": turn }));
@@ -25369,7 +25373,6 @@ async fn an_arc_reads_no_task_that_carries_another_arcs_conversation() {
     let forked = fork(first.turns[0].id).await;
     let again = work.thread(&forked).await.turns[0].id;
     let forked_again = fork(again).await;
-    let beside = work.side_chat(&theirs).await.unwrap();
     let refuses = |task: Value| {
         let read = read_across(&home, reads, &task, work.project, json!({}));
         async move {
