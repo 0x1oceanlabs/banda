@@ -85,7 +85,7 @@ function SitePane({
   args,
   project,
   focused,
-  selected = focused,
+  dimmed = false,
   update,
   run,
 }: PaneProps<SiteArgs>) {
@@ -145,9 +145,9 @@ function SitePane({
   useEffect(() => {
     const element = slot.current
     if (!page || !element) return
-    page.show(element, selected)
+    page.show(element, dimmed)
     return () => page.release(element)
-  }, [page, selected])
+  }, [page, dimmed])
 
   // What the site opens in a new page is no part of the App: it goes to
   // a browser Pane.

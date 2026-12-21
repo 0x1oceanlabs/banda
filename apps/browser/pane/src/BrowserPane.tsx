@@ -166,7 +166,7 @@ function BrowserPane({
   project,
   args: kept,
   focused,
-  selected = focused,
+  dimmed = false,
   open,
   update,
   close,
@@ -352,7 +352,7 @@ function BrowserPane({
       tabs={tabs}
       settings={settings}
       focused={focused}
-      selected={selected}
+      dimmed={dimmed}
       title={browserPane.title(args)}
       onOpen={(url) => update(withChanged(args, { ...tab, url }))}
       onPage={(url, title) =>
@@ -421,7 +421,7 @@ function Browser({
   tabs,
   settings,
   focused,
-  selected,
+  dimmed,
   title,
   onOpen,
   onPage,
@@ -447,7 +447,7 @@ function Browser({
   tabs: TabsProps
   settings: Settings
   focused: boolean
-  selected: boolean
+  dimmed: boolean
   title: string
   onOpen: (url: string) => void
   /** A machine's tab says where its page is now. */
@@ -548,9 +548,9 @@ function Browser({
   useEffect(() => {
     const element = slot.current
     if (!page || !element) return
-    page.show(element, selected)
+    page.show(element, dimmed)
     return () => page.release(element)
-  }, [page, selected])
+  }, [page, dimmed])
 
   // The page the Person looks at is the extensions' active tab.
   const contents = page?.contents ?? null

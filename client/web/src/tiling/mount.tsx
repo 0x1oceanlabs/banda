@@ -279,7 +279,7 @@ export function PaneMount({
   owner,
   elsewhere = false,
   focused,
-  selected,
+  dimmed,
   peek,
   alone,
   writes,
@@ -299,7 +299,7 @@ export function PaneMount({
    * previewers that say `elsewhere` (ADR 0106, decision 2). */
   elsewhere?: boolean
   focused: boolean
-  selected?: boolean
+  dimmed?: boolean
   peek?: boolean
   /** Nothing can be drawn beside it now (`PaneProps.alone`). */
   alone?: boolean
@@ -345,7 +345,7 @@ export function PaneMount({
               args={pane.args}
               {...(id !== undefined && !elsewhere && { id })}
               focused={focused}
-              selected={selected}
+              dimmed={dimmed}
               {...(peek && { peek })}
               {...(alone && { alone })}
               {...(writes && { writes })}

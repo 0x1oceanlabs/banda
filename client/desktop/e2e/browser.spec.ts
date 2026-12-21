@@ -224,7 +224,7 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   })
   window = await startWindow()
   const { app, page } = window
-  const { card } = await cardTask(window, "start")
+  const { composer } = await cardTask(window, "start")
   await sized(window, 1440)
 
   // A new browser waits for an address.
@@ -255,10 +255,11 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
 
   // A click in the page focuses its tile. Banda's Alt keys and the
   // browser's own work while the page has the keys.
-  const inFocus = card.locator('section[data-tile][data-focused="true"]')
-  const agent = inFocus.getByRole("textbox", { name: "Message to Fake AI" })
-  await card.getByRole("textbox", { name: "Message to Fake AI" }).click()
-  await expect(agent).toBeVisible()
+  const agent = page.locator("section[data-tile]").filter({
+    has: page.getByRole("textbox", { name: "Message to Fake AI" }),
+  })
+  await composer.click()
+  await expect(agent).toHaveAttribute("data-focused", "true")
   await held.click()
   await expect(alpha).toHaveAttribute("data-focused", "true")
   await expect.poll(() => inPages(app, "document.hasFocus()")).toEqual([true])
@@ -266,7 +267,7 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   await expect(bar).toBeFocused()
   await bar.press("Escape")
   await pressInPage(app, "Left", ["alt"])
-  await expect(agent).toBeVisible()
+  await expect(agent).toHaveAttribute("data-focused", "true")
 
   // The page follows its slot wherever the window puts it: the sidebar
   // hides and shows, the window takes another size, the overview opens and
@@ -293,7 +294,7 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   await page.keyboard.press("Escape")
   await expect(overview).toHaveCount(0)
   await over()
-  await expect(agent).toBeVisible()
+  await expect(agent).toHaveAttribute("data-focused", "true")
 
   await page.keyboard.press("Alt+ArrowRight")
   await expect(alpha).toHaveAttribute("data-focused", "true")

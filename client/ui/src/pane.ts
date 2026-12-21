@@ -213,9 +213,9 @@ export type PaneProps<A> = {
   id?: string
   /** Whether this tile has the focus: keys go to it. */
   focused: boolean
-  /** Looks selected while the overview owns the keys, and always in the new
-   * window's card, which darkens none of its Panes; defaults to focused. */
-  selected?: boolean
+  /** Its tile darkens it, as `dim-inactive` says: what it draws in the
+   * layer, over the tile's own veil, it darkens as much. */
+  dimmed?: boolean
   /**
    * Opens a Pane of this Pane's Project, or of `project` when it is given; a
    * Pane already shown only gets the focus, unless it opens `instead` of
