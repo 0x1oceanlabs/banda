@@ -128,7 +128,8 @@ impl Drop for Asking<'_> {
 /// How the last read went.
 #[derive(Default)]
 struct Read {
-    paused_until: i64,
+    /// Until when each host asked to be left alone.
+    paused: HashMap<String, i64>,
     missing: Option<String>,
     synced_at: Option<i64>,
 }
@@ -209,9 +210,9 @@ impl Live {
     }
 
     /// The list as it is kept now, the links not read yet read first; but
-    /// for those just asked for in vain, and none while GitHub is to be
+    /// for those just asked for in vain, and those whose host asked to be
     /// left alone.
-    pub async fn list(self: &Arc<Self>) -> Result<Listed, Error> {
+    pub async fn list(&self) -> Result<Listed, Error> {
         let rows = self.project()?.read(store::links).await?;
         let mut answers = self.asked.subscribe();
         let mut read = false;
@@ -221,29 +222,38 @@ impl Live {
             let asked = self.asked.borrow().clone();
             let mut unread = self.unread(&rows).await?;
             let now = banda_kernel::now_ms();
-            unread.retain(|pull| !asked.get(pull).is_some_and(|ask| ask.in_vain(now)));
-            if unread.is_empty() || self.paused(now) {
-                break;
-            }
-            let any = |asked: &Asked| unread.iter().any(|pull| on_its_way(asked, pull));
-            if any(&asked) {
-                let _ = answers.wait_for(|asked| !any(asked)).await;
-                continue;
-            }
+            let paused = self.state.lock().unwrap().paused.clone();
+            unread.retain(|pull| {
+                !asked.get(pull).is_some_and(|ask| ask.in_vain(now))
+                    && paused.get(&pull.host).is_none_or(|until| now >= *until)
+            });
+            let (coming, free): (Vec<_>, Vec<_>) =
+                (unread.into_iter()).partition(|pull| on_its_way(&asked, pull));
             // Once a list: with hosts that do not answer, the first may
             // be due again as the last ends.
-            if std::mem::replace(&mut read, true) {
+            if !free.is_empty() && !std::mem::replace(&mut read, true) {
+                self.read(free, false).await?;
+                // The loop, where it runs, left them alone meanwhile.
+                if *self.reading.lock().unwrap() {
+                    self.wake.notify_one();
+                }
+                continue;
+            }
+            if coming.is_empty() {
                 break;
             }
-            self.read(unread, false).await?;
-            // The loop left it alone meanwhile.
-            self.poke(false);
+            let _ = answers
+                .wait_for(|asked| !coming.iter().any(|pull| on_its_way(asked, pull)))
+                .await;
         }
         self.compose().await
     }
 
-    fn paused(&self, now: i64) -> bool {
-        now < self.state.lock().unwrap().paused_until
+    /// Until when the loop leaves GitHub alone: each host, as the last of
+    /// them that asked for it.
+    fn paused_until(&self) -> i64 {
+        let state = self.state.lock().unwrap();
+        state.paused.values().copied().max().unwrap_or(0)
     }
 
     async fn read_while_followed(self: Arc<Self>) {
@@ -277,7 +287,7 @@ impl Live {
     /// One turn of the loop: reads what is due, tells the list, and says
     /// when the next is due.
     async fn turn(&self, now: i64) -> Result<Option<Duration>, Error> {
-        let paused = self.paused(now);
+        let paused = now < self.paused_until();
         // Paused, what was forced waits for the pause's end.
         let force = !paused && self.force.swap(false, Ordering::Relaxed);
         // Before what is kept is read, as in `list`.
@@ -301,9 +311,8 @@ impl Live {
         let known = self.known(&rows).await?;
         self.watches
             .store(crate::watch::open(&rows, &known), Ordering::Relaxed);
-        let paused_until = self.state.lock().unwrap().paused_until;
         let next = next(&known, &self.asked.borrow(), banda_kernel::now_ms());
-        let pause = Duration::from_millis((paused_until - now).max(0) as u64);
+        let pause = Duration::from_millis((self.paused_until() - now).max(0) as u64);
         Ok(next.map(|next| next.max(pause)))
     }
 
@@ -339,7 +348,7 @@ impl Live {
         for pull in pulls {
             hosts.entry(pull.host.clone()).or_default().push(pull);
         }
-        for (_, pulls) in hosts {
+        for (host, pulls) in hosts {
             let asking = Asking::new(&self.asked, pulls, force);
             if asking.pulls.is_empty() {
                 continue;
@@ -401,7 +410,7 @@ impl Live {
                 Err(missed) => {
                     let mut state = self.state.lock().unwrap();
                     if missed == Missed::RateLimited {
-                        state.paused_until = now + PAUSE;
+                        state.paused.insert(host, now + PAUSE);
                     }
                     tracing::info!(missed = %missed.words(), "GitHub was not read");
                     state.missing = Some(missed.words());
