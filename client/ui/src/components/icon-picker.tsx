@@ -72,6 +72,7 @@ export function IconPicker({
   const [pointed, setPointed] = useState<string>()
   const [part, setPart] = useState(SUGGESTED)
   const list = useRef<VirtualListHandle>(null)
+  const input = useRef<HTMLInputElement>(null)
   const id = useId()
 
   useEffect(() => {
@@ -169,6 +170,7 @@ export function IconPicker({
           <SearchIcon />
         </InputGroupAddon>
         <InputGroupInput
+          ref={input}
           autoFocus={autoFocus}
           role="combobox"
           aria-expanded
@@ -296,6 +298,9 @@ export function IconPicker({
                       }}
                       onClick={() => {
                         if (disabled) return
+                        // The click may come straight from the machine name.
+                        // Commit it on blur and take the next arrow here.
+                        input.current?.focus({ preventScroll: true })
                         setPlace({ row: index, column })
                         onPick(name)
                       }}

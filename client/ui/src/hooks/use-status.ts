@@ -128,7 +128,8 @@ export function seenNamed(key: string): Named {
 
 /** Whether this device ever heard machine `key` name itself: else
  * `seenNamed`'s icon is no machine's. */
-export const everNamed = (key: string): boolean => key in SEEN.read()
+export const everNamed = (key: string): boolean =>
+  Object.hasOwn(SEEN.read(), key)
 
 /**
  * Machine `key` as this device last saw it (`seenNamed`), drawn again as

@@ -142,6 +142,7 @@ test("a machine taken out is forgotten: added again, it is its key until its fir
   forgetNamed("never")
   expect(seenNamed("never")).toEqual({ name: "never", icon: "desktop" })
   expect(everNamed("never")).toBe(false)
+  expect(everNamed("constructor")).toBe(false)
 })
 
 test("this machine's own name and icon come from its welcome and each change, cleaned, and nothing is kept on the device", () => {
