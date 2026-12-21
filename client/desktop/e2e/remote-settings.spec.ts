@@ -97,9 +97,9 @@ test("Settings opened from arc's Thread show arc's Sharing, written on arc, and 
   // where the device opens files outside Banda, as a tab does not.
   await switchOf.getByRole("radio", { name: /^This (Mac|machine)$/ }).click()
   await expect(problems).toHaveAttribute("aria-checked", "false")
-  await expect(settings.getByRole("button", { name: "Open file" })).toHaveCount(
-    atDoor() ? 0 : 1
-  )
+  const open = settings.getByRole("button", { name: "Open file" })
+  if (atDoor()) await expect(open).toHaveCount(0)
+  else await expect(open).toBeVisible()
 })
 
 test("arc's settings while arc is away: its pill says so, and a change is refused at once in its words", async () => {

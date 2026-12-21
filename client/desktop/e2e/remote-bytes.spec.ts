@@ -2,7 +2,8 @@
  * The bytes a Pane draws, from the engine of the machine whose file it is
  * (ADR 0106, decision 6). The page asks its session's engine for a token
  * (`bytes.issue`), and main relays `app://files/<token>` and
- * `app://preview/<token>` to that engine, reading no file itself.
+ * `app://preview/<token>` to that engine, reading no file itself. A tab
+ * at a door asks this machine's door, `/b/<token>` and `/p/<token>`.
  *
  * This machine's road (`bytes-here`, step 4b): with arc beside it, whose
  * "Same" holds files of its own at the same path where arc has a mount
@@ -19,7 +20,7 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, withArc } from "./arc"
 import { pdfOf } from "./pdf"
-import { openTask, PNG_1X1, PNG_3X2, type Window } from "./window"
+import { hostOf, openTask, PNG_1X1, PNG_3X2, type Window } from "./window"
 
 const shots = process.env.BANDA_E2E_SHOTS
 
@@ -131,7 +132,7 @@ test("bytes-here: a picture in this machine's reply is this machine's, through t
   await composer.fill("![who](who.png)")
   await composer.press("Enter")
   const picture = thread.locator('[data-quotable] img[alt="who"]')
-  await expect(picture).toHaveAttribute("src", /^app:\/\/files\/\w+$/)
+  await expect(picture).toHaveAttribute("src", hostOf("b"))
   await expect
     .poll(() =>
       picture.evaluate((image: HTMLImageElement) => image.naturalWidth)
@@ -159,12 +160,12 @@ test("bytes-here: Quick Look draws this machine's PDF and plays its video, seeki
 
   const peek = await quickLook(page, row("clip.webm"), "clip.webm")
   const video = peek.locator("video")
-  await expect(video).toHaveAttribute("src", /^app:\/\/files\/\w+$/)
+  await expect(video).toHaveAttribute("src", hostOf("b"))
   await expect
     .poll(() => video.evaluate((video: HTMLVideoElement) => video.readyState))
     .toBeGreaterThanOrEqual(1)
-  // A range goes to the engine and comes back as it cut it: main passes
-  // the header on and serves nothing of its own.
+  // A range goes to the engine and comes back as it cut it: main, or the
+  // door, passes the header on and serves nothing of its own.
   const ranged = await video.evaluate(async (video: HTMLVideoElement) => {
     const answer = await fetch(video.src, { headers: { range: "bytes=0-15" } })
     return [answer.status, (await answer.arrayBuffer()).byteLength]
@@ -192,7 +193,7 @@ test("bytes-here: this machine's page runs in its frame from the sandbox host, a
   const row = await filesBeside(page, composer)
   const peek = await quickLook(page, row("page.html"), "page.html")
   const frame = peek.locator("iframe")
-  await expect(frame).toHaveAttribute("src", /^app:\/\/preview\/\w+$/)
+  await expect(frame).toHaveAttribute("src", hostOf("p"))
   await expect(frame).toHaveAttribute("sandbox", "allow-scripts")
   await expect(frame.contentFrame().locator("#who")).toHaveText("mac")
 })
