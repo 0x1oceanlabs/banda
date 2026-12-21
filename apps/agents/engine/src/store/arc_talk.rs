@@ -29,13 +29,17 @@ pub(crate) fn not_across(sql: &Connection, thread: ThreadId) -> Result<(), Error
     }
 }
 
-/// Leaves out of `threads` those that carry an Arc's conversation.
+/// Leaves out of `threads` those that carry an Arc's conversation, and
+/// the parent each other names among them.
 pub(crate) fn leave_out(sql: &Connection, threads: &mut Vec<ListedThread>) -> Result<(), Error> {
     let mut carried =
         sql.prepare("SELECT id FROM agents_threads WHERE arc_talk OR kind = 'arc'")?;
     let carried = (carried.query_map([], |row| row.get::<_, ThreadId>(0))?)
         .collect::<Result<HashSet<_>, _>>()?;
     threads.retain(|task| !carried.contains(&task.thread.id));
+    for task in threads {
+        task.parent = task.parent.filter(|parent| !carried.contains(parent));
+    }
     Ok(())
 }
 
