@@ -335,7 +335,7 @@ test("another machine's switch is set there while it is live, as its engine says
   expect(pluggedInThere("m1pro", true, mac)).toEqual({
     on: true,
     can: true,
-    about: "Set on m1pro, in its machine.toml. A closed lid still sleeps it.",
+    about: "Set on m1pro. A closed lid still sleeps it.",
   })
   const linux = naming(
     { while_working: true, plugged_in: false },
@@ -344,14 +344,11 @@ test("another machine's switch is set there while it is live, as its engine says
   expect(pluggedInThere("arc", true, linux)).toEqual({
     on: false,
     can: true,
-    about:
-      "Set on arc, in its machine.toml. A closed lid does what its own settings say.",
+    about: "Set on arc. A closed lid does what its own settings say.",
   })
   // No battery, no lid.
   const server = naming({ while_working: true, plugged_in: true })
-  expect(pluggedInThere("devbox", true, server).about).toBe(
-    "Set on devbox, in its machine.toml."
-  )
+  expect(pluggedInThere("devbox", true, server).about).toBe("Set on devbox.")
   // Away: off, and not to be turned, whatever it said before.
   expect(pluggedInThere("m1pro", false, mac)).toEqual({
     on: false,
@@ -362,7 +359,7 @@ test("another machine's switch is set there while it is live, as its engine says
   expect(pluggedInThere("m1pro", true, undefined)).toEqual({
     on: false,
     can: false,
-    about: "Set on m1pro, in its machine.toml.",
+    about: "Set on m1pro.",
   })
   // A Banda there from before it, or one that refused.
   for (const said of [naming(), null])

@@ -505,7 +505,7 @@ export function pluggedInThere(
   naming: unknown
 ): { on: boolean; can: boolean; about: string } {
   if (!live) return { on: false, can: false, about: `${awayWords(name)}.` }
-  const set = `Set on ${name}, in its machine.toml.`
+  const set = `Set on ${name}.`
   if (naming === undefined) return { on: false, can: false, about: set }
   const said = awakeSaid(naming)
   if (!said)

@@ -161,8 +161,7 @@ export const SECTIONS: Section[] = [
     title: "Notifications",
     icon: BellIcon,
     files: [{ name: "look.toml", tables: ["sound", "notify"] }],
-    about:
-      "Banda's sounds, and how it tells you a Task calls for you. Kept in look.toml.",
+    about: "Banda's sounds, and how it tells you a Task calls for you.",
     custom: {
       "sound.family": PlaySound,
       "sound.done": PlaySound,

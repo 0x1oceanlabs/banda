@@ -217,8 +217,7 @@ export function MachinesSettings({ engine, lit, run }: SectionProps) {
         <CardHeader>
           <CardTitle>Other machines</CardTitle>
           <CardDescription>
-            hosts.toml on {here?.name ?? "this machine"}: whose Projects this
-            window shows. Changes apply at once.
+            Whose Projects this window shows. Changes apply at once.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col border-t px-0">
@@ -342,7 +341,7 @@ function ShowCard({ name }: { name?: string }) {
       <CardHeader>
         <CardTitle>Show</CardTitle>
         <CardDescription>
-          sidebar.toml on {here}: how windows on {here} name the machines.
+          How windows on {here} show the machines.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col divide-y border-t px-0 *:px-(--card-spacing)">
@@ -434,7 +433,7 @@ function ThisMachine({
         <CardTitle>This machine</CardTitle>
         <CardDescription>
           {withRefused(
-            `machine.toml on ${now.name}. Other windows show it by this name and icon.`,
+            "Every window shows this machine by this name and icon.",
             refused
           )}
         </CardDescription>
@@ -853,7 +852,7 @@ function HostRow({
               title="Name and icon"
               about={withRefused(
                 live
-                  ? `Set on ${name}, in its machine.toml. Every window shows it the same.`
+                  ? `Set on ${name}. Every window shows it the same.`
                   : `${renameWords(name)}.`,
                 refused
               )}
