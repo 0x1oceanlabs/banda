@@ -3349,7 +3349,7 @@ test("an Agent's Diff and file join its Task in the background without moving th
 
   await lineOf(page, "hello").click()
   await expect(thread).toBeInViewport()
-  const tabs = nextCard(page).getByRole("tab")
+  const tabs = nextCard(page).locator("[data-carries]").getByRole("tab")
   await expect(tabs).toHaveCount(2)
   await expect(tabs.first()).toHaveAttribute("data-pane", diff)
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true")
