@@ -131,7 +131,7 @@ export function AgentsSettings({
   }>()
   const here = useThisName(engine)
   const scoped = props.others?.length ? (props.there ?? here) : undefined
-  const starts = useStartsOn(engine)
+  const starts = useStartsOn(engine)?.starts
   const { limits, now } = useLimitsNow(engine)
   const signIns = useSignIns(engine)
   if (live.state === "loading") return <Spinner />

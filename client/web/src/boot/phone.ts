@@ -283,26 +283,33 @@ export const phoneParts = app && {
  * Pane it would open, and what it would put in its composer, which is
  * the app's box; the box's messages it sends by the send its Thread
  * hands. None elsewhere. */
-const forRoute = (route: string) => ({
-  title: (title: string) => tell({ says: "title", title }),
-  opens: (project: ProjectId, pane: Opened) =>
-    tell({ says: "opens", project, pane }),
-  writes: {
-    put: ({ text, quote }: Written) =>
-      tell({ says: "writes", text, ...(quote && { quote }) }),
-    asking: (open: boolean) => tell({ says: "asking", open }),
-    takes: (send: (text: string) => Promise<Sent>) => {
-      if (route !== location.hash) return () => {}
-      const taken = (box = { route, send })
-      // Each in turn, as the Thread sends one at a time: the first now.
-      const [first, ...rest] = early.splice(0)
-      if (first) void rest.reduce((last, now) => last.then(now), first())
-      return () => {
-        if (box === taken) box = undefined
-      }
+const forRoute = (route: string) => {
+  // A late open or quote from the previous Thread has no place on this
+  // one. The outcome of Send still goes back to its own box by id.
+  const here = (said: PageSays) => {
+    if (location.hash === route) tell(said)
+  }
+  return {
+    title: (title: string) => here({ says: "title", title }),
+    opens: (project: ProjectId, pane: Opened) =>
+      here({ says: "opens", project, pane }),
+    writes: {
+      put: ({ text, quote }: Written) =>
+        here({ says: "writes", text, ...(quote && { quote }) }),
+      asking: (open: boolean) => here({ says: "asking", open }),
+      takes: (send: (text: string) => Promise<Sent>) => {
+        if (route !== location.hash) return () => {}
+        const taken = (box = { route, send })
+        // Each in turn, as the Thread sends one at a time: the first now.
+        const [first, ...rest] = early.splice(0)
+        if (first) void rest.reduce((last, now) => last.then(now), first())
+        return () => {
+          if (box === taken) box = undefined
+        }
+      },
     },
-  },
-})
+  }
+}
 
 export const phoneSays = app && forRoute
 

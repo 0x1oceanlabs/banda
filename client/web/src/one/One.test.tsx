@@ -214,6 +214,23 @@ test("a new Task takes the phone's first message once it knows the Account (#501
   act(() => root.unmount())
 })
 
+test("a machine with no Account on gives the first message back with why (#5019)", async () => {
+  const told = said()
+  const { asked, root } = await drawn(
+    told,
+    { ...THREAD, shows: NEW },
+    Promise.resolve({ at: 2 })
+  )
+  const [[send]] = told.writes.takes.mock.calls as unknown as [
+    [(text: string) => Promise<unknown>],
+  ]
+  expect(await send("hello")).toMatchObject({
+    unsent: expect.stringContaining("Settings → Agents"),
+  })
+  expect(asked).not.toContain("agents.send")
+  act(() => root.unmount())
+})
+
 test.each([
   ["with no place that writes", { shows: NEW, writes: undefined }],
   ["of a kind a link names none of", { shows: NEW, kind: "terminal.terminal" }],
