@@ -861,7 +861,7 @@ mod tests {
         assert_eq!(ids(Value::Null).unwrap().len(), listed.len());
         assert_eq!(ids(json!({})).unwrap().len(), listed.len());
         // Every word is in it, whatever the case and the order.
-        let wide = ids(json!({ "find": "SCREEN whole column" })).unwrap();
+        let wide = ids(json!({ "find": "CARD whole panel" })).unwrap();
         assert_eq!(wide, ["column.maximize"]);
         assert!(
             ids(json!({ "find": "overview" }))
