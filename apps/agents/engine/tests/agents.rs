@@ -23097,8 +23097,17 @@ async fn a_task_s_row_is_said_whole_with_no_reader_s_own_part() {
     // Their own marks: read, pinned and put off. Where it stands moves,
     // and the row does not.
     let rows = world.facts("thread.listed").await.len();
-    let read = json!({ "thread": thread });
-    world.call(person, "agents.read", read).await.unwrap();
+    let one = json!({ "thread": thread });
+    let mine = json!({ "thread": thread, "mine": true });
+    for (method, params) in [
+        ("agents.read", &one),
+        ("agents.unread", &one),
+        ("agents.archive", &mine),
+        ("agents.unarchive", &mine),
+        ("agents.read", &one),
+    ] {
+        world.call(person, method, params.clone()).await.unwrap();
+    }
     let pin = json!({ "thread": thread, "pinned": true });
     world.call(person, "agents.pin", pin).await.unwrap();
     world
@@ -23110,11 +23119,28 @@ async fn a_task_s_row_is_said_whole_with_no_reader_s_own_part() {
     stands_said(&world, &thread).await;
     assert_eq!(world.facts("thread.listed").await.len(), rows);
 
-    // What is the Task's says it again: its title, and a turn.
+    // What is the Task's says it again: its title, and a turn. Only the
+    // turn moved the Task itself, and that names whom `thread.stands` was
+    // said for, by which another's list reads its row again (#3425).
+    let moved_for = async |from: usize| {
+        let said = world.facts("thread.listed").await.split_off(from);
+        let mut said: Vec<Value> = (said.iter())
+            .map(|fact| fact.payload["moved_for"].clone())
+            .collect();
+        said.dedup();
+        said
+    };
+    assert!(moved_for(0).await.contains(&json!(world.owner)));
     world.rename(&thread, Some("herons")).await.unwrap();
     assert_eq!(row_said(&world, &thread).await["title"], "herons");
+    assert_eq!(moved_for(rows).await, [Value::Null], "a title");
+    let rows = world.facts("thread.listed").await.len();
     world.finish(Some(&thread), "and again").await;
     row_said(&world, &thread).await;
+    assert!(
+        moved_for(rows).await.contains(&json!(world.owner)),
+        "a turn"
+    );
 
     let own = [
         "later", "seen", "rung", "unread", "hears", "hidden", "pinned", "stands", "can", "manages",
@@ -23135,6 +23161,32 @@ async fn a_task_s_row_is_said_whole_with_no_reader_s_own_part() {
             assert!(row.get(key).is_none(), "{key} in {row}");
         }
     }
+}
+
+/// #3425: a change of whom Tasks call may move where any Task stands for
+/// whoever reads it, and moves no Task itself: it is said once, with no
+/// Task named, so each list is read again.
+#[tokio::test]
+async fn a_change_of_whom_tasks_call_has_each_list_read_again() {
+    let root = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let agents = Agents::new(harnesses()).config_in(config.path().to_owned());
+    let world = World::new_with(root.path(), agents).await;
+    let (thread, _) = world.finish(None, "hello").await;
+    stands_said(&world, &thread).await;
+    assert!(world.facts("marks.moved").await.is_empty());
+    let file = config.path().join("agents.toml");
+    std::fs::write(&file, "rings = \"never\"\n").unwrap();
+    for _ in 0..500 {
+        if !world.facts("marks.moved").await.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(world.facts("marks.moved").await.len(), 1);
+    // Unread for them, with no call.
+    let stands = stands_said(&world, &thread).await;
+    assert_eq!(stands["quiet"], true, "{stands}");
 }
 
 /// A mark of its Person's is answered with where the Task stands, even

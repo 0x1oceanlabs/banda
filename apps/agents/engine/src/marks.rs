@@ -93,7 +93,7 @@ pub fn person(call: &Call) -> Result<Caller, Refusal> {
 
 /// Writes `column` of `person`'s marks of `thread`, a row made for them
 /// where they had none: the one place a mark is written (#3425).
-fn set(
+pub(crate) fn set(
     sql: &Connection,
     thread: ThreadId,
     person: PersonId,

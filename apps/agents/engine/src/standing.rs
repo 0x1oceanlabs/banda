@@ -19,8 +19,8 @@ use crate::model::{
 };
 use crate::rings::Rings;
 use crate::rules::later::{asleep, woke_by_itself};
-use crate::starters::{self, By};
-use crate::{counts, listing, plans, sending, store, write_fact};
+use crate::starters::{self, By, Reader};
+use crate::{counts, emit_in_project, listing, plans, sending, store, write_fact};
 use banda_kernel::{AgentId, Error, EventFilter, Listener, ModuleProject, Participant, Tx, now_ms};
 use banda_system::Watch;
 use rusqlite::{Connection, params};
@@ -270,6 +270,17 @@ async fn changed(settings: &mut Option<Watch>) {
     }
 }
 
+/// Says that where the Tasks of `project` stand may have moved for
+/// whoever reads them, as whom they call is chosen anew; whether it was
+/// said. Heard back, it has the Tasks looked at again, as each list.
+async fn anew(project: &ModuleProject) -> bool {
+    let owner = Participant::Person(crate::effects::banda(project));
+    let said = project.write(move |tx| emit_in_project(tx, owner, &Fact::MarksMoved {}));
+    (said.await)
+        .inspect_err(|error| tracing::warn!(%error, "a list may show whom a Task called before"))
+        .is_ok()
+}
+
 /// Which Tasks to look at again.
 #[derive(Clone, PartialEq)]
 enum Which {
@@ -330,7 +341,6 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
             Ok(Vec::new())
         } else {
             let (now, look, marked) = (now_ms(), which.clone(), again.clone());
-            // No one calls here: each Task's Person's marks (#3425).
             let by = By {
                 person: None,
                 owner: crate::effects::banda(&project),
@@ -378,7 +388,12 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
             which = if now == chosen {
                 Which::Some(Vec::new())
             } else {
-                Which::All
+                // Of any reader, and no Task itself moved: each list is
+                // read again whole, and the Tasks are as it is heard.
+                match heard.project() {
+                    Some(project) if anew(&project).await => Which::Some(Vec::new()),
+                    _ => Which::All,
+                }
             };
             chosen = now;
             continue;
@@ -417,6 +432,8 @@ struct Moved {
     agent: AgentId,
     stands: bool,
     row: bool,
+    /// Whether its row says the Task itself moved ([`Fact::ThreadListed`]).
+    itself: bool,
     now: Said,
 }
 
@@ -434,8 +451,10 @@ fn moved(
     by: By,
 ) -> Result<Vec<Moved>, Error> {
     let none = AtWork::new();
+    // No one calls here: each Task's Person's marks (#3425).
+    let each = (by, Reader::EachOwn, rings);
     let listed = match which {
-        Which::All => listing::listed(sql, &none, (None, None), (by, rings))?,
+        Which::All => listing::listed(sql, &none, (None, None), each)?,
         Which::Some(tasks) => {
             let mut listed = Vec::new();
             // What moves a side chat may move its Task's Questions (ADR 0209).
@@ -443,12 +462,7 @@ fn moved(
                 .map(|task| Ok(store::sides::of(sql, *task)?.unwrap_or(*task)))
                 .collect::<Result<BTreeSet<ThreadId>, Error>>()?;
             for task in &tasks {
-                listed.extend(listing::listed(
-                    sql,
-                    &none,
-                    (Some(*task), None),
-                    (by, rings),
-                )?);
+                listed.extend(listing::listed(sql, &none, (Some(*task), None), each)?);
             }
             listed
         }
@@ -472,6 +486,12 @@ fn moved(
         let kept = was.as_ref().map(|was| &was.row);
         let changed = kept != Some(&saying.row);
         let row = changed && kept != Some(&None);
+        // Where the Task moved for whoever reads it: of what is the
+        // Task's alone, so no mark of its Person's says it did.
+        let shared = |row: Option<&ListedThread>| row.map(|row| stands(row, now, holds));
+        let itself = row
+            && shared(was.as_ref().and_then(|was| was.row.as_deref()))
+                != shared(saying.row.as_deref());
         let stood = was.map_or(OPEN, |was| was.stands);
         let stands = again.contains(&thread)
             || stood != saying.stands
@@ -482,6 +502,7 @@ fn moved(
                 agent,
                 stands,
                 row,
+                itself,
                 now: saying,
             });
         }
@@ -507,6 +528,7 @@ fn say(
             agent,
             stands,
             row,
+            itself,
             now,
         } = moved;
         tx.sql().execute(
@@ -514,8 +536,9 @@ fn say(
             params![thread, store::json(&now)?],
         )?;
         let author = Participant::Agent(agent);
+        let said_for = stands || (row && itself);
+        let person = (said_for.then(|| starters::whose(tx.sql(), by, thread))).transpose()?;
         if stands {
-            let person = Some(starters::whose(tx.sql(), by, thread)?);
             let fact = Fact::ThreadStands {
                 thread,
                 stands: now.stands,
@@ -526,7 +549,9 @@ fn say(
             said.push((thread, at));
         }
         if row && let Some(row) = now.row {
-            write_fact(tx, author, Some(thread), &Fact::ThreadListed { row })?;
+            let moved_for = person.filter(|_| itself);
+            let fact = Fact::ThreadListed { row, moved_for };
+            write_fact(tx, author, Some(thread), &fact)?;
         }
     }
     Ok(said)

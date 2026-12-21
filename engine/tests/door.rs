@@ -3974,29 +3974,183 @@ async fn a_message_from_another_member_wakes_the_later_its_agent_set() {
     assert_eq!(mine["later"]["woke"]["by"], "message", "{mine}");
 }
 
-/// #3425, slice 1b: `agents.tasks` says whose marks it read: the calling
-/// Person's, and none for an Agent's whole list, each Task read for its
-/// own Person.
+/// #3425: `agents.tasks` says whose marks it read: the calling Person's,
+/// and an Agent's own Person's while no member but them wrote in its Task,
+/// no one's after. So an Agent never reads what another put off, pinned
+/// or has not looked at, and still which Tasks work, ask or wait.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_list_says_whose_marks_it_read() {
+async fn an_agents_list_shows_its_own_persons_marks_and_no_one_elses() {
     let engine = start_with_an_agent();
-    let (work, _, mut ann, as_agent) = a_task_and_ann(&engine).await;
+    let (work, task, mut ann, as_agent) = a_task_and_ann(&engine).await;
     let members = engine.banda(&["call", "members.list"])["ok"].clone();
     let person = |member: bool| {
         let mut members = members.as_array().unwrap().iter();
         let found = members.find(|one| (one["role"] == "member") == member);
         found.expect("the owner and Ann")["person"].clone()
     };
-    let (owner, her) = (person(false), person(true));
-    let mine = engine.banda(&["call", "agents.tasks", "--project", &work]);
-    assert_eq!(mine["ok"]["reader"], owner, "{mine}");
-    let hers = commanded(&mut ann, "agents.tasks", Some(&work), json!({})).await;
-    assert_eq!(hers["ok"]["reader"], her, "{hers}");
-    // A whole list the Task's Agent reads is each Task's own Person's:
-    // it names no one, and a follower folds every Person's marks.
+    let (me, her) = (person(false), person(true));
+    let owner = |method: &str, params: Value| {
+        let params = params.to_string();
+        let answer = engine.banda(&["call", method, "--project", &work, "--params", &params]);
+        assert!(answer.get("error").is_none(), "{method}: {answer}");
+        answer
+    };
+    let mut hers =
+        async |method: &str, params: Value| commanded(&mut ann, method, Some(&work), params).await;
+    let ended = |task: &Value, turn: &Value| {
+        let done = || {
+            let latest = listed(&owner("agents.tasks", json!({})), task)["latest"].clone();
+            (latest["turn"] == *turn && latest["state"] == "done").then_some(())
+        };
+        common::wait_for(Duration::from_secs(30), done).expect("the turn ends");
+    };
+
+    // Ann begins a Task of her own, and marks it and the owner's; the
+    // owner marks theirs.
+    let sent = hers("agents.send", json!({ "harness": "fake", "text": "hello" })).await;
+    let hers_task = sent["ok"]["task"].clone();
+    ended(&hers_task, &sent["ok"]["turn"]);
+    for one in [&hers_task, &task] {
+        hers("agents.pin", json!({ "thread": one, "pinned": true })).await;
+        hers("agents.later", json!({ "thread": one, "after": "1h" })).await;
+    }
+    owner("agents.read", json!({ "thread": task }));
+    owner("agents.pin", json!({ "thread": task, "pinned": true }));
+
+    let list = owner("agents.tasks", json!({}));
+    assert_eq!(list["ok"]["reader"], me, "{list}");
+    let list = hers("agents.tasks", json!({})).await;
+    assert_eq!(list["ok"]["reader"], her, "{list}");
+    let put_off = listed(&list, &hers_task);
+    assert_eq!(put_off["stands"]["stand"], "later", "{put_off}");
+
+    // The owner's Agent: the owner's marks, as their window reads them.
+    let marks = ["later", "seen", "pinned", "hidden", "rung", "stands"];
+    let its = as_agent(&["call", "agents.tasks"]);
+    assert_eq!(its["ok"]["reader"], me, "{its}");
+    let mine = owner("agents.tasks", json!({}));
+    for one in [&task, &hers_task] {
+        let (its, mine) = (listed(&its, one), listed(&mine, one));
+        for mark in marks {
+            assert_eq!(its.get(mark), mine.get(mark), "{mark} of {its}");
+        }
+    }
+    let its_own = listed(&its, &task);
+    assert!(its_own["pinned"].is_number() && its_own["seen"].is_string());
+    let of_hers = listed(&its, &hers_task);
+    assert_eq!(of_hers["stands"]["stand"], "open", "{of_hers}");
+    assert!(of_hers.get("later").is_none() && of_hers.get("pinned").is_none());
+    let one = json!({ "task": hers_task }).to_string();
+    let alone = as_agent(&["call", "agents.tasks", "--params", &one]);
+    assert_eq!(listed(&alone, &hers_task), of_hers, "read alone");
+    let short = as_agent(&["call", "agents.tasks", "--params", r#"{"short":true}"#]);
+    let cards = short["ok"]["cards"].as_array().unwrap();
+    let card = |task: &Value| cards.iter().find(|card| card["task"] == *task).unwrap();
+    assert!(card(&task)["pinned"].is_number(), "{short}");
+    assert!(card(&hers_task).get("pinned").is_none(), "{short}");
+
+    // Ann writes in its Task: its Agent reads for no one, and still that
+    // each Task is there and how its work stands.
+    let wrote = hers("agents.send", json!({ "task": task, "text": "and you" })).await;
+    ended(&task, &wrote["ok"]["turn"]);
     let its = as_agent(&["call", "agents.tasks"]);
     assert!(its["ok"]["reader"].is_null(), "{its}");
+    for one in [&task, &hers_task] {
+        let row = listed(&its, one);
+        for mark in ["later", "seen", "pinned", "hidden"] {
+            assert!(row.get(mark).is_none(), "{mark} of {row}");
+        }
+        assert_eq!(row["rung"], "nothing", "it calls no one: {row}");
+        assert_eq!(row["stands"]["stand"], "open", "{row}");
+        assert_eq!(row["latest"]["state"], "done", "{row}");
+    }
+    // Nor does any Task wait for it, though its turn ended waits for Ann.
+    let waits = json!({ "waits": true });
+    let its = as_agent(&["call", "agents.tasks", "--params", &waits.to_string()]);
+    assert_eq!(its["ok"]["tasks"], json!([]), "{its}");
+    let for_her = hers("agents.tasks", waits).await;
+    let hers_waits = listed(&for_her, &task);
+    assert_eq!(hers_waits["stands"]["calls"], "done", "{for_her}");
+}
+
+/// #3425: on a machine of one Person, an Agent that leads others reads
+/// their list as they do, in every field but what only a Person may do,
+/// also once another Project's Agent wrote in its Task, whose Person the
+/// kernel does not know there.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_leading_agent_reads_its_persons_list_though_another_projects_agent_wrote_to_it() {
+    let engine = start_with_an_agent();
+    let (work, task, lead) = a_task(&engine);
+    let in_work = |args: &[&str]| engine.banda(&[args, &["--project", &work]].concat());
+    let hello = json!({ "harness": "fake", "text": "hello" }).to_string();
+    let led = lead(&["call", "agents.send", "--params", &hello])["ok"]["task"].clone();
+    let one = json!({ "thread": led, "pinned": true }).to_string();
+    in_work(&["call", "agents.pin", "--params", &one]);
+
+    // Once all rests, both read the same rows, field by field.
+    let as_theirs = || {
+        let mut theirs = in_work(&["call", "agents.tasks"])["ok"].clone();
+        let its = lead(&["call", "agents.tasks"])["ok"].clone();
+        for row in theirs["tasks"].as_array_mut().unwrap() {
+            let row = row.as_object_mut().unwrap();
+            row.remove("can");
+            row.remove("manages");
+        }
+        let rows = theirs["tasks"].as_array().unwrap();
+        let rest = rows.iter().all(|row| row["latest"]["state"] == "done");
+        let same = its["tasks"] == theirs["tasks"] && its["reader"] == theirs["reader"];
+        (rest && same).then_some(its)
+    };
+    let before = common::wait_for(Duration::from_secs(30), as_theirs).expect("the same list");
+    let row = |list: &Value| listed(&json!({ "ok": list }), &led);
+    assert_eq!(row(&before)["stands"]["calls"], "done", "{before}");
+    assert!(row(&before)["pinned"].is_number(), "{before}");
+
+    std::fs::remove_file(engine.dir.path().join("shells.json")).unwrap();
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Home"}"#]);
+    let home = made["ok"]["id"].as_str().unwrap().to_owned();
+    engine.banda(&[
+        "call",
+        "agents.send",
+        "--project",
+        &home,
+        "--params",
+        &hello,
+    ]);
+    let other = its_agent(&engine);
+    let asks = json!({ "project": work, "task": task, "text": "from Home" }).to_string();
+    let wrote = other(&["call", "agents.send", "--params", &asks]);
+    assert!(wrote.status.success(), "{wrote:?}");
+    let heard = || {
+        let one = json!({ "thread": task }).to_string();
+        let view = in_work(&["call", "agents.task", "--params", &one]);
+        view.to_string().contains("from Home").then_some(())
+    };
+    common::wait_for(Duration::from_secs(30), heard).expect("it was written to");
+    let after = common::wait_for(Duration::from_secs(30), as_theirs).expect("the same list still");
+    assert_eq!(row(&after), row(&before));
+
+    // In a Project the Person does not trust, the kernel cannot say the
+    // Agent stands as an admin there: it reads for no one, and shows no
+    // one's marks, never another's. Its session ends with the trust, so it
+    // reads by the pass of the turn after.
+    let untrust = json!({ "project": work, "trusted": false }).to_string();
+    engine.banda(&["call", "projects.trust", "--params", &untrust]);
+    std::fs::remove_file(engine.dir.path().join("shells.json")).unwrap();
+    let again = json!({ "task": task, "text": "and again" }).to_string();
+    in_work(&["call", "agents.send", "--params", &again]);
+    let lead = its_agent(&engine);
+    let its = lead(&["call", "agents.tasks"]);
+    assert!(its.status.success(), "{its:?}");
+    let its: Value = serde_json::from_slice(&its.stdout).unwrap();
+    assert!(its["ok"]["reader"].is_null(), "{its}");
+    for row in its["ok"]["tasks"].as_array().unwrap() {
+        for mark in ["later", "seen", "pinned", "hidden"] {
+            assert!(row.get(mark).is_none(), "{mark} of {row}");
+        }
+    }
 }
 
 /// #3425, slice 2: a Task calls the one who wrote in it last. Ann writes

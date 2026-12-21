@@ -1892,6 +1892,7 @@ mod tests {
         SubagentState, Subagents, ToolContent, ToolStatus,
     };
     use crate::moving::rows::{ThreadRows, keep_images, thread_images};
+    use crate::starters::{By, Reader};
 
     /// The machine's one Person: who writes the messages of [`Kept`]'s
     /// turns and owns the machine, so the list's Tasks call them (#3425).
@@ -1899,11 +1900,68 @@ mod tests {
 
     /// The whole list, as `tasks` reads it with nothing asked.
     fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Error> {
-        let by = crate::starters::By {
+        threads_for(sql, doing, Reader::EachOwn)
+    }
+
+    /// The whole list, read for `reader`.
+    fn threads_for(
+        sql: &Connection,
+        doing: &AtWork,
+        reader: Reader,
+    ) -> Result<Vec<ListedThread>, Error> {
+        let by = By {
             person: None,
             owner: *PERSON,
         };
-        listed(sql, doing, (None, None), (by, Default::default()))
+        listed(sql, doing, (None, None), (by, reader, Default::default()))
+    }
+
+    /// Where a machine has one Person, a list read for them is the one the
+    /// engine reads for each Task's own Person, in every field: a leading
+    /// Agent's, whose Tasks they began or their Agents did. Read for no
+    /// one it holds the same Tasks, with no mark and calling no one.
+    #[test]
+    fn a_list_for_the_one_person_is_the_one_for_each_tasks_own() {
+        let kept = kept();
+        let sql = &kept.sql;
+        let (seen, _) = kept.asked("lead them");
+        kept.asked("and go on");
+        let child = |title: &str| {
+            let id = ThreadId::new();
+            kept.thread_of(id, kept.agent);
+            rename(sql, id, title, "").unwrap();
+            set_parent(sql, id, kept.thread).unwrap();
+            id
+        };
+        let mark = |thread: ThreadId, column: &str, value: &dyn rusqlite::ToSql| {
+            crate::marks::set(sql, thread, *PERSON, column, value).unwrap();
+        };
+        mark(kept.thread, "seen", &seen);
+        mark(child("Pinned"), "pinned", &7);
+        let later = crate::model::Later {
+            at: 1,
+            by: Participant::Person(*PERSON),
+            until: Some(5),
+            someday: false,
+            woke: None,
+            resume: None,
+            woke_seen: None,
+        };
+        crate::marks::set_later(sql, child("Put off"), *PERSON, &later).unwrap();
+        child("Never looked at");
+        let read = |reader: Reader| threads_for(sql, &AtWork::new(), reader).unwrap();
+        let own = read(Reader::EachOwn);
+        assert_eq!(own.len(), 4);
+        assert_eq!(read(Reader::One(*PERSON)), own);
+
+        let bare = read(Reader::NoOne);
+        assert_eq!(bare.len(), own.len());
+        for (bare, own) in bare.into_iter().zip(own) {
+            assert!(bare.later.is_none() && bare.pinned.is_none() && bare.hidden.is_none());
+            assert_eq!(bare.rung, crate::model::Ring::Nothing);
+            assert_eq!(bare.seen, None);
+            assert_eq!(bare.shared(), own.shared());
+        }
     }
 
     /// The list of Tasks reads no Thread's every item: a Thread's latest
