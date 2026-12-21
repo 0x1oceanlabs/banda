@@ -44,6 +44,7 @@ const shellOf = (parts: object) => {
  * Sheet to take away, and a Pane as it is, on this machine. */
 const PICKS = {
   uncover: () => false,
+  hideList: () => false,
   paneOn: (_: string, pane: PaneState) => pane,
   placing: () => ({ flow: "row", scratch: () => false }),
 }

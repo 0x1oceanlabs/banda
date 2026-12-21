@@ -13,6 +13,7 @@ import {
   GLASS,
   leaveSidebar,
   placeOf,
+  projectId,
   send,
   sidebarOf,
   sized,
@@ -739,4 +740,76 @@ test("in a narrow window Settings keeps the keys and stays as the list under it 
   expect(await inSettings()).toBe(true)
   await page.keyboard.press("Alt+N")
   await expect(settings).toBeHidden()
+})
+
+test("in a narrow window what a key opens over the list is seen: a new Task, a terminal, a Pane that comes back; one an Agent opens beside leaves the list there (#4870)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card } = await cardTask(window)
+  const sidebar = sidebarOf(page)
+  const list = sidebar.getByRole("listbox")
+  await sized(window, 700, 800)
+  await expect(sidebar).toBeHidden()
+  const listed = async () => {
+    await page.keyboard.press("Alt+A")
+    await expect(list).toBeFocused()
+  }
+
+  // An Agent's Pane comes beside its Task, under the list.
+  await listed()
+  await window.asWindow("workspaces.open", {
+    project: projectId(window, "Work"),
+    kind: "files.tree",
+    args: {},
+  })
+  await page.waitForTimeout(500)
+  await expect(list).toBeFocused()
+
+  const screen = card.getByRole("region", { name: "Terminal screen" })
+  await page.keyboard.press("Control+Alt+Enter")
+  await expect(sidebar).toBeHidden()
+  await expect(screen).toBeVisible()
+  await expect(screen).toHaveAttribute("data-state", "running")
+  await page.keyboard.press("Alt+W")
+  await expect(screen).toBeHidden()
+
+  // One whose key closes it, in front under the list, is seen first.
+  const diff = card.getByRole("region", { name: "Diff", exact: true })
+  await page.keyboard.press("Alt+D")
+  await expect(diff).toBeVisible()
+  await listed()
+  await page.keyboard.press("Alt+D")
+  await expect(sidebar).toBeHidden()
+  await expect(diff).toBeVisible()
+  // Zoomed, no list lies over it: its key closes it at once.
+  await listed()
+  await page.keyboard.press("Alt+Shift+KeyF")
+  await expect(sidebar).toBeHidden()
+  await page.keyboard.press("Alt+D")
+  await expect(diff).toHaveCount(0)
+  await expect(sidebar).toBeHidden()
+
+  // Closed, it comes back, as a terminal, whose program ended, does not.
+  await listed()
+  await page.keyboard.press("Control+Shift+KeyT")
+  await expect(sidebar).toBeHidden()
+  await expect(diff).toBeVisible()
+
+  for (const key of ["Alt+N", "Alt+Enter"]) {
+    await listed()
+    await page.keyboard.press(key)
+    await expect(sidebar).toBeHidden()
+    await expect(
+      card.getByRole("textbox", { name: /^Message to/ })
+    ).toBeFocused()
+  }
+
+  // Over the list, Settings goes with it.
+  await listed()
+  window.banda("act", "settings.open")
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  await expect(settings).toBeVisible()
+  await page.keyboard.press("Alt+N")
+  await expect(settings).toBeHidden()
+  await expect(sidebar).toBeHidden()
 })

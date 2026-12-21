@@ -55,6 +55,7 @@ export function openerOf({
   stores,
   home,
   placing,
+  hideList,
   card,
 }: {
   drawer: Pick<ReturnType<typeof useDrawer>, "into" | "drawn">
@@ -64,6 +65,9 @@ export function openerOf({
   stores: Stores
   home: ProjectId
   placing: Placing
+  /** Takes away the list a narrow window shows over the Panes; false
+   * when it shows none. */
+  hideList: () => boolean
   /** Whether the new window's card shows, which keeps the Person in its
    * Task. */
   card: () => boolean
@@ -83,6 +87,9 @@ export function openerOf({
       samePane({ project: project ?? peeked.project, pane }, peeked, identityOf)
     )
       setPeek(null)
+    // Asked as by a key, it is to be seen (#4870), but for one opened
+    // without the focus. The Sheet goes as the Pane takes the keys.
+    const listed = how.via === "key" && how.focus !== false && hideList()
     change((w) => {
       const at = beside
         ? besideOf(w, stores.items.get(), beside, showsOf)
@@ -104,8 +111,9 @@ export function openerOf({
               : undefined
       if (near && near.project === into)
         pane = besideCopy(asked, copyOf(near.pane))
-      // Toggled, the one in focus closes when it is this one.
-      const entry = toggle && focused(w)
+      // Toggled, the one in focus closes when it is this one, but for one
+      // the list lay over, which is only seen now.
+      const entry = toggle && !listed && focused(w)
       if (entry && samePane(entry, { project: into, pane }, identityOf))
         return closing(entry.id)
       // A click in the card's Task for what may be shown already: the one

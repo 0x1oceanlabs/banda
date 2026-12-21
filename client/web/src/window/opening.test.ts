@@ -1,10 +1,10 @@
 import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import type { Stores } from "../calls/stores"
 import type { Plan } from "../tiling/arrange"
 import { focused, start, type Workspaces } from "../tiling/model"
-import type { Placing } from "../tiling/opening"
+import { closing, type Placing } from "../tiling/opening"
 import { openerOf } from "./opening"
 
 const P = "p1" as ProjectId
@@ -27,7 +27,8 @@ function stepOf(
   pane: PaneState,
   how: Parameters<ReturnType<typeof openerOf>>[2],
   state = start(),
-  card = false
+  card = false,
+  hideList = () => false
 ) {
   let step: ((w: Workspaces) => unknown) | undefined
   const open = openerOf({
@@ -44,11 +45,53 @@ function stepOf(
     stores: {} as Stores,
     home: P,
     placing: { scratch: () => false } as unknown as Placing,
+    hideList,
     card: () => card,
   })
   open(pane, P, how)
   return step?.(state)
 }
+
+test("what a key opens takes the list over the Panes away; what a click in a tile opens, or takes no focus, leaves it (#4870)", () => {
+  const goes = (how: Parameters<typeof stepOf>[1]) => {
+    const hideList = vi.fn(() => true)
+    stepOf(terminal, how, start(), true, hideList)
+    return hideList.mock.calls.length
+  }
+  expect(goes({ via: "key" })).toBe(1)
+  expect(goes({ via: "key", focus: false })).toBe(0)
+  expect(goes({ via: "click", from: "d1" })).toBe(0)
+  expect(goes({})).toBe(0)
+})
+
+test("the Pane in focus closes by the key that opens it, but not from under the list, which only shows it (#4870)", () => {
+  const state = {
+    list: [
+      {
+        id: "w",
+        columns: [
+          {
+            id: "c",
+            entries: [{ id: "x", project: P, pane: terminal }],
+            active: 0,
+          },
+        ],
+        focus: 0,
+      },
+    ],
+    current: 0,
+  } as unknown as Workspaces
+  const by = (listed: boolean) =>
+    stepOf(
+      terminal,
+      { via: "key", toggle: true, again: false },
+      state,
+      true,
+      () => listed
+    )
+  expect(by(false)).toEqual(closing("x"))
+  expect(focused(by(true) as Workspaces)?.id).toBe("x")
+})
 
 test("what a Pane in the drawer runs opens in its Copy (ADR 0145, decision 10)", () => {
   expect(askedWith({ from: "d1" })).toEqual({ copy: "c1" })
