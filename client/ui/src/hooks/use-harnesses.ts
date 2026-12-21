@@ -98,7 +98,8 @@ function follow(engine: Engine, one: Shared): () => void {
           list.at,
           LIST_CHANGED,
           () => void read(),
-          () => void (stale() || read())
+          () => void (stale() || read()),
+          { view: true }
         )
       : () => {}
   }

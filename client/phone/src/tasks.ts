@@ -152,7 +152,8 @@ export function followTasks(
               stops.delete(project)
               // Ended with no refusal, the list is to be read again.
               if (!refusal && !over) void tasks(project)
-            }
+            },
+            { view: true }
           )
         )
     })
@@ -178,7 +179,8 @@ export function followTasks(
           (refusal) => {
             stopProjects = undefined
             if (!refusal && !over) void projects()
-          }
+          },
+          { view: true }
         )
     })
 

@@ -113,7 +113,9 @@ impl Module for Notes {
 
     fn right(&self, method: &str) -> Option<Right> {
         match method {
-            "add" | "stamp" | "linger" | "post" | "touch" | "type" | "give" => Some(Right::Write),
+            "add" | "many" | "stamp" | "linger" | "post" | "touch" | "type" | "give" => {
+                Some(Right::Write)
+            }
             "list" => Some(Right::Read),
             "purge" | "hand" => Some(Right::Manage),
             "admin" => Some(Right::Administer),
@@ -126,7 +128,9 @@ impl Module for Notes {
 
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
-            "add" | "purge" | "stamp" | "linger" | "post" | "give" | "hand" => Some(Kind::Command),
+            "add" | "many" | "purge" | "stamp" | "linger" | "post" | "give" | "hand" => {
+                Some(Kind::Command)
+            }
             "list" | "pass" | "whose" | "show" | "touch" | "type" | "admin" => Some(Kind::Call),
             "count" => Some(Kind::Stream),
             _ => None,
@@ -177,6 +181,19 @@ impl Module for Notes {
                         &json!({ "text": text, "author": author }),
                     )?;
                     Ok(json!({ "seq": seq }))
+                })
+                .await
+            }
+            // `count` events in one command, for a log far ahead of a
+            // follower (#4826).
+            "many" => {
+                let count = params["count"].as_u64().unwrap_or(0);
+                let author = call.participant();
+                call.command(move |tx| {
+                    for n in 0..count {
+                        tx.say(Raw("added", &json!({ "text": n })), None, author)?;
+                    }
+                    Ok(Value::Null)
                 })
                 .await
             }
@@ -3828,6 +3845,67 @@ async fn the_api_refuses_strangers_and_follows_events_without_gaps() {
         .await
         .unwrap();
     assert_eq!(next(&mut socket).await["error"]["code"], "invalid");
+}
+
+/// A follower of a view far behind the log's head reads the view again
+/// rather than hear each event it missed, and following on from the view it
+/// read it is not told so twice; one with the events alone, or not so far
+/// behind, hears them all (#4826).
+#[tokio::test]
+async fn a_view_far_behind_reads_again_once_and_events_alone_are_heard_whole() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let notes = Notes::default();
+    let kernel = open(root.path(), owner, &notes).await;
+    let project = create(&kernel, owner, "Work").await;
+    let by = Participant::Person(owner);
+    let many = json!({ "count": 5_001 });
+    let wrote = kernel.call(
+        by,
+        "notes.many",
+        Some(project.id),
+        Some(CommandId::new()),
+        many,
+    );
+    wrote.await.unwrap();
+    let hello = json!({ "type": "hello", "protocol": 1, "token": "secret" });
+    let address = serve(&kernel, owner).await;
+    let (mut socket, _) = connect(address, hello.clone()).await;
+    let notes = json!({ "module": "notes" });
+    let follow = |id: u64, after: i64, view: bool, filter: &Value| json!({ "type": "subscribe", "id": id, "project": project.id, "after": after, "filter": filter, "view": view });
+    let list = json!({ "type": "call", "id": 9, "method": "notes.list", "project": project.id });
+    say(&mut socket, list).await;
+    let head = next(&mut socket).await["ok"]["at"].as_i64().unwrap();
+    let first = head - 5_001;
+
+    // Far behind, a view is read again.
+    say(&mut socket, follow(1, first, true, &notes)).await;
+    assert_eq!(next(&mut socket).await["ok"]["subscription"], 1);
+    let resync = json!({ "type": "resync", "subscription": 1 });
+    assert_eq!(next(&mut socket).await, resync);
+    // Followed on from the view read again, it is not told so twice: it
+    // hears what comes next.
+    say(&mut socket, follow(2, head, true, &notes)).await;
+    assert_eq!(next(&mut socket).await["ok"]["subscription"], 2);
+    add(&kernel, by, &project, "next").await.unwrap();
+    let heard = next(&mut socket).await;
+    assert_eq!(heard["event"]["seq"], head + 1, "{heard}");
+
+    // With the events alone, or a view just inside the bound, each is heard
+    // from where it was, on a socket of its own; and a view whose filter
+    // hears few of them is as near as what it hears, not as the log.
+    let feed = json!({ "module": "notes", "subject": "feed" });
+    for (id, after, view, filter, first_heard) in [
+        (3, first, false, &notes, first + 1),
+        (4, head + 1 - 5_000, true, &notes, head + 1 - 5_000 + 1),
+        (5, first, true, &feed, head + 1),
+    ] {
+        let (mut socket, _) = connect(address, hello.clone()).await;
+        say(&mut socket, follow(id, after, view, filter)).await;
+        assert_eq!(next(&mut socket).await["ok"]["subscription"], id);
+        let heard = next(&mut socket).await;
+        assert_eq!(heard["event"]["seq"], first_heard, "{id}: {heard}");
+    }
 }
 
 /// The welcome lists each App with its version and API, word for word as

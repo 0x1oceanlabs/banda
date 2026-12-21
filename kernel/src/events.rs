@@ -251,6 +251,27 @@ pub(crate) fn append(sql: &Connection, event: &mut Event) -> rusqlite::Result<()
     Ok(())
 }
 
+/// The events after `?1` that match a filter: its module `?2`, subject `?3`
+/// and kinds `?5`, as [`matching`] binds them.
+const AFTER_MATCHING: &str = "seq > ?1 AND (?2 IS NULL OR module IN (SELECT value FROM json_each(?2))) AND (?3 IS NULL OR subject = ?3)
+           AND (?5 IS NULL OR kind IN (SELECT value FROM json_each(?5)))";
+
+/// [`AFTER_MATCHING`]'s parameters for `filter` after `after`, with `?4`
+/// what its statement takes: how many to read, or to pass over.
+fn matching<'a>(
+    after: i64,
+    filter: &'a EventFilter,
+    fourth: i64,
+    renamed: &Renamed,
+) -> (i64, Option<String>, Option<&'a str>, i64, Option<String>) {
+    let kinds = filter
+        .kinds
+        .as_ref()
+        .map(|kinds| serde_json::json!(kinds).to_string());
+    let module = filter.module.as_deref().map(|module| renamed.held(module));
+    (after, module, filter.subject.as_deref(), fourth, kinds)
+}
+
 /// The events after `after` that match `filter`, oldest first, at most
 /// `limit` of them.
 pub(crate) fn after(
@@ -261,27 +282,27 @@ pub(crate) fn after(
     renamed: &Renamed,
 ) -> rusqlite::Result<Vec<Event>> {
     let mut statement = sql.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM kernel_events
-         WHERE seq > ?1 AND (?2 IS NULL OR module IN (SELECT value FROM json_each(?2))) AND (?3 IS NULL OR subject = ?3)
-           AND (?5 IS NULL OR kind IN (SELECT value FROM json_each(?5)))
-         ORDER BY seq LIMIT ?4"
+        "SELECT {COLUMNS} FROM kernel_events WHERE {AFTER_MATCHING} ORDER BY seq LIMIT ?4"
     ))?;
-    let kinds = filter
-        .kinds
-        .as_ref()
-        .map(|kinds| serde_json::json!(kinds).to_string());
-    let rows = statement.query_map(
-        params![
-            after,
-            filter.module.as_deref().map(|module| renamed.held(module)),
-            filter.subject,
-            i64::try_from(limit).unwrap_or(i64::MAX),
-            kinds
-        ],
-        from_row,
-    )?;
+    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let rows = statement.query_map(matching(after, filter, limit, renamed), from_row)?;
     rows.map(|event| event.map(|event| renamed.read(event)))
         .collect()
+}
+
+/// Whether more than `count` events after `after` match `filter`: what a
+/// subscription would hear, past `count`.
+pub(crate) fn beyond(
+    sql: &Connection,
+    after: i64,
+    filter: &EventFilter,
+    count: i64,
+    renamed: &Renamed,
+) -> rusqlite::Result<bool> {
+    let mut statement = sql.prepare_cached(&format!(
+        "SELECT EXISTS (SELECT 1 FROM kernel_events WHERE {AFTER_MATCHING} LIMIT 1 OFFSET ?4)"
+    ))?;
+    statement.query_row(matching(after, filter, count, renamed), |row| row.get(0))
 }
 
 /// The log's position as it stood at `at`, in ms since the epoch: its
