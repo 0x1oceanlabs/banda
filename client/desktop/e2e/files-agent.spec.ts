@@ -61,7 +61,8 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
     tree.getByRole("treeitem", { name, exact: true })
   await row("src").click()
   await expect(row("util.ts")).toBeVisible()
-  // A file opened from it, a tab before its own: the one Follow moves.
+  // A file the Person opened from it is a tab of its own, which Follow
+  // leaves be.
   await row("README.md").dblclick()
   const readme = page.getByRole("region", { name: "README.md", exact: true })
   await expect(readme).toBeVisible()
@@ -93,7 +94,7 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
   await expect(notes).toBeVisible()
   await expect(lower).toHaveCount(1)
   await expect(tree).toBeVisible()
-  await expect(readme).toHaveCount(0)
+  await expect(cardTab(page, "README.md")).toBeVisible()
   await expect(composer).toBeFocused()
   await page.screenshot({ path: "test-results/files-agent-read.png" })
 

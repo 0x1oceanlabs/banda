@@ -351,37 +351,51 @@ export function openingHere(
 /**
  * Shows a Pane in the tile of the card's side panel that the Pane `from`
  * is not in, so both are in sight, as Files' Follow its file (#4635;
- * Roma, 2026-12-21): the panel splits for it, a tab of `from`'s own tile
- * that shows it goes over, and one there comes to the front, never over
- * the Pane the Person is in. The focus stays where it is. None while
- * `from` is not in sight itself, behind another tab or in a panel hidden.
- * One step of two: what the engine places stands behind the tabs of its
- * tile, and asked once more it comes to the front.
+ * Roma, 2026-12-21). One of its kind there takes its args, the one that
+ * shows the same or else the one in front; a tab of `from`'s own tile that
+ * shows the same goes over, and with neither one opens there, the panel
+ * split for it. It comes to the front, never over the Pane the Person is
+ * in, and the focus stays where it is.
+ *
+ * Only a Pane of the card's own Task is taken. While `from` is not in
+ * sight itself, behind another tab or in a panel hidden, or the card draws
+ * no two `sides`, one there takes its args still, and nothing else moves.
+ *
+ * One step at a time: asked again of what it drew, it gives the next one,
+ * and none once it stands so.
  */
 export function apart(
   workspaces: Workspaces,
   project: ProjectId,
   pane: PaneState,
-  from: string
+  from: string,
+  sides = true
 ): Step {
   const { workspace, ...shown } = besideIn(workspaces, leads)
   const card = cardOf(workspace, leads, false, shown)
-  const own = card?.tiles.findIndex(
-    ({ panes, front }) => panes[front]?.id === from
+  const own = card?.tiles.findIndex(({ panes }) =>
+    panes.some((entry) => entry.id === from)
   )
-  if (!card?.thread || card.whole === "agent" || own === undefined || own < 0)
-    return undefined
+  if (!card?.thread || own === undefined || own < 0) return undefined
   const wanted = { project, pane }
-  const shows = (entry: Entry) => samePane(entry, wanted, identityOf)
+  const same = (entry: Entry) => samePane(entry, wanted, identityOf)
+  const mine = card.tiles[own]
   const other = card.tiles[1 - own]
-  const there = other?.panes.find(shows)
-  const focus = focused(workspaces)
+  const front = other?.panes[other.front]
+  const there =
+    other?.panes.find(same) ??
+    [front, ...(other?.panes ?? [])].find((entry) => kin(entry, wanted))
+  const taken = there && taking(there, wanted)
+  if (taken) return taken
+  if (!sides || card.whole === "agent" || mine.panes[mine.front]?.id !== from)
+    return undefined
   if (there) {
-    const seen = other.panes[other.front] === there
-    if (seen || !focus || other.panes.includes(focus)) return undefined
+    const focus = focused(workspaces)
+    if (there === front || !focus || other.panes.includes(focus))
+      return undefined
     return focusEntry(focusEntry(workspaces, there.id), focus.id)
   }
-  const here = card.tiles[own].panes.find(shows)
+  const here = mine.panes.find(same)
   if (here) {
     const spot = other ? { tile: 1 - own, at: other.panes.length } : "below"
     const plan = tabMoved(workspaces, leads, here.id, spot)
@@ -407,6 +421,41 @@ export function apart(
         ...(again && { again }),
       },
     },
+    focus: false,
+  }
+}
+
+/** As `apart`, in the old window, which has no such tiles: the last Pane
+ * of its kind on the workspace takes its args, and with none nothing
+ * opens. */
+export function apartBefore(
+  workspaces: Workspaces,
+  project: ProjectId,
+  pane: PaneState
+): Step {
+  const wanted = { project, pane }
+  const there = current(workspaces)
+    .columns.flatMap((column) => column.entries)
+    .findLast((entry) => kin(entry, wanted))
+  return there && taking(there, wanted)
+}
+
+/** Whether `entry` is of the wanted Pane's Project and kind. */
+const kin = (
+  entry: Entry | undefined,
+  { project, pane }: { project: ProjectId; pane: PaneState }
+): entry is Entry => entry?.project === project && entry.pane.kind === pane.kind
+
+/** `there` takes the wanted Pane's args over its own, the focus left where
+ * it is; none where it shows them. */
+function taking(
+  there: Entry,
+  { project, pane }: { project: ProjectId; pane: PaneState }
+): Plan | undefined {
+  const args = { ...there.pane.args, ...pane.args }
+  if (samePane(there, { project, pane: { ...pane, args } })) return undefined
+  return {
+    command: { method: "workspaces.update", params: { pane: there.id, args } },
     focus: false,
   }
 }

@@ -22,8 +22,8 @@
  * The Agents' work shows on it (decisions 3 and 9): the row of the file
  * each running turn works on pulses in its Agent's colour, and a quiet
  * dot sits on what the turn of its Thread changed. Follow, off at first,
- * moves the pick and the open file to the file that Agent works on, and
- * shows that file in the side panel's other tile (#4635).
+ * moves the pick to the file that Agent works on, and shows that file in
+ * the side panel's other tile (#4635).
  *
  * It shows its folder three ways over one pick (decision 3, step F6): the
  * tree, Columns, or a Gallery, by Ctrl+1, 2 and 3 or its header; and the
@@ -75,6 +75,7 @@ import { holding as holdingFolders } from "@banda/ui/lib/tree-marks"
 import { cn } from "@banda/ui/lib/utils"
 import { shownProjects } from "@banda/ui/lib/projects"
 import type { WindowApi } from "@banda/ui/module"
+import { useTile } from "@banda/ui/lib/tile"
 import { definePane, type PaneProps, paneOf } from "@banda/ui/pane"
 import {
   ChevronsDownUpIcon,
@@ -154,7 +155,7 @@ import {
   within,
 } from "./where"
 import { filePane } from "./FilePane"
-import { holding, moveFile, workedAt, workedIn } from "./work"
+import { holding, workedAt, workedIn } from "./work"
 import { peeked } from "./peek"
 import type { Undoable } from "./undo"
 import { pinOn, useMachinePins } from "./pins"
@@ -499,8 +500,6 @@ function FolderView({
   const tree = useRef<FolderTreeHandle>(null)
   const area = useRef<HTMLDivElement>(null)
   const filterField = useRef<HTMLInputElement>(null)
-  // The file this tree opened last or Follow went to, which it moves on.
-  const opened = useRef<string | null>(null)
 
   // The folders open and the row picked, as the tree says them; kept
   // with the Pane once they rest.
@@ -688,8 +687,7 @@ function FolderView({
   const openRow = useCallback(
     (path: string) => {
       if (path.endsWith("/")) return onGo(wholeOf(dir, path))
-      opened.current = wholeOf(dir, path)
-      onOpenFile(opened.current)
+      onOpenFile(wholeOf(dir, path))
     },
     [dir, onGo, onOpenFile]
   )
@@ -1032,28 +1030,28 @@ function FolderView({
   const scope = useScope(FILES, handlers, { tile: true })
 
   // Follow: the pick and the file opened go where the turn goes, once the
-  // Person is still. Where it went last; it moves only while the turn
-  // runs.
+  // Person is still. Where it went last, and whether out of sight: seen
+  // again, it goes there once more, as the window shows its file only
+  // beside a tree in sight. It moves only while the turn runs.
   const follow = args.follow === true
-  const [went, setWent] = useState<Target | null>(null)
+  const [went, setWent] = useState<{ to: Target; unseen: boolean }>()
+  const unseen = useTile(({ state }) => state === "hidden")
+  const gone = went?.to === target && (unseen || !went?.unseen)
   const moving = follow && mine !== undefined && target !== null
   const [waiting, setWaiting] = useState(false)
   const goTo = useCallback(
     (to: Target) => {
-      setWent(to)
+      setWent({ to, unseen })
       setWaiting(false)
       const path = within(here, to.path)
       if (path) setPicked(path)
-      moveFile(project, opened.current, to.path, to.line)
-      opened.current = to.path
-      // In sight beside the tree, by the file it moved or a new one.
       openPane(paneOf(filePane, { path: to.path, line: to.line }), "apart")
     },
-    [here, project, openPane]
+    [here, unseen, openPane]
   )
   const [looked, setLooked] = useState(0)
   useEffect(() => {
-    if (!moving || !target || target === went) return
+    if (!moving || !target || gone) return
     const now = Date.now()
     const at = followsAt(now, workedAt(project), holding(project))
     if (at === now) {
@@ -1069,7 +1067,7 @@ function FolderView({
       ),
     ]
     return () => timers.forEach(clearTimeout)
-  }, [moving, target, went, project, goTo, looked])
+  }, [moving, target, gone, project, goTo, looked])
   const toggleFollow = () => update({ ...args, follow: !follow })
 
   // The row whose menu is open, none for the space under the rows, and
