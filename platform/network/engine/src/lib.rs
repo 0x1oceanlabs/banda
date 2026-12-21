@@ -101,7 +101,7 @@ pub use going::{
 use handed::reaching;
 pub use holding::{DOOR_FIRST, DOOR_MOST, Held, Hold, PINGS_EVERY};
 pub use invited::{Add, Invitation, InvitationId, Inviting, Link, NEEDS};
-use invited::{Invited, Owner, live, person};
+use invited::{Owner, live, person};
 pub use joining::{Unite, United, Uniting};
 use keys::{host_key_fits, is_key, key_bytes, machine_named};
 pub use log::{Entry, SaidLogin};
@@ -376,7 +376,7 @@ struct Kept {
     /// The devices that ask now, which the door keeps waiting.
     waiting: Mutex<Vec<Waiting>>,
     /// The invitations made and not used yet.
-    invitations: Mutex<Vec<Invited>>,
+    invitations: invited::Invitations,
     /// The devices of Persons new here whom the kernel has not said are
     /// members yet: no telling of the members lets go of them meanwhile.
     coming: Mutex<Vec<DeviceId>>,
@@ -530,7 +530,7 @@ impl Paired {
         let members_devices = invited::read_apart(&members_devices_file)?;
         Ok(Paired(Arc::new(Kept {
             waiting: Mutex::new(Vec::new()),
-            invitations: Mutex::new(Vec::new()),
+            invitations: invited::Invitations::default(),
             coming: Mutex::new(Vec::new()),
             asking: watch::channel(Vec::new()).0,
             host,
@@ -1406,14 +1406,10 @@ impl Devices for Paired {
                 answer: heard,
             });
         }
-        // The Person allowed it as they made the invitation: nobody is
-        // asked, and it waits only for its record to be written. With a
-        // role it brings a Person new here, whose ID is made now; with
-        // none it is its maker's, the owner's in the network's log.
+        // The Person allowed it as they made the invitation (invited.rs).
         if let Some(proof) = &asking.invited {
-            let (holds, first) = self.invited(proof, &asking.nonce, &key)?;
             let add = Add {
-                key: key.clone(),
+                key,
                 name: asking.name,
                 kind,
                 origin: asking.origin,
@@ -1421,21 +1417,7 @@ impl Devices for Paired {
                 // The Person's invitation lets it in, removed before or not.
                 again: true,
             };
-            let paired = self.clone();
-            tokio::task::spawn_blocking(move || {
-                let device = paired.pair_invited(add, holds);
-                match &device {
-                    Ok(came) => paired.joined(&key, came.device),
-                    // What it was the first to use is not used up by a
-                    // record that was not kept.
-                    Err(_) if first => paired.uninvited(&key),
-                    Err(_) => {}
-                }
-                // Its device went before it heard: a member's is taken back.
-                if let Err(Ok(came)) = answer.send(device) {
-                    paired.unpaired(came.device);
-                }
-            });
+            self.ask_invited(proof, &asking.nonce, add, answer)?;
             return Ok(Asked {
                 until,
                 answer: heard,
@@ -3986,7 +3968,7 @@ mod tests {
     }
 
     /// `asking`, with the proof that it holds the invitation of `secret`.
-    fn holding(asking: Asking, secret: &str) -> Asking {
+    pub(crate) fn holding(asking: Asking, secret: &str) -> Asking {
         let secret = URL_SAFE_NO_PAD.decode(secret).unwrap();
         let secret = hmac::Key::new(hmac::HMAC_SHA256, &secret);
         let key = URL_SAFE_NO_PAD.encode(asking.key);

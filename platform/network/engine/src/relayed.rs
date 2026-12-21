@@ -134,7 +134,8 @@ pub(crate) async fn keep(
                     () = answer(endpoint, &door) => true,
                     // Once the relay is not to be told, the endpoint goes on.
                     () = async {
-                        tells(endpoint, door.paired.changes(), || door.paired.vouches(), Pace::RELAY).await;
+                        let told = &door.paired.0.invitations.told;
+                        tells(endpoint, door.paired.vouching(), || door.paired.vouches(), told, Pace::RELAY).await;
                         std::future::pending().await
                     } => true,
                     () = door.pipes.closed() => false,
@@ -157,6 +158,7 @@ pub(crate) async fn keep(
         if let Some(endpoint) = endpoint {
             bound.send_replace(Vec::new());
             door.paired.0.endpoint.send_replace(None);
+            door.paired.0.invitations.told.send_replace(None);
             endpoint.close().await;
             tracing::info!("the door by the host key is closed");
         }
@@ -209,7 +211,7 @@ pub(crate) async fn endpoint(
 }
 
 /// How long a dial of another machine of the network waits for it.
-const DIALS_WITHIN: Duration = Duration::from_secs(15);
+pub(crate) const DIALS_WITHIN: Duration = Duration::from_secs(15);
 
 /// One pipe to the door of the machine of `host`, dialled from
 /// `endpoint` at `relay`: one stream on the connection `held` keeps to
@@ -417,6 +419,8 @@ async fn answer(endpoint: &Endpoint, door: &Door) {
                 || connection.set_max_concurrent_bi_streams(VarInt::from_u32(STREAMS_MOST));
             if device {
                 as_device();
+                // By its own key: a device an invitation let in heard so.
+                paired.heard_in(&URL_SAFE_NO_PAD.encode(key.as_bytes()));
             }
             let streams = streams(&connection, &pipes, &paired);
             tokio::pin!(streams);
@@ -656,21 +660,26 @@ enum Told {
 }
 
 /// Tells the relay `endpoint` comes to, each time it comes, the keys
-/// `keys` says, read anew as `changes` says. Ends where the relay is not
-/// to be told: neither Banda's nor the Person's own.
+/// `keys` says, read anew as `changes` says, and says in `told` what it
+/// took. Ends where the relay is not to be told: neither Banda's nor the
+/// Person's own.
 async fn tells(
     endpoint: &Endpoint,
     mut changes: watch::Receiver<u64>,
     keys: impl Fn() -> Keys,
+    told: &watch::Sender<Option<Keys>>,
     pace: Pace,
 ) {
     let mut status = endpoint.home_relay_status();
-    let mut warned = false;
+    let (mut warned, mut passes_said) = (false, false);
     let mut wait = pace.again;
     loop {
         // It tells as it comes to its relay: before, the relay may not
         // know it, and a list told would be refused. Each coming tells
         // anew, as the relay cuts a machine whose list it needs anew.
+        // Away from its relay, what it took is not known: no ask waits
+        // for it.
+        told.send_replace(None);
         let url = loop {
             if let Some(one) = status.get().iter().find(|one| one.is_connected()) {
                 break one.url().clone();
@@ -690,11 +699,15 @@ async fn tells(
         loop {
             changes.borrow_and_update();
             let now = keys();
-            let told = match now.too_large() {
+            if let Some(left) = now.passes_said(&mut passes_said) {
+                tracing::warn!("{left}");
+            }
+            let answer = match now.too_large() {
                 Some(why) => {
                     if !std::mem::replace(&mut warned, true) {
                         tracing::warn!("{why}");
                     }
+                    told.send_replace(None);
                     None
                 }
                 None => {
@@ -706,10 +719,11 @@ async fn tells(
                     }
                 }
             };
-            match told {
+            match answer {
                 None => {}
                 Some(Told::Taken) => {
                     tracing::info!(keys = now.count(), "the relay was told this network's keys");
+                    told.send_replace(Some(now.clone()));
                     (taken, wait) = (Some(now), pace.again);
                 }
                 Some(Told::Stock) => {
@@ -720,6 +734,8 @@ async fn tells(
                     tracing::info!(
                         "the relay has no check of Banda's: it is told this network's keys again as this machine comes to it again"
                     );
+                    // It lets in any key: none waits to be told.
+                    told.send_replace(None);
                     let (left, ()) =
                         tokio::join!(status.updated(), tokio::time::sleep(pace.again_most));
                     match left {
@@ -729,8 +745,12 @@ async fn tells(
                 }
                 Some(Told::NotTaken(why)) => {
                     // It may have kept it, or kept it late: what it holds is
-                    // not known, so the next list is told.
+                    // not known, so the next list is told. No ask waits on
+                    // it meanwhile, but where the last list stands.
                     taken = None;
+                    if !vouched::too_soon(&why) {
+                        told.send_replace(None);
+                    }
                     // A machine the relay takes for a device waits the
                     // longest, as another machine's word makes it one.
                     if vouched::not_a_machine(&why) {
@@ -1164,6 +1184,33 @@ mod tests {
         assert_eq!(closed_with(&second).await, FULL);
     }
 
+    /// Two devices that hold one invitation dial by one pass: the door
+    /// holds one connection of it, a stranger's, as the pass is no device.
+    #[tokio::test]
+    async fn two_devices_on_one_invitation_hold_one_strangers_connection() {
+        let (_dir, paired, at) = door(SMALL).await;
+        let (_, secret, _) = paired.invite(None, paired.0.owner, None, None).unwrap();
+        let secret = key_bytes(&secret).unwrap();
+        let pass = crate::dialled::Seed(crate::vouched::pass_seed(&secret)).secret();
+        assert!(
+            !paired.comes(pass.public().as_bytes()),
+            "the pass is no device"
+        );
+        let mut dialled = Vec::new();
+        for _ in 0..2 {
+            let one = Endpoint::builder(presets::Minimal)
+                .secret_key(pass.clone())
+                .relay_mode(RelayMode::Disabled)
+                .bind()
+                .await
+                .unwrap();
+            let connection = one.connect(at.clone(), ALPN).await.unwrap();
+            dialled.push((one, connection));
+        }
+        assert!(asks(&dialled[0].1).await.ends_with("the door"));
+        assert_eq!(closed_with(&dialled[1].1).await, FULL);
+    }
+
     /// A stranger's connection ends once pairing would have.
     #[tokio::test]
     async fn a_strangers_connection_ends_at_its_lifes_end() {
@@ -1344,6 +1391,7 @@ mod tests {
             Keys {
                 machines: vec![[1; 32]],
                 devices: devices.iter().map(|n| [*n; 32]).collect(),
+                passes_left: 0,
             }
         }
 
@@ -1364,7 +1412,10 @@ mod tests {
             let (changes, told) = watch::channel(0);
             let (at, now) = (endpoint.clone(), keys.clone());
             let now = move || now.lock().unwrap().clone();
-            let task = tokio::spawn(async move { tells(&at, told, now, QUICK).await });
+            let task =
+                tokio::spawn(
+                    async move { tells(&at, told, now, &watch::channel(None).0, QUICK).await },
+                );
             Telling {
                 stand_in,
                 server,

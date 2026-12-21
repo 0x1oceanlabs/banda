@@ -71,7 +71,7 @@ impl Paired {
     /// The invitations `person` made for a device of their own that let
     /// one in: one with a role brought another Person's.
     fn used_by(&self, person: PersonId) -> Vec<Used> {
-        self.used_where(|one| one.holds.person == person && one.holds.role.is_none())
+        self.used_where(|one| one.holds.owners(person))
     }
 }
 
