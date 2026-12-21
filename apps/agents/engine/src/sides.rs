@@ -41,8 +41,9 @@ pub(crate) fn of(sql: &Connection, thread: ThreadId) -> Result<Option<ThreadId>,
 
 /// The side chats of `task`, the first made first.
 pub(crate) fn beside(sql: &Connection, task: ThreadId) -> Result<Vec<ThreadId>, Error> {
-    let mut read = sql
-        .prepare_cached("SELECT id FROM agents_threads WHERE side_of = ?1 ORDER BY created_at, id")?;
+    let mut read = sql.prepare_cached(
+        "SELECT id FROM agents_threads WHERE side_of = ?1 ORDER BY created_at, id",
+    )?;
     let sides = read.query_map(params![task], |row| row.get(0))?;
     Ok(sides.collect::<rusqlite::Result<_>>()?)
 }
@@ -50,11 +51,7 @@ pub(crate) fn beside(sql: &Connection, task: ThreadId) -> Result<Vec<ThreadId>, 
 /// The side chat of `task` its Person opens: the latest, while the Task
 /// went no further than that one knows, else a new one at the Task's last
 /// turn that may fork.
-pub(crate) fn open(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    task: ThreadId,
-) -> Result<Forked, Error> {
+pub(crate) fn open(tx: &mut Tx<'_>, author: Participant, task: ThreadId) -> Result<Forked, Error> {
     let source = store::thread(tx.sql(), task)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
     if of(tx.sql(), task)?.is_some() {

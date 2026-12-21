@@ -12679,7 +12679,11 @@ async fn a_task_with_no_reply_to_start_from_has_no_side_chat() {
     let world = World::new(root.path()).await;
     let (task, _) = world.finish(None, "hello").await;
     let refused = world.side_chat(&task).await.unwrap_err();
-    assert_eq!(refused.code, Code::Conflict, "the fake names no plain reply");
+    assert_eq!(
+        refused.code,
+        Code::Conflict,
+        "the fake names no plain reply"
+    );
     assert_eq!(world.all_listed().await, [task]);
 }
 
@@ -12698,7 +12702,10 @@ async fn what_a_side_chat_asks_stands_on_its_tasks_row() {
     let (question, _) = open(&view).unwrap();
     let listed = world.listed(&task).await;
     let found = &listed.asking[0];
-    assert_eq!((found.item, found.asker.as_deref()), (question, Some("Side chat")));
+    assert_eq!(
+        (found.item, found.asker.as_deref()),
+        (question, Some("Side chat"))
+    );
     let answer = json!({ "item": question, "choice": "allow" });
     (world.call(world.person(), "agents.answer", answer).await).unwrap();
     let done = |v: &ThreadView| state(v, &sent["turn"]) == Some(TurnState::Done);
@@ -12742,7 +12749,9 @@ async fn a_task_that_moves_leaves_its_side_chat_a_task() {
     work.finish(Some(&side), "what do you remember").await;
     let refused = work.move_to(work.person(), &side, home.project).await;
     assert_eq!(refused.unwrap_err().code, Code::Conflict, "not on its own");
-    work.move_to(work.person(), &task, home.project).await.unwrap();
+    work.move_to(work.person(), &task, home.project)
+        .await
+        .unwrap();
     assert_eq!(home.all_listed().await, [task]);
     assert_eq!(work.all_listed().await, std::slice::from_ref(&side));
     let view = work.thread(&side).await;

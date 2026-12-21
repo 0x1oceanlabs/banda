@@ -73,12 +73,12 @@ mod queued;
 mod reactions;
 mod retirements;
 mod rewinding;
-mod sides;
 pub mod rings;
 mod rules;
 mod search;
 pub mod sending;
 mod sent;
+mod sides;
 mod skills;
 mod standing;
 pub mod starters;
@@ -2073,7 +2073,8 @@ impl Agents {
         OneThread { thread }: OneThread,
     ) -> Result<Forked, Refusal> {
         let author = call.participant();
-        call.command(move |tx| sides::open(tx, author, thread)).await
+        call.command(move |tx| sides::open(tx, author, thread))
+            .await
     }
 
     async fn rewind(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<(), Refusal> {
