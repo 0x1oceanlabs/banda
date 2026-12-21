@@ -123,6 +123,7 @@ impl crate::Agents {
         crate::elsewhere::reads_cards(&call).await?;
         let here = call.project().id();
         call.command(move |tx| {
+            store::arc_talk::not_across(tx.sql(), watch.task)?;
             let (_, question) = asked(tx.sql(), watch.task, watch.item)?;
             store::keep_pointer(tx.sql(), &watch)?;
             if open(&question) {
@@ -514,7 +515,14 @@ pub async fn pointed(
     machine: Option<String>,
 ) -> Result<Pointed, Refusal> {
     let here = call.project();
-    let read = |task, item| here.read(move |sql| asked(sql, task, item));
+    // Of a Task that carries an Arc's conversation, no Question is shown
+    // across.
+    let read = |task, item| {
+        here.read(move |sql| {
+            store::arc_talk::not_across(sql, task)?;
+            asked(sql, task, item)
+        })
+    };
     let (asker, question) = match (ask.task, call.delivered_from()) {
         (Some(task), Some(_)) => {
             crate::elsewhere::reads_cards(call).await?;

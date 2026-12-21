@@ -1636,9 +1636,17 @@ impl Agents {
         let doing = self.live.doings().now(call.project().id());
         let (_, by) = marks::caller(&call);
         let (reader, rings) = (Reader::of(&call).await, self.rings());
+        // An Agent of another Project is shown no Task that carries an
+        // Arc's conversation; its Person is shown each of theirs.
+        let across = call.delivered_from().is_some() && call.participant().agent().is_some();
         // One Task named is read alone.
-        let listed =
-            move |sql: &_| listing::listed(sql, &doing, (of.task, None), (by, reader, rings));
+        let listed = move |sql: &_| {
+            let mut threads = listing::listed(sql, &doing, (of.task, None), (by, reader, rings))?;
+            if across {
+                store::arc_talk::leave_out(sql, &mut threads)?;
+            }
+            Ok(threads)
+        };
         let (_, threads) = call.project().view(listed).await?;
         let mut cards = self.cards_of(&call, &threads, of);
         // Read from another machine, each says this one.

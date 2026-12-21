@@ -25404,6 +25404,94 @@ async fn an_arc_reads_no_task_that_carries_another_arcs_conversation() {
         .unwrap();
 }
 
+/// A Task that carries an Arc's conversation is waited on from no other
+/// Project (#3418): a wait kept from before it was so ends with its reply
+/// left out, and one asked after is refused in the words `read` gives.
+#[tokio::test]
+async fn a_task_that_carries_an_arcs_conversation_is_waited_on_from_no_other_project() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "good day").await;
+    let agent_a = agent_of(&va);
+    let on = json!({ "task": b, "project": home.project });
+    let wait = || work.call(agent_a, "agents.wait", on.clone());
+
+    assert_eq!(wait().await.unwrap(), json!({ "goes_on": false }));
+    make_arc(&home, &b, None).await;
+    home.finish(Some(&b), "count again").await;
+    let told = work.until(&a, settled(2)).await;
+    let news = agent_reads(&told).first().cloned();
+    let news = news.expect("Banda's line is in the Task");
+    assert!(news.contains("Banda leaves out what it replied"), "{news}");
+    assert!(news.contains("forked from it or beside it"), "{news}");
+    assert!(!news.contains("count again"), "{news}");
+
+    let refused = wait().await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    assert!(refused.message.contains("forked from it or beside it"));
+}
+
+/// Of a Task that carries an Arc's conversation, no Question is shown to
+/// another Project (#3418): the window of the Arc that pointed at one
+/// reads it until it is so, and then is refused in the words `read` gives.
+#[tokio::test]
+async fn a_question_of_a_task_that_carries_an_arcs_conversation_is_not_shown_across() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (home, _) = world.beside("Home").await;
+    let (far, view) = home.finish(None, "hi there").await;
+    let asked = json!({ "title": "Ship it?", "about": "All green.", "choices": [{ "name": "Yes" }, { "name": "Not yet" }] });
+    (home.call(agent_of(&view), "agents.ask", asked).await).unwrap();
+    let view = home.until(&far, |v| own_asked(v).is_some()).await;
+    let (question, ..) = own_asked(&view).unwrap();
+    let (arc, agent) = world.at_work().await;
+    let there = json!({ "task": far, "entry": question, "project": home.project });
+    (world.call(agent, "agents.point", there).await).unwrap();
+    let entry = world.thread(&arc).await.items.pop().unwrap().id;
+    let read = || world.call(world.person(), "agents.pointed", json!({ "entry": entry }));
+    read().await.unwrap();
+
+    make_arc(&home, &far, None).await;
+    let refused = read().await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    assert!(refused.message.contains("forked from it or beside it"));
+}
+
+/// A Task that carries an Arc's conversation, an Arc's or a fork of it, is
+/// in no card another Project's Agent is shown (#3418); its Person is
+/// shown each of theirs there still.
+#[tokio::test]
+async fn a_task_that_carries_an_arcs_conversation_is_in_no_other_projects_cards() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (_, va) = work.finish(None, "hello").await;
+    let (plain, _) = home.finish(None, "good day").await;
+    let (theirs, first) = home.finish(None, "remember secrets").await;
+    make_arc(&home, &theirs, None).await;
+    let fork = json!({ "turn": first.turns[0].id });
+    let forked = home.call(home.person(), "agents.fork", fork).await.unwrap();
+    let forked = forked["thread"].clone();
+    let work = &work;
+    let cards = move |who| async move {
+        let scope = json!({ "scope": "person" });
+        let listed = work.call(who, "agents.tasks", scope).await.unwrap();
+        let cards = listed["elsewhere"].as_array().cloned().unwrap_or_default();
+        cards
+            .into_iter()
+            .map(|card| card["task"].clone())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(cards(agent_of(&va)).await, [plain.clone()]);
+    let shown = cards(work.person()).await;
+    for one in [&plain, &theirs, &forked] {
+        assert!(shown.contains(one), "{shown:?}");
+    }
+}
+
 /// An Arc reads a Task of its Person's other machine, asked there (ADR
 /// 0207, decision 1); with that machine away, it is told so.
 #[tokio::test]
