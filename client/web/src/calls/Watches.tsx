@@ -42,7 +42,7 @@ import { type Bandas, otherBanda, unfitSaid } from "../machines/words"
 import type { Telling } from "../problems/keep"
 import { useListedOn } from "../window/machines"
 import { folded } from "./fold"
-import { useInbox } from "./inbox"
+import { useInbox, viewKey } from "./inbox"
 
 /**
  * Draws every module's Watch for every Project, while the engine runs the
@@ -141,22 +141,22 @@ export const Watches = memo(function Watches({
       ),
     [inbox, ran]
   )
-  const views = useInbox(engine, fromInbox.size > 0, fromInbox)
+  const views = useInbox(engine, fromInbox)
   const asked = useMemo(
     () => [
       ...watches
         .filter(({ module }) => ran(module) && !fromInbox.has(module.id))
         .flatMap(({ watch, module }) =>
           projects.map(({ id }) => ({
-            key: keyOf(module.id, id),
-            watch: watch.Watch as Drawn,
+            key: viewKey(module.id, id),
+            watch: watch.Watch,
             project: id,
             inboxed: false,
           }))
         ),
       ...[...fromInbox].flatMap(([module, inbox]) =>
         projects.map(({ id }) => ({
-          key: keyOf(module, id),
+          key: viewKey(module, id),
           // Drawn only with what the inbox said of it.
           watch: inbox.Watch as Drawn,
           project: id,
@@ -172,7 +172,7 @@ export const Watches = memo(function Watches({
       asked.map(({ key }) => key).filter((key) => !reports[key])
     )
     takeLists(stores, lists, host, sums, (project, { pane }) =>
-      silent.has(keyOf(moduleOf(pane.kind), project))
+      silent.has(viewKey(moduleOf(pane.kind), project))
     )
   }, [stores, asked, reports, lists, sums, host, says])
 
@@ -191,7 +191,7 @@ export const Watches = memo(function Watches({
             project={project}
             host={host}
             hear={hear}
-            {...(viewed && { view: viewed.view })}
+            view={viewed?.view}
           />
         )
       })}
@@ -201,9 +201,6 @@ export const Watches = memo(function Watches({
 })
 
 /** What `module`'s Watch of `project` goes by. */
-const keyOf = (module: string | undefined, project: ProjectId) =>
-  `${module}:${project}`
-
 /**
  * One Watches for each other host that is live (ADR 0081, decision 4),
  * so what its engine's Apps list flows into the Window's stores under its
@@ -372,9 +369,9 @@ type Heard = Report & { project: ProjectId }
 type Drawn = ComponentType<WatchProps & { view?: unknown }>
 
 /** One Watch on one Project; what it said goes with it. */
-function One({
+const One = memo(function One({
   id,
-  watch,
+  watch: Watch,
   engine,
   project,
   host,
@@ -395,14 +392,13 @@ function One({
   )
   // It says what it lists itself, once drawn; leaving, it lists nothing.
   useEffect(() => () => hear(id), [hear, id])
-  const Watched = watch
   return (
-    <Watched
+    <Watch
       engine={engine}
       project={project}
       host={host}
       report={report}
-      {...(view !== undefined && { view })}
+      view={view}
     />
   )
-}
+})

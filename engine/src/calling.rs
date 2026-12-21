@@ -147,14 +147,17 @@ impl Heard {
     /// Tells `lists` what `moved` moved, with the facts that come with it
     /// (`GATHER`), so they are read again once.
     pub(crate) async fn gather(&mut self, moved: Moved, lists: &mut Lists) {
-        if let Moved::Logs(mut logs) = moved {
-            tokio::time::sleep(GATHER).await;
-            while let Ok(log) = self.moves.try_recv() {
-                logs.push(log);
+        match moved {
+            Moved::Logs(mut logs) => {
+                tokio::time::sleep(GATHER).await;
+                while let Ok(log) = self.moves.try_recv() {
+                    logs.push(log);
+                }
+                logs.into_iter().for_each(|log| lists.moved(log));
             }
-            return Moved::Logs(logs).tell(lists);
+            Moved::Closed(true) => lists.unheard(),
+            Moved::Closed(false) => {}
         }
-        moved.tell(lists);
     }
 }
 
@@ -164,17 +167,6 @@ pub(crate) enum Moved {
     Logs(Vec<ProjectId>),
     /// A log ended; whether one closed, so the Projects are read again.
     Closed(bool),
-}
-
-impl Moved {
-    /// Tells `lists` what to read again.
-    pub(crate) fn tell(self, lists: &mut Lists) {
-        match self {
-            Moved::Logs(logs) => logs.into_iter().for_each(|log| lists.moved(log)),
-            Moved::Closed(true) => lists.unheard(),
-            Moved::Closed(false) => {}
-        }
-    }
 }
 
 /// What `thread` calls its Person for, as the notifications module tells

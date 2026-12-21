@@ -22,7 +22,7 @@ const NONE: Views = {}
 const AGAIN_MS = 2_000
 
 /** What `module`'s list of `project` goes by. */
-export const viewKey = (module: string, project: ProjectId) =>
+export const viewKey = (module: string | undefined, project: ProjectId) =>
   `${module}:${project}`
 
 /**
@@ -63,7 +63,7 @@ function kept(views: Views, keeps: (viewed: Viewed) => boolean): Views {
 }
 
 /**
- * What `engine`'s inbox says, while `hears`: none before it says anything,
+ * What `engine`'s inbox says, while a module takes it: none before it says anything,
  * and then each module's of each Project as it changes. Heard again after
  * a reconnect, each list replaces the one kept, and a Project the engine no
  * longer lists goes once it said them all (`whole`), so nothing shown
@@ -71,9 +71,9 @@ function kept(views: Views, keeps: (viewed: Viewed) => boolean): Views {
  */
 export function useInbox(
   engine: Engine,
-  hears: boolean,
   modules: ReadonlyMap<string, Inboxed>
 ): Views {
+  const hears = modules.size > 0
   const [heard, setHeard] = useState<{ engine: Engine; views: Views }>()
   // Opened again as the engine ends it, as one that starts its inbox
   // after the window came.
