@@ -1497,9 +1497,12 @@ mod tests {
         std::fs::write(&mark, "").unwrap();
         let file = root.path().join("harnesses.toml");
         let whole = std::fs::read_to_string(&file).unwrap();
-        std::fs::write(&file, "harness = 1").unwrap();
-        accounts.settle_keys_left();
-        assert!(mark.exists(), "which are in use is not known");
+        // Emptied, it is being saved.
+        for unread in ["harness = 1", ""] {
+            std::fs::write(&file, unread).unwrap();
+            accounts.settle_keys_left();
+            assert!(mark.exists(), "which are in use is not known");
+        }
         std::fs::write(&file, whole).unwrap();
         accounts.settle_keys_left();
         assert!(!mark.exists());
