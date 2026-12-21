@@ -1564,6 +1564,21 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     ])
     expect(heard(seen, 1, "copied")).toHaveLength(1)
     expect(await tree(calls, tab)).not.toContain("Roma copies")
+    // Undone, its words come back: on macOS too, where a key edits only
+    // with its command (#2023).
+    await put(calls, tab, 2, ...key("z", "KeyZ", 2))
+    expect(await tree(calls, tab)).toContain("Roma copies")
+    // A key that edits by itself, a step left and a letter taken back.
+    await put(
+      calls,
+      tab,
+      2,
+      ...key("ArrowRight", "ArrowRight"),
+      ...key("Backspace", "Backspace"),
+      ...key("ArrowLeft", "ArrowLeft"),
+      ...key("Backspace", "Backspace")
+    )
+    expect(await tree(calls, tab)).toContain("Roma cope")
     // The page's own words, selected by a triple click.
     await put(calls, tab, 1, ...click(100, 15))
     const thrice = [1, 2, 3].flatMap((count) =>

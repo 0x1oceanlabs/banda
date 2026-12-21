@@ -413,7 +413,10 @@ PR.
     is, until what it composed goes as text in its place; a draft flies
     in a call of its own, which a machine older than drafts refuses
     alone (#2023).
-    On an Apple device ⌘ with A, C, X, V or Z goes as Ctrl. Back,
+    On an Apple device ⌘ with A, C, X, V or Z goes as Ctrl; on a macOS
+    machine the driver sends that chord with its editing command
+    (`editing`, `input.ts`), as a key over CDP edits nothing there, and
+    a page that takes the key for its own runs none (#2023). Back,
     Forward, Reload and the address go through `browser.navigate`. Over
     the picture are the window's own pills: the Agent's with Stop,
     "Stopped … Let drive again", the site's question with its answers,
