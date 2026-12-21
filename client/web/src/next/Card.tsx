@@ -181,11 +181,21 @@ export const Card = memo(function Card({
   const none = useItems(noArcYet)
   const here = useStore(useContext(HostsContext).machines, answered)
   const starts = useMemo(() => every.filter(unstarted), [every])
-  const empty =
+  const drafted = every.some((entry) => draftOf(entry.pane) === "arc")
+  const [drew, setDrew] = useState(false)
+  if (drafted && !drew) setDrew(true)
+  // Until the draft is drawn, what gives way to it takes no keys: they go
+  // to the draft, and a part the Person opened meanwhile, as Settings,
+  // keeps them (#4708).
+  const giving =
     first &&
     none &&
-    here &&
+    !drew &&
     (shown === undefined || starts.length === every.length)
+  const empty = giving && here
+  // A tile of the card takes the keys with nothing over it, once what
+  // gives way to the draft is gone.
+  const keys = !covered && !giving
   // Those it gives way to go once the draft is there, not before.
   const replaced = useRef<readonly string[]>([])
   useEffect(() => {
@@ -194,7 +204,6 @@ export const Card = memo(function Card({
     replaced.current = starts.map((entry) => entry.id)
     run("new.arc@1")
   }, [empty, run, starts])
-  const drafted = every.some((entry) => draftOf(entry.pane) === "arc")
   useEffect(() => {
     if (!drafted || replaced.current.length === 0) return
     const going = new Set(replaced.current)
@@ -485,7 +494,7 @@ export const Card = memo(function Card({
               entries={upper?.panes ?? panes}
               active={details || !upper ? -1 : upper.front}
               details={beside ? aside : null}
-              focused={!covered && focus === upper?.panes[upper.front]?.id}
+              focused={keys && focus === upper?.panes[upper.front]?.id}
               lead={lead?.id}
               beside={besideTask?.id}
               called={called}
@@ -517,7 +526,7 @@ export const Card = memo(function Card({
               entries={lower.panes}
               active={lower.front}
               details={null}
-              focused={!covered && focus === lower.panes[lower.front]?.id}
+              focused={keys && focus === lower.panes[lower.front]?.id}
               lead={lead?.id}
               beside={besideTask?.id}
               called={called}
@@ -594,7 +603,7 @@ export const Card = memo(function Card({
                 <PaneFrame
                   entry={entry}
                   modules={modules}
-                  focused={!covered && focus === entry.id}
+                  focused={keys && focus === entry.id}
                   // Covered, it keeps the frame of the one the focus comes
                   // back to, as a Strip's.
                   selected={focus === entry.id}
