@@ -2822,17 +2822,13 @@ impl Module for Agents {
     }
 
     /// What goes to another Project's Task waits for its machine (ADR
-    /// 0166, decision 6), a minute apart at most, and five where it waits
-    /// a day: a try calls every other machine.
+    /// 0166, decision 6), a minute apart at most.
     fn retry(&self, kind: &str) -> Retry {
+        let to_a_task =
+            |within| Retry::within(within).waiting(Duration::from_secs(1), Duration::from_secs(60));
         match kind {
-            // Before the others of `CARRIED`, which it is one of.
-            sent::SAID => Retry::within(sent::SAID_WITHIN)
-                .waiting(Duration::from_secs(1), Duration::from_secs(5 * 60)),
-            kind if kind == moving::OVER || elsewhere::CARRIED.contains(&kind) => {
-                Retry::within(elsewhere::WAITS_FOR)
-                    .waiting(Duration::from_secs(1), Duration::from_secs(60))
-            }
+            moving::OVER | queued::ASK => to_a_task(elsewhere::WAITS_FOR),
+            kind if elsewhere::CARRIED.contains(&kind) => to_a_task(elsewhere::CARRIED_WITHIN),
             moving::BACK => Retry::within(moving::BACK_WITHIN)
                 .waiting(Duration::from_secs(1), Duration::from_secs(5 * 60)),
             wakes::CATCH_UP => wakes::CATCH_UP_WAITS,

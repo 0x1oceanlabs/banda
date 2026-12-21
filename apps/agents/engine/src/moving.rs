@@ -73,7 +73,7 @@ use uuid::Uuid;
 pub const MOVE: &str = "task.move";
 
 /// The effect that says what is left to say once a move is over, under its
-/// ask's key. It is tried as long as what else goes to another machine's
+/// ask's key. It is tried as long as a message to another machine's
 /// Task (`elsewhere::WAITS_FOR`): then that Task waits for its Person.
 pub const OVER: &str = "task.move-over";
 /// The other machine a Task moves to, as the device that asks learned it
