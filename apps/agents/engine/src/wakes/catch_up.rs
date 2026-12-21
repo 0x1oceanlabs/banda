@@ -1,24 +1,25 @@
 //! An Arc catches up (ADR 0185, decision 9): as its engine opens its
 //! Project, or a machine of the network is met again, it reads what stands
 //! at its Person's turn on each machine and is told, in one turn, of what
-//! no wake told it; one made now keeps what stands as told, quietly; and
-//! one that changed what it hears makes the other machines read their
-//! Arcs again at once (#4606).
+//! no wake told it; one made now keeps what stood before it as told,
+//! quietly, and is told of what came since (#4756); and one that changed
+//! what it hears makes the other machines read their Arcs again at once
+//! (#4606).
 
 use super::{
-    AtTurn, CATCH_UP, CATCH_UP_TRIES, Known, LIMIT_KEPT, WOKEN_KEPT, arcs_in, at_turn_in, by_turn,
-    limits, live, named_out, picked, told,
+    ArcWake, AtTurn, CATCH_UP, CATCH_UP_TRIES, Known, LIMIT_KEPT, WOKEN_KEPT, arcs_in, at_turn_in,
+    by_turn, limits, live, named_out, picked, told, woken,
 };
 use crate::model::{ThreadId, gathered};
 use crate::sending::ArcSettings;
 use crate::{starters, store, waits};
-use banda_kernel::{AgentId, Effect, Error, ModuleProject, Outcome, Participant, Tx};
+use banda_kernel::{AgentId, Effect, Error, ModuleProject, Outcome, Participant, Tx, now_ms};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 /// The [`CATCH_UP`] effect: `arc`, whose Agent is `agent`, reads what it
-/// was not told; `quiet` keeps it all as told, as an Arc is made, so it
-/// is not told of what stood before it; `back`, as a machine is met
+/// was not told; `quiet`, as an Arc is `made`, keeps what stood before it
+/// as told, so it is not told of it; `back`, as a machine is met
 /// again, says so to it; `only_read` reads alone, so the other machines
 /// read their Arcs again ([`read_elsewhere`]).
 #[derive(Deserialize, Serialize)]
@@ -30,6 +31,10 @@ struct CatchUp {
     back: bool,
     #[serde(default)]
     only_read: bool,
+    /// When the Arc was made, where it is one made now: none from an
+    /// engine before (#4756).
+    #[serde(default)]
+    made: Option<i64>,
 }
 
 /// Queues the catch-up of each Arc of this Project, as its engine opens
@@ -54,14 +59,15 @@ pub(super) fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), 
             quiet: false,
             back,
             only_read: false,
+            made: None,
         };
         tx.enqueue(CATCH_UP, &format!("catch-up:{arc}:{opened}"), &up)?;
     }
     Ok(())
 }
 
-/// Keeps, for `task` made an Arc now, what stands at its Person's turn
-/// as told, by a quiet catch-up.
+/// Keeps, for `task` made an Arc now, what stood at its Person's turn
+/// before it was as told, by a quiet catch-up.
 pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
     quietly(tx, task, false)
 }
@@ -86,6 +92,7 @@ fn quietly(tx: &mut Tx<'_>, task: ThreadId, only_read: bool) -> Result<(), Error
         quiet: true,
         back: false,
         only_read,
+        made: (!only_read).then(|| tx.now()),
     };
     tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
 }
@@ -107,6 +114,7 @@ pub(super) async fn catch_up(
         quiet,
         back,
         only_read,
+        made,
     }) = CatchUp::deserialize(&effect.payload)
     else {
         return Outcome::Fail("a catch-up of an Arc that reads amiss".into());
@@ -142,8 +150,9 @@ pub(super) async fn catch_up(
         .await;
     let read = project.read_everywhere("at_turn", author, serde_json::json!({}));
     let (mut found, answered, reached) = gathered::<AtTurn>(read.await);
+    let heard = now_ms();
     let whole = mine.is_ok() && answered && reached;
-    // One made now keeps what stands as it was made: it reads no later.
+    // One made now reads once: what stood before it is all it keeps.
     if !whole && !quiet && effect.attempts + 1 < CATCH_UP_TRIES {
         return Outcome::Retry("a machine of the Person's did not answer".into());
     }
@@ -171,6 +180,19 @@ pub(super) async fn catch_up(
         }
         let mut fresh = Vec::new();
         for one in found {
+            // Its own wake may have come first, come next, or have gone
+            // to the Arcs its machine had read before this one was made.
+            if made.is_some_and(|made| came_since(&one, made, heard)) {
+                let wake = ArcWake {
+                    arc,
+                    task: one.task,
+                    cause: one.cause,
+                    mark: one.mark,
+                    told: None,
+                };
+                woken(tx, one.project, true, person, &wake, rule)?;
+                continue;
+            }
             let first = told(tx, arc, by_turn(one.task, one.cause, one.mark))?;
             if first && tells.lets(Some(one.cause)) {
                 fresh.push(one.task);
@@ -219,5 +241,43 @@ pub(super) async fn catch_up(
     match project.write(caught).await {
         Ok(()) => Outcome::Done,
         Err(error) => Outcome::Retry(error.to_string()),
+    }
+}
+
+/// Whether `one`, read by `heard`, came to its Person's turn after `made`:
+/// not one whose engine does not say it. One of another machine may be
+/// taken for later than it is, by the wait for the answers: told of a Task
+/// some seconds older than itself, an Arc misses nothing.
+fn came_since(one: &AtTurn, made: i64, heard: i64) -> bool {
+    let since = one.since.or(one.stood.map(|stood| heard - stood));
+    since.is_some_and(|since| since >= made)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Calls;
+    use banda_kernel::ProjectId;
+
+    // Kept as told, one that ended as the Arc was made would never be told
+    // (#4756).
+    #[test]
+    fn a_new_arc_keeps_as_told_only_what_stood_before_it() {
+        let came = |since, stood| {
+            let one = AtTurn {
+                task: ThreadId::new(),
+                project: ProjectId::new(),
+                cause: Calls::Done,
+                mark: None,
+                since,
+                stood,
+            };
+            came_since(&one, 1_000, 1_500)
+        };
+        assert!(!came(Some(900), None), "it stood before");
+        assert!(came(Some(1_000), None), "it came after");
+        assert!(!came(None, Some(600)), "another machine's stood before");
+        assert!(came(None, Some(300)), "another machine's came after");
+        assert!(!came(None, None), "an engine before says none");
     }
 }

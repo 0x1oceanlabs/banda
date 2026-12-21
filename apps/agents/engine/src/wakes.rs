@@ -45,7 +45,7 @@ use crate::sending::{self, ArcSettings};
 use crate::{elsewhere, plans, starters, store, waits};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, EventFilter, Listener, ModuleProject, Outcome,
-    Participant, PersonId, ProjectId, Refusal, Retry, Right, Tx, Undelivered,
+    Participant, PersonId, ProjectId, Refusal, Retry, Right, Tx, Undelivered, now_ms,
 };
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
@@ -465,6 +465,16 @@ pub struct AtTurn {
     #[serde(default)]
     #[ts(optional)]
     pub mark: Option<TurnId>,
+    /// Since when it calls, in ms since the epoch: said on this machine
+    /// alone, as no machine reads another's clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub since: Option<i64>,
+    /// And to another machine, for how long, in ms. Neither from an engine
+    /// before (#4756).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub stood: Option<i64>,
 }
 
 /// This Project's Tasks of its caller's Person at their turn, but Arcs
@@ -483,15 +493,21 @@ pub async fn at_turn(call: &Call, known: &Known, holds: bool) -> Result<Vec<AtTu
         if let Some(from) = from
             && elsewhere::named(sql, from)?
         {
-            return Ok(None);
+            return Ok(Vec::new());
         }
-        at_turn_in(sql, here, person, holds).map(Some)
+        at_turn_in(sql, here, person, holds)
     };
-    let Some(at_turn) = call.project().read(read).await? else {
-        return Ok(Vec::new());
-    };
-    if call.delivered_from_machine().is_some() {
+    // Before it reads: a Task that comes to its turn meanwhile is in the
+    // answer, or its wake goes to the Arcs as they are now.
+    let away = call.delivered_from_machine().is_some();
+    if away {
         known.forget();
+    }
+    let mut at_turn = call.project().read(read).await?;
+    if away {
+        for one in &mut at_turn {
+            one.stood = one.since.take().map(|since| now_ms() - since);
+        }
     }
     Ok(at_turn)
 }
@@ -516,7 +532,8 @@ fn at_turn_in(
         let (task, stands) = row?;
         let stands = serde_json::from_str::<Stands>(&stands).ok();
         let cause = stands.filter(|stands| counts::for_person(Some(*stands)));
-        let Some(cause) = cause.and_then(|stands| stands.calls) else {
+        let Some((cause, since)) = cause.and_then(|stands| Some((stands.calls?, stands.since)))
+        else {
             continue;
         };
         if starters::acts_for(sql, task)? == Some(person) {
@@ -531,6 +548,8 @@ fn at_turn_in(
                 project: here,
                 cause,
                 mark,
+                since,
+                stood: None,
             });
         }
     }
