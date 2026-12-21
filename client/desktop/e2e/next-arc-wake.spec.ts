@@ -27,6 +27,21 @@ test.afterEach(async () => {
 
 const LINE = "A Task of yours asks you."
 
+/** The cards the Person's `tasks` finds of `task`, across their Projects:
+ * none of one gone, which it may refuse to read too. */
+function cardsOf(window: Window, task: string): unknown[] {
+  try {
+    const found = call(window, "agents.tasks", {
+      scope: "person",
+      task,
+      short: true,
+    }) as { cards?: unknown[]; elsewhere?: unknown[] }
+    return [...(found.cards ?? []), ...(found.elsewhere ?? [])]
+  } catch {
+    return []
+  }
+}
+
 test("an Arc's wake line is followed by the title of the Task it is of, cut before the line's words are, which opens it; one gone since shows the line alone (#4613)", async () => {
   window = await startWindow()
   const { page } = window
@@ -81,7 +96,14 @@ test("an Arc's wake line is followed by the title of the Task it is of, cut befo
   call(window, "agents.archive", { thread: task.id })
   call(window, "agents.delete", { task: task.id })
   await expect.poll(() => threadNamed(window!, task.title)).toBeUndefined()
-  // Shown again: a line read its title as it was shown.
+  expect(cardsOf(window, task.id)).toEqual([])
+  // Its title, shown before it went, reads it again as it is clicked: it
+  // opens nothing, and the line is alone.
+  await sidebar.locator("[data-arc]").click()
+  await card.getByRole("button", { name: /^· / }).click()
+  await expect(card.getByRole("button", { name: /^· / })).toHaveCount(0)
+  await expect(card.getByText(LINE, { exact: true })).toBeVisible()
+  // Shown again, it reads none: the line alone.
   await sidebar.getByRole("option", { name: /^read one,/ }).click()
   await expect(card.getByText("You said: read one")).toBeVisible()
   await sidebar.locator("[data-arc]").click()

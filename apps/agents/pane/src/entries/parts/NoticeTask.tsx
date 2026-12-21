@@ -5,8 +5,10 @@
  * their Projects. Muted, it gives way to the line: the title is cut, never
  * the line's words. It opens the Task as a Task's link does; one the read
  * does not find, as one gone or on a machine not reached, shows nothing.
+ * A line stays shown while its Task goes: clicked, it reads it again, and
+ * one gone since opens nothing and leaves the line alone.
  */
-import { useCallback } from "react"
+import { useCallback, useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { TaskCard, ThreadList } from "@banda/contract/agents"
 import { useRead } from "@banda/ui/hooks/use-read"
@@ -20,8 +22,9 @@ export function NoticeTask({ thread }: { thread: string }) {
     [engine, project, thread]
   )
   const found = useRead(read)
+  const [gone, setGone] = useState(false)
   const card = found.state === "ready" ? found.value : undefined
-  if (!card) return null
+  if (!card || gone) return null
   const opens = openElsewhere(acts.openFrom, {
     project: card.project,
     thread: card.task,
@@ -33,7 +36,12 @@ export function NoticeTask({ thread }: { thread: string }) {
     <button
       type="button"
       disabled={!opens}
-      onClick={opens}
+      onClick={() =>
+        void read().then(
+          (now) => (now ? opens?.() : setGone(true)),
+          () => opens?.()
+        )
+      }
       title={card.title}
       className="min-w-16 flex-1 truncate text-left text-muted-foreground/70 enabled:hover:text-foreground"
     >
