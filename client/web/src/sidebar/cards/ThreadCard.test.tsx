@@ -122,7 +122,7 @@ test("section cards say the question directly and keep the first line clear", ()
   expect(one).not.toContain("lucide-server")
   expect(one).toContain("Plan 2 of 5, a step waits for you")
   const two = show(2)
-  // The words clear only the Mark, starting under the Sign (ADR 0209).
+  // The words clear only the Mark, starting under the Sign (ADR 0211).
   expect(two).toContain("pl-5.5")
   expect(two).not.toContain(">Asks<")
   expect(two).toContain(">Which port for the dev server?</span>")
