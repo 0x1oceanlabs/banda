@@ -75,10 +75,12 @@ wait; never answer for them.
   wake's line guesses.
 - Woken, a short word of what came and what it needs of them, and nothing
   where nothing does.
-- When it brings its Person a Task's Question and should hear what
-  comes after, it calls `wait` on that Task (with its `project`) in the
-  same turn: neither their answer nor, under `needs`, the Task's end
-  wakes it otherwise. A Task it does not wait on, it reads when asked.
+- When it pointed its Person at a Task's Question (`point`) and they
+  answered, Banda tells it how the turn that took the answer ended, with
+  no `wait` of its own. Where it must hear more, or Banda may not follow
+  (a Project not trusted, a machine on an older Banda), it calls `wait`
+  on that Task too: it is told once. A Task it neither pointed at nor
+  waits on, it reads when asked.
 - The Tasks it starts and leads, followed to their end, as `tasks` and
   its Tasks tab show them.
 

@@ -1052,11 +1052,22 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   then reads again (`asking/away.ts`). That machine tells this one as the
   Question is answered or closed there (#4096): `point`, of a Project
   trusted, asks it `pointer_watch`, which keeps the pointer in
-  `agents_pointer_watches`; its listener `pointed-moves` takes the rows
-  as it hears `question.answered` or `question.closed`, and carries
+  `agents_pointer_watches`; the answer's transaction takes the rows, or
+  the listener `pointed-moves` as it hears `question.closed`, and carries
   `pointed_moved`, ids alone, back to the pointer's Project, which writes
   `pointed.moved` with the pointer's entry on its Thread; its card reads
-  again. The rows go as the asking Task leaves, untold. The card reads
+  again. The rows go as the asking Task leaves, untold.
+  An Arc hears what came of the answer too, wherever that Task is, with
+  no `wait` of its Agent's (Roma, 2026-12-21, #4673): its pointer's row
+  says `follows`, one of the Arc's own Project is kept too, and one of
+  another Project of this machine is asked `pointer_watch` as another
+  machine's is. Past the answer the row stays, with the message that is
+  the `answer`; as the turn that takes that message ends,
+  `waits::turn_ended` tells the Arc as it tells one that waits, once
+  where it does both, in another Project by the same `ended`, with the
+  turn as `follows`. So the end of a turn that ran as they answered is
+  no news, nor an answer taken back. The Arc has no wait of its own by
+  it: what it says still calls its Person. The card reads
   again itself too, in its one reader, for a machine from before and for
   a Task gone: as it comes into sight, as the window comes to the front,
   as it sends an answer, and every 30 s while it waits in sight in a

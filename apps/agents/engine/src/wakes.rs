@@ -828,6 +828,35 @@ pub fn reading(sql: &Connection, agent: Option<AgentId>) -> Result<Option<Thread
     Ok(open_arc(sql, arc)?.then_some(arc))
 }
 
+/// Whether `arc` hears now first that `task`'s turn `turn`, which took
+/// the answer to a Question it pointed at, ended (#4673): kept as told, a
+/// week as a wake is, so its news carried again tells it no more. A wake
+/// for that turn's end that comes after it is the same news, and opens no
+/// turn: kept as told too. One that came before, from another machine,
+/// may have told it already. One that is no open Arc here hears nothing.
+pub(crate) fn first_of_answer(
+    tx: &mut Tx<'_>,
+    arc: ThreadId,
+    task: ThreadId,
+    turn: TurnId,
+) -> Result<bool, Error> {
+    if !open_arc(tx.sql(), arc)? {
+        return Ok(false);
+    }
+    let answered = Once {
+        task: task.to_string(),
+        cause: "answered".to_owned(),
+        mark: turn.to_string(),
+    };
+    let first = told(tx, arc, answered)?;
+    if first {
+        for cause in [Calls::Done, Calls::Failed, Calls::Held] {
+            told(tx, arc, by_turn(task, cause, Some(turn)))?;
+        }
+    }
+    Ok(first)
+}
+
 /// Keeps that `arc` was told by `once`, or that it still stands so:
 /// whether it was not told yet.
 fn told(tx: &mut Tx<'_>, arc: ThreadId, once: Once) -> Result<bool, Error> {

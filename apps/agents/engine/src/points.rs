@@ -22,6 +22,10 @@
 //!   holds.
 //! - The Person answers it by the one door, `agents.answer`, in the
 //!   asker's Project (ADR 0191, decisions 5 and 6).
+//! - An Arc hears what came of the answer (Roma, 2026-12-21, #4673): as
+//!   the turn that took it ends, Banda tells the Arc that pointed, as if
+//!   its Agent waited on that Task ([`waits::turn_ended`]). The asking
+//!   Project keeps the pointer for it, an Arc's of its own too.
 //! - A window that cannot read another machine's Project asks `pointed`
 //!   of its own engine with the entry that points (#4091), for the
 //!   Person that Task works for alone. That engine asks the asker's
@@ -38,6 +42,7 @@ use crate::model::{
 use crate::own_asks;
 use crate::starters;
 use crate::store;
+use crate::wakes;
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, EventFilter, Listener, ModuleProject, Outcome,
     Participant, ProjectId, Refusal, Tx,
@@ -84,8 +89,8 @@ pub async fn point(call: &Call, point: Point) -> Result<String, Refusal> {
     };
     // Of a Project not trusted no Agent hears another's Questions move,
     // as none reads them (`away`).
-    let follows = call.project().trusted();
-    (call.command(move |tx| write(tx, author, here, point, asker, follows))).await
+    let trusted = call.project().trusted();
+    (call.command(move |tx| write(tx, author, here, point, asker, trusted))).await
 }
 
 /// The doors of pointing, which `methods!` names in `lib.rs`.
@@ -106,35 +111,31 @@ impl crate::Agents {
         pointing(&call, ask).await
     }
 
-    /// Keeps that a pointer of another machine's Task points at a
+    /// Keeps that a pointer of another Project's Task points at a
     /// Question of this Project that waits, to tell it once as the
-    /// Question moves.
+    /// Question moves, and an Arc what comes of the answer.
     pub(crate) async fn pointer_watch(
         &self,
         call: Call,
         watch: PointerWatch,
     ) -> Result<(), Refusal> {
-        let PointerWatch {
-            task,
-            item,
-            at,
-            entry,
-        } = watch;
-        crate::elsewhere::from_elsewhere(&call, Some(at.project))?;
+        crate::elsewhere::from_elsewhere(&call, Some(watch.at.project))?;
         crate::elsewhere::reads_cards(&call).await?;
+        let here = call.project().id();
         call.command(move |tx| {
-            let (_, question) = asked(tx.sql(), task, item)?;
+            let (_, question) = asked(tx.sql(), watch.task, watch.item)?;
+            store::keep_pointer(tx.sql(), &watch)?;
             if open(&question) {
-                return store::keep_pointer(tx.sql(), item, task, at, entry);
+                return Ok(());
             }
             // It moved before the watch came: told at once.
-            tell_one(tx, task, at, entry)
+            tell(tx, here, watch.item)
         })
         .await
     }
 
-    /// Takes that the Question a pointer of this Project points at, on
-    /// another machine, moved: its window reads it again. Nothing else is
+    /// Takes that the Question a pointer of this Project points at, in
+    /// another, moved: its window reads it again. Nothing else is
     /// written, and nothing of a pointer at another Project's Question
     /// than the one it came from.
     pub(crate) async fn pointed_moved(
@@ -160,35 +161,40 @@ impl crate::Agents {
 }
 
 /// What `pointer_watch` takes: the pointer `entry` of Task `at` points at
-/// Question `item` of this Project's Task `task`.
+/// Question `item` of this Project's Task `task`; an Arc's `follows` what
+/// comes of the answer, which an engine from before neither says nor reads.
 #[derive(Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct PointerWatch {
-    task: ThreadId,
-    item: ItemId,
-    at: Place,
-    entry: ItemId,
+    pub(crate) task: ThreadId,
+    pub(crate) item: ItemId,
+    pub(crate) at: Place,
+    pub(crate) entry: ItemId,
+    #[ts(as = "Option<bool>", optional)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) follows: bool,
 }
 
-/// The listener of the Questions another machine's Task points at.
+/// The listener of the Questions pointed at that close unanswered.
 pub const LISTENER: &str = "pointed-moves";
 
-/// The effect that carries to a pointer of another machine that its
+/// The effect that carries to a pointer of another Project that its
 /// Question moved.
 pub const MOVED: &str = "pointed-moved";
 
-/// The effect that asks the asking Project, of another machine, to say
+/// The effect that asks the asking Project, another than this, to say
 /// when the Question a pointer points at moves (#4096). One that does not
 /// keep it, as an engine from before, leaves the card to read it again by
 /// itself.
 pub const WATCH: &str = "pointer-watch";
 
-/// The facts [`moves`] hears: a Question answered or closed.
+/// The facts [`moved`] hears: a Question closed. One answered is told as
+/// its answer is written (`agents.answer`), before a turn takes it.
 pub fn moves() -> EventFilter {
     EventFilter {
         module: Some("agents".into()),
         subject: None,
-        kinds: Some(vec!["question.answered".into(), "question.closed".into()]),
+        kinds: Some(vec!["question.closed".into()]),
     }
 }
 
@@ -198,24 +204,27 @@ struct Of {
     item: ItemId,
 }
 
-/// Queues, for each pointer kept at a Question answered or closed, that it
-/// moved, once: its ack is written with it.
+/// Queues, for each pointer kept at a Question closed, that it moved,
+/// once: its ack is written with it.
 pub async fn moved(mut heard: Listener) {
     loop {
         let event = match heard.next().await {
             Ok(Some(event)) => event,
             Ok(None) => return,
             Err(error) => {
-                tracing::warn!(%error, "the pointers of other machines stopped hearing their Questions");
+                tracing::warn!(%error, "the pointers at Questions stopped hearing them close");
                 return;
             }
         };
-        let write = heard.react(event, |tx, event| {
+        let Some(here) = heard.project().map(|project| project.id()) else {
+            return;
+        };
+        let write = heard.react(event, move |tx, event| {
             let of = Of::deserialize(&event.payload).ok();
-            of.map_or(Ok(()), |of| tell(tx, of.item))
+            of.map_or(Ok(()), |of| tell(tx, here, of.item))
         });
         if let Err(error) = write.await {
-            tracing::warn!(%error, "a pointer of another machine was not told its Question moved");
+            tracing::warn!(%error, "a pointer was not told its Question closed");
             return;
         }
     }
@@ -259,29 +268,30 @@ pub struct PointedMove {
     entry: ItemId,
 }
 
-/// Queues for each pointer kept at Question `item` that it moved.
-fn tell(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
-    for (task, at, entry) in store::take_pointers(tx.sql(), item)? {
-        tell_one(tx, task, at, entry)?;
+/// Queues for each pointer kept at Question `item` that it moved: as it
+/// closes, and as its answer is written, once the message that takes it to
+/// its Task is. Not to a Project this one's Person holds or refuses by
+/// name, as no card goes there either; nor `here`, whose window reads it.
+pub(crate) fn tell(tx: &mut Tx<'_>, here: ProjectId, item: ItemId) -> Result<(), Error> {
+    let pointers = store::take_pointers(tx.sql(), item)?;
+    let Some(first) = pointers.first() else {
+        return Ok(());
+    };
+    let Some(agent) = store::agent_of(tx.sql(), first.task)? else {
+        return Ok(());
+    };
+    for watch in pointers {
+        let (at, entry) = (watch.at, watch.entry);
+        if at.project == here || crate::elsewhere::named(tx.sql(), at.project)? {
+            continue;
+        }
+        let moved = PointedMove {
+            thread: at.thread,
+            entry,
+        };
+        carry(tx, MOVED, entry, agent, at.project, moved)?;
     }
     Ok(())
-}
-
-/// Queues that the Question of Task `task`, which the pointer `entry` of
-/// Task `at` points at, moved: not to a Project this one's Person holds
-/// or refuses by name, as no card goes there either.
-fn tell_one(tx: &mut Tx<'_>, task: ThreadId, at: Place, entry: ItemId) -> Result<(), Error> {
-    if crate::elsewhere::named(tx.sql(), at.project)? {
-        return Ok(());
-    }
-    let Some(agent) = store::agent_of(tx.sql(), task)? else {
-        return Ok(());
-    };
-    let moved = PointedMove {
-        thread: at.thread,
-        entry,
-    };
-    carry(tx, MOVED, entry, agent, at.project, moved)
 }
 
 /// Carries a queued [`WATCH`] or [`MOVED`] to `method` of its Project.
@@ -322,7 +332,7 @@ fn write(
     here: ProjectId,
     point: Point,
     asker: Option<Asker>,
-    follows: bool,
+    trusted: bool,
 ) -> Result<String, Error> {
     let Point {
         task,
@@ -378,17 +388,22 @@ fn write(
         points,
     };
     crate::emit(tx, Participant::Agent(agent), thread, &fact)?;
-    if away && follows {
-        let at = Place {
+    let watch = PointerWatch {
+        task,
+        item,
+        at: Place {
             project: here,
             thread,
-        };
-        let watch = PointerWatch {
-            task,
-            item,
-            at,
-            entry: entry.id,
-        };
+        },
+        entry: entry.id,
+        // An Arc of a Project not trusted wakes for nothing.
+        follows: trusted && wakes::reading(tx.sql(), Some(agent))?.is_some(),
+    };
+    if project == here {
+        if watch.follows {
+            store::keep_pointer(tx.sql(), &watch)?;
+        }
+    } else if trusted && (away || watch.follows) {
         carry(tx, WATCH, entry.id, agent, project, watch)?;
     }
     Ok(said.to_owned())

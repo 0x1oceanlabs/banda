@@ -634,12 +634,13 @@ pointed: CallMethod<PointedAsk, Pointed>,
  */
 pointing: CallMethod<PointingAsk, Array<PointerWaits>>, 
 /**
- * Keeps that a pointer of another machine's Task points at a
- * Question here, to tell it as the Question moves (#4096).
+ * Keeps that a pointer of another Project's Task points at a
+ * Question here, to tell it as the Question moves (#4096), and
+ * an Arc what comes of the answer (#4673).
  */
 pointer_watch: CommandMethod<PointerWatch, null>, 
 /**
- * That a Question a pointer here points at, on another machine,
+ * That a Question a pointer here points at, in another Project,
  * moved there: its window reads it again (#4096).
  */
 pointed_moved: CommandMethod<PointedMove, null>, 

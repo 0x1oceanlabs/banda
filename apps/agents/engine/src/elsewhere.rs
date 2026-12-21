@@ -696,6 +696,11 @@ pub struct Ended {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     trusted: Option<bool>,
+    /// The turn that ended, where it took the answer to a Question that
+    /// `thread`, an Arc, pointed at: told once, waited for or not (#4673).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    follows: Option<TurnId>,
 }
 
 /// The [`ENDED`] effect: `ended`, for a Task of the Project `to`, by
@@ -791,13 +796,14 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Waiting, Refusal> {
 /// Queues for `watcher`, a Task of another Project, that a turn of
 /// `thread`, whose Agent is `agent`, ended, or that it left, as `news`
 /// says; with none, for the Task that asked for that turn, whose answer
-/// is its news.
+/// is its news. `follows` is that turn, for an Arc that follows it.
 pub fn end_watch(
     tx: &mut Tx<'_>,
     agent: AgentId,
     thread: ThreadId,
     watcher: Place,
     news: Option<&str>,
+    follows: Option<TurnId>,
 ) -> Result<(), Error> {
     let end = End {
         id: CommandId::new(),
@@ -809,6 +815,7 @@ pub fn end_watch(
             news: news.map(str::to_owned),
             // Said as it is carried, as the Project's trust stands then.
             trusted: None,
+            follows,
         },
     };
     // In a line of its own: behind one that is tried again, no answer to
@@ -864,6 +871,7 @@ pub async fn ended(call: Call, ended: Ended) -> Result<(), Refusal> {
         on,
         news,
         trusted,
+        follows,
     } = ended;
     let news = news.filter(|_| call.project().trusted());
     let from = call.delivered_from();
@@ -887,7 +895,7 @@ pub async fn ended(call: Call, ended: Ended) -> Result<(), Refusal> {
             }
         };
         let news = left_out.map(|why| waits::left_out(on, why)).or(news);
-        waits::ended_elsewhere(tx, author, thread, on, news.as_deref())
+        waits::ended_elsewhere(tx, author, thread, on, news.as_deref(), follows)
     })
     .await
 }
