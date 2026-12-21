@@ -135,6 +135,21 @@ pub fn from_agent(
     )
 }
 
+/// How a turn that ended in `state` ended, in its Person's words, as a
+/// wait on its Task tells them (#4731): asked of the state, never by its
+/// name.
+pub fn ended_how(state: TurnState) -> &'static str {
+    if state.done() {
+        "ended its turn"
+    } else if state.stopped() {
+        "ended its turn, which was stopped"
+    } else if state.failed() {
+        "ended its turn, which failed"
+    } else {
+        "ended its turn, which was cut off"
+    }
+}
+
 /// What goes back to the Thread that asked when the turn it opened ends:
 /// the turn's last reply, or how it ended and why.
 pub fn answer_of(state: TurnState, reason: Option<&str>, reply: Option<String>) -> String {
