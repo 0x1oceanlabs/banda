@@ -124,7 +124,7 @@ export class Stack {
   /** Whether a part over the Panes took the keys before any Pane had them. */
   #over = false
   /** The Pane in front in the card, once the list lay across it under a
-   * part over the Panes, for as long as one shows. */
+   * part over the Panes, until a Pane has the keys again. */
   #seenAgain: string | undefined
   /** Who hears `held` change. */
   #told = new Set<() => void>()
@@ -152,11 +152,9 @@ export class Stack {
   show(shown: Shown): () => void {
     this.#shown.push(shown)
     this.#over ||= shown.keys && OVER.has(shown.layer) && !this.#paneHad
-    this.#across()
     this.#tell()
     return () => {
       this.#shown = this.#shown.filter((one) => one !== shown)
-      if (!this.#covers()) this.#seenAgain = undefined
       this.#back(rootOf(shown.part))
       this.#places.delete(shown.part)
       this.#tell()
@@ -174,26 +172,18 @@ export class Stack {
    * the card goes under such a part (#4838): another, which the Person
    * asked for meanwhile, as a new Task, takes them. */
   held(entry: string): boolean {
-    if (entry === this.#seenAgain) return true
-    if (this.#paneHad || !this.#over) return false
-    const at = focusNow()
-    return (
-      this.#covers() ||
-      (at !== null && at.matches(FIELDS) && at.closest(PART) === null)
-    )
-  }
-
-  /** Whether a part that takes the keys lies over the Panes. */
-  #covers(): boolean {
-    return this.#shown.some((one) => one.keys && OVER.has(one.layer))
-  }
-
-  /** The list lies across the card under such a part, whichever came
-   * first: the Pane in front there leaves it the keys. */
-  #across() {
-    if (this.#covers() && document.querySelector(LIST_ACROSS))
+    const covers = this.#shown.some((one) => one.keys && OVER.has(one.layer))
+    // Asked as the Pane is drawn, so as the list goes the page has it
+    // still, and the Pane in front under it, whichever that is by now.
+    if (covers && document.querySelector(LIST_ACROSS))
       this.#seenAgain =
         document.querySelector<HTMLElement>(COVERED)?.dataset.tile
+    if (entry !== this.#seenAgain && (this.#paneHad || !this.#over))
+      return false
+    const at = focusNow()
+    return (
+      covers || (at !== null && at.matches(FIELDS) && at.closest(PART) === null)
+    )
   }
 
   /** Another took the place under the Top layer, as the list across the
@@ -201,7 +191,6 @@ export class Stack {
    * Look, whose Esc the list would take, or a popup that gives them back
    * itself; as that part goes, they do. */
   settle(): void {
-    this.#across()
     const at = document.activeElement
     if (this.#shown.length > 0 || at?.closest(POPUP)) return
     const to = under()
@@ -211,19 +200,23 @@ export class Stack {
   /** Settles, and for as long as that one stands there, keys that fall
    * to nothing go to it (#4838): what is no part of the stack, as the
    * overview, the question before a Pane closes or a menu of the card,
-   * gives them back to a tile, which takes none under it. Gives what
-   * stops it. */
+   * gives them back to a tile, which takes none under it. A popup that is
+   * open still keeps its own, as a dialog whose button rests while it
+   * works. Gives what stops it. */
   stand(): () => void {
     this.settle()
     let asked: number | undefined
     // On the next draw: what goes may give them to another place yet.
-    const onFall = (event: FocusEvent) => {
-      if (event.relatedTarget !== null || asked !== undefined) return
+    const onFall = ({ target, relatedTarget }: FocusEvent) => {
+      if (relatedTarget !== null || !(target instanceof Element)) return
+      const popup = target.closest<HTMLElement>(POPUP)
+      if (asked !== undefined) cancelFrame(asked)
       asked = onDraw(() => {
         asked = undefined
-        // Nor from under a popup that is still open, as a dialog whose
-        // button rests while it works.
-        if (!focusNow() && !document.querySelector(POPUP)) this.settle()
+        if (focusNow()) return
+        if (popup?.isConnected && popup.matches(POPUP))
+          popup.focus({ preventScroll: true })
+        else this.settle()
       })
     }
     document.addEventListener("focusout", onFall, true)
@@ -298,10 +291,14 @@ export class Stack {
     const part = target.closest(PART)?.getAttribute("data-top")
     if (part) this.#places.set(part, place)
     else if (staysAt(target)) this.#home = place
-    // Until a Pane had the keys, where they go may hold or free it.
-    if (this.#paneHad) return
-    this.#paneHad = target.closest("[data-tile]") !== null
-    if (this.#over) this.#tell()
+    // While a Pane leaves them alone, where they go may hold or free it.
+    const holds =
+      this.#seenAgain !== undefined || (!this.#paneHad && this.#over)
+    if (target.closest("[data-tile]")) {
+      this.#paneHad = true
+      this.#seenAgain = undefined
+    }
+    if (holds) this.#tell()
   }
 
   /** The focus leaves `target`: the place there keeps its caret. */
