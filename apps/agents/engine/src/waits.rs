@@ -78,7 +78,7 @@ use crate::rules::message::own_thread;
 use crate::rules::title::{one_line, start};
 use crate::rules::to_thread::IN_A_ROW;
 use crate::{elsewhere, emit, laters, store, times, writer};
-use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
+use banda_kernel::{AgentId, Error, Participant, Refusal, Tx, hidden};
 use rusqlite::Connection;
 
 /// How long a wait lasts with no news of its subject, in milliseconds:
@@ -416,10 +416,12 @@ fn watch_ended(title: &str, thread: ThreadId, what: &str) -> String {
     format!("Task {title} ({thread}) {what}, and the watch on it ended with that.")
 }
 
-/// A Task's `title` as its Person reads it in a line: as it is, in quotes
-/// and one line of [`TITLE`] characters.
+/// A Task's `title` as its Person reads it in a line: in quotes, one line
+/// of [`TITLE`] characters, with none that does not show as itself.
 fn titled(title: &str) -> String {
-    format!("\"{}\"", label_of(title))
+    let line = label_of(title);
+    let shown: String = line.chars().filter(|&c| !hidden(c)).collect();
+    format!("\"{shown}\"")
 }
 
 /// The same as an Agent reads it, no quote of its own ending it.
@@ -599,7 +601,7 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
 fn called(on: &WaitsOn) -> String {
     match on.source == TASK && on.label != ELSEWHERE {
         true => titled(&on.label),
-        false => on.label.clone(),
+        false => label_of(&on.label),
     }
 }
 
@@ -746,7 +748,7 @@ fn came_to_person(labels: Vec<String>, was_due: Option<&str>) -> String {
     };
     match was_due {
         None => came,
-        Some(_) if many => format!("{came} Not all on time: {off}"),
+        Some(_) if many => format!("{came} At least one was late: {off}"),
         Some(due) => format!("{came} It was due at {due}, but {off}"),
     }
 }
@@ -964,8 +966,8 @@ mod tests {
         let two = vec!["Dec 21, 09:00".into(), "every 1 h".into()];
         assert_eq!(
             came_to_person(two, Some("Dec 21, 08:00")),
-            "The times this Agent waited for have come: Dec 21, 09:00 and every 1 h. Not all on \
-             time: this machine was asleep or Banda was off."
+            "The times this Agent waited for have come: Dec 21, 09:00 and every 1 h. At least \
+             one was late: this machine was asleep or Banda was off."
         );
     }
 
@@ -983,6 +985,9 @@ mod tests {
         let task = on(TASK, "Fix \"Save\"");
         let other = on(TASK, ELSEWHERE);
         assert_eq!(names(&[other]), "a Task of another Project");
+        // No character that turns the line's end around, or cuts it off.
+        assert_eq!(titled("Fix\n\u{202e}the bar"), "\"Fix the bar\"");
+        assert!(names(&[on("app", &"x".repeat(500))]).len() < 100);
         assert_eq!(names(&[pull.clone(), task]), "#7 and \"Fix \"Save\"\"");
         assert_eq!(names(&vec![pull; 5]), "#7, #7, #7 and 2 more");
     }
