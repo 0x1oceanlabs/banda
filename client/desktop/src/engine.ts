@@ -344,28 +344,35 @@ export const engineLayer = (
       )
       // The pairing of the running engine, one at a time.
       const pairing = yield* FiberHandle.make()
-      /** Says why this window is not paired, and `then` what to do, to
-       * the page and, once for each new why, to the log. */
-      const notPaired = ({ cause, said }: NotLetIn, then = TRIES_AGAIN) => {
+      // A retry can get a different ID. Keep the last one for the log
+      // alone, never for a new session.
+      let lastDevice: string | undefined
+      const pairingHere = () =>
+        `banda: pairing window machine=local device=${lastDevice ?? "unknown"}`
+      /** Say every failed attempt in the log. Only a new reason changes
+       * what the page shows. */
+      const notPaired = (
+        { cause, said, code }: NotLetIn & { code?: Code },
+        then = TRIES_AGAIN
+      ) => {
         const message = `${NOT_JOINED_HERE}: ${said.replace(/\.?$/, ".")} ${then}`
-        return SubscriptionRef.get(forPage).pipe(
-          Effect.flatMap((was) =>
+        return Effect.gen(function* () {
+          yield* Console.error(
+            `${pairingHere()} failed code=${code ?? cause} words=${JSON.stringify(said.slice(0, 512))}`
+          )
+          const was = yield* SubscriptionRef.get(forPage)
+          if (
             Option.exists(
               was,
               (at) => at instanceof NotJoined && at.message === message
             )
-              ? Effect.void
-              : Effect.andThen(
-                  SubscriptionRef.set(
-                    forPage,
-                    Option.some(
-                      new NotJoined({ message, notLetIn: { cause, said } })
-                    )
-                  ),
-                  Console.error(`banda: ${message}`)
-                )
           )
-        )
+            return
+          yield* SubscriptionRef.set(
+            forPage,
+            Option.some(new NotJoined({ message, notLetIn: { cause, said } }))
+          )
+        })
       }
       // The host key the running engine proves at its door.
       let hostKey: string | undefined
@@ -402,9 +409,22 @@ export const engineLayer = (
             "Quit Banda and open it again."
           )
         hostKey = proves
-        return Effect.tryPromise({
-          try: (given) => paired(clientNow(), key, given),
-          catch: notLetInBy,
+        return Effect.gen(function* () {
+          yield* Console.info(`${pairingHere()} attempt`)
+          const here = clientNow()
+          return yield* Effect.tryPromise({
+            try: (given) => paired(here, key, given),
+            catch: (error) => {
+              const status = here.status
+              const refusal =
+                error instanceof EngineRefused
+                  ? error.refusal
+                  : status.state === "refused"
+                    ? status.refusal
+                    : undefined
+              return { ...notLetInBy(error), code: refusal?.code }
+            },
+          })
         }).pipe(
           Effect.timeoutOrElse({
             duration: PAIRS_WITHIN,
@@ -418,6 +438,10 @@ export const engineLayer = (
           // Its schedule never ends: the run's end interrupts it.
           Effect.retry({ schedule: PAIRED_AGAIN }),
           Effect.orDie,
+          Effect.tap((device) => {
+            lastDevice = device
+            return Console.info(`${pairingHere()} paired`)
+          }),
           Effect.flatMap((device) =>
             SubscriptionRef.set(
               forPage,

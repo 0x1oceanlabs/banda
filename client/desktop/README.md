@@ -30,7 +30,10 @@ page is one part of. A change to main changes this page in the same PR.
   a desktop, by this device's key), and nothing else, so the page holds
   no key and never the owner secret (P1-12, #3566). While it is not
   paired, main tries again, and after one try (10 s at most) the page
-  shows this machine away in its words, with what to do. Main tells the
+  shows this machine away in its words, with what to do. Each try here
+  and request to pair again there goes in `window.log`, with the machine,
+  the device ID when known and the code and words of a refusal (#3037).
+  Main tells the
   page this machine's own engine first of the hosts (`hosts.current`,
   `hosts.listen`), as the host with no name (#3583): connecting, live,
   stopped, or refused in those words and why (`notLetIn`: older, taken,

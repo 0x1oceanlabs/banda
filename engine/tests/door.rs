@@ -150,7 +150,10 @@ fn banda(dir: &tempfile::TempDir, args: &[&str]) -> Command {
         .env("BANDA_CACHE", at("cache"))
         .env("BANDA_THUMBNAILS", "")
         // With each push that did not go, and to which device.
-        .env("BANDA_LOG", "warn,banda_notifications=info")
+        .env(
+            "BANDA_LOG",
+            "warn,banda_notifications=info,banda_network=info",
+        )
         // A title's run would open a session of its own, whose shells a
         // test reads (ADR 0118).
         .env("BANDA_AUTO_TITLE", "off")
@@ -369,6 +372,40 @@ async fn a_window_pairs_itself_and_comes_in_at_the_door_until_it_is_removed() {
         engine.banda(&["devices", "list"])["ok"]["devices"],
         json!([])
     );
+
+    // One pairing even though the window asked twice, one removal
+    // and one refused hello. The session ending is no second refusal.
+    let log = logged(&engine);
+    let id = device["id"].as_str().unwrap();
+    for (event, by) in [
+        ("device paired", "console"),
+        ("device removed", "console"),
+        ("device refused as revoked", "door"),
+    ] {
+        let mut lines = log.lines().filter(|line| line.contains(event));
+        let line = lines.next().unwrap_or_else(|| panic!("missing {event}"));
+        assert!(lines.next().is_none(), "repeated {event}");
+        assert!(line.contains(&format!("device={id}")));
+        assert!(line.contains(&format!("name={name:?}")));
+        assert!(line.contains("kind=Desktop"));
+        assert!(line.contains(&format!("by={by}")));
+        assert!(!line.contains(&public(&key)) && !line.contains(&host_key));
+    }
+
+    // A window can have been paired under a new ID at home. The log
+    // names both the device here and the ID that knocked there.
+    let other = banda_kernel::DeviceId::new();
+    let (_, after) = come_in(engine.door(), &json!(other), &key).await;
+    assert_eq!(after["reason"]["code"], "revoked", "{after}");
+    let log = logged(&engine);
+    let refused: Vec<_> = log
+        .lines()
+        .filter(|line| line.contains("device refused as revoked"))
+        .collect();
+    assert_eq!(refused.len(), 2);
+    assert!(refused[1].contains(&format!("device={id}")));
+    assert!(refused[1].contains(&format!("hello={other}")));
+    assert!(!refused[1].contains(&public(&key)));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1416,9 +1453,36 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
     let (_, after) = come_in_from(mac.door(), &device, &phone, None).await;
     assert_eq!(after["reason"]["code"], "revoked", "{after}");
 
-    // The Mac removed from the network keeps none of it.
+    // A window goes with the machine removed. A phone stays, and
+    // neither the phone nor the device removed above is reported now.
+    let window = mac.banda(&["devices", "add", "--self", "--key", &public(&key())]);
+    let log = mac.banda(&["call", "network.log"]);
+    call(&arc, "network.take", json!({ "entries": log["ok"] }));
+    arc.banda(&[
+        "devices",
+        "add",
+        "--key",
+        &public(&key()),
+        "--kind",
+        "phone",
+        "--name",
+        "Other",
+    ]);
+    let before = logged(&arc);
     let gone = json!({ "host_key": mac.host_key() });
     call(&arc, "network.remove_machine", gone);
+    let after = logged(&arc);
+    let lines: Vec<_> = after
+        .strip_prefix(&before)
+        .unwrap()
+        .lines()
+        .filter(|line| line.contains("device removed"))
+        .collect();
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].contains(window["ok"]["id"].as_str().unwrap()));
+    assert!(lines[0].contains("by=console"));
+
+    // The Mac removed from the network keeps none of it.
     let log = arc.banda(&["call", "network.log"]);
     call(&mac, "network.take", json!({ "entries": log["ok"] }));
     let listed = mac.banda(&["devices", "list"]);
@@ -2449,6 +2513,18 @@ async fn a_person_removes_their_own_device_and_no_other() {
     assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
     let said = commanded(&mut session, "network.remove_own", None, remove(&second)).await;
     assert_eq!(said["ok"], json!({ "removed": "gone" }), "{said}");
+    let log = logged(&engine);
+    let id = format!("device={}", second.as_str().unwrap());
+    let by = format!("by={}", phone.as_str().unwrap());
+    for event in ["device paired", "device removed"] {
+        let mut lines = log
+            .lines()
+            .filter(|line| line.contains(event) && line.contains(&id));
+        let line = lines.next().unwrap_or_else(|| panic!("missing {event}"));
+        assert!(lines.next().is_none(), "repeated {event}");
+        assert!(line.contains(&by) && line.contains("Ann's tablet"));
+        assert!(!line.contains(&public(&tablet)) && !line.contains(&theirs));
+    }
     let names = || {
         let listed = engine.banda(&["devices", "list"]);
         let devices = listed["ok"]["devices"].as_array().unwrap().iter();
@@ -2746,7 +2822,7 @@ async fn a_viewer_is_answered_no_secret_and_has_no_work_done() {
     std::fs::write(&serve, listens).unwrap();
     let mut server = Command::new("node")
         .args([serve.as_os_str(), "sk-typed-after".as_ref()])
-        .env(banda_kernel::PROJECT_VARIABLE, &work)
+        .envs(banda_kernel::project_env(work.parse().unwrap()))
         .spawn()
         .unwrap();
     let named = servers_of(&mut session, &work).await;
@@ -4244,7 +4320,6 @@ async fn a_phone_takes_pushes(engine: &Engine) -> Socket {
 }
 
 /// What the engine wrote in its log.
-#[cfg(unix)]
 fn logged(engine: &Engine) -> String {
     std::fs::read_to_string(engine.dir.path().join("state/logs/engine.log")).unwrap_or_default()
 }

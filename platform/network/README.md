@@ -33,6 +33,14 @@ machine's own: no other machine hears them. They and `met` (below) are
 declared once, as `Fact` in `engine/src/lib.rs`: their kinds, version
 and payloads, which the contract's `network/Fact.ts` is written from.
 
+A pairing or removal made here writes one line in `engine.log`, for
+the owner's devices (`engine/src/pairing.rs`) and for a member's
+(`engine/src/invited.rs`). So does each proved hello refused as revoked.
+The line gives the device ID, name and kind, and who acted, by device
+ID or as the console, the door or a change of membership. It includes
+no key. Asking to pair the same device again makes no second record
+or line (#3037).
+
 Who is paired is the network's log (ADR 0164; `engine/src/log.rs`),
 `network.json` in the state: entries this machine signs with its host
 key, each naming those it follows by their hashes. Its first entry

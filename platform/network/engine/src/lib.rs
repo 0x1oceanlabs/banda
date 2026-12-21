@@ -74,6 +74,7 @@ mod log;
 pub mod meeting;
 mod mine;
 mod nearby;
+mod pairing;
 mod pipe;
 mod printed;
 mod push;
@@ -107,6 +108,7 @@ use keys::{host_key_fits, is_key, key_bytes, machine_named};
 pub use log::{Entry, SaidLogin};
 pub use mine::{Mine, RemovedOwn};
 pub use nearby::{Near, door_line};
+use pairing::actor;
 pub use push::{Pushed, Subscription};
 pub use quiet::{Carried, Carry, Quiet, Quieted, Quieting};
 pub use road::Road;
@@ -796,94 +798,6 @@ impl Paired {
         self.listed().into_iter().map(named).collect()
     }
 
-    /// Pairs the device `add` describes in the network's log, by `by`'s
-    /// session, none for the console, `invited` where an invitation `by`
-    /// made let it in. One paired already by that key, from that origin,
-    /// stays as it is, and is answered: a window that pairs itself again
-    /// makes no second record.
-    fn pair(
-        &self,
-        owner: Owner,
-        add: Add,
-        by: Option<DeviceId>,
-        invited: bool,
-    ) -> Result<PairedDevice, Refusal> {
-        let (name, origin) = fitting(&add)?;
-        let _changing = self.0.changing.lock().unwrap();
-        self.no_machine(&add.key)?;
-        self.not_removed(&add)?;
-        // A window its own main paired again here, which counts here alone,
-        // is no pairing a code at this door makes the network's.
-        let own_alone = || {
-            let log = self.0.log.lock().unwrap();
-            let live = |one: &&log::Member| one.removed_at.is_none() && one.device.key == add.key;
-            (log.read().devices.iter()).any(|one| live(&one) && one.only_at.is_some())
-        };
-        let already = self.find(|one| one.removed_at.is_none() && one.key == add.key);
-        if let Some(already) = already.filter(|_| add.here || !own_alone()) {
-            if already.person.is_some() {
-                return Err(Refusal::conflict(
-                    "This key is paired already, as a member's device. Remove that device first.",
-                ));
-            }
-            return match already.origin == origin {
-                // This machine's own window, which the network had before
-                // as a device of another machine's: said once.
-                true if add.here && !already.here => {
-                    let key = already.key.clone();
-                    self.record(owner, by, log::Does::Window { key })?;
-                    Ok(PairedDevice {
-                        here: true,
-                        ..already
-                    })
-                }
-                true => Ok(already),
-                // Its sessions come from where it paired: another origin
-                // is another device, which this key cannot be too.
-                false => Err(Refusal::conflict(format!(
-                    "This key is paired already, as {}. Remove that device first.",
-                    already.name
-                ))),
-            };
-        }
-        let device = log::Joined {
-            id: DeviceId::new(),
-            key: add.key,
-            name,
-            kind: add.kind,
-            origin,
-            window_of: add.here.then(|| self.host_key_text()),
-            invited,
-        };
-        let id = device.id;
-        self.record(owner, by, log::Does::Add { device })?;
-        let known = self.0.known.lock().unwrap();
-        (known.iter().find(|one| one.id == id).cloned()).ok_or_else(Refusal::internal)
-    }
-
-    /// Refused where `key` is a machine's host key: a removal names its
-    /// member by the key alone.
-    fn no_machine(&self, key: &str) -> Result<(), Refusal> {
-        match (self.0.log.lock().unwrap().read().machines.iter()).any(|one| one.key == key) {
-            true => Err(Refusal::conflict(
-                "This key is a machine's host key: a device has a key of its own.",
-            )),
-            false => Ok(()),
-        }
-    }
-
-    /// Removes the network's device `device`, by `by`'s session, none for
-    /// the console: its record stays, marked, and its sessions end.
-    fn remove(&self, owner: Owner, device: DeviceId, by: Option<DeviceId>) -> Result<(), Refusal> {
-        let _changing = self.0.changing.lock().unwrap();
-        let live = |one: &&PairedDevice| one.id == device && one.removed_at.is_none();
-        let key = (self.0.known.lock().unwrap().iter().find(live)).map(|one| one.key.clone());
-        let Some(key) = key else {
-            return Err(Refusal::not_found("This machine has no such device."));
-        };
-        self.record(owner, by, log::Does::Remove { key })
-    }
-
     /// Counts up as a device is paired, handed machines or removed, and
     /// as one says where its pushes go.
     pub fn changes(&self) -> watch::Receiver<u64> {
@@ -956,15 +870,16 @@ impl Paired {
     /// not kept is not made.
     fn record(&self, _: Owner, by: Option<DeviceId>, does: log::Does) -> Result<(), Refusal> {
         let mut log = self.0.log.lock().unwrap();
+        let removal = matches!(does, log::Does::Remove { .. }).then(|| actor(by));
         log.write(&self.0.host, now_ms(), by, does)
             .map_err(internal)?;
-        self.settled(&mut log)
+        self.settled(&mut log, removal.as_deref())
     }
 
     /// Has the door read the devices as `log`, changed, has them, and ends
     /// the sessions of those it let go of ([`Paired::settle`]).
-    fn settled(&self, log: &mut log::Log) -> Result<(), Refusal> {
-        if self.settle(log)? {
+    fn settled(&self, log: &mut log::Log, removed_by: Option<&str>) -> Result<(), Refusal> {
+        if self.settle(log, removed_by)? {
             self.ended();
         }
         Ok(())
@@ -974,7 +889,7 @@ impl Paired {
     /// it let go of any, whose sessions are to end. A machine the network
     /// removed signs for it no more: it lets go of that log, put aside,
     /// and begins a network of its own, where its devices join again.
-    fn settle(&self, log: &mut log::Log) -> Result<bool, Refusal> {
+    fn settle(&self, log: &mut log::Log, removed_by: Option<&str>) -> Result<bool, Refusal> {
         let host_key = self.host_key_text();
         if !log.read().signs(&host_key) {
             let now = now_ms();
@@ -994,6 +909,13 @@ impl Paired {
         };
         let lost: Vec<DeviceId> = (known.iter())
             .filter(|one| one.removed_at.is_none() && !live(&read, one.id))
+            // A local removal may be a machine's. Its own windows go
+            // with it. A change of IDs as two logs meet is no removal.
+            .inspect(|one| {
+                if let Some(by) = removed_by {
+                    one.report("device removed", by);
+                }
+            })
             .map(|one| one.id)
             .collect();
         // Before who pushes reads the new ids.
@@ -1357,6 +1279,24 @@ impl Devices for Paired {
 
     fn removals(&self) -> watch::Receiver<u64> {
         self.0.removals.subscribe()
+    }
+
+    fn refused_revoked(&self, id: DeviceId, key: &[u8; 32]) {
+        let key = URL_SAFE_NO_PAD.encode(key);
+        let removed = |one: &PairedDevice| one.removed_at.is_some() && one.key == key;
+        // A window paired again at home can have a new ID at this
+        // door. Its proved key names our last record of that device.
+        let device = self.find(|one| one.id == id && removed(one)).or_else(|| {
+            let known = self.0.known.lock().unwrap();
+            known
+                .iter()
+                .filter(|one| removed(one))
+                .max_by_key(|one| one.removed_at)
+                .cloned()
+        });
+        if let Some(device) = device {
+            device.report(format_args!("device refused as revoked hello={id}"), "door");
+        }
     }
 
     fn removed_keys(&self) -> Vec<[u8; 32]> {
@@ -2113,7 +2053,7 @@ impl NetworkModule {
             went::say(tx, &device.to_string(), by)?;
             // A guest is expected no more, and keeps no record; a member's
             // device is removed apart; the network's, only by its owner.
-            if paired.unexpect(device)? || paired.remove_apart(device)? {
+            if paired.unexpect(device)? || paired.remove_apart(device, gesture)? {
                 return Ok(());
             }
             Ok(paired.remove(owner?, device, gesture)?)
@@ -4075,7 +4015,7 @@ mod tests {
         // Removed, her laptop is told so and its sessions end.
         let mut removals = paired.removals();
         removals.borrow_and_update();
-        paired.remove_apart(laptop.device).unwrap();
+        paired.remove_apart(laptop.device, None).unwrap();
         assert!(removals.has_changed().unwrap());
         assert!(paired.device(laptop.device).unwrap().removed);
         assert!(!paired.pairs(&[2u8; 32]));

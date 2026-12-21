@@ -428,7 +428,7 @@ impl Paired {
     /// Has `log` take in `entries`, and the door read the devices so.
     pub(crate) fn taken(&self, log: &mut log::Log, entries: Vec<Entry>) -> Result<(), Refusal> {
         if log.take(entries).map_err(internal)? {
-            self.settled(log)?;
+            self.settled(log, None)?;
         }
         Ok(())
     }
@@ -547,7 +547,7 @@ impl Paired {
             theirs.keep().map_err(internal)?;
             *self.0.known.lock().unwrap() = mine;
             *log = theirs;
-            self.settle(&mut log)?;
+            self.settle(&mut log, None)?;
         }
         let known = self.0.known.lock().unwrap();
         let live = |one: &&PairedDevice| one.removed_at.is_none() && Some(&one.key) == key.as_ref();

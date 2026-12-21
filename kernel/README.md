@@ -530,7 +530,9 @@ The kernel holds only what every module needs, and it names no module.
   the device as `Call::device`. Removing a device ends its sessions at
   once, each told `revoked`: the port says each removal
   (`Devices::removals`), and a session asks whether its own is still
-  paired. A device the port says now stands under another id
+  paired. The door tells the port when it refuses a proved hello from a
+  removed device (`Devices::refused_revoked`), even under an unknown ID.
+  A device the port says now stands under another id
   (`Devices::stands_for`, as where two machines' logs met) is no removed
   one: its `hello` by the id it knows goes on as the device under its id
   now, the `welcome` proving the id it said, and a session by the old id

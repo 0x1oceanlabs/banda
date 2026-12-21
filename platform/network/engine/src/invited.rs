@@ -482,6 +482,7 @@ impl Paired {
         let mut apart = self.0.members_devices.lock().unwrap().clone();
         apart.push(device.clone());
         self.keep_apart(apart)?;
+        device.report("device paired", &actor(by));
         Ok(device)
     }
 
@@ -550,10 +551,17 @@ impl Paired {
         let it = |one: &PairedDevice| one.id == device;
         let taken = self.change_apart(it, |apart| {
             let at = apart.iter().position(it).expect("the device is there");
-            apart.remove(at).key
+            apart.remove(at)
         });
         match taken {
-            Ok(Some(key)) => self.uninvited(&key),
+            Ok(Some(one)) => {
+                // Its admission failed. A removal while the door
+                // waited for it was already reported by that write.
+                if one.removed_at.is_none() {
+                    one.report("device removed", "door");
+                }
+                self.uninvited(&one.key);
+            }
             Ok(None) => {}
             Err(refusal) => {
                 tracing::warn!(?refusal, "a member's device not let in stays in its file");
@@ -577,38 +585,44 @@ impl Paired {
         let out = |one: &PairedDevice| {
             one.removed_at.is_none() && !member(one) && !coming.contains(&one.id)
         };
-        let now = now_ms();
-        let gone = self.change_apart(out, |apart| {
-            let theirs = apart.iter_mut().filter(|one| out(one));
-            (theirs.map(|one| {
-                one.removed_at = Some(now);
-                one.id
-            }))
-            .collect::<Vec<_>>()
-        })?;
-        for device in gone.iter().flatten() {
-            self.let_go(*device);
-        }
-        if gone.is_some() {
-            self.0.removals.send_modify(|removed| *removed += 1);
-        }
+        self.remove_members_devices(out, "membership")?;
         Ok(())
     }
 
     /// Removes the member's device `device`, marked so it alone is told:
     /// whether it was one paired now.
-    pub(super) fn remove_apart(&self, device: DeviceId) -> Result<bool, Refusal> {
+    pub(super) fn remove_apart(
+        &self,
+        device: DeviceId,
+        by: Option<DeviceId>,
+    ) -> Result<bool, Refusal> {
         let live = |one: &PairedDevice| one.id == device && one.removed_at.is_none();
+        self.remove_members_devices(live, &actor(by))
+    }
+
+    /// A member leaving and a single removal end sessions alike, only
+    /// after the changed records have been kept.
+    fn remove_members_devices(
+        &self,
+        out: impl Fn(&PairedDevice) -> bool,
+        by: &str,
+    ) -> Result<bool, Refusal> {
         let now = now_ms();
-        let marked = self.change_apart(live, |apart| {
-            for one in apart.iter_mut().filter(|one| live(one)) {
+        let gone = self.change_apart(&out, |apart| {
+            let theirs = apart.iter_mut().filter(|one| out(one));
+            (theirs.map(|one| {
                 one.removed_at = Some(now);
-            }
+                one.clone()
+            }))
+            .collect::<Vec<_>>()
         })?;
-        if marked.is_none() {
+        let Some(gone) = gone else {
             return Ok(false);
+        };
+        for device in gone {
+            device.report("device removed", by);
+            self.let_go(device.id);
         }
-        self.let_go(device);
         self.0.removals.send_modify(|removed| *removed += 1);
         Ok(true)
     }

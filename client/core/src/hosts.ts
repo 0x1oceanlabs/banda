@@ -24,6 +24,7 @@ import {
   PING,
   type ProjectId,
   type ProjectSummary,
+  type Refusal,
   type Status,
   Unreachable,
 } from "@banda/contract"
@@ -121,6 +122,31 @@ const RESTARTING = "Banda is restarting on this machine"
  * address, and the page knows it by them. */
 export const STOPPED_HERE = "Banda is stopped on this machine"
 
+// A successful retry can otherwise leave no trace of the refusal that
+// led to it. Keep only the device ID of the latest address request. An
+// older one can finish later, after the machine has come back.
+const pairingLog = (machine: string, address: () => Promise<Address>) => {
+  let latest = 0
+  let device: string | undefined
+  return {
+    address: async () => {
+      const request = ++latest
+      const at = await address()
+      if (request === latest) device = "door" in at ? at.door.device : undefined
+      return at
+    },
+    refused: ({ code, message: words }: Refusal) => {
+      // The words may be another machine's. Keep them to one bounded line.
+      const message = typeof words === "string" ? words.slice(0, 512) : ""
+      const why =
+        typeof code === "string" && /^[a-z_]{1,64}$/.test(code)
+          ? code
+          : "unknown"
+      return `machine=${JSON.stringify(machine)} device=${device ?? "unknown"} code=${why} words=${JSON.stringify(message)}`
+    },
+  }
+}
+
 /**
  * This machine's engine, as a window makes it (ADR 0124): where `address`
  * says it listens. No one else says whether it is in reach, so its own
@@ -144,7 +170,7 @@ export const ownEngine = (
     new Unreachable(HERE, why, { machine: THIS_MACHINE.name })
   // The desktop says how it is before it refuses, so asked after, it
   // says why; let in meanwhile, the address is asked again at once.
-  const reached = () =>
+  const log = pairingLog("local", () =>
     address().catch(async (error: unknown) => {
       const now = await here?.now().catch(() => undefined)
       if (now?.state === "stopped") throw away(STOPPED_HERE)
@@ -152,7 +178,8 @@ export const ownEngine = (
       if (now?.state === "live") return address()
       throw error
     })
-  const engine: Engine = new Engine(reached, {
+  )
+  const engine: Engine = new Engine(log.address, {
     ping: PING,
     staleOnLoss: true,
     unreachable: () =>
@@ -172,12 +199,14 @@ export const ownEngine = (
   if (pair)
     engine.watch((status) => {
       if (status.state === "open") repairing = false
-      if (status.state !== "refused" || status.refusal.code !== "revoked")
-        return
+      if (status.state !== "refused") return
+      const why = log.refused(status.refusal)
       if (repairing)
         return console.error(
-          `banda: this machine's engine refused this window again once paired anew: ${status.refusal.message}`
+          `banda: this machine's engine refused this window again once paired anew: ${why}`
         )
+      if (status.refusal.code !== "revoked") return
+      console.warn(`banda: window refused ${why}`)
       repairing = true
       void pair().then(() => engine.anew())
     })
@@ -840,21 +869,19 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     }
     let engine = this.#engines.get(name)
     if (!engine) {
-      engine = new Engine(
-        async () => {
-          const one = this.#told.find((host) => host.name === name)
-          if (one?.state !== "live") throw this.#unreachable(name)
-          return this.#device.engine(name)
-        },
-        {
-          unreachable: () => this.#unreachable(name),
-          // Another machine's engine is asked whether it still answers:
-          // stale, its host shows away until it answers again.
-          ping: PING,
-          // Nothing starts it from here: never heard, it is away too.
-          staleOnLoss: this.#device.alone === true && "unheard",
-        }
-      )
+      const log = pairingLog(name, async () => {
+        const one = this.#told.find((host) => host.name === name)
+        if (one?.state !== "live") throw this.#unreachable(name)
+        return this.#device.engine(name)
+      })
+      engine = new Engine(log.address, {
+        unreachable: () => this.#unreachable(name),
+        // Another machine's engine is asked whether it still answers:
+        // stale, its host shows away until it answers again.
+        ping: PING,
+        // Nothing starts it from here: never heard, it is away too.
+        staleOnLoss: this.#device.alone === true && "unheard",
+      })
       const made = engine
       made.watchStale(() => this.take(this.#told))
       this.#engines.set(name, engine)
@@ -865,12 +892,16 @@ export class KeptHosts implements Readable<readonly Shown[]> {
         // is another there now, as after that machine joined a network
         // (ADR 0164), and the desktop pairs it anew. Asked once until it
         // opens, so one removed for good is not asked for in a loop.
-        if (
-          status.state === "refused" &&
-          status.refusal.code === "revoked" &&
-          !this.#repairing.has(name) &&
-          this.#told.find((host) => host.name === name)?.state === "live"
-        ) {
+        if (status.state === "refused") {
+          const repairing = this.#repairing.has(name)
+          if (!repairing && status.refusal.code !== "revoked") return
+          if (this.#device.pair)
+            console.warn(`banda: window refused ${log.refused(status.refusal)}`)
+          if (
+            repairing ||
+            this.#told.find((host) => host.name === name)?.state !== "live"
+          )
+            return
           this.#repairing.add(name)
           void this.#device.pair?.(name)
         }

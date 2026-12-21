@@ -53,6 +53,8 @@ struct Paired {
     host: Arc<Ed25519KeyPair>,
     known: Arc<Mutex<HashMap<DeviceId, Device>>>,
     removals: Arc<tokio::sync::watch::Sender<u64>>,
+    /// The proved hellos refused as revoked.
+    refused: Arc<Mutex<Vec<Proof>>>,
     /// The devices that ask, each with who hears its answer.
     asking: Arc<Mutex<Vec<Waiting>>>,
     /// The codes the door said wait no more.
@@ -60,6 +62,8 @@ struct Paired {
     /// Each id a device had before, with the one that stands for it now.
     moved: Arc<Mutex<HashMap<DeviceId, DeviceId>>>,
 }
+
+type Proof = (DeviceId, [u8; 32]);
 
 /// A device's asking, and who hears the Person's answer to it.
 type Waiting = (Asking, tokio::sync::oneshot::Sender<Result<Came, Refusal>>);
@@ -151,6 +155,10 @@ impl Devices for Paired {
     fn removed_keys(&self) -> Vec<[u8; 32]> {
         let known = self.known.lock().unwrap();
         (known.values().filter(|one| one.removed).map(|one| one.key)).collect()
+    }
+
+    fn refused_revoked(&self, id: DeviceId, key: &[u8; 32]) {
+        self.refused.lock().unwrap().push((id, *key));
     }
 
     fn removals(&self) -> tokio::sync::watch::Receiver<u64> {
@@ -397,6 +405,7 @@ async fn world() -> World {
         asking: Default::default(),
         left: Default::default(),
         moved: Default::default(),
+        refused: Default::default(),
     };
     let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
         .machine(root.path().join(".machine"))
@@ -715,13 +724,22 @@ async fn a_removed_device_loses_its_sessions_at_once_and_opens_no_other() {
     // paired again on its own machine, is told it was removed too; by a
     // key it never knew, it is a stranger (ADR 0164, decision 7).
     let (mut anew, challenge) = knock(world.address, Some(WINDOW)).await;
-    let asked = hello(DeviceId::new(), &world.key, &challenge, WINDOW);
+    let fresh = DeviceId::new();
+    let asked = hello(fresh, &world.key, &challenge, WINDOW);
     say(&mut anew, asked).await;
     assert_eq!(next(&mut anew).await["reason"]["code"], "revoked");
     let (mut unknown, challenge) = knock(world.address, Some(WINDOW)).await;
     let asked = hello(DeviceId::new(), &key(), &challenge, WINDOW);
     say(&mut unknown, asked).await;
     assert_eq!(next(&mut unknown).await["reason"]["code"], "forbidden");
+
+    // Neither the lost session nor either failed proof is a refused hello
+    // of a removed device.
+    let key = public(&world.key);
+    assert_eq!(
+        *world.paired.refused.lock().unwrap(),
+        [(world.device, key), (fresh, key)]
+    );
 }
 
 #[tokio::test]

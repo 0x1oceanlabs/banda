@@ -297,10 +297,12 @@ export const keep = (
           yield* set(link)
           if (link.state === "stopped" && before.state !== "stopped")
             yield* Console.error(stoppedWords(host))
-          if (link.state === "away" || link.state === "refused")
+          if (reach.state === "refused" && link.state === "refused")
             yield* Console.error(
-              `banda: ${host.name} is ${link.state}: ${link.why}`
+              `banda: ${host.name} is refused device=${device ?? "unknown"} code=${reach.code} words=${JSON.stringify(link.why.slice(0, 512))}`
             )
+          else if (link.state === "away")
+            yield* Console.error(`banda: ${host.name} is away: ${link.why}`)
         })
       const again: Effect.Effect<void> =
         asked && "hostKey" in kept ? run.again(kept.hostKey) : Effect.void

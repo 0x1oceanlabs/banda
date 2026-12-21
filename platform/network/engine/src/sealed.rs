@@ -315,7 +315,7 @@ impl Paired {
         let at = held.map_or(now, |held| now.max(held.saturating_add(1)));
         let does = log::Does::Recovery { recipient };
         log.write(&self.0.host, at, None, does).map_err(internal)?;
-        self.settled(&mut log)?;
+        self.settled(&mut log, None)?;
         *phrased = None;
         Ok(())
     }
@@ -414,7 +414,7 @@ impl Paired {
             seal,
         };
         log.write(&self.0.host, at, None, does).map_err(internal)?;
-        self.settled(&mut log)
+        self.settled(&mut log, None)
     }
 
     /// Who a Project's file is sealed to now: the recovery phrase, and
