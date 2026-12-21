@@ -4,7 +4,12 @@
  * What `agents.search` is asked: the words the Person typed, without the
  * filters the window reads itself, and how many Threads at most.
  */
-export type SearchAsk = { words: string, 
+export type SearchAsk = { 
+/**
+ * In any case, with or without accents; from two letters on, a
+ * word's start too.
+ */
+words: string, 
 /**
  * 20 by default, and 100 at most.
  */
