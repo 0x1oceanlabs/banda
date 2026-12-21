@@ -610,7 +610,7 @@ CREATE INDEX agents_pointer_watches_answered ON agents_pointer_watches (thread)
     // when it cannot fork, kept through rewinds of either chat (#5006).
     "ALTER TABLE agents_threads ADD COLUMN side_history TEXT;",
     // Whether a Task carries an Arc's conversation (#3418;
-    // `store::carries_arc_talk`): an Arc's Task, one that was (its
+    // `store/arc_talk.rs`): an Arc's Task, one that was (its
     // `arc_since` stays), and each forked from or opened beside one that
     // does, as the rows say it now.
     r#"
