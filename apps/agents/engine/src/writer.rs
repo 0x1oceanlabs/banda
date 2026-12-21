@@ -168,7 +168,9 @@ fn write(
     match &step.ending {
         Some(ending) => {
             let went_on = store::going_on(tx.sql(), turn.thread)? == Some(turn.id);
-            end(tx, author, turn, was, ending)?;
+            // One a restart cut ran, though it waits to go on.
+            let ran = went_on || was == TurnState::Running;
+            end(tx, author, turn, ran, ending)?;
             // The queue a turn that went on after a restart held goes on,
             // unless this end holds it for a Person.
             if went_on && !step.held {
@@ -225,7 +227,7 @@ fn start_later(tx: &mut Tx<'_>, thread: ThreadId, turn: TurnId) -> Result<(), Er
         .map(drop)
 }
 
-/// Ends a turn, which `was` running or still queued: its state, its
+/// Ends a turn, which `ran` or was still queued: its state, its
 /// Questions that never got an answer, the fact that it ended, which
 /// `author` brought about, and the answer back to the Thread that asked
 /// for it.
@@ -233,7 +235,7 @@ fn end(
     tx: &mut Tx<'_>,
     author: Participant,
     turn: &store::Turn,
-    was: TurnState,
+    ran: bool,
     ending: &Ending,
 ) -> Result<(), Error> {
     let Ending {
@@ -274,7 +276,7 @@ fn end(
         crate::titles::after_first(tx, turn.thread)?;
     }
     // The Tasks that wait for this one are told (ADR 0166, decision 5).
-    if was == TurnState::Running {
+    if ran {
         crate::waits::turn_ended(tx, author, turn, state, reason.as_deref())?;
     }
     // The answer goes back by itself to the Task whose Agent asked.
@@ -285,6 +287,13 @@ fn end(
 /// it go.
 fn hold(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
     held_to(tx, author, thread, true).map(drop)
+}
+
+/// Holds the queue of a Thread at rest, as its Person's stop does, one its
+/// move held too: [`arrived`] lets it go no more.
+pub fn rest(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+    hold(tx, author, thread)?;
+    store::set_held(tx.sql(), thread, true)
 }
 
 /// Lets a held queue go on: its waiting turns start in the order they were

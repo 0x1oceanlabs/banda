@@ -27,8 +27,8 @@ mod turns;
 mod views;
 mod waits;
 pub use elsewhere::{
-    asker_of_item, asker_of_turn, askers_waiting_on, inbound, inbounds, keep_answer, keep_asker,
-    keep_watcher, set_inbound, take_watchers,
+    answers_nobody, asker_of_item, asker_of_turn, askers_waiting_on, inbound, inbounds,
+    keep_answer, keep_asker, keep_watcher, set_inbound, take_watchers,
 };
 pub use images::{
     attach_image, carry_images, drop_unsent_images, image_ids, image_kind, tool_images,
@@ -47,7 +47,9 @@ pub use migrations::MIGRATIONS;
 pub use points::{keep_pointer, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
 pub use reactions::{reacted, reactions_read, set_reactions_read};
-pub use turns::{any_ongoing, last_failed, ongoing_threads, queued, queued_word, told_since};
+pub use turns::{
+    any_ongoing, every_thread, last_failed, ongoing_threads, queued, queued_word, told_since,
+};
 use views::marks_at;
 pub use views::{Marks, cleared, hidden, later, laters, marks_of, seen};
 pub use waits::{Wait, keep_wait, keep_words, renew_waits, wait_ends, waiting, waits, waits_up};

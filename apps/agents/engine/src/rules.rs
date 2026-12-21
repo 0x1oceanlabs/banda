@@ -72,6 +72,15 @@ impl Ending {
         )
     }
 
+    /// A turn that ran as the file its Project was restored from was made
+    /// (ADR 0184, decision 6): stopped, so it calls no one.
+    pub fn restored() -> Ending {
+        Ending::new(
+            TurnState::Stopped,
+            Some("The backup this Project was restored from was made while the Agent worked."),
+        )
+    }
+
     /// A turn a restart cut short.
     pub fn cut_short() -> Ending {
         Ending::new(

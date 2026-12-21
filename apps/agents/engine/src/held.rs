@@ -274,15 +274,34 @@ pub fn overdue(sql: &Connection, now: i64) -> Result<Vec<ItemId>, Error> {
 /// another of its messages, goes in; any other is refused, and its sender
 /// told. One answered meanwhile stays as it is.
 pub fn let_go(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
-    let Some((thread, Held { asked, author, .. })) = take_held(tx.sql(), item)? else {
+    let Some((thread, Held { asked, author, .. })) = closed(tx, item)? else {
         return Ok(());
     };
-    let closer = store::agent_of(tx.sql(), thread)?.map_or(author, Participant::Agent);
-    crate::questions::withdrawn(tx, closer, item, None)?;
     if door(tx.sql(), Some(asked.asker.place.project), Some(false))? == Door::In {
         return take_in(tx, author, thread, asked);
     }
     sent::refused(tx, thread, &asked.asker, Reason::NoAnswer)
+}
+
+/// This Project is a copy of one that holds the same messages (ADR 0184,
+/// decision 6), and its Person's answer there is the senders': they are
+/// held here no longer, their Questions close, and no one is told.
+pub fn let_go_unsaid(tx: &mut Tx<'_>) -> Result<(), Error> {
+    for item in held_before(tx.sql(), i64::MAX)? {
+        closed(tx, item)?;
+    }
+    Ok(())
+}
+
+/// Takes what the Question `item` asks for, held no longer, and closes
+/// that Question, as the Task's own Agent's act.
+fn closed(tx: &mut Tx<'_>, item: ItemId) -> Result<Option<(ThreadId, Held)>, Error> {
+    let Some((thread, held)) = take_held(tx.sql(), item)? else {
+        return Ok(None);
+    };
+    let closer = store::agent_of(tx.sql(), thread)?.map_or(held.author, Participant::Agent);
+    crate::questions::withdrawn(tx, closer, item, None)?;
+    Ok(Some((thread, held)))
 }
 
 /// The messages held for `thread` are refused: all of them, as it is

@@ -87,6 +87,21 @@ pub fn take_watchers(sql: &Connection, thread: ThreadId) -> Result<Vec<Place>, E
     Ok(places.collect::<Result<_, _>>()?)
 }
 
+/// No other Project hears of a turn of this one any more: none waits for
+/// one to end, and one of them that asked for a turn, which ended without
+/// an answer or has not ended, is no longer answered, as if it had told
+/// and not asked. Who wrote its message stays known.
+pub fn answers_nobody(sql: &Connection) -> Result<(), Error> {
+    sql.execute("DELETE FROM agents_watchers", [])?;
+    let [answered, tell] = Opener::NO_REPLY.map(word);
+    sql.execute(
+        "UPDATE agents_turns SET opener = ?1 WHERE state != ?2 AND opener != ?3
+           AND id IN (SELECT turn FROM agents_askers)",
+        params![tell, word(TurnState::Done), answered],
+    )?;
+    Ok(())
+}
+
 /// Keeps that the answer of `turn`, a turn of another Project, came for
 /// `thread`, one held or not let in too. Whether it came now first.
 pub fn keep_answer(sql: &Connection, turn: TurnId, thread: ThreadId) -> Result<bool, Error> {

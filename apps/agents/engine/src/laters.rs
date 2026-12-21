@@ -102,15 +102,45 @@ pub fn later(tx: &mut Tx<'_>, (author, by): Caller, ask: LaterAsk) -> Result<(),
         resume,
         woke_seen: None,
     };
-    set_later(tx.sql(), thread, person, &later)?;
+    keep(tx, author, (thread, person), &later)
+}
+
+/// Keeps `later` as `person`'s of `thread`, and says so.
+fn keep(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    (thread, person): (ThreadId, PersonId),
+    later: &Later,
+) -> Result<(), Error> {
+    set_later(tx.sql(), thread, person, later)?;
     let fact = Fact::ThreadLater {
         thread,
-        until,
-        someday,
-        resume,
+        until: later.until,
+        someday: later.someday,
+        resume: later.resume,
         person: Some(person),
     };
     emit(tx, author, thread, &fact)
+}
+
+/// `thread` is at rest: a failed turn a Later of it was to go on with goes
+/// on by itself no more, though the Task still wakes for its Person at its
+/// time, and one put off until its turn ends is put off no more, as if
+/// they woke it.
+pub(crate) fn rests(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+    let now = tx.now();
+    for (person, mut later) in store::laters(tx.sql(), thread)? {
+        if later.woke.is_some() {
+            continue;
+        }
+        if later.ends() == Until::Done {
+            let by = Wake::Woken;
+            woke(tx, author, (thread, person), later, Woke { at: now, by })?;
+        } else if later.resume.take().is_some() {
+            keep(tx, author, (thread, person), &later)?;
+        }
+    }
+    Ok(())
 }
 
 /// When a Later asked at `now` ends: `after` a while, at `until`,

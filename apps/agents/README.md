@@ -460,6 +460,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   holds the queue; one Banda was stopping for a message ends cut and the
   message goes next (ADR 0018, decision 4; `rules::next` holds the table,
   a test a row).
+  A Project restored from a file is at rest (ADR 0184, decision 6;
+  `between::restored`): a turn that ran as the file was made ends
+  stopped, and calls no one and wakes no Arc; every Task's queue is held, as
+  after its Person's stop, so a message, a wait's news and an Arc's wait
+  there until its Person writes to it or lets it go on; and a put-off
+  Task's failed turn does not go on by itself. Restored as a copy, it lets
+  no other Project hear of a turn that ran or waited as the file was made,
+  nor of a message held for the Person's yes: both may go on there.
   The queue's commands are in `queue.rs`, beside what it says: a message
   posted, changed, taken back, sent now, or put back to wait when its turn
   could not take it. Each asks the one rule whether a message sent now

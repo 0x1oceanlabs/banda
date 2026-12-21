@@ -38,7 +38,7 @@
 
 mod carried;
 
-pub(crate) use carried::abandon_carried;
+pub(crate) use carried::{abandon_carried, hear, restored};
 
 use crate::events::json_column;
 use crate::module::Module;
@@ -395,7 +395,7 @@ pub(crate) async fn recover(project: &Arc<Project>) -> Result<(), Error> {
     for claimed in cut {
         cut_short(project, claimed, Cut::Restart).await?;
     }
-    carried::hear(project).await
+    hear(project, &project.modules()).await
 }
 
 /// Ends a run that was cut short: its module says whether the effect runs
