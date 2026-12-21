@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import type { Engine } from "@banda/contract"
 import type { AccountList, HarnessView, Setup } from "@banda/contract/harnesses"
+import { catalog } from "../accounts"
 
 type Setups = Readonly<Record<string, Setup>>
 const NONE: Setups = {}
@@ -58,8 +59,33 @@ export function useSetup(
   return harness ? all[harness] : undefined
 }
 
-/** A Harness's first entry and its setup, as a row draws them. */
-export type SetupRowOf = { account: HarnessView; setup: Setup }
+/** An offer has no setup stream until its entry exists. Disabled
+ * Accounts stay in Settings. A second enabled profile may already work. */
+export type SetupRowOf = { account: HarnessView; setup?: Setup; note?: string }
+
+export function connectRows(list: AccountList, all: Setups, open?: string) {
+  const rows: SetupRowOf[] = []
+  for (const group of catalog(list)) {
+    const note = list.setup_notes?.[group.harness]
+    if (group.available) {
+      rows.push({ account: group.entry, note })
+      continue
+    }
+    const account = group.accounts.find((one) => one.enabled)
+    if (!account) continue
+    const setup = all[account.id]
+    // list_changed can arrive before the first setup of the new entry.
+    // Keep its row in place until the sheet can open.
+    if (setup?.steps.length || (!setup && account.id === open))
+      rows.push({ account, setup, note })
+  }
+  if (
+    !rows.some((row) => row.account.id === open) &&
+    list.accounts.some((one) => one.enabled && all[one.id]?.ready)
+  )
+    return []
+  return rows
+}
 
 /**
  * The rows a new Thread shows in place of its phrase (ADR 0140, decision
@@ -73,10 +99,11 @@ export function useConnect(
   engine: Engine,
   startsOn: string | undefined,
   list: AccountList | undefined
-): { rows: SetupRowOf[]; onSheet: (open: boolean) => void } | undefined {
-  const [sheet, setSheet] = useState(false)
+) {
+  const [sheet, setSheet] = useState<{ engine: Engine; id: string }>()
+  const open = sheet?.engine === engine ? sheet.id : undefined
   const own = useSetup(engine, startsOn)
-  const watching = sheet || own?.ready === false
+  const watching = open !== undefined || own?.ready === false
   const ids = useMemo(
     () =>
       watching
@@ -87,24 +114,33 @@ export function useConnect(
   const all = useSetups(engine, ids)
   // What the Person did elsewhere, an install or a sign-in in a terminal,
   // is found when they come back: asked, the engine tells its watchers.
+  const again = useCallback(
+    () =>
+      Promise.all(
+        ids.map((harness) => engine.call("harnesses.setup", { harness }))
+      ),
+    [engine, ids]
+  )
   useEffect(() => {
-    if (ids.length === 0) return
-    const again = () =>
-      ids.forEach((harness) => {
-        engine.call("harnesses.setup", { harness }).catch(() => {})
-      })
-    window.addEventListener("focus", again)
-    return () => window.removeEventListener("focus", again)
-  }, [engine, ids])
-  if (!list || ids.length === 0 || ids.some((id) => !all[id])) return undefined
-  if (!sheet && ids.some((id) => all[id]!.ready)) return undefined
-  // A row for each Harness: its first entry that is on.
-  const rows = list.harnesses.flatMap((harness) => {
-    const account = list.accounts.find(
-      (one) => one.harness === harness.id && one.enabled
-    )
-    const setup = account && all[account.id]
-    return setup && setup.steps.length > 0 ? [{ account, setup }] : []
-  })
-  return rows.length > 0 ? { rows, onSheet: setSheet } : undefined
+    if (!ids.length) return
+    const focus = () => void again().catch(() => {})
+    window.addEventListener("focus", focus)
+    return () => window.removeEventListener("focus", focus)
+  }, [again, ids])
+  if (!list || !watching || (!open && ids.some((id) => !all[id])))
+    return undefined
+  const rows = connectRows(list, all, open)
+  if (!rows.length) return undefined
+  return {
+    rows,
+    again,
+    open: rows.some((row) => row.account.id === open) ? open : undefined,
+    onSheet: (id: string, show: boolean) => {
+      if (show) setSheet({ engine, id })
+      else
+        setSheet((now) =>
+          now?.engine === engine && now.id === id ? undefined : now
+        )
+    },
+  }
 }

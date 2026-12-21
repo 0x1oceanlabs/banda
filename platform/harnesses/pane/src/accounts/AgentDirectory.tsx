@@ -21,7 +21,7 @@ import {
 import { AccountCard, type CardProps } from "./AccountCards"
 import { AccountSetup } from "./AccountSetup"
 import { ElsewhereCard } from "./Elsewhere"
-import { byAgent } from "./accounts"
+import { addBuiltIn, byAgent } from "./accounts"
 
 type Target = {
   key: string
@@ -30,7 +30,6 @@ type Target = {
   engine: Engine
   answer: AccountList
   show: (id: string) => void
-  add: (id: string) => Promise<string[]>
 }
 type Actions = {
   onAdd: (of: { harness: string; name: string }) => void
@@ -55,20 +54,7 @@ export function AgentDirectory({
     current,
     ...online.flatMap((other, i) => {
       const read = lists[i]
-      return read?.state !== "ready"
-        ? []
-        : [
-            {
-              ...other,
-              answer: read.view,
-              add: (id: string) =>
-                other.writer.set(
-                  "harnesses.toml",
-                  "harness." + id + ".enabled",
-                  "true"
-                ),
-            },
-          ]
+      return read?.state !== "ready" ? [] : [{ ...other, answer: read.view }]
     }),
   ]
   return (
@@ -209,7 +195,7 @@ function Machine({
             <Button
               size="xs"
               variant="outline"
-              onClick={() => write(target.add(entry.id))}
+              onClick={() => write(addBuiltIn(engine, entry.id))}
             >
               Add {name}
             </Button>

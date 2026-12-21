@@ -1,8 +1,9 @@
 import { expect, test } from "vitest"
 import type { Engine } from "@banda/contract"
-import type { HarnessView, Limits } from "@banda/contract/harnesses"
+import type { HarnessView, Limits, Setup } from "@banda/contract/harnesses"
 import { DAY, HOUR } from "@banda/ui/lib/words"
 import {
+  addBuiltIn,
   byAgent,
   cardWindows,
   gatewaysOf,
@@ -12,6 +13,7 @@ import {
   threadsWords,
   whoWords,
 } from "./accounts"
+import { connectRows } from "./setup/use-setup"
 import { usedOf } from "@banda/ui/hooks/use-starts-on"
 
 const entry = (id: string, harness: string, name = id): HarnessView => ({
@@ -168,5 +170,92 @@ test("one Agent keeps equal IDs, enablement and setup on their own machines", ()
       ],
     ],
     ["grok", [["box", true, []]]],
+  ])
+})
+
+const waiting = (harness: string): Setup => ({
+  harness,
+  name: harness,
+  steps: [{ id: "install", name: harness, says: "", state: "waiting" }],
+  running: false,
+  ready: false,
+  output: "",
+})
+
+test("first setup offers the full catalog for a clean install and a saved two-entry list", () => {
+  const accounts = ["claude", "codex", "antigravity", "grok"].map((id) =>
+    entry(id, id)
+  )
+  const list = {
+    at: 1,
+    accounts,
+    harnesses: [],
+    setup_notes: { antigravity: "Separate CLI" },
+  }
+  const setups = Object.fromEntries(accounts.map(({ id }) => [id, waiting(id)]))
+  const clean = connectRows(list, setups)
+  expect(clean.map((row) => row.account)).toEqual(accounts)
+  expect(clean.every((row) => row.setup)).toBe(true)
+  const older = { ...list, accounts: accounts.slice(0, 2) }
+  const first = { claude: setups.claude!, codex: setups.codex! }
+  expect(connectRows(older, first)).toEqual(clean.slice(0, 2))
+  const offered = connectRows({ ...older, available: accounts.slice(2) }, first)
+  expect(offered.map((row) => row.account)).toEqual(accounts)
+  expect(offered[2]).toEqual({ account: accounts[2], note: "Separate CLI" })
+  expect(offered[3]?.setup).toBeUndefined()
+  // The list can update before the new setup stream answers.
+  const added = { ...list, accounts: accounts.slice(0, 3) }
+  expect(connectRows(added, first, "antigravity")[2]).toEqual(offered[2])
+  expect(connectRows(added, setups, "antigravity")[2]).toEqual(clean[2])
+})
+
+test("first setup skips disabled entries, groups profiles and keeps the selected sheet through readiness", () => {
+  const accounts = [
+    { ...entry("disabled", "off"), enabled: false },
+    entry("work", "one"),
+    entry("home", "one"),
+    entry("other", "two"),
+  ]
+  const list = { at: 1, accounts, harnesses: [] }
+  const all = {
+    work: waiting("work"),
+    home: waiting("home"),
+    other: waiting("other"),
+  }
+  expect(connectRows(list, all).map((row) => row.account.id)).toEqual([
+    "work",
+    "other",
+  ])
+  const ready = { ...all, home: { ...all.home, ready: true } }
+  expect(connectRows(list, ready)).toEqual([])
+  expect(connectRows(list, ready, "disabled")).toEqual([])
+  expect(connectRows(list, ready, "work")).toHaveLength(2)
+  expect(
+    connectRows(
+      list,
+      { ...all, other: { ...all.other, ready: true } },
+      "other"
+    )[1]?.setup?.ready
+  ).toBe(true)
+})
+
+test("adding calls only the selected machine's settings writer and passes a refusal back", async () => {
+  const calls: unknown[] = []
+  const engine = {
+    command: (...args: unknown[]) => {
+      calls.push(args)
+      return Promise.reject(new Error("Away"))
+    },
+  } as unknown as Engine
+  await expect(addBuiltIn(engine, "grok")).rejects.toThrow("Away")
+  expect(calls).toEqual([
+    [
+      "keys.settings_set",
+      {
+        file: "harnesses.toml",
+        key: "harness.grok.enabled",
+        value: "true",
+      },
+    ],
   ])
 })

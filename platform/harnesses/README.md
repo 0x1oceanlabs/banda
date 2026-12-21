@@ -19,6 +19,11 @@ PR.
   separate profiles win. On custom-only lists the Person adds built-ins
   by hand. `harnesses.accounts` offers missing entries in `available`
   and per-machine help in `setup_notes`. Neither is sent to viewers.
+  The first Task and Arc use the same catalog as Settings. While no
+  enabled Account is ready, each Agent has one row. Adding a missing
+  built-in writes its entry on the Project machine and opens its setup
+  sheet when the machine reports the entry. Only the next press starts
+  installation. Check again reads the enabled entries, as focus does.
   Detecting the old `gemini` command alone never registers `agy`.
   The two native CLIs keep their own sign-ins on each machine. Only the
   Claude Code and Codex integrations identify logins across machines.

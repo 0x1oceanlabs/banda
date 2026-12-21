@@ -122,6 +122,7 @@ function Reading(props: CardProps) {
           setup={settingUp}
           machine={props.machine}
           className="relative"
+          open={sheet}
           onSheet={setSheet}
         />
       </div>
