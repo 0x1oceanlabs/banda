@@ -93,17 +93,23 @@ export function takeLeft(
   heard = Date.now()
 ): void {
   // One it waits for already is not kept twice: a list read again says
-  // each anew.
-  const kept = stores.moved.get()
-  const moved = left
-    .filter(
-      ({ item, to }) =>
-        !kept.some(
-          (one) => one.item === item && one.from === from && one.to === to
-        )
+  // each anew. One that left again since is waited for anew, in its place,
+  // and never one from before it.
+  const all = [...stores.moved.get()]
+  let taken = false
+  for (const it of left) {
+    const at = all.findIndex(
+      (one) => one.item === it.item && one.from === from && one.to === it.to
     )
-    .map((one) => ({ ...one, from, heard }))
-  if (moved.length > 0) stores.moved.set([...kept, ...moved])
+    const was = all[at]
+    if (was && (was.at === undefined || it.at === undefined || was.at >= it.at))
+      continue
+    const one = { ...it, from, heard }
+    if (was) all[at] = one
+    else all.push(one)
+    taken = true
+  }
+  if (taken) stores.moved.set(all)
 }
 
 /** This machine, as the stores name the host of what it lists: a name
