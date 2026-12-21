@@ -47,6 +47,7 @@ import { linkHint, outsideClick, outsideHint } from "@banda/ui/lib/links"
 import { problem as words } from "@banda/ui/lib/words"
 import {
   definePane,
+  keysWait,
   type Label,
   type PaneProps,
   PROGRAM_KEYS,
@@ -802,7 +803,7 @@ function Screen({
       drawn?.setVisible(!hidden)
       if (hidden || !owed.current) return
       owed.current = false
-      if (focusedNow.current) drawn?.focus()
+      if (focusedNow.current && keysWait(element)) drawn?.focus()
     }
     const stopObeying = tile.watch(obey)
     // Its size and the screen's scale come from its Tile too, through its
@@ -874,7 +875,9 @@ function Screen({
       drawn = made
       surface.current = made
       made.setVisible(!hidden)
-      if (focusedNow.current) made.focus()
+      // Not from what took the keys while it was made, as the question
+      // before it closes (#4747).
+      if (focusedNow.current && keysWait(element)) made.focus()
       // A program is another Pane's to start; a shell that had a screen is
       // looked for first, so a new boot is heard rather than answered with
       // a new shell. What is typed meanwhile goes, or is said not sent, as

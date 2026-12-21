@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test } from "vitest"
-import { focusedTile } from "./pane"
+import { focusedTile, keysWait } from "./pane"
 
 afterEach(() => {
   document.body.replaceChildren()
@@ -34,4 +34,24 @@ test("while the Sheet shows, it is the Sheet", () => {
   const sheet = document.body.appendChild(document.createElement("div"))
   sheet.dataset.sheet = ""
   expect(focusedTile()).toBe(sheet)
+})
+
+test("the keys wait for a part of a Pane in it, on its tile or nowhere, and not once something else took them", () => {
+  workspace(true, ["a", true])
+  const tile = document.querySelector("section")!
+  tile.tabIndex = -1
+  const part = tile.appendChild(document.createElement("div"))
+  const button = (parent: Element) =>
+    parent.appendChild(document.createElement("button"))
+  expect(keysWait(part)).toBe(true)
+  tile.focus()
+  expect(keysWait(part)).toBe(true)
+  button(part).focus()
+  expect(keysWait(part)).toBe(true)
+  // A field of the same tile, as its find bar.
+  button(tile).focus()
+  expect(keysWait(part)).toBe(false)
+  // A question over the Panes, as a popover stands on the page.
+  button(document.body).focus()
+  expect(keysWait(part)).toBe(false)
 })

@@ -115,6 +115,20 @@ export function within(tile: Element, element: Element | null): boolean {
   )
 }
 
+/** Whether the keys wait for `element`, a part of a Pane: they are in it,
+ * on its tile itself, as the window gives them to the Pane in front, or
+ * nowhere. A part drawn or shown late takes them only then: a question
+ * over the Pane, or a field of its own tile, may have them by now. */
+export function keysWait(element: Element): boolean {
+  const at = document.activeElement
+  return (
+    at === null ||
+    at === document.body ||
+    at === element.closest("[data-tile]") ||
+    element.contains(at)
+  )
+}
+
 /** What one tile shows, the host an arrangement written before named for
  * a Pane, and where a Pane opens: the core's (ADR 0089), named here too
  * for the modules that take them from here, until L3 splits this
