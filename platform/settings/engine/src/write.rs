@@ -573,14 +573,15 @@ fn read(path: &Path, file: &SettingsFile) -> std::io::Result<String> {
 
 /// Writes whole or not at all, so a reader never meets half a file: into
 /// a file beside it, then over it. A link is followed, so the Person's
-/// dotfiles keep it.
+/// dotfiles keep it. Never a file of no bytes: whoever follows it takes
+/// that for a save in place not yet through (#3339).
 pub(crate) fn write(path: &Path, text: &str) -> std::io::Result<()> {
     let target = dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let folder = target.parent().map_or_else(PathBuf::new, Path::to_path_buf);
     std::fs::create_dir_all(&folder)?;
     let name = target.file_name().unwrap_or_default().to_string_lossy();
     let beside = folder.join(format!(".{name}.{}.new", std::process::id()));
-    std::fs::write(&beside, text)?;
+    std::fs::write(&beside, if text.is_empty() { "\n" } else { text })?;
     banda_system::host::rename(&beside, &target).inspect_err(|_| {
         let _ = std::fs::remove_file(&beside);
     })
@@ -989,6 +990,20 @@ mod tests {
         let empty = tempfile::tempdir().unwrap();
         WHOLE.reset(empty.path(), "look.toml", "radius").unwrap();
         assert!(!empty.path().join("look.toml").exists());
+    }
+
+    #[test]
+    fn the_last_entry_taken_out_is_gone_from_the_list_that_follows() {
+        let config = tempfile::tempdir().unwrap();
+        let file = config.path().join("harnesses.toml");
+        let fake = "[[harness]]\nid = \"fake\"\nname = \"Fake\"\ncommand = \"fake\"\n";
+        std::fs::write(&file, fake).unwrap();
+        let list = banda_harnesses::Harnesses::load(&file).unwrap();
+        assert!(list.find("fake").is_some());
+        WHOLE
+            .reset(config.path(), "harnesses.toml", "harness.fake")
+            .unwrap();
+        assert!(list.find("fake").is_none());
     }
 
     #[test]
