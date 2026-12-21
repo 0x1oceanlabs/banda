@@ -15,7 +15,7 @@
 use super::{Known, Once, Wake, to_arcs};
 use crate::model::{Calls, ThreadId};
 use crate::sending::ArcSettings;
-use crate::{starters, times};
+use crate::{starters, store, times};
 use banda_harnesses::Warned;
 use banda_harnesses::model::WindowKind;
 use banda_kernel::{
@@ -184,9 +184,17 @@ pub(super) async fn carry(
         task: near.task,
         warned: near.warned.clone(),
     };
+    // The Task it names, if it carries an Arc's conversation, is named to
+    // this Project's Arcs alone (#3418).
+    let task = near.task;
+    let home = project.read(move |sql| store::carries_arc_talk(sql, task));
+    let home = match home.await {
+        Ok(home) => home,
+        Err(error) => return Outcome::Retry(error.to_string()),
+    };
     // An Arc on that account is told too: it is near its end as well.
     let whose = (near.agent, near.person);
-    to_arcs(&project, known, whose, (None, false), warning, rule).await;
+    to_arcs(&project, known, whose, (None, home), warning, rule).await;
     Outcome::Done
 }
 

@@ -495,7 +495,7 @@ pub struct AtTurn {
     /// It carries an Arc's conversation, so its Project's Arcs alone hear
     /// it (`picked`, #3418): answered to no other Project's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[ts(optional)]
+    #[ts(as = "Option<bool>", optional)]
     pub home: bool,
 }
 
