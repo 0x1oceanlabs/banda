@@ -39,6 +39,12 @@ that come together share one check, and one that finds nothing changed
 reads a few small files and resolves nothing. With the follower gone, as
 when the engine's watcher has stopped, it answers the look that was kept.
 
+**Saved shortcuts.** When a `keys.toml` line names a retired window
+action in its old scope (#5010), the key stays free. The look reports
+which line to update. This keeps a default such as Alt+W from closing a
+Pane after an upgrade. A line freeing a retired default is still valid.
+No file is rewritten.
+
 **On Hyprland** a machine's service has no session, so no compositor's
 socket of its own. The desktop window names the folder of Hyprland's
 sockets in `device.json`, beside what the system says of itself (ADR 0146,

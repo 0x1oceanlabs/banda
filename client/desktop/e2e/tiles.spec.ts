@@ -1,13 +1,7 @@
 /**
- * A Tile's state, as its terminal keeps it (ADR 0088, decision 4): on
- * screen, a terminal draws as it prints; just past the screen's edge, as
- * the column beside a Strip scrolled by the least is, or on a workspace
- * away, it draws nothing; and as it comes back, by keys, by a hand's
- * swipe or with its workspace, it has drawn what it printed meanwhile
- * before the first frame that shows it, so no stale screen is ever seen.
- * One far off screen draws nothing either, which motion.spec gates.
- * That is the old window's Strip; on the new window's card, a terminal
- * behind another tab or in another Task is hidden the same way.
+ * A Tile's state (ADR 0088, decision 4). A visible terminal draws as
+ * it prints. Behind another tab or in another Task it draws nothing.
+ * Its first frame back must include what it printed while hidden.
  *
  * It counts with motion-probe.ts: each terminal's draws, on screen and
  * off, when it came on screen, and the text it drew before.

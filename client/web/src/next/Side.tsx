@@ -15,7 +15,7 @@
  * out over the card while the pointer is on the logo, the window's left
  * edge or itself (row 24; `slide.ts`). It is drawn again as its
  * Projects change, not at each change of the Tiling. Its edge is dragged
- * to size it, as the old window's is.
+ * to size it.
  */
 import type { Engine, ProjectSummary } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
@@ -82,8 +82,7 @@ export function Side(props: SideProps) {
   )
 }
 
-/** The sidebar with the edge that sizes and hides it, the one the old
- * window's has (`Edge`; #2742, row 52): one part, one width kept. */
+/** The sidebar and its edge for sizing and hiding (#2742, row 52). */
 function Sidebar({ docked, sides, ...shown }: SideProps) {
   // Folded and scrolled as it was left, wherever it is drawn next.
   const [kept] = useState(sectionsView)
@@ -228,12 +227,8 @@ const List = memo(function List({
         </div>
       </Sections>
       <div className="flex justify-end px-1.5 pt-0.5">
-        {/* The machines' dot, with another machine, on the left, apart
-            from the buttons, as the old window's foot has it (#4299). */}
-        <MachinesPopover left />
-        {/* The list's view (Roma, 2026-12-18; #4241), as the old window's
-            foot has it (#4192). Quiet is the Bar's bell's (#4436), here
-            on a phone, which has no Bar (#3968). */}
+        <MachinesPopover />
+        {/* On a phone the bell lives here, since it has no Bar (#3968). */}
         <ViewMenu />
         {phone && <Bell engine={engine} />}
         <Button

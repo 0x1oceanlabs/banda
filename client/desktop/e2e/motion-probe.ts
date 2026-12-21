@@ -29,9 +29,8 @@
  *   probe that finds none never reads as a part drawn no more.
  * - Each key's way to the screen: how long after the key the Tiling
  *   committed what it changed, and how many frames began meanwhile. A
- *   MutationObserver watches the workspaces' root, its whole subtree, so
- *   a workspace's `aria-hidden` and a column's width count as they
- *   commit; what the ticks' callbacks write, the springs' motion, is
+ *   MutationObserver watches the Task card, so a change of focus,
+ *   visibility or width counts when committed. A tick's own work is
  *   taken out after each callback, so it never reads as a commit.
  *   Committed before the next frame begins, a key is drawn in it: so the
  *   time is to the commit, not to the frame, which a key that lands at a
@@ -336,6 +335,7 @@ export function install(): void {
           "data-focused",
           "data-selected",
           "data-card-sides",
+          "hidden",
           "style",
           "class",
         ],

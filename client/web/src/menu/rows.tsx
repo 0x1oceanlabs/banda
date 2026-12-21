@@ -138,7 +138,7 @@ export function RowView({
         <>
           <ListFilterIcon className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate">{branchName(row)}</span>
-          <Detail>Group by {GROUP_WORDS[sources.group]}</Detail>
+          <Detail>Layout · {GROUP_WORDS[sources.group]}</Detail>
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
         </>
       )
@@ -148,7 +148,7 @@ export function RowView({
           <span className="min-w-0 flex-1 truncate">
             {GROUP_WORDS[row.group]}
           </span>
-          <Detail>Group by</Detail>
+          <Detail>Layout</Detail>
           {row.current && <CheckIcon className="size-4 shrink-0" />}
         </>
       )

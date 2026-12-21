@@ -27,6 +27,7 @@ import {
   openBeside,
   call,
   cardTask,
+  hold,
   threadNamed,
   loadACore,
   pressAtOnce,
@@ -299,8 +300,10 @@ for (const latency of [0, 150]) {
             page.getByRole("complementary", { name: "Sidebar" })
           ).toBeHidden()
           await expect(
-            page.locator("[data-widget='sidebar.counts'] > *")
-          ).toHaveCount(1)
+            page.locator("[data-widget='sidebar.counts']").getByRole("img", {
+              name: "Nothing waits for you, nothing works",
+            })
+          ).toBeVisible()
           await page.waitForTimeout(700)
         }
         const files = card.getByRole("tab", { name: "Work", exact: true })
@@ -315,11 +318,10 @@ for (const latency of [0, 150]) {
           await page.waitForTimeout(700)
         }
         await page.evaluate(reset, false)
-        let countedTask = 0
-        for (const key of keys) {
+        for (const [step, key] of keys.entries()) {
           await page.keyboard.press(key)
           if (key === "Alt+Minus") {
-            const to = countedTask++ % 2 === 0 ? "earlier" : "hello"
+            const to = step % 2 === 0 ? "earlier" : "hello"
             await expect(
               card.getByRole("region", { name: to, exact: true })
             ).toHaveAttribute("data-focused", "true")
@@ -328,6 +330,20 @@ for (const latency of [0, 150]) {
           if (key === "Alt+KeyE")
             await expect(files).toHaveAttribute("aria-selected", "true")
           await page.waitForTimeout(700)
+          // Check every step: a mutation elsewhere in the card could
+          // count as a draw even if the action had done nothing.
+          if (name === "width" || name === "cycle") {
+            const shares =
+              name === "width" ? [33, 50, 67, 50, 33, 50] : [67, 50, 33, 50]
+            await expect.poll(() => shareOf(card)).toBe(shares[step])
+          }
+          if (name === "maximize")
+            await expect(agent).toBeVisible({ visible: step % 2 === 1 })
+          if (name === "focus" || name === HIDDEN)
+            await expect(agent).toHaveAttribute(
+              "data-focused",
+              String(step % 2 === 0)
+            )
         }
         const counted = await page.evaluate(read)
         expect(
@@ -573,7 +589,6 @@ async function filesInFront(window: Window) {
 test.describe("a key drawn before the engine answers", () => {
   test("a Pane drawn before the engine has it stays the one drawn: its terminal keeps its stream, its page its document", async () => {
     test.setTimeout(120_000)
-    // Long enough to open a tab and type before the engine answers.
     const late = 1500
     const address = await pageSite()
     window = await startWindow({ latency: late })
@@ -590,15 +605,16 @@ test.describe("a key drawn before the engine answers", () => {
 
     // A terminal, drawn at once: its Tile is taken as drawn, before the
     // engine's word can come.
-    const pressed = Date.now()
+    // Hold the call itself. The test runner can be slower than the
+    // simulated round trip even though the window drew the first frame.
+    const giveTerminal = await hold(page, "workspaces.open", { ordered: true })
     await page.keyboard.press("Control+Alt+Enter")
     await expect(tiles).toHaveCount(before + 1)
     const tile = card.locator('section[data-tile][data-focused="true"]')
     const id = (await tile.getAttribute("data-tile"))!
     const drawn = await tile.elementHandle()
-    expect(Date.now() - pressed, "taken before the engine spoke").toBeLessThan(
-      late - 100
-    )
+    expect(kept()).not.toContain(id)
+    expect(await giveTerminal()).toBe(1)
     // The engine's fact draws it by the same ID, in the same Tile.
     await expect.poll(kept).toContain(id)
     const screen = page
@@ -631,18 +647,16 @@ test.describe("a key drawn before the engine answers", () => {
       })
     })
     await card.getByRole("button", { name: "Open beside the Agent" }).click()
-    const opened = Date.now()
+    const givePage = await hold(page, "workspaces.open", { ordered: true })
     await page.getByRole("menuitem", { name: "Browser", exact: true }).click()
     const bar = page.getByRole("textbox", { name: "Address" })
     await bar.fill(address)
     await bar.press("Enter")
     await expect(page.locator("[data-held-by]")).toHaveCount(1)
-    expect(
-      Date.now() - opened,
-      "its page made before the engine spoke"
-    ).toBeLessThan(late - 100)
     const browser = (await tile.getAttribute("data-tile"))!
     expect(browser).not.toBe(id)
+    expect(kept()).not.toContain(browser)
+    expect(await givePage()).toBe(1)
     await expect.poll(kept).toContain(browser)
     await expect
       .poll(() =>

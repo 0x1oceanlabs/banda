@@ -29,6 +29,19 @@ on 2026-12-13: "сделать как делают другие, строим н
 переключателем, потом старое удаляем". And for Workspaces, which the new
 window puts aside: "оставить, пока мы его не переосмыслим".
 
+## Outcome · 2026-12-21
+
+The card became the default on December 17 (#4082). After several days
+using it Roma confirmed the move and asked to finish the retirement
+(#2742). #5010 completes decisions 1–4, 6 and 7. Decision 5 still holds.
+Two Tasks can stand side by side in separate windows or browser tabs.
+A panel can split into two tiles. Spaces remain a separate decision.
+
+The desktop architecture test keeps the switch out. The window test in
+`next-default.spec.ts` opens a saved Task with its tabs after a restart
+with the old device preference. `next-tiles.spec.ts` checks arrangements
+with columns on either side of the Thread.
+
 ## Decision
 
 1. **The new window is built beside the old one, in code of its own.** It

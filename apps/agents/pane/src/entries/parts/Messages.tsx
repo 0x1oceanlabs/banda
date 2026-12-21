@@ -122,7 +122,6 @@ export function PersonMessage({
   quote?: React.ReactNode
 }) {
   const { text } = message
-  const { card } = useThreadAround()
   const clamp = useClamp(MESSAGE)
   const chip = useMemo(() => about && chipOf(about), [about])
   // The pencil and the Thread's menu ask the same question.
@@ -141,12 +140,10 @@ export function PersonMessage({
           <Bubble
             variant="muted"
             align="end"
-            className={cn(THREAD_ZOOM, card && ["max-w-[82%]", NARROW_BUBBLE])}
+            className={cn(THREAD_ZOOM, "max-w-[82%]", NARROW_BUBBLE)}
           >
             <BubbleContent
-              {...clamp.box(
-                cn(card && "border-0 px-4 py-2.5 text-pretty wrap-anywhere")
-              )}
+              {...clamp.box("border-0 px-4 py-2.5 text-pretty wrap-anywhere")}
             >
               {quote}
               {/* A chip on the bubble's fill stands out from it. */}
@@ -359,7 +356,7 @@ export function AgentMessage({
   found?: boolean
 }) {
   const { text, live, onFork } = message
-  const { card, arc, thread } = useThreadAround()
+  const { arc, thread } = useThreadAround()
   const menu = useMessageMenu({ kind: "reply", text, fork: onFork })
   // In a card the writer is inside the bubble. Zoom only the words
   // there so the writer's button keeps the same size as other controls.
@@ -368,9 +365,9 @@ export function AgentMessage({
       data-quotable
       ref={menu}
       className={cn(
-        (!from || card) && THREAD_ZOOM,
-        card && "min-w-0 text-pretty",
-        card && !from && "[&_[data-streamdown=inline-code]]:bg-block"
+        THREAD_ZOOM,
+        "min-w-0 text-pretty",
+        !from && "[&_[data-streamdown=inline-code]]:bg-block"
       )}
     >
       <EntryTables thread={thread} entry={entry}>
@@ -383,29 +380,15 @@ export function AgentMessage({
   return (
     <Message>
       <MessageContent>
-        {!card && from}
         {from ? (
           // Another Task's, in a bubble on the left: the Person writes on
           // the right, this Thread's own Agent with no bubble.
-          <Bubble
-            variant="block"
-            className={card ? cn("max-w-[86%]", NARROW_BUBBLE) : THREAD_ZOOM}
-          >
-            <BubbleContent
-              className={
-                card ? "flex flex-col gap-1 overflow-visible" : undefined
-              }
-            >
-              {card ? (
-                <>
-                  {from}
-                  <TaskMessage text={text} found={found}>
-                    {reply}
-                  </TaskMessage>
-                </>
-              ) : (
-                reply
-              )}
+          <Bubble variant="block" className={cn("max-w-[86%]", NARROW_BUBBLE)}>
+            <BubbleContent className={"flex flex-col gap-1 overflow-visible"}>
+              {from}
+              <TaskMessage text={text} found={found}>
+                {reply}
+              </TaskMessage>
             </BubbleContent>
           </Bubble>
         ) : arc && text ? (
@@ -541,8 +524,8 @@ export function Writer({
   from?: FromTask
   onOpen: (thread: ListedThread) => void
 }) {
-  const { acts, card } = useThreadAround()
-  const inBubble = card && align === "start" && !says
+  const { acts } = useThreadAround()
+  const inBubble = align === "start" && !says
   const locationClass = inBubble
     ? "max-w-full whitespace-normal wrap-anywhere"
     : "max-w-1/3 shrink-0 truncate"
@@ -598,8 +581,6 @@ export function Writer({
  * the time, a reply at work its reactions only, shown on hover or focus, and
  * always on a touch screen. In a Task card the actions take the space
  * between messages.
- * In the old window they float, and its own controls, as Show more, sit
- * over them (ADR 0058).
  */
 function Meta(
   props:
@@ -610,7 +591,6 @@ function Meta(
       })
     | (ReplyInfo & { align: "start" })
 ) {
-  const { card } = useThreadAround()
   const { at, text, align, reactions, onReact, onReply } = props
   const chips = reactions && (
     <Reactions reactions={reactions} align={align} onReact={onReact} />
@@ -620,27 +600,22 @@ function Meta(
   return (
     <>
       {chips}
-      {!card && more}
       <div
         data-slot="message-meta"
         className={cn(
           "flex h-6 items-center gap-1 text-meta text-muted-foreground [&_button_svg:not([class*='size-'])]:size-3.5",
-          card
-            ? "-mt-2.5 h-auto min-h-6 max-w-full flex-wrap"
-            : "absolute top-full z-10 -mt-0.5 pointer-coarse:relative pointer-coarse:top-auto pointer-coarse:-mt-1.5",
-          card && (align === "end" ? "-mr-1" : "-ml-1"),
+          "-mt-2.5 h-auto min-h-6 max-w-full flex-wrap",
+          align === "end" ? "-mr-1" : "-ml-1",
           align === "end"
             ? "end-0 flex-row-reverse self-end"
             : "start-0 self-start"
         )}
       >
-        {card && more}
+        {more}
         <div
           className={cn(
             "pointer-events-none flex items-center gap-1 opacity-0 transition-opacity group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
-            card
-              ? "group-[:hover]/message:pointer-events-auto group-[:hover]/message:opacity-100 motion-reduce:transition-none"
-              : "group-hover/message:pointer-events-auto group-hover/message:opacity-100"
+            "group-[:hover]/message:pointer-events-auto group-[:hover]/message:opacity-100 motion-reduce:transition-none"
           )}
         >
           {text && <CopyButton text={text} label="Copy the message" />}
@@ -657,7 +632,7 @@ function Meta(
             </MessageButton>
           )}
           <time
-            className={card ? "tabular-nums" : undefined}
+            className="tabular-nums"
             dateTime={new Date(at).toISOString()}
             title={fullDate(at)}
           >

@@ -729,9 +729,8 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
   {
     // What a close took comes back (#2742, row 56): the Pane the Group
     // in focus closed last, which the engine kept and brings back
-    // (`workspaces.reopen`). Its key is its own only while there is one,
-    // and in the new window alone (`NEXT_ALONE` of `window/keys.ts`):
-    // else it goes on to the Pane. A browser Pane keeps the same key
+    // (`workspaces.reopen`). The key goes to the Pane if nothing
+    // can reopen. A browser Pane keeps the same key
     // for its own tab closed last while the focus is in it.
     id: "pane.reopen",
     section: "Panes",

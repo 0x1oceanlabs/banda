@@ -133,7 +133,7 @@ export function Transcript({
    * its Project's (`useWorkFolder`). */
   folder?: string | undefined
 }) {
-  const { card, arc, project, host, thread, reader, acts } = useThreadAround()
+  const { arc, project, host, thread, reader, acts } = useThreadAround()
   const gone = useAway(project, host)
   const away = arc ? gone : undefined
   // What is looked for is looked for in the whole Thread: what comes
@@ -151,8 +151,8 @@ export function Transcript({
   const ofLane = lane !== undefined
   // In the new window each Question stands where it was asked (ADR 0199).
   const lines = useMemo(
-    () => (ofLane ? laneTimeline(state) : timeline(state, short, card)),
-    [state, short, ofLane, card]
+    () => (ofLane ? laneTimeline(state) : timeline(state, short)),
+    [state, short, ofLane]
   )
   const last = state.items.at(-1)
   // Its sub-agents, and the model it runs on, which their rows name only
@@ -270,8 +270,7 @@ export function Transcript({
               // The composer has the Thread's whole width. Here the
               // scrollbar already takes part of the right gutter, zero
               // for an overlay scrollbar. Keep both text edges aligned.
-              card &&
-                "max-w-[calc(var(--container-3xl)-var(--chat-scrollbar))] pr-[calc(var(--chat-gutter)-var(--chat-scrollbar))] [--chat-scrollbar:calc(100cqw_-_100%)]"
+              "max-w-[calc(var(--container-3xl)-var(--chat-scrollbar))] pr-[calc(var(--chat-gutter)-var(--chat-scrollbar))] [--chat-scrollbar:calc(100cqw_-_100%)]"
             )}
           >
             {state.earlier !== undefined && (
@@ -318,17 +317,11 @@ export function Transcript({
                   // (`place.ts`).
                   MARKED,
                   // A Question's card lights itself.
-                  card &&
-                    line.kind === "item" &&
+                  line.kind === "item" &&
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",
-                  card
-                    ? line !== lastRow &&
-                        roomAfter(line, lines[index + 1], known.live)
-                    : line.kind === "item" &&
-                        line.item.body.kind === "message" &&
-                        !pointsAt(line.item) &&
-                        cn("pb-6", line !== lastRow && "-mb-6"),
+                  line !== lastRow &&
+                    roomAfter(line, lines[index + 1], known.live),
                   arc && !isPersons(line) && ORB_ROOM
                 )}
               >
@@ -400,7 +393,7 @@ export function Transcript({
         <div className={CHAT.end}>
           <ScrollToEnd queued={waits.length} forYou={forYou} />
         </div>
-        <Minimap card messages={messages} viewport={viewport} />
+        <Minimap messages={messages} viewport={viewport} />
         <ScrollPlace
           thread={lane?.id ?? thread}
           viewport={viewport}

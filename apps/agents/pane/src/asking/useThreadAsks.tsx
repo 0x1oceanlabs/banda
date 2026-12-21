@@ -111,7 +111,6 @@ export function useThreadAsks({
       onAnswer={(choice, values) => onAnswer(ask.id, choice, values)}
       keys={ask.id === keyed ? keys : undefined}
       escStops={stopTakesEsc(ask)}
-      inChat
     />
   )
   return {

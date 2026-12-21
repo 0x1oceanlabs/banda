@@ -337,6 +337,12 @@ page is one part of. A change to main changes this page in the same PR.
 
 ## Checks
 
+- **One layout.** The desktop architecture test checks that neither a
+  launch option nor the page can restore the old shell (#5010). In
+  `e2e/next-default.spec.ts` a device with the retired preference opens
+  the same Task and tabs again. `e2e/keys.spec.ts` and `e2e/motion.spec.ts`
+  measure the live card, including a change between two Tasks.
+
 - **Architecture tests.** Main runs an effect only in `main.ts`, on its
   runtime, and in the two places `client/desktop/src/architecture.test.ts`
   lists with their count and reason (ADR 0020). The bridge does not

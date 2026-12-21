@@ -49,9 +49,9 @@ PR.
   Window's too (`window/Popped.tsx`): what its Pane runs, by its frame
   or `useRun`, goes to the Window as a click in that Pane (#4122).
   `window/popped-out.ts` says which window shows and returns each Pane.
-  In the new layout a Task takes its tabs with it, closing their separate
-  windows. In the old layout each Pane returns alone (#4497). In a
-  browser that is no phone, a Pane's own window is a tab the page opens
+  A Task takes its tabs with it and closes their separate windows
+  (#4497). In a browser
+  that is no phone, a Pane's own window is a tab the page opens
   (`boot/tabs.ts`, #4610): the window's tabs talk over a channel of the
   door's origin, and a Task's tab is opened on the Person's click, before
   its Pane stands, as a browser opens one only then.
@@ -126,23 +126,17 @@ PR.
   `@banda/core/react`.
   The Window may import the Tiling; what the Tiling still imports of the
   Window, the architecture test lists, and the list only falls.
-- **The new window** (`client/web/src/next/`, ADR 0188) is built beside
-  this one until it does what this one does: one sidebar on the glass and
-  one card. The Window's root draws one layout or the other over the same
-  hooks, Bar and Top layer, by a switch that is this device's view
-  (`window/which.ts`): the action `window.next`, and Settings → General.
-  Here says which is drawn (`next`). A window drawing cards holds
-  `workspaces.cards` so the engine puts a file the Agent opens beside
-  its own Task in that card (#4835). Its Bar leaves out the Pager and
-  the Flow's picker, which go to Workspaces it does not show: it takes
-  them as off (`OLD_ONLY` of `bar/layout/Widgets.tsx`), and a widget
-  moved there keeps them where they stood for the old one. That Bar is
+- **The Window** (`client/web/src/next/`, ADR 0188) draws one card beside
+  the sidebar. Its root holds `workspaces.cards` so that a file an Agent
+  opens appears beside its Task (#4835). A saved layout still works, even
+  with a device preference for the retired Strip (#5010). Its Bar leaves
+  the old Pager and Flow entries in saved lists alone. The Bar is
   `next/bar/Bar.tsx`, which the Person arranges in place (#3920; ADR 0064,
   decision 1): a right-click or a widget dragged starts Edit bar, with a
   tray of the widgets no list of `[bar]` names, and of those `[bar]`'s
   `off` names though a list does: Banda's update, problems and
-  connection, which go there only so (#3920), and by default the clock,
-  which Banda's `right` keeps for the old window (#2742, row 57). Where
+  connection, which go there only so (#3920), and the clock,
+  which is off by default (#2742, row 57). Where
   its engine refuses `[bar]`, as in a tab at a door, Edit bar starts not
   and says why in Settings' words (`next/bar/edit.ts`, #4642). A click on a widget there
   opens its card (`next/bar/WidgetCard.tsx`, #3926): the keys it names as
@@ -175,12 +169,11 @@ PR.
   at the right, one in front; a Pane in no Group alone. It keeps nothing
   and places nothing: a tab's click is the frame's focus, and the tiles
   are the Tiling's own (`PaneFrame`), told whether they show by
-  `drawnCard` (`tiling/tiles.ts`). The card is the one surface: a tile
-  told it is a part of it (`card`) draws no border, shadow nor ring, and
-  its header in the card's form (`TileHeader`'s `form`, which
-  `PaneHeader` draws by, a Pane's own header too): the Agent's head with
-  no close, or under the card's tabs (`card/Tabs.tsx`: icon, name, ×) the
-  quiet line of the Pane in front, its caption and its own buttons (#2742,
+  `drawnCard` (`tiling/tiles.ts`). One wrapper per Pane controls
+  visibility. `PaneFrame` uses the header form that
+  `PaneHeader` draws, including a Pane's own header. The Agent's head has
+  no close button. Under the card's tabs (`card/Tabs.tsx`: icon, name, ×) the
+  Pane in front shows its caption and its own buttons (#2742,
   rows 36, 37, 42 and 84). A Pane alone keeps a tile's header. The
   side panel's buttons end the tabs' row (`next/Panel.tsx`, row 38): +
   (`card/Opens.tsx`, which a Task's own window draws after its tabs too,
@@ -189,7 +182,7 @@ PR.
   whole is what this device looks at, as its focus is (`View.whole`,
   the column's `whole` in the page's model; #3254): another window on
   the same machine keeps its own. `cardOf` reads it for the side the
-  focus is in, and Mod+F in the new window does what the buttons do,
+  focus is in, and Mod+F does what the buttons do,
   one change of the view (`sideWhole`, which `column.maximize` runs
   there in place of the engine's call, so `banda act` does the same).
   The view's two sides are the Group's first column and the rest, so a
@@ -209,7 +202,7 @@ PR.
   place in the card says so and offers "Back here". Alt+O
   (`overview.toggle`) puts the overview over the card
   (`next/Overview.tsx`, row 99), drawn from the Window's root after the
-  pages' layer, as every cover is (`window/Overviews.tsx`, #4418): every open Task a small card, its mark,
+  pages' layer, as every cover is (`window/Shell.tsx`, #4418): every open Task a small card, its mark,
   Project and Panes, the Panes of no Task below, as `groupsOf` of
   `tiling/card.ts` reads them; a field finds by name, the arrows pick,
   ↵ goes there by `pane.pick`, the sidebar row's action. A Thread and a Pane stacked
@@ -244,39 +237,29 @@ PR.
   of `tiling.toml`'s `presets` the card has room for, it holds there, and
   Alt+R and Alt+Shift+R step it round them (row 53), Ctrl+Alt+Right and
   Left wider and narrower to the ends (#4222; `agentStep` of
-  `tiling/card.ts`, which the old window's width keys run there); dots and
+  `tiling/card.ts`). Dots and
   a tag show them meanwhile (the kit's `WidthMarks`), as they do for the
   sidebar's own three on its edge. The line between the split panel's two
   tiles is the same border down the card (#4201): the upper tile's column
   keeps its share of the panel (`workspaces.tile_height`; halves with
   none), held at `tiling.toml`'s `heights`, and Ctrl+Alt+Up and Down step
   the tile in focus (`tileStep`). Every Pane of every workspace stays
-  drawn, hidden but the ones the card shows, as the Strips keep theirs,
-  so a Task left and come back to is built once. With no room for two
-  sides every Pane is a tab, the Thread first. On the desktop a Task's
-  Shift+Enter and its menu's "Open in a new window" open it in a window
-  of its own (`pane.pop-out` with the Task, #4263); in a browser, which
-  opens no window, "Open beside" a Task (`pane.beside`) puts its Thread as the last tab of the card in front
+  mounted, so coming back to a Task reuses it. Only the Panes in
+  sight draw. With no room for two sides every Pane is a tab, the
+  Thread first. Shift+Enter on a Task opens it in its own window on the
+  desktop or in a browser tab (`pane.pop-out`, #4263). On a phone
+  "Open beside" (`pane.beside`) adds its Thread to the current card
   (row 96): a pair of this device's view (`View.beside`), whose rule is
   `look`'s, one place a Thread and gone with either Pane. The focus on
   it keeps the host's card, it in front (`besideIn` of `tiling/card.ts`);
-  its tab's × takes it out (`pane.unbeside`) and closes nothing. The old
-  window's `pane.beside` brings the Pane to the focused column as before:
-  the action does two things by window until that one goes. Under the drawer or the
-  overview it is inert. Its Panes stand on no workspace the Person sees,
-  so a tile there has no Pane menu of the Tiling's moves; and what is in
-  sight there is what the card drew, each Tile not hidden (`sightNow`, by
-  `inCard` of `tiling/tiles.ts`). Of the Tiling's keys a
-  new Pane's, a close's, Mod+F and the arrows are in force there
-  (`IN_NEXT`): left and right between the Agent and the tab in front of
-  the upper tile, up and down by the panel's tabs, every arrow along the
-  one row where the card has one side, none past the ends (`cardStep` of
-  `tiling/card.ts`, which the old window's actions run there); the ones that
-  move a column or go to a workspace rest, and Workspaces are not drawn
-  (ADR 0188, decision 5). The old sidebar's tabs' digits rest there too,
-  the View menu switches the list between Inbox and Projects,
-  and an action named for a column has the new window's words (`NEXT_WORDS`
-  of `window/keys.ts`), until the old window goes (#3957). A close by the hand asks once before it ends a
+  its tab's × takes it out (`pane.unbeside`) and closes nothing.
+  The drawer and overview make the card inert. `sightNow` reads
+  `inCard` of `tiling/tiles.ts` to tell which Panes are visible.
+  `CARD_ACTIONS` (`window/keys.ts`) gives the menu and the keys the
+  actions for the card. The arrows go between Agent and panel and
+  along the tabs, stopping at their ends (`cardStep` in `tiling/card.ts`).
+  The view menu switches between Inbox and Projects. A close by
+  hand asks once before it ends a
   program that runs (row 56): a Pane says what its close ends in its
   label (`Label.ends`, the program a terminal's shell runs in front),
   and the tab's ×, a head's ×, the key and the sidebar's row all close
@@ -298,39 +281,17 @@ PR.
   back: the engine keeps the Pane a Task's Group closed last
   (`Workspace.closed`), and one action of the Tiling's, `pane.reopen`
   (Ctrl Shift T, ⌘ on a Mac), asks it back by `workspaces.reopen`. Its
-  key is in force in the new window alone (`NEXT_ALONE` of
-  `window/keys.ts`), and + ends with "Reopen ‹its name›", both only
+  key and "Reopen ‹its name›" under + are available only
   while there is one to bring back (`closedIn` of `tiling/card.ts`):
   none once a Pane that is the same one by its kind's `identity`
-  stands, which the engine does not know. Only the root takes `next/`, through its door, and `next/` takes of the Tiling the
-  tile and what reads the arrangement, by name, and none of the old
-  layout (`architecture.test.ts`). Today's window is frozen: fixes only,
-  and what is new for the window is built in `next/`.
-- **The workspaces** follow niri (`client/web/src/tiling/model.ts`); every
-  change to them is a pure function.
-  - They sit one under another, and there is always one empty workspace
-    at the bottom; an empty one in the middle goes once the Person leaves
-    it. Each one is a Strip: columns a third, half, two thirds or all of
-    the screen wide, scrolling sideways, each holding Panes one above
-    another. The focused column always comes fully into view.
-  - A workspace holds Panes of any Projects; a Pane's header names its
-    Project when the workspace mixes them.
-  - Opening a Pane that is already shown goes to its workspace and focuses
-    it. Opened with no place, a Pane takes the place of one of its kind on
-    the opener's workspace, or a new column right of the opener.
-    Ctrl-click (⌘ on a Mac) always opens a new column.
-  - Every workspace stays drawn, so its Panes keep running; only the
-    current one takes clicks and keys.
-  - A touchpad's swipe is read as niri reads one (`@banda/ui/lib/swipe`).
-    Each swipe goes one way, picked as it starts. Up and down belongs to
-    the Pane under the pointer, and the Strip never drifts sideways under
-    it. A sideways swipe moves the Strip with the fingers, wherever the
-    pointer is, and it stays where the hand leaves it: the Strip never
-    scrolls by the system's hand, which would give the swipe to a Pane
-    that scrolls up and down. Begun over something that can still scroll
-    that way itself, such as a wide table not yet at its end, the swipe
-    is that Pane's unless Alt is held. With Alt held, the wheel is the
-    window's, and one swipe up or down moves one workspace.
+  stands, which the engine does not know. Only the root takes
+  `next/`. It shares `card/` with a Task in its own window
+  (`architecture.test.ts`).
+- **The workspaces** keep the arrangement. The card reads the current
+  Group from it and draws no workspace controls. Columns, Panes and
+  their positions still belong to the engine (ADR 0188, decision 5).
+  - Opening a Pane already shown goes to its workspace and focuses it.
+    `tiling/opening.ts` supplies the opener and requested placement.
   - A Pane leaves when it closes or its place shows another Pane, or the
     same with other args; moving it to another column or workspace draws
     it again without that.
@@ -339,9 +300,7 @@ PR.
     keeps the arrangement and its rules, and says each change in one
     event that holds it whole. The window keeps only the view, in its
     storage (`$BANDA_STATE/window` when that is set), and draws the two
-    together (`tiling/arrange.ts`). Solo is part of that view, and so is
-    the row `Alt+M` shows for a while: neither writes a file or the
-    arrangement (ADR 0127, decision 3). An empty workspace the Person
+    together (`tiling/arrange.ts`). An empty workspace the Person
     left goes by `workspaces.tidy`, which a window sends by itself only
     while it is in front, so a window behind never takes away the one
     the Person looks at on another device. A key works out its change with
@@ -368,14 +327,11 @@ PR.
   what is wanted and the engine places it. `window.json` copies each owner's for the
   engine, the Tiling's to `platform/workspaces/window.json`, and
   `banda keys` names the owner of each (ADR 0087, decision 13).
-  Alt is the mod: Arrows focus, Shift+Arrows move, Ctrl+Left and Right
-  step the width and Ctrl+Up and Down the Pane's height, Shift+R its next
-  height, Ctrl+R even ones, Ctrl+F the room left, C the middle, Home and
-  End the first and last column (with Shift, moved there), Shift+F the
-  zoom, Return opens a new Thread, Shift+Return a new browser, N a new
-  Pane (then a letter picks it), W closes, O the overview,
-  PageUp and PageDown the workspace above or below, 1…9 go to one,
-  Shift+1…9 move the Pane there, A shows or hides the sidebar. The window
+  With Alt as the mod, arrows focus, R and Shift+R cycle widths,
+  Ctrl+Left and Right step the width and Ctrl+Up and Down the height.
+  F expands the focused side and Shift+F zooms the Pane. Return starts
+  a Task, Shift+Return a browser, N a new Pane, W closes, O opens the
+  overview and A shows or hides the sidebar. The window
   takes these keys before any Pane hears them; a terminal gets every other
   key, Ctrl+W among them. `keys.toml` binds and frees keys over them (ADR
   0005, decision 11); Ctrl+Alt+Shift+K (`keys.reset`) is no file's, and
@@ -394,21 +350,13 @@ PR.
   hands it `PaneProps.instead` (`launcher.tsx`): "or open", and a button
   for each other Pane a tile can become, which takes its place. The
   start screen draws it as it is; the Window names no App in it.
-- **An empty workspace** shows that same start at once, on the one on
-  screen (`tiling/Start.tsx`): a tile no arrangement holds, so the
-  workspace stays empty to the engine and every other device. What the
-  Pane changes of its args stays in the tile; once its args show
-  something, as a Task sent, or it opens a Pane, that Pane opens on the
-  workspace, in the Project a Task of no Project starts in (`Here.starts`). An emptied Project's
-  workspace says under it that it keeps its place, and "Close the
-  workspace" (ADR 0102, decision 2).
-- **The sidebar** lists every Thread of every Project, arranged as the
-  Person's keys say (ADR 0008, as ADR 0098 amends it): grouped by Project
-  or not at all; Your turn oldest or newest first; Open and the Working
-  shelf in the Inbox or not; cards of three, two or one lines, the same
-  everywhere. Its head, `sidebar/list/Head.tsx`, holds Search and +, each
-  a button of an action there is, `menu.open` and `pane.new` (ADR 0143,
-  decision 1): the sidebar searches nothing and starts nothing itself.
+- **With nothing open**, `next/Card.tsx` offers New (`pane.new`) or
+  choosing a Task in the sidebar. On first run it shows the first
+  Arc's draft once the machine has said where its No Project is.
+- **The sidebar** lists Tasks in Inbox or Projects with one or two
+  lines per card. The view menu sets the layout, lines, order of
+  Your turn and whether to show an Arc's Tasks. `next/Side.tsx` holds
+  Search and + New, each a button for an existing action.
   One pure function, `sidebarOf` in `client/web/src/sidebar/model/drawn.ts`,
   says what the sidebar draws, from what it is given: the rows of
   `rows.ts`, laid out by `inbox.ts`, as the flat list of `flat.ts`, with

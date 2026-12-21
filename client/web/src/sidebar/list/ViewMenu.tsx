@@ -12,6 +12,7 @@ import { Switch } from "@banda/ui/components/switch"
 import { MENU_LABEL } from "@banda/ui/lib/menu-row"
 import { ListFilterIcon } from "lucide-react"
 import { useLookSidebar } from "../../look"
+import { GROUP_WORDS } from "../model/settings"
 import { writeSidebar } from "./write-setting"
 
 /** A choice of the view, a key of `sidebar.toml`, its options in words. */
@@ -45,10 +46,7 @@ const ROWS: readonly (Choice | Toggle)[] = [
   {
     label: "Layout",
     key: "group",
-    options: [
-      ["none", "Inbox"],
-      ["project", "Projects"],
-    ],
+    options: Object.entries(GROUP_WORDS),
     value: ({ group }) => group,
   },
   {

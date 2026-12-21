@@ -109,7 +109,12 @@ export function useAsked(
           const { project, pane, from, place } = asked.open
           open(project, pane, from, place)
         } else if ("run" in asked) {
-          shell.run(asked.run.action, asked.run.args, asked.run.from)
+          const { action, args, from } = asked.run
+          // The source Task is in another window. A tab or a way back
+          // belongs to its card, never to the unrelated one in front
+          // here. Go straight to the target, as a sidebar click does.
+          const link = action === "pane.beside" || action === "pane.follow"
+          shell.run(link ? "pane.pick" : action, args, from)
         }
       }),
     [open, shell]

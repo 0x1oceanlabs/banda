@@ -709,6 +709,46 @@ export async function pressInPage(
   )
 }
 
+/** Hold calls to a method until the test releases them. A path suffix
+ * narrows the match. Where later calls depend on the first, keep the
+ * rest of that socket's messages in order behind the call. */
+export async function hold(
+  page: Page,
+  method: string,
+  { end = "", ordered = false }: { end?: string; ordered?: boolean } = {}
+) {
+  await page.evaluate(
+    ({ method, end, ordered }) => {
+      let matched = 0
+      const send = WebSocket.prototype.send
+      const held: [WebSocket, string][] = []
+      WebSocket.prototype.send = function (data) {
+        if (typeof data === "string") {
+          const frame = JSON.parse(data) as {
+            method?: string
+            params?: { dir?: string; path?: string }
+          }
+          const path = frame.params?.dir ?? frame.params?.path ?? ""
+          const match = frame.method === method && path.endsWith(end)
+          if (match) matched++
+          if (match || (ordered && held[0]?.[0] === this))
+            return void held.push([this, data])
+        }
+        return send.call(this, data)
+      }
+      ;(window as unknown as Holding).release = () => {
+        WebSocket.prototype.send = send
+        for (const [socket, data] of held) socket.send(data)
+        return matched
+      }
+    },
+    { method, end, ordered }
+  )
+  return () => page.evaluate(() => (window as unknown as Holding).release())
+}
+
+type Holding = { release: () => number }
+
 /**
  * Presses `keys`, each as Playwright names it (`Alt+Shift+Home`,
  * `Control+Alt+ArrowLeft`), in one task of the page, as the Window's keys

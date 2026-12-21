@@ -790,6 +790,31 @@ pub fn answering<'a>(manifests: &'a Manifests, verb: &str) -> Option<&'a Action>
     manifests.actions.iter().find(answers)
 }
 
+/// A line saved before the Strip went away (#5010). A key bound to a
+/// retired action must stay free, even if it replaced a destructive
+/// default. A line freeing one of the old defaults still makes sense.
+fn retired(bind: &Bind, held: Mod) -> bool {
+    match (bind.scope.as_deref(), bind.action.as_deref()) {
+        (None, Some("window.next" | "column.center" | "column.fill"))
+        | (
+            Some("sidebar"),
+            Some(
+                "sidebar.tab-inbox"
+                | "sidebar.tab-working"
+                | "sidebar.tab-later"
+                | "sidebar.tab-archive",
+            ),
+        ) => bind.args.as_ref().is_none_or(|args| args.is_empty()),
+        (None, None) if !bind.shift => match bind.code.as_str() {
+            "KeyC" => bind.held() == held,
+            "KeyF" => Some(bind.held()) == held.with_more(),
+            _ => false,
+        },
+        (Some("sidebar"), None) => matches!(bind.text.as_str(), "1" | "2" | "3" | "4"),
+        _ => false,
+    }
+}
+
 /// Each action's keys in force (ADR 0071, decision 4): Banda's with the
 /// mod, the first to take a key keeping it, and two actions on one named
 /// at the mod's line; then the Person's lines, a key bound leaving the
@@ -844,6 +869,15 @@ pub fn in_force(
         }
         let index = match bound(manifests, bind) {
             Ok(index) => index,
+            Err(_)
+                if let Some(id) = &bind.action
+                    && retired(bind, keys.held) =>
+            {
+                problems.push(say(format!(
+                    "{id} was retired. This key stays free until you change or remove this line"
+                )));
+                None
+            }
             Err(message) => {
                 problems.push(say(message));
                 continue;
@@ -852,7 +886,7 @@ pub fn in_force(
         // A key bound, or freed, leaves the action that had it there.
         match taken.remove(&(scope, bind.text.clone())) {
             Some(had) => out[had].keys.retain(|key| key.text() != bind.text),
-            None if index.is_none() => {
+            None if index.is_none() && !retired(bind, keys.held) => {
                 problems.push(say(
                     "no Banda key is here with this mod, so it frees nothing".to_owned(),
                 ));
@@ -1308,9 +1342,42 @@ mod tests {
     }
 
     #[test]
+    fn a_key_bound_to_the_old_window_never_falls_back_to_close() {
+        for id in ["window.next", "column.fill", "column.center"] {
+            let (actions, problems) = in_force_of(&format!("[binds]\n\"Alt+W\" = \"{id}\""));
+            assert!(texts(&actions, "pane.close").is_empty(), "{id}");
+            assert_eq!(problems.len(), 1);
+            assert_eq!(problems[0].line, Some(2));
+            assert!(problems[0].message.contains("stays free"));
+        }
+        // A misspelling or an action from a different scope is still an error.
+        for id in ["window.nex", "sidebar.tab-inbox"] {
+            let (actions, problems) = in_force_of(&format!("[binds]\n\"Alt+W\" = \"{id}\""));
+            assert_eq!(texts(&actions, "pane.close"), ["Alt+W"]);
+            assert_eq!(problems.len(), 1);
+        }
+    }
+
+    #[test]
+    fn the_old_windows_freed_defaults_follow_the_mod() {
+        let (_, problems) = in_force_of(
+            r#"mod = "Ctrl+Alt"
+[binds]
+"Ctrl+Alt+C" = "none"
+"Ctrl+Alt+Super+F" = "none"
+"Alt+C" = "none"
+"Ctrl+Alt+Shift+C" = "none""#,
+        );
+        assert_eq!(
+            problems.iter().map(|p| p.line).collect::<Vec<_>>(),
+            [Some(5), Some(6)]
+        );
+    }
+
+    #[test]
     fn a_line_is_named_when_it_names_no_action_gives_wrong_args_or_frees_nothing() {
         let (actions, problems) = in_force_of(
-            "[binds]\n\"Alt+J\" = \"column.nothing\"\n\"Alt+Y\" = \"sidebar.settle\"\n\"Alt+K\" = { action = \"browser.open\", args = { url = \"x\" } }\n\"Ctrl+Alt+F\" = \"none\"\n",
+            "[binds]\n\"Alt+J\" = \"column.nothing\"\n\"Alt+Y\" = \"sidebar.settle\"\n\"Alt+K\" = { action = \"browser.open\", args = { url = \"x\" } }\n\"Ctrl+Alt+J\" = \"none\"\n",
         );
         let said: Vec<(Option<u32>, &str)> = problems
             .iter()
@@ -1330,7 +1397,7 @@ mod tests {
                 (Some(4), "Alt+K: browser.open takes address, not url"),
                 (
                     Some(5),
-                    "Ctrl+Alt+F: no Banda key is here with this mod, so it frees nothing"
+                    "Ctrl+Alt+J: no Banda key is here with this mod, so it frees nothing"
                 ),
             ]
         );
@@ -1400,6 +1467,35 @@ mod tests {
                     "Return: Banda has no scope nope; its scopes are composer"
                 ),
             ]
+        );
+    }
+
+    #[test]
+    fn a_retired_sidebar_binding_cannot_start_archiving_a_task() {
+        let mut manifests = manifests_of(actions());
+        manifests.scopes.push(Scope {
+            id: "sidebar".to_owned(),
+            title: "Sidebar".to_owned(),
+            field: false,
+            mod_held: false,
+        });
+        let archive = &mut manifests.actions[1];
+        archive.scope = Some("sidebar".to_owned());
+        archive.keys[0].held = false;
+        let mut problems = Vec::new();
+        let text = r#"[binds.sidebar]
+"S" = "sidebar.tab-working"
+"1" = "none"
+"2" = "none"
+"3" = "none"
+"4" = "none"
+"5" = "none""#;
+        let (_, keys) = read_keys(Path::new("keys.toml"), text, &mut problems).unwrap();
+        let actions = in_force(&manifests, &keys, &mut problems);
+        assert!(texts(&actions, "sidebar.archive").is_empty());
+        assert_eq!(
+            problems.iter().map(|p| p.line).collect::<Vec<_>>(),
+            [Some(2), Some(7)]
         );
     }
 

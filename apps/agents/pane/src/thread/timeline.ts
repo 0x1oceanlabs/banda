@@ -92,26 +92,22 @@ export type Line =
   | { kind: "changes"; turn: TurnView; files: FileChange[] }
 
 /** The Thread's lines, from the rows {@link rows} gives. `short` is its
- * Harness's short name, "Claude", who goes on after its sub-agents. With
- * `inChat` each Question that waits stands where it was asked, to be
+ * Harness's short name, "Claude", who goes on after its sub-agents.
+ * Each Question that waits stands where it was asked, to be
  * answered there (#3805): none in a fold, and a sub-agent's too. */
-export function timeline(
-  state: ThreadState,
-  short: string,
-  inChat = false
-): Line[] {
+export function timeline(state: ThreadState, short: string): Line[] {
   const turn = running(state)
   const came = cameBack(
     changed(
-      fold(group(sentApart(answeredOnce(rows(state)))), state.turns, inChat),
+      fold(group(sentApart(answeredOnce(rows(state)))), state.turns, true),
       state
     ),
     state,
     short
   )
-  const lines = inChat ? withLanesAsks(came, state) : came
+  const lines = withLanesAsks(came, state)
   return turn
-    ? working(lines, turn, doing(state, turn), inChat)
+    ? working(lines, turn, doing(state, turn))
     : stillAtWork(lines, state, short)
 }
 
@@ -275,7 +271,6 @@ function asks(lines: Line[], inChat: boolean): Set<string> {
     const { item } = line
     if (isReply(item)) said.set(item.turn, item.id)
     if (inChat && isOpenAsk(item)) ids.add(item.id)
-    // An App's that waits is answered on the composer, and folds till then.
     if (item.body.kind !== "question" || !standsOut(item.body)) continue
     ids.add(item.id)
     // An App's is no answer to what was said before it.
@@ -535,8 +530,7 @@ export function workDetails(
 function working(
   lines: Line[],
   turn: TurnView,
-  now: Doing | undefined,
-  inChat: boolean
+  now: Doing | undefined
 ): Line[] {
   const last = lines.findLastIndex((line) => turnOf(line) === turn.id)
   const message = lines.findIndex(
@@ -547,7 +541,7 @@ function working(
   const live: Live = { turn, ...(now && { doing: now }) }
   const above = lines[at - 1]
   // Never take a picture, Question, message or another turn into the clock.
-  if (inChat && above && turnOf(above) === turn.id) {
+  if (above && turnOf(above) === turn.id) {
     if (above.kind === "work")
       return lines.toSpliced(at - 1, 1, { ...above, live })
     if (above.kind === "item" && runOf(above.item) === "work")

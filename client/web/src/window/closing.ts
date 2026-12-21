@@ -213,7 +213,7 @@ type PutsAway = {
  * about first, as a hand's close is (row 56), one after another: Close
  * closes it; Keep leaves it, drawn as a Pane of no Task. Later and a
  * move to another Project put away its Agent's Pane alone, so its Panes
- * wait for it or follow it; the old window's is as it was. The Window
+ * wait for it or follow it. The Window
  * keeps those that close at once, but a terminal's, whose close ended its
  * program, for the archive's Undo to bring back (`pickingBack`).
  */

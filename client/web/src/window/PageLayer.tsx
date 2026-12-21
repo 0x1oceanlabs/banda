@@ -6,9 +6,8 @@ import { useModHeld } from "../tiling/held"
  * move, as browser pages (ADR 0013, decision 1; `pages.ts`). The root of
  * each page of the window draws it once, after the Panes and before what
  * lies over them, and never moves it: Electron destroys a `<webview>`
- * that moves, so the old window and the new one share it, and a switch
- * between them keeps every page (#4402). It clips and contains what it
- * holds, as the workspaces did: a page beside the screen widens nothing
+ * that moves (#4402). It clips and contains what it holds. For example,
+ * a page beside the screen widens nothing
  * that scrolls, and a page that follows its slot lays out and paints
  * nothing outside it (ADR 0088, decision 8). While the mod is held its
  * pages let the mouse through where the window carries Panes, as Shell's

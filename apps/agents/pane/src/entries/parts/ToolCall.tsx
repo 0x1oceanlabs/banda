@@ -36,7 +36,6 @@ import {
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useThreadAround } from "../../thread/context"
 import { FADES } from "./RowTrigger"
 import { looks, type Outcome, outcome, said } from "./calls"
 import { type FileChange, fileChange, total } from "./changes"
@@ -102,12 +101,11 @@ export function ToolCall({
   useEffect(() => {
     if (shows && more) void onOpen?.().then((came) => setFailed(!came))
   }, [shows, more, onOpen])
-  const { card } = useThreadAround()
   const screen = looks(tool)
   const Icon = screen ? EyeIcon : TOOL_ICONS[tool.tool]
   const now = outcome(tool, turn, asks)
-  const quiet = card && now === "done"
-  const { verb, subject, note, command } = said(tool, now, card)
+  const quiet = now === "done"
+  const { verb, subject, note, command } = said(tool, now, true)
   const pictures = tool.content.flatMap((part) =>
     part.kind === "image" ? [part.image] : []
   )
@@ -135,14 +133,11 @@ export function ToolCall({
     />
   )
   const line = (
-    <TraceLine
-      className={card ? "min-h-6" : undefined}
-      status={!card && now === "running" ? "running" : undefined}
-    >
+    <TraceLine className="min-h-6">
       <TraceIcon>
         <Icon />
       </TraceIcon>
-      <TraceTitle className={card ? FADES + " text-clip" : undefined}>
+      <TraceTitle className={FADES + " text-clip"}>
         {verb}
         {verb && subject && " "}
         {subject && (

@@ -365,13 +365,17 @@ describe("the Banda menu", () => {
       action("settings.open", "Settings"),
     ]
     const weight = (id: string) =>
-      ({ views: 3, "project.add": 2, "action:settings.open": 1 })[id] ?? 0
+      ({
+        "action:overview.toggle": 3,
+        "project.add": 2,
+        "action:settings.open": 1,
+      })[id] ?? 0
     expect(
       labels("", "root", undefined, { actions: all, weight }).at(-1)
     ).toEqual([
       "Actions",
       [
-        "Sidebar view",
+        "Overview",
         "Add Project",
         "Settings",
         "New Task",
@@ -389,12 +393,12 @@ describe("the Banda menu", () => {
 
   test("opened at its Actions, it is the key sheet: every action by section, and no more", () => {
     expect(labels("", "actions")).toEqual([
-      ["Tasks", ["New Task", "Show or hide the sidebar", "Sidebar view"]],
+      ["Tasks", ["New Task", "Show or hide the sidebar"]],
       ["Panes", ["New browser"]],
       ["Banda", ["Add Project", "Theme"]],
     ])
     expect(labels("side", "actions")).toEqual([
-      ["Actions", ["Sidebar view", "Show or hide the sidebar"]],
+      ["Actions", ["Show or hide the sidebar"]],
     ])
   })
 
@@ -479,8 +483,7 @@ describe("its branches and acts", () => {
     ])
   })
 
-  test("the sidebar's view groups the list by none or Project, the one in force ticked (ADR 0098, decision 7)", () => {
-    expect(labels("view")[0]).toEqual(["Actions", ["Sidebar view"]])
+  test("banda menu views still offers both sidebar layouts, with the current one ticked", () => {
     const views: Branch = { kind: "views", id: "views" }
     expect(labels("", "root", views)).toEqual([["", ["none ✓", "project"]]])
     expect(labels("", "root", views, { group: "project" })).toEqual([
@@ -488,18 +491,14 @@ describe("its branches and acts", () => {
     ])
     // Found by its words, as the menu names it.
     expect(labels("proj", "root", views)).toEqual([["", ["project"]]])
+    for (const word of ["none", "inbox"])
+      expect(labels(word, "root", views)).toEqual([["", ["none ✓"]]])
     expect(labels("group by", "root", views)[0]?.[1]).toHaveLength(2)
   })
 
-  test("no row leads to the sidebar's view where its list is in sections, which know no groups (#3957)", () => {
-    const sections = { sections: true }
-    expect(labels("view", "root", undefined, sections).flat(2)).not.toContain(
-      "Sidebar view"
-    )
-    expect(labels("", "actions").flat(2)).toContain("Sidebar view")
-    expect(labels("", "actions", undefined, sections).flat(2)).not.toContain(
-      "Sidebar view"
-    )
+  test("the menu and key sheet leave layout to the sidebar's View control (#3957)", () => {
+    for (const rows of [labels("view"), labels("", "actions")])
+      expect(rows.flat(2)).not.toContain("Sidebar view")
   })
 
   test("the theme holds its schemes, the one in force ticked, then Themes…", () => {

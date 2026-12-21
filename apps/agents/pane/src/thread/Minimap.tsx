@@ -36,11 +36,9 @@ export function stepTo(tops: number[], by: -1 | 1): number | undefined {
  * after and, past the last, to the Thread's end.
  */
 export function Minimap({
-  card,
   messages,
   viewport,
 }: {
-  card: boolean
   messages: { id: string; text: string }[]
   viewport: React.RefObject<HTMLElement | null>
 }) {
@@ -83,9 +81,7 @@ export function Minimap({
       aria-label="Your messages"
       className={cn(
         "absolute top-1/2 z-10 flex h-[min(60%,calc(var(--marks)*0.75rem))] -translate-y-1/2 flex-col pointer-coarse:sr-only",
-        card
-          ? "left-0 w-4 opacity-0 transition-opacity duration-(--dur-fast) focus-within:opacity-100 motion-reduce:transition-none [&:hover]:opacity-100"
-          : "right-1.5"
+        "left-0 w-4 opacity-0 transition-opacity duration-(--dur-fast) focus-within:opacity-100 motion-reduce:transition-none [&:hover]:opacity-100"
       )}
       style={{ "--marks": messages.length } as React.CSSProperties}
     >
@@ -96,31 +92,26 @@ export function Minimap({
             key={id}
             type="button"
             aria-label={said}
-            title={card ? undefined : said}
             className={cn(
               "group/mark flex min-h-0.5 flex-1 items-center outline-none",
-              card ? "relative min-h-0 pl-1.5" : "justify-end"
+              "relative min-h-0 pl-1.5"
             )}
             onClick={(event) => {
-              if (card && event.detail) event.currentTarget.blur()
+              if (event.detail) event.currentTarget.blur()
               scrollToMessage(id, { align: "start", behavior: "smooth" })
             }}
           >
             <span
               className={cn(
                 "h-0.5 w-1.5 rounded-full bg-muted-foreground/40 group-focus-visible/mark:bg-ring",
-                card
-                  ? "origin-left transition-transform group-focus-visible/mark:scale-x-150 group-[:hover]/mark:scale-x-150 group-[:hover]/mark:bg-foreground motion-reduce:transition-none"
-                  : "transition-all group-hover/mark:w-2.5 group-hover/mark:bg-foreground group-focus-visible/mark:w-2.5"
+                "origin-left transition-transform group-focus-visible/mark:scale-x-150 group-[:hover]/mark:scale-x-150 group-[:hover]/mark:bg-foreground motion-reduce:transition-none"
               )}
             />
-            {card && (
-              <span
-                aria-hidden
-                data-tip={said}
-                className="pointer-events-none absolute left-full ml-2 hidden w-max max-w-[min(var(--container-xs),80cqw)] rounded-control bg-popover px-2.5 py-1.5 text-left text-meta wrap-anywhere text-popover-foreground shadow-float ring-1 ring-foreground/10 group-[:hover]/mark:block before:content-[attr(data-tip)] [nav:not(:hover)_button:focus-visible_&]:block"
-              />
-            )}
+            <span
+              aria-hidden
+              data-tip={said}
+              className="pointer-events-none absolute left-full ml-2 hidden w-max max-w-[min(var(--container-xs),80cqw)] rounded-control bg-popover px-2.5 py-1.5 text-left text-meta wrap-anywhere text-popover-foreground shadow-float ring-1 ring-foreground/10 group-[:hover]/mark:block before:content-[attr(data-tip)] [nav:not(:hover)_button:focus-visible_&]:block"
+            />
           </button>
         )
       })}

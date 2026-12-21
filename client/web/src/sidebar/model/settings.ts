@@ -13,6 +13,6 @@ export type Settings = Pick<
 
 /** Each way to group the list, in the view menu's words. */
 export const GROUP_WORDS: Readonly<Record<GroupBy, string>> = {
-  none: "None",
-  project: "Project",
+  none: "Inbox",
+  project: "Projects",
 }

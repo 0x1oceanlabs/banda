@@ -309,7 +309,6 @@ function PointedCard({
       name={harnessName(harnesses, harness)}
       answering={answering}
       onAnswer={onAnswer}
-      inChat
       keys={keyed ? points.keys : undefined}
       escStops={points?.escStops}
     />

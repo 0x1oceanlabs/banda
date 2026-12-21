@@ -1,7 +1,14 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { atDoor, cardTask, startWindow, textOf, type Window } from "./window"
+import {
+  atDoor,
+  cardTask,
+  hold,
+  startWindow,
+  textOf,
+  type Window,
+} from "./window"
 
 let window: Window
 
@@ -64,39 +71,6 @@ const trashed = (dir: string) => {
   const files = join(dir, "xdg-data/Trash/files")
   return existsSync(files) ? readdirSync(files).sort() : []
 }
-
-/** Holds what the page sends the engine to `method`, for a path that
- * ends with `end`, until the call it gives back lets it go; that says
- * how much it held. */
-async function hold(page: Page, method: string, end = "") {
-  await page.evaluate(
-    ({ method, end }) => {
-      const send = WebSocket.prototype.send
-      const held: [WebSocket, string][] = []
-      WebSocket.prototype.send = function (data) {
-        if (typeof data === "string") {
-          const frame = JSON.parse(data) as {
-            method?: string
-            params?: { dir?: string; path?: string }
-          }
-          const path = frame.params?.dir ?? frame.params?.path ?? ""
-          if (frame.method === method && path.endsWith(end))
-            return void held.push([this, data])
-        }
-        return send.call(this, data)
-      }
-      ;(window as unknown as Holding).release = () => {
-        WebSocket.prototype.send = send
-        for (const [socket, data] of held) socket.send(data)
-        return held.length
-      }
-    },
-    { method, end }
-  )
-  return () => page.evaluate(() => (window as unknown as Holding).release())
-}
-
-type Holding = { release: () => number }
 
 test("Files makes a file, renames in place, duplicates, pastes with a clash kept both, and moves a row dropped on a folder, each with Undo", async () => {
   window = await startWindow()
@@ -220,7 +194,7 @@ test("a New file and a rename in place keep their row while another open folder 
   // New file in docs, not listed again until let go: an Agent writes in
   // lib meanwhile, which is listed again, and the untitled row and its
   // field stay.
-  let release = await hold(page, "files.list", "/docs")
+  let release = await hold(page, "files.list", { end: "/docs" })
   await row("a.txt").click({ button: "right" })
   await page
     .getByRole("menu", { name: "Row" })
