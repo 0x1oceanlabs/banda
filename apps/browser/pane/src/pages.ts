@@ -890,11 +890,11 @@ browserHost()?.swipe(({ page, ...swiped }) =>
 // the tabs extensions open, show and close.
 hearNews((news) => {
   if (news.kind === "create") return create(news.request, news.url)
-  if (news.kind === "download") return
+  if (news.kind === "downloads") return
   hear(news)
 })
 
-type PageNews = Exclude<BrowserNews, { kind: "create" | "download" }>
+type PageNews = Exclude<BrowserNews, { kind: "create" | "downloads" }>
 
 /** News of a page the desktop knows before this window does: the page
  * hears it once it attached. */

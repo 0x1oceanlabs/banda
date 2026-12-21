@@ -20,6 +20,7 @@ import { BROWSER_FILE, type Tabs as Where } from "@banda/contract/browser"
 import { fileOf } from "@banda/contract/look"
 import { Context, Effect, FiberSet, Layer, Schema, Stream } from "effect"
 import {
+  BrowserWindow,
   clipboard,
   Menu,
   type MenuItem,
@@ -45,7 +46,7 @@ import { Drive } from "./drive"
 import { BoxArg, Extensions } from "./extensions"
 import { keepInForce, keys } from "./keys"
 import { swipes } from "./swipes"
-import { attaching, downloaded, keepProfile } from "./profile"
+import { attaching, downloads, keepProfile } from "./profile"
 import { Tabs } from "./tabs"
 
 /** Changes `browser.toml`; refused when the value is not one it takes. */
@@ -62,9 +63,9 @@ export class Browser extends Context.Service<
     tabs(where: Where): Changes
     /** Pins the extension `id` to the browser's row, or takes it off. */
     pin(id: string, pinned: boolean): Changes
-    /** Removes the extension `id`, once the Person says so, and its
-     * button from the row. */
-    remove(id: string): Changes
+    /** Removes the extension `id`, once the Person says so over the
+     * window of `from`, Banda's page there, and its button from the row. */
+    remove(id: string, from: WebContents): Changes
     /** Shows a file Banda downloaded in its folder; nothing for any
      * other. */
     reveal(path: string): Effect.Effect<void>
@@ -81,10 +82,23 @@ export class Browser extends Context.Service<
       const blocker = new Blocker()
       // What a site's question runs stops with the layer.
       const run = yield* FiberSet.makeRuntimePromise()
+      /** Banda's page in each window that shows it. */
+      const hosts = new Set<WebContents>()
       keepProfile(
         session.fromPartition(PARTITION),
-        window.now,
-        (asked) => run(confirm(window.now(), asked)),
+        (news) => {
+          for (const each of hosts) tellPage(each, BROWSER_BRIDGE.listen, news)
+        },
+        // Over the window the page is in: Banda's, a Pane's own, or a
+        // popup the page opened.
+        (asked, page) => {
+          const over = BrowserWindow.fromWebContents(page) ?? window.now()
+          let closed = false
+          over?.once("closed", () => (closed = true))
+          return run(confirm(over, asked)).then((yes) =>
+            closed ? undefined : yes
+          )
+        },
         // A tab, and the Person's alone: an Agent reaches one only through
         // a lend.
         (page) =>
@@ -111,17 +125,22 @@ export class Browser extends Context.Service<
         }).pipe(Effect.provideService(Look, look))
       return {
         host: (contents) =>
-          Effect.sync(() => host(contents, tabs, extensions, dialogs)),
+          Effect.sync(() => {
+            hosts.add(contents)
+            contents.once("destroyed", () => hosts.delete(contents))
+            host(contents, tabs, extensions, dialogs)
+          }),
         tabs: (where) => write("tabs", where),
         pin: (id, pinned) =>
           Effect.andThen(extensions.named(id), pin(id, pinned)),
-        remove: (id) =>
-          Effect.flatMap(extensions.remove(id), (removed) =>
+        remove: (id, from) =>
+          Effect.flatMap(extensions.remove(id, from), (removed) =>
             removed ? pin(id, false) : Effect.void
           ),
         reveal: (path) =>
           Effect.sync(() => {
-            if (downloaded(path)) shell.showItemInFolder(path)
+            if (downloads().some((each) => each.path === path))
+              shell.showItemInFolder(path)
           }),
       }
     })
@@ -317,7 +336,16 @@ export const browserAnswers: Answers<
         ),
       }),
     ]),
-    ([keys]) => Effect.sync(() => keepInForce(keys)),
+    // Each browser Pane says them as it starts: its window hears then of
+    // the downloads from before it.
+    ([keys], event) =>
+      Effect.sync(() => {
+        keepInForce(keys)
+        tellPage(event.sender, BROWSER_BRIDGE.listen, {
+          kind: "downloads",
+          downloads: downloads(),
+        })
+      }),
   ],
   shown: [
     page,
@@ -378,7 +406,10 @@ export const browserAnswers: Answers<
     Schema.Tuple([Schema.String, Schema.Boolean]),
     ([id, pinned]) => Browser.use((browser) => browser.pin(id, pinned)),
   ],
-  remove: [text, ([id]) => Browser.use((browser) => browser.remove(id))],
+  remove: [
+    text,
+    ([id], event) => Browser.use((browser) => browser.remove(id, event.sender)),
+  ],
   // What an extension's button sends.
   actions: {
     popup: [

@@ -25,9 +25,11 @@ PR.
     whose tabs are its machine's (ADR 0132, slice 4). Every page is
     sandboxed, context-isolated and without Node. A fixed sandboxed
     preload supplies synchronous `prompt` (ADR 0060); a site asks
-    before it uses the camera, the location or another program, and
-    downloads go to the Person's Downloads
-    (`apps/browser/desktop/src/profile.ts`). A local file Chromium does
+    before it uses the camera, the location or another program, over the
+    window its page is in, and downloads go to the Person's Downloads
+    (`apps/browser/desktop/src/profile.ts`). The desktop keeps the list
+    of this run's downloads, and every window that shows a browser lists
+    them all (#4902). A local file Chromium does
     not show, typed in the Person's own tab, is not saved: the tab's
     Pane shows it with `show.file@1` where that runs, or else downloads
     it again from the tab, which saves it; a tab lent to a Thread or a
@@ -82,9 +84,9 @@ PR.
     Pane keeps no address of a page in it.
   - A Pane keeps its tabs in its args, and holds their pages while it
     has them: only the shown tab's page follows the slot, and a tab is
-    made a page the first time it shows. A page's new tabs, its icon and
-    the downloads come from the desktop as `browser.listen`, by the page's
-    web contents ID; what is told of a tab goes to the window that holds
+    made a page the first time it shows. A page's new tabs and its
+    icon come from the desktop as `browser.listen`, by the page's web
+    contents ID; what is told of a tab goes to the window that holds
     its page, Banda's or a Pane's own (#4887). Banda's page shows no remote image, so the desktop
     fetches the icon in the page's profile, of 64 KB at most, read as a
     machine's tab's is (`readIcon` in `driver/src/icons.ts`, #4348).

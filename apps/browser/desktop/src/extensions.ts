@@ -14,7 +14,7 @@
 import { type Box, PARTITION } from "@banda/browser-pane/desktop"
 import { Context, Effect, FiberSet, Layer, Schema } from "effect"
 import {
-  type BrowserWindow,
+  BrowserWindow,
   type ContextMenuParams,
   type MenuItem,
   session,
@@ -49,9 +49,9 @@ export class Extensions extends Context.Service<
     named(id: string): Effect.Effect<string, Refused>
     /** What the extensions add to a page's menu. */
     menuItems(page: WebContents, params: ContextMenuParams): MenuItem[]
-    /** Removes the extension `id`, once the Person says so; whether it
-     * went. */
-    remove(id: string): Effect.Effect<boolean, Refused>
+    /** Removes the extension `id`, once the Person says so over the
+     * window of `from`, Banda's page there; whether it went. */
+    remove(id: string, from: WebContents): Effect.Effect<boolean, Refused>
     /** Shows the popup `url` of the extension `id` under `under`, or
      * closes it; a popup is a page of the extension's own. */
     popup(id: string, url: string, under: Box): Effect.Effect<void, Refused>
@@ -117,9 +117,9 @@ export class Extensions extends Context.Service<
       ElectronChromeExtensions.handleCRXProtocol(session.defaultSession)
       void installChromeWebStore({
         session: profile,
-        beforeInstall: async ({ localizedName, manifest }) => ({
+        beforeInstall: async ({ localizedName, manifest, browserWindow }) => ({
           action: (await run(
-            confirm(window.now(), {
+            confirm(browserWindow ?? window.now(), {
               message: `Add “${localizedName}” to Banda's browser?`,
               detail: canDo(manifest),
               yes: "Add extension",
@@ -156,10 +156,10 @@ export class Extensions extends Context.Service<
         named,
         menuItems: (page, params) =>
           extensions.getContextMenuItems(page, params),
-        remove: (id) =>
+        remove: (id, from) =>
           Effect.gen(function* () {
             const name = yield* named(id)
-            const yes = yield* confirm(window.now(), {
+            const yes = yield* confirm(BrowserWindow.fromWebContents(from), {
               message: `Remove “${name}” from Banda's browser?`,
               detail: "Its data in the browser goes too.",
               yes: "Remove",

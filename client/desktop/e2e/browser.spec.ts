@@ -534,6 +534,79 @@ test("a page in a Task's own window asks there, and goes on once it is answered;
   ).toBeVisible()
 })
 
+test("a tab in a Task's own window: its downloads are listed there and in Banda's window, those before it too, and a site asks over it (#4902)", async () => {
+  const address = await serve({
+    "/": '<title>Alpha</title><a href="/before.bin">Before</a><a href="/there.bin">There</a>',
+    "/before.bin": "before",
+    "/there.bin": "there",
+  })
+  window = await startWindow()
+  const { app, page } = window
+  const { card, composer } = await cardTask(window, "start")
+  const downloads = await downloadsOf(window)
+  const bar = await openBrowser(page)
+  await bar.fill(address)
+  await bar.press("Enter")
+  await expect(page.getByRole("region", { name: "Alpha" })).toBeVisible()
+  const saves = async (name: string) => {
+    await inPages(app, `document.querySelector('[href="/${name}"]').click()`)
+    await expect.poll(() => existsSync(join(downloads, name))).toBe(true)
+  }
+  /** What `at`'s row lists, the latest first. */
+  const lists = async (at: Page, names: string[], picture?: string) => {
+    await at.getByRole("button", { name: "Downloads" }).click()
+    await expect(at.getByRole("menuitem")).toHaveText(
+      names.map((name) => `${name}Show in folder`)
+    )
+    if (picture)
+      await at.screenshot({ path: `test-results/browser-${picture}.png` })
+    await at.keyboard.press("Escape")
+    await expect(at.getByRole("menuitem")).toHaveCount(0)
+  }
+  await saves("before.bin")
+  await lists(page, ["before.bin"])
+
+  await composer.click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
+  await popped.waitForLoadState()
+  await liesOver(popped.locator("[data-holds]"))
+  await popped.setViewportSize({ width: 1280, height: 800 })
+  await lists(popped, ["before.bin"])
+  await saves("there.bin")
+  await lists(popped, ["there.bin", "before.bin"], "own-downloads")
+
+  // The system's dialog, answered here, says the window it stands over.
+  await app.evaluate(({ dialog }) => {
+    const over: string[] = []
+    Object.assign(globalThis, { over })
+    dialog.showMessageBox = ((parent: Electron.BrowserWindow) => {
+      over.push(new URL(parent.webContents.getURL()).hash)
+      return Promise.resolve({ response: 0, checkboxChecked: false })
+    }) as unknown as typeof dialog.showMessageBox
+  })
+  await inPages(
+    app,
+    "Notification.requestPermission().then((said) => (document.title = said)); 1"
+  )
+  await expect(popped.getByRole("tab", { name: "granted" })).toBeVisible()
+  expect(
+    await app.evaluate(() => (globalThis as unknown as { over: string[] }).over)
+  ).toEqual([new URL(popped.url()).hash])
+
+  // Back in Banda's window, whose row was not there meanwhile.
+  await card.getByRole("button", { name: "Back here" }).first().click()
+  await liesOver(page.locator("[data-holds]"))
+  await lists(page, ["there.bin", "before.bin"], "downloads")
+  // And as its page is drawn again, with no more than an empty tab.
+  await pressInPage(app, "T", ["control"])
+  await expect(addressBar(page)).toHaveValue("")
+  await page.reload()
+  await expect(addressBar(page)).toHaveValue("")
+  await lists(page, ["there.bin", "before.bin"])
+})
+
 test("a link opened behind stays behind, in Banda's window and in a Task's own (#4887)", async () => {
   const link = (to: string) =>
     `<a href="/${to}" style="position:fixed;inset:0">${to}</a>`

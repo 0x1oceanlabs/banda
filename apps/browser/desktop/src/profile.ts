@@ -14,11 +14,12 @@ import { join, parse } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
   BROWSER_BRIDGE,
+  type BrowserNews,
   type Download,
   opens,
   PARTITION,
 } from "@banda/browser-pane/desktop"
-import { type Ask, tellPage, type Window } from "@banda/desktop-kit"
+import { type Ask, tellPage } from "@banda/desktop-kit"
 import {
   app,
   type DownloadItem,
@@ -75,13 +76,15 @@ export function attaching(
 
 /**
  * Sets up `profile`, the browser's: what sites may do, and where
- * downloads go. `window` hears of downloads; `confirm` asks the Person;
- * `mine` says whether a page is the Person's alone, no Agent's reach.
+ * downloads go. `tell` tells every window of the downloads; `confirm`
+ * asks the Person what a page would do, over the window it is in, and
+ * says none where that window closed before they answered; `mine`
+ * says whether a page is the Person's alone, no Agent's reach.
  */
 export function keepProfile(
   profile: Session,
-  window: Window["Service"]["now"],
-  confirm: (ask: Ask) => Promise<boolean>,
+  tell: (news: BrowserNews) => void,
+  confirm: (ask: Ask, page: WebContents) => Promise<boolean | undefined>,
   mine: (page: WebContents) => boolean
 ): void {
   // Sites see Chrome: some, as Google's sign-in, refuse what says Electron.
@@ -100,7 +103,7 @@ export function keepProfile(
       GIVEN.has(permission) || answers.get(`${origin} ${permission}`) === true
   )
   profile.setPermissionRequestHandler(
-    (_contents, permission, answer, details) => {
+    (contents, permission, answer, details) => {
       if (GIVEN.has(permission)) return answer(true)
       const what = ASKED[permission]
       if (!what) return answer(false)
@@ -108,9 +111,11 @@ export function keepProfile(
       const key = `${site} ${permission}`
       const known = answers.get(key)
       if (known !== undefined) return answer(known)
-      void confirm(question(site, what, details)).then((yes) => {
-        answers.set(key, yes)
-        answer(yes)
+      void confirm(question(site, what, details), contents).then((yes) => {
+        // None, as its window closed, is no answer of the Person's: the
+        // site asks again.
+        if (yes !== undefined) answers.set(key, yes)
+        answer(yes ?? false)
       })
     }
   )
@@ -118,7 +123,7 @@ export function keepProfile(
     const url = item.getURL()
     const file = localFile(url)
     const page = mine(from) && windowOf(from)
-    if (!page) return keep(window, item)
+    if (!page) return keep(tell, item)
     // The tab's Pane could not show it, and downloads it again: saved.
     const again = `${from.id} ${url}`
     const now = Date.now()
@@ -135,7 +140,7 @@ export function keepProfile(
         from: from.id,
         url: asked,
       })
-      return keep(window, item)
+      return keep(tell, item)
     }
     // A local file Chromium will not show, from the Person's own tab: its
     // Pane shows it in Banda where it can, and nothing is written; where
@@ -163,28 +168,27 @@ const told = new Map<string, number>()
  * it, in ms. */
 const AGAIN_IN = 2000
 
-/** Saves the download `item` in the Person's Downloads: `window` hears
- * how it goes. */
-function keep(window: Window["Service"]["now"], item: DownloadItem): void {
+/** Saves the download `item` in the Person's Downloads: `tell` says how
+ * it goes. */
+function keep(tell: (news: BrowserNews) => void, item: DownloadItem): void {
   const path = free(join(app.getPath("downloads"), item.getFilename()))
   item.setSavePath(path)
-  saved.add(path)
   const id = randomUUID()
-  const tell = () =>
-    tellPage(window()?.webContents, BROWSER_BRIDGE.listen, {
-      kind: "download",
-      download: downloadOf(id, path, item),
-    })
+  const at = kept.length
+  const now = () => {
+    kept[at] = downloadOf(id, path, item)
+    tell({ kind: "downloads", downloads: kept })
+  }
   // Chromium says it on every piece received: the row hears it at most
   // a few times a second, and always at the end.
   let last = 0
-  tell()
+  now()
   item.on("updated", () => {
     if (Date.now() - last < TELL_EVERY) return
     last = Date.now()
-    tell()
+    now()
   })
-  item.once("done", tell)
+  item.once("done", now)
 }
 
 /** The path of a `file:` address; none for any other. */
@@ -197,17 +201,13 @@ function localFile(url: string): string | undefined {
   }
 }
 
-/** Whether Banda saved `path` this run: the only files it shows in their
- * folder. */
-export function downloaded(path: string): boolean {
-  return saved.has(path)
-}
+/** This run's downloads, the latest last: the one list, which each window
+ * shows, and whose files alone Banda shows in their folder. */
+export const downloads = (): readonly Download[] => kept
+const kept: Download[] = []
 
 /** How often a running download is told of, in ms. */
 const TELL_EVERY = 250
-
-/** What Banda saved this run. */
-const saved = new Set<string>()
 
 function downloadOf(id: string, path: string, item: DownloadItem): Download {
   const state = item.getState()

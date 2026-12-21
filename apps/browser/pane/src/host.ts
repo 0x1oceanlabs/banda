@@ -37,15 +37,13 @@ export function hearNews(listener: (news: BrowserNews) => void): () => void {
   return browserHost()?.listen(listener) ?? (() => undefined)
 }
 
-/** This run's downloads, the latest last. */
+/** This run's downloads, the latest last, as main keeps them. */
 let downloads: readonly Download[] = []
 const watching = new Set<() => void>()
 
 hearNews((news) => {
-  if (news.kind !== "download") return
-  const { download } = news
-  const at = downloads.findIndex((each) => each.id === download.id)
-  downloads = at < 0 ? [...downloads, download] : downloads.with(at, download)
+  if (news.kind !== "downloads") return
+  downloads = news.downloads
   for (const each of watching) each()
 })
 
