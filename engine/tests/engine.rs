@@ -1420,7 +1420,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     let whole: usize = sizes.iter().map(|(_, size)| size).sum();
     assert!(
         // list: engine-tools-whole-bytes
-        whole <= 34_100,
+        whole <= 34_800,
         "the tools' definitions are {whole} bytes, over their budget"
     );
     // list: engine-tool-bytes

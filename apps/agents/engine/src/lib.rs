@@ -710,10 +710,9 @@ banda_kernel::methods! {
         // ADR 0098, decision 17: titles are the window's to search. An
         // Agent finds the call as its tool `search` (#4898), and the
         // tools' words have a budget, so this says the short of it.
-        /// The Tasks of this Project with a message, its Person's or an
-        /// Agent's, holding every one of `words`: each once, by its best
-        /// such message, the best first, with a line of it. Pass its
-        /// `item` to `read` as `entry` to read it whole.
+        /// This Project's Tasks whose messages hold all `words`: each by
+        /// its best message, best first, with a line of it. `read` takes
+        /// its `item` as `entry`.
         call search(SearchAsk) -> Vec<Found>, Read, tool "search";
         /// This Project's messages, searched for an Arc of another that hears it (#4898).
         call search_for(SearchAsk) -> Vec<Found>, Read;
