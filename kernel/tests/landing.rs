@@ -355,8 +355,8 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
     steps.watch(&at("here/.data"), &at("back"));
     let epoch = moved(&there, &here, "here", at("2.banda"), at("here/Back")).await;
     steps.0.lock().unwrap().take();
-    let after = (id, json!(["here", "there"]), whole);
-    assert_eq!(found(&here, by).await, [after.clone()]);
+    let after = [(id, json!(["here", "there"]), whole)];
+    assert_eq!(found(&here, by).await, after);
     // The step between: the file whole, and the older copy not put away.
     copied(&at("back/put away"), &at("back/whole"));
     let projects = at("back/whole/.data/projects");
@@ -365,7 +365,7 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
         projects.join(id.to_string()),
     )
     .unwrap();
-    let older = (id, json!(["here"]), whole);
+    let older = [(id, json!(["here"]), whole)];
     for (step, finds, there_now) in [
         ("being read", &older, false),
         ("half the folder", &older, false),
@@ -375,13 +375,13 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
     ] {
         let root = at("back").join(step);
         let started = engine(&root, "here", owner, &quiet).await;
-        assert_eq!(found(&started, by).await, [finds.clone()], "{step}");
+        assert_eq!(found(&started, by).await, *finds, "{step}");
         assert_eq!(landed(&started, epoch).await, json!(there_now), "{step}");
         assert_eq!(data_of(&root).len(), 1, "{step}");
         // And so it is at the start after.
         drop(started);
         tokio::time::sleep(Duration::from_millis(100)).await;
         let again = engine(&root, "here", owner, &quiet).await;
-        assert_eq!(found(&again, by).await, [finds.clone()], "{step}, again");
+        assert_eq!(found(&again, by).await, *finds, "{step}, again");
     }
 }

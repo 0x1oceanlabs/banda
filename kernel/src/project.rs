@@ -278,13 +278,13 @@ pub(crate) struct Aside {
     to: PathBuf,
     /// It is put in place, or is the only one there is of its Project: it
     /// stays, and the next start puts it in place ([`landed`]).
-    pub stays: bool,
+    pub(crate) stays: bool,
 }
 
 impl Aside {
     /// Writes a Project's data aside: `fill` writes it, and `manifest`
     /// joins it.
-    pub fn write(
+    pub(crate) fn write(
         projects: &Path,
         manifest: &Manifest,
         fill: impl FnOnce(&Path) -> std::io::Result<()>,
@@ -304,12 +304,12 @@ impl Aside {
     }
 
     /// Where it is, till it is put in place.
-    pub fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.at
     }
 
     /// Puts it in place, and answers where that is.
-    pub fn place(mut self) -> Result<PathBuf, Error> {
+    pub(crate) fn place(mut self) -> Result<PathBuf, Error> {
         crate::host::rename(&self.at, &self.to)?;
         self.stays = true;
         Ok(self.to.clone())
