@@ -238,35 +238,37 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
   await shoot("asks", written, said)
 })
 
+/** A terminal beside the Agent, which runs `sleep 300`. */
+async function sleeping(window: Window, card: Locator) {
+  const { page } = window
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Terminal", exact: true }).click()
+  const screen = card.getByRole("region", { name: "Terminal screen" })
+  await expect(screen).toHaveAttribute("data-state", "running")
+  await screen.click()
+  await page.keyboard.type("sleep 300")
+  await page.keyboard.press("Enter")
+  await expect(card.getByRole("tab", { name: /sleep/ })).toBeVisible()
+  // The engine keeps what it ends, once its name has stood.
+  await expect
+    .poll(() =>
+      JSON.stringify(
+        JSON.parse(window.banda("call", "workspaces.list")).ok.workspaces
+      )
+    )
+    .toContain('"ends":"sleep 300"')
+}
+
 test("in a window of its own a terminal that runs a program asks before it closes, alone by Alt+W at once and as a Task's tab by its × (#4277, #4311)", async () => {
   window = await startWindow()
   const { app, page } = window
   const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  /** A terminal beside the Agent, which runs `sleep 300`. */
-  const sleeping = async () => {
-    await card.getByRole("button", { name: "Open beside the Agent" }).click()
-    await page.getByRole("menuitem", { name: "Terminal", exact: true }).click()
-    const screen = card.getByRole("region", { name: "Terminal screen" })
-    await expect(screen).toHaveAttribute("data-state", "running")
-    await screen.click()
-    await page.keyboard.type("sleep 300")
-    await page.keyboard.press("Enter")
-    await expect(card.getByRole("tab", { name: /sleep/ })).toBeVisible()
-    // The engine keeps what it ends, once its name has stood.
-    await expect
-      .poll(() =>
-        JSON.stringify(
-          JSON.parse(window.banda("call", "workspaces.list")).ok.workspaces
-        )
-      )
-      .toContain('"ends":"sleep 300"')
-  }
   const asked = (one: Page) =>
     one.getByRole("dialog", { name: "Close this Pane?" })
 
   // Alone in its own window, Alt+W asks there: Esc keeps it, Close ends it.
-  await sleeping()
+  await sleeping(window, card)
   const going = app.waitForEvent("window")
   window.banda("act", "pane.pop-out")
   const alone = await going
@@ -290,7 +292,7 @@ test("in a window of its own a terminal that runs a program asks before it close
   await expect(card.getByRole("tab", { name: /sleep/ })).toHaveCount(0)
 
   // A Task's tab there asks under itself, and Close closes it.
-  await sleeping()
+  await sleeping(window, card)
   await card.getByText("You said: hello").click()
   const again = app.waitForEvent("window")
   window.banda("act", "pane.pop-out")
@@ -436,4 +438,56 @@ test("the composer's foot keeps each part whole at 490 and 728, in a Task in a w
   await expect(draft.getByRole("textbox")).toBeFocused()
   await footWhole(draft)
   await shoot("composer-foot-draft-490")
+})
+
+test("a terminal whose screen is made late takes no keys from the question before it closes (#4747)", async () => {
+  window = await startWindow()
+  const { app, page } = window
+  const { card } = await cardTask(window)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await sleeping(window, card)
+
+  // In a window of its own its screen waits for the test, as on a slow
+  // start: `asked` for what draws it, and `made` once let go.
+  await app.context().addInitScript(() => {
+    const load = WebAssembly.instantiate as (
+      ...of: unknown[]
+    ) => Promise<unknown>
+    const screen = { asked: false, made: false, go: () => {} }
+    const gone = new Promise<void>((go) => (screen.go = go))
+    Object.assign(globalThis, { screenOf: screen })
+    WebAssembly.instantiate = (async (...of: unknown[]) => {
+      screen.asked = true
+      await gone
+      const loaded = await load(...of)
+      screen.made = true
+      return loaded
+    }) as typeof WebAssembly.instantiate
+  })
+  type Held = { screenOf: { asked: boolean; made: boolean; go(): void } }
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const alone = await going
+  await alone.waitForLoadState()
+  await alone.locator("header").first().click()
+  await alone.keyboard.press("Alt+KeyW")
+  const asked = alone.getByRole("dialog", { name: "Close this Pane?" })
+  const close = asked.getByRole("button", { name: /^Close/ })
+  await expect(close).toBeFocused()
+  const at = () =>
+    alone.evaluate(() => {
+      const { asked, made } = (globalThis as unknown as Held).screenOf
+      return { asked, made }
+    })
+  await expect.poll(async () => (await at()).asked).toBe(true)
+  await alone.evaluate(() => (globalThis as unknown as Held).screenOf.go())
+  await expect.poll(async () => (await at()).made).toBe(true)
+  await alone.waitForTimeout(300)
+  await expect(close).toBeFocused()
+  // Esc is the question's, and the keys are the terminal's again.
+  await alone.keyboard.press("Escape")
+  await expect(asked).toBeHidden()
+  await expect(
+    alone.getByRole("textbox", { name: "Terminal input" })
+  ).toBeFocused()
 })
