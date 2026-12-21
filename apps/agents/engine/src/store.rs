@@ -1316,14 +1316,15 @@ pub fn named_reply_before(
         .optional()?)
 }
 
+/// Turns removed by a rewind, also used to preserve side chats' sources.
+const LATER: &str = "SELECT id FROM agents_turns WHERE thread = ?1
+        AND rowid >= (SELECT rowid FROM agents_turns WHERE id = ?2)";
+
 /// Takes `turn` and every turn of the Thread after it out, with their
 /// items and their sub-agents (ADR 0103, Open questions). The images their
 /// messages carried wait from `now` as a draft's do, so a message put back
 /// in the composer keeps them.
 pub fn rewind(sql: &Connection, thread: ThreadId, turn: TurnId, now: i64) -> Result<(), Error> {
-    const LATER: &str = "SELECT id FROM agents_turns WHERE thread = ?1
-        AND rowid >= (SELECT rowid FROM agents_turns WHERE id = ?2)";
-    sides::before_rewind(sql, thread, turn, LATER)?;
     // Their messages, and what the Agent wrote in them.
     let items = format!(
         "SELECT id FROM agents_items WHERE thread = ?1 AND (turn IN ({LATER})
@@ -1497,6 +1498,18 @@ pub(crate) fn ended_items(
         read_item,
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// A retry reuses a failed turn's message. It is the current request
+/// again, so a handoff must not also quote it as an earlier message.
+pub(crate) fn before_prompt(
+    sql: &Connection,
+    thread: ThreadId,
+    message: ItemId,
+) -> Result<Vec<Item>, Error> {
+    let mut items = ended_items(sql, thread, None)?;
+    items.retain(|item| item.id != message);
+    Ok(items)
 }
 
 /// A Question of the Thread's that a lane asked, `?1`.
