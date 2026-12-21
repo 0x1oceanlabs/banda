@@ -78,7 +78,6 @@ mod rules;
 mod search;
 pub mod sending;
 mod sent;
-mod sides;
 mod skills;
 mod standing;
 pub mod starters;
@@ -1687,7 +1686,7 @@ impl Agents {
                     held,
                     now: Some(now),
                     forked_from: store::forked_from(sql, thread)?,
-                    side_of: sides::of(sql, thread)?,
+                    side_of: store::sides::of(sql, thread)?,
                     unfenced,
                     subagents: store::subagents(sql, thread)?,
                     crews: store::crews(sql, thread)?,
@@ -2073,7 +2072,7 @@ impl Agents {
         OneThread { thread }: OneThread,
     ) -> Result<Forked, Refusal> {
         let author = call.participant();
-        call.command(move |tx| sides::open(tx, author, thread))
+        call.command(move |tx| rewinding::side_chat(tx, author, thread))
             .await
     }
 

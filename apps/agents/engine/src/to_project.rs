@@ -130,7 +130,7 @@ pub async fn move_task(
         .command(move |tx| {
             let how = format!("moved to the Project {project}");
             crate::waits::task_gone(tx, author, thread, &how)?;
-            crate::sides::left(tx, author, thread, home)?;
+            leave_sides(tx, author, thread, home)?;
             crate::moving::left(tx, thread, project, id, waits)?;
             leave(tx, author, thread, &rows, (project, None))
         })
@@ -178,7 +178,7 @@ pub(crate) struct Files {
 pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Result<Leaving, Error> {
     let rows = ThreadRows::read(sql, thread)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-    if crate::sides::of(sql, thread)?.is_some() {
+    if store::sides::of(sql, thread)?.is_some() {
         return Err(Refusal::conflict("A side chat stays beside its Task.").into());
     }
     may_move(stands(sql, thread)?)?;
@@ -348,6 +348,28 @@ pub(crate) fn arrive(
     emit(tx, author, thread, &arrived)?;
     notices::post(tx, author, thread, said)?;
     ThreadRows::read(tx.sql(), thread)?.ok_or_else(|| Refusal::internal().into())
+}
+
+/// The Task `task` left the Project `here` for another place: its side
+/// chats stay, as Tasks of their own, so what was said in them is found.
+pub(crate) fn leave_sides(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    task: ThreadId,
+    here: ProjectId,
+) -> Result<(), Error> {
+    let title = store::title(tx.sql(), task)?.unwrap_or_default();
+    for side in store::sides::beside(tx.sql(), task)? {
+        store::sides::detach(tx.sql(), side, &title)?;
+        // Every list reads itself again.
+        let arrived = Fact::ThreadArrived {
+            thread: side,
+            from: here,
+            machine: None,
+        };
+        emit(tx, author, side, &arrived)?;
+    }
+    Ok(())
 }
 
 /// Takes `thread` out of this Project for `to`, if it is still as `rows`,

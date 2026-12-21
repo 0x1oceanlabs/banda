@@ -11,6 +11,20 @@ use crate::rules::{self, to_thread::Wrote};
 use crate::{plain, store};
 use banda_kernel::{Error, ModuleProject};
 
+/// What its Agent reads before each message there: its session is a copy
+/// of the Task's, and knows nothing else of where it is. Before the
+/// message and not in the system prompt, which stays the Task's, so the
+/// fork reads the prompt cache the Task wrote.
+const TOLD: &str = "This is a side chat of your Task: your Person talks with you beside it, \
+    and the Task's own conversation hears none of this. Answer what they ask here, and read \
+    and search as you need. Do not go on with the Task's work, and change files or anything \
+    else only when they ask for it here. What the Task asked them, they answer there.";
+
+/// `text`, written to a side chat, as its Agent reads it.
+fn side_prompt(text: &str) -> String {
+    format!("{TOLD}\n\n{text}")
+}
+
 impl Message {
     /// `item`'s message, if it is one.
     pub fn read(sql: &rusqlite::Connection, item: ItemId) -> Result<Option<Message>, Error> {
@@ -109,14 +123,14 @@ pub(crate) async fn prompt_of(
                 if now.is_some() && now != told {
                     store::set_told_from(tx.sql(), thread, now.as_ref())?;
                 }
-                let side = crate::sides::of(tx.sql(), thread)?.is_some();
+                let side = store::sides::of(tx.sql(), thread)?.is_some();
                 Ok((notices, now, told, side, text))
             })
             .await
             .map_err(plain)?;
         prompt.text = crate::notices::before(&notices, &text);
         if side {
-            prompt.text = crate::sides::told(&prompt.text);
+            prompt.text = side_prompt(&prompt.text);
         }
         prompt.text = rules::message::from_machine(now.as_ref(), told.as_ref(), &prompt.text);
     }

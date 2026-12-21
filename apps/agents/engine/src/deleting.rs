@@ -19,7 +19,7 @@ use crate::model::{Fact, ThreadId};
 use crate::rules::Event;
 use crate::rules::archive::{idle, may_delete};
 use crate::visuals::Visuals;
-use crate::{emit, images, marks, sides, store, visuals, writer};
+use crate::{emit, images, marks, store, visuals, writer};
 use banda_kernel::{Error, ModuleProject, Participant, Refusal, Tx};
 use std::sync::Arc;
 
@@ -40,7 +40,7 @@ pub fn delete(
     let (works, asks) = marks::state(tx.sql(), thread)?;
     let archived = store::archived(tx.sql(), thread)?;
     may_delete(summary.main, archived, changed, works, asks)?;
-    let sides = sides::beside(tx.sql(), thread)?;
+    let sides = store::sides::beside(tx.sql(), thread)?;
     for side in &sides {
         let (works, asks) = marks::state(tx.sql(), *side)?;
         idle(works, asks, ("deleting", "delete"))
