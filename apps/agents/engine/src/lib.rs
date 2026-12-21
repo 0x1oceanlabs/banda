@@ -1637,8 +1637,11 @@ impl Agents {
         let (_, by) = marks::caller(&call);
         let (reader, rings) = (Reader::of(&call).await, self.rings());
         // An Agent of another Project is shown no Task that carries an
-        // Arc's conversation; its Person is shown each of theirs.
-        let across = call.delivered_from().is_some() && call.participant().agent().is_some();
+        // Arc's conversation, as `at_turn` tells it of none; its Person is
+        // shown each of theirs.
+        let here = call.project().id();
+        let across = call.participant().agent().is_some()
+            && call.delivered_from().is_some_and(|from| from != here);
         // One Task named is read alone.
         let listed = move |sql: &_| {
             let mut threads = listing::listed(sql, &doing, (of.task, None), (by, reader, rings))?;

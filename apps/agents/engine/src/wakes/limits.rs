@@ -141,11 +141,12 @@ fn queue(tx: &mut Tx<'_>, harness: &str, warned: &Warned) -> Result<(), Error> {
     }
     let tasks = tx
         .sql()
-        .prepare(
+        .prepare(&format!(
             "SELECT id, agent FROM agents_threads
              WHERE archived IS NULL AND harness = ?1
-             ORDER BY kind = 'arc' OR arc_talk, updated_at DESC, id DESC",
-        )?
+             ORDER BY {}, updated_at DESC, id DESC",
+            store::arc_talk::CARRIES
+        ))?
         .query_map(params![harness], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<(ThreadId, AgentId)>>>()?;
     let ids: Vec<ThreadId> = tasks.iter().map(|(task, _)| *task).collect();

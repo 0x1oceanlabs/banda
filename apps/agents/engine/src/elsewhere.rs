@@ -887,14 +887,13 @@ pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
         let on = ended.on;
         let asked =
             move |sql: &Connection| Ok((named(sql, to)?, store::arc_talk::carries(sql, on)?));
-        match project.read(asked).await {
-            Ok((true, _)) => {
-                let why = "its Person said so of your Project since you began to wait.";
-                ended.news = Some(waits::left_out(on, why));
-            }
-            Ok((false, true)) => ended.news = Some(waits::left_out(on, store::arc_talk::ACROSS)),
-            Ok((false, false)) => {}
+        let why = match project.read(asked).await {
+            Ok((true, _)) => Some("its Person said so of your Project since you began to wait."),
+            Ok((false, carries)) => carries.then_some(store::arc_talk::ACROSS),
             Err(error) => return Outcome::Retry(error.to_string()),
+        };
+        if let Some(why) = why {
+            ended.news = Some(waits::left_out(on, why));
         }
     }
     ended.trusted = Some(project.trusted());

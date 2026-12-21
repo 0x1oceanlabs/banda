@@ -15,6 +15,10 @@ use banda_kernel::{Error, Refusal};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashSet;
 
+/// Whether a row of `agents_threads` carries an Arc's conversation, in
+/// SQL: an Arc's Task does by its kind still, whatever its mark says.
+pub(crate) const CARRIES: &str = "(arc_talk OR kind = 'arc')";
+
 /// What an Agent of another Project is told of such a Task, whatever it
 /// asked: the same words each time.
 pub(crate) const ACROSS: &str = "An Arc's Task, or one forked from it or beside it, is not read \
@@ -32,8 +36,7 @@ pub(crate) fn not_across(sql: &Connection, thread: ThreadId) -> Result<(), Error
 /// Leaves out of `threads` those that carry an Arc's conversation, and
 /// the parent each other names among them.
 pub(crate) fn leave_out(sql: &Connection, threads: &mut Vec<ListedThread>) -> Result<(), Error> {
-    let mut carried =
-        sql.prepare("SELECT id FROM agents_threads WHERE arc_talk OR kind = 'arc'")?;
+    let mut carried = sql.prepare(&format!("SELECT id FROM agents_threads WHERE {CARRIES}"))?;
     let carried = (carried.query_map([], |row| row.get::<_, ThreadId>(0))?)
         .collect::<Result<HashSet<_>, _>>()?;
     threads.retain(|task| !carried.contains(&task.thread.id));
@@ -46,7 +49,7 @@ pub(crate) fn leave_out(sql: &Connection, threads: &mut Vec<ListedThread>) -> Re
 /// Whether `thread` carries an Arc's conversation: an Arc's Task does by
 /// its kind still, whatever its row says.
 pub(crate) fn carries(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    let carries = "SELECT arc_talk OR kind = 'arc' FROM agents_threads WHERE id = ?1";
+    let carries = format!("SELECT {CARRIES} FROM agents_threads WHERE id = ?1");
     let carries = sql.query_row(carries, params![thread], |row| row.get(0));
     Ok(carries.optional()?.unwrap_or(false))
 }
@@ -55,9 +58,11 @@ pub(crate) fn carries(sql: &Connection, thread: ThreadId) -> Result<bool, Error>
 /// fork or a side chat, does.
 pub(crate) fn take(sql: &Connection, thread: ThreadId, from: ThreadId) -> Result<(), Error> {
     sql.execute(
-        "UPDATE agents_threads SET arc_talk = arc_talk
-             OR (SELECT arc_talk OR kind = 'arc' FROM agents_threads WHERE id = ?2)
-         WHERE id = ?1",
+        &format!(
+            "UPDATE agents_threads SET arc_talk = arc_talk
+                 OR (SELECT {CARRIES} FROM agents_threads WHERE id = ?2)
+             WHERE id = ?1"
+        ),
         params![thread, from],
     )?;
     Ok(())
