@@ -4,7 +4,13 @@
  * by its ID by the place that shows it, with nothing of the window's shell
  * and no composer, drawn without a Pane made in the machine's workspaces.
  */
-import type { Engine, ProjectId, Status } from "@banda/contract"
+import type {
+  Engine,
+  Event,
+  EventFilter,
+  ProjectId,
+  Status,
+} from "@banda/contract"
 import type { StartsOnNow } from "@banda/contract/harnesses"
 import { FORGETTING, type HostsDevice, KeptHosts } from "@banda/core"
 import { HostsContext } from "@banda/core/react"
@@ -43,12 +49,11 @@ const OPEN: Status = {
 
 /** An engine open with the agents module. It answers only where a new
  * Task starts, when given, and records what the page asks by name. */
-function quiet(starts?: Promise<StartsOnNow>): {
-  engine: Engine
-  asked: string[]
-} {
+function quiet(starts?: Promise<StartsOnNow>) {
   const status = starts ? { ...OPEN, machine: "here" as ProjectId } : OPEN
   const asked: string[] = []
+  const sent = vi.fn()
+  let changed: ((event: Event) => void) | undefined
   const pending = () => new Promise<never>(() => undefined)
   const engine = new Proxy(
     {},
@@ -63,9 +68,26 @@ function quiet(starts?: Promise<StartsOnNow>): {
             watcher(status)
             return () => undefined
           }
-        return (method?: unknown) => {
+        if (name === "follow")
+          return (
+            _project: ProjectId,
+            _at: number,
+            filter: EventFilter,
+            hear: (event: Event) => void
+          ) => {
+            if (
+              filter?.module === "harnesses" &&
+              filter.kinds?.includes("account_changed")
+            )
+              changed = hear
+            return () => {
+              if (changed === hear) changed = undefined
+            }
+          }
+        return (method?: unknown, args?: unknown) => {
           if (typeof method === "string") asked.push(method)
           if (method === "harnesses.starts_on" && starts) return starts
+          if (method === "agents.send") sent(args)
           return name === "read" ||
             name === "command" ||
             name === "run" ||
@@ -76,7 +98,11 @@ function quiet(starts?: Promise<StartsOnNow>): {
       },
     }
   ) as Engine
-  return { engine, asked }
+  const changeAccount = (next: Promise<StartsOnNow>) => {
+    starts = next
+    changed!({ seq: 2, kind: "account_changed" } as Event)
+  }
+  return { engine, asked, sent, changeAccount }
 }
 
 const NO_HOSTS: HostsDevice = {
@@ -90,7 +116,7 @@ async function drawn(
   shown: Shown = THREAD,
   starts?: Promise<StartsOnNow>
 ) {
-  const { engine, asked } = quiet(starts)
+  const { engine, ...calls } = quiet(starts)
   const hosts = new KeptHosts(NO_HOSTS, FORGETTING, engine)
   const root = createRoot(
     document.body.appendChild(document.createElement("div"))
@@ -102,7 +128,7 @@ async function drawn(
       </HostsContext>
     )
   )
-  return { asked, root }
+  return { ...calls, root }
 }
 
 /** A Task's Thread with no composer, as the phone's frame names it. */
@@ -224,6 +250,37 @@ test("a new Task takes the phone's first message once it knows the Account (#501
   )
   expect(told.writes.takes).toHaveBeenCalledTimes(1)
   expect(asked).not.toContain("agents.send")
+  act(() => root.unmount())
+})
+
+test("the first message waits for a new Account while the same Task stays open (#5019)", async () => {
+  const told = said()
+  const release = vi.fn()
+  told.writes.takes.mockReturnValue(release)
+  const { changeAccount, sent, root } = await drawn(
+    told,
+    { ...THREAD, shows: NEW },
+    Promise.resolve({
+      at: 1,
+      starts: { id: "A", default: "A", fallback: false },
+    })
+  )
+  expect(told.writes.takes).toHaveBeenCalledTimes(1)
+  let answer!: (now: StartsOnNow) => void
+  await act(async () =>
+    changeAccount(new Promise((resolve) => (answer = resolve)))
+  )
+  expect(release).toHaveBeenCalledTimes(1)
+  expect(told.writes.takes).toHaveBeenCalledTimes(1)
+  expect(sent).not.toHaveBeenCalled()
+  await act(async () =>
+    answer({ at: 2, starts: { id: "B", default: "B", fallback: false } })
+  )
+  const [send] = told.writes.takes.mock.calls[1]!
+  await act(async () => void send("hello"))
+  expect(sent).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ harness: "B", text: "hello" })
+  )
   act(() => root.unmount())
 })
 

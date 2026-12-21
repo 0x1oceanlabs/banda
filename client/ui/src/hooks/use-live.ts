@@ -18,6 +18,9 @@ import {
 export type Source<S extends { at: number }> = {
   /** Reads the view; its `at` is where following starts. */
   read: () => Promise<S>
+  /** While reading again, say loading when acting on the last answer
+   * could do the wrong thing, as choosing an Account for a message. */
+  clearOnRead?: boolean
   filter: EventFilter
   /**
    * The view after one event. Return the same object when nothing changed,
@@ -90,8 +93,8 @@ const HELD: Record<Exclude<TileState, "shown">, number> = {
  * tick render once; while the Tile it is drawn in moves or is hidden,
  * they are held longer (`HELD`), as a view read again is, and what is
  * held renders as soon as the Tile shows. A new `round` reads again too,
- * the view kept until the read answers: for what no event tells, as files
- * changed on disk.
+ * for what no event tells, as files changed on disk. A read keeps the
+ * last view until the new answer unless the source asks to clear it.
  */
 export function useLive<S extends { at: number }>(
   engine: Engine,
@@ -169,6 +172,7 @@ export function useLive<S extends { at: number }>(
     const start = async (): Promise<void> => {
       if (stopped) return
       const read = ++newest
+      if (drawn && source.clearOnRead) hold(LOADING)
       unfollow()
       unfollow = () => {}
       const stale = () => stopped || read !== newest
