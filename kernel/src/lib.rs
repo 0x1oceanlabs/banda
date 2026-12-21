@@ -100,7 +100,7 @@ pub(crate) use banda_system::{Started, Watch, gh, host, version};
 pub use copies::{
     Bundled, Copier, Left, LeftOut, Lost, Made, ProjectCopy, copy_at, named as copy_named,
 };
-pub use cursors::{Ack, Listener};
+pub use cursors::Listener;
 pub use environment::{Environment, Holes, Input, Program, SSH_AGENT, Whose};
 pub use error::{Code, Error, Refusal, Wants};
 pub use events::{Event, EventFilter};

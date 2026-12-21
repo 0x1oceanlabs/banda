@@ -98,11 +98,25 @@ impl Courier {
                     return;
                 }
             };
-            let Some(project) = heard.project() else {
-                return;
+            let made = match heard
+                .prepare(|_| std::future::ready(self.make(&event)))
+                .await
+            {
+                Ok(made) => made,
+                Err(error) => {
+                    tracing::warn!(%error, "a Problem's event was not made");
+                    return;
+                }
             };
-            if let Err(error) = self.make(&project, &heard, &event).await {
-                tracing::warn!(%error, "a Problem's event was not made");
+            let write = heard.react(event, move |tx, _| {
+                if let Some((name, about, json)) = &made {
+                    keep(tx, name, about, json)?;
+                }
+                Ok(())
+            });
+            if let Err(error) = write.await {
+                tracing::warn!(%error, "a Problem's event was not kept");
+                return;
             }
         }
     }
@@ -179,15 +193,9 @@ impl Courier {
         settings::read(&self.file)
     }
 
-    /// Keeps `event`'s Problem as `$exception`, while problems are shared,
-    /// or its issue as `issue`, whatever is shared (ADR 0172), in the
-    /// transaction that acks it, so it is made once.
-    async fn make(
-        &self,
-        project: &ModuleProject,
-        heard: &Listener,
-        event: &Event,
-    ) -> Result<(), Error> {
+    /// Prepare a Problem or an issue once before keeping it. Reading or
+    /// making the sharing ID can fail too, and stays outside the writer.
+    fn make(&self, event: &Event) -> Result<Option<(&'static str, String, String)>, Error> {
         let shares = self.shares();
         let fact = if self.never.is_some() {
             None
@@ -214,16 +222,7 @@ impl Courier {
             }
             _ => None,
         };
-        let ack = heard.ack(event);
-        project
-            .write(move |tx| {
-                tx.ack(&ack)?;
-                if let Some((name, about, json)) = made {
-                    keep(tx, name, &about, &json)?;
-                }
-                Ok(())
-            })
-            .await
+        Ok(made)
     }
 
     /// Posts the event kept as the effect's row, as the kernel's outbox

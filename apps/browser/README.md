@@ -172,6 +172,10 @@ PR.
     restarts; Always and Deny are written to the machine's
     `browser.toml`. Then `browser.heard` says so, and the Task's Agent
     gets the Person's message, in the words a window's tab says it.
+    After a restart a failed lookup of the Question retries before the
+    answer is taken. The Listener commits its cursor with any immediate
+    `browser.heard` (#4012). Applying the site rule, browser setup and
+    loading tabs stay outside that write.
     Each fact the browser writes (`browser.asked`, `browser.heard`,
     `browser.unasked`, `browser.lent`) is declared once, with what it
     says, in `fact.rs`'s `facts!`, which the contract carries. A

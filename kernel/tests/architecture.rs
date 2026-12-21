@@ -1568,7 +1568,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/router", 10),
     ("kernel/src/scopes", 19),
     ("kernel/src/sign", 16),
-    ("kernel/src/store", 16),
+    ("kernel/src/store", 15),
     ("kernel/src/tables", 5),
     ("kernel/src/window", 8),
     ("kernel/src/working", 10),

@@ -814,6 +814,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Harness runs leaves it for the message after. One prompt step
   (`effects::prompting::prompt_of`) puts who wrote a message, its skills as
   commands and its notices together.
+  A notice that is not one short line is skipped. A failed write of a
+  valid line holds the next notice behind it, as for an App's Question,
+  a pointer's move or a wake of an Arc (the kernel's Listener, #4012).
 - **What a Task waits on, Banda tells its Agent** (ADR 0159; all of it
   is `waits.rs`, whose one entry hears the facts):
   a fact `{ notice }` about a subject of an App its `app.toml` names

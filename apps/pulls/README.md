@@ -4,6 +4,8 @@
 (ADR 0076): Create PR's, an Agent's own `gh pr create`, its tools' and the
 Person's. It reads them through `gh`, one reader for the Project while
 something follows it, and works out what each needs and whose turn it is.
+The Listener commits each change of who waits on a pull request before
+`watch.rs` wakes the reader, even after a failed write (#4012).
 A pull request's own Pane, `pulls.pull`, shows one read whole
 (`pulls.page`), its Summary and its checks one by one in tabs, and a link to one in a reply opens it beside the Task
 (ADR 0154): the module claims the address in its `links`, and the window
@@ -46,6 +48,7 @@ goes there as their comment (#4297; `engine/src/posts.rs`): pulls hears
 words as they are with the Person's own sign-in, `addComment` on the
 page's node. The listener posts one answer at a time (#4397). It keeps
 the request's sequence in `pulls_posts` in the same write as its ack.
+The Listener retries that local write before the GitHub call (#4012).
 It clears the slot in the write that says `answer.posted` with the
 address, or `answer.unposted` with why and whether the outcome is
 uncertain. Both name the attempt. A failed write retries only that

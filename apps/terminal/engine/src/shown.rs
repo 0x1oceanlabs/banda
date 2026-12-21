@@ -92,14 +92,14 @@ pub(crate) async fn follow(mut heard: Listener, stop: impl Fn(ProjectId, Termina
                 return;
             }
         };
-        let Some(project) = heard.project() else {
+        let Some(here) = heard.project().map(|project| project.id()) else {
             return;
         };
         let Ok(stood) = serde_json::from_value::<Stood>(event.payload.clone()) else {
             continue;
         };
         // Another Project's Pane, or none of a terminal: nothing here.
-        if stood.project != project.id() || stood.kind != PANE {
+        if stood.project != here || stood.kind != PANE {
             continue;
         }
         let named = stood.terminal();
@@ -108,9 +108,17 @@ pub(crate) async fn follow(mut heard: Listener, stop: impl Fn(ProjectId, Termina
             .once(&event, move |tx| moved(tx, &stood, now, named))
             .await
         {
-            Ok(Some(true)) => stopped(&project, &stop).await,
+            Ok(Some(true)) => {
+                let Some(project) = heard.project() else {
+                    return;
+                };
+                stopped(&project, &stop).await;
+            }
             Ok(_) => {}
-            Err(error) => tracing::warn!(%error, "a Pane's place was not kept for its terminal"),
+            Err(error) => {
+                tracing::warn!(%error, "a Pane's place was not kept for its terminal");
+                return;
+            }
         }
     }
 }

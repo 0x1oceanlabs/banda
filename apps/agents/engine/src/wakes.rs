@@ -275,6 +275,7 @@ async fn met(mut heard: Listener, opened: i64) {
         };
         if let Err(error) = caught {
             tracing::warn!(%error, "a machine met again caught no Arc up");
+            return;
         }
     }
 }
@@ -353,12 +354,8 @@ async fn watch(mut heard: Listener, known: Arc<Known>, config: Option<PathBuf>) 
                 ) => Some((thread, false)),
                 _ => None,
             };
-            if let Some((arc, kind)) = moved
-                && let Some(project) = heard.project()
-            {
-                let ack = heard.ack(&event);
-                let write = move |tx: &mut Tx<'_>| {
-                    tx.ack(&ack)?;
+            if let Some((arc, kind)) = moved {
+                let write = heard.react(event, move |tx, _| {
                     let arc_now = store::thread(tx.sql(), arc)?
                         .is_some_and(|task| task.kind == TaskKind::Arc);
                     if kind || arc_now {
@@ -366,9 +363,10 @@ async fn watch(mut heard: Listener, known: Arc<Known>, config: Option<PathBuf>) 
                     } else {
                         Ok(())
                     }
-                };
-                if let Err(error) = project.write(write).await {
+                });
+                if let Err(error) = write.await {
                     tracing::warn!(%error, "an Arc that changed was not read again elsewhere");
+                    return;
                 }
                 through = None;
                 continue;
@@ -382,18 +380,12 @@ async fn watch(mut heard: Listener, known: Arc<Known>, config: Option<PathBuf>) 
             through = Some(event.seq);
             continue;
         };
-        let Some(project) = heard.project() else {
-            return;
-        };
-        let ack = heard.ack(&event);
         // As the setting is now, read out of the write.
         let holds = calls == Calls::Done && config.as_deref().is_none_or(sending::waits_in_inbox);
-        let write = move |tx: &mut Tx<'_>| {
-            tx.ack(&ack)?;
-            queue(tx, thread, calls, holds)
-        };
-        if let Err(error) = project.write(write).await {
+        let write = heard.react(event, move |tx, _| queue(tx, thread, calls, holds));
+        if let Err(error) = write.await {
             tracing::warn!(%error, "what wakes an Arc was not queued");
+            return;
         }
         through = None;
     }

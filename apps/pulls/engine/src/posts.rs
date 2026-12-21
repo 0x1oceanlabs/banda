@@ -98,23 +98,22 @@ async fn follow(
     let (to_read, wanted) = mpsc::channel(READS);
     tokio::spawn(reads(wanted, gh.clone()));
     while let Some(event) = heard.next().await? {
-        let Some(project) = heard.project() else {
-            break;
-        };
         let post = Posting::of(&event);
+        let read = (event.kind == "question.asked")
+            .then(|| asked(&event))
+            .flatten();
+        let (subject, author) = (event.subject.clone(), event.author);
         let seq = event.seq;
         let sending = post.is_some();
-        let ack = heard.ack(&event);
-        let project = save(project, move |tx| {
-            tx.ack(&ack)?;
-            if sending {
-                move_slot(tx, None, Some(seq))?;
-            }
-            Ok(())
-        })
-        .await?;
+        let project = heard
+            .react(event, move |tx, _| {
+                if sending {
+                    move_slot(tx, None, Some(seq))?;
+                }
+                Ok(())
+            })
+            .await?;
 
-        let (subject, author) = (event.subject.clone(), event.author);
         if let Some(post) = post {
             // Hold the Project through this one GitHub call and its
             // result. Only the local write can run again.
@@ -124,9 +123,7 @@ async fn follow(
                 move_slot(tx, Some(seq), None)
             })
             .await?;
-        } else if event.kind == "question.asked"
-            && let Some((item, page)) = asked(&event)
-        {
+        } else if let Some((item, page)) = read {
             let _ = to_read.try_send(ToRead {
                 project: project.downgrade(),
                 subject,

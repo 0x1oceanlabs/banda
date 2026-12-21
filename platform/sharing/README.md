@@ -5,6 +5,11 @@ anything anywhere (ADR 0039, decision 4): problem reports and usage counts,
 each only while the Person turned it on, and an issue the Person sent with
 no GitHub to file it (ADR 0172); each kept here first, as it goes.
 
+The courier prepares a Problem outside the database writer. The Listener
+retries a failed read of the sharing ID before it takes the next fact
+(#4012). Once prepared, only the local write can run again. The outbox
+owns sending.
+
 ## Where things are
 
 - **`engine/`**, its part in the engine. The head of `engine/src/lib.rs`

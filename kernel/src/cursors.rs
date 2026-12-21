@@ -16,7 +16,7 @@
 //!   ([`ModuleProject::listen_from`]). One name is one listener: a second
 //!   that hears the same log under it, while the first does, is refused.
 //! - In one scope, a reaction acks its fact in the transaction that writes
-//!   what it does ([`Tx::ack`]): it runs exactly once. A fact acked
+//!   what it does ([`Listener::react`]): it runs exactly once. A fact acked
 //!   already is refused, and the change it came with is not kept.
 //! - A reaction whose work is outside the store, as git's checkpoints, or
 //!   kept by a key of its own, acks once it is done
@@ -36,15 +36,15 @@
 //! [`ModuleProject::listen_from`]: crate::ModuleProject::listen_from
 //! [`ModuleProject::listen_to_machine`]: crate::ModuleProject::listen_to_machine
 //! [`ModuleProject::reacted`]: crate::ModuleProject::reacted
-//! [`Tx::ack`]: crate::Tx::ack
 
 use crate::events::{self, Event, EventFilter};
 use crate::project::{ModuleProject, Project};
 use crate::store::{KERNEL, Receipt};
 use crate::{CommandId, Error, ProjectId, Refusal, Tx, now_ms};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use std::collections::VecDeque;
 use std::sync::{Arc, Weak};
+use std::time::Duration;
 use tokio::sync::{broadcast, watch};
 
 /// How many events one read of the log takes.
@@ -100,17 +100,6 @@ impl Cursor {
     }
 }
 
-/// What acks one fact in the transaction of the reaction to it, in the
-/// scope of its log: [`Tx::ack`](crate::Tx::ack).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ack {
-    module: &'static str,
-    listener: String,
-    source: ProjectId,
-    /// None for a fact its listener had not given.
-    seq: Option<i64>,
-}
-
 /// Where `listener` stands in the log of `source`, kept from before or
 /// begun now: at `carried`, a cursor its module kept itself before, or
 /// else at the log's head, and never past it. Says the head too.
@@ -145,34 +134,6 @@ fn moved(sql: &Connection, listener: &str, source: ProjectId, seq: i64) -> Resul
         params![listener, source, seq, now_ms()],
     )?;
     Ok(moved == 1)
-}
-
-/// Acks `ack`'s fact, in a transaction of `module` on its log's store.
-/// Refused as `conflict` when it was acked already: its reaction ran.
-pub(crate) fn ack(sql: &Connection, module: &str, ack: &Ack) -> Result<(), Error> {
-    if ack.module != module {
-        return Err(Refusal::invalid("A module acks only what its own listeners heard.").into());
-    }
-    let Some(seq) = ack.seq else {
-        return Err(unheard().into());
-    };
-    if moved(sql, &ack.listener, ack.source, seq)? {
-        return Ok(());
-    }
-    let kept = sql
-        .query_row(
-            "SELECT seq FROM kernel_cursors WHERE listener = ?1 AND source_scope = ?2",
-            params![ack.listener, ack.source],
-            |row| row.get::<_, i64>(0),
-        )
-        .optional()?;
-    Err(match kept {
-        Some(_) => Refusal::conflict("This fact was heard already: its reaction ran."),
-        None => Refusal::invalid(
-            "This listener's cursor is in another scope: its reaction writes through `Listener::once`.",
-        ),
-    }
-    .into())
 }
 
 fn unheard() -> Refusal {
@@ -367,6 +328,9 @@ impl Listener {
     /// log it hears is gone, or the one of the module that listens.
     /// Asking for the next says the last one given is handled.
     pub async fn next(&mut self) -> Result<Option<Event>, Error> {
+        if self.heard.handled.is_none() {
+            return Ok(None);
+        }
         self.heard.next().await
     }
 
@@ -392,17 +356,100 @@ impl Listener {
         self.resumed_after < event.seq && event.seq <= self.heard.began
     }
 
-    /// What acks `event` in the transaction that writes the reaction to
-    /// it: `tx.ack(&listener.ack(&event))` in a change of the listener's
-    /// module, in the scope of the log it hears. Its reaction runs exactly
-    /// once. One for a fact it has not given yet is refused. Across
-    /// scopes, [`Listener::once`] writes it.
-    pub fn ack(&self, event: &Event) -> Ack {
-        Ack {
-            module: self.cursor.module,
-            listener: self.cursor.key.clone(),
-            source: self.cursor.source,
-            seq: (event.seq <= self.heard.given).then_some(event.seq),
+    /// One reaction in the scope of the log. The listener writes it in
+    /// its own module's transaction, together with the cursor (ADR 0082,
+    /// decision 6). A fact already kept is refused as a conflict. An
+    /// intentional no-op is a successful reaction too.
+    ///
+    /// Only local work belongs in `change`: it may run again after a
+    /// rollback. The returned Project lets a caller hold it from commit
+    /// through a following effect, without holding it during a retry.
+    pub async fn react(
+        &mut self,
+        event: Event,
+        change: impl Fn(&mut Tx<'_>, &Event) -> Result<(), Error> + Send + Sync + 'static,
+    ) -> Result<ModuleProject, Error> {
+        if self.cursor.home.is_some() {
+            return Err(Refusal::invalid(
+                "A listener of another scope's log writes through `Listener::once`.",
+            )
+            .into());
+        }
+        if event.seq > self.heard.given {
+            return Err(unheard().into());
+        }
+        let (key, source) = (self.cursor.key.clone(), self.cursor.source);
+        let write = move |tx: &mut Tx<'_>| {
+            if !moved(&tx.kernel(), &key, source, event.seq)? {
+                return Ok(false);
+            }
+            change(tx, &event)?;
+            Ok(true)
+        };
+        let (project, kept) = self.write(write).await?;
+        if !kept {
+            return Err(Refusal::conflict("This fact was heard already: its reaction ran.").into());
+        }
+        Ok(project)
+    }
+
+    /// A fallible local read or preparation before a reaction. Keep it
+    /// outside the writer. Like the transaction, it must be safe to repeat.
+    pub async fn prepare<T, F: Future<Output = Result<T, Error>>>(
+        &mut self,
+        read: impl Fn(ModuleProject) -> F,
+    ) -> Result<T, Error> {
+        self.retry(|listener| {
+            let project = listener.project();
+            let read = &read;
+            async move { read(project.ok_or(Error::Closed)?).await }
+        })
+        .await
+    }
+
+    /// Run one transaction again only if it rolled back. Acquire the
+    /// Project afresh each time and keep it through a successful return.
+    async fn write<T: Send + 'static>(
+        &mut self,
+        change: impl Fn(&mut Tx<'_>) -> Result<T, Error> + Send + Sync + 'static,
+    ) -> Result<(ModuleProject, T), Error> {
+        let change = Arc::new(change);
+        self.prepare(|project| {
+            let write = change.clone();
+            async move {
+                let value = project.write(move |tx| write(tx)).await?;
+                Ok((project, value))
+            }
+        })
+        .await
+    }
+
+    /// Keep the gate while retrying. An unexpected error or cancellation
+    /// drops the sender and ends this listener. Even if its caller asks
+    /// again it cannot report progress or ack a later fact past this one.
+    async fn retry<T, F: Future<Output = Result<T, Error>>>(
+        &mut self,
+        attempt: impl Fn(&Self) -> F,
+    ) -> Result<T, Error> {
+        let handled = self.heard.handled.take().ok_or(Error::Closed)?;
+        let mut pause = Duration::from_secs(1);
+        loop {
+            match attempt(self).await {
+                Ok(value) => {
+                    self.heard.handled = Some(handled);
+                    return Ok(value);
+                }
+                Err(error @ (Error::Database(_) | Error::Io(_))) => {
+                    tracing::warn!(listener = %self.cursor.key, seq = self.heard.given, %error, ?pause, "retrying a listener's local work");
+                }
+                Err(error) => return Err(error),
+            }
+            let mut open = self.home().ok_or(Error::Closed)?.while_open();
+            tokio::select! {
+                _ = open.changed() => return Err(Error::Closed),
+                _ = tokio::time::sleep(pause) => {}
+            }
+            pause = (pause * 2).min(Duration::from_secs(30));
         }
     }
 
@@ -412,15 +459,23 @@ impl Listener {
     /// again, so it looks before it acts. A cursor at or past `seq` stays;
     /// one past what it has given is refused.
     pub async fn ack_through(&self, seq: i64) -> Result<(), Error> {
+        if self.heard.handled.is_none() {
+            return Err(Error::Closed);
+        }
         if seq > self.heard.given {
             return Err(unheard().into());
         }
-        let Some(source) = self.heard.project.upgrade() else {
-            return Err(Error::Closed);
-        };
+        self.advance(seq).await
+    }
+
+    fn advance(&self, seq: i64) -> impl Future<Output = Result<(), Error>> + use<> {
+        let source = self.heard.project.upgrade();
         let (key, of) = (self.cursor.key.clone(), self.cursor.source);
-        let through = move |tx: &mut Tx<'_>| moved(&tx.kernel(), &key, of, seq).map(drop);
-        source.store().write(KERNEL, through).await
+        async move {
+            let source = source.ok_or(Error::Closed)?;
+            let through = move |tx: &mut Tx<'_>| moved(&tx.kernel(), &key, of, seq).map(drop);
+            source.store().write(KERNEL, through).await
+        }
     }
 
     /// The reaction to `event` of a listener of another scope's log:
@@ -429,16 +484,16 @@ impl Listener {
     /// cursor acked (ADR 0082, decision 4). Heard again after a crash
     /// between the two, the receipt answers, and `change` does not run:
     /// none. A listener of its own scope's log acks in its reaction's
-    /// transaction instead ([`Listener::ack`]), and is refused here.
+    /// transaction instead ([`Listener::react`]), and is refused here.
     ///
     /// Its limits: the receipt is kept thirty days, as a command's, so a
     /// crash between the two and that Project closed past them, and the
     /// change runs again. And as the two stores sync each on its own, a
     /// power cut just after may keep the cursor's move and lose the change.
     pub async fn once<T: Send + 'static>(
-        &self,
+        &mut self,
         event: &Event,
-        change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error> + Send + 'static,
+        change: impl Fn(&mut Tx<'_>) -> Result<T, Error> + Send + Sync + 'static,
     ) -> Result<Option<T>, Error> {
         if self.cursor.home.is_none() {
             let own = "A listener of its own scope's log acks in its reaction's transaction.";
@@ -447,27 +502,31 @@ impl Listener {
         if event.seq > self.heard.given {
             return Err(unheard().into());
         }
-        let home = self.home().ok_or(Error::Closed)?;
         let receipt = Receipt {
             command: CommandId::derive(&self.cursor.key, &event.id.to_string()),
             module: self.cursor.module,
-            kept: home.store().kept(self.cursor.module),
+            kept: self
+                .home()
+                .ok_or(Error::Closed)?
+                .store()
+                .kept(self.cursor.module),
             method: self.cursor.key.clone(),
             author: event.author,
             params: Receipt::hash(&serde_json::json!(event.id)),
             source: crate::events::current(),
         };
-        let written = home.store().write(self.cursor.module, move |tx| {
+        let write = move |tx: &mut Tx<'_>| {
             if receipt.ran(&tx.kernel())? {
                 return Ok(None);
             }
             let value = change(tx)?;
             receipt.ran_now(tx)?;
             Ok(Some(value))
-        });
-        let written = written.await?;
-        drop(home);
-        self.ack_through(event.seq).await?;
+        };
+        // A failed second commit must not rerun the first. Its receipt
+        // would answer None and lose the value the caller still needs.
+        let (_, written) = self.write(write).await?;
+        self.retry(|listener| listener.advance(event.seq)).await?;
         Ok(written)
     }
 }
