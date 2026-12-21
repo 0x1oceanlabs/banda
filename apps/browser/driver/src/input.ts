@@ -28,6 +28,29 @@ export const COPIED = 1024 * 1024
 /** CDP's bits for the keys held. */
 const CTRL = 2
 const META = 4
+const SHIFT = 8
+
+/** The editing command of each chord, by its keys held and its code. On
+ * macOS a key sent over CDP runs none, as the Mac's menus do that: the
+ * Person's edit chord, Ctrl as the device sends it (`keyOf`), takes its
+ * own there (#2023). */
+const EDITING: Record<string, string> = {
+  [`${CTRL} KeyA`]: "selectAll",
+  [`${CTRL} KeyC`]: "copy",
+  [`${CTRL} KeyX`]: "cut",
+  [`${CTRL} KeyZ`]: "undo",
+  [`${CTRL | SHIFT} KeyZ`]: "redo",
+}
+
+/** The editing command of the key `input` goes down with, on macOS: the
+ * page hears the key as it came, and one that takes the key for its own,
+ * as a terminal's Ctrl+C, runs no command. */
+export const editing = ({
+  what,
+  code,
+  mods,
+}: Pick<Extract<Input, { kind: "key" }>, "what" | "code" | "mods">) =>
+  what === "down" ? EDITING[`${mods} ${code}`] : undefined
 
 const POINTER = {
   move: "mouseMoved",
@@ -298,6 +321,7 @@ export function dispatch(
         modifiers: input.mods,
       })
     case "key": {
+      const command = process.platform === "darwin" ? editing(input) : undefined
       const text =
         input.what === "down" ? typedBy(input.key, input.mods) : undefined
       const code = keyCodeOf(input.key, input.code)
@@ -315,6 +339,7 @@ export function dispatch(
         windowsVirtualKeyCode: code,
         nativeVirtualKeyCode: code,
         ...(text !== undefined && { text, unmodifiedText: text }),
+        ...(command && { commands: [command] }),
       })
     }
     case "text":
