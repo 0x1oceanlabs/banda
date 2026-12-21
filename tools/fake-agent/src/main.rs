@@ -1929,6 +1929,7 @@ async fn main() -> Result<(), Error> {
                     let images = std::env::var_os("FAKE_AGENT_NO_IMAGES").is_none();
                     let steers = std::env::var_os("FAKE_AGENT_NO_STEERING").is_none();
                     let resumes = std::env::var_os("FAKE_AGENT_NO_RESUME").is_none();
+                    let forks = std::env::var_os("FAKE_AGENT_NO_FORK").is_none();
                     let meta = json!({ "steering": { "supported": steers } });
                     let mut capabilities = AgentCapabilities::new()
                         .prompt_capabilities(PromptCapabilities::new().image(images))
@@ -1936,7 +1937,7 @@ async fn main() -> Result<(), Error> {
                         .session_capabilities(
                             SessionCapabilities::new()
                                 .resume(resumes.then(SessionResumeCapabilities::new))
-                                .fork(SessionForkCapabilities::new())
+                                .fork(forks.then(SessionForkCapabilities::new))
                                 .close(SessionCloseCapabilities::new())
                                 .system_prompt(
                                     (std::env::var_os("FAKE_AGENT_NO_PROMPT").is_none())

@@ -35,6 +35,12 @@ Roma chose on 2026-12-21, each by a Question:
    is found twice and no Question stands twice. The digest of ADR 0034 is
    not made: the session itself carries what the Task knows.
 
+   When the Harness cannot fork, or there is no session or named reply to
+   fork at, the side chat opens a new session (#5006). It takes the same
+   bounded selection of entries as a move between Harnesses (ADR 0078),
+   through the recorded turn. They are background for the conversation.
+   Its Agent never resumes the Task's session.
+
 2. **It is no Task of the Project's.** Its Thread names its Task
    (`side_of`), and by that one mark no list, count, card or Arc has it.
    What it asks its Person, as leave to run a command, stands with its
@@ -79,6 +85,6 @@ were not measured.
   Codex has another.
 - **A copy of the Task with its entries,** as Fork makes: the Person reads
   the Task beside it, and each search and Question would come twice.
-- **A new session told a digest:** it knows less than the Agent that asks,
-  which is what the Person came for. It stays the way for a Harness that
-  cannot fork, in #4909's last slice.
+- **A generated digest** would need a separate model call. Where a fork
+  is unavailable, the window can rely on the engine's existing selection
+  of entries from the log.

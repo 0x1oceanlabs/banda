@@ -606,4 +606,7 @@ CREATE INDEX agents_pointer_watches_answered ON agents_pointer_watches (thread)
     // The Question discussed by a side chat's message (ADR 0209).
     "ALTER TABLE agents_items ADD COLUMN side_question TEXT;",
     "ALTER TABLE agents_turns ADD COLUMN forgotten INTEGER NOT NULL DEFAULT 0;", // whether its Thread's session holds nothing of it, lost or cleared since (#4733; `divider.rs`)
+    // The bounded part of the Task a side chat takes into a fresh session
+    // when it cannot fork, kept through rewinds of either chat (#5006).
+    "ALTER TABLE agents_threads ADD COLUMN side_history TEXT;",
 ];

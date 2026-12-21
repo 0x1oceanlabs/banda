@@ -240,6 +240,11 @@ impl Connection {
         running
     }
 
+    /// Whether the Harness can fork a session at a reply.
+    pub fn forks(&self) -> bool {
+        self.agreed.forks
+    }
+
     /// Whether the Harness takes a message into a running turn.
     pub fn steers(&self) -> bool {
         self.agreed.steers

@@ -10,6 +10,10 @@ pub struct Evidence {
     harness: String,
     session: String,
     lasts: Lasts,
+    /// The Harness said at open that it cannot fork. Older evidence did
+    /// not record this. The connection checks again on first use.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_fork: bool,
     /// The Thread's next session is to be a fork of `session` at this
     /// reply (ADR 0027): its conversation to there, and no further. It
     /// goes before a session open in this process, which knows more.
@@ -52,6 +56,19 @@ impl Evidence {
     /// reply it was forked or rewound to (ADR 0027), not opened yet.
     pub fn forks(&self) -> bool {
         self.fork.is_some()
+    }
+
+    /// Whether a side chat should prepare a retelling when it opens.
+    pub fn no_fork(&self) -> bool {
+        self.no_fork
+    }
+
+    /// A rewind to the very start, or a fork the current Harness cannot
+    /// make. Neither may continue a session open in this process.
+    pub fn needs_fresh(&self, forks: bool) -> bool {
+        self.fork
+            .as_ref()
+            .is_some_and(|at| at.message.is_none() || !forks)
     }
 
     /// The session of a Thread that forks this one's at `at`.
@@ -249,7 +266,7 @@ impl Connection {
             },
         )) = fork
         {
-            if !self.agreed.forks {
+            if !self.forks() {
                 return Err(Ending::failed(
                     format!("{} cannot fork a conversation.", self.process.name()),
                     None,
@@ -335,6 +352,7 @@ impl Connection {
             } else {
                 Lasts::Process
             },
+            no_fork: !self.forks(),
             fork: None,
         };
         let opened = Opened::New {
