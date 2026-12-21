@@ -4278,7 +4278,7 @@ mod tests {
         let lanes = subagents(&here, thread).unwrap();
         assert_eq!(lanes.len(), 1);
         let found = |sql: &Connection| {
-            let found = search::search(sql, "apples", None).unwrap();
+            let found = search::search(sql, "apples", None, true).unwrap();
             found.into_iter().map(|one| one.thread).collect::<Vec<_>>()
         };
         rows.insert(&there).unwrap();

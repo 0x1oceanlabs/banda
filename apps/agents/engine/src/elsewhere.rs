@@ -65,7 +65,7 @@ use ts_rs::TS;
 /// sends and shows to no Agent it goes as, and each other one is what an
 /// Agent asks something by. Each word one of them takes is listed with the
 /// door it goes through, by the check `agents-carried-words` (#3035).
-pub const FROM_PROJECTS: [(&str, Arrives); 14] = [
+pub const FROM_PROJECTS: [(&str, Arrives); 15] = [
     ("asked", FromProjects),
     ("answered", NewsFromProjects),
     ("cards", FromProjects),
@@ -80,6 +80,7 @@ pub const FROM_PROJECTS: [(&str, Arrives); 14] = [
     ("pointer_watch", FromProjects),
     ("pointed_moved", NewsFromProjects),
     ("entries_for", FromProjects),
+    ("search_for", FromProjects),
 ];
 
 /// Whether `call` is of an Agent of a Project its Person has not trusted:

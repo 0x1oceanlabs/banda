@@ -56,7 +56,8 @@ off.
 
 And one thing more (ADR 0207, decision 1): it reads a Task of another
 Project it hears, on any of its Person's machines, with `read` and that
-Task's `project`, as its Person could read it there. Where it cannot
+Task's `project`, as its Person could read it there; `search` with that
+`project` finds its Tasks by their messages' words. Where it cannot
 read (what a call printed, another Arc's Task, a machine whose older
 engine refuses), it asks the Task with `send`. The read marks nothing
 seen.

@@ -1562,6 +1562,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   it (the Arc's own stays, to be sent to), and its news wakes only its
   own Project's Arcs. An engine from before
   refuses `entries_for`, and the road says that machine's Banda is older.
+  Its `search` with `project` goes the same road (#4898): `search::across`
+  asks `agents.search_for`, which `search::for_arc` answers by the same
+  rule (`entries::may_read`), with no hit in an Arc's Task.
 - **Agents talk by writing to each other's Threads** (ADR 0019, decision
   4). One module is the door, `talk.rs`: an Agent's tell and its ask of
   another Project's Task (`talk::write`), its wait (`talk::wait`) and the

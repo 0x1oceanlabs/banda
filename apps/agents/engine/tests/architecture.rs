@@ -714,6 +714,10 @@ const CARRIED_WORDS: &[(&str, &str)] = &[
         "an entry's line, for the Person: worded here where a reason came, else cut short",
     ),
     (
+        "search_for.words",
+        "searched only: quoted by `search::query`, never syntax; kept nowhere, shown to no one",
+    ),
+    (
         "wake_arc.told",
         "an App's label of a wait, for an Arc: only between trusted Projects, none from one held or refused by name, cut as a label",
     ),
