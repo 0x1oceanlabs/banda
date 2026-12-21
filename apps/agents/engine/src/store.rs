@@ -1323,6 +1323,7 @@ pub fn named_reply_before(
 pub fn rewind(sql: &Connection, thread: ThreadId, turn: TurnId, now: i64) -> Result<(), Error> {
     const LATER: &str = "SELECT id FROM agents_turns WHERE thread = ?1
         AND rowid >= (SELECT rowid FROM agents_turns WHERE id = ?2)";
+    sides::before_rewind(sql, thread, turn, LATER)?;
     // Their messages, and what the Agent wrote in them.
     let items = format!(
         "SELECT id FROM agents_items WHERE thread = ?1 AND (turn IN ({LATER})

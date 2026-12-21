@@ -22,6 +22,11 @@ pub(crate) fn rewinds_to(
     let lanes = store::lanes_at_work(sql, thread)?;
     let openers = store::openers(sql, thread)?;
     rules::may_go_from(Event::Rewind, turn, &turns, &openers, lanes)?;
+    // A side chat rebuilds from its retained entries. Even an unnamed
+    // reply can be kept, unlike a session forked at a reply by ID.
+    if store::sides::of(sql, thread)?.is_some() {
+        return Ok((thread, None));
+    }
     // Its session goes back to the last reply before the message, or
     // starts anew before the first it holds.
     let reply = store::named_reply_before(sql, thread, found.message)?;
@@ -41,7 +46,17 @@ pub(crate) fn rewind(
     turn: TurnId,
 ) -> Result<ThreadId, Error> {
     let (thread, reply) = rewinds_to(tx.sql(), turn)?;
-    if let Some(evidence) = store::evidence::<acp::Evidence>(tx.sql(), thread)? {
+    let evidence = store::evidence::<acp::Evidence>(tx.sql(), thread)?;
+    if store::sides::of(tx.sql(), thread)?.is_some() {
+        // After a handoff, even a named reply can belong to a different
+        // session. Rebuild from the original Task and surviving side
+        // entries. Discard parked sessions and undelivered prompts even
+        // when the new Harness failed before it opened a session.
+        let fresh = evidence.map(|e| e.forked_at(acp::ForkAt { message: None }));
+        let none = std::collections::BTreeMap::<String, acp::Evidence>::new();
+        store::set_sessions(tx.sql(), thread, fresh.as_ref(), &none)?;
+        store::set_arrival(tx.sql(), thread, None::<&crate::effects::Arrived>)?;
+    } else if let Some(evidence) = evidence {
         let back = evidence.forked_at(acp::ForkAt { message: reply });
         store::set_evidence(tx.sql(), thread, &back)?;
     }
@@ -71,7 +86,8 @@ pub(crate) fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result
 /// A new Thread titled `title` whose session is to be a fork of `source`'s
 /// at the last reply of `turn`, its ended turn, on the same Harness and
 /// settings, in the same place: nothing said there is copied into it. With
-/// `side_of`, the side chat of that Task (`sides.rs`).
+/// `side_of`, the side chat of that Task (`store/sides.rs`), which can
+/// instead take the history from the log when the reply is unnamed.
 fn forked(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -84,16 +100,21 @@ fn forked(
     let openers = store::openers(tx.sql(), from)?;
     let lanes = store::lanes_at_work(tx.sql(), from)?;
     rules::may_go_from(Event::Fork, turn, &turns, &openers, lanes)?;
-    let cannot = || Refusal::conflict("Its Agent named no reply of this turn to fork from.");
-    let message = store::last_named_reply(tx.sql(), from, turn)?.ok_or_else(cannot)?;
-    let evidence: acp::Evidence = store::evidence(tx.sql(), from)?.ok_or_else(cannot)?;
+    let at = store::last_named_reply(tx.sql(), from, turn)?
+        .zip(store::evidence::<acp::Evidence>(tx.sql(), from)?)
+        .filter(|(_, evidence)| side_of.is_none() || !evidence.no_fork());
+    if at.is_none() && side_of.is_none() {
+        return Err(
+            Refusal::conflict("Its Agent named no reply of this turn to fork from.").into(),
+        );
+    }
     let settings = store::settings(tx.sql(), from)?;
     // As its Thread's mode was chosen, so is the fork's.
     let chosen = store::full_access(tx.sql(), from)?;
     // A fork is no one's child, whoever forked it: it names its source.
     let of = Starting {
         id: ThreadId::new(),
-        harness: source.harness,
+        harness: source.harness.clone(),
         title: title.to_owned(),
         parent: None,
         // A fork works where its source does.
@@ -102,6 +123,12 @@ fn forked(
     };
     let (thread, agent) = start_thread(tx, author, of, &settings, chosen)?;
     store::set_offer(tx.sql(), thread, &store::offer(tx.sql(), from)?)?;
+    // Take the bounded context now. The Person can rewind the Task or
+    // ask another Question before writing in the side chat (ADR 0209).
+    let Some((message, evidence)) = at else {
+        store::sides::keep(tx.sql(), thread, from, turn)?;
+        return Ok((thread, agent));
+    };
     // Its session goes on from its source's, told of what that was.
     let told = store::told_from(tx.sql(), from)?;
     store::set_told_from(tx.sql(), thread, told.as_ref())?;

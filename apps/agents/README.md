@@ -39,7 +39,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
 
 - **A Task has a side chat** (ADR 0209): `agents.side_chat` answers the
   Thread to open, the latest while the Task went no further, else a new
-  one whose session is a fork of the Task's (`rewinding::forked`). Only
+  one whose session is a fork of the Task's (`rewinding::forked`). Without
+  a named reply, session evidence or Harness support for a fork, `effects`
+  opens an independent session. Its first successful ordinary prompt reads
+  `handoff::beside` from the Task's ended turns through `side_at`. A bounded
+  selection stays in `side_history` when a fork is unavailable or before
+  a rewind removes those turns. Rewinding the side chat starts a fresh
+  session with that history and its surviving entries. It also forgets
+  parked sessions, even if a Harness switch did not finish. Only
   `store/sides.rs` writes the mark, `agents_threads.side_of`, and the turn it
   knows the Task to, `side_at`. `store::thread_rows` leaves a marked one
   out, and so every list, count, card and Arc; `listing::asking` puts what

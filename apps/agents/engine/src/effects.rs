@@ -548,14 +548,34 @@ async fn work(
     // The session the Thread had, and the account its turn before this
     // one ran on.
     let turn_id = turn.id;
-    let (earlier, before, pending): (Option<acp::Evidence>, _, Option<Arrived>) = project
+    let forks = connection.forks();
+    let entry = harness.id.clone();
+    let (earlier, before, pending) = project
         .read(move |sql| {
             let before = store::ran_before(sql, thread, turn_id)?;
-            Ok((
-                store::evidence(sql, thread)?,
-                before,
-                store::arrival(sql, thread)?,
-            ))
+            let earlier = store::evidence::<acp::Evidence>(sql, thread)?;
+            let pending = store::arrival::<Arrived>(sql, thread)?;
+            // A side chat must never resume its Task's own session. The
+            // Harness announces fork support only once it connects.
+            let fresh = match &earlier {
+                None => pending.is_none(),
+                Some(e) => e.needs_fresh(forks && e.harness() == entry),
+            };
+            // A command or a failed prompt can leave the first handoff
+            // owed when the Person picks another Harness.
+            let owed = pending.as_ref().is_some_and(|p| p.divider.1 != entry);
+            if (fresh || owed)
+                && let Some(source) = store::sides::history(sql, thread)?
+            {
+                let kept = store::latest_ended(sql, thread)?
+                    .map(|turn| store::sides::through(sql, thread, turn))
+                    .transpose()?
+                    .unwrap_or_default();
+                let arrived = Arrived::beside(entry, source, &kept);
+                let fresh = earlier.map(|e| e.forked_at(acp::ForkAt { message: None }));
+                return Ok((fresh, before, Some(arrived)));
+            }
+            Ok((earlier, before, pending))
         })
         .await
         .map_err(|e| unplanned(plain(e)))?;
@@ -640,9 +660,15 @@ async fn work(
         // It has none of what was said, nor is it handed it.
         let anew = !forked && (arrived.as_ref()).is_none_or(|a| a.history.is_none());
         let agent = Participant::Agent(turn.agent);
+        // Keep the first prompt's history with its new session, even
+        // across a restart before the prompt can run.
+        let pending = arrived.clone();
         project
             .write(move |tx| {
                 store::set_evidence(tx.sql(), thread, &evidence)?;
+                if let Some(pending) = pending {
+                    store::set_arrival(tx.sql(), thread, Some(&pending))?;
+                }
                 // A new session was told of no machine (ADR 0122).
                 store::set_told_from(tx.sql(), thread, None)?;
                 if lost || anew {
@@ -789,6 +815,26 @@ pub(crate) struct Arrived {
     pub(crate) divider: (String, String, crate::model::Moved),
 }
 
+impl Arrived {
+    /// The side tab already names the relationship. No move divider.
+    fn beside(entry: String, source: handoff::SideHistory, kept: &[crate::model::Item]) -> Self {
+        let history = handoff::beside(source, kept);
+        let handed = history
+            .as_ref()
+            .map(|h| h.handed.clone())
+            .unwrap_or_default();
+        Self {
+            shown: true,
+            history: history.map(|h| h.text),
+            divider: (
+                entry.clone(),
+                entry,
+                crate::model::Moved::Handoff { handed },
+            ),
+        }
+    }
+}
+
 /// Readies `turn`, the first of its Thread on `harness` since it ran on
 /// the entry `before`, and the session it goes on with: the one the
 /// Thread had, on another account of the Harness; one this Harness had
@@ -841,11 +887,18 @@ async fn arrive(
         return Ok((earlier, arrived));
     }
     let (thread, turn_id, message) = (turn.thread, turn.id, turn.message);
-    let (mut sessions, items, ran) = project
+    let next = here.clone();
+    let (mut sessions, items, ran, source) = project
         .read(move |sql| {
             let sessions = store::sessions::<acp::Evidence>(sql, thread)?;
             let items = store::items(sql, thread)?;
-            Ok((sessions, items, store::turns_ran(sql, thread, turn_id)?))
+            let ran = store::turns_ran(sql, thread, turn_id)?;
+            let source = if sessions.contains_key(&next) {
+                None
+            } else {
+                store::sides::history(sql, thread)?
+            };
+            Ok((sessions, items, ran, source))
         })
         .await
         .map_err(unplanned)?;
@@ -873,7 +926,11 @@ async fn arrive(
             (missed.map(|m| m.text), Moved::Back { handed })
         }
         None => {
-            let history = handoff::handoff(thread, &from, &items);
+            // The Task's context is not in the side chat's own log.
+            let history = match source {
+                Some(source) => handoff::beside(source, &items),
+                None => handoff::handoff(thread, &from, &items),
+            };
             let handed = history
                 .as_ref()
                 .map(|h| h.handed.clone())

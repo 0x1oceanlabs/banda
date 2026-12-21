@@ -189,10 +189,10 @@ answer comes to the Agent as the Person's message (ADR 0191).
 _Avoid_: prompt, approval request.
 
 **Side chat**:
-A talk beside a Task with an Agent that knows it up to where it was opened,
-and that the Task hears none of: a tab of the Task's card. It is a fork of
-the Task's session and no Task of its own, so no list has it, and it is
-deleted with its Task (ADR 0209).
+A conversation in a tab beside a Task that stays out of the Task's chat.
+The Agent starts with a fork of the Task's session or, when it cannot
+fork, a selection of its history. A side chat has no Task of its own and
+is deleted with its Task (ADR 0209).
 _Avoid_: fork (that is a Task of its own), sub-agent.
 
 **Sub-agent**:

@@ -13256,17 +13256,380 @@ async fn a_side_chat_is_opened_again_until_its_task_goes_on() {
 }
 
 #[tokio::test]
-async fn a_task_with_no_reply_to_start_from_has_no_side_chat() {
+async fn a_side_chat_retells_neither_conversation_past_its_clear() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, _) = world.finish(None, "remember oldest").await;
+    world.finish(Some(&task), "/clear").await;
+    // An unnamed reply requires a retelling of the Task.
+    world.finish(Some(&task), "hello").await;
+    let side = world.side_chat(&task).await.unwrap();
+    let (_, first) = ask_read(&world, &side).await;
+    assert!(first.contains("[Person] hello"), "{first}");
+    assert!(!first.contains("oldest"), "{first}");
+
+    world.finish(Some(&side), "remember private").await;
+    world.finish(Some(&side), "/clear").await;
+    let (_, fresh) = ask_read(&world, &side).await;
+    assert!(!fresh.contains("<history>"), "{fresh}");
+    assert!(
+        !fresh.contains("private") && !fresh.contains("hello"),
+        "{fresh}"
+    );
+    // Rewinding the side chat rebuilds its history. Still cleared.
+    world.finish(Some(&side), "survives").await;
+    let (_, view) = world.finish(Some(&side), "discarded").await;
+    let last = json!(view.turns.last().unwrap().id);
+    world.on_turn("agents.rewind", &last).await.unwrap();
+    let (_, read) = ask_read(&world, &side).await;
+    assert!(read.contains("[Person] survives"), "{read}");
+    for forgotten in ["oldest", "hello", "private", "discarded"] {
+        assert!(!read.contains(forgotten), "{read}");
+    }
+}
+
+#[tokio::test]
+async fn a_side_chat_takes_only_its_history_when_the_reply_has_no_name() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, first) = world.finish(None, "hello").await;
+    let side = world.side_chat(&task).await.unwrap();
+    assert!(world.thread(&side).await.items.is_empty());
+    assert_eq!(world.side_chat(&task).await.unwrap(), side);
+    // The tab opened before this message, but its first question comes later.
+    world.finish(Some(&task), "remember pears").await;
+    let (_, view) = world.finish(Some(&side), "what did you read").await;
+    let read = last_reply(&view);
+    for line in [
+        "[Person] hello",
+        "[Agent] You said: hello",
+        "This is a side chat",
+    ] {
+        assert!(read.contains(line), "{read}");
+    }
+    assert!(!read.contains("pears"), "{read}");
+    assert!(!read.contains("moves to you"), "{read}");
+    assert_eq!(view.turns.len(), 1);
+    let (_, again) = world.finish(Some(&side), "what did you read").await;
+    assert!(!last_reply(&again).contains("<history>"));
+    assert_eq!(world.all_listed().await, [json!(task)]);
+    let fork = json!({ "turn": first.turns[0].id });
+    let refused = world.call(world.person(), "agents.fork", fork).await;
+    assert_eq!(refused.unwrap_err().code, Code::Conflict);
+}
+
+#[tokio::test]
+async fn a_side_chat_without_fork_support_retries_the_history_in_its_own_session() {
+    let root = tempfile::tempdir().unwrap();
+    let agents = Agents::new(harnesses_with(&[("FAKE_AGENT_NO_FORK", "1")]));
+    let world = World::new_with(root.path(), agents).await;
+    let (task, first) = world.finish(None, "remember apples").await;
+    let side = world.side_chat(&task).await.unwrap();
+    let sent = world.send(Some(&side), "flaky what did you read").await;
+    let failed = world.ended(&sent).await;
+    assert_eq!(state(&failed, &sent["turn"]), Some(TurnState::Failed));
+    let retry = world.on_turn("agents.retry", &sent["turn"]).await.unwrap();
+    let view = world
+        .until(&side, |v| state(v, &retry["turn"]) == Some(TurnState::Done))
+        .await;
+    let read = last_reply(&view);
+    assert!(read.contains("[Person] remember apples"), "{read}");
+    assert!(read.contains("[Agent] I will remember apples."), "{read}");
+    assert!(!texts(&view).iter().any(|text| text.starts_with("moved:")));
+    let (_, again) = world.finish(Some(&side), "what did you read").await;
+    assert!(!last_reply(&again).contains("<history>"));
+    // The new session does not share the Task's memory in either direction.
+    world.finish(Some(&side), "remember pears").await;
+    let (_, own) = world.finish(Some(&side), "what do you remember").await;
+    assert_eq!(last_reply(&own), "message: I remember: pears.");
+    assert_eq!(texts(&world.thread(&task).await), texts(&first));
+    let (_, still) = world.finish(Some(&task), "what do you remember").await;
+    assert_eq!(last_reply(&still), "message: I remember: apples.");
+}
+
+#[tokio::test]
+async fn a_side_chat_freezes_a_retelling_before_new_questions_or_a_parent_rewind() {
+    let root = tempfile::tempdir().unwrap();
+    let agents = Agents::new(harnesses_with(&[("FAKE_AGENT_NO_FORK", "1")]));
+    let world = World::new_with(root.path(), agents).await;
+    for rewind in [false, true] {
+        let (task, first) = world.finish(None, "remember apricots").await;
+        let side = world.side_chat(&task).await.unwrap();
+        if rewind {
+            world
+                .on_turn("agents.rewind", &json!(first.turns[0].id))
+                .await
+                .unwrap();
+            world.finish(Some(&task), "remember cherries").await;
+        } else {
+            world.asks(&task, "Later question").await;
+        }
+        let (_, view) = world.finish(Some(&side), "what did you read").await;
+        let read = last_reply(&view);
+        assert!(read.contains("[Person] remember apricots"), "{read}");
+        assert!(
+            !read.contains("cherries") && !read.contains("Later question"),
+            "{read}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_side_chat_rewinds_into_a_fresh_session_with_only_the_retained_history() {
+    for forks in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let harnesses = if forks {
+            harnesses()
+        } else {
+            harnesses_with(&[("FAKE_AGENT_NO_FORK", "1")])
+        };
+        let world = World::new_with(root.path(), Agents::new(harnesses)).await;
+        // An unnamed source reply needs a retelling even on a Harness
+        // that can fork a session at a named one.
+        let (task, _) = world.finish(None, "hello").await;
+        let side = world.side_chat(&task).await.unwrap();
+        let (_, first) = world.finish(Some(&side), "remember pears").await;
+        if !forks {
+            let (_, second) = world.finish(Some(&side), "remember plums").await;
+            world
+                .on_turn("agents.rewind", &json!(second.turns[1].id))
+                .await
+                .unwrap();
+            let (_, view) = world.finish(Some(&side), "what did you read").await;
+            let read = last_reply(&view);
+            assert!(
+                read.contains("[Side chat] [Person] remember pears"),
+                "{read}"
+            );
+            assert!(
+                read.contains("[Person] hello") && !read.contains("plums"),
+                "{read}"
+            );
+        }
+        world
+            .on_turn("agents.rewind", &json!(first.turns[0].id))
+            .await
+            .unwrap();
+        let (_, view) = world.finish(Some(&side), "what did you read").await;
+        let read = last_reply(&view);
+        assert!(
+            read.contains("[Person] hello") && !read.contains("pears"),
+            "{read}"
+        );
+        let (_, forgot) = world.finish(Some(&side), "what do you remember").await;
+        assert_eq!(last_reply(&forgot), "message: I remember: .");
+    }
+}
+
+#[tokio::test]
+async fn a_side_chat_can_rewind_after_an_unnamed_reply() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let (task, _) = world.finish(None, "hello").await;
-    let refused = world.side_chat(&task).await.unwrap_err();
-    assert_eq!(
-        refused.code,
-        Code::Conflict,
-        "the fake names no plain reply"
+    let side = world.side_chat(&task).await.unwrap();
+    world.finish(Some(&side), "keep the first").await;
+    let (_, second) = world.finish(Some(&side), "forget the second").await;
+    let turn = json!(second.turns[1].id);
+    world.on_turn("agents.may_rewind", &turn).await.unwrap();
+    world.on_turn("agents.rewind", &turn).await.unwrap();
+    let (_, view) = world.finish(Some(&side), "what did you read").await;
+    let read = last_reply(&view);
+    assert!(
+        read.contains("[Side chat] [Person] keep the first"),
+        "{read}"
     );
-    assert_eq!(world.all_listed().await, [task]);
+    assert!(!read.contains("forget the second"), "{read}");
+}
+
+#[tokio::test]
+async fn a_side_chat_takes_the_original_history_after_both_chats_rewind() {
+    for forks in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let harnesses = if forks {
+            harnesses()
+        } else {
+            harnesses_with(&[("FAKE_AGENT_NO_FORK", "1")])
+        };
+        let world = World::new_with(root.path(), Agents::new(harnesses)).await;
+        let (task, first) = world.finish(None, "remember apricots").await;
+        let side = world.side_chat(&task).await.unwrap();
+        let (_, other) = world.finish(Some(&side), "remember pears").await;
+        world
+            .on_turn("agents.rewind", &json!(first.turns[0].id))
+            .await
+            .unwrap();
+        world.finish(Some(&task), "remember plums").await;
+        world
+            .on_turn("agents.rewind", &json!(other.turns[0].id))
+            .await
+            .unwrap();
+        let (_, view) = world.finish(Some(&side), "what did you read").await;
+        let read = last_reply(&view);
+        assert!(read.contains("[Person] remember apricots"), "{read}");
+        assert!(!read.contains("pears") && !read.contains("plums"), "{read}");
+    }
+}
+
+#[tokio::test]
+async fn a_side_chat_discards_an_undelivered_history_on_the_next_rewind() {
+    let root = tempfile::tempdir().unwrap();
+    let agents = Agents::new(harnesses_with(&[("FAKE_AGENT_NO_FORK", "1")]));
+    let world = World::new_with(root.path(), agents).await;
+    for keep_one in [false, true] {
+        let (task, _) = world.finish(None, "remember apples").await;
+        let side = world.side_chat(&task).await.unwrap();
+        if keep_one {
+            world.finish(Some(&side), "remember cherries").await;
+        }
+        let (_, pears) = world.finish(Some(&side), "remember pears").await;
+        let (_, plums) = world.finish(Some(&side), "remember plums").await;
+        world
+            .on_turn("agents.rewind", &json!(plums.turns.last().unwrap().id))
+            .await
+            .unwrap();
+        let sent = world
+            .send(Some(&side), &format!("flaky after rewind {keep_one}"))
+            .await;
+        let failed = world.ended(&sent).await;
+        assert_eq!(state(&failed, &sent["turn"]), Some(TurnState::Failed));
+        world
+            .on_turn("agents.rewind", &json!(pears.turns.last().unwrap().id))
+            .await
+            .unwrap();
+        let (_, view) = world.finish(Some(&side), "what did you read").await;
+        let read = last_reply(&view);
+        assert!(read.contains("[Person] remember apples"), "{read}");
+        assert_eq!(
+            read.contains("[Side chat] [Person] remember cherries"),
+            keep_one,
+            "{read}"
+        );
+        assert!(
+            !read.contains("pears") && !read.contains("plums") && !read.contains("flaky"),
+            "{read}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_side_chat_can_switch_harness_before_its_first_prompt() {
+    let (root, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let agents = Agents::new(fake_and_other(&kept.path().join("recordings")));
+    let world = World::new_with(root.path(), agents).await;
+    for (question, first) in [
+        ("hello", None),
+        ("remember apples", None),
+        ("hello", Some("flaky hello")),
+        ("hello", Some("/compact")),
+    ] {
+        let (task, _) = world.finish(None, question).await;
+        let side = world.side_chat(&task).await.unwrap();
+        if let Some(first) = first {
+            let sent = world.send(Some(&side), first).await;
+            let ended = world.ended(&sent).await;
+            let expected = if first == "/compact" {
+                TurnState::Done
+            } else {
+                TurnState::Failed
+            };
+            assert_eq!(state(&ended, &sent["turn"]), Some(expected));
+        }
+        let switch = json!({ "thread": side, "harness": "other" });
+        world
+            .call(world.person(), "agents.switch", switch)
+            .await
+            .unwrap();
+        let (_, view) = world.finish(Some(&side), "what did you read").await;
+        let read = last_reply(&view);
+        assert!(read.contains(&format!("[Person] {question}")), "{read}");
+        let (_, again) = world.finish(Some(&side), "what did you read").await;
+        assert!(!last_reply(&again).contains("<history>"));
+    }
+}
+
+#[tokio::test]
+async fn a_side_chat_takes_its_source_to_another_harness_and_can_rewind_across_both() {
+    let (root, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let agents = Agents::new(fake_and_other(&kept.path().join("recordings")));
+    let world = World::new_with(root.path(), agents).await;
+    let (task, _) = world.finish(None, "hello").await;
+    let side = world.side_chat(&task).await.unwrap();
+    let switch = |harness: &str| {
+        let params = json!({ "thread": side, "harness": harness });
+        world.call(world.person(), "agents.switch", params)
+    };
+    let (_, first) = world.finish(Some(&side), "remember cherries").await;
+    switch("other").await.unwrap();
+    let (_, view) = world.finish(Some(&side), "what did you read").await;
+    let read = last_reply(&view);
+    assert!(read.contains("[Person] hello"), "{read}");
+    assert!(
+        read.contains("[Side chat] [Person] remember cherries"),
+        "{read}"
+    );
+    // Neither of these rewinds may try to fork Other's new session
+    // using the ID of a reply that only Fake knew.
+    for _ in 0..2 {
+        let view = world.thread(&side).await;
+        world
+            .on_turn("agents.rewind", &json!(view.turns[1].id))
+            .await
+            .unwrap();
+        let (_, again) = world.finish(Some(&side), "what did you read").await;
+        assert!(last_reply(&again).contains("[Person] remember cherries"));
+    }
+    world
+        .on_turn("agents.rewind", &json!(first.turns[0].id))
+        .await
+        .unwrap();
+    world.finish(Some(&side), "remember pears").await;
+    switch("fake").await.unwrap();
+    let (_, view) = world.finish(Some(&side), "what did you read").await;
+    let read = last_reply(&view);
+    assert!(
+        read.contains("[Person] hello") && read.contains("pears"),
+        "{read}"
+    );
+    assert!(!read.contains("cherries"), "{read}");
+}
+
+/// A switch saves the previous session before it knows the new one can
+/// open. A rewind in between must invalidate that parked session too.
+#[tokio::test]
+async fn a_side_chat_rewound_after_a_failed_switch_forgets_the_parked_session() {
+    let (root, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let agents = Agents::new(fake_and_other(&kept.path().join("recordings")));
+    let world = World::new_with(root.path(), agents).await;
+    let (task, _) = world.finish(None, "hello").await;
+    let side = world.side_chat(&task).await.unwrap();
+    let (_, first) = world.finish(Some(&side), "remember cherries").await;
+    let switch = |harness: &str| {
+        let params = json!({ "thread": side, "harness": harness });
+        world.call(world.person(), "agents.switch", params)
+    };
+    switch("other").await.unwrap();
+    // Simulate the write just before opening Other's session.
+    let (sql, _) = store_in(root.path(), world.project);
+    let parked = sql.execute(
+        "UPDATE agents_threads SET sessions = json_object('fake', json(evidence)), evidence = NULL
+         WHERE id = ?1 AND evidence IS NOT NULL",
+        [side.as_str().unwrap()],
+    );
+    assert_eq!(parked.unwrap(), 1);
+    world
+        .on_turn("agents.rewind", &json!(first.turns[0].id))
+        .await
+        .unwrap();
+    world.finish(Some(&side), "remember pears").await;
+    switch("fake").await.unwrap();
+    let (_, view) = world.finish(Some(&side), "what did you read").await;
+    let read = last_reply(&view);
+    assert!(
+        read.contains("[Person] hello") && read.contains("pears"),
+        "{read}"
+    );
+    let (_, view) = world.finish(Some(&side), "what do you remember").await;
+    assert!(!last_reply(&view).contains("cherries"));
 }
 
 /// A side chat is in no list, so what it asks its Person stands on its
