@@ -6408,10 +6408,11 @@ enum Step {
     /// Stops the latest turn if it still runs after that many seconds, as
     /// a Codex can keep waiting.
     StopThreadAfter(u64),
-    /// Once a sub-agent of the Thread works and has had a moment to start
-    /// what it runs, sends this into the running turn, as Ask Claude about
-    /// it does ([`about`]).
-    SteerWhileLanesWork(&'static str),
+    /// Once the turn ended, as Claude ends one that runs a sub-agent in the
+    /// background, and that sub-agent has had a moment to start what it
+    /// runs, sends this as it works, as Ask Claude about it does
+    /// ([`about`]): a turn of its own (#4776).
+    SendWhileLanesWork(&'static str),
 }
 
 /// A recording of sub-agents: its file in `tests/recordings`, its
@@ -6572,7 +6573,7 @@ const CLAUDE_MESSAGE: SubAgents = SubAgents {
             ],
             goes_on: false,
             always: false,
-            steps: &[Step::SteerWhileLanesWork(
+            steps: &[Step::SendWhileLanesWork(
                 "{about} Use SendMessage to tell it to read b.txt too and answer with both \
                      first lines, comma-separated. When it is done, answer with what it said, \
                      and nothing else.",
@@ -6901,12 +6902,14 @@ impl World {
                 // it: it sleeps for a minute at most.
                 tokio::time::sleep(patience(limit, 75)).await;
             }
-            Step::SteerWhileLanesWork(text) => {
-                let working = |v: &ThreadView| v.subagents.iter().any(|lane| lane.state.works());
+            Step::SendWhileLanesWork(text) => {
+                let working = |v: &ThreadView| {
+                    v.turns.iter().all(|turn| !turn.state.ongoing())
+                        && v.subagents.iter().any(|lane| lane.state.works())
+                };
                 let view = self.until_within(limit, thread, working).await;
                 tokio::time::sleep(patience(limit, 5)).await;
-                let sent = self.send(Some(thread), &about(text, &view)).await;
-                self.on_turn("agents.steer", &sent["turn"]).await.unwrap();
+                self.send(Some(thread), &about(text, &view)).await;
             }
             Step::StopThreadAfter(secs) => {
                 // Not cut short for a replay: its turn ends as recorded, and
