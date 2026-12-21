@@ -569,6 +569,9 @@ PR.
     writes as the desktop does. `device.settings.own` says only whether
     this device is its machine's own window, which picks its look (ADR
     0146, decision 4).
+  - In Machines, all open rows share one `network.unmet` stream from this
+    machine. Each Network line reads its host key from the list. Closing
+    the last row stops the stream and drops the list.
   - The words of a row, its title, its about and its options, are the
     Rust doc comments the schema carries, never typed here again.
 
