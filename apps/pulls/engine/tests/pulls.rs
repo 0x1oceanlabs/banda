@@ -808,14 +808,7 @@ async fn a_pull_request_github_does_not_have_is_not_asked_for_each_second() {
     world.list().await;
     assert_eq!(runs(root), 1);
 
-    std::fs::write(root.join("answer.json"), answer(7).to_string()).unwrap();
-    world
-        .call(world.person(), "pulls.refresh", json!({}))
-        .await
-        .unwrap();
-    world
-        .list_until(|listed| listed["pulls"][0]["need"] == "failing")
-        .await;
+    read_again(&world, answer(7)).await;
     assert_eq!(runs(root), 2);
 }
 

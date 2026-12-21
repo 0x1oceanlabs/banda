@@ -49,40 +49,52 @@ pub struct Live {
     asked: watch::Sender<Asked>,
 }
 
-/// Each pull request GitHub is asked for now, or was in vain: until an
-/// answer is kept, it is not due again before [`OPEN`].
-type Asked = HashMap<PullRef, Ask>;
+#[derive(Clone, Default)]
+struct Asked {
+    /// Each pull request GitHub is asked for now, or was in vain: until an
+    /// answer is kept, it is not due again before [`OPEN`].
+    pulls: HashMap<PullRef, Ask>,
+    /// Until when each host asked to be left alone.
+    paused: HashMap<String, i64>,
+}
+
+impl Asked {
+    /// `pull` is asked for now: its answer is on its way.
+    fn on_its_way(&self, pull: &PullRef) -> bool {
+        self.pulls.get(pull).is_some_and(|ask| ask.asking > 0)
+    }
+
+    /// How long its host is still to be left alone.
+    fn pause(&self, pull: &PullRef, now: i64) -> i64 {
+        (self.paused.get(&pull.host)).map_or(0, |until| (until - now).max(0))
+    }
+
+    /// How long until `pull` may be asked for again.
+    fn held(&self, pull: &PullRef, now: i64) -> i64 {
+        let ask = self.pulls.get(pull).map_or(0, |ask| ask.held(now));
+        ask.max(self.pause(pull, now))
+    }
+}
 
 #[derive(Clone, Copy, Default)]
 struct Ask {
     /// How many ask for it now: a refresh asks beside another.
     asking: usize,
-    /// When the last of them ended.
-    ended: i64,
+    /// When the last of them asked.
+    at: i64,
 }
 
 impl Ask {
-    /// Its last answer, just now, was none.
-    fn in_vain(self, now: i64) -> bool {
-        // A clock set back holds nothing.
-        self.asking == 0 && (0..OPEN).contains(&(now - self.ended))
-    }
-
-    /// How long until it may be asked for again.
+    /// How long until it may be asked for again: from when it was asked,
+    /// as an answer's age is, so all of a host go in one query.
     fn held(self, now: i64) -> i64 {
         if self.asking > 0 {
-            OPEN
-        } else if self.in_vain(now) {
-            self.ended + OPEN - now
-        } else {
-            0
+            return OPEN;
         }
+        let wait = self.at + OPEN - now;
+        // A clock set back holds nothing.
+        if wait <= OPEN { wait.max(0) } else { 0 }
     }
-}
-
-/// `pull` is asked for now: its answer is on its way.
-fn on_its_way(asked: &Asked, pull: &PullRef) -> bool {
-    asked.get(pull).is_some_and(|ask| ask.asking > 0)
 }
 
 /// `pulls`, being asked for: over once dropped, also where who asked let
@@ -95,20 +107,29 @@ struct Asking<'a> {
 impl<'a> Asking<'a> {
     /// Asks for `pulls`, but for those another asks for now; forced, for
     /// each.
-    fn new(asked: &'a watch::Sender<Asked>, mut pulls: Vec<PullRef>, force: bool) -> Self {
+    fn new(
+        asked: &'a watch::Sender<Asked>,
+        mut pulls: Vec<PullRef>,
+        now: i64,
+        force: bool,
+    ) -> Self {
         asked.send_modify(|asked| {
-            pulls.retain(|pull| force || !on_its_way(asked, pull));
+            pulls.retain(|pull| force || !asked.on_its_way(pull));
             for pull in &pulls {
-                asked.entry(pull.clone()).or_default().asking += 1;
+                let ask = asked.pulls.entry(pull.clone()).or_default();
+                *ask = Ask {
+                    asking: ask.asking + 1,
+                    at: now,
+                };
             }
         });
         Asking { asked, pulls }
     }
 
     /// An answer is kept of `found`: nothing asks for them in vain.
-    fn kept(self, found: &HashSet<PullRef>) {
+    fn kept(self, found: &HashMap<PullRef, Snapshot>) {
         self.asked
-            .send_modify(|asked| asked.retain(|pull, _| !found.contains(pull)));
+            .send_modify(|asked| asked.pulls.retain(|pull, _| !found.contains_key(pull)));
     }
 }
 
@@ -116,9 +137,8 @@ impl Drop for Asking<'_> {
     fn drop(&mut self) {
         self.asked.send_modify(|asked| {
             for pull in &self.pulls {
-                if let Some(ask) = asked.get_mut(pull) {
+                if let Some(ask) = asked.pulls.get_mut(pull) {
                     ask.asking = ask.asking.saturating_sub(1);
-                    ask.ended = banda_kernel::now_ms();
                 }
             }
         });
@@ -128,8 +148,6 @@ impl Drop for Asking<'_> {
 /// How the last read went.
 #[derive(Default)]
 struct Read {
-    /// Until when each host asked to be left alone.
-    paused: HashMap<String, i64>,
     missing: Option<String>,
     synced_at: Option<i64>,
 }
@@ -146,7 +164,7 @@ impl Live {
             watches: AtomicBool::new(false),
             working: Mutex::new(HashSet::new()),
             state: Mutex::new(Read::default()),
-            asked: watch::Sender::new(Asked::new()),
+            asked: watch::Sender::new(Asked::default()),
         })
     }
 
@@ -214,24 +232,20 @@ impl Live {
     /// left alone.
     pub async fn list(&self) -> Result<Listed, Error> {
         let rows = self.project()?.read(store::links).await?;
-        let mut answers = self.asked.subscribe();
         let mut read = false;
         loop {
             // As it stood before what is kept is read: an answer kept in
             // between is met on the next round.
             let asked = self.asked.borrow().clone();
-            let mut unread = self.unread(&rows).await?;
+            let unread = self.unread(&rows).await?;
             let now = banda_kernel::now_ms();
-            let paused = self.state.lock().unwrap().paused.clone();
-            unread.retain(|pull| {
-                !asked.get(pull).is_some_and(|ask| ask.in_vain(now))
-                    && paused.get(&pull.host).is_none_or(|until| now >= *until)
-            });
-            let (coming, free): (Vec<_>, Vec<_>) =
-                (unread.into_iter()).partition(|pull| on_its_way(&asked, pull));
+            let (coming, mut free): (Vec<_>, Vec<_>) =
+                (unread.into_iter()).partition(|pull| asked.on_its_way(pull));
+            free.retain(|pull| asked.held(pull, now) == 0);
             // Once a list: with hosts that do not answer, the first may
             // be due again as the last ends.
-            if !free.is_empty() && !std::mem::replace(&mut read, true) {
+            if !read && !free.is_empty() {
+                read = true;
                 self.read(free, false).await?;
                 // The loop, where it runs, left them alone meanwhile.
                 if *self.reading.lock().unwrap() {
@@ -242,18 +256,11 @@ impl Live {
             if coming.is_empty() {
                 break;
             }
-            let _ = answers
-                .wait_for(|asked| !coming.iter().any(|pull| on_its_way(asked, pull)))
+            let _ = (self.asked.subscribe())
+                .wait_for(|asked| !coming.iter().any(|pull| asked.on_its_way(pull)))
                 .await;
         }
         self.compose().await
-    }
-
-    /// Until when the loop leaves GitHub alone: each host, as the last of
-    /// them that asked for it.
-    fn paused_until(&self) -> i64 {
-        let state = self.state.lock().unwrap();
-        state.paused.values().copied().max().unwrap_or(0)
     }
 
     async fn read_while_followed(self: Arc<Self>) {
@@ -287,18 +294,14 @@ impl Live {
     /// One turn of the loop: reads what is due, tells the list, and says
     /// when the next is due.
     async fn turn(&self, now: i64) -> Result<Option<Duration>, Error> {
-        let paused = now < self.paused_until();
-        // Paused, what was forced waits for the pause's end.
-        let force = !paused && self.force.swap(false, Ordering::Relaxed);
+        let force = self.force.swap(false, Ordering::Relaxed);
         // Before what is kept is read, as in `list`.
         let asked = self.asked.borrow().clone();
         let rows = self.project()?.read(store::links).await?;
         let known = self.known(&rows).await?;
-        if !paused {
-            let due = due(&known, &asked, now, force);
-            if !due.is_empty() {
-                self.read(due, force).await?;
-            }
+        let due = due(&known, &asked, now, force);
+        if !due.is_empty() {
+            self.read(due, force).await?;
         }
         let listed = self.compose().await?;
         self.listed.send_if_modified(|was| {
@@ -311,9 +314,8 @@ impl Live {
         let known = self.known(&rows).await?;
         self.watches
             .store(crate::watch::open(&rows, &known), Ordering::Relaxed);
-        let next = next(&known, &self.asked.borrow(), banda_kernel::now_ms());
-        let pause = Duration::from_millis((self.paused_until() - now).max(0) as u64);
-        Ok(next.map(|next| next.max(pause)))
+        let asked = self.asked.borrow();
+        Ok(next(&known, &asked, banda_kernel::now_ms()))
     }
 
     /// Each linked pull request, once, with what was kept of it.
@@ -349,11 +351,11 @@ impl Live {
             hosts.entry(pull.host.clone()).or_default().push(pull);
         }
         for (host, pulls) in hosts {
-            let asking = Asking::new(&self.asked, pulls, force);
+            let now = banda_kernel::now_ms();
+            let asking = Asking::new(&self.asked, pulls, now, force);
             if asking.pulls.is_empty() {
                 continue;
             }
-            let now = banda_kernel::now_ms();
             match github::read(&self.gh, &asking.pulls, now).await {
                 Ok(read) => {
                     {
@@ -362,10 +364,9 @@ impl Live {
                         state.synced_at = Some(now);
                     }
                     let found = read.pulls;
-                    let kept: HashSet<PullRef> = found.keys().cloned().collect();
                     let project = self.project()?;
                     let author = Participant::Person(project.owner());
-                    project
+                    let found = project
                         .write(move |tx| {
                             let rows = store::links(tx.sql())?;
                             for (pull, snapshot) in &found {
@@ -402,18 +403,19 @@ impl Live {
                                     crate::watch::ask(tx, author, &row.thread, pull, false)?;
                                 }
                             }
-                            Ok(())
+                            Ok(found)
                         })
                         .await?;
-                    asking.kept(&kept);
+                    asking.kept(&found);
                 }
                 Err(missed) => {
-                    let mut state = self.state.lock().unwrap();
                     if missed == Missed::RateLimited {
-                        state.paused.insert(host, now + PAUSE);
+                        self.asked.send_modify(|asked| {
+                            asked.paused.insert(host, now + PAUSE);
+                        });
                     }
                     tracing::info!(missed = %missed.words(), "GitHub was not read");
-                    state.missing = Some(missed.words());
+                    self.state.lock().unwrap().missing = Some(missed.words());
                 }
             }
         }
@@ -494,22 +496,31 @@ fn every(known: &[(PullRef, Option<(Snapshot, bool)>)], now: i64) -> i64 {
     }
 }
 
-/// How long until one is to be read, 0 where it is due; none where it is
-/// final. One never read is due, and one merged or closed once more; an
-/// open one [`every`] so long; and one asked for in vain after a minute.
-fn until(kept: &Option<(Snapshot, bool)>, ask: Option<&Ask>, every: i64, now: i64) -> Option<i64> {
-    match (kept, ask) {
-        (Some((_, true)), _) => None,
-        (_, Some(ask)) => Some(ask.held(now)),
-        (Some((snapshot, _)), None) if snapshot.state == State::Open => {
-            Some((every - (now - snapshot.synced_at)).max(0))
+/// How long until `pull` is to be read, 0 where it is due; none where it
+/// is final. One never read is due, and one merged or closed once more; an
+/// open one [`every`] so long; one asked for in vain after a minute; and
+/// none before its host's pause ends.
+fn until(
+    pull: &PullRef,
+    kept: &Option<(Snapshot, bool)>,
+    asked: &Asked,
+    every: i64,
+    now: i64,
+) -> Option<i64> {
+    let asked_for = asked.pulls.contains_key(pull);
+    let wait = match kept {
+        Some((_, true)) => return None,
+        Some((snapshot, _)) if snapshot.state == State::Open && !asked_for => {
+            every - (now - snapshot.synced_at)
         }
-        _ => Some(0),
-    }
+        _ => 0,
+    };
+    Some(wait.max(asked.held(pull, now)))
 }
 
 /// Which pull requests are due to be read now; with `force`, each that is
-/// not final.
+/// not final, but for a host's in its pause: that is longer than [`QUIET`],
+/// so each is due as it ends.
 fn due(
     known: &[(PullRef, Option<(Snapshot, bool)>)],
     asked: &Asked,
@@ -520,7 +531,8 @@ fn due(
     known
         .iter()
         .filter(|(pull, kept)| {
-            until(kept, asked.get(pull), every, now).is_some_and(|wait| force || wait == 0)
+            until(pull, kept, asked, every, now)
+                .is_some_and(|wait| wait == 0 || force && asked.pause(pull, now) == 0)
         })
         .map(|(pull, _)| pull.clone())
         .collect()
@@ -535,7 +547,7 @@ fn next(
     let every = every(known, now);
     known
         .iter()
-        .filter_map(|(pull, kept)| until(kept, asked.get(pull), every, now))
+        .filter_map(|(pull, kept)| until(pull, kept, asked, every, now))
         .min()
         .map(|ms| Duration::from_millis(ms.max(1000) as u64))
 }
@@ -608,6 +620,10 @@ mod tests {
         }
     }
 
+    fn numbers(due: Vec<PullRef>) -> Vec<u32> {
+        due.iter().map(|pull| pull.number).collect()
+    }
+
     /// Watched with no window, it rests until the next read is due (#4765);
     /// with nothing watched, nobody is left to read for.
     #[tokio::test]
@@ -667,8 +683,7 @@ mod tests {
                 Some((read(State::Merged, now - 10_000, busy), true)),
             ),
         ];
-        let none = Asked::new();
-        let numbers = |due: Vec<PullRef>| due.iter().map(|p| p.number).collect::<Vec<_>>();
+        let none = Asked::default();
         assert_eq!(numbers(due(&known, &none, now, false)), [1, 2, 4]);
         assert_eq!(numbers(due(&known, &none, now, true)), [1, 2, 3, 4]);
         // Quiet for half an hour: every five minutes.
@@ -704,39 +719,60 @@ mod tests {
                 Some((read(State::Merged, now - OPEN, quiet), true)),
             ),
         ];
-        let numbers = |due: Vec<PullRef>| due.iter().map(|p| p.number).collect::<Vec<_>>();
-        let asked = |ended| {
-            (1..=4)
-                .map(|n| (pull(n), Ask { asking: 0, ended }))
-                .collect()
+        let asked = |at| Asked {
+            pulls: (1..=4).map(|n| (pull(n), Ask { asking: 0, at })).collect(),
+            ..Asked::default()
         };
-        let just: Asked = asked(now - 10_000);
+        let just = asked(now - 10_000);
         assert!(due(&known, &just, now, false).is_empty());
         assert_eq!(numbers(due(&known, &just, now, true)), [1, 2, 3]);
         let wait = Duration::from_millis(OPEN as u64 - 10_000);
         assert_eq!(next(&known, &just, now), Some(wait));
-        let then: Asked = asked(now - OPEN);
+        let then = asked(now - OPEN);
         assert_eq!(numbers(due(&known, &then, now, false)), [1, 2, 3]);
         // A clock set back holds nothing.
-        let later: Asked = asked(now + QUIET);
+        let later = asked(now + QUIET);
         assert_eq!(numbers(due(&known, &later, now, false)), [1, 2, 3]);
+    }
+
+    /// A host that asked for a pause is left alone, by a refresh too, and
+    /// no other is; each of its pull requests is due as it ends (#4766).
+    #[test]
+    fn a_pause_holds_for_the_host_that_asked_for_it() {
+        let now = 10 * QUIET_AFTER;
+        let elsewhere = PullRef {
+            host: "git.example.com".into(),
+            ..pull(2)
+        };
+        let just_read = Some((read(State::Open, now, now), false));
+        let known = vec![(pull(1), just_read.clone()), (elsewhere, just_read)];
+        let asked = Asked {
+            paused: HashMap::from([(pull(1).host, now + PAUSE)]),
+            ..Asked::default()
+        };
+        assert_eq!(numbers(due(&known, &asked, now, true)), [2]);
+        let wait = Duration::from_millis(PAUSE as u64);
+        assert_eq!(next(&known[..1], &asked, now), Some(wait));
+        assert_eq!(numbers(due(&known, &asked, now + PAUSE, false)), [1, 2]);
     }
 
     /// A refresh asks beside a link that reads: until both ended, the
     /// answer is on its way, whichever failed first (#4766).
     #[test]
     fn it_is_asked_for_until_the_last_who_asks_ended() {
-        let asked = watch::Sender::new(Asked::new());
-        let link = Asking::new(&asked, vec![pull(1)], false);
-        assert!(Asking::new(&asked, vec![pull(1)], false).pulls.is_empty());
-        let refresh = Asking::new(&asked, vec![pull(1)], true);
+        let asked = watch::Sender::new(Asked::default());
+        let now = banda_kernel::now_ms();
+        let ask = |force| Asking::new(&asked, vec![pull(1)], now, force);
+        let link = ask(false);
+        assert!(ask(false).pulls.is_empty());
+        let refresh = ask(true);
         drop(link);
-        assert!(on_its_way(&asked.borrow(), &pull(1)));
-        refresh.kept(&HashSet::from([pull(1)]));
-        assert!(asked.borrow().is_empty());
-        drop(Asking::new(&asked, vec![pull(1)], false));
-        assert!(!on_its_way(&asked.borrow(), &pull(1)));
-        assert!(asked.borrow()[&pull(1)].in_vain(banda_kernel::now_ms()));
+        assert!(asked.borrow().on_its_way(&pull(1)));
+        refresh.kept(&HashMap::from([(pull(1), read(State::Open, now, now))]));
+        assert!(asked.borrow().pulls.is_empty());
+        drop(ask(false));
+        assert!(!asked.borrow().on_its_way(&pull(1)));
+        assert_eq!(asked.borrow().held(&pull(1), now), OPEN);
     }
 
     #[test]
