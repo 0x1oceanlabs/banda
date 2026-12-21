@@ -132,7 +132,8 @@ pub(super) async fn watch(mut heard: Listener) {
 }
 
 /// Queues the wake, for each Person with a Task on `harness`, the entry
-/// `warned` is of, by the latest of theirs, an Arc last; none for a window
+/// `warned` is of, by the latest of theirs, an Arc and one that carries an
+/// Arc's conversation last; none for a window
 /// that started anew while the engine was off.
 fn queue(tx: &mut Tx<'_>, harness: &str, warned: &Warned) -> Result<(), Error> {
     if warned.resets_at.is_some_and(|at| at <= tx.now()) {
@@ -143,7 +144,7 @@ fn queue(tx: &mut Tx<'_>, harness: &str, warned: &Warned) -> Result<(), Error> {
         .prepare(
             "SELECT id, agent FROM agents_threads
              WHERE archived IS NULL AND harness = ?1
-             ORDER BY kind = 'arc', updated_at DESC, id DESC",
+             ORDER BY kind = 'arc' OR arc_talk, updated_at DESC, id DESC",
         )?
         .query_map(params![harness], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<(ThreadId, AgentId)>>>()?;
