@@ -321,6 +321,7 @@ function PointedCard({
     <Question
       question={question.body}
       item={question.id}
+      pointer={entry}
       project={project}
       askedAt={question.at}
       agent={harnessShort(harnesses, harness)}

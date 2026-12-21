@@ -9,6 +9,7 @@ import { useMemo, useRef } from "react"
 import { useHere } from "@banda/core/react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Asking, Item, ThreadId } from "@banda/contract/agents"
+import { QuestionTables } from "../table/look"
 import { type Asked, asked, byHarness, byOther } from "../thread/asks"
 import { drawerOf } from "../thread/claims"
 import { crewAsker } from "../thread/crew"
@@ -121,7 +122,13 @@ export function useThreadAsks({
   )
   return {
     /** The card docked on the composer, in the old window. */
-    docked: docked && cardOf(docked),
+    docked: docked && (
+      <QuestionTables
+        value={{ thread, entry: docked.id, question: docked.body }}
+      >
+        {cardOf(docked)}
+      </QuestionTables>
+    ),
     /** For the entries in the chat: the card of Question `id`, and the
      * place of those they point at. */
     inChat: {

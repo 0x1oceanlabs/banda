@@ -300,6 +300,35 @@ test("Enter shows a clipped Question that fits before a separate press can answe
   await expect(reports).toHaveCount(0)
 })
 
+test("a Question's about and its choice can each open their first table (#4915)", async () => {
+  const { task, question, line } = await nextWindow("hello")
+  const table = (city: string) => `| City |\n| --- |\n| ${city} |`
+  call(window, "agents.ask", {
+    task,
+    title: "Which city?",
+    about: `Last year.\n\n${table("Lima")}`,
+    choices: [
+      { name: "First", preview: table("Paris"), pick: true },
+      { name: "Second", preview: table("Riga") },
+    ],
+  })
+  const card = question("Which city?")
+  await card.getByRole("button", { name: /Show full context/ }).click()
+  const look = card.getByRole("button", { name: "Quick Look", exact: true })
+  await expect(look).toHaveCount(2)
+  await look.first().click()
+  const peek = window.page.locator("[data-peek]")
+  await expect(peek.getByRole("table")).toContainText("Lima")
+  await window.page.keyboard.press("ArrowRight")
+  await expect(peek.getByRole("table")).toContainText("Paris")
+  await window.page.keyboard.press("ArrowLeft")
+  await expect(peek.getByRole("table")).toContainText("Lima")
+  await peek.getByRole("button", { name: "Close Table" }).click()
+  await expect(peek).toBeHidden()
+  await expect(line).toContainText("Which city?")
+  await expect(card.getByRole("radio", { name: /^First/ })).toBeChecked()
+})
+
 test("a Question beside a running turn leaves Esc to Stop until the turn ends (#4499)", async () => {
   const { task, card, box, question } = await nextWindow("wait")
   await expect(card.getByText("Waiting.")).toBeVisible()

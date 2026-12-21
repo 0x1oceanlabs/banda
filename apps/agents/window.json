@@ -541,7 +541,7 @@
     },
     {
       "id": "agents.table.show",
-      "title": "Show a table of a Task's reply",
+      "title": "Show a table of a Task's reply or Question",
       "section": "Tasks",
       "keys": [],
       "unlisted": true,
@@ -554,11 +554,15 @@
           },
           "entry": {
             "type": "string",
-            "description": "the message's id"
+            "description": "the entry's id"
+          },
+          "part": {
+            "type": "string",
+            "description": "a Question's plan, title, about, field.N or field.N.M.description or .preview, from 0"
           },
           "nth": {
             "type": "number",
-            "description": "which table of the message, from 0"
+            "description": "which table of these words, from 0"
           },
           "project": {
             "type": "string",

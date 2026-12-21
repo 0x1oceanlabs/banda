@@ -41,7 +41,6 @@ import {
 } from "@banda/ui/components/field"
 import { Markdown } from "@banda/ui/components/markdown"
 import { NoHistory, type NoHistoryOf } from "@banda/ui/components/no-history"
-import { MarkdownTables } from "@banda/ui/components/markdown-table"
 import { Message, MessageContent } from "@banda/ui/components/message"
 import { type DrawChip, PromptView } from "@banda/ui/components/prompt-view"
 import type { Known } from "@banda/ui/lib/prompt"
@@ -50,7 +49,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { fullDate, problem } from "@banda/ui/lib/words"
 import { clock } from "@banda/core/react"
 import { useThreadAround } from "../../thread/context"
-import { useLookTable } from "../../table/look"
+import { EntryTables } from "../../table/look"
 import { type ImageReader, MessageImages } from "./MessageImages"
 import { firstLine } from "./messageText"
 import { FADES, RowTrigger } from "./RowTrigger"
@@ -362,20 +361,6 @@ export function AgentMessage({
   const { text, live, onFork } = message
   const { card, arc, thread } = useThreadAround()
   const menu = useMessageMenu({ kind: "reply", text, fork: onFork })
-  const lookTable = useLookTable()
-  const show = useMemo(
-    () =>
-      lookTable &&
-      entry &&
-      ((nth: number, keep?: boolean) =>
-        lookTable({ thread, entry, nth }, keep)),
-    [lookTable, thread, entry]
-  )
-  const markdown = (
-    <Markdown streaming={live} message={!!from}>
-      {text}
-    </Markdown>
-  )
   // In a card the writer is inside the bubble. Zoom only the words
   // there so the writer's button keeps the same size as other controls.
   const reply = (
@@ -388,11 +373,11 @@ export function AgentMessage({
         card && !from && "[&_[data-streamdown=inline-code]]:bg-block"
       )}
     >
-      {show ? (
-        <MarkdownTables show={show}>{markdown}</MarkdownTables>
-      ) : (
-        markdown
-      )}
+      <EntryTables thread={thread} entry={entry}>
+        <Markdown streaming={live} message={!!from}>
+          {text}
+        </Markdown>
+      </EntryTables>
     </div>
   )
   return (

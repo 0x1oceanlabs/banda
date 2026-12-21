@@ -54,6 +54,11 @@ none in sight shows the first. Answering takes a separate press.
 While a turn runs beside a Question asked through Banda, Esc stops the
 turn and the card leaves Esc off Skip.
 
+The tables of a Question and of a proposed plan have the same controls
+as a reply's. Each part of a Question has its own first table. The
+buttons and the Pane use the same names for the parts (`table/parts.ts`),
+independent of which choice is showing or was answered.
+
 The answered Question shows the engine's post result (#4397). While it
 posts there is no retry. If GitHub might already have the comment, the
 line warns of a duplicate and links to the page. Post again names the

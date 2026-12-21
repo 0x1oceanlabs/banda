@@ -1605,6 +1605,25 @@ test("a plan waits for the Person to implement it", async () => {
   await expect(ready).toBeHidden()
 })
 
+test("a proposed plan opens its table as a Pane like a reply (#4915)", async () => {
+  window = await startWindow()
+  const { thread, composer } = await planning()
+  await composer.fill("Places to visit\n\n| City |\n| --- |\n| Porto |")
+  await composer.press("Enter")
+  const plan = thread.getByRole("group", { name: "Proposed plan" })
+  await expect(plan.getByRole("cell", { name: "Porto" })).toBeVisible()
+  await plan.getByRole("button", { name: "Open as Pane" }).click()
+  await expect(cardTab(window.page, "Table")).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  await expect(
+    window.page
+      .getByRole("table", { name: "table.csv" })
+      .getByRole("cell", { name: "Porto" })
+  ).toBeVisible()
+})
+
 test("a plan Claude Code asks to carry out shows in its card, answered on the composer", async () => {
   window = await startWindow()
   const { page } = window
