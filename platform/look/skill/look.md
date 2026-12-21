@@ -94,11 +94,11 @@ Every key, with its default:
 - "Columns too narrow in a small window": `[columns]` `min = 36`.
 - "Dragged sizes stick too much", "not at all": `[columns]` `snap = 4`, or
   `snap = 0`; the presets and heights are where they stick.
-- A column's widths are not the look's: they are `tiling.toml`'s
-  `[columns]`, the same on every device (`banda settings set tiling.toml
-  columns.default 1/3`). "One Pane at a time, the others' names over
-  it": `display = "deck"` there (a Deck, `Alt+T`); "other heights for
-  Alt+Shift+R": `heights = ["1/4", "1/2", "3/4"]` there.
+- Set the widths in `tiling.toml` under `[columns]`, the same on every
+  device (`banda settings set tiling.toml columns.default 1/3`). With
+  Banda's own keys, Alt+R and Alt+Shift+R step the Agent's width forward
+  and back. Ctrl+Alt+Down and Ctrl+Alt+Up change the height of the focused
+  tile in a split panel.
 - "More project between the windows": `[gaps]` `inner = 16`, `outer = 16`.
 - "More glass", "see the wallpaper more": `[desk]` `opacity = 0.25`, as
   far as the desk's text reads over the wallpaper on Linux;
@@ -115,24 +115,18 @@ Every key, with its default:
   On macOS, "clearer glass": `mac-material = "popover"`, or `"hud"`
   (always dark); between them and the unset `"sidebar"`, `"under-window"`
   and `"fullscreen-ui"`.
-- "Shadow under the windows": `[tile]` `shadow = 0.4`; none under the
-  sidebar: `[desk]` `sidebar-shadow = 0`.
+- "Shadow under the windows": `[tile]` `shadow = 0.4`.
 - "Darker shadows under menus", "no shadow under menus": `[shadow]`
   `float = 0.2` or `float = 0`, which dialogs, toasts, floating bars and
   a switch's thumb share; what is carried, a Pane being moved or a Peek:
   `lift`.
-- "Sidebar right on the glass": `[desk]` `sidebar = "desk"`; a floating
-  panel is `"panel"`.
 - "Hide that on the bar", "put it in the middle": `[bar]` lists each
   part's widgets by id, in order, and a part's list replaces Banda's (the
   defaults above), so leave the id out, or move it to `center`. What each
   module's widget shows is in the `modules` topic and `banda modules`.
-  The window's own are `workspaces.list`, `workspaces.aside`, the Flow's
-  icon `window.flow` and `sidebar.counts`, in the middle by default:
-  with the sidebar hidden, it says whose turn it is and who works, and a
-  click opens the small inbox. A `left` of the Person's own written
-  before the Flow came to the bar lacks it: add `"window.flow"` after
-  `"workspaces.list"`. Alt+Shift+M works either way.
+  With the sidebar hidden, `sidebar.counts` says whose turn it is and who
+  works. A click opens the small inbox. The bar skips `workspaces.list`
+  and `window.flow` in older settings. Leave the Person's lists intact.
 - "Less motion": `[motion]` `slowdown = 2`, or `off = true`.
 - "No sounds": `[sound]` `family = "off"`. Only when something fails:
   `done = false` and `asking = false`.
