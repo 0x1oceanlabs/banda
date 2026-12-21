@@ -649,7 +649,7 @@ fn probed(status: &Value) -> String {
 fn test_says_what_is_at_an_address_and_starts_nothing_there() {
     let running = json!({
         "running": true, "protocol": PROTOCOLS.max, "version": "0.1763.0", "build": "1d72",
-        "system": "Arch Linux\u{1b}[31m", "named": { "name": "arc\u{202e}", "icon": "A toaster" },
+        "system": "Arch Linux\u{1b}[31m", "named": { "name": "arc\u{202e}", "icon": "rocket" },
     });
     let mut newer = running.clone();
     newer["protocol"] = json!(PROTOCOLS.max + 1);

@@ -70,3 +70,35 @@ test("a click and Enter while a Project's first sign is saving reach the engine 
     document.body.replaceChildren()
   }
 })
+
+test("returning to the previous machine icon while the next saves still writes the last pick", async () => {
+  const { MachinePicker } = await import("./MachinePicker")
+  await loadIcons()
+  const picks: string[] = []
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div"))
+  )
+  try {
+    await act(async () =>
+      root.render(
+        <MachinePicker
+          named={{ name: "arc", icon: "server" }}
+          about="arc"
+          taken={new Map()}
+          onName={() => {}}
+          onIcon={(icon) => picks.push(icon)}
+        />
+      )
+    )
+    await act(async () => {
+      for (const name of ["laptop", "server"])
+        document
+          .querySelector<HTMLElement>(`button[aria-label="${name}"]`)!
+          .click()
+    })
+    expect(picks).toEqual(["laptop", "server"])
+  } finally {
+    await act(async () => root.unmount())
+    document.body.replaceChildren()
+  }
+})

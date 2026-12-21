@@ -269,7 +269,7 @@ fn named(said: &Value) -> Option<Named> {
     let name = clean_name(said["name"].as_str()?);
     (!name.is_empty()).then(|| Named {
         name,
-        icon: MachineIcon::deserialize(&said["icon"]).unwrap_or_default(),
+        icon: MachineIcon::deserialize(said).unwrap_or_default(),
     })
 }
 
@@ -707,6 +707,8 @@ mod tests {
         assert_eq!(said.icon, "desktop".into());
         let server = named(&json!({ "name": "arc", "icon": "server" })).unwrap();
         assert_eq!(server.icon, "server".into());
+        let custom = named(&json!({"name":"arc","icon":"desktop","lucide":"tree-pine"})).unwrap();
+        assert_eq!(custom.icon, "tree-pine".into());
         for none in [
             json!(null),
             json!("arc"),

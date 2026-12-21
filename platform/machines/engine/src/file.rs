@@ -45,7 +45,9 @@ pub(crate) struct MachineFile {
     pub name: Option<String>,
     /// Its icon: any of Lucide's by its name, as sailboat. Left out: what
     /// Banda finds the machine is, as a laptop by its battery.
-    pub icon: Option<MachineIcon>,
+    #[serde(default, deserialize_with = "read_icon")]
+    #[schemars(length(min = 1, max = 40))]
+    pub icon: Option<String>,
     /// Start Banda at login: its engine starts as you log in, so its
     /// Agents and other machines find it running; on Linux with linger on,
     /// as the machine starts. Off, it starts as you open Banda. On by
@@ -183,6 +185,14 @@ fn read(path: &Path, text: &str, problems: &mut Vec<Problem>) -> MachineFile {
     banda_look::file::read::<MachineFile>(path, text, problems).unwrap_or_default()
 }
 
+/// Keep the spelling on disk. Validate while reading the key so a
+/// malformed icon reports its line and leaves the other keys intact.
+fn read_icon<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
+    let name = String::deserialize(input)?;
+    MachineIcon::try_from(name.clone()).map_err(serde::de::Error::custom)?;
+    Ok(Some(name))
+}
+
 /// Why `name` cannot name a machine. Empty, it names none: Banda finds one.
 fn fits(name: &str) -> Result<(), String> {
     let name = name.trim();
@@ -230,7 +240,11 @@ pub(crate) fn said(path: &Path, held: Option<&[u8]>, found: &Named) -> Said {
     Said {
         named: Named {
             name: name.map_or_else(|| found.name.clone(), str::to_owned),
-            icon: file.icon.clone().unwrap_or_else(|| found.icon.clone()),
+            icon: file
+                .icon
+                .clone()
+                .and_then(|word| word.try_into().ok())
+                .unwrap_or_else(|| found.icon.clone()),
         },
         at_login: at_login(&file),
         awake: awake(&file),
@@ -478,7 +492,7 @@ mod tests {
         let schema = serde_json::to_value(FILE.schema()).unwrap();
         assert_eq!(schema["title"], NAME);
         assert_eq!(schema["properties"]["name"]["maxLength"], 16);
-        let icon = &schema["$defs"]["MachineIcon"];
+        let icon = &schema["properties"]["icon"];
         assert_eq!(icon["type"], "string", "{icon}");
         assert_eq!(icon["maxLength"], 40, "{icon}");
         assert!(FILE.about().starts_with("This machine's name and icon"));

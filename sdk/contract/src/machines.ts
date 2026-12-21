@@ -6,18 +6,25 @@
  * settings' `set` changes them, in `machine.toml`. Its battery, and why it
  * is held awake now, `MACHINE_POWER` says.
  */
+import type { Named as WireName } from "./generated/Named"
+
 export type { Awake } from "./generated/machines/Awake"
 export type { AwakeWhy } from "./generated/machines/AwakeWhy"
 export type { Battery } from "./generated/machines/Battery"
 export type { MachineIcon } from "./generated/MachineIcon"
-export type { Named } from "./generated/Named"
+
+/** The name and single drawing the window keeps after cleanNamed has
+ * resolved the optional Lucide name over the original device icon. */
+export type Named = Pick<WireName, "name"> & {
+  icon: NonNullable<WireName["lucide"]>
+}
 export type { Naming } from "./generated/machines/Naming"
 export type { Power } from "./generated/machines/Power"
 export type { TakeUpdates } from "./generated/machines/TakeUpdates"
 
 /** The stream of this machine's name and icon: a stream of the machine's,
- * which names no Project. Its first piece is the `Named` it is now, and
- * each after it the `Named` it changed to. */
+ * which names no Project. Each piece carries the name and icon as in
+ * the welcome, including the optional Lucide drawing. */
 export const MACHINE_NAMED = "machine.named"
 
 /** The stream of this machine's battery and why it is held awake (ADR

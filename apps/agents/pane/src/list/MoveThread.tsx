@@ -11,7 +11,7 @@
  * this Window open or closed, or now, as "Stop and move now" stops the
  * turn.
  */
-import { type Named, type ProjectId, Refused } from "@banda/contract"
+import { type ProjectId, Refused } from "@banda/contract"
 import type { ThreadId } from "@banda/contract/agents"
 import { type Machine, useMachines } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
@@ -41,6 +41,8 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react"
 import type { End, Looked } from "./move"
 import { look } from "./move"
 import { type Asked, busy, MOVE, move, type Place, placesOf } from "./moving"
+
+type Named = NonNullable<Machine["named"]>
 
 /** This machine before its engine says its name. */
 const THIS_MACHINE: Named = { name: "This machine", icon: "desktop" }

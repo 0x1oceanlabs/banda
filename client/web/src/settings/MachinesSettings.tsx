@@ -91,6 +91,7 @@ import { join, type Joining, KeyRefused, Stopped } from "./join"
 import { useTurnsOn } from "../calls/battery"
 import { useLookProblems, useLookSettings } from "../look"
 import { Copyable } from "./Fence"
+import { usePicks } from "./usePicks"
 import { MachinePicker } from "./MachinePicker"
 import { Members, useMembers, youAreWords } from "./Members"
 import { NetworkLine } from "./NetworkLine"
@@ -415,6 +416,9 @@ function ThisMachine({
   const project =
     listed.state === "ready" ? shownProjects(listed.value)[0] : undefined
   const awake = useAwakeSwitches(engine, keyed, got, ask)
+  const set = (key: "name" | "icon", value: string | null) =>
+    ask(() => writeMachine(engine, key, value).catch(saidOlder(OLDER_HERE)))
+  const pick = usePicks((icon: Icon) => set("icon", icon))
   if (!now)
     return (
       <Card size="sm">
@@ -427,10 +431,6 @@ function ThisMachine({
     status.state === "open"
       ? /^banda (\S+)/.exec(status.engine)?.[1]
       : undefined
-  const set = (key: "name" | "icon", value: string | null) =>
-    void ask(() =>
-      writeMachine(engine, key, value).catch(saidOlder(OLDER_HERE))
-    )
   // What machine.toml changed of what Banda finds, to take out.
   const changed = found
     ? (["name", "icon"] as const).filter((key) => now[key] !== found[key])
@@ -487,7 +487,7 @@ function ThisMachine({
                       taken={takenBy(shownBeside(undefined, hosts))}
                       project={project}
                       onName={(name) => set("name", nameOf(name))}
-                      onIcon={(icon) => set("icon", icon)}
+                      onIcon={pick}
                     />
                   </PopoverContent>
                 </Popover>
@@ -760,7 +760,8 @@ function HostRow({
       return true
     })
   const rename = (field: "name" | "icon", value: string | null) =>
-    void writeThere(field, value, renameWords(name))
+    writeThere(field, value, renameWords(name))
+  const pick = usePicks((icon: Icon) => rename("icon", icon))
   const test = () =>
     void ask(async () => {
       if (ssh === undefined) return
@@ -901,7 +902,7 @@ function HostRow({
                         project={host.projects.at(0)}
                         disabled={!live}
                         onName={(text) => rename("name", nameOf(text))}
-                        onIcon={(icon) => rename("icon", icon)}
+                        onIcon={pick}
                       />
                     </PopoverContent>
                   </Popover>
@@ -1386,7 +1387,7 @@ async function settleAdded(
   })
   if (!said) return undefined
   const found = cleanNamed(said, key)
-  const settled = settle(found, shown(), said as Partial<Named>)
+  const settled = settle(found, shown(), said)
   try {
     if (settled.sameName !== undefined)
       await writeMachine(engine, "name", settled.named.name)
@@ -1639,7 +1640,7 @@ function AddMachine({
   const said = found?.test.state === "found" ? found.test.named : undefined
   const settled =
     named && !already
-      ? settle(named, shownBeside(here, hosts), said ?? undefined)
+      ? settle(named, shownBeside(here, hosts), said)
       : undefined
   // By the name Connect found, until it answers with its own.
   const addAt = async (ssh: string, name: string | undefined) => {
