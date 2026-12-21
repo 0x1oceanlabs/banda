@@ -242,7 +242,7 @@ impl crate::NetworkModule {
                     "`pass` is for a device not paired there: no `team` with it.",
                 ));
             }
-            (Some(pass), None) => (dialler.port_by_pass(&pass, &host_key, &relay).await)?,
+            (Some(pass), None) => (dialler.port_by_pass(&pass, seed, &host_key, &relay).await)?,
             (None, team) => (dialler.port(seed, &host_key, &relay, team).await)?,
         };
         Ok(Dialled {

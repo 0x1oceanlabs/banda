@@ -87,8 +87,9 @@ pub struct Dial {
     /// The secret of the invitation this dial goes by, as base64url, where
     /// the device is not paired there yet: it dials by the pass key the
     /// secret makes, which the machine names to its relay while the
-    /// invitation is open, in place of `seed`'s (#4960). None for any
-    /// other dial.
+    /// invitation is open, in place of `seed`'s (#4960); refused there,
+    /// by `seed`'s, as a relay that keeps its own list may hold it. None
+    /// for any other dial.
     #[serde(default)]
     #[schemars(with = "Option<String>")]
     #[ts(optional, as = "Option<String>")]
@@ -435,27 +436,40 @@ impl Dialler {
     }
 
     /// [`Dialler::port`], dialled by the key `pass` makes, for a device
-    /// not paired there yet (#4960).
+    /// not paired there yet (#4960). Refused there, by the device's `own`
+    /// key, as a relay that keeps its own list may hold that one, and the
+    /// relay's word is that dial's. iroh-relay says a refusal at its
+    /// handshake; a relay that says nothing in time is taken at its
+    /// silence, as [`Dialler::port`] takes it, and nothing more is tried.
     pub(crate) async fn port_by_pass(
         self: &Arc<Self>,
         pass: &Pass,
+        own: Seed,
         host_key: &str,
         relay: &str,
     ) -> Result<u16, Refusal> {
         let seed = pass.seed();
         let line = line(&seed, host_key, relay)?;
-        let _turn = self.pass_turn.lock().await;
-        let goes = tokio::time::Instant::now() + crate::PAIRING_TAKES;
-        let new = {
-            let mut passes = self.passes.lock().unwrap();
-            passes.keys.insert(line.0);
-            passes.lines.insert(line.clone(), goes).is_none()
+        let by_pass = {
+            let _turn = self.pass_turn.lock().await;
+            let goes = tokio::time::Instant::now() + crate::PAIRING_TAKES;
+            let new = {
+                let mut passes = self.passes.lock().unwrap();
+                passes.keys.insert(line.0);
+                passes.lines.insert(line.clone(), goes).is_none()
+            };
+            if new {
+                let (dialler, line) = (self.clone(), line.clone());
+                tokio::spawn(async move { dialler.let_pass_go(line).await });
+            }
+            self.port(seed, host_key, relay, None).await
         };
-        if new {
-            let (dialler, line) = (self.clone(), line.clone());
-            tokio::spawn(async move { dialler.let_pass_go(line).await });
+        match by_pass {
+            Err(refused) if refused.code == banda_kernel::Code::Forbidden => {
+                self.port(own, host_key, relay, None).await
+            }
+            port => port,
         }
-        self.port(seed, host_key, relay, None).await
     }
 
     /// Lets go of the pass `line` once its time is out, dialled again or
@@ -1074,12 +1088,18 @@ pub(crate) mod tests {
         let (_dir, _paired, dialler, host_key) = a_door_near().await;
         let relay = "http://127.0.0.1:9";
         let pass = Pass([5; 32]);
-        let port = (dialler.port_by_pass(&pass, &host_key, relay).await).unwrap();
+        let port = (dialler
+            .port_by_pass(&pass, Seed([6; 32]), &host_key, relay)
+            .await)
+            .unwrap();
         let by_pass = (pass.seed().secret().public(), relay.parse().unwrap());
         assert!(dialler.endpoints.lock().await.contains_key(&by_pass));
         tokio::time::pause();
         tokio::time::sleep(crate::PAIRING_TAKES / 2).await;
-        (dialler.port_by_pass(&pass, &host_key, relay).await).unwrap();
+        (dialler
+            .port_by_pass(&pass, Seed([6; 32]), &host_key, relay)
+            .await)
+            .unwrap();
         tokio::time::sleep(crate::PAIRING_TAKES / 2 + Duration::from_secs(1)).await;
         assert!(
             dialler.endpoints.lock().await.contains_key(&by_pass),
@@ -1092,6 +1112,54 @@ pub(crate) mod tests {
         tokio::time::sleep(Duration::from_millis(10)).await;
         let at = tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port));
         assert!(at.await.is_err(), "nothing listens there");
+    }
+
+    /// A relay that lets in one key alone, as one that keeps its own list.
+    #[derive(Debug)]
+    struct Lists(PublicKey);
+
+    impl iroh_relay::server::AccessControl for Lists {
+        async fn on_connect(
+            &self,
+            request: &iroh_relay::server::ClientRequest,
+        ) -> iroh_relay::server::Access {
+            match request.endpoint_id() == self.0 {
+                true => iroh_relay::server::Access::Allow,
+                false => iroh_relay::server::Access::Deny {
+                    reason: Some("not authorized".to_owned()),
+                },
+            }
+        }
+    }
+
+    /// A pass the relay refuses, the device dials by its own key, which a
+    /// relay that keeps its own list may hold; refused by that too, the
+    /// relay's word is the own key's dial (#4960).
+    #[tokio::test]
+    async fn a_pass_refused_goes_by_the_devices_own_key() {
+        let own = Seed([4; 32]);
+        let (_, url, _relay) = iroh::test_utils::run_relay_server_with_access(
+            false,
+            Arc::new(Lists(own.secret().public())),
+        )
+        .await
+        .unwrap();
+        let dialler = Arc::new(Dialler::default());
+        let pass = Pass([5; 32]);
+        (dialler
+            .port_by_pass(&pass, own, &a_host_key(), url.as_str())
+            .await)
+            .unwrap();
+        let (_, url, _relay) = iroh::test_utils::run_relay_server_with_access(
+            false,
+            Arc::new(Refuses(Duration::ZERO)),
+        )
+        .await
+        .unwrap();
+        let refused = (dialler.port_by_pass(&pass, Seed([4; 32]), &a_host_key(), url.as_str()))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::Forbidden, "{refused:?}");
     }
 
     /// #3234: a go its door refuses through the relay keeps no connection

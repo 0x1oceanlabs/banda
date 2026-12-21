@@ -47,12 +47,7 @@ import {
   type Refusal,
   Refused as EngineRefused,
 } from "@banda/contract"
-import type {
-  DialledTeam,
-  Held,
-  Machine,
-  PairedDevice,
-} from "@banda/contract/network"
+import type { Held, Machine, PairedDevice } from "@banda/contract/network"
 import {
   type EngineAt,
   HERE,
@@ -241,11 +236,14 @@ export class OwnEngine extends Context.Service<
      * said in the log, where it has no key or the engine would not. The
      * key's seed goes to this engine alone, and from here alone. With
      * `team`, the device this window is at a team's machine and its name:
-     * this engine carries the Person's Quiet there (#2867). */
+     * this engine carries the Person's Quiet there (#2867). With `pass`,
+     * the secret of the invitation this device is not paired by yet: the
+     * engine dials by the pass key it makes, which that machine names to
+     * its relay while the invitation is open (#4960). */
     readonly dial: (
       hostKey: string,
       relay: string,
-      team?: DialledTeam
+      by?: DialBy
     ) => Effect.Effect<DialAnswer | undefined>
     /** Where this engine brings this window's device at the machine of a
      * row of `hosts.toml`, while it is heard, as that changes
@@ -293,6 +291,10 @@ export const deviceOf = (joined: OwnEngine["Service"]["joined"]) =>
     )
     return at.door.device
   })
+
+/** What else a dial by host key goes by: the team's device this window
+ * is at that machine, or an invitation's pass (`network.dial`). */
+export type DialBy = Pick<Params<"network.dial">, "team" | "pass">
 
 /** What a dial by host key answers: the engine's, with its port, or the
  * relay's refusal of this device. */
@@ -689,17 +691,28 @@ export const engineLayer = (
                     "This device signs only its hello to this machine's door.",
                 })
               ),
-        dial: (hostKey: string, relay: string, team?: DialledTeam) =>
+        dial: (hostKey: string, relay: string, by?: DialBy) =>
           key === undefined
             ? Effect.succeed(undefined)
             : Effect.tryPromise<DialAnswer, unknown>({
                 try: async () => {
-                  const { port } = await clientNow().call("network.dial", {
-                    host_key: hostKey,
-                    relay,
-                    seed: key.seed,
-                    team,
-                  })
+                  const ask = { host_key: hostKey, relay, seed: key.seed }
+                  const { port } = await clientNow()
+                    .call("network.dial", { ...ask, ...by })
+                    .catch((error: unknown) => {
+                      // An engine from before passes (#4960), until it
+                      // restarts into its update, dials by this device's
+                      // own key, as it did.
+                      if (
+                        error instanceof EngineRefused &&
+                        lacks(error.refusal, "pass")
+                      )
+                        return clientNow().call("network.dial", {
+                          ...ask,
+                          team: by?.team,
+                        })
+                      throw error
+                    })
                   // A dial through a relay answers its port, always.
                   if (port === undefined) throw new Error("it answered no port")
                   return { port }

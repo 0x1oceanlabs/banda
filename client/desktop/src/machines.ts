@@ -164,9 +164,14 @@ export function machinesAnswers(latency: number) {
     ],
     sshSuggestions: [none, () => Hosts.use((hosts) => hosts.suggestions)],
     hostDoor: [
-      Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)]),
-      ([door, hostKey]) =>
-        Hosts.use((hosts) => hosts.door(door, hostKey ?? undefined)),
+      Schema.Tuple([
+        Schema.String,
+        Schema.NullOr(
+          Schema.Struct({ hostKey: Schema.String, secret: Schema.String })
+        ),
+      ]),
+      ([door, invited]) =>
+        Hosts.use((hosts) => hosts.door(door, invited ?? undefined)),
     ],
     hostAsk: [
       text,

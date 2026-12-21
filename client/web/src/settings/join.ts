@@ -51,8 +51,9 @@ export function join(
   let stop = () => {}
   let stopped = false
   const done = (async () => {
-    // A link at a relay names the key its machine is dialled by.
-    const found = await device.hosts.door(door, invited?.hostKey)
+    // A link at a relay names the key its machine is dialled by, and
+    // its secret the pass the engine dials there by (#4960).
+    const found = await device.hosts.door(door, invited)
     if ("refused" in found)
       throw new KeyRefused(found.refused, found.key, new URL(door).host)
     if (invited && invited.hostKey !== found.hostKey)

@@ -27,7 +27,7 @@
  * there runs on as Banda quits here, as that machine's service.
  */
 import { readFileSync } from "node:fs"
-import type { DialledTeam, Held, Machine, Was } from "@banda/contract/network"
+import type { Held, Machine, Was } from "@banda/contract/network"
 import { Refused, writeWhole } from "@banda/desktop-kit"
 import {
   doorParts,
@@ -36,7 +36,7 @@ import {
   type HostState,
 } from "@banda/core"
 import type { ToBring } from "./by-ssh"
-import type { DialAnswer } from "./engine"
+import type { DialAnswer, DialBy } from "./engine"
 import { Console, Deferred, Effect, Stream } from "effect"
 import { SAID } from "./program"
 
@@ -175,12 +175,13 @@ export type Run = {
   readonly claimed: (hostKey: string) => Effect.Effect<void>
   /** The port of this machine's loopback that this machine's engine
    * carries to the door of the machine of `hostKey`, dialled by this
-   * device's key through `relay` (`network.dial`); none where it has no
-   * engine to ask, or the engine would not. */
+   * device's key through `relay` (`network.dial`), or by the pass of an
+   * invitation's secret (`OwnEngine.dial`); none where it has no engine
+   * to ask, or the engine would not. */
   readonly dial: (
     hostKey: string,
     relay: string,
-    team?: DialledTeam
+    by?: DialBy
   ) => Effect.Effect<DialAnswer | undefined>
   /** Where this machine's engine brings this device at the machine of a
    * row of `hosts.toml`, by ssh too, as that changes

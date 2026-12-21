@@ -39,7 +39,8 @@ retry?: boolean,
  * The secret of the invitation this dial goes by, as base64url, where
  * the device is not paired there yet: it dials by the pass key the
  * secret makes, which the machine names to its relay while the
- * invitation is open, in place of `seed`'s (#4960). None for any
- * other dial.
+ * invitation is open, in place of `seed`'s (#4960); refused there,
+ * by `seed`'s, as a relay that keeps its own list may hold it. None
+ * for any other dial.
  */
 pass?: string, };

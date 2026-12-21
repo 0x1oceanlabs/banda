@@ -20,7 +20,7 @@ import { afterEach, beforeEach, vi } from "vitest"
 import { Refused } from "@banda/desktop-kit"
 import { nameFrom } from "./joined"
 import { doorHosts } from "./hosts"
-import { OwnEngine } from "./engine"
+import { type DialBy, OwnEngine } from "./engine"
 import type { BySsh, ToBring } from "./by-ssh"
 import { addOf, diffOf, Hosts, onBack, suggestionsOf } from "./hosts"
 import {
@@ -622,6 +622,10 @@ const KEY: DeviceKey = {
 }
 /** A host key, as an engine says its own. */
 const HOST_KEY = "h".repeat(43)
+/** The invitation of a link, as the page reads it, to the machine of
+ * `hostKey`. */
+const SECRET = "s".repeat(43)
+const invitedBy = (hostKey: string) => ({ hostKey, secret: SECRET })
 
 /** A host of hosts.toml alone is let go of nowhere. */
 const handedNot = (hostKey: string) => Effect.die(`let go of ${hostKey}`)
@@ -2189,9 +2193,9 @@ it.live(
       const relay = yield* relayOf
       const refusing = yield* relayOf
       const dialled: string[] = []
-      const dial = (hostKey: string, relay: string) =>
+      const dial = (hostKey: string, relay: string, by?: DialBy) =>
         Effect.sync(() => {
-          dialled.push(`${hostKey}@${relay}`)
+          dialled.push(`${hostKey}@${relay}#${by?.pass}`)
           return relay === refusing
             ? { refused: "refuses.example refuses this device" }
             : { port }
@@ -2199,22 +2203,23 @@ it.live(
       const fake = fakeHosts()
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
-        expect(yield* hosts.door(relay, key)).toEqual({
+        expect(yield* hosts.door(relay, invitedBy(key))).toEqual({
           name: "arc",
           hostKey: key,
           key: KEY.public,
           device: hostname(),
           at: `http://127.0.0.1:${port}`,
         })
-        // The fragment, and its secret, go nowhere but the door.
-        expect(dialled).toEqual([`${key}@${relay}`])
-        const wrong = yield* Effect.flip(hosts.door(relay, other))
+        // Its secret goes to this machine's engine's dial alone, which
+        // dials by the pass it makes (#4960).
+        expect(dialled).toEqual([`${key}@${relay}#${SECRET}`])
+        const wrong = yield* Effect.flip(hosts.door(relay, invitedBy(other)))
         expect(wrong.message).toContain(
           "not the machine that made this invitation"
         )
         // Its words, and this device's key in the hex the relay's
         // list takes: the same bytes as its base64url.
-        const refused = yield* hosts.door(refusing, key)
+        const refused = yield* hosts.door(refusing, invitedBy(key))
         expect(refused).toEqual({
           refused: "refuses.example refuses this device",
           key: Buffer.from(KEY.public, "base64url").toString("hex"),
@@ -2224,7 +2229,9 @@ it.live(
         // dialled as none.
         const bare = yield* Effect.flip(hosts.door(relay))
         expect(bare.message).toBe(`Nothing answers at ${relay}.`)
-        const asleep = yield* Effect.flip(hosts.door("http://127.0.0.1:9", key))
+        const asleep = yield* Effect.flip(
+          hosts.door("http://127.0.0.1:9", invitedBy(key))
+        )
         expect(asleep.message).toBe("Nothing answers at http://127.0.0.1:9.")
         expect(dialled.length).toBe(3)
       }).pipe(
@@ -2251,7 +2258,7 @@ it.live(
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         // Found a relay first, as the page asks.
-        yield* hosts.door(relay, key)
+        yield* hosts.door(relay, invitedBy(key))
         const joining = yield* Effect.forkScoped(
           hosts.join(
             {
@@ -2275,7 +2282,7 @@ it.live(
         // Its invitation again is refused before a dial, which would
         // start its connection anew under the page.
         const dialled = dials
-        const again = yield* Effect.flip(hosts.door(relay, key))
+        const again = yield* Effect.flip(hosts.door(relay, invitedBy(key)))
         expect(again.message).toContain("is added already")
         expect(dials).toBe(dialled)
         // The engine learns its door on the tailnet there, as its hold
@@ -2331,7 +2338,7 @@ it.live(
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         // Found a relay first, as the page asks.
-        yield* hosts.door(relay, key)
+        yield* hosts.door(relay, invitedBy(key))
         const joining = yield* Effect.forkScoped(
           hosts.join(
             {
