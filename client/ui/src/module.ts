@@ -13,7 +13,15 @@ import { ZOOM_KEYS, zoomId } from "./lib/zoom"
 import type { Notify } from "@banda/contract/look"
 import type { Named } from "@banda/contract/machines"
 import type { Said } from "@banda/contract/notifications"
-import type { Call, Listed, Lists, PaneKind, PaneState, Watch } from "./pane"
+import type {
+  Call,
+  Inboxed,
+  Listed,
+  Lists,
+  PaneKind,
+  PaneState,
+  Watch,
+} from "./pane"
 import type { SoundSettings } from "./sound/settings"
 import type { Section } from "./settings"
 import type { Filler } from "./slots"
@@ -631,6 +639,10 @@ export type Module = {
   panes: readonly AnyPaneKind[]
   /** What it tells the bar and the sidebar about each Project. */
   watches: readonly Watch[]
+  /** What it tells them of each Project from its machine's inbox, where
+   * the engine says its lists there: then its `watches` are drawn only for
+   * an engine from before (P4-5b). */
+  inbox?: Inboxed
   /** What the Person can do with it, by a key or the Banda menu. */
   actions: readonly Action[]
   /** The scopes its actions' keys work in (ADR 0071, decision 1). */
@@ -676,12 +688,16 @@ export type Module = {
 }
 
 /** Declares a module's window part; each Pane keeps its args' type. */
-export function defineModule<const P extends readonly Args[]>(module: {
+export function defineModule<
+  const P extends readonly Args[],
+  View = never,
+>(module: {
   id: string
   engine: boolean
   device?: true
   panes?: { readonly [K in keyof P]: PaneKind<P[K]> }
   watches?: readonly Watch[]
+  inbox?: Inboxed<View>
   actions?: readonly Action[]
   scopes?: readonly Scope[]
   sources?: readonly Source[]
@@ -703,6 +719,7 @@ export function defineModule<const P extends readonly Args[]>(module: {
     // kept for it.
     panes: (module.panes ?? []) as unknown as readonly AnyPaneKind[],
     watches: module.watches ?? [],
+    ...(module.inbox && { inbox: module.inbox as unknown as Inboxed }),
     actions: module.actions ?? [],
     scopes: module.scopes ?? [],
     sources: module.sources ?? [],

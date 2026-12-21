@@ -40,6 +40,7 @@ browser.tabs	the Project's tabs on this machine, by address and title; one hande
 browser.watch	a tab of the Project as it looks, its secret fields masked; one handed to a Person only to one who works here, whose watch alone lays the page out	apps/browser/engine/tests/machine/mod.rs::one_who_only_looks_sees_an_agents_tab_but_not_one_handed_to_a_person
 browser.watched	nothing: it paces the caller's own watch	-
 bytes.issue	a token for a file of the Project; one in the repository's own folder only to one who works here	engine/tests/door.rs::a_viewer_is_told_accounts_by_name_and_reads_no_repositorys_own_file
+calls.inbox	the caller's own lists of Tasks, of each Project they may read, as agents.tasks answers them there	-
 files.archive	the names in an archive of the Project	-
 files.find	paths in the Project	-
 files.info	what a file of the Project is, and its last commit	-

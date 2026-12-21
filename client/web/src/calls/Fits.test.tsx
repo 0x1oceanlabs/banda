@@ -19,7 +19,7 @@ vi.mock("@banda/ui/components/sonner", () => ({
   },
 }))
 const SAID = { title: "Update this Banda", why: "arc does not fit" }
-vi.mock("../registry", () => ({ runs: () => true, watches: [] }))
+vi.mock("../registry", () => ({ runs: () => true, watches: [], inboxed: [] }))
 
 const { Fits, unfitWords } = await import("./Watches")
 const { toldBy } = await import("../problems/keep")

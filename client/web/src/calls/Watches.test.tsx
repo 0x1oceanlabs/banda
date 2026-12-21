@@ -23,12 +23,28 @@ vi.mock("../registry", () => {
       },
     },
   })
+  // The agents' lists come from the machine's inbox where it has one: the
+  // list is what the inbox said of a Project last.
+  const inbox = {
+    take: (_: unknown, piece: { type: string; list?: unknown }) =>
+      piece.type === "listed" ? piece.list : undefined,
+    Watch: ({ project, report, view }: WatchProps & { view: unknown }) => {
+      fromInbox.push(project)
+      says.set(`inbox ${project}`, report)
+      report({ listed: view as Listed[] })
+      return null
+    },
+  }
   return {
     runs: () => true,
     moduleOf: (kind: string) => kind.split(".")[0],
     watches: [app("agents"), app("terminal")],
+    inboxed: [{ module: { id: "agents", engine: true }, inbox }],
   }
 })
+
+/** The Projects the inbox's agents list was drawn for, each time. */
+const fromInbox: string[] = []
 
 const { Watches } = await import("./Watches")
 const { markAway, newStores, StoresContext } = await import("./stores")
@@ -46,6 +62,7 @@ const task = (id: string): Listed => ({
 beforeEach(() => {
   says.clear()
   heard.length = 0
+  fromInbox.length = 0
 })
 
 /** arc's Watches of `p` and `q`, drawn anew as it is live again. */
@@ -149,4 +166,80 @@ test("rows no Watch is to say again go: of an App the machine runs no more, and 
   await again.draw(["terminal"], [p])
   expect(again.rows()).toEqual([])
   await again.breaks()
+})
+
+/** An engine that counts what is opened on it, and says what its inbox
+ * says through `say`. */
+function counting() {
+  const opened: string[] = []
+  let say: ((piece: unknown) => void) | undefined
+  const engine = {
+    stream: (
+      _: ProjectId | undefined,
+      method: string,
+      __: unknown,
+      onPiece: (piece: unknown) => void
+    ) => {
+      opened.push(method)
+      if (method === "calls.inbox") say = onPiece
+      return () => {}
+    },
+  } as unknown as Engine
+  return { engine, opened, say: (piece: unknown) => act(() => say!(piece)) }
+}
+
+/** Twenty Projects' Watches on `engine`, with `modules`. */
+async function twenty(engine: Engine, modules: readonly string[]) {
+  const stores = newStores()
+  const projects = Array.from({ length: 20 }, (_, i) => `p${i}` as ProjectId)
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div"))
+  )
+  await act(() =>
+    root.render(
+      <StoresContext value={stores}>
+        <Watches
+          engine={engine}
+          modules={modules}
+          projects={projects.map((id) => project(id))}
+          host="arc"
+        />
+      </StoresContext>
+    )
+  )
+  return { stores, projects, root }
+}
+
+test("an engine with an inbox has the agents' lists of all its Projects in one stream, and one from before a Watch of each", async () => {
+  // From before: a Watch for each Project, for each App.
+  const before = counting()
+  const old = await twenty(before.engine, ["agents", "terminal"])
+  expect(heard.length).toBe(40)
+  expect(before.opened).toEqual([])
+  await act(() => old.root.unmount())
+
+  // With an inbox: one stream, the terminal's Watches as before, and no
+  // agents' Watch of its own.
+  heard.length = 0
+  const after = counting()
+  const now = await twenty(after.engine, ["agents", "terminal", "calls"])
+  expect(after.opened).toEqual(["calls.inbox"])
+  expect(heard.length).toBe(20)
+  expect(fromInbox).toEqual([])
+  // A Project's list is drawn as the inbox says it, and its rows flow.
+  await after.say({
+    type: "listed",
+    project: "p3",
+    module: "agents",
+    list: [task("a")],
+  })
+  expect(new Set(fromInbox)).toEqual(new Set(["p3"]))
+  // Once it said all, a Project it did not name goes.
+  await after.say({ type: "whole", projects: ["p3"] })
+  expect(
+    Object.values(now.stores.items.get())
+      .flat()
+      .map((one) => one.id)
+  ).toEqual(["a"])
+  await act(() => now.root.unmount())
 })

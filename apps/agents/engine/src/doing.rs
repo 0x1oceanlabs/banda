@@ -23,7 +23,7 @@ use crate::touching::{ByProject, Place, diffed};
 use banda_kernel::{ProjectId, Stream};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -483,6 +483,25 @@ impl Fold {
 /// The Threads of a Project at work, each with its running turn and what
 /// that does as last said.
 pub type AtWork = BTreeMap<ThreadId, (TurnId, DoingNow)>;
+
+/// What the agents part's Tasks do now, for the engine to hear in its own
+/// process for a Person's inbox (P4-5b), as `agents.doing` says it: nothing
+/// until the part is built.
+#[derive(Clone, Default)]
+pub struct HeardDoings(Arc<OnceLock<Arc<Doings>>>);
+
+impl HeardDoings {
+    /// Hears what `agents` keeps. The first holds: an engine builds one.
+    pub fn by(&self, agents: &crate::Agents) {
+        let _ = self.0.set(agents.live.doings().clone());
+    }
+
+    /// What `project`'s Threads at work do, as [`Doings::hear`] says it;
+    /// none before the part is built.
+    pub fn hear(&self, project: ProjectId) -> Option<Stream> {
+        Some(self.0.get()?.hear(project))
+    }
+}
 
 /// What every Project's running turns do now, as last said, and who hears
 /// it.

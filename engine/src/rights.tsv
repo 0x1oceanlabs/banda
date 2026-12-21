@@ -127,6 +127,7 @@ browser.watched	read	read	call	-	-	-	-
 bytes.issue	read	read	call	-	-	-	-
 bytes.keep	write	act	command	-	-	-	-
 bytes.upload	write	read	call	-	-	-	-
+calls.inbox	read	read	stream	-	-	-	-
 files.archive	read	read	call	-	-	-	-
 files.bring	manage	act	stream	-	-	-	-
 files.cancel	write	act	command	-	-	-	-

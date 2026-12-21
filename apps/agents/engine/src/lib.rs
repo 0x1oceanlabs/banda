@@ -40,6 +40,7 @@ mod decisions;
 mod deleting;
 mod divider;
 mod doing;
+pub use doing::HeardDoings;
 mod drive;
 mod effects;
 mod elsewhere;

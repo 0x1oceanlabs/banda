@@ -91,6 +91,7 @@ mod help;
 #[cfg(unix)]
 #[cfg(unix)]
 mod hold;
+mod inbox;
 mod log;
 mod mcp;
 mod meet;

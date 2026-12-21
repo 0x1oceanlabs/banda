@@ -590,6 +590,7 @@ dependencies = [
  "banda-apps",
  "banda-browser",
  "banda-bytes",
+ "banda-calls",
  "banda-environments",
  "banda-fence",
  "banda-files",
@@ -759,6 +760,17 @@ dependencies = [
  "ts-rs",
  "uuid",
  "winapi-util",
+]
+
+[[package]]
+name = "banda-calls"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "banda-kernel",
+ "serde",
+ "serde_json",
+ "ts-rs",
 ]
 
 [[package]]

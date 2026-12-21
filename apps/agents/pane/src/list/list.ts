@@ -35,11 +35,16 @@ export async function readThreads(
   engine: Engine,
   project: ProjectId
 ): Promise<ThreadList> {
-  const list = await engine.call("agents.tasks", {}, { project })
-  // Those that left before it read, as the engine kept them: a window
-  // that was closed as one moved follows it as it opens.
+  return withLeft(await engine.call("agents.tasks", {}, { project }))
+}
+
+/** `list` with those that left before it read, as the engine kept them: a
+ * window that was closed as one moved follows it as it opens. */
+export function withLeft(list: ThreadList): ThreadList {
+  const rest: ThreadList & { left?: readonly Left[] } = { ...list }
+  delete rest.left
   const left = list.went?.map(({ thread, to }): Left => ({ item: thread, to }))
-  return left ? ({ ...list, left } as ThreadList) : list
+  return left ? ({ ...rest, left } as ThreadList) : rest
 }
 
 /**
@@ -717,7 +722,7 @@ function change(
 export type Doings = ReadonlyMap<string, DoingNow>
 
 /** No Thread is known to do anything. */
-const NOTHING_DOING: Doings = new Map()
+export const NOTHING_DOING: Doings = new Map()
 
 /** Every field of `DoingNow`, which the stream says of a Thread whole: one
  * it gains is named here, or the types refuse it, so a Thread whose turn
@@ -736,7 +741,7 @@ const DOING = Object.keys({
  * held is let go; each later one names only the Threads that changed, and
  * a Thread whose turn ended with nothing but its ID.
  */
-function heardDoing(held: Doings, piece: ThreadsDoing): Doings {
+export function heardDoing(held: Doings, piece: ThreadsDoing): Doings {
   const next = new Map(piece.all ? [] : held)
   for (const { thread, ...now } of piece.threads) {
     if (DOING.every((key) => now[key] === undefined)) next.delete(thread)

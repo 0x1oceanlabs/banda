@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useLive } from "@banda/ui/hooks/use-live"
-import type { Watch, WatchProps } from "@banda/ui/pane"
+import type { ThreadList } from "@banda/contract/agents"
+import type { Inboxed, Watch, WatchProps } from "@banda/ui/pane"
 import { harnessName, useHarnesses } from "../harnesses"
 import {
   type Doings,
@@ -9,6 +10,7 @@ import {
   threadsSource,
   withDoing,
 } from "./list"
+import { type InboxView, takeInbox } from "./inbox"
 import { move } from "./marks-moved"
 import { listedOf } from "./rows"
 import { settle, shown, useSending } from "./sent"
@@ -49,9 +51,64 @@ function ThreadsWatch({ engine, project, host, report }: WatchProps) {
   )
   const live = useLive(engine, project, source)
   const doings = useDoings(engine, project)
+  return (
+    <ThreadsReport
+      engine={engine}
+      project={project}
+      report={report}
+      list={live.state === "ready" ? live.view : undefined}
+      doings={doings}
+      // Another machine that refuses its list has no Task to show here.
+      refused={host !== undefined && live.state === "refused"}
+    />
+  )
+}
+
+/**
+ * Each of a Project's Threads as its machine's inbox says them (P4-5b):
+ * the same list, with no read of its own. The marks this window kept
+ * before its host did move there first (ADR 0096, decision 9).
+ */
+export const threadsInbox: Inboxed<InboxView> = {
+  take: takeInbox,
+  Watch: function ThreadsInbox({
+    engine,
+    project,
+    host,
+    report,
+    view,
+  }: WatchProps & { view: InboxView }) {
+    useEffect(() => {
+      void move.over(engine, project, host)
+    }, [engine, project, host])
+    return (
+      <ThreadsReport
+        engine={engine}
+        project={project}
+        report={report}
+        list={view.list}
+        doings={view.doings}
+        refused={false}
+      />
+    )
+  },
+}
+
+/** What a Project's Threads report, once its list is read. */
+function ThreadsReport({
+  engine,
+  project,
+  report,
+  list,
+  doings,
+  refused,
+}: Omit<WatchProps, "host"> & {
+  list: ThreadList | undefined
+  doings: Doings | undefined
+  refused: boolean
+}) {
   const harnesses = useHarnesses(engine)
   const sending = useSending(engine)
-  const list = live.state === "ready" ? live.view : undefined
   useEffect(() => {
     if (list) settle(engine, list)
   }, [engine, list, sending])
@@ -85,9 +142,6 @@ function ThreadsWatch({ engine, project, host, report }: WatchProps) {
   // from before says none.
   const left = list && leftOf(list)
   const arcs = list?.arcs?.unread
-  //
-  // Another machine that refuses its list has no Task to show here.
-  const refused = host !== undefined && live.state === "refused"
   useEffect(() => {
     if (refused) report({ listed: [] })
     else if (listed)

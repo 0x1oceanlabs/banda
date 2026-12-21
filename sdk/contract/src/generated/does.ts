@@ -248,6 +248,7 @@ export const DOES = {
   "bytes.issue": "read",
   "bytes.upload": "read",
   "bytes.keep": "act",
+  "calls.inbox": "read",
   "harnesses.list": "read",
   "harnesses.accounts": "read",
   "harnesses.sign_ins": "read",

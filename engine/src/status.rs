@@ -349,10 +349,15 @@ pub(crate) struct Lists {
     away: Vec<ProjectId>,
     /// The engine listed its Projects in words this program does not read.
     unread: bool,
+    /// Which Projects it reads the Threads of.
+    keeps: fn(&ProjectSummary) -> bool,
+    /// The facts in a Project's log after which it reads its Threads again.
+    heard: fn() -> EventFilter,
 }
 
 impl Lists {
-    /// None read yet, of the machine whose log is `machine`.
+    /// None read yet, of the machine whose log is `machine`: the Threads
+    /// of the Projects the bar counts.
     pub(crate) fn new(machine: Option<ProjectId>) -> Lists {
         Lists {
             projects: BTreeMap::new(),
@@ -362,7 +367,32 @@ impl Lists {
             moved: BTreeSet::new(),
             away: Vec::new(),
             unread: false,
+            keeps: counts_its_threads,
+            heard: counts::heard,
         }
+    }
+
+    /// None read yet, as [`Lists::new`]: the Threads of every Project
+    /// whose folder is there, archived too, as the window lists them
+    /// (`openProjects`), read again on whatever moves a row of them.
+    pub(crate) fn open(machine: Option<ProjectId>) -> Lists {
+        Lists {
+            keeps: |project| !project.missing,
+            heard: counts::listed,
+            ..Lists::new(machine)
+        }
+    }
+
+    /// Whether the Projects were read, and the Threads of each it reads.
+    pub(crate) fn whole(&self) -> bool {
+        self.at.is_some() && self.projects.values().all(|counted| counted.list.is_some())
+    }
+
+    /// Each Project's Threads as the engine listed them last, of those it
+    /// reads.
+    pub(crate) fn lists(&self) -> impl Iterator<Item = (ProjectId, &ThreadList)> {
+        (self.projects.iter())
+            .filter_map(|(project, counted)| Some((*project, counted.list.as_ref()?)))
     }
 
     /// A fact in `log`, one of [`Lists::logs`], says what it lists may read
@@ -429,7 +459,7 @@ impl Lists {
         if self.machine.is_none() {
             self.unheard();
         }
-        let (counted, away): (Vec<_>, Vec<_>) = listed.into_iter().partition(counts_its_threads);
+        let (counted, away): (Vec<_>, Vec<_>) = listed.into_iter().partition(self.keeps);
         self.away = away.iter().map(|project| project.id).collect();
         (self.projects).retain(|id, _| counted.iter().any(|project| project.id == *id));
         for project in counted {
@@ -479,8 +509,7 @@ impl Lists {
 
     /// Where each Project's list stands in its log.
     pub(crate) fn at(&self) -> impl Iterator<Item = (ProjectId, i64)> {
-        (self.projects.iter())
-            .filter_map(|(project, counted)| Some((*project, counted.list.as_ref()?.at)))
+        self.lists().map(|(project, list)| (project, list.at))
     }
 
     /// The Projects whose Threads it does not count: archived, or with no
@@ -497,7 +526,7 @@ impl Lists {
     /// The facts that move what `log`, one of [`Lists::logs`], lists.
     pub(crate) fn moves(&self, log: ProjectId) -> EventFilter {
         if Some(log) != self.machine {
-            return counts::heard();
+            return (self.heard)();
         }
         EventFilter {
             module: Some("projects".to_owned()),

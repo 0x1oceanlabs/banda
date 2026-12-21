@@ -30,44 +30,10 @@ pub(crate) async fn follow(
     person: PersonId,
     mut teller: Teller,
 ) {
-    let person = Participant::Person(person);
-    let mut as_them = As {
-        kernel: kernel.clone(),
-        person,
-    };
     let mut lists = Lists::new(kernel.machine());
-    let (says, mut moved) = mpsc::channel(16);
-    // Who hears each log's facts: all end as this does.
-    let mut hears = JoinSet::new();
-    let mut heard: HashMap<ProjectId, AbortHandle> = HashMap::new();
+    let mut heard = Heard::new(kernel.clone(), person);
     loop {
-        // What begins to call from here on may not be in this reading.
-        let at = now_ms();
-        let _ = lists.catch_up(&mut as_them).await;
-        let logs: HashMap<ProjectId, i64> = lists.logs().collect();
-        heard.retain(|log, hears| {
-            let stays = logs.contains_key(log);
-            if !stays {
-                hears.abort();
-            }
-            stays && !hears.is_finished()
-        });
-        for (log, at) in logs {
-            if heard.contains_key(&log) {
-                continue;
-            }
-            let Ok(follows) = kernel.follow(person, log).await else {
-                lists.unheard();
-                continue;
-            };
-            let facts = hear(follows.subscribe(), lists.moves(log), log, says.clone());
-            heard.insert(log, hears.spawn(facts));
-            // What came since its list was read was not heard.
-            let missed = follows.events_after(at, lists.moves(log), 1).await;
-            if missed.is_ok_and(|missed| !missed.is_empty()) {
-                lists.moved(log);
-            }
-        }
+        heard.catch_up(&mut lists).await;
         let ms = now_ms();
         if let Some(counted) = lists.counts(ms, status::holds(&places)) {
             let machine = kernel.named().map(|named| named.name);
@@ -79,30 +45,128 @@ pub(crate) async fn follow(
                     .or_default()
                     .extend(called(thread));
             }
-            teller.take(read, at..ms, lists.away(), machine.as_deref());
+            teller.take(read, heard.at..ms, lists.away(), machine.as_deref());
         }
-        tokio::select! {
-            Some(log) = moved.recv() => {
+        let moved = tokio::select! {
+            moved = heard.moved() => Some(moved),
+            () = teller.called_for() => None,
+            () = lists.looks_next(ms) => None,
+        };
+        if let Some(moved) = moved {
+            moved.tell(&mut lists);
+        }
+    }
+}
+
+/// `person`'s lists as read in the engine's own process, and the logs they
+/// come from, each heard for the facts that move them.
+pub(crate) struct Heard {
+    kernel: Arc<Kernel>,
+    as_them: As,
+    says: mpsc::Sender<ProjectId>,
+    moves: mpsc::Receiver<ProjectId>,
+    /// Who hears each log's facts: all end as this does.
+    hears: JoinSet<()>,
+    heard: HashMap<ProjectId, AbortHandle>,
+    /// When the lists were last read: what begins to move from then on may
+    /// not be in that reading.
+    pub(crate) at: i64,
+}
+
+impl Heard {
+    pub(crate) fn new(kernel: Arc<Kernel>, person: PersonId) -> Heard {
+        let (says, moves) = mpsc::channel(16);
+        Heard {
+            as_them: As {
+                kernel: kernel.clone(),
+                person: Participant::Person(person),
+            },
+            kernel,
+            says,
+            moves,
+            hears: JoinSet::new(),
+            heard: HashMap::new(),
+            at: now_ms(),
+        }
+    }
+
+    /// Reads what of `lists` moved, and hears each of its logs not heard
+    /// yet; those gone it hears no more.
+    pub(crate) async fn catch_up(&mut self, lists: &mut Lists) {
+        self.at = now_ms();
+        let _ = lists.catch_up(&mut self.as_them).await;
+        let logs: HashMap<ProjectId, i64> = lists.logs().collect();
+        self.heard.retain(|log, hears| {
+            let stays = logs.contains_key(log);
+            if !stays {
+                hears.abort();
+            }
+            stays && !hears.is_finished()
+        });
+        for (log, at) in logs {
+            if self.heard.contains_key(&log) {
+                continue;
+            }
+            let Ok(follows) = self.kernel.follow(self.as_them.person, log).await else {
+                lists.unheard();
+                continue;
+            };
+            let facts = hear(
+                follows.subscribe(),
+                lists.moves(log),
+                log,
+                self.says.clone(),
+            );
+            self.heard.insert(log, self.hears.spawn(facts));
+            // What came since its list was read was not heard.
+            let missed = follows.events_after(at, lists.moves(log), 1).await;
+            if missed.is_ok_and(|missed| !missed.is_empty()) {
                 lists.moved(log);
+            }
+        }
+    }
+
+    /// Returns as a fact moves a list, with those that come with it, or as
+    /// a log closes.
+    pub(crate) async fn moved(&mut self) -> Moved {
+        tokio::select! {
+            Some(log) = self.moves.recv() => {
+                let mut logs = vec![log];
                 // Let the facts that come with it come too.
                 tokio::time::sleep(GATHER).await;
-                while let Ok(log) = moved.try_recv() {
-                    lists.moved(log);
+                while let Ok(log) = self.moves.try_recv() {
+                    logs.push(log);
                 }
+                Moved::Logs(logs)
             }
-            Some(ended) = hears.join_next() => {
+            Some(ended) = self.hears.join_next() => {
                 // A log closed, as a Project opens anew in another folder:
                 // what stopped hearing as its Project went did not.
                 let mut closed = ended.is_ok();
-                while let Some(ended) = hears.try_join_next() {
+                while let Some(ended) = self.hears.try_join_next() {
                     closed |= ended.is_ok();
                 }
-                if closed {
-                    lists.unheard();
-                }
+                Moved::Closed(closed)
             }
-            () = teller.called_for() => {}
-            () = lists.looks_next(ms) => {}
+        }
+    }
+}
+
+/// What [`Heard::moved`] found.
+pub(crate) enum Moved {
+    /// Facts in these logs moved what they list.
+    Logs(Vec<ProjectId>),
+    /// A log ended; whether one closed, so the Projects are read again.
+    Closed(bool),
+}
+
+impl Moved {
+    /// Tells `lists` what to read again.
+    pub(crate) fn tell(self, lists: &mut Lists) {
+        match self {
+            Moved::Logs(logs) => logs.into_iter().for_each(|log| lists.moved(log)),
+            Moved::Closed(true) => lists.unheard(),
+            Moved::Closed(false) => {}
         }
     }
 }

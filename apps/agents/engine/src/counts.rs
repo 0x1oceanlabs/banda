@@ -333,6 +333,19 @@ pub fn heard() -> EventFilter {
     }
 }
 
+/// The facts after which a list a Person reads may say something else
+/// (`calls.inbox`, P4-5b): those of [`KINDS`], a row said whole as it
+/// changed (`thread.listed`, P4-5), and a pin of the reader's own, which
+/// the bar does not count by.
+pub fn listed() -> EventFilter {
+    let kinds = KINDS.iter().chain(&["thread.listed", "thread.pinned"]);
+    EventFilter {
+        module: Some("agents".to_owned()),
+        subject: None,
+        kinds: Some(kinds.map(|kind| (*kind).to_owned()).collect()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

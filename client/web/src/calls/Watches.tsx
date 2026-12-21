@@ -1,5 +1,6 @@
 import {
   Component,
+  type ComponentType,
   memo,
   type ReactNode,
   useCallback,
@@ -23,7 +24,8 @@ import {
   type Shown,
   useHostsBy,
 } from "@banda/core/react"
-import type { Left, Listed, Report, Watch } from "@banda/ui/pane"
+import type { Left, Listed, Report, WatchProps } from "@banda/ui/pane"
+import type { Module } from "@banda/ui/module"
 import { toast } from "@banda/ui/components/sonner"
 import {
   dropHost,
@@ -35,11 +37,12 @@ import {
 } from "./stores"
 import { AS_OF, followRows } from "./as-of"
 import { useLowBattery } from "./battery"
-import { moduleOf, runs, watches } from "../registry"
+import { inboxed, moduleOf, runs, watches } from "../registry"
 import { type Bandas, otherBanda, unfitSaid } from "../machines/words"
 import type { Telling } from "../problems/keep"
 import { useListedOn } from "../window/machines"
 import { folded } from "./fold"
+import { useInbox } from "./inbox"
 
 /**
  * Draws every module's Watch for every Project, while the engine runs the
@@ -116,22 +119,52 @@ export const Watches = memo(function Watches({
     for (const project in lists) lists[project] = folded(lists[project]!)
     return { lists, sums }
   }, [reports])
-  const asked = useMemo(
+  const ran = useCallback(
+    (module: Module) =>
+      host === undefined
+        ? runs(module, modules)
+        : module.engine && modules.includes(module.id),
+    [host, modules]
+  )
+  // An engine with an inbox says the lists of the modules that take it in
+  // one stream (P4-5b); one from before has their Watches read each
+  // Project, until no peer is from before (#4968).
+  const inbox = modules.includes("calls")
+  const fromInbox = useMemo(
     () =>
-      watches
-        .filter(({ module }) =>
-          host === undefined
-            ? runs(module, modules)
-            : module.engine && modules.includes(module.id)
-        )
+      new Map(
+        inbox
+          ? inboxed
+              .filter(({ module }) => ran(module))
+              .map(({ inbox, module }) => [module.id, inbox])
+          : []
+      ),
+    [inbox, ran]
+  )
+  const views = useInbox(engine, fromInbox.size > 0, fromInbox)
+  const asked = useMemo(
+    () => [
+      ...watches
+        .filter(({ module }) => ran(module) && !fromInbox.has(module.id))
         .flatMap(({ watch, module }) =>
           projects.map(({ id }) => ({
             key: keyOf(module.id, id),
-            watch,
+            watch: watch.Watch as Drawn,
             project: id,
+            inboxed: false,
           }))
         ),
-    [host, modules, projects]
+      ...[...fromInbox].flatMap(([module, inbox]) =>
+        projects.map(({ id }) => ({
+          key: keyOf(module, id),
+          // Drawn only with what the inbox said of it.
+          watch: inbox.Watch as Drawn,
+          project: id,
+          inboxed: true,
+        }))
+      ),
+    ],
+    [ran, fromInbox, projects]
   )
   useEffect(() => {
     if (!says) return
@@ -145,17 +178,23 @@ export const Watches = memo(function Watches({
 
   return (
     <>
-      {asked.map(({ key, watch, project }) => (
-        <One
-          key={key}
-          id={key}
-          watch={watch}
-          engine={engine}
-          project={project}
-          host={host}
-          hear={hear}
-        />
-      ))}
+      {asked.map(({ key, watch, project, inboxed }) => {
+        // A list from the inbox is drawn once the inbox said it.
+        const viewed = views[key]
+        if (inboxed && !viewed) return null
+        return (
+          <One
+            key={key}
+            id={key}
+            watch={watch}
+            engine={engine}
+            project={project}
+            host={host}
+            hear={hear}
+            {...(viewed && { view: viewed.view })}
+          />
+        )
+      })}
       {host === undefined && <Elsewhere />}
     </>
   )
@@ -328,6 +367,10 @@ const NONE: readonly ProjectSummary[] = []
 /** What one Watch said about one Project. */
 type Heard = Report & { project: ProjectId }
 
+/** A Watch, or a module's list from its machine's inbox with what the
+ * inbox said of it (`view`). */
+type Drawn = ComponentType<WatchProps & { view?: unknown }>
+
 /** One Watch on one Project; what it said goes with it. */
 function One({
   id,
@@ -336,13 +379,15 @@ function One({
   project,
   host,
   hear,
+  view,
 }: {
   id: string
-  watch: Watch
+  watch: Drawn
   engine: Engine
   project: ProjectId
   host?: string
   hear: (key: string, heard?: Heard) => void
+  view?: unknown
 }) {
   const report = useCallback(
     (report: Report) => hear(id, { ...report, project }),
@@ -350,8 +395,14 @@ function One({
   )
   // It says what it lists itself, once drawn; leaving, it lists nothing.
   useEffect(() => () => hear(id), [hear, id])
-  const Watched = watch.Watch
+  const Watched = watch
   return (
-    <Watched engine={engine} project={project} host={host} report={report} />
+    <Watched
+      engine={engine}
+      project={project}
+      host={host}
+      report={report}
+      {...(view !== undefined && { view })}
+    />
   )
 }

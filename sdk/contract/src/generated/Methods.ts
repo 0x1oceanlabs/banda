@@ -10,6 +10,7 @@ import type { PullsMethods } from "./pulls/PullsMethods"
 import type { TerminalMethods } from "./terminal/TerminalMethods"
 import type { AppsMethods } from "./apps/AppsMethods"
 import type { BytesMethods } from "./bytes/BytesMethods"
+import type { CallsMethods } from "./calls/CallsMethods"
 import type { HarnessesMethods } from "./harnesses/HarnessesMethods"
 import type { KeysMethods } from "./keys/KeysMethods"
 import type { LookMethods } from "./look/LookMethods"
@@ -47,6 +48,7 @@ export type Methods = Prefixed<"projects", ProjectsMethods> &
   Prefixed<"terminal", TerminalMethods> &
   Prefixed<"apps", AppsMethods> &
   Prefixed<"bytes", BytesMethods> &
+  Prefixed<"calls", CallsMethods> &
   Prefixed<"harnesses", HarnessesMethods> &
   Prefixed<"keys", KeysMethods> &
   Prefixed<"look", LookMethods> &

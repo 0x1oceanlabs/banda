@@ -28,6 +28,7 @@ banda-updates = { path = "../platform/updates/engine" }
 banda-pulls = { path = "../apps/pulls/engine" }
 banda-sharing = { path = "../platform/sharing/engine" }
 banda-network = { path = "../platform/network/engine" }
+banda-calls = { path = "../platform/calls/engine" }
 banda-notifications = { path = "../platform/notifications/engine" }
 banda-workspaces = { path = "../platform/workspaces/engine" }
 banda-kernel = { path = "../kernel" }

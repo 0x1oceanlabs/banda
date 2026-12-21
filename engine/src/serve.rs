@@ -360,6 +360,8 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // Every engine part in the list of Apps (ADR 0062, decision 11).
     let carries = banda_agents::moving::Carries::new();
     let windows = banda_notifications::Windows::default();
+    let inboxes = banda_calls::Inboxes::default();
+    let doings = banda_agents::HeardDoings::default();
     let host = HostContext {
         places: &places,
         harnesses: &harnesses,
@@ -373,6 +375,8 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         apps: &installed,
         devices: &paired,
         windows: &windows,
+        inboxes: &inboxes,
+        doings: &doings,
         node: node.as_ref(),
         lays: &banda_agents::laying::LaysOut::new(),
         carries: &carries,
@@ -483,6 +487,12 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
             crate::calling::follow(places.clone(), kernel.clone(), person, teller)
         })
     };
+    // What waits for each Person, read as them for each window of theirs
+    // that asks (P4-5b).
+    {
+        let kernel = kernel.clone();
+        inboxes.open_with(move |person| crate::inbox::open(kernel.clone(), doings.clone(), person));
+    }
     let keeping = to_keep.map(|app| tokio::spawn(app::keep_open(app::Mac::of(&places), app)));
     let keeps = keeping.as_ref().map(tokio::task::JoinHandle::abort_handle);
 
