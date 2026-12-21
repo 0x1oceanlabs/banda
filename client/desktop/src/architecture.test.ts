@@ -540,7 +540,7 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["roma-day.spec.ts", 12],
   ["settings.spec.ts", 6],
   ["sidebar-card.spec.ts", 8],
-  ["sidebar-foot.spec.ts", 2],
+  ["sidebar-foot.spec.ts", 1],
   ["sidebar-group.spec.ts", 5],
   ["sidebar-hidden.spec.ts", 4],
   ["sidebar-inbox.spec.ts", 9],
