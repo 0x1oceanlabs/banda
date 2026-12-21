@@ -1025,7 +1025,7 @@ test("Terminal: terminal.toml's rows write the file, and a terminal open follows
   await page.screenshot({ path: "test-results/terminal-toml.png" })
 })
 
-test("Settings → Tiling shows the Flow, the widths and the rules and writes tiling.toml, and what is the screen's stays look.toml's (ADR 0127, decision 4)", async () => {
+test("The old window's Tiling shows the Flow and the widths and writes tiling.toml, and what is the screen's stays look.toml's (ADR 0127, decision 4)", async () => {
   window = await startWindow({
     old: true,
     files: {
@@ -1061,42 +1061,11 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
     "data-tip",
     /tiling\.toml:6$/
   )
-  // The Steps and the Heights are chips; the last one is not taken out.
-  // They are the file's, so the search brings each (ADR 0149).
-  await find(settings, "columns.presets")
-  const steps = settings.getByRole("list", { name: "Steps" })
-  await expect(steps.getByRole("listitem")).toHaveText([
-    "1/3",
-    "1/2",
-    "2/3",
-    "1",
-    "",
-  ])
-  await find(settings, "columns.heights")
-  const heights = settings.getByRole("list", { name: "Heights" })
-  await expect(heights.getByRole("listitem")).toHaveText(["1/2", ""])
-  await expect(heights.getByRole("button", { name: /^Remove/ })).toHaveCount(0)
   await expect(
     settings
       .locator('[data-key="columns.display"]')
       .getByRole("radio", { name: "stack" })
   ).toBeChecked()
-  // The rules the file has now, a row each: the kind as it names itself,
-  // then what the rule says. The file opens from their row alone.
-  const diff = settings.locator('[data-key="rule.git.diff"]')
-  await expect(diff).toContainText("Diff")
-  await expect(diff).toContainText("a third wide, below")
-  await expect(
-    settings.locator('[data-key="rule.terminal.terminal"]')
-  ).toContainText("2/5 wide")
-  await expect(
-    settings
-      .locator('[data-key="rule"]')
-      .getByRole("button", { name: "Open file" })
-  ).toBeVisible()
-  await expect(settings.getByRole("button", { name: "Open file" })).toHaveCount(
-    1
-  )
   await page.screenshot({ path: "test-results/settings-tiling.png" })
 
   // A step picked from the menu is written in the Tiling's file; what is
@@ -1142,6 +1111,108 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   await expect(menu).toContainText("2/5")
   expect(written()).toContain('default = "2/5"\n')
 
+  // What is the screen's stays in Appearance; the Flow left Agents.
+  // They are no rows there, and the search finds each (ADR 0149).
+  await find(settings, "columns.min")
+  await expect(
+    settings.getByRole("heading", { name: "Appearance" })
+  ).toBeVisible()
+  await expect(
+    settings
+      .locator('[data-key="columns.min"]')
+      .getByRole("button", { name: /^Reset / })
+  ).toHaveAttribute("data-tip", /look\.toml:2$/)
+  await find(settings, "columns.center")
+  await find(settings, "columns.snap")
+  await expect(settings.locator('[data-key="columns.default"]')).toHaveCount(0)
+  await toSection(settings, "Agents")
+  await expect(
+    settings.getByRole("heading", { name: "Agents", exact: true })
+  ).toBeVisible()
+  await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
+
+  // The search finds the Flow in the Tiling's section.
+  await page.keyboard.press("/")
+  await page.keyboard.type("flow")
+  await settings.getByRole("button", { name: /tiling\.toml · flow$/ }).click()
+  await expect(settings.getByRole("heading", { name: "Tiling" })).toBeVisible()
+  await settings.getByRole("button", { name: "Close Settings" }).click()
+
+  // The width chosen in Settings is the next column's: the Thread's is
+  // no longer alone, and both take the new width, two fifths.
+  await page.keyboard.press("Alt+Enter")
+  await expect.poll(() => sharesOf(thread)).toEqual([40, 40])
+})
+
+test("Layout shows the sidebar. Search finds and edits the Agent's steps and the tiles' heights, and shows the rules that tiling.toml keeps (#2742, walk 7)", async () => {
+  window = await startWindow({
+    files: {
+      "config/tiling.toml":
+        'flow = "free"\n\n[columns]\nheights = ["1/2"]\n\n' +
+        '[rule.git.diff]\nwidth = "1/3"\nopens = "below"\n\n' +
+        '[rule.terminal.terminal]\nwidth = "2/5"\n',
+    },
+  })
+  const { page, dir } = window
+  await cardTask(window)
+  const written = () => readFileSync(join(dir, "config/tiling.toml"), "utf8")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const settings = await openSettings(page)
+  const list = settings.getByRole("navigation", { name: "Settings sections" })
+  await list.getByRole("button", { name: "Layout", exact: true }).click()
+  await expect(settings.getByRole("tablist", { name: "Layout" })).toHaveCount(0)
+  await expect(settings.getByRole("tab", { name: "Tiling" })).toHaveCount(0)
+  await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
+  await pictures(window, "next-layout", [1440])
+
+  // The search finds the steps and the heights, and no row the new
+  // window does not read.
+  const field = settings.getByRole("textbox", { name: "Search settings" })
+  await field.fill("flow")
+  // Once the results show, none is the Flow.
+  await expect(
+    settings.getByRole("button", { name: / · / }).first()
+  ).toBeVisible()
+  await expect(settings.getByRole("button", { name: /· flow$/ })).toHaveCount(0)
+  await find(settings, "columns.presets")
+  await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
+  await expect(settings.getByRole("tab", { name: "Tiling" })).toHaveCount(0)
+  await pictures(window, "next-layout-search", [1440])
+  // The Steps and the Heights are chips; the last one is not taken out.
+  // They are the file's, so the search brings each (ADR 0149).
+  const steps = settings.getByRole("list", { name: "Steps" })
+  await expect(steps.getByRole("listitem")).toHaveText([
+    "1/3",
+    "1/2",
+    "2/3",
+    "1",
+    "",
+  ])
+  await find(settings, "columns.heights")
+  const heights = settings.getByRole("list", { name: "Heights" })
+  await expect(heights.getByRole("listitem")).toHaveText(["1/2", ""])
+  await expect(heights.getByRole("button", { name: /^Remove/ })).toHaveCount(0)
+  await heights.getByRole("button", { name: "Add to Heights" }).click()
+  const height = heights.getByRole("textbox", { name: "Add to Heights" })
+  await height.fill("2/3")
+  await height.press("Enter")
+  await expect.poll(written).toContain('heights = ["1/2", "2/3"]')
+  // The rules the file has now, a row each: the kind as it names itself,
+  // then what the rule says. The file opens from their row alone.
+  const diff = settings.locator('[data-key="rule.git.diff"]')
+  await expect(diff).toContainText("Diff")
+  await expect(diff).toContainText("a third wide, below")
+  await expect(
+    settings.locator('[data-key="rule.terminal.terminal"]')
+  ).toContainText("2/5 wide")
+  await expect(
+    settings
+      .locator('[data-key="rule"]')
+      .getByRole("button", { name: "Open file" })
+  ).toBeVisible()
+  await expect(settings.getByRole("button", { name: "Open file" })).toHaveCount(
+    1
+  )
   // A chip is added where its size puts it; a share already there, not
   // twice; and Backspace on a chip takes it out.
   await find(settings, "columns.presets")
@@ -1177,80 +1248,9 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   await adding.press("Escape")
   expect(written()).toContain('presets = ["1/4", "1/3", "1/2", "1"]')
 
-  // What is the screen's stays in Appearance; the Flow left Agents.
-  // They are no rows there, and the search finds each (ADR 0149).
-  await find(settings, "columns.min")
-  await expect(
-    settings.getByRole("heading", { name: "Appearance" })
-  ).toBeVisible()
-  await expect(
-    settings
-      .locator('[data-key="columns.min"]')
-      .getByRole("button", { name: /^Reset / })
-  ).toHaveAttribute("data-tip", /look\.toml:2$/)
-  await find(settings, "columns.center")
-  await find(settings, "columns.snap")
-  await expect(settings.locator('[data-key="columns.default"]')).toHaveCount(0)
-  await toSection(settings, "Agents")
-  await expect(
-    settings.getByRole("heading", { name: "Agents", exact: true })
-  ).toBeVisible()
-  await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
-
-  // The search finds the Flow in the Tiling's section.
-  await page.keyboard.press("/")
-  await page.keyboard.type("flow")
-  await settings.getByRole("button", { name: /tiling\.toml · flow$/ }).click()
-  await expect(settings.getByRole("heading", { name: "Tiling" })).toBeVisible()
-  await settings.getByRole("button", { name: "Close Settings" }).click()
-
-  // The width chosen in Settings is the next column's: the Thread's is
-  // no longer alone, and both take the new width, two fifths.
-  await page.keyboard.press("Alt+Enter")
-  await expect.poll(() => sharesOf(thread)).toEqual([40, 40])
-})
-
-test("in the new window Layout is the sidebar's alone, and a search for the Agent's steps or the tiles' heights lands on a Tiling page of what the new window reads, the steps, the heights and the rules; the old window's Tiling is as it was (#2742, walk 7)", async () => {
-  window = await startWindow({ old: true })
-  const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
-  await expect(page.locator("[data-next-card]")).toBeVisible()
-  await page.setViewportSize({ width: 1440, height: 900 })
-  const settings = await openSettings(page)
-  const list = settings.getByRole("navigation", { name: "Settings sections" })
-  await list.getByRole("button", { name: "Layout", exact: true }).click()
-  await expect(settings.getByRole("tablist", { name: "Layout" })).toHaveCount(0)
-  await expect(settings.getByRole("tab", { name: "Tiling" })).toHaveCount(0)
-  await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
-  await pictures(window, "next-layout", [1440])
-
-  // The search finds the steps and the heights, and no row the new
-  // window does not read.
-  const field = settings.getByRole("textbox", { name: "Search settings" })
-  await field.fill("flow")
-  // Once the results show, none is the Flow.
-  await expect(
-    settings.getByRole("button", { name: / · / }).first()
-  ).toBeVisible()
-  await expect(settings.getByRole("button", { name: /· flow$/ })).toHaveCount(0)
-  await find(settings, "columns.presets")
-  await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
-  await expect(settings.getByRole("tab", { name: "Tiling" })).toHaveCount(0)
-  await pictures(window, "next-layout-search", [1440])
-  await find(settings, "columns.heights")
-
-  // The old window's list and tabs are as they were.
-  await page.keyboard.press("Escape")
-  await expect(settings).toBeHidden()
-  window.banda("act", "window.next")
-  await expect(page.locator("[data-next-card]")).toHaveCount(0)
-  const again = await openSettings(page)
-  await toSection(again, "Tiling")
-  await expect(again.getByRole("tab", { name: "Sidebar" })).toBeVisible()
-  await expect(again.locator('[data-key="flow"]')).toBeVisible()
+  expect(written()).toContain('flow = "free"')
+  expect(written()).toContain('heights = ["1/2", "2/3"]')
+  expect(written()).toContain('[rule.git.diff]\nwidth = "1/3"\nopens = "below"')
 })
 
 test("a dialog whose button is off as it opens leaves Settings open as it closes, with the keys in it (#3240)", async () => {
