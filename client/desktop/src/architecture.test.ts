@@ -527,7 +527,6 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["keys.spec.ts", 7],
   ["motion.spec.ts", 1],
   ["overview.spec.ts", 5],
-  ["phone.spec.ts", 4],
   ["placing.spec.ts", 6],
   ["remote-panes.spec.ts", 2],
   ["roma-day.spec.ts", 12],
