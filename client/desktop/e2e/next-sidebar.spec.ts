@@ -631,3 +631,98 @@ test("in a narrow window the list shown in the card's place has the keys: the ar
   await expect(settings).toBeHidden()
   await expect(list).toBeFocused()
 })
+
+test("in a narrow window the list across the card has the keys again once what lay over it goes: the overview, a menu of the message box, or the question before a Pane closes (#4838)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card, composer } = await cardTask(window)
+  const sidebar = sidebarOf(page)
+  const list = sidebar.getByRole("listbox")
+  // A terminal in the Task's card runs a program, which is asked about.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  window.banda("act", "terminal.new")
+  const screen = card.getByRole("region", { name: "Terminal screen" })
+  await expect(screen).toHaveAttribute("data-state", "running")
+  await screen.click()
+  await page.keyboard.type("sleep 300")
+  await page.keyboard.press("Enter")
+  await expect(card.getByRole("tab", { name: /sleep/ })).toBeVisible()
+  await composer.click()
+  await sized(window, 700, 800)
+  await expect(sidebar).toBeHidden()
+
+  // The list comes under a menu, whose button it covers.
+  await card.getByRole("button", { name: /^Mode:/ }).click()
+  await expect(page.getByRole("menu")).toBeVisible()
+  window.banda("act", "sidebar.show")
+  await expect(sidebar).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toBeHidden()
+  await expect(list).toBeFocused()
+
+  const overview = page.getByRole("dialog", { name: /^Overview/ })
+  for (const back of ["Escape", "Alt+O"]) {
+    await page.keyboard.press("Alt+O")
+    await expect(overview).toBeVisible()
+    await page.keyboard.press(back)
+    await expect(overview).toBeHidden()
+    await expect(list).toBeFocused()
+  }
+
+  await cardOf(sidebar, "hello").click({ button: "right" })
+  await page.getByRole("menuitem", { name: /^Archive/ }).click()
+  const ask = page.getByRole("dialog", { name: "Close this Pane?" })
+  await expect(ask.getByRole("button", { name: /^Close/ })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(ask).toBeHidden()
+  await expect(list).toBeFocused()
+})
+
+test("in a narrow window Settings keeps the keys and stays as the list under it comes and goes, and a Task picked or begun there takes it away (#4838)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await cardTask(window)
+  const sidebar = sidebarOf(page)
+  await sized(window, 700, 800)
+  await expect(sidebar).toBeHidden()
+  await composer.click()
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  const open = async () => {
+    window.banda("act", "settings.open")
+    await expect.poll(inSettings).toBe(true)
+  }
+  const inSettings = () =>
+    settings
+      .evaluateAll(([one]) => one?.contains(document.activeElement))
+      .then(Boolean)
+  const toggled = async (shown: boolean) => {
+    await page.keyboard.press("Alt+A")
+    await expect(sidebar).toBeVisible({ visible: shown })
+    await page.waitForTimeout(200)
+  }
+  await open()
+  await toggled(true)
+  await toggled(false)
+  expect(await inSettings()).toBe(true)
+  await page.keyboard.press("Escape")
+  await expect(settings).toBeHidden()
+  await expect(composer).toBeFocused()
+
+  // The list first, then Settings over it.
+  await toggled(true)
+  await open()
+  await toggled(false)
+  expect(await inSettings()).toBe(true)
+
+  // Asked for from there, the Pane in front takes it away, and so does a
+  // new Task's, which only comes.
+  const tile = page.locator("[data-next-card] [data-tile]").first()
+  const entry = await tile.getAttribute("data-tile")
+  await toggled(true)
+  window.banda("act", "pane.pick", "--args", JSON.stringify({ entry }))
+  await expect(settings).toBeHidden()
+  await expect(sidebar).toBeVisible()
+  await open()
+  await page.keyboard.press("Alt+N")
+  await expect(settings).toBeHidden()
+})

@@ -11,6 +11,6 @@ export {
   Layered,
   useTop,
   useTopFollows,
-  useTopSettles,
+  useTopStands,
 } from "./use-top"
 export { type TopAsked, TopPart, useTops } from "./part"
