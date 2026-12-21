@@ -16,14 +16,17 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import {
+  cardTask,
   countNotes,
   desktopOf,
+  draftTask,
   firstThread,
   GLASS,
   newProject,
   placeOf,
   sendAndLeave,
   setInFront,
+  sidebarOf,
   startWindow,
   wallpaper,
   type Window,
@@ -73,8 +76,8 @@ async function shots({ dir, page }: Window, name: string) {
     }
 }
 
-/** A window with a Thread of Work started, and a draft of lab after it,
- * on Fake AI and Other AI. */
+/** The old window, the one with a Flow, with a Thread of Work started, and
+ * a draft of lab after it, on Fake AI and Other AI. */
 async function withTwoProjects() {
   window = await startWindow({
     old: true,
@@ -88,12 +91,7 @@ async function withTwoProjects() {
   await composer.press("Enter")
   await expect(page.getByText("You said: hello")).toBeVisible()
   await newProject(page, "lab")
-  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
-  return {
-    window,
-    page,
-    sidebar,
-  }
+  return { window, page }
 }
 
 test("the Flow on the bar, and its menu: the one in force checked, its key beside the two it goes between", async () => {
@@ -124,7 +122,11 @@ test("the Flow on the bar, and its menu: the one in force checked, its key besid
 })
 
 test("the foot keeps the gear and the view; the bar's logo shows and hides the sidebar; the Banda menu's root holds the sidebar's toggle, the key sheet and the theme, and the theme writes look.toml", async () => {
-  const { window, page, sidebar } = await withTwoProjects()
+  window = await startWindow({ look: `mode = "dark"\n${STILL}` })
+  await wide(window)
+  const { page } = window
+  const sidebar = sidebarOf(page)
+  await cardTask(window)
   const html = page.locator("html")
   const file = join(window.dir, "config/look.toml")
 
@@ -244,15 +246,15 @@ test("the foot keeps the gear and the view; the bar's logo shows and hides the s
 // notice on the desktop, and still lands in Your turn. The bell and the
 // logo's small one are crossed. Turned off, nothing is played back.
 test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast and no notice, and still lands in Your turn; both bells are crossed", async () => {
-  window = await startWindow({ old: true, look: `mode = "dark"\n${STILL}` })
+  window = await startWindow({ look: `mode = "dark"\n${STILL}` })
   await wide(window)
   const { app, page, banda } = window
   const html = page.locator("html")
-  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+  const sidebar = sidebarOf(page)
   const logo = page
     .getByRole("banner")
     .getByRole("button", { name: /^Banda(:|$)/ })
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   const notes = await countNotes(page)
 
   // The bell, uncrossed, on the Bar; none in the foot.
@@ -317,7 +319,7 @@ test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast a
   await sendAndLeave(page, composer, "slow hello")
   const card = sidebar.getByRole("option", { name: /slow hello/ })
   await expect(card.getByRole("img", { name: "Done" })).toBeVisible()
-  await expect(placeOf(sidebar, "Tasks")).toHaveText([
+  await expect(placeOf(sidebar, "Your turn")).toHaveText([
     /^Your turn/,
     /slow hello/,
   ])
