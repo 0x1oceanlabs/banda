@@ -18,6 +18,7 @@ import {
 } from "react"
 import {
   AppState,
+  BackHandler,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -40,7 +41,8 @@ import { behind, settled } from "./losses"
 import { Fade, Glass, Notice } from "./glass"
 import { Icon, Mark, Sign } from "./icons"
 import { dim, sheet, size, tone, type, useLook, weight } from "./look"
-import { forget, kept, pair, type Paired } from "./pairing"
+import { kept, owner, pair, type Paired } from "./pairing"
+import { PublicKey, Settings } from "./settings"
 import { start } from "./start"
 import {
   type Chose,
@@ -62,6 +64,7 @@ import {
   listSaid,
   pairSaid,
   rowSaid,
+  settingsSaid,
   startSaid,
   titleSaid,
   TRY_NOW,
@@ -165,25 +168,30 @@ function Linked({
   shown: Shown
 }) {
   const [paired, setPaired] = useState(() => kept(native))
-  const written = useMemo(() => drafts(native), [native])
-  // What was written for one machine's Tasks is not another's. Once the
-  // screens are gone, so after an open box kept its draft as it closed.
-  useEffect(() => {
-    if (!paired) written.clear()
-  }, [paired, written])
-  return paired ? (
+  const [again, setAgain] = useState(false)
+  const written = useMemo(
+    () => paired && drafts(native, owner(paired)),
+    [native, paired]
+  )
+  const cancel = useCallback(() => setAgain(false), [])
+  return paired && written && !again ? (
     <Tasks
       link={link}
       paired={paired}
       shown={shown}
       drafts={written}
-      onForget={() => {
-        forget(native)
-        setPaired(undefined)
-      }}
+      onPair={() => setAgain(true)}
     />
   ) : (
-    <Pair native={native} link={link} onPaired={setPaired} />
+    <Pair
+      native={native}
+      link={link}
+      onCancel={paired ? cancel : undefined}
+      onPaired={(next) => {
+        setPaired(next)
+        setAgain(false)
+      }}
+    />
   )
 }
 
@@ -191,10 +199,12 @@ function Pair({
   native,
   link,
   onPaired,
+  onCancel,
 }: {
   native: Native
   link: Link
   onPaired: (paired: Paired) => void
+  onCancel?: () => void
 }) {
   const [text, setText] = useState("")
   const [asking, setAsking] = useState(false)
@@ -203,9 +213,22 @@ function Pair({
   // An asking the Person leaves is ended at the door.
   const stop = useRef<() => void>(undefined)
   useEffect(() => () => stop.current?.(), [])
+  const leave = useCallback(() => {
+    stop.current?.()
+    stop.current = undefined
+    onCancel?.()
+  }, [onCancel])
+  useEffect(() => {
+    if (!onCancel) return
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      leave()
+      return true
+    })
+    return () => back.remove()
+  }, [leave, onCancel])
 
   const ask = () => {
-    if (asking) return
+    if (stop.current) return
     let asked: ReturnType<typeof pair>
     try {
       asked = pair(native, link, text, NAME, (now, relay, paired) => {
@@ -213,7 +236,11 @@ function Pair({
         stop.current = undefined
         if (paired) return onPaired(paired)
         setAsking(false)
-        setSaid(notPaired(now, relay, link.why()))
+        setSaid(
+          now.state === "paired"
+            ? pairSaid.notKept
+            : notPaired(now, relay, link.why())
+        )
       })
     } catch (error) {
       return setSaid(error instanceof Error ? error.message : String(error))
@@ -248,6 +275,16 @@ function Pair({
         {asking ? pairSaid.pairing : pairSaid.pair}
       </Main>
       {said ? <Text style={styles.calm}>{said}</Text> : null}
+      {onCancel ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={leave}
+          style={styles.cancel}
+        >
+          <Text style={styles.act}>{pairSaid.cancel}</Text>
+        </Pressable>
+      ) : null}
+      <PublicKey value={link.key} />
     </Hello>
   )
 }
@@ -257,13 +294,13 @@ function Tasks({
   paired,
   shown,
   drafts,
-  onForget,
+  onPair,
 }: {
   link: Link
   paired: Paired
   shown: Shown
   drafts: Drafts
-  onForget: () => void
+  onPair: () => void
 }) {
   const engine = useMemo(
     () =>
@@ -393,6 +430,7 @@ function Tasks({
   // What floats over the list's end, New and a notice with it: the list
   // ends clear of it.
   const [foot, setFoot] = useState(0)
+  const [settings, setSettings] = useState(false)
   const back = useCallback(() => setFront(0), [])
   const started = useCallback(
     (project: ProjectId, task: string) =>
@@ -483,7 +521,7 @@ function Tasks({
                 <Pressable
                   accessibilityRole="button"
                   hitSlop={size.s3}
-                  onPress={onForget}
+                  onPress={onPair}
                 >
                   <Text style={styles.act}>{listSaid.pairAgain}</Text>
                 </Pressable>
@@ -499,21 +537,44 @@ function Tasks({
               ) : null}
             </Notice>
           ) : null}
-          {into ? (
+          <View pointerEvents="box-none" style={styles.actions}>
             <Pressable
-              accessibilityLabel={startSaid.title}
+              accessibilityLabel={settingsSaid.title}
               accessibilityRole="button"
-              onPress={() => {
-                setChose({ starts: into })
-                setFront(1)
-              }}
-              style={styles.newAt}
+              onPress={() => setSettings(true)}
             >
-              <Glass pressed style={styles.new}>
-                <Icon name="plus" color={look.foreground} at={size.glyph} />
-                <Text style={styles.newText}>{startSaid.new}</Text>
+              <Glass pressed style={styles.settings}>
+                <Icon name="settings" color={look.foreground} at={size.glyph} />
               </Glass>
             </Pressable>
+            {into ? (
+              <Pressable
+                accessibilityLabel={startSaid.title}
+                accessibilityRole="button"
+                onPress={() => {
+                  setChose({ starts: into })
+                  setFront(1)
+                }}
+              >
+                <Glass pressed style={styles.new}>
+                  <Icon name="plus" color={look.foreground} at={size.glyph} />
+                  <Text style={styles.newText}>{startSaid.new}</Text>
+                </Glass>
+              </Pressable>
+            ) : null}
+          </View>
+          {settings ? (
+            <Settings
+              machines={[
+                {
+                  name: machine ?? listSaid.machine,
+                  open: status.state === "open",
+                },
+              ]}
+              publicKey={link.key}
+              onPair={onPair}
+              onClose={() => setSettings(false)}
+            />
           ) : null}
         </View>
       </View>
@@ -730,7 +791,19 @@ const useStyles = sheet((look) => ({
   },
   noticeText: { ...type.ui, color: look.muted },
   act: { ...type.ui, color: look.foreground, fontWeight: weight.medium },
-  newAt: { alignSelf: "flex-end" },
+  cancel: { minHeight: size.touch, justifyContent: "center" },
+  actions: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  settings: {
+    alignItems: "center",
+    borderRadius: size.full,
+    height: size.capsule,
+    justifyContent: "center",
+    width: size.capsule,
+  },
   new: {
     alignItems: "center",
     borderRadius: size.full,

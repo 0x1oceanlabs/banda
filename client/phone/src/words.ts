@@ -60,6 +60,21 @@ export const listSaid = {
   pairAgain: "Pair again",
 }
 
+/** Settings on the phone. The machine owns the list of allowed devices. */
+export const settingsSaid = {
+  title: "Settings",
+  done: "Done",
+  machines: "Machines",
+  phone: "This phone",
+  key: "Public device key",
+  select: "Touch and hold to copy this key for the person who runs your relay.",
+  on: "Connected",
+  off: "Not connected",
+  change:
+    "A new invitation replaces this connection. Your drafts stay with their machine.",
+  rest: "The rest of Banda’s settings are on your computers.",
+}
+
 /** The Pair screen's words. */
 export const pairSaid = {
   title: "Banda",
@@ -68,6 +83,9 @@ export const pairSaid = {
   link: "Invitation link",
   pair: "Pair",
   pairing: "Pairing…",
+  cancel: "Cancel",
+  notKept:
+    "This phone could not save the pairing. Check its storage and try a fresh invitation.",
   /** The link did not start: the device's key was not given. */
   noStart: "Banda could not start",
   noKey: (why: string) =>

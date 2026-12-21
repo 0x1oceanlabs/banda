@@ -21,6 +21,7 @@ Task as the page under a bar of its own.
 | `src/glass.tsx` | Glass, the control layer's material, and never the content's: the system's Liquid Glass where the phone has it (`expo-glass-effect`), a solid material where it does not, Android among them |
 | `src/icons.tsx`, `src/marks.ts` | The frame's few icons, and Banda's Mark by the state it shows. `scripts/marks.mjs` writes the Marks from the kit's drawing (`docs/design/kit/mark.js`), and a test holds them to it |
 | `src/frame.tsx` | The screens: pair, then the machine's screens side by side, the list of Tasks and a Task beside it, paged by a swipe |
+| `src/settings.tsx` | Settings beside New, with the connected machines, the public device key for relay admission, and Pair again |
 | `src/screens.ts` | The list's groups and a row's Mark, by where the engine says a Task stands (`stands`), and what the second screen holds (the Task chosen, else the first that waits, else the latest; or a Task being started), the count beside its back, and the page's route to it |
 | `src/task.tsx` | The second screen: the frame's bar, with the title the page says, over the page, over the message box. One view of the page serves every Task: its route changes |
 | `src/message.tsx`, `src/box.ts` | The message box and its rule: what is written, what is on its way, what did not go. The page sends it (`Bridge.written`): the frame asks the machine to send nothing, and a test holds that |
@@ -38,6 +39,14 @@ The device's key is an Ed25519 seed. On Android it lies in the app's folder
 sealed by an AES-GCM key of the Keystore; on iOS it is an item of the
 Keychain, this device's alone. The pairing (the device, the host key, the
 machine's address) is a text in the app's folder, and is no secret.
+
+Settings opens from the Inbox. Pair again takes a new invitation on
+the same phone. The existing connection is replaced only once the new
+machine has proved its identity and the phone has saved its answer.
+Cancel returns to the previous Inbox. Drafts are kept separately by
+host key and device ID, including any from an older build. Pair again
+does not revoke the device on the previous machine. The Person can
+remove it in that machine's Devices settings.
 
 When Banda's relay does not yet know the phone's key, Pair asks the
 Person to have the phone added and scan a fresh invitation (#4971).
