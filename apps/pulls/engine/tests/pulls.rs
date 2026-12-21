@@ -155,9 +155,9 @@ fn gh(root: &Path, answer: &Value) -> PathBuf {
     gh_of(root, &script)
 }
 
-/// `script` as the `gh` of `root`. Another process writes it: a test
-/// beside this one that forks as this one wrote it would hold it open, and
-/// it would not start, "Text file busy".
+/// `script` as the `gh` of `root`. Another process writes it: written
+/// here, a fork of a test beside this one may hold it open as it starts,
+/// "Text file busy".
 #[cfg(unix)]
 fn gh_of(root: &Path, script: &str) -> PathBuf {
     let (written, path) = (root.join("gh.sh"), root.join("gh"));
@@ -311,6 +311,18 @@ impl World {
         }
         panic!("the list never came: {}", self.list().await);
     }
+}
+
+/// Until `so` holds, within ten seconds, or fails saying `what` never did.
+#[cfg(unix)]
+async fn eventually(what: &str, so: impl AsyncFn() -> bool) {
+    for _ in 0..200 {
+        if so().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("never: {what}");
 }
 
 #[cfg(unix)]
@@ -524,13 +536,8 @@ async fn news(world: &World, url: &str) -> Vec<(String, String)> {
 /// the link is kept is kept on no link.
 #[cfg(unix)]
 async fn asked_to_wait(world: &World, url: &str) {
-    for _ in 0..200 {
-        if !news(world, url).await.is_empty() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("pulls never asked that the Task wait");
+    let asked = async || !news(world, url).await.is_empty();
+    eventually("pulls asks that the Task wait", asked).await;
 }
 
 /// GitHub's answer for #7 with `head` as its head's commit, and `state`.
@@ -597,17 +604,11 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     // Read and kept with no list asked for, as a list reads it itself: red
     // already, as it was linked, it is the baseline.
     let store = world.store();
-    let kept = || -> bool {
+    let kept = async || -> bool {
         let any = "SELECT EXISTS (SELECT 1 FROM pulls_read)";
         store.query_row(any, [], |row| row.get(0)).unwrap()
     };
-    for _ in 0..100 {
-        if kept() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    assert!(kept(), "it was not read with no window");
+    eventually("it is read with no window", kept).await;
     assert_eq!(news(&world, pull).await.len(), 1, "only the wait it asked");
 
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
@@ -1079,6 +1080,7 @@ mod posting {
     }
 
     fn gh_by_answer(root: &Path) -> PathBuf {
+        // For its `answer.json`.
         gh_that_posts(root);
         let script = format!(
             r#"#!/bin/sh
