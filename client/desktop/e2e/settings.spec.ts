@@ -5,13 +5,14 @@ import {
   toSection,
   bandaMenu,
   cardTask,
+  draftTask,
   firstThread,
-  FREE,
-  newTile,
-  openNew,
+  lineOf,
+  nextCard,
   pictures,
   sharesOf,
   startWindow,
+  terminalIn,
   textOf,
   type Window,
 } from "./window"
@@ -616,14 +617,13 @@ test("Keys: the lines of keys.toml, a key changed and taken out, and the reset c
     .toBe('[binds]\n# mine\n"Alt+Q" = "pane.close"\n')
 })
 
-test("the Sheet is the one top layer: it has the keys while it shows, Esc and Alt+W take it, and going to a Pane or the overview puts it away (ADR 0102, decision 5)", async () => {
-  window = await startWindow({ old: true })
+test("the Sheet is the one top layer: it has the keys while it shows, Esc and Alt+W take it, and going to a Task, the overview or the Drawer puts it away (ADR 0102, decision 5)", async () => {
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await expect(composer).toBeFocused()
   const settings = settingsIn(page)
   const search = settings.getByRole("textbox", { name: "Search settings" })
-  const tile = page.locator("section[data-tile][data-focused=true]")
 
   // Esc in the search clears it first, and the next takes the Sheet
   // away; the keys go back to the composer they came from. The settings
@@ -642,7 +642,7 @@ test("the Sheet is the one top layer: it has the keys while it shows, Esc and Al
   await expect(composer).toBeFocused()
 
   // A search result pressed goes as the row comes, and the keys stay in
-  // the Sheet: Alt+W takes it away, not the Thread behind it.
+  // the Sheet: Alt+W takes it away, not the draft behind it.
   await openSettings(page)
   await expect(settings).toBeFocused()
   await page.keyboard.press("/")
@@ -658,7 +658,7 @@ test("the Sheet is the one top layer: it has the keys while it shows, Esc and Al
 
   // The sidebar's gear goes to it where it is, and brings the keys back
   // in; opened from the gear, a button pressed on the way, Esc gives them
-  // back to the Thread's composer, where they were (ADR 0110, step 3).
+  // back to the draft's composer, where they were (ADR 0110, step 3).
   const gear = page
     .getByRole("complementary", { name: "Sidebar" })
     .getByRole("button", { name: "Settings" })
@@ -691,32 +691,34 @@ test("the Sheet is the one top layer: it has the keys while it shows, Esc and Al
   // overview, the Sheet gives them back to it as it goes.
   await openSettings(page)
   await page.keyboard.press("Alt+KeyO")
-  const overview = page.getByRole("dialog", { name: "Overview" })
-  await expect(overview).toBeFocused()
+  const overview = page.locator("[data-overview]")
+  const finds = overview.getByRole("textbox", { name: "Find a Task or a Pane" })
+  await expect(finds).toBeFocused()
   await expect(settings).toHaveCount(0)
   await openSettings(page)
   await expect(settings).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(settings).toHaveCount(0)
-  await expect(overview).toBeFocused()
+  await expect(finds).toBeFocused()
   await page.keyboard.press("Escape")
-  await expect(page.locator("[data-overview-state]")).toHaveCount(0)
+  await expect(overview).toHaveCount(0)
 
-  // So does a new Thread, which types what comes next.
+  // A new Task puts it away, and types what comes next.
+  await cardTask(window)
   await openSettings(page)
   await page.keyboard.press("Alt+Enter")
   await expect(settings).toHaveCount(0)
-  const fresh = tile.getByRole("textbox", { name: "Message to Fake AI" })
+  const fresh = nextCard(page).getByRole("textbox", {
+    name: "Message to Fake AI",
+  })
   await expect(fresh).toBeFocused()
   await expect(fresh).toHaveText("")
   await page.keyboard.type("typed")
   await expect(fresh).toHaveText("typed")
 
-  // A pick in the sidebar puts it away too, even of the Thread in front.
+  // A pick in the sidebar puts it away too, even of the Task in front.
   await page.keyboard.press("Enter")
-  const row = page
-    .getByRole("complementary", { name: "Sidebar" })
-    .getByRole("option", { name: /^typed,/ })
+  const row = lineOf(page, "typed")
   await expect(row).toBeVisible()
   await openSettings(page)
   // The Sheet stands in the window's centre, over the sidebar's far
@@ -753,23 +755,18 @@ test("the Sheet is the one top layer: it has the keys while it shows, Esc and Al
   await expect(settings).toBeVisible()
 })
 
-test("Usage never becomes a tile: the launcher and an empty workspace leave it out (ADR 0102, decision 5)", async () => {
-  window = await startWindow({ old: true })
+test("Usage never becomes a Pane: the draft's \"Or open\" and the card's + leave it out (ADR 0102, decision 5)", async () => {
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
-  const launcher = await newTile(page)
-  await expect(launcher).toHaveAttribute("data-focused", "true")
-  await expect(launcher.getByRole("button", { name: /New Task/ })).toBeVisible()
-  await expect(launcher.getByRole("button", { name: /Usage/ })).toHaveCount(0)
-  await page.keyboard.press("Alt+KeyW")
-  await expect(launcher).toHaveCount(0)
+  const { thread } = await draftTask(window)
+  const open = thread.getByRole("group", { name: "Or open" })
+  await expect(open.getByRole("button", { name: "Terminal" })).toBeVisible()
+  await expect(open.getByRole("button", { name: /Usage/ })).toHaveCount(0)
 
-  await page.getByRole("button", { name: "New workspace" }).click()
-  const empty = page.getByRole("main")
-  await expect(
-    empty.locator("[data-start]").getByRole("group", { name: "Or open" })
-  ).toBeVisible()
-  await expect(empty.getByRole("button", { name: /Usage/ })).toHaveCount(0)
+  const { card } = await cardTask(window)
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await expect(page.getByRole("menuitem", { name: "Terminal" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: /Usage/ })).toHaveCount(0)
 })
 
 test("Keys: the main key moves Banda's keys, and the Person's lines with it (ADR 0068)", async () => {
@@ -809,17 +806,20 @@ test("Keys: the main key moves Banda's keys, and the Person's lines with it (ADR
 })
 
 test("New terminal: Ctrl+Alt+Enter opens a shell, and its keys can be assigned, changed and freed", async () => {
-  window = await startWindow({ old: true, files: FREE })
+  window = await startWindow()
   const { page, dir } = window
   const file = join(dir, "config/keys.toml")
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeFocused()
   const screens = page.getByRole("region", { name: "Terminal screen" })
+  // The Task's terminals, each a tab beside its Agent; the one in front
+  // is drawn.
+  const tabs = nextCard(page).locator("[data-carries]")
 
   // The default key opens a working shell in the focused Project. Another
   // press from the terminal opens another shell, rather than typing in it.
   await page.keyboard.press("Control+Alt+Enter")
-  await expect(screens).toHaveCount(1)
+  await expect(tabs).toHaveCount(1)
   await expect(screens).toHaveAttribute("data-state", "running")
   await screens.click()
   await page.keyboard.type("pwd > terminal-folder.txt")
@@ -828,12 +828,12 @@ test("New terminal: Ctrl+Alt+Enter opens a shell, and its keys can be assigned, 
     .poll(() => textOf(join(dir, "root/Work/terminal-folder.txt")).trim())
     .toBe(join(dir, "root/Work"))
   await page.keyboard.press("Control+Alt+Enter")
-  await expect(screens).toHaveCount(2)
-  await expect(screens.last()).toHaveAttribute("data-state", "running")
+  await expect(tabs).toHaveCount(2)
+  await expect(screens).toHaveAttribute("data-state", "running")
   await page.keyboard.press("Alt+KeyW")
-  await expect(screens).toHaveCount(1)
+  await expect(tabs).toHaveCount(1)
   await page.keyboard.press("Alt+KeyW")
-  await expect(screens).toHaveCount(0)
+  await expect(tabs).toHaveCount(0)
 
   // New terminal is in the same key sheet as every other action. A key
   // assigned there is a line in Settings > Keys, ready to change.
@@ -876,15 +876,15 @@ test("New terminal: Ctrl+Alt+Enter opens a shell, and its keys can be assigned, 
   // The previous key is gone; the new one and the default both work.
   await page.keyboard.press("F8")
   await page.keyboard.press("Control+Alt+KeyT")
-  await expect(screens).toHaveCount(1)
+  await expect(tabs).toHaveCount(1)
   await expect(screens).toHaveAttribute("data-state", "running")
   await page.keyboard.press("Control+Alt+Enter")
-  await expect(screens).toHaveCount(2)
-  await expect(screens.last()).toHaveAttribute("data-state", "running")
+  await expect(tabs).toHaveCount(2)
+  await expect(screens).toHaveAttribute("data-state", "running")
   await page.keyboard.press("Alt+KeyW")
-  await expect(screens).toHaveCount(1)
+  await expect(tabs).toHaveCount(1)
   await page.keyboard.press("Alt+KeyW")
-  await expect(screens).toHaveCount(0)
+  await expect(tabs).toHaveCount(0)
 
   // Freeing its default leaves only the custom key in force, at once.
   await page.keyboard.press("Alt+KeyK")
@@ -905,7 +905,7 @@ test("New terminal: Ctrl+Alt+Enter opens a shell, and its keys can be assigned, 
   await composer.click()
   await page.keyboard.press("Control+Alt+Enter")
   await page.keyboard.press("Control+Alt+KeyT")
-  await expect(screens).toHaveCount(1)
+  await expect(tabs).toHaveCount(1)
   await expect(screens).toHaveAttribute("data-state", "running")
 })
 
@@ -982,16 +982,11 @@ test("The first run asks to share once, nothing ticked, after the first Project;
 
 test("Terminal: terminal.toml's rows write the file, and a terminal open follows it (ADR 0047)", async () => {
   window = await startWindow({
-    old: true,
     files: { "config/terminal.toml": '[cursor]\nstyle = "bar"\n' },
   })
   const { page, dir } = window
   const file = join(dir, "config/terminal.toml")
-  await firstThread(page)
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
-  await openNew(page, "Terminal")
-  const screen = page.getByRole("region", { name: "Terminal screen" })
-  await expect(screen).toHaveAttribute("data-state", "running")
+  const screen = await terminalIn(window)
   await screen.click()
   await page.keyboard.type("echo 'a -> b => c != d'")
   await page.keyboard.press("Enter")
