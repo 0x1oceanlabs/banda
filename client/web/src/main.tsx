@@ -24,7 +24,7 @@ import { settingsThrough } from "./settings/write"
 import { device } from "./boot"
 import { phoneSays } from "./boot/phone"
 import { DIRECTORY } from "./directory"
-import { oneOf, oneRoute } from "@banda/contract/one"
+import { oneOf } from "@banda/contract/one"
 
 // Whether the page is in Banda's desktop window, which alone draws a page
 // in it: a browser's is at a machine's door.
@@ -135,7 +135,8 @@ function open(engine: Engine) {
             const hosts = hostsBeside(engine)
             // The route can change while One loads, before the first draw.
             const drawn = () => {
-              const shown = oneOf(location.hash)
+              const route = location.hash
+              const shown = oneOf(route)
               if (!shown) {
                 location.reload()
                 return null
@@ -145,7 +146,7 @@ function open(engine: Engine) {
                   <One
                     engine={engine}
                     shown={shown}
-                    said={phoneSays?.(oneRoute(shown)) ?? IN_TAB}
+                    said={phoneSays?.(route) ?? IN_TAB}
                   />
                 </HostsContext>
               )
