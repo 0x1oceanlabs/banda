@@ -1408,6 +1408,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   at the pointer and pans; with none, the picture fitted. A reply's
   picture by a whole path is a file, shown through `show.file@1` the same
   two ways, its buttons above it; the chat draws no viewer of its own.
+  Until a message is sent, Quick Look counts and steps through its
+  attachments separately. Once sent, the pictures join the Thread's blocks.
 - **A reply's table shows about ten rows in the Thread** (ADR 0193,
   decision 1; `MarkdownTable` of `@banda/ui`): it scrolls inside, its
   header and first column kept, Copy above it (TSV and HTML), and under a

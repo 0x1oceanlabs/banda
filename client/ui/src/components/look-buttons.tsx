@@ -28,7 +28,7 @@ export function takeLooked(): HTMLElement | null {
 
 /**
  * Steps Quick Look from `from`, the block it shows, to the one `by` before
- * or after, in the order its Pane draws them: images, tables, diagrams and
+ * or after in its group, in drawing order: images, tables, diagrams and
  * Visuals, each opened as its own Quick Look button opens it, so each
  * keeps its own road (#3654). Whether a block opened what Quick Look
  * shows: then the key was a step, even at the first or the last.
@@ -50,7 +50,7 @@ export function stepLook(from: HTMLElement | null, by: 1 | -1): boolean {
   return true
 }
 
-/** Where `from`, the block Quick Look shows, stands among its Pane's,
+/** Where `from`, the block Quick Look shows, stands in its group,
  * from 1, as "2 / 3" says it; none when no block opened it. */
 export function lookPlace(
   from: HTMLElement | null
@@ -61,13 +61,18 @@ export function lookPlace(
   return at < 0 ? null : { at: at + 1, of: blocks.length }
 }
 
-/** The blocks of the tile `from` is in, in the order it draws them; none
- * outside a tile. */
-const blocksBeside = (from: HTMLElement) => [
-  ...(from
-    .closest("[data-tile], [data-peek]")
-    ?.querySelectorAll<HTMLElement>("[data-quick-look]") ?? []),
-]
+/** A tile's blocks step together unless a part of it, such as a draft,
+ * forms its own group. Keep that group out of the surrounding one too. */
+const groupOf = (block: HTMLElement) =>
+  block.closest("[data-quick-look-group], [data-tile], [data-peek]")
+
+function blocksBeside(from: HTMLElement) {
+  const group = groupOf(from)
+  if (!group) return []
+  return [...group.querySelectorAll<HTMLElement>("[data-quick-look]")].filter(
+    (block) => groupOf(block) === group
+  )
+}
 
 const shown = (block: HTMLElement) => block.checkVisibility?.() ?? true
 

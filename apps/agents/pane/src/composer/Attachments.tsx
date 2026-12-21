@@ -19,7 +19,7 @@ import {
   UNNAMED,
 } from "./images"
 import { type ImageReader, useUrl } from "../entries/parts/MessageImages"
-import { useLookImage } from "../image/look"
+import { useImageButton } from "../image/look"
 import { imageGone, useDraftImages } from "./drafts"
 
 /** One image a Person added, for `agents.attach`: its kind, its name and
@@ -182,7 +182,11 @@ export function AttachmentList({
 }) {
   if (adding.length === 0) return null
   return (
-    <ul aria-label="Images to send" className="flex flex-wrap gap-2">
+    <ul
+      data-quick-look-group=""
+      aria-label="Images to send"
+      className="flex flex-wrap gap-2"
+    >
       {adding.map((one) => (
         <li key={one.key}>
           <Attachment one={one} reader={reader} onRemove={remove} />
@@ -205,7 +209,7 @@ function Attachment({
   const read = useUrl(reader, image?.id)
   const url = given ?? read
   const called = name || UNNAMED
-  const look = useLookImage()
+  const button = useImageButton(image, called)
   return (
     <Thumbnail
       title={url === null ? `${called} could not be shown.` : called}
@@ -214,15 +218,10 @@ function Attachment({
       )}
     >
       {url &&
-        // Looked at once the engine keeps it, by its id: a URL here is the
-        // whole picture in base64, too much for a Pane's args.
-        (look && image ? (
+        (button ? (
           <button
             type="button"
-            aria-label={`Quick Look ${called}`}
-            onClick={() =>
-              look({ image: image.id, name: called, mime: image.mime })
-            }
+            {...button}
             className="block size-full cursor-zoom-in rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <ThumbnailImage src={url} alt={called} />

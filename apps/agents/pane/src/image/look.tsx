@@ -4,6 +4,8 @@
  */
 import { createContext, useContext } from "react"
 import type { ProjectId } from "@banda/contract"
+import type { Image } from "@banda/contract/agents"
+import { lookedFrom } from "@banda/ui/components/look-buttons"
 import type { PaneProps } from "@banda/ui/pane"
 import type { ImageArgs } from "./ImagePane"
 
@@ -24,8 +26,19 @@ export function ImageLook({
   return <Look value={look}>{children}</Look>
 }
 
-export function useLookImage(): LookImage | null {
-  return useContext(Look)
+/** A thumbnail opens by the id the engine keeps. Quick Look steps from
+ * the button that asked, whether the image is in a draft or a message. */
+export function useImageButton(image: Image | undefined, name: string) {
+  const look = useContext(Look)
+  if (!look || !image) return null
+  return {
+    "data-quick-look": "",
+    "aria-label": `Quick Look ${name}`,
+    onClick(event: React.MouseEvent<HTMLElement>) {
+      lookedFrom(event.currentTarget)
+      look({ image: image.id, name, mime: image.mime })
+    },
+  }
 }
 
 /** The host's look, as a Pane runs actions: through `agents.image.show`,

@@ -129,6 +129,71 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await expect(cardTab(page, "Table")).toHaveAttribute("aria-selected", "true")
 })
 
+test("Quick Look steps through draft pictures apart from the Thread until the message is sent (#4937)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  const { thread, composer } = await draftTask(window)
+  await composer.fill("Compare:\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nEnd.")
+  await composer.press("Enter")
+  const table = thread.getByRole("button", { name: "Quick Look", exact: true })
+  await expect(table).toBeVisible()
+
+  const dot = join(dir, "dot.png")
+  writeFileSync(dot, Buffer.from(DOT, "base64"))
+  await thread
+    .locator('input[type="file"]')
+    .setInputFiles([join(import.meta.dirname, "shot.png"), dot])
+  const draft = thread.getByRole("list", { name: "Images to send" })
+  const first = draft.getByRole("button", { name: "Quick Look shot.png" })
+  const second = draft.getByRole("button", { name: "Quick Look dot.png" })
+  await expect(second).toBeVisible()
+  await composer.fill("My draft")
+  const peek = page.locator("[data-peek]")
+
+  // Neither direction crosses between the reply and the draft.
+  await table.click()
+  await expect(peek.getByText("1 / 1")).toBeVisible()
+  await expect(peek.getByRole("button", { name: "Next" })).toBeDisabled()
+  await page.keyboard.press("ArrowRight")
+  await expect(table).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(peek).toBeHidden()
+  await first.click()
+  await expect(peek.getByText("1 / 2")).toBeVisible()
+  await expect(peek.getByRole("button", { name: "Previous" })).toBeDisabled()
+  await page.keyboard.press("ArrowLeft")
+  await expect(first).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: dot.png")
+  await expect(peek.getByText("2 / 2")).toBeVisible()
+  await expect(second).toBeFocused()
+  await peek.getByRole("button", { name: "Previous" }).click()
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: shot.png")
+  await expect(first).toBeFocused()
+  await page.keyboard.press("Space")
+  await expect(peek).toBeHidden()
+  await page.keyboard.press("Space")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: shot.png")
+  await page.keyboard.press("Enter")
+  await expect(cardTab(page, "shot.png")).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  await expect(composer).toHaveText("My draft")
+  await expect(second).toBeVisible()
+
+  // Once sent the very same pictures follow the reply.
+  await composer.press("Enter")
+  await expect(draft).toBeHidden()
+  await expect(
+    thread.getByRole("button", { name: "Quick Look dot.png" })
+  ).toBeVisible()
+  await table.click()
+  await expect(peek.getByText("1 / 3")).toBeVisible()
+  await page.keyboard.press("ArrowRight")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: shot.png")
+})
+
 test("in the new window, a block kept from Quick Look, by its button or ↵, is a tab beside its Agent (#2742)", async () => {
   window = await startWindow()
   const { page } = window
