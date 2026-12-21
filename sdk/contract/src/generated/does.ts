@@ -423,6 +423,7 @@ export const DOES = {
   "updates.later": "act",
   "updates.take": "act",
   "workspaces.list": "read",
+  "workspaces.cards": "read",
   "workspaces.open": "act",
   "workspaces.close": "act",
   "workspaces.reopen": "act",

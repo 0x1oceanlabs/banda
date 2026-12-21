@@ -126,5 +126,6 @@ terminal.ports	the Project's servers: port and program; the words it was given o
 terminal.running	how many terminals of the Project run	-
 terminal.servers	the Project's servers: port and program; the words it was given only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 updates.state	this Banda's version and its update	-
+workspaces.cards	true while this page holds card placement for its device	-
 workspaces.list	the caller's own arrangement of Panes	-
 workspaces.panes	the caller's own Panes	-

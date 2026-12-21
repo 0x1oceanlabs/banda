@@ -22,6 +22,13 @@ Agent opens is placed in each arrangement that shows its Task, under one
 ID, the one it has where a device shows it already: its tools open, move
 and close the Pane in every one that has it, and list them together.
 
+A window drawing cards holds `workspaces.cards` for its device. While
+any page on that device holds it, left or right of the Agent's own Task
+opens a tab in its Group, as leaving out the place does. This applies to
+new Panes other than Tasks. The old window keeps its columns. Closing the
+last stream ends the rule for future opens, leaving existing Panes in
+place (`engine/src/opening.rs`, ADR 0065 §7).
+
 Where each Pane stands is said in the machine's log for any part that
 lets go of what a Pane shows (P1-8): `pane.shown` {device, pane, project,
 kind, args} as a Pane comes into a device's arrangement, shown or set

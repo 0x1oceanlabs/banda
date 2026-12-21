@@ -70,6 +70,7 @@
 mod fact;
 mod folder;
 mod kept;
+mod opening;
 mod stood;
 pub use stood::Word;
 pub mod tiling;
@@ -81,7 +82,7 @@ use banda_tiling::{closed, commands, placing};
 
 use banda_kernel::{
     AgentId, Call, DeviceId, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId,
-    Reach, Refusal, Right, Scope, Tool, Tx, Wall,
+    Reach, Refusal, Right, Scope, Stream, Tool, Tx, Wall,
 };
 pub use commands::{
     Arrange, Fill, Follow, Followed, Height, Maximize, MoveColumn, MovePane, MoveWorkspace,
@@ -89,8 +90,8 @@ pub use commands::{
     Update,
 };
 use kept::{LastArrange, keep_arranged, keep_aside, load_arranged, load_aside, parsed};
-use model::{Arrangement, ColumnId, Opening, PaneId, Place, Seed, Shown, Side, WorkspaceId};
-use placing::{Asked, By, Facts};
+use model::{Arrangement, ColumnId, PaneId, Place, Seed, Shown, Side, WorkspaceId};
+use placing::Facts;
 use rusqlite::OptionalExtension;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -115,6 +116,7 @@ pub const SETTINGS: [banda_look::SettingsFile; 1] =
 
 #[derive(Default)]
 pub struct Workspaces {
+    cards: opening::Cards,
     /// The Pane kinds that open as a Group of their own, as their window
     /// parts say (ADR 0065, decision 7).
     grouped: BTreeSet<String>,
@@ -296,6 +298,9 @@ banda_kernel::methods! {
         /// The workspaces from the top down, at the log's position: a
         /// window draws them, then follows the module's events.
         call list(Nothing) -> Arranged, Read;
+        /// Held while this device draws cards. A Pane an Agent opens left
+        /// or right of its own Task goes into the Task's Group here.
+        stream cards(Nothing) -> bool, Read;
         /// Shows a Pane of a Project at a place, or instead of another, and
         /// names it. One shown already stays where it is, and is named.
         /// With no place it goes where the Flow says, by the Pane it is
@@ -895,6 +900,10 @@ impl Module for Workspaces {
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
         self.dispatch(call, method, params).await
     }
+
+    async fn stream(&self, call: Call, method: &str, params: Value) -> Result<Stream, Refusal> {
+        self.dispatch_stream(call, method, params).await
+    }
 }
 
 impl Workspaces {
@@ -1295,77 +1304,6 @@ struct ForAgent {
     by: AgentId,
 }
 
-impl ForAgent {
-    /// The Pane of `list` that shows it already, if one does.
-    fn shown(&self, list: &Arrangement) -> Option<PaneId> {
-        model::showing_asked(list, &self.facts.leads, &self.shows).map(|shown| shown.id)
-    }
-
-    /// Opens it at `place`, or where the Flow says with none: one shown
-    /// already stays where it is. A new one takes the ID `id`, the one
-    /// another arrangement shows it under, so a Pane has one ID on every
-    /// device; with none, or where `list` holds that ID for another
-    /// Pane, the seed's. The Pane, and whether it is a new one.
-    fn open(
-        &self,
-        list: &mut Arrangement,
-        place: Option<Place>,
-        id: Option<PaneId>,
-        seed: &Seed,
-    ) -> Result<(PaneId, bool), Refusal> {
-        let ForAgent {
-            shows,
-            facts,
-            grouped,
-            scratch,
-            thread,
-            by,
-        } = self;
-        let (grouped, scratch, thread) = (*grouped, *scratch, *thread);
-        if let Some(shown) = self.shown(list) {
-            return Ok((shown, false));
-        }
-        // A kind that opens as a Group of its own does so here too, unless
-        // it goes into another Pane's column, which stays as it is.
-        let stacks = matches!(
-            place,
-            Some(Place::Beside {
-                side: Side::Above | Side::Below,
-                ..
-            })
-        );
-        // What its Agent opens with no place goes where the Flow says: into
-        // the Group of the Thread its pass was made for (ADR 0065, decisions
-        // 6 and 7), else on its Project's workspace (ADR 0102, decision 4).
-        let asked = Asked {
-            flow: facts.flow,
-            project: shows.project,
-            grouped,
-            home: facts.at_home(&shows.kind),
-            opens: facts.opens(&shows.kind),
-            when: facts.when(&shows.kind),
-            scratch,
-            from: None,
-            on: None,
-            by: By::Agent { thread },
-        };
-        let place = place.or_else(|| placing::place(list, &facts.leads, asked));
-        let opening = Opening {
-            place,
-            // Its new column is as wide as its kind's rule says.
-            width: facts.width(&shows.kind),
-            by: Some(*by),
-            id: id.filter(|id| model::panes(list).all(|pane| pane.id != *id)),
-            ..Opening::of(shows.clone())
-        };
-        let pane = model::open(list, opening, seed)?;
-        if grouped && !stacks {
-            model::group_pane(list, pane, seed)?;
-        }
-        Ok((pane, true))
-    }
-}
-
 impl Workspaces {
     async fn panes(&self, call: Call, _: Nothing) -> Result<Vec<SeenWorkspace>, Refusal> {
         let wall = call.wall();
@@ -1474,6 +1412,7 @@ impl Workspaces {
         let beside = open.beside;
         let thread = call.thread();
         let opening = (self.for_agent(&call, shows, thread, me, None)).await;
+        let cards = self.cards.devices();
         let changing = Changing::of(&call, Fact::Opened, None, Say::Whole)?;
         let whose = self.whose(&call);
         let (pane, new) = call
@@ -1487,14 +1426,8 @@ impl Workspaces {
                 // Beside the caller's own, each arrangement that shows the
                 // Agent's Thread (ADR 0101, call 2), as `place_asked`
                 // holds it for another machine's Agent.
-                let project = opening.shows.project;
-                let shows = |list: &Arrangement| {
-                    let place =
-                        |thread| placing::agents_place(list, &opening.facts.leads, project, thread);
-                    thread.and_then(place).is_some()
-                };
                 let all: Vec<_> = (all.into_iter().enumerate())
-                    .filter(|(at, (_, list))| *at == 0 || shows(list))
+                    .filter(|(at, (_, list))| *at == 0 || opening.group(list).is_some())
                     .map(|(_, one)| one)
                     .collect();
                 if let Some(said) = said {
@@ -1505,8 +1438,10 @@ impl Workspaces {
                 // it is new in: the first's, this machine's own window's
                 // before another device's.
                 let id = all.iter().find_map(|(_, list)| opening.shown(list));
-                let mut opened = changing.each(tx, &all, |list, seed| {
-                    let place = beside.and_then(|beside| beside.place(list, wall).ok());
+                let mut opened = changing.each(tx, &all, |device, list, seed| {
+                    let place = beside
+                        .and_then(|beside| beside.place(list, wall).ok())
+                        .map(|place| opening.beside(list, place, cards.contains(&device)));
                     opening.open(list, place, id, seed)
                 })?;
                 // The caller's own answers: another device's that refuses
@@ -1575,8 +1510,7 @@ impl Workspaces {
                         rusqlite::params![row, machine, at],
                     )?;
                     // A Thread not shown here places nothing (ADR 0101, call 2).
-                    if placing::agents_place(list, &opening.facts.leads, project, thread).is_none()
-                    {
+                    if opening.group(list).is_none() {
                         return Ok((None, false));
                     }
                     let (pane, new) = opening.open(list, None, None, seed)?;
@@ -1651,7 +1585,7 @@ impl Workspaces {
         call.command(move |tx| {
             let all = all_begun(tx, whose)?;
             let shown = anywhere(&all, wall, pane).unwrap_or(0);
-            let mut did = changing.each(tx, &all, |list, seed| {
+            let mut did = changing.each(tx, &all, |_, list, seed| {
                 own(list, wall, me, pane)?;
                 how(list, seed)
             })?;
@@ -1858,13 +1792,13 @@ impl Changing {
         &self,
         tx: &mut Tx<'_>,
         all: &[(Whose, Arrangement)],
-        mut how: impl FnMut(&mut Arrangement, &Seed) -> Result<T, Refusal>,
+        mut how: impl FnMut(Whose, &mut Arrangement, &Seed) -> Result<T, Refusal>,
     ) -> Result<Vec<Result<T, Refusal>>, Error> {
         let mut answers = Vec::with_capacity(all.len());
         for (whose, before) in all {
             let mut list = before.clone();
             let unused = self.seed.unused(before);
-            let answer = unused.and_then(|()| how(&mut list, &self.seed));
+            let answer = unused.and_then(|()| how(*whose, &mut list, &self.seed));
             if answer.is_ok() {
                 let aside = load_aside(tx.sql(), *whose)?;
                 self.keep(tx, *whose, (before, &aside), list)?;
@@ -1945,6 +1879,7 @@ fn load(sql: &rusqlite::Connection, whose: Whose) -> Result<Arrangement, Error> 
 mod tests {
     use super::*;
     use banda_kernel::ProjectId;
+    use model::Opening;
     use serde_json::json;
 
     #[test]

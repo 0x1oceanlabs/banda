@@ -129,7 +129,9 @@ PR.
   one card. The Window's root draws one layout or the other over the same
   hooks, Bar and Top layer, by a switch that is this device's view
   (`window/which.ts`): the action `window.next`, and Settings → General.
-  Here says which is drawn (`next`). Its Bar leaves out the Pager and
+  Here says which is drawn (`next`). A window drawing cards holds
+  `workspaces.cards` so the engine puts a file the Agent opens beside
+  its own Task in that card (#4835). Its Bar leaves out the Pager and
   the Flow's picker, which go to Workspaces it does not show: it takes
   them as off (`OLD_ONLY` of `bar/layout/Widgets.tsx`), and a widget
   moved there keeps them where they stood for the old one. That Bar is

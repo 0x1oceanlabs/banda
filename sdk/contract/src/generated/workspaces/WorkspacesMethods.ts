@@ -2,6 +2,7 @@
 import type { CallMethod } from "../CallMethod";
 import type { CommandMethod } from "../CommandMethod";
 import type { Nothing } from "../Nothing";
+import type { StreamMethod } from "../StreamMethod";
 import type { Arrange } from "./Arrange";
 import type { Arranged } from "./Arranged";
 import type { Done } from "./Done";
@@ -38,6 +39,11 @@ export type WorkspacesMethods = {
  * window draws them, then follows the module's events.
  */
 list: CallMethod<Nothing, Arranged>, 
+/**
+ * Held while this device draws cards. A Pane an Agent opens left
+ * or right of its own Task goes into the Task's Group here.
+ */
+cards: StreamMethod<Nothing, boolean>, 
 /**
  * Shows a Pane of a Project at a place, or instead of another, and
  * names it. One shown already stays where it is, and is named.
