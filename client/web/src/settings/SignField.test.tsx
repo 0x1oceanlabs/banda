@@ -90,13 +90,28 @@ test("returning to the previous machine icon while the next saves still writes t
         />
       )
     )
-    await act(async () => {
-      for (const name of ["laptop", "server"])
+    const name = document.querySelector<HTMLInputElement>(
+      '[aria-label="Machine name"]'
+    )!
+    name.focus()
+    const click = (icon: string) =>
+      act(async () => {
         document
-          .querySelector<HTMLElement>(`button[aria-label="${name}"]`)!
+          .querySelector<HTMLElement>(`button[aria-label="${icon}"]`)!
           .click()
-    })
-    expect(picks).toEqual(["laptop", "server"])
+      })
+    await click("laptop")
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Search icons"
+    )
+    for (const key of ["ArrowRight", "Enter"])
+      await act(async () => {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true })
+        )
+      })
+    await click("server")
+    expect(picks).toEqual(["laptop", "desktop", "server"])
   } finally {
     await act(async () => root.unmount())
     document.body.replaceChildren()

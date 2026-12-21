@@ -2968,10 +2968,16 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   await settingsShot(page, "3-picker")
   const name = page.getByRole("textbox", { name: "Machine name" })
   await name.fill("Studio")
-  await name.press("Enter")
+  // Straight from the name to a suggestion: the blur writes the name,
+  // and the keys now move among the icons.
+  await icon("monitor").click()
+  await expect(
+    page.getByRole("combobox", { name: "Search icons" })
+  ).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("Enter")
   // One of the first ten is written by its old word, which an older Banda
   // draws; any other by Lucide's name (#4878).
-  await icon("pc-case").click()
   await expect
     .poll(() => readFileSync(arcs, "utf8"))
     .toMatch(/name = "Studio"\nicon = "tower"/)
