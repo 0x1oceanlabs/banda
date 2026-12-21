@@ -242,6 +242,7 @@ export function SignField({
         )}
         {way === "icon" && (
           <IconPicker
+            autoFocus
             value={sign.kind === "icon" ? sign.text : undefined}
             suggested={ICONS}
             onPick={(icon) => onPick({ icon, color })}

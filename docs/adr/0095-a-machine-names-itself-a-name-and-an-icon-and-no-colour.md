@@ -104,8 +104,18 @@ Machines) and `clip-notes.png`.
      | `phone` | `smartphone` | a phone |
      | `tablet` | `tablet` | a tablet |
 
-   - None looks like one of the fifteen account emblems (ADR 0093,
-     decision 2), even drawn grey. `square-terminal` is left out: it is
+     _Amended 2026-12-21 (Roma, #4878): a Task's row in the new window
+     shows the icon with no name, so two laptops looked the same. The icon
+     is any of Lucide's, by its name, picked as a Project's is (ADR 0070).
+     The ten above keep their words, which are what is written for them: a
+     Banda from before draws those, and another name as `desktop`, and
+     refuses to write it. `phone` stays the word of `smartphone`, so
+     Lucide's handset of that name is the one icon a machine cannot take.
+     An engine checks a name's form alone; a window draws one it has not
+     as `desktop`._
+
+   - None that Banda gives or offers first looks like one of the fifteen
+     account emblems (ADR 0093, decision 2), even drawn grey. `square-terminal` is left out: it is
      Codex's `>_`, and a terminal's. So is `server-cog`: at 12 px it reads
      as `local`'s chip.
    - Colour means the account, and a machine's state is said in words; a
@@ -200,6 +210,12 @@ Machines) and `clip-notes.png`.
      `tower` → `database`, and writes that there too. Other icons stay as
      they are: two laptops keep one icon, and their names tell them
      apart.
+
+     _Amended 2026-12-21 (Roma, #4878): one rule for every icon. A new
+     machine whose icon a machine shown has takes the first sign none has,
+     of fourteen the picker offers first, as `anchor` and `sailboat`,
+     written on it as its number is. An older Banda there keeps its own
+     icon._
 
 4. **This machine is not named, unless the Person asks.**
    - Its rows and its Panes carry no machine: no name means here. With

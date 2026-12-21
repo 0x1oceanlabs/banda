@@ -76,13 +76,13 @@ pub(crate) fn of(facts: &Facts) -> Named {
 
 fn icon_of(facts: &Facts) -> MachineIcon {
     if facts.boxed {
-        MachineIcon::Vm
+        "vm".into()
     } else if facts.battery {
-        MachineIcon::Laptop
+        "laptop".into()
     } else if facts.system == System::Linux {
-        MachineIcon::Server
+        "server".into()
     } else {
-        MachineIcon::Desktop
+        "desktop".into()
     }
 }
 
@@ -457,15 +457,15 @@ mod tests {
             };
             of(&facts).icon
         };
-        assert_eq!(icon(System::Mac, true, false), MachineIcon::Laptop);
-        assert_eq!(icon(System::Mac, false, false), MachineIcon::Desktop);
-        assert_eq!(icon(System::Linux, true, false), MachineIcon::Laptop);
-        assert_eq!(icon(System::Linux, false, false), MachineIcon::Server);
-        assert_eq!(icon(System::Windows, true, false), MachineIcon::Laptop);
-        assert_eq!(icon(System::Windows, false, false), MachineIcon::Desktop);
+        assert_eq!(icon(System::Mac, true, false), "laptop".into());
+        assert_eq!(icon(System::Mac, false, false), "desktop".into());
+        assert_eq!(icon(System::Linux, true, false), "laptop".into());
+        assert_eq!(icon(System::Linux, false, false), "server".into());
+        assert_eq!(icon(System::Windows, true, false), "laptop".into());
+        assert_eq!(icon(System::Windows, false, false), "desktop".into());
         // A virtual battery is no laptop's.
-        assert_eq!(icon(System::Linux, true, true), MachineIcon::Vm);
-        assert_eq!(icon(System::Other, false, false), MachineIcon::Desktop);
+        assert_eq!(icon(System::Linux, true, true), "vm".into());
+        assert_eq!(icon(System::Other, false, false), "desktop".into());
     }
 
     /// A Linux's files under a folder of the test's.
@@ -503,7 +503,7 @@ mod tests {
         let facts = laptop.facts(Some("none"));
         assert!(facts.battery && !facts.boxed, "{facts:?}");
         assert_eq!(facts.system_name.as_deref(), Some("Arch Linux"));
-        assert_eq!(of(&facts).icon, MachineIcon::Laptop);
+        assert_eq!(of(&facts).icon, "laptop".into());
 
         let desktop = Root::new();
         desktop
@@ -513,7 +513,7 @@ mod tests {
         let facts = desktop.facts(Some("none"));
         assert!(!facts.battery, "a mouse's battery: {facts:?}");
         assert_eq!(facts.system_name.as_deref(), Some("Ubuntu"));
-        assert_eq!(of(&facts).icon, MachineIcon::Server);
+        assert_eq!(of(&facts).icon, "server".into());
         assert!(!Root::new().facts(None).battery, "no power_supply at all");
     }
 
@@ -559,7 +559,7 @@ mod tests {
             of(&laptop),
             Named {
                 name: "m1pro".to_owned(),
-                icon: MachineIcon::Laptop
+                icon: "laptop".into()
             }
         );
         let studio = mac::of(
@@ -572,11 +572,11 @@ mod tests {
             of(&studio),
             Named {
                 name: "studio".to_owned(),
-                icon: MachineIcon::Desktop
+                icon: "desktop".into()
             }
         );
         let guest = mac::of("vm".to_owned(), Some(String::new()), None, Some("1"));
-        assert_eq!(of(&guest).icon, MachineIcon::Vm);
+        assert_eq!(of(&guest).icon, "vm".into());
         assert_eq!(of(&guest).name, "vm", "an empty local name is none");
     }
 

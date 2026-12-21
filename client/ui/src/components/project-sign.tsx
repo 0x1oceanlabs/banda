@@ -8,11 +8,11 @@
  */
 import type { ProjectSummary, Sign, SignColor } from "@banda/contract"
 import { CircleDashedIcon } from "lucide-react"
-import { DynamicIcon, type IconName } from "lucide-react/dynamic"
 import type { CSSProperties } from "react"
 import { isNoProject, projectLabel } from "@banda/ui/lib/projects"
 import { useSignPicture } from "@banda/ui/lib/signs"
 import { cn } from "@banda/ui/lib/utils"
+import { isLucide, LucideNamed } from "./lucide-named"
 
 /** The sizes a sign is drawn at: in a row or a header, in a list or the
  * bar, and in the settings. */
@@ -150,13 +150,13 @@ function Inside({
     case "picture":
       return <Picture project={project.id} version={sign.text} />
     case "icon":
-      return (
-        <DynamicIcon
-          name={sign.text as IconName}
+      return isLucide(sign.text) ? (
+        <LucideNamed
+          name={sign.text}
           size={Math.round(size * 0.66)}
           strokeWidth={size > 24 ? 1.8 : 2.4}
         />
-      )
+      ) : null
     case "emoji":
     case "letters": {
       const scale =

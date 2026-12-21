@@ -6,11 +6,11 @@
  * name and icon and whether it stays awake on power written on that
  * machine through its engine while it is live, its address and its
  * `banda` written in `hosts.toml` through the desktop;
- * and Add a machine, which finds it first, then numbers a name and moves
- * an icon that clash with a machine shown, written on the new machine
- * once it first answers (decision 3). Every write here is the Person's:
- * the engines take them as theirs, and the desktop's calls are the
- * window's.
+ * and Add a machine, which finds it first, then numbers a name and gives
+ * a sign for an icon that clash with a machine shown, written on the new
+ * machine once it first answers (decision 3). Every write here is the
+ * Person's: the engines take them as theirs, and the desktop's calls are
+ * the window's.
  */
 import {
   type ReactNode,
@@ -36,7 +36,11 @@ import {
   CardTitle,
 } from "@banda/ui/components/card"
 import { Input } from "@banda/ui/components/input"
-import { MachineIcon, MachineMark } from "@banda/ui/components/machine-icon"
+import {
+  isMachineIcon,
+  MachineIcon,
+  MachineMark,
+} from "@banda/ui/components/machine-icon"
 import {
   Popover,
   PopoverContent,
@@ -56,7 +60,12 @@ import {
   withRefused,
   writeMachine,
 } from "./machine-settings"
-import { cleanNamed, forgetNamed, useStatus } from "@banda/ui/hooks/use-status"
+import {
+  cleanNamed,
+  everNamed,
+  forgetNamed,
+  useStatus,
+} from "@banda/ui/hooks/use-status"
 import { shownProjects } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import {
@@ -96,7 +105,10 @@ import {
   type AwakeKey,
   awakeValue,
   awayWords,
+  type Beside,
   foundNamed,
+  iconLeft,
+  iconWords,
   installSteps,
   lidWords,
   NAME_MOST,
@@ -111,6 +123,9 @@ import {
   shownOn,
   testWords,
   nearOffered,
+  OLDER_HERE,
+  olderWords,
+  saidOlder,
   servedWords,
   Told,
   unwritten,
@@ -139,10 +154,10 @@ const nameOf = (text: string) => (text === "" ? null : text)
 const CLAUDE = "claude"
 
 /** The icons the machines in `others` have, each with their names. */
-function takenBy(others: readonly Named[]): ReadonlyMap<Icon, string[]> {
+function takenBy(others: readonly Beside[]): ReadonlyMap<Icon, string[]> {
   const taken = new Map<Icon, string[]>()
   for (const { icon, name } of others)
-    taken.set(icon, [...(taken.get(icon) ?? []), name])
+    if (icon) taken.set(icon, [...(taken.get(icon) ?? []), name])
   return taken
 }
 
@@ -152,9 +167,11 @@ const shownBeside = (
   here: Named | undefined,
   hosts: readonly Shown[],
   except?: string
-): Named[] => [
+): Beside[] => [
   ...(here ? [here] : []),
-  ...hosts.filter((one) => one.name !== except).map((one) => one.named),
+  ...hosts
+    .filter((one) => one.name !== except)
+    .map(({ name, named }) => (everNamed(name) ? named : { name: named.name })),
 ]
 
 /** How often an open row reads its machine's last round trip. */
@@ -416,7 +433,9 @@ function ThisMachine({
       ? /^banda (\S+)/.exec(status.engine)?.[1]
       : undefined
   const set = (key: "name" | "icon", value: string | null) =>
-    void ask(() => writeMachine(engine, key, value))
+    void ask(() =>
+      writeMachine(engine, key, value).catch(saidOlder(OLDER_HERE))
+    )
   // What machine.toml changed of what Banda finds, to take out.
   const changed = found
     ? (["name", "icon"] as const).filter((key) => now[key] !== found[key])
@@ -470,7 +489,7 @@ function ThisMachine({
                     <MachinePicker
                       named={now}
                       about={`Written on ${now.name}, for every window.`}
-                      taken={takenBy(hosts.map((one) => one.named))}
+                      taken={takenBy(shownBeside(undefined, hosts))}
                       project={project}
                       onName={(name) => set("name", nameOf(name))}
                       onIcon={(icon) => set("icon", icon)}
@@ -490,7 +509,7 @@ function ThisMachine({
                   size="icon-sm"
                   className="text-muted-foreground"
                   aria-label="Back to what Banda finds"
-                  title={`Back to what Banda finds: ${found.name}, the ${found.icon} icon`}
+                  title={`Back to what Banda finds: ${found.name}, the ${iconWords(found.icon)} icon`}
                   disabled={busy}
                   onClick={() =>
                     void ask(async () => {
@@ -681,7 +700,7 @@ function HostRow({
   lit?: string
   run?: SectionProps["run"]
   /** The other machines shown, this one's too, for the picker's grey. */
-  others: readonly Named[]
+  others: readonly Beside[]
   claude: ClaudeThere
 }) {
   const kept = useContext(HostsContext)
@@ -740,7 +759,9 @@ function HostRow({
         engine.status.state !== "open"
       )
         throw new Told(away)
-      await writeMachine(engine, field, value)
+      await writeMachine(engine, field, value).catch(
+        saidOlder(olderWords(name))
+      )
       return true
     })
   const rename = (field: "name" | "icon", value: string | null) =>
@@ -1345,7 +1366,7 @@ function TestFound({
 
 /**
  * Waits for the first welcome of machine `key`'s `engine`, then numbers
- * its name and moves its icon past the machines `shown` then, and writes
+ * its name and gives it a sign past the machines `shown` then, and writes
  * what changed on it, in its machine.toml (ADR 0095, decision 3). It goes
  * on if Settings closes meanwhile; what it wrote, or why that was not
  * written (`failed`), as it never throws; nothing for an engine that
@@ -1354,7 +1375,7 @@ function TestFound({
 async function settleAdded(
   engine: Engine,
   key: string,
-  shown: () => readonly Named[]
+  shown: () => readonly Beside[]
 ): Promise<{ settled: Settled; failed?: string } | undefined> {
   const said = await new Promise<unknown>((done) => {
     let heard = false
@@ -1370,7 +1391,11 @@ async function settleAdded(
   })
   if (!said) return undefined
   const found = cleanNamed(said, key)
-  const settled = settle(found, shown())
+  const clashing = settle(found, shown())
+  // An icon a newer Banda has, and this window not, stays as it is.
+  const settled = isMachineIcon((said as Partial<Named>).icon)
+    ? clashing
+    : iconLeft(found, clashing)
   try {
     if (settled.sameName !== undefined)
       await writeMachine(engine, "name", settled.named.name)
@@ -1510,7 +1535,7 @@ function AddMachine({
   hosts: readonly Shown[]
   /** The machines shown now, this one first, but machine `except`, as
    * Add settles against. */
-  shown: (except?: string) => readonly Named[]
+  shown: (except?: string) => readonly Beside[]
   claude: ClaudeThere
 }) {
   const kept = useContext(HostsContext)

@@ -1,11 +1,11 @@
 /**
- * Settings → Machines' own rules and words (ADR 0095): the ten icons in
- * the picker's order, how Add numbers a name another machine shown has
- * and moves a server's icon on (decision 3), what a Test says, when a
- * machine stays awake, why another is awake
- * now and what its lid does (ADR 0097), and what the Person's acts show
- * while several run. A machine's state, its build and what it says it
- * is are the Window's words (`../machines/words`). Pure, so plain tests
+ * Settings → Machines' own rules and words (ADR 0095): the icons the
+ * picker offers first, how Add numbers a name another machine shown has
+ * and gives a sign for an icon one has (decision 3), what a Test says,
+ * when a machine stays awake, why another is awake now and what its lid
+ * does (ADR 0097), and what the Person's acts show while several run. A
+ * machine's state, its build and what it says it is are the Window's
+ * words (`../machines/words`). Pure, so plain tests
  * cover it.
  */
 import { Refused } from "@banda/contract"
@@ -26,33 +26,44 @@ import { ELSEWHERE } from "../boot"
 import { type Brought, named } from "../devices/asking"
 import { factsWords } from "../machines/words"
 
-/** The ten icons, in the picker's order (decision 1). */
-export const ICONS: readonly MachineIcon[] = [
-  "laptop",
-  "desktop",
-  "tower",
-  "server",
-  "database",
-  "storage",
-  "router",
-  "vm",
-  "phone",
-  "tablet",
+/** The signs, by Lucide's names, which say nothing of the machine and
+ * tell two of a kind apart (#4878), in the order Add gives them in. None
+ * is drawn like an account's emblem (ADR 0093). */
+const SIGNS = [
+  "anchor",
+  "sailboat",
+  "rocket",
+  "plane",
+  "tent",
+  "mountain",
+  "tree-pine",
+  "leaf",
+  "flower",
+  "cherry",
+  "flame",
+  "snowflake",
+  "cat",
+  "fish",
 ]
 
-/** What each icon is for, as the picker's tooltip says it. */
-export const ICON_WORDS: Readonly<Record<MachineIcon, string>> = {
-  laptop: "A laptop",
-  desktop: "A desktop, a Mac mini, an iMac",
-  tower: "A tower",
-  server: "A server",
-  database: "A database's server",
-  storage: "A NAS",
-  router: "A router, a Raspberry Pi",
-  vm: "A VM, a cloud host",
-  phone: "A phone",
-  tablet: "A tablet",
-}
+/** The icons the picker offers first, by Lucide's names: what a machine
+ * is, then the signs. */
+export const SUGGESTED = [
+  "laptop",
+  "monitor",
+  "pc-case",
+  "server",
+  "database",
+  "hard-drive",
+  "router",
+  "monitor-cloud",
+  "smartphone",
+  "tablet",
+  ...SIGNS,
+]
+
+/** A machine's icon in a sentence. */
+export const iconWords = (icon: MachineIcon) => icon.replaceAll("-", " ")
 
 /** The most characters a machine's name has. */
 export const NAME_MOST = 16
@@ -79,22 +90,18 @@ export function numbered(name: string, taken: readonly string[]): string {
   }
 }
 
-/** The icons a new server moves on through, in order (decision 3). */
-const SERVERS: readonly MachineIcon[] = ["server", "tower", "database"]
-
 /**
  * The icon Add gives a new machine whose own is `icon`, past the icons of
- * the machines shown (`taken`): a server, when one shown is a server
- * already, moves on to the tower, then the database, the first free;
- * with all three taken it stays a server. Any other icon stays: two
- * laptops keep one icon, and their names tell them apart.
+ * the machines shown (`taken`): its own while no machine shown has it,
+ * else the first sign none has, as a row tells a machine by its icon
+ * alone (decision 3, #4878). With every sign taken it keeps its own.
  */
 export function movedIcon(
   icon: MachineIcon,
   taken: readonly MachineIcon[]
 ): MachineIcon {
-  if (icon !== "server" || !taken.includes("server")) return icon
-  return SERVERS.find((one) => !taken.includes(one)) ?? icon
+  if (!taken.includes(icon)) return icon
+  return SIGNS.find((one) => !taken.includes(one)) ?? icon
 }
 
 /** What Add writes on a new machine, and why. */
@@ -105,48 +112,78 @@ export type Settled = {
   /** The name it had, when a machine shown has it too and it is
    * numbered. */
   sameName?: string
-  /** The name of the machine shown whose icon it had, when its icon
-   * moves on. */
-  sameIcon?: string
+  /** The machine shown that has its icon, by its name and that icon,
+   * when Add gives it a sign. */
+  sameIcon?: Named
 }
+
+/** A machine shown beside another: its name, and its icon where this
+ * device heard one, as the `desktop` one it has never heard draws with
+ * is no icon of its own. */
+export type Beside = { name: string; icon?: MachineIcon }
 
 /** What Add makes of a new machine that names itself `found`, beside the
  * machines shown (`shown`: this one and the others): its name numbered
- * and its icon moved on, as each clashes (decision 3). */
-export function settle(found: Named, shown: readonly Named[]): Settled {
+ * and a sign for its icon, as each clashes (decision 3). */
+export function settle(found: Named, shown: readonly Beside[]): Settled {
   const name = numbered(
     found.name,
     shown.map((one) => one.name)
   )
   const icon = movedIcon(
     found.icon,
-    shown.map((one) => one.icon)
+    shown.flatMap((one) => one.icon ?? [])
   )
   const holder = shown.find((one) => one.icon === found.icon)
   return {
     named: { name, icon },
     ...(name !== found.name && { sameName: found.name }),
-    ...(icon !== found.icon && holder && { sameIcon: holder.name }),
+    ...(icon !== found.icon &&
+      holder && {
+        sameIcon: { name: holder.name, icon: found.icon },
+      }),
   }
 }
+
+/** Whether an engine refused an icon of this window's for having none
+ * such, an older Banda's (#4878), by the words its settings say it with;
+ * a machine.toml it cannot read or write is refused in others. */
+export const lacksIcon = (error: unknown) =>
+  error instanceof Refused &&
+  error.refusal.code === "invalid" &&
+  error.refusal.message.includes("unknown variant")
+
+/** `settled` with the icon the machine names itself by (`found`), where
+ * no sign is written in its place. */
+export const iconLeft = (
+  found: Named,
+  { named, sameName }: Settled
+): Settled => ({
+  named: { ...found, name: named.name },
+  ...(sameName !== undefined && { sameName }),
+})
 
 /** What Add has settled of the machine that names itself `found` where
  * `error` kept it from writing `settled` on it, and why (`failed`). An
  * icon alone that the Person may not change there, as a member, stays the
  * machine's own and is no failure (#4078); a name two machines share is
- * said. */
+ * said. A sign an older Banda has not is said too, the name written
+ * before it standing. */
 export function unwritten(
   found: Named,
   settled: Settled,
   error: unknown
 ): { settled: Settled; failed?: string } {
+  const { named, sameIcon } = settled
+  if (lacksIcon(error))
+    return { settled: { named, sameIcon }, failed: OLDER_ADDED }
   const failed = failedWords(error)
   if (!(error instanceof Refused && error.refusal.code === "forbidden"))
     return { settled, failed }
-  const { sameName } = settled
-  if (sameName === undefined) return { settled: { named: found } }
-  const named = { ...found, name: settled.named.name }
-  return { settled: { named, sameName }, failed }
+  const left = iconLeft(found, settled)
+  return left.sameName === undefined
+    ? { settled: left }
+    : { settled: left, failed }
 }
 
 /** What Add's Connect says it will write on the new machine, a line for
@@ -156,7 +193,7 @@ export function settleWords({ named, sameName, sameIcon }: Settled): string[] {
     sameName !== undefined &&
       `${sameName} is taken, so Add names the new machine ${named.name} and writes that on it.`,
     sameIcon !== undefined &&
-      `${sameIcon} has the server icon, so Add gives the new machine the ${named.icon}.`,
+      `${sameIcon.name} has the ${iconWords(sameIcon.icon)} icon, so Add gives the new machine the ${iconWords(named.icon)}.`,
   ].filter((line): line is string => line !== false)
 }
 
@@ -172,7 +209,7 @@ export function addedWords(
   const { named, sameName, sameIcon } = settled
   const written = [
     sameName !== undefined && `the name ${named.name}`,
-    sameIcon !== undefined && `the ${named.icon} icon`,
+    sameIcon !== undefined && `the ${iconWords(named.icon)} icon`,
   ].filter(Boolean)
   if (written.length === 0) return `Added ${named.name}.`
   if (failed !== undefined)
@@ -224,6 +261,25 @@ export function expelledWords(
 /** Why another machine's name and icon cannot be changed now: only its
  * engine writes them, and only while it is live. */
 export const renameWords = (name: string) => `Rename ${name} when it is back`
+
+/** Why machine `name` did not take the icon picked (`lacksIcon`). */
+export const olderWords = (name: string) =>
+  `${name} runs an older Banda, which does not have this icon. Update it there first.`
+
+/** Throws a refusal on, in `words` where an older Banda has not the icon
+ * asked for (`lacksIcon`). */
+export const saidOlder = (words: string) => (error: unknown) => {
+  throw lacksIcon(error) ? new Told(words) : error
+}
+
+/** Why a machine just added did not take the sign Add gave it. */
+const OLDER_ADDED =
+  "Banda is older there and has no such icon. Update it, then pick one in its row."
+
+/** Why this machine did not: its engine runs on until nothing works, after
+ * the window took an update. */
+export const OLDER_HERE =
+  "Banda has not restarted on its update here yet. Pick this icon once it has."
 
 /** Why whether another machine stays awake on power cannot be set now, as
  * its name cannot (ADR 0097). */

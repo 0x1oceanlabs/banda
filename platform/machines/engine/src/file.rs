@@ -43,8 +43,8 @@ pub(crate) struct MachineFile {
     /// a word for a hostname the system made up.
     #[schemars(length(max = 16))]
     pub name: Option<String>,
-    /// Its icon. Left out: what Banda finds the machine is, as a laptop by
-    /// its battery.
+    /// Its icon: any of Lucide's by its name, as sailboat. Left out: what
+    /// Banda finds the machine is, as a laptop by its battery.
     pub icon: Option<MachineIcon>,
     /// Start Banda at login: its engine starts as you log in, so its
     /// Agents and other machines find it running; on Linux with linger on,
@@ -178,7 +178,7 @@ impl OneFile for MachineFile {
 }
 
 /// What `text`, the file at `path`, says: a key that is wrong is named in
-/// `problems` and left out, as an icon Banda has not, and the rest reads.
+/// `problems` and left out, as an icon that is no name, and the rest reads.
 fn read(path: &Path, text: &str, problems: &mut Vec<Problem>) -> MachineFile {
     banda_look::file::read::<MachineFile>(path, text, problems).unwrap_or_default()
 }
@@ -230,7 +230,7 @@ pub(crate) fn said(path: &Path, held: Option<&[u8]>, found: &Named) -> Said {
     Said {
         named: Named {
             name: name.map_or_else(|| found.name.clone(), str::to_owned),
-            icon: file.icon.unwrap_or(found.icon),
+            icon: file.icon.clone().unwrap_or_else(|| found.icon.clone()),
         },
         at_login: at_login(&file),
         awake: awake(&file),
@@ -280,7 +280,7 @@ mod tests {
     fn found() -> Named {
         Named {
             name: "arc".to_owned(),
-            icon: MachineIcon::Server,
+            icon: "server".into(),
         }
     }
 
@@ -319,7 +319,7 @@ mod tests {
             named,
             Named {
                 name: "studio".to_owned(),
-                icon: MachineIcon::Tower
+                icon: "tower".into()
             }
         );
         let (named, _) = read_text("name = \"Сервер у окна №1\"\n");
@@ -327,19 +327,27 @@ mod tests {
     }
 
     #[test]
-    fn a_name_too_long_or_an_icon_banda_has_not_is_named_and_found_again() {
+    fn a_name_too_long_or_an_icon_that_is_no_name_is_named_and_found_again() {
         let (named, problems) = read_text("name = \"a-name-of-17-char\"\nicon = \"laptop\"\n");
         assert_eq!(named.name, "arc");
-        assert_eq!(named.icon, MachineIcon::Laptop, "the rest reads");
+        assert_eq!(named.icon, "laptop".into(), "the rest reads");
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert_eq!(problems[0].key.as_deref(), Some("name"));
         assert!(problems[0].message.contains("16 characters"));
 
-        let (named, problems) = read_text("name = \"studio\"\nicon = \"toaster\"\n");
+        let (named, problems) = read_text("name = \"studio\"\nicon = \"A toaster\"\n");
         assert_eq!(named.name, "studio");
-        assert_eq!(named.icon, MachineIcon::Server);
+        assert_eq!(named.icon, "server".into());
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert_eq!(problems[0].line, Some(2));
+        assert!(
+            problems[0].message.contains("a Lucide name"),
+            "{problems:?}"
+        );
+        // Any other name is one: which there are, the window knows.
+        let (named, problems) = read_text("icon = \"tree-pine\"\n");
+        assert_eq!(named.icon, "tree-pine".into());
+        assert!(problems.is_empty(), "{problems:?}");
 
         let (named, problems) = read_text("name = \"two\\nlines\"\nnote = 1\n");
         assert_eq!(named, found());
@@ -466,14 +474,13 @@ mod tests {
     }
 
     #[test]
-    fn its_schema_offers_the_ten_icons_and_bounds_the_name() {
+    fn its_schema_says_what_an_icon_is_and_bounds_the_name() {
         let schema = serde_json::to_value(FILE.schema()).unwrap();
         assert_eq!(schema["title"], NAME);
         assert_eq!(schema["properties"]["name"]["maxLength"], 16);
-        let icons = serde_json::to_string(&schema).unwrap();
-        for icon in ["laptop", "desktop", "tower", "storage", "vm", "phone"] {
-            assert!(icons.contains(&format!("\"{icon}\"")), "{icon}");
-        }
+        let icon = &schema["$defs"]["MachineIcon"];
+        assert_eq!(icon["type"], "string", "{icon}");
+        assert_eq!(icon["maxLength"], 40, "{icon}");
         assert!(FILE.about().starts_with("This machine's name and icon"));
         let login = &schema["properties"]["start-at-login"];
         assert!(

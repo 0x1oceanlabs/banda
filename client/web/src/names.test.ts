@@ -101,7 +101,7 @@ test("a host goes by the name and icon its engine says, cleaned, from its welcom
   socket.say({
     type: "piece",
     stream: stream!.id,
-    data: { name: "Mac mini", icon: "watch" },
+    data: { name: "Mac mini", icon: "no-such-icon" },
   })
   const renamed = hosts.get()[0]!
   expect(renamed.named).toEqual({ name: "Mac mini", icon: "desktop" })

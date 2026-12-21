@@ -56,19 +56,21 @@ export const groupsOf = (icons: Icons) =>
     }))
     .sort((a, b) => a.title.localeCompare(b.title))
 
+/** Whether a part of `text`, as "tree-pine" has two, begins with `asked`. */
+const begins = (text: string, asked: string) =>
+  text.startsWith(asked) ||
+  text.includes(`-${asked}`) ||
+  text.includes(` ${asked}`)
+
 /** How well `icon` answers one word asked for: its name best, then a part
  * of its name, then a word Lucide says of it; 0 when it does not. */
 function answers([name, , words, was]: IconLine, asked: string): number {
-  const parts = [name, ...was].flatMap((one) => one.split("-"))
   if (name === asked || was.includes(asked)) return 9
-  if (parts.includes(asked)) return 7
-  if (parts.some((part) => part.startsWith(asked))) return 5
+  const near = [name, ...was].filter((one) => begins(one, asked))
+  if (near.some((one) => one.split("-").includes(asked))) return 7
+  if (near.length > 0) return 5
   if (words.includes(asked)) return 4
-  return words.some((word) =>
-    word.split(/[\s-]+/).some((part) => part.startsWith(asked))
-  )
-    ? 2
-    : 0
+  return words.some((word) => begins(word, asked)) ? 2 : 0
 }
 
 /** The icons that answer every word of `query`: the one it names whole,

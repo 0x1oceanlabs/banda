@@ -955,7 +955,7 @@ mod tests {
     fn what_this_machine_is_goes_in_only_where_it_is_known() {
         let named = Named {
             name: "arc".into(),
-            icon: banda_kernel::MachineIcon::Server,
+            icon: "server".into(),
         };
         let running = Status {
             running: true,

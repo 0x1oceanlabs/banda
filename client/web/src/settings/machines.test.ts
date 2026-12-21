@@ -1,6 +1,11 @@
 import { expect, test } from "vitest"
 import type { HostTest } from "@banda/core"
 import { Refused } from "@banda/contract"
+import {
+  isMachineIcon,
+  lucideOf,
+  machineIconOf,
+} from "@banda/ui/components/machine-icon"
 import { ELSEWHERE } from "../boot"
 import {
   addedWords,
@@ -13,6 +18,7 @@ import {
   ended,
   failedWords,
   foundNamed,
+  lacksIcon,
   lidWords,
   movedIcon,
   nearOffered,
@@ -27,6 +33,7 @@ import {
   shownActs,
   shownOn,
   started,
+  SUGGESTED,
   testWords,
   installSteps,
   shellLine,
@@ -52,15 +59,23 @@ test("a name a machine shown has is numbered from 2, past the numbers taken, wha
   )
 })
 
-test("only a server moves on, to the tower and then the database, and stays with all three taken", () => {
+test("an icon a machine shown has gives way to the first sign none has, and stays with every sign taken (#4878)", () => {
   expect(movedIcon("server", [])).toBe("server")
   expect(movedIcon("server", ["laptop"])).toBe("server")
-  expect(movedIcon("server", ["server"])).toBe("tower")
-  expect(movedIcon("server", ["server", "tower"])).toBe("database")
-  expect(movedIcon("server", ["server", "tower", "database"])).toBe("server")
-  // Two laptops keep one icon: their names tell them apart.
-  expect(movedIcon("laptop", ["laptop"])).toBe("laptop")
-  expect(movedIcon("vm", ["vm", "server"])).toBe("vm")
+  expect(movedIcon("server", ["server"])).toBe("anchor")
+  // Two laptops are told apart by their icons alone.
+  expect(movedIcon("laptop", ["laptop"])).toBe("anchor")
+  expect(movedIcon("laptop", ["laptop", "anchor"])).toBe("sailboat")
+  expect(movedIcon("anchor", ["anchor"])).toBe("sailboat")
+  expect(movedIcon("laptop", ["laptop", ...SUGGESTED])).toBe("laptop")
+})
+
+test("the icons offered first are each one a machine can take, once (#4878)", () => {
+  expect(new Set(SUGGESTED).size).toBe(SUGGESTED.length)
+  for (const name of SUGGESTED) {
+    expect(isMachineIcon(name), name).toBe(true)
+    expect(lucideOf(machineIconOf(name)), name).toBe(name)
+  }
 })
 
 test("Add settles a new machine beside the ones shown, and says what it will write and why", () => {
@@ -74,33 +89,33 @@ test("Add settles a new machine beside the ones shown, and says what it will wri
   expect(settleWords(devbox)).toEqual([])
   expect(addedWords("devbox", devbox)).toBe("Added devbox.")
 
-  // Its icon clashes with arc's: it moves on, as the mock says it.
+  // Its icon clashes with arc's: it takes a sign.
   const moved = settle({ name: "devbox", icon: "server" }, shown)
   expect(moved).toEqual({
-    named: { name: "devbox", icon: "tower" },
-    sameIcon: "arc",
+    named: { name: "devbox", icon: "anchor" },
+    sameIcon: { name: "arc", icon: "server" },
   })
   expect(settleWords(moved)).toEqual([
-    "arc has the server icon, so Add gives the new machine the tower.",
+    "arc has the server icon, so Add gives the new machine the anchor.",
   ])
 
   // Both clash.
   const both = settle({ name: "ARC", icon: "server" }, shown)
   expect(both).toEqual({
-    named: { name: "ARC 2", icon: "tower" },
+    named: { name: "ARC 2", icon: "anchor" },
     sameName: "ARC",
-    sameIcon: "arc",
+    sameIcon: { name: "arc", icon: "server" },
   })
   expect(settleWords(both)).toEqual([
     "ARC is taken, so Add names the new machine ARC 2 and writes that on it.",
-    "arc has the server icon, so Add gives the new machine the tower.",
+    "arc has the server icon, so Add gives the new machine the anchor.",
   ])
   expect(addedWords("arc", both)).toBe(
-    "Added ARC 2. Written on it: the name ARC 2 and the tower icon. Change it in its row."
+    "Added ARC 2. Written on it: the name ARC 2 and the anchor icon. Change it in its row."
   )
   // Its write refused: by the name it has, and why.
   expect(addedWords("arc", both, "Too long.")).toBe(
-    "Added ARC, but Banda could not write the name ARC 2 and the tower icon on it: Too long."
+    "Added ARC, but Banda could not write the name ARC 2 and the anchor icon on it: Too long."
   )
   // Nothing clashed: by the name it says, not the key it was added by.
   expect(addedWords("box2", settle({ name: "Cloud", icon: "vm" }, shown))).toBe(
@@ -108,6 +123,34 @@ test("Add settles a new machine beside the ones shown, and says what it will wri
   )
   // Before its first welcome, by the name Connect found.
   expect(addedWords("arc")).toBe("Added arc.")
+})
+
+test("an older engine, which has not the sign, is said, and the name Add wrote stays (#4878)", () => {
+  const found = { name: "arc", icon: "server" as const }
+  const older = new Refused({
+    code: "invalid",
+    message: "icon: unknown variant `anchor`, expected one of `laptop`",
+  })
+  const { settled, failed } = unwritten(found, settle(found, [found]), older)
+  expect(addedWords("arc", settled, failed)).toBe(
+    "Added arc 2, but Banda could not write the anchor icon on it: Banda is older there and has no such icon. Update it, then pick one in its row."
+  )
+  const refused = (message: string) =>
+    lacksIcon(new Refused({ code: "invalid", message }))
+  expect(
+    refused("icon: unknown variant `anchor`, expected one of `laptop`")
+  ).toBe(true)
+  // A machine.toml it cannot read is said as it is.
+  expect(refused("machine.toml:1: expected `=`")).toBe(false)
+})
+
+test("a machine never heard has no icon to clash with, and its name counts (#4878)", () => {
+  const mini = { name: "mini", icon: "desktop" as const }
+  expect(settle(mini, [{ name: "mini" }])).toEqual({
+    named: { name: "mini 2", icon: "desktop" },
+    sameName: "mini",
+  })
+  expect(settle({ ...mini, name: "studio" }, [mini]).named.icon).toBe("anchor")
 })
 
 test("a member who adds a machine is told of a name that stays shared, and of no icon (#4078)", () => {
@@ -128,7 +171,7 @@ test("a member who adds a machine is told of a name that stays shared, and of no
   // What failed otherwise is said.
   expect(
     added("team", new Refused({ code: "invalid", message: "Too long." }))
-  ).toMatch(/^Added team, but Banda could not write the tower icon on it: /)
+  ).toMatch(/^Added team, but Banda could not write the anchor icon on it: /)
 })
 
 test("a Test says what it found, cleaned, or why it found nothing", () => {

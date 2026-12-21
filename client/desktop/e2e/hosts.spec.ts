@@ -66,6 +66,7 @@ import {
   lineOf,
   newThreadIn,
   openTask,
+  sized,
   startWindow,
   type Window,
 } from "./window"
@@ -2947,24 +2948,46 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   await settingsShot(page, "2-other")
 
   // Renamed on arc: its machine.toml has it, and the sidebar's marks
-  // follow. m1pro's laptop is greyed, and still taken.
-  await row.getByRole("button", { name: "Edit" }).click()
-  const icons = page.getByRole("radiogroup", { name: "Machine icon" })
+  // follow. m1pro's laptop is greyed, and still free to take.
+  const edit = row.getByRole("button", { name: "Edit" })
+  const icons = page.getByRole("listbox", { name: "Icons" })
   const icon = (name: string) =>
-    icons.getByRole("radio", { name: `A ${name}`, exact: true })
-  await expect(icon("laptop")).toHaveAttribute("data-taken", "true")
-  await expect(icon("server")).toBeChecked()
+    icons.getByRole("option", { name: new RegExp(`^${name}(,|$)`) }).first()
+  // In the lowest window the picker shows whole, and its icons scroll.
+  await sized(window, 1280, 420)
+  await edit.click()
+  await expect(page.getByLabel("How it shows")).toBeInViewport({ ratio: 1 })
+  await expect(icon("laptop")).toBeInViewport({ ratio: 1 })
+  await settingsShot(page, "3-picker-low")
+  await page.keyboard.press("Escape")
+  await expect(icons).toBeHidden()
+  await sized(window, 1280, 800)
+  await edit.click()
+  await expect(icon("laptop")).toHaveAccessibleName(/^laptop, .+ has it$/)
+  await expect(icon("server")).toHaveAttribute("aria-selected", "true")
   await settingsShot(page, "3-picker")
   const name = page.getByRole("textbox", { name: "Machine name" })
   await name.fill("Studio")
   await name.press("Enter")
-  await icon("tower").click()
+  // One of the first ten is written by its old word, which an older Banda
+  // draws; any other by Lucide's name (#4878).
+  await icon("pc-case").click()
   await expect
     .poll(() => readFileSync(arcs, "utf8"))
     .toMatch(/name = "Studio"\nicon = "tower"/)
   await expect(
     arcOf(page, "Studio").locator('[data-machine-icon="tower"]')
   ).toBeVisible()
+  await page.getByRole("combobox", { name: "Search icons" }).fill("lighthouse")
+  await icon("lighthouse").click()
+  await expect
+    .poll(() => readFileSync(arcs, "utf8"))
+    .toMatch(/name = "Studio"\nicon = "lighthouse"/)
+  await expect(
+    arcOf(page, "Studio").locator('svg[data-machine-icon="lighthouse"]')
+  ).toBeVisible()
+  await settingsShot(page, "3-picker-searched")
+  await page.getByRole("combobox", { name: "Search icons" }).fill("")
   // And back, for what follows.
   await name.fill("arc")
   await name.press("Enter")
@@ -3069,7 +3092,7 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
     "Cloud is taken, so Add names the new machine Cloud 2 and writes that on it."
   )
   await expect(found).toContainText(
-    "Cloud has the server icon, so Add gives the new machine the tower."
+    "Cloud has the server icon, so Add gives the new machine the anchor."
   )
   await settingsShot(page, "5-add")
   await found.getByRole("button", { name: "Add" }).click()
@@ -3080,13 +3103,13 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
     .toBe('[[hosts]]\nname = "arc"\nssh = "arc"\n')
   await expect
     .poll(() => readFileSync(arcs, "utf8"))
-    .toMatch(/name = "Cloud 2"\nicon = "tower"/)
+    .toMatch(/name = "Cloud 2"\nicon = "anchor"/)
   // Its row opens, as the link still names arc.
   const header = row.getByRole("button", { expanded: true })
   await expect(header).toContainText("Cloud 2")
-  await expect(header.locator('[data-machine-icon="tower"]')).toBeVisible()
+  await expect(header.locator('[data-machine-icon="anchor"]')).toBeVisible()
   await expect(settings).toContainText(
-    "Added Cloud 2. Written on it: the name Cloud 2 and the tower icon. Change it in its row."
+    "Added Cloud 2. Written on it: the name Cloud 2 and the anchor icon. Change it in its row."
   )
   await expect(
     arcOf(page, "Cloud 2").getByText("Bench window tests")

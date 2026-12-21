@@ -871,7 +871,7 @@ mod tests {
             config: config.path().to_owned(),
             named: watch::channel(Named {
                 name,
-                icon: banda_kernel::MachineIcon::Laptop,
+                icon: "laptop".into(),
             })
             .1,
         };

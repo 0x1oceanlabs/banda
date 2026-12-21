@@ -528,7 +528,7 @@ pub(crate) fn on_a_test_host<R>(with: impl FnOnce(&HostContext<'_>) -> R) -> R {
     };
     let named = banda_kernel::Named {
         name: "test".to_owned(),
-        icon: banda_kernel::MachineIcon::Desktop,
+        icon: "desktop".into(),
     };
     let machine = Machine::new(&places.config, named);
     let devices = Paired::open(&places.state, banda_kernel::PersonId::new()).unwrap();

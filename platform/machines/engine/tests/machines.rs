@@ -8,8 +8,7 @@
 
 use banda_kernel::api::OwnerSecret;
 use banda_kernel::{
-    AgentId, Caller, Code, CommandId, Kernel, MachineIcon, Named, Participant, PersonId, ProjectId,
-    Working,
+    AgentId, Caller, Code, CommandId, Kernel, Named, Participant, PersonId, ProjectId, Working,
 };
 use banda_machines::awake::{self, Why};
 use banda_machines::power::{Battery, Meter, Source};
@@ -27,7 +26,7 @@ use tokio_tungstenite::tungstenite::Message;
 fn found() -> Named {
     Named {
         name: "arc".to_owned(),
-        icon: MachineIcon::Server,
+        icon: "server".into(),
     }
 }
 
@@ -275,7 +274,7 @@ async fn the_welcome_names_the_machine_and_machine_named_says_each_change() {
     assert_eq!(long["error"]["code"], "invalid", "{long}");
     let message = long["error"]["message"].as_str().unwrap();
     assert!(message.contains("16 characters"), "{message}");
-    let toaster = set(&mut socket, 7, "icon", "\"toaster\"").await;
+    let toaster = set(&mut socket, 7, "icon", "\"A toaster\"").await;
     assert_eq!(toaster["error"]["code"], "invalid", "{toaster}");
     assert_eq!(machine_toml(root.path()), text);
 
@@ -383,8 +382,8 @@ async fn a_change_by_hand_is_heard_as_the_settings_set_is() {
     let (_, welcome) = connect(address).await;
     assert_eq!(welcome["named"], by_hand);
 
-    // An icon Banda has not is what it found.
-    std::fs::write(config.join("machine.toml"), "icon = \"toaster\"\n").unwrap();
+    // An icon that is no name is what it found.
+    std::fs::write(config.join("machine.toml"), "icon = \"A toaster\"\n").unwrap();
     assert_eq!(
         piece(&mut socket).await,
         json!({ "name": "arc", "icon": "server" })
