@@ -27,32 +27,40 @@ const anchorOf = (entry: string) => () =>
   )
 
 export function Asks({ asked, closing }: { asked: Asked; closing: Closing }) {
-  // The Pane stays, and the keys are its tile's again.
+  // The Pane stays, and the keys are its tile's again, or the next
+  // question's (#4763).
   const keep = () => {
     closing.answer(false)
-    tileInFront()?.focus({ preventScroll: true })
+    if (!closing.get()) tileInFront()?.focus({ preventScroll: true })
   }
   // What it ends now: a program that ended while the question stood
   // takes the question with it. Drawn again as the Pane says another.
   useLabel(asked.entry)
   const ends = closing.endsOf(asked.entry)
+  // Each one shown is asked anew: the next one's may have ended too.
   const gone = useEffectEvent(keep)
   useEffect(() => {
     if (ends === undefined) gone()
-  }, [ends])
+  }, [ends, asked.entry])
   const close = useRef<HTMLButtonElement>(null)
+  // Whether the Person went elsewhere from the question before this one:
+  // this one then leaves the keys where they went.
+  const away = useRef(false)
   const anchor = useMemo(() => anchorOf(asked.entry), [asked.entry])
   if (ends === undefined) return null
   return (
+    // One for each question: it takes the keys as it opens.
     <Popover
+      key={asked.entry}
       open
       onOpenChange={(open, details) => {
         if (open) return
         // Esc keeps it. Whatever else took the question away, a press
         // elsewhere or a key that moved the focus, put the focus where
         // it went.
-        if (details.reason === "escape-key") keep()
-        else closing.answer(false)
+        if (details.reason === "escape-key") return keep()
+        away.current = true
+        closing.answer(false)
       }}
     >
       {/* A dialog, so the window's keys rest while it stands. */}
@@ -60,7 +68,11 @@ export function Asks({ asked, closing }: { asked: Asked; closing: Closing }) {
         aria-label="Close this Pane?"
         anchor={anchor}
         align="start"
-        initialFocus={close}
+        initialFocus={() => {
+          const went = away.current
+          away.current = false
+          return went ? false : close.current
+        }}
         finalFocus={false}
       >
         <p className="min-w-0">
@@ -70,7 +82,15 @@ export function Asks({ asked, closing }: { asked: Asked; closing: Closing }) {
           <Button variant="outline" size="sm" onClick={keep}>
             Keep <Kbd>{keyLabel({ code: "Escape" })}</Kbd>
           </Button>
-          <Button ref={close} size="sm" onClick={() => closing.answer(true)}>
+          <Button
+            ref={close}
+            size="sm"
+            onClick={() => closing.answer(true)}
+            // An Enter held down answers this question, not the next too.
+            onKeyDown={(event) => {
+              if (event.repeat && event.key === "Enter") event.preventDefault()
+            }}
+          >
             Close{" "}
             {/* On the primary button, in its own colour: the cap's
              * muted ones are the text's, which the button is. */}

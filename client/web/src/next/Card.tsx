@@ -375,7 +375,7 @@ export const Card = memo(function Card({
   const lost = asked !== undefined && !places.has(asked.entry)
   useEffect(() => {
     if (lost) closing.answer(false)
-  }, [lost, closing])
+  }, [lost, asked, closing])
   // The Agent's column as wide as the Person dragged it, which is its
   // column's width, the engine's to keep; none asks for the look's.
   const agent = columns?.thread
