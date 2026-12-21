@@ -15,7 +15,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { draftTask, nextCard, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -58,13 +58,12 @@ test("each built-in theme draws as it did, light and dark, solid and over glass"
     join(dir, "config/wall.png")
   )
   window = await startWindow({
-    old: true,
     dir,
     look: lookToml("banda", "light", false),
     env: { BANDA_OMARCHY: current },
   })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   // Text, quiet text, a link, inline code, a list and a table, in the
   // Person's bubble and the reply.
   await composer.fill(
@@ -101,8 +100,13 @@ test("each built-in theme draws as it did, light and dark, solid and over glass"
       const options = {
         animations: "disabled" as const,
         caret: "hide" as const,
-        // The card's "now", which turns to "1m".
-        mask: [page.locator("[data-row] .tabular-nums")],
+        // The line's "now", and the card's "Open now", which turn to "1m".
+        mask: [
+          page.locator("[data-row] .tabular-nums"),
+          nextCard(page)
+            .locator("header")
+            .getByText(/^Open /),
+        ],
       }
       // A pixel differs at about 5 levels, not Playwright's 37: a denser
       // desk's tint moves it by 10 or so. A shot may differ in 100 pixels.
