@@ -88,16 +88,15 @@ pub fn answer(tx: &mut Tx<'_>, turn: &store::Turn, text: &str) -> Result<bool, E
         text: text.to_owned(),
         sent: asker.sent,
     };
-    tx.enqueue(ANSWER, &key(asker.place.thread), &answer)?;
+    tx.enqueue(ANSWER, &key(asker.place), &answer)?;
     Ok(true)
 }
 
-/// The outbox key of an answer for the Task `thread`, carried or carried
-/// on, so one goes after another. Not by its Task's ID alone, as its
-/// turns are keyed: one that works in this Project too would keep its
-/// answer until its turn ends.
-fn key(thread: ThreadId) -> String {
-    format!("answer:{thread}")
+/// The outbox key of an answer for the Task `to`, carried or carried on.
+/// Not its Task's ID alone, as its turns are keyed: one that works in this
+/// Project too would keep its answer until its turn ends.
+fn key(to: Place) -> String {
+    to.line("answer")
 }
 
 /// Carries a queued answer to its Project, saying `named`, this
@@ -273,11 +272,15 @@ fn follow(tx: &mut Tx<'_>, author: Participant, answered: Answered) -> Result<()
     else {
         return Ok(());
     };
+    let to = Place {
+        project: went.to,
+        thread: answered.thread,
+    };
     let on = On {
         id: CommandId::new(),
         agent,
-        to: went.to,
+        to: to.project,
         answered: Answered { hops, ..answered },
     };
-    tx.enqueue(ANSWER_ON, &key(on.answered.thread), &on)
+    tx.enqueue(ANSWER_ON, &key(to), &on)
 }

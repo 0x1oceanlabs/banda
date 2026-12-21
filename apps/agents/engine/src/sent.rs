@@ -6,7 +6,7 @@
 //! Here too is Banda's word of it to the sender's Project, which carries
 //! how the entry stands.
 
-use crate::elsewhere::{Asked, Asker, arrive, from_elsewhere};
+use crate::elsewhere::{Asked, Asker, Place, arrive, from_elsewhere};
 use crate::model::{Body, Fact, FromTask, Item, ItemId, Opener, ThreadId, TurnId};
 use crate::rules::title::{one_line, start};
 use crate::{Sent, emit, store, waits};
@@ -18,7 +18,6 @@ use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::time::Duration;
 use ts_rs::TS;
 
 /// What an Agent asked or told another Task, as its entry shows it.
@@ -502,11 +501,6 @@ pub fn unanswered(settled: &Settled, minutes: u64) -> String {
 /// The effect that carries Banda's word to a Task of another Project.
 pub const SAID: &str = "said-elsewhere";
 
-/// How long [`SAID`] waits for the machine of the Task it goes to (Roma,
-/// 2026-12-21, #3960): a day, as no one is told of one given up, and that
-/// Task's entry would say for good that its message waits.
-pub const SAID_WITHIN: Duration = Duration::from_secs(24 * 60 * 60);
-
 /// Why a message came to nothing in the Project it went to, as that
 /// Project says it: a closed word, and none of its own (#3035). The
 /// sender's Project words Banda's line and its entry from it.
@@ -784,11 +778,13 @@ fn say(
     goes(tx, sender.place.project, agent, said)
 }
 
-/// Queues `said`, by `agent`, for its Task in the Project `to`: after
-/// the words before it for that Task there, and not after one that waits
-/// for a machine the Task has left since.
+/// Queues `said`, by `agent`, for its Task in the Project `to`.
 fn goes(tx: &mut Tx<'_>, to: ProjectId, agent: AgentId, said: Noticed) -> Result<(), Error> {
-    let key = format!("said:{to}:{}", said.thread);
+    let key = Place {
+        project: to,
+        thread: said.thread,
+    }
+    .line("said");
     let say = Say {
         id: CommandId::new(),
         agent,

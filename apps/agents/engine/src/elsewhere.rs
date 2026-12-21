@@ -84,6 +84,15 @@ pub struct Place {
     pub thread: ThreadId,
 }
 
+impl Place {
+    /// The outbox key of what goes to this Task as `what`, one after
+    /// another: with its Project, so one that waits for a machine the
+    /// Task has left holds back none for it where it is now (#4860).
+    pub(crate) fn line(self, what: &str) -> String {
+        format!("{what}:{}:{}", self.project, self.thread)
+    }
+}
+
 /// The Task of another Project that wrote a turn's message: the one that
 /// asked, or the one that answers; their titles as they were; and, for
 /// one that asked, the Tasks that wait for it.
@@ -248,17 +257,16 @@ fn away() -> String {
 const BEHIND: &str = "Your earlier message to that Task waits still: this one goes after it, and \
                       Banda tells you how it went.";
 
-/// How long a message or an answer waits for the machine of the Task it
-/// goes to (ADR 0166, decision 6; Roma, 2026-12-08: ten minutes, as a
-/// move does), in minutes.
+/// How long a message waits for the machine of the Task it goes to (ADR
+/// 0166, decision 6; Roma, 2026-12-08: ten minutes, as a move does), in
+/// minutes: its Agent is told then that it did not arrive.
 pub(crate) const MINUTES: u64 = 10;
 
 /// That, as the outbox counts it.
 pub const WAITS_FOR: std::time::Duration = std::time::Duration::from_secs(MINUTES * 60);
 
 /// What goes to another Project's Task, carried from this one's outbox:
-/// replayed after a restart, and tried for [`WAITS_FOR`], but for Banda's
-/// own word ([`sent::SAID_WITHIN`]).
+/// replayed after a restart.
 pub const CARRIED: [&str; 7] = [
     ANSWER,
     ANSWER_ON,
@@ -268,6 +276,11 @@ pub const CARRIED: [&str; 7] = [
     crate::points::MOVED,
     crate::points::WATCH,
 ];
+
+/// How long what is [`CARRIED`] waits for the machine it goes to, but for
+/// a message, which waits [`WAITS_FOR`]: a day, as no one is told of one
+/// given up (Roma, 2026-12-21, #3960, #4860).
+pub const CARRIED_WITHIN: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 /// What a Project does with a message from an Agent of a Project its
 /// Person has not trusted (ADR 0166, decision 3).
@@ -778,9 +791,7 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Waiting, Refusal> {
 /// Queues for `watcher`, a Task of another Project, that a turn of
 /// `thread`, whose Agent is `agent`, ended, or that it left, as `news`
 /// says; with none, for the Task that asked for that turn, whose answer
-/// is its news. The rule is asked again as the news leaves: a Project the
-/// Person named since its watch was kept hears that the watch ended, and
-/// none of what the Task replied.
+/// is its news.
 pub fn end_watch(
     tx: &mut Tx<'_>,
     agent: AgentId,
@@ -788,16 +799,6 @@ pub fn end_watch(
     watcher: Place,
     news: Option<&str>,
 ) -> Result<(), Error> {
-    // Its watch was kept for a Project trusted: what is asked now is
-    // what the Person said of it by name.
-    let named = news.is_some() && !watches(tx.sql(), watcher.project, true)?;
-    let news = match named {
-        true => Some(waits::left_out(
-            thread,
-            "its Person said so of your Project since you began to wait.",
-        )),
-        false => news.map(str::to_owned),
-    };
     let end = End {
         id: CommandId::new(),
         agent,
@@ -805,17 +806,20 @@ pub fn end_watch(
         ended: Ended {
             thread: watcher.thread,
             on: thread,
-            news,
+            news: news.map(str::to_owned),
             // Said as it is carried, as the Project's trust stands then.
             trusted: None,
         },
     };
     // In a line of its own: behind one that is tried again, no answer to
     // that Task waits.
-    tx.enqueue(ENDED, &format!("watch:{}", watcher.thread), &end)
+    tx.enqueue(ENDED, &watcher.line("watch"), &end)
 }
 
-/// Carries a queued end of a watch to its Project.
+/// Carries a queued end of a watch to its Project. The rule is asked again
+/// each time it leaves, a day on at most: a Project the Person named since
+/// its watch was kept hears that the watch ended, and none of what the
+/// Task replied.
 pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(End {
         id,
@@ -826,6 +830,18 @@ pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
     else {
         return Outcome::Fail("the end of another Project's watch that reads amiss".into());
     };
+    // Its watch was kept for a Project trusted: what is asked now is what
+    // the Person said of it by name.
+    if ended.news.is_some() {
+        match project.read(move |sql| named(sql, to)).await {
+            Ok(true) => {
+                let why = "its Person said so of your Project since you began to wait.";
+                ended.news = Some(waits::left_out(ended.on, why));
+            }
+            Ok(false) => {}
+            Err(error) => return Outcome::Retry(error.to_string()),
+        }
+    }
     ended.trusted = Some(project.trusted());
     let Ok(params) = serde_json::to_value(&ended) else {
         return Outcome::Fail("the end of a watch that cannot be written".into());

@@ -1559,7 +1559,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Agent is told in its Task, as Banda's word, once it was delivered or
   could not be. A Task that moved meanwhile, to another Project or
   machine, gets that word where it went (`sent::after_it`, #3461),
-  tried for a day (`sent::SAID_WITHIN`), as no one hears of one given up:
+  tried for a day (`elsewhere::CARRIED_WITHIN`), as no one hears of one given up:
   its card moves, and its Agent hears of one refused or not delivered (a
   Banda from before #3960 says not delivered for both), unless
   the Banda there is from before (it does not know the reason). An answer
@@ -1667,7 +1667,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Projects, so no circle closes across Projects either. The Harness reads
   the other Project's name and ID. As the turn ends, its answer goes from
   the outbox (`answer-elsewhere`, replayed after a restart, arriving
-  once by its receipt) to `agents.answered` there. The answer meets the
+  once by its receipt) to `agents.answered` there. It waits a day for a
+  machine away (`elsewhere::CARRIED_WITHIN`, #4860), and is keyed by the
+  Project it goes to as well as the Task, so one for a machine the Task
+  left holds back none for it where it is now. The answer meets the
   rule a message meets, at the same door (`elsewhere::come_in`, decision
   3 as amended 2026-12-11), and one function judges what crosses, for a
   message, an answer, a wait's news and a watch (`elsewhere::door`: in,
@@ -1767,7 +1770,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   or hold by name, trusted or not (`door`, #3035; asked again as the
   news leaves, so one named since hears only that the watch ended), and this one keeps the wait as for
   its own, first, and lets it go if that Project refuses. As a turn of the Task ends, or it leaves, the news goes from
-  that Project's outbox (`ended-elsewhere`, replayed after a restart) to
+  that Project's outbox (`ended-elsewhere`, replayed after a restart, a
+  day at most, as an answer) to
   `agents.ended` here, which tells the Task while it waits still, and
   only ends the wait of a Project trusted no longer. The news says what
   that Task replied, so it meets the same rule (`Ended.trusted`, `door`): from

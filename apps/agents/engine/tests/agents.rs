@@ -10652,21 +10652,63 @@ async fn bandas_word_for_a_machine_away_holds_back_none_for_the_task_elsewhere()
     home.until(&a, both).await;
 }
 
-/// Banda's word waits a day for a machine away, as no one hears of one
-/// given up (Roma, 2026-12-21, #3960). A message, whose sender does, and
-/// an answer keep their ten minutes.
+/// An answer waiting for a machine away holds back no later answer for
+/// the same Task where it is now (#4860): a Task of the Mac asks one of
+/// arc, moves to arc and asks again. Answered while the Mac is away, it
+/// reads the second answer at once, and the first as the Mac is back.
+#[tokio::test]
+async fn an_answer_for_a_machine_away_holds_back_none_for_the_task_elsewhere() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (home, _) = on_arc.beside("Home").await;
+    let (b, _) = on_arc.at_work().await;
+    let (a, agent_a) = on_mac.at_work().await;
+    let ask = |text: &str| json!({ "thread": b, "project": on_arc.project, "text": text });
+    on_mac
+        .call(agent_a, "agents.send", ask("count"))
+        .await
+        .unwrap();
+    on_mac.rests(&a).await;
+    move_across(&on_mac, &home, &a).await.unwrap();
+    home.call(agent_a, "agents.send", ask("again"))
+        .await
+        .unwrap();
+
+    away.store(true, SeqCst);
+    let wait = json!(on_arc.thread(&b).await.turns[0].id);
+    on_arc.on_turn("agents.stop", &wait).await.unwrap();
+    let resume = on_arc.call(on_arc.person(), "agents.resume", json!({ "thread": b }));
+    resume.await.unwrap();
+    on_arc.until(&b, settled(3)).await;
+    let view = home.until(&a, |view| from_tasks(view).len() == 1).await;
+    assert!(sent_stand(1, "(Delivered)")(&view), "{:?}", sent(&view));
+    away.store(false, SeqCst);
+    home.until(&a, |view| from_tasks(view).len() == 2).await;
+}
+
+/// What goes to a machine away waits a day where no one hears of one
+/// given up (Roma, 2026-12-21, #3960, #4860); a message, whose sender
+/// does, ten minutes, as a move's last word.
 #[test]
-fn bandas_word_waits_a_day_for_a_machine_away_and_a_message_ten_minutes() {
+fn what_no_one_hears_is_lost_waits_a_day_for_a_machine_away() {
     let agents = named("arc");
-    let waits = |kind: &str, minutes: u64, apart: u64| {
+    let waits = |kind: &str, minutes: u64| {
         let tried = Retry::within(Duration::from_secs(minutes * 60))
-            .waiting(Duration::from_secs(1), Duration::from_secs(apart * 60));
+            .waiting(Duration::from_secs(1), Duration::from_secs(60));
         assert_eq!(agents.retry(kind), tried, "{kind}");
     };
-    waits("said-elsewhere", 24 * 60, 5);
-    waits("ask-elsewhere", 10, 1);
-    waits("answer-elsewhere", 10, 1);
-    waits("answer-on", 10, 1);
+    for kind in [
+        "answer-elsewhere",
+        "answer-on",
+        "ended-elsewhere",
+        "said-elsewhere",
+        "pointed-moved",
+        "pointer-watch",
+    ] {
+        waits(kind, 24 * 60);
+    }
+    waits("ask-elsewhere", 10);
+    waits("task.move-over", 10);
 }
 
 /// `a`, at work on arc with messages waiting, rests and moves to a
@@ -12071,6 +12113,32 @@ async fn a_watch_is_kept_only_where_the_door_lets_a_message_in() {
     says("refuse").await.unwrap();
     home.finish(Some(&b), "count again").await;
     let view = work.until(&a, |view| !notices(view).is_empty()).await;
+    let news = agent_reads(&view);
+    assert!(news[0].contains("since you began to wait"), "{news:?}");
+    assert!(!news[0].contains("count again"), "{news:?}");
+}
+
+/// And so of one named while the news waited for its machine, which may
+/// be a day (#4860): the rule is asked as the news leaves.
+#[tokio::test]
+async fn news_that_waited_for_a_machine_away_leaves_out_what_its_person_said_no_to_since() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (a, va) = on_mac.finish(None, "hello").await;
+    let (b, _) = on_arc.finish(None, "good day").await;
+    let on = json!({ "task": b, "project": on_arc.project });
+    (on_mac.call(agent_of(&va), "agents.wait", on))
+        .await
+        .unwrap();
+
+    away.store(true, SeqCst);
+    on_arc.finish(Some(&b), "count again").await;
+    let refuse = json!({ "project": on_mac.project, "says": "refuse" });
+    (on_arc.call(on_arc.person(), "agents.set_inbound", refuse))
+        .await
+        .unwrap();
+    away.store(false, SeqCst);
+    let view = on_mac.until(&a, |view| !notices(view).is_empty()).await;
     let news = agent_reads(&view);
     assert!(news[0].contains("since you began to wait"), "{news:?}");
     assert!(!news[0].contains("count again"), "{news:?}");
