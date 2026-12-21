@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test"
 import {
   clickNotice,
   desktopOf,
-  firstThread,
+  draftTask,
   recordProblem,
   setInFront,
   startWindow,
@@ -36,9 +36,9 @@ const problemsOf = (window: Window) =>
     )
 
 test("what breaks in the page and in main is kept as a Problem, and main's console in window.log (ADR 0039)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
-  await expect((await firstThread(page)).composer).toBeVisible()
+  await expect((await draftTask(window)).composer).toBeVisible()
 
   // Thrown in the page and not caught, twice: one Problem, counted twice.
   await page.evaluate(() => {
@@ -69,9 +69,9 @@ test("what breaks in the page and in main is kept as a Problem, and main's conso
 })
 
 test("a new Problem tells once, silently, and opens in Settings → Problems (ADR 0039)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  await expect((await firstThread(page)).composer).toBeVisible()
+  await expect((await draftTask(window)).composer).toBeVisible()
 
   // In front: a toast, whose Details opens the Problem in Settings.
   recordProblem(window, "the watch broke")
@@ -125,9 +125,9 @@ test("a new Problem tells once, silently, and opens in Settings → Problems (AD
 })
 
 test("Look into it asks an Agent in a new Thread, in the Project of Banda's checkout (ADR 0039)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await expect((await firstThread(page)).composer).toBeVisible()
+  await expect((await draftTask(window)).composer).toBeVisible()
   // The engine runs from this checkout; a Project is it.
   const checkout = JSON.parse(
     window.banda(
