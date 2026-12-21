@@ -120,16 +120,25 @@ export class Popup {
 }
 
 /** Where a popup of `size` goes: its right edge on its button's, under it,
- * inside the window. */
-function placed(window: BrowserWindow, under: Box, size: Electron.Size): Box {
+ * inside the window. In one with less room than it asks it takes what
+ * there is, and its page scrolls (#4932). */
+export function placed(
+  window: BrowserWindow,
+  under: Box,
+  size: Electron.Size
+): Box {
   const zoom = window.webContents.getZoomFactor()
-  const width = within(size.width, SMALLEST, WIDEST)
-  const height = within(size.height, SMALLEST, TALLEST)
-  const [room = width] = window.getContentSize()
+  const [across = WIDEST, down = TALLEST] = window.getContentSize()
+  const y = Math.round((under.y + under.height) * zoom + GAP)
+  // Never under Chrome's smallest, though a window has less.
+  const room = (most: number, there: number) =>
+    Math.max(SMALLEST, Math.min(most, there))
+  const width = within(size.width, SMALLEST, room(WIDEST, across))
+  const height = within(size.height, SMALLEST, room(TALLEST, down - y))
   const right = (under.x + under.width) * zoom
   return {
-    x: Math.round(within(right - width, 0, room - width)),
-    y: Math.round((under.y + under.height) * zoom + GAP),
+    x: Math.round(within(right - width, 0, across - width)),
+    y,
     width,
     height,
   }
