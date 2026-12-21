@@ -45,7 +45,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs"
-import { type AddressInfo, connect } from "node:net"
+import { type AddressInfo, connect, createServer as netServer } from "node:net"
 import type { Duplex } from "node:stream"
 import { tmpdir } from "node:os"
 import { createServer } from "node:tls"
@@ -700,8 +700,8 @@ export const withArc = async (
     files?: Record<string, string>
     old?: boolean
   } = {}
-) =>
-  startWindow({
+) => {
+  const window = await startWindow({
     old,
     look: 'mode = "dark"\n',
     sidebar,
@@ -710,12 +710,16 @@ export const withArc = async (
       ...files,
     },
     env: { PATH: `${arc.bin}:${process.env.PATH}` },
-    testCerts: true,
     dir,
-  }).then(async (window) => {
-    if (atDoor()) await handedArc(window, arc)
-    return window
   })
+  // A hand that went wrong leaves no engine or browser behind.
+  if (atDoor())
+    await handedArc(window, arc).catch(async (error) => {
+      await window.close()
+      throw error
+    })
+  return window
+}
 
 /**
  * arc for a browser at this machine's door, as a Person's two machines
@@ -726,9 +730,13 @@ export const withArc = async (
  * The browser reaches arc there by its own key, with no main and no ssh.
  * arc's engine runs already (`arc.start`).
  */
-export async function handedArc(window: Window, arc: Arc): Promise<void> {
-  const call = (banda: Arc["banda"], method: string, params: object = {}) =>
-    JSON.parse(banda("call", method, "--params", JSON.stringify(params))).ok
+async function handedArc(window: Window, arc: Arc): Promise<void> {
+  const call = (banda: Arc["banda"], method: string, params: object = {}) => {
+    const said = banda("call", method, "--params", JSON.stringify(params))
+    const { ok } = JSON.parse(said)
+    if (ok === undefined) throw new Error(`${method}: ${said}`)
+    return ok
+  }
   const hostKey = call(arc.banda, "network.list").host_key as string
   const log = call(window.banda, "network.admit", {
     host_key: hostKey,
@@ -744,7 +752,10 @@ export async function handedArc(window: Window, arc: Arc): Promise<void> {
     id: string
     kind: string
   }[]
-  const browser = devices.find((device) => device.kind === "browser")!
+  const browsers = devices.filter((device) => device.kind === "browser")
+  if (browsers.length !== 1)
+    throw new Error(`one browser let in, not ${JSON.stringify(devices)}`)
+  const [browser] = browsers
   call(window.banda, "network.hand", {
     device: browser.id,
     machines: [
@@ -761,11 +772,11 @@ export async function handedArc(window: Window, arc: Arc): Promise<void> {
 /**
  * arc's door `door` served over TLS on this machine's loopback, as a
  * door a browser is handed is `https://` (ADR 0124): by a certificate
- * made for `localhost` in arc's folder, which the tab takes as its
- * context was told (`testCerts`), and none of Banda's. Each connection is
- * carried to the door as it is, its `Host` and `Origin` the tab's, and
- * held in arc's black hole as arc's link is. It listens until arc
- * closes. Its port.
+ * made for `localhost` in arc's folder, which a tab at a door takes
+ * (`atTheDoor`), and none of Banda's. Each connection is
+ * carried to the door by arc's fake link (`FORWARD`), as late as arc is
+ * and held in its black hole, its `Host` and `Origin` the tab's. It
+ * listens until arc closes. Its port.
  */
 async function tlsDoor(arc: Arc, door: number): Promise<number> {
   const key = join(arc.dir, "door-key.pem")
@@ -776,33 +787,32 @@ async function tlsDoor(arc: Arc, door: number): Promise<number> {
   execFileSync("openssl", [...made.split(" "), "-keyout", key, "-out", cert], {
     stdio: "ignore",
   })
-  // In arc's black hole nothing moves, as on its link (`FORWARD`); once
-  // out, what waited goes, in order.
-  const hole = join(arc.bin, "blackhole")
-  const carry = (from: Duplex, into: Duplex) => {
-    const held: (Buffer | null)[] = []
-    const pump = () => {
-      while (held.length > 0 && !existsSync(hole) && !into.destroyed) {
-        const chunk = held.shift()!
-        if (chunk === null) into.end()
-        else into.write(chunk)
-      }
-      if (held.length > 0) setTimeout(pump, 50)
-    }
-    const take = (chunk: Buffer | null) => {
-      held.push(chunk)
-      if (held.length === 1) pump()
-    }
-    from.on("data", take)
-    from.on("end", () => take(null))
-    from.on("error", () => into.destroy())
-  }
+  const free = netServer().listen(0, "127.0.0.1")
+  await once(free, "listening")
+  const link = (free.address() as AddressInfo).port
+  await new Promise((closed) => free.close(closed))
+  const listens = join(arc.bin, "forward.port")
+  rmSync(listens, { force: true })
+  const forward = spawn(
+    process.execPath,
+    [join(arc.bin, "forward.cjs"), "-N", "-L", `${link}:127.0.0.1:${door}`],
+    { stdio: "ignore" }
+  )
+  await expect.poll(() => existsSync(listens)).toBe(true)
+  const open = new Set<Duplex>()
   const server = createServer(
     { key: readFileSync(key), cert: readFileSync(cert) },
     (tab) => {
-      const there = connect(door, "127.0.0.1")
-      carry(tab, there)
-      carry(there, tab)
+      const there = connect(link, "127.0.0.1")
+      for (const [from, into] of [
+        [tab, there],
+        [there, tab],
+      ] as const) {
+        open.add(from)
+        from.pipe(into)
+        from.on("error", () => into.destroy())
+        from.on("close", () => (open.delete(from), into.destroy()))
+      }
     }
   )
   server.listen(0, "127.0.0.1")
@@ -810,6 +820,8 @@ async function tlsDoor(arc: Arc, door: number): Promise<number> {
   const close = arc.close
   arc.close = () => {
     server.close()
+    for (const socket of open) socket.destroy()
+    forward.kill()
     close()
   }
   return (server.address() as AddressInfo).port
