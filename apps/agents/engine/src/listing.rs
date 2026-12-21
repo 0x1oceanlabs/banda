@@ -11,7 +11,7 @@ use crate::model::{
 };
 use crate::rings::{self, Rings};
 use crate::starters::{self, By};
-use crate::{sides, store};
+use crate::store;
 use banda_kernel::{Error, PersonId};
 use rusqlite::Connection;
 
@@ -153,9 +153,9 @@ pub fn asking(sql: &Connection, thread: ThreadId) -> Result<Vec<Asking>, Error> 
         asking.push(Asking { asker, ..question });
     }
     // Its side chats are in no list, so what they ask stands here (ADR 0209).
-    for side in sides::beside(sql, thread)? {
+    for side in store::sides::beside(sql, thread)? {
         for (question, _) in store::asking_rows(sql, side)? {
-            let asker = Some(sides::TITLE.to_owned());
+            let asker = Some(store::sides::TITLE.to_owned());
             asking.push(Asking { asker, ..question });
         }
     }

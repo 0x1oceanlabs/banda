@@ -192,6 +192,7 @@ test("a card's menu in the sidebar: its rows by where it stands, each with its k
   await expect(menu.getByRole("menuitem")).toHaveText([
     /^Open\s*(Enter|Return)$/,
     /^Open in a new (window|tab)\s*Shift\+(Enter|Return)$/,
+    "Side chat",
     /^Archive\s*S$/,
     /^Later…\s*Z$/,
     /^Mark as (un)?read\s*U$/,
@@ -232,6 +233,7 @@ test("a card's menu in the sidebar: its rows by where it stands, each with its k
   await expect(menu.getByRole("menuitem")).toHaveText([
     /^Open/,
     /^Open in a new (window|tab)/,
+    "Side chat",
     /^Later…\s*Z$/,
     "Later — when done",
     "Stop",

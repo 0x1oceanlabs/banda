@@ -23,6 +23,7 @@ mod migrations;
 mod points;
 mod questions;
 mod reactions;
+pub(crate) mod sides;
 mod turns;
 mod views;
 mod waits;

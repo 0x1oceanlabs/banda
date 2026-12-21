@@ -70,7 +70,7 @@ pub(crate) fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result
 /// at the last reply of `turn`, its ended turn, on the same Harness and
 /// settings, in the same place: nothing said there is copied into it. With
 /// `side_of`, the side chat of that Task (`sides.rs`).
-pub(crate) fn forked(
+fn forked(
     tx: &mut Tx<'_>,
     author: Participant,
     (source, turn): (ThreadSummary, TurnId),
@@ -106,4 +106,42 @@ pub(crate) fn forked(
     });
     store::set_evidence(tx.sql(), thread, &forked)?;
     Ok((thread, agent))
+}
+
+/// The side chat of `task` its Person opens: the latest, while the Task
+/// went no further than that one knows, else a new one at the Task's last
+/// turn that may fork.
+pub(crate) fn side_chat(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    task: ThreadId,
+) -> Result<Forked, Error> {
+    let source = store::thread(tx.sql(), task)?
+        .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+    if store::sides::of(tx.sql(), task)?.is_some() {
+        return Err(Refusal::conflict("A side chat has none of its own.").into());
+    }
+    let turns = crate::queue::answer(tx.sql(), task)?.turns;
+    // With none that may, the latest says why.
+    let turn = (turns.iter().rfind(|turn| turn.can.fork))
+        .or(turns.last())
+        .map(|turn| turn.id)
+        .ok_or_else(|| Refusal::conflict("Its Agent has not replied yet."))?;
+    let latest = store::sides::latest(tx.sql(), task, turn)?;
+    let thread = match latest {
+        Some(latest) => latest,
+        None => {
+            if store::running(tx.sql(), task)?.is_some() {
+                let works = "A side chat opens once the Task's turn ends.";
+                return Err(Refusal::conflict(works).into());
+            }
+            let (made, _) = forked(tx, author, (source, turn), store::sides::TITLE, Some(task))?;
+            store::sides::link(tx.sql(), made, task, turn)?;
+            made
+        }
+    };
+    Ok(Forked {
+        thread,
+        title: store::sides::TITLE.to_owned(),
+    })
 }

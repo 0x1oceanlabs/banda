@@ -181,6 +181,7 @@
 mod banda;
 mod crew;
 mod modes;
+mod prompt;
 mod replay;
 mod subagents;
 mod toil;
@@ -512,52 +513,6 @@ fn text(words: &str) -> ContentChunk {
     ContentChunk::new(ContentBlock::Text(TextContent::new(words)))
 }
 
-fn words_of(prompt: &[ContentBlock]) -> String {
-    prompt
-        .iter()
-        .filter_map(|block| match block {
-            ContentBlock::Text(text) => Some(text.text.as_str()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// The Person's message in `said`, a prompt's words, past the notices
-/// Banda puts before it (the agents engine's `notices::before`), and what
-/// a Task still owes after a summary or a session lost (its
-/// `divider::Forgot`).
-fn asked(said: &str) -> &str {
-    // In the order the engine puts them: notices first.
-    const BEFORE: [&str; 3] = [
-        "Since your last turn, Banda told your Person this",
-        "Your conversation was summarised.",
-        "Your session started afresh:",
-    ];
-    BEFORE
-        .iter()
-        .fold(said, |said, before| match said.strip_prefix(before) {
-            Some(line) => line.split_once("\n\n").map_or(said, |(_, asked)| asked),
-            None => said,
-        })
-}
-
-/// The prompt past Banda's lines of the machine its Person writes from
-/// (ADR 0122) and of a side chat (ADR 0209), which it reads and does not
-/// say back: "what did you read" shows them.
-fn past_machine(said: &str) -> &str {
-    let lines = [
-        "Your Person writes this from",
-        "This is a side chat of your Task",
-    ];
-    lines
-        .iter()
-        .fold(said, |said, line| match said.starts_with(line) {
-            true => said.split_once("\n\n").map_or(said, |(_, rest)| rest),
-            false => said,
-        })
-}
-
 /// What it says of the images it was shown, if it was shown any.
 fn seen(prompt: &[ContentBlock]) -> Option<String> {
     let kinds: Vec<&str> = prompt
@@ -795,7 +750,7 @@ async fn doing(
             let mut done = ToolCallUpdateFields::new().status(ToolCallStatus::Completed);
             // What the call answered, as a tool of Banda's answers in
             // words; the turn goes on until the next message.
-            let answered = past_machine(&next)
+            let answered = prompt::past_context(&next)
                 .strip_prefix("answered ")
                 .map(str::to_owned);
             if let Some(answer) = &answered {
@@ -847,9 +802,9 @@ async fn turn(
     if let Some(seen) = seen(&prompt.prompt) {
         say(&cx, &session, SessionUpdate::AgentMessageChunk(text(&seen)))?;
     }
-    let said = words_of(&prompt.prompt);
-    let said = past_machine(&said).to_owned();
-    let words = asked(&said).to_owned();
+    let said = prompt::words_of(&prompt.prompt);
+    let said = prompt::past_context(&said).to_owned();
+    let words = prompt::asked(&said).to_owned();
     if let Some(asked) = words.strip_prefix("banda call ") {
         let said = SessionUpdate::AgentMessageChunk(text(&banda::call(&session, asked)));
         return say(&cx, &session, said).map(|()| StopReason::EndTurn);
@@ -2214,7 +2169,9 @@ async fn main() -> Result<(), Error> {
                     // message to the client only when the client asks it to.
                     let leaves = request.meta["steering"]["idleBehavior"] == "promptRequired";
                     let outcome = match running.get(&request.session_id) {
-                        Some(turn) if turn.send(words_of(&request.prompt)).is_ok() => "injected",
+                        Some(turn) if turn.send(prompt::words_of(&request.prompt)).is_ok() => {
+                            "injected"
+                        }
                         _ if leaves => "promptRequired",
                         _ => "startedNewTurn",
                     };
