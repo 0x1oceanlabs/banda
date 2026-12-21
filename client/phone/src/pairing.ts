@@ -6,7 +6,7 @@
  */
 import { askAtDoor, type Asking, doorIn } from "@banda/contract"
 
-import { separate } from "./drafts"
+import type { Drafts } from "./drafts"
 import { type Link, type Native, refused } from "./link"
 
 export type { Asking }
@@ -68,7 +68,7 @@ export function pair(
   text: string,
   name: string,
   heard: (asking: Asking, relay: string, paired?: Paired) => void,
-  previous?: Paired
+  previous?: Drafts
 ): (() => void) | "cut" | undefined {
   const read = invitation(text)
   if (!read || read === "cut") return read
@@ -84,7 +84,7 @@ export function pair(
   }
   // The old pairing stays until its replacement has been proved and
   // kept. Prepare its drafts before spending a new invitation.
-  if (previous && !previous.scoped) separate(native, owner(previous))
+  previous?.save()
   return askAtDoor(
     address,
     { key: link.key, sign: link.sign, name, kind: "phone" },

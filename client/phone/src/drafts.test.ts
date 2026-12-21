@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 
-import { drafts, LONGEST, MOST, separate } from "./drafts"
+import { drafts, LONGEST, MOST } from "./drafts"
 import { owner } from "./pairing"
 import { fakeNative } from "./testing"
 
@@ -89,9 +89,9 @@ test("the bounds are the file's: the app holds a long draft whole while it lives
 test("another pairing cannot see an old Task or the new Task draft", () => {
   const native = fakeNative()
   native.write("drafts.json", JSON.stringify([["a", "from an older build"]]))
-  const old = drafts(native, undefined)
+  const old = drafts(native, "one", true)
   expect(old.of("a")).toBe("from an older build")
-  separate(native, "one")
+  old.save()
   const other = drafts(native, "two")
   expect(other.of("a")).toBe("")
   other.keep("a", "second")
@@ -104,11 +104,11 @@ test("another pairing cannot see an old Task or the new Task draft", () => {
 
 test("after a cancellation the next attempt saves the updated original", () => {
   const native = fakeNative()
-  const original = drafts(native, undefined)
+  const original = drafts(native, "one", true)
   original.keep("a", "old")
-  separate(native, "one")
+  original.save()
   original.keep("a", "new")
-  separate(native, "one")
+  original.save()
   expect(drafts(native, "one").of("a")).toBe("new")
   expect(drafts(native, "two").of("a")).toBe("")
 })
@@ -125,4 +125,23 @@ test("a legacy file without a known owner stays apart from a new pairing", () =>
   native.write("drafts.json", JSON.stringify([["new", "private"]]))
   expect(drafts(native, "another").of("new")).toBe("")
   expect(native.read("drafts.json")).toContain("private")
+})
+
+test("an unsaved edit is retried before switching and blocks it while the disk is full", () => {
+  for (const legacy of [false, true]) {
+    const native = fakeNative()
+    const first = drafts(native, "one", legacy)
+    first.keep("new", "before")
+    const write = native.write
+    native.write = () => {
+      throw new Error("full")
+    }
+    first.keep("new", "latest")
+    expect(() => first.save()).toThrow("full")
+    expect(first.of("new")).toBe("latest")
+    native.write = write
+    first.save()
+    expect(drafts(native, "one").of("new")).toBe("latest")
+    expect(drafts(native, "two").of("new")).toBe("")
+  }
 })
