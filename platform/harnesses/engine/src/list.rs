@@ -909,7 +909,8 @@ impl Harnesses {
     /// The machine's Harness list in `path`, followed from then on. A
     /// machine with no list gets the [`known`](Self::known) Harnesses.
     pub fn load(path: &Path) -> Result<Self, String> {
-        let text = read(path)?;
+        let text = banda_look::file::settled(path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
         let read = listed(path, text.as_deref())?;
         let result = Self::with(read, Some((path.to_owned(), text)));
         {

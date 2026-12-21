@@ -565,10 +565,7 @@ fn whole(path: &Path, message: impl ToString) -> Vec<Problem> {
 
 /// The file's text; its template when it is not there yet.
 fn read(path: &Path, file: &SettingsFile) -> std::io::Result<String> {
-    match std::fs::read_to_string(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(file.template()),
-        read => read,
-    }
+    Ok(banda_look::file::settled(path)?.unwrap_or_else(|| file.template()))
 }
 
 /// Writes whole or not at all, so a reader never meets half a file: into
