@@ -397,7 +397,7 @@ const ONLY_AN_ARC: &str = "Only an Arc reads a Task of another Project, of those
 /// of it, read for an Arc of another, which its own engine let read here
 /// ([`across`]). Only while this Project is trusted, its Person takes that
 /// one's words (`elsewhere::reads_cards`) and they may read here; and no
-/// Task that carries an Arc's conversation (`store::ARCS_TALK`), which
+/// Task that carries an Arc's conversation (`store::carries_arc_talk`), which
 /// holds its Person's words and its memory (#3418). It
 /// writes nothing, marks nothing seen, and reads a call's printed output
 /// to no one.
@@ -413,7 +413,7 @@ pub async fn for_arc(call: &Call, ask: EntriesAsk) -> Result<TaskEntries, Refusa
     call.own(Right::Read).await?;
     let task = ask.task;
     if here
-        .read(move |sql| store::carries_arcs_talk(sql, task))
+        .read(move |sql| store::carries_arc_talk(sql, task))
         .await?
     {
         return Err(Refusal::forbidden(
