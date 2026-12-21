@@ -22,14 +22,19 @@
 //!   the cancel and the job decide by one thing (#3706).
 //! - **What is left to say once a move is over is a job of its own**
 //!   ([`OVER`]), under its ask's key, so it holds up no turn of a Task that
-//!   stayed or came back. In this order: the Person's words for the move,
-//!   and that the Task goes on there, both queued in the write by which it
-//!   leaves; and, to another machine, that its guest leaves, queued as the
-//!   move's job ends and not before, as that job may still come there. The
-//!   words go once or not at all, as twice they would open two turns; that
-//!   the Task goes on is safe to say again, so it is said whatever came of
-//!   them. A Task moved within the machine with no job
-//!   (`agents.move_task`) is told it too, where turns wait in it.
+//!   stayed or came back. In this order: that the Task goes on there,
+//!   queued in the write by which it leaves, which lets its queue go; and,
+//!   to another machine, that its guest leaves, queued as the move's job
+//!   ends and not before, as that job may still come there. That the Task
+//!   goes on is safe to say again. A Task moved within the machine with no
+//!   job (`agents.move_task`) is told it too, where turns wait in it.
+//! - **The Person's words for the move go with the Task** (#4779): they
+//!   land as a message that waits in its queue, held by the move as its
+//!   other turns that wait, so they run once it left here, or once its
+//!   Person lets them go where that word never came; never lost. To an
+//!   engine before, which takes none, they are said after it left, once or
+//!   not at all, as before (grace: drop once every machine runs a Stable
+//!   that lands them).
 //! - **A copy that may stand there is taken out**, where the other machine
 //!   was not heard of as it landed, or the Task stayed here after it did
 //!   (#3938): a job of its own too ([`BACK`]), before its guest leaves, so
@@ -193,8 +198,8 @@ struct Asked {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Last {
-    /// To the Task that left: the Person's words for the move, or with
-    /// none that it goes on ([`Carrier::rest`]).
+    /// To the Task that left: that it goes on, or the Person's words for
+    /// the move, where they did not land with it ([`Carrier::rest`]).
     GoesOn {
         asked: Asked,
         /// The move as it is known where the Task went.
@@ -393,16 +398,19 @@ fn arriving(sql: &Connection, thread: ThreadId) -> Result<Option<Asked>, Error> 
 
 /// `thread` leaves this Project for `to` in this write, which takes its
 /// ask along (`store::forget_thread`), as the move known as `packed`
-/// there. Where that is the move its job has begun, the Person's words are
-/// queued, and that it goes on. With no job, that it goes on is where its
-/// turns wait for it (`waits`) in another Project of this machine: to
-/// another machine, only a job knows the door to say it at.
+/// there. Where that is the move its job has begun, that it goes on is
+/// queued, and the Person's words before it where they did not land with
+/// it (`landed`: an engine before #4779 takes none). With no job, that it
+/// goes on is where its turns wait for it (`waits`) in another Project of
+/// this machine: to another machine, only a job knows the door to say it
+/// at.
 pub(crate) fn left(
     tx: &mut Tx<'_>,
     thread: ThreadId,
     to: ProjectId,
     packed: Uuid,
     waits: bool,
+    landed: bool,
 ) -> Result<(), Error> {
     let mut asked = match arriving(tx.sql(), thread)? {
         Some(asked) if asked.project == to => asked,
@@ -428,10 +436,10 @@ pub(crate) fn left(
         packed,
         command: CommandId::new(),
     };
-    if asked.message.is_some() {
+    if asked.message.is_some() && !landed {
         over(tx, asked.id, goes_on(asked.clone()))?;
-        asked.message = None;
     }
+    asked.message = None;
     over(tx, asked.id, goes_on(asked))
 }
 
@@ -619,18 +627,27 @@ impl Moves {
     }
 }
 
-/// What an Agent may not give `agents.move_to`, and why: the job sends
-/// `message` as its Person's words (ADR 0083, decision 3), and comes to
-/// the door `there` names as this machine, which nothing checks against
-/// the machines of the Person's network yet (#2929).
-fn agents_may_not(ask: &MoveTo) -> Option<&'static str> {
-    if ask
-        .message
-        .as_deref()
-        .is_some_and(|words| !words.trim().is_empty())
-    {
-        return Some("`message` is your Person's to give: send it once the Task moved.");
+/// Why an Agent gives no `message` for a move.
+const PERSONS_WORDS: &str = "`message` is your Person's to give: send it once the Task moved.";
+
+/// The words `author` gives a move for the Task's Agent there, which
+/// only a Person gives (ADR 0083, decision 3); none where they are blank.
+pub(crate) fn words(
+    author: Participant,
+    message: Option<String>,
+) -> Result<Option<String>, Refusal> {
+    let message = message.filter(|words| !words.trim().is_empty());
+    match (author, &message) {
+        (Participant::Person(_), _) | (_, None) => Ok(message),
+        _ => Err(Refusal::forbidden(PERSONS_WORDS)),
     }
+}
+
+/// What an Agent may not give `agents.move_to`, and why: the job comes
+/// to the door `there` names as this machine, which nothing checks
+/// against the machines of the Person's network yet (#2929). Its words
+/// are [`words`]'s.
+fn agents_may_not(ask: &MoveTo) -> Option<&'static str> {
     if ask.there.is_some() {
         return Some(
             "An Agent moves a Task to another Project of this machine only: ask your Person to move it to another machine.",
@@ -641,7 +658,8 @@ fn agents_may_not(ask: &MoveTo) -> Option<&'static str> {
 
 /// `agents.move_to`: keeps the ask, stops the turn that runs when asked
 /// to, and queues the job behind the Task's turn.
-pub async fn ask(moves: &Arc<Moves>, call: &Call, ask: MoveTo) -> Result<(), Refusal> {
+pub async fn ask(moves: &Arc<Moves>, call: &Call, mut ask: MoveTo) -> Result<(), Refusal> {
+    ask.message = words(call.participant(), ask.message)?;
     if call.participant().agent().is_some()
         && let Some(why) = agents_may_not(&ask)
     {

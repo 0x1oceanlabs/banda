@@ -39,7 +39,6 @@
 //! its copy is as it came.
 
 use crate::acp::Evidence;
-use crate::emit;
 use crate::images::{Images, blocking};
 use crate::kept;
 use crate::live::{Hold, Live};
@@ -52,6 +51,7 @@ use crate::search;
 use crate::store;
 use crate::to_machine::{made, moves};
 use crate::visuals::Visuals;
+use crate::{effects, emit, queue};
 use banda_harnesses::claude_sessions;
 use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
 use banda_system::host::pieces;
@@ -71,6 +71,11 @@ pub struct MoveThread {
     pub thread: ThreadId,
     /// The Project it moves to, another of this machine's.
     pub project: ProjectId,
+    /// Its Person's words for its Agent there, which wait in it, held by
+    /// the move, until it left here (#4779).
+    #[serde(default)]
+    #[ts(optional)]
+    pub message: Option<String>,
 }
 
 /// Moves `thread` from the call's Project to `project`, for the one
@@ -78,13 +83,18 @@ pub struct MoveThread {
 pub async fn move_task(
     live: &Live,
     call: &Call,
-    MoveThread { thread, project }: MoveThread,
+    MoveThread {
+        thread,
+        project,
+        message,
+    }: MoveThread,
 ) -> Result<(), Refusal> {
     let author = call.participant();
     let here = call.project();
     if project == here.id() {
         return Ok(());
     }
+    let message = crate::moving::words(author, message)?;
     // One move of it at a time, and no delete meanwhile.
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
     let there = call.other(project).await?;
@@ -106,11 +116,14 @@ pub async fn move_task(
     let came = came.in_project((here.id(), &here.name()), project);
     // The turns that wait in it start there once it left here, as its
     // last word says (`moving::left`).
-    let (came, waits) = came.held_while_carried();
+    let words = message.is_some();
+    let (came, waits) = came.held_while_carried(words);
     // One there already is refused before anything of it is copied, as
     // what it says there would be lost.
     let found = came.clone();
-    there.read(move |sql| already(sql, thread, &found)).await?;
+    there
+        .read(move |sql| already(sql, thread, &found, words))
+        .await?;
     let (from, to) = (here.data().to_owned(), there.data().to_owned());
     let arc = arc(thread, &rows);
     let (home, id) = (here.id(), Uuid::new_v4());
@@ -123,7 +136,8 @@ pub async fn move_task(
     let arrived = there
         .write(move |tx| {
             crate::moving::came::keep(tx, id, thread, None)?;
-            arrive(tx, author, thread, &came, &images, (home, None), &said)
+            let home = (home, None);
+            arrive(tx, author, thread, (&came, &images), home, &said, message)
         })
         .await?;
     let left = call
@@ -131,7 +145,7 @@ pub async fn move_task(
             let how = format!("moved to the Project {project}");
             crate::waits::task_gone(tx, author, thread, &how)?;
             leave_sides(tx, author, thread, home)?;
-            crate::moving::left(tx, thread, project, id, waits)?;
+            crate::moving::left(tx, thread, project, id, waits, words)?;
             leave(tx, author, thread, &rows, (project, None))
         })
         .await;
@@ -305,14 +319,16 @@ pub(crate) fn refusal(error: io::Error) -> Error {
 
 /// `thread` as the Project it moves to has it already: none, as it should
 /// be; or its rows, when a move cut short left it there as it came with
-/// `rows`, and the move goes on. One that went on there is refused.
+/// `rows`, and its Person's `words` for the move where they landed, and
+/// the move goes on. One that went on there is refused.
 pub(crate) fn already(
     sql: &Connection,
     thread: ThreadId,
     rows: &ThreadRows,
+    words: bool,
 ) -> Result<Option<ThreadRows>, Error> {
     match ThreadRows::read(sql, thread)? {
-        Some(there) if !there.came_with(rows) => {
+        Some(there) if !there.came_with(rows, words) => {
             Err(Refusal::conflict("This Task is in that Project already.").into())
         }
         there => Ok(there),
@@ -320,18 +336,20 @@ pub(crate) fn already(
 }
 
 /// Writes `rows` and `images`, `thread` whole, into this Project, from
-/// `from`, with the line that says so, and answers its rows as they are
-/// now. One here already, as it came before, is not written again.
+/// `from`, with the line that says so and its Person's words for the
+/// move, `message`, which wait in it (#4779), and answers its rows as
+/// they are now.
+/// One here already, as it came before, is not written again.
 pub(crate) fn arrive(
     tx: &mut Tx<'_>,
     author: Participant,
     thread: ThreadId,
-    rows: &ThreadRows,
-    images: &[ImageRow],
+    (rows, images): (&ThreadRows, &[ImageRow]),
     (from, machine): (ProjectId, Option<String>),
     said: &str,
+    message: Option<String>,
 ) -> Result<ThreadRows, Error> {
-    if let Some(came) = already(tx.sql(), thread, rows)? {
+    if let Some(came) = already(tx.sql(), thread, rows, message.is_some())? {
         return Ok(came);
     }
     rows.insert(tx.sql())?;
@@ -346,6 +364,15 @@ pub(crate) fn arrive(
         machine,
     };
     emit(tx, author, thread, &arrived)?;
+    if let Some(text) = message {
+        let agent = store::agent_of(tx.sql(), thread)?.ok_or_else(Refusal::internal)?;
+        let words = effects::Message {
+            text,
+            images: Vec::new(),
+        };
+        let held = queue::Goes::Held;
+        queue::post(tx, author, (thread, agent), words, held, None, None, None)?;
+    }
     notices::post(tx, author, thread, said)?;
     ThreadRows::read(tx.sql(), thread)?.ok_or_else(|| Refusal::internal().into())
 }

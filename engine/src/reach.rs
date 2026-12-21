@@ -356,7 +356,9 @@ impl Carrier for Reach {
         let Some(to) = &moved.there else {
             // Within this machine: the one step.
             watch.arriving(None).await?;
-            let ask = json!({ "thread": moved.thread, "project": moved.project });
+            let ask = json!({
+                "thread": moved.thread, "project": moved.project, "message": moved.message,
+            });
             let (by, at) = (self.by(moved), (moved.from, None));
             self.here(by, at, CommandId::new(), "agents.move_task", ask)
                 .await?;
@@ -443,6 +445,14 @@ struct FolderFor {
 
 fn yes() -> bool {
     true
+}
+
+/// What `agents.unpack_task` answers that the carrier reads: whether
+/// the Person's words for the move landed with the Task (#4779).
+#[derive(Deserialize)]
+struct Unpacked {
+    #[serde(default)]
+    words: bool,
 }
 
 /// What `git.unpack_folder` answers.
@@ -798,8 +808,15 @@ async fn carry_there(
     let unpack = json!({
         "move": id, "sha256": packed.sha256, "from": roads.roads.named(), "on": to.machine,
         "folder": folder.is_some(), "copy": copy, "listening": listening,
+        "message": moved.message,
     });
-    if let Err(refusal) = way.surely(door, "agents.unpack_task", unpack).await {
+    let unpacked = way.surely(door, "agents.unpack_task", unpack).await;
+    // Whether the Person's words landed with it: an engine before #4779
+    // takes none, and they are said once it left, as before.
+    let words = (unpacked.as_ref().ok())
+        .and_then(|unpacked| said::<Unpacked>(unpacked.clone()).ok())
+        .is_some_and(|unpacked| unpacked.words);
+    if let Err(refusal) = unpacked {
         // Its engine ended midway, or a try was not heard of again.
         let maybe = unsure(&refusal);
         let mut why = refusal.message;
@@ -829,7 +846,7 @@ async fn carry_there(
     }
     let leave = json!({
         "move": id, "project": moved.project, "machine": to.machine,
-        "folder": folder.is_some(),
+        "folder": folder.is_some(), "words": words,
     });
     if let Err(refusal) = here(from, None, "agents.leave_task", leave).await {
         // It stays where it was: the job asks its copy back, as it began

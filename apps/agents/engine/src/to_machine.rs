@@ -220,6 +220,11 @@ pub struct Unpack {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<Listening>>")]
     pub listening: Vec<Listening>,
+    /// Its Person's words for its Agent here, which wait in it, held by
+    /// the move, until it left where it was (#4779).
+    #[serde(default)]
+    #[ts(optional)]
+    pub message: Option<String>,
 }
 
 /// A server that listened where a Thread comes from: its port, and its
@@ -231,11 +236,16 @@ pub struct Listening {
     pub program: String,
 }
 
-/// What `agents.unpack_task` answers: the Thread that came.
+/// What `agents.unpack_task` answers: the Thread that came, and whether
+/// its Person's words for the move wait in it here.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Unpacked {
     pub thread: ThreadId,
+    /// None from an engine before #4779, which takes no words: they are
+    /// said once the Task left, as before (`agents.moved_on`'s `text`).
+    #[serde(default)]
+    pub words: bool,
 }
 
 /// What `agents.leave_task` is asked: the move, and the Project the
@@ -256,6 +266,11 @@ pub struct Leave {
     #[serde(default)]
     #[ts(optional)]
     pub folder: Option<bool>,
+    /// Whether its Person's words for the move landed with it there
+    /// (`Unpacked::words`): they are not said again.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub words: bool,
 }
 
 /// What `agents.give_back` is asked: the move whose copy goes.
@@ -278,7 +293,8 @@ pub struct Keeps {
 }
 
 /// What `agents.moved_on` is asked: the move that brought the Task, and
-/// the Person's words for its Agent, if they wrote any.
+/// the Person's words for its Agent, where they did not land with it, as
+/// from an engine before #4779 (grace).
 #[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct MovedOn {
@@ -725,8 +741,11 @@ pub async fn unpack(
         folder,
         copy,
         listening,
+        message,
     } = ask;
     person_only(call)?;
+    let message = crate::moving::words(call.participant(), message)?;
+    let words = message.is_some();
     let here = call.project();
     may_go_to(here.scratch())?;
     // Where it works from now on: the Copy made for it, or the folder.
@@ -782,7 +801,7 @@ pub async fn unpack(
     }
     // The turns that wait in it start here once it left where it was
     // (`moved_on`).
-    let (came, _) = came.held_while_carried();
+    let (came, _) = came.held_while_carried(words);
     let mut came = came.in_project((from.project, &from.name), here.id());
     let (staged, data) = (staging(here.data(), id), here.data().to_owned());
     let copied = staged.join("data");
@@ -833,7 +852,7 @@ pub async fn unpack(
     }
     let arc = to_project::arc(thread, &came);
     let found = came.clone();
-    here.read(move |sql| to_project::already(sql, thread, &found))
+    here.read(move |sql| to_project::already(sql, thread, &found, words))
         .await?;
     blocking(move || {
         if copied.is_dir() {
@@ -865,14 +884,14 @@ pub async fn unpack(
     };
     let home = (from.project, from_machine.filter(|_| elsewhere));
     call.command(move |tx| {
-        to_project::arrive(tx, author, thread, &came, &images, home, &said)?;
+        to_project::arrive(tx, author, thread, (&came, &images), home, &said, message)?;
         // As it came, with what its next turn starts with: its copy is
         // given back only while it is still so.
         if let Some(pending) = pending {
             came = came.with_own("arrival", arrive_there(tx, thread, pending)?);
         }
         let (from, rows) = (from.project, came);
-        came::keep(tx, id, thread, Some(&Came { from, rows }))
+        came::keep(tx, id, thread, Some(&Came { from, rows, words }))
     })
     .await?;
     let data = here.data().to_owned();
@@ -883,7 +902,7 @@ pub async fn unpack(
     if let Err(error) = tidied.await {
         tracing::warn!(%error, "what a move carried here could not be tidied");
     }
-    Ok(Unpacked { thread })
+    Ok(Unpacked { thread, words })
 }
 
 /// Opens the artefact carried here as move `id`, if it is `sha256`'s,
@@ -947,6 +966,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
         project,
         machine: to,
         folder: went,
+        words,
     } = ask;
     let to = (project, machine(to));
     person_only(call)?;
@@ -971,7 +991,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
         .command(move |tx| {
             crate::waits::task_gone(tx, author, thread, "moved to another machine")?;
             to_project::leave_sides(tx, author, thread, home)?;
-            crate::moving::left(tx, thread, project, id, false)?;
+            crate::moving::left(tx, thread, project, id, false, words)?;
             to_project::leave(tx, author, thread, &rows, to)?;
             Ok(match &copy {
                 Some(name) if store::threads_in_copy(tx.sql(), name)? == 0 => {
@@ -1045,11 +1065,11 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
     let _held = held.map_err(|held| Refusal::new(Code::Busy, held.refused().message))?;
     let made = call.command(move |tx| {
         // As it is kept now: it may have come by a later move meanwhile.
-        let Some(Came { from, rows }) = came::kept(tx.sql(), id)? else {
+        let Some(Came { from, rows, words }) = came::kept(tx.sql(), id)? else {
             return Ok(None);
         };
         let there = ThreadRows::read(tx.sql(), thread)?;
-        if !there.is_some_and(|there| there.came_with(&rows)) {
+        if !there.is_some_and(|there| there.came_with(&rows, words)) {
             let went_on = "The Task went on here since it came, so its copy stays.";
             return Err(Refusal::conflict(went_on).into());
         }

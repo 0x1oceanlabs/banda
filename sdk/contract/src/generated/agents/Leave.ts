@@ -15,4 +15,9 @@ machine?: string,
  * Whether the folder's work went with it: the Copy it worked in
  * here is removed then (ADR 0150, decision 3).
  */
-folder?: boolean, };
+folder?: boolean, 
+/**
+ * Whether its Person's words for the move landed with it there
+ * (`Unpacked::words`): they are not said again.
+ */
+words?: boolean, };

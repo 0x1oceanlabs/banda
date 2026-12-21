@@ -2540,8 +2540,11 @@ impl Agents {
             let goes_on = call.command(move |tx| writer::arrived(tx, author, thread));
             return goes_on.await.map(|()| None);
         };
-        // The words let the queue go themselves, before they wait in it
-        // (`queue::post`): in one write, so a stop loses neither.
+        // Words come only where they did not land with the Task, from an
+        // engine before #4779 (grace: drop once every machine runs a
+        // Stable that lands them). They let the queue go themselves,
+        // before they wait in it (`queue::post`): in one write, so a stop
+        // loses neither.
         let send = serde_json::json!({ "thread": thread, "text": text });
         let send = serde_json::from_value(send).map_err(|_| Refusal::internal())?;
         self.send(call, send).await.map(Some)

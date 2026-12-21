@@ -700,7 +700,10 @@ pub(crate) fn send(
         author,
         (thread, agent),
         message,
-        steer,
+        match steer {
+            true => queue::Goes::Steers,
+            false => queue::Goes::Waits,
+        },
         by,
         None,
         replies,

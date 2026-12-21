@@ -134,7 +134,41 @@ impl<'de> Deserialize<'de> for ThreadRows {
 pub struct Came {
     pub from: ProjectId,
     pub rows: ThreadRows,
+    /// Whether its Person's words for the move landed with it (#4779).
+    #[serde(default)]
+    pub words: bool,
 }
+
+/// `table` as it is compared where its Person's `words` for a move
+/// landed: without what they touched ([`TOUCHED`]).
+fn untouched(table: &TableRows, words: bool) -> std::borrow::Cow<'_, TableRows> {
+    use std::borrow::Cow;
+    let touched: Vec<usize> = (TOUCHED.iter())
+        .filter_map(|column| table.at(column))
+        .collect();
+    if !words || touched.is_empty() {
+        return Cow::Borrowed(table);
+    }
+    let mut table = table.clone();
+    for row in &mut table.rows {
+        for &at in &touched {
+            row[at] = rusqlite::types::Value::Null;
+        }
+    }
+    Cow::Owned(table)
+}
+
+/// The tables of what a Thread says as it arrives: its notice, an item
+/// and its Agent's note.
+const SAID: [&str; 2] = ["agents_items", "agents_notices"];
+
+/// The tables of its Person's words for a move, which land with it: the
+/// message, and its turn that waits (#4779).
+const WORDS: [&str; 2] = ["agents_items", "agents_turns"];
+
+/// What a message touches of its Thread as it comes (`writer::touched`):
+/// when it changed, and its archive, everyone's and each Person's.
+const TOUCHED: [&str; 3] = ["updated_at", "archived", "hidden"];
 
 impl ThreadRows {
     /// The tables a Thread's rows are in here and each one's columns, in
@@ -204,17 +238,20 @@ impl ThreadRows {
 
     /// Whether these rows, a Thread's in the Project it moved to, are
     /// `came`, the rows it moved with, and the one notice that says it
-    /// came, kept for its Agent: nothing of it went on there since, but for
-    /// a Person who looked at it.
-    pub fn came_with(&self, came: &ThreadRows) -> bool {
-        const SAID: [&str; 2] = ["agents_items", "agents_notices"];
-        let unseen = |views: &TableRows| ThreadRows(vec![views.clone()]).unseen();
+    /// came, kept for its Agent; and, where its Person's `words` for the
+    /// move landed with it (#4779), the message they are and its turn,
+    /// which touched the Thread as a message does: nothing of it went on
+    /// there since, but for a Person who looked at it.
+    pub fn came_with(&self, came: &ThreadRows, words: bool) -> bool {
+        let unseen = |views: TableRows| ThreadRows(vec![views]).unseen();
         self.0.len() == came.0.len()
             && self.0.iter().zip(&came.0).all(|(here, came)| {
+                let (here, came) = (untouched(here, words), untouched(came, words));
                 if (here.table, came.table) == (VIEWS, VIEWS) {
-                    return unseen(here) == unseen(came);
+                    return unseen(here.into_owned()) == unseen(came.into_owned());
                 }
-                let said = usize::from(SAID.contains(&here.table));
+                let said = usize::from(SAID.contains(&here.table))
+                    + usize::from(words && WORDS.contains(&here.table));
                 here.table == came.table
                     && here.rows.len() == came.rows.len() + said
                     && here.rows.starts_with(&came.rows)
@@ -311,25 +348,29 @@ impl ThreadRows {
 
     /// These rows with the Thread's queue held by its move
     /// ([`store::HELD_BY_MOVE`]), when a turn waits in it and no one else
-    /// held it, and whether they are so. A Thread arrives so where it
-    /// moves: the turns that wait start only once it left where it was, as
-    /// its queue is let go there, and a Person lets it go when that word
-    /// never came. One that moves on before it came is held so still.
-    pub fn held_while_carried(mut self) -> (ThreadRows, bool) {
+    /// held it, or its Person's `words` for the move come with it (#4779),
+    /// which let their own hold go; and whether they are so. A Thread arrives so where it moves: the
+    /// turns that wait start only once it left where it was, as its queue
+    /// is let go there, and a Person lets it go when that word never came.
+    /// One that moves on before it came is held so still.
+    pub fn held_while_carried(mut self, words: bool) -> (ThreadRows, bool) {
         use rusqlite::types::Value;
         let queued = Value::Text(store::queued_word());
-        let waits = self.0.iter().any(|table| {
-            let state = table.columns.iter().position(|named| named == "state");
-            table.table == "agents_turns"
-                && state.is_some_and(|at| table.rows.iter().any(|row| row[at] == queued))
-        });
+        let waits = words
+            || self.0.iter().any(|table| {
+                let state = table.at("state");
+                table.table == "agents_turns"
+                    && state.is_some_and(|at| table.rows.iter().any(|row| row[at] == queued))
+            });
         let by_move = Value::Integer(store::HELD_BY_MOVE);
         let mut held = false;
         if waits
             && let Some(own) = self.0.first_mut()
             && let Some(at) = own.columns.iter().position(|named| named == "held")
             && let Some(row) = own.rows.first_mut()
-            && (row[at] == Value::Integer(0) || row[at] == by_move)
+            // The words let a queue its Person held go, as a message of
+            // theirs does, once the Task left where it was.
+            && (words || row[at] == Value::Integer(0) || row[at] == by_move)
         {
             row[at] = by_move;
             held = true;

@@ -21104,9 +21104,8 @@ struct Stepping {
     heard: tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<&'static str>>,
     /// Each try of a last word: its command, and the Project it was said in.
     said: Mutex<Vec<(CommandId, ProjectId)>>,
-    /// The Person's words are refused for good, and what is said without
-    /// them is heard: else no last word is.
-    refuses_words: bool,
+    /// A last word is heard: else none is.
+    hears: bool,
     /// Held weakly, as the kernel holds it.
     kernel: Mutex<Option<(std::sync::Weak<Kernel>, PersonId)>>,
 }
@@ -21116,14 +21115,14 @@ impl Stepping {
         Stepping::that(false)
     }
 
-    fn that(refuses_words: bool) -> Arc<Stepping> {
+    fn that(hears: bool) -> Arc<Stepping> {
         let (comes, heard) = tokio::sync::mpsc::unbounded_channel();
         Arc::new(Stepping {
             steps: tokio::sync::Semaphore::new(0),
             comes,
             heard: tokio::sync::Mutex::new(heard),
             said: Mutex::default(),
-            refuses_words,
+            hears,
             kernel: Mutex::default(),
         })
     }
@@ -21181,7 +21180,9 @@ impl banda_agents::moving::Carrier for Stepping {
             "agents.move_task",
             Some(moved.from),
             Some(CommandId::new()),
-            json!({ "thread": moved.thread, "project": moved.project }),
+            json!({
+                "thread": moved.thread, "project": moved.project, "message": moved.message,
+            }),
         );
         Ok(left.await.map(drop)?)
     }
@@ -21193,11 +21194,8 @@ impl banda_agents::moving::Carrier for Stepping {
         command: CommandId,
     ) -> Result<(), banda_kernel::Refusal> {
         self.said.lock().unwrap().push((command, moved.project));
-        if self.refuses_words && moved.message.is_some() {
-            return Err(banda_kernel::Refusal::conflict("It may have run."));
-        }
         self.comes_to("rest").await;
-        match self.refuses_words {
+        match self.hears {
             true => Ok(()),
             false => Err(banda_kernel::Refusal::app_unavailable("It went away.")),
         }
@@ -21619,17 +21617,18 @@ fn a_move_cut_short_goes_on_from_where_it_was_after_a_restart() {
     }
 }
 
-/// The Person's words for a move that are refused for good, as cut short
-/// while they were said, hold up no turn that waits: that the Task goes on
-/// is said without them, under a command of its own, and once (#3718).
+/// The Person's words for a move land with the Task, as a message that
+/// waits in its queue held by the move, and are not said after it
+/// (#4779): where that it goes on is not heard there, they wait for its
+/// Person, who lets them go, and they run once.
 #[tokio::test]
-async fn a_moved_task_goes_on_without_words_that_are_refused() {
+async fn a_moved_tasks_words_wait_in_it_until_it_goes_on() {
     let root = tempfile::tempdir().unwrap();
     let carrier = Stepping::that(true);
     let work = World::new_with(root.path(), carrier.agents()).await;
     carrier.moves_in(&work);
     let (home, _) = work.beside("Home").await;
-    let (thread, _) = work.finish(None, "hello").await;
+    let (thread, before) = work.finish(None, "hello").await;
     carrier.steps.add_permits(8);
     let ask = json!({ "thread": thread, "project": home.project, "message": "go on" });
     let asked = work.call(work.person(), "agents.move_to", ask).await;
@@ -21638,8 +21637,18 @@ async fn a_moved_task_goes_on_without_words_that_are_refused() {
         assert_eq!(carrier.next().await, step);
     }
     work.until_moving(&[]).await;
-    let said = carrier.said.lock().unwrap().clone();
-    assert!(said.len() == 2 && said[0].0 != said[1].0, "{said:?}");
+    assert_eq!(carrier.tries(), 1, "that it goes on, and no words");
+    let view = home.thread(&thread).await;
+    assert!(view.held, "held by its move: that it goes on is not heard");
+    assert_eq!(view.turns.len(), before.turns.len() + 1);
+    let words = view.turns.last().unwrap();
+    assert_eq!(words.state, TurnState::Queued);
+    let words = json!({ "task": thread, "turn": words.id });
+    let resumed = home.call(work.person(), "agents.resume", json!({ "thread": thread }));
+    resumed.await.unwrap();
+    let view = home.ended(&words).await;
+    assert_eq!(state(&view, &words["turn"]), Some(TurnState::Done));
+    assert_eq!(view.turns.len(), before.turns.len() + 1, "they ran once");
 }
 
 /// Opens a turn that waits in `thread`, at rest, of `world` beneath

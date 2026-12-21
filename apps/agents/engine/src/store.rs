@@ -4424,15 +4424,15 @@ mod tests {
             !ThreadRows::read(&there, thread)
                 .unwrap()
                 .unwrap()
-                .came_with(&rows)
+                .came_with(&rows, false)
         );
         notice(&there, "Moved here");
         let came = ThreadRows::read(&there, thread).unwrap().unwrap();
-        assert!(came.came_with(&rows));
-        assert!(!rows.came_with(&came));
+        assert!(came.came_with(&rows, false));
+        assert!(!rows.came_with(&came, false));
         notice(&there, "Committed");
         let went_on = ThreadRows::read(&there, thread).unwrap().unwrap();
-        assert!(!went_on.came_with(&rows));
+        assert!(!went_on.came_with(&rows, false));
     }
 
     #[test]

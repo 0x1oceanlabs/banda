@@ -3116,6 +3116,10 @@ struct Cut {
 #[cfg(unix)]
 const DEVBOX_BY_SSH: &str = "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\n";
 
+/// The Person's words for the move [`cut_as_it_landed`] asks.
+#[cfg(unix)]
+const WORDS: &str = "carry on with the plan";
+
 #[cfg(unix)]
 fn cut_as_it_landed(as_it_breaks: &str) -> Cut {
     let (arc, devbox) = (Places::new(), Places::new());
@@ -3164,7 +3168,9 @@ kill $!
         "machine": "devbox", "host_key": expected["host_key"],
         "device": expected["guest"]["id"], "project": there, "port": expected["port"],
     });
-    let ask = json!({ "thread": task, "project": there, "name": "Work", "there": to });
+    let ask = json!({
+        "thread": task, "project": there, "name": "Work", "there": to, "message": WORDS,
+    });
     arc.ok("agents.move_to", Some(&here), ask);
     Cut {
         arc,
@@ -3188,7 +3194,22 @@ fn a_task_whose_landing_was_not_heard_of_is_on_one_machine_all_the_same() {
         tasks(arc, here).is_empty().then_some(())
     });
     assert!(left.is_some(), "arc: {:?}", lines(arc, here, &cut.task));
-    assert_eq!(tasks(&cut.devbox, &cut.there), [cut.task]);
+    assert_eq!(
+        tasks(&cut.devbox, &cut.there),
+        std::slice::from_ref(&cut.task)
+    );
+    // Its Person's words landed with it once, and ran there once (#4779).
+    let ran = common::wait_for(Duration::from_secs(60), || {
+        let ask = json!({ "thread": cut.task });
+        let view = cut.devbox.ok("agents.task", Some(&cut.there), ask);
+        let turns = view["turns"].as_array()?;
+        let done = turns.iter().all(|turn| turn["state"] == "done");
+        (done && view["held"] == json!(false)).then_some(view)
+    });
+    let view = ran.expect("its words ran there");
+    let words = (view["items"].as_array().unwrap().iter())
+        .filter(|item| item["body"]["kind"] == "message" && item["body"]["text"] == WORDS);
+    assert_eq!(words.count(), 1, "{view}");
     let starts = std::fs::read_to_string(arc._dir.path().join("ssh-starts")).unwrap();
     assert_eq!(starts.lines().count(), 2, "{starts}");
 }
