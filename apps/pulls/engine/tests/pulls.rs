@@ -416,7 +416,9 @@ async fn an_agent_s_gh_pr_create_links_what_it_made_once() {
         world.call(agent, "agents.say", fact.clone()).await.unwrap();
     }
     // It asked that the Task wait on it, and the Tasks say it does.
-    let waits = json!({ "source": "pulls", "subject": "https://github.com/o/r/pull/7" });
+    let url = "https://github.com/o/r/pull/7";
+    asked_to_wait(&world, url).await;
+    let waits = json!({ "source": "pulls", "subject": url });
     world
         .call(agent, "agents.say", say("wait.set", waits))
         .await
@@ -503,6 +505,20 @@ async fn news(world: &World, url: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Until pulls asked that a Task wait on the pull request at `url`: it
+/// keeps the link apart from what the Agent says, and a wait said before
+/// the link is kept is kept on no link.
+#[cfg(unix)]
+async fn asked_to_wait(world: &World, url: &str) {
+    for _ in 0..200 {
+        if !news(world, url).await.is_empty() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("pulls never asked that the Task wait");
+}
+
 /// GitHub's answer for #7 with `head` as its head's commit, and `state`.
 #[cfg(unix)]
 fn on(head: &str, state: &str) -> Value {
@@ -560,17 +576,9 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     ] {
         world.call(agent, "agents.say", fact).await.unwrap();
     }
-    // The Tasks say it waits on the pull request, as pulls asked: once it
-    // has, as pulls keeps the link apart from what the Agent says. A wait
-    // said before the link is kept is kept on no link, and nothing reads
-    // the pull request with no window.
+    // The Tasks say it waits on the pull request, as pulls asked.
     let pull = "https://github.com/o/r/pull/7";
-    for _ in 0..200 {
-        if !news(&world, pull).await.is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    asked_to_wait(&world, pull).await;
     let waits = say("wait.set", json!({ "source": "pulls", "subject": pull }));
     world.call(agent, "agents.say", waits).await.unwrap();
     // Read with no list asked for: red already, as it was linked, it is
