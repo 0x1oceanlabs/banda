@@ -4,7 +4,6 @@ import {
   type ReactNode,
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -377,8 +376,9 @@ export const PaneFrame = memo(function PaneFrame({
     if (!focused) frame.focus(entry.id)
   }, [focused, frame, entry.id])
   // A page it holds in the layer takes the keys as `onPage` says, with
-  // nothing of the tile's own heard.
-  useEffect(
+  // nothing of the tile's own heard: by the focus as it is drawn, so no
+  // click is taken for its echo.
+  useLayoutEffect(
     () =>
       onPage((holder) => {
         if (element.current?.contains(holder)) take()
