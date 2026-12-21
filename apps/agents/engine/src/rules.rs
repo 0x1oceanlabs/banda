@@ -77,7 +77,9 @@ impl Ending {
     pub fn restored() -> Ending {
         Ending::new(
             TurnState::Stopped,
-            Some("The backup this Project was restored from was made while the Agent worked."),
+            Some(
+                "This Project was restored from a backup made while the Agent was working, so this turn was stopped.",
+            ),
         )
     }
 
