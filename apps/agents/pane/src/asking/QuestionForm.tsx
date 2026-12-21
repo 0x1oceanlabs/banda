@@ -70,8 +70,6 @@ export function QuestionForm({
   answering,
   onAnswer,
   enter,
-  over,
-  sends,
 }: {
   form: FormField[]
   choices: Choice[]
@@ -83,13 +81,6 @@ export function QuestionForm({
   onAnswer: (choice: string, values?: Values) => void
   /** Gets what Enter does from outside the form: whether it did. */
   enter?: React.Ref<() => boolean>
-  /** What stands over its answers, of what is filled in now: where the
-   * answer is posted (#4297). */
-  over?: (values: Values) => React.ReactNode
-  /** The main answer's name where the answer is seen before it goes, as
-   * a post's words are: "Answer and post". A pick is then a look, and the
-   * main answer sends it. */
-  sends?: string
 }) {
   const keyOf = useKeyOf()
   const [untouched] = useState(() => draftOf(form))
@@ -113,7 +104,6 @@ export function QuestionForm({
     (field.input.default !== undefined ||
       field.input.choices.some((choice) => choice.preview))
   const picked =
-    sends === undefined &&
     pages === 1 &&
     field?.input.kind === "choice" &&
     !looks &&
@@ -230,7 +220,6 @@ export function QuestionForm({
             />
           </QuestionnaireItem>
         ))}
-        {over?.(values)}
         <div className="flex flex-wrap items-center gap-2">
           {decline && (
             <Button
@@ -292,7 +281,7 @@ export function QuestionForm({
               }
               onClick={onward}
             >
-              {last ? (sends ?? main?.name) : "Next"}
+              {last ? main?.name : "Next"}
               <KeyHint>⏎</KeyHint>
             </Button>
           )}

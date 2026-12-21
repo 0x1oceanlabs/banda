@@ -606,8 +606,6 @@ pub(crate) mod tests {
                 answered_at: None,
                 closed_by: None,
                 closed_why: None,
-                posted: None,
-                private: None,
                 about: None,
                 on: None,
             },

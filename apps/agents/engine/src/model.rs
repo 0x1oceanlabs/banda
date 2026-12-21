@@ -14,7 +14,7 @@ mod reactions;
 mod steps;
 mod subagents;
 mod turn_state;
-pub use crate::posts::Posted;
+mod was_posted;
 pub use crate::sent::{SentBody, SentState, SentTo};
 pub use arcs::*;
 use banda_kernel::ProjectId;
@@ -34,6 +34,7 @@ pub use steps::*;
 pub use subagents::*;
 use ts_rs::TS;
 pub use turn_state::*;
+pub use was_posted::*;
 
 banda_kernel::id!(
     /// A Thread: one conversation between a Person and an Agent.
@@ -742,16 +743,6 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on: Option<String>,
-        /// Where the Person's answer went as their comment on `on`, once
-        /// they answered with its switch on (#4297).
-        #[ts(optional)]
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        posted: Option<Posted>,
-        /// Whether `on`'s repository is private, as `pulls` read it; none
-        /// until it did, and the card then shows no mark (#4297).
-        #[ts(optional)]
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        private: Option<bool>,
     },
     /// A line from Banda about the Thread, such as a session the
     /// Harness could not continue.
@@ -984,12 +975,6 @@ pub struct ThreadView {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub told: Option<SessionTold>,
-    /// The Person who read it, as what only the one who did a thing may
-    /// do again compares them (`posts::again`): none for an Agent's read
-    /// and from an engine from before (#4366).
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reader: Option<PersonId>,
 }
 
 /// What a Task's session was told of Banda as it last opened (ADR 0165,
@@ -1861,8 +1846,7 @@ pub enum Fact in "agents/", version 1 {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         values: Option<Values>,
     },
-    /// The Person answered `item` with its switch on: `words`, and only
-    /// they, go as their comment on `page`, which `pulls` posts (#4297).
+    /// An older log's, as the two below: nothing writes them (`Posted`).
     #[serde(rename = "question.posting")]
     QuestionPosting {
         item: ItemId,
@@ -1872,10 +1856,8 @@ pub enum Fact in "agents/", version 1 {
         #[ts(optional)]
         attempt: Option<String>,
     },
-    /// How the post of the answer to `item` stands now (#4297).
     #[serde(rename = "question.posted")]
     QuestionPosted { item: ItemId, posted: Posted },
-    /// Whether the page of `item` is private, as `pulls` read it (#4297).
     #[serde(rename = "question.private")]
     QuestionPrivate { item: ItemId, private: bool },
     /// The Question `entry` points at, a pointer of this Thread at a Task

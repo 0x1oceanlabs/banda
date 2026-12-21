@@ -499,18 +499,12 @@ export function useThreadSession({
   // refines it.
   const planned = state && proposedPlan(state)
 
-  // With `post`, the answer goes on the Question's page too (#4297).
-  const answer = (
-    item: ItemId,
-    choice: string,
-    values?: Values,
-    post?: boolean
-  ) =>
+  const answer = (item: ItemId, choice: string, values?: Values) =>
     acting.act(
       named("your answer", () =>
         engine.command(
           "agents.answer",
-          { item, choice, ...(values && { values }), ...(post && { post }) },
+          { item, choice, ...(values && { values }) },
           project
         )
       )

@@ -2,10 +2,6 @@
 import type { ItemId } from "./ItemId";
 
 /**
- * What `agents.post` is asked: the Question whose answer goes again.
+ * What an older window asks `agents.post`.
  */
-export type PostAgain = { item: ItemId, 
-/**
- * The attempt the Person saw. Required if the comment may already exist.
- */
-attempt?: string, };
+export type PostAgain = { item: ItemId, attempt?: string, };

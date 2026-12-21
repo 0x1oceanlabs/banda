@@ -513,6 +513,25 @@ test("an answered question is its line, once: what was asked over what was decid
   await pictures(window, "next-answered")
 })
 
+test("a question on an issue links it on GitHub, and offers to post nothing there (#3445)", async () => {
+  const { task, question } = await nextWindow("hello")
+  call(window, "agents.ask", {
+    task,
+    title: "Close it today?",
+    about: "Its fix is in the last Stable.",
+    on: "https://github.com/o/r/issues/8",
+    choices: [{ name: "Close", pick: true }, { name: "Wait" }],
+  })
+  const card = question("Close it today?")
+  // The engine keeps an issue's page as a pull request's, and GitHub leads
+  // from it to the issue: so it opens there, and in no Pane.
+  const link = card.getByRole("link", { name: "o/r#8" })
+  await expect(link).toHaveAttribute("href", "https://github.com/o/r/pull/8")
+  await expect(link).toHaveAttribute("target", "_blank")
+  await expect(card.getByRole("switch")).toHaveCount(0)
+  await pictures(window, "next-questions-on-a-page")
+})
+
 test("an Arc's chat draws its answered questions as a Task's does (#3439)", async () => {
   const { task, chat, question } = await nextWindow("hello")
   call(window, "agents.make_arc", { task, arc: true })

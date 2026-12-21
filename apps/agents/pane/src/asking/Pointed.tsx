@@ -60,9 +60,6 @@ import { type Answer, Question, QuestionCard } from "./Questions"
 const CHANGES = [
   "question.answered",
   "question.closed",
-  "question.posting",
-  "question.posted",
-  "question.private",
   "thread.renamed",
   "thread.deleted",
 ]
@@ -238,12 +235,12 @@ function PointedOn({
   const { harness } = live.view.task
   const title = live.view.task.title || "New Task"
   const question = asked as Asked
-  const onAnswer: Answer = (choice, values, post) =>
+  const onAnswer: Answer = (choice, values) =>
     void acting.act(
       () =>
         engine.command(
           "agents.answer",
-          { item, choice, ...(values && { values }), ...(post && { post }) },
+          { item, choice, ...(values && { values }) },
           project
         ),
       "your answer"
@@ -322,7 +319,6 @@ function PointedCard({
       question={question.body}
       item={question.id}
       pointer={entry}
-      project={project}
       askedAt={question.at}
       agent={harnessShort(harnesses, harness)}
       task={title}

@@ -11,7 +11,6 @@ use crate::steps;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::process::Stdio;
 use std::time::Duration;
 
 /// How long one read may take.
@@ -23,8 +22,7 @@ pub enum Missed {
     /// No `gh`: the Person mends it, and the bar says nothing meanwhile.
     NoGh,
     /// No sign-in to GitHub, or one it refused, which the Person mends
-    /// too: each use says it in its own words, a read as `words`, a post
-    /// as its own, and so for the two below (#4396).
+    /// too, as the two below (#4396).
     SignedOut,
     /// The keyring that holds gh's sign-in is locked: unlocking it is
     /// enough.
@@ -33,9 +31,6 @@ pub enum Missed {
     Unread,
     /// GitHub asks Banda to wait.
     RateLimited,
-    /// The request was refused before it could take effect. For a
-    /// mutation this differs from losing its reply (#4397).
-    Refused(String),
     /// Anything else: the network, GitHub. It reads again later.
     Failed(String),
 }
@@ -43,7 +38,7 @@ pub enum Missed {
 impl Missed {
     pub fn words(&self) -> String {
         match self {
-            Missed::Failed(words) | Missed::Refused(words) => words.clone(),
+            Missed::Failed(words) => words.clone(),
             Missed::NoGh => {
                 "Banda reads pull requests with the GitHub CLI, gh, which is not installed.".into()
             }
@@ -65,7 +60,7 @@ impl Missed {
 
 /// Why `banda_system::gh::token` read no token, by its error's kind: what
 /// it said besides is the engine's log's, not the Person's.
-pub(crate) fn unsigned(error: std::io::Error) -> Missed {
+fn unsigned(error: std::io::Error) -> Missed {
     match error.kind() {
         std::io::ErrorKind::NotFound => Missed::SignedOut,
         std::io::ErrorKind::PermissionDenied => Missed::Locked,
@@ -163,12 +158,9 @@ pub async fn act(gh: &Path, pull: &PullRef, step: &Step, seen: Option<&str>) -> 
     took(&ask(gh, &pull.host, &mutation).await?)
 }
 
-/// A GraphQL request error has no `data`. Once execution began, even
-/// `data: null` with errors can mean a failure reading the result of a
-/// mutation that already took effect (GraphQL §7.1.2).
+/// Whether GitHub took a mutation, by its `answer`: refused, its words.
 pub(crate) fn took(answer: &Value) -> Result<(), Missed> {
     match steps::refused(answer) {
-        Some(words) if answer.get("data").is_none() => Err(Missed::Refused(words)),
         Some(words) => Err(Missed::Failed(words)),
         None => Ok(()),
     }
@@ -321,7 +313,7 @@ fn api(host: &str) -> String {
 
 /// What the GraphQL API at `url` answers `query` with, asked with `token`.
 async fn asked_api(url: &str, token: String, query: &str) -> Result<Value, Missed> {
-    let client = banda_system::https::client().map_err(Missed::Refused)?;
+    let client = banda_system::https::client().map_err(Missed::Failed)?;
     let body = serde_json::json!({ "query": query }).to_string();
     let asked = client
         .post(url)
@@ -354,14 +346,12 @@ async fn asked_api(url: &str, token: String, query: &str) -> Result<Value, Misse
     }
 }
 
-/// A server error can follow the write. Only a clear rejection rules
-/// it out, whether the status came from the API or from gh.
+/// What an HTTP `status` says went wrong, from the API or from gh.
 fn http_error(status: u16, words: String) -> Missed {
     match status {
         401 => Missed::SignedOut,
         429 => Missed::RateLimited,
         403 if words.to_ascii_lowercase().contains("rate limit") => Missed::RateLimited,
-        400 | 403 | 404 | 422 => Missed::Refused(words),
         _ => Missed::Failed(words),
     }
 }
@@ -375,18 +365,13 @@ async fn asked_gh(gh: &Path, host: &str, query: &str) -> Result<Value, Missed> {
         .arg(format!("query={query}"))
         .env("GH_PROMPT_DISABLED", "1")
         .env("NO_COLOR", "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    // A failure to start rules out a post. Losing the child's output
-    // after it started does not.
-    let child = command.spawn().map_err(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => Missed::NoGh,
-        _ => Missed::Refused(format!("gh did not run: {error}")),
-    })?;
-    let output = match tokio::time::timeout(LIMIT, child.wait_with_output()).await {
+        .stdin(std::process::Stdio::null());
+    let output = match tokio::time::timeout(LIMIT, command.output()).await {
         Err(_) => return Err(Missed::Failed("GitHub took too long to answer.".into())),
-        Ok(Err(error)) => return Err(Missed::Failed(format!("gh could not be read: {error}"))),
+        Ok(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(Missed::NoGh);
+        }
+        Ok(Err(error)) => return Err(Missed::Failed(format!("gh did not run: {error}"))),
         Ok(Ok(output)) => output,
     };
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -399,8 +384,7 @@ async fn asked_gh(gh: &Path, host: &str, query: &str) -> Result<Value, Missed> {
             if answer.get("data").is_some_and(|data| !data.is_null()) {
                 return Ok(answer);
             }
-            // Even a rate limit may concern reading the result of a
-            // mutation that ran. Its GraphQL data takes precedence.
+            // GitHub's own words, before gh's.
             if answer.get("data").is_some() || matches!(failure, Missed::Failed(_)) {
                 took(&answer)?;
             }
@@ -948,7 +932,7 @@ mod tests {
         ));
         assert!(matches!(
             missed("gh: Forbidden (HTTP 403)", ""),
-            Missed::Refused(_)
+            Missed::Failed(_)
         ));
         assert!(matches!(
             missed("gh: gateway error (HTTP 502)", ""),
@@ -1068,6 +1052,24 @@ mod tests {
         assert!(matches!(asked, Err(Missed::Failed(_))));
         let (url, _) = api_answering(403, r#"{"message":"Forbidden"}"#).await;
         let asked = asked_api(&url, "t".to_owned(), "mutation { addComment }").await;
-        assert!(matches!(asked, Err(Missed::Refused(_))));
+        assert!(matches!(asked, Err(Missed::Failed(_))));
+    }
+
+    /// Each case gh's sign-in gives no token in, by the kind of
+    /// `banda_system::gh::token`'s error, reaches the Person in words of its
+    /// own: a locked keyring is unlocked, not signed in to again (#4396).
+    #[test]
+    fn each_case_of_no_sign_in_has_words_of_its_own() {
+        use std::io::{Error, ErrorKind};
+        let [out, locked, unread] = [
+            Error::from(ErrorKind::NotFound),
+            Error::from(ErrorKind::PermissionDenied),
+            Error::other("the keyring took too long to answer"),
+        ]
+        .map(|error| unsigned(error).words());
+        assert!(out.contains("gh auth login"));
+        assert!(locked.contains("keyring, which is locked") && locked.contains("unlock it"));
+        assert!(!locked.contains("gh auth login"));
+        assert!(unread != out && unread != locked, "{unread}");
     }
 }

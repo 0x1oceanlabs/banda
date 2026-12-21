@@ -355,14 +355,12 @@ rewind: CommandMethod<OneTurn, null>,
  */
 may_rewind: CallMethod<OneTurn, null>, 
 /**
- * Answers a Question; `values` fill its form. With `post`, the
- * answer goes as the Person's comment on the page it decides too
- * (#4297), which needs the right to act as them.
+ * Answers a Question; `values` fill its form.
  */
 answer: CommandMethod<Answer, null>, 
 /**
- * Retry the author's unconfirmed post. Name the attempt shown on
- * the Question, required if the comment may already exist (#4397).
+ * Refused always: Banda posts no answer on its page any more. For
+ * a window from before (#4297).
  */
 post: CommandMethod<PostAgain, null>, 
 /**

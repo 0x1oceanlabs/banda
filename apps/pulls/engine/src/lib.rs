@@ -24,7 +24,6 @@ mod issues;
 pub mod judge;
 pub mod model;
 mod news;
-mod posts;
 mod reader;
 pub mod shell;
 mod steps;
@@ -190,8 +189,6 @@ impl Module for Pulls {
             .listen(watch::WAITS, project.hears(watch::WAITS)?)
             .await?;
         tokio::spawn(watch::follow(waits, live.clone()));
-        // The Person's answers to post on the pages they decide (#4297).
-        posts::start(&project, self.gh.clone()).await?;
         // A pull request watched for its Task is read with no window open,
         // from the Project's start (ADR 0159, decision 3).
         live.poke(false);

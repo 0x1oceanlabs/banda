@@ -45,9 +45,8 @@ pub const MIGRATIONS: &[&str] = &[
     // a link from before waits on nothing, until it is let go of and
     // linked again.
     "UPDATE pulls_links SET auto_fix = 0;",
-    // The posts listener sends one comment at a time. Keep only the
-    // position of the request in the log, never another copy of its text.
-    // No row until this Project's older requests have been checked.
+    // Unused: it held the answer being posted on its Question's page, and
+    // Banda posts none any more (#4297). A step cannot drop a table.
     "CREATE TABLE pulls_posts (
          slot INTEGER PRIMARY KEY CHECK (slot = 1),
          sending INTEGER

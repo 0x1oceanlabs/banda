@@ -142,8 +142,6 @@ pub fn ask(
         answered_at: None,
         closed_by: None,
         closed_why: None,
-        posted: None,
-        private: None,
         about: None,
         on: None,
         note: None,
@@ -190,10 +188,12 @@ pub struct Answer {
     #[serde(default)]
     #[ts(optional = nullable)]
     pub values: Option<Values>,
-    /// Whether the answer goes as the Person's comment on the page the
-    /// Question decides too (#4297).
+    /// Read by nothing: a window from before asked with it to post the
+    /// answer on its page (#4297), and one that asks strictly would be
+    /// refused the answer itself. It goes with [`crate::model::PostAgain`].
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
+    #[expect(dead_code, reason = "a window from before sends it")]
     pub post: bool,
 }
 
@@ -784,8 +784,6 @@ mod tests {
             answered_at: None,
             closed_by: None,
             closed_why: None,
-            posted: None,
-            private: None,
             about: None,
             on: None,
             note: None,

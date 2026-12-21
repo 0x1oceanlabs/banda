@@ -15,7 +15,6 @@ import type { Moved } from "./Moved";
 import type { Output } from "./Output";
 import type { PlanStep } from "./PlanStep";
 import type { Pointer } from "./Pointer";
-import type { Posted } from "./Posted";
 import type { QuestionState } from "./QuestionState";
 import type { Reaction } from "./Reaction";
 import type { SentState } from "./SentState";
@@ -176,17 +175,7 @@ about?: string,
  * issue's page (`banda_forge`), so another Task finds it by that
  * (#3445).
  */
-on?: string, 
-/**
- * Where the Person's answer went as their comment on `on`, once
- * they answered with its switch on (#4297).
- */
-posted?: Posted, 
-/**
- * Whether `on`'s repository is private, as `pulls` read it; none
- * until it did, and the card then shows no mark (#4297).
- */
-private?: boolean, } | { "kind": "notice", text: string, 
+on?: string, } | { "kind": "notice", text: string, 
 /**
  * What its Agent reads in place of `text`, where the Person is
  * told less: what it is to do, and where, is its alone (#4129).
