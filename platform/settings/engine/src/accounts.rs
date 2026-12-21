@@ -1,6 +1,7 @@
 //! The settings writer's door for Accounts. Their keys, policy and folder
 //! lifetimes belong to banda_harnesses::accounts; this only writes text.
 use banda_harnesses::accounts::{AccountFile, AccountStore};
+use banda_look::file::settled;
 use std::path::PathBuf;
 #[cfg(unix)]
 use {
@@ -33,16 +34,11 @@ pub fn share(own: &Path, machine: &Path) -> std::io::Result<Shared> {
         return Ok(Shared::default());
     }
     let _writing = crate::write::writing(machine);
-    let read = |path: &Path| match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    };
     let parsed = |text: &str| {
         (text.parse::<DocumentMut>()).map_err(|error| Error::new(ErrorKind::InvalidData, error))
     };
     let mut shared = Shared::default();
-    match (read(machine)?, read(own)?) {
+    match (settled(machine)?, settled(own)?) {
         (None, Some(ours)) => {
             shared.moved = ids(&parsed(&ours)?);
             crate::write::write(machine, &ours)?;
@@ -115,10 +111,7 @@ fn name(file: AccountFile) -> &'static str {
 impl AccountStore for Store {
     fn read(&self, file: AccountFile) -> Option<String> {
         let path = self.config.join(name(file));
-        if !path.exists() {
-            return Some(String::new());
-        }
-        let text = std::fs::read_to_string(&path).ok()?;
+        let text = settled(&path).ok()?.unwrap_or_default();
         self.settings
             .check_text(&path, &text)
             .is_empty()
