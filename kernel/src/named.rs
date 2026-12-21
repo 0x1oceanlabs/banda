@@ -51,10 +51,9 @@ pub fn clean_name(said: &str) -> String {
 }
 
 /// `named` as a `welcome` says it, read by a client that may be older
-/// than the engine: an icon it has not reads as `desktop`, and what it
-/// cannot read at all as none, so a newer engine's icon never stops it
-/// connecting, as `banda mcp` does again after an update. `machine.toml`
-/// holds to the icons Banda has.
+/// than the engine: an icon it cannot read is `desktop`, and what it
+/// cannot read at all is none, so a newer engine's icon never stops it
+/// connecting, as `banda mcp` does again after an update.
 pub(crate) fn lenient<'de, D: Deserializer<'de>>(said: D) -> Result<Option<Named>, D::Error> {
     #[derive(Deserialize)]
     struct Said {
@@ -65,36 +64,51 @@ pub(crate) fn lenient<'de, D: Deserializer<'de>>(said: D) -> Result<Option<Named
     let said = said.and_then(|said| serde_json::from_value::<Said>(said).ok());
     Ok(said.map(|said| Named {
         name: said.name,
-        icon: serde_json::from_value(said.icon).unwrap_or(MachineIcon::Desktop),
+        icon: serde_json::from_value(said.icon).unwrap_or_default(),
     }))
 }
 
-/// The icons a host may take, each one of Lucide's, drawn in the text's
-/// colour (ADR 0095, decision 1). None of them is drawn like an account's
-/// emblem (ADR 0093), and no colour sets one machine apart: colour is the
-/// account's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[ts(export)]
-pub enum MachineIcon {
-    /// A laptop: Lucide's `laptop`.
-    Laptop,
-    /// A desktop, a Mac mini, an iMac: `monitor`.
-    Desktop,
-    /// A tower: `pc-case`.
-    Tower,
-    /// A server: `server`.
-    Server,
-    /// A database's server: `database`.
-    Database,
-    /// A NAS: `hard-drive`.
-    Storage,
-    /// A router, a Raspberry Pi: `router`.
-    Router,
-    /// A VM, a cloud host: `monitor-cloud`.
-    Vm,
-    /// A phone: `smartphone`.
-    Phone,
-    /// A tablet: `tablet`.
-    Tablet,
+/// The icon a host is drawn by, in the text's colour (ADR 0095, decision
+/// 1): any of Lucide's by its name, as `sailboat`, so two of a kind are
+/// told apart (#4878). Five words are Banda's own, from when it had ten
+/// icons, and are kept for a Banda of then: `desktop` is Lucide's
+/// `monitor`, `tower` its `pc-case`, `storage` its `hard-drive`, `vm` its
+/// `monitor-cloud` and `phone` its `smartphone`. Checked in form alone: a
+/// window draws a name it has not as `desktop`. No colour sets one machine
+/// apart: colour is the account's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(try_from = "String")]
+#[ts(export, type = "string")]
+#[schemars(extend("minLength" = 1, "maxLength" = 40))]
+pub struct MachineIcon(String);
+
+impl Default for MachineIcon {
+    fn default() -> Self {
+        "desktop".into()
+    }
+}
+
+/// An icon Banda's own code names.
+impl From<&'static str> for MachineIcon {
+    fn from(name: &'static str) -> Self {
+        MachineIcon(name.to_owned())
+    }
+}
+
+impl TryFrom<String> for MachineIcon {
+    type Error = &'static str;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        if lucide(&name) {
+            Ok(MachineIcon(name))
+        } else {
+            Err("an icon is a Lucide name, as sailboat")
+        }
+    }
+}
+
+/// Whether `name` has the form of a Lucide icon's, as `pen-line`.
+pub(crate) fn lucide(name: &str) -> bool {
+    (1..=40).contains(&name.len())
+        && (name.bytes()).all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }

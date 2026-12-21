@@ -485,8 +485,7 @@ fn picked(data: &Path, pick: SignPick) -> Result<(Picked, Option<Kept>), Refusal
         ),
         SignPick::Icon { icon, color } => {
             let icon = plain(&icon, "icon", 40)?;
-            let lucide = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
-            if !icon.chars().all(lucide) {
+            if !crate::named::lucide(&icon) {
                 return Err(Refusal::invalid(
                     "A sign's icon is a Lucide name, as pen-line.",
                 ));

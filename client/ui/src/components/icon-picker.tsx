@@ -31,21 +31,38 @@ const COLUMNS = 8
 const ROW = 36
 const SUGGESTED = "Suggested"
 /** The room of the icons, or of what is said in their place: less in a low
- * window, so what is around them in the popover stays in it. */
-const ROOM = "h-72 max-h-[max(6rem,calc(var(--available-height)-11rem))]"
+ * window, so what is around them in the popover stays in it, which is
+ * `--icons-around` tall. */
+const ROOM =
+  "h-72 max-h-[max(6rem,calc(var(--available-height)-var(--icons-around,11rem)))]"
+
+const hasIt = (names: readonly string[]) =>
+  `${names.join(", ")} ${names.length > 1 ? "have" : "has"} it`
 
 export function IconPicker({
   value,
   suggested,
+  taken,
+  without,
   onPick,
   disabled = false,
+  autoFocus = false,
+  className,
 }: {
   /** The icon picked now, by its name. */
   value: string | undefined
   /** The icons its place offers first, by their names. */
   suggested: readonly string[]
+  /** Who has each icon already, by its name: it is grey, says so, and is
+   * still free to take. */
+  taken?: ReadonlyMap<string, readonly string[]>
+  /** An icon its place cannot keep. */
+  without?: string
   onPick: (icon: string) => void
   disabled?: boolean
+  /** Whether the search has the keys as it opens. */
+  autoFocus?: boolean
+  className?: string
 }) {
   const [icons, setIcons] = useState<Icons>()
   const [failed, setFailed] = useState(false)
@@ -60,13 +77,19 @@ export function IconPicker({
   useEffect(() => {
     let here = true
     loadIcons().then(
-      (all) => here && setIcons(all),
+      (all) => {
+        if (!here) return
+        setIcons({
+          ...all,
+          icons: all.icons.filter(([name]) => name !== without),
+        })
+      },
       () => here && setFailed(true)
     )
     return () => {
       here = false
     }
-  }, [])
+  }, [without])
 
   const feed = useMemo(
     () =>
@@ -137,13 +160,16 @@ export function IconPicker({
   }
 
   return (
-    <div data-slot="icon-picker" className="flex min-w-0 flex-col gap-2">
+    <div
+      data-slot="icon-picker"
+      className={cn("flex min-w-0 flex-col gap-2", className)}
+    >
       <InputGroup>
         <InputGroupAddon>
           <SearchIcon />
         </InputGroupAddon>
         <InputGroupInput
-          autoFocus
+          autoFocus={autoFocus}
           role="combobox"
           aria-expanded
           aria-controls={id}
@@ -250,6 +276,7 @@ export function IconPicker({
               >
                 {row.map(([name, , , , node], column) => {
                   const inHand = place?.row === index && place.column === column
+                  const has = taken?.get(name)
                   return (
                     <button
                       key={name}
@@ -257,7 +284,7 @@ export function IconPicker({
                       type="button"
                       role="option"
                       tabIndex={-1}
-                      aria-label={name}
+                      aria-label={has ? `${name}, ${hasIt(has)}` : name}
                       aria-selected={name === picked?.[0]}
                       aria-disabled={disabled}
                       // The keys stay in the search.
@@ -274,6 +301,7 @@ export function IconPicker({
                       }}
                       className={cn(
                         "my-0.5 flex items-center justify-center rounded-control text-muted-foreground outline-none hover:bg-accent hover:text-foreground",
+                        has && name !== picked?.[0] && "opacity-40",
                         inHand && "bg-accent text-foreground",
                         name === picked?.[0] &&
                           "bg-accent text-foreground ring-1 ring-ring ring-inset"
@@ -293,7 +321,9 @@ export function IconPicker({
           <>
             <span className="font-medium">{said[0]}</span>
             <span className="min-w-0 truncate text-muted-foreground">
-              {said[1].map((group) => icons!.groups[group]).join(", ")}
+              {taken?.has(said[0])
+                ? hasIt(taken.get(said[0])!)
+                : said[1].map((group) => icons!.groups[group]).join(", ")}
             </span>
           </>
         )}

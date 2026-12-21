@@ -230,8 +230,9 @@ which is the process pool.
 
 **Machine**:
 What the Person calls a host. It names itself, in its `machine.toml`: a
-name of up to 16 characters and one of ten icons, drawn in the text's
-colour and never in a colour of its own, and every window shows the same.
+name of up to 16 characters and an icon, any of Lucide's, drawn in the
+text's colour and never in a colour of its own, and every window shows the
+same.
 Another machine is named after the Project wherever its work shows; this
 one only when the Person asks (ADR 0095). In code, the Welcome's
 `machine` field is the Host scope's ID, an older name.

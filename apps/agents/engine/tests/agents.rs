@@ -9914,7 +9914,7 @@ async fn two_machines_with(
 fn named(name: &str) -> Agents {
     let named = banda_kernel::Named {
         name: name.into(),
-        icon: banda_kernel::MachineIcon::Laptop,
+        icon: "laptop".into(),
     };
     let pipe = Pipe {
         program: PathBuf::from("/bin/banda"),
@@ -11097,7 +11097,7 @@ async fn a_message_held_on_its_own_machine_says_no_machine() {
     let owner = PersonId::new();
     let named = banda_kernel::Named {
         name: "arc".into(),
-        icon: banda_kernel::MachineIcon::Laptop,
+        icon: "laptop".into(),
     };
     let pipe = Pipe {
         program: PathBuf::from("/bin/banda"),

@@ -11,7 +11,7 @@
       "x-class": "machine"
     },
     "icon": {
-      "description": "Its icon. Left out: what Banda finds the machine is, as a laptop by\nits battery.",
+      "description": "Its icon: any of Lucide's by its name, as sailboat. Left out: what\nBanda finds the machine is, as a laptop by its battery.",
       "$ref": "#/$defs/MachineIcon",
       "x-class": "machine"
     },
@@ -55,59 +55,8 @@
   "x-class": "machine",
   "$defs": {
     "MachineIcon": {
-      "description": "The icons a host may take, each one of Lucide's, drawn in the text's\ncolour (ADR 0095, decision 1). None of them is drawn like an account's\nemblem (ADR 0093), and no colour sets one machine apart: colour is the\naccount's.",
-      "oneOf": [
-        {
-          "description": "A laptop: Lucide's `laptop`.",
-          "type": "string",
-          "const": "laptop"
-        },
-        {
-          "description": "A desktop, a Mac mini, an iMac: `monitor`.",
-          "type": "string",
-          "const": "desktop"
-        },
-        {
-          "description": "A tower: `pc-case`.",
-          "type": "string",
-          "const": "tower"
-        },
-        {
-          "description": "A server: `server`.",
-          "type": "string",
-          "const": "server"
-        },
-        {
-          "description": "A database's server: `database`.",
-          "type": "string",
-          "const": "database"
-        },
-        {
-          "description": "A NAS: `hard-drive`.",
-          "type": "string",
-          "const": "storage"
-        },
-        {
-          "description": "A router, a Raspberry Pi: `router`.",
-          "type": "string",
-          "const": "router"
-        },
-        {
-          "description": "A VM, a cloud host: `monitor-cloud`.",
-          "type": "string",
-          "const": "vm"
-        },
-        {
-          "description": "A phone: `smartphone`.",
-          "type": "string",
-          "const": "phone"
-        },
-        {
-          "description": "A tablet: `tablet`.",
-          "type": "string",
-          "const": "tablet"
-        }
-      ]
+      "description": "The icon a host is drawn by, in the text's colour (ADR 0095, decision\n1): any of Lucide's by its name, as `sailboat`, so two of a kind are\ntold apart (#4878). Five words are Banda's own, from when it had ten\nicons, and are kept for a Banda of then: `desktop` is Lucide's\n`monitor`, `tower` its `pc-case`, `storage` its `hard-drive`, `vm` its\n`monitor-cloud` and `phone` its `smartphone`. Checked in form alone: a\nwindow draws a name it has not as `desktop`. No colour sets one machine\napart: colour is the account's.",
+      "type": "string"
     },
     "TakeUpdates": {
       "description": "Whether this machine takes Banda's updates by itself (ADR 0119,\ndecision 3).",

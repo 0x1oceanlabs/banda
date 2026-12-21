@@ -1315,7 +1315,7 @@ mod tests {
         let (owner, ann) = (PersonId::new(), PersonId::new());
         let found = crate::Named {
             name: "arc".to_owned(),
-            icon: crate::MachineIcon::Desktop,
+            icon: "desktop".into(),
         };
         let (name, named) = tokio::sync::watch::channel(found.clone());
         let members = Members::of(owner).named_by(Some(named));

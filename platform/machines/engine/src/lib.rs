@@ -360,14 +360,13 @@ impl Module for Machines {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use banda_kernel::MachineIcon;
 
     #[test]
     fn whether_banda_starts_at_login_follows_the_file() {
         let config = tempfile::tempdir().unwrap();
         let found = Named {
             name: "m1pro".to_owned(),
-            icon: MachineIcon::Laptop,
+            icon: "laptop".into(),
         };
         let machine = Machine::new(config.path(), found);
         let mut at_login = machine.starts_at_login();
@@ -396,7 +395,7 @@ mod tests {
         let config = tempfile::tempdir().unwrap();
         let found = Named {
             name: "m1pro".to_owned(),
-            icon: MachineIcon::Laptop,
+            icon: "laptop".into(),
         };
         let machine = Machine::new(config.path(), found);
         let mut awake = machine.awake();

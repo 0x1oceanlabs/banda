@@ -909,10 +909,10 @@ mod tests {
         assert!(!same_secret("abc", "abcd"));
     }
 
-    /// A newer engine's icon, or a `named` this build cannot read, keeps
+    /// An icon or a `named` this build cannot read keeps
     /// no client from connecting: `banda mcp` reads this welcome.
     #[test]
-    fn a_welcome_with_an_icon_this_build_has_not_still_reads() {
+    fn a_welcome_with_an_icon_this_build_cannot_read_still_reads() {
         let named = |said: &str| {
             let welcome =
                 format!(r#"{{"type":"welcome","protocol":1,"engine":"e","modules":[]{said}}}"#);
@@ -921,13 +921,13 @@ mod tests {
                 other => panic!("{said}: {other:?}"),
             }
         };
-        let watch = named(r#","named":{"name":"wrist","icon":"watch"}"#).unwrap();
+        let watch = named(r#","named":{"name":"wrist","icon":{"set":"watch"}}"#).unwrap();
         assert_eq!(
             (watch.name.as_str(), watch.icon),
-            ("wrist", crate::MachineIcon::Desktop)
+            ("wrist", "desktop".into())
         );
         let tower = named(r#","named":{"name":"studio","icon":"tower"}"#).unwrap();
-        assert_eq!(tower.icon, crate::MachineIcon::Tower);
+        assert_eq!(tower.icon, "tower".into());
         assert_eq!(named(r#","named":{"icon":7}"#), None);
         assert_eq!(named(r#","named":null"#), None);
         assert_eq!(named(""), None);

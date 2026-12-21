@@ -2,7 +2,13 @@ import type { Engine, Status } from "@banda/contract"
 import { MACHINE_NAMED } from "@banda/contract/machines"
 import { cleanText, followThisNamed, forgetNamed } from "./use-status"
 import { afterEach, expect, test, vi } from "vitest"
-import { cleanNamed, followNamed, seenNamed, useSeenNamed } from "./use-status"
+import {
+  cleanNamed,
+  everNamed,
+  followNamed,
+  seenNamed,
+  useSeenNamed,
+} from "./use-status"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -39,13 +45,17 @@ test("another machine's name is cut at 16 characters, with no control or format 
   expect(name("<b>arc</b>").name).toBe("<b>arc</b>")
 })
 
-test("a name left empty is the machine's key in hosts.toml, and an icon not of the ten is desktop", () => {
+test("a name left empty is the machine's key in hosts.toml, and an icon this window has not is desktop", () => {
   expect(cleanNamed({ name: "", icon: "laptop" }, "m1pro")).toEqual({
     name: "m1pro",
     icon: "laptop",
   })
   expect(cleanNamed({ name: " ​‮ ", icon: "vm" }, "m1pro").name).toBe("m1pro")
-  expect(cleanNamed({ name: "watch", icon: "watch" }, "m1pro").icon).toBe(
+  expect(
+    cleanNamed({ name: "watch", icon: "no-such-icon" }, "m1pro").icon
+  ).toBe("desktop")
+  // Written by hand by Lucide's name, it is the same icon as `desktop`.
+  expect(cleanNamed({ name: "mini", icon: "monitor" }, "m1pro").icon).toBe(
     "desktop"
   )
   for (const said of [undefined, null, "arc", 7, { name: 7, icon: 3 }])
@@ -118,6 +128,7 @@ test("a machine taken out is forgotten: added again, it is its key until its fir
   open({ name: "Cloud 2", icon: "tower" })
   stop()
   expect(seenNamed("box")).toEqual({ name: "Cloud 2", icon: "tower" })
+  expect(everNamed("box")).toBe(true)
 
   forgetNamed("box")
   expect(seenNamed("box")).toEqual({ name: "box", icon: "desktop" })
@@ -127,6 +138,7 @@ test("a machine taken out is forgotten: added again, it is its key until its fir
   // Forgetting one never seen changes nothing.
   forgetNamed("never")
   expect(seenNamed("never")).toEqual({ name: "never", icon: "desktop" })
+  expect(everNamed("never")).toBe(false)
 })
 
 test("this machine's own name and icon come from its welcome and each change, cleaned, and nothing is kept on the device", () => {

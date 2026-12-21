@@ -1,19 +1,24 @@
 /**
  * A machine's name and icon, as Settings → Machines edits them (ADR 0095,
- * decisions 1 and 9): its name in a field, up to 16 characters; the ten
- * icons, those other machines have greyed and still taken; and how it
- * shows, on a label (the full form) and on a row (the compact form, after
- * the Project). The name is written on Enter or as the field loses the
- * focus, an icon as it is picked; where, the caller says.
+ * decisions 1 and 9): its name in a field, up to 16 characters; any icon
+ * of Lucide's (#4878), those other machines have greyed and still free to
+ * take; and how it shows, on a label (the full form) and on a row (the
+ * compact form, after the Project). The name is written on Enter or as the
+ * field loses the focus, an icon as it is picked; where, the caller says.
  */
 import { useState } from "react"
 import type { ProjectSummary } from "@banda/contract"
 import type { MachineIcon as Icon, Named } from "@banda/contract/machines"
+import { IconPicker } from "@banda/ui/components/icon-picker"
 import { Input } from "@banda/ui/components/input"
-import { MachineIcon, MachineMark } from "@banda/ui/components/machine-icon"
+import {
+  lucideOf,
+  machineIconOf,
+  MachineMark,
+  NOT_A_MACHINE,
+} from "@banda/ui/components/machine-icon"
 import { ProjectSign } from "@banda/ui/components/project-sign"
-import { cn } from "@banda/ui/lib/utils"
-import { ICON_WORDS, ICONS, NAME_MOST } from "./machines"
+import { NAME_MOST, SUGGESTED } from "./machines"
 
 export function MachinePicker({
   named,
@@ -44,13 +49,6 @@ export function MachinePicker({
   const commit = () => {
     if (text.trim() !== named.name) onName(text.trim())
   }
-  const holders = [
-    ...new Set(
-      ICONS.filter((icon) => icon !== named.icon).flatMap(
-        (icon) => taken.get(icon) ?? []
-      )
-    ),
-  ]
   return (
     <div className="flex flex-col gap-2.5">
       <div>
@@ -71,45 +69,19 @@ export function MachinePicker({
           if (event.key === "Enter") commit()
         }}
       />
-      <div
-        role="radiogroup"
-        aria-label="Machine icon"
-        className="grid grid-cols-5 gap-1"
-      >
-        {ICONS.map((icon) => {
-          const on = icon === named.icon
-          const has = taken.get(icon) ?? []
-          return (
-            <button
-              key={icon}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              aria-label={ICON_WORDS[icon]}
-              title={
-                has.length > 0
-                  ? `${ICON_WORDS[icon]} · ${has.join(", ")} has it`
-                  : ICON_WORDS[icon]
-              }
-              disabled={disabled}
-              data-taken={has.length > 0 || undefined}
-              onClick={() => !on && onIcon(icon)}
-              className={cn(
-                "flex aspect-square items-center justify-center rounded-control text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none",
-                on && "bg-accent text-foreground ring-1 ring-ring",
-                !on && has.length > 0 && "opacity-40"
-              )}
-            >
-              <MachineIcon icon={icon} size={20} />
-            </button>
-          )
-        })}
-      </div>
-      {holders.length > 0 && (
-        <p className="text-meta text-muted-foreground">
-          Grey: another machine has it ({holders.join(", ")}).
-        </p>
-      )}
+      <IconPicker
+        // The name, and how it shows, stand around it in the popover.
+        className="[--icons-around:23rem]"
+        value={lucideOf(named.icon)}
+        suggested={SUGGESTED}
+        taken={new Map([...taken].map(([icon, has]) => [lucideOf(icon), has]))}
+        without={NOT_A_MACHINE}
+        disabled={disabled}
+        onPick={(name) => {
+          const icon = machineIconOf(name)
+          if (icon !== named.icon) onIcon(icon)
+        }}
+      />
       <div
         aria-label="How it shows"
         className="flex flex-col gap-1.5 rounded-control border px-2.5 py-2 text-meta"

@@ -263,13 +263,13 @@ fn cleaned(said: &Value, most: usize) -> Option<String> {
     Some(text.trim().to_owned()).filter(|text| !text.is_empty())
 }
 
-/// A machine's name and icon as its `banda status` says them; an icon this
-/// Banda has not is `desktop`.
+/// A machine's name and icon as its `banda status` says them; an icon it
+/// cannot read is `desktop`.
 fn named(said: &Value) -> Option<Named> {
     let name = clean_name(said["name"].as_str()?);
     (!name.is_empty()).then(|| Named {
         name,
-        icon: MachineIcon::deserialize(&said["icon"]).unwrap_or(MachineIcon::Desktop),
+        icon: MachineIcon::deserialize(&said["icon"]).unwrap_or_default(),
     })
 }
 
@@ -700,13 +700,13 @@ mod tests {
     #[test]
     fn a_machine_s_name_and_system_are_cleaned_as_a_welcome_s_are() {
         let said = named(&json!({
-            "name": "\u{200b}Roma's\u{7} MacBook\u{2028} Pro 14-inch", "icon": "toaster",
+            "name": "\u{200b}Roma's\u{7} MacBook\u{2028} Pro 14-inch", "icon": "A toaster",
         }));
         let said = said.unwrap();
         assert_eq!(said.name, "Roma's MacBook P");
-        assert_eq!(said.icon, MachineIcon::Desktop);
+        assert_eq!(said.icon, "desktop".into());
         let server = named(&json!({ "name": "arc", "icon": "server" })).unwrap();
-        assert_eq!(server.icon, MachineIcon::Server);
+        assert_eq!(server.icon, "server".into());
         for none in [
             json!(null),
             json!("arc"),
