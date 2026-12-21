@@ -24,7 +24,6 @@ import type { Moved } from "./Moved";
 import type { Now } from "./Now";
 import type { Offer } from "./Offer";
 import type { Phase } from "./Phase";
-import type { Place } from "./Place";
 import type { PlanStep } from "./PlanStep";
 import type { Pointer } from "./Pointer";
 import type { Posted } from "./Posted";
@@ -230,7 +229,7 @@ agent?: string,
 /**
  * Its `Body::Notice`'s `task` (#4613).
  */
-task?: Place, } } | { "kind": "subagent.started", "payload": { item: ItemId, subagent: Subagent, } } | { "kind": "subagent.changed", "payload": { subagent: SubagentId, state?: SubagentState, 
+task?: ThreadId, } } | { "kind": "subagent.started", "payload": { item: ItemId, subagent: Subagent, } } | { "kind": "subagent.changed", "payload": { subagent: SubagentId, state?: SubagentState, 
 /**
  * Empty when the Harness cleared it.
  */
