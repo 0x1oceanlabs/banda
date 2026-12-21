@@ -350,12 +350,21 @@ pub(crate) struct Lists {
     /// Those it reads, as the engine listed them last: one whose Threads
     /// it could not read this time stays one.
     listed: BTreeSet<ProjectId>,
+    /// Those whose Threads were refused for now, since when they are, in
+    /// a row, and when last: each keeps the list read before, and stays
+    /// listed, for [`LATER_FOR`], then goes as a refused one does, and at
+    /// once while it is refused so on.
+    later: BTreeMap<ProjectId, (Instant, Instant)>,
     /// The engine listed its Projects in words this program does not read.
     unread: bool,
     /// Which Projects it reads the Threads of.
     keeps: fn(&ProjectSummary) -> bool,
     /// The facts in a Project's log after which it reads its Threads again.
     heard: fn() -> EventFilter,
+    /// Whether a list refused for now is kept a while ([`LATER_FOR`]), as
+    /// a Person's inbox keeps what it said, or goes at once, as the bar's
+    /// counts do.
+    waits: bool,
 }
 
 impl Lists {
@@ -370,9 +379,11 @@ impl Lists {
             moved: BTreeSet::new(),
             away: Vec::new(),
             listed: BTreeSet::new(),
+            later: BTreeMap::new(),
             unread: false,
             keeps: counts_its_threads,
             heard: counts::heard,
+            waits: false,
         }
     }
 
@@ -383,6 +394,7 @@ impl Lists {
         Lists {
             keeps: |project| !project.missing,
             heard: counts::listed,
+            waits: true,
             ..Lists::new(machine)
         }
     }
@@ -428,6 +440,9 @@ impl Lists {
         if self.due.is_some_and(|at| at <= Instant::now()) {
             self.due = None;
             self.read(reader).await?;
+            // Those refused for now are read again with them, and go once
+            // refused past a while.
+            self.moved.extend(self.later.keys());
         }
         for project in std::mem::take(&mut self.moved) {
             if self.projects.contains_key(&project) {
@@ -472,6 +487,7 @@ impl Lists {
         let (counted, away): (Vec<_>, Vec<_>) = listed.into_iter().partition(self.keeps);
         self.away = away.iter().map(|project| project.id).collect();
         self.listed = counted.iter().map(|project| project.id).collect();
+        (self.later).retain(|id, _| self.listed.contains(id));
         (self.projects).retain(|id, _| counted.iter().any(|project| project.id == *id));
         for project in counted {
             match self.projects.get_mut(&project.id) {
@@ -490,8 +506,12 @@ impl Lists {
     /// cannot read stays, its counts not known.
     fn take(&mut self, project: ProjectId, name: Option<String>, listing: Listing) {
         let list = match listing {
-            Listing::Read(list) => Some(*list),
+            Listing::Read(list) => {
+                self.later.remove(&project);
+                Some(*list)
+            }
             Listing::Unread(error) => {
+                self.later.remove(&project);
                 let known = self.projects.get(&project);
                 if known.is_none_or(|known| known.list.is_some()) {
                     tracing::warn!(%project, %error, "a Project's Tasks are not read: no counts");
@@ -500,15 +520,30 @@ impl Lists {
                 None
             }
             Listing::Refused => {
+                self.later.remove(&project);
+                self.forget(project);
+                return;
+            }
+            Listing::Later if !self.waits => {
                 self.forget(project);
                 return;
             }
             Listing::Later => {
-                self.unheard();
-                if self.projects.contains_key(&project) {
-                    return;
+                let now = Instant::now();
+                let (since, last) = self.later.entry(project).or_insert((now, now));
+                // One long after the last starts a while of its own.
+                if now.duration_since(*last) > LATER_GAP {
+                    *since = now;
                 }
-                None
+                *last = now;
+                if now.duration_since(*since) >= LATER_FOR {
+                    self.forget(project);
+                } else {
+                    // One read before keeps its list; one not yet is not
+                    // counted, as a refused one is not, but stays listed.
+                    self.unheard();
+                }
+                return;
             }
         };
         match (self.projects.get_mut(&project), name) {
@@ -633,8 +668,8 @@ enum Listing {
     Unread(serde_json::Error),
     /// It refused, as for a Project that went.
     Refused,
-    /// It does not answer now, as its App starts: what was read stays, and
-    /// is read again in a moment.
+    /// It refused for now, as an App that starts or is busy: what was read
+    /// stays, and is read again in a moment, for a while.
     Later,
 }
 
@@ -674,10 +709,10 @@ async fn threads(reader: &mut impl Reads, project: ProjectId) -> Result<Listing,
     match reader.read(Listed::Threads(project)).await {
         Ok(list) => Ok(serde_json::from_value(list)
             .map_or_else(Listing::Unread, |list| Listing::Read(Box::new(list)))),
-        Err(Failure::Refused(refusal)) if refusal.code == Code::AppUnavailable => {
-            Ok(Listing::Later)
-        }
-        Err(Failure::Refused(_)) => Ok(Listing::Refused),
+        Err(Failure::Refused(refusal)) => Ok(match refusal.code {
+            Code::AppUnavailable | Code::Busy => Listing::Later,
+            _ => Listing::Refused,
+        }),
         Err(broken) => Err(broken),
     }
 }
@@ -691,6 +726,14 @@ const OTHER_BUILD_EVERY: Duration = Duration::from_secs(5);
 
 /// How long what was not read waits to be tried again.
 const AGAIN: Duration = Duration::from_secs(2);
+
+/// How long a list refused for now is kept, as an App that starts or
+/// brings its tables up to date after an update; one turned off goes after.
+const LATER_FOR: Duration = Duration::from_secs(60);
+
+/// How long after the last a refusal for now starts a while of its own: a
+/// few reads again missed.
+const LATER_GAP: Duration = Duration::from_secs(6);
 
 /// How long the wait for a Later goes at most without a look at the clock.
 const CLOCK_EVERY: Duration = Duration::from_secs(2);
@@ -1084,9 +1127,9 @@ mod tests {
                 Listed::Threads(project) if Some(project) == self.refuses => {
                     Err(Failure::Refused(Refusal::not_found("Not here.")))
                 }
-                Listed::Threads(project) if Some(project) == self.starts => Err(
-                    Failure::Refused(Refusal::app_unavailable("It starts.")),
-                ),
+                Listed::Threads(project) if Some(project) == self.starts => {
+                    Err(Failure::Refused(Refusal::app_unavailable("It starts.")))
+                }
                 Listed::Threads(_) => Ok(json!({ "threads": [], "at": 7 })),
             }
         }
@@ -1115,34 +1158,94 @@ mod tests {
         assert_eq!(lists.away(), [archived, missing]);
     }
 
-    /// A Project whose App starts as it is read again keeps the list read
-    /// before, so a Person's inbox says nothing went; one refused goes,
-    /// from what the engine listed too.
+    /// A Project refused for now, as its App starts, keeps the list read
+    /// before, so a Person's inbox says nothing went, and is read again as
+    /// the lists are; refused a few times more, it goes, and one refused
+    /// for good goes at once, from what the engine listed too.
+    #[tokio::test(start_paused = true)]
+    async fn a_list_its_app_cannot_answer_yet_stays_a_while_and_one_refused_goes() {
+        let project = listed(false, false, false);
+        let mut engine = Engine {
+            projects: vec![project.clone()],
+            starts: Some(project.id),
+            ..Engine::default()
+        };
+        let mut lists = Lists::open(Some(ProjectId::new()));
+        let said = |lists: &Lists| lists.lists().map(|(id, _)| id).collect::<Vec<_>>();
+        // Its App starts as it is first read: listed, and not counted yet.
+        assert!(lists.catch_up(&mut engine).await.is_ok());
+        assert!(lists.listed().contains(&project.id));
+        assert!(said(&lists).is_empty());
+        assert!(lists.whole(), "one not read yet holds no count back");
+        engine.starts = None;
+        tokio::time::advance(AGAIN).await;
+        assert!(lists.catch_up(&mut engine).await.is_ok());
+        assert_eq!(said(&lists), [project.id]);
+        assert!(lists.whole());
+
+        // It starts again: kept, and read again with the lists.
+        engine.starts = Some(project.id);
+        lists.moved(project.id);
+        assert!(lists.catch_up(&mut engine).await.is_ok());
+        assert_eq!(said(&lists), [project.id], "its App starts: it stays");
+        assert!(lists.whole());
+        engine.starts = None;
+        engine.asked.clear();
+        tokio::time::advance(AGAIN).await;
+        assert!(lists.catch_up(&mut engine).await.is_ok());
+        assert!(
+            engine.asked.contains(&"agents.tasks"),
+            "read again once it answers"
+        );
+        assert_eq!(said(&lists), [project.id]);
+
+        // Many facts in a moment keep it; refused on past a while, it goes.
+        engine.starts = Some(project.id);
+        for _ in 0..5 {
+            lists.moved(project.id);
+            assert!(lists.catch_up(&mut engine).await.is_ok());
+        }
+        assert_eq!(said(&lists), [project.id], "a burst is one moment");
+        tokio::time::advance(AGAIN).await;
+        assert!(lists.catch_up(&mut engine).await.is_ok());
+        assert_eq!(said(&lists), [project.id], "a while: it stays");
+        // Read again each moment, as the lists are, until it goes.
+        let mut waited = AGAIN;
+        while waited < LATER_FOR + AGAIN {
+            tokio::time::advance(AGAIN).await;
+            assert!(lists.catch_up(&mut engine).await.is_ok());
+            waited += AGAIN;
+        }
+        assert!(said(&lists).is_empty(), "refused on: it goes");
+
+        // Refused for good: gone at once.
+        engine.starts = None;
+        tokio::time::advance(AGAIN).await;
+        assert!(lists.catch_up(&mut engine).await.is_ok());
+        assert_eq!(said(&lists), [project.id]);
+        engine.refuses = Some(project.id);
+        lists.moved(project.id);
+        assert!(lists.catch_up(&mut engine).await.is_ok());
+        assert!(said(&lists).is_empty(), "refused: it goes");
+        assert!(lists.listed().is_empty());
+    }
+
+    /// The bar's counts keep no list refused for now: it goes at once, as
+    /// before the inbox kept one.
     #[tokio::test]
-    async fn a_list_its_app_cannot_answer_yet_stays_and_one_refused_goes() {
+    async fn the_bars_lists_keep_none_refused_for_now() {
         let project = listed(false, false, false);
         let mut engine = Engine {
             projects: vec![project.clone()],
             ..Engine::default()
         };
-        let mut lists = Lists::open(Some(ProjectId::new()));
+        let mut lists = Lists::new(Some(ProjectId::new()));
         assert!(lists.catch_up(&mut engine).await.is_ok());
-        let said = |lists: &Lists| lists.lists().map(|(id, _)| id).collect::<Vec<_>>();
-        assert_eq!(said(&lists), [project.id]);
-
+        assert_eq!(lists.lists().count(), 1);
         engine.starts = Some(project.id);
         lists.moved(project.id);
         assert!(lists.catch_up(&mut engine).await.is_ok());
-        assert_eq!(said(&lists), [project.id], "its App starts: it stays");
-        assert!(lists.listed().contains(&project.id));
-        assert!(lists.whole());
-
-        engine.refuses = Some(project.id);
-        engine.starts = None;
-        lists.moved(project.id);
-        assert!(lists.catch_up(&mut engine).await.is_ok());
-        assert!(said(&lists).is_empty(), "refused: it goes");
-        assert!(lists.listed().is_empty());
+        assert_eq!(lists.lists().count(), 0);
     }
 
     /// At rest nothing is read, however long: only what a fact moved is,
