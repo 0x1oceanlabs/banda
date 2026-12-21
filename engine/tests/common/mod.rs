@@ -81,7 +81,7 @@ pub fn fake_agent() -> PathBuf {
             "-q",
             "-p",
             "banda-fake-agent",
-            "--message-format=json",
+            "--message-format=json-render-diagnostics",
         ])
         .output()
         .expect("cargo runs");
@@ -90,6 +90,7 @@ pub fn fake_agent() -> PathBuf {
     String::from_utf8_lossy(&built.stdout)
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|message| message["target"]["name"] == "banda-fake-agent")
         .find_map(|message| message["executable"].as_str().map(PathBuf::from))
         .expect("cargo says where the fake agent is")
 }
