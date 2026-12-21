@@ -951,7 +951,7 @@ const LONG_SLACK = 50
 // list: ts-long-files
 const LONG_FILES: [string, number][] = [
   ["apps/agents/pane/src/thread/CrewPane.tsx", 1450],
-  ["apps/browser/pane/src/BrowserPane.tsx", 1350],
+  ["apps/browser/pane/src/BrowserPane.tsx", 1300],
   ["apps/files/pane/src/TreePane.tsx", 1700],
   ["apps/terminal/pane/src/TerminalPane.tsx", 1250],
   ["client/core/src/hosts.ts", 1400],
