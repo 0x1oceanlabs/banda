@@ -185,7 +185,7 @@ pub(super) async fn carry(
     };
     // An Arc on that account is told too: it is near its end as well.
     let whose = (near.agent, near.person);
-    to_arcs(&project, known, whose, None, warning, rule).await;
+    to_arcs(&project, known, whose, (None, false), warning, rule).await;
     Outcome::Done
 }
 

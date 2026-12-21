@@ -685,16 +685,17 @@ async fn carry(
     else {
         return Outcome::Fail("a wake of Arcs that reads amiss".into());
     };
-    // Of a Task made an Arc since it was queued, none.
+    // Of a Task made an Arc since it was queued, none; of one that carries
+    // an Arc's conversation, none of another Project's (#3418).
     let person = project.read(move |sql| {
         let arc = store::thread(sql, task)?.is_some_and(|task| task.kind == TaskKind::Arc);
         if arc {
-            Ok(None)
-        } else {
-            starters::acts_for(sql, task)
+            return Ok(None);
         }
+        let home = store::carries_arc_talk(sql, task)?;
+        Ok(starters::acts_for(sql, task)?.map(|person| (person, home)))
     });
-    let Ok(Some(person)) = person.await else {
+    let Ok(Some((person, home))) = person.await else {
         return Outcome::Done;
     };
     let wake = |arc| ArcWake {
@@ -706,17 +707,19 @@ async fn carry(
         // too.
         told: told.clone().filter(|_| project.trusted()),
     };
-    to_arcs(&project, known, (agent, person), Some(task), wake, rule).await
+    let whose = (agent, person);
+    to_arcs(&project, known, whose, (Some(task), home), wake, rule).await
 }
 
 /// Carries a fact of `project` to the Arcs of `person` it picks, as `wake`
-/// says it to each, for `agent`, whose Task it is of; never to `task`.
-/// Retried where what this Project takes from others went unread.
+/// says it to each, for `agent`, whose Task it is of; never to `task`,
+/// and with `home`, to none of another Project. Retried where what this
+/// Project takes from others went unread.
 async fn to_arcs<W: Wake>(
     project: &ModuleProject,
     known: &Known,
     (agent, person): (AgentId, PersonId),
-    task: Option<ThreadId>,
+    (task, home): (Option<ThreadId>, bool),
     wake: impl Fn(ThreadId) -> W,
     rule: ArcSettings,
 ) -> Outcome {
@@ -727,7 +730,7 @@ async fn to_arcs<W: Wake>(
         Ok(out) => out,
         Err(retry) => return retry,
     };
-    arcs.retain(|arc| !out.contains(&arc.project));
+    arcs.retain(|arc| !out.contains(&arc.project) && !(home && arc.project != project.id()));
     let (first, then) = picked(&arcs, task, project.id());
     let mut silent = false;
     for arc in first {
