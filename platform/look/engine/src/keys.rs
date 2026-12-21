@@ -495,6 +495,10 @@ pub struct Action {
         skip_serializing_if = "Option::is_none"
     )]
     pub former_keys: Option<Vec<Declared>>,
+    /// The new owner of a binding of this operation. An act still runs
+    /// the named operation.
+    #[serde(default, rename = "keysTo", skip_serializing_if = "Option::is_none")]
+    pub keys_to: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub family: Option<String>,
     /// Run by its id alone: no key sheet or menu lists it.
@@ -799,13 +803,10 @@ fn renamed(id: &str) -> Cow<'_, str> {
 /// The card kept three shortcuts of the previous layout, including
 /// the Person's bindings (#3927). Only a key follows them. An act by
 /// the original id still names the original operation (#5050).
-pub fn key_target(id: &str) -> &str {
-    match id.trim() {
-        "pane.next-height" => "column.previous-width",
-        "pane.focus-up-or-workspace" => "pane.focus-up",
-        "pane.focus-down-or-workspace" => "pane.focus-down",
-        name => name,
-    }
+pub fn key_target<'a>(manifests: &'a Manifests, id: &'a str) -> &'a str {
+    action_named(manifests, id)
+        .and_then(|(_, action)| action.keys_to.as_deref())
+        .unwrap_or(id)
 }
 
 /// The action by id or an earlier name, and its index in the manifests.
@@ -988,7 +989,7 @@ fn bound(manifests: &Manifests, bind: &Bind) -> Result<Option<usize>, String> {
     let Some(id) = bind.action.as_deref() else {
         return Ok(None);
     };
-    let Some((index, action)) = action_named(manifests, key_target(id)) else {
+    let Some((index, action)) = action_named(manifests, key_target(manifests, id)) else {
         let id = renamed(id.trim());
         return Err(format!(
             "Banda has no action {id}; the key sheet lists them"
@@ -1298,6 +1299,7 @@ mod tests {
             keys,
             family: None,
             former_keys: None,
+            keys_to: None,
             unlisted: false,
             scope: None,
             args: None,
@@ -1584,6 +1586,7 @@ mod tests {
                 }],
                 family: None,
                 former_keys: None,
+                keys_to: None,
                 unlisted: false,
                 scope: Some("sidebar".to_owned()),
                 args: None,
@@ -1657,6 +1660,7 @@ mod tests {
                 keys,
                 family: None,
                 former_keys: None,
+                keys_to: None,
                 unlisted: false,
                 scope: Some("sidebar".to_owned()),
                 args: None,
@@ -1703,6 +1707,7 @@ mod tests {
             }],
             family: None,
             former_keys: None,
+            keys_to: None,
             unlisted: false,
             scope: Some("launcher".to_owned()),
             args: None,

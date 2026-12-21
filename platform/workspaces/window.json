@@ -107,6 +107,7 @@
           "mod": true
         }
       ],
+      "keysTo": "pane.focus-up",
       "family": "Focus a Pane, or the workspace past it",
       "unlisted": true
     },
@@ -121,6 +122,7 @@
           "mod": true
         }
       ],
+      "keysTo": "pane.focus-down",
       "family": "Focus a Pane, or the workspace past it",
       "unlisted": true
     },
@@ -288,6 +290,7 @@
           "shift": true
         }
       ],
+      "keysTo": "column.previous-width",
       "unlisted": true
     },
     {

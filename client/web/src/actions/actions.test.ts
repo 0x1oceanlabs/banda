@@ -1,13 +1,14 @@
 import { expect, test } from "vitest"
 import { ACTIONS } from "../window/actions"
 import { keyText, matches } from "@banda/ui/lib/keys"
-import type { Mod } from "@banda/contract/look"
+import { DEFAULT_KEYS, type Mod } from "@banda/contract/look"
 import {
   actionFor,
   actsAsPerson,
   movesOf,
   pressFor,
   RESET_KEY,
+  runs,
   withKeys,
 } from "./actions"
 import type { Action } from "@banda/ui/module"
@@ -85,19 +86,59 @@ test("a new mod moves the lines that held the old one, at their level", () => {
   const alt: Mod = { alt: true, ctrl: false, super: false }
   const ctrlAlt: Mod = { alt: true, ctrl: true, super: false }
   const moves = movesOf(
-    [
-      line("Alt+M", "KeyM", { alt: true }, "column.maximize"),
-      line("Ctrl+Alt+T", "KeyT", { alt: true, ctrl: true }, "terminal.new"),
-      line("Alt+F", "KeyF", { alt: true }),
-      line("Ctrl+J", "KeyJ", { ctrl: true }, "pane.close"),
-    ],
-    alt,
+    {
+      ...DEFAULT_KEYS,
+      mod: alt,
+      binds: [
+        line("Alt+M", "KeyM", { alt: true }, "column.maximize"),
+        line("Ctrl+Alt+T", "KeyT", { alt: true, ctrl: true }, "terminal.new"),
+        line("Alt+F", "KeyF", { alt: true }),
+        line("Ctrl+J", "KeyJ", { ctrl: true }, "pane.close"),
+      ],
+    },
     ctrlAlt
   )
   expect(moves.map(({ bind, to }) => [bind.text, to && keyText(to)])).toEqual([
     ["Alt+M", "Ctrl+Alt+M"],
     ["Ctrl+Alt+T", "Ctrl+Alt+Super+T"],
     ["Alt+F", undefined],
+  ])
+})
+
+test("Settings names the actual action while a move keeps the original line (#5050)", () => {
+  const alt = { alt: true, ctrl: false, super: false }
+  const saved = {
+    ...alt,
+    code: "KeyY",
+    shift: true,
+    text: "Alt+Shift+Y",
+    action: "pane.next-height",
+    line: 3,
+  }
+  const unused = {
+    ...saved,
+    code: "KeyW",
+    text: "Alt+Shift+W",
+    action: "workspace.go-1",
+  }
+  const actions = [
+    { id: "column.previous-width", keys: [{ ...saved, primary: false }] },
+  ]
+  expect(runs(saved, actions)).toBe("column.previous-width")
+  expect(runs(unused, actions)).toBeUndefined()
+  const moved = movesOf(
+    { ...DEFAULT_KEYS, binds: [saved, unused], actions },
+    { ...alt, ctrl: true }
+  )
+  expect(
+    moved.map(({ bind, action, to }) => [
+      bind.action,
+      action,
+      to && keyText(to),
+    ])
+  ).toEqual([
+    ["pane.next-height", "column.previous-width", "Ctrl+Alt+Shift+Y"],
+    ["workspace.go-1", undefined, "Ctrl+Alt+Shift+W"],
   ])
 })
 

@@ -377,71 +377,21 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 
 - Focus the Pane left (`pane.focus-left`), Alt+Left
 - Focus the Pane right (`pane.focus-right`), Alt+Right
-- Focus the Pane up (`pane.focus-up`)
-- Focus the Pane down (`pane.focus-down`)
-- Move the Pane left (`pane.move-left`), Alt+Shift+Left
-- Move the Pane right (`pane.move-right`), Alt+Shift+Right
-- Move the Pane up (`pane.move-up`)
-- Move the Pane down (`pane.move-down`)
-- Focus the Pane up, or the workspace above (`pane.focus-up-or-workspace`), Alt+Up
-- Focus the Pane down, or the workspace below (`pane.focus-down-or-workspace`), Alt+Down
-- Move the Pane up, or to the workspace above (`pane.move-up-or-to-workspace`), Alt+Shift+Up
-- Move the Pane down, or to the workspace below (`pane.move-down-or-to-workspace`), Alt+Shift+Down
+- Focus the Pane up (`pane.focus-up`), Alt+Up
+- Focus the Pane down (`pane.focus-down`), Alt+Down
 - Make the Agent wider (`column.wider`), Ctrl+Alt+Right
 - Make the Agent narrower (`column.narrower`), Ctrl+Alt+Left
 - Next width of the Agent (`column.next-width`), Alt+R
-- Previous width of the Agent (`column.previous-width`)
-- Focus the first column (`column.first`), Alt+Home
-- Move the column to the first place (`column.move-first`), Alt+Shift+Home
-- Focus the last column (`column.last`), Alt+End
-- Move the column to the last place (`column.move-last`), Alt+Shift+End
-- The Pane's next height in its column, round (`pane.next-height`), Alt+Shift+R
+- Previous width of the Agent (`column.previous-width`), Alt+Shift+R
 - Make the Pane taller (`pane.taller`), Ctrl+Alt+Down
 - Make the Pane shorter (`pane.shorter`), Ctrl+Alt+Up
-- Every Pane of the column as high as the others (`column.even`), Ctrl+Alt+R
 - The Pane over the whole window, or back (`pane.zoom`), Alt+Shift+F
-- The column as a Deck, one Pane at a time, or one above another (`column.tabs`), Alt+T
-- A Group of the column, for others to join (`group.new`), Alt+G
-- The column into the Group on the left, or out of its own that way (`group.join-left`), Alt+Shift+[
-- Move the column left inside its Group (`group.column-left`), Ctrl+Alt+Shift+Left
-- The column into the Group on the right, or out of its own that way (`group.join-right`), Alt+Shift+]
-- Move the column right inside its Group (`group.column-right`), Ctrl+Alt+Shift+Right
-- The Group the whole screen wide, or back; in solo, the row for a while (`group.maximize`), Alt+M
-- Solo, what has the focus the whole screen wide, or back to the row (`flow.solo`), Alt+Shift+M
-- Arrange by Project (`workspaces.arrange`)
-- Undo Arrange by Project (`workspaces.unarrange`), Ctrl+Z
-- Take the Pane into the column on the left, or out of its own (`pane.consume-left`), Alt+[
-- Take the Pane into the column on the right, or out of its own (`pane.consume-right`), Alt+]
 - The Agent or the side panel over the whole card, and back (`column.maximize`), Alt+F
 - Overview of every window (`overview.toggle`), Alt+O
 - The Task shown before, and again the one after (`group.before`), Alt+-
-- The workspace above (`workspace.up`), Alt+PageUp
-- Move the workspace up (`workspace.move-up`), Alt+Shift+PageUp
-- The workspace below (`workspace.down`), Alt+PageDown
-- Move the workspace down (`workspace.move-down`), Alt+Shift+PageDown
-- A new workspace: the empty one at the bottom (`workspace.new`)
-- Close the workspace (`workspace.close`); takes `workspace` (the workspace's id; none for the one on screen)
-- Go to workspace 1 (`workspace.go-1`), Alt+1
-- Go to workspace 2 (`workspace.go-2`), Alt+2
-- Go to workspace 3 (`workspace.go-3`), Alt+3
-- Go to workspace 4 (`workspace.go-4`), Alt+4
-- Go to workspace 5 (`workspace.go-5`), Alt+5
-- Go to workspace 6 (`workspace.go-6`), Alt+6
-- Go to workspace 7 (`workspace.go-7`), Alt+7
-- Go to workspace 8 (`workspace.go-8`), Alt+8
-- Go to workspace 9 (`workspace.go-9`), Alt+9
 - New Pane (`pane.new`), Alt+N
 - Close the Pane (`pane.close`), Alt+W
 - Reopen the Pane closed last (`pane.reopen`), Ctrl+Shift+T
-- Move the Pane to workspace 1 (`pane.send-1`), Alt+Shift+1
-- Move the Pane to workspace 2 (`pane.send-2`), Alt+Shift+2
-- Move the Pane to workspace 3 (`pane.send-3`), Alt+Shift+3
-- Move the Pane to workspace 4 (`pane.send-4`), Alt+Shift+4
-- Move the Pane to workspace 5 (`pane.send-5`), Alt+Shift+5
-- Move the Pane to workspace 6 (`pane.send-6`), Alt+Shift+6
-- Move the Pane to workspace 7 (`pane.send-7`), Alt+Shift+7
-- Move the Pane to workspace 8 (`pane.send-8`), Alt+Shift+8
-- Move the Pane to workspace 9 (`pane.send-9`), Alt+Shift+9
 
 Its methods, `banda call workspaces.<method>`: `list`, `cards`, `open`, `close`, `reopen`, `update`, `name_pane`, `move_pane`, `move_column`, `move_workspace`, `size`, `height`, `tile_height`, `even`, `maximize`, `display`, `group`, `regroup`, `move_group`, `fill`, `tidy`, `arrange`, `follow`, `take`, `set_aside`, `bring_back`, `stood`, `unarrange`, `panes`, `open_pane`, `move_own`, `close_own`, `place_asked`.
 

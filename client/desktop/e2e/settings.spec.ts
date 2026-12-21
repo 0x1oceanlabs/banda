@@ -777,7 +777,7 @@ test("Keys: the main key moves Banda's keys, and the Person's lines with it (ADR
   window = await startWindow({
     files: {
       "config/keys.toml":
-        '[binds]\n"Alt+M" = "column.maximize"\n"Alt+F" = "none"\n',
+        '[binds]\n"Alt+M" = "column.maximize"\n"Alt+F" = "none"\n"Alt+Y" = "pane.next-height"\n',
     },
   })
   const { page, dir } = window
@@ -787,17 +787,30 @@ test("Keys: the main key moves Banda's keys, and the Person's lines with it (ADR
   const settings = await openSettings(page)
   await toSection(settings, "Keys")
 
+  // The card kept the earlier key for width. Name its real owner in
+  // both places and keep the Person's spelling in the file (#5050).
+  await expect(settings.locator('[data-key="Alt+Y"]')).toContainText(
+    "column.previous-width"
+  )
   // Ctrl+Alt is written, and the lines that held Alt are shown to move:
   // Alt+M to Ctrl+Alt+M, and Alt+F's none goes.
   await settings.getByRole("radio", { name: /^Ctrl\+Alt/ }).click()
   await expect
     .poll(() => readFileSync(file, "utf8"))
     .toMatch(/^mod = "Ctrl\+Alt"\n/)
-  await expect(settings).toContainText("2 of your keys hold Alt")
+  await expect(settings).toContainText("3 of your keys hold Alt")
+  await expect(
+    settings.getByText("column.previous-width", { exact: true })
+  ).toHaveCount(2)
+  await expect(
+    settings.getByText("pane.next-height", { exact: true })
+  ).toHaveCount(0)
   await settings.getByRole("button", { name: "Move", exact: true }).click()
   await expect
     .poll(() => readFileSync(file, "utf8"))
-    .toBe('mod = "Ctrl+Alt"\n[binds]\n"Ctrl+Alt+M" = "column.maximize"\n')
+    .toBe(
+      'mod = "Ctrl+Alt"\n[binds]\n"Ctrl+Alt+M" = "column.maximize"\n"Ctrl+Alt+Y" = "pane.next-height"\n'
+    )
 
   // Banda's keys read with it, and a mod that cannot be one is refused.
   await expect(settings).toContainText("Ctrl+Alt+Return")
