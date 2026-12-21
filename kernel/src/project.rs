@@ -269,31 +269,90 @@ pub(crate) struct Shared {
     pub(crate) back_from: Option<String>,
 }
 
-/// Puts a Project's data in place as `projects/<id>/`, whole or not at all:
-/// `fill` writes it into a folder aside, the manifest joins it, and that
-/// folder is renamed into place. Answers where it is.
-pub(crate) fn place(
-    projects: &Path,
-    manifest: &Manifest,
-    fill: impl FnOnce(&Path) -> std::io::Result<()>,
-) -> Result<PathBuf, Error> {
-    let data = projects.join(manifest.id.to_string());
-    let unfinished = projects.join(format!("{}{UNFINISHED}", manifest.id));
-    let placed = (|| {
-        if unfinished.exists() {
-            std::fs::remove_dir_all(&unfinished)?;
+/// A Project's data written aside, as `projects/<id>.new`, until it is
+/// whole: gone with this unless it was put in place, so no start finds half
+/// a Project.
+pub(crate) struct Aside {
+    at: PathBuf,
+    /// `projects/<id>`, where it goes.
+    to: PathBuf,
+    /// It is put in place, or is the only one there is of its Project: it
+    /// stays, and the next start puts it in place ([`landed`]).
+    pub stays: bool,
+}
+
+impl Aside {
+    /// Writes a Project's data aside: `fill` writes it, and `manifest`
+    /// joins it.
+    pub fn write(
+        projects: &Path,
+        manifest: &Manifest,
+        fill: impl FnOnce(&Path) -> std::io::Result<()>,
+    ) -> Result<Aside, Error> {
+        let aside = Aside {
+            at: projects.join(format!("{}{UNFINISHED}", manifest.id)),
+            to: projects.join(manifest.id.to_string()),
+            stays: false,
+        };
+        if aside.at.exists() {
+            std::fs::remove_dir_all(&aside.at)?;
         }
-        std::fs::create_dir_all(&unfinished)?;
-        fill(&unfinished)?;
-        manifest.write(&unfinished)?;
-        crate::host::rename(&unfinished, &data)?;
-        Ok::<_, Error>(())
-    })();
-    if let Err(error) = placed {
-        let _ = std::fs::remove_dir_all(&unfinished);
-        return Err(error);
+        std::fs::create_dir_all(&aside.at)?;
+        fill(&aside.at)?;
+        manifest.write(&aside.at)?;
+        Ok(aside)
     }
-    Ok(data)
+
+    /// Where it is, till it is put in place.
+    pub fn path(&self) -> &Path {
+        &self.at
+    }
+
+    /// Puts it in place, and answers where that is.
+    pub fn place(mut self) -> Result<PathBuf, Error> {
+        crate::host::rename(&self.at, &self.to)?;
+        self.stays = true;
+        Ok(self.to.clone())
+    }
+}
+
+impl Drop for Aside {
+    fn drop(&mut self) {
+        if !self.stays {
+            let _ = crate::host::remove_all(&self.at);
+        }
+    }
+}
+
+/// Puts in place each Project of `projects` the engine ended on just before
+/// it did, as a file landed in the place of an older copy here
+/// (`Kernel::land`). Its manifest says that copy's ID, not the one it was
+/// written aside under, and no data here has that ID any more: the copy is
+/// put away, so the file is whole, and all there is of the Project. Any
+/// other written aside was cut short, and goes as a start goes on.
+pub(crate) fn landed(projects: &Path) -> std::io::Result<()> {
+    let ends = |data: &Path, with: &str| data.to_string_lossy().ends_with(with);
+    let (aside, placed): (Vec<PathBuf>, Vec<PathBuf>) = std::fs::read_dir(projects)?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|data| !ends(data, GONE))
+        .partition(|data| ends(data, UNFINISHED));
+    let id_of = |data: &Path| Manifest::read(data).ok().map(|manifest| manifest.id);
+    for data in aside {
+        let to = data.with_extension("");
+        let id = id_of(&data).filter(|id| !to.ends_with(id.to_string()));
+        if id.is_none() || placed.iter().any(|other| id_of(other) == id) {
+            continue;
+        }
+        match crate::host::rename(&data, &to) {
+            Ok(()) => {
+                tracing::info!(data = %to.display(), "a Project's file landed as Banda ended")
+            }
+            Err(error) => {
+                tracing::error!(data = %data.display(), %error, "a landed Project stays aside");
+            }
+        }
+    }
+    Ok(())
 }
 
 pub struct Project {
