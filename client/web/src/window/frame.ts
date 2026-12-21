@@ -19,7 +19,14 @@ import {
   type Workspaces,
 } from "../tiling/model"
 import { inSight } from "../tiling/beside"
-import { apart, closing, openingFrom, openingHere } from "../tiling/opening"
+import {
+  apart,
+  apartBefore,
+  closing,
+  openingFrom,
+  openingHere,
+} from "../tiling/opening"
+import { cardSides } from "../tiling/tiles"
 import type { Frame } from "../tiling/PaneFrame"
 import type { useTiling } from "../tiling/useTiling"
 import type { Shell } from "./actions"
@@ -54,9 +61,18 @@ export function useFrame({
       // A Pane that comes as the Sheet comes so, asked for from a tile too.
       open: (project, pane, from, place) => {
         if (place === "apart") {
-          // Only the new window's panel has two tiles.
-          if (!parts.here.get().next) return
-          const step = (w: Workspaces) => apart(w, project, pane, from)
+          if (!parts.here.get().next)
+            return change((w) => apartBefore(w, project, pane))
+          // Asked until it stands: opened or gone over, given its line,
+          // then brought to the front. What drew nothing, as one refused,
+          // is not asked again.
+          let was: Workspaces | undefined
+          const step = (w: Workspaces) => {
+            if (w === was) return undefined
+            was = w
+            return apart(w, project, pane, from, cardSides())
+          }
+          void change(step)
           void change(step)
           return change(step)
         }

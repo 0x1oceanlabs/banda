@@ -62,7 +62,7 @@ import { peeking } from "./peek"
 import { type Picks, Preview, usePicked } from "./Preview"
 import { type Shown, useFile } from "./read"
 import { outsideOf } from "./where"
-import { showing, workedIn } from "./work"
+import { workedIn } from "./work"
 
 /** An Agent opens a file with its `path` and `line` alone: the rest are
  * the Person's, and `AGENT_PANES` in this App's engine part refuses them
@@ -235,25 +235,14 @@ function FilePane({
     return () => cancelAnimationFrame(frame)
   }, [focused, peek, drawn])
 
-  // Follow moves it to another file, at a line (ADR 0073, decision 9);
-  // not Quick Look's, which the tree moves.
-  const now = useRef({ args, update, close })
+  const now = useRef(close)
   useEffect(() => {
-    now.current = { args, update, close }
+    now.current = close
   })
-  useEffect(() => {
-    if (peek) return
-    return showing({
-      project,
-      path: () => now.current.args.path,
-      go: (path, line) =>
-        now.current.update({ ...now.current.args, path, line }),
-    })
-  }, [project, peek])
   // In Quick Look, the tree knows it shows, and how to close it.
   useEffect(() => {
     if (!peek) return
-    const close = () => now.current.close()
+    const close = () => now.current()
     peeking(close)
     return () => peeking(null, close)
   }, [peek])
