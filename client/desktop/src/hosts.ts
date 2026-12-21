@@ -333,10 +333,13 @@ export class Hosts extends Context.Service<
     ) => Effect.Effect<HostEntry, Refused>
     /** Takes host `name` out of `hosts.toml`, the rest as it was, and ends
      * its ssh. One this machine's engine hands this device is let go of
-     * there too, by `unhand` and its host key, as it would come back. */
+     * there too, by `unhand` and its host key, as it would come back: by
+     * the `hostKey` its row showed handed, whatever its name is now
+     * (#3020). */
     readonly remove: (
       name: string,
-      unhand: (hostKey: string) => Effect.Effect<void, Refused>
+      unhand: (hostKey: string) => Effect.Effect<void, Refused>,
+      hostKey?: string
     ) => Effect.Effect<void, Refused>
     /** What is at `ssh`, with `banda` or this build's own, starting
      * nothing there. */
@@ -973,11 +976,20 @@ export class Hosts extends Context.Service<
                 at.hostKey
               )
             }),
-          remove: (name, unhand) =>
+          remove: (name, unhand, hostKey) =>
             Effect.gen(function* () {
-              const by = handedOf(name)
-              if (!handedOnly(name)) yield* takenOut(name)
-              if (by) yield* unhand(by.hostKey)
+              const now = handedOf(name)?.hostKey
+              // The file's row by that name, unless the row shown was
+              // handed another machine's key.
+              const file =
+                inFile(name) && (hostKey === undefined || hostKey === now)
+              const by = hostKey ?? now
+              if (!file && by === undefined)
+                return yield* new Refused({
+                  message: "This machine is not in your list any more.",
+                })
+              if (file) yield* takenOut(name)
+              if (by !== undefined) yield* unhand(by)
             }),
           test: (ssh, banda) =>
             Effect.gen(function* () {

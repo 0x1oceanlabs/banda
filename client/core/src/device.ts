@@ -301,7 +301,7 @@ export interface Device extends Pick<PaneDevice, "has"> {
       name: string,
       change: { ssh?: string; banda?: string }
     ) => Promise<HostEntry>
-    remove: (name: string) => Promise<void>
+    remove: (name: string, hostKey?: string) => Promise<void>
     test: (ssh: string, banda: string | null) => Promise<HostTest>
     install: (
       ssh: string,

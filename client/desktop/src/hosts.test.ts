@@ -1742,7 +1742,7 @@ it.live(
         expect(asked!.heard).toBe(false)
         expect(
           (yield* Effect.flip(hosts.remove("box2", handedNot))).message
-        ).toBe('There is no host "box2" in hosts.toml.')
+        ).toBe("This machine is not in your list any more.")
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, {}, written)))
     }),
   20_000
@@ -2680,6 +2680,72 @@ it.live(
         ])
         const handedName = (yield* hosts.current).at(-1)!.name
         expect(handedName).toBe("mine")
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          hostsOn(
+            fake,
+            { first: 60_000 },
+            `[[hosts]]\nname = "mine"\ndoor = "${at}"\n`
+          )
+        )
+      )
+    }).pipe(Effect.scoped),
+  20_000
+)
+
+it.live(
+  "a file row and a handed row said by the same name each remove only their own, and a handed row goes by the key it showed, whatever its name is now (#3020)",
+  () =>
+    Effect.gen(function* () {
+      const fake = fakeHosts()
+      const at = "https://harbor.tail1234.ts.net"
+      const theirs = "j".repeat(43)
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        // Another machine says the file's name: its row is given another.
+        yield* hosts.hand([
+          {
+            name: "mine",
+            host_key: theirs,
+            door: "https://other.tail1234.ts.net",
+            device: "d",
+          },
+        ])
+        const rows = yield* hosts.current
+        expect(rows.map(({ name }) => name)).toEqual(["mine", "mine-2"])
+        expect(rows[0]!.handed).toBeUndefined()
+        const let_go: string[] = []
+        const unhand = (key: string) => Effect.sync(() => void let_go.push(key))
+        // The handed one goes by its key, and the file's row stays; one
+        // shown handed by the file's name, since another machine's, too.
+        yield* hosts.remove("mine-2", unhand, theirs)
+        yield* hosts.remove("mine", unhand, "s".repeat(43))
+        expect(let_go).toEqual([theirs, "s".repeat(43)])
+        expect(readFileSync(join(fake.dir, "hosts.toml"), "utf8")).toContain(
+          'name = "mine"'
+        )
+        // The file's goes from the file, and lets go of nothing.
+        yield* hosts.remove("mine", unhand)
+        expect(let_go).toEqual([theirs, "s".repeat(43)])
+        expect(readFileSync(join(fake.dir, "hosts.toml"), "utf8")).toBe("")
+        // A name handed to another machine since its row was shown: the
+        // one shown is let go of, not the one under the name now.
+        yield* hosts.hand([
+          {
+            name: "mine",
+            host_key: "n".repeat(43),
+            door: "https://next.tail1234.ts.net",
+            device: "d",
+          },
+        ])
+        yield* hosts.remove("mine", unhand, theirs)
+        expect(let_go.at(-1)).toBe(theirs)
+        expect(let_go).not.toContain("n".repeat(43))
+        // A row in neither, shown with no key, is refused in words.
+        expect((yield* Effect.flip(hosts.remove("gone", unhand))).message).toBe(
+          "This machine is not in your list any more."
+        )
       }).pipe(
         Effect.scoped,
         Effect.provide(

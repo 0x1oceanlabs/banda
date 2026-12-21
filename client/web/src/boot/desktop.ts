@@ -211,9 +211,10 @@ export const device = {
       name: string,
       change: { ssh?: string; banda?: string }
     ): Promise<HostEntry> => desktop()?.hostSet(name, change) ?? elsewhere(),
-    /** Takes host `name` out of `hosts.toml`; its Projects stay there. */
-    remove: (name: string): Promise<void> =>
-      desktop()?.hostRemove(name) ?? elsewhere(),
+    /** Takes host `name` out of `hosts.toml`, or lets go of the machine
+     * of `hostKey` handed by that name; its Projects stay there. */
+    remove: (name: string, hostKey?: string): Promise<void> =>
+      desktop()?.hostRemove(name, hostKey ?? null) ?? elsewhere(),
     /** What is at `ssh`, with `banda` or this build's own, starting
      * nothing there: Test connection, and Add's Connect. */
     test: (ssh: string, banda: string | null): Promise<HostTest> =>

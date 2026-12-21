@@ -2814,7 +2814,7 @@ test("hosts.toml applies as it changes: a machine added by hand or through the b
 
   // Taken out through the bridge: arc goes, and the file is empty.
   await page.evaluate(() =>
-    (globalThis as unknown as Paged).banda.hostRemove("arc")
+    (globalThis as unknown as Paged).banda.hostRemove("arc", null)
   )
   await expect(there).toHaveCount(0)
   expect(readFileSync(file, "utf8")).toBe("")

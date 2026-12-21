@@ -258,7 +258,9 @@ TOML, as one saved half-written, leaves the hosts as they were.
 The window changes the file through Banda's main process, never by
 itself: `hostAdd` writes a `[[hosts]]` at its end, its `name` made from
 the address when none is given, and `hostRemove` takes one out with the
-comment just above it.
+comment just above it. A machine this machine's engine hands the device
+is let go of there by the host key its row showed, whatever name it is
+handed under now (#3020).
 `hostSet` changes a host's `ssh` or `banda` in its own line, its comment
 kept; an empty `banda` takes that line out.
 `hostAdd` and `hostSet` refuse a machine the file reaches already, at that
