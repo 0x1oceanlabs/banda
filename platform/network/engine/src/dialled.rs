@@ -84,6 +84,15 @@ pub struct Dial {
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     pub(crate) retry: bool,
+    /// The secret of the invitation this dial goes by, as base64url, where
+    /// the device is not paired there yet: it dials by the pass key the
+    /// secret makes, which the machine names to its relay while the
+    /// invitation is open, in place of `seed`'s (#4960). None for any
+    /// other dial.
+    #[serde(default)]
+    #[schemars(with = "Option<String>")]
+    #[ts(optional, as = "Option<String>")]
+    pub(crate) pass: Option<Pass>,
 }
 
 /// A machine dialled as a machine of a team (`Dial::team`).
@@ -160,10 +169,41 @@ impl fmt::Debug for Seed {
 
 impl<'de> Deserialize<'de> for Seed {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        // Its error says what a seed is, never what was sent.
-        key_bytes(&String::deserialize(deserializer)?)
-            .map(Seed)
-            .ok_or_else(|| serde::de::Error::custom("`seed` is not 32 bytes in base64url"))
+        secret_bytes(deserializer, "seed").map(Seed)
+    }
+}
+
+/// 32 secret bytes `what` is handed as, in base64url: its error says what
+/// it is, never what was sent.
+fn secret_bytes<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    what: &str,
+) -> Result<[u8; 32], D::Error> {
+    key_bytes(&String::deserialize(deserializer)?)
+        .ok_or_else(|| serde::de::Error::custom(format!("`{what}` is not 32 bytes in base64url")))
+}
+
+/// An invitation's secret, as a dial is handed it: the seed of the pass
+/// it makes is dialled by, and nothing of it is in any print.
+#[derive(Clone)]
+pub struct Pass([u8; 32]);
+
+impl Pass {
+    /// The seed of the pass key this secret makes.
+    pub(crate) fn seed(&self) -> Seed {
+        Seed(crate::vouched::pass_seed(&self.0))
+    }
+}
+
+impl fmt::Debug for Pass {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Pass(…)")
+    }
+}
+
+impl<'de> Deserialize<'de> for Pass {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        secret_bytes(deserializer, "pass").map(Pass)
     }
 }
 
@@ -200,9 +240,33 @@ pub(crate) struct Dialler {
     /// The seed of the key this machine's window last dialled or went by,
     /// for a ping as that window (`network.ping`): in memory alone.
     window: std::sync::Mutex<Option<Seed>>,
+    /// The lines dialled by an invitation's pass (#4960).
+    passes: std::sync::Mutex<Passes>,
+    /// Taken by a dial by a pass and by its letting go, one at a time.
+    pass_turn: Mutex<()>,
     /// A test's: the addresses the machine is found at besides its relay.
     #[cfg(test)]
     near: std::sync::Mutex<Vec<SocketAddr>>,
+}
+
+/// The lines dialled by invitations' passes (#4960).
+#[derive(Default)]
+struct Passes {
+    /// Each line, with when it goes: as long as pairing takes after its
+    /// last dial, by when its invitation is used or out of time. Its
+    /// endpoint and port go then.
+    lines: HashMap<Line, tokio::time::Instant>,
+    /// Every key dialled by as a pass this run.
+    keys: std::collections::HashSet<PublicKey>,
+    /// The carrier of each line's port, stopped as the line is let go.
+    carriers: HashMap<Line, tokio::task::AbortHandle>,
+}
+
+impl Passes {
+    /// Whether a line still goes by the pass `key` at `relay`.
+    fn go_by(&self, key: &PublicKey, relay: &RelayUrl) -> bool {
+        (self.lines.keys()).any(|one| one.0 == *key && one.2 == *relay)
+    }
 }
 
 /// A machine dialled with the device this window is there: a machine of a
@@ -370,6 +434,67 @@ impl Dialler {
         self.bind(seed, line).await
     }
 
+    /// [`Dialler::port`], dialled by the key `pass` makes, for a device
+    /// not paired there yet (#4960).
+    pub(crate) async fn port_by_pass(
+        self: &Arc<Self>,
+        pass: &Pass,
+        host_key: &str,
+        relay: &str,
+    ) -> Result<u16, Refusal> {
+        let seed = pass.seed();
+        let line = line(&seed, host_key, relay)?;
+        let _turn = self.pass_turn.lock().await;
+        let goes = tokio::time::Instant::now() + crate::PAIRING_TAKES;
+        let new = {
+            let mut passes = self.passes.lock().unwrap();
+            passes.keys.insert(line.0);
+            passes.lines.insert(line.clone(), goes).is_none()
+        };
+        if new {
+            let (dialler, line) = (self.clone(), line.clone());
+            tokio::spawn(async move { dialler.let_pass_go(line).await });
+        }
+        self.port(seed, host_key, relay, None).await
+    }
+
+    /// Lets go of the pass `line` once its time is out, dialled again or
+    /// not since: its port carries nothing more, and its endpoint closes
+    /// where no other line goes by it.
+    async fn let_pass_go(&self, line: Line) {
+        let (key, _, relay) = &line;
+        // Looked at and let go under one lock: a dial by it after makes
+        // its line anew, with a time of its own.
+        let (used, carrier, _turn) = loop {
+            let turn = self.pass_turn.lock().await;
+            let goes = {
+                let mut passes = self.passes.lock().unwrap();
+                match passes.lines.get(&line).copied() {
+                    Some(goes) if goes > tokio::time::Instant::now() => goes,
+                    _ => {
+                        passes.lines.remove(&line);
+                        let carrier = passes.carriers.remove(&line);
+                        break (passes.go_by(key, relay), carrier, turn);
+                    }
+                }
+            };
+            drop(turn);
+            tokio::time::sleep_until(goes).await;
+        };
+        self.ports.lock().await.remove(&line);
+        if let Some(carrier) = carrier {
+            carrier.abort();
+        }
+        self.forget(&line, b"its pass is let go").await;
+        self.connections.lock().await.remove(&line);
+        if !used {
+            let kept = self.endpoints.lock().await.remove(&(*key, relay.clone()));
+            if let Some((endpoint, _, _)) = kept {
+                endpoint.close().await;
+            }
+        }
+    }
+
     /// The loopback port of the machine of `host_key` at `relay`, dialled
     /// by `seed`'s key, keeping the connection a go just made there: with
     /// `team`, kept as a [`TeamDoor`] too, as [`Dialler::port`] keeps it.
@@ -409,7 +534,13 @@ impl Dialler {
         let port = listener.local_addr().map_err(crate::internal)?.port();
         ports.insert(line.clone(), port);
         tracing::info!(machine = %line.1.fmt_short(), relay = %line.2, port, "a machine is dialled by its host key from this port");
-        tokio::spawn(self.clone().carry(listener, seed, line));
+        let carrier = tokio::spawn(self.clone().carry(listener, seed, line.clone()));
+        {
+            let mut passes = self.passes.lock().unwrap();
+            if passes.lines.contains_key(&line) {
+                passes.carriers.insert(line, carrier.abort_handle());
+            }
+        }
         Ok(port)
     }
 
@@ -718,6 +849,15 @@ impl Dialler {
     async fn endpoint(&self, seed: &Seed, line: &Line, again: bool) -> Result<Kept, String> {
         let (device, _, relay) = line;
         let mut endpoints = self.endpoints.lock().await;
+        // A pass let go makes none again, as a stream under way would:
+        // looked at under `endpoints`, which its letting go takes after.
+        let let_go = {
+            let passes = self.passes.lock().unwrap();
+            passes.keys.contains(device) && !passes.go_by(device, relay)
+        };
+        if let_go {
+            return Err("its pass was let go".to_owned());
+        }
         let key = (*device, relay.clone());
         let mut before = None;
         if let Some((kept, word, was)) = endpoints.get(&key) {
@@ -925,6 +1065,33 @@ pub(crate) mod tests {
             PublicKey::from_bytes(&paired.host_key()).unwrap(),
         );
         assert_eq!(dialler.reaches.of(&at), None, "no reach");
+    }
+
+    /// A pass's endpoint and port go once pairing would have, after its
+    /// last dial (#4960).
+    #[tokio::test]
+    async fn a_pass_goes_once_pairing_would_have_after_its_last_dial() {
+        let (_dir, _paired, dialler, host_key) = a_door_near().await;
+        let relay = "http://127.0.0.1:9";
+        let pass = Pass([5; 32]);
+        let port = (dialler.port_by_pass(&pass, &host_key, relay).await).unwrap();
+        let by_pass = (pass.seed().secret().public(), relay.parse().unwrap());
+        assert!(dialler.endpoints.lock().await.contains_key(&by_pass));
+        tokio::time::pause();
+        tokio::time::sleep(crate::PAIRING_TAKES / 2).await;
+        (dialler.port_by_pass(&pass, &host_key, relay).await).unwrap();
+        tokio::time::sleep(crate::PAIRING_TAKES / 2 + Duration::from_secs(1)).await;
+        assert!(
+            dialler.endpoints.lock().await.contains_key(&by_pass),
+            "dialled again, it stays as long again"
+        );
+        tokio::time::sleep(crate::PAIRING_TAKES).await;
+        assert!(!dialler.endpoints.lock().await.contains_key(&by_pass));
+        assert!(dialler.passes.lock().unwrap().lines.is_empty());
+        assert_eq!(dialler.ports.lock().await.len(), 0, "its port too");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let at = tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port));
+        assert!(at.await.is_err(), "nothing listens there");
     }
 
     /// #3234: a go its door refuses through the relay keeps no connection

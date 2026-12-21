@@ -34,4 +34,12 @@ team?: DialledTeam,
  * gesture says it, or a window that paired this device there anew,
  * as what refused it may have changed.
  */
-retry?: boolean, };
+retry?: boolean, 
+/**
+ * The secret of the invitation this dial goes by, as base64url, where
+ * the device is not paired there yet: it dials by the pass key the
+ * secret makes, which the machine names to its relay while the
+ * invitation is open, in place of `seed`'s (#4960). None for any
+ * other dial.
+ */
+pass?: string, };

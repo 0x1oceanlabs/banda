@@ -213,6 +213,7 @@ impl crate::NetworkModule {
             seed,
             team,
             retry,
+            pass,
         } = dial;
         // This machine's own window, not another device: its key, paired
         // here from Banda's own origin, is the one a ping goes by.
@@ -220,16 +221,30 @@ impl crate::NetworkModule {
             self.paired.0.dialler.handed(&seed);
         }
         let Some(relay) = relay else {
-            if team.is_some() {
-                return Err(Refusal::invalid("`team` is for a dial through a relay."));
+            if team.is_some() || pass.is_some() {
+                return Err(Refusal::invalid(
+                    "`team` and `pass` are for a dial through a relay.",
+                ));
             }
             return self.paired.go(call.device(), host_key, seed, retry).await;
         };
         if retry {
             return Err(Refusal::invalid("`retry` is for a go, with no relay."));
         }
+        // A device not paired there yet dials by its invitation's pass,
+        // which the machine names to its relay while the invitation is
+        // open (#4960): only a stranger at its door, it asks to join there
+        // by its own key.
         let dialler = &self.paired.0.dialler;
-        let port = dialler.port(seed, &host_key, &relay, team).await?;
+        let port = match (pass, team) {
+            (Some(_), Some(_)) => {
+                return Err(Refusal::invalid(
+                    "`pass` is for a device not paired there: no `team` with it.",
+                ));
+            }
+            (Some(pass), None) => (dialler.port_by_pass(&pass, &host_key, &relay).await)?,
+            (None, team) => (dialler.port(seed, &host_key, &relay, team).await)?,
+        };
         Ok(Dialled {
             port: Some(port),
             reach: None,

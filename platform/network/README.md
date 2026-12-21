@@ -276,8 +276,23 @@ Banda's relay, over `https`, or to a relay at a loopback or tailnet
 address, and never a part of a list: past 64 machines or 448 devices it
 tells nothing, and its log says the network is too large for its relay.
 A relay with no check of Banda's, which lets the telling in, is told once
-each time this machine comes to it. A device is paired where its
-machine's door is reachable; the relay carries what is paired.
+each time this machine comes to it.
+
+An invitation of the owner's own device names its pass with the devices
+while it is open (#4960; `engine/src/invited.rs`): an Ed25519 key that
+HKDF-SHA256 makes of its secret, with no salt and the info
+`banda-relay-pass/1` (`vouched::pass_seed`, whose test pins a value a
+device's own test pins alike). A device that holds the link makes the
+same key and dials by it through the relay, where it is a stranger at the
+door and asks by its own key; the pass is never paired and never
+written. The machine answers that ask once its relay took a list that
+names the device, or after a dial's fifteen seconds, and tells the pass
+no more once the device comes in by its own key, so it heard; else as
+long as the invitation is kept, five minutes past its time once used. The network's own devices come first under the bound: the passes
+left out are said once in the log, and a device they are for pairs on
+the machine's network or tailnet, as one with a role does, a member's
+device being told to no relay yet (#4970). While an invitation is open,
+its pass reaches the door of each machine of the network, as a stranger.
 
 A Project's file is sealed here (ADR 0184, decision 5;
 `engine/src/sealed.rs`): `Paired` is the kernel's `Sealer`, and seals with
@@ -340,8 +355,13 @@ word is kept: a dial waits up to five seconds for it, and is refused
 that key. Once it said so, each dial after asks it again from an
 endpoint made anew, as iroh's own asks only after a backoff, so a key
 the relay's list took in since is let in at the next dial; a relay that
-says nothing in five seconds still refuses. The seed is
-held in memory alone, and prints nothing of itself (`Seed`). Only a
+says nothing in five seconds still refuses. A device not paired there
+yet hands the invitation's secret as `pass`, and is dialled by the pass
+key it makes in place of its own (`Pass`); that endpoint and its port go
+as long as pairing takes after the last dial by it, by when its
+invitation is used or out of time. The seed is
+held in memory alone, and prints nothing of itself (`Seed`), nor does
+the secret. Only a
 program on the machine dials: its line is marked `here`
 (`Call::asked_here`);
 a `call`, so no receipt keeps a hash of it.
