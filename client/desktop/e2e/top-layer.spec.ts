@@ -6,7 +6,7 @@
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { firstThread, sidebarOf, startWindow, type Window } from "./window"
+import { draftTask, sidebarOf, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -30,9 +30,9 @@ async function settingsFromMenu(page: Page) {
 }
 
 test("the keys go back to the message the Person wrote in, whichever part of the Top layer goes: the Sheet from its key, the gear or the Banda menu, and the menu itself", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   const settings = settingsIn(page)
   await composer.click()
   await page.keyboard.type("half a ")
@@ -73,9 +73,9 @@ test("the keys go back to the message the Person wrote in, whichever part of the
 })
 
 test("Esc takes away one part for each press: the Banda menu over the Sheet over the Drawer, then the Sheet, then the Drawer, and the keys go one level down each time", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   const mine = page
@@ -125,9 +125,9 @@ test("Esc takes away one part for each press: the Banda menu over the Sheet over
 })
 
 test("the Sheet over Quick Look goes first, the keys go back to the file tree, and the next Esc closes Quick Look", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   const project = join(dir, "root", "Work")
   writeFileSync(join(project, "a.txt"), "one\n")
   writeFileSync(join(project, "b.txt"), "two\n")

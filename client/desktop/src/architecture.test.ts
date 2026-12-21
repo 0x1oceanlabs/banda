@@ -547,7 +547,6 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["sidebar-panes.spec.ts", 4],
   ["themes.spec.ts", 1],
   ["tiles.spec.ts", 2],
-  ["top-layer.spec.ts", 3],
   ["tray.spec.ts", 3],
   ["view.spec.ts", 6],
   ["window.spec.ts", 169],
