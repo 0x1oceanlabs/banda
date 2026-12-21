@@ -12,8 +12,8 @@
 
 use crate::model::{
     Body, Crew, CrewId, CrewState, FromTask, Input, IssueState, Item, ItemId, PlanStep,
-    QuestionState, SentBody, Subagent, SubagentId, SubagentState, ThreadId, ThreadSummary,
-    ToolContent, ToolKind, ToolStatus, TurnId, TurnState, TurnView,
+    QuestionState, SentBody, Subagent, SubagentId, SubagentState, TaskKind, ThreadId,
+    ThreadSummary, ToolContent, ToolKind, ToolStatus, TurnId, TurnState, TurnView,
 };
 use crate::own_asks;
 use crate::rules::title::one_line;
@@ -412,16 +412,23 @@ pub async fn for_arc(call: &Call, ask: EntriesAsk) -> Result<TaskEntries, Refusa
     // A Person this machine does not know reads nothing here.
     call.own(Right::Read).await?;
     let task = ask.task;
+    let refused = || {
+        Refusal::forbidden(
+            "An Arc's Task, or one forked from it or beside it, is not read from another \
+             Project: ask it with `send`.",
+        )
+    };
     if here
         .read(move |sql| store::arc_talk::carries(sql, task))
         .await?
     {
-        return Err(Refusal::forbidden(
-            "An Arc's Task, or one forked from it or beside it, is not read from another \
-             Project: ask it with `send`.",
-        ));
+        return Err(refused());
     }
     let read = read(here, ask.task, ask.before, ask.entry).await?;
+    // Made an Arc between the two reads, it is refused still.
+    if read.task.kind == TaskKind::Arc {
+        return Err(refused());
+    }
     if read
         .whole
         .as_ref()
