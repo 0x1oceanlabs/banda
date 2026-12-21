@@ -203,7 +203,15 @@ test("a row opens in place and nothing above it moves", async () => {
     hasText: "sub-agents nested",
   })
   const before = [await placeOf(message), await placeOf(row)]
-  await row.click()
+  // The scroller measures its view between the click and what opens, as
+  // now and then it does by itself: still at its end, it must not take it
+  // for the Person's coming back there (#4891).
+  await row.evaluate((row: HTMLElement) => {
+    row.click()
+    row
+      .closest("[data-slot=message-scroller-viewport]")
+      ?.dispatchEvent(new Event("scroll"))
+  })
   // Who asked it what, its work as one line, its report as quoted prose.
   await expect(row).toHaveAttribute("aria-expanded", "true")
   await expect(thread.getByText("Fake AI asked")).toBeAttached()
