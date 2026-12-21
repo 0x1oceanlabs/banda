@@ -422,6 +422,11 @@ test("a new Thread on arc starts on arc's account, by arc's agents.toml, in a Pr
     draft.getByRole("button", { name: "Project: No Project on arc" })
   ).toBeVisible()
   await expect(message("Work")).toBeVisible()
+  // The draft reads arc's file as it moves there. That read done, the
+  // next change comes only as arc tells it: one read by the draft itself,
+  // and undone within the 120 ms arc's engine takes as one change
+  // (`QUIET`), is no change to arc, which then tells nothing.
+  await page.waitForTimeout(1_000)
   startsOnArc(arc!, "fake")
   await expect(message("Fake AI")).toBeVisible()
   startsOnArc(arc!, "work")
