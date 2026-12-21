@@ -2205,8 +2205,10 @@ async fn a_wait_on_a_time_opens_one_turn_at_its_moment_and_ends() {
         .await
         .unwrap();
     wait(json!({ "after": "0.01m" })).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    assert!(world.listed(&thread).await.waits.is_empty());
+    world.until_waits(&thread, 0).await;
+    // Its line would be kept with the wait's end, in one write.
+    let told = world.events_of(&thread, "notice.posted").await;
+    assert_eq!(told.len(), 1, "no line more: {told:?}");
     assert_eq!(world.thread(&thread).await.turns.len(), 2, "no turn more");
 
     // Deleted, its waits go with it.
