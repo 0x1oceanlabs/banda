@@ -1527,8 +1527,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   restart) for ten minutes at most, `send` answers `paused`, and the
   Agent is told in its Task, as Banda's word, once it was delivered or
   could not be. A Task that moved meanwhile, to another Project or
-  machine, gets that word where it went (`sent::after_it`, #3461), tried for ten minutes as any word: its
-  card moves, and its Agent hears of one refused or not delivered (a
+  machine, gets that word where it went (`sent::after_it`, #3461),
+  tried for a day (`sent::SAID_WITHIN`), as no one hears of one given up:
+  its card moves, and its Agent hears of one refused or not delivered (a
   Banda from before #3960 says not delivered for both), unless
   the Banda there is from before (it does not know the reason). An answer
   follows its Task too, to any machine: the Project its Task left

@@ -248,16 +248,17 @@ fn away() -> String {
 const BEHIND: &str = "Your earlier message to that Task waits still: this one goes after it, and \
                       Banda tells you how it went.";
 
-/// How long a message, an answer or Banda's word waits for the machine
-/// of the Task it goes to (ADR 0166, decision 6; Roma, 2026-12-08: ten
-/// minutes, as a move does), in minutes.
+/// How long a message or an answer waits for the machine of the Task it
+/// goes to (ADR 0166, decision 6; Roma, 2026-12-08: ten minutes, as a
+/// move does), in minutes.
 pub(crate) const MINUTES: u64 = 10;
 
 /// That, as the outbox counts it.
 pub const WAITS_FOR: std::time::Duration = std::time::Duration::from_secs(MINUTES * 60);
 
 /// What goes to another Project's Task, carried from this one's outbox:
-/// replayed after a restart, and tried for [`WAITS_FOR`].
+/// replayed after a restart, and tried for [`WAITS_FOR`], but for Banda's
+/// own word ([`sent::SAID_WITHIN`]).
 pub const CARRIED: [&str; 7] = [
     ANSWER,
     ANSWER_ON,
