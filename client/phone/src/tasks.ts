@@ -206,6 +206,8 @@ export function followTasks(
     if (said === undefined) return
     if (said === "whole") return void tasks(project)
     if ("read" in said) return void row(project, said.read)
+    // It folds no mark: the row says the reader's own.
+    if ("mark" in said) return void row(project, said.mark)
     if ("drop" in said) return heardPut(project, said.drop)
     heardPut(project, said.row.id, said.row)
   }

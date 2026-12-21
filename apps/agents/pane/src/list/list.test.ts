@@ -1266,17 +1266,24 @@ test("a row said whole is put in place with its reader's own parts kept, and no 
   expect(asked).toEqual([])
 })
 
-test("what only the reader's read says is read by one row, and another Person's marks change nothing (P4-5)", () => {
-  const source = threadsSource(
-    rowEngine(async () => rows).engine,
-    "p" as ProjectId
-  )
+test("the reader's own marks fold, as one gesture asks one call; what only the reader's read says is read by one row; another Person's marks change nothing (P4-5)", () => {
+  const { engine, asked } = rowEngine(async () => rows)
+  const source = threadsSource(engine, "p" as ProjectId)
   for (const [kind, payload] of marks) {
     const own = of(kind, { ...payload, person: "p" })
-    expect(isPart(source.apply(rows, own)), kind).toBe(true)
+    const folded = source.apply(rows, own)
+    expect(isPart(folded) || folded === READ_AGAIN, kind).toBe(false)
     const theirs = of(kind, { ...payload, person: "q" })
     expect(source.apply(rows, theirs), kind).toBe(rows)
   }
+  const seen = source.apply(
+    rows,
+    of("thread.seen", { turn: "u1", person: "p" })
+  )
+  expect(
+    (seen as ThreadList).tasks.find((task) => task.id === "t1")?.seen
+  ).toBe("u1")
+  expect(asked).toEqual([])
   // Where it stands for the reader is the engine's word, put in place;
   // for another Person, their read says it.
   const stands = of("thread.stands", {
@@ -1389,6 +1396,6 @@ test("the writers put a held row said whole with no read, an Arc's too, and read
   )
   expect(isPart(writers.apply(rows, fresh))).toBe(true)
   const seen = of("thread.seen", { turn: "u1", person: "p" })
-  expect(writers.apply(rows, seen)).toBe(rows)
+  expect(isPart(writers.apply(rows, seen))).toBe(false)
   expect(asked).toEqual([])
 })

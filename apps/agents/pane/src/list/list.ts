@@ -81,8 +81,9 @@ export function threadsSource(
 /**
  * The list after `event`, from an engine that says each row whole (P4-5,
  * `heardRow`): a Task's row put in place by its time, the latest first,
- * with its reader's own parts kept; one read where only the reader's read
- * says it; one dropped; or the list read whole.
+ * with its reader's own parts kept; the reader's own mark folded, as one
+ * gesture asks one call; one read where only the reader's read says it;
+ * one dropped; or the list read whole.
  */
 function followRows(
   engine: Engine,
@@ -95,7 +96,7 @@ function followRows(
   if (heard === "whole") return READ_AGAIN
   if ("read" in heard)
     return readPart(() => readRow(engine, project, heard.read, event.seq))
-  if ("drop" in heard) return applyThreads(state, event)
+  if ("drop" in heard || "mark" in heard) return applyThreads(state, event)
   return { ...state, tasks: placed(state.tasks, heard.row), at: event.seq }
 }
 
