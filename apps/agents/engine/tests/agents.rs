@@ -1005,6 +1005,54 @@ async fn a_turn_its_harness_cancels_unasked_fails_rather_than_stops() {
     );
 }
 
+/// A Harness that ends its turn as its plan was not approved, as Claude
+/// Code's adapter does on "No, keep planning", ended it on its Person's
+/// answer: a quiet stop in Banda's words, with nothing to try again, and
+/// its Task does not stand failed. What waits goes on, as its Person's
+/// next word (#4744).
+#[tokio::test]
+async fn a_turn_its_harness_ends_as_its_plan_was_not_approved_stops() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let sent = world.send(None, "propose a plan").await;
+    let thread = &sent["task"];
+    let view = world.until(thread, asking).await;
+    let (item, _) = open(&view).unwrap();
+    world.answer(item, "plan").await;
+    let view = world.ended(&sent).await;
+    let turn = &view.turns[0];
+    assert_eq!(turn.state, TurnState::Stopped);
+    assert_eq!(
+        turn.reason.as_deref(),
+        Some("The plan was not approved. Tell the Agent what to change.")
+    );
+    assert_eq!(turn.failure, None);
+    assert!(!turn.can.retry);
+    let stands = stands_said(&world, thread).await;
+    assert_ne!(stands["calls"], "failed", "{stands}");
+
+    let again = world.send(Some(thread), "propose a plan").await;
+    let view = world.until(thread, asking).await;
+    let waits = world.send(Some(thread), "second").await;
+    world.answer(open(&view).unwrap().0, "plan").await;
+    let view = world.ended(&waits).await;
+    assert_eq!(state(&view, &again["turn"]), Some(TurnState::Stopped));
+    assert_eq!(state(&view, &waits["turn"]), Some(TurnState::Done));
+}
+
+/// An Agent that went on after its plan was not approved, and whose
+/// Harness then cancels the turn, failed it: no one stopped that work.
+#[tokio::test]
+async fn a_cancel_after_the_agent_went_on_from_a_declined_plan_fails() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let sent = world.send(None, "propose a plan and go on").await;
+    let view = world.until(&sent["task"], asking).await;
+    world.answer(open(&view).unwrap().0, "plan").await;
+    let view = world.ended(&sent).await;
+    assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Failed));
+}
+
 /// A Person's Stop always ends (ADR 0109, decision 4): a Harness that
 /// does not end a stopped turn is no longer waited for once the grace
 /// passed. The turn ends as stopped with what it said, its end says why,

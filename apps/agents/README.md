@@ -607,7 +607,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
 - **A turn runs until its Harness ends it or a Person stops it.** Starting
   a Harness and opening a session have time limits; a turn has none. A turn
   the Harness cancels when no Person asked fails, so nobody reads a stop
-  that no Person made. A Person's stop always ends (ADR 0109, decision 4):
+  that no Person made. One it cancels as its plan was not approved, as
+  Claude Code's adapter does on "No, keep planning", ends stopped on that
+  answer, and what waits in the queue goes on (#4744). A Person's stop
+  always ends (ADR 0109, decision 4):
   a Harness that has not ended the turn a minute after it is no longer
   waited for (`drive`, and `Live::unanswered` in `live/unanswered.rs`; the
   grace starts once the stop reached the Harness). The turn ends stopped
@@ -1890,8 +1893,9 @@ The bytes behind those URLs are in
   Task's kind, through `store::set_kind`. A context keeps its own
   rows (P5-2, #3118): a Task's rows for a move are `moving/rows.rs`'s,
   and no file outside `moving` names them; the store's own are split by
-  owner, the waits' in `store/waits.rs`, between Projects' (askers,
-  answers, what comes in, watchers) in `store/elsewhere.rs`, a
+  owner, the waits' in `store/waits.rs`, the Questions' in
+  `store/questions.rs`, between Projects' (askers, answers, what comes
+  in, watchers) in `store/elsewhere.rs`, a
   Person's own marks, read by Task or Person, in `store/views.rs` (the
   list's queries join them through its `marks_at`), what a fork copies
   in `store/forks.rs` (ADR 0027) and the rows of sub-agents and Crews in

@@ -267,6 +267,22 @@ test("a turn stopped right after a steered message says so in its last part with
   ])
 })
 
+test("a turn stopped with a reason keeps its end in sight under its fold (#4744)", () => {
+  const stopped = (reason?: string) =>
+    play(
+      asked(),
+      { ...event("turn.started", { turn: "u" }), at: 1_000 },
+      tool("a"),
+      {
+        ...event("turn.ended", { turn: "u", state: "stopped", reason }),
+        at: 21_000,
+      }
+    )
+  expect(shape(timeline(stopped(), "Claude"))).toEqual(["m", { fold: ["a"] }])
+  const said = timeline(stopped("The plan was not approved."), "Claude")
+  expect(shape(said)).toEqual(["m", { fold: ["a"] }, "ended stopped"])
+})
+
 test("a Visual stays out of its turn's fold, where the Agent showed it", () => {
   const visual = (item: string) =>
     event("visual.shown", {
@@ -807,6 +823,11 @@ test("a folded turn says how long it took, or that a Person stopped it", () => {
   expect(foldTitle({ stopped: false })).toBe("Worked")
   expect(foldTitle({ took: 8000, stopped: true })).toBe("You stopped after 8s")
   expect(foldTitle({ stopped: true })).toBe("You stopped it")
+  // One whose end says why may not be its Person's Stop (#4744).
+  const declined = { reason: "The plan was not approved." }
+  expect(foldTitle({ took: 8000, stopped: true, turn: declined })).toBe(
+    "Stopped after 8s"
+  )
 })
 
 test("a turn that ended and changed files says which, after its reply", () => {

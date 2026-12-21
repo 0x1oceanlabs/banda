@@ -28,7 +28,8 @@
 //!   Shift+Tab, and says so; `switch yourself later`, after its turn ended.
 //! - `propose`: asks to leave plan mode with its plan, as Claude Code does.
 //!   An answer that allows it switches to accepting edits and carries the
-//!   plan out; "keep planning" ends the turn as cancelled.
+//!   plan out; "keep planning" ends the turn as cancelled, with `and go
+//!   on` once it said more.
 //! - `quit`: ends the turn as cancelled, though nobody stopped it.
 //! - `slow`: replies in forty pieces, fifty milliseconds apart, and stops
 //!   early when cancelled.
@@ -1595,6 +1596,10 @@ async fn turn(
             return Ok(StopReason::Cancelled);
         };
         if selected.option_id.0.as_ref() == "plan" {
+            if words.contains("and go on") {
+                let more = SessionUpdate::AgentMessageChunk(text("I go on."));
+                say(&cx, &session, more)?;
+            }
             return Ok(StopReason::Cancelled);
         }
         if let Some(update) = fake.leave_plan(&session) {
