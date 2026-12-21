@@ -42,37 +42,10 @@ a reply, as `#42`, is a link to the pull request or the issue it is in
 the Project's repository, as GitHub says which (`pulls.named`, the
 claim's `names`; ADR 0154, decision 1).
 
-The Person's answer to a Question on a pull request's or an issue's page
-goes there as their comment (#4297; `engine/src/posts.rs`): pulls hears
-`question.posting` from the Tasks, only from a Person, and posts its
-words as they are with the Person's own sign-in, `addComment` on the
-page's node. The listener posts one answer at a time (#4397). It keeps
-the request's sequence in `pulls_posts` in the same write as its ack.
-The Listener retries that local write before the GitHub call (#4012).
-It clears the slot in the write that says `answer.posted` with the
-address, or `answer.unposted` with why and whether the outcome is
-uncertain. Both name the attempt. A failed write retries only that
-write. On reopening, an occupied slot means the comment may already
-be there. On first opening an older Project, `posts/recovery.rs` checks
-requests without a result against the listener's cursor. Its scan stops
-at the log position read with the slot, so a request arriving during
-recovery goes only to the listener. Queued requests go once. Those
-already acked count as uncertain. Only a new request from the Person
-ever sends again.
-
-A read and a post each have their own words for the three errors
-`banda_system::gh` distinguishes (#4396). The Person may be signed
-out, their keyring locked, or Banda unable to read the sign-in on this
-machine. For a locked keyring the card asks them to unlock it. A read
-error goes in the engine's log the first time. A page of another repository
-than the Project's is posted on too: the Person sees it on the card
-before they answer. The same listener hears `question.asked` with a page,
-reads whether its repository is private once a repository while the
-Project is open, its name in any case, and says `page.read`, for the
-card's mark. It reads beside the listener's loop, so a GitHub slow to
-answer holds no turn and no post; a read holds ten minutes, so a
-repository made public since is read again. One it cannot read it says
-nothing of, and one heard before the engine stopped is not read again.
+A read says which of the three errors `banda_system::gh` distinguishes
+it met (#4396): the Person is signed out, their keyring is locked, or
+Banda cannot read the sign-in on this machine. It goes in the engine's
+log the first time.
 
 In the new window a Task that links pull requests has them in its details
 too, the section Pull requests (`pane/src/PullsDetails.tsx`, in Threads'

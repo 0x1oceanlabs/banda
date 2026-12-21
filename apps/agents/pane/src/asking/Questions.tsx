@@ -16,6 +16,7 @@ import { watchWidth } from "@banda/ui/hooks/use-wider-than"
 import { FIELDS } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { short } from "@banda/ui/lib/words"
+import { outsideHint } from "@banda/ui/lib/links"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,6 +53,7 @@ import {
   headline,
   holdsOf,
   leadOf,
+  pageName,
   plain,
   type Press,
   waitsFor,
@@ -66,12 +68,11 @@ import {
   Words,
 } from "./QuestionForm"
 import { kept } from "../thread/kept"
-import { PostBlock, PostedLine } from "./Posting"
 import { type Asked, byHarness, type QuestionBody } from "../thread/asks"
 
-/** How a Question is answered: with one of its choices, what its form
- * holds, and whether it is posted on the Question's page (#4297). */
-export type Answer = (choice: string, values?: Values, post?: boolean) => void
+/** How a Question is answered: with one of its choices, and what its form
+ * holds. */
+export type Answer = (choice: string, values?: Values) => void
 
 /** What a key free in the Pane does to the Question in the drawer: Esc
  * says no, Enter gives the main answer; whether it did. */
@@ -89,19 +90,16 @@ export function Question({
   question,
   item,
   pointer,
-  project,
   card,
   askedAt,
   agent,
   task,
 }: {
   question: QuestionBody
-  /** Its entry, where its answer's post says how it went (#4297). */
+  /** Its entry. */
   item: ItemId
   /** The entry here that points at another Task's Question. */
   pointer?: string
-  /** Its Project, where it is not the Thread's: a pointed Question's. */
-  project?: ProjectId
   card?: React.ReactNode
   /** When it was asked, which its line says opened. */
   askedAt?: number
@@ -112,31 +110,18 @@ export function Question({
 }) {
   const { thread } = useThreadAround()
   const answers = question.state === "open" ? card : undefined
-  const { posted, on } = question
   const line = answers ? undefined : question.state === "open" ? (
     <WaitingLine title={waitsFor(question)} />
   ) : (
-    <div className="flex flex-col gap-1">
-      <AnsweredLine
-        answered={answeredOf(question)}
-        about={question.about ? leadOf(question.about) : question.note}
-        askedAt={askedAt}
-        answeredAt={question.answered_at}
-        answeredBy={question.answered_by}
-        agent={agent}
-        task={task}
-      />
-      {posted && on && (
-        <PostedLine
-          key={posted.state === "not_posted" ? posted.attempt : posted.state}
-          item={item}
-          project={project}
-          page={on}
-          posted={posted}
-          answeredBy={question.answered_by}
-        />
-      )}
-    </div>
+    <AnsweredLine
+      answered={answeredOf(question)}
+      about={question.about ? leadOf(question.about) : question.note}
+      askedAt={askedAt}
+      answeredAt={question.answered_at}
+      answeredBy={question.answered_by}
+      agent={agent}
+      task={task}
+    />
   )
   return (
     <QuestionTables value={{ thread, entry: pointer ?? item, question }}>
@@ -228,17 +213,9 @@ export function QuestionCard({
     moves_to,
     about: told,
     on,
-    private: isPrivate,
   } = item.body
   const [folded, setFolded] = useState(false)
-  // An Agent's own Question on a page can post its answer there, off as
-  // each comes (#4297; Roma's words of 2026-12-21).
   const agentAsk = kept(item.body)
-  const posts = on !== undefined && agentAsk && form !== undefined
-  const [posting, setPosting] = useState(false)
-  const post = posts && posting
-  const answerPosted: Answer = (choice, values) =>
-    onAnswer(choice, values, post)
   const now = useNow(MINUTE, inChat)
   // What the Person answered last on the page it decides (#3445): the
   // engine's pick, read once as it opens, and nothing while it reads.
@@ -361,6 +338,7 @@ export function QuestionCard({
               {note}
             </p>
           )}
+          {on && <Decides page={on} />}
           {before && (
             <p className="mt-1 truncate text-meta text-muted-foreground">
               {beforeLine(before)}
@@ -390,25 +368,8 @@ export function QuestionCard({
                 choices={choices}
                 agentAsk={agentAsk}
                 answering={answering}
-                onAnswer={answerPosted}
+                onAnswer={onAnswer}
                 enter={formEnter}
-                over={
-                  posts && on
-                    ? (values) => (
-                        <PostBlock
-                          page={on}
-                          isPrivate={isPrivate}
-                          on={posting}
-                          onSwitch={setPosting}
-                          title={title}
-                          form={form}
-                          values={values}
-                          disabled={answering}
-                        />
-                      )
-                    : undefined
-                }
-                sends={post ? "Answer and post" : undefined}
               />
             ) : (
               <Answers
@@ -426,6 +387,25 @@ export function QuestionCard({
 }
 
 const MINUTE = 60_000
+
+/** The page a Question decides, a pull request's or an issue's, a click
+ * away (#3445). It opens on GitHub, which alone says which it is: the
+ * engine keeps an issue's page as a pull request's too. */
+function Decides({ page }: { page: string }) {
+  return (
+    <p className="mt-1 text-meta wrap-anywhere">
+      <a
+        href={page}
+        target="_blank"
+        rel="noreferrer"
+        title={outsideHint(page)}
+        className="font-medium text-ring underline underline-offset-2"
+      >
+        {pageName(page)}
+      </a>
+    </p>
+  )
+}
 
 /** A Question's first words (ADR 0191) open its full markdown in place.
  * Only plain text that fits in two lines has nothing more to show. */

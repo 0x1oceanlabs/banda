@@ -66,7 +66,6 @@ mod own_asks;
 mod pages;
 mod plans;
 mod points;
-mod posts;
 mod questions;
 mod queue;
 mod queued;
@@ -124,7 +123,8 @@ use live::{Hold, Live};
 use marks::{ArchiveAsk, ImportMarks, Imported, PinAsk, ReadAsk};
 use model::{
     AccountUse, CrewId, CrewView, Fact, Fit, Image, ImageId, ItemId, Listing, Offer, Opener,
-    Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadView, TurnId, VisualId,
+    PostAgain, Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadView, TurnId,
+    VisualId,
 };
 use moving::{MoveTo, Moving};
 use notes::Notify;
@@ -811,13 +811,11 @@ banda_kernel::methods! {
         /// before a Copy's files go back with it (ADR 0153), so a rewind
         /// that would be refused leaves them.
         call may_rewind(OneTurn) -> (), Read;
-        /// Answers a Question; `values` fill its form. With `post`, the
-        /// answer goes as the Person's comment on the page it decides too
-        /// (#4297), which needs the right to act as them.
+        /// Answers a Question; `values` fill its form.
         command answer(questions::Answer) -> (), Decide;
-        /// Retry the author's unconfirmed post. Name the attempt shown on
-        /// the Question, required if the comment may already exist (#4397).
-        command post(posts::PostAgain) -> (), Decide;
+        /// Refused always: Banda posts no answer on its page any more. For
+        /// a window from before (#4297).
+        command post(PostAgain) -> (), Decide;
         /// A token to send bytes up by, `PUT /u/<token>`, for `attach` or
         /// `keep` to take, of at most `size` bytes: for a window, so a
         /// picture or a file is never base64 in a call (P4-2).
@@ -1696,17 +1694,11 @@ impl Agents {
                     edits: paged.edits,
                     told: store::told(sql, thread)?,
                     thread: summary,
-                    reader: None,
                 }))
             })
             .await?;
         let view = found.ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-        // Raw, not `Call::person`: as `posts::again` compares who answered.
-        let reader = match call.participant() {
-            Participant::Person(person) => Some(person),
-            Participant::Agent(_) | Participant::Machine(_) => None,
-        };
-        Ok(ThreadView { at, reader, ..view })
+        Ok(ThreadView { at, ..view })
     }
 
     async fn told(&self, call: Call, OneThread { thread }: OneThread) -> Result<String, Refusal> {
@@ -2133,13 +2125,8 @@ impl Agents {
             item,
             choice,
             values,
-            post,
+            post: _,
         } = params;
-        // Posted as the Person, as `pulls.act` acts: a viewer does not.
-        if post {
-            call.allowed(Right::Run).await?;
-        }
-        let attempt = call.command_id()?;
         let author = call.participant();
         let here = call.project().id();
         let (live, harnesses) = (self.live.clone(), self.harnesses.clone());
@@ -2149,21 +2136,16 @@ impl Agents {
             // and a held message's (ADR 0166).
             own_asks::decided(tx, author, item, &answered)?;
             points::tell(tx, here, item)?;
-            if post {
-                posts::post(tx, author, item, &answered, attempt)?;
-            }
             switch_asks::decided(tx, &harnesses, author, item, answered)?;
             held::decided(tx, item, &choice)
         })
         .await
     }
 
-    async fn post(&self, call: Call, ask: posts::PostAgain) -> Result<(), Refusal> {
-        call.allowed(Right::Run).await?;
-        let author = call.participant();
-        let attempt = call.command_id()?;
-        call.command(move |tx| posts::again(tx, author, ask, attempt))
-            .await
+    async fn post(&self, _: Call, _: PostAgain) -> Result<(), Refusal> {
+        Err(Refusal::invalid(
+            "Banda no longer posts an answer on its page.",
+        ))
     }
 
     async fn upload(&self, call: Call, ask: Upload) -> Result<Issued, Refusal> {
@@ -2805,9 +2787,6 @@ impl Module for Agents {
         // they answered.
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
         tokio::spawn(asks::follow(heard.await?));
-        // How each answer posted on its page went (#4297).
-        let heard = project.listen(posts::HEARD, project.hears(posts::HEARD)?);
-        tokio::spawn(posts::follow(heard.await?));
         // A put-off Thread's failed turn goes on as its time comes.
         let heard = project.listen(time_comes::LISTENER, time_comes::put_off());
         tokio::spawn(time_comes::watch(heard.await?));

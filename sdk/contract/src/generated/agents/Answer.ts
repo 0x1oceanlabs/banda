@@ -8,7 +8,8 @@ import type { ItemId } from "./ItemId";
  */
 export type Answer = { item: ItemId, choice: string, values?: { [key in string]: FieldValue } | null, 
 /**
- * Whether the answer goes as the Person's comment on the page the
- * Question decides too (#4297).
+ * Read by nothing: a window from before asked with it to post the
+ * answer on its page (#4297), and one that asks strictly would be
+ * refused the answer itself. It goes with [`crate::model::PostAgain`].
  */
 post?: boolean, };

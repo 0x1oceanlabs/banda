@@ -2,7 +2,7 @@
  * A Thread as a Pane holds it: the view it loaded, then each fact applied in
  * the log's order (ADR 0002, decision 5). Pure, so plain tests cover it.
  */
-import type { Event, PersonId } from "@banda/contract"
+import type { Event } from "@banda/contract"
 import {
   decodeFact,
   knownItem,
@@ -89,9 +89,6 @@ export type ThreadState = {
   /** Read in pages (P4-1), the entry the page before its first ends
    * before; none once its start is read, or it was read whole. */
   earlier?: ItemId
-  /** The Person who reads it, as the engine said (#4366); none from an
-   * engine from before. */
-  person?: PersonId
   /** Its pointers whose Question, on another machine, moved since it was
    * read, by their entries: where in the log each last heard so (#4096). */
   moved?: Readonly<Record<string, number>>
@@ -227,7 +224,6 @@ export function fromView(view: ThreadView): ThreadState {
     crews: view.crews ?? [],
     edits: (view.edits ?? []).filter(knownItem),
     ...(view.earlier !== undefined && { earlier: view.earlier }),
-    ...(view.reader !== undefined && { person: view.reader }),
   }
 }
 
@@ -533,6 +529,11 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "wait.set":
     case "wait.ended":
       return next
+    // An older log's, of an answer posted on its page (#4297).
+    case "question.posting":
+    case "question.posted":
+    case "question.private":
+      return next
     // A deleted Thread's Panes close as the Window puts it away; until
     // then, what one shows stays as it was. A move to another Project is
     // the lists' too (ADR 0098): the window that moved the Thread puts its
@@ -587,9 +588,6 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "tool.output":
     case "question.answered":
     case "question.closed":
-    case "question.posting":
-    case "question.posted":
-    case "question.private":
     case "plan.changed":
     case "message.edited":
     case "item.reacted":

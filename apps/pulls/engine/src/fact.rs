@@ -7,9 +7,8 @@ use ts_rs::TS;
 
 banda_kernel::facts! {
     /// What the pulls module writes: a link and its letting go, of the
-    /// Task; who should wait on a pull request, and each change GitHub
-    /// says of it, of the pull request by its URL; and a Question's page
-    /// read or its answer posted, of the Task that asked it.
+    /// Task; and who should wait on a pull request, and each change GitHub
+    /// says of it, of the pull request by its URL.
     pub enum Fact in "pulls/", version 1 {
         /// A pull request was linked to a Task.
         #[serde(rename = "pull.linked")]
@@ -23,13 +22,13 @@ banda_kernel::facts! {
         /// The Tasks are asked that a Task wait on it no more.
         #[serde(rename = "watch.ended")]
         WatchEnded(Watched),
-        /// Whether a Question's page is private, as GitHub says.
+        /// An older log's, as the two below: nothing writes them, now that
+        /// no answer is posted on its Question's page (#4297). They go once
+        /// `PROTOCOLS`' min has passed v0.5341.0's max.
         #[serde(rename = "page.read")]
         PageRead(PageRead),
-        /// The Person's answer was posted on the Question's page.
         #[serde(rename = "answer.posted")]
         AnswerPosted(AnswerPosted),
-        /// No confirmation of a post, and whether it may have gone through.
         #[serde(rename = "answer.unposted")]
         AnswerUnposted(AnswerUnposted),
         /// Checks of its head failed that had not.
@@ -70,8 +69,7 @@ pub struct Watched {
     pub label: String,
 }
 
-/// `page.read`: the Question, and whether its page's repository is
-/// private.
+/// `page.read`, as an older log says it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "pulls/")]
 pub struct PageRead {
@@ -79,7 +77,7 @@ pub struct PageRead {
     pub private: bool,
 }
 
-/// `answer.posted`: the Question, and its comment's address.
+/// `answer.posted`, as an older log says it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "pulls/")]
 pub struct AnswerPosted {
@@ -90,7 +88,7 @@ pub struct AnswerPosted {
     pub attempt: Option<String>,
 }
 
-/// `answer.unposted`: the Question, and why, in the Person's words.
+/// `answer.unposted`, as an older log says it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "pulls/")]
 pub struct AnswerUnposted {
@@ -99,7 +97,6 @@ pub struct AnswerUnposted {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub attempt: Option<String>,
-    /// False only when we know the comment did not go through.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub uncertain: Option<bool>,

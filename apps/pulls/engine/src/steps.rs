@@ -296,11 +296,11 @@ pub fn mutation(step: &Step, id: &str, branch: Option<&str>, seen: Option<&str>)
 }
 
 /// The mutation that comments `body` on the pull request or issue of
-/// GitHub's `id`, quoted already: it answers the comment's address.
+/// GitHub's `id`, quoted already.
 pub fn comment(id: &str, body: &str) -> String {
     format!(
         "mutation {{ addComment(input: {{ subjectId: {id}, body: {} }}) \
-         {{ commentEdge {{ node {{ url }} }} }} }}",
+         {{ clientMutationId }} }}",
         quoted(body)
     )
 }

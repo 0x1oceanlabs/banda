@@ -385,3 +385,11 @@ export function beforeLine(decision: Decision): string {
   const what = said.length > 0 ? said.join(", ") : "skipped"
   return `Answered before in ${task || "a Task"}: ${what}`
 }
+
+/** A page as its card names it: `owner/repo#12`, or the address whole
+ * for one it does not read. */
+export function pageName(page: string): string {
+  const match =
+    /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:pull|issues)\/(\d+)/.exec(page)
+  return match ? `${match[1]}#${match[2]}` : page
+}

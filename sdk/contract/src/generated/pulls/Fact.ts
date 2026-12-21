@@ -8,8 +8,7 @@ import type { Watched } from "./Watched";
 
 /**
  * What the pulls module writes: a link and its letting go, of the
- * Task; who should wait on a pull request, and each change GitHub
- * says of it, of the pull request by its URL; and a Question's page
- * read or its answer posted, of the Task that asked it.
+ * Task; and who should wait on a pull request, and each change GitHub
+ * says of it, of the pull request by its URL.
  */
 export type Fact = { "kind": "pull.linked", "payload": Linked } | { "kind": "pull.unlinked", "payload": Linked } | { "kind": "watch.asked", "payload": Watched } | { "kind": "watch.ended", "payload": Watched } | { "kind": "page.read", "payload": PageRead } | { "kind": "answer.posted", "payload": AnswerPosted } | { "kind": "answer.unposted", "payload": AnswerUnposted } | { "kind": "checks.failed", "payload": Changed } | { "kind": "checks.passed", "payload": Changed } | { "kind": "checks.missing", "payload": Changed } | { "kind": "conflict.found", "payload": Changed } | { "kind": "comment.added", "payload": Changed } | { "kind": "review.added", "payload": Changed } | { "kind": "pull.merged", "payload": Changed } | { "kind": "pull.closed", "payload": Changed };

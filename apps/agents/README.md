@@ -1002,26 +1002,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `answered_by` and `answered_at`; one answered before they were kept
   says neither). It is read where the Task keeps it, with no copy; a
   fork's copy is its source's while the source holds that Question and
-  the fork answered none of it. The Person's answer to a Question with
-  `on` goes on that page as their comment when they answer with `post`
-  (`agents.answer`, which asks them for `Run` too; `posts.rs`, #4297),
-  by a switch on its card, off as each Question comes:
-  its words, made there alone, are the question in bold, the answer, and
-  "Answered in Banda.", nothing else of the Task. The question and the
-  choice's name are the Agent's and go as plain text, so no mention,
-  reference, markup or HTML in them acts in the Person's name (#4355);
-  the Person's own words go as written. In the answer's
-  transaction it says `question.posting` with the page, the words and
-  the command's id as the attempt (#4397).
-  `pulls` posts them and says `answer.posted` or `answer.unposted`, which
-  the Question keeps as `posted` only for the attempt still waiting and
-  the Person who answered. Only that Person can ask `agents.post` to try
-  again. The call checks the attempt and starts the next in one write.
-  An older Window may omit the attempt only after a definite failure.
-  An older failure keeps its reason and counts as uncertain, with
-  `legacy` as its attempt. Whether the page is private, as `pulls` reads
-  it before they answer (`page.read`), the Question keeps as `private`.
-  `decisions` says both. So another Task reads an answer, with
+  the fork answered none of it. So another Task reads an answer, with
   `banda decisions`, rather than having it typed again: a tool an Agent
   uses seldom, which `banda mcp` does not list (the tools' budget).
   `read` says such a Question so too, its answers and not the form's

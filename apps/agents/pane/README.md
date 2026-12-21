@@ -18,7 +18,7 @@ writing it. A long request keeps its toggle available even at rest.
 | `entries/` | One file per kind of entry, `index.tsx` the table that picks one, `kinds.ts` the timeline's rules for each kind (one call is apart: a picture the Agent took of the screen stays out of its turn's fold, `shows` in `thread/timeline.ts`; ADR 0155; `staysOut` there lists the others that stay out by what they hold), `types.ts` what a view is given. `parts/` holds what the views share: messages with their Reply and React buttons and their reactions' chips (`Reactions.tsx`), tool calls, cards, diffs, the proposed plan, a line of work folded (`WorkFold.tsx`), the line a sub-agent's row and their group open by (`RowTrigger.tsx`). `subagent.tsx` is a sub-agent's row, opened in place, and its Open beside, or Open where its Thread's Pane is alone; `messaged.tsx` what was written to a sub-agent after its brief, a row where it was sent and a bubble in its own Pane, drawn as its brief is (`parts/Brief.tsx`). |
 | `lines/` | One file per kind of line the timeline adds, `index.tsx` the table and the lines' keys, `types.ts` what a view is given. `parts/` holds the changes card. `subagents.tsx` is the group of sub-agents one message started. |
 | `composer/` | The message box: its one button and the words of its empty field (`SendButton.tsx`, `placeholder.ts`), its menus, attachments, drafts, history, slash commands and the model picker. Effort buttons wrap in the Harness's order when one row is too short. |
-| `asking/` | Questions: the card, its form and its keys, docked on the composer, or in the new window in the chat (`InChat.tsx`, `in-view.ts`) with the line that counts them (`AskBar.tsx`); `useThreadAsks.tsx` is all of it as the Thread calls it. Once answered, a Question is its line, what was asked over what was decided, opened in place (`AnsweredLine.tsx`, read by `answeredOf` in `asking.ts`), and the timeline leaves out the Person's message that names it (`answeredOnce` in `thread/timeline.ts`, #3439). Which wait, and who asks, is `thread/asks.ts`. A Question on a page can post its answer there as the Person's comment, by a switch that is off as each comes (`Posting.tsx`, #4297): the answer it shows is `post-answer.ts`, held to the engine's by `post-answer.cases.json`, which the engine's test in `engine/src/posts.rs` writes. |
+| `asking/` | Questions: the card, its form and its keys, docked on the composer, or in the new window in the chat (`InChat.tsx`, `in-view.ts`) with the line that counts them (`AskBar.tsx`); `useThreadAsks.tsx` is all of it as the Thread calls it. Once answered, a Question is its line, what was asked over what was decided, opened in place (`AnsweredLine.tsx`, read by `answeredOf` in `asking.ts`), and the timeline leaves out the Person's message that names it (`answeredOnce` in `thread/timeline.ts`, #3439). Which wait, and who asks, is `thread/asks.ts`. A Question on a page links it (`Decides` in `Questions.tsx`). |
 | `table/` | `TablePane.tsx` reads a table from the entry by its position among the body tables, including HTML. Quick Look and the Pane use the same CSV. |
 | `visual/` | `Frame.tsx` (a page apart from Banda, ADR 0062 d7), the Visual in its Thread, its preview, and its Pane. |
 | `list/` | The Threads as the sidebar and the bar see them: rows, marks, seen. |
@@ -60,11 +60,6 @@ The tables of a Question and of a proposed plan have the same controls
 as a reply's. Each part of a Question has its own first table. The
 buttons and the Pane use the same names for the parts (`table/parts.ts`),
 independent of which choice is showing or was answered.
-
-The answered Question shows the engine's post result (#4397). While it
-posts there is no retry. If GitHub might already have the comment, the
-line warns of a duplicate and links to the page. Post again names the
-attempt the Person saw. An older failure shows its reason too.
 
 Under a reply, the name in Edited files opens the current file on the
 Project's machine, in the Task's Copy when it has one. Changes opens

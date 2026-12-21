@@ -2,10 +2,9 @@
 //! Question an Agent asked with `ask` (`own_asks.rs`), open or answered,
 //! read where its Task keeps it (ADR 0191, decision 4). No copy is kept
 //! and no second table: an answer is read where it was given, and only
-//! `questions.rs` and `asks.rs` write it; where it was posted, `posts.rs`
-//! (#4297).
+//! `questions.rs` and `asks.rs` write it.
 
-use crate::model::{Body, ItemId, Posted, QuestionState, ThreadId};
+use crate::model::{Body, ItemId, QuestionState, ThreadId};
 use crate::own_asks::{self, Offered};
 use crate::store;
 use banda_kernel::{Error, Participant, Refusal};
@@ -84,16 +83,6 @@ pub struct Decision {
     /// When it was asked, in milliseconds.
     #[ts(type = "number")]
     pub asked: i64,
-    /// Where the answer went as the Person's comment on `on`, if they
-    /// posted it (#4297).
-    #[ts(optional)]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub posted: Option<Posted>,
-    /// Whether the page's repository is private, once `pulls` read it
-    /// (#4297).
-    #[ts(optional)]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub private: Option<bool>,
 }
 
 /// Every Question asked with `ask` in this Project; with `on`, made whole
@@ -124,8 +113,6 @@ fn read_most(
                 about,
                 on,
                 app,
-                posted,
-                private,
                 ..
             } = item.body
             else {
@@ -151,8 +138,6 @@ fn read_most(
                 words: words.map(str::to_owned),
                 by: answered_by,
                 answered: answered_at,
-                posted,
-                private,
                 asked: item.at,
             })
         })

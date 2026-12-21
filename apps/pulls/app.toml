@@ -25,13 +25,6 @@ kinds = ["tool.started", "tool.changed", "tool.output", "turn.started", "turn.en
 from = "agents"
 kinds = ["wait.set", "wait.ended"]
 
-# A Question on a page, to say whether its repository is private, and
-# the Person's answer to it, to post as theirs on that page, with the
-# words the Tasks made (#4297).
-[needs.listens.posts]
-from = "agents"
-kinds = ["question.asked", "question.posting"]
-
 # A commit, a push or a pull from a Task's card.
 [needs.listens.pushes]
 from = "git"

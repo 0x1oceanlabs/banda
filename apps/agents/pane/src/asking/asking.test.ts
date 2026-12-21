@@ -12,6 +12,7 @@ import {
   keyAnswer,
   leadOf,
   named,
+  pageName,
   plain,
   type Press,
   wordsOf,
@@ -607,4 +608,11 @@ test("what was answered before says the answer, the Person's words or a skip, an
   expect(beforeLine(own)).toBe("Answered before in Release notes: “not yet”")
   const skipped = decided({ answer: undefined, task_title: "" })
   expect(beforeLine(skipped)).toBe("Answered before in a Task: skipped")
+})
+
+test("a page is named by its repository and number", () => {
+  const pull = "https://github.com/o/r/pull/8"
+  expect(pageName(pull)).toBe("o/r#8")
+  expect(pageName("https://github.com/o/r/issues/12")).toBe("o/r#12")
+  expect(pageName("https://example.com/x")).toBe("https://example.com/x")
 })
