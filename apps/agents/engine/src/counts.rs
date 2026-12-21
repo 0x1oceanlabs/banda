@@ -334,11 +334,29 @@ pub fn heard() -> EventFilter {
 }
 
 /// The facts after which a list a Person reads may say something else
-/// (`calls.inbox`, P4-5b): those of [`KINDS`], a row said whole as it
-/// changed (`thread.listed`, P4-5), and a pin of the reader's own, which
-/// the bar does not count by.
+/// (`calls.inbox`, P4-5b): those of [`KINDS`], and those that change a row
+/// the bar does not count by, the window's own list's (`LIST_KINDS`).
+const LISTED: [&str; 13] = [
+    "message.steered",
+    "message.edited",
+    "turn.queued",
+    "thread.configured",
+    "thread.switched",
+    "thread.pinned",
+    "subagent.started",
+    "subagent.changed",
+    "subagent.ended",
+    "crew.started",
+    "crew.progressed",
+    "crew.ended",
+    // A row said whole as it changed (P4-5).
+    "thread.listed",
+];
+
+/// The facts of [`LISTED`] and [`KINDS`], as a follower of a Project's log
+/// asks for them.
 pub fn listed() -> EventFilter {
-    let kinds = KINDS.iter().chain(&["thread.listed", "thread.pinned"]);
+    let kinds = KINDS.iter().chain(&LISTED);
     EventFilter {
         module: Some("agents".to_owned()),
         subject: None,
@@ -998,5 +1016,23 @@ mod tests {
         assert_eq!(said(Stands::turn(Calls::Woke), false), None);
         assert_eq!(said(Stands::turn(Calls::Held), false), None);
         assert_eq!(said(Stands::at(Stand::Working), false), None);
+    }
+
+    /// What wakes a Person's inbox is what the window's own list follows,
+    /// so a row the inbox says never lags one the Watch read (P4-5b).
+    #[test]
+    fn the_inbox_hears_what_the_windows_list_follows() {
+        use std::collections::BTreeSet;
+        let contract = include_str!("../../../../sdk/contract/src/agents.ts");
+        let from = contract.find("export const LIST_KINDS = [").expect("LIST_KINDS");
+        let to = from + contract[from..].find("]").expect("its end");
+        let window: BTreeSet<&str> = contract[from..to]
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .collect();
+        let heard = listed().kinds.expect("kinds");
+        let inbox: BTreeSet<&str> = heard.iter().map(String::as_str).collect();
+        assert_eq!(inbox, window);
     }
 }
