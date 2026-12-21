@@ -105,8 +105,8 @@ const MOVE_ARCS: [&str; 4] = [
 ];
 
 /// What `agents.wake_arc` takes: `task`, of the Project it is carried from,
-/// came to its Person's turn for `cause`, as its turn `mark` was the
-/// latest, which Banda opened on news of a wait called `told`,
+/// came to its Person's turn for `cause`, by its turn `mark`
+/// ([`mark_of`]), which Banda opened on news of a wait called `told`,
 /// if it did, and wakes `arc`; nothing else of it, so a Project not
 /// trusted puts no words of its Tasks into an Arc's turn.
 #[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
@@ -204,8 +204,8 @@ impl Wake for ArcWake {
     }
 }
 
-/// What an Arc is told once by of `task`: why it calls, as turn `mark` was
-/// its latest.
+/// What an Arc is told once by of `task`: why it calls, by its turn `mark`
+/// ([`mark_of`]).
 fn by_turn(task: ThreadId, cause: Calls, mark: Option<TurnId>) -> Once {
     Once {
         task: task.to_string(),
@@ -375,14 +375,16 @@ async fn watch(mut heard: Listener, known: Arc<Known>, config: Option<PathBuf>) 
         let turn = Said::deserialize(&event.payload)
             .ok()
             .filter(|said| counts::for_person(Some(said.stands)))
-            .and_then(|said| Some((said.thread, said.stands.calls?)));
-        let Some((thread, calls)) = turn else {
+            .and_then(|said| Some((said.thread, said.stands, said.stands.calls?)));
+        let Some((thread, stands, calls)) = turn else {
             through = Some(event.seq);
             continue;
         };
         // As the setting is now, read out of the write.
         let holds = calls == Calls::Done && config.as_deref().is_none_or(sending::waits_in_inbox);
-        let write = heard.react(event, move |tx, _| queue(tx, thread, calls, holds));
+        let write = heard.react(event, move |tx, _| {
+            queue(tx, thread, (stands, calls), holds)
+        });
         if let Err(error) = write.await {
             tracing::warn!(%error, "what wakes an Arc was not queued");
             return;
@@ -391,23 +393,36 @@ async fn watch(mut heard: Listener, known: Arc<Known>, config: Option<PathBuf>) 
     }
 }
 
-/// Queues the wake of `thread`'s Arcs for `cause`, marked with its latest
-/// turn, ended or not, so the same standing wakes once and another of
-/// the same turn again: none for an Arc's own.
-fn queue(tx: &mut Tx<'_>, thread: ThreadId, cause: Calls, holds: bool) -> Result<(), Error> {
+/// Queues the wake of `thread`'s Arcs for `calls`, as it `stands`, marked
+/// with the turn that calls ([`mark_of`]), so the same standing wakes once
+/// and another of the same turn again: none for an Arc's own, nor for one
+/// heard after a later turn began, which says its own as it ends.
+fn queue(
+    tx: &mut Tx<'_>,
+    thread: ThreadId,
+    (stands, calls): (Stands, Calls),
+    holds: bool,
+) -> Result<(), Error> {
     let Some(task) = store::thread(tx.sql(), thread)? else {
         return Ok(());
     };
     if task.kind == TaskKind::Arc {
         return Ok(());
     }
+    let latest = store::last_begun(tx.sql(), thread)?.map(|latest| latest.turn);
+    let mark = mark_of(stands, latest);
+    if latest.is_some() && mark != latest {
+        return Ok(());
+    }
     let Some(agent) = store::agent_of(tx.sql(), thread)? else {
         return Ok(());
     };
-    let cause = cause_of(cause, holds, &task.plan);
-    let (mark, told) = store::latest_turn(tx.sql(), thread)?.unzip();
+    let cause = cause_of(calls, holds, &task.plan);
     // A Task woken from Later stands on no turn: none names its news.
-    let told = told.flatten().filter(|_| cause != Calls::Woke);
+    let told = match mark {
+        Some(turn) if cause != Calls::Woke => store::news_of(tx.sql(), turn)?,
+        _ => None,
+    };
     let woke = Woke {
         agent,
         task: thread,
@@ -416,6 +431,16 @@ fn queue(tx: &mut Tx<'_>, thread: ThreadId, cause: Calls, holds: bool) -> Result
         told,
     };
     tx.enqueue(WAKE, &format!("wake:{thread}"), &woke)
+}
+
+/// The turn a Task that `stands` so is told by: the one that calls, as it
+/// was as the standing was said, and not its `latest`, which may have begun
+/// since and is told of as it ends (#4778). It is `latest` where a Question
+/// calls, as `by` names the Question, and where an engine before `by` said
+/// the standing.
+fn mark_of(stands: Stands, latest: Option<TurnId>) -> Option<TurnId> {
+    let by = stands.by.filter(|_| stands.calls != Some(Calls::Asking));
+    by.and_then(|by| by.to_string().parse().ok()).or(latest)
 }
 
 /// Why a Task whose Plan is `plan`, standing at `calls`, wakes an Arc. A
@@ -519,31 +544,33 @@ fn at_turn_in(
     let rows = read.query_map(params![], |row| {
         Ok((row.get::<_, ThreadId>(0)?, row.get::<_, String>(1)?))
     })?;
-    let mut found = Vec::new();
+    let mut calling = Vec::new();
     for row in rows {
         let (task, stands) = row?;
         let stands = serde_json::from_str::<Stands>(&stands).ok();
-        let cause = stands.filter(|stands| counts::for_person(Some(*stands)));
-        let Some((cause, since)) = cause.and_then(|stands| Some((stands.calls?, stands.since)))
-        else {
+        let stands = stands.filter(|stands| counts::for_person(Some(*stands)));
+        calling.extend(stands.and_then(|stands| Some((task, stands, stands.calls?))));
+    }
+    let ids: Vec<ThreadId> = calling.iter().map(|(task, ..)| *task).collect();
+    let persons = starters::acts_for_each(sql, &ids)?;
+    let mut found = Vec::new();
+    for (task, stands, calls) in calling {
+        if persons.get(&task) != Some(&Some(person)) {
             continue;
-        };
-        if starters::acts_for(sql, task)? == Some(person) {
-            let plan = match cause == Calls::Done && holds {
-                true => store::thread(sql, task)?.map(|task| task.plan),
-                false => None,
-            };
-            let cause = cause_of(cause, holds, &plan.unwrap_or_default());
-            let mark = store::last_begun(sql, task)?.map(|latest| latest.turn);
-            found.push(AtTurn {
-                task,
-                project: here,
-                cause,
-                mark,
-                since,
-                stood: None,
-            });
         }
+        let plan = match calls == Calls::Done && holds {
+            true => store::thread(sql, task)?.map(|task| task.plan),
+            false => None,
+        };
+        let latest = store::last_begun(sql, task)?.map(|latest| latest.turn);
+        found.push(AtTurn {
+            task,
+            project: here,
+            cause: cause_of(calls, holds, &plan.unwrap_or_default()),
+            mark: mark_of(stands, latest),
+            since: stands.since,
+            stood: None,
+        });
     }
     Ok(found)
 }
@@ -879,7 +906,7 @@ fn told(tx: &mut Tx<'_>, arc: ThreadId, once: Once) -> Result<bool, Error> {
 
 /// What `arc`, the Arc whose Agent read `list` (`tasks`, [`reading`]),
 /// read is told it, as a wake tells it (#4583): each Task there at its
-/// Person's turn, by why and its latest turn, so a wake for it that comes
+/// Person's turn, by why and the turn that calls, so a wake for it that comes
 /// after opens no turn of the Arc. As a wake, only in a trusted Project.
 /// A card from an engine before `turn` keeps nothing.
 pub async fn shown(call: &Call, arc: Option<ThreadId>, list: &ThreadList) {
@@ -896,11 +923,9 @@ pub async fn shown(call: &Call, arc: Option<ThreadId>, list: &ThreadList) {
     let cards =
         (list.cards.iter().chain(&list.elsewhere)).map(|card| (card.task, card.stands, card.turn));
     let seen: Vec<Once> = (rows.chain(cards))
-        .filter_map(|(task, stands, mark)| {
-            let cause = stands
-                .filter(|stands| counts::for_person(Some(*stands)))?
-                .calls?;
-            Some((task, cause, mark?))
+        .filter_map(|(task, stands, latest)| {
+            let stands = stands.filter(|stands| counts::for_person(Some(*stands)))?;
+            Some((task, stands.calls?, mark_of(stands, Some(latest?))?))
         })
         // A turn read as ended well is read as its step that waits too,
         // which its wake may say instead ([`cause_of`]).
@@ -952,6 +977,20 @@ mod tests {
         let (first, then) = picked(&arcs, Some(arcs[3].task), ProjectId::new());
         assert_eq!(tasks(&first), [arcs[0].task]);
         assert!(then.is_empty());
+    }
+
+    /// A turn that began since is told of as it ends: marked by it now, that
+    /// end would be told already (#4778).
+    #[test]
+    fn a_wake_is_marked_with_the_turn_that_calls_and_a_question_with_the_latest() {
+        let (calls, latest) = (TurnId::new(), TurnId::new());
+        let by = |cause, by: Option<TurnId>| {
+            let stands = Stands::turn(cause).from(by.map(Into::into), None);
+            mark_of(stands, Some(latest))
+        };
+        assert_eq!(by(Calls::Done, Some(calls)), Some(calls));
+        assert_eq!(by(Calls::Asking, Some(calls)), Some(latest), "a Question's");
+        assert_eq!(by(Calls::Done, None), Some(latest), "an engine before");
     }
 
     #[test]

@@ -602,4 +602,5 @@ ALTER TABLE agents_pointer_watches ADD COLUMN answer TEXT;
 CREATE INDEX agents_pointer_watches_answered ON agents_pointer_watches (thread)
     WHERE answer IS NOT NULL;
 "#,
+    "ALTER TABLE agents_threads ADD COLUMN arc_since INTEGER;", // when a Task became the Arc it is: what came to its Person's turn before is no news to it (#4778; `wakes/catch_up.rs`)
 ];

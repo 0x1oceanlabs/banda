@@ -796,7 +796,10 @@ pub async fn unpack(
     if elsewhere {
         came = (came.persons_as(author)?)
             .seen_from(from_machine.as_deref(), on.as_deref())?
-            .held_asked_again();
+            .held_asked_again()
+            // Since when it is an Arc is by that machine's clock, and one
+            // that lands is woken anew (#4778).
+            .with_own_or_none("arc_since", None);
         images = (images.into_iter())
             .map(|image| image.persons_as(author))
             .collect::<Result<_, _>>()?;
