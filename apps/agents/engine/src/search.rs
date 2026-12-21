@@ -29,6 +29,8 @@ use ts_rs::TS;
 #[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct SearchAsk {
+    /// In any case, with or without accents; from two letters on, a
+    /// word's start too.
     pub words: String,
     /// 20 by default, and 100 at most.
     #[serde(default)]

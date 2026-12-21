@@ -707,14 +707,14 @@ banda_kernel::methods! {
         /// the files one of them changed, from its tool calls: the Diff's
         /// Turn (ADR 0034).
         call changes(ChangesAsk) -> TurnChanges, Read;
-        /// The Threads of this Project with a message, its Person's or an
-        /// Agent's, that holds every one of `words`: in any case, with or
-        /// without accents, and from two letters on as the start of a
-        /// longer word too. Each Thread comes once, by its best such
-        /// message, the best first, with a line of that message around the
-        /// words and where they are in it (ADR 0098, decision 17). Titles
-        /// are the window's to search.
-        call search(SearchAsk) -> Vec<Found>, Read;
+        // ADR 0098, decision 17: titles are the window's to search. An
+        // Agent finds the call as its tool `search` (#4898), and the
+        // tools' words have a budget, so this says the short of it.
+        /// The Tasks of this Project with a message, its Person's or an
+        /// Agent's, holding every one of `words`: each once, by its best
+        /// such message, the best first, with a line of it. Pass its
+        /// `item` to `read` as `entry` to read it whole.
+        call search(SearchAsk) -> Vec<Found>, Read, tool "search";
         /// What a Thread's Harness, or a Harness a new Thread starts on,
         /// replies to a prompt, in a short run of its own no Thread shows:
         /// on the Thread's model at the least effort it offers, asking
