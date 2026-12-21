@@ -288,6 +288,15 @@ pub trait Module: Send + Sync + 'static {
 
     /// Writes, in the same transaction, what it means that an effect will
     /// not run to its end: an event the Person can see, a state to undo.
+    ///
+    /// One of the kind `project.restored` no module queued: its Project was
+    /// restored from a file a Person kept (ADR 0184, decision 6), so its
+    /// module writes that it is at rest, and nothing that ran or waited as
+    /// the file was made goes on by itself. Its payload's `anew` says
+    /// whether it is a new Project beside the one it was, which may go on
+    /// elsewhere. It comes once, before the effects the file carried and
+    /// before [`Module::opened`]; never to a Project that moved here, which
+    /// goes on.
     fn settle(&self, _tx: &mut Tx<'_>, _effect: &Effect, _settled: &Settled) -> Result<(), Error> {
         Ok(())
     }

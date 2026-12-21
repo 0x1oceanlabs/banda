@@ -51,6 +51,15 @@ use std::time::Duration;
 pub const START: &str = "turn.start";
 pub const STOP: &str = "turn.stop";
 pub const STEER: &str = "turn.steer";
+/// The kernel's word that the Project was restored (`Module::settle`).
+const RESTORED: &str = "project.restored";
+
+/// What [`RESTORED`] says.
+#[derive(Deserialize)]
+struct Restored {
+    /// Whether it is a new Project beside the one it was.
+    anew: bool,
+}
 
 /// How long a message sent into a turn waits for the turn's Harness to
 /// start and take its prompt.
@@ -118,6 +127,10 @@ async fn notices(
 /// its end.
 pub fn settle(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
     match effect.kind.as_str() {
+        RESTORED => {
+            let Restored { anew } = serde_json::from_value(effect.payload.clone())?;
+            between::restored(tx, anew)
+        }
         START => {
             let start: TurnEffect = serde_json::from_value(effect.payload.clone())?;
             let Some(turn) = store::turn(tx.sql(), start.turn)? else {

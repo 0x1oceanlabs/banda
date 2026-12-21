@@ -238,6 +238,7 @@ impl World {
             .machine(root.join(".machine"))
             .environment(environment)
             .copier(Folders)
+            .sealer(InTheClear)
             .module(HarnessesModule::new(agents.harnesses()))
             .module(agents)
             .module(Telling("git", "git.acted"))
@@ -24623,4 +24624,268 @@ async fn an_interrupted_legacy_post_survives_a_failed_question_write() {
         .await;
     assert_eq!(world.events_of(&task, "question.posted").await.len(), 1);
     assert_eq!(world.events_of(&task, "question.posting").await.len(), 1);
+}
+
+/// Seals a Project's file with nothing: the kernel's part of it alone.
+struct InTheClear;
+
+struct Clear(Box<dyn std::io::Write + Send>);
+
+impl std::io::Write for Clear {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl banda_kernel::Sealing for Clear {
+    fn finish(mut self: Box<Self>) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl banda_kernel::Sealer for InTheClear {
+    fn seal(
+        &self,
+        _: PersonId,
+        _: &[PersonId],
+        to: Box<dyn std::io::Write + Send>,
+    ) -> Result<Box<dyn banda_kernel::Sealing>, banda_kernel::Refusal> {
+        Ok(Box::new(Clear(to)))
+    }
+
+    fn host_key(&self) -> String {
+        "this machine".to_owned()
+    }
+
+    fn open(
+        &self,
+        from: Box<dyn std::io::Read + Send>,
+        _: &banda_kernel::Opening,
+    ) -> Result<Box<dyn std::io::Read + Send>, banda_kernel::Refusal> {
+        Ok(from)
+    }
+
+    fn wrapped(
+        &self,
+        _: Box<dyn std::io::Read + Send>,
+    ) -> Result<Vec<banda_kernel::Wrapped>, banda_kernel::Refusal> {
+        Ok(Vec::new())
+    }
+
+    fn machine_key(&self) -> Result<String, banda_kernel::Refusal> {
+        Ok("this machine's".to_owned())
+    }
+
+    fn seal_to(
+        &self,
+        _: &str,
+        to: Box<dyn std::io::Write + Send>,
+    ) -> Result<Box<dyn banda_kernel::Sealing>, banda_kernel::Refusal> {
+        Ok(Box::new(Clear(to)))
+    }
+}
+
+impl World {
+    /// This Project backed up as it is now, and restored beside itself as
+    /// a copy (ADR 0184, decision 6).
+    async fn restored_beside(&self, root: &Path) -> World {
+        // No git here, so its folder stays out of the file.
+        std::fs::write(self.folder().await.join("plain"), "").unwrap();
+        let file = root.join("work.banda");
+        let made = std::fs::File::create(&file).unwrap();
+        let whose = banda_kernel::SealedFor::Person(self.owner);
+        self.kernel.pack(self.project, whose, made).await.unwrap();
+        let landing = banda_kernel::Landing {
+            folder: root.join("Copy"),
+            anew: true,
+            trusted: true,
+            by: self.person(),
+        };
+        let from = std::fs::File::open(&file).unwrap();
+        let phrase = banda_kernel::Opening::Phrase(String::new());
+        let (_, copy) = self.kernel.unpack(from, phrase, landing).await.unwrap();
+        assert_ne!(copy.id, self.project);
+        self.of(copy.id)
+    }
+
+    /// Lets the queue of `thread` go on, as its Person does.
+    async fn resumes(&self, thread: &Value) {
+        let thread = json!({ "thread": thread });
+        let resumed = self.call(self.person(), "agents.resume", thread);
+        resumed.await.unwrap();
+    }
+}
+
+/// How a turn that ran as the backup was made ends in the Project
+/// restored from it.
+const RESTORED: &str = "The backup this Project was restored from was made while the Agent worked.";
+
+/// ADR 0184, decision 6: a restored Project's Tasks are at rest, and
+/// nothing in it runs until its Person says so (#4767).
+#[tokio::test]
+async fn a_restored_project_runs_nothing_until_its_person_says_so() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    // One runs with a message behind it, one is the Agent's own, and one
+    // runs for the Agent of another Task, which rests.
+    let ran = world.waiting(None).await;
+    let behind = world.send(Some(&ran["task"]), "second").await;
+    let own = world.send(None, "background long").await;
+    let went = went_on(&world, &own, "The task finished.").await;
+    let own_turn = json!(went.turns[1].id);
+    let (asker, view) = world.finish(None, "hello").await;
+    let (helper, _) = world.finish(None, "good day").await;
+    let asked = world
+        .write(agent_of(&view), Some(&helper), "wait here")
+        .await;
+    let asked = asked.unwrap();
+    let waits = |v: &ThreadView| texts(v).contains(&"message: Waiting.".to_owned());
+    world.until(&helper, waits).await;
+
+    // One is put off until its turn ends.
+    let done = world.later(world.person(), &ran["task"], None);
+    done.await.unwrap();
+    // And one failed, and goes on by itself in an hour.
+    let (failed, _) = failing(&world, "flaky please").await;
+    let hour = json!({ "thread": failed["task"], "resume": true, "until": in_an_hour() });
+    let put_off = world.call(world.person(), "agents.later", hour).await;
+    put_off.unwrap();
+
+    // And a time one waits for has come as the copy opens.
+    let (timed, view) = world.finish(None, "good evening").await;
+    let hour = world.call(agent_of(&view), "agents.wait", json!({ "after": "1h" }));
+    hour.await.unwrap();
+    let due = "UPDATE agents_waits SET until = until - 7200000";
+    assert_eq!(store_of(root.path()).execute(due, []).unwrap(), 1);
+
+    let copy = world.restored_beside(root.path()).await;
+    let later = copy.later_of(&failed["task"]).await.unwrap();
+    assert!(later.woke.is_none() && later.resume.is_none(), "{later:?}");
+    let later = world.later_of(&failed["task"]).await.unwrap();
+    assert!(later.resume.is_some(), "it goes on there: {later:?}");
+    // Whatever would start by itself has had its time.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(copy.thread(&failed["task"]).await.turns.len(), 1);
+    for (thread, turn) in [
+        (&ran["task"], &ran["turn"]),
+        (&own["task"], &own_turn),
+        (&helper, &asked["turn"]),
+    ] {
+        let view = copy.thread(thread).await;
+        assert_eq!(state(&view, turn), Some(TurnState::Stopped));
+        let turn = view.turns.iter().find(|t| json!(t.id) == *turn).unwrap();
+        assert_eq!(turn.reason.as_deref(), Some(RESTORED));
+        assert!(view.held, "its queue waits for the Person");
+        let said = texts(&view);
+        let went_on = "notice: A restart cut this turn short";
+        assert!(!said.iter().any(|t| t.starts_with(went_on)), "{said:?}");
+    }
+    let stands = copy.listed(&ran["task"]).await.stands.unwrap();
+    assert!(stands.calls.is_none(), "it calls no one: {stands:?}");
+    let view = copy.thread(&ran["task"]).await;
+    assert_eq!(state(&view, &behind["turn"]), Some(TurnState::Queued));
+    // The Task that asked in this Project has its answer, and rests too.
+    let view = copy.thread(&asker).await;
+    assert_eq!(view.turns.len(), 2, "{:?}", texts(&view));
+    assert_eq!(view.turns[1].state, TurnState::Queued);
+    assert!(view.held && last_reply(&view).contains(RESTORED));
+    // So does what comes to a Task at rest from now on, a time too.
+    let view = copy.until(&timed, |v| v.turns.len() == 2).await;
+    assert!(view.held, "its news waits for the Person");
+    assert_eq!(view.turns[1].state, TurnState::Queued);
+    let wrote = copy.write(agent_of(&view), Some(&failed["task"]), "well?");
+    let wrote = wrote.await.unwrap();
+    assert!(wrote["paused"].is_string(), "{wrote}");
+    let view = copy.thread(&failed["task"]).await;
+    assert_eq!(state(&view, &wrote["turn"]), Some(TurnState::Queued));
+
+    // Once the Person says so, each goes on, once.
+    copy.resumes(&ran["task"]).await;
+    let view = copy.ended(&behind).await;
+    assert_eq!(state(&view, &behind["turn"]), Some(TurnState::Done));
+    assert_eq!(view.turns.len(), 2);
+    assert_eq!(state(&view, &ran["turn"]), Some(TurnState::Stopped));
+    copy.resumes(&timed).await;
+    let went = |v: &ThreadView| v.turns[1].state != TurnState::Queued;
+    copy.until(&timed, went).await;
+    copy.resumes(&asker).await;
+    copy.until(&asker, settled(2)).await;
+    let again = copy.send(Some(&helper), "and now").await;
+    copy.ended(&again).await;
+
+    // The Project the file was made of never stopped.
+    let view = world.thread(&ran["task"]).await;
+    assert_eq!(state(&view, &ran["turn"]), Some(TurnState::Running));
+    assert!(!view.held);
+}
+
+/// The turn a restored copy ends may run on where the file was made: the
+/// Task of another Project that asked for it, one that waits on it, and an
+/// Arc hear the one that ran, once, and nothing of the copy (#4767).
+#[tokio::test]
+async fn a_restored_copy_says_nothing_to_another_project() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (w, vw) = work.finish(None, "and you").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let ask = json!({ "thread": b, "project": home.project, "text": "wait here" });
+    let asked = work.call(agent_of(&va), "agents.send", ask).await.unwrap();
+    let waits = |v: &ThreadView| texts(v).contains(&"message: Waiting.".to_owned());
+    home.until(&b, waits).await;
+    let on = json!({ "task": b, "project": home.project });
+    work.call(agent_of(&vw), "agents.wait", on).await.unwrap();
+    let (arcs, _) = work.beside("Arcs").await;
+    let (arc, _) = arcs.finish(None, "keep it all in view").await;
+    make_arc(&arcs, &arc, None).await;
+    // And one's message waits there for the Person's yes.
+    let (other, _) = work.beside("Other").await;
+    let trust = json!({ "project": other.project, "trusted": false });
+    let untrusts = other.call_in(None, other.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+    let (h, vh) = other.finish(None, "me too").await;
+    let (door, _) = home.finish(None, "good day").await;
+    let ask = json!({ "thread": door, "project": home.project, "text": "count" });
+    other.call(agent_of(&vh), "agents.send", ask).await.unwrap();
+    let view = home.until(&door, asking).await;
+    let question = open_question(&view).unwrap().id;
+
+    let copy = home.restored_beside(root.path()).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let view = copy.thread(&b).await;
+    let cut = Some(TurnState::Stopped);
+    assert_eq!(state(&view, &asked["turn"]), cut);
+    for (world, quiet) in [(&work, &a), (&work, &w), (&other, &h)] {
+        assert_eq!(world.thread(quiet).await.turns.len(), 1, "told nothing yet");
+    }
+    let stands = copy.listed(&b).await.stands.unwrap();
+    assert!(stands.calls.is_none(), "it calls no one: {stands:?}");
+    assert_eq!(woken_for(&arcs.thread(&arc).await, &b), 0);
+    let view = copy.thread(&door).await;
+    assert_eq!(asked_of(&view, question), Some(QuestionState::Closed));
+    assert!(asking(&home.thread(&door).await), "it is asked there still");
+
+    // Its next turn there answers no one elsewhere.
+    let again = copy.send(Some(&b), "and now").await;
+    copy.ended(&again).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    for (world, quiet) in [(&work, &a), (&work, &w), (&other, &h)] {
+        assert_eq!(world.thread(quiet).await.turns.len(), 1, "told nothing yet");
+    }
+
+    home.steer(&b, "go on").await;
+    let view = work.until(&a, settled(2)).await;
+    assert!(
+        texts(&view).iter().any(|t| t.contains("Steered: go on")),
+        "{:?}",
+        texts(&view)
+    );
+    let view = work.until(&w, settled(2)).await;
+    let news = agent_reads(&view);
+    assert!(news[0].contains("Steered: go on"), "{news:?}");
 }

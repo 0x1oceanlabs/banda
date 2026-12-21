@@ -39,7 +39,7 @@ use crate::live::Live;
 use crate::model::{Body, Fact, Failure, Item, ItemId, Opener, Settings, ThreadId, ToolStatus};
 use crate::rules::{Ending, Event};
 use crate::transcript::{self, Transcript};
-use crate::{emit, plain, store, writer};
+use crate::{emit, held, laters, marks, plain, store, writer};
 use banda_kernel::{AgentId, Error, ModuleProject, Participant, Tx};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -415,6 +415,37 @@ pub fn cut_short(tx: &mut Tx<'_>) -> Result<(), Error> {
     for running in store::every_running(tx.sql())? {
         let agent = Participant::Agent(running.agent);
         writer::tell(tx, agent, &running, Event::CutShort)?;
+    }
+    Ok(())
+}
+
+/// The Project was restored from a file (ADR 0184, decision 6): every Task
+/// of it is at rest, as after its Person's stop. What ran as the file was
+/// made ends stopped, and every queue is held, so whatever comes to a
+/// Task, a message on its way in the file, the news of a wait or of an
+/// Arc, waits for its Person. As a `copy` of the Project, whose turns may
+/// run on where the file was made, it lets no other Project hear of them.
+pub fn restored(tx: &mut Tx<'_>, copy: bool) -> Result<(), Error> {
+    if copy {
+        store::answers_nobody(tx.sql())?;
+        held::let_go_unsaid(tx)?;
+    }
+    marks::rest_unmoved(tx.sql())?;
+    let every = store::every_thread(tx.sql())?;
+    // Before the ends, which would wake a Later that waits for one.
+    for &(thread, agent) in &every {
+        laters::rests(tx, Participant::Agent(agent), thread)?;
+    }
+    for &(thread, agent) in &every {
+        let mut turns = store::queued(tx.sql(), thread)?;
+        turns.extend(store::running(tx.sql(), thread)?);
+        for turn in turns {
+            writer::tell(tx, Participant::Agent(agent), &turn, Event::Restored)?;
+        }
+    }
+    // After the ends: one may queue its answer to a Task of this Project.
+    for (thread, agent) in every {
+        writer::rest(tx, Participant::Agent(agent), thread)?;
     }
     Ok(())
 }

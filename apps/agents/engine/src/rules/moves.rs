@@ -107,6 +107,9 @@ pub enum Event {
     End(Ending),
     /// A restart cut it short: the Harness that ran it is gone.
     CutShort,
+    /// Its Project was restored from a file made meanwhile (ADR 0184,
+    /// decision 6).
+    Restored,
 }
 
 /// What an event does to a turn.
@@ -273,7 +276,7 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         // A turn ends once, and the queue waits behind it when its Harness
         // stopped, whoever opened it (ADR 0018, decision 4), so a waiting
         // message does not start on a Harness that just died unseen.
-        Event::End(_) | Event::CutShort if !matches!(state, Queued | Running) => {
+        Event::End(_) | Event::CutShort | Event::Restored if !matches!(state, Queued | Running) => {
             Err(Refusal::conflict(ENDED))
         }
         Event::End(ending) => {
@@ -314,6 +317,12 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
             // Banda was stopping it for a message: that message goes next.
             _ if turn.stopping => Ok(Step::ended(Ending::cut_short())),
             _ => Ok(Step::to(Queued).then(Then::GoOn)),
+        },
+        // At rest: one that ran, or that a restart cut and that waits to go
+        // on, is stopped, any other waits, and the queue for its Person.
+        Event::Restored => match state {
+            Queued if !turn.restarted => Ok(Step::to(Queued).holding(true)),
+            _ => Ok(Step::ended(Ending::restored()).holding(true)),
         },
     }
 }
@@ -403,18 +412,19 @@ mod tests {
     #[test]
     fn every_event_moves_each_state_of_a_turn_or_is_refused() {
         use Event::{
-            Change, CutShort, Fork, Open, Queue, Retry, Rewind, Start, Steer, Stop, Withdraw,
+            Change, CutShort, Fork, Open, Queue, Restored, Retry, Rewind, Start, Steer, Stop,
+            Withdraw,
         };
         #[rustfmt::skip]
         let table = [
-            //            Queue           Open       Start      Stop                 Change    Withdraw     Steer      Retry          Fork           Rewind         End     CutShort
-            (Queued,      ["Queued Start", "Running", "Running", "Stopped",           "Queued", "Withdrawn", "-",       "-",           "-",           "-",           "Done", "Queued Start"]),
-            (Running,     ["-",            "-",       "-",       "Running H AskStop", "-",      "-",         "Running", "-",           "-",           "-",           "Done", "Queued GoOn"]),
-            (Done,        ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "-",           "Done",        "Done",        "-",    "-"]),
-            (Stopped,     ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "-",           "Stopped",     "Stopped",     "-",    "-"]),
-            (Failed,      ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "Failed",      "Failed",      "Failed",      "-",    "-"]),
-            (Interrupted, ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "Interrupted", "Interrupted", "Interrupted", "-",    "-"]),
-            (Withdrawn,   ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "-",           "-",           "-",           "-",    "-"]),
+            //            Queue           Open       Start      Stop                 Change    Withdraw     Steer      Retry          Fork           Rewind         End     CutShort        Restored
+            (Queued,      ["Queued Start", "Running", "Running", "Stopped",           "Queued", "Withdrawn", "-",       "-",           "-",           "-",           "Done", "Queued Start", "Queued H"]),
+            (Running,     ["-",            "-",       "-",       "Running H AskStop", "-",      "-",         "Running", "-",           "-",           "-",           "Done", "Queued GoOn",  "Stopped H"]),
+            (Done,        ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "-",           "Done",        "Done",        "-",    "-",            "-"]),
+            (Stopped,     ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "-",           "Stopped",     "Stopped",     "-",    "-",            "-"]),
+            (Failed,      ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "Failed",      "Failed",      "Failed",      "-",    "-",            "-"]),
+            (Interrupted, ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "Interrupted", "Interrupted", "Interrupted", "-",    "-",            "-"]),
+            (Withdrawn,   ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "-",           "-",           "-",           "-",    "-",            "-"]),
         ];
         for (state, row) in table {
             let events = [
@@ -430,6 +440,7 @@ mod tests {
                 Rewind,
                 done(),
                 CutShort,
+                Restored,
             ];
             for (event, want) in events.into_iter().zip(row) {
                 let turn = TurnFacts::of(state);
@@ -468,6 +479,7 @@ mod tests {
             ("Banda told it",    told(Running),                             Event::Steer,      "Running"),
             ("Banda told it",    told(Failed),                              Event::Retry,      "-"),
             ("Banda told it",    told(Running),                             Event::CutShort,   "Queued GoOn"),
+            ("cut, to go on",    TurnFacts { restarted: true, ..of(Queued) }, Event::Restored, "Stopped H"),
             ("went on, cut again", TurnFacts { restarted: true, ..told(Running) }, Event::CutShort, "Interrupted H"),
             ("a Person's stop, cut", TurnFacts { held: true, ..stopping(of(Running)) }, Event::CutShort, "Interrupted H"),
             ("Banda's stop, cut", stopping(own(Running)),                   Event::CutShort,   "Interrupted"),

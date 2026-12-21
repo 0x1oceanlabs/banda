@@ -65,6 +65,9 @@ The kernel holds only what every module needs, and it names no module.
   copied in memory so no copy is left on disk, with what its outbox had
   not run abandoned and not yet settled: as the file's Project opens,
   its outbox's recovery has each effect's module hear it, once (#3555);
+  where the file was restored and not moved, each module it holds
+  anything of hears that
+  first, as an effect `project.restored`, and so is at rest (#4767);
   and the rest of its data folder but its lock, what
   is written half there and what a module keeps for its machine alone,
   as its `app.toml` says in `stays`. The stream is sealed by the

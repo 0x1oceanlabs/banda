@@ -505,6 +505,9 @@ impl Kernel {
             let met = landed.and_then(|sql| {
                 let before = crate::handed::last(&sql)?.map(|(id, ..)| id);
                 crate::handed::landed(&sql, &here, moved, by_whom, source, &manifest.name)?;
+                if !moved {
+                    crate::outbox::restored(&sql, landing.anew)?;
+                }
                 let Some((id, there)) = &meets else {
                     return Ok(None);
                 };

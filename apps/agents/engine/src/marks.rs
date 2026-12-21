@@ -158,6 +158,21 @@ pub fn moved_in(sql: &Connection, owner: PersonId) -> Result<(), Error> {
     Ok(())
 }
 
+/// The Laters the old columns keep still, as their Project is restored
+/// before [`moved_in`]: at rest, as [`crate::laters::rests`] makes one, each
+/// goes on with no failed turn, and one until its turn ends is over.
+pub(crate) fn rest_unmoved(sql: &Connection) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_threads SET later =
+           iif(json_extract(later, '$.until') IS NULL
+                 AND NOT coalesce(json_extract(later, '$.someday'), 0),
+               NULL, json_remove(later, '$.resume'))
+         WHERE later IS NOT NULL",
+        [],
+    )?;
+    Ok(())
+}
+
 /// A Task whose old columns keep a mark ([`moved_in`]).
 const KEPT: &str =
     "seen IS NOT NULL OR later IS NOT NULL OR cleared_at IS NOT NULL OR pinned IS NOT NULL";
@@ -544,4 +559,31 @@ pub(crate) fn state(sql: &Connection, thread: ThreadId) -> Result<(bool, bool), 
 
 fn no_thread() -> Refusal {
     Refusal::not_found("There is no such Task.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_later_an_old_column_keeps_rests_as_its_project_is_restored() {
+        let sql = Connection::open_in_memory().unwrap();
+        sql.execute_batch(
+            r#"CREATE TABLE agents_threads (id INTEGER PRIMARY KEY, later TEXT);
+            INSERT INTO agents_threads (later) VALUES
+              (NULL), ('{"at":1}'), ('{"at":1,"until":9,"resume":"a turn"}'),
+              ('{"at":1,"someday":true}');"#,
+        )
+        .unwrap();
+        rest_unmoved(&sql).unwrap();
+        let mut kept = sql.prepare("SELECT later FROM agents_threads").unwrap();
+        let kept: Vec<Option<String>> = kept
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let kept: Vec<_> = kept.iter().map(Option::as_deref).collect();
+        let (at, someday) = (r#"{"at":1,"until":9}"#, r#"{"at":1,"someday":true}"#);
+        assert_eq!(kept, [None, None, Some(at), Some(someday)]);
+    }
 }

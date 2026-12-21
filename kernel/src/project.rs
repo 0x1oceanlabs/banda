@@ -886,6 +886,9 @@ impl Project {
             if let Some(off) = self.store.add(Tables::of(&**module)).await? {
                 return Ok::<_, Error>(Some(off.words()));
             }
+            // What the Project's file carried for it, it hears first, as it
+            // would have as the Project opened.
+            outbox::hear(self, std::slice::from_ref(module)).await?;
             // It is not among those that run here yet: what it declares
             // is read of it, not of one it takes the place of.
             let taken = ModuleProject {

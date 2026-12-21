@@ -303,6 +303,9 @@ impl Module for Notes {
     }
 
     fn settle(&self, tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
+        if effect.kind == "project.restored" {
+            return Ok(());
+        }
         let author: Participant = serde_json::from_value(effect.payload["author"].clone())?;
         let how = match settled {
             Settled::Abandoned => "abandoned".to_owned(),
@@ -328,6 +331,8 @@ struct Posts {
     projects: Arc<Mutex<Vec<ModuleProject>>>,
     /// The kinds of its effects the engine ran: none, as workers run them.
     ran: Arc<Mutex<Vec<String>>>,
+    /// Whether it cannot write that its Project was restored.
+    shy: bool,
 }
 
 #[async_trait::async_trait]
@@ -392,6 +397,15 @@ impl Module for Posts {
     }
 
     fn settle(&self, tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
+        if effect.kind == "project.restored" {
+            if self.shy {
+                return Err(Refusal::invalid("This one says nothing.").into());
+            }
+            let by = Participant::Agent(AgentId::new());
+            assert_eq!(effect.payload, json!({ "anew": false }));
+            tx.say(Raw("restored", &Value::Null), Some("feed"), by)?;
+            return Ok(());
+        }
         if effect.payload["text"] == "stuck" {
             return Err(Refusal::invalid("This one never settles.").into());
         }
@@ -1333,6 +1347,17 @@ async fn land_moved(
     folder: &Path,
     by: Participant,
 ) -> Result<ProjectSummary, Refusal> {
+    land(to, file, folder, Opening::Machine, by).await
+}
+
+/// Lands the file at `file`, opened so, on `to`, in `folder`.
+async fn land(
+    to: &Kernel,
+    file: &Path,
+    folder: &Path,
+    opening: Opening,
+    by: Participant,
+) -> Result<ProjectSummary, Refusal> {
     let landing = Landing {
         folder: folder.to_owned(),
         anew: false,
@@ -1340,8 +1365,8 @@ async fn land_moved(
         by,
     };
     let opened = std::fs::File::open(file).unwrap();
-    let landed = to.unpack(opened, Opening::Machine, landing).await;
-    landed.map(|(_, summary)| summary)
+    let landed = to.unpack(opened, opening, landing).await;
+    landed.map(|(_, project)| project)
 }
 
 /// A Project moved back takes the place of the copy it left, under its id,
@@ -1558,14 +1583,8 @@ async fn a_project_is_not_handed_on_while_an_effect_of_it_runs() {
 async fn a_module_hears_once_what_a_projects_file_abandoned_as_it_lands() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let owner = PersonId::new();
-    let opened = |root: &Path, posts: &Posts| {
-        Kernel::builder(root, root.join(".data"), owner)
-            .module(posts.clone())
-            .sealer(Phrased(host_of(root)))
-            .open()
-    };
     let (posts_a, posts_b) = (Posts::default(), Posts::default());
-    let here = opened(a.path(), &posts_a).await.unwrap();
+    let here = open_posts(a.path(), owner, &posts_a).await;
     let project = create(&here, owner, "Work").await;
     post(&here, owner, &project, "post", "a").await;
     post(&here, owner, &project, "notify", "b").await;
@@ -1583,31 +1602,78 @@ async fn a_module_hears_once_what_a_projects_file_abandoned_as_it_lands() {
         "it still runs where it was queued"
     );
 
-    let there = opened(b.path(), &posts_b).await.unwrap();
-    let landing = Landing {
-        folder: b.path().join("Work"),
-        anew: false,
-        trusted: false,
-        by: Participant::Person(owner),
-    };
-    let from = std::fs::File::open(&file).unwrap();
-    let landed = there.unpack(from, Opening::Phrase(RIGHT.to_owned()), landing);
-    let (_, landed) = landed.await.unwrap();
+    let there = open_posts(b.path(), owner, &posts_b).await;
+    let (folder, opening) = (b.path().join("Work"), Opening::Phrase(RIGHT.to_owned()));
+    let landed = land(&there, &file, &folder, opening, Participant::Person(owner));
+    let landed = landed.await.unwrap();
     let both = vec![
         json!({ "kind": "post", "how": "abandoned" }),
         json!({ "kind": "notify", "how": "abandoned" }),
     ];
     assert_eq!(lost(&there, &landed).await, both);
+    // That the Project was restored, it heard before (#4767).
+    let restored = ["restored", "lost", "lost"];
+    assert_eq!(heard(&there, &landed).await, restored);
     let none = worker_of(&posts_b)
         .lease("w2", &["post", "notify"], minute)
         .await;
     assert!(none.unwrap().is_none(), "never run from the file");
 
     // Opened again, it hears nothing more.
-    posts_b.projects.lock().unwrap().clear();
-    let_go(there, &b.path().join(".data"), &[]).await;
-    let there = opened(b.path(), &posts_b).await.unwrap();
+    let there = restart_posts(there, b.path(), owner, &posts_b).await;
     assert_eq!(lost(&there, &landed).await, both);
+    assert_eq!(heard(&there, &landed).await, restored);
+}
+
+/// What a module says it heard of its Project's file, in order.
+async fn heard(kernel: &Kernel, project: &ProjectSummary) -> Vec<String> {
+    let mut kinds = kinds(kernel, project).await;
+    kinds.retain(|kind| ["restored", "lost"].contains(&&**kind));
+    kinds
+}
+
+/// A Project that moved here goes on: its modules hear what its file
+/// carried, and not that it was restored (ADR 0184, decision 6; #4767).
+#[tokio::test]
+async fn a_module_does_not_hear_of_a_project_that_moved_that_it_was_restored() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let posts = Posts::default();
+    let here = open_posts(a.path(), owner, &posts).await;
+    let project = create(&here, owner, "Work").await;
+    post(&here, owner, &project, "post", "a").await;
+    let there = open_posts(b.path(), owner, &posts).await;
+    let (carried, folder) = (b.path().join("move.banda"), b.path().join("Work"));
+    let (roads, by) = ((&*here, &*there), Participant::Person(owner));
+    let moved = move_by_file(roads, project.id, b.path(), (&carried, &folder), by);
+    assert_eq!(heard(&there, &moved.await.unwrap()).await, ["lost"]);
+}
+
+/// A file one of whose modules cannot write that it was restored does not
+/// land, so nothing it carried goes on by itself (#4767).
+#[tokio::test]
+async fn a_file_does_not_land_where_a_module_cannot_say_it_was_restored() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let here = open_posts(a.path(), owner, &Posts::default()).await;
+    let project = create(&here, owner, "Work").await;
+    post(&here, owner, &project, "post", "a").await;
+    let file = a.path().join("work.banda");
+    let made = std::fs::File::create(&file).unwrap();
+    let whose = banda_kernel::SealedFor::Person(owner);
+    here.pack(project.id, whose, made).await.unwrap();
+
+    let shy = Posts {
+        shy: true,
+        ..Posts::default()
+    };
+    let there = open_posts(b.path(), owner, &shy).await;
+    let (folder, opening) = (b.path().join("Work"), Opening::Phrase(RIGHT.to_owned()));
+    let landed = land(&there, &file, &folder, opening, Participant::Person(owner));
+    let refused = landed.await.map(|_| ()).unwrap_err();
+    assert!(refused.message.contains("says nothing"), "{refused:?}");
+    let gone = there.project(project.id).await.map(|_| ()).unwrap_err();
+    assert_eq!(gone.code, Code::NotFound, "nothing of it stays");
 }
 
 /// Where a move's road gives out, as [`Carrier`] carries it.
@@ -2811,6 +2877,7 @@ async fn a_restart_replays_or_abandons_what_it_cut_short() {
 async fn open_posts(root: &Path, owner: PersonId, posts: &Posts) -> Arc<Kernel> {
     Kernel::builder(root, root.join(".data"), owner)
         .module(posts.clone())
+        .sealer(Phrased(host_of(root)))
         .open()
         .await
         .unwrap()
