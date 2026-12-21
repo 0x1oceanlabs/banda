@@ -26,7 +26,14 @@ import {
   withArc,
 } from "./arc"
 import { pdfOf } from "./pdf"
-import { openTask, PNG_1X1, PNG_3X2, projectId, type Window } from "./window"
+import {
+  atDoor,
+  openTask,
+  PNG_1X1,
+  PNG_3X2,
+  projectId,
+  type Window,
+} from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -298,6 +305,7 @@ test("Alt+P: quick open finds arc's files and opens arc's file", async () => {
 })
 
 test("a markdown of arc's is drawn with arc's picture, its links open in this device's browser, arc's own through a forward; arc's JSON and PDF draw from arc's bytes (ADR 0106, step 4c)", async () => {
+  test.skip(atDoor(), "a link opens by the desktop's shell; a tab's in a tab")
   const { page, composer } = await onArc({
     "pic.png": Buffer.from(PNG_3X2, "base64"),
     "manual.pdf": pdfOf([["Chapter 1", "From arc."]]),
@@ -358,6 +366,7 @@ test("a markdown of arc's is drawn with arc's picture, its links open in this de
 })
 
 test("Save a copy of arc's file puts arc's bytes where the Person picks on this machine (ADR 0106, step 4c)", async () => {
+  test.skip(atDoor(), "the save dialog is the desktop's; a tab downloads")
   const { page, composer } = await onArc()
   const { row } = await filesOf(page, composer)
   // The system's save dialog, as the Person answers it: a place of this
