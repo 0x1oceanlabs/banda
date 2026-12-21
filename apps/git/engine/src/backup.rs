@@ -487,13 +487,15 @@ fn size(top: &Path, name: &[u8]) -> Option<u64> {
 }
 
 /// Makes `into`, an empty folder, the one `held` says `from` was bundled
-/// from, as the module says. `environment` is where the Person's acts run
-/// there.
+/// from, as the module says, and the work of each of `copies` it carried on
+/// a branch ([`kept_on`]). `environment` is where the Person's acts
+/// run there.
 pub async fn unbundle(
     from: &Path,
     into: &Path,
     environment: Arc<dyn Environment>,
     held: &Bundled,
+    copies: &[(String, Bundled)],
 ) -> Result<(), Refusal> {
     if !held.stashes.iter().all(|(stash, _)| commit(stash)) {
         return Err(not_whole());
@@ -530,7 +532,7 @@ pub async fn unbundle(
         .map(|(sha, name)| format!("create {name} {sha}\n"))
         .collect();
     checkpoint::update_refs(&repo, made).await?;
-    on_its_head(&repo, held).await?;
+    is_whole(&repo, held).await?;
     for (name, url) in &held.remotes {
         crate::act::ref_name(name)?;
         repo.run(
@@ -549,6 +551,16 @@ pub async fn unbundle(
             stash.as_str(),
         ];
         repo.run(store, repo.asked()).await?;
+    }
+    for (name, copy) in copies {
+        let kept = async {
+            is_whole(&repo, copy).await?;
+            restored(&repo, name, copy).await
+        };
+        // Tried again as it is made, and none fails the folder or another.
+        if let Err(refused) = kept.await {
+            tracing::warn!(copy = name, refused = %refused.message, "its work is on no branch yet");
+        }
     }
     lay(
         &repo,
@@ -580,8 +592,10 @@ fn named(held: &Bundled) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Whether `held`'s snapshot, landed in `repo`, was made on its `HEAD`.
-async fn on_its_head(repo: &Repo, held: &Bundled) -> Result<(), Refusal> {
+/// Whether `held` is whole in `repo`, where it landed: its snapshot was
+/// made on its `HEAD`.
+async fn is_whole(repo: &Repo, held: &Bundled) -> Result<(), Refusal> {
+    named(held)?;
     let parent = repo.parent(&held.snapshot).await.ok().flatten();
     match parent.as_deref() == Some(held.head.as_str()) {
         true => Ok(()),
@@ -589,12 +603,34 @@ async fn on_its_head(repo: &Repo, held: &Bundled) -> Result<(), Refusal> {
     }
 }
 
+/// The branch the work of the Copy `name` is on, from when its Project's
+/// file landed till the Copy is made: named by its snapshot too, so it
+/// never takes a branch that is there.
+fn kept_on(name: &str, held: &Bundled) -> String {
+    let branch = crate::copy::branch_of(name);
+    format!("{branch}-restored-{}", &held.snapshot[..8])
+}
+
+/// Has the work of the Copy `name`, whole in `held`, on [`kept_on`]'s
+/// branch in `repo`. A branch there already stays as it is: someone may
+/// have gone on from that work.
+async fn restored(repo: &Repo, name: &str, held: &Bundled) -> Result<(), Refusal> {
+    let branch = format!("refs/heads/{}", kept_on(name, held));
+    let there = ["rev-parse", "--verify", "--quiet", &branch];
+    if repo.verified(there).await?.is_none() {
+        // The empty word: only where there is none.
+        let made = ["update-ref", &branch, &held.snapshot, ""];
+        repo.run(made, Opts::default()).await?;
+    }
+    Ok(())
+}
+
 /// Makes the Copy `name` of the repository `repo` is the top of, landed
 /// from a Project's file, in `folder`, which is not there: a worktree at
 /// its `HEAD`, on its branch where it had one, with its work not committed
-/// laid as the folder's is. One that cannot be made keeps its work on the
-/// branch `banda/<name>-restored-<its snapshot>`, said with git's words; `folder` is
-/// left as it was.
+/// laid as the folder's is, and off the branch [`unbundle`] kept it on, but
+/// where someone went on from it there. One that cannot be made leaves its
+/// work there, said with git's words, and `folder` as it was.
 pub async fn unbundle_copy(
     repo: &Repo,
     folder: &Path,
@@ -602,21 +638,24 @@ pub async fn unbundle_copy(
     name: &str,
     held: &Bundled,
 ) -> Result<(), Refusal> {
-    named(held)?;
-    let branch = crate::copy::branch_of(name);
-    crate::act::ref_name(&branch)?;
-    on_its_head(repo, held).await?;
+    is_whole(repo, held).await?;
+    let kept = restored(repo, name, held).await;
     let laid = laid_copy(repo, folder, environment, held).await;
     let Err(refused) = laid else {
+        // Only where it is still at that work.
+        let branch = format!("refs/heads/{}", kept_on(name, held));
+        let gone = ["update-ref", "-d", &branch, &held.snapshot];
+        let _ = repo.run(gone, Opts::default()).await;
         return Ok(());
     };
-    // Named by its snapshot too, so it never takes a branch that is there.
-    let kept = format!("{branch}-restored-{}", &held.snapshot[..8]);
-    let made = format!("create refs/heads/{kept} {}\n", held.snapshot);
-    checkpoint::update_refs(repo, made).await?;
+    let said = |refused: &Refusal| refused.message.trim_end_matches('.').to_owned();
+    let work = match kept {
+        Ok(()) => format!("on the branch {}", kept_on(name, held)),
+        Err(none) => format!("on no branch: {}", said(&none)),
+    };
     Err(Refusal::conflict(format!(
-        "The Copy {name} was not made again: {}. Its work is on the branch {kept}.",
-        refused.message.trim_end_matches('.')
+        "The Copy {name} was not made again: {}. Its work is {work}.",
+        said(&refused)
     )))
 }
 
@@ -783,7 +822,7 @@ mod tests {
         let into = root.path().join("there");
         std::fs::create_dir_all(&into).unwrap();
         let environment = Arc::new(banda_environments::Local);
-        unbundle(&to, &into, environment, &held).await.unwrap();
+        unbundle(&to, &into, environment, &held, &[]).await.unwrap();
         let read = |name: &str| std::fs::read_to_string(into.join(name)).unwrap();
         assert_eq!(read("README"), "two");
         assert_eq!(read("new.psd"), "raw psd", "new work under a filter");
@@ -982,20 +1021,51 @@ mod tests {
         let there = root.path().join("there");
         std::fs::create_dir_all(&there).unwrap();
         let environment: Arc<dyn Environment> = Arc::new(banda_environments::Local);
-        unbundle(&to, &there, environment.clone(), &held)
+        // A name that is no branch's is passed over, and says git nothing.
+        let mut said = carried.clone();
+        let more = "x\ncreate refs/heads/told HEAD\ncreate refs/heads/y";
+        said.push((more.to_owned(), one_held.clone()));
+        unbundle(&to, &there, environment.clone(), &held, &said)
             .await
             .unwrap();
+        assert_eq!(git(&there, &["branch", "--list", "told"]), "");
         let landed = Repo::at(there.clone());
         let home = root.path().join("landed");
         std::fs::create_dir_all(&home).unwrap();
         let (one, two) = (home.join("one"), home.join("two"));
+        // Till each Copy is made, its work not committed is on a branch: also
+        // where the engine ends before.
+        let kept = format!("banda/one-restored-{}", &one_held.snapshot[..8]);
+        let shown = git(&there, &["show", &format!("{kept}:new.txt")]);
+        assert_eq!(shown, "changed in one");
+        // A folder taken: not made, and its work stays there.
+        let taken = home.join("taken");
+        write(&taken, "someone's.txt", "theirs");
+        let refused = unbundle_copy(&landed, &taken, environment.clone(), "one", one_held)
+            .await
+            .unwrap_err();
+        assert!(refused.message.contains(&kept), "{refused:?}");
+        let read = |folder: &Path, name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+        assert_eq!(read(&taken, "someone's.txt"), "theirs", "left as it was");
+        let shown = git(&there, &["show", &format!("{kept}:new.txt")]);
+        assert_eq!(shown, "changed in one");
+
+        // Someone went on from the work of `two` on its branch: it stays.
+        let on = format!("refs/heads/banda/two-restored-{}", &two_held.snapshot[..8]);
+        let tree = format!("{on}^{{tree}}");
+        let more = git(&there, &["commit-tree", &tree, "-p", &on, "-m", "went on"]);
+        git(&there, &["update-ref", &on, more.trim()]);
+
         unbundle_copy(&landed, &one, environment.clone(), "one", one_held)
             .await
             .unwrap();
         unbundle_copy(&landed, &two, environment.clone(), "two", two_held)
             .await
             .unwrap();
-        let read = |folder: &Path, name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+        assert_eq!(git(&there, &["rev-parse", &on]), more);
+        git(&there, &["update-ref", "-d", &on]);
+        let left = git(&there, &["branch", "--list", "banda/*-restored-*"]);
+        assert_eq!(left, "", "made, none is left");
         assert_eq!(
             read(&one, "new.txt"),
             "changed in one",
@@ -1016,16 +1086,20 @@ mod tests {
             "the folder's own work is its own"
         );
 
-        // A folder taken: not made, and its work is on a branch of its own.
-        let taken = home.join("taken");
-        write(&taken, "someone's.txt", "theirs");
-        let refused = unbundle_copy(&landed, &taken, environment, "one", one_held)
+        // Git takes no branch under one named `banda`: the Copy is made all
+        // the same, and one that is not says why its work is on none.
+        git(&two, &["checkout", "--quiet", "--detach"]);
+        git(&one, &["checkout", "--quiet", "-b", "own"]);
+        git(&there, &["branch", "-D", "banda/one"]);
+        git(&there, &["branch", "banda"]);
+        let refused = unbundle_copy(&landed, &taken, environment.clone(), "two", two_held)
             .await
             .unwrap_err();
-        let kept = format!("banda/one-restored-{}", &one_held.snapshot[..8]);
-        assert!(refused.message.contains(&kept), "{refused:?}");
-        assert_eq!(read(&taken, "someone's.txt"), "theirs", "left as it was");
-        let shown = git(&there, &["show", &format!("{kept}:new.txt")]);
-        assert_eq!(shown, "changed in one");
+        assert!(refused.message.contains("on no branch"), "{refused:?}");
+        let again = home.join("again");
+        unbundle_copy(&landed, &again, environment, "two", two_held)
+            .await
+            .unwrap();
+        assert_eq!(read(&again, "README"), "two's");
     }
 }

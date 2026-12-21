@@ -83,10 +83,14 @@ The kernel holds only what every module needs, and it names no module.
   lands only files and folders inside the Project's data, and refuses a
   newer format. It stays aside, as `projects/<id>.new`, till its log, its
   folder and its id are there, and is renamed into place last
-  (`project::Aside`, #4828). Where the engine ends in it, the next start
+  (`project::Aside`, #4828), once its store opened here and it and the
+  Project's folder are on the disk (`Aside::landed`, #4847; Windows
+  waits for no disk there yet). Where the engine ends in it, the next start
   takes it away and leaves what came into the folder. The older copy it
   replaces goes only then, so a start may find both, of one id: their
-  logs say which is the older, and that one goes (`handed::replaced`). `projects.backup {project, to}` writes the file on this
+  logs say which is the older, and that one goes (`handed::replaced`). One in
+  place that does not open all the same stays, listed closed with its why;
+  with no older copy it replaced, it goes again. `projects.backup {project, to}` writes the file on this
   machine, its folder made where it is not, beside it until it is whole and on the disk
   (`host::NewFile`) and never over a file there, for a Person the
   machine lets manage Projects (`Manage`), the owner alone while a
@@ -868,8 +872,8 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `passes.rs` | An Agent's pass: its Project, its Thread and when it ends |
 | `peek.rs` | What a Project's file says before it lands: the keys it is sealed to, and its Project's name, a free folder and whether it is here (`projects.peek`) |
 | `peers.rs` | The road to the Person's other machines, for what a module carries there (ADR 0166) |
-| `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it; an open past `SLOW_OPEN` says its parts' times in the log (`project/opening.rs`, [the engine's page](../engine/README.md#what-it-does), #3528) |
-| `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed; `projects/folders.rs` reads the folder a Person writes |
+| `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it; data that came whole put in place once it opens here and is on the disk (`project/landed.rs`, `project/settled.rs`); an open past `SLOW_OPEN` says its parts' times in the log (`project/opening.rs`, [the engine's page](../engine/README.md#what-it-does), #3528) |
+| `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed; `projects/closed.rs` opens a closed one once it can, `projects/folders.rs` reads the folder a Person writes |
 | `pty.rs` | The terminal a program runs on, as the environment hands it back |
 | `reach.rs` | The path guard: where a path really is, and whether its caller may reach it (ADR 0073) |
 | `registry.rs` | What the apps module asks of the kernel for an App from outside the build |

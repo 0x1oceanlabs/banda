@@ -539,7 +539,7 @@ const OWNER_ASKED: &[(&str, usize)] = &[
     ("engine/src/serve.rs", 1),
     // Banda's own work, signed as the owner, until it is a principal of
     // its own (P3-3).
-    ("kernel/src/projects.rs", 2),
+    ("kernel/src/projects.rs", 1),
     ("apps/agents/engine/src/effects.rs", 1),
     ("apps/pulls/engine/src/reader.rs", 1),
     ("platform/harnesses/engine/src/limits.rs", 1),
