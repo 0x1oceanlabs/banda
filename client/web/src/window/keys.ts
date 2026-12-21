@@ -8,7 +8,7 @@
  * here and no Pane kept is the Top layer's (`top/stack.ts`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { type ActionKeys, DEFAULT_KEYS, type Mod } from "@banda/contract/look"
+import { DEFAULT_KEYS, type Mod } from "@banda/contract/look"
 import { scopesOf } from "@banda/ui/hooks/use-scope"
 import { aPageSaid, holdsAlone, withMore } from "@banda/ui/lib/keys"
 import type { Action } from "@banda/ui/module"
@@ -27,7 +27,6 @@ import { modules } from "../modules"
 import { windowModule } from "../registry"
 import { ACTIONS, runAction, type Shell as Parts } from "./actions"
 import { asking } from "./closing"
-import { TILING_ACTIONS } from "../tiling/actions"
 
 /**
  * The actions with the keys in force, as the look makes them (ADR 0071,
@@ -43,7 +42,10 @@ export function useKeys() {
   const [shipped, setShipped] = useState<string>()
   const inForce = shipped === said ? DEFAULT_KEYS : lookKeys
   const { mod } = inForce
-  const keyed = useMemo(() => keyedIn(inForce.actions), [inForce])
+  const keyed = useMemo(
+    () => withKeys(CARD_ACTIONS, inForce.actions),
+    [inForce.actions]
+  )
   const held: Held = useMemo(
     () => ({
       mod: inForce.mod,
@@ -64,53 +66,13 @@ export function useKeys() {
 /** The Window shows one Group (ADR 0188). Only actions on what the
  * card draws have keys and appear in the menu. `banda act` still has
  * every operation on the arrangement. */
-const IN_CARD: ReadonlySet<string> = new Set([
-  "pane.new",
-  "pane.close",
-  "pane.reopen",
-  "column.maximize",
-  "column.wider",
-  "column.narrower",
-  "column.next-width",
-  "column.previous-width",
-  "pane.taller",
-  "pane.shorter",
-  "pane.zoom",
-  "overview.toggle",
-  "group.before",
-  "pane.focus-left",
-  "pane.focus-right",
-  "pane.focus-up",
-  "pane.focus-down",
-])
-const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
-export const CARD_ACTIONS = ACTIONS.filter(
-  ({ id }) => !TILING.has(id) || IN_CARD.has(id)
-).map((action) => {
-  // A close by the hand asks first where the Pane says what it ends
-  // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
-  return action.id === "pane.close" ? asking(action) : action
-})
-
-/** Keep a Person's bindings for the previous width and the arrows that
- * used to go past a column, including an explicit unbinding (#3927). */
-const LENT: Readonly<Record<string, string>> = {
-  "column.previous-width": "pane.next-height",
-  "pane.focus-up": "pane.focus-up-or-workspace",
-  "pane.focus-down": "pane.focus-down-or-workspace",
-}
-
-export function keyedIn(inForce: readonly ActionKeys[]) {
-  const keysOf = new Map(
-    withKeys(ACTIONS, inForce).map(({ id, keys }) => [id, keys ?? []])
-  )
-  return withKeys(CARD_ACTIONS, inForce).map((action) => {
-    const lent = keysOf.get(LENT[action.id])
-    return lent
-      ? { ...action, keys: [...(action.keys ?? []), ...lent] }
-      : action
-  })
-}
+export const CARD_ACTIONS = ACTIONS.filter((action) => !action.formerKeys).map(
+  (action) => {
+    // A close by the hand asks first where the Pane says what it ends
+    // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
+    return action.id === "pane.close" ? asking(action) : action
+  }
+)
 
 /** A row's × asks before closing a Pane just as its key does. */
 export const byHand = (id: string) =>
@@ -208,14 +170,8 @@ export function useKeyRouter(
       // A terminal leaves alone a key that was taken.
       event.preventDefault()
       event.stopPropagation()
-      // Held, it runs what it says it runs then, as an arrow that stops
-      // at an edge.
-      const held = event.repeat ? action.whenHeld : undefined
-      const running = held
-        ? (keyed.find((one) => one.id === held) ?? action)
-        : action
       // Through the one router, as from a Pane or a menu (ADR 0106, law 3).
-      runAction(parts, running, pressed.args)
+      runAction(parts, action, pressed.args)
     }
     window.addEventListener("keydown", onKey, { capture: true })
     return () => window.removeEventListener("keydown", onKey, { capture: true })

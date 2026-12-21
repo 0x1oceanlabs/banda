@@ -230,7 +230,10 @@ pub fn bind(settings: Settings, config: &Path, bind: &Bind) -> Result<String, Ve
     };
     let path = look::path_of(&key, bind.scope.as_deref());
     settings.set(config, FILE, &path, &value)?;
-    Ok(format!("{key} runs “{}” now", title_of(settings, action)))
+    Ok(format!(
+        "{key} runs “{}” now",
+        title_of(settings, look::key_target(action))
+    ))
 }
 
 /// Whether `by` may bind `bind`: only the Person binds a key whose action,
@@ -247,7 +250,7 @@ fn may_bind(settings: Settings, by: Participant, bind: &Bind) -> Result<(), Refu
         return Ok(());
     }
     let manifests = settings.manifests();
-    let action = declared(&manifests, id)?;
+    let action = declared(&manifests, look::key_target(id))?;
     match as_person(action, bind.args.as_ref()) {
         None => Ok(()),
         Some(what) => Err(Refusal::forbidden(format!(
@@ -604,6 +607,83 @@ mod tests {
             args: None,
             scope: None,
         }
+    }
+
+    #[test]
+    fn the_cards_keys_are_the_ones_listed_and_a_command_keeps_its_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path();
+        let person = Participant::Person(PersonId::new());
+        for (old, now, key) in [
+            ("pane.next-height", "column.previous-width", "Alt+Shift+R"),
+            ("pane.focus-up-or-workspace", "pane.focus-up", "Alt+Up"),
+            (
+                "pane.focus-down-or-workspace",
+                "pane.focus-down",
+                "Alt+Down",
+            ),
+        ] {
+            assert_eq!(keys_of(config, now), [key]);
+            assert!(keys_of(config, old).is_empty());
+            assert_eq!(
+                may_act(WHOLE, person, &acted(old, Value::Null)).unwrap().0,
+                old
+            );
+        }
+        let said = bind(WHOLE, config, &bound("Alt+Shift+Y", "pane.next-height")).unwrap();
+        assert!(said.contains("Previous width"), "{said}");
+        assert_eq!(
+            keys_of(config, "column.previous-width"),
+            ["Alt+Shift+R", "Alt+Shift+Y"]
+        );
+        assert!(keys_of(config, "pane.next-height").is_empty());
+    }
+
+    #[test]
+    fn old_bindings_follow_the_card_and_a_release_survives_the_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path();
+        let saved = r#"mod = "Ctrl+Alt"
+[binds]
+"Ctrl+Alt+Down" = "none"
+"Ctrl+Alt+J" = "pane.focus-down-or-workspace"
+"Ctrl+Alt+Up" = "none"
+"Ctrl+Alt+Shift+R" = "none"
+"Ctrl+Alt+1" = "none"
+"#;
+        std::fs::write(config.join(FILE), saved).unwrap();
+        let problems = list(WHOLE, config).1;
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(keys_of(config, "pane.focus-down"), ["Ctrl+Alt+J"]);
+        for id in [
+            "pane.focus-up",
+            "column.previous-width",
+            "workspace.go-1",
+            "pane.focus-down-or-workspace",
+        ] {
+            assert!(keys_of(config, id).is_empty(), "{id}");
+        }
+        assert_eq!(keys_toml(config), saved);
+    }
+
+    #[test]
+    fn an_operation_kept_for_act_does_not_get_a_key_or_restore_close() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path();
+        let old = bound("Alt+W", "workspace.go-1");
+        assert!(bind(WHOLE, config, &old).is_err());
+        assert!(keys_of(config, "pane.close").contains(&"Alt+W".to_owned()));
+        // A line already in the file must not start closing Panes.
+        std::fs::write(
+            config.join(FILE),
+            "[binds]\n\"Alt+W\" = \"workspace.go-1\"\n",
+        )
+        .unwrap();
+        let problems = list(WHOLE, config).1;
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].message.contains("stays free"));
+        assert!(!keys_of(config, "pane.close").contains(&"Alt+W".to_owned()));
+        assert!(keys_of(config, "workspace.go-1").is_empty());
     }
 
     #[test]

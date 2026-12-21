@@ -140,12 +140,7 @@ const ARROWS: Record<Direction, string> = {
   down: "ArrowDown",
 }
 const DIRECTIONS = Object.keys(ARROWS) as Direction[]
-/**
- * Up and down, past a column's end the arrows go on to the workspace
- * there, as niri's `focus-window-or-workspace-down`; held, they stop at
- * the end. The ones that stay in the column are kept with no key, for
- * that and for `keys.toml`.
- */
+/** Commands still address workspaces above and below the one in front. */
 const PAST: Partial<Record<Direction, string>> = { up: "above", down: "below" }
 const UPRIGHT = ["up", "down"] as const
 const PAGES = { up: "PageUp", down: "PageDown" } as const
@@ -322,13 +317,13 @@ const moveFocused = (tiling: Tiling, how: (w: Workspaces) => Workspaces) =>
   )
 
 /** The Tiling's actions, as the top of this file says. */
-export const TILING_ACTIONS: readonly Action<Tiling>[] = [
+const operations: readonly Action<Tiling>[] = [
   ...DIRECTIONS.map((direction) => ({
     id: `pane.focus-${direction}`,
     section: "Panes",
     family: "Focus a Pane",
     title: `Focus the Pane ${direction}`,
-    keys: PAST[direction] ? [] : [{ code: ARROWS[direction], mod: true }],
+    keys: [{ code: ARROWS[direction], mod: true }],
     // In the new window, by what its card draws (#3927); over a card under
     // the overview the arrows are the overview's own.
     when: () => !cardCovered(),
@@ -351,7 +346,6 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     family: "Focus a Pane, or the workspace past it",
     title: `Focus the Pane ${direction}, or the workspace ${PAST[direction]}`,
     keys: [{ code: ARROWS[direction], mod: true }],
-    whenHeld: `pane.focus-${direction}`,
     run: (tiling: Tiling) => tiling.change((w) => across(w, direction)),
   })),
   ...UPRIGHT.map((direction) => ({
@@ -360,7 +354,6 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     family: "Move the Pane, or to the workspace past it",
     title: `Move the Pane ${direction}, or to the workspace ${PAST[direction]}`,
     keys: [{ code: ARROWS[direction], mod: true, shift: true }],
-    whenHeld: `pane.move-${direction}`,
     run: (tiling: Tiling) => moveFocused(tiling, (w) => carry(w, direction)),
   })),
   {
@@ -389,7 +382,7 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     id: "column.previous-width",
     section: "Panes",
     title: "Previous width of the Agent",
-    // Also takes the keys of pane.next-height (`keyedIn`).
+    keys: [{ code: "KeyR", mod: true, shift: true }],
     run: (tiling) => resize(tiling, -1, true),
   },
   {
@@ -542,6 +535,8 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     id: "workspaces.unarrange",
     section: "Workspaces",
     title: "Undo Arrange by Project",
+    // The toast offers it while it applies, never a permanent menu row.
+    unlisted: true,
     // Its key is Undo's only while the toast offers it, and never a
     // field's, a program's or a page's, which have their own.
     keys: [{ code: "KeyZ", primary: true }],
@@ -834,3 +829,40 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     run: (tiling: Tiling) => moveFocused(tiling, (w) => send(w, n - 1)),
   })),
 ]
+
+/** Only what acts on the card has keys there (#5050). Undo belongs to
+ * the toast while it shows (ADR 0102, decision 9). */
+const IN_CARD: ReadonlySet<string> = new Set([
+  "pane.new",
+  "pane.close",
+  "pane.reopen",
+  "column.maximize",
+  "column.wider",
+  "column.narrower",
+  "column.next-width",
+  "column.previous-width",
+  "pane.taller",
+  "pane.shorter",
+  "pane.zoom",
+  "overview.toggle",
+  "group.before",
+  "workspaces.unarrange",
+  "pane.focus-left",
+  "pane.focus-right",
+  "pane.focus-up",
+  "pane.focus-down",
+])
+
+/** The other operations stay available by id. Keep what used to be
+ * their keys for the look to recognize a saved line freeing one. */
+export const TILING_ACTIONS: readonly Action<Tiling>[] = operations.map(
+  (action) =>
+    IN_CARD.has(action.id)
+      ? action
+      : {
+          ...action,
+          keys: undefined,
+          formerKeys: action.keys ?? [],
+          unlisted: true,
+        }
+)

@@ -12,6 +12,11 @@ machine, never another device at its door. The rest of
 Banda's settings are the settings module's
 ([`platform/settings`](../settings/README.md)).
 
+The list reports the keys the Window receives. Commands available only
+by ID have no key. The look's `key_target` resolves an old binding for
+the card when checking or naming it. An explicit `banda act` keeps the
+operation the caller named (#5050).
+
 ## Where things are
 
 - **`engine/`**, its part in the engine. The head of `engine/src/lib.rs`

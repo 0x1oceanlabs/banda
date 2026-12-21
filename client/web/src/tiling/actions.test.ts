@@ -1173,11 +1173,11 @@ test("workspace.close leaves an emptied workspace for the one above, or below fr
   })
   expect(toasted).not.toHaveBeenCalled()
 
-  // In the Banda menu, with no key: a held Alt+W would go on to close
-  // the Panes of the workspace it goes to.
+  // By id only. A held Alt+W must never go on to close the Panes
+  // of the workspace it goes to.
   const action = TILING_ACTIONS.find(
     (action) => action.id === "workspace.close"
   )
   expect(action?.keys).toBeUndefined()
-  expect(action?.unlisted).toBeUndefined()
+  expect(action?.unlisted).toBe(true)
 })

@@ -487,6 +487,14 @@ pub struct Action {
     pub title: String,
     pub section: String,
     pub keys: Vec<Declared>,
+    /// An operation kept for `banda act` alone. A saved line freeing
+    /// one of its former keys remains valid (#5050).
+    #[serde(
+        default,
+        rename = "formerKeys",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub former_keys: Option<Vec<Declared>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub family: Option<String>,
     /// Run by its id alone: no key sheet or menu lists it.
@@ -527,6 +535,16 @@ pub enum RunsAsPerson {
 }
 
 impl Action {
+    /// A binding may still free a key the earlier layout used.
+    fn had(&self, bind: &Bind, held: Mod) -> bool {
+        self.scope == bind.scope
+            && self
+                .former_keys
+                .iter()
+                .flatten()
+                .any(|key| key.real(held).text() == bind.text)
+    }
+
     /// Whether its key, given `args`, acts as the Person (ADR 0083,
     /// decision 3): none when it does not; else the args given that make
     /// it so, none of them when it does whatever it is given.
@@ -778,10 +796,20 @@ fn renamed(id: &str) -> Cow<'_, str> {
     Cow::Owned(parts().map(task).collect())
 }
 
-/// The action a line of keys.toml runs by `id`, and where it is among the
-/// manifests' actions: by its id now or one it had before, spaces around
-/// it aside. The look finds a line's action by it alone, so what checks a
-/// line finds the action the line runs.
+/// The card kept three shortcuts of the previous layout, including
+/// the Person's bindings (#3927). Only a key follows them. An act by
+/// the original id still names the original operation (#5050).
+pub fn key_target(id: &str) -> &str {
+    match id.trim() {
+        "pane.next-height" => "column.previous-width",
+        "pane.focus-up-or-workspace" => "pane.focus-up",
+        "pane.focus-down-or-workspace" => "pane.focus-down",
+        name => name,
+    }
+}
+
+/// The action by id or an earlier name, and its index in the manifests.
+/// A key's caller passes its `key_target`, an act the id as given.
 pub fn action_named<'a>(manifests: &'a Manifests, id: &str) -> Option<(usize, &'a Action)> {
     let id = renamed(id.trim());
     // A name that became a verb of Banda's runs the action that answers it.
@@ -896,7 +924,10 @@ pub fn in_force(
         // A key bound, or freed, leaves the action that had it there.
         match taken.remove(&(scope, bind.text.clone())) {
             Some(had) => out[had].keys.retain(|key| key.text() != bind.text),
-            None if index.is_none() && !retired(bind, keys.held) => {
+            None if index.is_none()
+                && !retired(bind, keys.held)
+                && !actions.iter().any(|action| action.had(bind, keys.held)) =>
+            {
                 problems.push(say(
                     "no Banda key is here with this mod, so it frees nothing".to_owned(),
                 ));
@@ -906,6 +937,15 @@ pub fn in_force(
         let Some(index) = index else {
             continue;
         };
+        // An older binding to an operation outside the card never ran.
+        // Leave the key free instead of reviving a default such as Close.
+        if actions[index].former_keys.is_some() {
+            problems.push(say(format!(
+                "{} runs only by `banda act`. This key stays free",
+                actions[index].id
+            )));
+            continue;
+        }
         taken.insert((scope, bind.text.clone()), index);
         out[index].keys.push(KeyInForce {
             code: bind.code.clone(),
@@ -948,7 +988,7 @@ fn bound(manifests: &Manifests, bind: &Bind) -> Result<Option<usize>, String> {
     let Some(id) = bind.action.as_deref() else {
         return Ok(None);
     };
-    let Some((index, action)) = action_named(manifests, id) else {
+    let Some((index, action)) = action_named(manifests, key_target(id)) else {
         let id = renamed(id.trim());
         return Err(format!(
             "Banda has no action {id}; the key sheet lists them"
@@ -1257,6 +1297,7 @@ mod tests {
             section: "Columns".to_owned(),
             keys,
             family: None,
+            former_keys: None,
             unlisted: false,
             scope: None,
             args: None,
@@ -1542,6 +1583,7 @@ mod tests {
                     ..Declared::default()
                 }],
                 family: None,
+                former_keys: None,
                 unlisted: false,
                 scope: Some("sidebar".to_owned()),
                 args: None,
@@ -1614,6 +1656,7 @@ mod tests {
                 section: "Sidebar".to_owned(),
                 keys,
                 family: None,
+                former_keys: None,
                 unlisted: false,
                 scope: Some("sidebar".to_owned()),
                 args: None,
@@ -1659,6 +1702,7 @@ mod tests {
                 ..Declared::default()
             }],
             family: None,
+            former_keys: None,
             unlisted: false,
             scope: Some("launcher".to_owned()),
             args: None,
