@@ -86,13 +86,32 @@ test("the bounds are the file's: the app holds a long draft whole while it lives
   expect(drafts(native, "one").of("a")).toHaveLength(LONGEST)
 })
 
+test.each([true, false])(
+  "another invitation for the same device keeps even what did not fit on disk (legacy: %s)",
+  (legacy) => {
+    const native = fakeNative()
+    const current = drafts(native, "one", legacy)
+    current.keep("oldest", "keep me")
+    for (let i = 1; i < MOST; i++) current.keep(String(i), "x")
+    const long = "x".repeat(LONGEST + 1)
+    current.keep("new", long)
+    current.save()
+    const again = current.afterPair("one")
+    expect(again.of("oldest")).toBe("keep me")
+    expect(again.of("new")).toBe(long)
+    again.keep("new", "edited after pairing")
+    expect(drafts(native, "one").of("new")).toBe("edited after pairing")
+    if (legacy) expect(native.read("drafts.json")).not.toContain("edited")
+  }
+)
+
 test("another pairing cannot see an old Task or the new Task draft", () => {
   const native = fakeNative()
   native.write("drafts.json", JSON.stringify([["a", "from an older build"]]))
   const old = drafts(native, "one", true)
   expect(old.of("a")).toBe("from an older build")
   old.save()
-  const other = drafts(native, "two")
+  const other = old.afterPair("two")
   expect(other.of("a")).toBe("")
   other.keep("a", "second")
   drafts(native, "one").keep("new", "first")
