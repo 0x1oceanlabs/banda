@@ -7,8 +7,8 @@
 //! That engine keeps no relay: a machine handed by its relay alone, which
 //! it writes again, comes back with no road, and is read as none.
 //!
-//! Beside what a window handed, `said.json` keeps the roads each machine
-//! handed says it has itself (`Said`), by its host key, as a hold heard
+//! Beside what a window handed or brought by ssh, `said.json` keeps
+//! the roads each machine says it has (`Said`), by its host key, as a hold heard
 //! them there: a road the window handed none of, as the relay of one
 //! joined at its door, or the door on the tailnet of one joined through
 //! its relay. What a window handed it proved, or the Person wrote, so
@@ -113,7 +113,7 @@ pub struct Unhand {
     pub(crate) host_key: String,
 }
 
-/// The roads a machine handed says it has, itself (`network.shown`
+/// The roads a machine handed or brought says it has, itself (`network.shown`
 /// there): its first door on the tailnet, and its relay.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct Said {
@@ -123,7 +123,7 @@ pub(crate) struct Said {
     pub(crate) relay: Option<String>,
 }
 
-/// What machines handed say of their own roads, by host key, as
+/// What machines handed or brought say of their own roads, by host key, as
 /// `said.json` keeps it.
 pub(crate) type Says = HashMap<String, Said>;
 
@@ -305,6 +305,11 @@ impl crate::Paired {
         let had = one.machines.len();
         one.machines.retain(|machine| machine.host_key != host_key);
         if one.machines.len() == had {
+            // The window removes its row before asking to unhand it. An
+            // ssh row has no hand to write, but its listeners must reread.
+            if self.brought_as(host_key, &one.key).is_some() {
+                self.0.kept.send_modify(|kept| *kept += 1);
+            }
             return Ok(one.clone());
         }
         let let_go = one.clone();
@@ -334,7 +339,9 @@ impl crate::Paired {
     /// joined: as it was handed, the device that machine paired with it,
     /// which is all it knows (#3352), and by a road it says itself where it
     /// was handed none. A member it was handed keeps the name
-    /// it was handed by, which the device knows it by. None for one this
+    /// it was handed by, which the device knows it by. A row brought by
+    /// ssh for this device has the roads the machine says it has, unless
+    /// the log knows that machine already. None for one this
     /// machine lets in no more, and for a caller that is no device.
     pub(crate) fn reached(&self, device: Option<DeviceId>) -> Vec<Machine> {
         self.reached_of(|one| Some(one.id) == device)
@@ -349,6 +356,7 @@ impl crate::Paired {
     }
 
     fn reached_of(&self, it: impl Fn(&PairedDevice) -> bool) -> Vec<Machine> {
+        let brought = self.brought_rows();
         // The log before the devices, as in settle. Only its in-memory
         // view distinguishes a withdrawn relay from one never named.
         let log = self.0.log.lock().unwrap();
@@ -381,18 +389,36 @@ impl crate::Paired {
             })
             .collect();
         let says = self.0.says.lock().unwrap();
-        let more: Vec<Machine> = (device.machines.iter())
+        let mut more: Vec<_> = (device.machines.iter())
             .filter(|one| !(machines.iter()).any(|member| member.host_key == one.host_key))
-            .map(|one| {
-                let said = says.get(&one.host_key);
-                Machine {
-                    door: one.door.clone().or_else(|| said?.door.clone()),
-                    relay: one.relay.clone().or_else(|| said?.relay.clone()),
-                    ..one.clone()
-                }
-            })
+            .cloned()
             .collect();
-        machines.extend(more);
+        // A row belongs to one device. The log speaks for its members,
+        // even one removed or one that no longer names any road.
+        let mut seen: HashSet<_> = log.read().machines.iter().map(|one| &one.key).collect();
+        let handed = more.len();
+        for row in &brought {
+            if !device.brings(&row.key) || row.host_key == here || !seen.insert(&row.host_key) {
+                continue;
+            }
+            // A hand from before a new pairing still names the machine
+            // and its roads, but ssh just heard which device it is there.
+            let had = more[..handed]
+                .iter_mut()
+                .find(|one| one.host_key == row.host_key);
+            if let Some(had) = had {
+                had.device = row.device;
+            } else if says.contains_key(&row.host_key) {
+                more.push(row.machine());
+            }
+        }
+        for mut machine in more {
+            if let Some(said) = says.get(&machine.host_key) {
+                machine.door = machine.door.or_else(|| said.door.clone());
+                machine.relay = machine.relay.or_else(|| said.relay.clone());
+            }
+            machines.push(machine);
+        }
         // A member with no roads left can still be in the handed list.
         // Neither the hand nor a hold restores a relay it withdrew (#3086).
         let withdrawn: HashSet<_> = (log.read().signing())
@@ -409,11 +435,10 @@ impl crate::Paired {
         machines
     }
 
-    /// Keeps what the machine handed of `host_key` says of its roads, as a
-    /// hold heard it there: a door and a relay of the forms a window hands,
-    /// each other one as none. Whether that changed what is kept. What is
-    /// kept is of machines some device is handed, and only once written,
-    /// as `known` is.
+    /// What a hold heard at `host_key`, a door and a relay of the forms a
+    /// window hands, each other one as none. Whether that changed what is
+    /// kept. Keep only machines a device was handed or brought, and only
+    /// once written, as `known` is.
     pub(crate) fn says_roads(&self, host_key: &str, said: Said) -> Result<bool, Refusal> {
         let said = Said {
             door: said.door.filter(|door| crate::door_host(door).is_some()),
@@ -429,7 +454,10 @@ impl crate::Paired {
         let handed = |key: &String| {
             (known.iter()).any(|one| one.machines.iter().any(|machine| &machine.host_key == key))
         };
-        says.retain(|key, _| handed(key));
+        let brought = self.0.brought.lock().unwrap();
+        let rows: HashSet<_> = brought.iter().map(|one| &one.host_key).collect();
+        says.retain(|key, _| rows.contains(key) || handed(key));
+        drop(brought);
         drop(known);
         keep_json(&self.0.said_file, &says).map_err(crate::internal)?;
         *self.0.says.lock().unwrap() = says;

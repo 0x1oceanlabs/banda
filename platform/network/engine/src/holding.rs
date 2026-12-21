@@ -176,6 +176,21 @@ pub(crate) struct AskedThere {
 }
 
 impl Paired {
+    /// Learn the roads on the session held there, including by ssh. An
+    /// answer replaces the last one, even when it names no road. A failed
+    /// read leaves it alone. A member says its roads in the log.
+    pub(crate) async fn learn_roads(&self, session: &mut dyn Welcomed, host_key: &str) {
+        if self.is_other(host_key) {
+            return;
+        }
+        let said = says_there(session)
+            .await
+            .and_then(|said| self.says_roads(host_key, said).map_err(|no| no.message));
+        if let Err(why) = said {
+            tracing::debug!(machine = %host_key, %why, "a machine held says no roads of its own here");
+        }
+    }
+
     /// What the hold of `at` says, heard: the one there is, else a new one
     /// of the device of `seed`'s key at the machine of `host_key`. With
     /// `wanted`, it goes by ssh too from here on.
@@ -493,7 +508,13 @@ impl Holding {
     fn machine(&self) -> Option<Machine> {
         (self.paired.reached_by(&self.at.0).into_iter())
             .find(|one| one.host_key == self.host_key)
-            .or_else(|| (self.paired).brought_as(&self.host_key, &self.seed.public_text()))
+            .or_else(|| self.row())
+    }
+
+    /// The pairing learned by ssh, even when this hold goes by a door.
+    fn row(&self) -> Option<Machine> {
+        self.paired
+            .brought_as(&self.host_key, &self.seed.public_text())
     }
 
     /// Ends the hold where nobody hears it any more; else, as one came to
@@ -616,8 +637,12 @@ impl Holding {
         pings.set_missed_tick_behavior(MissedTickBehavior::Delay);
         // Within the first ping's wait, so a road that dies meanwhile is
         // found as soon. A go by ssh asked it already.
-        if road != Road::Ssh {
-            self.learn(session.as_mut(), machine).await;
+        // A row's roads can both change, even when it still has both.
+        let short = machine.door.is_none() || machine.relay.is_none();
+        if road != Road::Ssh && (short || self.row().is_some()) {
+            self.paired
+                .learn_roads(session.as_mut(), &self.host_key)
+                .await;
         }
         // A door with no address the page opens is not asked again.
         let door = machine.door.as_deref().and_then(socket);
@@ -727,26 +752,6 @@ impl Holding {
         }
         if carried.relay.is_some() && now.is_some_and(|now| now.relay == carried.relay) {
             self.left = Some(self.carried(carried.relay.take()));
-        }
-    }
-
-    /// Asks a machine handed a road short, on the session held there, the
-    /// roads it says it has itself, and keeps them (`Paired::says_roads`):
-    /// one it was handed none of changes the record, which ends this road,
-    /// as any change does, and the next go goes by it too. One that does
-    /// not say them is reached as it was handed; a member says them in the
-    /// log, and one handed both needs none.
-    async fn learn(&self, session: &mut dyn Welcomed, machine: &Machine) {
-        let short = machine.door.is_none() || machine.relay.is_none();
-        if !short || self.paired.is_other(&self.host_key) {
-            return;
-        }
-        let said = says_there(session).await.and_then(|said| {
-            let kept = self.paired.says_roads(&self.host_key, said);
-            kept.map_err(|no| no.message)
-        });
-        if let Err(why) = said {
-            tracing::debug!(machine = %self.host_key, %why, "a machine held says no roads of its own here");
         }
     }
 
@@ -866,7 +871,7 @@ async fn ends(line: &mut Option<Line>) -> i32 {
 
 /// The roads the machine of `session` says it has itself, asked there
 /// (`network.shown`).
-pub(crate) async fn says_there(session: &mut dyn Welcomed) -> Result<Said, String> {
+async fn says_there(session: &mut dyn Welcomed) -> Result<Said, String> {
     let asked = tokio::time::timeout(PINGS_EVERY, session.ask("network.shown", json!({})));
     let shown: ShownRoads = match asked.await {
         Ok(Ok(answer)) => serde_json::from_value(answer).map_err(|error| error.to_string())?,
@@ -1572,6 +1577,65 @@ mod tests {
         // Kept on disk with it, for the engine's next start.
         let again = Paired::open(dir.path(), banda_kernel::PersonId::new()).unwrap();
         assert_eq!(roads_of(&again), said);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_row_held_at_its_door_refreshes_both_roads_without_another_ssh() {
+        let (_dir, paired, seed, device) = crate::bringing::tests::at_arc(true);
+        let old = Said {
+            door: Some(DOOR.to_owned()),
+            relay: Some("https://relay.example.net".to_owned()),
+        };
+        paired.says_roads(&host(), old.clone()).unwrap();
+        // A session that gives no answer leaves both roads as they were.
+        let mut silent = Session::of([]);
+        paired.learn_roads(silent.as_mut(), &host()).await;
+        assert_eq!(paired.0.says.lock().unwrap()[&host()], old);
+
+        let roads = Arc::new(Roads::default());
+        let moved = "https://new.example.ts.net";
+        *roads.shown.lock().unwrap() = Some(json!({
+            "machines": [{ "here": true, "doors": [moved] }],
+        }));
+        paired.goes_by(roads.clone());
+        let at = (SecretKey::from_bytes(&seed.0).public(), at().1);
+        // This hold asks for no ssh. It still refreshes the row's roads.
+        let mut hears = paired.held_at(at, &host(), &seed, roads.clone(), None);
+        heard(&mut hears, |held| held.address == socket(moved)).await;
+        let reached = paired.reached(Some(device));
+        assert_eq!(reached[0].door.as_deref(), Some(moved));
+        assert_eq!(reached[0].relay, None);
+        assert_eq!(*roads.asked.lock().unwrap(), [DOOR, moved]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_row_edited_away_tells_whoever_hears_its_machines_as_main_lets_go() {
+        let (dir, paired, seed, device) = crate::bringing::tests::at_arc(true);
+        paired.goes_by(Arc::new(Roads::default()));
+        let said = Said {
+            door: Some(DOOR.to_owned()),
+            relay: None,
+        };
+        paired.says_roads(&host(), said).unwrap();
+        let mut row = paired
+            .bring(crate::Bring {
+                name: "arc".to_owned(),
+                seed,
+                start: false,
+                was: None,
+            })
+            .unwrap();
+        tokio::time::timeout(WAITS_LONG, async {
+            while row.recv().await.unwrap()["reach"]["state"] != "live" {}
+        })
+        .await
+        .unwrap();
+        let mut machines = paired.machines_of(Some(device));
+        assert_eq!(machines.recv().await.unwrap()[0]["name"], "arc");
+        std::fs::write(dir.path().join("hosts.toml"), "").unwrap();
+        drop(row);
+        let next = tokio::time::timeout(Duration::from_secs(1), machines.recv()).await;
+        assert_eq!(next.unwrap().unwrap(), json!([]));
     }
 
     /// What is asked of a hold is asked on the session it keeps there,
