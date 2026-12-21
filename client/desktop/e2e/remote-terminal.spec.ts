@@ -19,7 +19,6 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   type Arc,
-  leftNothingRunning,
   newArc,
   openedFromArc,
   put,
@@ -28,7 +27,15 @@ import {
   shot,
   withArc,
 } from "./arc"
-import { atDoor, openNew, read, toastsOf, type Window } from "./window"
+import {
+  atDoor,
+  nextCard,
+  openTask,
+  read,
+  sidebarOf,
+  toastsOf,
+  type Window,
+} from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -44,15 +51,8 @@ test.afterEach(async () => {
 /** The title of arc's Thread in its Project "banda". */
 const TITLE = "Bench the terminal"
 
-const sidebarOf = (page: Page) =>
-  page.getByRole("complementary", { name: "Sidebar" })
-
-/** arc's part of the sidebar: its label and what it holds. */
-const arcOf = (page: Page) =>
-  sidebarOf(page).getByRole("group", { name: "arc", exact: true })
-
-/** The window, arc's Project "banda" and its Thread open, from arc's part
- * of the sidebar; arc's engine runs apart from the window's ssh, so a
+/** The window, arc's Project "banda" and its Task open from its line;
+ * arc's engine runs apart from the window's ssh, so a
  * link that goes leaves it, and its terminals, running. */
 async function onArc() {
   arc = newArc({ latency: 40 })
@@ -65,20 +65,22 @@ async function onArc() {
   await expect
     .poll(() => arc!.states(project).find(([one]) => one === TITLE)?.[1])
     .toBe("done")
-  window = await withArc(arc, { old: true })
+  window = await withArc(arc)
   const { page } = window
-  await arcOf(page).getByText(TITLE).click()
-  const thread = page.getByRole("region", { name: TITLE, exact: true })
+  const thread = await openTask(page, TITLE)
   await expect(thread.getByText(`You said: ${TITLE}`)).toBeVisible()
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   return { page, thread, composer, project, folder }
 }
 
-/** A terminal on arc's Project from a new tile by its Thread: its screen,
- * running. */
+/** A terminal on arc's Project beside its Task, from the card's +: its
+ * screen, running. */
 async function terminalOn(page: Page, composer: Locator) {
   await composer.focus()
-  await openNew(page, "Terminal")
+  await nextCard(page)
+    .getByRole("button", { name: "Open beside the Agent" })
+    .click()
+  await page.getByRole("menuitem", { name: "Terminal", exact: true }).click()
   const screen = page.getByRole("region", { name: "Terminal screen" })
   await expect(screen).toHaveAttribute("data-state", "running")
   return screen
@@ -268,8 +270,6 @@ test("a terminal closed on arc, in no network of this machine's, says its shell 
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, composer, folder } = await onArc()
   const screen = await terminalOn(page, composer)
-  // It took the place of an empty tile, which ran nothing (#3936).
-  await leftNothingRunning(page)
   await screen.click()
   await run(page, "echo $$ > shell.pid")
   await expect.poll(() => inFolder(folder, "shell.pid")).toMatch(/^\d+\n$/)
@@ -278,15 +278,13 @@ test("a terminal closed on arc, in no network of this machine's, says its shell 
   expect(runs()).toBe(true)
 
   arc!.blackhole(true)
-  const tile = page.locator("section[data-tile]").filter({ has: screen })
   await expect(pillOf(page, screen)).toHaveText("arc is away", {
     timeout: 60_000,
   })
-  await tile
+  await nextCard(page)
     .getByRole("button", { name: /^Close / })
-    .first()
     .click()
-  await expect(tile).toHaveCount(0)
+  await expect(screen).toHaveCount(0)
   await expect(runsOn(page)).toHaveText(
     "Still running on arc: it is not in your network. Add it in Settings → Machines."
   )
@@ -346,11 +344,14 @@ test("opened while arc is away and pressed on, arc back with no shell: the words
     timeout: 60_000,
   })
   await screen.click()
-  await page.keyboard.press("KeyA")
   const refused = screen
     .locator("..")
     .getByText("arc is away: your typing was not sent.")
-  await expect(refused).toBeVisible()
+  // Again until it says so: the screen is a moment in the making.
+  await expect(async () => {
+    await page.keyboard.press("KeyA")
+    await expect(refused).toBeVisible({ timeout: 500 })
+  }).toPass()
 
   arc!.blackhole(false)
   await expect(pillOf(page, screen)).toHaveCount(0, { timeout: 90_000 })
@@ -381,7 +382,7 @@ test("a terminal restored while arc is held, then arc back: the same shell, and 
   const { dir } = window!
   await page.evaluate(() => localStorage.removeItem("banda.starts"))
   await window!.app.close()
-  window = await withArc(arc!, { old: true, dir })
+  window = await withArc(arc!, { dir })
   const again = window.page
   const restored = again.getByRole("region", { name: "Terminal screen" })
   await expect(pillOf(again, restored)).toHaveText("arc is away", {
@@ -425,7 +426,15 @@ test("Banda restarted on arc: the terminal says its shell ended with Banda, star
   await expect(pill).toContainText("Banda is stopped on arc", {
     timeout: 60_000,
   })
-  await arcOf(page).getByRole("button", { name: "Start" }).click()
+  await sidebarOf(page)
+    .getByRole("button", { name: /^Machines: / })
+    .click()
+  await page
+    .getByRole("dialog", { name: "Machines" })
+    .getByRole("group", { name: "arc", exact: true })
+    .getByRole("button", { name: "Start" })
+    .click()
+  await page.keyboard.press("Escape")
   await expect(pill).toHaveCount(0, { timeout: 60_000 })
   await expect(screen).toHaveAttribute("data-state", "restarted", {
     timeout: 30_000,

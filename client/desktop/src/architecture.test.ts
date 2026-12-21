@@ -535,7 +535,6 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["placing.spec.ts", 6],
   ["problems.spec.ts", 3],
   ["remote-panes.spec.ts", 2],
-  ["remote-terminal.spec.ts", 2],
   ["roma-day.spec.ts", 12],
   ["settings.spec.ts", 6],
   ["sidebar-card.spec.ts", 8],
