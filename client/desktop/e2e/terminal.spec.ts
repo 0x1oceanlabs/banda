@@ -2,9 +2,9 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import {
-  newTerminal,
   read as readFile,
   startWindow,
+  terminalIn,
   type Window,
   atDoor,
 } from "./window"
@@ -16,12 +16,12 @@ test.afterEach(async () => {
 })
 
 test("a terminal's right click copies, pastes, selects all, clears and acts on a link", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
   const project = join(dir, "root", "Work")
   const read = (name: string) => readFile(join(project, name))
   const clipboard = () => window.clipboard.text()
-  const screen = await newTerminal(page)
+  const screen = await terminalIn(window)
   writeFileSync(join(project, "notes.txt"), "Notes\n")
   await screen.click()
   // The path on the first row, then the prompt.
@@ -112,10 +112,10 @@ test("a terminal's right click copies, pastes, selects all, clears and acts on a
 })
 
 test("Ctrl with + − 0 zooms a terminal, and the shell hears its new size", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
   const project = join(dir, "root", "Work")
-  const screen = await newTerminal(page)
+  const screen = await terminalIn(window)
   await screen.click()
   // The columns the shell has, once its size settled: the badge is gone.
   const badge = page.getByRole("status", { name: "Zoom" })
@@ -142,10 +142,10 @@ test("Ctrl with + − 0 zooms a terminal, and the shell hears its new size", asy
 })
 
 test("Ctrl+Shift+F finds in a terminal's scrollback, steps from the newest, and Escape gives the keys back (#1833)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
   const project = join(dir, "root", "Work")
-  const screen = await newTerminal(page)
+  const screen = await terminalIn(window)
   await screen.click()
   // More rows than it shows, so the first is in its scrollback.
   await page.keyboard.type(
