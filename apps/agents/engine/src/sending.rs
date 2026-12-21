@@ -574,6 +574,12 @@ pub(crate) struct Send {
     #[ts(optional = nullable)]
     #[schemars(skip)]
     pub(crate) replies: Option<ItemId>,
+    /// The Question in a Task that the Person is discussing in its side
+    /// chat. Only its entry is kept. This never answers it (ADR 0209).
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    #[schemars(skip)]
+    pub(crate) discusses: Option<ItemId>,
 }
 
 /// What a Person writes to an Agent: text, images, or both.

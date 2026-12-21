@@ -1967,8 +1967,16 @@ impl Agents {
             copy,
             arc,
             replies,
+            discusses,
         } = params;
         rules::message::may_send(&text, &images)?;
+        if discusses.is_some()
+            && (thread.is_none() || !matches!(call.participant(), Participant::Person(_)))
+        {
+            return Err(Refusal::invalid(
+                "A Person discusses a Question in a side chat.",
+            ));
+        }
         if let Some(arc) = &arc {
             arcs::may_start(&call, thread, arc).await?;
         }
@@ -2026,6 +2034,9 @@ impl Agents {
                 };
                 let how = (settings, steer, replies);
                 let sent = send(tx, author, target, message, how, by, &fence)?;
+                if let (Some(item), Some(question)) = (sent.item, discusses) {
+                    store::sides::discuss(tx.sql(), sent.thread, item, question)?;
+                }
                 if let (Some(item), Some(written)) = (sent.item, &written) {
                     store::keep_written_from(tx.sql(), item, written)?;
                 }

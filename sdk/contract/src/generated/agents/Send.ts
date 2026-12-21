@@ -64,4 +64,9 @@ arc?: NewArc | null,
  * it first, and a window draws it as a quote over it (#2742, row 68).
  * A window says it.
  */
-replies?: ItemId | null, };
+replies?: ItemId | null, 
+/**
+ * The Question in a Task that the Person is discussing in its side
+ * chat. Only its entry is kept. This never answers it (ADR 0209).
+ */
+discusses?: ItemId | null, };

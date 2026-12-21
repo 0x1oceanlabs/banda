@@ -45,8 +45,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   out, and so every list, count, card and Arc; `listing::asking` puts what
   it asks with its Task's Questions, and `standing::moved` says the Task's
   row again as a side chat's facts move it. Each message to it goes with
-  `side_prompt` before it (`effects/prompting.rs`). It is deleted with its
-  Task, and a Task that moves leaves it a Task (`to_project::leave_sides`). In the
+  `side_prompt` before it (`effects/prompting.rs`). When a Person opens it
+  from a Question, `agents.send.discusses` names that entry on each message.
+  Only its ID is kept (`agents_items.side_question`). The store checks
+  that the Question belongs to this Task. The Agent reads the open card's
+  words as a quote, without the draft or an answer. A side chat is deleted
+  with its Task, and a Task that moves leaves it a Task (`to_project::leave_sides`). In the
   window it is the Pane `agents.side` (`thread/SidePane.tsx`), the Task's
   own drawn under another kind, which the item action `agents.side.open`
   opens in the Task's Group: from the card's +, its menus and `/side`.

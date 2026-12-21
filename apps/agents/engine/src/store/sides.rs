@@ -1,7 +1,7 @@
 //! The link from a side chat to its Task and the turn it knows (ADR 0209).
 
-use crate::model::{ThreadId, TurnId};
-use banda_kernel::Error;
+use crate::model::{Body, ItemId, QuestionState, ThreadId, TurnId};
+use banda_kernel::{Error, Refusal};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// What a side chat is called, in its tab and where it asks.
@@ -14,6 +14,59 @@ pub(crate) fn of(sql: &Connection, thread: ThreadId) -> Result<Option<ThreadId>,
         .query_row(params![thread], |row| row.get(0))
         .optional()?
         .flatten())
+}
+
+/// Keep the reference on the message itself. Another window may be
+/// discussing another Question in this same tab, or a turn may wait.
+pub(crate) fn discuss(
+    sql: &Connection,
+    side: ThreadId,
+    message: ItemId,
+    question: ItemId,
+) -> Result<(), Error> {
+    // The parent may have moved or rewound past this entry since the
+    // window sent the message. Keep the Person's words without a quote.
+    let Some((owner, item)) = super::item(sql, question)? else {
+        return Ok(());
+    };
+    if of(sql, side)? == Some(owner)
+        && matches!(item.body, Body::Question { app, .. } if app.as_deref() == Some(crate::own_asks::APP))
+    {
+        sql.execute(
+            "UPDATE agents_items SET side_question = ?2 WHERE id = ?1",
+            params![message, question],
+        )?;
+        return Ok(());
+    }
+    Err(Refusal::invalid("Discuss a Question of the side chat's own Task.").into())
+}
+
+/// Read the live card, never a copy or the Person's answer. A Question
+/// closed while a message waited no longer goes before it.
+pub(crate) fn discussed(
+    sql: &Connection,
+    task: ThreadId,
+    message: ItemId,
+) -> Result<Option<Body>, Error> {
+    let question: Option<ItemId> = sql.query_row(
+        "SELECT side_question FROM agents_items WHERE id = ?1",
+        params![message],
+        |row| row.get(0),
+    )?;
+    if let Some(id) = question
+        && let Some((owner, item)) = super::item(sql, id)?
+        && task == owner
+        && matches!(
+            item.body,
+            Body::Question {
+                state: QuestionState::Open,
+                ..
+            }
+        )
+    {
+        return Ok(Some(item.body));
+    }
+    Ok(None)
 }
 
 /// The side chats of `task`, the first made first.

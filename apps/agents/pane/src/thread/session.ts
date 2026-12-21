@@ -58,6 +58,7 @@ import { useLooking } from "./looking"
 import { imagesOf, tellBack, whenBackTitle } from "./WhenBack"
 import { putBack, useDraftKey } from "../composer/drafts"
 import { asked, declined } from "./asks"
+import { discussing } from "./Outcome"
 import { setUpOf } from "@banda/ui/components/no-history"
 import {
   endedTurn,
@@ -539,6 +540,7 @@ export function useThreadSession({
     replies?: string,
     told?: (why: string) => void
   ) => {
+    const discussion = discussing(project, thread, state?.sideOf)
     const no = state && declined(state)
     if (no && text && (await answer(no.item, no.choice)) === undefined) {
       told?.(UNANSWERED)
@@ -567,6 +569,7 @@ export function useThreadSession({
           // as its Project's settings say.
           ...(copy !== undefined && { copy }),
           ...(newArc && { arc: newArc }),
+          ...discussion,
           ...(replies && { replies }),
         },
         target
@@ -636,6 +639,7 @@ export function useThreadSession({
             settings: null,
             steer: false,
             from,
+            ...discussing(project, thread, state?.sideOf),
             ...(replies && { replies }),
           },
           // Fixed now: each send of it is this one command.
