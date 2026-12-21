@@ -7,7 +7,7 @@
 Choose your agents. Connect your computers. Keep your work yours.
 
 [**Download**](https://banda.so/#install) ·
-[Watch the demo (23s, MP4)](https://raw.githubusercontent.com/0x1oceanlabs/banda/main/docs/images/basement-radio.mp4) ·
+[Watch Basement Radio (24s, MP4)](https://raw.githubusercontent.com/0x1oceanlabs/banda/main/docs/images/basement-radio.mp4) ·
 [Install](#install-it) ·
 [Team setup](docs/team-server.md) · [Contributing](CONTRIBUTING.md)
 
