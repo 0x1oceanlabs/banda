@@ -1297,7 +1297,6 @@ dependencies = [
 name = "banda-theme"
 version = "0.1.0"
 dependencies = [
- "banda-kernel",
  "banda-system",
  "schemars 1.2.3",
  "serde",
