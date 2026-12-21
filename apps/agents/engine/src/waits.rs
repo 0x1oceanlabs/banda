@@ -271,13 +271,20 @@ pub fn ended_elsewhere(
         return Ok(());
     };
     let meant = meant(None, to.as_deref());
+    let task = Some(on);
     match news {
-        Some(news) => tell_news(tx, thread, news, &meant, None)?,
-        // Its answer came by itself, or what it replied is left out: what
-        // its Agent meant to do is told still.
+        Some(news) => {
+            let says = of_task("ended its turn or left");
+            tell_both(tx, thread, &says, Some(news), task, &meant, None)?;
+        }
+        // Its answer came by itself: what its Agent meant to do is told
+        // still.
         None if !meant.is_empty() => {
-            let ended = format!("The watch on Task {on} ended.");
-            tell_news(tx, thread, &ended, &meant, None)?;
+            let (says, ended) = (
+                of_task("answered it"),
+                format!("The watch on Task {on} ended."),
+            );
+            tell_both(tx, thread, &says, Some(&ended), task, &meant, None)?;
         }
         None => {}
     }
@@ -314,15 +321,22 @@ pub fn turn_ended(
         "{} {ended}",
         watch_ended(tx, turn.thread, "ended its turn")?
     );
+    let says = of_task(match state {
+        state if state.done() => "ended its turn",
+        TurnState::Stopped => "ended its turn, which was stopped",
+        _ => "ended its turn, which failed",
+    });
+    let task = Some(turn.thread);
     for (waiter, _, to) in waiting {
         let meant = meant(None, to.as_deref());
         match turn.answers() == Some(waiter) {
-            false => tell_news(tx, waiter, &news, &meant, None)?,
+            false => tell_both(tx, waiter, &says, Some(&news), task, &meant, None)?,
             // Its answer comes whole by itself; what its Agent meant to do
             // is told beside it.
             true if !meant.is_empty() => {
                 let answered = watch_ended(tx, turn.thread, "answered you")?;
-                tell_news(tx, waiter, &answered, &meant, None)?;
+                let says = of_task("answered it");
+                tell_both(tx, waiter, &says, Some(&answered), task, &meant, None)?;
             }
             true => {}
         }
@@ -359,9 +373,11 @@ pub fn task_gone(
         return Ok(());
     }
     let news = watch_ended(tx, thread, how)?;
+    let says = of_task(how);
     for (waiter, _, to) in waiting {
         if store::archived(tx.sql(), waiter)?.is_none() {
-            tell_news(tx, waiter, &news, &meant(None, to.as_deref()), None)?;
+            let meant = meant(None, to.as_deref());
+            tell_both(tx, waiter, &says, Some(&news), Some(thread), &meant, None)?;
         }
         wait(tx, by, waiter, (TASK, &subject, None), None)?;
     }
@@ -385,6 +401,13 @@ fn own_waits_end(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(
         emit(tx, by, thread, &Fact::WaitEnded { source, subject })?;
     }
     Ok(())
+}
+
+/// What a Person reads where the wait on a Task ended as it did `what`:
+/// a sentence of their own, the Task by its ID beside it, where its Agent
+/// reads [`watch_ended`]'s (#4731).
+fn of_task(what: &str) -> String {
+    format!("A Task it waited on {what}.")
 }
 
 /// Banda's words that the watch on `thread` ended, as it did `what`.
@@ -688,10 +711,11 @@ fn tell_news(
 /// says which news that turn was on, in the App's word or the time's and
 /// none of the Task's (#3300). `heard` cuts an App's label.
 /// News joined into a turn that waits leaves that turn's as it was.
-/// What its Agent meant to do as the wait ended, `meant` ([`meant`]),
-/// goes after `says` whole: `says` is cut, never its words. Where
-/// `reads` is given, the Agent reads it in place of `says` (#4129, #4581);
-/// a line of one Task says which, `task` (#4613).
+/// Where `reads` is given, the Agent reads it in place of `says` (#4129,
+/// #4581); a line of one Task says which, `task` (#4613). What its Agent
+/// meant to do as the wait ended, `meant` ([`meant`]), is its own note:
+/// it goes after the Agent's line whole, never the Person's (#4731). The
+/// line is cut, never its words.
 fn tell_both(
     tx: &mut Tx<'_>,
     thread: ThreadId,
@@ -701,8 +725,9 @@ fn tell_both(
     meant: &str,
     news: Option<(&str, Vec<String>)>,
 ) -> Result<(), Error> {
-    let says = &format!("{}{meant}", short(says));
-    let reads = reads.map(|reads| format!("{}{meant}", short(reads)));
+    let reads = (reads.is_some() || !meant.is_empty())
+        .then(|| format!("{}{meant}", short(reads.unwrap_or(says))));
+    let says = &short(says);
     let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
     };
