@@ -215,10 +215,10 @@ export function QuestionCard({
     private: isPrivate,
   } = item.body
   const [folded, setFolded] = useState(false)
-  // An Agent's own Question on a page posts its answer there, on as each
-  // comes (#4297; Roma's B of 2026-12-18).
+  // An Agent's own Question on a page can post its answer there, off as
+  // each comes (#4297; Roma's words of 2026-12-21).
   const posts = on !== undefined && kept(item.body) && form !== undefined
-  const [posting, setPosting] = useState(true)
+  const [posting, setPosting] = useState(false)
   const post = posts && posting
   const answerPosted: Answer = (choice, values) =>
     onAnswer(choice, values, post)

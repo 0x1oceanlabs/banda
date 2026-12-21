@@ -1,8 +1,8 @@
 /**
  * A Person's answer to their Agent's Question, posted on the page it
- * decides (#3445, #4297; Roma's B of 2026-12-18).
+ * decides (#3445, #4297; Roma's B of 2026-12-18, off since 2026-12-21).
  *
- * `PostBlock`, over the answers of a Question with a page: a switch, on
+ * `PostBlock`, over the answers of a Question with a page: a switch, off
  * as each Question comes, "Also post on owner/repo#12" with whether the
  * page is public or private once pulls read it, and with it on, the words
  * whole as they go. The Person's own words on a public page are said to
