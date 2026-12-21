@@ -2123,8 +2123,12 @@ impl Agents {
 
     async fn rewind(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<(), Refusal> {
         let author = call.participant();
-        call.command(move |tx| marks::rewound(rewind(tx, author, turn)?, tx.sql()))
-            .await
+        call.command(move |tx| {
+            let thread = rewind(tx, author, turn)?;
+            divider::rewound(tx.sql(), thread)?;
+            marks::rewound(thread, tx.sql())
+        })
+        .await
     }
 
     async fn may_rewind(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<(), Refusal> {

@@ -13,7 +13,7 @@
 //! [`auto`] writes it.
 
 use crate::images::blocking;
-use crate::model::{Fact, Settings, ThreadId};
+use crate::model::{Fact, Settings, ThreadId, TurnId};
 use crate::rules::{message, title};
 use crate::{clearing, emit, store};
 use banda_kernel::{Error, Participant, Refusal, Tx};
@@ -29,23 +29,21 @@ pub struct AutoTitle {
     pub thread: ThreadId,
 }
 
-/// Queues [`AUTO`] for `thread` as its first turn ends done, once: none
-/// for a Thread its Person named, nor after a later turn; one that cleared
-/// the conversation is none (#4733). Its key is its own, so the Thread's next turn does not wait for it.
-pub fn after_first(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
-    if store::title_settled(tx.sql(), thread)? {
+/// Queues [`AUTO`] for `thread` as its first turn, `ended`, ends done,
+/// once: none for a Thread its Person named, nor after a later turn; one
+/// that cleared the conversation is none, and its end queues nothing
+/// (#4733, #5034). Its key is its own, so the Thread's next turn does not
+/// wait for it.
+pub fn after_first(tx: &mut Tx<'_>, thread: ThreadId, ended: TurnId) -> Result<(), Error> {
+    let settled = store::title_settled(tx.sql(), thread)?;
+    if settled || clearing::cleared(tx.sql(), thread, ended)? {
         return Ok(());
     }
-    let mut done = 0;
     for turn in store::turns(tx.sql(), thread)? {
-        let works = turn.state.done() && !clearing::cleared(tx.sql(), thread, turn.id)?;
-        done += usize::from(works);
-        if done > 1 {
-            break;
+        let another = turn.id != ended && turn.state.done();
+        if another && !clearing::cleared(tx.sql(), thread, turn.id)? {
+            return Ok(());
         }
-    }
-    if done != 1 {
-        return Ok(());
     }
     tx.enqueue(AUTO, &format!("title:{thread}"), &AutoTitle { thread })
 }

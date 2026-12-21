@@ -279,7 +279,7 @@ fn end(
     emit(tx, author, turn.thread, &ended)?;
     crate::memory::ended(tx, turn, state)?;
     if state == TurnState::Done {
-        crate::titles::after_first(tx, turn.thread)?;
+        crate::titles::after_first(tx, turn.thread, turn.id)?;
     }
     // The Tasks that wait for this one are told (ADR 0166, decision 5): not
     // of a clear, in which its Agent did nothing (#4733).

@@ -1578,6 +1578,14 @@ fn a_session_lost_is_told_once_where_to_read_what_was_said_and_what_it_owes() {
             let said = texts(&world.thread(&thread).await);
             let dividers = said.iter().filter(|text| text.contains("Afresh")).count();
             assert_eq!(dividers, 1, "{said:?}");
+            // Back at its first message, the session holds all there is:
+            // its Agent is told nothing, nor its divider afresh (#5034).
+            let first = world.thread(&thread).await.turns[0].id;
+            (world.on_turn("agents.rewind", &json!(first)).await).unwrap();
+            let (_, read) = ask_read(world, &thread).await;
+            assert_eq!(read, "what did you read");
+            let said = texts(&world.thread(&thread).await);
+            assert!(!said.iter().any(|text| text.contains("Afresh")), "{said:?}");
         },
     );
 }

@@ -193,6 +193,13 @@ mod tests {
             ..Offer::default()
         };
         assert!(!its_own("reset", &offer) && !its_own("new", &offer));
+        // A session that said no command of its own has only Banda's: its
+        // other names clear there too (#5034).
+        let banda = Offer {
+            slash_commands: offered(&[]),
+            ..Offer::default()
+        };
+        assert!(!its_own("reset", &banda) && !its_own("new", &banda));
         offer.slash_commands.push(slash("reset"));
         offer.skills.push(Skill {
             name: "new".to_owned(),
