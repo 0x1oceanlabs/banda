@@ -3211,7 +3211,7 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   expect(networkOf(onArc).machines).toHaveLength(1)
 })
 
-test("Settings → Machines, Show: only with another machine; how it shows on its cards changes them at once, at work too; a search lands on it, and Name this machine too names this one", async () => {
+test("Settings → Machines, Show: only with another machine; how it shows on its cards changes them at once, at work too; a search lands on it, and Show this machine too shows this one", async () => {
   test.setTimeout(shots ? 300_000 : 180_000)
   arc = newArc()
   const banda = await seed(arc)
@@ -3239,7 +3239,7 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   ).toBeVisible()
   await expect(show).toHaveCount(0)
   const search = settings.getByRole("textbox", { name: "Search settings" })
-  await search.fill("machine on rows")
+  await search.fill("another machine's icon")
   await expect(settings).toContainText("No setting says")
   await search.fill("")
   await settingsShot(page, "show-none")
@@ -3254,9 +3254,9 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   await expect(show).toContainText(
     "sidebar.toml on mac: how windows on mac name the machines."
   )
-  await expect(show).toContainText("How another machine shows on its rows.")
+  await expect(show).toContainText("Its name shows as you point at it.")
   await expect(show).toContainText(
-    "A label over mac's Projects, its name on its rows and in its Panes."
+    "mac's icon on its Tasks, and its name in its Panes."
   )
   await settingsScrolledTo(show)
   await settingsShot(page, "show-card")
@@ -3267,10 +3267,10 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   await expect(show).toBeVisible()
 
   // The search finds them now, and lands on the row, lit.
-  await search.fill("name this machine")
+  await search.fill("show this machine")
   await settings
     .getByRole("button")
-    .filter({ hasText: "Name this machine too" })
+    .filter({ hasText: "Show this machine too" })
     .click()
   await expect(
     settings
@@ -3289,35 +3289,38 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   await expect(line).toBeVisible()
   send(arc, banda, "Hosts over ssh, wait")
   await expect(lineOf(page, "Hosts over ssh, wait")).toBeVisible()
-  const choice = show.getByRole("radiogroup", { name: "Machine on rows" })
-  const pick = (words: string) =>
-    choice.getByRole("radio", { name: words, exact: true })
-  await expect(pick("Icon and name")).toHaveAttribute("aria-checked", "true")
+  const icon = show.getByRole("switch", {
+    name: "Another machine's icon on its Tasks",
+  })
+  await expect(icon).toBeChecked()
   await expect(mark).toHaveText("arc")
   await expect(mark.locator('[data-machine-icon="server"]')).toBeVisible()
   await shot(page, "show-rows-named")
-  await pick("Icon").click()
-  await expect
-    .poll(() => readFileSync(shownIn, "utf8"))
-    .toMatch(/rows = "icon"/)
-  await expect(pick("Icon")).toHaveAttribute("aria-checked", "true")
-  await expect(mark.locator('[data-machine-icon="server"]')).toBeVisible()
-  await shot(page, "show-rows-icon")
   // Off is on no line.
-  await pick("Off").click()
+  await icon.click()
+  await expect.poll(() => readFileSync(shownIn, "utf8")).toMatch(/rows = "off"/)
+  await expect(icon).not.toBeChecked()
   await expect(mark).toHaveCount(0)
   await expect(line).toBeVisible()
   await shot(page, "show-rows-off")
 
-  // Written by hand, the card follows.
-  writeFileSync(shownIn, 'group = "none"\n[machines]\nrows = "named"\n')
-  await expect(pick("Icon and name")).toHaveAttribute("aria-checked", "true")
+  await icon.click()
   await expect(mark).toHaveText("arc")
 
-  // Name this machine too: its rows, as the same choice has them, and its
+  // Written by hand, the card follows: either way with the icon is on.
+  for (const [rows, on] of [
+    ["off", false],
+    ["icon", true],
+  ] as const) {
+    writeFileSync(shownIn, `group = "none"\n[machines]\nrows = "${rows}"\n`)
+    await expect(icon).toBeChecked({ checked: on })
+    await expect(mark).toHaveCount(on ? 1 : 0)
+  }
+
+  // Show this machine too: its rows, as the same switch has them, and its
   // Panes' headers.
   writeFileSync(shownIn, 'group = "none"\n')
-  await show.getByRole("switch", { name: "Name this machine too" }).click()
+  await show.getByRole("switch", { name: "Show this machine too" }).click()
   await expect
     .poll(() => readFileSync(shownIn, "utf8"))
     .toMatch(/this-too = true/)
@@ -3325,9 +3328,9 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   const laptop = ours.locator('[data-machine-icon="laptop"]')
   await expect(laptop).toBeVisible()
   await shot(page, "show-this-too-inbox")
-  await pick("Off").click()
+  await icon.click()
   await expect(laptop).toHaveCount(0)
-  await pick("Icon and name").click()
+  await icon.click()
   await expect(laptop).toBeVisible()
   const thread = await openTask(page, "Sidebar for arc")
   await expect(

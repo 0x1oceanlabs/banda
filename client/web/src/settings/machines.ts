@@ -624,13 +624,12 @@ const SHOW_WORDS: Readonly<
   Record<string, { title: string; about: (name: string) => string }>
 > = {
   "machines.rows": {
-    title: "Machine on rows",
-    about: () => "How another machine shows on its rows.",
+    title: "Another machine's icon on its Tasks",
+    about: () => "Its name shows as you point at it.",
   },
   "machines.this-too": {
-    title: "Name this machine too",
-    about: (name) =>
-      `A label over ${name}'s Projects, its name on its rows and in its Panes.`,
+    title: "Show this machine too",
+    about: (name) => `${name}'s icon on its Tasks, and its name in its Panes.`,
   },
 }
 

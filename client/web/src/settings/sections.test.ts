@@ -17,7 +17,7 @@ import {
   switches,
 } from "./sections"
 
-test("another machine on rows is offered in the schema's words, as the Show card says them", () => {
+test("the file has three ways to show another machine on its rows, two of which the Show card's switch is (#4821)", () => {
   const row = rowsOf("sidebar.toml").find((one) => one.key === "machines.rows")
   expect(row?.control).toMatchObject({
     kind: "choice",
@@ -80,25 +80,25 @@ test("sidebar.toml's two machine keys show only in Machines, not in Sidebar, whi
 })
 
 test("a search finds the two machine keys, in the card's words, and lands on Machines", () => {
-  const first = search("machine on rows")[0]
+  const first = search("another machine's icon")[0]
   expect(first).toMatchObject({
     section: { id: "machines" },
-    row: { key: "machines.rows", title: "Machine on rows" },
+    row: { key: "machines.rows", title: "Another machine's icon on its Tasks" },
   })
   expect(parseLink(`${first.section.id}/${first.row.key}`)).toMatchObject({
     section: { id: "machines" },
     key: "machines.rows",
   })
-  expect(search("name this machine")[0]).toMatchObject({
+  expect(search("show this machine")[0]).toMatchObject({
     section: { id: "machines" },
-    row: { key: "machines.this-too", title: "Name this machine too" },
+    row: { key: "machines.this-too", title: "Show this machine too" },
   })
   expect(search("machines.this-too")).toHaveLength(1)
 })
 
 test("with one machine, a search finds neither key, as the section draws neither", () => {
-  expect(search("machine on rows", false)).toEqual([])
-  expect(search("name this machine", false)).toEqual([])
+  expect(search("another machine's icon", false)).toEqual([])
+  expect(search("show this machine", false)).toEqual([])
   // Other rows are found as before.
   expect(search("inbox.order", false).map((f) => f.row.key)).toContain(
     "inbox.order"

@@ -308,6 +308,10 @@ Machines) and `clip-notes.png`.
    - **Show**, in `sidebar.toml`, the Person's, so in every window of
      theirs: "Machine on rows: Icon and name / Icon / Off", and "Name this
      machine too".
+     _Amended 2026-12-21 (Roma, #4821): the new window's list draws a
+     machine as its icon, so Settings asks on or off, "Another machine's
+     icon on its Tasks", and "Show this machine too". The file keeps its
+     three ways while the old window draws the name._
 
 ## The words
 
