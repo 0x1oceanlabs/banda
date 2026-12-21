@@ -1,14 +1,8 @@
 import { Spinner } from "@banda/ui/components/spinner"
-import {
-  Trace,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from "@banda/ui/components/trace"
+import { Trace, TraceIcon, TraceLine } from "@banda/ui/components/trace"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { duration } from "@banda/ui/lib/words"
-import { useThreadAround } from "../thread/context"
 import { FADES } from "../entries/parts/RowTrigger"
 import type { Doing, Live } from "../thread/timeline"
 import type { LineFacts, LineProps } from "./types"
@@ -41,27 +35,11 @@ export function LiveTitle({
   facts: LineFacts
   failed?: boolean
 }) {
-  const { card } = useThreadAround()
-  // The old window also times the call (ADR 0058, decision 5).
-  const since = !card && doing?.kind === "calling" ? doing.since : undefined
-  const now = useNow(1000, turn.started !== undefined || since !== undefined)
+  const now = useNow(1000, turn.started !== undefined)
   const time =
     turn.started === undefined ? undefined : duration(now - turn.started)
   const clock = time ? `Working for ${time}` : `${name} is working…`
   const title = doing ? step(doing) : failed ? "Last step failed" : undefined
-  if (!card)
-    return (
-      <>
-        <TraceTitle className="shrink-0 tabular-nums">{clock}</TraceTitle>
-        {doing && (
-          <span className="min-w-0 truncate text-muted-foreground/70 tabular-nums">
-            {"· "}
-            {title}
-            {since !== undefined && ` · ${duration(now - since)}`}
-          </span>
-        )}
-      </>
-    )
   return (
     <span className="group/working flex min-w-0 items-center gap-2 tabular-nums">
       {title && (
@@ -87,13 +65,9 @@ export function LiveTitle({
 
 /** A turn without a group to carry its clock. */
 export function WorkingLine({ line, facts }: LineProps<"working">) {
-  const { card } = useThreadAround()
   return (
     <Trace>
-      <TraceLine
-        status={card ? undefined : "running"}
-        className={card ? "min-h-6" : undefined}
-      >
+      <TraceLine className="min-h-6">
         <TraceIcon>
           <WorkingIcon />
         </TraceIcon>

@@ -158,9 +158,7 @@ function WaitingLine({ title }: { title: string }) {
 /**
  * The Question that waits for the Person: what it asks in words, the
  * command it is about in mono, and its answers with their keys. It stands
- * in the chat where it was asked (`inChat`, ADR 0199), or docked on the
- * composer (ADR 0058, decision 6), where it folds to one line and opens
- * again. Esc says no and Enter gives the main answer from anywhere in the
+ * in the chat where it was asked (ADR 0199). Esc says no and Enter gives the main answer from anywhere in the
  * Pane, by way of `keys`; 1–9 pick a choice from within the card. A form
  * asks one field at a time. A sub-agent's names who
  * asks: "Reviewer asks · 2m" (ADR 0103, decision 28). An App's has its
@@ -180,7 +178,6 @@ export function QuestionCard({
   answering,
   onAnswer,
   keys,
-  inChat = false,
   escStops,
 }: {
   /** The engine of its Task's machine, which reads a move's limits and
@@ -201,8 +198,6 @@ export function QuestionCard({
   answering: boolean
   onAnswer: Answer
   keys?: React.Ref<AnswerKeys>
-  /** It stands in the chat, not docked on the composer. */
-  inChat?: boolean
   /** While a turn runs beside a Question, Stop takes Esc. */
   escStops?: boolean
 }) {
@@ -217,9 +212,8 @@ export function QuestionCard({
     about: told,
     on,
   } = item.body
-  const [folded, setFolded] = useState(false)
   const agentAsk = kept(item.body)
-  const now = useNow(MINUTE, inChat)
+  const now = useNow(MINUTE)
   // What the Person answered last on the page it decides (#3445): the
   // engine's pick, read once as it opens, and nothing while it reads.
   const readBefore = useCallback(
@@ -236,7 +230,6 @@ export function QuestionCard({
   // A form's Enter goes to its field shown: Next, or Submit on the last.
   const formEnter = useRef<() => boolean>(null)
   useImperativeHandle(keys, () => (answer) => {
-    if (folded) return false
     if (answer === "main" && form) return formEnter.current?.() ?? false
     const choice = answer === "decline" ? answers.decline : answers.main
     if (!choice) return false
@@ -244,7 +237,7 @@ export function QuestionCard({
     return true
   })
   const pick = (event: React.KeyboardEvent) => {
-    if (typing(event.target) || modded(event) || folded) return
+    if (typing(event.target) || modded(event)) return
     const choice = choiceAt(choices, event.key)
     // A move's first answer takes what is ticked; a form's answers go
     // with what it was filled with.
@@ -259,16 +252,14 @@ export function QuestionCard({
   }
   // In the chat each says who asks, as several may wait; an App's says it
   // in its own words.
-  const who = asker ?? (inChat && byHarness(item.body) ? shortName : undefined)
+  const who = asker ?? (byHarness(item.body) ? shortName : undefined)
   const card = (
     <Docked
       label={headline(title)}
       className={cn(
         "flex flex-col [border-color:color-mix(in_srgb,var(--attention)_40%,var(--border))] px-4 pt-2.5 pb-3 *:shrink-0",
-        inChat
-          ? // A row of the line over the composer led to it: lit a moment.
-            "rounded-tile outline-2 -outline-offset-2 outline-transparent transition-[outline-color] duration-500 in-data-marked:outline-attention motion-reduce:transition-none"
-          : "overflow-y-auto"
+        // A row of the line over the composer led to it: lit a moment.
+        "rounded-tile outline-2 -outline-offset-2 outline-transparent transition-[outline-color] duration-500 in-data-marked:outline-attention motion-reduce:transition-none"
       )}
       onKeyDown={pick}
     >
@@ -280,7 +271,7 @@ export function QuestionCard({
         ) : who ? (
           <span className="flex min-w-0 items-center gap-1.5 text-meta font-semibold text-attention">
             <AskMark other={asker !== undefined} />
-            <span className="truncate">{`${who} asks · ${short(item.at, inChat ? now : undefined)}`}</span>
+            <span className="truncate">{`${who} asks · ${short(item.at, now)}`}</span>
           </span>
         ) : (
           <span className="flex shrink-0 items-center gap-1.5 text-meta text-attention">
@@ -301,26 +292,8 @@ export function QuestionCard({
             Talk it over
           </Button>
         )}
-        {folded && (
-          <span className="min-w-0 truncate font-[550]">
-            {start ? start.title : words}
-          </span>
-        )}
-        {!inChat && (
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            // Quiet open or folded: not the pressed look of a menu's button.
-            className="-mr-1.5 ml-auto text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground"
-            aria-expanded={!folded}
-            aria-label={folded ? "Show the question" : "Fold the question"}
-            onClick={() => setFolded(!folded)}
-          >
-            {folded ? <ChevronUpIcon /> : <ChevronDownIcon />}
-          </Button>
-        )}
       </div>
-      {!folded && start && (
+      {start && (
         <CrewStartBody
           start={start}
           choices={choices}
@@ -328,7 +301,7 @@ export function QuestionCard({
           onAnswer={onAnswer}
         />
       )}
-      {!folded && !start && (
+      {!start && (
         <>
           {form ? (
             <Words

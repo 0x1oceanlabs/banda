@@ -46,7 +46,7 @@ import type { AddressInfo } from "node:net"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Shown } from "@banda/ui/lib/mark-state"
-import { expect, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 import { install, read, reset, STILL_BAR } from "./motion-probe"
 import { perSecondOf, report, type Phase } from "./motion-report"
 import { STEPS_AT_LEAST, STEPS_AT_MOST, steppedOf } from "./loops"
@@ -115,6 +115,30 @@ test.afterEach(async () => {
 /** How long use-live.ts holds what the engine says of a Thread whose Tile
  * is hidden before it draws it (`HELD.hidden`). */
 const HELD_HIDDEN_MS = 5000
+
+/** A hidden Thread draws on a later tick. Let two full intervals of
+ * use-live.ts pass without one before measuring a window at rest. */
+async function settled(page: Page, phase: string) {
+  await expect
+    .poll(
+      async () => {
+        // Two in a row: what came in the first is drawn in the second.
+        let callbacks = 0
+        for (let turn = 0; turn < 2 && callbacks === 0; turn++) {
+          await page.evaluate(reset, false)
+          await page.waitForTimeout(HELD_HIDDEN_MS + 200)
+          callbacks = (await page.evaluate(read)).callbacks
+        }
+        return callbacks
+      },
+      {
+        message: phase + ": a window with no animation frame, settling",
+        timeout: 60_000,
+        intervals: [0],
+      }
+    )
+    .toBe(0)
+}
 
 const tracing = process.env.MOTION_TRACE ?? "on"
 const traced = tracing !== "off"
@@ -403,8 +427,11 @@ async function start(previous = false) {
   const moves = async (name: string, act: () => Promise<void>) => {
     for (let tries = 1; ; tries++) {
       // Switch by the Task's lead, each time from the same place.
-      if (name === "task") await card.getByText("You said: hello 1").click()
-      else await terminal(2).click()
+      if (name === "task") {
+        const agent = card.getByRole("region", { name: "hello 1", exact: true })
+        await agent.getByText("You said: hello 1").click()
+        await expect(agent).toHaveAttribute("data-focused", "true")
+      } else await terminal(2).click()
       await measure(name, act)
       if (phases[name].counted.marks === 0 || tries === 2) return
       await marksStill()
@@ -498,7 +525,8 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     })
     await moves("task", async () => {
       for (const to of ["earlier", "hello 1", "earlier", "hello 1"]) {
-        await presses(["Alt+Minus"])
+        await inWindow("Alt+Minus")
+        await page.waitForTimeout(700)
         await expect(
           page.getByRole("region", { name: to, exact: true })
         ).toHaveAttribute("data-focused", "true")
@@ -613,6 +641,7 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     await expect(toastsOf(page).getByRole("listitem")).toHaveCount(0, {
       timeout: 30_000,
     })
+    await settled(page, "sidebar")
     await measureStill("settled", { browser: false })
     const list = sidebar.getByRole("listbox", { name: "Tasks" })
     const own = await list.evaluate(
@@ -684,30 +713,7 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     await page.evaluate(() => (document.activeElement as HTMLElement).blur())
     await expect(page.locator("[data-news]")).toHaveCount(0)
     await expect(asking.first()).toHaveAttribute("data-loop", "asking")
-    // The window settles first: windows a little longer than use-live.ts
-    // holds what the engine says for a hidden Tile (`HELD.hidden`, 5 s)
-    // are counted, until one counts no tick. The ticks before it are, we
-    // suspect, what the Threads just started said, drawn on a tick once that
-    // hold is over, which is no Mark's: not proven.
-    await expect
-      .poll(
-        async () => {
-          // Two in a row: what came in the first is drawn in the second.
-          let callbacks = 0
-          for (let turn = 0; turn < 2 && callbacks === 0; turn++) {
-            await page.evaluate(reset, false)
-            await page.waitForTimeout(HELD_HIDDEN_MS + 200)
-            callbacks = (await page.evaluate(read)).callbacks
-          }
-          return callbacks
-        },
-        {
-          message: "marks: a window with no animation frame, settling",
-          timeout: 60_000,
-          intervals: [0],
-        }
-      )
-      .toBe(0)
+    await settled(page, "marks")
     await measureStill("marks", { ms: 5000, browser: false })
     // A hard gate, whatever the budget file's mode; where it fails, the
     // first ticks asked for say by whom.
@@ -837,25 +843,7 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     await leaveSidebar(page)
     await page.evaluate(() => (document.activeElement as HTMLElement).blur())
     await expect(page.locator("[data-news]")).toHaveCount(0)
-    await expect
-      .poll(
-        async () => {
-          // Two in a row: what came in the first is drawn in the second.
-          let callbacks = 0
-          for (let turn = 0; turn < 2 && callbacks === 0; turn++) {
-            await page.evaluate(reset, false)
-            await page.waitForTimeout(HELD_HIDDEN_MS + 200)
-            callbacks = (await page.evaluate(read)).callbacks
-          }
-          return callbacks
-        },
-        {
-          message: "agents: a window with no animation frame, settling",
-          timeout: 60_000,
-          intervals: [0],
-        }
-      )
-      .toBe(0)
+    await settled(page, "agents")
     await measureStill("agents", { ms: 5000, browser: false })
     expect(
       phases.agents.counted.callbacks / phases.agents.seconds,

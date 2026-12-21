@@ -15,7 +15,7 @@ it; `client/web/README.md` says what it shows.
 | `index.ts`   | The one door: what the rest of the page takes of it                                                                                                               |
 | `sources.ts` | What its rows are made of, read from the Window's stores in this one place                                                                                        |
 | `model/`     | Pure: the rows (`rows.ts`), their places (`inbox.ts`), what is drawn (`sidebarOf` in `drawn.ts`), the one order of what calls (`order.ts`), its keys and settings |
-| `list/`      | The list at the Window's left: the head, the tabs, the sections, a row's pick, keys and menu, the foot                                                            |
+| `list/`      | The list at the Window's left: the sections, a row's pick, keys, menu and the View control                                                                        |
 | `cards/`     | One row model (`model.ts`) and its card, for the list and the small inbox                                                                                         |
 | `bar/`       | The counts on the Bar and the small inbox they open                                                                                                               |
 
@@ -38,22 +38,18 @@ it; `client/web/README.md` says what it shows.
 
 ## The list in sections
 
-The new window (ADR 0188) shows the same list with no tabs: every place
-under one another, Pinned, Your turn, Open, Working, the open Panes, then Later
-and the Archive, each under a head that folds it, and none drawn with
-nothing in it. It is one more field of the view, `sections`, which
-`sidebarOf` answers with a `section` block for each place, and one more
-frame, `list/Sections.tsx`, beside `list/Sidebar.tsx` and the small
-inbox's: the same cards, pick, keys and acts. What is folded is kept
+The Window (ADR 0188) shows Inbox or Projects with the same cards.
+Inbox shows Pinned, Your turn, Open, Working, open Panes, Later and the
+Archive. Each nonempty section has a heading that folds it. `sidebarOf`
+gives `list/Sections.tsx` the sections. This view and the Bar's small
+inbox share cards, the pick, keys and actions. A section's fold is kept
 where a group's fold is, in the list's view, as what the Person turned
 from how it first shows: Later and the Archive first show folded, and
 are put in order only while unfolded. The Archive's section shows its
-last three, then "All in the archive", which shows in place as many as
-its tab does, and is cut again once folded. A tab asked for
+last three, then "All in the archive", which shows in place the rest, and is cut again once folded. A tab asked for
 (`sidebar.show {tab}`, inbox zero's "N someday ›") is its section
 unfolded, its head at the list's top (`SidebarView.show`). A click on a
-card gives the focus to its chat. Alt+L (`sidebar.focus`, the new
-window's alone) shows the sidebar and scrolls the open Task's card
+card gives the focus to its chat. Alt+L (`sidebar.focus`) shows the sidebar and scrolls the open Task's card
 into view as the list takes focus (`askList` in `list/showing.ts`,
 #4225). Esc and Enter on the current card return to the Pane, closing
 the sidebar if it covered the Pane. In a narrow window, where the list
@@ -61,7 +57,7 @@ stands in the card's place, it has the card's keys, however it came
 (`under` in `window/top/stack.ts`, #4823).
 The frame is handed no verb: which card is the open one it reads from
 Here (`useCurrent` in `sources.ts`), and `sidebar.toml`'s look comes in
-as data. The new window's folder only places it.
+as data. `next/Side.tsx` places it.
 
 What the Person pinned stands in Pinned, above Your turn and under the
 Arcs' folder (#3773): drawn while something is pinned, the first pinned

@@ -48,7 +48,7 @@ export const SIDEBAR_KEYS: readonly {
     does: "beside",
     id: "sidebar.open-picked-beside",
     title:
-      "Open the picked Task in a window of its own, a browser's tab; in the old window or on a phone, beside it",
+      "Open the picked Task in its own window, in a browser tab or beside the current Task on a phone",
     keys: [{ code: "Enter", shift: true }],
   },
   {

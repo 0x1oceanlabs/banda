@@ -512,7 +512,7 @@ const archive: ItemAction = {
     if (!engine) return
     const goes = engine.status.state === "open"
     void mark(engine, at.project, thread, { archived })
-    // Its Group goes with it in the new window (#4249).
+    // Its Group goes with it (#4249).
     if (archived && goes)
       window.run("pane.put-away", {
         project: at.project,
@@ -524,9 +524,8 @@ const archive: ItemAction = {
 
 /**
  * Pins the Thread, or takes its pin off, on its host, which keeps it as
- * it keeps the other marks (#3205): the new window's card menu asks it
- * so, with `pinned`, and draws Pinned from the list's `pinned`. It draws
- * no row here: the old window's frame is frozen (ADR 0188, decision 7).
+ * it keeps the other marks (#3205): the card menu asks it
+ * so, with `pinned`, and draws Pinned from the list's `pinned`.
  * A host away is sent nothing, as for an archive, and a toast says why;
  * so does one the host refuses. Without `pinned`, nothing.
  */

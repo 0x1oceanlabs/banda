@@ -679,8 +679,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   in `agents.task` and the fact `thread.told`), and the whole text, with
   Banda's facts first (`agents.told`, which a viewer is refused: it holds
   the Person's words, #3418), in `agents_told`, apart from the Thread's
-  busy row. The old window's Task details show them as "Read
-  as it started"; the new window's do not (#3822).
+  busy row. Task details omit this text (#3822).
 - **A session belongs to its Thread.** The Thread keeps the Harness's
   session ID as evidence. A Thread whose process went resumes its session,
   or loads it; when the Harness can do neither, the Thread starts a new one
@@ -1145,9 +1144,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   (`asking/early.ts`, #4102), read as the chat opens, as the window comes
   to the front and every 30 s while one counts. One of
   another machine counts as it was last read (#4096); one of a machine
-  away is left out, with the others of its Project. The old window docks
-  the first on the composer, as ADR 0058 says.
-- **In the new window a Person makes an Arc in two ways** (#3842). New Arc
+  away is left out, with the others of its Project.
+- **A Person makes an Arc in two ways** (#3842). New Arc
   (`agents.arc.new`, which answers `new.arc@1`) opens a New Task's page
   asked as an Arc: `ThreadArgs.arc` marks the draft, and `useNewArc`
   (`thread/new-arc.ts`) says what its first message asks besides, the one
@@ -1235,8 +1233,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   the composer when the Plan shifts the column. On the new Task card,
   the marks for the Person's messages appear on the left with hover or
   keyboard focus. The scrollbar on the right fades after scrolling and
-  takes no room from the text. The old window keeps its native scrollbar
-  and marks.
+  takes no room from the text.
 - **A Task's row, said whole (P4-5).** The same listener says each row
   that changed by `thread.listed`, after `thread.stands` and in the same
   write: the row `listing::listed` reads, the one `agents.tasks` answers,
@@ -1383,9 +1380,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   and one in Archive is refused a pin (`rules::archive::may_pin`); put
   off, it keeps it. Only `marks.rs` pins (held by the architecture
   test) and says `thread.pinned`; the pin moves with the Task's rows.
-  The window
-  sends it as it sends a mark (`sent.ts`, `agents.pin-task`), and draws
-  no row of it in the old window's frame (ADR 0188, decision 7).
+  The Window sends it as it sends a mark (`sent.ts`, `agents.pin-task`).
 - **What a Task at work shows.** A usage limit that holds it, that it
   said nothing for three minutes, that its Harness compacts, or what
   its turn does: the first that holds, said once, in `doing.rs`
@@ -1412,7 +1407,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Hovering it shows the stop key while the key can stop the turn.
   On every message the actions and time appear together on hover or
   keyboard focus and stay visible on touch screens. Another Task's name
-  opens it from inside its message. The old window keeps its layout.
+  opens it from inside its message.
 - **A message the Harness names anew** (ACP's `messageId`) starts a new
   entry.
 - **Slash commands** come from the Harness with what it offers the

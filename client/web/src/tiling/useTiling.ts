@@ -253,13 +253,16 @@ export function useTiling({
   // Draw a change at once. If the engine refuses it, its answer
   // removes that change from the view.
   const change = useCallback(
-    async (how: Change): Promise<void> => {
+    (how: Change): Promise<void> => {
       const seen = store.get()
       const now = drawing(seen.state)
       const next = how(now)
-      if (!next || next === now) return
-      if ("command" in next) sent(next)
-      else store.set(look(seen, viewOf(next)))
+      if (next && next !== now) {
+        if ("command" in next) sent(next)
+        else store.set(look(seen, viewOf(next)))
+      }
+      // The action's caller catches a refusal synchronously (window/asked.ts).
+      return Promise.resolve()
     },
     [store, sent, drawing]
   )

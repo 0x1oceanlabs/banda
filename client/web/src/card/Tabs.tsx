@@ -17,9 +17,6 @@
  * A panel split in two has a row for each tile (rows 39 and 40), and a tab
  * is carried along its row, to the other, or below to split the panel
  * (`carry.ts`): the others slide apart for it.
- *
- * The old window's Deck has tabs of its own (`tiling/Tabs.tsx`), which
- * stay as they are and go with it: nothing is shared between the two.
  */
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"

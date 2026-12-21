@@ -9,6 +9,7 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
+  agentSays,
   cardTask,
   GLASS,
   send,
@@ -264,6 +265,43 @@ test("in a Task's own window + opens a tab there, the first from the Agent's hea
   )
   // The Window has the Task away still, and none of them.
   await expect(card.getByText(/^In its own window/).first()).toBeVisible()
+})
+
+test("a link in a popped Task leaves the unrelated Task in the Window out of the exchange (#5010)", async () => {
+  window = await startWindow()
+  const { page, app } = window
+  const { card, composer } = await cardTask(window, "poster")
+  await expect(card.getByText("You said: poster")).toBeVisible()
+  // Keep the outgoing request on screen while the answer waits its turn.
+  await composer.fill("wait here")
+  await composer.press("Enter")
+  await expect(card.getByText("Waiting.")).toBeVisible()
+  const target = "Check the design"
+  await agentSays(window, "send", { harness: "fake", text: target })
+  const exchange = (where: Page | Locator) =>
+    where.getByRole("group", { name: /^Asked / })
+  await expect(
+    exchange(card).getByRole("button", { name: /^Open / })
+  ).toBeVisible()
+  await card.getByText("You said: poster").click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const own = await going
+  const link = exchange(own).getByRole("button", { name: /^Open / })
+  await expect(link).toBeVisible()
+
+  await page.bringToFront()
+  await cardTask(window, "unrelated")
+  const other = card.getByRole("region", { name: "unrelated", exact: true })
+  await expect(other).toBeVisible()
+  await link.click()
+  // The target has its own card. It cannot be a tab of "unrelated".
+  await expect(
+    card.getByRole("region", { name: target, exact: true })
+  ).toBeVisible()
+  await expect(other).toBeHidden()
+  await expect(card.getByRole("tab", { name: target })).toHaveCount(0)
+  await expect(link).toBeVisible()
 })
 
 /** A terminal beside the Agent, which runs `sleep 300`. */

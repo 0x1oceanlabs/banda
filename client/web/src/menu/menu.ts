@@ -302,10 +302,6 @@ export type Sources = {
   actions: readonly Action<Shell>[]
   /** How the sidebar's list is grouped now. */
   group: GroupBy
-  /** Whether the sidebar's list is in sections, the new window's, which
-   * has no groups: then no row leads to the sidebar's view (#3957).
-   * "views" as a route still does, which writes the old window's. */
-  sections?: boolean
   /** Whether a Task's Shift+Enter opens it in a window of its own, in
    * place of beside: the new window, on the desktop (#4263). */
   windows?: OwnWindow
@@ -391,10 +387,8 @@ export function menuOf({
   const byWeight = (row: Choice) => weight(row.id)
   // The actions, and the branches among them, as one list.
   const actions = sources.actions.filter((action) => !action.unlisted)
-  const views = sources.sections ? [] : [VIEWS_BRANCH]
   const actionRows: Choice[] = [
     ...actions.map(actionRow),
-    ...views,
     ADD_BRANCH,
     ...(theme ? [THEME_BRANCH] : []),
   ]
@@ -438,6 +432,7 @@ export function menuOf({
           .flatMap((one) => one.rows.map(foundRow)),
       },
     ])
+  // The CLI can still open the layout choices with "banda menu views".
   if (inside?.kind === "views")
     return nonEmpty([
       {
@@ -449,7 +444,7 @@ export function menuOf({
             group: by,
             current: by === group,
           })),
-          (row) => [GROUP_WORDS[row.group], "group by"]
+          (row) => [GROUP_WORDS[row.group], row.group, "layout", "group by"]
         ),
       },
     ])
@@ -563,7 +558,6 @@ export function menuOf({
         })
       }
     }
-    sections.get("Tasks")?.push(...views)
     sections.get("Banda")?.push(ADD_BRANCH, ...(theme ? [THEME_BRANCH] : []))
     return nonEmpty([...sections].map(([label, rows]) => ({ label, rows })))
   }

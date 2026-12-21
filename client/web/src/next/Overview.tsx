@@ -1,14 +1,13 @@
 /**
- * The new window's overview (#2742, row 99; Alt+O): every open Task a
+ * The Window's overview (#2742, row 99; Alt+O): every open Task a
  * small card over the window, its mark, its Project and its Panes, and
  * the Panes in no Group apart below. A field at the top finds by name;
  * the arrows move the pick, ↵ or a click goes there, as the sidebar's row
  * goes (`pane.pick`), and the overview closes. What it draws is the
  * Tiling's (`groupsOf`); it keeps only the pick and what is typed.
  *
- * The old window keeps its own overview, the workspaces' strips
- * (`tiling/Overview.tsx`; ADR 0188, decision 7). Both are drawn after
- * the pages' layer, as every cover is (`window/Overviews.tsx`, #4418).
+ * The Window draws the overview after the pages' layer, like every
+ * cover (`window/Shell.tsx`, #4418).
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
@@ -214,7 +213,7 @@ export function Overview({
       aria-label="Overview of every window"
       data-overview=""
       // The window's keys work over it, as Alt+O, and the Sheet goes
-      // (`Sheet.tsx`), as over the old window's overview.
+      // (`Sheet.tsx`).
       data-overview-state="open"
       data-window-keys=""
       tabIndex={-1}

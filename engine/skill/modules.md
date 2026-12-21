@@ -466,7 +466,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Turn Quiet on or off (`quiet.toggle`), Alt+Q
 - Go to the list of Tasks (`sidebar.focus`), Alt+L
 - Open the card picked, or go to where its unseen begins (`sidebar.open-picked`), Return, `[binds.sidebar]`
-- Open the picked Task in a window of its own, a browser's tab; in the old window or on a phone, beside it (`sidebar.open-picked-beside`), Shift+Return, `[binds.sidebar]`
+- Open the picked Task in its own window, in a browser tab or beside the current Task on a phone (`sidebar.open-picked-beside`), Shift+Return, `[binds.sidebar]`
 - Archive the card picked, or bring it back (`sidebar.archive-picked`), S, `[binds.sidebar]`
 - Put the card picked off till later (`sidebar.later-picked`), Z, `[binds.sidebar]`
 - Mark the card picked as unread, or as read (`sidebar.unread-picked`), U, `[binds.sidebar]`

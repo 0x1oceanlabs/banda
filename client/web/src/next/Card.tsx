@@ -150,7 +150,7 @@ export const Card = memo(function Card({
   /** The Pane over the whole window, the card's room alone (row 97). */
   zoomed?: string
   /** The overview lies over it (row 99), drawn after the pages' layer
-   * (`window/Overviews.tsx`, #4418): its Panes are not drawn. */
+   * (`window/Shell.tsx`, #4418): its Panes are not drawn. */
   overview?: boolean
   /** On the first run, with no Project yet, not even No Project's:
    * whether the very first start's arrangement moved over (#4031), so no

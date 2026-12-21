@@ -94,10 +94,11 @@ test("tool calls and thoughts in a row are one line of work", () => {
     "m",
     { work: ["t", "a", "b"] },
     "r",
-    // A single tool call shows itself.
-    "c",
-    "working, calling",
+    { work: ["c"] },
   ])
+  expect(timeline(state, "Claude").at(-1)).toMatchObject({
+    live: { doing: { kind: "calling" } },
+  })
 })
 
 test("the Task card keeps one live row as calls arrive and releases it on a reply", () => {
@@ -107,7 +108,7 @@ test("the Task card keeps one live row as calls arrive and releases it on a repl
     [single, ["a"], "Tool a"],
     [pair, ["a", "b"], "Tool b"],
   ] as const) {
-    const lines = timeline(state, "Claude", true)
+    const lines = timeline(state, "Claude")
     expect(shape(lines)).toEqual(["m", { work: items }])
     expect(lines.at(-1)).toMatchObject({
       kind: "work",
@@ -118,7 +119,7 @@ test("the Task card keeps one live row as calls arrive and releases it on a repl
       },
     })
   }
-  const after = timeline(apply(pair, reply("r")), "Claude", true)
+  const after = timeline(apply(pair, reply("r")), "Claude")
   expect(shape(after)).toEqual(["m", { work: ["a", "b"] }, "r", "working"])
   expect(after[1]).not.toHaveProperty("live")
 })
@@ -126,7 +127,7 @@ test("the Task card keeps one live row as calls arrive and releases it on a repl
 test("the Task opens a lone command directly until there is more to show", () => {
   const command = play(asked(), event("turn.started", { turn: "u" }), tool("a"))
   function details(state = command) {
-    const line = timeline(state, "Claude", true)[1]
+    const line = timeline(state, "Claude")[1]
     if (line.kind !== "work") throw Error("expected a line of work")
     const opened = workDetails(line)
     return typeof opened === "string" ? opened : shape(opened)
@@ -164,7 +165,7 @@ test("between calls the Task clock keeps the history without naming an idle call
     tool("a"),
     event("tool.changed", { item: "a", status: "done" })
   )
-  const lines = timeline(state, "Claude", true)
+  const lines = timeline(state, "Claude")
   expect(shape(lines)).toEqual(["m", { work: ["a"] }])
   expect(lines.at(-1)).toMatchObject({ live: { turn: { id: "u" } } })
   expect(lines.at(-1)).not.toHaveProperty("live.doing")
@@ -174,11 +175,11 @@ test("the turn that runs says so at its live edge, after what it did", () => {
   const started = play(asked(), event("turn.started", { turn: "u" }))
   expect(shape(timeline(started, "Claude"))).toEqual(["m", "working"])
   const state = [tool("a"), tool("b")].reduce(apply, started)
-  expect(shape(timeline(state, "Claude"))).toEqual([
-    "m",
-    { work: ["a", "b"] },
-    "working, calling",
-  ])
+  const lines = timeline(state, "Claude")
+  expect(shape(lines)).toEqual(["m", { work: ["a", "b"] }])
+  expect(lines.at(-1)).toMatchObject({
+    live: { doing: { kind: "calling" } },
+  })
 })
 
 test("a turn that ended folds its work, and its last reply stays", () => {
@@ -949,20 +950,18 @@ test("in the chat a sub-agent's Question stands after what came before it, and p
     at(started("s2", "b"), 4),
     at(reply("r"), 5)
   )
-  expect(shape(timeline(asking, "Claude", true))).toEqual([
+  expect(shape(timeline(asking, "Claude"))).toEqual([
     "m",
     { subagents: ["s1", "s2"] },
     "q",
     "r",
     "working, subagents",
   ])
-  // Docked on the composer, the chat has no line of it.
-  expect(shape(timeline(asking, "Claude"))).not.toContain("q")
   const done = apply(
     asking,
     event("question.answered", { item: "q", choice: "yes" }, { author: person })
   )
-  expect(shape(timeline(done, "Claude", true))).not.toContain("q")
+  expect(shape(timeline(done, "Claude"))).not.toContain("q")
 })
 
 test("in the chat a Question that outlives its turn stands out of its fold until it is answered", () => {
@@ -981,10 +980,9 @@ test("in the chat a Question that outlives its turn stands out of its fold until
     reply("r"),
     event("turn.ended", { turn: "u", state: "done" })
   )
-  const inChat = shape(timeline(ended, "Claude", true))
+  const inChat = shape(timeline(ended, "Claude"))
   expect(inChat).toContain("q")
   expect(inChat).toContainEqual({ fold: ["a", "b"] })
-  expect(shape(timeline(ended, "Claude"))).not.toContain("q")
   const answered = apply(
     ended,
     event(
@@ -993,9 +991,9 @@ test("in the chat a Question that outlives its turn stands out of its fold until
       { author: person }
     )
   )
-  expect(shape(timeline(answered, "Claude", true))).toEqual(
-    shape(timeline(answered, "Claude"))
-  )
+  expect(shape(timeline(answered, "Claude"))).toContainEqual({
+    fold: ["a", "b"],
+  })
   // Answered, its line stands in the chat, out of the fold (#3439).
   expect(shape(timeline(answered, "Claude"))).toContain("q")
   // The message that told the Agent the answer is that line: it is left
@@ -1068,7 +1066,7 @@ test("consecutive sub-agents of one turn are one group, and a lone one is its ro
     asked(),
     event("turn.started", { turn: "u" }),
     started("s1", "a"),
-    // A sub-agent's Question between them is no line of the Thread.
+    // A Question between them follows the whole group.
     subAsks("q", "a"),
     started("s2", "b"),
     started("s3", "c"),
@@ -1080,6 +1078,7 @@ test("consecutive sub-agents of one turn are one group, and a lone one is its ro
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
     { subagents: ["s1", "s2", "s3"] },
+    "q",
     "r",
     "s4",
     "t",
@@ -1119,7 +1118,7 @@ test("sub-agents of two turns are two lines, and stay out of a finished turn's f
   ])
 })
 
-test("a sub-agent's Question is no line of the Thread and no 'Waiting for you'", () => {
+test("a sub-agent's Question appears in the chat while its Agent waits on the lane", () => {
   const state = play(
     asked(),
     event("turn.started", { turn: "u" }),
@@ -1128,7 +1127,7 @@ test("a sub-agent's Question is no line of the Thread and no 'Waiting for you'",
     subAsks("q", "a")
   )
   const lines = timeline(state, "Claude")
-  expect(shape(lines)).toEqual(["m", "s", "c", "working, subagents"])
+  expect(shape(lines)).toEqual(["m", "s", "c", "q", "working, subagents"])
   const turn = state.turns[0]
   expect(doing(state, turn)).toEqual({
     kind: "subagents",
@@ -1319,7 +1318,10 @@ test("a sub-agent's lane has no clock, and its call that runs comes last", () =>
     "b",
   ])
   // The Thread's own has its clock at its end.
-  expect(shape(timeline(state, "Claude")).at(-1)).toMatch(/^working/)
+  expect(timeline(state, "Claude").at(-1)).toMatchObject({
+    kind: "work",
+    live: { turn: { id: "u", state: "running" } },
+  })
 })
 
 test("a sub-agent's lane that ended folds as a turn does, with no line of how it ended", () => {

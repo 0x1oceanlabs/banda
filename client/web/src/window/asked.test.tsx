@@ -64,12 +64,12 @@ function focusedPane(scope: string, takes = true): string[] {
 }
 
 test("an action runs by its id with its args, where the Person is now, and one the window has not is refused by name", async () => {
-  const reach = vi.fn()
-  const shell = shellOf({ reach, ...PICKS })
+  const change = vi.fn()
+  const shell = shellOf({ change, ...PICKS })
   const pane: PaneState = { kind: "agents.task", args: { thread: "t1" } }
   const args = { project: "a", pane }
   expect(await act(shell, { action: "pane.pick", args })).toBeUndefined()
-  expect(reach).toHaveBeenCalledOnce()
+  expect(change).toHaveBeenCalledOnce()
   expect(await act(shell, { action: "no.such" })).toBe(
     "Banda's window has no action no.such."
   )
@@ -152,10 +152,10 @@ test("the window answers each action the device asks it to run, and one that bro
       popped: { asked: () => () => undefined },
     },
   })
-  const reach = vi.fn(() => {
+  const change = vi.fn(() => {
     throw new Error("The workspaces are away.")
   })
-  const shell = shellOf({ reach, ...PICKS })
+  const shell = shellOf({ change, ...PICKS })
   const Asked = () => {
     useAsked(shell, () => undefined, {} as Engine)
     return null
@@ -203,5 +203,13 @@ test("what a Pane in its own window runs, the window runs as a click in that Pan
   const args = { project: "b", item: "q1", choice: "accept" }
   ask({ run: { action: "agents.answer", args, from: "pane-1" } })
   expect(run.mock.calls).toEqual([["agents.answer", args, "pane-1"]])
+  const target = {
+    project: "c",
+    pane: { kind: "agents.task", args: { thread: "t2" } },
+  }
+  for (const action of ["pane.beside", "pane.follow"]) {
+    ask({ run: { action, args: target, from: "pane-2" } })
+    expect(run).toHaveBeenLastCalledWith("pane.pick", target, "pane-2")
+  }
   settled(() => root.unmount())
 })

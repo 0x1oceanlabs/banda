@@ -12,7 +12,6 @@ import {
   TraceLine,
   TraceTitle,
 } from "@banda/ui/components/trace"
-import { useThreadAround } from "../../thread/context"
 import type { Did } from "../../thread/timeline"
 
 export type WorkSummary = {
@@ -37,7 +36,6 @@ export function WorkFold({
     | { open?: undefined }
     | { open: boolean; onOpenChange: (open: boolean) => void }
   )) {
-  const { card } = useThreadAround()
   return (
     <TraceCollapsible {...open}>
       <TraceCollapsibleTrigger
@@ -45,13 +43,9 @@ export function WorkFold({
           if (did === "live" && !open.open) stopFollowing(event.currentTarget)
         }}
       >
-        <TraceLine className={card ? "min-h-6" : undefined}>
+        <TraceLine className="min-h-6">
           <TraceIcon>{icon}</TraceIcon>
-          <TraceTitle
-            className={
-              card ? "text-pretty wrap-anywhere whitespace-normal" : undefined
-            }
-          >
+          <TraceTitle className={"text-pretty wrap-anywhere whitespace-normal"}>
             {title}
           </TraceTitle>
           {did !== "live" && <Counts did={did} />}

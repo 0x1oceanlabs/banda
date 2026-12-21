@@ -2,7 +2,7 @@
  * Whether the mod is held, as Banda's, on the page's root (`data-mod`): a
  * browser's page lets the mouse through then, so the mod and the buttons
  * move and size Panes over it too (ADR 0025, decision 5; ADR 0068,
- * decision 3): the old window's tiles, the new card's tabs (#4415). The
+ * decision 3): the card's tabs (#4415). The
  * pages' layer marks it where its window carries Panes (`on`), which a
  * window of one Pane does not. A page tells the window of its mod as well
  * (@banda/browser-desktop); the pointer moving without it, or the window

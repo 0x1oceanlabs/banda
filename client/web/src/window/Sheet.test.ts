@@ -4,7 +4,7 @@ import { open, start } from "../tiling/model"
 import { awayTo, sheetEntries, take } from "./Sheet"
 
 /** An element as the Sheet's check reads it: what it is in, as
- * `[data-stack]`. */
+ * `[data-next-card]`. */
 const element = ({ inside = [] as string[] } = {}) =>
   ({
     closest: (selector: string) =>
@@ -12,7 +12,6 @@ const element = ({ inside = [] as string[] } = {}) =>
   }) as unknown as HTMLElement
 
 test("the keys going to a Pane take the Sheet away: a tile, the dropped drawer's, the overview, or a page a tile holds (ADR 0102, decision 5)", () => {
-  expect(awayTo(element({ inside: ["[data-stack]"] }))).toBe(true)
   expect(awayTo(element({ inside: ["[data-drawer]"] }))).toBe(true)
   expect(awayTo(element({ inside: ["[data-overview-state]"] }))).toBe(true)
   // The new window's card, as a Task Settings started takes the keys

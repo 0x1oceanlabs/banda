@@ -5,7 +5,6 @@ import { useState } from "react"
 import { Trace } from "@banda/ui/components/trace"
 import { Command } from "../entries/parts/ToolCall"
 import { WorkFold, type WorkSummary } from "../entries/parts/WorkFold"
-import { useThreadAround } from "../thread/context"
 import { holds } from "../thread/findIn"
 import { type Line, workDetails } from "../thread/timeline"
 import type { LineProps } from "./types"
@@ -31,13 +30,12 @@ export function Folded({ line, facts, ...summary }: FoldProps & WorkSummary) {
 
 /** Build the list only inside the open panel. */
 function Details({ line, facts }: FoldProps) {
-  const { card } = useThreadAround()
   const details = workDetails(line)
   if (typeof details === "string") return <Command command={details} />
   return (
     <div className="flex flex-col gap-2 py-0.5">
       {details.map((line) => (
-        <div key={key(line)} className={room(line, card)}>
+        <div key={key(line)} className={room(line)}>
           <LineOf line={line} facts={facts} />
         </div>
       ))}
@@ -47,7 +45,7 @@ function Details({ line, facts }: FoldProps) {
 
 /** The room a line of a list takes around it, beyond the list's own gap.
  * Only floating actions need extra room below a message. */
-function room(line: Line, card: boolean): string | undefined {
+function room(line: Line): string | undefined {
   if (line.kind !== "item") return "my-2"
   switch (line.item.body.kind) {
     case "tool":
@@ -55,7 +53,7 @@ function room(line: Line, card: boolean): string | undefined {
     case "notice":
       return undefined
     case "message":
-      return card ? "mt-2" : "mt-2 mb-4"
+      return "mt-2"
     default:
       return "my-2"
   }
