@@ -1602,7 +1602,7 @@ pub fn switch(sql: &Connection, thread: ThreadId, harness: &str) -> Result<(), E
 /// memory stays home (#3418), and a copy of it is the same memory, so
 /// none of them is read from another Project.
 pub fn carries_arc_talk(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    let carries = "SELECT arc_talk FROM agents_threads WHERE id = ?1";
+    let carries = "SELECT arc_talk OR kind = 'arc' FROM agents_threads WHERE id = ?1";
     let carries = sql.query_row(carries, params![thread], |row| row.get(0));
     Ok(carries.optional()?.unwrap_or(false))
 }
