@@ -128,6 +128,13 @@ and stories 1 and 2. The map behind it is kept outside the repository
    fact of which device the Person is in front of (#1727). Two windows
    of one device share one arrangement, and the page's gate
    (`tidiedInFront`) stays for them.
+   _Built_ (2026-12-21, #4637; Roma, 2026-12-21: «Где я сейчас»): a call
+   of the CLI (`banda`) that names no device reaches the arrangement of the device
+   where its Person is: their window touched last, as `banda act` reaches
+   it (decision 2), and this machine's own window's where that is the
+   one or none is open. `banda` says in its hello that it is a program
+   the Person runs; the window's own page and an Agent under its pass do
+   not, and reach as above (`Call::person_at`).
 4. **The Tiling's behaviour is one file, `tiling.toml`,** read by the
    engine: the Flow, the widths, and rules that say where a kind of Pane
    opens and how wide. `flow` leaves `agents.toml`, and what is behaviour

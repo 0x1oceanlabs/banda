@@ -757,7 +757,7 @@ async fn follow_engine(
     lines: &mut Lines,
     system: &Option<String>,
 ) -> Result<(), ReaderGone> {
-    let Ok(mut events) = Client::hello(&running.url(), running.secret.clone(), NOWHERE).await
+    let Ok(mut events) = Client::hello(&running.url(), running.secret.clone(), NOWHERE, true).await
     else {
         return Ok(());
     };

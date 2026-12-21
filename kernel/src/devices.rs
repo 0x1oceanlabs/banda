@@ -909,6 +909,8 @@ fn admit(
             ),
         }),
         pongs,
+        // At the door it has a device, which says where it is.
+        program: false,
     };
     let caller = Caller::from(Participant::Person(paired.person))
         .on(now)

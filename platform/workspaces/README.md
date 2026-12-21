@@ -5,8 +5,10 @@ arranged: workspaces one under another, each a Strip of columns. The
 arrangement is each device's (ADR 0127, decision 3): the engine keeps one
 for each device that comes in at its door, a call reads and writes its
 caller's, and a change's event names its device, so a window follows its
-own. This machine's own window's is the one a program on the machine
-reaches too, the CLI and an Agent under its pass. A device new to the
+own. An Agent under its pass reaches this machine's own window's; the
+CLI (`banda`) reaches the one of the device where its Person is, their
+window touched last (`Call::person_at`, #4637), and this machine's own
+window's where none is open. A device new to the
 engine starts with one empty workspace, and a device removed takes its
 arrangement with it: the part hears the devices say `removed`. One the
 network knows by another ID now (`id_changed`) has its arrangement under

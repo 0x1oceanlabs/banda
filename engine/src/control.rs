@@ -144,7 +144,7 @@ pub async fn connect(places: &Places) -> Result<Client, Failure> {
 pub(crate) async fn answering(places: &Places) -> Result<(Running, Client), Failure> {
     let running = places.running()?;
     let url = running.url();
-    let hello = Client::hello(&url, running.secret.clone(), NOWHERE);
+    let hello = Client::hello(&url, running.secret.clone(), NOWHERE, true);
     match tokio::time::timeout(ANSWERS_WITHIN, hello).await {
         Ok(Ok(client)) => Ok((running, client)),
         Ok(Err(Failure::Refused(refusal))) if refusal.code == Code::Protocol => {

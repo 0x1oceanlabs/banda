@@ -4230,3 +4230,69 @@ async fn a_window_hears_the_calls_its_device_is_to_tell_of() {
     let hers = tokio::time::timeout(Duration::from_millis(500), next(&mut on_hers)).await;
     assert!(hers.is_err(), "{hers:?}");
 }
+
+/// `banda`, a program its Person runs, opens a Pane where they are: in
+/// the arrangement of their window touched last, at a tab at the door as
+/// `banda act` reaches it; with no window holding the road, in this
+/// machine's own window's, which the tab's never changes (#4637).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn banda_opens_a_pane_at_the_device_where_its_person_is() {
+    let engine = start_with_an_agent();
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap().to_owned();
+    let open = |dir: &str| {
+        let pane = json!({ "project": work, "kind": "files.tree", "args": { "dir": dir } });
+        let opened = engine.banda(&["call", "workspaces.open", "--params", &pane.to_string()]);
+        assert!(opened["ok"]["pane"].is_string(), "{opened}");
+    };
+    // The folders of the Files Panes an arrangement shows.
+    let shown = |listed: &Value| -> Vec<String> {
+        let workspaces = listed["ok"]["workspaces"].as_array().unwrap();
+        (workspaces.iter())
+            .flat_map(|one| one["columns"].as_array().unwrap())
+            .flat_map(|column| column["panes"].as_array().unwrap())
+            .filter(|pane| pane["kind"] == "files.tree")
+            .map(|pane| pane["args"]["dir"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let here = || shown(&engine.banda(&["call", "workspaces.list"]));
+
+    // No window holds the road: this machine's own window's.
+    open("one");
+    assert_eq!(here(), ["one"]);
+
+    // The Person's tab at the door takes the road, and they touch it.
+    let key = key();
+    let add = [
+        "devices",
+        "add",
+        "--key",
+        &public(&key),
+        "--kind",
+        "cli",
+        "--name",
+        "tab",
+    ];
+    let added = engine.banda(&add);
+    let (mut tab, welcome) = come_in_from(engine.door(), &added["ok"]["id"], &key, None).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let road = json!({ "type": "stream", "id": 1, "method": "window.requests", "params": { "can": ["act"] } });
+    let held = called(&mut tab, road).await;
+    assert_eq!(held["ok"]["stream"], 1, "{held}");
+    let touched = called(
+        &mut tab,
+        json!({ "type": "call", "id": 2, "method": "window.touched" }),
+    )
+    .await;
+    assert!(touched.get("error").is_none(), "{touched}");
+    open("two");
+    let list = json!({ "type": "call", "id": 3, "method": "workspaces.list" });
+    assert_eq!(shown(&called(&mut tab, list).await), ["two"], "the tab's");
+
+    // The tab gone, `banda` is at this machine's own window again, whose
+    // arrangement the tab's Pane never reached.
+    drop(tab);
+    let again = common::wait_for(Duration::from_secs(5), || (here() == ["one"]).then_some(()));
+    assert!(again.is_some(), "banda at this machine's own window again");
+}

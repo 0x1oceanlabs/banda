@@ -31,7 +31,15 @@ strict?: boolean,
 /**
  * It reads all along, so it answers pings: silent, it ends (P2-4).
  */
-pongs?: boolean, } | { "type": "call", id: number, method: string, project?: ProjectId, 
+pongs?: boolean, 
+/**
+ * A program the Person runs on this machine, as `banda`: what it
+ * does that names no device is done where the Person is, at
+ * their window touched last (ADR 0127, decision 3; #4637). A
+ * window's own page and an Agent's pass never say it, and a
+ * claim grants nothing: an Agent's call places as an Agent's.
+ */
+program?: boolean, } | { "type": "call", id: number, method: string, project?: ProjectId, 
 /**
  * A Copy of that Project, by its name (ADR 0145, decision 7):
  * the call acts in the Copy's folder. A method of the kernel's
