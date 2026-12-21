@@ -1365,9 +1365,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   whatever their own archive (`latest`). Nothing new takes it out
   (`holds`, `marks::back`). A message sent into it is refused at the one
   door, `sending::send`, but an answer to what its Agent asked; so are a
-  Later and a retry (`rules::archive::open`). Only `agents.unarchive`
-  reopens it. `TaskCan.close` says it may be closed, `TaskCan.reopen`
-  that it is.
+  Later, a retry, its held queue going on (`writer::resume`) and an Edit
+  (`agents.may_rewind`, before its files go back): `marks::open`. What a
+  wait brings is a line its Agent reads once it is reopened, no turn.
+  Only a Person reopens it, by `agents.unarchive`. `TaskCan.close` says
+  it may be closed, `TaskCan.reopen` that it is.
   A deleted Task's rows go with it
   (`store::delete_thread`).
   The mark facts (`thread.seen`, `unseen`, `pinned`, `later`, `woke`,

@@ -788,7 +788,10 @@ fn tell_both(
     // one's message, so no one edits it or goes back to it.
     let by = Participant::Agent(agent);
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
-    if told_waits(&openers) {
+    // A closed Task runs nothing (#3425): its Agent reads the line once
+    // it is reopened.
+    let closed = crate::rules::archive::closed(store::archived(tx.sql(), thread)?);
+    if closed || told_waits(&openers) {
         return put(tx, by, thread, says, reads, task);
     }
     if stays(&openers) {

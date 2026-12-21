@@ -2152,6 +2152,8 @@ impl Agents {
         let author = call.participant();
         call.command(move |tx| {
             let thread = rewind(tx, author, turn)?;
+            // Nor is a closed Task cut back (#3425): this write goes.
+            marks::open(tx.sql(), thread)?;
             divider::rewound(tx.sql(), thread)?;
             marks::rewound(thread, tx.sql())
         })
@@ -2159,8 +2161,9 @@ impl Agents {
     }
 
     async fn may_rewind(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<(), Refusal> {
-        let may = call.project().read(move |sql| rewinds_to(sql, turn));
-        may.await?;
+        // Asked before its files go back: a closed Task is not cut back.
+        let may = move |sql: &_| marks::open(sql, rewinds_to(sql, turn)?.0);
+        call.project().read(may).await?;
         Ok(())
     }
 
