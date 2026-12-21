@@ -243,9 +243,11 @@ impl Pulls {
         call.command(move |tx| store::link(tx, author, &t, &p, by, None))
             .await?;
         let live = self.live(call.project());
+        // Read first and the loop woken after: at once, both would ask
+        // GitHub for it (#2280).
+        let listed = live.list().await;
         live.poke(false);
-        let listed = live.list().await?;
-        listed
+        listed?
             .pulls
             .into_iter()
             .find(|listed| listed.pull == pull)
