@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { doorOf, firstThread, startWindow, type Window } from "./window"
+import { addWork, doorOf, draftTask, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -19,7 +19,7 @@ async function phoneAt({ app, page, banda }: Window): Promise<Page> {
       }
     ).banda.engine()
   )
-  const door = doorOf(url, { old: true })
+  const door = doorOf(url)
   const [tab] = await Promise.all([
     app.waitForEvent("window"),
     app.evaluate(({ BrowserWindow }, door) => {
@@ -44,16 +44,16 @@ async function phoneAt({ app, page, banda }: Window): Promise<Page> {
 
 test("a browser as narrow as a phone has the phone's form: the list is its home, a Thread is the whole screen, and its header leads back (ADR 0124, SE6)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await expect(composer).toBeVisible()
   // The desktop's window, however narrow, keeps the desktop's form.
   await expect(page.locator("html")).not.toHaveAttribute("data-phone")
   const tab = await phoneAt(window)
 
   // Its home is the list, the whole screen wide, with no bar; the way to
-  // a new Thread is over it.
+  // a new Thread is at its top.
   const list = tab.getByRole("complementary", { name: "Sidebar" })
   await expect(tab.locator("html")).toHaveAttribute("data-phone", "")
   await expect(tab.locator("[data-bar]")).toBeHidden()
@@ -64,7 +64,7 @@ test("a browser as narrow as a phone has the phone's form: the list is its home,
 
   // A new Thread is the whole screen, the list gone; its header leads
   // back to the list. The window is never shown, so each click is said.
-  await tab.locator("[data-phone-new]").dispatchEvent("click")
+  await list.getByRole("button", { name: /^New/ }).dispatchEvent("click")
   await expect(list).toHaveCount(0)
   // The one Thread of its arrangement, which is the phone's own: the
   // desktop window's first Thread is none of it (ADR 0127, decision 3).
@@ -77,20 +77,15 @@ test("a browser as narrow as a phone has the phone's form: the list is its home,
 
 test("the new window on a phone: a row's acts stand beside its Project's sign, and the bell, which has no Bar there, is in the list's foot (#3968)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await composer.fill("read one")
   await composer.press("Enter")
   await expect(page.getByText("You said: read one")).toBeVisible()
   const tab = await phoneAt(window)
-  // A window never shown may be laid out a pixel wide: a phone's, before
-  // its menu, whose card is as wide as the window lets it (#4458).
+  // A window never shown may be laid out a pixel wide (#4458).
   await tab.setViewportSize({ width: 390, height: 844 })
-  await tab.keyboard.press("Alt+Space")
-  const menu = tab.getByRole("dialog", { name: "Banda menu" })
-  await menu.getByRole("combobox").fill("new window")
-  await tab.keyboard.press("Enter")
   const list = tab.locator("[data-next-side]")
   await expect(list).toBeAttached()
   await expect(list.getByRole("button", { name: "Settings" })).toBeAttached()
@@ -127,10 +122,9 @@ test("the new window on a phone: a row's acts stand beside its Project's sign, a
 
 test("from a phone, a Task at work is asked to move: its menu opens Move Task, its line says it waits, and Move now moves it (ADR 0125, SE12)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { banda } = window
-  // The window's first Task makes the first Project.
-  await firstThread(window.page)
+  await addWork(window)
   const tasksOf = (project: string) =>
     (
       JSON.parse(banda("call", "agents.tasks", "--project", project)) as {
