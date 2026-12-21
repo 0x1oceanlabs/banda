@@ -2233,7 +2233,7 @@ mod tests {
         let archived_at_5 = |updated: i64| {
             let thread = ThreadId::new();
             sql.execute(row, params![thread, updated]).unwrap();
-            set_archived(&sql, thread, Some(Archived { at: 5 })).unwrap();
+            set_archived(&sql, thread, Some(Archived { at: 5, by: None })).unwrap();
             thread
         };
         let (back, there) = (archived_at_5(6), archived_at_5(5));

@@ -103,6 +103,12 @@ const TOLD: &str = "SELECT max(at) FROM agents_items \
      WHERE thread = ?1 AND author = ?2 AND json_extract(body, '$.kind') = 'message' \
      AND coalesce(json_extract(body, '$.answers'), 0) = 0";
 
+/// Whether two Persons or more wrote in `thread`: then it is closed for
+/// everyone apart from archived (#3425), whoever reads it.
+pub fn shared(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    Ok(writers(sql, thread)?.len() > 1)
+}
+
 /// The Persons who wrote in `thread`, each once, by when they last wrote:
 /// the latest last.
 fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<PersonId>, Error> {

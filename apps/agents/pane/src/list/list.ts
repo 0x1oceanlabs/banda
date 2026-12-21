@@ -514,8 +514,10 @@ function applied(state: ThreadList, event: Event): ThreadList {
     case "thread.archived": {
       // In the host's time, the event's own, as its `updated_at` is: the
       // Task's, or its reader's own (#3425).
+      // Closed for everyone, it says who closed it.
       const field = archiveField(fact.payload)
-      const at = { at: event.at }
+      const { by } = fact.payload
+      const at = by === undefined ? { at: event.at } : { at: event.at, by }
       // An archive takes the pin off (#3205).
       return change(state, event, (thread) =>
         ahead(without({ ...thread, [field]: at }, "pinned"), "archived")
@@ -574,8 +576,10 @@ function applied(state: ThreadList, event: Event): ThreadList {
 
 /** Whether `thread`'s archive holds, the Task's or its reader's own
  * (#3425), as its host's rule has it: nothing happened in it since, by the
- * host's own times (ADR 0096, decisions 4 and 7). */
+ * host's own times (ADR 0096, decisions 4 and 7); or it is closed for
+ * everyone, which nothing new opens (#3425). */
 export const archiveHolds = (thread: ListedThread) => {
+  if (thread.archived?.by !== undefined) return true
   const at = archivedAt(thread)
   return at !== undefined && thread.updated_at <= at
 }

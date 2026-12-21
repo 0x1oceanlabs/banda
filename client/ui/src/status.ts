@@ -374,7 +374,9 @@ export function may(
   listed: Pick<Listed, "can" | "mark" | "arc">,
   act: keyof TaskCan
 ): boolean {
-  if (listed.can) return listed.can[act]
+  if (listed.can) return listed.can[act] ?? false
+  // Close and Reopen are only an engine's that says them (#3425).
+  if (act === "close" || act === "reopen") return false
   return act !== "archive" || (atRest(listed) && !listed.arc?.main)
 }
 

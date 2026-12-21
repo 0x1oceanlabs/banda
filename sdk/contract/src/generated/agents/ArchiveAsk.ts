@@ -16,4 +16,10 @@ thread: ThreadId,
  * Without it, for everyone in it; brought back so, it is back from
  * their own too.
  */
-mine?: boolean, };
+mine?: boolean, 
+/**
+ * Closed for everyone, by the caller's Person (#3425): nothing new
+ * takes it out of Archive, a message into it is refused, and only
+ * `agents.unarchive` reopens it. Not with `mine`.
+ */
+close?: boolean, };

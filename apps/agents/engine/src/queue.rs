@@ -649,6 +649,8 @@ pub(crate) fn retry(
     turn: TurnId,
 ) -> Result<Option<Sent>, Error> {
     let found = turn_of(tx, turn)?;
+    // A closed Task runs nothing again until it is reopened (#3425).
+    crate::marks::open(tx.sql(), found.thread)?;
     let turns = store::turns(tx.sql(), found.thread)?;
     if !rules::retry(&turns, found.id, found.opener.by_notice())? {
         return Ok(None);

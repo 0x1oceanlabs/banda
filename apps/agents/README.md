@@ -1346,6 +1346,15 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   time (`writer::touched`, #3197): everyone's with `thread.unarchived`,
   each Person's own as their list tells by its time. So an archive is
   kept only of one in Archive, and a read asks for no more than that.
+  A Person closes a Task two Persons wrote in (`rings::shared`) for
+  everyone (`agents.archive` with `close`, #3425): its `archived` says
+  `by`, the Person who closed it, and it is closed for each reader
+  whatever their own archive (`latest`). Nothing new takes it out
+  (`holds`, `marks::back`). A message sent into it is refused at the one
+  door, `sending::send`, but an answer to what its Agent asked; so are a
+  Later and a retry (`rules::archive::open`). Only `agents.unarchive`
+  reopens it. `TaskCan.close` says it may be closed, `TaskCan.reopen`
+  that it is.
   A deleted Task's rows go with it
   (`store::delete_thread`).
   The mark facts (`thread.seen`, `unseen`, `pinned`, `later`, `woke`,
