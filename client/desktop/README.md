@@ -319,7 +319,8 @@ page is one part of. A change to main changes this page in the same PR.
   (`os-window/windows.ts`): only the main window's page pops a Pane out,
   it hears which there are each time they change and keeps each Pane's
   place, and what a popped Pane asks (to open a Pane beside it, to run an
-  action) goes to the main window's page, brought to the front. They are
+  action) goes to the main window's page. That window comes to the front
+  unless a Task opens a tab in its own Group (`group`, #4839). They are
   the main window's: they close as it closes, or hides on macOS.
 - **A port of another machine opens here on the Person's click.** A web
   address of another machine's own computer, as `localhost:3000` in an

@@ -14,7 +14,7 @@
  * (windows.ts).
  */
 import {
-  type Place,
+  PLACES,
   type PoppedAsk as PoppedAskValue,
   poppedOf,
   poppedRoute,
@@ -26,15 +26,6 @@ import { BRIDGE } from "../bridge"
 import { MAIN_PAGE } from "./page"
 import { Windows } from "./windows"
 
-/** Where it may ask for what it opens: each `Place` there is, so the
- * compiler says one this leaves out, which would open nothing (#4839). */
-const PLACES = {
-  right: true,
-  below: true,
-  instead: true,
-  group: true,
-} satisfies Record<Place, true>
-
 /** What a Pane in its own window asks of the window (`PoppedAsk`). */
 const PoppedAsk = Schema.Union([
   Schema.Struct({
@@ -45,7 +36,7 @@ const PoppedAsk = Schema.Union([
         args: Schema.Record(Schema.String, Schema.MutableJson),
       }),
       from: Schema.String,
-      place: Schema.optional(Schema.Literals(Object.keys(PLACES) as Place[])),
+      place: Schema.optional(Schema.Literals(PLACES)),
     }),
   }),
   Schema.Struct({
@@ -81,9 +72,8 @@ export class Popped extends Context.Service<
     readonly close: (pane: string) => void
     /** Closes them all, back to their places. */
     readonly closeAll: () => void
-    /** What a Pane in its own window (`from`) asks of the window: the
-     * main window comes to the front, and its page hears it. Asked from
-     * any other page, nothing. */
+    /** Only a Pane in its own window may ask. The main page hears it
+     * and comes to the front unless the new tab opens in the asker. */
     readonly ask: (asked: PoppedAskValue, from: WebContents) => void
   }
 >()("banda/Popped") {
@@ -150,7 +140,10 @@ export class Popped extends Context.Service<
         ask: (asked, from) => {
           const asker = BrowserWindow.fromWebContents(from)
           if (!asker || ![...popped.values()].includes(asker)) return
-          tellPage(windows.inFront()?.webContents, BRIDGE.popped.asked, asked)
+          // A Task's + opens a tab in its own window (#4839).
+          const tab = "open" in asked && asked.open.place === "group"
+          const main = tab ? windows.main() : windows.inFront()
+          tellPage(main?.webContents, BRIDGE.popped.asked, asked)
         },
       }
     })
