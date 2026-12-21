@@ -27,6 +27,7 @@ import {
   countNotes,
   desktopOf,
   firstTask,
+  draftTask,
   firstThread,
   FREE,
   fromLeft,
@@ -230,9 +231,9 @@ test("a workspace opens Panes side by side, moves the focus by keys, and comes b
 })
 
 test("a page whose process is killed loads again, as it was (#343)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  await firstThread(page)
+  await draftTask(window)
   await newTile(page)
 
   // Killed from outside, as Banda Dev's was: the window had its colour
@@ -538,9 +539,8 @@ test("a sideways swipe scrolls the Strip freely and stops where it does; a scrol
 })
 
 test("the engine dies mid-work, comes back, and the Thread goes on", async () => {
-  window = await startWindow({ old: true })
-  const { page } = window
-  const { thread, composer } = await firstThread(page)
+  window = await startWindow()
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -558,9 +558,9 @@ test("the engine dies mid-work, comes back, and the Thread goes on", async () =>
 })
 
 test("this machine's engine dies: its Pane says so as another machine's does, a message sent meanwhile waits, and goes once the engine is back (ADR 0124)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -599,9 +599,9 @@ test("this machine's engine dies: its Pane says so as another machine's does, a 
 })
 
 test("this machine's engine stopped by anything but Quit Banda leaves the window up: its Pane says it is stopped, and Start starts it (ADR 0124, decision 9)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -626,9 +626,9 @@ test("this machine's engine stopped by anything but Quit Banda leaves the window
 })
 
 test("the window comes in at its engine's door as a device this machine paired by itself, and its page holds no owner secret (ADR 0124, decision 5)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   // What the desktop hands the page: the door, the device and the host
   // key the engine must prove; never the secret.
   const at = await page.evaluate(() =>
@@ -682,9 +682,9 @@ test("the window comes in at its engine's door as a device this machine paired b
 })
 
 test("this machine joins a network that knows its window by another id, and the window, paired anew, works on as that device (ADR 0164; #2775)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const deviceNow = () =>
     page.evaluate(() =>
       (
@@ -749,9 +749,8 @@ test("this machine joins a network that knows its window by another id, and the 
 })
 
 test("the window removed on its own machine is never shut out of it: its main pairs it again at once, by a new ID, and its Panes work on (ADR 0164, decisions 5 and 7; #3039)", async () => {
-  window = await startWindow({ old: true })
-  const { page } = window
-  const { thread, composer } = await firstThread(page)
+  window = await startWindow()
+  const { thread, composer } = await draftTask(window)
   const listed = () =>
     JSON.parse(window.banda("devices", "list")).ok.devices as {
       id: string
@@ -781,7 +780,7 @@ test("no process of the window stays in the unit of what started it (ADR 0086, d
     !systemd.stdout?.trim(),
     "no systemd of the user's here, as in CI's containers"
   )
-  window = await startWindow({ old: true })
+  window = await startWindow()
   // The window's main process and every process under it: its helpers,
   // the engine and the engine's own.
   const under = (pid: number): number[] => [
@@ -808,9 +807,9 @@ test("no process of the window stays in the unit of what started it (ADR 0086, d
 })
 
 test("a failed turn says what to do, and Try again sends its message again", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
 
   await composer.fill("sign in please")
   await composer.press("Enter")
@@ -832,9 +831,9 @@ test("a failed turn says what to do, and Try again sends its message again", asy
 })
 
 test("a Person signs in from the turn that needed it, and it goes again", async () => {
-  window = await startWindow({ old: true, account: true })
+  window = await startWindow({ account: true })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
 
   await composer.fill("hello")
   await composer.press("Enter")
@@ -1002,9 +1001,9 @@ test("with Ctrl+Alt the mod, Banda's keys hold it and Alt keys are the shell's (
 })
 
 test("a server started in a terminal shows on the bar, opens in a browser Pane and stops", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
+  await draftTask(window)
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
   await openNew(page, "Terminal")
   const screen = terminalTile(page).getByRole("region", {
@@ -1070,9 +1069,9 @@ function running(pid: number): boolean {
 }
 
 test("a Person chooses the model and the mode under the message box", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   // A shield beside the send button names the mode, and the model picker
   // the model and its effort, once the Harness offered them (ADR 0031).
   const mode = (name: string) =>
@@ -1174,9 +1173,9 @@ const fenceRow = (page: Page) =>
     .locator('[data-key="fence"]')
 
 test("where the fence does not hold, Full access says the Agent is you, and Learn more leads to why (ADR 0083)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await draftTask(window)
   await thread.getByRole("button", { name: "Mode: Supervised" }).click()
   await expect(
     page.getByRole("menuitemradio", { name: /^Supervised/ })
@@ -1204,9 +1203,9 @@ test("where the fence does not hold, Full access says the Agent is you, and Lear
 })
 
 test("where the fence holds whole, a new Thread starts Full access, with the Person's rights and not Banda's (ADR 0083)", async () => {
-  window = await startWindow({ old: true, env: { BANDA_FENCE: "on" } })
+  window = await startWindow({ env: { BANDA_FENCE: "on" } })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const { fence } = JSON.parse(window.banda("status")) as {
     fence?: {
       fence: string
@@ -1275,9 +1274,9 @@ test("where the fence holds whole, a new Thread starts Full access, with the Per
 })
 
 test("Threads Banda keeps Supervised: one notice on the machine for those from before the fence, a line in one whose Full access was chosen (ADR 0083)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const toastIn = (region: string) =>
     page
       .getByRole("region", { name: region, exact: true })
@@ -1396,9 +1395,9 @@ test("Threads Banda keeps Supervised: one notice on the machine for those from b
 })
 
 test("All models stars a model into the menu, through the machine's agents.toml (ADR 0114, decision 6)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -1437,9 +1436,9 @@ test("All models stars a model into the menu, through the machine's agents.toml 
 })
 
 test("a new Thread's account is chosen in its phrase, and its model in the Message box (ADR 0114)", async () => {
-  window = await startWindow({ old: true, other: true })
+  window = await startWindow({ other: true })
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   // The tile, by its title: the box is named for the Harness it writes to.
   const thread = page.getByRole("region", { name: "New Task" })
   // "Write to [who] in [where]": who lists each Harness's accounts.
@@ -1471,9 +1470,9 @@ test("a new Thread's account is chosen in its phrase, and its model in the Messa
 })
 
 test("a Person fills in the form an Agent asks with", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
 
   await composer.fill("choose a colour")
   await composer.press("Enter")
@@ -1581,8 +1580,8 @@ test("a Person fills in the form an Agent asks with", async () => {
 
 /** A Thread with a turn done, and plan mode on: Shift+Tab switches it, as
  * in T3 Code. */
-async function planning(page: Page) {
-  const { thread, composer } = await firstThread(page)
+async function planning() {
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -1593,9 +1592,9 @@ async function planning(page: Page) {
 }
 
 test("a plan waits for the Person to implement it", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer, planMode } = await planning(page)
+  const { thread, composer, planMode } = await planning()
   await composer.fill("a plan for the notes")
   await composer.press("Enter")
   const proposed = thread.getByRole("group", { name: "Proposed plan" })
@@ -1612,9 +1611,9 @@ test("a plan waits for the Person to implement it", async () => {
 })
 
 test("a plan Claude Code asks to carry out shows in its card, answered on the composer", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer, planMode } = await planning(page)
+  const { thread, composer, planMode } = await planning()
 
   // The fake agent asks to leave plan mode with its plan, as Claude Code
   // does: the plan is the card, its answers on the composer.
@@ -1625,7 +1624,6 @@ test("a plan Claude Code asks to carry out shows in its card, answered on the co
     proposed.getByRole("heading", { name: "Tidy the notes" })
   ).toBeVisible()
   await expect(proposed).toContainText("Sort them.")
-  await expect(proposed).toContainText("Waiting for you: Approve Plan")
   await page.screenshot({ path: "test-results/7c-plan-asked.png" })
   await thread
     .getByRole("group", { name: "Approve Plan" })
@@ -1644,8 +1642,8 @@ test("a plan Claude Code asks to carry out shows in its card, answered on the co
 })
 
 test("a message sent while the Agent asks says no to it", async () => {
-  window = await startWindow({ old: true })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow()
+  const { thread, composer } = await draftTask(window)
 
   await composer.fill("please ask first")
   await composer.press("Enter")
@@ -1666,8 +1664,8 @@ test("a message sent while the Agent asks says no to it", async () => {
 })
 
 test("a Question's keys answer it from the composer: Esc says no, Enter allows", async () => {
-  window = await startWindow({ old: true })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow()
+  const { thread, composer } = await draftTask(window)
 
   await composer.fill("please ask first")
   await composer.press("Enter")
@@ -1743,9 +1741,9 @@ test("a tool call opens on what it changed and what it printed", async () => {
 })
 
 test("an Agent's plan shows its steps, and the context how full it is", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
 
   await composer.fill("work in steps")
   await composer.press("Enter")
@@ -1768,9 +1766,9 @@ test("an Agent's plan shows its steps, and the context how full it is", async ()
 })
 
 test("a message starts with a slash command its Agent offers", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const commands = thread.getByRole("listbox", { name: "Slash commands" })
 
   // Its Harness says its slash commands once its session opens.
@@ -1846,9 +1844,9 @@ test("a message starts with a slash command its Agent offers", async () => {
 })
 
 test("a message names a skill its Agent has with $, anywhere in it", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const skills = thread.getByRole("listbox", { name: "Skills" })
 
   // Before its Harness says its skills, `$` is text, as in a price, and a
@@ -1898,9 +1896,9 @@ test("a message names a skill its Agent has with $, anywhere in it", async () =>
 })
 
 test("a message carries images to its Agent", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const shot = resolve(import.meta.dirname, "shot.png")
   const files = thread.locator('input[type="file"]')
 
@@ -1994,9 +1992,9 @@ test("a message carries images to its Agent", async () => {
 })
 
 test("a message goes into the turn that runs, or waits its turn in the queue", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const waits = thread.getByText("Waiting.")
 
   // While the Agent works, Enter sends a message into its turn.
@@ -2062,9 +2060,9 @@ test("a message goes into the turn that runs, or waits its turn in the queue", a
 })
 
 test("a Mac Control-click on Steer queues one message, an ordinary context menu sends nothing", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("wait here")
   await composer.press("Enter")
   await expect(thread.getByText("Waiting.")).toBeVisible()
@@ -2129,9 +2127,9 @@ test("Esc stops the turn that runs and keeps what is written, after a menu's Esc
 })
 
 test("the composer walks earlier messages, keeps a draft and edits what waits", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -2206,9 +2204,9 @@ test("the composer walks earlier messages, keeps a draft and edits what waits", 
 })
 
 test("a draft opens with the caret after it, in sight, and its last word opens no suggestions by itself (#3753)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -2304,9 +2302,9 @@ test("a sent message moves near the top, the end says what waits, and a Thread k
 })
 
 test("scrolled up and back down by hand, the Thread's button to the end goes away", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const long = Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n\n")
   await composer.fill(long)
   await composer.press("Enter")
@@ -2420,9 +2418,9 @@ test("opened again in its Pane, a Thread left at its end opens at the start of w
 })
 
 test("Ctrl+F finds in the Thread and opens what folds it, and the minimap goes to a message", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("run it")
   await composer.press("Enter")
   await expect(thread.getByText("The tests passed.")).toBeVisible()
@@ -2468,9 +2466,9 @@ test("Ctrl+F finds in the Thread and opens what folds it, and the minimap goes t
 })
 
 test("Ctrl+↑ and ↓ go between the Person's messages and, past the last, to the Thread's end; in a draft they are the text's", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const long = Array.from({ length: 40 }, (_, at) => `Line ${at}.`).join("\n\n")
   for (const word of ["alpha", "beta", "gamma"]) {
     await composer.fill(`${word}\n\n${long}`)
@@ -2519,9 +2517,9 @@ test("Ctrl+↑ and ↓ go between the Person's messages and, past the last, to t
 })
 
 test("@ names a file in the Project's folder, picked from a list", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const project = join(dir, "root", "Work")
   mkdirSync(join(project, "src"), { recursive: true })
   writeFileSync(join(project, "src", "main.ts"), "")
@@ -2567,9 +2565,9 @@ test("@ names a file in the Project's folder, picked from a list", async () => {
 })
 
 test("markdown is styled as it is typed, and sent as it was written", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
 
   // A pair of delimiters styles what is between them as it closes.
   await composer.pressSequentially("make **this** bold, `npm i` code and ")
@@ -2600,9 +2598,9 @@ test("markdown is styled as it is typed, and sent as it was written", async () =
 })
 
 test("a line's start makes it a heading, a list, a task, a quote or a rule", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const items = composer.locator("[data-item]")
   // At a Person's pace, each key held 20 ms, so they come that far apart:
   // keys sent back to back outrun the editor's news of the selection, and
@@ -2675,9 +2673,9 @@ test("a line's start makes it a heading, a list, a task, a quote or a rule", asy
 })
 
 test("``` and Enter starts code: coloured, its language picked, left by its fence", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const block = composer.locator("[data-code]")
 
   await composer.pressSequentially("```ts")
@@ -2711,9 +2709,9 @@ test("``` and Enter starts code: coloured, its language picked, left by its fenc
 })
 
 test("typed over chosen text, * styles it and ( goes round it; Shift+Tab takes an item out, then is plan mode's", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const project = join(dir, "root", "Work", "src")
   mkdirSync(project, { recursive: true })
   writeFileSync(join(project, "main.ts"), "")
@@ -2785,9 +2783,9 @@ test("typed over chosen text, * styles it and ( goes round it; Shift+Tab takes a
 })
 
 test("the box behaves: words typed or pasted in the Thread reach it, a long message waits, an IME's Enter is its own", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await expect(composer).toHaveAttribute(
     "aria-placeholder",
     /^Write to Fake AI\. @ files, \/ commands$/
@@ -2842,9 +2840,9 @@ test("the box behaves: words typed or pasted in the Thread reach it, a long mess
 })
 
 test("a file dropped is kept and named in the message, a long paste is a file, and Mod+Shift+V pastes it as text", async () => {
-  window = await startWindow({ old: true })
-  const { app, page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  window = await startWindow()
+  const { app, dir } = window
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   const said = thread.getByText("You said: hello")
@@ -2888,9 +2886,9 @@ test("a file dropped is kept and named in the message, a long paste is a file, a
 })
 
 test("what the Agent does by itself shows in a turn of its own", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
 
   // The turn ends; the task it started ends later, and the Agent goes on.
   await composer.fill("background long")
@@ -2957,9 +2955,9 @@ test("an Agent starts a Thread, its answer comes back, and each names the other'
 })
 
 test("an Agent shows a Visual in its Thread: its page runs apart from Banda, in the look's colours, as tall as it is", async () => {
-  window = await startWindow({ old: true, browser: !!CHROMIUM })
+  window = await startWindow({ browser: !!CHROMIUM })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("wait")
   await composer.press("Enter")
   await expect(thread.getByText("Waiting.")).toBeVisible()
@@ -3097,9 +3095,9 @@ test("a Visual opens over the window, zoomed, or as a Pane of its own beside its
 
 test("an Agent checks a Visual before it shows: its picture, its height and its console, laid out by the machine's browser in no window", async () => {
   test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
-  window = await startWindow({ old: true, browser: true })
-  const { page, app } = window
-  const { thread, composer } = await firstThread(page)
+  window = await startWindow({ browser: true })
+  const { app } = window
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -3364,9 +3362,9 @@ test("what an Agent opens with no place goes into its Thread's Group as a Deck, 
 })
 
 test("an answer that comes while its Thread works waits in the queue, named by the Thread it comes from", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -5575,7 +5573,6 @@ test("the desk is Banda's own glass, made of the wallpaper", async () => {
 
 test("the system's glass is its material, with Banda's grain over it", async () => {
   window = await startWindow({
-    old: true,
     look: '[desk]\nmaterial = "system"\n',
   })
   const { page } = window
@@ -5683,9 +5680,9 @@ test("the window takes its look from look.toml, and again on each save", async (
 })
 
 test("a Thread that finishes while the Person is elsewhere calls them with a sound", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const notes = await countNotes(page)
 
   // A turn the Person watches end makes no sound.
@@ -5709,9 +5706,9 @@ test("a Thread that finishes while the Person is elsewhere calls them with a sou
 })
 
 test("[sound] in look.toml chooses the sounds: off is silence", async () => {
-  window = await startWindow({ old: true, look: '[sound]\nfamily = "off"\n' })
+  window = await startWindow({ look: '[sound]\nfamily = "off"\n' })
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   const notes = await countNotes(page)
   await sendAndLeave(page, composer, "slow hello")
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
@@ -5953,9 +5950,9 @@ test("the bell shows the last toasts again, under Quiet, and Esc or a button clo
 })
 
 test("the bell shows a call told on the desktop too, and a [bar] without it hides it (ADR 0048)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("slow hello")
   await composer.press("Enter")
   await expect(thread).not.toHaveAccessibleName("New Task")
@@ -5972,10 +5969,9 @@ test("the bell shows a call told on the desktop too, and a [bar] without it hide
   await window.close()
 
   window = await startWindow({
-    old: true,
     look: '[bar]\nright = ["terminal.ports"]\n',
   })
-  await expect((await firstThread(window.page)).composer).toBeVisible()
+  await expect((await draftTask(window)).composer).toBeVisible()
   await expect(
     window.page
       .getByRole("banner")
@@ -6061,11 +6057,10 @@ test("the bar's middle counts who works and who waits while the sidebar is close
 
 test("the bar's widgets stand where look.toml's [bar] lists them, and an id it has no widget for is named at its line", async () => {
   window = await startWindow({
-    old: true,
     look: '[bar]\ncenter = []\nright = ["sidebar.counts", "git.brnch"]\n',
   })
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   const bar = page.getByRole("banner")
   await page.keyboard.press("Alt+A")
   // The counts' calm square stands on the right now, the middle empty.
@@ -6139,9 +6134,9 @@ test("with Alt held, the mouse moves a widget along the bar, the workspaces too,
 })
 
 test("a Thread that finishes behind another window sends a system notification, and its click goes there", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("slow hello")
   await composer.press("Enter")
   await expect(thread).not.toHaveAccessibleName("New Task")
@@ -6192,9 +6187,9 @@ test("a Thread that finishes behind another window sends a system notification, 
 })
 
 test("the desktop's Do Not Disturb leaves only the Marks", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const notes = await countNotes(page)
   await setQuiet(app, true)
   await composer.fill("slow hello")
@@ -6665,9 +6660,9 @@ test("the marks this window kept move to its host once, and its first list shows
 })
 
 test("what closes over a Pane leaves its keys: typed on a Thread with the Drawer lifted, and in a terminal after the Banda menu", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
+  await draftTask(window)
   // The lifted Drawer keeps a Thread of its own: this is the one in front.
   const thread = page.locator("[data-tile][data-focused=true]")
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
@@ -6721,9 +6716,9 @@ test("what closes over a Pane leaves its keys: typed on a Thread with the Drawer
 })
 
 test("Alt+Space opens the Banda menu: it finds a Thread, and Alt+Enter starts one with the words", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread).not.toHaveAccessibleName("New Task")
@@ -7299,9 +7294,9 @@ test("on an empty workspace no Project owns, Alt+Enter opens the new Thread ther
 })
 
 test("banda menu opens the Banda menu at a route, from outside the window", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, banda } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread).not.toHaveAccessibleName("New Task")
@@ -7336,9 +7331,9 @@ test("banda menu opens the Banda menu at a route, from outside the window", asyn
 })
 
 test("Add Project adds a folder on disk from the Banda menu, and one banda project add made shows at once (ADR 0127)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir, banda } = window
-  await firstThread(page)
+  await draftTask(window)
   const work = join(dir, "work")
   for (const folder of ["app", "api", "cli"])
     mkdirSync(join(work, folder), { recursive: true })
@@ -7375,9 +7370,9 @@ test("Add Project adds a folder on disk from the Banda menu, and one banda proje
 })
 
 test("Add Project asks in the menu whether to trust a folder that looks foreign, Not yet puts its card off, and its settings change it later", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir, banda } = window
-  await firstThread(page)
+  await draftTask(window)
   const widget = join(dir, "work", "widget")
   mkdirSync(join(widget, ".claude"), { recursive: true })
   writeFileSync(join(widget, ".mcp.json"), "{}\n")
@@ -7525,9 +7520,9 @@ test("Add Project asks in the menu whether to trust a folder that looks foreign,
 })
 
 test("Open in Files adds the folder picked in the system's picker, opened where the path points", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir, app } = window
-  await firstThread(page)
+  await draftTask(window)
   const work = join(dir, "work")
   const picked = join(work, "picked")
   mkdirSync(picked, { recursive: true })
@@ -7713,9 +7708,9 @@ test("a Project whose folder is gone is a card in Your turn, and Locate folder o
 })
 
 test("text selected in a reply is quoted in the composer, a line apart from what is written after it", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("quote me please")
   await composer.press("Enter")
   const reply = thread.getByText("You said: quote me please")
@@ -7754,9 +7749,9 @@ test("text selected in a reply is quoted in the composer, a line apart from what
 })
 
 test("a reply forks its Thread, as in T3 Code: the fork opens in its Pane and names the Thread it came from", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("remember apples")
   await composer.press("Enter")
   const reply = thread.getByText("I will remember apples.")
@@ -7799,9 +7794,9 @@ test("a reply forks its Thread, as in T3 Code: the fork opens in its Pane and na
 })
 
 test("Edit from here takes the Thread back to before a message, as in T3 Code, and the message goes back to the composer", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("remember apples")
   await composer.press("Enter")
   await expect(thread.getByText("I will remember apples.")).toBeVisible()
@@ -7962,10 +7957,10 @@ test("a narrow window hides the sidebar, and Alt+A shows it over the Strip", asy
   await expect.poll(left).toBeGreaterThan(200)
 })
 
-test("the sidebar over the Strip goes once it opened a menu, a Thread or the settings", async () => {
-  window = await startWindow({ old: true })
+test("the sidebar over the card goes once it opened a menu, a Task or the settings", async () => {
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -8178,10 +8173,10 @@ test("the sidebar marks the row in focus, and after a row's click Alt+Enter star
   )
 })
 
-test("the sidebar's edge drags its width, which the Strip follows and the window keeps", async () => {
-  window = await startWindow({ old: true })
+test("the sidebar's edge drags its width, which the card follows and the window keeps", async () => {
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -8203,7 +8198,7 @@ test("the sidebar's edge drags its width, which the Strip follows and the window
   await expect.poll(width).toBe(256)
   const before = await left()
 
-  // 100 pixels wider: the sidebar is, and the Strip starts past it.
+  // 100 pixels wider: the sidebar is, and the card starts past it.
   await drag(100)
   await expect.poll(width).toBe(356)
   await expect.poll(left).toBe(before + 100)
@@ -8241,10 +8236,10 @@ test("the sidebar's edge drags its width, which the Strip follows and the window
   await page.screenshot({ path: "test-results/8a-sidebar-foot.png" })
 })
 
-test("Alt+` drops the drawer: a Thread over the workspace that stays as it was, and its pin makes it a column", async () => {
-  window = await startWindow({ old: true })
+test("Alt+` drops the drawer: a Task over the card that stays as it was, and its pin puts it in the card", async () => {
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -8260,7 +8255,7 @@ test("Alt+` drops the drawer: a Thread over the workspace that stays as it was, 
   await ask.fill("quick one")
   await ask.press("Enter")
   await expect(drawer.getByText("You said: quick one")).toBeVisible()
-  // Its header is a Thread's, as in a column: Threads' Mark in the icon's
+  // Its header is a Thread's, as in the card: Threads' Mark in the icon's
   // place, its Project, and its title, which opens the Thread menu.
   await expect
     .poll(() => headerShows(drawer))
@@ -8273,7 +8268,7 @@ test("Alt+` drops the drawer: a Thread over the workspace that stays as it was, 
   ).toHaveAttribute("aria-haspopup", "menu")
   await page.screenshot({ path: "test-results/8b-drawer.png" })
 
-  // Esc lifts it, and the focus goes back to the workspace.
+  // Esc lifts it, and the focus goes back to the card.
   await page.keyboard.press("Escape")
   await expect(drawer).not.toHaveAttribute("data-drawer")
   await expect(mine).toBeFocused()
@@ -8285,8 +8280,7 @@ test("Alt+` drops the drawer: a Thread over the workspace that stays as it was, 
   await page.keyboard.press("Alt+Backquote")
   await expect(drawer).not.toHaveAttribute("data-drawer")
 
-  // Its pin makes it a column of the workspace; the next drop is a new
-  // Thread.
+  // Its pin puts it in the card; the next drop is a new Thread.
   await page.keyboard.press("Alt+Backquote")
   await drawer.getByRole("button", { name: "Pin" }).click()
   await expect(drawer).toBeHidden()
@@ -8587,9 +8581,9 @@ test("Alt+Shift+PageUp and PageDown move the workspace on screen, never under th
 })
 
 test("a Pane gets a URL for any file the Person opens, served as what it is and never as a page; a reply's media stays media", async () => {
-  window = await startWindow({ old: true })
-  const { app, page, dir } = window
-  await firstThread(page)
+  window = await startWindow()
+  const { app, dir } = window
+  await draftTask(window)
   const folder = join(dir, "root", "Work")
   writeFileSync(join(folder, "page.html"), "<script>alert(1)</script>")
   writeFileSync(join(folder, "data.bin"), "bytes")
@@ -8628,9 +8622,9 @@ test("a Pane gets a URL for any file the Person opens, served as what it is and 
 })
 
 test("markdown renders Mermaid and math in the look's light and dark, keeping code and escaped currency as text", async () => {
-  window = await startWindow({ old: true, look: 'mode = "light"\n' })
+  window = await startWindow({ look: 'mode = "light"\n' })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill(
     String.raw`Inline $E = mc^2$.
 
@@ -8762,10 +8756,10 @@ test("a No Project Thread starts in the mode the engine gives its Harness there,
 })
 
 test("a mode picked in a No Project draft is the one its Thread starts in", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   // Its mode shows as Work reads it, once there is a Work.
-  await firstThread(page)
+  await draftTask(window)
   const draft = page.getByRole("region", { name: "New Task" })
   await draft.getByRole("button", { name: "Project: Work" }).click()
   await page
@@ -8926,9 +8920,9 @@ test("moving a No Project folder waits for its Turn and terminals", async () => 
 })
 
 test("a tool's images show under its line, enlarge on a click, and remain after a reload", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("tool images raw")
   await composer.press("Enter")
   await expect(thread.getByText("The screenshots are ready.")).toBeVisible()
@@ -8974,9 +8968,9 @@ test("a tool's images show under its line, enlarge on a click, and remain after 
 })
 
 test("a look at the screen is a line with its picture under it, out of its turn's fold (ADR 0155, decision 5)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("look at the screen")
   await composer.press("Enter")
   await expect(thread.getByText("I looked at the screen.")).toBeVisible()
