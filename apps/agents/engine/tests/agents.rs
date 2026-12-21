@@ -12153,8 +12153,9 @@ async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
     let gone = gone.expect("Banda's line is in the Task");
     assert!(gone.contains("was deleted, and the watch"), "{gone}");
     let person = person_lines(&told);
-    let deleted = "A Task it waited on was deleted.".to_owned();
-    assert_eq!(person.last(), Some(&(deleted, Some(c.clone()))));
+    // Gone, it is named by its title, as the window reads it no more.
+    let deleted = "A Task it waited on, \"good day\", was deleted.".to_owned();
+    assert_eq!(person.last(), Some(&(deleted, None)));
 }
 
 /// Banda's lines in `view` as its Person reads them, with the Task each

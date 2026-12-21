@@ -820,10 +820,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   They are the Agent's own note: its line carries them, never the line
   its Person reads (#4731). A wait on a Task gives its Person a sentence
   of their own too, "A Task it waited on ended its turn.", with the Task
-  by its ID (`Body::Notice.task`), where the Agent reads Banda's words
+  by its ID (`Body::Notice.task`), or by its title once it is gone,
+  where the Agent reads Banda's words
   with its ID and reply (`waits::of_task`, beside `waits::watch_ended`).
-  A wait asked again takes the words it gives, or none. That line, in
-  that Task, carries them, and the list's entry of it as the Person it
+  A wait asked again takes the words it gives, or none. The Agent's
+  line, in that Task, carries them, and the list's entry of it as the Person it
   acts for reads it (`listing.rs`): no wait's fact, label or card, no
   other Person's or Agent's read of the list, no Arc's wake or other
   Task's news. `wait` with nothing asked reads the
