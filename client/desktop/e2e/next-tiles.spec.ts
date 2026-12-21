@@ -489,6 +489,65 @@ test("archived, a Task closes its Panes with it: Files at once, and a terminal t
   await expect(page.getByRole("tab", { name: /sleep/ })).toHaveCount(0)
 })
 
+test("archived with terminals that run programs, a Task asks about each in turn: the next question has the keys, but after a press elsewhere, and a held Enter answers one (#4763)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card } = await cardTask(window)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const screen = card.getByRole("region", { name: "Terminal screen" })
+  for (const program of ["sleep 301", "sleep 302", "sleep 303"]) {
+    window.banda("act", "terminal.new")
+    await expect(card.getByRole("tab", { selected: true })).not.toHaveText(
+      /sleep/
+    )
+    await expect(screen).toHaveAttribute("data-state", "running")
+    await screen.click()
+    await page.keyboard.type(program)
+    await page.keyboard.press("Enter")
+    await expect(
+      card.getByRole("tab", { name: new RegExp(program) })
+    ).toBeVisible()
+  }
+  await page
+    .getByRole("complementary", { name: "Sidebar" })
+    .getByRole("option", { name: /^hello,/ })
+    .click({ button: "right" })
+  await page.getByRole("menuitem", { name: /^Archive/ }).click()
+
+  const ask = page.getByRole("dialog", { name: "Close this Pane?" })
+  const close = ask.getByRole("button", { name: /^Close/ })
+  /** The program the question shown is about, once it is not `last`. */
+  const about = async (last = "none") => {
+    await expect(ask).toContainText(/sleep 30\d/)
+    await expect(ask).not.toContainText(last)
+    return /sleep 30\d/.exec((await ask.textContent())!)![0]
+  }
+  const first = await about()
+  await expect(close).toBeFocused()
+  // A press elsewhere keeps it, and the next leaves the keys there.
+  await screen.click()
+  const second = await about(first)
+  await page.waitForTimeout(300)
+  await expect(close).not.toBeFocused()
+  // Held down, Enter closes the one asked about, and not the next, which
+  // has the keys.
+  await close.focus()
+  await page.keyboard.down("Enter")
+  const third = await about(second)
+  await expect(close).toBeFocused()
+  for (let n = 0; n < 5; n++) await page.keyboard.down("Enter")
+  await page.waitForTimeout(300)
+  await expect(ask).toContainText(third)
+  await page.keyboard.up("Enter")
+  await expect(close).toBeFocused()
+  // The last one kept, the keys are its Pane's.
+  await page.keyboard.press("Escape")
+  await expect(ask).toBeHidden()
+  await expect(
+    page.getByRole("textbox", { name: "Terminal input" })
+  ).toBeFocused()
+})
+
 test("Alt+Minus goes to the Task shown before and again forth, from the Agent and a terminal alike, and the head stays quiet but after a link (#4264)", async () => {
   window = await startWindow()
   const { page } = window
