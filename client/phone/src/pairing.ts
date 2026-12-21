@@ -6,6 +6,7 @@
  */
 import { askAtDoor, type Asking, doorIn } from "@banda/contract"
 
+import { separate } from "./drafts"
 import { type Link, type Native, refused } from "./link"
 
 export type { Asking }
@@ -17,6 +18,11 @@ export type Paired = {
   /** The machine's address, as the link made it. */
   address: string
 }
+
+/** A machine and who it admitted. Another invitation on the same
+ * machine can belong to a different Person. */
+export const owner = (paired: Paired): string =>
+  `${paired.hostKey}.${paired.device}`
 
 const KEPT = "paired.json"
 const text = (value: unknown): value is string =>
@@ -35,9 +41,6 @@ export function kept(native: Native): Paired | undefined {
     return undefined
   }
 }
-
-/** Forgets the pairing: the phone asks to be paired again. */
-export const forget = (native: Native): void => native.write(KEPT, "")
 
 /** An invitation's link, `<relay>/#<host key>.<secret>`, as every client
  * reads a door's (`doorIn`): `"cut"` for one cut short, none for a text
@@ -76,13 +79,23 @@ export function pair(
     if (!refused(error)) throw error
     return "cut"
   }
+  // The old pairing stays until its replacement has been proved and
+  // kept. Prepare its drafts before spending a new invitation.
+  const previous = kept(native)
+  separate(native, previous && owner(previous))
   return askAtDoor(
     address,
     { key: link.key, sign: link.sign, name, kind: "phone" },
     (asking) => {
       if (asking.state !== "paired") return heard(asking, read.relay)
       const paired = { device: asking.device, hostKey: asking.hostKey, address }
-      native.write(KEPT, JSON.stringify(paired))
+      try {
+        native.write(KEPT, JSON.stringify(paired))
+      } catch {
+        // The machine let us in but this phone could not keep the
+        // answer. Stay on Pair with the old pairing still intact.
+        return heard(asking, read.relay)
+      }
       heard(asking, read.relay, paired)
     },
     read.invited

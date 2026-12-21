@@ -3,14 +3,7 @@ import { challengeMessage, pairedMessage } from "@banda/contract/door"
 import { afterEach, expect, test } from "vitest"
 
 import { link } from "./link"
-import {
-  type Asking,
-  forget,
-  invitation,
-  kept,
-  pair,
-  type Paired,
-} from "./pairing"
+import { type Asking, invitation, kept, pair, type Paired } from "./pairing"
 import { type Fake, fakeNative, keyPair } from "./testing"
 import { notPaired } from "./words"
 
@@ -109,9 +102,6 @@ test("the phone pairs by an invitation and keeps the pairing", async () => {
   expect(asks.invited).toBe(
     native.hmac(SECRET, `banda-door/invited/1\nnonce\n${String(asks.key)}`)
   )
-
-  forget(native)
-  expect(kept(native)).toBeUndefined()
 })
 
 test("a door that proves another machine's key pairs nothing", async () => {
@@ -174,4 +164,41 @@ test("Pair explains how to let a new phone through Banda's relay (#4971)", async
     "This phone is not let in yet. Ask whoever set up your machines to add it, then scan a new invitation."
   )
   expect(kept(native)).toBeUndefined()
+})
+
+test("cancel, refusal and a failed write leave the current pairing usable", async () => {
+  const native = fakeNative()
+  const old = { hostKey: "before", address: "from before", device: "phone" }
+  native.write("paired.json", JSON.stringify(old))
+  const host = door(native)
+  const url = `http://relay:1/#${host.key}.${SECRET}`
+  const started = link(native)
+  restore = runsOn(started.runs)
+  const stop = pair(native, started, url, "Phone", () => {
+    throw new Error("cancelled")
+  })
+  expect(typeof stop).toBe("function")
+  if (typeof stop === "function") stop()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(kept(native)).toEqual(old)
+  restore()
+  const refused = await asked(
+    native,
+    `http://relay:1/#${keyPair().key}.${SECRET}`
+  )
+  expect(refused.at(-1)?.state).toBe("refused")
+  expect(kept(native)).toEqual(old)
+  restore?.()
+  const write = native.write
+  native.write = () => {
+    throw new Error("read-only")
+  }
+  const failed = await asked(native, url)
+  expect(failed.at(-1)?.paired).toBeUndefined()
+  expect(kept(native)).toEqual(old)
+  restore?.()
+  native.write = write
+  const allowed = await asked(native, url)
+  expect(allowed.at(-1)?.paired?.hostKey).toBe(host.key)
+  expect(kept(native)?.hostKey).toBe(host.key)
 })

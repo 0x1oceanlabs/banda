@@ -31,7 +31,17 @@ export type Writes = Extract<Told, { says: "writes" }>
 /** What is on its way, by the box's name, and the box that hears its
  * word: a box that opens meanwhile holds it as going and hears it; with
  * none open, what did not go is the Task's draft. */
-const onWay = new Map<string, { text: string; hears?: (went: Went) => void }>()
+type Sending = { text: string; hears?: (went: Went) => void }
+const sending = new WeakMap<Drafts, Map<string, Sending>>()
+
+function pending(drafts: Drafts) {
+  let onWay = sending.get(drafts)
+  if (!onWay) {
+    onWay = new Map()
+    sending.set(drafts, onWay)
+  }
+  return onWay
+}
 
 export function MessageBox({
   task,
@@ -57,6 +67,7 @@ export function MessageBox({
    * answers how to give it back. */
   takes: (put: (tells: Writes) => void) => () => void
 }) {
+  const onWay = pending(drafts)
   const [box, set] = useState<Box>(() => {
     const going = onWay.get(task)?.text
     return { text: drafts.of(task), ...(going !== undefined && { going }) }
@@ -94,7 +105,7 @@ export function MessageBox({
       // told, and its word comes below.
       drafts.keep(task, now.current.text)
     }
-  }, [task, drafts, hears])
+  }, [task, drafts, hears, onWay])
   useEffect(
     () =>
       takes(({ text, quote }) =>
@@ -114,7 +125,7 @@ export function MessageBox({
       ? Promise.resolve({ unsent: boxSaid.noLink(away) })
       : written(text)
     goes(went)
-    const way: { text: string; hears?: (went: Went) => void } = { text, hears }
+    const way: Sending = { text, hears }
     onWay.set(task, way)
     void went.then((went) => {
       onWay.delete(task)
