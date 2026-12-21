@@ -86,16 +86,17 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
   await composer.click()
   await composer.fill("walk the files")
   await composer.press("Enter")
+  const notes = page.getByRole("region", { name: "notes.md", exact: true })
+  await expect(notes).toBeVisible()
+  await expect(composer).toBeFocused()
   await unfoldWork(thread)
   await expect(thread.getByText("Read notes.md")).toBeVisible()
   await expect.poll(() => pulseOf(row("notes.md"))).toBe("banda-pulse")
   await expect(row("notes.md")).toHaveAttribute("aria-selected", "true")
-  const notes = page.getByRole("region", { name: "notes.md", exact: true })
   await expect(notes).toBeVisible()
   await expect(lower).toHaveCount(1)
   await expect(tree).toBeVisible()
   await expect(cardTab(page, "README.md")).toBeVisible()
-  await expect(composer).toBeFocused()
   await page.screenshot({ path: "test-results/files-agent-read.png" })
 
   // It edits src/util.ts at its line 2: the pulse goes there, and Follow
@@ -103,6 +104,9 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
   await composer.fill("go on")
   await composer.press("Enter")
   await expect(thread.getByText("go on", { exact: true })).toBeVisible()
+  const util = page.getByRole("region", { name: "util.ts", exact: true })
+  await expect(util).toBeVisible()
+  await expect(composer).toBeFocused()
   await unfoldWork(thread)
   await expect(
     thread.getByRole("button", { name: /^Edited src\/util\.ts/ })
@@ -110,7 +114,6 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
   await expect.poll(() => pulseOf(row("util.ts"))).toBe("banda-pulse")
   await expect.poll(() => pulseOf(row("notes.md"))).toBe("none")
   await expect(row("util.ts")).toHaveAttribute("aria-selected", "true")
-  const util = page.getByRole("region", { name: "util.ts", exact: true })
   await expect(util.locator("[data-lit-line]")).toHaveAttribute(
     "data-lit-line",
     "2"
