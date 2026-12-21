@@ -10,7 +10,7 @@ use crate::model::{
     ThreadId, WaitsOn,
 };
 use crate::rings::{self, Rings};
-use crate::starters::{self, By};
+use crate::starters::{self, By, Reader};
 use crate::store;
 use banda_kernel::{Error, PersonId};
 use rusqlite::Connection;
@@ -21,23 +21,28 @@ use rusqlite::Connection;
 /// runs, so one whose turn ended or was handed over meanwhile takes none.
 /// All of them, or `only` that one; the latest `limit` of them and every
 /// one its reader pinned, reading no more than those. Each with the
-/// marks `by` reads ([`starters::whose`]; #3425): with no Person calling,
-/// each Task's Person's, and the owner's pins keep those past `limit`;
-/// and how it reaches that Person, as `rings` says whom ([`rings`]): one
-/// who never wrote in it sees no mark.
+/// marks of whom it is read for ([`Reader`]; #3425): where that is each
+/// Task's own Person, the owner's pins keep those past `limit`; and how
+/// it reaches that Person, as `rings` says whom ([`rings`]): one who
+/// never wrote in it sees no mark. What only a Person reads, an Arc's
+/// `hears` and a wait's words, is for the one who calls, `by`'s.
 pub fn listed(
     sql: &Connection,
     doing: &AtWork,
     (only, limit): (Option<ThreadId>, Option<u16>),
-    (by, rings): (By, Rings),
+    (by, reader, rings): (By, Reader, Rings),
 ) -> Result<Vec<ListedThread>, Error> {
-    let reader = by.person.unwrap_or(by.owner);
-    let rows = store::thread_rows(sql, only, limit, Some(reader))?;
-    // With no Person calling, each Task's Person's marks, read for these
-    // rows at once: who each acts for, then their marks.
-    let mut each = match by.person {
-        Some(_) => None,
-        None => {
+    let marks_of = match reader {
+        Reader::One(person) => Some(person),
+        Reader::NoOne => None,
+        Reader::EachOwn => Some(by.owner),
+    };
+    let rows = store::thread_rows(sql, only, limit, marks_of)?;
+    // Each Task's own Person's marks, read for these rows at once: who
+    // each acts for, then their marks.
+    let mut each = match reader {
+        Reader::One(_) | Reader::NoOne => None,
+        Reader::EachOwn => {
             let ids: Vec<ThreadId> = rows.iter().map(|(thread, ..)| thread.id).collect();
             Some((
                 starters::acts_for_each(sql, &ids)?,
@@ -48,14 +53,12 @@ pub fn listed(
     rows.into_iter()
         .map(|(thread, (agent, parent), plan_mode, (archived, marks))| {
             let (person, (later, seen, pinned, hidden)) = match &mut each {
-                None => (reader, marks),
+                None => (marks_of, marks),
                 Some((persons, marks)) => {
                     let person = persons.get(&thread.id).copied().flatten();
                     let person = person.unwrap_or(by.owner);
-                    (
-                        person,
-                        marks.remove(&(thread.id, person)).unwrap_or_default(),
-                    )
+                    let marks = marks.remove(&(thread.id, person)).unwrap_or_default();
+                    (Some(person), marks)
                 }
             };
             let mut latest = store::last_begun(sql, thread.id)?;
@@ -78,18 +81,22 @@ pub fn listed(
             let may_call = !asking.is_empty()
                 || ended.is_some_and(|latest| seen != Some(latest.turn))
                 || crate::plans::waits(&thread.plan).is_some();
-            let rung = match may_call {
-                true => rings::of(sql, thread.id, rings, (person, by.owner))?,
-                false => Ring::Rings,
+            // Read for no one, it calls no one: what it asks shows, and
+            // is no reader's turn.
+            let rung = match person {
+                Some(person) if may_call => rings::of(sql, thread.id, rings, (person, by.owner))?,
+                Some(_) => Ring::Rings,
+                None => Ring::Nothing,
             };
             // One who never wrote in it sees no mark: its latest turn that
             // ended reads as seen, and an Arc's messages as read; but one
             // they marked unread by hand stays so until they open it.
-            let by_hand = || store::cleared(sql, thread.id, Some(person));
+            let ended = ended.map(|latest| latest.turn);
+            let by_hand = || store::cleared(sql, thread.id, person);
             let seen = match rung {
-                Ring::Nothing if seen.is_some() || !by_hand()? => {
-                    ended.map(|latest| latest.turn).or(seen)
-                }
+                // Read for no one, it is no one's to see.
+                _ if person.is_none() => None,
+                Ring::Nothing if seen.is_some() || !by_hand()? => ended.or(seen),
                 _ => seen,
             };
             Ok(ListedThread {
@@ -109,11 +116,11 @@ pub fn listed(
                 later,
                 seen,
                 rung,
-                unread: match thread.kind {
-                    TaskKind::Arc if rung != Ring::Nothing => {
+                unread: match (thread.kind, person) {
+                    (TaskKind::Arc, Some(person)) if rung != Ring::Nothing => {
                         store::unread(sql, thread.id, person)?
                     }
-                    TaskKind::Arc | TaskKind::Task => 0,
+                    (TaskKind::Arc | TaskKind::Task, _) => 0,
                 },
                 hears: starters::hears(sql, &thread, by.person)?,
                 archived,

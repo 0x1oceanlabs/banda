@@ -12,7 +12,9 @@
 use crate::model::{ArcOf, Body, Hears, ItemId, TaskKind, ThreadId, ThreadSummary};
 use crate::{notices, store};
 use banda_kernel::access::Role;
-use banda_kernel::{AgentId, Error, ModuleProject, Participant, PersonId, ProjectId, Tx};
+use banda_kernel::{
+    AgentId, Call, Code, Error, ModuleProject, Participant, PersonId, ProjectId, Right, Tx,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{HashMap, HashSet};
 
@@ -304,16 +306,51 @@ pub fn whose(sql: &Connection, by: By, thread: ThreadId) -> Result<PersonId, Err
     }
 }
 
-/// The Person a list `by` reads is read for (#3425): its own; for `only`
-/// one Task, [`whose`] of it. None for a whole list no Person calls for,
-/// an Agent's or the machine's: each Task of it is read for its own
-/// Person. One who follows on is told a mark of their own Person alone
-/// (`[own]` in `app.toml`), so of another's Task it reads the row again.
-pub fn reader(sql: &Connection, by: By, only: Option<ThreadId>) -> Result<Option<PersonId>, Error> {
-    match (by.person, only) {
-        (None, None) => Ok(None),
-        (_, Some(task)) => whose(sql, by, task).map(Some),
-        (person, None) => Ok(person),
+/// Whom a list of Tasks is read for: whose marks it shows, and so where
+/// each Task stands (#3425).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reader {
+    /// This Person, and no one's marks but theirs.
+    One(PersonId),
+    /// No one: a Task shows no mark, and its latest turn that ended reads
+    /// as seen, as whose it is to see is not said.
+    NoOne,
+    /// Each Task's own Person, else the owner: the engine alone reads so,
+    /// to say where each Task stands.
+    EachOwn,
+}
+
+impl Reader {
+    /// The one Person it is read for, if one.
+    pub fn person(self) -> Option<PersonId> {
+        match self {
+            Reader::One(person) => Some(person),
+            Reader::NoOne | Reader::EachOwn => None,
+        }
+    }
+
+    /// Whom `call` reads a list for: a Person for themselves, and an Agent
+    /// for the Person its own Task is for, while no other wrote in that
+    /// Task, as the kernel says it ([`Call::own`]). So too where one did
+    /// and the Agent stands as an admin still: the machine then has one
+    /// member, or who wrote are admins, who read each mark in an export.
+    /// Any other, for no one, as one whose writers were not read in time.
+    pub async fn of(call: &Call) -> Reader {
+        if let Some(person) = call.person() {
+            return Reader::One(person);
+        }
+        // Only a refusal that another wrote falls back, as `[own]` hears it
+        // (`router::follows`): any other reads for no one.
+        let whose = match call.own(Right::Write).await {
+            Err(refused)
+                if refused.code == Code::Forbidden
+                    && call.allowed(Right::Administer).await.is_ok() =>
+            {
+                call.own(Right::Read).await
+            }
+            alone => alone,
+        };
+        whose.map_or(Reader::NoOne, Reader::One)
     }
 }
 
@@ -683,21 +720,6 @@ pub(crate) mod tests {
         assert!(plan.contains("agents_items_by_writer"), "{plan}");
         assert!(plan.contains("agents_items_by_answerer"), "{plan}");
         assert!(plan.contains("agents_items_by_editor"), "{plan}");
-    }
-
-    /// A list says whose marks it read (#3425): the calling Person's;
-    /// of one Task, whose marks of it are read; and of a whole list an
-    /// Agent or the machine reads, none, each Task read for its own.
-    #[test]
-    fn a_list_is_read_for_its_person_or_of_one_task_for_its_own() {
-        let sql = migrated();
-        let (owner, person, other) = (PersonId::new(), PersonId::new(), PersonId::new());
-        let theirs = task(&sql, Participant::Person(person), AgentId::new());
-        let read = |person, only| reader(&sql, By { person, owner }, only).unwrap();
-        assert_eq!(read(Some(other), None), Some(other));
-        assert_eq!(read(Some(other), Some(theirs)), Some(other));
-        assert_eq!(read(None, None), None);
-        assert_eq!(read(None, Some(theirs)), Some(person));
     }
 
     /// #3912: the Projects an Arc hears may be ones no other Person has,

@@ -1193,11 +1193,11 @@ pub struct ThreadList {
     #[ts(as = "Option<ArcsUnread>", optional)]
     #[serde(default)]
     pub arcs: ArcsUnread,
-    /// The Person whose marks it read (#3425, `starters::reader`): a
+    /// The Person whose marks it read (#3425, `starters::Reader`): a
     /// window follows only their marks, and reads again a Task's row
-    /// where another's moved. None for a whole list no Person calls for,
-    /// whose Tasks are each read for their own Person, and from an engine
-    /// from before.
+    /// where it moved for another. None for an Agent's in whose Task
+    /// another Person wrote, which shows no mark, and from an engine from
+    /// before.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reader: Option<PersonId>,
@@ -1603,8 +1603,9 @@ pub enum Fact in "agents/", version 1 {
         person: Option<PersonId>,
     },
     /// A window moved the marks it kept of the Project's Threads to their
-    /// host, once (`agents.import_marks`, ADR 0096, decision 9). It names
-    /// no Thread: a list reads itself again.
+    /// host, once (`agents.import_marks`, ADR 0096, decision 9), or
+    /// `agents.toml` chose anew whom a Task calls. It names no Thread: a
+    /// list reads itself again.
     #[serde(rename = "marks.moved")]
     MarksMoved {},
     /// The Thread went back to before `turn`'s message, to edit it (ADR
@@ -1664,7 +1665,17 @@ pub enum Fact in "agents/", version 1 {
     /// ([`ListedThread::shared`]): a reader's marks, and where the Task
     /// stands for them, are read by `agents.tasks {task}`.
     #[serde(rename = "thread.listed")]
-    ThreadListed { row: Box<ListedThread> },
+    ThreadListed {
+        row: Box<ListedThread>,
+        /// Where the Task itself moved, as a turn began or ended or it
+        /// asks: the Person `thread.stands` is said for in the same write.
+        /// A list of any other reads its row again, as where the Task
+        /// stands for them may have moved too. Never for a Person's own
+        /// mark; none where only its looks changed, as its title.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        moved_for: Option<PersonId>,
+    },
     /// The Thread's session opened and was told of Banda (ADR 0165,
     /// decision 6).
     #[serde(rename = "thread.told")]

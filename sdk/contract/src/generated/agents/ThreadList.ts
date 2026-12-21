@@ -60,11 +60,11 @@ withheld?: boolean,
  */
 arcs?: ArcsUnread, 
 /**
- * The Person whose marks it read (#3425, `starters::reader`): a
+ * The Person whose marks it read (#3425, `starters::Reader`): a
  * window follows only their marks, and reads again a Task's row
- * where another's moved. None for a whole list no Person calls for,
- * whose Tasks are each read for their own Person, and from an engine
- * from before.
+ * where it moved for another. None for an Agent's in whose Task
+ * another Person wrote, which shows no mark, and from an engine from
+ * before.
  */
 reader?: PersonId, 
 /**

@@ -340,9 +340,19 @@ test("from an engine that says each row whole, a row is put in place with no rea
     { project: "a" }
   )
   expect(rows?.[0]?.task).toMatchObject({ pinned: 9 })
+  // A Task that moved is put in place where `thread.stands` is said for
+  // the reader, and read where it is said for another (#3425).
+  const moved = (person: string) =>
+    fact("thread.listed", { row: a1, moved_for: person }, "a1")
+  following.get("a")!.onEvent(moved("p"))
+  await settled()
+  expect(reads("a")).toBe(2)
+  following.get("a")!.onEvent(moved("q"))
+  await settled()
+  expect(reads("a")).toBe(3)
   // One deleted leaves, with no read.
   following.get("a")!.onEvent(fact("thread.deleted", { thread: "a1" }, "a1"))
   await settled()
   expect(ids(rows)).toEqual(["b1"])
-  expect(reads("a")).toBe(2)
+  expect(reads("a")).toBe(3)
 })

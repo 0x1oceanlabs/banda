@@ -13,7 +13,7 @@
 //! come to the same one without talking ([`elect`]).
 
 use crate::model::{ArcOf, ArcsUnread, Fact, TaskKind, ThreadId, WaitsFor, gathered};
-use crate::starters::{By, whose};
+use crate::starters::Reader;
 use crate::{emit, rules, starters, store};
 use banda_kernel::{
     AgentId, Call, Effect, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId,
@@ -466,27 +466,36 @@ fn set_main(
 }
 
 /// The Project's Arcs not archived, their unread messages added
-/// (`store::unread`) by the marks `by` reads ([`whose`]), and those that
-/// have any, the latest first, with what waits in its outbox for a
+/// (`store::unread`) by the marks of the Person the list is read for,
+/// none where it is read for no one, and those that have any, the latest first, with what waits in its outbox for a
 /// machine away, `waiting` (#3188): what its list says for the Arcs'
 /// folder, whatever the list keeps ([`ArcsUnread`]).
-pub fn unread(sql: &Connection, by: By, waiting: Vec<WaitsFor>) -> Result<ArcsUnread, Error> {
+pub fn unread(
+    sql: &Connection,
+    reader: Reader,
+    waiting: Vec<WaitsFor>,
+) -> Result<ArcsUnread, Error> {
+    let mut sum = ArcsUnread {
+        waiting,
+        ..ArcsUnread::default()
+    };
+    let Some(person) = reader.person() else {
+        return Ok(sum);
+    };
     let mut arcs = sql.prepare(
         "SELECT id FROM agents_threads
          WHERE kind = 'arc' AND archived IS NULL
          ORDER BY updated_at DESC",
     )?;
     let arcs = arcs.query_map([], |row| row.get::<_, ThreadId>(0))?;
-    let mut sum = ArcsUnread::default();
     for arc in arcs {
         let arc = arc?;
-        let unread = store::unread(sql, arc, whose(sql, by, arc)?)?;
+        let unread = store::unread(sql, arc, person)?;
         if unread > 0 {
             sum.unread = sum.unread.saturating_add(unread);
             sum.of.push(arc);
         }
     }
-    sum.waiting = waiting;
     Ok(sum)
 }
 

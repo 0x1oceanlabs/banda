@@ -201,7 +201,15 @@ person?: PersonId,
  * row's `can` says it to them: the list follows it so, and reads
  * nothing again. None in a fact from before.
  */
-can?: TaskCan, } } | { "kind": "thread.planned", "payload": { thread: ThreadId, steps: Array<TaskStep>, } } | { "kind": "thread.listed", "payload": { row: ListedThread, } } | { "kind": "thread.told", "payload": { thread: ThreadId, told: SessionTold, } } | { "kind": "thread.switched", "payload": { thread: ThreadId, harness: string, was: string, } } | { "kind": "thread.left", "payload": { thread: ThreadId, to: ProjectId, 
+can?: TaskCan, } } | { "kind": "thread.planned", "payload": { thread: ThreadId, steps: Array<TaskStep>, } } | { "kind": "thread.listed", "payload": { row: ListedThread, 
+/**
+ * Where the Task itself moved, as a turn began or ended or it
+ * asks: the Person `thread.stands` is said for in the same write.
+ * A list of any other reads its row again, as where the Task
+ * stands for them may have moved too. Never for a Person's own
+ * mark; none where only its looks changed, as its title.
+ */
+moved_for?: PersonId, } } | { "kind": "thread.told", "payload": { thread: ThreadId, told: SessionTold, } } | { "kind": "thread.switched", "payload": { thread: ThreadId, harness: string, was: string, } } | { "kind": "thread.left", "payload": { thread: ThreadId, to: ProjectId, 
 /**
  * The machine `to` is on, by its name, when it is another (ADR
  * 0116).

@@ -1397,6 +1397,46 @@ test("another Person's list keeps none of the reader's parts a row said whole ca
     ).toBe(theirs)
 })
 
+test("a Task that moved for another Person reads its row again, once in one write; for the reader the row and its stand are put (#3425)", async () => {
+  const { engine, asked } = rowEngine(async () => ({
+    at: 20,
+    tasks: [row("t1", 40)],
+  }))
+  const source = threadsSource(engine, "p" as ProjectId)
+  const listed = (person: string) =>
+    event(
+      "thread.listed",
+      { row: { ...row("t1", 40), title: "herons" }, moved_for: person },
+      { subject: "t1" }
+    )
+  const stands = (person: string) =>
+    event(
+      "thread.stands",
+      { thread: "t1", stands: { stand: "working" }, person },
+      { subject: "t1" }
+    )
+  expect(isPart(source.apply(rows, listed("q")))).toBe(true)
+  // Read after the first of the two, the row holds the other.
+  expect(isPart(source.apply(rows, stands("q")))).toBe(true)
+  const read = await readRow(engine, "p" as ProjectId, "t1", 11)
+  expect(read.covers({ ...listed("q"), seq: 12 })).toBe(true)
+  expect(asked).toHaveLength(1)
+
+  const older: ThreadList = { ...rows, rows: undefined }
+  const stood = source.apply(rows, stands("p")) as ThreadList
+  const put = source.apply(stood, listed("p")) as ThreadList
+  expect(put.tasks[0]).toMatchObject({
+    title: "herons",
+    seen: "u1",
+    stands: { stand: "working" },
+  })
+  expect(asked).toHaveLength(1)
+  // A list that follows no rows goes by `thread.stands` alone, as an
+  // older window does.
+  expect(source.apply(older, listed("q"))).toBe(older)
+  expect(isPart(source.apply(older, stands("q")))).toBe(true)
+})
+
 test("the writers put a held row said whole with no read, an Arc's too, and read a new one (P4-5)", () => {
   const { engine, asked } = rowEngine(async () => rows)
   const writers = writersSource(engine, "p" as ProjectId, "t3")

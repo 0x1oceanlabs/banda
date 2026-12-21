@@ -268,6 +268,10 @@ it, in any Project: never retell or answer it. If a plan they
 approved answers it, tell that Task where, to check and take it back
 (`banda unask`).
 
+When `tasks` shows no one's marks (`reader` is null) and no Task waits
+for you, someone else wrote in your Task, or the Project is not
+trusted. What a Task asks is still in its row.
+
 <!-- brief -->
 ## Waiting
 

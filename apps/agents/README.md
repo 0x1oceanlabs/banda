@@ -1211,7 +1211,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   and what it hears, where it stands for them and what they may do, a
   wait's words. The last row said is kept with what `thread.stands` said
   (`agents_threads.stands`, `row`); a Task kept before rows were said is
-  kept with no word. `agents.tasks` says `rows: true`, and a list of it,
+  kept with no word. Where the Task itself moved, by what is in that row
+  alone (it began or ended a turn, asks, waits), the fact names whom
+  `thread.stands` was said for (`moved_for`, #3425): a list of any other
+  reads its row again, and none does for a Person's own mark.
+  `agents.tasks` says `rows: true`, and a list of it,
   the window's and the phone's, does what `heardRow` in the contract
   says: it puts a row in place with the reader's own parts kept (which
   they are, a test beside `shared` writes for the contract:
@@ -1270,8 +1274,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `starters::whose`: the Person who calls, as this machine names them
   (`Call::person`); for an Agent or no caller, the Person the Task acts
   for, else the machine's owner. A list reads its reader's row with each
-  Task's. Where no Person calls, as where a Task stands
-  (`thread.stands`), each Task shows its own Person's marks, and the
+  Task's (`starters::Reader`): a Person's, their own; an Agent's, its own
+  Person's, while the kernel says no other wrote in its Task or that it
+  stands as an admin still (`Call::own`); after that, or where who wrote
+  was not read in time, no one's: it reads no mark, and no Task waits for
+  it (`Ring::Nothing`). Only the engine, to say where each Task stands
+  (`thread.stands`), reads each by its own Person's marks, and there the
   owner's pins decide which Tasks past the limit are kept. What wakes a Later (`heard`, `waited`, its
   time, an archive) walks every Person's, but a message wakes only its
   writer's and those an Agent set. The archive stays the Task's, shared
@@ -1295,7 +1303,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   The mark facts (`thread.seen`, `unseen`, `pinned`, `later`, `woke`,
   `woke_seen`) name whose they are (`person`); an older one names none.
   So does `thread.stands`, whose marks it was worked out with, and a
-  list says whose it read (`reader`, `starters::reader`). The pane's
+  list says whose it read (`reader`, `starters::Reader`). The pane's
   list folds only its reader's marks, and reads a Task's row again
   (`agents.tasks {task}`) after its reader's own mark or where it
   stands for another Person: where it stands for the reader is the

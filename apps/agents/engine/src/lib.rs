@@ -136,6 +136,7 @@ use search::{Found, SearchAsk};
 use sending::{Message, Send, Target, fresh, send};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use starters::Reader;
 use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::path::PathBuf;
@@ -1560,6 +1561,7 @@ impl Agents {
         let read = listing.limit.filter(|_| whole);
         // One Task's row or card reads that Task alone.
         let (only, rings) = (listing.task, self.rings());
+        let reader = Reader::of(&call).await;
         // What a Person who reads it may do with each Task (P1-11), by the
         // right its commands ask; an Agent reads none.
         let manages = match call.participant() {
@@ -1567,17 +1569,16 @@ impl Agents {
             _ => None,
         };
         let listed = move |sql: &_| {
-            let threads = listing::listed(sql, &doing, (only, read), (by, rings))?;
+            let threads = listing::listed(sql, &doing, (only, read), (by, reader, rings))?;
             let went = if only.is_some_and(|_| !short) {
                 Vec::new()
             } else {
                 store::left(sql)?
             };
             let asked = cards::asked(sql, &listing, author.agent())?;
-            let reader = starters::reader(sql, by, only)?;
-            let unread = arcs::unread(sql, by, queued::waiting_by(sql)?)?;
+            let unread = arcs::unread(sql, reader, queued::waiting_by(sql)?)?;
             let arc = wakes::reading(sql, author.agent())?;
-            Ok((threads, went, (unread, reader), asked, arc))
+            Ok((threads, went, (unread, reader.person()), asked, arc))
         };
         let (at, (mut threads, went, arcs, asked, arc)) = call.project().view(listed).await?;
         let mut cards = Vec::new();
@@ -1633,9 +1634,10 @@ impl Agents {
         elsewhere::reads_cards(&call).await?;
         let doing = self.live.doings().now(call.project().id());
         let (_, by) = marks::caller(&call);
-        // One Task named is read alone, with the caller's own marks.
-        let rings = self.rings();
-        let listed = move |sql: &_| listing::listed(sql, &doing, (of.task, None), (by, rings));
+        let (reader, rings) = (Reader::of(&call).await, self.rings());
+        // One Task named is read alone.
+        let listed =
+            move |sql: &_| listing::listed(sql, &doing, (of.task, None), (by, reader, rings));
         let (_, threads) = call.project().view(listed).await?;
         let mut cards = self.cards_of(&call, &threads, of);
         // Read from another machine, each says this one.
