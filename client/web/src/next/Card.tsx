@@ -128,6 +128,7 @@ export const Card = memo(function Card({
   zoomed,
   overview,
   first = false,
+  moved = false,
 }: {
   modules: readonly string[]
   projectOf: (project: ProjectId) => ProjectSummary | undefined
@@ -152,10 +153,11 @@ export const Card = memo(function Card({
   /** The overview lies over it (row 99), drawn after the pages' layer
    * (`window/Overviews.tsx`, #4418): its Panes are not drawn. */
   overview?: boolean
-  /** No Project yet, not even No Project's: the first run, once the
-   * very first start's arrangement moved over (#4031), so no New Task of
-   * its comes after the first Arc's draft. */
+  /** No Project yet, not even No Project's: the first run. */
   first?: boolean
+  /** The very first start's arrangement moved over (#4031), so no New
+   * Task of its comes after the first Arc's draft. */
+  moved?: boolean
 }) {
   const workspaces = useTiled(asIs)
   // Every Pane there is: each stays drawn, and an App lists what it shows.
@@ -184,15 +186,15 @@ export const Card = memo(function Card({
   const drafted = every.some((entry) => draftOf(entry.pane) === "arc")
   const [drew, setDrew] = useState(false)
   if (first && drafted && !drew) setDrew(true)
-  // Until the draft is drawn, what gives way to it takes no keys: they go
-  // to the draft, and a part the Person opened meanwhile, as Settings,
-  // keeps them (#4708).
+  // Until the draft is drawn, what gives way to it takes no keys, from
+  // before the arrangement moved over: they go to the draft, and a part
+  // the Person opened meanwhile, as Settings, keeps them (#4708).
   const giving =
     first &&
     none &&
     !drew &&
     (shown === undefined || starts.length === every.length)
-  const empty = giving && here
+  const empty = giving && moved && here
   const keys = !covered && !giving
   // Those it gives way to go once the draft is there, not before.
   const replaced = useRef<readonly string[]>([])
