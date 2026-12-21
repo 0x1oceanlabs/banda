@@ -7558,6 +7558,9 @@ test("a Project whose folder is gone is a card in Your turn, and Locate folder o
     name: "1 ask you",
     exact: true,
   })
+  // It opens the small Inbox once it has heard the sidebar went, a drawing
+  // after it went: pressed before, the click lands on neither (#4938).
+  await expect(count).toHaveAttribute("aria-haspopup", "dialog")
   await count.click()
   await expect(
     page
