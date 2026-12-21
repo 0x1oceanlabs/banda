@@ -1489,10 +1489,9 @@ test("an engine that hears nothing after two pings is stale: a command fails at 
   expect(client.stale).toBe(false)
   expect(said).toEqual([true, false])
   await expect.poll(() => read).toBeDefined()
-  // What was on its way reached the engine, and ran there once.
-  const listed = await names(client)
-  expect(listed.filter((name) => name === "On its way")).toHaveLength(1)
-  expect(listed).not.toContain("Unsent")
+  // Reads can overtake a command (kernel/src/api.rs). Wait for its
+  // effect on this fresh engine, with just the one Project created.
+  await expect.poll(() => names(client!)).toEqual(["On its way"])
   expect(sentWith(went)).toHaveLength(1)
   expect(Noting.opened).toHaveLength(1)
 })
