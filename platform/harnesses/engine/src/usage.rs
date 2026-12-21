@@ -6,7 +6,7 @@ mod model;
 mod prices;
 mod store;
 
-use crate::kinds::Kind;
+use crate::kinds::{Journal, Kind};
 use crate::{Harness, Harnesses};
 use banda_kernel::{Error, ModuleProject};
 pub use model::{UsageNow, UsageRead, UsageRow, UsageTokens, UsageTotal};
@@ -29,7 +29,7 @@ struct Source {
     harness: String,
     name: String,
     root: PathBuf,
-    kind: Kind,
+    format: Journal,
 }
 
 /// Entries pointing to one journal directory share its history. The first
@@ -40,9 +40,8 @@ fn sources(harnesses: &[Harness]) -> Vec<Source> {
         .iter()
         .filter(|h| h.enabled)
         .filter_map(|h| {
-            let kind = Kind::of(h)?;
-            let row = kind.row();
-            let journals = row.journals?;
+            let row = Kind::of(h)?.row();
+            let (journals, format) = row.journals?;
             let home = h.env.get("HOME").map(PathBuf::from).or_else(dirs::home_dir);
             let root = row.home(&h.env, home.as_deref())?.join(journals);
             let root = dunce::canonicalize(&root).unwrap_or(root);
@@ -55,7 +54,7 @@ fn sources(harnesses: &[Harness]) -> Vec<Source> {
                 harness: h.id.clone(),
                 name: h.name.clone(),
                 root,
-                kind,
+                format,
             })
         })
         .collect()
@@ -143,8 +142,8 @@ impl Reader {
                 let name = path.to_string_lossy().into_owned();
                 let cursor = store::cursor(project, source.id.clone(), name.clone()).await?;
                 let previous = cursor.clone();
-                let kind = source.kind;
-                let read = tokio::task::spawn_blocking(move || files::read(&path, kind, cursor))
+                let format = source.format;
+                let read = tokio::task::spawn_blocking(move || files::read(&path, format, cursor))
                     .await
                     .map_err(|e| std::io::Error::other(e.to_string()))?;
                 match read {

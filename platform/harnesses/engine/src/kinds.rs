@@ -31,6 +31,13 @@ pub(crate) enum Kind {
     Grok,
 }
 
+/// A journal folder always names the decoder that can read it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Journal {
+    Claude,
+    Codex,
+}
+
 /// What a Harness Banda knows does its own way.
 pub(crate) struct Row {
     /// Its ID, as its built-in entry's.
@@ -45,7 +52,7 @@ pub(crate) struct Row {
     /// the CLI itself speaks ACP natively.
     pub cli: Option<&'static str>,
     /// The folder of its home its JSONL usage journals are in, if any.
-    pub journals: Option<&'static str>,
+    pub journals: Option<(&'static str, Journal)>,
     /// The way a Person signs in to their own plan at this machine, in
     /// their browser: the one a setup takes for a subscription (ADR 0140),
     /// whatever its place among the ways its adapter lists.
@@ -141,7 +148,7 @@ pub(crate) const CLAUDE: Row = Row {
     home: Some("CLAUDE_CONFIG_DIR"),
     default_home: ".claude",
     cli: Some("CLAUDE_CODE_EXECUTABLE"),
-    journals: Some("projects"),
+    journals: Some(("projects", Journal::Claude)),
     own_way: "claude-ai-login",
     email: Some("--email"),
     api_way: Some("console-login"),
@@ -165,7 +172,7 @@ pub(crate) const CODEX: Row = Row {
     home: Some("CODEX_HOME"),
     default_home: ".codex",
     cli: Some("CODEX_PATH"),
-    journals: Some("sessions"),
+    journals: Some(("sessions", Journal::Codex)),
     own_way: "chat-gpt",
     email: None,
     api_way: None,

@@ -234,3 +234,139 @@ async fn a_viewer_reads_the_usage_kept_and_starts_no_scan() {
     assert_eq!(usage(&kernel, owner, true).await["total"]["requests"], 1);
     assert_eq!(usage(&kernel, first, true).await["total"]["requests"], 1);
 }
+
+#[tokio::test]
+async fn codex_uses_requests_once_across_reads_and_counts_cache_writes_inside_input() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    setup(root, true);
+    let owner = PersonId::new();
+    let kernel = open(root, owner).await;
+    let path = root.join("codex/sessions/2026/astra.jsonl");
+    let now = banda_kernel::now_ms() - 10_000;
+    append(
+        &path,
+        &json!({"type":"turn_context","payload":{"model":"gpt-6.3-astra"}}),
+    );
+    let tokens = json!({"input_tokens":100, "cached_input_tokens":60,
+        "cache_write_input_tokens":15, "output_tokens":10, "reasoning_output_tokens":4});
+    let request = json!({"type":"token_usage_record", "timestamp":stamp(now),
+        "payload":{"response_id":"r1", "usage":tokens}});
+    append(&path, &request);
+    let first = usage(&kernel, owner, true).await;
+    let expected = json!({"input":25,"cache_read":60,"cache_write":15,"output":10});
+    assert_eq!(first["total"]["tokens"], expected);
+    assert_eq!(first["total"]["requests"], 1);
+    assert_eq!(first["total"]["unpriced"], 0);
+    assert!((first["total"]["cost_usd"].as_f64().unwrap() - 0.000774).abs() < 1e-10);
+    append(&path, &request);
+    append(
+        &path,
+        &json!({"type":"event_msg","timestamp":stamp(now+1),
+        "payload":{"type":"token_count","info":{"total_token_usage":tokens,"last_token_usage":tokens}}}),
+    );
+    assert_eq!(usage(&kernel, owner, true).await["total"], first["total"]);
+    append(
+        &path,
+        &json!({"type":"turn_context","payload":{"model":"gpt-6.2-astra"}}),
+    );
+    let mut next = codex(now + 2, 200, 120, 20);
+    next["payload"]["info"]["total_token_usage"]["cache_write_input_tokens"] = json!(30);
+    append(&path, &next);
+    let both = usage(&kernel, owner, true).await;
+    assert_eq!(both["total"]["requests"], 2);
+    assert_eq!(both["total"]["unpriced"], 0);
+    assert_eq!(both["rows"].as_array().unwrap().len(), 2);
+    for row in both["rows"].as_array().unwrap() {
+        assert_eq!(row["total"]["tokens"], expected);
+    }
+}
+
+#[tokio::test]
+async fn claude_skips_local_placeholders_and_counts_advisor_calls_once() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    setup(root, true);
+    let owner = PersonId::new();
+    let kernel = open(root, owner).await;
+    let path = root.join("claude/projects/p/advisor.jsonl");
+    let now = banda_kernel::now_ms() - 1000;
+    let mut local = claude("placeholder", now, 0);
+    local["message"]["model"] = json!("<synthetic>");
+    append(&path, &local);
+    let mut turn = claude("one", now, 20);
+    turn["message"]["usage"]["iterations"] = json!([
+        {"type":"message","input_tokens":20},
+        {"type":"advisor_message","model":"claude-opus-4-6","input_tokens":3,"output_tokens":7}
+    ]);
+    append(&path, &turn);
+    append(&path, &turn);
+    let result = usage(&kernel, owner, true).await;
+    assert_eq!(result["total"]["requests"], 2);
+    assert_eq!(
+        result["total"]["tokens"],
+        json!({"input":23,"cache_read":10,"cache_write":0,"output":12})
+    );
+    assert_eq!(result["total"]["unpriced"], 0);
+    assert_eq!(result["total"]["sessions"], 1);
+}
+
+#[tokio::test]
+async fn codex_fork_inherits_the_parent_history_without_charging_it_again() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    setup(root, true);
+    let owner = PersonId::new();
+    let kernel = open(root, owner).await;
+    let now = banda_kernel::now_ms() - 20_000;
+    let folder = root.join("codex/sessions/2026");
+    let request = |id: &str, at: i64| {
+        json!({"type":"token_usage_record","timestamp":stamp(at),
+        "payload":{"response_id":id,"usage":{"input_tokens":60,"output_tokens":5}}})
+    };
+    let parent = folder.join("parent.jsonl");
+    append(
+        &parent,
+        &json!({"type":"session_meta","payload":{"id":"parent"}}),
+    );
+    append(&parent, &request("r1", now));
+    for (name, origin) in [
+        ("fork", json!({"forked_from_id":"parent"})),
+        (
+            "child",
+            json!({"source":{"subagent":{"thread_spawn":{"parent_thread_id":"parent"}}}}),
+        ),
+    ] {
+        let path = folder.join(format!("{name}.jsonl"));
+        let mut meta = origin;
+        meta["id"] = json!(name);
+        append(
+            &path,
+            &json!({"type":"session_meta","timestamp":stamp(now+1000),"payload":meta}),
+        );
+        append(
+            &path,
+            &json!({"type":"event_msg","timestamp":stamp(now+1001),"payload":{"type":"task_started"}}),
+        );
+        append(&path, &request("r1", now + 1001));
+        append(&path, &codex(now + 1002, 60, 0, 5));
+        append(
+            &path,
+            &json!({"type":"session_meta","payload":{"id":"parent"}}),
+        );
+        assert_eq!(
+            usage(&kernel, owner, true).await["total"]["requests"],
+            if name == "fork" { 1 } else { 2 }
+        );
+        append(
+            &path,
+            &json!({"type":"event_msg","timestamp":stamp(now+5000),"payload":{"type":"task_started"}}),
+        );
+        append(&path, &request(name, now + 6000));
+    }
+    let counted = usage(&kernel, owner, true).await;
+    assert_eq!(counted["total"]["requests"], 3);
+    assert_eq!(counted["total"]["sessions"], 3);
+    assert_eq!(counted["total"]["prompts"], 2);
+    assert_eq!(counted["total"]["tokens"]["input"], 180);
+}
