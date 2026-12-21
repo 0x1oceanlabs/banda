@@ -112,6 +112,11 @@ test("a window that starts shows a machine's rows as this device kept them, as o
   expect(again.hosts.shown("arc")?.away).toBeUndefined()
   expect(again.hosts.shown("arc")?.projects).toEqual([project("r1")])
   expect(again.stores.items.get()).toEqual({ [r1]: [marked] })
+  // Its Agents' Watch has not spoken yet: they stand, still not written.
+  takeLists(again.stores, { [r1]: [] }, "arc", {}, () => true)
+  expect(again.stores.items.get()).toEqual({ [r1]: [marked] })
+  vi.advanceTimersByTime(10_000)
+  expect(again.cache.read("arc", ROWS)?.at).toBe(11_000)
   takeLists(again.stores, { [r1]: [thread("a"), thread("b")] }, "arc")
   expect(again.stores.items.get()[r1]).toEqual([
     thread("a", { host: "arc" }),
@@ -121,7 +126,7 @@ test("a window that starts shows a machine's rows as this device kept them, as o
   expect(again.cache.read("arc", ROWS)?.value.lists).toEqual({
     [r1]: [thread("a", { host: "arc" }), thread("b", { host: "arc" })],
   })
-  expect(again.cache.read("arc", ROWS)?.at).toBe(561_000)
+  expect(again.cache.read("arc", ROWS)?.at).toBe(571_000)
   again.rows.stop()
 })
 

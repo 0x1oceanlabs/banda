@@ -12,7 +12,7 @@ import {
   turnsOn,
   turnsSaid,
 } from "./battery"
-import { newStores, takeLists } from "./stores"
+import { markAway, newStores, takeLists } from "./stores"
 
 const p = "p" as ProjectId
 /** A Project of m1pro's. */
@@ -188,7 +188,14 @@ test("the window warns as a machine's battery or its lists change, by its toast,
   // Plugged in, its toast goes.
   hosts.set([m1pro({ percent: 11, charging: true, on_power: true })])
   expect(said.at(-1)).toBe("hide battery:m1pro")
-  stop()
-  hosts.set([m1pro({ percent: 11 })])
+  // Away and back, low: what it said last may be over, so it warns only
+  // once its lists say who works now.
+  markAway(stores, ["m1pro"])
+  hosts.set([m1pro({ percent: 10 })])
   expect(said).toHaveLength(2)
+  takeLists(stores, { [q]: [thread("a", "working")] }, "m1pro")
+  expect(said.at(-1)).toBe("show battery:m1pro m1pro: 10%, on battery")
+  stop()
+  hosts.set([m1pro({ percent: 10, charging: true, on_power: true })])
+  expect(said).toHaveLength(3)
 })

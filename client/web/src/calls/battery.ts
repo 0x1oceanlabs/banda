@@ -154,8 +154,9 @@ const SONNER: Toasts = {
 export const lowKey = (host: string) => `battery:${host}`
 
 /** Warns, by `toasts`, of each machine of `hosts` low on battery while
- * its Agents work there (`lowNow`), as `stores` list them; returns how
- * to stop. */
+ * its Agents work there (`lowNow`), as `stores` list them, and of one that
+ * is back once none of its rows stands as last heard; returns how to
+ * stop. */
 export function tellLow(
   hosts: Readable<readonly Shown[]>,
   stores: Stores,
@@ -163,7 +164,9 @@ export function tellLow(
 ): () => void {
   let warned: ReadonlySet<string> = new Set()
   const look = () => {
-    const now = lowNow(warned, hosts.get(), (host) => turnsOn(stores, host))
+    const now = lowNow(warned, hosts.get(), (host) =>
+      stores.away.has(host) ? 0 : turnsOn(stores, host)
+    )
     warned = now.warned
     for (const host of now.plugged) toasts.hide(lowKey(host))
     for (const low of now.tell) toasts.show(lowKey(low.host), low)

@@ -85,14 +85,18 @@ function ThreadsWatch({ engine, project, host, report }: WatchProps) {
   // from before says none.
   const left = list && leftOf(list)
   const arcs = list?.arcs?.unread
+  //
+  // Another machine that refuses its list has no Task to show here.
+  const refused = host !== undefined && live.state === "refused"
   useEffect(() => {
-    if (listed)
+    if (refused) report({ listed: [] })
+    else if (listed)
       report({
         listed,
         ...(left && { left }),
         ...(arcs !== undefined && { arcs }),
       })
-  }, [report, listed, left, arcs])
+  }, [report, refused, listed, left, arcs])
   return null
 }
 

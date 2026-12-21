@@ -259,6 +259,11 @@ export function kindOf(kind: string): AnyPaneKind | undefined {
   return byKind.get(kind)?.kind
 }
 
+/** The id of the module whose kind of Pane it is. */
+export function moduleOf(kind: string): string | undefined {
+  return byKind.get(kind)?.module.id
+}
+
 /** What broke a kind's words, each said once, not at every drawing. */
 const broke = new Set<string>()
 

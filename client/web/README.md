@@ -443,7 +443,10 @@ PR.
   (`Report` in `client/ui/src/pane.ts`). The bar and the sidebar read the same
   report, so they never disagree, and the bar knows even while the sidebar
   is hidden. The window combines them (`client/web/src/bar`) and knows
-  nothing of Threads.
+  nothing of Threads. Another machine's Watches start anew each time it is
+  back, and say their lists one by one: until the Watch of each Task there
+  has said its own, that Project's Tasks stand as last heard (`takeLists`
+  in `calls/stores.ts`).
 - **Calls** (ADR 0011, ADR 0056). A row whose Mark is done, asking or
   failed calls the Person (`callsOf` in `client/ui/src/pane.ts`). The window
   knows what calls, for the Marks, the rings and `Alt+U`; and where the
