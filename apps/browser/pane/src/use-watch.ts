@@ -52,9 +52,8 @@ const sameFit = (a: Fit | null, b: Fit | null) =>
 /** The frame drawn last of each machine's tab, by its Project and id, for
  * the latest few: a tab shown again draws it at once while its watch gets
  * its first, and never says it is getting the page (#4696). While the tab
- * is not shown, `held` is that picture: an image takes a frame at once
- * only while the browser has it, and it frees one no image holds, as it
- * likes (#4784). */
+ * is not shown, `held` keeps its picture: the browser frees one that no
+ * image holds, and a freed one does not draw at once (#4784). */
 const lastFrames = new Map<string, { frame: Frame; held?: HTMLImageElement }>()
 const KEPT_FRAMES = 8
 /** How long a kept frame shows with no fresh one, in ms: then the tab
