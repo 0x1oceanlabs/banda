@@ -187,10 +187,15 @@ rust() {
   target/debug/banda modules --unstable
 
   step "The Rust tests left the checkout as they found it"
+  unchanged "$before"
+}
+
+# Fails if the checkout is no longer as `changed` found it, $1.
+unchanged() {
   local after; after=$(changed)
-  if [[ "$before" != "$after" ]]; then
+  if [[ "$1" != "$after" ]]; then
     echo "The checkout changed as the Rust tests ran: a test rewrote a stale file, or a hand changed it. Review it, commit it and run again." >&2
-    diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") >&2 || true
+    diff <(printf '%s\n' "$1") <(printf '%s\n' "$after") >&2 || true
     exit 1
   fi
 }
@@ -409,10 +414,7 @@ borders() {
   cargo test --quiet -p banda-apps --test goldens -- "${skip[@]}"
   cargo test --quiet -p banda-settings --lib -- "${skip[@]}"
   cargo test --quiet -p banda --bin banda -- apps::tests modules::tests said::tests command::tests "${skip[@]}"
-  if [[ "$before" != "$(changed)" ]]; then
-    echo "The checkout changed as the tests ran: a test rewrote a stale file. Review it, commit it and run again." >&2
-    exit 1
-  fi
+  unchanged "$before"
 
   step "The lists that only fall"
   LIST_RAISE=$(git log --format=%B "$(git merge-base origin/main HEAD)..HEAD" | sed -n 's/^List-Raise:[[:space:]]*//p') \
