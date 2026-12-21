@@ -371,7 +371,10 @@ pub fn task_gone(
     let news = watch_ended(&title, thread, how);
     // By its title, a Task of this Project its Person had: gone, the
     // window reads it no more.
-    let says = of_task(&format!("{}, {how}", title_quoted(&title)));
+    let says = format!(
+        "A Task this Agent waited on, {}, {how}.",
+        title_quoted(&title)
+    );
     for (waiter, _, to) in waiting {
         if store::archived(tx.sql(), waiter)?.is_none() {
             let meant = meant(None, to.as_deref());
