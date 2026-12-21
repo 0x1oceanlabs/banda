@@ -606,16 +606,21 @@ async fn is_whole(repo: &Repo, held: &Bundled) -> Result<(), Refusal> {
 /// The branch the work of the Copy `name` is on, from when its Project's
 /// file landed till the Copy is made: named by its snapshot too, so it
 /// never takes a branch that is there.
-fn kept_on(name: &str, held: &Bundled) -> String {
-    let branch = crate::copy::branch_of(name);
-    format!("{branch}-restored-{}", &held.snapshot[..8])
+fn kept_on(name: &str, snapshot: &str) -> String {
+    let at = snapshot.get(..8).unwrap_or(snapshot);
+    format!("{}{at}", kept_of(name))
+}
+
+/// What every branch [`kept_on`] names for the Copy `name` begins with.
+fn kept_of(name: &str) -> String {
+    format!("{}-restored-", crate::copy::branch_of(name))
 }
 
 /// Has the work of the Copy `name`, whole in `held`, on [`kept_on`]'s
 /// branch in `repo`. A branch there already stays as it is: someone may
 /// have gone on from that work.
 async fn restored(repo: &Repo, name: &str, held: &Bundled) -> Result<(), Refusal> {
-    let branch = format!("refs/heads/{}", kept_on(name, held));
+    let branch = format!("refs/heads/{}", kept_on(name, &held.snapshot));
     let there = ["rev-parse", "--verify", "--quiet", &branch];
     if repo.verified(there).await?.is_none() {
         // The empty word: only where there is none.
@@ -643,19 +648,81 @@ pub async fn unbundle_copy(
     let laid = laid_copy(repo, folder, environment, held).await;
     let Err(refused) = laid else {
         // Only where it is still at that work.
-        let branch = format!("refs/heads/{}", kept_on(name, held));
+        let branch = format!("refs/heads/{}", kept_on(name, &held.snapshot));
         let gone = ["update-ref", "-d", &branch, &held.snapshot];
         let _ = repo.run(gone, Opts::default()).await;
         return Ok(());
     };
     let said = |refused: &Refusal| refused.message.trim_end_matches('.').to_owned();
     let work = match kept {
-        Ok(()) => format!("on the branch {}", kept_on(name, held)),
+        Ok(()) => format!("on the branch {}", kept_on(name, &held.snapshot)),
         Err(none) => format!("on no branch: {}", said(&none)),
     };
     Err(Refusal::conflict(format!(
         "The Copy {name} was not made again: {}. Its work is {work}.",
         said(&refused)
+    )))
+}
+
+/// Lays on the Copy `name` of the repository `repo` is the top of, made
+/// again just now in `folder` on `branch` (`Copier::again`), the work not
+/// committed a landing kept for it on [`kept_on`]'s branch, and takes that
+/// branch away: only where the Copy, with nothing changed yet, is at the
+/// commit that work was on, so nothing of its own is laid over. Refused
+/// where it keeps one it did not lay, which stays the Person's to merge.
+pub async fn laid_again(
+    repo: &Repo,
+    folder: &Path,
+    environment: Arc<dyn Environment>,
+    name: &str,
+    branch: &str,
+) -> Result<(), Refusal> {
+    let pattern = format!("refs/heads/{}*", kept_of(name));
+    let listed = [
+        "for-each-ref",
+        "--format=%(objectname) %(refname) %(worktreepath)",
+        &pattern,
+    ];
+    let listed = repo.run(listed, Opts::default()).await?.text();
+    // Its own, named by its snapshot as `kept_on` names it, and checked out
+    // nowhere: a Copy named as one kept, on its branch, is not.
+    let own: Vec<(&str, &str)> = (listed.lines())
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, ' ');
+            let (snapshot, kept) = (parts.next()?, parts.next()?);
+            let out = parts.next().unwrap_or_default();
+            let its = kept.strip_prefix("refs/heads/") == Some(&kept_on(name, snapshot));
+            (out.is_empty() && its).then_some((snapshot, kept))
+        })
+        .collect();
+    if own.is_empty() {
+        return Ok(());
+    }
+    let copy = crate::copy::top_at(folder, environment).await?;
+    let head = match copy.porcelain().await?.files.is_empty() {
+        true => copy.head().await?,
+        false => None,
+    };
+    if let Some(head) = head.as_deref() {
+        for (snapshot, kept) in &own {
+            if repo.parent(snapshot).await.ok().flatten().as_deref() != Some(head) {
+                continue;
+            }
+            if let Err(refused) = lay(&copy, Some(branch), head, snapshot, &no_smudge()).await {
+                // Made just now: back as it was made.
+                let back = ["reset", "--hard", "--quiet", head];
+                let _ = copy.run(back, Opts::default()).await;
+                return Err(refused);
+            }
+            let gone = ["update-ref", "-d", kept, snapshot];
+            repo.run(gone, Opts::default()).await?;
+            return Ok(());
+        }
+    }
+    let on: Vec<&str> = own.iter().map(|(_, kept)| *kept).collect();
+    Err(Refusal::conflict(format!(
+        "Its work kept on {} was not laid: the Copy is not at the commit that work was on.",
+        on.join(", ")
     )))
 }
 
@@ -1101,5 +1168,72 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(read(&again, "README"), "two's");
+    }
+
+    /// A Copy a landing did not make, made again from its branch as one
+    /// removed by hand, takes the work kept for it, and its kept branch
+    /// goes; one at another commit leaves that branch as it is (#4897).
+    #[tokio::test]
+    async fn a_copy_made_again_takes_the_work_its_landing_kept_where_it_is_at_that_commit() {
+        let root = tempfile::tempdir().unwrap();
+        let top = repository(root.path());
+        let one = root.path().join("copies/one");
+        let at = one.to_str().unwrap();
+        git(&top, &["worktree", "add", "--quiet", "-b", "banda/one", at]);
+        write(&one, "README", "one's");
+        let taken = vec![("one".to_owned(), Repo::at(one.clone()))];
+        let to = root.path().join("folder.bundle");
+        let (held, carried) = bundle(&Repo::at(top.clone()), &to, taken).await.unwrap();
+        let there = root.path().join("there");
+        std::fs::create_dir_all(&there).unwrap();
+        let environment: Arc<dyn Environment> = Arc::new(banda_environments::Local);
+        unbundle(&to, &there, environment.clone(), &held, &carried)
+            .await
+            .unwrap();
+        let landed = Repo::at(there.clone());
+        let snapshot = &carried[0].1.snapshot;
+        let kept = format!("banda/one-restored-{}", &snapshot[..8]);
+        // A Copy named as one kept, on another snapshot's name, is no Copy
+        // of `one`'s.
+        let other = "banda/one-restored-00000000";
+        git(&there, &["branch", other, &kept]);
+
+        // The engine ended before it was made: its Task makes it again.
+        let again = root.path().join("landed/one");
+        // As `Repo::copy_again` makes it, but that the test's LFS files
+        // pass as they are.
+        let to = again.to_str().unwrap();
+        let skip = [("GIT_LFS_SKIP_SMUDGE", "1")];
+        git_with(
+            &there,
+            &["worktree", "add", "--quiet", to, "banda/one"],
+            &skip,
+        );
+        laid_again(&landed, &again, environment.clone(), "one", "banda/one")
+            .await
+            .unwrap();
+
+        let read = std::fs::read_to_string(again.join("README")).unwrap();
+        assert_eq!(read, "one's", "its work not committed");
+        assert_eq!(git(&again, &["status", "--porcelain"]).trim(), "M README");
+        let left = git(&there, &["branch", "--list", "banda/one-restored-*"]);
+        assert_eq!(left.trim(), other, "its own is gone, the other's stays");
+
+        // Kept again, and the Copy went on: it stays.
+        git(&there, &["branch", &kept, snapshot]);
+        git(&again, &["checkout", "--quiet", "--", "README"]);
+        git(
+            &again,
+            &["commit", "--quiet", "--allow-empty", "-m", "went on"],
+        );
+        let refused = laid_again(&landed, &again, environment, "one", "banda/one")
+            .await
+            .unwrap_err();
+        assert!(refused.message.contains(&kept), "{refused:?}");
+        let left = git(&there, &["branch", "--list", &kept]);
+        assert!(
+            !left.trim().is_empty(),
+            "a Copy at another commit keeps it there"
+        );
     }
 }
