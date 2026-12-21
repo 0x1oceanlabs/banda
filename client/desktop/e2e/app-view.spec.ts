@@ -3,8 +3,9 @@ import { expect, test } from "@playwright/test"
 import {
   bandaMenu,
   call,
-  firstThread,
+  draftTask,
   projectId,
+  sidebarOf,
   startWindow,
   type Window,
 } from "./window"
@@ -25,9 +26,9 @@ let window: Window
 test.afterEach(async () => window?.close())
 
 test("an App an Agent wrote has a screen: the window draws its Tree, its form adds a row, and it follows what an Agent adds", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
 
   // Installed while the window runs, as an Agent's shell does it.
   window.banda("app", "install", CLIENTS)
@@ -38,6 +39,10 @@ test("an App an Agent wrote has a screen: the window draws its Tree, its form ad
   const shows = { app: "clients", view: "home" }
   const opens = { project: work, kind: "apps.view", args: shows }
   await window.asWindow("workspaces.open", opens)
+  // Of no Task, it is a line of its own in the sidebar.
+  await sidebarOf(page)
+    .getByRole("option", { name: /^Clients/ })
+    .click()
   const pane = page.getByRole("region", { name: "Clients" })
   await expect(pane.getByText("The people I work with:")).toBeVisible()
   const rows = pane.getByRole("row")
@@ -80,9 +85,9 @@ test("an App an Agent wrote has a screen: the window draws its Tree, its form ad
 })
 
 test("an App's screen of every node: numbers, tabs, a table found and ordered, a row's actions with a form and a question, a chart, a form in a dialog", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   const shot = async (name: string) => {
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`) })
   }
@@ -106,6 +111,9 @@ test("an App's screen of every node: numbers, tabs, a table found and ordered, a
     kind: "apps.view",
     args: { app: "deals", view: "home" },
   })
+  await sidebarOf(page)
+    .getByRole("option", { name: /^Deals/ })
+    .click()
   const pane = page.getByRole("region", { name: "Deals" })
   // What is past due is said first, and the numbers stand large.
   await expect(pane.getByRole("alert")).toContainText("1 open deal is past due")
