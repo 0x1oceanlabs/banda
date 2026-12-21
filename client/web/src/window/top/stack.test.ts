@@ -325,6 +325,29 @@ const across = () =>
     role: "listbox",
   })
 
+test("a popup or field returns to its opener, else the level now on top (#5043)", () => {
+  const { tile, message } = pane()
+  expect(stack.returnTo(message)).toBe(message)
+  expect(stack.returnTo(null)).toBe(tile)
+  const list = across()
+  expect(stack.returnTo(null)).toBe(list)
+  const overview = put(document.body, "div", { "data-overview-state": "open" })
+  expect(stack.returnTo(null)).toBe(overview)
+  const sheet = show("settings", { layer: "sheet" })
+  const field = put(sheet.root, "input")
+  expect(stack.returnTo(field)).toBe(field)
+  expect(stack.returnTo(overview)).toBe(sheet.root)
+  expect(stack.returnTo(null)).toBe(sheet.root)
+  field.focus()
+  expect(stack.returnTo(overview)).toBe(field)
+  field.setAttribute("disabled", "")
+  expect(stack.returnTo(overview)).toBe(sheet.root)
+  sheet.drop()
+  expect(stack.returnTo(null)).toBe(overview)
+  overview.remove()
+  expect(stack.returnTo(null)).toBe(list)
+})
+
 test("the list across the card has the keys the Panes under it had, or a button in the Bar, and keeps them where it has them already (#4823)", () => {
   const { message } = pane()
   message.focus()

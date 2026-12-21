@@ -15,7 +15,7 @@ import {
   PopoverTrigger,
 } from "@banda/ui/components/popover"
 import { WidgetFoot } from "@banda/ui/components/widget-foot"
-import { focusedTile } from "@banda/ui/pane"
+import { useKeyReturn } from "@banda/ui/hooks/use-key-return"
 import { Dismiss } from "../list/open"
 
 /** The small inbox's list, the sidebar's own parts, which reach the
@@ -105,13 +105,12 @@ function Inbox({
   // Where the focus was as it opened, which Esc gives it back to.
   const before = useRef<Element | null>(null)
   const popup = useRef<HTMLDivElement>(null)
+  const returnTo = useKeyReturn()
   const giveBack = useCallback(() => {
-    const to = before.current
+    const to = returnTo(before.current)
     before.current = null
-    if (to instanceof HTMLElement && to.isConnected && to !== document.body)
-      to.focus({ preventScroll: true })
-    else focusedTile()?.focus({ preventScroll: true })
-  }, [])
+    to?.focus({ preventScroll: true })
+  }, [returnTo])
   const close = (back: boolean) => {
     setOpen(false)
     if (back) giveBack()

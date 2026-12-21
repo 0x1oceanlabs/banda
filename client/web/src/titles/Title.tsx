@@ -11,6 +11,7 @@ import {
   DropdownMenuContent,
 } from "@banda/ui/components/dropdown-menu"
 import { Button } from "@banda/ui/components/button"
+import { useKeyReturn } from "@banda/ui/hooks/use-key-return"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useRun } from "@banda/core/react"
 import {
@@ -21,7 +22,7 @@ import {
   useThinking,
 } from "@banda/ui/lib/naming"
 import { cn } from "@banda/ui/lib/utils"
-import { focusedTile, type Listed, type Lists } from "@banda/ui/pane"
+import type { Listed, Lists } from "@banda/ui/pane"
 import { ChevronDownIcon, SparklesIcon } from "lucide-react"
 import { itemIn, useItems } from "../calls/stores"
 import { itemActionOf } from "../window/items"
@@ -224,7 +225,17 @@ export function TitleField({
   const thinking = naming.asking
   // Where the focus was, as the composer, for Enter and Esc to give it
   // back; a click elsewhere puts it where it went.
+  const returnTo = useKeyReturn()
   const before = useRef<Element | null>(null)
+  // After the field goes, leave the keys with anything that took them
+  // meanwhile, as a Pane opened by hand.
+  const focusBack = () => {
+    const was = before.current
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body)
+        returnTo(was)?.focus({ preventScroll: true })
+    })
+  }
   useLayoutEffect(() => {
     before.current = document.activeElement
     input.current?.focus()
@@ -236,12 +247,12 @@ export function TitleField({
     stopNaming()
     const title = input.current?.value ?? text
     if (rename) run(rename.id, { project, item: listed.id, title })
-    if (back) focusBack(before.current)
+    if (back) focusBack()
   }
   const cancel = () => {
     done.current = true
     stopNaming()
-    focusBack(before.current)
+    focusBack()
   }
   // The title the model offered, as its ✨ or `Shift+F2` asked, goes in
   // the field, selected.
@@ -318,16 +329,4 @@ export function TitleField({
       )}
     </span>
   )
-}
-
-/** Gives the focus back to `element`, else to the focused Pane, once the
- * field has gone. */
-function focusBack(element: Element | null) {
-  requestAnimationFrame(() => {
-    const to =
-      element instanceof HTMLElement && element.isConnected
-        ? element
-        : focusedTile()
-    to?.focus({ preventScroll: true })
-  })
 }

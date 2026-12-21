@@ -4575,6 +4575,7 @@ test("the Person renames a Thread in place: a double click on its title, F2, and
   await field.press("Escape")
   await expect(field).toBeHidden()
   await expect(title("Fix the list")).toBeVisible()
+  await expect(composer).toBeFocused()
 
   // F2 on the focused Thread, from its composer; an empty field gives
   // back the first message's title.

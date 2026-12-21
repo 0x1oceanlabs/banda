@@ -14,6 +14,7 @@ import { ProjectAlone, ProjectName } from "@banda/ui/components/project-sign"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
+import { KeysHeldContext } from "@banda/ui/hooks/use-key-return"
 import { seenNamed } from "@banda/ui/hooks/use-status"
 import { Button } from "@banda/ui/components/button"
 import { SURFACE } from "@banda/ui/components/surface"
@@ -64,7 +65,6 @@ import {
   useWaitingFor,
 } from "@banda/core/react"
 import { sayComposer } from "../window/attach"
-import { KeysHeldContext } from "./kept"
 import type { Change, Plan } from "./arrange"
 import { type Entry, focusEntry } from "./model"
 
