@@ -397,6 +397,47 @@ test("in the new window a Person's page loads in the card, waits under the overv
   await page.screenshot({ path: "test-results/browser-new-site.png" })
 })
 
+test("an App's site goes on where its page stands, in a window of its own and back (#4890)", async () => {
+  const address = await serve({
+    "/site": '<title>Notes site</title><a href="/site/note">A note</a>',
+    "/site/note": "<title>A note</title><p>The note</p>",
+  })
+  window = await startWindow()
+  const { app, page, dir } = window
+  const folder = join(dir, "root", "Notes")
+  mkdirSync(folder, { recursive: true })
+  const project = JSON.parse(window.banda("project", "add", folder)).ok.id
+  await window.asWindow("workspaces.open", {
+    project,
+    kind: "browser.site",
+    args: { app: "notes", name: "Notes", url: `${address}/site` },
+  })
+  await sidebarOf(page)
+    .getByRole("option", { name: /^Notes/ })
+    .click()
+  const notes = page.getByRole("region", { name: "Notes" })
+  await liesOver(notes.locator("[data-holds]"))
+  await expect
+    .poll(() => inPages(app, "document.title"))
+    .toEqual(["Notes site"])
+  await inPages(app, "document.querySelector('a').click()")
+  await expect.poll(() => inPages(app, "document.title")).toEqual(["A note"])
+
+  // Its own window loads the page it stood at, not its site's start.
+  const going = app.waitForEvent("window")
+  await notes.getByRole("button", { name: "In a window of its own" }).click()
+  const popped = await going
+  await popped.waitForLoadState()
+  await liesOver(popped.locator("[data-holds]"))
+  await expect.poll(() => inPages(app, "document.title")).toEqual(["A note"])
+  await popped.screenshot({ path: "test-results/browser-site-own.png" })
+
+  // And back in Banda's window, so does it.
+  await page.getByRole("button", { name: "Back here" }).first().click()
+  await liesOver(notes.locator("[data-holds]"))
+  await expect.poll(() => inPages(app, "document.title")).toEqual(["A note"])
+})
+
 test("a click in a browser's page gives its Pane the focus in a Task's own window too", async () => {
   const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
   window = await startWindow()

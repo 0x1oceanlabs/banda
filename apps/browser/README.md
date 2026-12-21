@@ -434,7 +434,7 @@ PR.
     the tab, which closes only in the sheet; Done — hand back there
     goes back to the Task by itself.
 - **An App's site** (ADR 0148, decision 4) is a Pane of its own kind,
-  `browser.site`, with args `{app, name, url}`: the App's name and its
+  `browser.site`, with args `{app, name, url, at}`: the App's name and its
   site's host in the frame's header, Reload and Open in the browser
   beside them, and no address line and no tabs
   (`apps/browser/pane/src/SitePane.tsx`). It is one Pane for an App in a
@@ -442,7 +442,9 @@ PR.
   the address the App has now, and a kept one reads them as it is drawn
   (`apps.installed`). Its page is a browser's page, in the Person's
   profile, kept by the Project, the App and its address, so it is found
-  as it was left; the page at an address the Pane left is let go. It is
+  as it was left; the page at an address the Pane left is let go. Its
+  args keep where the page stands (`at`), as a tab's do, so the window it
+  goes to, and Banda as it starts, goes on there (#4890). It is
   held by no browser Pane: what it opens in a new page goes to one
   (`browser.open`), and a site that does not load says "does not
   answer", with Try again. As a browser's page it takes the focus with
@@ -451,6 +453,7 @@ PR.
   that act on a page: reload, back, forward, the tools and the zoom. The
   source `browser.sites` puts each App that has a site in the Banda menu
   by its name, read from the engine of the Project the menu looks in. An
-  Agent opens none and sees none: the kind is in no `AGENT_PANES`. It
+  Agent opens none, and of one it sees the App and its site, not `at`
+  (`AGENT_PANES`; ADR 0083, decision 4). It
   shows in Banda's desktop window only. A link followed inside the page,
   to another site, stays in it: no scope is held yet.
