@@ -69,27 +69,24 @@ pub struct Hit {
     pub to: u32,
 }
 
-/// `search` of `to`, another Project, by an Arc's Agent, as it reads one
-/// there (`entries::across`), and answered there by [`for_arc`] (#4898).
-pub async fn across(call: &Call, to: ProjectId, ask: SearchAsk) -> Result<Vec<Found>, Refusal> {
-    let ask = SearchAsk {
-        project: None,
-        ..ask
-    };
-    entries::across(call, to, "search_for", ask).await
+/// The call's own Project's messages that hold `ask`'s words: with `arcs`
+/// false, none of an Arc's Task.
+pub async fn here(call: &Call, ask: SearchAsk, arcs: bool) -> Result<Vec<Found>, Refusal> {
+    let SearchAsk { words, limit, .. } = ask;
+    let found = call
+        .project()
+        .read(move |sql| search(sql, &words, limit, arcs));
+    Ok(found.await?)
 }
 
-/// What this Project answers `search_for`: its messages, searched for an
+/// What this Project answers `search_for`, which an Arc of another asks
+/// as it reads here (`entries::across`, #4898): its messages, searched for an
 /// Arc of another by the rule it reads them by (`entries::may_read`), and
 /// none of an Arc's Task. The index holds messages only, so what a call
 /// printed stays here.
 pub async fn for_arc(call: &Call, ask: SearchAsk) -> Result<Vec<Found>, Refusal> {
     entries::may_read(call).await?;
-    let SearchAsk { words, limit, .. } = ask;
-    let found = call
-        .project()
-        .read(move |sql| search(sql, &words, limit, false));
-    Ok(found.await?)
+    here(call, ask, false).await
 }
 
 /// How many Threads a search gives when it is not told, and at most.

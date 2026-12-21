@@ -1831,14 +1831,16 @@ impl Agents {
     }
 
     async fn search(&self, call: Call, ask: SearchAsk) -> Result<Vec<Found>, Refusal> {
-        if let Some(to) = ask.project.filter(|to| *to != call.project().id()) {
-            return search::across(&call, to, ask).await;
+        match ask.project.filter(|to| *to != call.project().id()) {
+            Some(to) => {
+                let ask = SearchAsk {
+                    project: None,
+                    ..ask
+                };
+                entries::across(&call, to, "search_for", ask).await
+            }
+            None => search::here(&call, ask, true).await,
         }
-        let SearchAsk { words, limit, .. } = ask;
-        let found = call
-            .project()
-            .read(move |sql| search::search(sql, &words, limit, true));
-        Ok(found.await?)
     }
 
     async fn search_for(&self, call: Call, ask: SearchAsk) -> Result<Vec<Found>, Refusal> {
