@@ -108,6 +108,7 @@ import type { WaitAsk } from "./WaitAsk";
 import type { Waiting } from "./Waiting";
 import type { WakeAsk } from "./WakeAsk";
 import type { Watched } from "./Watched";
+import type { Watching } from "./Watching";
 import type { WriteAsk } from "./WriteAsk";
 import type { Written } from "./Written";
 
@@ -268,7 +269,7 @@ answered: CommandMethod<Answered, null>,
  * A Task of another Project waits for a turn of
  * one of this Project's to end, carried here as `asked` is.
  */
-watched: CommandMethod<Watched, Waiting>, 
+watched: CommandMethod<Watched, Watching>, 
 /**
  * A turn of another Project's Task ended, or the Task left it,
  * for one of this Project's that waits for it, carried here as

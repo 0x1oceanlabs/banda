@@ -14,10 +14,10 @@
 //! - As the asked turn ends, its answer goes back from this Project's
 //!   outbox ([`ANSWER`]), and `answered` takes it there, or queues it on
 //!   where its Task went ([`ANSWER_ON`]).
-//! - An Agent waits for a Task of another Project with `wait` and that
-//!   Project ([`watch`]): `watched` keeps there who watches, and as a turn
-//!   of it ends, or it leaves, the news goes back from its outbox
-//!   ([`ENDED`]), and `ended` takes it here ([`crate::waits`]).
+//! - For a Task in another Project, [`crate::waits::watch`] calls
+//!   [`register`]. [`watched`] keeps the request there. When a turn
+//!   ends or the Task leaves, the outbox sends the news ([`ENDED`]).
+//!   [`ended`] checks what may come in and hands it to [`crate::waits`].
 //! - An Arc starts a Task of another Project with `send`, that Project
 //!   and a Harness there (`talk::start_in`, #4670): the Task comes with its
 //!   first message, in one `asked`, so there it is written with it or
@@ -32,22 +32,26 @@
 
 mod answers;
 mod starts;
+mod watches;
 
 pub use answers::{ANSWER, ANSWER_ON, Answered, answer, answered, carry, carry_on};
 pub(crate) use starts::reaches;
 pub use starts::{New, StartIn, starts_for};
 use starts::{not_started, start};
+pub use watches::{
+    ENDED, Ended, RemoteWatch, WatchSeriesId, Watched, Watching, carry_end, end_watch, ended,
+    register, watched,
+};
 
 use crate::model::{FromTask, ItemId, Opener, ThreadId, TurnId};
 use crate::rules;
 use crate::sending::{Message, Target, send};
 use crate::sent::{self, Arrived};
 use crate::talk::By;
-use crate::{Sent, Waiting, waits};
-use crate::{held, queued, store};
+use crate::{Sent, held, queued, store};
 use banda_kernel::Arrives::{self, FromProjects, NewsFromProjects};
 use banda_kernel::{
-    AgentId, Call, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant, ProjectId,
+    AgentId, Call, CommandId, Error, Fence, ModuleProject, Outcome, Participant, ProjectId,
     Refusal, Tx, Undelivered,
 };
 use rusqlite::Connection;
@@ -431,16 +435,6 @@ pub(crate) fn door(
     })
 }
 
-/// Whether a Task of `project`, trusted or not as its engine says, is
-/// told of a turn of a Task here, with what that Task replied: where the
-/// door lets its messages in, as its news is that Project's to read, and
-/// it asks no one. And only a Project the Person trusts: "always from
-/// this Project" is a word about messages coming in, and lets no one
-/// watch (Roma, 2026-12-14, #3035).
-fn watches(sql: &Connection, project: ProjectId, trusted: bool) -> Result<bool, Error> {
-    Ok(door(sql, Some(project), Some(trusted))? == Door::In && trusted)
-}
-
 /// Whether `call`, carried from another Project, reads this Project's
 /// Tasks as cards (#3518): not where this one's Person holds or refuses
 /// that Project's words by name, as it lets it watch none of them. Of a
@@ -645,6 +639,22 @@ fn forbidden() -> Refusal {
     Refusal::forbidden("Only an Agent's message from another Project arrives so.")
 }
 
+/// What may be sent on one attempt to reach another Project. Most
+/// messages are ready. A watch checks permission again on every send.
+pub(crate) trait Payload: Send {
+    fn params(
+        &mut self,
+        project: &ModuleProject,
+        to: ProjectId,
+    ) -> impl Future<Output = Result<Value, Refusal>> + Send;
+}
+
+impl Payload for Value {
+    async fn params(&mut self, _: &ModuleProject, _: ProjectId) -> Result<Value, Refusal> {
+        Ok(self.clone())
+    }
+}
+
 /// Carries `params` to `method` of `to` as `agent`'s, under `id`. What
 /// cannot arrive, as in a Project removed, is let go of; what may yet, is
 /// tried again.
@@ -654,7 +664,7 @@ pub(crate) async fn arrive(
     id: CommandId,
     method: &str,
     agent: AgentId,
-    params: Value,
+    params: impl Payload,
     once: bool,
 ) -> Outcome {
     // A run cut short left its receipt there unsure: what `answered` and
@@ -680,271 +690,29 @@ fn not_taken(refused: Refusal, method: &str) -> Outcome {
     Outcome::Done
 }
 
-/// Delivers `params` to `method` of `to` as `agent`'s under the first
+/// Delivers `payload` to `method` of `to` as `agent`'s under the first
 /// command of `ids`; one that may have run there and did not say goes
-/// once more, at once, under the second, where there is one.
+/// once more, at once, under the second, where there is one. Ask for
+/// the payload on each attempt. Permission to share it may have changed.
 pub(crate) async fn deliver_once_more(
     project: &ModuleProject,
     to: ProjectId,
-    (id, again): (CommandId, Option<CommandId>),
+    (mut id, mut again): (CommandId, Option<CommandId>),
     method: &str,
     agent: AgentId,
-    params: Value,
+    mut payload: impl Payload,
 ) -> Result<Value, Undelivered> {
     let author = Participant::Agent(agent);
-    let carried = (project.deliver(to, id, method, author, params.clone())).await;
-    match (carried, again) {
-        (Err(Undelivered::Refused(refused)), Some(again)) if sent::unsure(&refused) => {
-            project.deliver(to, again, method, author, params).await
-        }
-        (carried, _) => carried,
-    }
-}
-
-/// The effect that carries to a Task of another Project that a turn of
-/// the Task it waits for ended, or that it left.
-pub const ENDED: &str = "ended-elsewhere";
-
-/// What `watched` takes: `watcher` waits for a turn of `thread` to end,
-/// and whether the Person trusts the Project it is of.
-#[derive(Deserialize, Serialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct Watched {
-    thread: ThreadId,
-    watcher: Place,
-    trusted: bool,
-}
-
-/// What `ended` takes: a turn of `on`, which `thread` waits for, ended,
-/// as `news` says; with none, the wait only ends. And whether the Person
-/// trusts the Project of `on`, as [`Answered`] says it, none from an
-/// engine from before: its news says what that Task replied.
-#[derive(Deserialize, Serialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct Ended {
-    thread: ThreadId,
-    on: ThreadId,
-    #[serde(default)]
-    #[ts(optional)]
-    news: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    trusted: Option<bool>,
-    /// The turn that ended, where it took the answer to a Question that
-    /// `thread`, an Arc, pointed at: told once, waited for or not (#4673).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    follows: Option<TurnId>,
-}
-
-/// The [`ENDED`] effect: `ended`, for a Task of the Project `to`, by
-/// `agent`, the watched Task's, under `id`.
-#[derive(Deserialize, Serialize)]
-struct End {
-    id: CommandId,
-    agent: AgentId,
-    to: ProjectId,
-    ended: Ended,
-}
-
-/// The Agent of the call's Task, `agent`, waits for a turn of `thread`
-/// of `project`, another Project of this machine, to end: that Project
-/// keeps who watches, and this one that its Task waits.
-pub async fn watch(
-    call: &Call,
-    agent: AgentId,
-    project: ProjectId,
-    thread: ThreadId,
-    to: Option<String>,
-) -> Result<Waiting, Refusal> {
-    let here = call.project();
-    let author = call.participant();
-    // Kept here first: news of a wait this Project has not kept yet is
-    // dropped as it arrives. Its words stay here.
-    let own = call
-        .command(move |tx| {
-            let own = rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
-            waits::on_a_task(tx, author, own, thread, to.as_deref())?;
-            Ok(own)
-        })
-        .await?;
-    let watched = Watched {
-        thread,
-        watcher: Place {
-            project: here.id(),
-            thread: own,
-        },
-        trusted: here.trusted(),
-    };
-    let params = serde_json::to_value(&watched).map_err(|_| Refusal::internal())?;
-    let waiting = here
-        .deliver(project, call.command_id()?, "watched", author, params)
-        .await;
-    match waiting {
-        Ok(waiting) => serde_json::from_value(waiting).map_err(|_| Refusal::internal()),
-        // No one watches there: it waits for nothing.
-        Err(refused) => {
-            here.write(move |tx| waits::unwatched(tx, author, own, thread))
-                .await?;
-            Err(refused.into())
-        }
-    }
-}
-
-/// Keeps that a Task of another Project waits for a turn of one of this
-/// Project's to end, and says whether one goes on now.
-pub async fn watched(call: Call, watched: Watched) -> Result<Waiting, Refusal> {
-    let Watched {
-        thread,
-        watcher,
-        trusted,
-    } = watched;
-    from_elsewhere(&call, Some(watcher.project))?;
-    let here = call.project().name();
-    call.command(move |tx| {
-        if !watches(tx.sql(), watcher.project, trusted)? {
-            // One trusted and not let in is one the Person named.
-            let why = match trusted {
-                true => "nothing of its Tasks: its Person said so of your Project",
-                false => "of its Tasks only once its Person trusts yours",
-            };
-            return Err(Refusal::forbidden(format!(
-                "The Project \"{here}\" tells another Project's Agent {why}."
-            ))
-            .into());
-        }
-        if store::thread(tx.sql(), thread)?.is_none() {
-            return Err(Refusal::not_found("There is no such Task.").into());
-        }
-        store::arc_talk::not_across(tx.sql(), thread)?;
-        store::keep_watcher(tx.sql(), thread, watcher)?;
-        let goes_on = store::goes_on(tx.sql(), thread)?;
-        Ok(Waiting {
-            goes_on,
-            at: None,
-            waits: None,
-        })
-    })
-    .await
-}
-
-/// Queues for `watcher`, a Task of another Project, that a turn of
-/// `thread`, whose Agent is `agent`, ended, or that it left, as `news`
-/// says; with none, for the Task that asked for that turn, whose answer
-/// is its news. `follows` is that turn, for an Arc that follows it.
-pub fn end_watch(
-    tx: &mut Tx<'_>,
-    agent: AgentId,
-    thread: ThreadId,
-    watcher: Place,
-    news: Option<&str>,
-    follows: Option<TurnId>,
-) -> Result<(), Error> {
-    // Asked as it is queued, while the Task's row is here to ask, and
-    // again as it leaves (`carry_end`).
-    let news = match news {
-        Some(_) if store::arc_talk::carries(tx.sql(), thread)? => {
-            Some(waits::left_out(thread, store::arc_talk::ACROSS))
-        }
-        news => news.map(str::to_owned),
-    };
-    let end = End {
-        id: CommandId::new(),
-        agent,
-        to: watcher.project,
-        ended: Ended {
-            thread: watcher.thread,
-            on: thread,
-            news,
-            // Said as it is carried, as the Project's trust stands then.
-            trusted: None,
-            follows,
-        },
-    };
-    // In a line of its own: behind one that is tried again, no answer to
-    // that Task waits.
-    tx.enqueue(ENDED, &watcher.line("watch"), &end)
-}
-
-/// Carries a queued end of a watch to its Project. The rule is asked again
-/// each time it leaves, a day on at most: a Project the Person named since
-/// its watch was kept hears that the watch ended, and none of what the
-/// Task replied; nor does any of a Task that carries an Arc's conversation
-/// since (`store::arc_talk`).
-pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
-    let Ok(End {
-        id,
-        agent,
-        to,
-        mut ended,
-    }) = serde_json::from_value(effect.payload.clone())
-    else {
-        return Outcome::Fail("the end of another Project's watch that reads amiss".into());
-    };
-    // Its watch was kept for a Project trusted: what is asked now is what
-    // the Person said of it by name.
-    if ended.news.is_some() {
-        let on = ended.on;
-        let asked =
-            move |sql: &Connection| Ok((named(sql, to)?, store::arc_talk::carries(sql, on)?));
-        let why = match project.read(asked).await {
-            Ok((true, _)) => Some("its Person said so of your Project since you began to wait."),
-            Ok((false, carries)) => carries.then_some(store::arc_talk::ACROSS),
-            Err(error) => return Outcome::Retry(error.to_string()),
-        };
-        if let Some(why) = why {
-            ended.news = Some(waits::left_out(on, why));
-        }
-    }
-    ended.trusted = Some(project.trusted());
-    let Ok(params) = serde_json::to_value(&ended) else {
-        return Outcome::Fail("the end of a watch that cannot be written".into());
-    };
-    arrive(&project, to, id, "ended", agent, params, true).await
-}
-
-/// Takes that a turn of another Project's Task ended, for one of this
-/// Project's Tasks that waits for it: told once, while it waits still.
-/// A Project its Person trusts no longer is told nothing of what that
-/// Task replied: its wait only ends. What the Task replied is its
-/// Project's word, as an answer is: where [`door`] does not let that
-/// in, Banda says only that the wait ended, and asks no one, as a wait
-/// asked for no answer; from an engine that said nothing of its trust,
-/// left out only by that, Banda says that engine is older.
-pub async fn ended(call: Call, ended: Ended) -> Result<(), Refusal> {
-    let author = from_elsewhere(&call, None)?;
-    let Ended {
-        thread,
-        on,
-        news,
-        trusted,
-        follows,
-    } = ended;
-    let news = news.filter(|_| call.project().trusted());
-    let from = call.delivered_from();
-    call.command(move |tx| {
-        let at = match news {
-            Some(_) => door(tx.sql(), from, trusted)?,
-            None => Door::In,
-        };
-        let left_out = match at {
-            Door::In => None,
-            Door::Held(Why::Older) => Some(
-                "Banda on that Task's machine is older and does not say whether its Project is \
-                 trusted: update it there.",
-            ),
-            Door::Held(_) => Some(
-                "what its Project says is your Person's to let in. `send` asks it, and they are \
-                 asked of its answer.",
-            ),
-            Door::Refused => {
-                Some("your Project takes no word from its Project, as your Person said.")
+    loop {
+        let params = payload.params(project, to).await?;
+        let carried = project.deliver(to, id, method, author, params).await;
+        match (carried, again.take()) {
+            (Err(Undelivered::Refused(refused)), Some(next)) if sent::unsure(&refused) => {
+                id = next;
             }
-        };
-        let news = left_out.map(|why| waits::left_out(on, why)).or(news);
-        waits::ended_elsewhere(tx, author, thread, on, news.as_deref(), follows)
-    })
-    .await
+            (carried, _) => return carried,
+        }
+    }
 }
 
 /// The Tasks that wait for `thread`'s answer, as Places: itself, those of

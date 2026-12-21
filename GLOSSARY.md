@@ -1031,7 +1031,9 @@ Where a Task stands whose Agent ended its turn and waits on a fact Banda
 watches for it, a pull request or another Task's turn, and not on its
 Person: it calls no one, and says what it waits on, "Waits on #2365".
 When the wait ends, Banda tells the Agent; when nothing more waits, its
-last turn calls as any other (ADR 0159, ADR 0168).
+last turn calls as any other (ADR 0159, ADR 0168). A new request to wait
+on another Project's Task replaces the last. News of an earlier watch
+may reach the Agent while the new wait stays on (ADR 0212).
 _Avoid_: waiting (that is Your turn), Later (that is a time).
 
 **Seen**:

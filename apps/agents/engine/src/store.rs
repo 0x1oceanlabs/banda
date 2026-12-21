@@ -50,13 +50,16 @@ pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
 pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use turns::{
-    any_ongoing, every_thread, forget_turns, last_failed, ongoing_threads, queued, queued_word,
-    told_since,
+    any_ongoing, every_thread, forget_turns, goes_on, last_failed, ongoing_threads, queued,
+    queued_word, told_since,
 };
 pub(crate) use turns::{before_prompt, ended_items};
 use views::marks_at;
 pub use views::{Marks, cleared, hidden, later, laters, marks_of, seen};
-pub use waits::{Wait, keep_wait, keep_words, renew_waits, wait_ends, waiting, waits, waits_up};
+pub use waits::{
+    Wait, begin_watch, begin_watch_series, forget_watches, keep_wait, keep_words, remote_wait,
+    renew_waits, take_earlier_watch, wait_ends, waiting, waits, waits_up, watch_agreed,
+};
 
 /// How many Tasks that left a Project it remembers, the newest: a window
 /// asks only for the Tasks its Panes still show.
@@ -1814,16 +1817,6 @@ pub fn thread_visuals(sql: &Connection, thread: ThreadId) -> Result<Vec<VisualId
     Ok(ids.collect::<Result<_, _>>()?)
 }
 
-/// Whether a turn of `thread` runs or waits to.
-pub fn goes_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    let ongoing = [TurnState::Queued, TurnState::Running].map(word);
-    Ok(sql.query_row(
-        "SELECT EXISTS (SELECT 1 FROM agents_turns WHERE thread = ?1 AND state IN (?2, ?3))",
-        params![thread, ongoing[0], ongoing[1]],
-        |row| row.get(0),
-    )?)
-}
-
 /// Each table that holds a Thread's rows, its own first, and which of
 /// their rows are the Thread's, with `?1` its ID. A table added later that
 /// holds a Thread's rows joins it, or a move leaves them behind. Its
@@ -1859,7 +1852,11 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 11] = [
 /// came by one, what its session was told, and the pointers of another
 /// machine at its Questions, whose cards read them again where they are,
 /// and its own pointers, as an Arc, at this Project's.
-const THREAD_LEAVES: [(&str, &str); 5] = [
+/// Both sides of a remote wait keep their numbers in their own Project.
+const THREAD_LEAVES: [(&str, &str); 8] = [
+    ("agents_remote_waits", "thread = ?1"),
+    ("agents_watch_series", "thread = ?1"),
+    ("agents_watchers", "thread = ?1"),
     ("agents_waits", "thread = ?1"),
     ("agents_moves", "thread = ?1"),
     ("agents_landed", "thread = ?1"),
@@ -2063,6 +2060,86 @@ mod tests {
             sql.execute_batch(migration).unwrap();
         }
         sql
+    }
+
+    /// An older engine can restore a Project before it upgrades. No
+    /// restore event then reaches the engine that numbers the waits.
+    #[test]
+    fn a_remote_wait_has_its_own_series_from_the_first_request_after_an_upgrade() {
+        let thread = ThreadId::new();
+        let on = crate::elsewhere::Place {
+            project: ProjectId::new(),
+            thread: ThreadId::new(),
+        };
+        let request = |sql: &Connection| begin_watch(sql, thread, on).unwrap();
+        let original = request(&migrated());
+        let restored = migrated();
+        let first = request(&restored);
+        assert_eq!(original.number, first.number);
+        assert_ne!(original.series, first.series);
+        let next = request(&restored);
+        assert_eq!(first.series, next.series);
+        assert!(first.number < next.number);
+    }
+
+    #[test]
+    fn a_remote_wait_kept_before_numbering_still_ends_and_a_late_watch_stays_ended() {
+        let sql = Connection::open_in_memory().unwrap();
+        let at = MIGRATIONS
+            .iter()
+            .position(|m| m.contains("CREATE TABLE agents_remote_waits"))
+            .unwrap();
+        let (before, from) = MIGRATIONS.split_at(at);
+        for migration in before {
+            sql.execute_batch(migration).unwrap();
+        }
+        let thread = ThreadId::new();
+        let watcher = crate::elsewhere::Place {
+            project: ProjectId::new(),
+            thread: ThreadId::new(),
+        };
+        sql.execute(
+            "INSERT INTO agents_watchers (thread, project, watcher) VALUES (?1, ?2, ?3)",
+            params![thread, watcher.project, watcher.thread],
+        )
+        .unwrap();
+        sql.execute_batch(from[0]).unwrap();
+
+        let take = || take_watchers(&sql, thread).unwrap();
+        assert_eq!(take(), [(watcher, None)]);
+        assert!(take().is_empty());
+        let series = crate::elsewhere::WatchSeriesId::new();
+        let request = |number| Some(crate::elsewhere::RemoteWatch { number, series });
+        let watch = |number| keep_watcher(&sql, thread, watcher, request(number)).unwrap();
+        watch(9);
+        assert_eq!(take(), [(watcher, request(9))]);
+        watch(8);
+        watch(9);
+        assert!(take().is_empty());
+        // Let an older peer watch again. It cannot reset the greatest
+        // number or let an earlier request replace its own.
+        keep_watcher(&sql, thread, watcher, None).unwrap();
+        watch(8);
+        assert_eq!(take(), [(watcher, None)]);
+        watch(10);
+        assert_eq!(take(), [(watcher, request(10))]);
+
+        // A second restore can also use 1. An old registration from
+        // either prior store cannot replace it, even with a larger number.
+        let restored = || crate::elsewhere::RemoteWatch {
+            number: 1,
+            series: crate::elsewhere::WatchSeriesId::new(),
+        };
+        let (first, second) = (restored(), restored());
+        let register = |watch| keep_watcher(&sql, thread, watcher, Some(watch)).unwrap();
+        register(first);
+        register(second);
+        register(crate::elsewhere::RemoteWatch { number: 2, ..first });
+        watch(11);
+        assert_eq!(take(), [(watcher, Some(second))]);
+        register(first);
+        register(second);
+        assert!(take().is_empty());
     }
 
     /// A turn kept before a turn kept the news that opened it has none,
@@ -4255,10 +4332,7 @@ mod tests {
     /// but those here, each with its reason.
     #[test]
     fn a_thread_gone_leaves_no_row_in_a_table_that_names_it() {
-        const STAYS: [&str; 2] = [
-            "agents_left",     // where it went
-            "agents_watchers", // let go before it, each told (`crate::waits::tasks_gone`)
-        ];
+        const STAYS: [&str; 1] = ["agents_left"]; // where it went
         let sql = migrated();
         let named = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
              WHERE m.type = 'table' AND m.name LIKE 'agents_%' AND c.name = 'thread'";
@@ -4283,6 +4357,9 @@ mod tests {
             let turn = turns(&sql, thread).unwrap()[0].id;
             for row in [
                 "agents_waits (thread, source, subject, set_at) VALUES (?1, 'agents', ?2, 1)",
+                "agents_remote_waits (thread, subject, project, series) VALUES (?1, ?2, ?1, ?2)",
+                "agents_watch_series (thread, project, id) VALUES (?1, ?1, ?2)",
+                "agents_watchers (thread, project, watcher, watch, series) VALUES (?1, ?1, ?2, 1, ?2)",
                 "agents_moves (thread, id, asked) VALUES (?1, ?2, '{}')",
                 "agents_landed (id, thread, at) VALUES (?2, ?1, 1)",
                 "agents_held (thread, item, held, at) VALUES (?1, ?2, '{}', 1)",
@@ -4453,8 +4530,8 @@ mod tests {
         // that works in one leaves (ADR 0145, decision 9).
         // And where the Tasks that left went: the Project's own word,
         // which stays as they go (ADR 0150, decision 7).
-        // And who of another Project waits for a turn of it to end: let
-        // go as it leaves (`crate::waits::tasks_gone`).
+        // The two sides of a wait on another Project's Task stay in
+        // their Projects and are let go as it leaves (ADR 0212).
         // And what the Project does with messages from Projects not
         // trusted: the Project's own word, of no Task.
         // And what its session read as it opened (ADR 0165): where it
@@ -4470,21 +4547,17 @@ mod tests {
         // how it came by one (#3938): where it goes, it comes by another.
         // And the pointers of another machine at its Questions (#4096): they
         // go as it leaves, and their cards read it anew where it lands.
-        const APART: [&str; 14] = [
-            "agents_landed",
-            "agents_moves",
+        // THREAD_LEAVES names the rows discarded by a move already.
+        const APART: [&str; 9] = [
             "agents_queued",
             "agents_woken",
             "agents_drains",
             "agents_sent",
-            "agents_told",
             "agents_inbound",
             "agents_images",
             "agents_backfill",
             "agents_copies",
             "agents_left",
-            "agents_watchers",
-            "agents_pointer_watches",
         ];
         let sql = migrated();
         let mut statement = sql
@@ -4495,14 +4568,17 @@ mod tests {
             .unwrap();
         let mut tables: Vec<String> = names.collect::<rusqlite::Result<_>>().unwrap();
         tables.retain(|table| {
-            !APART.contains(&table.as_str()) && !table.starts_with("agents_search")
+            // A Task takes its times and leaves its other waits.
+            let left =
+                table != "agents_waits" && THREAD_LEAVES.iter().any(|(name, _)| name == table);
+            !left && !APART.contains(&table.as_str()) && !table.starts_with("agents_search")
         });
         tables.sort();
         let mut moved: Vec<String> = THREAD_TABLES.iter().map(|(t, _)| t.to_string()).collect();
         moved.sort();
         assert_eq!(
             tables, moved,
-            "name a new table in THREAD_TABLES, or in APART"
+            "name a new table in THREAD_TABLES, THREAD_LEAVES or APART"
         );
         // An image's row goes as `keep_images` names its columns.
         let mut columns = sql

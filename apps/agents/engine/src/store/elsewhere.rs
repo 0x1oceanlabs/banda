@@ -6,7 +6,7 @@
 //! end, `agents_watchers` (decision 5).
 
 use super::{column, json, word};
-use crate::elsewhere::{Asker, Inbound, Place};
+use crate::elsewhere::{Asker, Inbound, Place, RemoteWatch};
 use crate::model::{ItemId, Opener, ThreadId, TurnId, TurnState};
 use banda_kernel::{Error, ProjectId};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -62,27 +62,63 @@ pub fn askers_waiting_on(sql: &Connection, thread: ThreadId) -> Result<Vec<Asker
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Keeps that `watcher`, a Task of another Project, waits for a turn of
-/// `thread` to end.
-pub fn keep_watcher(sql: &Connection, thread: ThreadId, watcher: Place) -> Result<(), Error> {
+/// Register a watch, or replace it with a newer request from that
+/// Project in its current store. An older engine asks without a number.
+pub fn keep_watcher(
+    sql: &Connection,
+    thread: ThreadId,
+    watcher: Place,
+    watch: Option<RemoteWatch>,
+) -> Result<(), Error> {
+    if let Some(watch) = watch
+        && !super::waits::accept_series(sql, thread, watcher.project, watch.series)?
+    {
+        return Ok(());
+    }
     sql.execute(
-        "INSERT OR IGNORE INTO agents_watchers (thread, project, watcher) VALUES (?1, ?2, ?3)",
-        params![thread, watcher.project, watcher.thread],
+        "INSERT INTO agents_watchers (thread, project, watcher, watch, series, numbered)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?4 IS NOT NULL)
+         ON CONFLICT (thread, project, watcher)
+         DO UPDATE SET watch = COALESCE(excluded.watch, watch),
+                       series = COALESCE(excluded.series, series),
+                       active = 1, numbered = excluded.numbered
+         WHERE watch IS NULL OR excluded.watch > watch
+             OR (excluded.watch IS NOT NULL AND excluded.series IS NOT series)
+             OR (excluded.watch IS NULL AND active = 0)",
+        params![
+            thread,
+            watcher.project,
+            watcher.thread,
+            watch.map(|w| w.number),
+            watch.map(|w| w.series)
+        ],
     )?;
     Ok(())
 }
 
-/// The Tasks of other Projects that wait for a turn of `thread` to end,
-/// which are kept no longer.
-pub fn take_watchers(sql: &Connection, thread: ThreadId) -> Result<Vec<Place>, Error> {
+/// Take each active watch once. Keep its number until the Task leaves,
+/// so a late registration cannot bring a watch back after the turn.
+pub fn take_watchers(
+    sql: &Connection,
+    thread: ThreadId,
+) -> Result<Vec<(Place, Option<RemoteWatch>)>, Error> {
     let mut statement = sql.prepare_cached(
-        "DELETE FROM agents_watchers WHERE thread = ?1 RETURNING project, watcher",
+        "UPDATE agents_watchers SET active = 0 WHERE thread = ?1 AND active = 1
+         RETURNING project, watcher, CASE WHEN numbered THEN watch END, series",
     )?;
     let places = statement.query_map(params![thread], |row| {
-        Ok(Place {
+        let place = Place {
             project: row.get(0)?,
             thread: row.get(1)?,
-        })
+        };
+        let watch = match row.get(2)? {
+            Some(number) => Some(RemoteWatch {
+                number,
+                series: row.get(3)?,
+            }),
+            None => None,
+        };
+        Ok((place, watch))
     })?;
     Ok(places.collect::<Result<_, _>>()?)
 }
@@ -94,6 +130,10 @@ pub fn take_watchers(sql: &Connection, thread: ThreadId) -> Result<Vec<Place>, E
 /// told and not asked. Who wrote its message stays known.
 pub fn answers_nobody(sql: &Connection) -> Result<(), Error> {
     sql.execute("DELETE FROM agents_watchers", [])?;
+    sql.execute(
+        "DELETE FROM agents_watch_series WHERE thread IS NOT NULL",
+        [],
+    )?;
     sql.execute("DELETE FROM agents_pointer_watches", [])?;
     let [answered, tell] = Opener::NO_REPLY.map(word);
     sql.execute(
