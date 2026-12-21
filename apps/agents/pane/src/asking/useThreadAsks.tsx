@@ -150,6 +150,7 @@ export function useThreadAsks({
           })),
           ...pointed.map((one) => ({ ...one, other: true })),
         ]}
+        inView={asks.inView}
         onGo={onGo}
       />
     ),

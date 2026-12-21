@@ -101,6 +101,7 @@ export function useAsksInChat(
   pointed: readonly Pointed[]
   /** The Question, or the entry that points at one, the keys answer. */
   keyed: string | undefined
+  inView: (id: string) => boolean
   stillInSight: () => boolean
   stands: Stands
   says: Points["says"]
@@ -165,6 +166,7 @@ export function useAsksInChat(
     open,
     pointed: once,
     keyed,
+    inView: (id: string) => sight.has(id),
     // A scroll and a key can land before the observer's next report.
     stillInSight: () => keyed !== undefined && !!sight.get(keyed)?.(),
     stands,
