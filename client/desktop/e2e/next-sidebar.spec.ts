@@ -714,14 +714,19 @@ test("in a narrow window Settings keeps the keys and stays as the list under it 
   await toggled(false)
   expect(await inSettings()).toBe(true)
 
-  // Asked for in the list under it, the Task in front takes it away, as a
-  // new one does, whose Pane only comes. Settings lies over the card.
+  // Asked for in the list under it, the Task in front takes it away.
+  // Settings lies over the card.
   await toggled(true)
   await cardOf(sidebar, "hello").dispatchEvent("click")
   await expect(settings).toBeHidden()
   await expect(composer).toBeFocused()
-  await toggled(true)
+
+  // So does a new Task, whose Pane only comes, though the one before it
+  // had left Settings the keys.
   await open()
+  await toggled(true)
+  await toggled(false)
+  expect(await inSettings()).toBe(true)
   await page.keyboard.press("Alt+N")
   await expect(settings).toBeHidden()
 })
