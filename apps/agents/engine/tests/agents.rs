@@ -13288,6 +13288,67 @@ async fn a_side_chat_retells_neither_conversation_past_its_clear() {
     }
 }
 
+/// Even the rewind to before the first turn removes no /clear boundary
+/// from the conversation a side chat can read, only from its display.
+#[tokio::test]
+async fn a_side_chat_rewound_to_the_start_never_recovers_its_cleared_task() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    for (message, first) in [("hello", "/clear"), ("remember plums", "hello")] {
+        let (task, _) = world.finish(None, message).await;
+        let side = world.side_chat(&task).await.unwrap();
+        let (_, view) = world.finish(Some(&side), first).await;
+        if first != "/clear" {
+            world.finish(Some(&side), "/clear").await;
+        }
+        let turn = json!(view.turns[0].id);
+        world.on_turn("agents.rewind", &turn).await.unwrap();
+        let (_, read) = ask_read(&world, &side).await;
+        assert!(!read.contains("<history>"), "{read}");
+        assert!(!read.contains(message), "{read}");
+    }
+}
+
+/// A handoff or a return to a parked session only tells the next
+/// Harness what actually ran, in both conversations.
+#[tokio::test]
+async fn a_side_chat_and_its_task_never_handoff_a_withdrawn_message() {
+    let (root, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let agents = Agents::new(fake_and_other(&kept.path().join("recordings")));
+    let world = World::new_with(root.path(), agents).await;
+    let (task, _) = world.finish(None, "hello").await;
+    let side = world.side_chat(&task).await.unwrap();
+    for thread in [&side, &task] {
+        for harness in ["other", "fake"] {
+            world.finish(Some(thread), "remember cherries").await;
+            let running = world.send(Some(thread), "wait here").await;
+            world
+                .until(thread, |v| {
+                    state(v, &running["turn"]) == Some(TurnState::Running)
+                })
+                .await;
+            let taken = world.send(Some(thread), "withdrawn mango").await;
+            world
+                .on_turn("agents.withdraw", &taken["turn"])
+                .await
+                .unwrap();
+            world
+                .on_turn("agents.stop", &running["turn"])
+                .await
+                .unwrap();
+            world.ended(&running).await;
+            let switch = json!({ "thread": thread, "harness": harness });
+            world
+                .call(world.person(), "agents.switch", switch)
+                .await
+                .unwrap();
+            let (_, read) = ask_read(&world, thread).await;
+            assert!(read.contains("[Person] remember cherries"), "{read}");
+            assert!(!read.contains("mango"), "{read}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_side_chat_takes_only_its_history_when_the_reply_has_no_name() {
     let root = tempfile::tempdir().unwrap();

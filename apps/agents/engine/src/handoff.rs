@@ -193,7 +193,7 @@ fn lines(items: &[Item]) -> Vec<Line> {
 }
 
 /// What a new session may still read of the conversation (#4733).
-fn after_clear(items: &[Item]) -> &[Item] {
+pub(crate) fn after_clear(items: &[Item]) -> &[Item] {
     let clears = |item: &Item| matches!(&item.body, Body::Moved { changed, .. } if changed.cleared);
     let from = items.iter().rposition(clears).map_or(0, |at| at + 1);
     &items[from..]

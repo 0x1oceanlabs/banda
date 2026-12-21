@@ -567,10 +567,7 @@ async fn work(
             if (fresh || owed)
                 && let Some(source) = store::sides::history(sql, thread)?
             {
-                let kept = store::latest_ended(sql, thread)?
-                    .map(|turn| store::sides::through(sql, thread, turn))
-                    .transpose()?
-                    .unwrap_or_default();
+                let kept = store::ended_items(sql, thread, None)?;
                 let arrived = Arrived::beside(entry, source, &kept);
                 let fresh = earlier.map(|e| e.forked_at(acp::ForkAt { message: None }));
                 return Ok((fresh, before, Some(arrived)));
@@ -886,12 +883,12 @@ async fn arrive(
         };
         return Ok((earlier, arrived));
     }
-    let (thread, turn_id, message) = (turn.thread, turn.id, turn.message);
+    let (thread, turn_id) = (turn.thread, turn.id);
     let next = here.clone();
     let (mut sessions, items, ran, source) = project
         .read(move |sql| {
             let sessions = store::sessions::<acp::Evidence>(sql, thread)?;
-            let items = store::items(sql, thread)?;
+            let items = store::ended_items(sql, thread, None)?;
             let ran = store::turns_ran(sql, thread, turn_id)?;
             let source = if sessions.contains_key(&next) {
                 None
@@ -902,9 +899,6 @@ async fn arrive(
         })
         .await
         .map_err(unplanned)?;
-    let items: Vec<_> = (items.into_iter())
-        .filter(|item| item.id != message && item.turn != Some(turn_id))
-        .collect();
     if let Some(had) = earlier {
         sessions.insert(store_of(had.harness()), had);
     }

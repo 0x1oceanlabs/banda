@@ -45,8 +45,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `handoff::beside` from the Task's ended turns through `side_at`. A bounded
   selection stays in `side_history` when a fork is unavailable or before
   a rewind removes those turns. Rewinding the side chat starts a fresh
-  session with that history and its surviving entries. It also forgets
-  parked sessions, even if a Harness switch did not finish. Only
+  session with that history and its surviving entries. A side chat's
+  `/clear` still holds if a rewind removes the divider itself. A switch
+  reads only ended turns (`store::ended_items`), never messages waiting
+  or taken back. A rewind forgets parked sessions even if a switch did
+  not finish. Only
   `store/sides.rs` writes the mark, `agents_threads.side_of`, and the turn it
   knows the Task to, `side_at`. `store::thread_rows` leaves a marked one
   out, and so every list, count, card and Arc; `listing::asking` puts what
