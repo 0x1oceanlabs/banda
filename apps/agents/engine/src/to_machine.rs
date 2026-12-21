@@ -963,9 +963,11 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
     // Its Copy went with it, all but ignored files: nothing is left
     // here to keep it for (ADR 0150, decision 3). But a fork works where
     // its source does: the Copy stays while one does.
+    let home = here.id();
     let lone = call
         .command(move |tx| {
             crate::waits::task_gone(tx, author, thread, "moved to another machine")?;
+            crate::sides::left(tx, author, thread, home)?;
             crate::moving::left(tx, thread, project, id, false)?;
             to_project::leave(tx, author, thread, &rows, to)?;
             Ok(match &copy {

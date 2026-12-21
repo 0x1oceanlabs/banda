@@ -12604,6 +12604,152 @@ async fn a_thread_forks_at_a_turns_end_and_its_session_knows_only_that_far() {
     assert_eq!(last_reply(&view), "message: I remember: apples, pears.");
 }
 
+impl World {
+    /// The side chat of `thread` its Person opens (ADR 0209).
+    async fn side_chat(&self, thread: &Value) -> Result<Value, banda_kernel::Refusal> {
+        let asked = json!({ "thread": thread });
+        let opened = self.call(self.person(), "agents.side_chat", asked).await?;
+        Ok(opened["thread"].clone())
+    }
+
+    /// The ids of the Tasks the list has.
+    async fn all_listed(&self) -> Vec<Value> {
+        let threads = self.threads().await.threads;
+        threads.iter().map(|one| json!(one.thread.id)).collect()
+    }
+}
+
+/// A side chat knows its Task and the Task hears none of it (ADR 0209):
+/// nothing is copied into it, no list has it, and its Agent is told with
+/// each message where it is.
+#[tokio::test]
+async fn a_side_chat_knows_its_task_and_the_task_hears_none_of_it() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, before) = world.finish(None, "remember apples").await;
+    let side = world.side_chat(&task).await.unwrap();
+    assert_ne!(side, task);
+    let view = world.thread(&side).await;
+    assert_eq!(view.thread.title, "Side chat");
+    assert_eq!(view.side_of.map(|of| json!(of)), Some(task.clone()));
+    assert_eq!(view.forked_from, None);
+    assert!(view.turns.is_empty() && view.items.is_empty());
+    // The fact its start is says so, for a window's own list.
+    let started = world.events_of(&side, "thread.started").await;
+    assert_eq!(started[0]["side_of"], task);
+
+    let (_, view) = world.finish(Some(&side), "what do you remember").await;
+    assert_eq!(last_reply(&view), "message: I remember: apples.");
+    let (_, view) = world.finish(Some(&side), "what did you read").await;
+    let read = last_reply(&view);
+    assert!(read.contains("This is a side chat of your Task"), "{read}");
+    let wrote = "message: what did you read".to_owned();
+    assert!(texts(&view).contains(&wrote), "as its Person wrote it");
+
+    assert_eq!(world.all_listed().await, [json!(task)]);
+    let after = world.thread(&task).await;
+    assert_eq!(texts(&after), texts(&before));
+    assert_eq!(after.side_of, None);
+}
+
+/// The latest side chat is the one opened, while its Task went no
+/// further; then a new one is made, which knows what came since.
+#[tokio::test]
+async fn a_side_chat_is_opened_again_until_its_task_goes_on() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, _) = world.finish(None, "remember apples").await;
+    let first = world.side_chat(&task).await.unwrap();
+    assert_eq!(world.side_chat(&task).await.unwrap(), first);
+    let refused = world.side_chat(&first).await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict, "none of a side chat");
+
+    world.finish(Some(&task), "remember pears").await;
+    let second = world.side_chat(&task).await.unwrap();
+    assert_ne!(second, first);
+    let (_, view) = world.finish(Some(&second), "what do you remember").await;
+    assert_eq!(last_reply(&view), "message: I remember: apples, pears.");
+    let (_, view) = world.finish(Some(&first), "what do you remember").await;
+    assert_eq!(last_reply(&view), "message: I remember: apples.");
+}
+
+#[tokio::test]
+async fn a_task_with_no_reply_to_start_from_has_no_side_chat() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, _) = world.finish(None, "hello").await;
+    let refused = world.side_chat(&task).await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict, "the fake names no plain reply");
+    assert_eq!(world.all_listed().await, [task]);
+}
+
+/// A side chat is in no list, so what it asks its Person stands on its
+/// Task's row, and is answered from there.
+#[tokio::test]
+async fn what_a_side_chat_asks_stands_on_its_tasks_row() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, _) = world.finish(None, "remember apples").await;
+    let side = world.side_chat(&task).await.unwrap();
+    world.stands_said(&task).await;
+    let said = world.events_of(&task, "thread.stands").await.len();
+    let sent = world.send(Some(&side), "please ask first").await;
+    let view = world.until(&side, asking).await;
+    let (question, _) = open(&view).unwrap();
+    let listed = world.listed(&task).await;
+    let found = &listed.asking[0];
+    assert_eq!((found.item, found.asker.as_deref()), (question, Some("Side chat")));
+    let answer = json!({ "item": question, "choice": "allow" });
+    (world.call(world.person(), "agents.answer", answer).await).unwrap();
+    let done = |v: &ThreadView| state(v, &sent["turn"]) == Some(TurnState::Done);
+    world.until(&side, done).await;
+    assert!(world.listed(&task).await.asking.is_empty());
+    world.stands_said(&task).await;
+    let more = world.events_of(&task, "thread.stands").await.len();
+    assert!(more > said, "its Task's row was said again");
+}
+
+#[tokio::test]
+async fn a_task_is_deleted_with_its_side_chats_once_they_rest() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let person = world.person();
+    let (task, _) = world.finish(None, "remember apples").await;
+    let side = world.side_chat(&task).await.unwrap();
+    let sent = world.send(Some(&side), "wait").await;
+    world.until(&side, |v| ongoing(v, &sent["turn"])).await;
+    world.archive(person, &task, true).await.unwrap();
+    let refused = world.delete(person, &task).await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict, "its side chat works");
+    let stop = json!({ "turn": sent["turn"] });
+    (world.call(person, "agents.stop", stop).await).unwrap();
+    world.until(&side, |v| !ongoing(v, &sent["turn"])).await;
+    world.delete(person, &task).await.unwrap();
+    let gone = json!({ "thread": side });
+    let gone = world.call(person, "agents.task", gone).await.unwrap_err();
+    assert_eq!(gone.code, Code::NotFound);
+}
+
+/// A Task that moves leaves its side chats behind, as Tasks of their own:
+/// what was said in them is found.
+#[tokio::test]
+async fn a_task_that_moves_leaves_its_side_chat_a_task() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (task, _) = work.finish(None, "remember apples").await;
+    let side = work.side_chat(&task).await.unwrap();
+    work.finish(Some(&side), "what do you remember").await;
+    let refused = work.move_to(work.person(), &side, home.project).await;
+    assert_eq!(refused.unwrap_err().code, Code::Conflict, "not on its own");
+    work.move_to(work.person(), &task, home.project).await.unwrap();
+    assert_eq!(home.all_listed().await, [task]);
+    assert_eq!(work.all_listed().await, std::slice::from_ref(&side));
+    let view = work.thread(&side).await;
+    assert_eq!(view.thread.title, "Side chat: remember apples");
+    assert_eq!(view.side_of, None);
+}
+
 #[tokio::test]
 async fn a_thread_is_not_forked_where_its_agent_named_no_reply_or_while_it_works() {
     let root = tempfile::tempdir().unwrap();

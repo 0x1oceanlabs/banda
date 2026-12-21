@@ -30,7 +30,7 @@ import { cardSides } from "../tiling/tiles"
 import type { Frame } from "../tiling/PaneFrame"
 import type { useTiling } from "../tiling/useTiling"
 import type { Shell } from "./actions"
-import { paneRowsOf } from "./items"
+import { standRowsOf } from "./items"
 import { useOwnWindow } from "./here"
 
 /** The Window's `Frame`, the same while what it is made of is. */
@@ -126,7 +126,10 @@ export function useFrame({
           floor: floor?.(column) ?? 0,
           // What its Item's item actions offer here (ADR 0087, decision 12).
           items: listed
-            ? paneRowsOf(listed, shown.project, parts.projects())
+            ? standRowsOf(listed, shown.project, parts.projects(), "pane")
+            : [],
+          beside: listed
+            ? standRowsOf(listed, shown.project, parts.projects(), "beside")
             : [],
         }
       },

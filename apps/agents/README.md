@@ -37,6 +37,20 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   the Thread pads by what of it lies under the place's own controls
   (`--under-top`, `--under-bottom`, #4512).
 
+- **A Task has a side chat** (ADR 0209): `agents.side_chat` answers the
+  Thread to open, the latest while the Task went no further, else a new
+  one whose session is a fork of the Task's (`rewinding::forked`). Only
+  `sides.rs` writes the mark, `agents_threads.side_of`, and the turn it
+  knows the Task to, `side_at`. `store::thread_rows` leaves a marked one
+  out, and so every list, count, card and Arc; `listing::asking` puts what
+  it asks with its Task's Questions, and `standing::moved` says the Task's
+  row again as a side chat's facts move it. Each message to it goes with
+  `sides::told` before it (`effects/prompting.rs`). It is deleted with its
+  Task, and a Task that moves leaves it a Task (`sides::left`). In the
+  window it is the Pane `agents.side` (`thread/SidePane.tsx`), the Task's
+  own drawn under another kind, which the item action `agents.side.open`
+  opens in the Task's Group: from the card's +, its menus and `/side`.
+
 - **A Task is of a kind** (ADR 0185): an ordinary one, or an Arc, which
   keeps its Person's work in view (`TaskKind`, `agents_threads.kind`, on
   `ThreadSummary` and `TaskCard`, said by `thread.kind`). Only `arcs.rs`

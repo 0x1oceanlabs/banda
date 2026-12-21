@@ -542,14 +542,15 @@ fn asked(said: &str) -> &str {
         })
 }
 
-/// The prompt past Banda's line of the machine its Person writes from
-/// (ADR 0122), which it reads and does not say back: "what did you read"
-/// shows it.
+/// The prompt past Banda's lines of the machine its Person writes from
+/// (ADR 0122) and of a side chat (ADR 0209), which it reads and does not
+/// say back: "what did you read" shows them.
 fn past_machine(said: &str) -> &str {
-    match said.starts_with("Your Person writes this from") {
+    let lines = ["Your Person writes this from", "This is a side chat of your Task"];
+    lines.iter().fold(said, |said, line| match said.starts_with(line) {
         true => said.split_once("\n\n").map_or(said, |(_, rest)| rest),
         false => said,
-    }
+    })
 }
 
 /// What it says of the images it was shown, if it was shown any.

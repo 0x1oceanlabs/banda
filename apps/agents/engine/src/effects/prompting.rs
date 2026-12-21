@@ -100,7 +100,7 @@ pub(crate) async fn prompt_of(
         // And which machine the Person writes from, once it is not the
         // one the session was told of (ADR 0122).
         let text = std::mem::take(&mut prompt.text);
-        let (notices, now, told, text) = project
+        let (notices, now, told, side, text) = project
             .write(move |tx| {
                 let text = crate::queue::read_by_agent(tx, thread, item, &text)?;
                 let notices = store::notices_of(tx.sql(), thread, item, true)?;
@@ -109,11 +109,15 @@ pub(crate) async fn prompt_of(
                 if now.is_some() && now != told {
                     store::set_told_from(tx.sql(), thread, now.as_ref())?;
                 }
-                Ok((notices, now, told, text))
+                let side = crate::sides::of(tx.sql(), thread)?.is_some();
+                Ok((notices, now, told, side, text))
             })
             .await
             .map_err(plain)?;
         prompt.text = crate::notices::before(&notices, &text);
+        if side {
+            prompt.text = crate::sides::told(&prompt.text);
+        }
         prompt.text = rules::message::from_machine(now.as_ref(), told.as_ref(), &prompt.text);
     }
     let mut refused = Vec::new();

@@ -11,7 +11,7 @@ use crate::model::{
 };
 use crate::rings::{self, Rings};
 use crate::starters::{self, By};
-use crate::store;
+use crate::{sides, store};
 use banda_kernel::{Error, PersonId};
 use rusqlite::Connection;
 
@@ -147,13 +147,19 @@ fn worded(
 /// first, each with who asks it: a sub-agent by its label, a Crew's agent
 /// by its Crew.
 pub fn asking(sql: &Connection, thread: ThreadId) -> Result<Vec<Asking>, Error> {
-    store::asking_rows(sql, thread)?
-        .into_iter()
-        .map(|(question, (sub, crew))| {
-            let asker = asker(sql, sub, crew)?;
-            Ok(Asking { asker, ..question })
-        })
-        .collect()
+    let mut asking = Vec::new();
+    for (question, (sub, crew)) in store::asking_rows(sql, thread)? {
+        let asker = asker(sql, sub, crew)?;
+        asking.push(Asking { asker, ..question });
+    }
+    // Its side chats are in no list, so what they ask stands here (ADR 0209).
+    for side in sides::beside(sql, thread)? {
+        for (question, _) in store::asking_rows(sql, side)? {
+            let asker = Some(sides::TITLE.to_owned());
+            asking.push(Asking { asker, ..question });
+        }
+    }
+    Ok(asking)
 }
 
 /// Who asks a Question, in words: sub-agent `sub` by its label, else the

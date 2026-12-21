@@ -39,6 +39,7 @@ const AT_THE_DOOR = [
   "next-mark.spec.ts",
   "next-modes.spec.ts",
   "next-questions.spec.ts",
+  "next-side-chat.spec.ts",
   "next-sidebar.spec.ts",
   "next-tiles.spec.ts",
   "next-trust.spec.ts",

@@ -55,6 +55,7 @@ function fake(item: Listed, title: string | Error = "", view?: unknown) {
   const sent: [string, unknown][] = []
   const ran: [string, Args | undefined][] = []
   const tops: [string | null, Args | undefined][] = []
+  const opened: unknown[][] = []
   const command = (host: string | undefined) => {
     return (name: string, args: { title?: string }) => {
       asked.push({ host, name })
@@ -65,6 +66,8 @@ function fake(item: Listed, title: string | Error = "", view?: unknown) {
       }
       if (name === "agents.fork")
         return Promise.resolve({ thread: "t2", title: "fork" })
+      if (name === "agents.side_chat")
+        return Promise.resolve({ thread: "t3", title: "Side chat" })
       return title instanceof Error
         ? Promise.reject(title)
         : Promise.resolve(title)
@@ -115,8 +118,9 @@ function fake(item: Listed, title: string | Error = "", view?: unknown) {
       { host: "arc", state: "live", projects: [{ id: "a1" }] },
     ],
     top: (part: string | null, args?: Args) => void tops.push([part, args]),
+    open: (...how: unknown[]) => void opened.push(how),
   } as unknown as WindowApi
-  return { window, named, asked, sent, ran, tops, here, engineOf }
+  return { window, named, asked, sent, ran, tops, opened, here, engineOf }
 }
 
 const action = (id: string) => {
@@ -750,6 +754,34 @@ test("Fork forks at its last turn that may, and opens the fork; with none, a toa
     ])
   )
   expect(none.sent).toEqual([])
+})
+
+test("Side chat opens the one its host gives in the Task's Group, and asks it the words given", async () => {
+  const at = { project: "s1", item: "t1", ask: "why two plans?" }
+  const { window, sent, ran, opened } = fake(
+    listed({ harness: "claude", agent: "a1" })
+  )
+  action("agents.side.open").run(window, at)
+  await vi.waitFor(() =>
+    expect(sent).toEqual([
+      ["agents.side_chat", { thread: "t1" }],
+      ["agents.send", { thread: "t3", text: "why two plans?" }],
+    ])
+  )
+  // The Task first, so its Group is there to join.
+  expect(ran.map(([id]) => id)).toEqual(["pane.pick"])
+  expect(opened).toEqual([
+    [
+      { kind: "agents.side", args: { thread: "t3", harness: "claude" } },
+      "s1",
+      { again: false, beside: "a1" },
+    ],
+  ])
+  const quiet = fake(listed())
+  action("agents.side.open").run(quiet.window, { project: "s1", item: "t1" })
+  await vi.waitFor(() => expect(quiet.opened).toHaveLength(1))
+  expect(quiet.sent).toEqual([["agents.side_chat", { thread: "t1" }]])
+  expect(said.errors).toEqual([])
 })
 
 test("Copy as Markdown puts what was said in the Thread on the clipboard", async () => {

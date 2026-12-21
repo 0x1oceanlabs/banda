@@ -66,6 +66,7 @@ agents.see_woke	write	act	command	-	-	-	-
 agents.send	write	act	command	send	-	-	-
 agents.set_inbound	manage	act	command	-	-	-	-
 agents.show_visual	write	act	command	show_visual	-	-	-
+agents.side_chat	write	act	command	-	-	-	-
 agents.steer	write	act	command	-	-	-	-
 agents.stop	write	act	command	-	-	-	-
 agents.stop_waiting	manage	act	command	-	-	-	-

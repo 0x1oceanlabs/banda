@@ -1,6 +1,6 @@
 import type { Offer } from "@banda/contract/agents"
 import { expect, test } from "vitest"
-import { matching, ownCommand, suggested } from "./slash"
+import { knownOf, matching, ownCommand, sideWords, suggested } from "./slash"
 
 const OFFER: Offer = {
   options: [],
@@ -45,6 +45,18 @@ test("a whole message of the window's own switches plan mode", () => {
   expect(ownCommand("/plan", suggested({ ...OFFER, plans: false }))).toBe(
     undefined
   )
+})
+
+test("/side asks the side chat the words after it, only where one opens", () => {
+  const all = suggested(OFFER, true)
+  expect(names(all).slice(0, 3)).toEqual(["plan", "default", "side"])
+  expect(sideWords("/side", all)).toBe("")
+  expect(sideWords(" /side why\ntwo? ", all)).toBe("why\ntwo?")
+  expect(sideWords("/sides", all)).toBeUndefined()
+  expect(sideWords("see /side", all)).toBeUndefined()
+  expect(sideWords("/side why", suggested(OFFER))).toBeUndefined()
+  // No chip of a message's: it is never sent into the Task.
+  expect(knownOf(all, []).commands?.has("side")).toBe(false)
 })
 
 test("names that fit best come first, then descriptions", () => {

@@ -588,4 +588,9 @@ CREATE TABLE agents_pointer_watches (
 );
 "#,
     "ALTER TABLE agents_views ADD COLUMN hidden TEXT;", // when a Person archived a Task for themselves alone, as `{at}`, the Task's own `archived` beside it (#3425; `marks.rs`)
+    // Of a side chat (#4909, ADR 0209; `sides.rs`), the Task it stands
+    // beside and that one's turn its session was forked at.
+    "ALTER TABLE agents_threads ADD COLUMN side_of TEXT;
+     ALTER TABLE agents_threads ADD COLUMN side_at TEXT;
+     CREATE INDEX agents_sides ON agents_threads (side_of) WHERE side_of IS NOT NULL;",
 ];

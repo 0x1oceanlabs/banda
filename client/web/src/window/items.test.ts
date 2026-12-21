@@ -7,8 +7,8 @@ import {
   actionDoing,
   archiving,
   itemActionsOf,
-  paneRowsOf,
   rowsOf,
+  standRowsOf,
 } from "./items"
 
 const S1 = "s1" as ProjectId
@@ -55,6 +55,7 @@ test("a Thread's item actions are Threads', then the sidebar list's Archive", ()
     "agents.move-task",
     "agents.stop-task",
     "agents.fork-task",
+    "agents.side.open",
     "agents.copy-task",
     "sidebar.archive",
   ])
@@ -71,6 +72,7 @@ test("the Thread menu's rows, as it stands", () => {
     "Suggest a title",
     "Later…",
     "Move to Project…",
+    "Side chat",
     "Archive thread",
   ])
   expect(
@@ -87,6 +89,7 @@ test("the Thread menu's rows, as it stands", () => {
     // decision 11).
     "Later…",
     "Move to Project…",
+    "Side chat",
     "Archive thread (off)",
   ])
   expect(
@@ -94,17 +97,25 @@ test("the Thread menu's rows, as it stands", () => {
   ).toEqual(["Rename…", "Suggest a title", "Wake now", "Unarchive thread"])
 })
 
-test("the Pane menu offers Later… or Wake now, and nothing that is off", () => {
-  const ids = (listed: Listed) =>
-    paneRowsOf(listed, S1, []).map(({ id, title, args }) => [id, title, args])
+test("the Pane menu offers Later… or Wake now, and Side chat; nothing that is off; the card's + Side chat alone", () => {
+  const ids = (listed: Listed, where: "pane" | "beside" = "pane") =>
+    standRowsOf(listed, S1, [], where).map(({ id, title, args }) => [
+      id,
+      title,
+      args,
+    ])
   const item = { project: S1, item: "t1" }
-  expect(ids(thread())).toEqual([["task.later", "Later…", item]])
+  const side = ["agents.side.open", "Side chat", item]
+  expect(ids(thread())).toEqual([["task.later", "Later…", item], side])
   expect(ids(thread({ later: { at: 1, until: Date.now() + 60_000 } }))).toEqual(
-    [["task.wake", "Wake now", item]]
+    [["task.wake", "Wake now", item], side]
   )
   expect(ids(thread({ mark: "asking" }))).toEqual([
     ["task.later", "Later…", item],
+    side,
   ])
+  expect(ids(thread(), "beside")).toEqual([side])
+  expect(ids(thread({ archived: true }), "beside")).toEqual([])
 })
 
 test("Archive asks the Item's App to archive it on its host, in one command; an archived one, to bring it back", () => {

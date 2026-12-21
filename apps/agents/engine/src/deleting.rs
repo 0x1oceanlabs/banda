@@ -17,9 +17,9 @@ use crate::images::Images;
 use crate::live::Live;
 use crate::model::{Fact, ThreadId};
 use crate::rules::Event;
-use crate::rules::archive::may_delete;
+use crate::rules::archive::{idle, may_delete};
 use crate::visuals::Visuals;
-use crate::{emit, images, marks, store, visuals, writer};
+use crate::{emit, images, marks, sides, store, visuals, writer};
 use banda_kernel::{Error, ModuleProject, Participant, Refusal, Tx};
 use std::sync::Arc;
 
@@ -27,18 +27,43 @@ use std::sync::Arc;
 /// since, one at work, or one that asks, is refused, as the confirmation
 /// was for none of them; one not there is not found. It answers the Copy
 /// the Thread worked in, when no other Thread works there now (ADR 0145):
-/// the folder is [`let_go`]'s to remove.
+/// the folder is [`let_go`]'s to remove;
+/// and its side chats, which went with it (ADR 0209).
 pub fn delete(
     tx: &mut Tx<'_>,
     author: Participant,
     thread: ThreadId,
-) -> Result<Option<String>, Error> {
+) -> Result<(Option<String>, Vec<ThreadId>), Error> {
     let summary = store::thread(tx.sql(), thread)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
     let changed = summary.updated_at;
     let (works, asks) = marks::state(tx.sql(), thread)?;
     let archived = store::archived(tx.sql(), thread)?;
     may_delete(summary.main, archived, changed, works, asks)?;
+    let sides = sides::beside(tx.sql(), thread)?;
+    for side in &sides {
+        let (works, asks) = marks::state(tx.sql(), *side)?;
+        idle(works, asks, ("deleting", "delete"))
+            .map_err(|_| Refusal::conflict("Its side chat works or asks: stop it first."))?;
+    }
+    for side in &sides {
+        take(tx, author, *side)?;
+    }
+    take(tx, author, thread)?;
+    // A fork works where its source does: the Copy stays while one does.
+    let copy = match summary.copy {
+        Some(copy) if store::threads_in_copy(tx.sql(), &copy)? == 0 => {
+            // It is to settle from now, should the engine stop first.
+            store::keep_copy(tx.sql(), &copy, tx.now())?;
+            Some(copy)
+        }
+        _ => None,
+    };
+    Ok((copy, sides))
+}
+
+/// Takes `thread` out of the Project, with its fact.
+fn take(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
     // What waits in it, as in a queue held since a stop, is taken back
     // first, as a withdraw takes it, so a message another Thread's Agent
     // wrote answers that Thread while this one is there still (ADR 0019).
@@ -54,16 +79,7 @@ pub fn delete(
     crate::waits::task_gone(tx, author, thread, "was deleted")?;
     crate::moving::gone(tx, thread)?;
     store::delete_thread(tx.sql(), thread)?;
-    emit(tx, author, thread, &Fact::ThreadDeleted { thread })?;
-    // A fork works where its source does: the Copy stays while one does.
-    Ok(match summary.copy {
-        Some(copy) if store::threads_in_copy(tx.sql(), &copy)? == 0 => {
-            // It is to settle from now, should the engine stop first.
-            store::keep_copy(tx.sql(), &copy, tx.now())?;
-            Some(copy)
-        }
-        _ => None,
-    })
+    emit(tx, author, thread, &Fact::ThreadDeleted { thread })
 }
 
 /// How old a Copy no Thread works in is before the sweep takes it: one
@@ -126,11 +142,18 @@ pub struct Leaves {
 /// there closed: removed when nothing would be lost, or all the same when
 /// its Person said so; else its folder and its branch stay, the
 /// Project's still (ADR 0145, decision 5).
-pub fn let_go(live: &Arc<Live>, project: &ModuleProject, thread: ThreadId, copy: Option<Leaves>) {
+pub fn let_go(
+    live: &Arc<Live>,
+    project: &ModuleProject,
+    (thread, sides): (ThreadId, Vec<ThreadId>),
+    copy: Option<Leaves>,
+) {
     let (live, id) = (live.clone(), project.id());
     let of = project.clone();
     tokio::spawn(async move {
-        live.forget_thread(id, thread).await;
+        for gone in sides.into_iter().chain([thread]) {
+            live.forget_thread(id, gone).await;
+        }
         let Some(Leaves { name, lose }) = copy else {
             return;
         };

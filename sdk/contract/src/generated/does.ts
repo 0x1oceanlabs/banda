@@ -80,6 +80,7 @@ export const DOES = {
   "agents.stop": "act",
   "agents.retry": "act",
   "agents.fork": "act",
+  "agents.side_chat": "act",
   "agents.rewind": "act",
   "agents.may_rewind": "read",
   "agents.answer": "act",

@@ -22,6 +22,7 @@ export function useSuggestions({
   skills,
   findFiles,
   onPlanMode,
+  onSide,
 }: {
   field: React.RefObject<PromptEditorHandle | null>
   text: string
@@ -32,6 +33,8 @@ export function useSuggestions({
   findFiles?: FindFiles
   /** Switches plan mode, for the window's own `/plan` and `/default`. */
   onPlanMode: (on: boolean) => void
+  /** Opens the Task's side chat, for the window's own `/side`. */
+  onSide?: (words: string) => void
 }) {
   // The word being typed that asks for suggestions: `/`, `@` or `$`.
   const [typing, setTyping] = useState<Typing>()
@@ -43,7 +46,10 @@ export function useSuggestions({
     commands,
     name,
     onPick: (command) => {
-      if (command.planMode === undefined) {
+      if (command.side) {
+        field.current?.complete("")
+        onSide?.("")
+      } else if (command.planMode === undefined) {
         field.current?.complete({ chip: "command", value: command.name })
       } else {
         onPlanMode(command.planMode)

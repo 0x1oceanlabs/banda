@@ -61,6 +61,8 @@ export type Stand = {
   /** What its Item's item actions offer here, as Later… or Wake now for
    * a Thread (ADR 0087, decision 12): each row, and what runs it. */
   items: readonly StandRow[]
+  /** Of them, what opens beside it, which the card's + lists. */
+  beside: readonly StandRow[]
 }
 
 /** A row of an item action the Pane menu offers, and its id and args. */

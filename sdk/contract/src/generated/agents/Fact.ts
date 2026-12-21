@@ -83,7 +83,12 @@ parent?: ThreadId,
  * The Copy of its Project's folder it works in, by its name (ADR
  * 0145). None for one that works in the Project's folder.
  */
-copy?: string, } } | { "kind": "message.posted", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, 
+copy?: string, 
+/**
+ * The Task it is a side chat of (ADR 0209): no list of Tasks
+ * shows it. None for any other.
+ */
+side_of?: ThreadId, } } | { "kind": "message.posted", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, 
 /**
  * It answers what this Thread's Agent asked another Thread's
  * (ADR 0019); its author is that Thread's Agent.

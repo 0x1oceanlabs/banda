@@ -1,11 +1,11 @@
 //! A Task's history as ADR 0027 moves it: going back in it to before a
 //! message, whether it may and doing it, and a fork of it at a turn's end.
 
-use crate::model::{Fact, ThreadId, TurnId};
+use crate::model::{Fact, ThreadId, ThreadSummary, TurnId};
 use crate::queue::turn_of;
 use crate::sending::{Starting, start_thread};
 use crate::{Forked, acp, emit, held, rules, store};
-use banda_kernel::{Error, Participant, Refusal, Tx};
+use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
 
 /// The Thread `turn` is of and the reply its session goes back to, none
 /// before its first message, when it may go back to before `turn`'s
@@ -57,28 +57,46 @@ pub(crate) fn rewind(
 pub(crate) fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Forked, Error> {
     let found = turn_of(tx, turn)?;
     let from = found.thread;
-    let works = store::running(tx.sql(), from)?.is_some();
-    rules::may_fork(found.state, works, store::lanes_at_work(tx.sql(), from)?)?;
     let source = store::thread(tx.sql(), from)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+    let title = format!("{} fork", source.title);
+    let (thread, agent) = forked(tx, author, (source, turn), &title, None)?;
+    store::set_forked_from(tx.sql(), thread, from)?;
+    store::copy_turns(tx.sql(), (from, found.agent), turn, (thread, agent))?;
+    Ok(Forked { thread, title })
+}
+
+/// A new Thread titled `title` whose session is to be a fork of `source`'s
+/// at the last reply of `turn`, its ended turn, on the same Harness and
+/// settings, in the same place: nothing said there is copied into it. With
+/// `side_of`, the side chat of that Task (`sides.rs`).
+pub(crate) fn forked(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    (source, turn): (ThreadSummary, TurnId),
+    title: &str,
+    side_of: Option<ThreadId>,
+) -> Result<(ThreadId, AgentId), Error> {
+    let from = source.id;
+    let works = store::running(tx.sql(), from)?.is_some();
+    let state = turn_of(tx, turn)?.state;
+    rules::may_fork(state, works, store::lanes_at_work(tx.sql(), from)?)?;
     let cannot = || Refusal::conflict("Its Agent named no reply of this turn to fork from.");
     let message = store::last_named_reply(tx.sql(), from, turn)?.ok_or_else(cannot)?;
     let evidence: acp::Evidence = store::evidence(tx.sql(), from)?.ok_or_else(cannot)?;
     let settings = store::settings(tx.sql(), from)?;
-    let title = format!("{} fork", source.title);
     // As its Thread's mode was chosen, so is the fork's.
     let chosen = store::full_access(tx.sql(), from)?;
     // A fork is no one's child, whoever forked it: it names its source.
     let of = Starting {
         harness: source.harness,
-        title: title.clone(),
+        title: title.to_owned(),
         parent: None,
         // A fork works where its source does.
         copy: source.copy.as_deref(),
+        side_of,
     };
     let (thread, agent) = start_thread(tx, author, of, &settings, chosen)?;
-    store::set_forked_from(tx.sql(), thread, from)?;
-    store::copy_turns(tx.sql(), (from, found.agent), turn, (thread, agent))?;
     store::set_offer(tx.sql(), thread, &store::offer(tx.sql(), from)?)?;
     // Its session goes on from its source's, told of what that was.
     let told = store::told_from(tx.sql(), from)?;
@@ -87,5 +105,5 @@ pub(crate) fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result
         message: Some(message),
     });
     store::set_evidence(tx.sql(), thread, &forked)?;
-    Ok(Forked { thread, title })
+    Ok((thread, agent))
 }

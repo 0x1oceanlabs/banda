@@ -46,6 +46,11 @@ now?: Now,
  */
 forked_from?: ThreadId, 
 /**
+ * The Task it is a side chat of (`agents.side_chat`, ADR 0209), if it
+ * is one.
+ */
+side_of?: ThreadId, 
+/**
  * It is in Full access its Person chose where the fence does not
  * hold (ADR 0083): it runs so, its Agent acting as the Person.
  */

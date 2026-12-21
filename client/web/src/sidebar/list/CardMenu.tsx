@@ -68,6 +68,7 @@ import {
   FolderOpenIcon,
   FolderPlusIcon,
   GitForkIcon,
+  MessagesSquareIcon,
   LoaderIcon,
   type LucideIcon,
   PencilIcon,
@@ -110,6 +111,7 @@ export type Entry =
   | "unpin"
   | "rename"
   | "fork"
+  | "side"
   | "move"
   | "make"
   | "arc"
@@ -119,7 +121,7 @@ export type Entry =
 
 /**
  * The card's menu by where its Thread stands (ADR 0098, decision 14), in
- * groups a line apart: Open, Open beside; Archive, Later…, Stop waiting
+ * groups a line apart: Open, Open beside, Side chat; Archive, Later…, Stop waiting
  * while it waits on something (#3323), Mark as unread or read; Pin or
  * Unpin, where the list has a section for it (`pins`); Rename…,
  * Fork, Move to Project; Copy as Markdown, Show folder. In the Archive, Unarchive in Archive's place, no Pin, and Delete… last; in
@@ -191,7 +193,11 @@ export function entriesOf(
     ...(arc ? ["arc" as const] : []),
   ]
   const groups: Entry[][] = [
-    ["open", windows ? "window" : "beside"],
+    [
+      "open",
+      windows ? "window" : "beside",
+      ...(stand === "archived" ? [] : ["side" as const]),
+    ],
     acts,
     pin,
     naming,
@@ -253,6 +259,7 @@ const LOOK: Readonly<
   unpin: { title: "Unpin", icon: PinOffIcon, key: "pin" },
   rename: { title: "Rename…", icon: PencilIcon, key: "rename" },
   fork: { title: "Fork", icon: GitForkIcon },
+  side: { title: "Side chat", icon: MessagesSquareIcon },
   move: { title: "Move to Project", icon: FolderInputIcon },
   make: { title: "Make a Project from it…", icon: FolderPlusIcon },
   copy: { title: "Copy as Markdown", icon: CopyIcon },
@@ -361,6 +368,7 @@ function Entries({
     // Its field takes the focus once the menu has gone.
     rename: () => later(() => doing(row, "rename", { from: "row" })),
     fork: () => doing(row, "fork"),
+    side: () => doing(row, "side"),
     // Its dialog takes the focus once the menu has gone.
     make: () => later(() => doing(row, "make-project")),
     copy: () => doing(row, "copy"),

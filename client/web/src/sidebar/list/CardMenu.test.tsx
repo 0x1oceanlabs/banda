@@ -7,7 +7,7 @@ const MOVES = { moves: true }
 
 test("the card's menu by place: Open, its acts, its names, Copy and Show folder; Delete… in the Archive alone (ADR 0098, decision 14)", () => {
   const base: Entry[][] = [
-    ["open", "beside"],
+    ["open", "beside", "side"],
     ["archive", "later", "unread"],
     ["rename", "fork", "move"],
     ["copy", "folder"],
@@ -17,7 +17,7 @@ test("the card's menu by place: Open, its acts, its names, Copy and Show folder;
   // A window of its own in place of beside, on the desktop's new window.
   expect(
     entriesOf("open", { mark: "done" }, { ...MOVES, windows: "window" })[0]
-  ).toEqual(["open", "window"])
+  ).toEqual(["open", "window", "side"])
   // Done and unseen, in Your turn: Mark as read.
   expect(entriesOf("turn", { mark: "done", seen: false }, MOVES)[1]).toEqual([
     "archive",
@@ -37,7 +37,7 @@ test("the card's menu by place: Open, its acts, its names, Copy and Show folder;
 
 test("an asking card has no Archive, as its engine archives none that asks, nor Mark as unread, and does not fork; it moves, once its turn ends", () => {
   expect(entriesOf("turn", { mark: "asking", seen: true }, MOVES)).toEqual([
-    ["open", "beside"],
+    ["open", "beside", "side"],
     ["later"],
     ["rename", "move"],
     ["copy", "folder"],
@@ -46,7 +46,7 @@ test("an asking card has no Archive, as its engine archives none that asks, nor 
 
 test("a working card: Later…, Later — when done and Stop, in Archive's place; it does not fork, and moves once its turn ends", () => {
   expect(entriesOf("working", { mark: "working" }, MOVES)).toEqual([
-    ["open", "beside"],
+    ["open", "beside", "side"],
     ["later", "done", "stop"],
     ["rename", "move"],
     ["copy", "folder"],
@@ -104,7 +104,7 @@ test("Pin, or Unpin on one pinned, on its own after its acts, where the list has
   const pins = { ...MOVES, pins: true }
   const pinned = { mark: "done", seen: true, pinned: 1 } as const
   expect(entriesOf("open", { mark: "done", seen: true }, pins)).toEqual([
-    ["open", "beside"],
+    ["open", "beside", "side"],
     ["archive", "later", "unread"],
     ["pin"],
     ["rename", "fork", "move"],
@@ -135,14 +135,14 @@ test("what its engine says may not be done is not offered: a viewer's card has n
 test("another machine's card: what its host does, and nothing of this machine's folders nor the title's field (#3773)", () => {
   const far = { moves: true, scratch: true, pins: true, far: true }
   expect(entriesOf("open", { mark: "done", seen: true }, far)).toEqual([
-    ["open", "beside"],
+    ["open", "beside", "side"],
     ["archive", "later", "unread"],
     ["pin"],
     ["fork"],
     ["copy"],
   ])
   expect(entriesOf("working", { mark: "working" }, far)).toEqual([
-    ["open", "beside"],
+    ["open", "beside", "side"],
     ["later", "done", "stop"],
     ["pin"],
     ["copy"],
@@ -186,13 +186,13 @@ test("an Arc's line: what fits a chat its folder keeps, and the main one is neve
   const arc = { ...rest, arc: {} }
   const main = { ...rest, arc: { main: true } } as const
   expect(entriesOf("open", arc, folder)).toEqual([
-    ["open", "beside"],
+    ["open", "beside", "side"],
     ["archive", "unread"],
     ["rename", "arc"],
     ["copy", "folder"],
   ])
   expect(entriesOf("open", main, { ...folder, arc: false })).toEqual([
-    ["open", "beside"],
+    ["open", "beside", "side"],
     ["unread"],
     ["rename"],
     ["copy", "folder"],

@@ -54,15 +54,12 @@ const surfaces = vi.hoisted(() => {
 })
 vi.mock("../../ghostty/src/index.ts", () => ({ Surface: surfaces.Surface }))
 
+// What Find paints a Task's words with, which the kit's page has not.
+vi.stubGlobal("CSS", { supports: () => false, highlights: new Map() })
+
 /** The kinds that open elsewhere and do not pass the kit yet, each with
  * the steps that bring it there. */
-const PENDING: Record<string, string> = {
-  // Its calls and streams wait while arc is away until 0′, and its
-  // `args.host` branches and its reaches past its handles go one per
-  // slice, the last in 4d. It does not mount in the kit yet either: the
-  // kit's page has no CSS highlights, which its Find marks with (#1250).
-  "agents.task": "0′, then its slices to 4d",
-}
+const PENDING: Record<string, string> = {}
 
 /** arc's git for the Diff: one file changed, read at its first event. */
 function diffAnswers(method: string): JsonValue | undefined {
@@ -102,6 +99,21 @@ function filesAnswers(method: string): JsonValue | undefined {
   )
     return []
   return undefined
+}
+
+/** A Task arc has, as its Pane and its side chat's read it. */
+const CHAT: Omit<Conformance, "kind"> = {
+  modules: ["agents"],
+  args: { thread: "s", harness: "", title: "" },
+  answers: (method) =>
+    method === "agents.task"
+      ? { held: [] }
+      : method === "agents.tasks"
+        ? { at: 0, tasks: [] }
+        : method === "harnesses.list"
+          ? []
+          : undefined,
+  gestures: {},
 }
 
 /** What arc's engine answers Usage: no account, nothing counted. */
@@ -265,6 +277,11 @@ const GIVEN: Record<
     args: { thread: "t" },
     gestures: {},
   },
+  // A Task of arc's, and its side chat, drawn as it is: read as they
+  // stand, with nothing said in them yet. What a message to one waits for
+  // is the Threads' own tests' (`thread/WhenBack.tsx`).
+  "agents.task": CHAT,
+  "agents.side": CHAT,
   // A tab arc's Agent opened on arc, watched: its page, who drives it,
   // and its close, which closes it on arc.
   "browser.browser": {
