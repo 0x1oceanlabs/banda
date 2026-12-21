@@ -690,7 +690,7 @@ fn came(
     let archived = store::archived(tx.sql(), thread)?.is_some();
     let quiet = told_waits(&openers) || stays(&openers) || archived;
     let (mut lines, mut ended) = (Vec::new(), Vec::new());
-    let mut was_due = None;
+    let mut was_late = None;
     for (on, every, due) in up {
         let line = match every {
             0 => {
@@ -715,7 +715,13 @@ fn came(
             .as_ref()
             .map(|due| format!(" It was due at {due}: this machine slept, or Banda was off."))
             .unwrap_or_default();
-        was_due = was.or(was_due);
+        // A time set once is its own label: its moment is said already.
+        was_late = was
+            .map(|due| match every {
+                0 => "It is late:".to_owned(),
+                _ => format!("It was due at {due}, but"),
+            })
+            .or(was_late);
         lines.push(format!("{line}{late}"));
         ended.push((on.label, on.words, on.subject));
     }
@@ -732,24 +738,24 @@ fn came(
     let (came, times): (Vec<String>, Vec<String>) =
         ended.map(|(label, _, subject)| (label, subject)).unzip();
     let labels = came.join(", ");
-    let says = came_to_person(came, was_due.as_deref());
+    let says = came_to_person(came, was_late.as_deref());
     let news = Some((labels.as_str(), times));
     tell_both(tx, thread, &says, Some(&reads), None, &meant, news)
 }
 
 /// What a Person reads as the times an Agent waited for came, by their
-/// `labels` (#4743), and late where one `was_due` before.
-fn came_to_person(labels: Vec<String>, was_due: Option<&str>) -> String {
+/// `labels` (#4743), and that it `was_late`, in the words that open it.
+fn came_to_person(labels: Vec<String>, was_late: Option<&str>) -> String {
     let off = "this machine was asleep or Banda was off.";
     let (many, labels) = (labels.len() > 1, several(labels));
     let came = match many {
         true => format!("The times this Agent waited for have come: {labels}."),
         false => format!("The time this Agent waited for has come: {labels}."),
     };
-    match was_due {
+    match was_late {
         None => came,
         Some(_) if many => format!("{came} At least one was late: {off}"),
-        Some(due) => format!("{came} It was due at {due}, but {off}"),
+        Some(late) => format!("{came} {late} {off}"),
     }
 }
 
@@ -957,7 +963,10 @@ mod tests {
             once,
             "The time this Agent waited for has come: Dec 21, 09:00."
         );
-        let late = came_to_person(vec!["every 1 h".into()], Some("Dec 21, 08:00"));
+        let late = came_to_person(
+            vec!["every 1 h".into()],
+            Some("It was due at Dec 21, 08:00, but"),
+        );
         assert_eq!(
             late,
             "The time this Agent waited for has come: every 1 h. It was due at Dec 21, 08:00, \
@@ -965,7 +974,7 @@ mod tests {
         );
         let two = vec!["Dec 21, 09:00".into(), "every 1 h".into()];
         assert_eq!(
-            came_to_person(two, Some("Dec 21, 08:00")),
+            came_to_person(two, Some("It is late:")),
             "The times this Agent waited for have come: Dec 21, 09:00 and every 1 h. At least \
              one was late: this machine was asleep or Banda was off."
         );
