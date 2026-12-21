@@ -3,11 +3,9 @@
  * 0098, decision 6, as amended 2026-11-14): the order does not change
  * while the pointer is over the list. What each card says stays live, a
  * card that left the tab, or was put off or archived, goes at once, and
- * one new to it waits for the pointer to leave. It is the window's own, as the pointer is: whatever
- * decides the list (`sidebarOf`), the window keeps it still under the
- * hand. Pure, so plain tests cover it.
+ * one new to it waits for the pointer to leave. Whatever decides the
+ * list (`sidebarOf`), the window keeps it still under the hand.
  */
-import type { Stand } from "@banda/ui/status"
 import { closes, inBlock, type Item } from "./flat"
 import { type PaneRow, rowsUnder } from "./panes"
 
@@ -18,18 +16,12 @@ const card = (item: Item) =>
 /** Whether `item` is the open Task's card, in sections. */
 const isOpen = (item: Item) => item.kind === "card" && item.open !== undefined
 
-/** Whether a card drawn in `was` went from the Person's hands since:
- * put off or archived. The list in sections has it still, under Later or
- * the Archive, where it is new (#4830). */
-const wentTo = (stand: Stand, was: Stand) =>
-  stand !== was && (stand === "later" || stand === "archived")
-
 /**
  * `fresh` in the order `drawn` drew it: each item of `drawn` where it
  * was, saying what `fresh` says of it now; a card in the part it was
  * drawn in. An item `fresh` has nowhere is dropped, and so is a card put
- * off or archived; one only `fresh` has
- * is not added, but the Panes of a Task opened since, which are one block
+ * off or archived. New items wait, except for the Panes of a Task
+ * opened since, which are one block
  * with its card wherever that is drawn. With no card left, `fresh` as it
  * is, so inbox zero and a tab's empty words show at once.
  */
@@ -73,7 +65,10 @@ export function stillOf(
       return [inBlock(item) ? { ...latest, region: item.region } : latest]
     }
     if (latest?.kind === "card" && item.kind === "card") {
-      if (wentTo(latest.stand, item.stand)) return []
+      // Even unfolded, Later and Archive receive the card as new (#4830).
+      const { stand } = latest
+      if (stand !== item.stand && (stand === "later" || stand === "archived"))
+        return []
       // Its Group's Panes that would come as rows under it wait on it as
       // icons: no row comes in above a card under the pointer.
       const panes = latest.panes ?? waiting.get(latest.key)

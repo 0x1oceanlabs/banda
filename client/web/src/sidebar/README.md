@@ -119,7 +119,9 @@ focus, folds the Panes and the next shows them, kept by the Task's key in
 the list's view (`blockKey`), as ← and → do on the card picked; from a
 Pane beside its Agent, and over the card in a narrow window, it opens the
 Task as any card does. The block's rows go with its card, under the
-pointer too, where every other row waits.
+pointer too. A card put off or archived leaves at once. Even with
+Later or Archive unfolded it joins that section only when the pointer
+leaves, like any new card (ADR 0098, decision 6).
 Under the pointer only a card's time gives way to its acts on both
 sizes (`Line.stays`): its sign stays, with its tooltip and its menu
 (#2742, row 83).
