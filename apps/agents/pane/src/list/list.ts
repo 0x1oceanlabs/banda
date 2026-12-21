@@ -543,9 +543,12 @@ function applied(state: ThreadList, event: Event): ThreadList {
       const { thread: id } = fact.payload
       const threads = state.tasks.filter((thread) => thread.id !== id)
       if (threads.length === state.tasks.length) return state
-      // Where it went, for the Panes that show it to follow.
+      // Where it went, for the Panes that show it to follow, and when,
+      // as the engine keeps it in the list (`Went.at`).
       const went: Left[] =
-        fact.kind === "thread.left" ? [{ item: id, to: fact.payload.to }] : []
+        fact.kind === "thread.left"
+          ? [{ item: id, to: fact.payload.to, at: event.at }]
+          : []
       return {
         ...state,
         tasks: threads,

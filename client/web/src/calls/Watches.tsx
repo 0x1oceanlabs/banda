@@ -88,7 +88,10 @@ export const Watches = memo(function Watches({
             (one, i) =>
               one.item === left[i]?.item &&
               one.to === left[i]?.to &&
-              one.at === left[i]?.at
+              // An engine from before says no time, a live leave does.
+              (one.at === undefined ||
+                left[i]?.at === undefined ||
+                one.at === left[i]?.at)
           ) ?? false
         const news = grew ? left.slice(before?.length) : left
         takeLeft(stores, heard.project, news)

@@ -266,4 +266,16 @@ test("one that left, said again by a list read anew, is followed once, and again
   arc.stores.moved.set([])
   await left(["t9", 3], ["t8", 4])
   expect(arc.stores.moved.get().map((one) => one.item)).toEqual(["t8"])
+  arc.stores.moved.set([])
+  // An engine from before says no time: the same ones are not news.
+  await act(() =>
+    says.get(`agents ${p}`)!({
+      listed: [],
+      left: [
+        { item: "t9", to: q },
+        { item: "t8", to: q },
+      ],
+    })
+  )
+  expect(arc.stores.moved.get()).toEqual([])
 })

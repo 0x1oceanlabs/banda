@@ -526,13 +526,15 @@ test("a Thread moved to another Project leaves this list, and the other reads it
   // One this list does not have changes nothing.
   expect(applyThreads(gone, left("t1"))).toBe(gone)
   // Where each went is said once, for its Panes to follow (ADR 0150,
-  // decision 7): the list only grows, and what it held stays the same.
+  // decision 7), and when, as the engine's list says it again: the list
+  // only grows, and what it held stays the same.
   expect(leftOf(two)).toBeUndefined()
-  expect(leftOf(gone)).toEqual([{ item: "t1", to: "p2" }])
-  const both = leftOf(applyThreads(gone, left("t2")))
+  expect(leftOf(gone)).toEqual([{ item: "t1", to: "p2", at: out.at }])
+  const next = left("t2")
+  const both = leftOf(applyThreads(gone, next))
   expect(both).toEqual([
-    { item: "t1", to: "p2" },
-    { item: "t2", to: "p2" },
+    { item: "t1", to: "p2", at: out.at },
+    { item: "t2", to: "p2", at: next.at },
   ])
   expect(both?.[0]).toBe(leftOf(gone)?.[0])
   const came = event(
