@@ -147,7 +147,7 @@ test("it draws the Pane alone: no tile, header or sidebar, nothing in focus, no 
   // Its Thread hands the place its send, for what the place writes (#4422).
   expect(told.writes.takes).toHaveBeenCalledWith(expect.any(Function))
   // No Question stands open: the place keeps its box (#4513).
-  expect(told.writes.asking).not.toHaveBeenCalled()
+  expect(told.writes.asking).toHaveBeenLastCalledWith(false)
   // What the place wrote goes as the composer's Send does, and is held
   // as it is: this test's machine is away, and no queue keeps it.
   const [[send]] = told.writes.takes.mock.calls as unknown as [
@@ -200,6 +200,17 @@ test("a new Task where the place writes is the Thread its first send makes, and 
 })
 
 test("a new Task takes the phone's first message once it knows the Account (#5019)", async () => {
+  // The previous Task on that machine knew an Account. The draft can
+  // show it, but a first message must wait for the machine's answer.
+  const previous = await drawn(
+    said(),
+    { ...THREAD, shows: NEW },
+    Promise.resolve({
+      at: 1,
+      starts: { id: "old", default: "old", fallback: false },
+    })
+  )
+  act(() => previous.root.unmount())
   const told = said()
   let answer!: (now: StartsOnNow) => void
   const starts = new Promise<StartsOnNow>((resolve) => (answer = resolve))
@@ -207,7 +218,7 @@ test("a new Task takes the phone's first message once it knows the Account (#501
   expect(asked).toContain("harnesses.starts_on")
   expect(told.writes.takes).not.toHaveBeenCalled()
   await act(async () =>
-    answer({ at: 1, starts: { id: "fake", default: "fake", fallback: false } })
+    answer({ at: 2, starts: { id: "fake", default: "fake", fallback: false } })
   )
   expect(told.writes.takes).toHaveBeenCalledTimes(1)
   expect(asked).not.toContain("agents.send")

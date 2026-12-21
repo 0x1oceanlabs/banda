@@ -62,9 +62,10 @@ export function useWrittenThere(
   asking: boolean
 ) {
   useLayoutEffect(() => {
-    if (!asking || !place) return
-    place.asking(true)
-    return () => place.asking(false)
+    if (!place) return
+    // On returning, the last Question may have been answered elsewhere.
+    place.asking(asking)
+    if (asking) return () => place.asking(false)
   }, [place, asking])
   const now = useRef({ send, held, steering })
   // One message at a time, as the composer's Send waits for the last.
