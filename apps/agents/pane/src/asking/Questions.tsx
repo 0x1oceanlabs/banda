@@ -446,7 +446,7 @@ function About({ children }: { children: string }) {
         aria-expanded={open}
         onClick={(event) => {
           // Grow downward even when the chat was following its end.
-          if (!open) stopFollowing(event.currentTarget)
+          if (!open) stopFollowing(event.currentTarget, true)
           setOpen(!open)
         }}
       >

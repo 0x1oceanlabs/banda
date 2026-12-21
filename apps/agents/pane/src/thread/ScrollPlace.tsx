@@ -439,7 +439,10 @@ export function ScrollPlace({
     const until = started + HOLD
     let frames = 0
     const look = () => {
-      if (coming.up || Math.abs(coming.backAt - started) < RETURNING) return
+      // A hand took over while this reply was settling. Opening context
+      // can leave the end without a scroll event when the chat used to fit.
+      if (coming.up || coming.movedAt >= started) return
+      if (Math.abs(coming.backAt - started) < RETURNING) return
       if (
         ++frames > 2 &&
         !coming.looking &&
