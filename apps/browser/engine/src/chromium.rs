@@ -346,28 +346,27 @@ impl Chromium {
         std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         self.drop_others();
         let version = &self.pin.version;
-        let mine = format!(".{version}.{}", std::process::id());
+        let nth = FETCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mine = format!(".{version}.{}.{nth}", std::process::id());
         let (zip, fresh) = (folder.join(format!("{mine}.zip")), folder.join(&mine));
         let url = format!("{}/{version}/{system}/{NAME}-{system}.zip", self.pin.from);
-        let placed = async {
-            download(&url, file, &zip, &mut came).await?;
-            let (from, into) = (zip.clone(), fresh.clone());
-            tokio::task::spawn_blocking(move || unpack(&from, &into))
-                .await
-                .map_err(|e| e.to_string())??;
-            let kept = folder.join(version);
+        let left = Leftovers([zip.clone(), fresh.clone()]);
+        download(&url, file, &zip, &mut came).await?;
+        // The unpacking runs on however the fetch ends, so it holds what
+        // it leaves until it is done.
+        let kept = folder.join(version);
+        tokio::task::spawn_blocking(move || {
+            let _left = left;
+            unpack(&zip, &fresh)?;
             // Another fetch, `banda browser setup`'s or the engine's, may
             // have put it there meanwhile: theirs is the same one.
             match std::fs::rename(&fresh, &kept) {
                 Err(e) if !program.is_file() => Err(format!("{}: {e}", kept.display())),
-                _ => Ok(()),
+                _ => Ok(program),
             }
-        }
-        .await;
-        let _ = std::fs::remove_file(&zip);
-        let _ = std::fs::remove_dir_all(&fresh);
-        placed?;
-        Ok(program)
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     /// Drops what an older Banda fetched, and what a fetch that ended
@@ -462,6 +461,22 @@ impl Chromium {
             .unwrap_or_else(|| self.folder.clone())
     }
 
+    /// Refuses the browser folder where an AppArmor profile cannot name it:
+    /// the profile names it between quotes, as it is, so one that would
+    /// need more than that is refused, not quoted cleverly. Both ways to
+    /// write the profile ask, the dialog's and the terminal's (#1956).
+    fn nameable(&self) -> Result<(), String> {
+        let plain = |c: char| c.is_alphanumeric() || "/._-+ ".contains(c);
+        let folder = self.real_folder();
+        if folder.to_str().is_some_and(|at| at.chars().all(plain)) {
+            return Ok(());
+        }
+        Err(format!(
+            "Banda's browser is in {}, which an AppArmor profile cannot name as it is.",
+            folder.display()
+        ))
+    }
+
     /// Allows Chromium's sandbox where the system keeps it from the
     /// program, in the system's own password dialog (`pkexec`): Banda
     /// never sees the password. Done once the profile is there, however
@@ -470,16 +485,7 @@ impl Chromium {
         let Some((file, text)) = self.profile() else {
             return Ok(());
         };
-        // The profile names the folder between quotes, as it is: one that
-        // would need more than that is refused, not quoted cleverly.
-        let plain = |c: char| c.is_alphanumeric() || "/._-+ ".contains(c);
-        let folder = self.real_folder();
-        if !folder.to_str().is_some_and(|at| at.chars().all(plain)) {
-            return Err(NotAllowed::Other(format!(
-                "Banda's browser is in {}, which an AppArmor profile cannot name as it is.",
-                folder.display()
-            )));
-        }
+        self.nameable().map_err(NotAllowed::Other)?;
         let mut pkexec =
             banda_system::host::own(&self.apparmor.pkexec).map_err(|_| NotAllowed::NoDialog)?;
         // With no dialog to show, it asks on no terminal either.
@@ -525,6 +531,7 @@ impl Chromium {
     /// gets each line for the Person.
     pub async fn setup(&self, mut say: impl FnMut(&str)) -> Result<PathBuf, String> {
         if let Some((file, text)) = self.profile() {
+            self.nameable()?;
             say(&format!(
                 "This system keeps Chromium's sandbox from programs it has no profile for. \
                  Banda writes one for its browser, {}, with sudo.",
@@ -543,6 +550,24 @@ impl Chromium {
             }
         })
         .await
+    }
+}
+
+/// The fetches this process began, which name their files apart: one
+/// stopped may let go of its files after the next began.
+static FETCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// What a fetch puts in the folder until it is done, its zip and the folder
+/// it unpacks into: gone however the fetch ends, a stopped one's too, as
+/// its future is let go of (#1956). What a killed Banda left waits for
+/// `drop_others`.
+struct Leftovers([PathBuf; 2]);
+
+impl Drop for Leftovers {
+    fn drop(&mut self) {
+        let [zip, folder] = &self.0;
+        let _ = banda_system::host::remove_left(zip);
+        let _ = banda_system::host::remove_all(folder);
     }
 }
 
@@ -766,6 +791,8 @@ pub(crate) mod tests {
             "156.0.8078.4",
             ".156.0.8078.4.4242",
             ".156.0.8078.4.4242.zip",
+            ".156.0.8078.4.4242.7",
+            ".156.0.8078.4.4242.7.zip",
         ] {
             assert!(fetched_by_banda(ours), "{ours}");
         }
@@ -915,6 +942,63 @@ pub(crate) mod tests {
             refused.message.contains("The last try failed: http://"),
             "{refused:?}"
         );
+    }
+
+    /// A fetch stopped halfway, as the setup's Cancel stops it, leaves
+    /// nothing in the folder: not its zip for an hour (#1956).
+    #[tokio::test]
+    async fn a_fetch_stopped_halfway_leaves_nothing_in_the_folder() {
+        let data = tempfile::tempdir().unwrap();
+        let body = zipped("linux64");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = format!("http://{}", listener.local_addr().unwrap());
+        let (size, half) = (body.len(), body[..body.len() / 2].to_vec());
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 2048]).await;
+            let head = format!("HTTP/1.1 200 OK\r\ncontent-length: {size}\r\n\r\n");
+            let _ = socket.write_all(head.as_bytes()).await;
+            let _ = socket.write_all(&half).await;
+            // The rest never comes.
+            std::future::pending::<()>().await;
+        });
+        let chromium = Arc::new(free(Chromium::pinned(
+            data.path(),
+            pin(at, &body),
+            Some("linux64"),
+        )));
+        let (came, mut got) = tokio::sync::watch::channel(0);
+        let fetching = tokio::spawn({
+            let chromium = chromium.clone();
+            async move { chromium.fetch(move |bytes| _ = came.send(bytes)).await }
+        });
+        got.wait_for(|bytes| *bytes > 0).await.unwrap();
+        let folder = data.path().join("browser");
+        assert_ne!(std::fs::read_dir(&folder).unwrap().count(), 0);
+
+        fetching.abort();
+        let _ = fetching.await;
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+    }
+
+    /// The terminal's way, with `sudo`, refuses a folder a profile cannot
+    /// name as the dialog's does, before it writes anything (#1956).
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn the_terminal_s_setup_refuses_a_folder_a_profile_cannot_name() {
+        let (data, system) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (restricts, profiles) = (system.path().join("restricts"), system.path().join("d"));
+        std::fs::create_dir_all(&profiles).unwrap();
+        std::fs::write(&restricts, "1\n").unwrap();
+        let odd = dunce::canonicalize(data.path()).unwrap().join("odd\"banda");
+        let chromium = Chromium::pinned(&odd, Pin::ours(), Some("linux64")).guarded_by(AppArmor {
+            restricts,
+            profiles: profiles.clone(),
+            ..AppArmor::default()
+        });
+        let refused = chromium.setup(|_| {}).await.unwrap_err();
+        assert!(refused.ends_with("cannot name as it is."), "{refused}");
+        assert_eq!(std::fs::read_dir(&profiles).unwrap().count(), 0);
     }
 
     #[test]
