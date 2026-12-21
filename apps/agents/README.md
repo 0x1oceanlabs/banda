@@ -1192,7 +1192,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   (`agents_threads.stands`, `row`); a Task kept before rows were said is
   kept with no word. `agents.tasks` says `rows: true`, and a list of it,
   the window's and the phone's, does what `heardRow` in the contract
-  says: it puts a row in place with the reader's own parts kept, puts
+  says: it puts a row in place with the reader's own parts kept (which
+  they are, a test beside `shared` writes for the contract:
+  `WHOSE`, #4858), puts
   the reader's own `thread.stands` in the row, and reads one row
   (`{task}`) for the rest. A list of an engine before, which says no
   `rows`, folds each fact as it did (`applyThreads`), until no engine
