@@ -206,26 +206,104 @@ async fn a_git_that_does_not_install_fails_its_step_and_holds_back_no_other() {
     assert!(note.contains("works without it"), "{note}");
 }
 
+fn program(path: &Path, script: &str) {
+    std::fs::write(path, script).unwrap();
+    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(path, mode).unwrap();
+}
+
+// An ACP adapter that declares a sign-in report and optionally sends it.
+fn adapter(root: &Path, report: &str) {
+    let script = r#"#!/bin/sh
+IFS= read -r request
+id=$(printf '%s' "$request" | sed -En 's/.*"id":("[^"]+"|[0-9]+).*/\1/p')
+[ -n "$id" ] || exit 1
+printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentCapabilities":{"_meta":{"authStatus":{}}}}}\n' "$id"
+if [ -n 'REPORT' ]; then
+  printf '%s\n' '{"jsonrpc":"2.0","method":"_auth/status_update","params":{"authStatus":{"kind":"REPORT","label":"Test"}}}'
+fi
+cat >/dev/null
+"#;
+    program(&root.join("no-adapter"), &script.replace("REPORT", report));
+}
+
+#[tokio::test]
+async fn a_missing_adapter_is_not_ready_and_a_new_check_can_confirm_sign_in() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    program(
+        &root.path().join("codex"),
+        "#!/bin/sh\necho codex-cli 0.166.0\n",
+    );
+    let kernel = open(root.path(), owner, "true").await;
+    let check = || ask(&kernel, owner, "harnesses.setup", "codex");
+    let before = check().await.unwrap();
+    assert_eq!(before["ready"], false);
+    assert_eq!(before["sign_in_unknown"], true);
+    assert_eq!(states(&before), ["done", "done", "waiting"]);
+
+    adapter(root.path(), "account");
+    let after = check().await.unwrap();
+    assert_eq!(after["ready"], true);
+    assert_eq!(after["sign_in_unknown"], false);
+    assert_eq!(states(&after), ["done", "done", "done"]);
+}
+
+#[tokio::test]
+async fn a_report_that_times_out_is_distinct_from_a_sign_out() {
+    for (report, unknown) in [("", true), ("none", false)] {
+        let root = tempfile::tempdir().unwrap();
+        let owner = PersonId::new();
+        program(
+            &root.path().join("codex"),
+            "#!/bin/sh\necho codex-cli 0.166.0\n",
+        );
+        adapter(root.path(), report);
+        let kernel = open(root.path(), owner, "true").await;
+        let watch = kernel.stream(
+            Participant::Person(owner),
+            "harnesses.setup_watch",
+            None,
+            json!({"harness":"codex"}),
+        );
+        // A missing report waits six seconds. Opening must not wait for it.
+        let mut stream = tokio::time::timeout(Duration::from_secs(3), watch)
+            .await
+            .unwrap()
+            .unwrap();
+        let found = stream.recv().await.unwrap();
+        assert_eq!(found["sign_in_unknown"], unknown, "{found}");
+        assert_eq!(found["ready"], false);
+        // The adapter only reports once. Signing in outside Banda must
+        // be visible on a new check, even with its former process alive.
+        adapter(root.path(), "account");
+        let next = ask(&kernel, owner, "harnesses.setup", "codex")
+            .await
+            .unwrap();
+        assert_eq!(next["ready"], true, "{next}");
+    }
+}
+
 #[tokio::test]
 async fn a_ready_harness_tries_its_history_again_alone_and_asks_no_sign_in() {
     let root = tempfile::tempdir().unwrap();
     let owner = PersonId::new();
-    // Installed already, and its adapter says no one's sign-in: ready.
-    let cli = root.path().join("codex");
-    std::fs::write(&cli, "#!/bin/sh\necho codex-cli 0.166.0\n").unwrap();
-    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-    std::fs::set_permissions(&cli, mode).unwrap();
+    program(
+        &root.path().join("codex"),
+        "#!/bin/sh\necho codex-cli 0.166.0\n",
+    );
+    adapter(root.path(), "account");
     let kernel = with_no_git(root.path(), owner, "true").await;
     let before = ask(&kernel, owner, "harnesses.setup", "codex")
         .await
         .unwrap();
     assert_eq!(before["ready"], true);
-    assert_eq!(states(&before), ["waiting", "done", "waiting"]);
+    assert_eq!(states(&before), ["waiting", "done", "done"]);
     ask(&kernel, owner, "harnesses.setup_start", "codex")
         .await
         .unwrap();
     let after = ended(&kernel, owner).await;
-    assert_eq!(states(&after), ["failed", "done", "waiting"]);
+    assert_eq!(states(&after), ["failed", "done", "done"]);
     assert!(after["login"].is_null());
 }
 

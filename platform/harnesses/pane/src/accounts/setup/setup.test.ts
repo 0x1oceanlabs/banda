@@ -120,3 +120,14 @@ test("a step that waits says nothing at its right", () => {
   expect(stepWord(step("install", "waiting"))).toBeUndefined()
   expect(stepWord(step("install", "asks"))).toBe("Waits for you")
 })
+
+test("an unconfirmed sign-in offers a check, never a new login or installation", () => {
+  const unknown = setup(["done", "done", "waiting"], { sign_in_unknown: true })
+  expect(rowOf(unknown)).toEqual({
+    line: "Couldn’t check sign-in",
+    button: "Check again",
+  })
+  expect(headOf(unknown).title).toBe("Couldn’t check sign-in")
+  expect(rowOf({ ...unknown, running: true }).button).toBe("Show")
+  expect(rowOf({ ...unknown, sign_in_unknown: false }).button).toBe("Sign in")
+})

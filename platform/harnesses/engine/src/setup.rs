@@ -26,11 +26,12 @@ pub struct Setup {
     pub steps: Vec<SetupStep>,
     /// Whether the engine runs it now.
     pub running: bool,
-    /// Whether a Thread can start on it, as far as Banda can tell: it is
-    /// on this computer and does not say that no one is signed in, or it
-    /// says no steps and is the Person's own to set up. One that does
-    /// not say who is signed in counts as ready. Git is no part of it.
+    /// Installed and confirmed signed in, or the Person's own Harness
+    /// with no setup steps. Git is no part of it.
     pub ready: bool,
+    /// The CLI is installed but its sign-in could not be checked.
+    #[ts(optional, as = "Option<bool>")]
+    pub sign_in_unknown: bool,
     /// The last of what the step that runs, or the one that failed,
     /// printed: an installer's lines, a sign-in's link.
     pub output: String,
@@ -167,7 +168,7 @@ impl Setup {
     /// only where this is called after, and none is undone in a run.
     fn tell(&mut self) {
         let done = |at: usize| self.steps.get(at).map(|step| step.state) == Some(StepState::Done);
-        self.ready |= self.steps.is_empty() || (done(INSTALL) && done(SIGN_IN));
+        self.ready = self.steps.is_empty() || (done(INSTALL) && done(SIGN_IN));
     }
 
     /// The setup as the caller of `call` reads it: what a step printed,
@@ -233,10 +234,32 @@ impl Setups {
     ) -> Result<Setup, Refusal> {
         let entry = harnesses.get(harness).map_err(Refusal::invalid)?;
         let (state, _) = self.run(harness, false);
-        if state.borrow().running {
-            return Ok(state.borrow().clone());
+        Self::refresh(accounts, project, &entry, &self.git(), &state).await;
+        Ok(state.borrow().clone())
+    }
+
+    async fn refresh(
+        accounts: &Accounts,
+        project: &ModuleProject,
+        entry: &Harness,
+        git: &Git,
+        state: &watch::Sender<Setup>,
+    ) {
+        let recheck = {
+            let previous = state.borrow();
+            if previous.running {
+                return;
+            }
+            !previous.ready
+                && previous
+                    .steps
+                    .get(INSTALL)
+                    .is_some_and(|s| s.state == StepState::Done)
+        };
+        if recheck {
+            accounts.refresh_sign_in(project, &entry.id).await;
         }
-        let mut found = look(accounts, project, &entry, &self.git()).await;
+        let mut found = look(accounts, project, entry, git).await;
         // One that started meanwhile is the newer.
         state.send_if_modified(|now| {
             if now.running {
@@ -255,7 +278,6 @@ impl Setups {
             }
             changed
         });
-        Ok(state.borrow().clone())
     }
 
     /// Runs what is not done of `harness`'s setup, in order, and answers
@@ -334,20 +356,45 @@ impl Setups {
 
     /// `harness`'s setup as it changes, until its watcher goes: as the
     /// engine finds it now first.
-    pub(crate) async fn watch(
+    pub(crate) fn watch(
         &self,
-        accounts: &Accounts,
+        accounts: Arc<Accounts>,
         harnesses: &Harnesses,
         call: Call,
         harness: &str,
     ) -> Result<Stream, Refusal> {
-        self.now(accounts, harnesses, call.project(), harness)
-            .await?;
-        // Asked at each change: a role lowered meanwhile reads no more.
-        Ok(banda_kernel::watching_as(
-            self.run(harness, false).0.subscribe(),
-            move |now| serde_json::to_value(now.clone().told_to(&call)).ok(),
-        ))
+        let entry = harnesses.get(harness).map_err(Refusal::invalid)?;
+        let (state, _) = self.run(harness, false);
+        let git = self.git();
+        // Open the stream before probing. The connection must be free
+        // to open the other Agents' streams while this CLI starts.
+        let (send, stream) = tokio::sync::mpsc::channel(1);
+        tokio::spawn(async move {
+            if send.is_closed() || call.allowed(banda_kernel::Right::Write).await.is_err() {
+                return;
+            }
+            Self::refresh(&accounts, call.project(), &entry, &git, &state).await;
+            let mut watched = state.subscribe();
+            drop(state);
+            loop {
+                // Check the current role on every update.
+                if call.allowed(banda_kernel::Right::Write).await.is_err() {
+                    return;
+                }
+                let setup = watched.borrow_and_update().clone().told_to(&call);
+                let Ok(piece) = serde_json::to_value(setup) else {
+                    return;
+                };
+                if send.send(piece).await.is_err() {
+                    return;
+                }
+                tokio::select! {
+                    changed = watched.changed() => if changed.is_err() { return; },
+                    () = send.closed() => return,
+                }
+            }
+        });
+        Ok(stream)
     }
 
     /// Stops `harness`'s setup, if one runs.
@@ -400,8 +447,7 @@ async fn look(accounts: &Accounts, project: &ModuleProject, harness: &Harness, g
     } else {
         Some(false)
     };
-    // Only one that says no one is signed in is not ready for that.
-    setup.ready = installed && signed_in != Some(false);
+    setup.sign_in_unknown = signed_in.is_none();
     setup.steps = vec![
         step(
             banda_git_cli::NAME,
@@ -516,26 +562,23 @@ impl Going {
             }
             self.set(INSTALL, StepState::Done);
         }
+        if done(SIGN_IN) {
+            return Ok(());
+        }
         let project = self.project()?;
-        let now = if done(SIGN_IN) {
-            Some(true)
-        } else {
-            signed_in(&self.accounts, &project, &self.harness).await
-        };
-        if now == Some(true) {
+        self.set(SIGN_IN, StepState::Running);
+        let asked = self
+            .accounts
+            .account_in(&project, self.harness.id.clone())
+            .await
+            .map_err(|refused| {
+                self.state.send_modify(|now| now.sign_in_unknown = true);
+                Some(refused.message)
+            })?;
+        if self.checked(asked.account.signed_in_as.map(|s| s.signed_in))? {
             self.set(SIGN_IN, StepState::Done);
             return Ok(());
         }
-        // Ready already, as one that does not say who is signed in is: its
-        // history's step was tried again alone, and no sign-in is asked.
-        if now.is_none() && self.state.borrow().ready {
-            return Ok(());
-        }
-        self.set(SIGN_IN, StepState::Running);
-        let asked = (self.accounts)
-            .account_in(&project, self.harness.id.clone())
-            .await
-            .map_err(|refused| Some(refused.message))?;
         let way = own_way(&self.harness, asked.account.ways);
         let way = way.ok_or_else(|| Some(format!("{name} offers no way to sign in.")))?;
         let login = LoginAccount {
@@ -552,12 +595,25 @@ impl Going {
             }
         });
         self.follow(job).await?;
-        if signed_in(&self.accounts, &self.project()?, &self.harness).await != Some(true) {
+        let status = signed_in(&self.accounts, &self.project()?, &self.harness).await;
+        if !self.checked(status)? {
             return Err(Some(format!("No one is signed in to {name} yet.")));
         }
         self.state.send_modify(|now| now.login = None);
         self.set(SIGN_IN, StepState::Done);
         Ok(())
+    }
+
+    /// An unanswered check must not start a sign-in or claim it failed.
+    fn checked(&self, status: Option<bool>) -> Result<bool, Option<String>> {
+        self.state
+            .send_modify(|now| now.sign_in_unknown = status.is_none());
+        status.ok_or_else(|| {
+            Some(format!(
+                "Could not check the sign-in to {}.",
+                self.harness.name
+            ))
+        })
     }
 
     /// Installs Git. Off Windows the system asks the Person in a dialog of

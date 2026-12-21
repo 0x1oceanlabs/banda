@@ -85,7 +85,8 @@ export function AccountCard(props: CardProps) {
 
 function Reading(props: CardProps) {
   const { engine, harness, limits, now, use, said, onOpen } = props
-  const read = useAccount(engine, harness.id)
+  const [round, setRound] = useState(0)
+  const read = useAccount(engine, harness.id, round)
   const who =
     read.state === "ready" ? read.view.account.signed_in_as : undefined
   const signedOut = who?.signed_in === false
@@ -97,7 +98,10 @@ function Reading(props: CardProps) {
   const [sheet, setSheet] = useState(false)
   // An installed remote CLI may require device login. Its Account page
   // offers only the ways that work from this computer (ADR 0186).
-  const stuck = read.state === "refused" || (signedOut && !props.remote)
+  const stuck =
+    read.state === "refused" ||
+    (read.state === "ready" && !who) ||
+    (signedOut && !props.remote)
   const setup = useSetup(engine, stuck || sheet ? harness.id : undefined)
   const settingUp =
     setup && setup.steps.length > 0 && (sheet || !setup.ready)
@@ -123,7 +127,10 @@ function Reading(props: CardProps) {
           machine={props.machine}
           className="relative"
           open={sheet}
-          onSheet={setSheet}
+          onSheet={(show) => {
+            setSheet(show)
+            if (!show) setRound((n) => n + 1)
+          }}
         />
       </div>
     ) : read.state === "refused" ? (

@@ -184,8 +184,12 @@ PR.
   is the machine's and the one step that may ask the system for a right
   (winget, Apple's tools, `pkexec`); failed, it holds back no other. Its
   `ready` says a Thread can start on it: installed and signed in, Git
-  aside, which the window reads and never works out. A Harness Banda
-  does not know has no steps.
+  aside. When an installed CLI fails to start or gives no sign-in
+  report, `sign_in_unknown` is true and `ready` is false. Check again
+  reads the status without starting an installer or a login. The Person
+  can still try it for this Task. A slow or refused read leaves other
+  setup rows available. A Harness Banda does not know has no steps and
+  stays usable without a check.
 - It asks through a Harness process of its own, with no session, in a
   pool keyed by the machine's ID, let go after five minutes with nothing
   asked.
