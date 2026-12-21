@@ -28,6 +28,10 @@ On a Task card, `roomAfter` in `thread/Transcript.tsx` adjusts the gap
 between two rows on the earlier row alone. The actions under a message
 occupy their own height, including the larger buttons on a phone.
 
+On return, `thread/ScrollPlace.tsx` keeps the start of the first unseen
+reply in view as it grows. Scrolling or choosing the end releases that
+hold (ADR 0094, #4924).
+
 `thread/place.ts` holds the words selected or found in the chat when a
 reader changes their size. After scrolling up it otherwise holds a
 focused control or the text at the centre of the column. At the end,

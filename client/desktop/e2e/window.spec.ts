@@ -2375,6 +2375,8 @@ test("back from another Task, a Task opens at the start of what came, and what f
   await expect(toEnd).toHaveAttribute("data-active", "true")
   await toEnd.click()
   await expect(toEnd).toHaveAttribute("data-active", "false")
+  // There at once, though its start is still held on screen as it is drawn.
+  await expect(log.getByText("page 29 of 30")).toBeInViewport()
 
   // A short one shows whole, below what was there: nothing jumps.
   const short = await pages(window, composer, 2)
