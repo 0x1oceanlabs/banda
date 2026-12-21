@@ -37,8 +37,8 @@ use crate::fact::{Asked, AskedSetup, Asking, Choice, Fact, Heard, Unasked};
 use crate::settings::{SiteRule, site_key};
 use crate::setup::Setups;
 use banda_kernel::{
-    AgentId, Call, Event, EventFilter, Listener, ModuleProject, Named, Participant, ProjectId,
-    Refusal, WeakModuleProject,
+    AgentId, Call, Error, Event, EventFilter, Listener, ModuleProject, Named, Participant,
+    ProjectId, Refusal, WeakModuleProject,
 };
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -578,14 +578,23 @@ impl Asks {
             if waits.is_some() {
                 self.changed();
             }
-            let Some(project) = heard.project() else {
-                return;
-            };
             let said = match (event.payload["choice"].as_str(), &event.subject) {
                 (Some(choice), Some(thread)) => {
                     let asked = match waits {
                         Some(asked) => Some(asked),
-                        None => asked_before(&project, thread, item, event.seq).await,
+                        None => match heard
+                            .prepare(|project| asked_before(project, thread, item, event.seq))
+                            .await
+                        {
+                            Ok(asked) => asked,
+                            Err(error) => {
+                                tracing::warn!(%error, "the browser could not look up its Question");
+                                return;
+                            }
+                        },
+                    };
+                    let Some(project) = heard.project() else {
+                        return;
                     };
                     let heard = |says| Heard {
                         thread: thread.clone(),
@@ -639,21 +648,18 @@ impl Asks {
                     None
                 }
             };
-            let acked = match said {
-                Some(told) => {
-                    let (ack, by) = (heard.ack(&event), event.author);
-                    let write = project.write(move |tx| {
-                        tx.ack(&ack)?;
-                        let thread = told.thread.clone();
-                        tx.say(&Fact::Heard(told), Some(&thread), by)?;
-                        Ok(())
-                    });
-                    write.await
+            // A setup or a tab load already went its own way. Retry only
+            // the cursor and, for an immediate answer, the matching fact.
+            let answer = said.map(Fact::Heard);
+            let acked = heard.react(event, move |tx, event| {
+                if let Some(fact) = &answer {
+                    tx.say(fact, event.subject.as_deref(), event.author)?;
                 }
-                _ => heard.ack_through(event.seq).await,
-            };
-            if let Err(error) = acked {
+                Ok(())
+            });
+            if let Err(error) = acked.await {
                 tracing::warn!(%error, "an answer on a site was not acked");
+                return;
             }
         }
     }
@@ -796,37 +802,35 @@ async fn set_up(setups: Option<&Arc<Setups>>) -> String {
 /// before `before` in the log says it asked it: none for a Question of
 /// another's.
 async fn asked_before(
-    project: &ModuleProject,
+    project: ModuleProject,
     thread: &str,
     item: &str,
     mut before: i64,
-) -> Option<Open> {
+) -> Result<Option<Open>, Error> {
     let asked = EventFilter {
         module: Some("browser".to_owned()),
         subject: Some(thread.to_owned()),
         kinds: Some(vec!["browser.asked".to_owned()]),
     };
-    while let Ok(Some(event)) = project.event_before(before, asked.clone()).await {
+    while let Some(event) = project.event_before(before, asked.clone()).await? {
         if let Some(Fact::Asked(asked)) = Fact::read(&event)
             && asked.ask() == item
         {
-            return match asked {
-                Asking::Setup(_) => Some(Open::Setup {
-                    thread: thread.parse().ok()?,
-                }),
-                Asking::Site(asked) => Some(Open::Site {
+            return Ok(match asked {
+                Asking::Setup(_) => thread.parse().ok().map(|thread| Open::Setup { thread }),
+                Asking::Site(asked) => event.author.agent().map(|agent| Open::Site {
                     project: project.id(),
-                    agent: event.author.agent()?,
+                    agent,
                     thread: thread.to_owned(),
                     site: asked.site,
                     yours: asked.yours,
                     tabs: BTreeMap::new(),
                 }),
-            };
+            });
         }
         before = event.seq;
     }
-    None
+    Ok(None)
 }
 
 /// Says `browser.unasked` of each Question `gone` names, its author the

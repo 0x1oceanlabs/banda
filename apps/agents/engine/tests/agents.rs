@@ -1958,6 +1958,46 @@ async fn what_git_did_from_the_card_shows_at_once_and_goes_before_the_next_promp
     assert_eq!(last_reply(&view), "message: You said: again", "only once");
 }
 
+/// A notice whose write rolled back stays ahead of the next one (#4012).
+/// A malformed line, on the other hand, is deliberately passed over.
+#[test]
+fn a_failed_notice_is_kept_before_the_next_one_and_only_once() {
+    let root = tempfile::tempdir().unwrap();
+    across_a_restart(
+        root.path(),
+        || Agents::new(harnesses()),
+        async |world| {
+            let (thread, _) = world.finish(None, "hello").await;
+            let (sql, _) = store_in(root.path(), world.project);
+            sql.execute_batch(
+                "CREATE TRIGGER fail_notice BEFORE INSERT ON agents_items
+                 WHEN instr(NEW.body, 'first notice') > 0
+                 BEGIN SELECT RAISE(ABORT, 'no space'); END;",
+            )
+            .unwrap();
+            for notice in ["first notice", "two\nlines", "next notice"] {
+                let acted = json!({ "thread": thread, "notice": notice });
+                world.call(world.person(), "git.say", acted).await.unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            assert!(notices(&world.thread(&thread).await).is_empty());
+            sql.execute_batch("DROP TRIGGER fail_notice").unwrap();
+            let view = world.until(&thread, |v| notices(v).len() >= 2).await;
+            assert_eq!(notices(&view), ["first notice", "next notice"]);
+            thread
+        },
+        async |world, thread| {
+            let acted = json!({ "thread": thread, "notice": "after restart" });
+            world.call(world.person(), "git.say", acted).await.unwrap();
+            let view = world.until(&thread, |v| notices(v).len() >= 3).await;
+            assert_eq!(
+                notices(&view),
+                ["first notice", "next notice", "after restart"]
+            );
+        },
+    );
+}
+
 /// What a Task waits on, Banda tells its Agent (ADR 0159): an App asked
 /// that the Task wait on a pull request, which changed, so Banda's line
 /// shows in the Task and opens a turn of the Agent's, which reads the

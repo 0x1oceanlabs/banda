@@ -199,6 +199,30 @@ async fn kept(kernel: &Kernel, owner: PersonId, count: usize) -> Vec<Value> {
     panic!("{count} events were not kept");
 }
 
+/// A Problem stays due while the sharing ID cannot be kept (#4012).
+#[tokio::test]
+async fn the_courier_waits_until_it_can_keep_the_sharing_id() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    share(root.path(), "problems = true\n");
+    let id = root.path().join("state/sharing-id");
+    std::fs::create_dir_all(&id).unwrap();
+    let (kernel, mut posts) = sending(root.path(), owner, None).await;
+    record(&kernel, owner, "Tabs").await;
+    record(&kernel, owner, "Bar").await;
+    let wait = std::time::Duration::from_millis(150);
+    assert!(tokio::time::timeout(wait, posts.recv()).await.is_err());
+    std::fs::remove_dir(&id).unwrap();
+
+    for function in ["Tabs", "Bar"] {
+        let post = next_post(&mut posts).await;
+        let frames = &post.event["properties"]["$exception_list"][0]["stacktrace"];
+        assert_eq!(frames["frames"][0]["function"], function);
+        post.took();
+    }
+    assert_eq!(kept(&kernel, owner, 2).await.len(), 2);
+}
+
 #[tokio::test]
 async fn a_problem_goes_once_a_day_from_the_host_while_problems_are_shared() {
     let root = tempfile::tempdir().unwrap();

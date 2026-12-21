@@ -290,30 +290,9 @@ pub async fn follow(mut heard: Listener) {
                 return;
             }
         };
-        // Never advance past a result that failed to reach its Question.
-        loop {
-            let Some(project) = heard.project() else {
-                return;
-            };
-            let ack = heard.ack(&event);
-            let event = event.clone();
-            let done = project.write(move |tx| {
-                tx.ack(&ack)?;
-                said(tx, &event)
-            });
-            match done.await {
-                Ok(()) => break,
-                Err(Error::Closed) => return,
-                Err(error @ (Error::Database(_) | Error::Io(_))) => {
-                    tracing::warn!(%error, "retrying the Question's post result");
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "the Tasks could not keep the post result");
-                    return;
-                }
-            }
-            drop(project);
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        if let Err(error) = heard.react(event, said).await {
+            tracing::warn!(%error, "the Tasks could not keep the post result");
+            return;
         }
     }
 }

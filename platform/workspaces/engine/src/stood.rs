@@ -257,24 +257,21 @@ pub(crate) async fn follow(mut heard: Listener) {
                 return;
             }
         };
-        let Some(project) = heard.project() else {
-            return;
-        };
-        let ack = heard.ack(&said);
         let device = (said.subject.as_deref()).and_then(|device| device.parse::<DeviceId>().ok());
         let now = (said.payload["now"].as_str()).and_then(|now| now.parse::<DeviceId>().ok());
         let (by, changed) = (said.author, said.kind == ID_CHANGED);
         let seed = Seed::of(&said.id.to_string());
-        let kept = project.write(move |tx| {
+        let kept = heard.react(said, move |tx, _| {
             match (device, now) {
                 (Some(was), Some(now)) if changed => go_with(tx, was, now, by, &seed)?,
                 (Some(device), _) if !changed => let_go(tx, device, by)?,
                 _ => {}
             }
-            tx.ack(&ack)
+            Ok(())
         });
         if let Err(error) = kept.await {
             tracing::warn!(%error, "an arrangement did not follow its device");
+            return;
         }
     }
 }

@@ -1,17 +1,11 @@
 # Architecture
 
-This is the shape Banda is built to, as a map: each part in a line or
-two, with a link to where its detail is. The detail lives beside the
-code, in the `README.md` of the kernel, the engine, each App, each part
-of the platform and each client. Read this page whole, then the pages of
-the parts you change. This page changes when the shape does; a part's
-page changes with its code, in the same PR.
-
-The words are in [`GLOSSARY.md`](../GLOSSARY.md), the decisions in
-[`adr/`](adr/README.md), whose index says which still bind. Where it is
-going, accepted on 2026-11-06: [the architecture
-vision](research/2026-11-06-architecture-vision.md). Its decisions
-become ADRs and then code, step by step; this page follows the code.
+Read this map whole, then the `README.md` of each part you change.
+Update that page with its code in the same PR, and this map when the
+shape changes. The [glossary](../GLOSSARY.md) gives the words and the
+[ADR index](adr/README.md) lists the decisions that still bind.
+The [vision](research/2026-11-06-architecture-vision.md) accepted on
+2026-11-06 guides new ADRs. This map follows the code.
 
 ## Three levels
 
@@ -54,7 +48,7 @@ holds are in [`kernel/README.md`](../kernel/README.md).
 | Project | A folder on disk and its data in the engine's; `projects.*` make, add, rename and forget one | `project.rs`, `projects.rs` |
 | Trust | A Project is trusted or not, and only the Person changes it | `projects.rs`, `foreign.rs` |
 | Event log | Append-only typed facts, one log per Project, which windows and the CLI follow | `events.rs` |
-| Durable listeners | A module hears a log by a named listener, and a restart resumes where it had heard | `cursors.rs` |
+| Durable listeners | A named listener resumes at its cursor and keeps later facts behind a failed write | `cursors.rs` |
 | Access decision | One function says whether a Participant may do an action, by their role on the machine (admin, member, viewer), before any module code runs; the members are the kernel's facts in the machine's log (ADR 0179) | `access.rs`, `members.rs` |
 | The Project wall | An Agent's pass calls only in its own Project; a module carries a command or a read to another only to a method that takes it, and so does a machine of the network at the door (ADR 0166); to another machine goes only an Agent of the owner's own Task (ADR 0179); a machine's own word runs only a method marked for it, as no Person (ADR 0182) | `access.rs`, `project.rs` (`deliver`), `peers.rs` (`road_for`), `router.rs` (`carried`), `tests/deliver.rs`, `tests/door.rs` |
 | This machine | One more store, for the modules whose data holds every Project's | `scopes.rs`, `kernel.rs` |

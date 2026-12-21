@@ -681,6 +681,11 @@ impl Project {
         self.store.read(|sql| Ok(events::head(sql)?)).await
     }
 
+    /// Closes with this Project, without keeping it open.
+    pub(crate) fn while_open(&self) -> watch::Receiver<()> {
+        self.open.subscribe()
+    }
+
     /// Committed events from now on, in order.
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<Event>> {
         self.store.subscribe()
@@ -1589,7 +1594,7 @@ impl ModuleProject {
     /// what another did, as git keeps a checkpoint as a turn starts (ADR
     /// 0034). A listener new to the log hears from now on. Its reaction
     /// acks each fact in the transaction that writes it
-    /// ([`Listener::ack`]), so it runs once; or, its work outside the
+    /// ([`Listener::react`]), so it runs once; or, its work outside the
     /// store, once that is done ([`Listener::ack_through`]), so after a
     /// crash it may run again, and looks before it acts. After a restart
     /// it hears again only what it did not ack. An effect that waits for
@@ -1659,7 +1664,7 @@ impl ModuleProject {
             machine.id,
             Some(&self.project),
         )?;
-        let home = Some(self.project.open.subscribe());
+        let home = Some(self.project.while_open());
         let listener = Listener::begin(machine, cursor, filter, None, home).await?;
         Ok(Some(listener))
     }

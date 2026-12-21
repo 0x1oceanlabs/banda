@@ -209,17 +209,22 @@ The kernel holds only what every module needs, and it names no module.
   name of theirs, whatever their role, and an Agent its Person's while no
   one else wrote in its Task (`Told::is_told`, `Members::is_own`). A
   module's own listeners in the engine hear all.
-  A listener new to a log starts at its head. In one scope a
-  reaction acks its fact in the transaction it writes in (`Tx::ack`), so
-  it runs once, and a second ack is refused. One that cannot, its work
-  outside the store (git's checkpoints) or what it follows spanning
-  several facts (pulls' shell calls), acks once its work is done
-  (`Listener::ack_through`), so it may run again after a crash, and
-  looks before it acts. Across scopes, what a reaction writes in its own
-  Project goes under the receipt of `CommandId::derive(listener, event)`,
-  then the cursor moves (`Listener::once`); work outside any store acks
-  by itself (`Listener::ack_through`), as agents lets go of a Harness's
-  processes after a sign-in. An effect that waits for the
+  A listener new to a log starts at its head. In one scope
+  `Listener::react` commits the reaction and its cursor together. A
+  duplicate is refused. Across scopes `Listener::once` keeps the
+  reaction under the receipt of `CommandId::derive(listener, event)`,
+  then advances the cursor. If that last write fails, it retries only
+  that write and preserves the reaction's result.
+  For both, a database or I/O error holds the next fact behind the
+  failed operation (#4012). The delay doubles from one second to at
+  most thirty, letting the Project close meanwhile. `Listener::prepare`
+  gives a repeatable local read the same treatment outside the writer.
+  A cancellation or other failure ends that listener until it is opened
+  again. Only the module can intentionally do nothing for a fact.
+  Work outside the store (git's checkpoints) or spanning several facts
+  (pulls' shell calls) acks separately after the work is done
+  (`Listener::ack_through`). It can run again after a crash, so it
+  looks before it acts. An effect that waits for the
   reactions (`ModuleProject::reacted`) waits for every listener of its
   log. A Project's cursors in the machine's log go as it is removed, and
   its listeners end as it closes: what a module keeps of a Project past

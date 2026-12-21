@@ -5994,20 +5994,20 @@ async fn an_effect_waits_until_the_modules_reacting_to_the_log_have_reacted() {
 
 /// What `event` says was written, copied into `hears_copies` in the
 /// transaction that acks it: a reaction in the scope of the log it hears.
-async fn copy(module: &ModuleProject, heard: &Listener, event: &Event) -> Result<(), Error> {
-    let (ack, copy) = (heard.ack(event), keep_copy(copied_text(event)));
-    module
-        .write(move |tx| copy(tx).and_then(|()| tx.ack(&ack)))
+async fn copy(heard: &mut Listener, event: &Event) -> Result<(), Error> {
+    heard
+        .react(event.clone(), |tx, event| {
+            keep_copy(tx, &copied_text(event))
+        })
         .await
+        .map(drop)
 }
 
 /// Keeps `text` in `hears_copies`, in the transaction it is given.
-fn keep_copy(text: String) -> impl FnOnce(&mut Tx<'_>) -> Result<(), Error> + Send + 'static {
-    move |tx| {
-        let sql = tx.sql();
-        sql.execute("INSERT INTO hears_copies (text) VALUES (?1)", [&text])?;
-        Ok(())
-    }
+fn keep_copy(tx: &mut Tx<'_>, text: &str) -> Result<(), Error> {
+    tx.sql()
+        .execute("INSERT INTO hears_copies (text) VALUES (?1)", [text])?;
+    Ok(())
 }
 
 /// A note's text, or a pane's kind.
@@ -6031,6 +6031,161 @@ fn copied(sql: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
 async fn opened_in(hears: &Hears) -> ModuleProject {
     eventually(|| async { !hears.projects.lock().unwrap().is_empty() }).await;
     hears.projects.lock().unwrap()[0].clone()
+}
+
+/// An error after a partial change rolls the whole reaction back. A
+/// refusal from the module (even a conflict) isn't a duplicate ack.
+#[tokio::test]
+async fn a_refused_reaction_ends_its_listener_without_passing_the_fact() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let hears = Hears::default();
+    let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
+        .module(Notes::default())
+        .module(hears.clone())
+        .open()
+        .await
+        .unwrap();
+    let project = create(&kernel, owner, "Work").await;
+    let module = opened_in(&hears).await;
+    let listen = || module.listen("copies", module.hears("copies").unwrap());
+    let mut heard = listen().await.unwrap();
+    for text in ["one", "two"] {
+        add(&kernel, Participant::Person(owner), &project, text)
+            .await
+            .unwrap();
+    }
+    let one = heard.next().await.unwrap().unwrap();
+    let failed = heard
+        .react(one.clone(), |tx, _| {
+            keep_copy(tx, "rolled back")?;
+            Err(Refusal::conflict("the change was refused").into())
+        })
+        .await;
+    assert!(refused(failed, Code::Conflict));
+    assert!(heard.next().await.unwrap().is_none());
+    assert!(matches!(
+        heard.ack_through(one.seq).await,
+        Err(Error::Closed)
+    ));
+    assert!(copies(&module).await.is_empty());
+
+    let mut resumed = listen().await.unwrap();
+    for text in ["one", "two"] {
+        let event = resumed.next().await.unwrap().unwrap();
+        assert_eq!(copied_text(&event), text);
+        copy(&mut resumed, &event).await.unwrap();
+    }
+    assert_eq!(copies(&module).await, ["one", "two"]);
+}
+
+/// Failed local reads stay outside the writer and retry, even once the
+/// delay has reached its cap. No wall-clock waits are needed here.
+#[tokio::test]
+async fn a_listener_retries_preparation_with_a_bounded_delay() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let hears = Hears::default();
+    let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
+        .module(Notes::default())
+        .module(hears.clone())
+        .open()
+        .await
+        .unwrap();
+    let project = create(&kernel, owner, "Work").await;
+    let module = opened_in(&hears).await;
+    let mut heard = module
+        .listen("copies", module.hears("copies").unwrap())
+        .await
+        .unwrap();
+    add(&kernel, Participant::Person(owner), &project, "one")
+        .await
+        .unwrap();
+    let one = heard.next().await.unwrap().unwrap();
+
+    tokio::time::pause();
+    let delays = [1, 2, 4, 8, 16, 30, 30];
+    let calls = std::cell::Cell::new(0);
+    let mut read = Box::pin(heard.prepare(|_| {
+        calls.set(calls.get() + 1);
+        std::future::ready(if calls.get() <= delays.len() {
+            Err(std::io::Error::other("cannot read the ID").into())
+        } else {
+            Ok("id")
+        })
+    }));
+    for (n, seconds) in delays.into_iter().enumerate() {
+        assert!(futures::poll!(&mut read).is_pending());
+        assert_eq!(calls.get(), n + 1);
+        tokio::time::advance(Duration::from_secs(seconds) - Duration::from_millis(10)).await;
+        assert!(futures::poll!(&mut read).is_pending());
+        assert_eq!(calls.get(), n + 1);
+        tokio::time::advance(Duration::from_millis(20)).await;
+    }
+    assert!(matches!(
+        futures::poll!(&mut read),
+        std::task::Poll::Ready(Ok("id"))
+    ));
+    drop(read);
+    tokio::time::resume();
+    copy(&mut heard, &one).await.unwrap();
+    assert_eq!(copies(&module).await, ["one"]);
+}
+
+/// Retrying keeps the log's gate without keeping the Project open.
+/// Cancelling a retry also cannot make the next event cover this one.
+#[tokio::test]
+async fn a_listener_waits_for_its_failed_write_but_lets_the_project_close() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join(".data");
+    let owner = PersonId::new();
+    let hears = Hears::default();
+    let kernel = Kernel::builder(root.path(), data.clone(), owner)
+        .module(Notes::default())
+        .module(hears.clone())
+        .open()
+        .await
+        .unwrap();
+    let project = create(&kernel, owner, "Work").await;
+    let module = opened_in(&hears).await;
+    let listen = || module.listen("copies", module.hears("copies").unwrap());
+    let mut heard = listen().await.unwrap();
+    add(&kernel, Participant::Person(owner), &project, "one")
+        .await
+        .unwrap();
+    let one = heard.next().await.unwrap().unwrap();
+    let failed = Arc::new(tokio::sync::Notify::new());
+    let fail = {
+        let failed = failed.clone();
+        move |tx: &mut Tx<'_>, _: &Event| {
+            keep_copy(tx, "rolled back")?;
+            failed.notify_one();
+            Err(std::io::Error::other("no space").into())
+        }
+    };
+    let mut write = Box::pin(heard.react(one.clone(), fail.clone()));
+    tokio::select! {
+        _ = &mut write => panic!("a failed write must retry"),
+        _ = failed.notified() => {}
+    }
+    assert!(!module.reacted(Duration::from_millis(50)).await);
+    add(&kernel, Participant::Person(owner), &project, "two")
+        .await
+        .unwrap();
+    drop(write);
+    assert!(heard.next().await.unwrap().is_none());
+    assert!(module.reacted(Duration::from_secs(5)).await);
+
+    let mut resumed = listen().await.unwrap();
+    let event = resumed.next().await.unwrap().unwrap();
+    assert_eq!(event.id, one.id);
+    let work = tokio::spawn(async move { resumed.react(event, fail).await });
+    failed.notified().await;
+    hears.projects.lock().unwrap().clear();
+    drop(module);
+    let_go(kernel, &data, &[]).await;
+    assert!(matches!(work.await.unwrap(), Err(Error::Closed)));
+    assert!(copied(&sqlite(&data, &project)).unwrap().is_empty());
 }
 
 /// A listener resumes from its cursor, not the log's head: a fact
@@ -6065,8 +6220,8 @@ async fn a_listener_resumes_from_its_cursor_and_reacts_once_across_a_crash() {
     let mut heard = module.listen("copies", filter.clone()).await.unwrap();
     add(&kernel, person, &project, "one").await.unwrap();
     let one = heard.next().await.unwrap().unwrap();
-    copy(&module, &heard, &one).await.unwrap();
-    let again = copy(&module, &heard, &one).await;
+    copy(&mut heard, &one).await.unwrap();
+    let again = copy(&mut heard, &one).await;
     assert!(matches!(again, Err(Error::Refused(refused)) if refused.code == Code::Conflict));
     assert_eq!(copies(&module).await, ["one"]);
 
@@ -6096,7 +6251,7 @@ async fn a_listener_resumes_from_its_cursor_and_reacts_once_across_a_crash() {
         loop {
             let event = heard.next().await.unwrap().unwrap();
             assert_eq!(heard.late(&event), copied_text(&event) != text);
-            copy(&module, &heard, &event).await.unwrap();
+            copy(&mut heard, &event).await.unwrap();
             if copied_text(&event) == text {
                 break;
             }
@@ -6242,15 +6397,14 @@ async fn one_name_is_one_listener_and_it_acks_only_what_it_heard() {
         ..one.clone()
     };
     assert!(refused(heard.ack_through(two.seq).await, Code::Invalid));
-    let ack = heard.ack(&two);
-    let unheard = module.write(move |tx| tx.ack(&ack)).await;
+    let unheard = copy(&mut heard, &two).await;
     assert!(refused(unheard, Code::Invalid), "it has not heard two");
-    let own = heard.once(&one, keep_copy("one".into())).await;
+    let own = heard.once(&one, |tx| keep_copy(tx, "one")).await;
     assert!(
         refused(own, Code::Invalid),
         "it acks in its own transaction"
     );
-    copy(&module, &heard, &one).await.unwrap();
+    copy(&mut heard, &one).await.unwrap();
 
     // Gone, its name is free again, and it hears on from its cursor.
     drop(heard);
@@ -6335,11 +6489,34 @@ async fn a_reaction_across_scopes_is_written_once_though_its_ack_was_lost() {
     open_pane(&kernel, "terminal").await.unwrap();
     let terminal = heard.next().await.unwrap().unwrap();
     // Its cursor is in another store: an ack in its own transaction is refused.
-    let ack = heard.ack(&terminal);
-    let own = module.write(move |tx| tx.ack(&ack)).await;
+    let own = copy(&mut heard, &terminal).await;
     assert!(matches!(own, Err(Error::Refused(refused)) if refused.code == Code::Invalid));
-    let copy = keep_copy(copied_text(&terminal));
-    assert_eq!(heard.once(&terminal, copy).await.unwrap(), Some(()));
+    // The local change commits, but the first acknowledgements cannot.
+    // Once the machine can write again the original value must reach the
+    // caller. Replaying the receipt here would give None.
+    let sql = rusqlite::Connection::open(machine.join("project.sqlite3")).unwrap();
+    sql.execute_batch(
+        "CREATE TRIGGER fail_cursor BEFORE UPDATE OF seq ON kernel_cursors
+         WHEN NEW.listener LIKE 'hears.panes@%'
+         BEGIN SELECT RAISE(ABORT, 'no space'); END;",
+    )
+    .unwrap();
+    let text = copied_text(&terminal);
+    let copy = move |tx: &mut Tx<'_>| keep_copy(tx, &text);
+    let mut write = Box::pin(heard.once(&terminal, copy));
+    tokio::select! {
+        _ = &mut write => panic!("the cursor cannot yet move"),
+        () = eventually(|| async { copies(&module).await == ["terminal"] }) => {}
+    }
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), &mut write)
+            .await
+            .is_err()
+    );
+    sql.execute_batch("DROP TRIGGER fail_cursor").unwrap();
+    drop(sql);
+    assert_eq!(write.await.unwrap(), Some(()));
+    assert_eq!(copies(&module).await, ["terminal"]);
     drop((heard, module));
     hears.projects.lock().unwrap().clear();
     let_go(kernel, &data, &[&machine]).await;
@@ -6363,7 +6540,7 @@ async fn a_reaction_across_scopes_is_written_once_though_its_ack_was_lost() {
     for (kind, written) in [("terminal", None), ("editor", Some(()))] {
         let event = heard.next().await.unwrap().unwrap();
         assert_eq!(copied_text(&event), kind);
-        let copy = keep_copy(kind.to_owned());
+        let copy = move |tx: &mut Tx<'_>| keep_copy(tx, kind);
         assert_eq!(heard.once(&event, copy).await.unwrap(), written, "{kind}");
     }
     assert_eq!(copies(&module).await, ["terminal", "editor"]);

@@ -41,26 +41,25 @@ pub async fn follow(mut heard: Listener, waits: bool) {
                 return;
             }
         };
-        let Some(project) = heard.project() else {
-            return;
-        };
-        let ack = heard.ack(&event);
-        let posted = project.write(move |tx| {
-            tx.ack(&ack)?;
+        let posted = heard.react(event, move |tx, event| {
             if waits {
-                return waits::heard(tx, &event);
+                return waits::heard(tx, event);
             }
             let thread = event.payload["thread"]
                 .as_str()
                 .and_then(|t| t.parse().ok());
-            match (thread, event.payload["notice"].as_str()) {
-                (Some(thread), Some(text)) => post(tx, event.author, thread, text),
-                // Of no Task: no one is told.
-                _ => Ok(()),
-            }
+            let (Some(thread), Some(text)) = (thread, event.payload["notice"].as_str()) else {
+                return Ok(());
+            };
+            let Ok(line) = a_line(text, NOTICE, "notice") else {
+                tracing::warn!(app = %event.module, "skipping an invalid notice");
+                return Ok(());
+            };
+            put(tx, event.author, thread, line, None, None)
         });
         if let Err(error) = posted.await {
             tracing::warn!(%error, "a notice for the Agent was not posted");
+            return;
         }
     }
 }

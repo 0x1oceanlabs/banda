@@ -13,7 +13,9 @@ engine starts with one empty workspace, and a device removed takes its
 arrangement with it: the part hears the devices say `removed`. One the
 network knows by another ID now (`id_changed`) has its arrangement under
 that one from then on, with what it placed there a moment before below
-it. A session still in by the ID before
+it. A failed write keeps later device changes behind it until the
+Listener can commit the arrangement and its place together (#4012).
+A session still in by the ID before
 changes nothing more here (`workspaces_was`): the device comes in again
 by its own. What an
 Agent opens is placed in each arrangement that shows its Task, under one

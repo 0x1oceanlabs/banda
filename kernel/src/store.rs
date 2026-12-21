@@ -302,17 +302,6 @@ impl Tx<'_> {
         Ok(())
     }
 
-    /// Acks the fact `ack` names, which one of this module's listeners
-    /// heard ([`Listener::ack`](crate::Listener::ack)), in this
-    /// transaction: the reaction it writes runs exactly once (ADR 0082,
-    /// decision 6). Refused as `conflict` when the fact was acked already,
-    /// so the change is not kept twice; and refused for a fact the
-    /// listener had not given, or one whose cursor is in another scope's
-    /// store.
-    pub fn ack(&self, ack: &crate::Ack) -> Result<(), Error> {
-        crate::cursors::ack(&self.kernel(), self.module, ack)
-    }
-
     /// Refuses as `conflict` unless `claim` still holds its effect, which
     /// is this module's. A module checks it in each write it makes for a
     /// worker under a lease, so a worker writes nothing once its effect was

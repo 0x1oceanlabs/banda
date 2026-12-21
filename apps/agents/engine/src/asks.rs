@@ -84,18 +84,13 @@ pub async fn follow(mut heard: Listener) {
                 return;
             }
         };
-        let Some(project) = heard.project() else {
-            return;
-        };
-        let ack = heard.ack(&event);
-        let done = project.write(move |tx| {
-            tx.ack(&ack)?;
+        let done = heard.react(event, |tx, event| {
             let skipped = if event.kind == format!("{}.asked", event.module) {
-                ask(tx, &event)?
+                ask(tx, event)?
             } else if event.kind == format!("{}.unasked", event.module) {
-                unask(tx, &event)?
+                unask(tx, event)?
             } else {
-                tell(tx, &event)?
+                tell(tx, event)?
             };
             if let Some(why) = skipped {
                 tracing::warn!(app = %event.module, kind = %event.kind, why, "an App's ask was skipped");
@@ -104,6 +99,7 @@ pub async fn follow(mut heard: Listener) {
         });
         if let Err(error) = done.await {
             tracing::warn!(%error, "an App's ask was not written");
+            return;
         }
     }
 }

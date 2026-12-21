@@ -66,26 +66,22 @@ pub async fn follow(mut heard: Listener, live: Arc<Live>) {
                 return;
             }
         };
-        let Some(project) = heard.project() else {
-            return;
-        };
         let ours = event.payload["source"] == "pulls";
         let pull = event.payload["subject"]
             .as_str()
             .filter(|_| ours)
             .and_then(banda_forge::parse_url);
         let waits = event.kind == "wait.set";
-        let ack = heard.ack(&event);
-        let kept = project.write(move |tx| {
-            tx.ack(&ack)?;
-            match (&event.subject, &pull) {
-                (Some(thread), Some(pull)) => keep(tx.sql(), thread, pull, waits),
-                _ => Ok(()),
-            }
+        let kept = heard.react(event, move |tx, event| match (&event.subject, &pull) {
+            (Some(thread), Some(pull)) => keep(tx.sql(), thread, pull, waits),
+            _ => Ok(()),
         });
         match kept.await {
-            Ok(()) => live.poke(false),
-            Err(error) => tracing::warn!(%error, "who waits on a pull request was not kept"),
+            Ok(_) => live.poke(false),
+            Err(error) => {
+                tracing::warn!(%error, "who waits on a pull request was not kept");
+                return;
+            }
         }
     }
 }

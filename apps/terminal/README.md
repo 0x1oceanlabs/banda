@@ -172,7 +172,10 @@ the same PR.
   - Closed, it stops its shell, once no other Pane shows it, on any
     device (#2447): the engine keeps which Panes show each terminal from
     what the workspaces say (`pane.shown`, `pane.left`; `shown.rs`) and
-    stops the one the last leaves, with no window (P1-8). A terminal no
+    stops the one the last leaves, with no window (P1-8). If the machine
+    cannot yet acknowledge the change the Project kept, the Listener
+    retries just that acknowledgement and still hands back the decision
+    to stop the shell (#4012). A terminal no
     Pane ever showed, as one the CLI opened, it leaves alone. A Pane of
     another machine's Project is heard the same: the engine of the
     machine whose window shows it carries each word there (`stood`, ADR

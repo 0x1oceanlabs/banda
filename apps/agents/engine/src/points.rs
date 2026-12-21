@@ -210,17 +210,13 @@ pub async fn moved(mut heard: Listener) {
                 return;
             }
         };
-        let Some(project) = heard.project() else {
-            return;
-        };
-        let ack = heard.ack(&event);
-        let of = Of::deserialize(&event.payload).ok();
-        let write = move |tx: &mut Tx<'_>| {
-            tx.ack(&ack)?;
+        let write = heard.react(event, |tx, event| {
+            let of = Of::deserialize(&event.payload).ok();
             of.map_or(Ok(()), |of| tell(tx, of.item))
-        };
-        if let Err(error) = project.write(write).await {
+        });
+        if let Err(error) = write.await {
             tracing::warn!(%error, "a pointer of another machine was not told its Question moved");
+            return;
         }
     }
 }

@@ -65,23 +65,17 @@ pub fn ended() -> banda_kernel::EventFilter {
 
 pub async fn follow(mut heard: Listener, harnesses: Harnesses, machine: bool) {
     while let Ok(Some(event)) = heard.next().await {
-        let Some(project) = heard.project() else {
-            return;
-        };
         let choices = harnesses.clone();
         let written = if machine {
             heard
                 .once(&event, move |tx| quiet(tx, &choices))
                 .await
-                .map(|_| ())
+                .map(drop)
         } else {
-            let ack = heard.ack(&event);
-            project
-                .write(move |tx| {
-                    quiet(tx, &choices)?;
-                    tx.ack(&ack)
-                })
+            heard
+                .react(event, move |tx, _| quiet(tx, &choices))
                 .await
+                .map(drop)
         };
         if let Err(error) = written {
             tracing::warn!(%error, "a Project could not apply Account removal");
