@@ -17,8 +17,9 @@ import { ROUTING } from "./actions"
 import { device } from "../boot"
 import { useKeys, usePoppedKeys } from "./keys"
 import { Listed, Machines, useSaidProjects } from "./machines"
-import { NO_VIEW, resolve } from "../tiling/arrange"
+import { logged, NO_VIEW, resolve, send } from "../tiling/arrange"
 import { groupLed } from "../tiling/card"
+import { apartThere } from "../tiling/opening"
 import { loadNext } from "../tiling/store"
 import { type Around, PoppedPane, usePoppedPane } from "./popped-pane"
 import { PoppedTask } from "./PoppedTask"
@@ -91,12 +92,17 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   const around: Around = useMemo(
     () => ({
       focus: () => undefined,
-      open: (project, opened, from, place) =>
-        // Beside this Pane there is nothing: its window is its own.
-        place !== "apart" &&
-        device.popped.ask({
-          open: { project, pane: opened, from, ...(place && { place }) },
-        }),
+      open: (project, opened, from, place) => {
+        if (place !== "apart")
+          return device.popped.ask({
+            open: { project, pane: opened, from, ...(place && { place }) },
+          })
+        // Its window has no second tile: a Task's own tab takes it.
+        const now = keptNow.get()?.workspaces
+        const there =
+          now && apartThere(resolve(now, NO_VIEW), project, opened, from)
+        if (there) send(engine, there.command).catch(logged)
+      },
       name: (id) => naming.said(id),
       run: (action, args, from) =>
         device.popped.ask({
@@ -105,7 +111,7 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
       arrange: () => Promise.resolve(),
       popOut: back,
     }),
-    [back, naming]
+    [back, naming, engine, keptNow]
   )
   const { entry, found, frame, close } = usePoppedPane(
     engine,
