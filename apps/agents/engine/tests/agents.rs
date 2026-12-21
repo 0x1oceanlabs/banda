@@ -2206,11 +2206,13 @@ async fn a_waits_words_come_back_in_its_news_line_and_in_its_task_alone() {
     wait(&vb, json!({ "task": on })).await.unwrap();
     world.finish(Some(&on), "count again").await;
     let view = world.until(&a, |view| !notices(view).is_empty()).await;
-    let news = &notices(&view)[0];
+    let news = &agent_reads(&view)[0];
     assert!(news.contains("ended its turn"), "{news}");
     assert!(news.contains(&meant), "{news}");
+    // Its Person reads none of them, nor the Task's ID (#4731).
+    assert_eq!(notices(&view)[0], "A Task it waited on ended its turn.");
     let view = world.until(&b, |view| !notices(view).is_empty()).await;
-    let news = &notices(&view)[0];
+    let news = &agent_reads(&view)[0];
     assert!(!news.contains("meant"), "{news}");
     for thread in [&a, &b, &on] {
         for kind in ["wait.set", "wait.ended", "notice.posted"] {
@@ -2231,9 +2233,11 @@ async fn a_waits_words_come_back_in_its_news_line_and_in_its_task_alone() {
         .unwrap();
     world.until(&thread, |v| v.turns.len() == 2).await;
     let told = world.events_of(&thread, "notice.posted").await;
-    let said = told[0]["text"].as_str().unwrap();
+    let said = told[0]["agent"].as_str().unwrap();
     assert!(said.starts_with("Your time came: "), "{said}");
     assert!(said.ends_with(" You meant to: look at #7 again."), "{said}");
+    let shown = told[0]["text"].as_str().unwrap();
+    assert!(!shown.contains("meant"), "{shown}");
     // Its label, which an Arc's wake says, has none of them.
     let set = world.events_of(&thread, "wait.set").await;
     assert!(!set[0].to_string().contains("look at"), "{}", set[0]);
@@ -2246,13 +2250,18 @@ async fn a_waits_words_come_back_in_its_news_line_and_in_its_task_alone() {
     wait(&vc, json!({ "task": on, "to": "merge the count" }))
         .await
         .unwrap();
-    let answered = |view: &ThreadView| notices(view).iter().any(|n| n.contains("answered you"));
+    let answered = |view: &ThreadView| agent_reads(view).iter().any(|n| n.contains("answered you"));
     let view = world.until(&c, answered).await;
-    let news = notices(&view)
+    let news = agent_reads(&view)
         .into_iter()
         .find(|n| n.contains("answered you"));
     let news = news.unwrap();
     assert!(news.ends_with(" You meant to: merge the count."), "{news}");
+    let shown = notices(&view);
+    assert!(
+        shown.contains(&"A Task it waited on answered it.".to_owned()),
+        "{shown:?}"
+    );
 }
 
 /// `wait` with nothing asked reads the Task's own waits, each by what it
@@ -2400,10 +2409,12 @@ async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_ne
         let said = json!({ "subject": pull, "notice": news });
         say(said).await.unwrap();
         let view = world.until(&a, |view| notices(view).len() == count).await;
-        assert_eq!(notices(&view)[count - 1], format!("{news}{meant}"));
+        assert_eq!(agent_reads(&view)[count - 1], format!("{news}{meant}"));
+        // Its Person reads the news alone (#4731).
+        assert_eq!(notices(&view)[count - 1], news);
         world.until(&a, settled(count + 1)).await;
         let view = world.until(&b, |view| notices(view).len() == count).await;
-        assert_eq!(notices(&view)[count - 1], news, "none of the other's");
+        assert_eq!(agent_reads(&view)[count - 1], news, "none of the other's");
         world.until(&b, settled(count + 1)).await;
     }
     for thread in [&a, &b] {
@@ -10815,7 +10826,7 @@ async fn an_agent_tells_and_waits_for_a_task_on_another_machine() {
     on_mac.until(&b, settled(2)).await;
     let told = on_arc.until(&a, settled(2)).await;
     let news = told.items.iter().find_map(|item| match &item.body {
-        Body::Notice { text, .. } => Some(text.clone()),
+        Body::Notice { text, agent, .. } => Some(agent.clone().unwrap_or_else(|| text.clone())),
         _ => None,
     });
     let news = news.expect("Banda's line is in the Task");
@@ -11828,7 +11839,7 @@ async fn the_news_of_a_wait_an_older_engine_carries_says_to_update_it() {
         .unwrap();
     on_arc.finish(Some(&a), "count").await;
     let view = on_mac.until(&b, settled(2)).await;
-    let news = notices(&view);
+    let news = agent_reads(&view);
     assert_eq!(news.len(), 1, "{:?}", texts(&view));
     assert!(
         news[0].ends_with(
@@ -11850,7 +11861,7 @@ async fn the_news_of_a_wait_an_older_engine_carries_says_to_update_it() {
         .unwrap();
     on_arc.finish(Some(&a), "count").await;
     let view = on_mac.until(&b, settled(3)).await;
-    let news = notices(&view);
+    let news = agent_reads(&view);
     assert!(news[1].contains("is older and does not say"), "{news:?}");
 
     // Where the Person holds that one Project, theirs is the reason.
@@ -12098,12 +12109,15 @@ async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
     work.finish(Some(&c), "count again").await;
     let told = work.until(&a, settled(2)).await;
     let news = told.items.iter().find_map(|item| match &item.body {
-        Body::Notice { text, .. } => Some(text.clone()),
+        Body::Notice { text, agent, .. } => Some(agent.clone().unwrap_or_else(|| text.clone())),
         _ => None,
     });
     let news = news.expect("Banda's line is in the Task");
     assert!(news.starts_with("Task \"good day\""), "{news}");
     assert!(news.contains("You said: count again"), "{news}");
+    // Its Person reads a sentence of their own, the Task by its ID (#4731).
+    let ended = "A Task it waited on ended its turn.".to_owned();
+    assert_eq!(person_lines(&told), [(ended, Some(c.clone()))]);
     // Once: C's next turn tells it nothing.
     work.finish(Some(&c), "and once more").await;
     assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
@@ -12118,7 +12132,10 @@ async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
     assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
     // The turn that ran ends, stopped: now it is told.
     (work.on_turn("agents.stop", &running["turn"]).await).unwrap();
-    assert_eq!(work.until(&a, settled(3)).await.turns.len(), 3);
+    let told = work.until(&a, settled(3)).await;
+    assert_eq!(told.turns.len(), 3);
+    let stopped = "A Task it waited on ended its turn, which was stopped.".to_owned();
+    assert_eq!(person_lines(&told)[1], (stopped, Some(c.clone())));
 
     // C deleted while A waits for it: A is told so, and waits no longer.
     let turns = work.thread(&a).await.turns.len();
@@ -12127,11 +12144,24 @@ async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
     work.delete(work.person(), &c).await.unwrap();
     let told = work.until(&a, settled(turns + 1)).await;
     let gone = told.items.iter().rev().find_map(|item| match &item.body {
-        Body::Notice { text, .. } => Some(text.clone()),
+        Body::Notice { text, agent, .. } => Some(agent.clone().unwrap_or_else(|| text.clone())),
         _ => None,
     });
     let gone = gone.expect("Banda's line is in the Task");
     assert!(gone.contains("was deleted, and the watch"), "{gone}");
+    let person = person_lines(&told);
+    let deleted = "A Task it waited on was deleted.".to_owned();
+    assert_eq!(person.last(), Some(&(deleted, Some(c.clone()))));
+}
+
+/// Banda's lines in `view` as its Person reads them, with the Task each
+/// is of, if one: no ID, and none of its Agent's own notes (#4731).
+fn person_lines(view: &ThreadView) -> Vec<(String, Option<Value>)> {
+    let line = |item: &Item| match &item.body {
+        Body::Notice { text, task, .. } => Some((text.clone(), task.map(|task| json!(task)))),
+        _ => None,
+    };
+    view.items.iter().filter_map(line).collect()
 }
 
 #[tokio::test]
@@ -12168,7 +12198,7 @@ async fn an_agent_waits_for_a_task_of_another_project_and_is_told_once() {
     home.finish(Some(&b), "count again").await;
     let told = work.until(&a, settled(2)).await;
     let news = told.items.iter().find_map(|item| match &item.body {
-        Body::Notice { text, .. } => Some(text.clone()),
+        Body::Notice { text, agent, .. } => Some(agent.clone().unwrap_or_else(|| text.clone())),
         _ => None,
     });
     let news = news.expect("Banda's line is in the Task");
@@ -12185,7 +12215,7 @@ async fn an_agent_waits_for_a_task_of_another_project_and_is_told_once() {
     home.delete(home.person(), &b).await.unwrap();
     let told = work.until(&a, settled(3)).await;
     let gone = told.items.iter().rev().find_map(|item| match &item.body {
-        Body::Notice { text, .. } => Some(text.clone()),
+        Body::Notice { text, agent, .. } => Some(agent.clone().unwrap_or_else(|| text.clone())),
         _ => None,
     });
     let gone = gone.expect("Banda's line is in the Task");
