@@ -49,27 +49,38 @@ pub struct Live {
     asked: watch::Sender<Asked>,
 }
 
-/// When each pull request was last asked for in vain, or is asked for
-/// now: until an answer is kept, it is not due again before [`OPEN`].
+/// Each pull request GitHub is asked for now, or was in vain: until an
+/// answer is kept, it is not due again before [`OPEN`].
 type Asked = HashMap<PullRef, Ask>;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Ask {
-    at: i64,
-    /// Its answer came, or none did.
-    over: bool,
+    /// How many ask for it now: a refresh asks beside another.
+    now: usize,
+    /// When the last of them ended.
+    ended: i64,
 }
 
 impl Ask {
-    /// It is not asked for again yet.
-    fn held(self, now: i64) -> bool {
-        now - self.at < OPEN
+    /// Its last answer, just now, was none.
+    fn in_vain(self, now: i64) -> bool {
+        // A clock set back holds nothing.
+        self.now == 0 && (0..OPEN).contains(&(now - self.ended))
+    }
+
+    /// How long until it may be asked for again.
+    fn held(self, now: i64) -> i64 {
+        match self.now {
+            0 if self.in_vain(now) => self.ended + OPEN - now,
+            0 => 0,
+            _ => OPEN,
+        }
     }
 }
 
 /// `pull` is asked for now: its answer is on its way.
 fn on_its_way(asked: &Asked, pull: &PullRef) -> bool {
-    asked.get(pull).is_some_and(|ask| !ask.over)
+    asked.get(pull).is_some_and(|ask| ask.now > 0)
 }
 
 /// `pulls`, being asked for: over once dropped, also where who asked let
@@ -82,11 +93,12 @@ struct Asking<'a> {
 impl<'a> Asking<'a> {
     /// Asks for `pulls`, but for those another asks for now; forced, for
     /// each.
-    fn new(asked: &'a watch::Sender<Asked>, mut pulls: Vec<PullRef>, at: i64, force: bool) -> Self {
+    fn new(asked: &'a watch::Sender<Asked>, mut pulls: Vec<PullRef>, force: bool) -> Self {
         asked.send_modify(|asked| {
             pulls.retain(|pull| force || !on_its_way(asked, pull));
-            let ask = Ask { at, over: false };
-            asked.extend(pulls.iter().map(|pull| (pull.clone(), ask)));
+            for pull in &pulls {
+                asked.entry(pull.clone()).or_default().now += 1;
+            }
         });
         Asking { asked, pulls }
     }
@@ -103,7 +115,8 @@ impl Drop for Asking<'_> {
         self.asked.send_modify(|asked| {
             for pull in &self.pulls {
                 if let Some(ask) = asked.get_mut(pull) {
-                    ask.over = true;
+                    ask.now = ask.now.saturating_sub(1);
+                    ask.ended = banda_kernel::now_ms();
                 }
             }
         });
@@ -199,14 +212,14 @@ impl Live {
     pub async fn list(self: &Arc<Self>) -> Result<Listed, Error> {
         let rows = self.project()?.read(store::links).await?;
         let mut answers = self.asked.subscribe();
+        let mut read = false;
         loop {
             // As it stood before what is kept is read: an answer kept in
             // between is met on the next round.
             let asked = self.asked.borrow().clone();
             let mut unread = self.unread(&rows).await?;
             let now = banda_kernel::now_ms();
-            let in_vain = |ask: &Ask| ask.over && ask.held(now);
-            unread.retain(|pull| !asked.get(pull).is_some_and(in_vain));
+            unread.retain(|pull| !asked.get(pull).is_some_and(|ask| ask.in_vain(now)));
             if unread.is_empty() || self.paused(now) {
                 break;
             }
@@ -215,7 +228,12 @@ impl Live {
                 let _ = answers.wait_for(|asked| !any(asked)).await;
                 continue;
             }
-            self.read(unread, now, false).await?;
+            // Once a list: with hosts that do not answer, the first may
+            // be due again as the last ends.
+            if std::mem::replace(&mut read, true) {
+                break;
+            }
+            self.read(unread, false).await?;
             // The loop left it alone meanwhile.
             self.poke(false);
         }
@@ -267,7 +285,7 @@ impl Live {
         if !paused {
             let due = due(&known, &asked, now, force);
             if !due.is_empty() {
-                self.read(due, now, force).await?;
+                self.read(due, force).await?;
             }
         }
         let listed = self.compose().await?;
@@ -314,16 +332,17 @@ impl Live {
 
     /// Reads `pulls` from GitHub, a query a host, and keeps what it says;
     /// but for those another reads now, unless by `force`.
-    async fn read(&self, pulls: Vec<PullRef>, now: i64, force: bool) -> Result<(), Error> {
+    async fn read(&self, pulls: Vec<PullRef>, force: bool) -> Result<(), Error> {
         let mut hosts: BTreeMap<String, Vec<PullRef>> = BTreeMap::new();
         for pull in pulls {
             hosts.entry(pull.host.clone()).or_default().push(pull);
         }
         for (_, pulls) in hosts {
-            let asking = Asking::new(&self.asked, pulls, now, force);
+            let asking = Asking::new(&self.asked, pulls, force);
             if asking.pulls.is_empty() {
                 continue;
             }
+            let now = banda_kernel::now_ms();
             match github::read(&self.gh, &asking.pulls, now).await {
                 Ok(read) => {
                     {
@@ -480,7 +499,7 @@ fn due(
         .filter(|(pull, kept)| match (kept, asked.get(pull)) {
             (Some((_, true)), _) => false,
             _ if force => true,
-            (_, Some(ask)) => !ask.held(now),
+            (_, Some(ask)) => ask.held(now) == 0,
             (Some((snapshot, _)), None) if snapshot.state == State::Open => {
                 now - snapshot.synced_at >= every
             }
@@ -501,7 +520,7 @@ fn next(
         .iter()
         .filter_map(|(pull, kept)| match (kept, asked.get(pull)) {
             (Some((_, true)), _) => None,
-            (_, Some(ask)) => Some((ask.at + OPEN - now).max(0)),
+            (_, Some(ask)) => Some(ask.held(now)),
             (Some((snapshot, _)), None) if snapshot.state == State::Open => {
                 Some((every - (now - snapshot.synced_at)).max(0))
             }
@@ -676,7 +695,7 @@ mod tests {
             ),
         ];
         let numbers = |due: Vec<PullRef>| due.iter().map(|p| p.number).collect::<Vec<_>>();
-        let asked = |at| (1..=4).map(|n| (pull(n), Ask { at, over: true })).collect();
+        let asked = |ended| (1..=4).map(|n| (pull(n), Ask { now: 0, ended })).collect();
         let just: Asked = asked(now - 10_000);
         assert!(due(&known, &just, now, false).is_empty());
         assert_eq!(numbers(due(&known, &just, now, true)), [1, 2, 3]);
@@ -684,6 +703,26 @@ mod tests {
         assert_eq!(next(&known, &just, now), Some(wait));
         let then: Asked = asked(now - OPEN);
         assert_eq!(numbers(due(&known, &then, now, false)), [1, 2, 3]);
+        // A clock set back holds nothing.
+        let later: Asked = asked(now + QUIET);
+        assert_eq!(numbers(due(&known, &later, now, false)), [1, 2, 3]);
+    }
+
+    /// A refresh asks beside a link that reads: until both ended, the
+    /// answer is on its way, whichever failed first (#4766).
+    #[test]
+    fn it_is_asked_for_until_the_last_who_asks_ended() {
+        let asked = watch::Sender::new(Asked::new());
+        let link = Asking::new(&asked, vec![pull(1)], false);
+        assert!(Asking::new(&asked, vec![pull(1)], false).pulls.is_empty());
+        let refresh = Asking::new(&asked, vec![pull(1)], true);
+        drop(link);
+        assert!(on_its_way(&asked.borrow(), &pull(1)));
+        refresh.kept(&HashSet::from([pull(1)]));
+        assert!(asked.borrow().is_empty());
+        drop(Asking::new(&asked, vec![pull(1)], false));
+        assert!(!on_its_way(&asked.borrow(), &pull(1)));
+        assert!(asked.borrow()[&pull(1)].in_vain(banda_kernel::now_ms()));
     }
 
     #[test]
