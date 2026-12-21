@@ -72,6 +72,16 @@ pub fn any_ongoing(sql: &Connection) -> Result<bool, Error> {
     Ok(sql.query_row(any, params![queued, running], |row| row.get(0))?)
 }
 
+/// Whether a turn of `thread` runs or waits to.
+pub fn goes_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    let [queued, running] = [TurnState::Queued, TurnState::Running].map(word);
+    Ok(sql.query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents_turns WHERE thread = ?1 AND state IN (?2, ?3))",
+        params![thread, queued, running],
+        |row| row.get(0),
+    )?)
+}
+
 /// The Tasks with a turn that waits or runs, with their Agents.
 pub fn ongoing_threads(sql: &Connection) -> Result<Vec<(ThreadId, AgentId)>, Error> {
     let [queued, running] = [TurnState::Queued, TurnState::Running].map(word);

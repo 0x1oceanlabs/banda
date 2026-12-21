@@ -624,4 +624,39 @@ UPDATE agents_threads
     SET arc_talk = CASE WHEN kind = 'arc' OR arc_since IS NOT NULL THEN 2 ELSE 1 END
     WHERE id IN (SELECT id FROM talk);
 "#,
+    r#"
+-- A backup can rewind the counter. Row zero names this Project's
+-- series. A watched Task keeps the series it saw from each peer
+-- in order, until the Task leaves.
+CREATE TABLE agents_watch_series (
+    seen INTEGER PRIMARY KEY,
+    thread TEXT,
+    project TEXT,
+    id TEXT NOT NULL,
+    CHECK ((seen = 0 AND thread IS NULL AND project IS NULL)
+        OR (seen > 0 AND thread IS NOT NULL AND project IS NOT NULL)),
+    UNIQUE (thread, project, id)
+);
+-- A request to wait on another Project's Task (ADR 0212). Keep the
+-- earlier numbers while the wait lasts, so a delayed reply can be
+-- told once. AUTOINCREMENT never reuses a number after a cancellation.
+-- numbered is NULL until the other engine answers, then whether it
+-- echoed the number. Only this Project keeps the Agent's words.
+CREATE TABLE agents_remote_waits (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    series TEXT NOT NULL,
+    thread TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    project TEXT NOT NULL,
+    numbered INTEGER
+);
+CREATE INDEX agents_remote_waits_on ON agents_remote_waits (thread, subject);
+-- On the watched side an earlier registration can arrive even after
+-- the turn ended. Keep the highest number even if an older engine
+-- registers an unnumbered watch next. Existing watches are active.
+ALTER TABLE agents_watchers ADD COLUMN watch INTEGER;
+ALTER TABLE agents_watchers ADD COLUMN series TEXT;
+ALTER TABLE agents_watchers ADD COLUMN active INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE agents_watchers ADD COLUMN numbered INTEGER NOT NULL DEFAULT 0;
+"#,
 ];

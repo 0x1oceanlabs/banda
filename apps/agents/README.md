@@ -1852,17 +1852,37 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   its waiters so, in Banda's line and a turn, and lets them go, each
   said by `wait.ended` (`waits::tasks_gone`): such a wait does not move
   with a Task, and the line names the Project it moved to. A waiter its
-  Person archived only waits no longer. With `project`, the Task is of
-  another Project, of this machine or another (`elsewhere.rs`): that Project keeps
-  who watches it (`agents.watched`, `agents_watchers`), refusing a
-  Project its Person does not trust, and one whose messages they refuse
-  or hold by name, trusted or not (`door`, #3035; asked again as the
-  news leaves, so one named since hears only that the watch ended), and this one keeps the wait as for
-  its own, first, and lets it go if that Project refuses. As a turn of the Task ends, or it leaves, the news goes from
-  that Project's outbox (`ended-elsewhere`, replayed after a restart, a
-  day at most, as an answer) to
-  `agents.ended` here, which tells the Task while it waits still, and
-  only ends the wait of a Project trusted no longer. The news says what
+  Person archived only waits no longer. With `project`, the Agent waits
+  on a Task in another Project on this machine or another. The waiting
+  Project keeps the wait and gives each new request a number before
+  sending it (`waits::remote`, `agents_remote_waits`, ADR 0212).
+  `elsewhere/watches.rs` carries the request and news between Projects.
+  The watched Project refuses a request from a Project its Person does
+  not trust or whose messages they hold or refuse by name (`door`,
+  #3035). It checks again as the news leaves. A Project named since
+  hears only that the watch ended. A Task that carries an Arc's
+  conversation refuses new watches from other Projects (#3418).
+  Banda checks this both when it queues a reply and on each attempt
+  to send it. Withholding the reply leaves its watch number intact.
+  The watched Project echoes the number and keeps the highest for the
+  pair even after sending the news (`agents.watched`, `agents_watchers`).
+  The first numbered request and a restore under the same Project ID
+  each start a new series. A watched Task remembers the series it has
+  seen from each Project until it leaves (`agents_watch_series`). A wait
+  kept in a backup still takes the reply to its original request.
+  When the watched Task moves into the waiting Project, news of the move
+  ends its remote wait even if a local turn finished first. An explicit
+  local wait has already dropped the remote request.
+  Only a matching refusal or end closes the wait and clears its numbers.
+  While the Task still waits, its Agent hears an earlier reply once,
+  without the current goal or any change to the deadline. When an Arc
+  also follows an answer (#4673), one message carries both `follows` and
+  `watch`. The Arc hears it once. An older engine that returns no number
+  still matches by Task alone.
+  When a turn ends or the Task leaves, the watched Project's outbox
+  carries the news to `agents.ended` here. It retries `ended-elsewhere`
+  for up to a day, including after a restart. If the Person no longer
+  trusts the waiting Project, only the wait ends. The news says what
   that Task replied, so it meets the same rule (`Ended.trusted`, `door`): from
   a Project this one does not accept, Banda says only that the watch
   ended, and asks no one. One whose engine said nothing of its trust

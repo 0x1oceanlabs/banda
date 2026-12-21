@@ -48,31 +48,38 @@ fn only_the_acp_adapter_names_the_protocol() {
 /// Task, and the rules of who may write with what they read. Only
 /// `talk.rs` puts them together, so a new way to talk, as to a Task of
 /// another machine, is a branch in one place. Neither a call by its
-/// module nor an import of the name passes.
+/// module nor an import of the name passes. Only the wait itself may
+/// register a watch after keeping the request (ADR 0212).
 #[test]
 fn agents_talk_through_one_door() {
     const INSIDE: [(&str, &str); 7] = [
         ("elsewhere", "write_to"),
-        ("elsewhere", "watch"),
+        ("waits", "watch"),
         ("elsewhere", "answer"),
         ("elsewhere", "waiting"),
         ("waits", "on_task"),
         ("to_thread", "may_write"),
         ("to_thread", "may_tell"),
     ];
-    let door = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/talk.rs");
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let register = ("elsewhere", "register");
     for (path, code) in code() {
-        if path == door {
-            continue;
-        }
         let imports: Vec<&str> = code
             .split(';')
             .filter_map(|statement| statement.rsplit_once("\nuse ").map(|(_, names)| names))
             .collect();
-        for (module, name) in INSIDE {
+        for (module, name) in INSIDE.into_iter().chain([register]) {
+            let door = if (module, name) == register {
+                "waits/remote.rs"
+            } else {
+                "talk.rs"
+            };
+            if path == src.join(door) {
+                continue;
+            }
             assert!(
                 !code.contains(&format!("{module}::{name}(")),
-                "{} calls {module}::{name}; an Agent talks through talk.rs",
+                "{} calls {module}::{name}; only {door} does",
                 path.display()
             );
             let named = |names: &&str| {
@@ -83,7 +90,7 @@ fn agents_talk_through_one_door() {
             };
             assert!(
                 !imports.iter().any(named),
-                "{} imports {module}::{name}; an Agent talks through talk.rs",
+                "{} imports {module}::{name}; only {door} does",
                 path.display()
             );
         }
@@ -787,6 +794,7 @@ fn each_word_another_project_carries_here_has_its_door() {
             "queued.rs",
         ]
         .contains(&&*name)
+            || in_src(&path).starts_with("elsewhere/")
         {
             assert!(
                 !code.contains("schemars(skip)"),

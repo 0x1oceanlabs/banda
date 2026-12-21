@@ -42,8 +42,7 @@
 //! [`TASK`], and as a turn of it ends its Agent is told how, once
 //! ([`turn_ended`]). A Task of another Project of this machine is waited
 //! on so too: its Project keeps who watches it and carries the news here
-//! ([`crate::elsewhere`], which calls [`on_a_task`] and
-//! [`ended_elsewhere`]).
+//! ([`watch`] and [`ended_elsewhere`], ADR 0212).
 //!
 //! A Task waits on a time so too (#3300): its Agent asks with `wait`
 //! ([`on_time`]), the subject is the wait's words under the source
@@ -68,8 +67,10 @@
 //! the Person's again.
 
 mod own;
+mod remote;
 
 pub use own::{Asked, WaitAsk, Waiting, owed, read, timed, worded};
+pub use remote::{ended_elsewhere, watch};
 
 use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn, Wake};
 use crate::notices::{post, put};
@@ -140,6 +141,7 @@ pub fn on_task(
     if store::thread(tx.sql(), on)?.is_none() {
         return Err(Refusal::not_found("There is no such Task in this Project.").into());
     }
+    store::forget_watches(tx.sql(), thread, &on.to_string())?;
     on_a_task(tx, by, thread, on, to)?;
     store::goes_on(tx.sql(), on)
 }
@@ -147,7 +149,7 @@ pub fn on_task(
 /// `thread`'s Agent waits for a turn of `on`, a Task of this Project or
 /// of another, which keeps that it is watched and carries its news here;
 /// what it means to do then, `to`, stays here.
-pub fn on_a_task(
+fn on_a_task(
     tx: &mut Tx<'_>,
     by: Participant,
     thread: ThreadId,
@@ -157,18 +159,6 @@ pub fn on_a_task(
     let subject = on.to_string();
     wait(tx, by, thread, (TASK, &subject, None), Some(LASTS))?;
     store::keep_words(tx.sql(), thread, (TASK, &subject), to)
-}
-
-/// `thread` waits on `on`, a Task of another Project, no more, and is
-/// told nothing: [`ended_elsewhere`] without its line, as no one watches
-/// there and the refusal its Agent gets says so.
-pub fn unwatched(
-    tx: &mut Tx<'_>,
-    by: Participant,
-    thread: ThreadId,
-    on: ThreadId,
-) -> Result<(), Error> {
-    wait(tx, by, thread, (TASK, &on.to_string(), None), None)
 }
 
 /// `agent` waits on `time` for its own Task, to do what its words say
@@ -250,48 +240,6 @@ pub fn stopped(tx: &mut Tx<'_>, by: Participant, turn: &store::Turn) -> Result<(
     off(tx, by, turn.thread, named).map(drop)
 }
 
-/// A turn of `on`, a Task of another Project, ended, or it went from
-/// there, as `news` says; with none, its answer came by itself, or no
-/// one watches there: `thread`, if it waits on it still, is told, and
-/// waits on it no longer. Of a Task that is this Project's by
-/// now, as one moved here, the word is late: its turns end here. An Arc
-/// that pointed at the Question whose answer that turn took, `follows`, is
-/// told though it waits on nothing, once for the turn (#4673).
-pub fn ended_elsewhere(
-    tx: &mut Tx<'_>,
-    by: Participant,
-    thread: ThreadId,
-    on: ThreadId,
-    news: Option<&str>,
-    follows: Option<TurnId>,
-) -> Result<(), Error> {
-    if store::thread(tx.sql(), on)?.is_some() {
-        return Ok(());
-    }
-    let first = match follows {
-        Some(turn) => wakes::first_of_answer(tx, thread, on, turn)?,
-        None => false,
-    };
-    let subject = on.to_string();
-    let waiting = store::waiting(tx.sql(), TASK, &subject)?;
-    let to = match waiting.into_iter().find(|(w, ..)| *w == thread) {
-        Some((.., to)) => to,
-        None if first => None,
-        None => return Ok(()),
-    };
-    let meant = meant(None, to.as_deref());
-    // Its answer came by itself, or what it replied is left out: what its
-    // Agent meant to do is told still.
-    let ended = format!("The watch on Task {on} ended.");
-    if let Some(reads) = news.or((!meant.is_empty()).then_some(ended.as_str())) {
-        // Its Person reads the same whatever came: what came is that
-        // Project's word, or was left out.
-        let says = of_task("ended its turn or left");
-        tell_both(tx, thread, &says, Some(reads), Some(on), &meant, None)?;
-    }
-    wait(tx, by, thread, (TASK, &subject, None), None)
-}
-
 /// `turn`, which ran, ended in `state`, for `reason`: each Task that
 /// waits on its Task is told how, with its last reply, once, and waits on
 /// it no longer. A message taken back or stopped before its turn began
@@ -308,21 +256,26 @@ pub fn turn_ended(
     reason: Option<&str>,
 ) -> Result<(), Error> {
     let subject = turn.thread.to_string();
-    let mut waiting = store::waiting(tx.sql(), TASK, &subject)?;
+    let mut waiting: Vec<_> = store::waiting(tx.sql(), TASK, &subject)?
+        .into_iter()
+        .map(|(waiter, _, to)| (waiter, to, true))
+        .collect();
     let mut watching = store::take_watchers(tx.sql(), turn.thread)?;
     // The Arcs that follow its answer; another Project's are told from
     // the outbox as its watchers.
     let mut follows = Vec::new();
     for arc in store::take_followers(tx.sql(), turn)? {
         if store::thread(tx.sql(), arc.thread)?.is_none() {
-            if !watching.contains(&arc) {
-                watching.push(arc);
+            if !watching.iter().any(|(watcher, _)| *watcher == arc) {
+                watching.push((arc, None));
             }
             follows.push(arc);
         } else if wakes::first_of_answer(tx, arc.thread, turn.thread, turn.id)?
             && !waiting.iter().any(|(waiter, ..)| *waiter == arc.thread)
         {
-            waiting.push((arc.thread, None, None));
+            // The Arc follows this answer without a local wait. Leave
+            // any remote request for news from the old Project.
+            waiting.push((arc.thread, None, false));
         }
     }
     if waiting.is_empty() && watching.is_empty() {
@@ -343,7 +296,7 @@ pub fn turn_ended(
         of_task("answered it"),
         watch_ended(&title, turn.thread, "answered you"),
     );
-    for (waiter, _, to) in waiting {
+    for (waiter, to, ends_wait) in waiting {
         let meant = meant(None, to.as_deref());
         // Its answer comes whole by itself; what its Agent meant to do is
         // told beside it.
@@ -360,7 +313,9 @@ pub fn turn_ended(
                 None,
             )?;
         }
-        wait(tx, by, waiter, (TASK, &subject, None), None)?;
+        if ends_wait {
+            wait(tx, by, waiter, (TASK, &subject, None), None)?;
+        }
     }
     let news = told.1;
     let asked = match turn.opener {
@@ -369,10 +324,10 @@ pub fn turn_ended(
         }
         _ => None,
     };
-    for watcher in watching {
+    for (watcher, watch) in watching {
         let news = (asked != Some(watcher)).then_some(news.as_str());
         let follows = follows.contains(&watcher).then_some(turn.id);
-        elsewhere::end_watch(tx, turn.agent, turn.thread, watcher, news, follows)?;
+        elsewhere::end_watch(tx, turn.agent, turn.thread, (watcher, watch), news, follows)?;
     }
     Ok(())
 }

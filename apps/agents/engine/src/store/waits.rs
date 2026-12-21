@@ -1,9 +1,10 @@
 //! What a Task waits on (ADR 0159): `agents_waits`, the rows of the
 //! context `crate::waits`.
 
+use crate::elsewhere::{Place, RemoteWatch, WatchSeriesId};
 use crate::model::{ThreadId, WaitsOn};
-use banda_kernel::Error;
-use rusqlite::{Connection, params};
+use banda_kernel::{Error, ProjectId};
+use rusqlite::{Connection, OptionalExtension, params};
 
 /// Keeps that `thread` waits on `subject` of `source`'s facts, called
 /// `label` where it shows, from `now`, for `lasts` milliseconds with no
@@ -27,12 +28,153 @@ pub fn keep_wait(
             params![thread, source, subject, now, label, lasts, until],
         )?
     } else {
+        if source == crate::waits::TASK {
+            forget_watches(sql, thread, subject)?;
+        }
         sql.execute(
             "DELETE FROM agents_waits WHERE thread = ?1 AND source = ?2 AND subject = ?3",
             params![thread, source, subject],
         )?
     };
     Ok(changed > 0)
+}
+
+/// The wait ended or the new watch is local. A registration still
+/// crossing the network can no longer undo it.
+pub fn forget_watches(sql: &Connection, thread: ThreadId, subject: &str) -> Result<(), Error> {
+    sql.execute(
+        "DELETE FROM agents_remote_waits WHERE thread = ?1 AND subject = ?2",
+        params![thread, subject],
+    )?;
+    Ok(())
+}
+
+/// A wait kept before ADR 0212 has no request number.
+pub struct RemoteWait {
+    pub words: Option<String>,
+    pub latest: Option<Request>,
+}
+
+/// One request to watch another Project's Task. The newest number for
+/// the pair belongs to the live wait. Earlier ones can still have news
+/// on the way.
+pub struct Request {
+    pub watch: RemoteWatch,
+    pub project: ProjectId,
+    pub numbered: Option<bool>,
+}
+
+/// Only new requests take the new series. Replies to requests that
+/// were in the backup still match the rows they were sent for.
+pub fn begin_watch_series(sql: &Connection) -> Result<WatchSeriesId, Error> {
+    let series = WatchSeriesId::new();
+    sql.execute(
+        "INSERT OR REPLACE INTO agents_watch_series (seen, id) VALUES (0, ?1)",
+        [series],
+    )?;
+    Ok(series)
+}
+
+/// A live registration is the first we hear of a peer's new series.
+/// Replaying a registration cannot put a superseded series last again.
+/// Neither machine's clock decides the order.
+pub(super) fn accept_series(
+    sql: &Connection,
+    thread: ThreadId,
+    project: ProjectId,
+    series: WatchSeriesId,
+) -> Result<bool, Error> {
+    let key = params![thread, project, series];
+    sql.execute(
+        "INSERT INTO agents_watch_series (thread, project, id) VALUES (?1, ?2, ?3)
+         ON CONFLICT (thread, project, id) DO NOTHING",
+        key,
+    )?;
+    Ok(sql.query_row(
+        "SELECT id = ?3 FROM agents_watch_series
+         WHERE thread = ?1 AND project = ?2 ORDER BY seen DESC LIMIT 1",
+        key,
+        |row| row.get(0),
+    )?)
+}
+
+pub fn begin_watch(sql: &Connection, thread: ThreadId, on: Place) -> Result<RemoteWatch, Error> {
+    // Two upgrades of the same older backup can both start at one.
+    // Give each store its own series even on the first request.
+    let series = sql
+        .query_row(
+            "SELECT id FROM agents_watch_series WHERE seen = 0",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?
+        .map_or_else(|| begin_watch_series(sql), Ok)?;
+    let number = sql.query_row(
+        "INSERT INTO agents_remote_waits (thread, subject, project, series)
+         VALUES (?1, ?2, ?3, ?4) RETURNING number",
+        params![thread, on.thread, on.project, series],
+        |row| row.get(0),
+    )?;
+    Ok(RemoteWatch { number, series })
+}
+
+/// A reply that crossed an end or a cancellation changes no later wait.
+pub fn watch_agreed(sql: &Connection, watch: RemoteWatch, numbered: bool) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_remote_waits SET numbered = ?3 WHERE number = ?1 AND series = ?2",
+        params![watch.number, watch.series, numbered],
+    )?;
+    Ok(())
+}
+
+/// Read just this pair, including the words of an unnumbered wait.
+pub fn remote_wait(
+    sql: &Connection,
+    thread: ThreadId,
+    subject: ThreadId,
+) -> Result<Option<RemoteWait>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT w.words, r.number, r.project, r.numbered, r.series
+         FROM agents_waits w LEFT JOIN agents_remote_waits r
+           ON r.thread = w.thread AND r.subject = w.subject
+         WHERE w.thread = ?1 AND w.source = ?2 AND w.subject = ?3
+         ORDER BY r.number DESC LIMIT 1",
+            params![thread, crate::waits::TASK, subject],
+            |row| {
+                let latest = match row.get(1)? {
+                    Some(number) => Some(Request {
+                        watch: RemoteWatch {
+                            number,
+                            series: row.get(4)?,
+                        },
+                        project: row.get(2)?,
+                        numbered: row.get(3)?,
+                    }),
+                    None => None,
+                };
+                Ok(RemoteWait {
+                    words: row.get(0)?,
+                    latest,
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// Take a superseded request only from the Project it was sent to,
+/// even on a retry under a fresh command ID.
+pub fn take_earlier_watch(
+    sql: &Connection,
+    thread: ThreadId,
+    on: Place,
+    watch: RemoteWatch,
+) -> Result<bool, Error> {
+    Ok(sql.execute(
+        "DELETE FROM agents_remote_waits
+         WHERE number = ?1 AND series = ?2 AND thread = ?3 AND subject = ?4 AND project = ?5",
+        params![watch.number, watch.series, thread, on.thread, on.project],
+    )? == 1)
 }
 
 /// Keeps what `thread`'s Agent means to do as its wait on `subject` of
@@ -116,11 +258,20 @@ pub type Waiter = (ThreadId, Option<String>, Option<String>);
 
 /// The Tasks that wait on `subject` of `source`'s facts, the first to
 /// wait first, each with its wait's label, if its App gave one, and what
-/// its Agent meant to do as it ends, if it said.
+/// its Agent meant to do as it ends, if it said. A Task that just
+/// arrived here may still have a remote watch awaiting move news.
+/// Its local turns cannot take that watch.
 pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<Waiter>, Error> {
     let mut statement = sql.prepare(
-        "SELECT thread, label, words FROM agents_waits WHERE source = ?1 AND subject = ?2 ORDER BY set_at, rowid",
+        "SELECT thread, label, words FROM agents_waits w
+         WHERE source = ?1 AND subject = ?2
+           AND (source != ?3 OR NOT EXISTS (
+               SELECT 1 FROM agents_remote_waits r WHERE r.thread = w.thread AND r.subject = w.subject
+           ))
+         ORDER BY set_at, rowid",
     )?;
-    let threads = statement.query_map(params![source, subject], |row| row.try_into())?;
+    let threads = statement.query_map(params![source, subject, crate::waits::TASK], |row| {
+        row.try_into()
+    })?;
     Ok(threads.collect::<Result<_, _>>()?)
 }

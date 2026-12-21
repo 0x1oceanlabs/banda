@@ -295,7 +295,8 @@ pub async fn wait(
     (project, thread, to): (Option<ProjectId>, ThreadId, Option<String>),
 ) -> Result<Waiting, Refusal> {
     if let Some(project) = other(call, project) {
-        return elsewhere::watch(call, agent, project, thread, to).await;
+        let on = elsewhere::Place { project, thread };
+        return waits::watch(call, agent, on, to).await;
     }
     let author = call.participant();
     call.command(move |tx| {

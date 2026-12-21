@@ -761,7 +761,7 @@ banda_kernel::methods! {
         command answered(elsewhere::Answered) -> (), Write;
         /// A Task of another Project waits for a turn of
         /// one of this Project's to end, carried here as `asked` is.
-        command watched(elsewhere::Watched) -> Waiting, Write;
+        command watched(elsewhere::Watched) -> elsewhere::Watching, Write;
         /// A turn of another Project's Task ended, or the Task left it,
         /// for one of this Project's that waits for it, carried here as
         /// `asked` is.
@@ -2280,7 +2280,11 @@ impl Agents {
             .await
     }
 
-    async fn watched(&self, call: Call, watched: elsewhere::Watched) -> Result<Waiting, Refusal> {
+    async fn watched(
+        &self,
+        call: Call,
+        watched: elsewhere::Watched,
+    ) -> Result<elsewhere::Watching, Refusal> {
         elsewhere::watched(call, watched).await
     }
 
