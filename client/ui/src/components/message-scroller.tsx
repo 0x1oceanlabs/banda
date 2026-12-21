@@ -28,7 +28,8 @@ function onBar(bar: Element, deltaY: number) {
   const view = bar.parentElement?.querySelector(
     ":scope > [data-slot=message-scroller-viewport]"
   )
-  if (view) tell(view, deltaY)
+  // A wheel that goes no way up or down still stops, and holds nothing.
+  if (view) tell(view, deltaY || -1)
 }
 
 function MessageScroller({
@@ -173,21 +174,19 @@ function MessageScrollerButton({
  * its viewport, so it is told by a wheel that moves nothing. `up` says
  * the move it tells of goes up, as a Thread's place hears a hand's
  * (ADR 0094, decision 2).
- *
- * Our patch of it holds a stop that tells no move, as what opens tells,
- * until its content's end moves, or its view moves off the end: still at
- * the end till then, it would take its next measure for their coming
- * back, and what opens would pull the view (#4891). A move that leaves it
- * at the end, as the browser keeps its place while what is below
- * changes, holds it still. A stop with `up`, a hand's wheel, or one that
- * goes down, is as it was: back at the end, it follows again.
+ * Without `up`, as what opens tells it, the stop holds while the view
+ * stays at the end and the content's end does not move (#4891).
  */
 function stopFollowing(from: Element, up = false) {
   const view = from.closest("[data-slot=message-scroller-viewport]")
   if (view) tell(view, up ? -1 : 0)
 }
 
-/** Tells the scroller whose viewport is `view` of a move by `deltaY`. */
+/** Tells the scroller whose viewport is `view` of a move by `deltaY`.
+ * Our patch of it holds a stop told with 0 while the view stays at its
+ * end and its content's end does not move: still at the end, it would take
+ * its next measure for the Person's coming back, and what opens would
+ * pull the view. Any other stops as a hand's wheel does. */
 function tell(view: Element, deltaY: number) {
   view.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY }))
 }
