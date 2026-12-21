@@ -4,7 +4,8 @@
  * asks for Working. The action leaves the tab here and shows the sidebar;
  * the Sidebar, as it is drawn or while it shows, takes it once, shows the
  * tab and gives its list the focus once the tab is drawn. Plain
- * `sidebar.show`, a notice's, asks no tab and takes no focus.
+ * `sidebar.show`, a notice's, asks no tab and takes no focus; in a narrow
+ * window the list then has it all the same, in the card's place (#4823).
  * `sidebar.focus` (#4225) asks for the list as it is (`askList`): the
  * same road, with no tab to show, and the pick on the open Task's card.
  */

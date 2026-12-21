@@ -25,6 +25,12 @@ export function closeTop(layer: Layer): boolean {
   return top.close(layer)
 }
 
+/** What draws it stands in the Panes' place, under the Top layer: as it
+ * comes, the keys go there (`Stack.settle`). */
+export function useTopSettles() {
+  useEffect(() => top.settle(), [])
+}
+
 /** The Window's root has the stack follow the page while it lives. */
 export function useTopFollows() {
   useEffect(() => top.follow(), [])

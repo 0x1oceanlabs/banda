@@ -42,6 +42,7 @@ import { Bell } from "../bar/bell/Bell"
 import { usePhone } from "../phone"
 import { AskedTrust } from "../trust/TrustCard"
 import { FLOATING } from "../window/Peek"
+import { useTopSettles } from "../window/top"
 import type { Sides } from "./sides"
 import { pointerSlide } from "./slide"
 
@@ -94,6 +95,7 @@ function Sidebar({ docked, sides, ...shown }: SideProps) {
     return (
       <Dismiss value={docked.hideOver}>
         <List {...list} hiding={false} place="across" />
+        <Settles />
       </Dismiss>
     )
   return (
@@ -110,6 +112,12 @@ function Sidebar({ docked, sides, ...shown }: SideProps) {
       />
     </>
   )
+}
+
+/** The list across the card took its place, and its keys (#4823). */
+function Settles() {
+  useTopSettles()
+  return null
 }
 
 /** The sidebar hidden: nothing of it, but the window's left edge, which
@@ -170,6 +178,8 @@ const List = memo(function List({
     <aside
       data-next-side=""
       data-sidebar=""
+      // It has the keys there, but on a phone, which has none.
+      data-across={place === "across" && !phone ? "" : undefined}
       aria-label="Sidebar"
       className={cn(
         "flex shrink-0 flex-col pb-1 pl-1",

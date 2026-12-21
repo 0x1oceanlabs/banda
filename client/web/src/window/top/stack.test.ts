@@ -283,6 +283,52 @@ test("under the open overview the tiles take no keys: it does", () => {
   expect(document.activeElement).toBe(overview)
 })
 
+/** The list of Tasks across the card, in a narrow window. */
+const across = () =>
+  put(put(document.body, "aside", { "data-across": "" }), "div", {
+    role: "listbox",
+  })
+
+test("the list across the card has the keys the Panes under it had, or a button in the Bar, and keeps them where it has them already (#4823)", () => {
+  const { message } = pane()
+  message.focus()
+  const list = across()
+  stack.settle()
+  expect(document.activeElement).toBe(list)
+  put(document.body, "button").focus()
+  stack.settle()
+  expect(document.activeElement).toBe(list)
+  const field = put(list, "input")
+  field.focus()
+  stack.settle()
+  expect(document.activeElement).toBe(field)
+})
+
+test("a part that takes the keys keeps them as the list comes across the card under it, and gives them to the list as it goes (#4823)", () => {
+  const { message } = pane()
+  message.focus()
+  const settings = show("sheet", { layer: "sheet" })
+  const list = across()
+  stack.settle()
+  expect(document.activeElement).toBe(settings.root)
+  settings.drop()
+  expect(document.activeElement).toBe(list)
+})
+
+test("a dialog that is no part of the stack keeps the keys as the list comes; one that fades does not (#4823)", () => {
+  const list = across()
+  const dialog = put(document.body, "div", {
+    role: "dialog",
+    "data-open": "",
+  })
+  dialog.focus()
+  stack.settle()
+  expect(document.activeElement).toBe(dialog)
+  dialog.removeAttribute("data-open")
+  stack.settle()
+  expect(document.activeElement).toBe(list)
+})
+
 test("the Drawer's own tile is the Drawer's, not the Pane in front", () => {
   const { message } = pane()
   message.focus()
