@@ -19,12 +19,14 @@ steps: Array<SetupStep>,
  */
 running: boolean, 
 /**
- * Whether a Thread can start on it, as far as Banda can tell: it is
- * on this computer and does not say that no one is signed in, or it
- * says no steps and is the Person's own to set up. One that does
- * not say who is signed in counts as ready. Git is no part of it.
+ * Installed and confirmed signed in, or the Person's own Harness
+ * with no setup steps. Git is no part of it.
  */
 ready: boolean, 
+/**
+ * The CLI is installed but its sign-in could not be checked.
+ */
+sign_in_unknown?: boolean, 
 /**
  * The last of what the step that runs, or the one that failed,
  * printed: an installer's lines, a sign-in's link.

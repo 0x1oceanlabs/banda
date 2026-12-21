@@ -684,8 +684,8 @@ impl HarnessesModule {
         call: Call,
         OneHarness { harness }: OneHarness,
     ) -> Result<Stream, Refusal> {
-        let (accounts, list) = (&self.accounts, &self.harnesses);
-        (self.setups.watch(accounts, list, call, &harness)).await
+        self.setups
+            .watch(self.accounts.clone(), &self.harnesses, call, &harness)
     }
     async fn setup_cancel(
         &self,

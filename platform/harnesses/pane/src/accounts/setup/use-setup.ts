@@ -15,7 +15,8 @@ const NONE: Setups = {}
  */
 export function useSetups(
   engine: Engine,
-  harnesses: readonly string[]
+  harnesses: readonly string[],
+  retry = 0
 ): Setups {
   const key = harnesses.join("\n")
   const [held, setHeld] = useState<{ engine: Engine; all: Setups }>()
@@ -41,7 +42,7 @@ export function useSetups(
       )
     )
     return () => stops.forEach((stop) => stop())
-  }, [engine, key])
+  }, [engine, key, retry])
   return useMemo(() => {
     if (held?.engine !== engine || !key) return NONE
     const asked = key.split("\n").filter((harness) => held.all[harness])
@@ -52,16 +53,22 @@ export function useSetups(
 /** One Harness's setup; `undefined` asks nothing. */
 export function useSetup(
   engine: Engine,
-  harness: string | undefined
+  harness: string | undefined,
+  retry = 0
 ): Setup | undefined {
   const one = useMemo(() => (harness ? [harness] : []), [harness])
-  const all = useSetups(engine, one)
+  const all = useSetups(engine, one, retry)
   return harness ? all[harness] : undefined
 }
 
 /** An offer has no setup stream until its entry exists. Disabled
  * Accounts stay in Settings. A second enabled profile may already work. */
-export type SetupRowOf = { account: HarnessView; setup?: Setup; note?: string }
+export type SetupRowOf = {
+  account: HarnessView
+  setup?: Setup
+  note?: string
+  checking?: boolean
+}
 
 export function connectRows(list: AccountList, all: Setups, open?: string) {
   const rows: SetupRowOf[] = []
@@ -74,11 +81,12 @@ export function connectRows(list: AccountList, all: Setups, open?: string) {
     const account = group.accounts.find((one) => one.enabled)
     if (!account) continue
     const setup = all[account.id]
-    // list_changed can arrive before the first setup of the new entry.
-    // Keep its row in place until the sheet can open.
-    if (setup?.steps.length || (!setup && account.id === open))
-      rows.push({ account, setup, note })
+    // An unanswered watch is not an offer to add an existing entry.
+    if (!setup) rows.push({ account, note, checking: true })
+    else if (setup.steps.length) rows.push({ account, setup, note })
   }
+  // Engines from before setup have no answers or offers.
+  if (rows.every((row) => row.checking)) return []
   if (
     !rows.some((row) => row.account.id === open) &&
     list.accounts.some((one) => one.enabled && all[one.id]?.ready)
@@ -92,8 +100,8 @@ export function connectRows(list: AccountList, all: Setups, open?: string) {
  * 6): one for each Harness Banda can set up, while no entry on the machine
  * is ready, and while a row's sheet is open, so the one that made its
  * Harness ready can say so. None otherwise. Only the entry the Thread
- * starts on is asked until that one is found not ready; then every entry
- * that is on, as a second account may be the one signed in.
+ * starts on is asked first. If it is not ready or slow to answer,
+ * ask the others too. A second account may be the one signed in.
  */
 export function useConnect(
   engine: Engine,
@@ -102,38 +110,57 @@ export function useConnect(
 ) {
   const [sheet, setSheet] = useState<{ engine: Engine; id: string }>()
   const open = sheet?.engine === engine ? sheet.id : undefined
-  const own = useSetup(engine, startsOn)
-  const watching = open !== undefined || own?.ready === false
+  const [attempt, setAttempt] = useState<{ engine: Engine; id: string }>()
+  const [retry, setRetry] = useState(0)
+  const own = useSetup(engine, startsOn, retry)
+  const [late, setLate] = useState<{ engine: Engine; id: string }>()
+  useEffect(() => {
+    if (!startsOn || own) return
+    // Give a working default the fast path without holding all other
+    // choices behind a CLI that may take minutes to start.
+    const timer = setTimeout(() => setLate({ engine, id: startsOn }), 1000)
+    return () => clearTimeout(timer)
+  }, [engine, startsOn, own])
+  const watching =
+    open !== undefined ||
+    own?.ready === false ||
+    (!own && late?.engine === engine && late.id === startsOn)
   const ids = useMemo(
     () =>
       watching
-        ? (list?.accounts ?? []).filter((one) => one.enabled).map((o) => o.id)
+        ? (list?.accounts ?? [])
+            .filter((one) => one.enabled && one.id !== startsOn)
+            .map((o) => o.id)
         : [],
-    [watching, list]
+    [watching, list, startsOn]
   )
-  const all = useSetups(engine, ids)
-  // What the Person did elsewhere, an install or a sign-in in a terminal,
-  // is found when they come back: asked, the engine tells its watchers.
-  const again = useCallback(
-    () =>
-      Promise.all(
-        ids.map((harness) => engine.call("harnesses.setup", { harness }))
-      ),
-    [engine, ids]
-  )
+  const rest = useSetups(engine, ids, retry)
+  // Opening the streams asks the engine to check again. It also recovers
+  // a stream that ended or was refused and has no more updates to send.
+  const again = useCallback(() => setRetry((n) => n + 1), [])
   useEffect(() => {
-    if (!ids.length) return
-    const focus = () => void again().catch(() => {})
-    window.addEventListener("focus", focus)
-    return () => window.removeEventListener("focus", focus)
-  }, [again, ids])
-  if (!list || !watching || (!open && ids.some((id) => !all[id])))
+    if (!watching) return
+    window.addEventListener("focus", again)
+    return () => window.removeEventListener("focus", again)
+  }, [again, watching])
+  if (
+    !list ||
+    !watching ||
+    (attempt?.engine === engine &&
+      attempt.id === startsOn &&
+      own?.sign_in_unknown)
+  )
     return undefined
+  const all = startsOn && own ? { ...rest, [startsOn]: own } : rest
   const rows = connectRows(list, all, open)
   if (!rows.length) return undefined
   return {
     rows,
     again,
+    onTry: (id: string) => {
+      setAttempt({ engine, id })
+      setSheet(undefined)
+    },
     open: rows.some((row) => row.account.id === open) ? open : undefined,
     onSheet: (id: string, show: boolean) => {
       if (show) setSheet({ engine, id })

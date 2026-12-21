@@ -657,6 +657,14 @@ impl Accounts {
         self.account_in(call.project(), harness).await
     }
 
+    /// Some adapters report sign-in only at startup. A recheck after an
+    /// external sign-in needs a fresh report. Leave an active login alone.
+    pub(crate) async fn refresh_sign_in(&self, project: &ModuleProject, harness: &str) {
+        self.hosts
+            .let_go_if(project.id(), harness, |asker| asker.idle_since().is_some())
+            .await;
+    }
+
     /// [`Accounts::account`] in `project`, the machine's: what a setup
     /// asks, which no call waits for.
     pub(crate) async fn account_in(

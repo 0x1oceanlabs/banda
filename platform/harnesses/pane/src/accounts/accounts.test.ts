@@ -205,7 +205,10 @@ test("first setup offers the full catalog for a clean install and a saved two-en
   expect(offered[3]?.setup).toBeUndefined()
   // The list can update before the new setup stream answers.
   const added = { ...list, accounts: accounts.slice(0, 3) }
-  expect(connectRows(added, first, "antigravity")[2]).toEqual(offered[2])
+  expect(connectRows(added, first, "antigravity")[2]).toEqual({
+    ...offered[2],
+    checking: true,
+  })
   expect(connectRows(added, setups, "antigravity")[2]).toEqual(clean[2])
 })
 
@@ -258,4 +261,25 @@ test("adding calls only the selected machine's settings writer and passes a refu
       },
     ],
   ])
+})
+
+test("an unanswered setup does not hide another row or offer to add an existing entry", () => {
+  const first = entry("slow", "slow")
+  const second = entry("working", "working")
+  const list = { at: 1, accounts: [first, second], harnesses: [] }
+  expect(connectRows(list, {})).toEqual([])
+  const working = waiting(second.id)
+  expect(connectRows(list, { working })).toEqual([
+    { account: first, checking: true },
+    { account: second, setup: working },
+  ])
+  expect(connectRows(list, { working: { ...working, ready: true } })).toEqual(
+    []
+  )
+  expect(
+    connectRows(list, {
+      slow: { ...waiting(first.id), sign_in_unknown: true },
+      working,
+    })
+  ).toHaveLength(2)
 })

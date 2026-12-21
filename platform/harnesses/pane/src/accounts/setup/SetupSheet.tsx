@@ -21,6 +21,7 @@ export function SetupSheet({
   open,
   onOpenChange,
   done,
+  onTry,
   note,
 }: {
   engine: Engine
@@ -30,6 +31,7 @@ export function SetupSheet({
   open: boolean
   onOpenChange: (open: boolean) => void
   note?: string
+  onTry?: () => void
   /** What the button says once it is ready. */
   done?: string
 }) {
@@ -44,26 +46,36 @@ export function SetupSheet({
       open={open}
       onOpenChange={onOpenChange}
       start={rowOf(setup).button ?? "Set up"}
-      onStart={() => engine.call("harnesses.setup_start", { harness })}
+      onStart={() =>
+        setup.sign_in_unknown
+          ? engine.call("harnesses.setup", { harness })
+          : engine.call("harnesses.setup_start", { harness })
+      }
       onStop={() => engine.call("harnesses.setup_cancel", { harness })}
       done={done}
       alone={HISTORY}
       foot={setup.login ? "Banda never sees your password." : note}
     >
       {(act, busy) =>
-        setup.login && (
-          <SignInReply
-            links={output.links}
-            busy={busy}
-            onReply={(text) =>
-              act(() =>
-                engine.call("harnesses.login_input", {
-                  login: setup.login!,
-                  text: `${text}\n`,
-                })
-              )
-            }
-          />
+        setup.sign_in_unknown && !setup.running && onTry ? (
+          <Button variant="outline" disabled={busy} onClick={onTry}>
+            Try this Agent anyway
+          </Button>
+        ) : (
+          setup.login && (
+            <SignInReply
+              links={output.links}
+              busy={busy}
+              onReply={(text) =>
+                act(() =>
+                  engine.call("harnesses.login_input", {
+                    login: setup.login!,
+                    text: `${text}\n`,
+                  })
+                )
+              }
+            />
+          )
         )
       }
     </Sheet>

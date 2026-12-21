@@ -39,6 +39,8 @@ export function rowOf(setup: Setup, machine?: string): RowWords {
     }
   }
   if (setup.ready) return { line: "Ready", tone: "ready" }
+  if (setup.sign_in_unknown)
+    return { line: "Couldn’t check sign-in", button: "Check again" }
   const stopped = stoppedAt(setup, HISTORY)
   if (stopped)
     return {
@@ -80,6 +82,11 @@ export function headOf(setup: Setup): { title: string; says: string } {
   if (setup.ready)
     return { title: `${name} is ready`, says: "You can write to it now." }
   const stopped = stoppedAt(setup, HISTORY)
+  if (setup.sign_in_unknown)
+    return {
+      title: "Couldn’t check sign-in",
+      says: `${name} · Installed. If you’ve signed in, check again.`,
+    }
   // What is, not what broke: the Person has lost nothing (#3369).
   if (stopped)
     return {

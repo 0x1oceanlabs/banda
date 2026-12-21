@@ -9,6 +9,8 @@ import { Button } from "@banda/ui/components/button"
 import { Emblem } from "@banda/ui/components/emblem"
 import { TONE } from "@banda/ui/lib/setup"
 import { cn } from "@banda/ui/lib/utils"
+import { toast } from "@banda/ui/components/sonner"
+import { problem } from "@banda/ui/lib/words"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { addBuiltIn } from "../accounts"
 import { useThisName } from "../Elsewhere"
@@ -28,6 +30,7 @@ type Shown = {
   onSheet: (open: boolean) => void
   /** Hears its sheet close on a Harness that is ready. */
   onReady?: () => void
+  onTry?: () => void
 }
 
 /** The row's one button, and the sheet it opens; nothing where there is
@@ -41,12 +44,19 @@ export function SetupAction({
   open,
   onSheet,
   onReady,
+  onTry,
   className,
   machine,
 }: Shown & { className?: string }) {
   const words = rowOf(setup)
   const show = (next: boolean) => {
     onSheet(next)
+    // Only the open sheet follows the result. A late reply must not
+    // select an Agent after the Person has moved on.
+    if (next && setup.sign_in_unknown && !setup.running)
+      void engine
+        .call("harnesses.setup", { harness: account.id })
+        .catch((error: unknown) => toast.error(problem(error)))
     if (!next && setup.ready) onReady?.()
   }
   return (
@@ -72,6 +82,7 @@ export function SetupAction({
           open
           onOpenChange={show}
           note={note}
+          onTry={onTry}
           done={done}
         />
       )}
@@ -87,6 +98,7 @@ export function ConnectAgent({
   open,
   onSheet,
   onReady,
+  onTry,
   again,
 }: {
   engine: Engine
@@ -94,7 +106,8 @@ export function ConnectAgent({
   open?: string
   onSheet: (id: string, show: boolean) => void
   onReady: (account: string) => void
-  again: () => Promise<unknown>
+  onTry: (account: string) => void
+  again: () => void
 }) {
   const machine = useThisName(engine)
   const { act, problem, busy } = useAct()
@@ -115,7 +128,7 @@ export function ConnectAgent({
         </p>
       </div>
       <ul className="flex flex-col divide-y rounded-card border bg-card">
-        {rows.map(({ account, setup, note }) => {
+        {rows.map(({ account, setup, note, checking }) => {
           const words = setup ? rowOf(setup, machine) : undefined
           const selected = open === account.id
           return (
@@ -135,7 +148,9 @@ export function ConnectAgent({
                   )}
                 >
                   {words?.line ??
-                    (selected ? "Waiting for " + machine : "Available to add")}
+                    (checking || selected
+                      ? "Waiting for " + machine
+                      : "Available to add")}
                 </p>
               </div>
               {setup ? (
@@ -148,9 +163,13 @@ export function ConnectAgent({
                   done="Write the first message"
                   open={selected}
                   onSheet={(show) => onSheet(account.id, show)}
+                  onTry={() => {
+                    onTry(account.id)
+                    onReady(account.id)
+                  }}
                   onReady={() => onReady(account.id)}
                 />
-              ) : (
+              ) : checking ? null : (
                 <Button
                   size="xs"
                   variant="outline"
@@ -172,13 +191,8 @@ export function ConnectAgent({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-muted-foreground">
         <span>You can add more in Settings → Agents.</span>
-        <Button
-          size="xs"
-          variant="ghost"
-          disabled={busy}
-          onClick={() => void act(again)}
-        >
-          {busy && !open ? "Checking…" : "Check again"}
+        <Button size="xs" variant="ghost" disabled={busy} onClick={again}>
+          Check all
         </Button>
       </div>
     </section>
