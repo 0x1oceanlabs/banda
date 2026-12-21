@@ -43,9 +43,10 @@ test.afterEach(async () => {
 
 /** Serves `pages` on 127.0.0.1, a `.bin` one as a file to save, its end
  * a second late where it is `.slow.bin`, and a `.js` one as a script;
- * returns its address. */
+ * a `.never` one is never answered. Returns its address. */
 async function serve(pages: Record<string, string>): Promise<string> {
   site = createServer((request, response) => {
+    if (request.url?.endsWith(".never")) return
     const body = pages[request.url ?? "/"]
     const file = request.url?.endsWith(".bin")
     const script = request.url?.endsWith(".js")
@@ -415,6 +416,72 @@ test("a click in a browser's page gives its Pane the focus in a Task's own windo
   await expect(alpha).toHaveAttribute("data-focused", "false")
   await popped.locator("[data-held-by]").click()
   await expect(alpha).toHaveAttribute("data-focused", "true")
+})
+
+test("a tab has one page, in the window that draws its Pane, and a lend of it ends as it goes out (#4802)", async () => {
+  const address = await serve({
+    "/": '<title>Alpha</title><a href="/beta">Beta</a>',
+    "/beta": "<title>Beta</title><p>The second page</p>",
+    "/endless": '<title>Endless</title><img src="/picture.never">',
+  })
+  window = await startWindow({ files: FREE })
+  const { app, page } = window
+  const { card, composer } = await cardTask(window, "hello")
+  const lent = await lentTab(window, `${address}/`)
+  // Read with no script in them: one that loads still runs none. One just
+  // made has no address yet.
+  const pagesNow = () =>
+    app.evaluate(({ webContents }) =>
+      webContents
+        .getAllWebContents()
+        .filter((contents) => contents.getType() === "webview")
+        .map(
+          (contents) => contents.getURL() && new URL(contents.getURL()).pathname
+        )
+    )
+  expect(await pagesNow()).toEqual(["/"])
+
+  // Out: Banda's window lets its page go, and the lend with it. The
+  // Agent hears so, and reaches neither page.
+  await composer.click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
+  await popped.waitForLoadState()
+  await expect(page.locator("webview")).toHaveCount(0)
+  await expect(popped.locator("webview")).toHaveCount(1)
+  await expect(
+    popped.getByText("The tab you lent closed. This Task no longer sees it.")
+  ).toBeVisible()
+  expect(await agentAnswers(window, "browser_tabs", {})).toEqual([])
+  const refused = await agentCalls(window, "browser_snapshot", { tab: lent })
+  expect(refused.isError).toBe(true)
+  expect(refused.content[0]!.text).toContain(`There is no tab ${lent}`)
+
+  // It goes elsewhere there; back, by its window closed, it stands where
+  // that window left it, with one page again.
+  await inPages(app, "document.querySelector('a').click()")
+  await expect(popped.getByRole("region", { name: "Beta" })).toBeVisible()
+  await expect.poll(pagesNow).toEqual(["/beta"])
+  await card.getByRole("button", { name: "Back here" }).first().click()
+  await expect(page.getByRole("region", { name: "Beta" })).toBeVisible()
+  await expect.poll(pagesNow).toEqual(["/beta"])
+
+  // Out again from a page that never ends loading: the tab goes on there.
+  await inPages(app, "location.href = '/endless'; 1")
+  await expect.poll(pagesNow).toEqual(["/endless"])
+  await composer.click()
+  const again = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  await expect(page.locator("webview")).toHaveCount(0)
+  await expect.poll(pagesNow).toEqual(["/endless"])
+
+  // Its tab closed there, no page of it runs on in that window either.
+  const there = await again
+  await there
+    .getByRole("button", { name: /^Close /, description: /^Close tab/ })
+    .click()
+  await expect.poll(pagesNow).toEqual([])
 })
 
 test("in the new window a Person's page keeps over its place as the card moves its Pane: along its row, behind another tab and below, the tiles' line, the side panel over the card and hidden, the zoom, the Agent's width and the window's size (#4378)", async () => {

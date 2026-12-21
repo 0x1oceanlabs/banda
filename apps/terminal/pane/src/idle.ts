@@ -20,7 +20,8 @@ export function heardRuns(terminal: TerminalId, title: Title): void {
 export const idle = (terminal: TerminalId): boolean =>
   runs.get(terminal) === false
 
-/** The terminal is gone. */
+/** The terminal is gone, or in a window of its own, which hears it: what
+ * this one heard last would say a program that runs there is none. */
 export const forgetRuns = (terminal: TerminalId): void => {
   runs.delete(terminal)
 }

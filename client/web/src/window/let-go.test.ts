@@ -1,17 +1,26 @@
+// @vitest-environment happy-dom
 import type { ProjectId } from "@banda/contract"
 import { HERE, type KeptHosts } from "@banda/core"
 import type { PaneState } from "@banda/ui/pane"
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import { expect, test, vi } from "vitest"
 import type { Entry, Workspaces } from "../tiling/model"
 
+const letGo: string[] = []
 vi.mock("../registry", () => ({
+  closedOf: ({ id }: Entry) => letGo.push(id),
+  identityOf: (pane: PaneState) => pane,
   runningOf: ({ args }: PaneState) => args.runs ?? [],
 }))
 
 vi.mock("@banda/ui/components/sonner", () => ({ toast: vi.fn() }))
 
 const { toast } = await import("@banda/ui/components/sonner")
-const { leavesRunning, readsOnly, toldWhere } = await import("./let-go")
+const { leavesRunning, readsOnly, toldWhere, usePanesLetGo } =
+  await import("./let-go")
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 const A = "a" as ProjectId
 const B = "b" as ProjectId
@@ -93,4 +102,35 @@ test("one who only reads is a viewer of this machine, as its engine says; not wh
   answer = Promise.reject(new Error("away"))
   expect(await readsOnly(kept)).toBe(false)
   expect(asked).toEqual(Array(3).fill(`${HERE} members.list`))
+})
+
+test("a Pane that goes to a window of its own is let go of here once, with no word that it closed (#4802)", async () => {
+  vi.mocked(toast).mockClear()
+  const kept = { hostOf: () => "box" } as unknown as KeptHosts
+  const root = createRoot(document.createElement("div"))
+  function Here({ standing, out }: { standing: Workspaces; out: string[] }) {
+    usePanesLetGo(standing, new Set(out), kept)
+    return null
+  }
+  const files = { ...entry(A, "files.files"), id: "files" }
+  const tab = (at: string) => entry(A, "browser.browser", { at, runs: ["1"] })
+  /** What is let go of as `out` are in windows of their own. */
+  const drawn = async (standing: Workspaces, ...out: string[]) => {
+    await act(async () => root.render(createElement(Here, { standing, out })))
+    return letGo.splice(0)
+  }
+  const both = showing(files, tab("a"))
+  expect(await drawn(both)).toEqual([])
+  expect(await drawn(both, "e1")).toEqual(["e1"])
+  // Drawn again meanwhile, and back.
+  expect(await drawn(both, "e1")).toEqual([])
+  expect(await drawn(both)).toEqual([])
+  expect(await drawn(both, "e1")).toEqual(["e1"])
+  // Its tab goes elsewhere there, which this window drew nothing of.
+  expect(await drawn(showing(files, tab("b")), "e1")).toEqual([])
+  // Back, it goes elsewhere here.
+  expect(await drawn(showing(files, tab("b")))).toEqual([])
+  expect(await drawn(showing(files, tab("c")))).toEqual(["e1"])
+  expect(toast).not.toHaveBeenCalled()
+  act(() => root.unmount())
 })

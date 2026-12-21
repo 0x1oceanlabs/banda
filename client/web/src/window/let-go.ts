@@ -1,33 +1,64 @@
 /**
  * A Pane that leaves every workspace lets its module let go of what this
  * device keeps for it, as the browser's views; one moved, or drawn still,
- * has not left. What its Project's engine keeps, that engine lets go of
- * by itself as the workspaces say the Pane left, as a terminal its shell
- * (P1-8); on another machine, this machine's engine carries the word
- * there, and keeps it while that machine is away (ADR 0182). The toast
- * says so then; and that it never reaches a machine in no network of
- * this one's, as one this device reaches only over ssh. It is said only of
- * what ran there for that Pane (`PaneKind.running`) and no Pane shows any
- * more: not as a tab goes to another address (#3765), nor of a file's Pane
- * or an empty tile, which leave nothing running (#3936). One who only
- * reads here closes no Pane of another machine, and is told of this
- * machine alone: they are told nothing (#3418).
+ * has not left. Each window does so for what it draws, so a Pane that goes
+ * to a window of its own, or is back, has left the other (#4802). What its
+ * Project's engine keeps, that engine lets go of by itself as the
+ * workspaces say the Pane left, as a terminal its shell (P1-8); on another
+ * machine, this machine's engine carries the word there, and keeps it
+ * while that machine is away (ADR 0182). The toast says so then; and that
+ * it never reaches a machine in no network of this one's, as one this
+ * device reaches only over ssh. It is said only of what ran there for that
+ * Pane (`PaneKind.running`) and no Pane shows any more: not as a tab goes
+ * to another address (#3765), nor of a file's Pane or an empty tile, which
+ * leave nothing running (#3936). One who only reads here closes no Pane of
+ * another machine, and is told of this machine alone: they are told
+ * nothing (#3418).
  */
-import { useEffect, useRef } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { HERE, type KeptHosts, paneHost } from "@banda/core"
 import { toast } from "@banda/ui/components/sonner"
 import { closedOf, identityOf, runningOf } from "../registry"
 import { yourRole } from "../settings/roles"
-import { entries, type Entry, left, type Workspaces } from "../tiling/model"
+import {
+  entries,
+  type Entry,
+  left,
+  leftOf,
+  type Workspaces,
+} from "../tiling/model"
 
-export function useLetsGo(standing: Workspaces, kept: KeptHosts): void {
+/** Lets go of what the module of each Pane keeps for it in this window,
+ * once it is not in `drawn`, all this window draws; none while the window
+ * does not know that. */
+export function useLetsGo(drawn: readonly Entry[] | undefined): void {
+  const before = useRef(drawn)
+  useEffect(() => {
+    if (!drawn) return
+    leftOf(before.current ?? [], drawn, identityOf).forEach(closedOf)
+    before.current = drawn
+  }, [drawn])
+}
+
+/** Banda's window lets go of its Panes, but for those `away` in windows
+ * of their own, and says of one that left where its close goes. */
+export function usePanesLetGo(
+  standing: Workspaces,
+  away: ReadonlySet<string>,
+  kept: KeptHosts
+): void {
+  useLetsGo(
+    useMemo(
+      () => entries(standing).filter(({ id }) => !away.has(id)),
+      [standing, away]
+    )
+  )
   const before = useRef(standing)
   useEffect(() => {
     // Asked once, however many Panes left at once.
     let reads: Promise<boolean> | undefined
     const onlyReads = () => (reads ??= readsOnly(kept))
     for (const entry of left(before.current, standing, identityOf)) {
-      closedOf(entry)
       const host = kept.hostOf(entry.project, paneHost(entry.pane))
       if (host && leavesRunning(entry, standing))
         void toldWhere(kept, host, onlyReads)

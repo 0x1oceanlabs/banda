@@ -74,6 +74,8 @@ test("Thread web links open in Banda, Ctrl+click externally, including a popped 
   await poppedLink.press("Enter")
   // Its browser came along with the Task, and the link opens beside it.
   await expect(popped.locator("webview")).toHaveCount(2)
+  // The Task's window has their pages, and Banda's none (#4802).
+  await expect(page.locator("webview")).toHaveCount(0)
   expect(await external()).toEqual([address, address])
   expect(popped.url()).toContain("#pane/")
 })
