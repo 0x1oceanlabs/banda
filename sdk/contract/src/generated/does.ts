@@ -58,6 +58,7 @@ export const DOES = {
   "agents.accounts": "read",
   "agents.changes": "read",
   "agents.search": "read",
+  "agents.search_for": "read",
   "agents.write": "act",
   "agents.touching": "read",
   "agents.doing": "read",

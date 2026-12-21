@@ -62,6 +62,7 @@ agents.retry	write	act	command	-	-	-	-
 agents.rewind	write	act	command	-	-	-	-
 agents.said	write	act	command	-	-	-	-
 agents.search	read	read	call	search	-	-	-
+agents.search_for	read	read	call	-	-	-	-
 agents.see_woke	write	act	command	-	-	-	-
 agents.send	write	act	command	send	-	-	-
 agents.set_inbound	manage	act	command	-	-	-	-

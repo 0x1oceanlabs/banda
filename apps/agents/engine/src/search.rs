@@ -25,8 +25,9 @@ use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use ts_rs::TS;
 
-/// What `agents.search` is asked: the words the Person typed, without the
-/// filters the window reads itself, and how many Threads at most.
+// A window asks it with the words its Person typed, without the filters
+// it reads itself.
+/// What `search` is asked: words, and how many Tasks at most.
 #[derive(Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct SearchAsk {
