@@ -351,3 +351,11 @@ test("an Agent's CLI or model name finds setup in Agents", () => {
     })
   }
 })
+
+test("a file's name finds all it holds, though no row says it (#4872)", () => {
+  const found = search("Tiling.toml ", true, true).map(({ row }) => row)
+  expect(found.map((row) => row.key)).toContain("rule")
+  expect(new Set(found.map((row) => row.file))).toEqual(
+    new Set(["tiling.toml"])
+  )
+})

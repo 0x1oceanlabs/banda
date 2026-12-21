@@ -482,8 +482,8 @@ const indexOf = (sections: Section[]) =>
 const INDEX = indexOf(SECTIONS)
 const INDEX_NEXT = indexOf(SECTIONS.map((section) => inNext(section)))
 
-/** The rows in any section that say `words`, as the window's machines
- * stand: `others`, another machine in `hosts.toml`; `next`, of the
+/** The rows in any section that say `words`, or whose file that names, as
+ * `tiling.toml`; as the window's machines stand: `others`, another machine in `hosts.toml`; `next`, of the
  * sections as the new window draws them. */
 export function search(
   words: string,
@@ -492,7 +492,9 @@ export function search(
 ): { section: Section; row: Row }[] {
   const wanted = words.trim().toLowerCase()
   return (next ? INDEX_NEXT : INDEX).filter(
-    (entry) => entry.words.includes(wanted) && (others || !entry.others)
+    (entry) =>
+      (entry.words.includes(wanted) || entry.row.file === wanted) &&
+      (others || !entry.others)
   )
 }
 
