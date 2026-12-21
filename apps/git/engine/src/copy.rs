@@ -144,8 +144,13 @@ impl Repo {
 
     /// Makes the Copy in `folder` again, which is gone, as one removed by
     /// hand, on the branch git last saw checked out there, else `made`
-    /// (`BadRef` when neither is here). What was committed comes back.
-    pub async fn copy_again(&self, folder: &Path, made: Option<&str>) -> Result<(), Failure> {
+    /// (`BadRef` when neither is here). What was committed comes back. Says
+    /// that branch, or none where the folder was put back meanwhile.
+    pub async fn copy_again(
+        &self,
+        folder: &Path,
+        made: Option<&str>,
+    ) -> Result<Option<String>, Failure> {
         let last = self.checked_out_at(folder).await?;
         let _ = git(&self.top, ["worktree", "prune"], self.asked()).await;
         let branches = self.branches().await?;
@@ -154,7 +159,7 @@ impl Repo {
             .ok_or(Failure(Reason::BadRef))?;
         // Put back by hand meanwhile: it is the Person's, as it is.
         if folder.exists() {
-            return Ok(());
+            return Ok(None);
         }
         let added = [
             "worktree".as_ref(),
@@ -180,7 +185,7 @@ impl Repo {
                 "a Copy made again did not take all its ignored files"
             );
         }
-        Ok(())
+        Ok(Some(branch.to_owned()))
     }
 
     /// The branch git last saw checked out in the worktree at `folder`,
@@ -534,13 +539,26 @@ impl banda_kernel::Copier for Worktrees {
         environment: Arc<dyn Environment>,
         copy: &banda_kernel::ProjectCopy,
     ) -> Result<(), Refusal> {
-        let repo = top_at(of, environment).await?;
-        match repo.copy_again(&copy.folder, copy.branch.as_deref()).await {
-            Err(Failure(Reason::BadRef)) => Err(Refusal::conflict(
-                "Its branch is not in the repository any more: there is nothing to make it again from.",
-            )),
-            again => Ok(again?),
+        let repo = top_at(of, environment.clone()).await?;
+        let made = match repo.copy_again(&copy.folder, copy.branch.as_deref()).await {
+            Err(Failure(Reason::BadRef)) => {
+                return Err(Refusal::conflict(
+                    "Its branch is not in the repository any more: there is nothing to make it again from.",
+                ));
+            }
+            again => again?,
+        };
+        // What a landing kept of it, where it was not made then (#4897):
+        // only in a folder made now, never in one put back by hand.
+        let Some(branch) = made else {
+            return Ok(());
+        };
+        let (folder, name) = (&copy.folder, &copy.name);
+        let laid = crate::backup::laid_again(&repo, folder, environment, name, &branch);
+        if let Err(refused) = laid.await {
+            tracing::warn!(copy = name, refused = %refused.message, "its kept work stays on its branch");
         }
+        Ok(())
     }
 
     async fn lost(

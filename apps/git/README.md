@@ -163,6 +163,11 @@ whole of it):
   branch or detached at its `HEAD`, lays its snapshot so and takes that
   branch away. One not made leaves its folder as it was, and its work on
   that branch.
+- Its Task's next turn makes such a Copy again on its branch
+  (`Copier::again`), and `laid_again` lays that kept work on it and takes
+  the branch away: only in a folder made just then, unchanged, at the
+  commit that work was on. Any other keeps the branch, the Person's to
+  merge, and says so in the engine's log.
 
 A turn's checkpoints are of the folder its Thread works in: its Copy,
 when its start names one (`checkpoint.rs`, which hears `thread.started`
