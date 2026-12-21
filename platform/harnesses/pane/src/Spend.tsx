@@ -19,35 +19,26 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
-import { Dot, Quiet, Segment, Segments } from "./parts"
-import type { Counted } from "./UsagePane"
+import { Segment, Segments } from "@banda/ui/components/segments"
+import { fullDate } from "@banda/ui/lib/words"
+import { Dot, Quiet } from "./parts"
 import {
   type Account,
-  COST,
+  type Counted,
   type Period,
-  TOKENS,
-  byAccount,
-  byModel,
+  type ByAccount,
+  type Day,
+  breakdown,
   count,
-  daysOf,
   changeWords,
-  deltaOf,
-  dollars,
+  unit,
+  unpriced,
   hitRate,
-  rowsOn,
   tokensOf,
-  totalOf,
 } from "./usage"
 
 /** How the chart draws the days. */
 export type Form = "area" | "bars"
-
-const PREVIOUS: Record<Period, string> = {
-  "24h": "previous 24h",
-  "7d": "previous 7 days",
-  "30d": "previous 30 days",
-  "90d": "previous 90 days",
-}
 
 /** An account as a row names it: `Work · Claude`. */
 const nameOf = (a: Account) =>
@@ -81,98 +72,132 @@ export function Spend({
   onForm: (form: Form) => void
 }) {
   const cost = kind === "cost"
-  const measure = cost ? COST : TOKENS
-  const write = cost ? dollars : count
-  const on = new Set(accounts.map((a) => a.id))
-  const rows = rowsOn(usage.rows, on)
-  const total = totalOf(rows)
-  const value = measure(total)
-  const before = usage.before && measure(totalOf(rowsOn(usage.before.rows, on)))
-  const delta = before === undefined ? undefined : deltaOf(value, before)
-  if (rows.length === 0)
+  const {
+    total,
+    amount,
+    issues,
+    partial,
+    unknown,
+    amounts,
+    models,
+    write,
+    chartAccounts,
+    delta,
+    shares,
+    days,
+  } = breakdown(usage, accounts, kind)
+  if (accounts.length === 0)
+    return <Quiet>No local journals to count on this machine.</Quiet>
+  const notices = issues.map((r) => (
+    <p key={r.harness} className="mb-2 text-meta wrap-anywhere text-warning">
+      {r.name} ·{" "}
+      {r.problems.length
+        ? [...new Set(r.problems)].join(" ")
+        : "Awaiting the first read"}
+    </p>
+  ))
+  if (!total.requests)
     return (
-      <Quiet>
-        No usage counted in the{" "}
-        {period === "24h"
-          ? "last 24 hours"
-          : `last ${period.slice(0, -1)} days`}
-        .
-      </Quiet>
+      <>
+        {notices}
+        <Quiet>
+          No requests counted in the{" "}
+          {period === "24h"
+            ? "last 24 hours"
+            : `last ${period.slice(0, -1)} days`}
+          .
+        </Quiet>
+      </>
     )
-  const accountsBy = byAccount(rows, accounts, measure)
   return (
     <div>
-      <div className="flex flex-wrap items-end gap-3.5">
-        <div className="text-figure leading-none font-semibold tracking-[-0.035em] tabular-nums">
-          {write(value)}
+      {notices}
+      <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+        <div className="text-figure leading-none font-semibold tracking-tight tabular-nums">
+          {amount}
         </div>
-        <div className="pb-[5px] text-meta text-muted-foreground">
-          {cost ? "API estimate, not what your plans cost" : "tokens"}
+        <div className="text-meta text-muted-foreground">
+          {cost
+            ? "API estimate · excludes subscriptions"
+            : unit(tokensOf(total.tokens), "token")}
+          {issues.length > 0 && (
+            <span className="text-warning"> · Partial read</span>
+          )}
           {cost && total.unpriced > 0 && (
             <span className="text-warning">
               {" "}
-              · {total.unpriced.toLocaleString("en")} requests unpriced
+              · {total.unpriced.toLocaleString("en")}{" "}
+              {unit(total.unpriced, "request")} unpriced
             </span>
           )}
         </div>
-        {delta !== undefined && (
-          <div className="ml-auto pb-[5px] text-meta text-muted-foreground tabular-nums">
-            {changeWords(delta)} vs {PREVIOUS[period]}
+        {delta !== undefined && usage.before && (
+          <div
+            className="ml-auto text-meta text-muted-foreground tabular-nums"
+            title={`${fullDate(usage.before.since)} – ${fullDate(usage.before.until)}`}
+          >
+            {changeWords(delta)} vs preceding period
           </div>
         )}
       </div>
       {!cost && <Split tokens={total.tokens} />}
-      <div className="mt-[22px] flex items-center justify-between text-meta text-muted-foreground">
-        <span>
-          {period === "24h"
-            ? "By account, last 24 hours"
-            : `${cost ? "Cost" : "Tokens"} per day`}
-        </span>
-        {period !== "24h" && (
-          <Segments label="Chart">
-            <Segment
-              pressed={form === "area"}
-              title="Area"
-              aria-label="Area"
-              onClick={() => onForm("area")}
-              className="px-1.5"
-            >
-              <ChartAreaIcon className="size-3.5" />
-            </Segment>
-            <Segment
-              pressed={form === "bars"}
-              title="Bars"
-              aria-label="Bars"
-              onClick={() => onForm("bars")}
-              className="px-1.5"
-            >
-              <ChartColumnStackedIcon className="size-3.5" />
-            </Segment>
-          </Segments>
-        )}
-      </div>
-      {period === "24h" ? (
-        <Shares shares={accountsBy} write={write} />
-      ) : (
-        <DaysChart
-          days={daysOf(rows, accounts, measure, usage.since, usage.until)}
-          accounts={accounts}
-          form={form}
-          write={write}
-          wide={period === "90d" || period === "30d"}
-        />
+      {!unknown && (
+        <>
+          <div className="mt-5 flex items-center justify-between gap-2 text-meta text-muted-foreground">
+            <span>
+              {period === "24h"
+                ? "By account · last 24 hours"
+                : `${cost ? "Cost" : "Tokens"} per day · UTC`}
+              {partial && (cost ? " · Known costs only" : " · Partial read")}
+            </span>
+            {period !== "24h" && (
+              <Segments aria-label="Chart">
+                <Segment
+                  checked={form === "area"}
+                  title="Area"
+                  aria-label="Area"
+                  onClick={() => onForm("area")}
+                  className="px-1.5"
+                >
+                  <ChartAreaIcon className="size-3.5" />
+                </Segment>
+                <Segment
+                  checked={form === "bars"}
+                  title="Bars"
+                  aria-label="Bars"
+                  onClick={() => onForm("bars")}
+                  className="px-1.5"
+                >
+                  <ChartColumnStackedIcon className="size-3.5" />
+                </Segment>
+              </Segments>
+            )}
+          </div>
+          {period === "24h" ? (
+            <Shares shares={amounts} write={write} />
+          ) : (
+            <DaysChart
+              days={days}
+              partial={partial}
+              accounts={chartAccounts}
+              form={form}
+              write={write}
+              wide={period === "90d" || period === "30d"}
+            />
+          )}
+        </>
       )}
-      <div className="mt-[22px] grid grid-cols-1 gap-7 border-t border-border pt-5 @[40rem]/usage:grid-cols-2">
+      <div className="mt-5 grid grid-cols-1 gap-7 border-t border-border pt-5 @[40rem]/usage:grid-cols-2">
         <div>
           <p className="mb-2.5 text-meta text-muted-foreground">By account</p>
-          {accountsBy.map(({ account, total, value, share }) => {
+          {amounts.map(({ account, total, amount, share, blank }) => {
             const plan = plans.get(account.id)
             return (
               <div
                 key={account.id}
-                className="grid grid-cols-[1fr_auto] gap-x-2.5 gap-y-0.5 py-2 text-ui"
+                className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 py-2 text-ui"
               >
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex min-w-0 items-center gap-2 wrap-anywhere">
                   <Dot account={account} />
                   {account.name}
                   {account.harness && account.harness !== account.name && (
@@ -181,47 +206,74 @@ export function Spend({
                     </span>
                   )}
                 </span>
-                <span className="tabular-nums">{write(value)}</span>
-                <span className="text-meta text-muted-foreground">
-                  {[plan, `${total.prompts.toLocaleString("en")} prompts`]
+                <span className="text-right tabular-nums">{amount}</span>
+                <span className="text-meta wrap-anywhere text-muted-foreground">
+                  {[
+                    plan,
+                    !blank &&
+                      `${total.prompts.toLocaleString("en")} ${unit(total.prompts, "prompt")}`,
+                    cost && total.unpriced > 0 && `${total.unpriced} unpriced`,
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
-                <span className="text-right text-meta text-muted-foreground tabular-nums">
-                  {Math.round(share * 100)}%
-                </span>
-                <div className="relative col-span-2 mt-1.5 h-0.5 rounded-full bg-muted">
-                  <div
-                    className="absolute inset-y-0 left-0 rounded-full"
-                    style={{
-                      width: `${share * 100}%`,
-                      background: account.colour,
-                    }}
-                  />
-                </div>
+                {shares && (
+                  <>
+                    <span className="text-right text-meta text-muted-foreground tabular-nums">
+                      {Math.round(share * 100)}%
+                    </span>
+                    <div className="relative col-span-2 mt-1.5 h-0.5 rounded-full bg-muted">
+                      <div
+                        className="absolute inset-y-0 left-0 rounded-full"
+                        style={{
+                          width: `${share * 100}%`,
+                          background: account.colour,
+                        }}
+                      />
+                    </div>
+                  </>
+                )}
               </div>
             )
           })}
         </div>
         <div>
           <p className="mb-2.5 text-meta text-muted-foreground">By model</p>
-          {byModel(rows, accounts, measure).map((m) => (
+          {models.map((m) => (
             <div
               key={m.model}
-              className="grid grid-cols-[1fr_auto] gap-x-2.5 gap-y-0.5 py-2 text-ui"
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 py-2 text-ui"
             >
-              <span className="truncate font-mono text-code">{m.model}</span>
-              <span className="tabular-nums">{write(m.value)}</span>
-              <span className="text-meta text-muted-foreground">
+              <span className="font-mono text-code wrap-anywhere">
+                {m.model}
+              </span>
+              <span className="text-right tabular-nums">{m.amount}</span>
+              <span className="text-meta wrap-anywhere text-muted-foreground">
                 {m.accounts.map(nameOf).join(", ")}
               </span>
               <span className="text-right text-meta text-muted-foreground tabular-nums">
                 {m.requests.toLocaleString("en")} req
+                {cost &&
+                  m.unpriced > 0 &&
+                  !unpriced(m) &&
+                  ` · ${m.unpriced} unpriced`}
               </span>
             </div>
           ))}
         </div>
       </div>
+      <footer className="mt-5 border-t border-border pt-3 text-meta text-muted-foreground">
+        <p>
+          Local journals include sessions outside Banda. Shared folders count
+          once.
+        </p>
+        {cost && usage.price_revision && (
+          <p title={usage.price_revision}>
+            Recorded costs or standard API rates · Price table{" "}
+            {usage.price_revision.slice(0, 7)}
+          </p>
+        )}
+      </footer>
     </div>
   )
 }
@@ -238,7 +290,7 @@ function Split({ tokens }: { tokens: Counted["total"]["tokens"] }) {
   const hit = hitRate(tokens)
   return (
     <div>
-      <div className="mt-[18px] mb-2.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full">
+      <div className="mt-4 mb-2.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full">
         {all > 0 &&
           parts.map(([name, value, shade]) => (
             <span
@@ -249,7 +301,7 @@ function Split({ tokens }: { tokens: Counted["total"]["tokens"] }) {
             />
           ))}
       </div>
-      <div className="flex flex-wrap gap-x-[22px] gap-y-1 text-meta text-muted-foreground">
+      <div className="flex flex-wrap gap-x-5 gap-y-1 text-meta text-muted-foreground">
         {parts.map(([name, value]) => (
           <span key={name}>
             {name}
@@ -274,7 +326,7 @@ function Shares({
   shares,
   write,
 }: {
-  shares: ReturnType<typeof byAccount>
+  shares: readonly ByAccount[]
   write: (value: number) => string
 }) {
   return (
@@ -294,12 +346,14 @@ function Shares({
 
 function DaysChart({
   days,
+  partial,
   accounts,
   form,
   write,
   wide,
 }: {
-  days: ReturnType<typeof daysOf>
+  days: Day[]
+  partial: boolean
   accounts: readonly Account[]
   form: Form
   write: (value: number) => string
@@ -323,6 +377,7 @@ function DaysChart({
       <CartesianGrid vertical={false} />
       <XAxis
         dataKey="day"
+        tick={{ fill: "var(--muted-foreground)" }}
         tickLine={false}
         axisLine={false}
         tickMargin={10}
@@ -330,9 +385,10 @@ function DaysChart({
         tickFormatter={dayWords}
       />
       <YAxis
+        tick={{ fill: "var(--muted-foreground)" }}
         tickLine={false}
         axisLine={false}
-        width={52}
+        width="auto"
         tickMargin={6}
         tickCount={4}
         tickFormatter={write}
@@ -348,7 +404,7 @@ function DaysChart({
               dayWords(Number(payload[0]?.payload?.day))
             }
             value={write}
-            total="Total"
+            total={partial ? "Subtotal" : "Total"}
           />
         }
       />
@@ -358,7 +414,7 @@ function DaysChart({
   return (
     <ChartContainer
       config={config}
-      className="mt-1.5 -mr-1.5 -ml-3.5 aspect-auto h-[260px] w-auto"
+      className="mt-1.5 aspect-auto h-56 w-full @md/usage:h-64"
     >
       {form === "area" ? (
         <AreaChart data={days} margin={margin}>

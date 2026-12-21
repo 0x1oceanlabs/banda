@@ -3,8 +3,11 @@
  * UTC day, Harness entry and model, summed by account, by day and by
  * model, for the accounts the Person left on.
  */
+import type { Params } from "@banda/contract"
 import type {
   AccountList,
+  UsageNow,
+  UsageRead,
   UsageRow,
   UsageTokens,
   UsageTotal,
@@ -29,7 +32,7 @@ export type Account = {
 }
 
 /**
- * The accounts the Pane shows: each entry the usage or the limits name, in
+ * The accounts the Pane shows: each journal source the engine names, in
  * the order of harnesses.toml, each with its Harness's title as its machine
  * says it. An entry the list no longer has comes last, named by its ID.
  */
@@ -65,7 +68,8 @@ export function accountsOf(
 }
 
 /** What a chart counts of a total. */
-export type Measure = (total: UsageTotal) => number
+type Sum = Omit<UsageTotal, "sessions">
+export type Measure = (total: Sum) => number
 
 export const tokensOf = (tokens: UsageTokens): number =>
   tokens.input + tokens.cache_read + tokens.cache_write + tokens.output
@@ -73,18 +77,17 @@ export const tokensOf = (tokens: UsageTokens): number =>
 export const COST: Measure = (total) => total.cost_usd
 export const TOKENS: Measure = (total) => tokensOf(total.tokens)
 
-const ZERO: UsageTotal = {
+const ZERO: Sum = {
   tokens: { input: 0, cache_read: 0, cache_write: 0, output: 0 },
-  sessions: 0,
   prompts: 0,
   requests: 0,
   cost_usd: 0,
   unpriced: 0,
 }
 
-/** Two totals summed. Sessions add up too, so a session two rows share
- * counts twice: the engine's own total has them once. */
-export function plus(a: UsageTotal, b: UsageTotal): UsageTotal {
+/** Sessions overlap across days and models. Only the engine knows the
+ * distinct count, so sessions cannot be summed here. */
+function plus(a: Sum, b: Sum): Sum {
   return {
     tokens: {
       input: a.tokens.input + b.tokens.input,
@@ -92,7 +95,6 @@ export function plus(a: UsageTotal, b: UsageTotal): UsageTotal {
       cache_write: a.tokens.cache_write + b.tokens.cache_write,
       output: a.tokens.output + b.tokens.output,
     },
-    sessions: a.sessions + b.sessions,
     prompts: a.prompts + b.prompts,
     requests: a.requests + b.requests,
     cost_usd: a.cost_usd + b.cost_usd,
@@ -109,7 +111,7 @@ export function rowsOn(
 }
 
 /** Every row summed. */
-export function totalOf(rows: readonly UsageRow[]): UsageTotal {
+export function totalOf(rows: readonly UsageRow[]): Sum {
   return rows.reduce((sum, row) => plus(sum, row.total), ZERO)
 }
 
@@ -121,7 +123,7 @@ export function hitRate(tokens: UsageTokens): number | undefined {
 
 /** One day of a chart: its UTC midnight, and each account's value under
  * its key. */
-export type Day = { day: number } & { [key: string]: number }
+export type Day = { day: number } & { [key: string]: number | null }
 
 /** The UTC midnight of the day `at` is in. */
 export const dayOf = (at: number): number => Math.floor(at / DAY) * DAY
@@ -140,8 +142,7 @@ export function daysOf(
   const days: Day[] = []
   const at = new Map<number, Day>()
   for (let day = dayOf(since); day < until; day += DAY) {
-    const empty = { day } as Day
-    for (const account of accounts) empty[account.key] = 0
+    const empty: Day = { day }
     days.push(empty)
     at.set(day, empty)
   }
@@ -149,7 +150,16 @@ export function daysOf(
   for (const row of rows) {
     const day = at.get(row.day)
     const key = keys.get(row.harness)
-    if (day && key) day[key] = (day[key] ?? 0) + measure(row.total)
+    if (!day || !key || !row.total.requests) continue
+    // A day with only unknown prices is a gap. A known cost, including
+    // an explicit zero, takes precedence in either row order.
+    if (measure === COST && unpriced(row.total)) day[key] ??= null
+    else day[key] = (day[key] ?? 0) + measure(row.total)
+  }
+  for (const day of days) {
+    for (const account of accounts) {
+      if (!(account.key in day)) day[account.key] = 0
+    }
   }
   return days
 }
@@ -157,7 +167,7 @@ export function daysOf(
 /** An account's sum, and its share of every account's. */
 export type ByAccount = {
   account: Account
-  total: UsageTotal
+  total: Sum
   value: number
   share: number
 }
@@ -184,6 +194,7 @@ export type ByModel = {
   model: string
   value: number
   requests: number
+  unpriced: number
   accounts: Account[]
 }
 
@@ -193,8 +204,9 @@ export function byModel(
   accounts: readonly Account[],
   measure: Measure
 ): ByModel[] {
-  const models = new Map<string, { total: UsageTotal; ids: Set<string> }>()
+  const models = new Map<string, { total: Sum; ids: Set<string> }>()
   for (const row of rows) {
+    if (!row.total.requests) continue
     const model = models.get(row.model) ?? { total: ZERO, ids: new Set() }
     model.total = plus(model.total, row.total)
     model.ids.add(row.harness)
@@ -205,6 +217,7 @@ export function byModel(
       model,
       value: measure(total),
       requests: total.requests,
+      unpriced: total.unpriced,
       accounts: accounts.filter((a) => ids.has(a.id)),
     }))
     .sort((a, b) => b.value - a.value || a.model.localeCompare(b.model))
@@ -260,6 +273,7 @@ export function spanOf(
 
 /** Dollars, to the cent below 10 and in thousands above 1000. */
 export function dollars(value: number): string {
+  if (value > 0 && value < 0.005) return "<$0.01"
   if (value >= 1000) return `$${(value / 1000).toFixed(2)}k`
   return `$${value.toFixed(value < 10 ? 2 : 0)}`
 }
@@ -270,4 +284,139 @@ export function count(value: number): string {
   if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M`
   if (value >= 1e3) return `${Math.round(value / 1e3)}k`
   return `${Math.round(value)}`
+}
+
+export function unit(value: number, word: "token" | "prompt" | "request") {
+  return value === 1 ? word : `${word}s`
+}
+
+/** One scan per open Pane and machine. A period picked during the first
+ * scan waits for it too. Both intervals then see the indexed journals. */
+export type Counted = UsageNow & { before?: UsageNow }
+
+export function counterFor(
+  call: (args: Params<"harnesses.usage">) => Promise<UsageNow>
+) {
+  let scanned = false
+  let pending: Promise<UsageNow> | undefined
+  return async (period: Period): Promise<Counted> => {
+    if (pending) await pending
+    const { since, until, before } = spanOf(period, Date.now())
+    const request = call({ since, until, read: !scanned })
+    if (!scanned) {
+      pending = request
+        .then((usage) => {
+          scanned = usage.reading
+          return usage
+        })
+        .finally(() => {
+          pending = undefined
+        })
+    }
+    const usage = await (pending ?? request)
+    if (!before || !usage.reading) return usage
+    return { ...usage, before: await call(before) }
+  }
+}
+
+/** A change of sources can remove the last account left on. */
+export function selected(
+  accounts: readonly Account[],
+  off: ReadonlySet<string>
+) {
+  const ids = accounts.map((a) => a.id)
+  const on = ids.filter((id) => !off.has(id))
+  return new Set(on.length ? on : ids)
+}
+
+function incomplete(read: UsageRead): boolean {
+  return read.read_at === null || read.problems.length > 0
+}
+
+export function unpriced(total: Pick<Sum, "requests" | "unpriced">): boolean {
+  return total.unpriced > 0 && total.unpriced === total.requests
+}
+
+/** A comparison needs the same, fully read sources on both sides.
+ * Missing prices affect Cost only. */
+export function comparison(
+  usage: Counted,
+  on: ReadonlySet<string>,
+  total: Sum,
+  measure: Measure
+) {
+  const previous = usage.before
+  if (!previous?.reading || !usage.reading) return undefined
+  for (const period of [usage, previous]) {
+    const reads = period.reads.filter((r) => on.has(r.harness))
+    if (reads.length !== on.size || reads.some(incomplete)) return undefined
+  }
+  const before = totalOf(rowsOn(previous.rows, on))
+  if (measure === COST && (before.unpriced || total.unpriced)) return undefined
+  return deltaOf(measure(total), measure(before))
+}
+
+/** One selection drives the total, chart, comparison and both tables.
+ * A failed journal with no rows and a request without a price have no
+ * value to plot. Valid, empty journals still have a real zero. */
+export function breakdown(
+  usage: Counted,
+  accounts: readonly Account[],
+  kind: "tokens" | "cost"
+) {
+  const cost = kind === "cost"
+  const measure = cost ? COST : TOKENS
+  const write = cost ? dollars : count
+  const on = new Set(accounts.map((a) => a.id))
+  const rows = rowsOn(usage.rows, on)
+  const total = totalOf(rows)
+  const value = measure(total)
+  const issues = usage.reads.filter((r) => on.has(r.harness) && incomplete(r))
+  const partial = issues.length > 0 || (cost && total.unpriced > 0)
+  const unknown = cost && unpriced(total)
+  const amounts = byAccount(rows, accounts, measure).map((part) => {
+    const { account, total } = part
+    const blank =
+      !total.requests && issues.some((r) => r.harness === account.id)
+    const missingPrice = cost && unpriced(total)
+    return {
+      ...part,
+      blank,
+      amount: blank ? "—" : missingPrice ? "Unpriced" : write(part.value),
+      chart: !blank && !missingPrice,
+    }
+  })
+  const chartAccounts = amounts.filter((a) => a.chart).map((a) => a.account)
+  const models = byModel(rows, accounts, measure).map((model) => ({
+    ...model,
+    amount: cost && unpriced(model) ? "Unpriced" : write(model.value),
+  }))
+  return {
+    total,
+    issues,
+    partial,
+    unknown,
+    amounts,
+    models,
+    write,
+    chartAccounts,
+    amount: unknown ? "Unpriced" : write(value),
+    delta: comparison(usage, on, total, measure),
+    shares: !partial && value > 0,
+    days: daysOf(rows, chartAccounts, measure, usage.since, usage.until),
+  }
+}
+
+/** The widget reads the engine's default interval, a rolling day. */
+export function lastDayWords(usage: UsageNow | undefined): string | undefined {
+  if (!usage?.reading) return undefined
+  const tokens = TOKENS(usage.total)
+  if (!tokens) return undefined
+  const cost = unpriced(usage.total)
+    ? "Unpriced"
+    : dollars(usage.total.cost_usd)
+  const partial =
+    usage.reads.some(incomplete) ||
+    (usage.total.unpriced > 0 && !unpriced(usage.total))
+  return `Last 24h · ${count(tokens)} ${unit(tokens, "token")} · ${cost}${partial ? " · Partial" : ""}`
 }

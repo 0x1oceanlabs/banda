@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
+import { codexEntry } from "./limits"
 import { atDoor, draftTask, startWindow, type Window } from "./window"
 
 let window: Window
@@ -12,27 +13,7 @@ test("the limits widget follows the machine, lists its accounts, changes its loo
   await draftTask(window)
   const widget = page.getByRole("button", { name: /^Usage limits:/ })
   await expect(widget).toHaveCount(0)
-  const cli = join(dir, "codex")
-  // No paid model or credentials: only the app-server's limits and
-  // account protocol. Each account has its own email, so none is merged.
-  writeFileSync(
-    cli,
-    `#!/usr/bin/env node
-const lines = require("readline").createInterface({ input: process.stdin })
-lines.on("line", line => {
-  const { id, method } = JSON.parse(line)
-  if (id === undefined) return
-  const result = method === "initialize" ? {} : method === "account/read" ? {
-    account: { type: "chatgpt", email: process.env.TEST_EMAIL || "p@example.com", planType: "pro" }
-  } : {
-    rateLimits: { planType: "pro", primary: { usedPercent: Number(process.env.TEST_LIMIT_USED || 85), windowDurationMins: 10080, resetsAt: Math.floor(Date.now() / 1000) + 3 * 86400 } }
-  }
-  process.stdout.write(JSON.stringify({ id, result }) + "\\n")
-})
-`,
-    { mode: 0o755 }
-  )
-  let config = `[[harness]]\nid = "codex"\ncli = { program = ${JSON.stringify(cli)}, variable = "CODEX_PATH" }\n`
+  let config = codexEntry(dir, "p@example.com", 85)
   writeFileSync(join(dir, "config/harnesses.toml"), config)
   window.banda("call", "harnesses.limits", "--params", '{"read":true}')
   await expect(widget).toBeVisible()
@@ -54,7 +35,7 @@ lines.on("line", line => {
   await expect(widget).toHaveAttribute("title", "Codex: Weekly 85%")
   await widget.click()
   const popup = page.getByRole("dialog", { name: "Usage limits" })
-  await expect(popup.getByText("Pro", { exact: true })).toBeVisible()
+  await expect(popup.getByText("Pro 200", { exact: true })).toBeVisible()
   await expect(
     popup.getByRole("meter", { name: "Weekly used" })
   ).toHaveAttribute("aria-valuenow", "85")
@@ -68,10 +49,14 @@ lines.on("line", line => {
   await popup.getByRole("button", { name: "Usage →" }).click()
   const usage = page.locator("[data-sheet]")
   await expect(usage).toHaveAttribute("aria-label", "Usage")
+  await expect(usage.getByText("Pro 200", { exact: true })).toBeVisible()
   await expect(page.locator("section[data-tile]")).toHaveCount(1)
   await page.keyboard.press("Escape")
   await expect(usage).toHaveCount(0)
-  config += `\n[[harness]]\nid = "codex-work"\nname = "Work account"\ncommand = "acp"\ncli = { program = ${JSON.stringify(cli)}, variable = "CODEX_PATH" }\nenv = { TEST_LIMIT_USED = "100", TEST_EMAIL = "w@example.com" }\n`
+  config += codexEntry(dir, "w@example.com", 100, {
+    id: "codex-work",
+    name: "Work account",
+  })
   writeFileSync(join(dir, "config/harnesses.toml"), config)
   window.banda("call", "harnesses.limits", "--params", '{"read":true}')
   // One account out while the other has room: the widget shows the room

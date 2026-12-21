@@ -62,9 +62,7 @@ fn found(limits: Result<Value, Failure>, account: Option<&Value>) -> Result<Foun
         _ => {}
     }
     let limits = limits?;
-    let plan = plan_of(&limits)
-        .or_else(|| account?.pointer("/account/planType")?.as_str())
-        .map(plan_name);
+    let plan = plan_of(&limits, account).map(plan_name);
     let email = (account.and_then(|answer| answer.pointer("/account/email")?.as_str()))
         .filter(|email| !email.is_empty())
         .map(str::to_owned);
@@ -149,12 +147,21 @@ fn span(minutes: Option<i64>) -> (WindowKind, String) {
     }
 }
 
-/// The plan the limits name, in a bucket or the older single view.
-fn plan_of(limits: &Value) -> Option<&str> {
-    let buckets = limits.get("rateLimitsByLimitId").and_then(Value::as_object);
-    let mut said = buckets.into_iter().flat_map(|b| b.values());
-    let plan = said.find_map(|bucket| bucket.get("planType")?.as_str());
-    plan.or_else(|| limits.pointer("/rateLimits/planType")?.as_str())
+/// The account's own bucket wins over model-specific limits, regardless
+/// of the order the server names them in.
+fn plan_of<'a>(limits: &'a Value, account: Option<&'a Value>) -> Option<&'a str> {
+    limits
+        .pointer("/rateLimitsByLimitId/codex/planType")
+        .and_then(Value::as_str)
+        .or_else(|| limits.pointer("/rateLimits/planType")?.as_str())
+        .or_else(|| account?.pointer("/account/planType")?.as_str())
+        .or_else(|| {
+            limits
+                .get("rateLimitsByLimitId")?
+                .as_object()?
+                .values()
+                .find_map(|bucket| bucket.get("planType")?.as_str())
+        })
 }
 
 /// The plan as Codex's own `/status` names it; one newer than this
@@ -164,11 +171,25 @@ fn plan_name(plan: &str) -> String {
         "free" => "Free",
         "go" => "Go",
         "plus" => "Plus",
-        "pro" => "Pro",
-        "prolite" => "Pro Lite",
+        "prolite" => "Pro 100",
+        "pro" => "Pro 200",
+        "promax" => "Pro 500",
         "team" | "self_serve_business_usage_based" => "Business",
-        "business" | "enterprise" => "Enterprise",
+        "self_serve_business_prolite" => "Business Premium",
+        "business"
+        | "enterprise"
+        | "ent26"
+        | "enterprise_cbp_usage_based"
+        | "hc_consumption"
+        | "law"
+        | "finserv" => "Enterprise",
+        "enterprise_cbp_automation" => "Enterprise (Automation)",
         "edu" => "Edu",
+        "edu_plus" => "Edu Plus",
+        "edu_pro" => "Edu Pro",
+        "sci" => "Academic Researchers",
+        "sci_plus" => "Academic Researchers Plus",
+        "unknown" => "Unknown",
         other => return other.replace('_', " "),
     };
     named.to_owned()
@@ -261,12 +282,37 @@ mod tests {
     #[test]
     fn the_app_servers_answer_reads_as_windows() {
         let found = found(Ok(answered()), None).unwrap();
-        assert_eq!(found.plan.as_deref(), Some("Pro"));
+        assert_eq!(found.plan.as_deref(), Some("Pro 200"));
         assert_eq!(found.windows.len(), 1, "one view of the bucket, not both");
         let week = &found.windows[0];
         assert_eq!((week.label.as_str(), week.used), ("Weekly", 5.0));
         assert_eq!(week.resets_at, Some(1_793_774_984_000));
         assert_eq!(week.lasts, Some(7 * 24 * 60 * MINUTE));
+    }
+
+    #[test]
+    fn the_plan_comes_from_the_account_before_any_model_bucket() {
+        let mut limits = answered();
+        limits["rateLimitsByLimitId"]["astra"] = json!({ "planType": "plus" });
+        for (plan, label) in [
+            ("prolite", "Pro 100"),
+            ("pro", "Pro 200"),
+            ("promax", "Pro 500"),
+            ("self_serve_business_prolite", "Business Premium"),
+            ("future_plan", "future plan"),
+        ] {
+            limits["rateLimitsByLimitId"]["codex"]["planType"] = json!(plan);
+            assert_eq!(
+                plan_of(&limits, None).map(plan_name).as_deref(),
+                Some(label)
+            );
+        }
+        limits["rateLimitsByLimitId"]["codex"]["planType"] = Value::Null;
+        assert_eq!(plan_of(&limits, None), Some("pro"));
+        limits["rateLimits"]["planType"] = Value::Null;
+        let account = json!({ "account": { "planType": "promax" } });
+        assert_eq!(plan_of(&limits, Some(&account)), Some("promax"));
+        assert_eq!(plan_of(&limits, None), Some("plus"));
     }
 
     #[test]
@@ -316,6 +362,10 @@ mod tests {
         });
         let found = found(Ok(answered()), Some(&account)).unwrap();
         assert_eq!(found.email.as_deref(), Some("p@example.com"));
-        assert_eq!(found.plan.as_deref(), Some("Pro"), "the limits' plan first");
+        assert_eq!(
+            found.plan.as_deref(),
+            Some("Pro 200"),
+            "the limits' plan first"
+        );
     }
 }
