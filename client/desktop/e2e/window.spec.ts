@@ -1724,7 +1724,10 @@ test("a tool call opens on what it changed and what it printed", async () => {
   // A card with a verb (ADR 0058, decision 7).
   await expect(changed).toContainText("Edited 1 file")
   await changed.getByRole("button", { name: /Changes in .*notes\.md/ }).click()
-  const diff = page.getByRole("region", { name: "Diff" })
+  const card = nextCard(page)
+  const diff = card.getByRole("region", { name: "Diff" })
+  await expect(thread).toBeInViewport()
+  await expect(card.locator("[data-carries]")).toHaveCount(1)
   const scope = diff.getByRole("button", { name: "Scope" })
   await expect(scope).toHaveText("edit the notes")
   await expect(diff.getByText("two", { exact: true })).toBeVisible()
@@ -3306,15 +3309,10 @@ test("an Agent opens a Pane beside its Thread without the focus, a tab marked un
   await expect(hello).toBeVisible()
 })
 
-test("what an Agent opens with no place goes into its Thread's Group as a Deck, marked, and moves neither the Thread nor the focus (ADR 0065, decision 7)", async () => {
-  // A third each, so the three fit in view.
-  window = await startWindow({
-    old: true,
-    files: widths('default = "1/3"', "free"),
-    look: "[columns]\nmin = 10\n",
-  })
+test("an Agent's Diff and file join its Task in the background without moving the Person or taking focus (ADR 0065, decision 7)", async () => {
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstTask(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -3325,60 +3323,43 @@ test("what an Agent opens with no place goes into its Thread's Group as a Deck, 
   git(project, "add", "notes.md")
   git(project, "commit", "-qm", "Notes")
   writeFileSync(join(project, "notes.md"), "one\n2\nthree\nfour\n")
-  // The Person's new tile, left of the Thread, has the focus.
-  const launcher = await newTile(page)
-  await expect(launcher).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("Alt+Shift+Home")
-  const x = async (tile: Locator) => (await tile.boundingBox())!.x
-  await expect
-    .poll(async () => (await x(launcher)) < (await x(thread)))
-    .toBe(true)
-  await settled(launcher, thread)
-  const before = [await x(launcher), await x(thread)]
-  const ids = await Promise.all(
-    [launcher, thread].map((tile) => tile.getAttribute("data-tile"))
-  )
+  // The Person starts writing in a different Task.
+  await page.keyboard.press("Alt+Enter")
+  const draft = page.getByRole("region", { name: "New Task" })
+  const box = draft.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("still writing")
+  await expect(thread).toBeHidden()
 
-  // The Diff: a Deck right of the Thread, on the Thread's plate, out of
-  // focus and marked.
   const { pane: diff } = await agentAnswers(window, "open_pane", {
     kind: "git.diff",
     args: { scope: { kind: "changes" } },
   })
   const shown = page.locator(`[data-tile="${diff}"]`)
   await expect(shown).toHaveAttribute("data-marked", "true")
-  await expect.poll(() => layoutOf(page)).toEqual([[ids[0]], [ids[1]], [diff]])
-  const group = await plateOf(thread).getAttribute("data-group-plate")
-  expect(group).toBeTruthy()
-  await expect(plateOf(shown)).toHaveAttribute("data-group-plate", group!)
-  // The new tile, a new Task, is a Group of its own: not the Thread's.
-  await expect(plateOf(launcher)).not.toHaveAttribute(
-    "data-group-plate",
-    group!
-  )
-  await expect(launcher).toHaveAttribute("data-focused", "true")
-  await settled(launcher, thread, shown)
-  expect([await x(launcher), await x(thread)]).toEqual(before)
-
-  // A file goes into that Deck, behind the Diff, marked on its name.
+  await expect(shown).toBeHidden()
   const { pane: file } = await agentAnswers(window, "open_pane", {
     kind: "files.file",
     args: { path: "notes.md" },
   })
-  await expect
-    .poll(() => layoutOf(page))
-    .toEqual([[ids[0]], [ids[1]], [diff, file]])
-  const tabs = page
-    .locator(`[data-column]:has([data-tile="${diff}"])`)
-    .getByRole("tab")
+  const opened = page.locator(`[data-tile="${file}"]`)
+  await expect(opened).toHaveAttribute("data-marked", "true")
+  await expect(box).toBeFocused()
+  await expect(box).toHaveText("still writing")
+  await expect(thread).toBeHidden()
+
+  await lineOf(page, "hello").click()
+  await expect(thread).toBeInViewport()
+  const tabs = nextCard(page).getByRole("tab")
   await expect(tabs).toHaveCount(2)
+  await expect(tabs.first()).toHaveAttribute("data-pane", diff)
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true")
+  await expect(tabs.last()).toHaveAttribute("data-pane", file)
   await expect(tabs.last().getByRole("status")).toHaveText("Opened by an Agent")
-  await expect(page.locator(`[data-tile="${file}"]`)).toBeHidden()
-  await expect(launcher).toHaveAttribute("data-focused", "true")
-  await settled(launcher, thread, shown)
-  expect([await x(launcher), await x(thread)]).toEqual(before)
-  await page.screenshot({ path: "test-results/agent-deck.png" })
+  await expect(opened).toBeHidden()
+  await tabs.last().click()
+  await expect(opened).toBeInViewport()
+  await expect(opened).not.toHaveAttribute("data-marked")
+  await page.screenshot({ path: "test-results/agent-tabs.png" })
 })
 
 test("an answer that comes while its Thread works waits in the queue, named by the Thread it comes from", async () => {
@@ -4487,37 +4468,6 @@ test("Alt+G starts a Group, Alt+Shift+[ takes a column in, and the Group moves w
   await expect(plates).toHaveCount(1)
 })
 
-test("a Thread is a Group from its opening, and its Agent's Diff joins it", async () => {
-  window = await startWindow({ old: true })
-  const { page } = window
-  const plates = page.locator("[data-group-plate]")
-  // The first start's New Thread, and a Project's Thread, each a Group.
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
-  await expect(plates).toHaveCount(1)
-  const { thread, composer } = await firstThread(page)
-  await expect(composer).toBeFocused()
-  await expect(plates).toHaveCount(1)
-  // No handle unless the look asks for one.
-  await expect(page.locator("[data-group-handle]")).toHaveCount(0)
-  await settled(thread)
-  const before = (await thread.boundingBox())!
-
-  // The Diff it opens joins that Group, and the Thread does not move.
-  await composer.fill("edit the notes")
-  await composer.press("Enter")
-  await expect(thread.getByText("I edited notes.md.")).toBeVisible()
-  const changed = thread.getByRole("region", { name: "Changed files" })
-  await changed.getByRole("button", { name: /Changes in .*notes\.md/ }).click()
-  await expect(page.getByRole("region", { name: "Diff" })).toBeVisible()
-  await expect(plates).toHaveCount(2)
-  const groups = await plates.evaluateAll((all) =>
-    all.map((plate) => plate.getAttribute("data-group-plate"))
-  )
-  expect(new Set(groups).size).toBe(1)
-  await settled(thread)
-  expect((await thread.boundingBox())!.x).toBe(before.x)
-})
-
 test("an Agent's Group, its plate, takes its state, and its handle says its Thread's title", async () => {
   // Half the Strip each, so the Thread and its Diff both show; the
   // handle, off by default.
@@ -5124,14 +5074,15 @@ test("a New Thread moved to another Project goes to that Project's workspace, or
     await expect(onScreen.getByRole("region", { name: other })).toHaveCount(0)
 })
 
-test("in solo, a reply's Run in a Thread of no Project opens its terminal in the Thread's Group, and the Thread stays in view (ADR 0102, decision 3)", async () => {
+test("Run in a Task of no Project opens a terminal beside the chat even with a saved Solo preference (ADR 0102, decision 3)", async () => {
   window = await startWindow({
-    old: true,
     files: { "config/tiling.toml": 'flow = "solo"\n' },
   })
   const { page } = window
-  const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
-  const thread = page.locator("section[data-tile]").filter({ has: composer })
+  const { composer } = await scratchTask(window)
+  const thread = nextCard(page)
+    .locator("section[data-tile]")
+    .filter({ has: page.getByRole("log") })
   // The reply starts with “You said: ”, so a fence cannot.
   await composer.fill("Some code:\n\n```bash\necho hi >> said.txt\n```")
   await composer.press("Enter")
@@ -5139,9 +5090,10 @@ test("in solo, a reply's Run in a Thread of no Project opens its terminal in the
   await block.getByRole("button", { name: "Run", exact: true }).click()
   const terminal = terminalTile(page)
   await expect(terminal).toBeVisible()
-  const group = await plateOf(thread).getAttribute("data-group-plate")
-  expect(group).toBeTruthy()
-  await expect(plateOf(terminal)).toHaveAttribute("data-group-plate", group!)
+  await expect(nextCard(page).locator("[data-carries]")).toHaveAttribute(
+    "data-carries",
+    (await terminal.getAttribute("data-tile"))!
+  )
   await expect(thread).toBeInViewport()
 })
 

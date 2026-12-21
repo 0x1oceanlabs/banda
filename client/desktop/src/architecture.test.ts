@@ -527,16 +527,15 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["keys.spec.ts", 3],
   ["motion.spec.ts", 1],
   ["overview.spec.ts", 5],
-  ["placing.spec.ts", 6],
   ["roma-day.spec.ts", 9],
-  ["settings.spec.ts", 2],
+  ["settings.spec.ts", 1],
   ["sidebar-card.spec.ts", 3],
   ["sidebar-foot.spec.ts", 1],
   ["sidebar-group.spec.ts", 4],
   ["sidebar-inbox.spec.ts", 1],
   ["tiles.spec.ts", 1],
   ["view.spec.ts", 4],
-  ["window.spec.ts", 49],
+  ["window.spec.ts", 46],
 ]
 
 test("the specs that start the old window are these, as often as this", () => {

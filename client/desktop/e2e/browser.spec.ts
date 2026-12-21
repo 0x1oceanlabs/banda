@@ -321,7 +321,7 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   await expect.poll(gone).toEqual([])
 })
 
-test("in the new window a Person's page loads in the card, waits under the overview, keeps through a switch to the old window and back, and loads in a window of its own; an App's site does too (#4402)", async () => {
+test("in the new window a Person's page loads in the card, waits under the overview, keeps its document while its panel is hidden, and loads in a window of its own; an App's site does too (#4402)", async () => {
   const address = await serve({
     "/": "<title>Alpha</title><p>A page</p>",
     "/site": "<title>Notes site</title><p>An App's page</p>",
@@ -339,16 +339,16 @@ test("in the new window a Person's page loads in the card, waits under the overv
   const alpha = page.getByRole("region", { name: "Alpha" })
   await expect(alpha).toBeVisible()
   await expect.poll(() => inPages(app, "document.title")).toEqual(["Alpha"])
-  const slot = alpha.locator("[data-holds]")
+  // The slot by ID, even when its region is hidden from the role tree.
+  const id = await alpha.locator("[data-holds]").getAttribute("data-holds")
+  const slot = page.locator(`[data-holds="${id}"]`)
   await liesOver(slot)
   await page.screenshot({ path: "test-results/browser-new-card.png" })
 
   // The overview, its key pressed in the page, which has the keys, lies
   // over the card: the page waits out of sight under it, and comes back as
   // it goes.
-  const held = page.locator(
-    `[data-held-by="${await slot.getAttribute("data-holds")}"]`
-  )
+  const held = page.locator(`[data-held-by="${id}"]`)
   await held.click()
   await pressInPage(app, "O", ["alt"])
   await expect(
@@ -359,13 +359,11 @@ test("in the new window a Person's page loads in the card, waits under the overv
   await page.keyboard.press("Escape")
   await liesOver(slot)
 
-  // The old window and back: the same page, never loaded again.
+  // Hide the panel and bring it back. The document is still the same.
   await inPages(app, "window.kept = 'yes'")
-  window.banda("act", "window.next")
-  await expect(page.locator("[data-next-card]")).toHaveCount(0)
-  await liesOver(slot)
-  window.banda("act", "window.next")
-  await expect(page.locator("[data-next-card]")).toBeVisible()
+  await page.getByRole("button", { name: "Hide the side panel" }).click()
+  await outOfSight(slot)
+  await page.getByRole("button", { name: "Show the side panel" }).click()
   await liesOver(slot)
   expect(await inPages(app, "window.kept")).toEqual(["yes"])
 

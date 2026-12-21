@@ -1,10 +1,14 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { expect, test } from "@playwright/test"
+import type { Arranged } from "@banda/contract/workspaces"
 import {
   bandaMenu,
-  firstThread,
-  layoutOf,
+  addWork,
+  cardTask,
+  draftTask,
+  openTerminal,
+  sidebarOf,
   newProject,
   projectId,
   startWindow,
@@ -21,22 +25,11 @@ test.afterEach(async () => {
   await window?.close()
 })
 
-type Kept = {
-  id: string
-  project?: string
-  columns: {
-    group?: string
-    width?: string
-    panes: { id: string; kind: string }[]
-  }[]
-}
-
 /** The workspaces as the engine keeps them, read from outside the Window. */
-function kept(window: Window): Kept[] {
-  const listed = JSON.parse(window.banda("call", "workspaces.list")) as {
-    ok: { workspaces: Kept[] }
-  }
-  return listed.ok.workspaces
+function kept(window: Window) {
+  const listed = JSON.parse(window.banda("call", "workspaces.list"))
+    .ok as Arranged
+  return listed.workspaces
 }
 
 /**
@@ -59,15 +52,13 @@ function filesAt(window: Window) {
 for (const flow of ["free", "row", "solo"] as const)
   test(`in the Flow ${flow}, Files lands in the same place opened by its key, by a program that names no place and by banda files (ADR 0110)`, async () => {
     window = await startWindow({
-      old: true,
       files: { "config/tiling.toml": `flow = "${flow}"\n` },
     })
     const { page, dir } = window
-    await firstThread(page)
+    await addWork(window)
     const work = projectId(window, "Work")
     const folder = join(dir, "root", "Work")
     // A terminal alone on the workspace, the Pane in front.
-    await page.keyboard.press("Alt+KeyW")
     await expect(page.locator("section[data-tile]")).toHaveCount(0)
     await page.keyboard.press("Control+Alt+Enter")
     const screen = page.getByRole("region", { name: "Terminal screen" })
@@ -79,9 +70,10 @@ for (const flow of ["free", "row", "solo"] as const)
       await open()
       await expect.poll(() => filesAt(window)?.at).toBeDefined()
       const { pane, at } = filesAt(window)!
-      await expect
-        .poll(async () => (await layoutOf(page))[at.column])
-        .toEqual([pane])
+      await expect(page.locator(`section[data-tile="${pane}"]`)).toBeAttached()
+      await expect(
+        sidebarOf(page).locator(`[data-pane="${pane}"]`)
+      ).toBeVisible()
       window.banda("call", "workspaces.close", "--params", `{"pane":"${pane}"}`)
       await expect.poll(() => filesAt(window)).toBeUndefined()
       await expect(page.locator("section[data-tile]")).toHaveCount(1)
@@ -114,20 +106,18 @@ for (const flow of ["free", "row", "solo"] as const)
     expect(byCli).toEqual(byKey)
   })
 
-test("a rule of tiling.toml holds from a key, a program and banda: how wide a kind's column opens, and where (ADR 0127, decision 4)", async () => {
+test("a rule of tiling.toml holds from a key, a program and banda: what width and place the engine keeps for a Pane (ADR 0127, decision 4)", async () => {
   // A terminal opens a third wide, and Files two thirds, over the narrow
   // width its kind asks for.
   const rules =
     '[rule.terminal.terminal]\nwidth = "1/3"\n\n[rule.files.tree]\nwidth = "2/3"\n'
   window = await startWindow({
-    old: true,
     files: { "config/tiling.toml": `flow = "free"\n\n${rules}` },
   })
   const { page, dir } = window
-  await firstThread(page)
+  await addWork(window)
   const work = projectId(window, "Work")
   const folder = join(dir, "root", "Work")
-  await page.keyboard.press("Alt+KeyW")
   await expect(page.locator("section[data-tile]")).toHaveCount(0)
   const tiles = page.locator("section[data-tile]")
   const columns = () => kept(window)[0].columns
@@ -146,31 +136,9 @@ test("a rule of tiling.toml holds from a key, a program and banda: how wide a ki
     const { pane, at } = filesAt(window)!
     await expect(tiles).toHaveCount(2)
     const column = columns()[at.column]
-    // The columns' widths once they are still: two reads that agree.
-    const read = () =>
-      page.evaluate(() => {
-        const strip = document
-          .querySelector("section[data-tile]")!
-          .closest<HTMLElement>("[data-strip]")!
-        const style = getComputedStyle(strip)
-        const px = (length: string) => parseFloat(length) || 0
-        return {
-          columns: [
-            ...strip.querySelectorAll<HTMLElement>("[data-column]"),
-          ].map((one) => one.offsetWidth),
-          room:
-            strip.clientWidth - px(style.paddingLeft) - px(style.paddingRight),
-          gap: px(style.columnGap),
-        }
-      })
-    let drawn = await read()
-    await expect
-      .poll(async () => {
-        const was = drawn
-        drawn = await read()
-        return drawn.columns.join() === was.columns.join()
-      })
-      .toBe(true)
+    await expect(
+      tiles.and(page.locator(`[data-tile="${pane}"]`))
+    ).toBeAttached()
     window.banda("call", "workspaces.close", "--params", `{"pane":"${pane}"}`)
     await expect.poll(() => filesAt(window)).toBeUndefined()
     await expect(tiles).toHaveCount(1)
@@ -178,7 +146,6 @@ test("a rule of tiling.toml holds from a key, a program and banda: how wide a ki
       at: at.column,
       width: column.width,
       panes: column.panes.length,
-      drawn,
     }
   }
   const params = { project: work, kind: "files.tree", args: { dir: folder } }
@@ -192,16 +159,6 @@ test("a rule of tiling.toml holds from a key, a program and banda: how wide a ki
   for (const way of ways) {
     const files = await opened(way)
     expect(files).toMatchObject({ at: 1, width: "2/3", panes: 1 })
-    // Drawn so: two thirds of the Strip's room, where its kind's own
-    // width would be as narrow as the terminal's third. The look's `min`
-    // keeps a third readable, so it is not twice as wide on this screen.
-    // The columns are measured, not their tiles: a column opens at its
-    // width, and its tile comes in from half its size (the look's `open`),
-    // so a tile read on the way is any width up to its column's.
-    const { room, gap } = files.drawn
-    const [terminal, tree] = files.drawn.columns
-    expect(Math.abs(tree - ((2 / 3) * (room + gap) - gap))).toBeLessThan(1)
-    expect(tree / terminal).toBeGreaterThan(1.2)
   }
 
   // A rule written through banda holds from the next Pane, with no
@@ -254,13 +211,12 @@ function refusedBy(window: Window, ...args: string[]) {
   throw new Error(`banda ${args.join(" ")} was not refused`)
 }
 
-test("in the row, banda moves no Pane onto another Project's workspace: the engine refuses it as it does the window's key, and in the Flow free it goes (ADR 0110, decision 8)", async () => {
+test("in the row, banda moves no Pane onto another Project's workspace: the engine refuses it and in the Flow free it goes (ADR 0110, decision 8)", async () => {
   window = await startWindow({
-    old: true,
     files: { "config/tiling.toml": 'flow = "row"\n' },
   })
   const { page, dir } = window
-  await firstThread(page)
+  await addWork(window)
   await newProject(page, "Play")
   await expect(
     page.getByRole("button", { name: "Project: Play" })
@@ -315,37 +271,21 @@ test("in the row, banda moves no Pane onto another Project's workspace: the engi
   expect(refusedBy(window, ...call("open", brought))).toEqual(refused)
   expect(kept(window)).toEqual(before)
 
-  // The window's key is refused by the same rule, and says it with the
-  // Project's name, which the window knows.
-  await page.keyboard.press(`Alt+Digit${owned(work) + 1}`)
-  const tile = page.getByRole("region", { name: "Work", exact: true })
-  await tile.getByRole("heading", { name: "Work" }).click()
-  await page.keyboard.press(`Alt+Shift+Digit${owned(play) + 1}`)
-  await expect(
-    page
-      .getByRole("region", { name: "Notifications" })
-      .getByRole("listitem")
-      .filter({ hasText: `Workspace ${owned(play) + 1} is Play's` })
-  ).toContainText("Work's Panes go to its workspace, a free one or a new one.")
-  expect(kept(window)).toEqual(before)
-
   // In the Flow free every workspace takes any Pane.
   window.banda("settings", "set", "tiling.toml", "flow", "free")
   expect(textOf(join(dir, "config/tiling.toml"))).toMatch(/^flow = "free"$/m)
-  await expect(page.getByRole("button", { name: "Flow: Free" })).toBeVisible()
   window.banda(...call("move_pane", moved))
   const columns = kept(window).find((one) => one.id === theirs.workspace)!
   expect(columns.columns[0].panes[0].id).toBe(ours.pane)
 })
 
 for (const flow of ["free", "row"] as const)
-  test(`in the Flow ${flow}, a path clicked in a Thread opens in its Group, and Alt+E and Alt+D open right of the Group (ADR 0134)`, async () => {
+  test(`in the Flow ${flow}, a path clicked in a Task and Alt+E and Alt+D all open tabs in its Group (ADR 0134)`, async () => {
     window = await startWindow({
-      old: true,
       files: { "config/tiling.toml": `flow = "${flow}"\n` },
     })
     const { page, dir } = window
-    const { thread, composer } = await firstThread(page)
+    const { thread, composer } = await draftTask(window)
     mkdirSync(join(dir, "root", "Work", "src"))
     writeFileSync(join(dir, "root", "Work", "src", "app.js"), "export {}\n")
     await composer.fill("See src/app.js in prose.")
@@ -374,86 +314,93 @@ for (const flow of ["free", "row"] as const)
       { kinds: ["files.file"], inGroup: true },
     ])
 
-    // Alt+E and Alt+D from the Thread: right of the whole Group, each
-    // next to it.
-    await thread.click({ position: { x: 10, y: 10 } })
+    // From the Agent, a key opens a tab in this Task too (#3956).
+    const tabs = page.locator("[data-carries]")
+    await expect(tabs).toHaveCount(1)
+    await composer.click()
     await page.keyboard.press("Alt+KeyE")
-    await expect.poll(() => columns().length).toBe(3)
-    await thread.click({ position: { x: 10, y: 10 } })
+    await expect(tabs).toHaveCount(2)
+    await composer.click()
     await page.keyboard.press("Alt+KeyD")
+    await expect(tabs).toHaveCount(3)
     await expect.poll(columns).toEqual([
       { kinds: [THREAD], inGroup: true },
-      { kinds: ["files.file"], inGroup: true },
-      { kinds: ["git.diff"], inGroup: false },
-      { kinds: ["files.tree"], inGroup: false },
+      { kinds: ["files.file", "files.tree", "git.diff"], inGroup: true },
     ])
     await page.screenshot({ path: `test-results/placing-via-${flow}.png` })
   })
 
-// The row joins once the Project's own Group goes (ADR 0134, step 2,
-// #1785): until then Alt+E in the row opens into it.
-for (const flow of ["free"] as const)
-  test(`in the Flow ${flow}, banda files typed in a terminal beside a Thread's Group lands where Alt+E in that terminal does (ADR 0134, decision 4)`, async () => {
-    window = await startWindow({
-      old: true,
-      files: { "config/tiling.toml": `flow = "${flow}"\n` },
-    })
-    const { page } = window
-    await firstThread(page)
-    // Two terminals right of the Thread's Group, by the Person's key: the
-    // first is where `banda` is typed, the second keeps it from being
-    // last, so "right of it" is not "last on the workspace".
-    const screens = page.getByRole("region", { name: "Terminal screen" })
-    await page.keyboard.press("Control+Alt+Enter")
-    await expect(screens).toHaveCount(1)
-    await expect(screens.first()).toHaveAttribute("data-state", "running")
-    await page.keyboard.press("Control+Alt+Enter")
-    await expect(screens).toHaveCount(2)
-    await expect(screens.nth(1)).toHaveAttribute("data-state", "running")
-    const terminal = screens.first()
+/** Two standalone terminals after a Task. The first is in front, so
+ * “after the Pane in front” and “last on the workspace” differ. */
+async function twoTerminals(window: Window) {
+  const { page } = window
+  await cardTask(window)
+  const rows = sidebarOf(page).locator("[data-pane]")
+  for (const n of [1, 2]) {
+    await openTerminal(page)
+    await expect(rows).toHaveCount(n)
+  }
+  const first = await rows.first().getAttribute("data-pane")
+  const second = await rows.last().getAttribute("data-pane")
+  await rows.first().click()
+  const tile = page.locator(`section[data-tile="${first}"]`)
+  await expect(tile).toHaveAttribute("data-focused", "true")
+  return {
+    first,
+    second,
+    terminal: tile.getByRole("region", { name: "Terminal screen" }),
+  }
+}
 
-    /** Each column of the Thread's workspace by its Panes' kinds, and
-     * whether it is in a Group. */
-    const columns = () => {
-      const workspace = kept(window).find((one) =>
-        one.columns.some((c) => c.panes.some((p) => p.kind === THREAD))
-      )!
-      return workspace.columns.map((c) => ({
-        kinds: c.panes.map((p) => p.kind),
-        grouped: c.group !== undefined,
-      }))
-    }
-    /** The columns once `open` opened Files from the first terminal;
-     * then Files closes. */
-    const placed = async (open: () => Promise<unknown>) => {
-      await terminal.click()
-      await open()
-      await expect.poll(() => filesAt(window)).toBeDefined()
-      const at = columns()
-      const { pane } = filesAt(window)!
-      window.banda("call", "workspaces.close", "--params", `{"pane":"${pane}"}`)
-      await expect.poll(() => filesAt(window)).toBeUndefined()
-      return at
-    }
-
-    const byKey = await placed(() => page.keyboard.press("Alt+KeyE"))
-    expect(byKey).toEqual([
-      { kinds: [THREAD], grouped: true },
-      { kinds: ["terminal.terminal"], grouped: false },
-      { kinds: ["files.tree"], grouped: false },
-      { kinds: ["terminal.terminal"], grouped: false },
-    ])
-    // The CLI typed in that terminal, which tells it its Pane.
-    const banda = join(import.meta.dirname, "../../../target/debug/banda")
-    const typed = await placed(async () => {
-      await page.keyboard.type(`'${banda}' files .`)
-      await page.keyboard.press("Enter")
-    })
-    expect(typed).toEqual(byKey)
-    await page.screenshot({
-      path: `test-results/placing-banda-pane-${flow}.png`,
-    })
+test("banda files typed in a standalone terminal lands where Alt+E in that terminal does (ADR 0134, decision 4)", async () => {
+  window = await startWindow({
+    files: { "config/tiling.toml": 'flow = "free"\n' },
   })
+  const { page } = window
+  const { terminal, first } = await twoTerminals(window)
+  /** Each column of the Thread's workspace by its Panes' kinds, and
+   * whether it is in a Group. */
+  const columns = () => {
+    const workspace = kept(window).find((one) =>
+      one.columns.some((c) => c.panes.some((p) => p.kind === THREAD))
+    )!
+    return workspace.columns.map((c) => ({
+      kinds: c.panes.map((p) => p.kind),
+      grouped: c.group !== undefined,
+    }))
+  }
+  /** The columns once `open` opened Files from the first terminal;
+   * then Files closes. */
+  const placed = async (open: () => Promise<unknown>) => {
+    await sidebarOf(page).locator(`[data-pane="${first}"]`).click()
+    await terminal.click()
+    await open()
+    await expect.poll(() => filesAt(window)).toBeDefined()
+    const at = columns()
+    const { pane } = filesAt(window)!
+    window.banda("call", "workspaces.close", "--params", `{"pane":"${pane}"}`)
+    await expect.poll(() => filesAt(window)).toBeUndefined()
+    return at
+  }
+
+  const byKey = await placed(() => page.keyboard.press("Alt+KeyE"))
+  expect(byKey).toEqual([
+    { kinds: [THREAD], grouped: true },
+    { kinds: ["terminal.terminal"], grouped: false },
+    { kinds: ["files.tree"], grouped: false },
+    { kinds: ["terminal.terminal"], grouped: false },
+  ])
+  // The CLI typed in that terminal, which tells it its Pane.
+  const banda = join(import.meta.dirname, "../../../target/debug/banda")
+  const typed = await placed(async () => {
+    await page.keyboard.type(`'${banda}' files .`)
+    await page.keyboard.press("Enter")
+  })
+  expect(typed).toEqual(byKey)
+  await page.screenshot({
+    path: `test-results/placing-banda-pane.png`,
+  })
+})
 
 /** The clients App of the apps module's tests, an App from a folder: no
  * code of Banda's names it, and its Pane's kind declares nothing of where
@@ -467,26 +414,13 @@ for (const ruled of [false, true])
   test(`an App from elsewhere opens by the first rule, right of the Pane in front and in focus${ruled ? "; a line of tiling.toml for its kind moves it and says how wide" : ""} (ADR 0135, decision 1, step 5)`, async () => {
     const rule = '[rule.apps.view]\nopens = "here"\nwidth = "1/3"\n'
     window = await startWindow({
-      old: true,
       files: {
         "config/tiling.toml": `flow = "free"\n${ruled ? `\n${rule}` : ""}`,
       },
     })
     const { page } = window
-    await firstThread(page)
+    const { first, second } = await twoTerminals(window)
     window.banda("app", "install", CLIENTS)
-    // Two terminals right of the Thread, and the first of them in front.
-    const terminals = page.getByRole("region", { name: "Terminal screen" })
-    for (let n = 1; n <= 2; n++) {
-      await page.keyboard.press("Control+Alt+Enter")
-      await expect(terminals).toHaveCount(n)
-    }
-    await page.keyboard.press("Alt+ArrowLeft")
-    const [, [first], [second]] = await layoutOf(page)
-    await expect(page.locator(`[data-tile="${first}"]`)).toHaveAttribute(
-      "data-focused",
-      "true"
-    )
 
     // The Person finds the App in the Banda menu, by its name.
     const menu = await bandaMenu(page)
