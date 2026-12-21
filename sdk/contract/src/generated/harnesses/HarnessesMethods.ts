@@ -216,12 +216,14 @@ api_key: CommandMethod<AccountKey, null>,
 /**
  * Keeps a GitHub token of the calling Person's own, or replaces
  * it: theirs, beside the one the machine's `gh` is signed in
- * with, and given to no turn yet (#2950). The window never reads
- * it back. A Person's own to keep, and no Agent's.
+ * with, for the turns that work for them alone, in a Project said
+ * trusted. The window never reads it back. A Person's own to
+ * keep, and no Agent's.
  */
 github_keep: CommandMethod<GithubToken, Kept>, 
 /**
- * Lets go of the calling Person's own GitHub token.
+ * Lets go of the calling Person's own GitHub token: their turns
+ * hold the machine's from the next one.
  */
 github_forget: CommandMethod<Nothing, null>, 
 /**

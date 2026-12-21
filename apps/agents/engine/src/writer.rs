@@ -183,6 +183,7 @@ fn write(
             let started = Fact::TurnStarted {
                 turn: turn.id,
                 harness,
+                token_of: turn.token_of,
             };
             emit(tx, author, turn.thread, &started)?;
         }

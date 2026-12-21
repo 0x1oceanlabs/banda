@@ -73,6 +73,12 @@ pub struct Secrets {
 
 type Turn = tokio::sync::Mutex<()>;
 
+impl std::fmt::Debug for Secrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Secrets").finish_non_exhaustive()
+    }
+}
+
 #[derive(Clone)]
 enum Known {
     Has(bool),
@@ -162,6 +168,9 @@ impl Secrets {
                     Kept::File
                 }
             };
+            (this.note(account)).map_err(|e| {
+                Refusal::conflict(format!("That the key is kept could not be noted: {e}."))
+            })?;
             this.knows(account, true);
             // Kept again after it was let go of: the mark that forget left
             // goes, so the next start keeps it.
@@ -229,9 +238,14 @@ impl Secrets {
     }
 
     /// Forgets `account`'s secret, answered once it went: marked first,
-    /// so one a keyring keeps waiting goes as the engine next starts.
+    /// so one a keyring keeps waiting goes as the engine next starts. Its
+    /// note goes at once: who asks no keyring ([`Secrets::noted`]) reads it
+    /// as let go of while an older call waits at the keyring's prompt.
     pub async fn forget(&self, account: &str) -> Result<(), Refusal> {
         self.leaving(account);
+        if let Err(error) = remove(&self.note_of(account)) {
+            tracing::warn!(%error, account, "the note of a key to forget stays");
+        }
         let gone = self.queued(account, |this, account| match this.forgotten(account) {
             Ok(true) => Ok(()),
             Ok(false) => Err(Refusal::conflict(
@@ -266,7 +280,7 @@ impl Secrets {
 
     /// Marks `account`'s key as one to forget, until it went.
     fn mark(&self, account: &str) -> std::io::Result<()> {
-        banda_system::host::write_private(&self.marks.join(account), b"")
+        write_private(&self.marks, &self.marks.join(account), "")
     }
 
     fn unmark(&self, account: &str) {
@@ -277,7 +291,11 @@ impl Secrets {
 
     /// Forgets `account`'s secret: whether it went, or why not.
     fn forgotten(&self, account: &str) -> Result<bool, String> {
-        let file = self.remove_file(account).map_err(|error| error.to_string());
+        // Its note goes first, here too: one asked for before may have
+        // been kept, and noted, since `forget` took the note out.
+        let noted = remove(&self.note_of(account));
+        let file = noted.and_then(|()| self.remove_file(account));
+        let file = file.map_err(|error| error.to_string());
         let gone = match self.entry(account).map(|entry| entry.delete_credential()) {
             Some(Ok(()) | Err(Error::NoEntry)) => Ok(true),
             // With no keyring here yet, as before a session's starts, it may
@@ -411,6 +429,35 @@ impl Secrets {
             .ok()
     }
 
+    /// Whether `account` was given a secret and not let go of it, with no
+    /// keyring asked, which may wait at its prompt: what its note says,
+    /// which is another once it was let go of and kept again, and the same
+    /// where one only replaced it.
+    pub(crate) fn noted(&self, account: &str) -> Option<String> {
+        std::fs::read_to_string(self.note_of(account)).ok()
+    }
+
+    /// Whether what is kept in a keyring cannot be read yet, as none is
+    /// here: one may come, as a session's starts after the engine.
+    pub(crate) fn awaits_keyring(&self) -> bool {
+        self.looks && self.keyring.lock().unwrap().is_none()
+    }
+
+    /// Notes that `account` has a secret, for every Banda that shares them.
+    fn note(&self, account: &str) -> std::io::Result<()> {
+        if self.noted(account).is_some() {
+            return Ok(());
+        }
+        let id = uuid::Uuid::now_v7().to_string();
+        write_private(&self.folder, &self.note_of(account), &id)
+    }
+
+    /// The file of `account`'s note, with no secret: with a dot and an end
+    /// of its own, so no secret's file.
+    fn note_of(&self, account: &str) -> PathBuf {
+        self.folder.join(format!("{account}.kept"))
+    }
+
     fn file(&self, account: &str) -> PathBuf {
         self.folder.join(account)
     }
@@ -418,9 +465,15 @@ impl Secrets {
     fn remove_file(&self, account: &str) -> std::io::Result<()> {
         let file = self.file(account);
         // And what an engine that ended as it wrote the file left.
-        remove(&file.with_extension("new"))?;
+        remove(&fresh(&file))?;
         remove(&file)
     }
+}
+
+/// Where what goes to `file` is written first: after its whole name, which
+/// may have a dot.
+fn fresh(file: &Path) -> PathBuf {
+    file.with_added_extension("new")
 }
 
 /// Removes `file`, if it is there.
@@ -518,7 +571,7 @@ fn write_private(folder: &Path, file: &Path, value: &str) -> std::io::Result<()>
             .mode(0o700)
             .create(folder)?;
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))?;
-        let fresh = file.with_extension("new");
+        let fresh = fresh(file);
         let mut written = std::fs::OpenOptions::new()
             .write(true)
             .create(true)
@@ -537,7 +590,7 @@ fn write_private(folder: &Path, file: &Path, value: &str) -> std::io::Result<()>
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
     use keyring_core::api::CredentialStoreApi;
     use keyring_core::mock;
@@ -662,6 +715,8 @@ pub(super) mod tests {
         assert_eq!(secrets.get("other").await.unwrap(), "kept");
         drop(unlock);
         assert_eq!(secrets.get("gw").await.unwrap(), "typed again");
+
+        assert!(secrets.noted("gw").is_some(), "noted by the one kept late");
 
         // A removal takes out the key that was at the prompt, and none
         // kept after it.

@@ -6,7 +6,7 @@
 mod limits;
 mod native;
 
-use crate::accounts::entries;
+use crate::accounts::{entries, secrets::Secrets};
 use crate::carried::Carried;
 use crate::hosts::{Activity, Held};
 use crate::kinds::{CLAUDE, CODEX, GROK, Kind};
@@ -52,7 +52,8 @@ pub struct Place<'a> {
     /// Whether the Person trusts the Project's folder (ADR 0083, decision 5).
     pub trusted: bool,
     /// Whether the Person said they trust the Project, and the credentials
-    /// that gives ([`crate::github::credentials`]; ADR 0083, F0-3).
+    /// that gives its work ([`crate::github::credentials`]; ADR 0083,
+    /// F0-3).
     pub said: bool,
     pub credentials: Credentials,
 }
@@ -137,21 +138,25 @@ pub struct Harness {
 /// not (ADR 0083): the GitHub token Banda read for a Project the Person
 /// said they trust, and in any other every GitHub token and the SSH
 /// agent's socket taken out of the environment it starts in
-/// ([`Harness::launch`]). They make no other process: a process
-/// started with others goes on, so a token that changes reaches the next
+/// ([`Harness::launch`]). Whose token it is makes another process
+/// ([`crate::hosts`]); its value does not: a process started with others
+/// goes on, so a token of the machine's that changes reaches the next
 /// start, and whether the Person trusts the Project lets its processes go
-/// anyway; one started without a token the Project now gets goes once it
-/// is quiet ([`Credentials::lacks_what`]). Its `Debug` shows no value.
+/// anyway. One started without a token its work now gets, or with one its
+/// Person replaced, goes once it is quiet ([`Credentials::lacks_what`]).
+/// Its `Debug` shows no value.
 #[derive(Clone, Default)]
 pub struct Credentials {
     /// The variables it gets.
     pub set: BTreeMap<String, String>,
     /// The variables it starts without.
     pub unset: Vec<String>,
+    /// The Person's own token they are; none for the machine's.
+    pub(crate) kept: Option<crate::github::Keeping>,
 }
 
 impl PartialEq for Credentials {
-    /// Any are as good as any other: they make no other process.
+    /// Any are as good as any other: a value makes no other process.
     fn eq(&self, _: &Credentials) -> bool {
         true
     }
@@ -160,10 +165,26 @@ impl PartialEq for Credentials {
 impl Eq for Credentials {}
 
 impl Credentials {
-    /// Whether these lack a variable `now` sets: a host started with these
-    /// goes once it is quiet, so its next start has it.
+    /// Whether these lack a variable `now` sets, or its value where it is a
+    /// Person's own: a host started with these goes once it is quiet, so
+    /// its next start has it.
     pub fn lacks_what(&self, now: &Credentials) -> bool {
-        now.set.keys().any(|name| !self.set.contains_key(name))
+        (now.set.iter()).any(|(name, value)| match self.set.get(name) {
+            Some(had) => now.kept.is_some() && had != value,
+            None => true,
+        })
+    }
+
+    /// The Person whose own token they are ([`crate::github::holder`]);
+    /// none for the machine's.
+    pub fn of(&self) -> Option<PersonId> {
+        self.kept.as_ref().map(|kept| kept.person)
+    }
+
+    /// Whether they are the own of a Person who let go of it since, also
+    /// where they keep another by now.
+    pub fn let_go(&self) -> bool {
+        self.kept.as_ref().is_some_and(|kept| kept.let_go())
     }
 }
 
@@ -172,6 +193,7 @@ impl std::fmt::Debug for Credentials {
         f.debug_struct("Credentials")
             .field("set", &self.set.keys().collect::<Vec<_>>())
             .field("unset", &self.unset)
+            .field("of", &self.of())
             .finish()
     }
 }
@@ -523,6 +545,9 @@ pub(crate) struct List {
     pub(crate) excluded_omarchy: Vec<String>,
     /// Whether Omarchy's Accounts are only offered, adopted by now.
     pub(crate) omarchy_offered: bool,
+    /// The machine's secrets, where the engine keeps any
+    /// ([`Harnesses::secrets_in`]).
+    secrets: Option<Secrets>,
     /// When each entry's Agents last worked, in this run of the engine
     /// ([`Harnesses::at_work`]).
     pub(crate) work: HashMap<String, Activity>,
@@ -896,6 +921,18 @@ impl Harnesses {
         list.accounts = roots;
         let listed = std::mem::take(&mut list.listed);
         list.list(listed);
+    }
+
+    /// Reads the machine's secrets in `secrets` from now on: a gateway's
+    /// key, and a Person's own GitHub token. Every clone of the list
+    /// follows.
+    pub fn secrets_in(&self, secrets: Secrets) {
+        self.0.lock().unwrap().secrets = Some(secrets);
+    }
+
+    /// The machine's secrets; none where the engine keeps none.
+    pub(crate) fn secrets(&self) -> Option<Secrets> {
+        self.0.lock().unwrap().secrets.clone()
     }
 
     /// The Harnesses Banda starts when a machine names none: the ACP
@@ -1862,12 +1899,21 @@ mod tests {
             };
             harness.launch(place).start()
         };
-        let started = launch(true, crate::github::credentials(true).await);
+        let none = Harnesses::default();
+        let started = launch(
+            true,
+            crate::github::credentials(&none, true, None).await.unwrap(),
+        );
         assert_eq!(started.env.get("GH_TOKEN").map(String::as_str), Some("t"));
         assert!(started.holes().unwrap().ssh_agent);
         assert!(started.unset.is_empty());
 
-        let started = launch(false, crate::github::credentials(false).await);
+        let started = launch(
+            false,
+            crate::github::credentials(&none, false, None)
+                .await
+                .unwrap(),
+        );
         assert!(!started.env.contains_key("GH_TOKEN"));
         assert!(!started.holes().unwrap().ssh_agent);
         for variable in ["GH_TOKEN", "GITHUB_TOKEN", SSH_AGENT] {

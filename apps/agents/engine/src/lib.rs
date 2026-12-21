@@ -107,8 +107,8 @@ use banda_harnesses::hosts::IDLE;
 use banda_harnesses::{Harness, Harnesses};
 use banda_kernel::{
     AgentId, Call, Effect, Error, Holes, Kind, Module, ModuleProject, Nothing, OnRestart, Outcome,
-    Participant, Pass, Picture, Program, Refusal, Retry, Right, Settled, Tool, Tx, Working,
-    pass_env,
+    Participant, Pass, PersonId, Picture, Program, Refusal, Retry, Right, Settled, Tool, Tx,
+    Working, pass_env,
 };
 use banda_look::OneFile as _;
 use base64::Engine as _;
@@ -573,10 +573,18 @@ impl Agents {
         self.harnesses.get(id).map_err(Refusal::invalid)
     }
 
-    /// Harness entry `id`'s process in `project`, started if need be.
-    async fn running(&self, project: &ModuleProject, id: &str) -> Result<Arc<Connection>, Refusal> {
+    /// Harness entry `id`'s process in `project` for work of `person`, as
+    /// their turns', started if need be, for a run apart from every turn.
+    async fn running(
+        &self,
+        project: &ModuleProject,
+        id: &str,
+        person: Option<PersonId>,
+    ) -> Result<Arc<Connection>, Refusal> {
         let harness = self.harness(id)?;
-        let connection = self.live.connection(project, &harness).await;
+        let connection = (self.live)
+            .connection(project, &self.harnesses, &harness, person)
+            .await;
         connection.map_err(Refusal::from)
     }
 
@@ -588,13 +596,17 @@ impl Agents {
         project: &ModuleProject,
         thread: ThreadId,
     ) -> Result<String, Refusal> {
-        let found = project.read(move |sql| titles::asking(sql, thread)).await?;
-        let (harness, settings, prompt) =
+        let asking = move |sql: &_| {
+            let person = starters::acts_for(sql, thread)?;
+            Ok(titles::asking(sql, thread)?.map(|asked| (asked, person)))
+        };
+        let found = project.read(asking).await?;
+        let ((harness, settings, prompt), person) =
             found.ok_or_else(|| Refusal::not_found("There is no such Task."))?;
         if harness.is_empty() {
             return Err(Refusal::conflict(GONE));
         }
-        let connection = self.running(project, &harness).await?;
+        let connection = self.running(project, &harness, person).await?;
         let name = connection.process().name().to_owned();
         let folder = titles::folder(project.data()).await.map_err(Error::from)?;
         let (_held, let_go) = tokio::sync::oneshot::channel::<()>();
@@ -1847,7 +1859,7 @@ impl Agents {
         if harness.is_empty() {
             return Err(Refusal::conflict(GONE));
         }
-        let connection = self.running(call.project(), &harness).await?;
+        let connection = (self.running(call.project(), &harness, call.person())).await?;
         // Where the Task works, its Copy's folder or its Project's; a run
         // of no Task, where it is asked from, as in the Copy whose commit
         // the git App writes.
@@ -2669,7 +2681,7 @@ impl Module for Agents {
             effects::START => effects::start(&self.live, &self.harnesses, project, &effect).await,
             effects::STOP => effects::stop(&self.live, project, &effect).await,
             questions::REPLY => questions::reply(&self.live, &effect),
-            effects::STEER => effects::steer(&self.live, project, &effect).await,
+            effects::STEER => effects::steer(&self.live, &self.harnesses, project, &effect).await,
             titles::AUTO => self.auto_title(project, &effect).await,
             moving::MOVE => moving::run(&self.moves, &self.carries, project, &effect).await,
             moving::OVER => moving::run_over(&self.live, &self.carries, project, &effect).await,

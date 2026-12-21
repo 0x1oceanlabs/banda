@@ -40,7 +40,7 @@ use crate::model::{Body, Fact, Failure, Item, ItemId, Opener, Settings, ThreadId
 use crate::rules::{Ending, Event};
 use crate::transcript::{self, Transcript};
 use crate::{emit, held, laters, marks, plain, store, writer};
-use banda_kernel::{AgentId, Error, ModuleProject, Participant, Tx};
+use banda_kernel::{AgentId, Error, ModuleProject, Participant, PersonId, Tx};
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -267,11 +267,12 @@ impl Listener {
         // Following the Thread's turn endings before the first try, so the
         // end is not missed between the two.
         let mut ended = self.project.committed(thread, &[writer::ENDED]);
+        let token_of = session.token_of();
         loop {
             let text = format!("{} went on by itself.", self.name);
             let opening = self
                 .project
-                .write(move |tx| open(tx, thread, agent, text))
+                .write(move |tx| open(tx, thread, agent, token_of, text))
                 .await;
             // Refused: another turn runs in the Thread, and nothing was
             // written.
@@ -367,18 +368,23 @@ struct Opened {
 }
 
 /// Opens a turn of the Agent's own in the Thread: its message is a notice
-/// from Banda, and it runs from now. `None` when the Thread is gone.
+/// from Banda, and it runs from now, with the GitHub token its process
+/// holds. `None` when the Thread is gone.
 fn open(
     tx: &mut Tx<'_>,
     thread: ThreadId,
     agent: AgentId,
+    token_of: Option<PersonId>,
     text: String,
 ) -> Result<Option<Opened>, Error> {
     if store::thread(tx.sql(), thread)?.is_none() {
         return Ok(None);
     }
     let by = Participant::Agent(agent);
-    let turn = store::Turn::queued(thread, agent, ItemId::new(), Opener::ByItself);
+    let turn = store::Turn {
+        token_of,
+        ..store::Turn::queued(thread, agent, ItemId::new(), Opener::ByItself)
+    };
     let item = Item {
         id: turn.message,
         turn: None,

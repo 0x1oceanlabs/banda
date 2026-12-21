@@ -1,7 +1,9 @@
 //! A pool of Harness processes: one per Project and Harness entry (ADR 0003,
 //! decision 6), or per Harness on the machine, keyed by the machine's
-//! Project ID. What a host is, and when it has nothing to do, its client
-//! says ([`Host`]).
+//! Project ID; and one more for each GitHub token a Person keeps of their
+//! own that its work holds (#2950), so no two Persons' are ever in one
+//! process. What a host is, and when it has nothing to do, its client says
+//! ([`Host`]).
 //!
 //! - A host starts when it is first asked for, one start at a time, in
 //!   the environment of the Project it is asked for (ADR 0084).
@@ -11,16 +13,22 @@
 //!   listening, which would stop with it ([`Host::serving`], ADR 0083).
 //! - A host is let go when its account changes, and every host of a
 //!   Project when the Person's trust in it changes ([`Hosts::let_go`]).
-//! - A host that started without the GitHub token its Project gets, as
-//!   `gh` signed in later, goes the next time it is asked for with nothing
-//!   to do and nothing serving, so its next start has it.
+//! - A host that started without the GitHub token its work gets, as `gh`
+//!   signed in later, or with one its Person replaced, goes the next time
+//!   it is asked for with nothing to do and nothing serving, so its next
+//!   start has it.
 //!   The same goes for a host that can resume after a CLI update.
 //!   One that was starting then is let go the next time it is asked for,
 //!   so letting go never waits on a start (ADR 0040, decision 4).
+//! - A host that holds a GitHub token its Person let go of is given to no
+//!   one from then ([`crate::Credentials::let_go`]), and goes once it has
+//!   nothing to do, also while something it started serves: that has the
+//!   token too. One they keep since has a host of its own.
 //! - A host's process runs in its own process group, or its own Job Object
 //!   on Windows, which is killed when the host is dropped; an engine that
 //!   dies closes the host's stdin, and on Windows ends its Job Object.
 
+use crate::github::Keeping;
 use crate::{Failed, Harness};
 use banda_kernel::{Environment, ProjectId};
 use std::collections::HashMap;
@@ -38,7 +46,9 @@ const HEALTHY: Duration = Duration::from_secs(5 * 60);
 /// How often idle hosts are looked for, at most.
 const LOOK: Duration = Duration::from_secs(60);
 
-type Key = (ProjectId, String);
+/// The Project, the Harness entry, and which Person's own GitHub token the
+/// host holds, as they kept it: none for the machine's.
+type Key = (ProjectId, String, Option<Keeping>);
 
 /// When a host was last used, and how many hold it busy now: whether it
 /// is idle, for [`Host::idle_since`]. Clones share it.
@@ -209,8 +219,9 @@ impl<H: Host> Hosts<H> {
         })
     }
 
-    /// The host for `harness` in `project`, started in `environment`, the
-    /// Project's, if it is not running.
+    /// The host for `harness` in `project` that holds the token its
+    /// `credentials` are, started in `environment`, the Project's, if it is
+    /// not running.
     pub async fn get(
         self: &Arc<Self>,
         project: ProjectId,
@@ -220,20 +231,29 @@ impl<H: Host> Hosts<H> {
         self.sweeping.call_once(|| {
             tokio::spawn(sweep(Arc::downgrade(self), self.idle));
         });
+        let kept = || match harness.credentials.let_go() {
+            true => Err(Failed::Lasting(crate::github::UNREAD.to_owned())),
+            false => Ok(()),
+        };
+        kept()?;
         let entry = self
             .slots
             .lock()
             .unwrap()
-            .entry((project, harness.id.clone()))
+            .entry((
+                project,
+                harness.id.clone(),
+                harness.credentials.kept.clone(),
+            ))
             .or_default()
             .clone();
         let mut slot = entry.slot.lock().await;
         // Taken before the start: a change during it marks it again.
         let stale = entry.stale.swap(false, Ordering::SeqCst);
         if let Some(host) = &slot.host {
-            let current = slot.harness.as_ref() == Some(harness) && !stale;
-            let late = (slot.harness.as_ref())
-                .is_some_and(|had| had.credentials.lacks_what(&harness.credentials));
+            let had = slot.harness.as_ref();
+            let current = had == Some(harness) && !stale;
+            let late = had.is_some_and(|had| had.credentials.lacks_what(&harness.credentials));
             // A caller may have got the host but not held its activity yet.
             // Work may also have begun while the CLI answered.
             let idle = || Arc::strong_count(host) == 1 && host.idle_since().is_some();
@@ -261,6 +281,8 @@ impl<H: Host> Hosts<H> {
         if let Err(error) = harness.make_shadow().await {
             tracing::warn!(%error, harness = %harness.id, "an account's home does not shadow its Harness's");
         }
+        // Its Person may have let go of the token while this waited.
+        kept()?;
         match H::start(environment, harness).await {
             Ok(host) => {
                 slot.host = Some(host.clone());
@@ -276,14 +298,14 @@ impl<H: Host> Hosts<H> {
         }
     }
 
-    /// Lets go of the host of the Harness entry `harness` in `project`, as
+    /// Lets go of each host of the Harness entry `harness` in `project`, as
     /// its account changed; with no entry, of every host of `project`, as
     /// whether the Person trusts it changed (ADR 0083, decision 5). It
     /// waits for none: a host that is starting is let go the next time it
     /// is asked for. Who holds a host keeps it until they drop it.
     pub fn let_go(&self, project: ProjectId, harness: Option<&str>) {
         let slots = self.slots.lock().unwrap();
-        for ((of, id), entry) in slots.iter() {
+        for ((of, id, _), entry) in slots.iter() {
             if *of == project && harness.is_none_or(|harness| harness == id) {
                 Self::stale(entry);
             }
@@ -297,22 +319,19 @@ impl<H: Host> Hosts<H> {
         }
     }
 
-    /// Lets go of the host of the Harness entry `harness` in `project` if
-    /// it is alive and `test` holds for it, waiting only for that slot. A
-    /// host that died is left for its next start to count.
-    pub async fn let_go_if(
-        &self,
-        project: ProjectId,
-        harness: &str,
-        test: impl FnOnce(&H) -> bool,
-    ) {
-        let key = (project, harness.to_owned());
-        let Some(entry) = self.slots.lock().unwrap().get(&key).cloned() else {
-            return;
-        };
-        let mut slot = entry.slot.lock().await;
-        if (slot.host.as_deref()).is_some_and(|host| host.alive() && test(host)) {
-            slot.let_go();
+    /// Lets go of each host of the Harness entry `harness` in `project` that
+    /// is alive and `test` holds for, waiting only for their slots. A host
+    /// that died is left for its next start to count.
+    pub async fn let_go_if(&self, project: ProjectId, harness: &str, test: impl Fn(&H) -> bool) {
+        let entries: Vec<_> = (self.slots.lock().unwrap().iter())
+            .filter(|((of, id, _), _)| *of == project && id == harness)
+            .map(|(_, entry)| entry.clone())
+            .collect();
+        for entry in entries {
+            let mut slot = entry.slot.lock().await;
+            if (slot.host.as_deref()).is_some_and(|host| host.alive() && test(host)) {
+                slot.let_go();
+            }
         }
     }
 
@@ -320,8 +339,8 @@ impl<H: Host> Hosts<H> {
     /// is started.
     pub async fn running(&self, project: ProjectId) -> Vec<(String, Arc<H>)> {
         let entries: Vec<_> = (self.slots.lock().unwrap().iter())
-            .filter(|((of, _), _)| *of == project)
-            .map(|((_, harness), entry)| (harness.clone(), entry.clone()))
+            .filter(|((of, ..), _)| *of == project)
+            .map(|((_, harness, _), entry)| (harness.clone(), entry.clone()))
             .collect();
         let mut running = Vec::new();
         for (harness, entry) in entries {
@@ -337,7 +356,7 @@ impl<H: Host> Hosts<H> {
     /// them, so what they run can be stopped.
     pub async fn forget(&self, project: ProjectId) -> Vec<Arc<H>> {
         let entries: Vec<_> = (self.slots.lock().unwrap())
-            .extract_if(|(of, _), _| *of == project)
+            .extract_if(|(of, ..), _| *of == project)
             .map(|(_, entry)| entry)
             .collect();
         let mut hosts = Vec::new();
@@ -347,20 +366,29 @@ impl<H: Host> Hosts<H> {
         hosts
     }
 
-    /// Lets go of every host that has had nothing to do for `idle`.
+    /// Lets go of every host that has had nothing to do for `idle`, and of
+    /// each with nothing to do whose Person let go of the token it holds.
     fn release_idle(&self) {
-        let entries: Vec<_> = self.slots.lock().unwrap().values().cloned().collect();
-        for entry in entries {
+        let entries: Vec<_> = (self.slots.lock().unwrap().iter())
+            .map(|(key, entry)| (key.clone(), entry.clone()))
+            .collect();
+        for (key, entry) in entries {
             // A host that is starting is not idle.
             let Ok(mut slot) = entry.slot.try_lock() else {
                 continue;
             };
+            let forgotten = (key.2.as_ref()).is_some_and(Keeping::let_go);
             let idle = slot.host.as_ref().is_some_and(|host| {
-                (host.idle_since()).is_some_and(|since| since.elapsed() >= self.idle)
-                    && !host.serving()
+                host.idle_since().is_some_and(|since| {
+                    forgotten || (since.elapsed() >= self.idle && !host.serving())
+                })
             });
             if idle {
                 slot.let_go();
+            }
+            // No one asks for it again: a token kept since is another's.
+            if forgotten && slot.host.is_none() {
+                self.slots.lock().unwrap().remove(&key);
             }
         }
     }
@@ -380,6 +408,7 @@ async fn sweep<H: Host>(hosts: Weak<Hosts<H>>, idle: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use banda_kernel::PersonId;
     use std::sync::atomic::AtomicUsize;
 
     #[test]
@@ -460,6 +489,77 @@ mod tests {
         fn idle_since(&self) -> Option<Instant> {
             None
         }
+    }
+
+    /// Where Persons keep GitHub tokens of their own.
+    struct Own {
+        _root: tempfile::TempDir,
+        secrets: crate::accounts::secrets::Secrets,
+        known: crate::Harnesses,
+        /// An entry with the machine's token.
+        machines: Harness,
+    }
+
+    impl Own {
+        fn new() -> Own {
+            let root = tempfile::tempdir().unwrap();
+            let folder = root.path().join("secrets");
+            let secrets =
+                crate::accounts::secrets::Secrets::with_keyring("banda-test", folder, None);
+            let known = crate::Harnesses::known();
+            known.secrets_in(secrets.clone());
+            let machines = known.find(&known.views()[0].id).unwrap();
+            Own {
+                _root: root,
+                secrets,
+                known,
+                machines,
+            }
+        }
+
+        /// The entry for work of `person`, who keeps `token` from now.
+        async fn with(&self, person: PersonId, token: &str) -> Harness {
+            (crate::github::keep_own(&self.secrets, person, token).await).unwrap();
+            let mut harness = self.machines.clone();
+            let theirs = crate::github::credentials(&self.known, true, Some(person));
+            harness.credentials = theirs.await.unwrap();
+            harness
+        }
+
+        async fn forget(&self, person: PersonId) {
+            (crate::github::forget_own(&self.secrets, person).await).unwrap();
+        }
+    }
+
+    /// Two Persons' own GitHub tokens, and the machine's, are never in one
+    /// host; one token's work shares one. What lets the entry's hosts go
+    /// lets all of them go.
+    #[tokio::test]
+    async fn each_token_has_a_host_of_its_own() {
+        let hosts = Hosts::<Kept>::new(Duration::from_secs(60));
+        let (project, own) = (ProjectId::new(), Own::new());
+        let harness = own.machines.clone();
+        let ann = own.with(PersonId::new(), "ghp_ann").await;
+        let bob = own.with(PersonId::new(), "ghp_bob").await;
+        let entries = [&ann, &bob, &harness];
+        let ask = async || {
+            let mut got = Vec::new();
+            for entry in entries {
+                got.push(hosts.get(project, here(), entry).await.unwrap().0);
+            }
+            got
+        };
+        let first = ask().await;
+        assert!(first[0] != first[1] && first[1] != first[2] && first[0] != first[2]);
+        assert_eq!(ask().await, first, "one token's work shares its host");
+        assert_eq!(hosts.running(project).await.len(), 3);
+
+        hosts.let_go(project, Some(&harness.id));
+        let second = ask().await;
+        assert!(second.iter().all(|host| !first.contains(host)));
+        hosts.let_go_if(project, &harness.id, |_| true).await;
+        assert!(ask().await.iter().all(|host| !second.contains(host)));
+        assert_eq!(hosts.forget(project).await.len(), 3);
     }
 
     #[tokio::test]
@@ -560,6 +660,64 @@ mod tests {
         }
     }
 
+    /// A host with nothing to do, whose process started a server.
+    struct Serving(AtomicBool);
+
+    impl Host for Serving {
+        async fn start(_: Arc<dyn Environment>, _: &Harness) -> Result<Arc<Self>, Failed> {
+            Ok(Arc::new(Serving(AtomicBool::new(false))))
+        }
+
+        fn alive(&self) -> bool {
+            true
+        }
+
+        fn idle_since(&self) -> Option<Instant> {
+            (!self.0.load(Ordering::SeqCst)).then(Instant::now)
+        }
+
+        fn serving(&self) -> bool {
+            true
+        }
+    }
+
+    /// A host that holds a Person's own GitHub token goes once they let go
+    /// of it and it has nothing to do, though what it started serves; one
+    /// with the machine's stays.
+    #[tokio::test]
+    async fn a_host_goes_with_the_token_its_person_let_go_of() {
+        let (own, ann) = (Own::new(), PersonId::new());
+        let anns = own.with(ann, "ghp_ann").await;
+        let hosts = Hosts::<Serving>::new(Duration::from_secs(60));
+        let project = ProjectId::new();
+        hosts.get(project, here(), &own.machines).await.unwrap();
+        let held = hosts.get(project, here(), &anns).await.unwrap();
+        hosts.release_idle();
+        assert_eq!(hosts.running(project).await.len(), 2, "she keeps it");
+        held.0.store(true, Ordering::SeqCst);
+        own.forget(ann).await;
+        hosts.release_idle();
+        assert_eq!(hosts.running(project).await.len(), 2, "at work with it");
+        held.0.store(false, Ordering::SeqCst);
+        hosts.release_idle();
+        assert_eq!(hosts.running(project).await.len(), 1);
+        assert_eq!(hosts.slots.lock().unwrap().len(), 1, "its place too");
+
+        // Nor is one given to work that asked for it before, and one kept
+        // since has a host of its own, though the one before is at work.
+        assert!(hosts.get(project, here(), &anns).await.is_err());
+        let keeps = async |token| {
+            let anns = own.with(ann, token).await;
+            hosts.get(project, here(), &anns).await.unwrap()
+        };
+        let one = keeps("ghp_one").await;
+        one.0.store(true, Ordering::SeqCst);
+        assert!(Arc::ptr_eq(&one, &keeps("ghp_replaced").await), "serving");
+        own.forget(ann).await;
+        assert!(!Arc::ptr_eq(&one, &keeps("ghp_two").await));
+        assert_eq!(hosts.running(project).await.len(), 3, "it ends its work");
+    }
+
     #[tokio::test]
     async fn a_host_that_started_without_its_token_goes_once_it_is_quiet() {
         let hosts = Hosts::<Quiet>::new(Duration::from_secs(60));
@@ -585,6 +743,14 @@ mod tests {
             .insert("GH_TOKEN".to_owned(), "u".to_owned());
         assert_eq!(hosts.get(project, here(), &other).await.unwrap().0, quiet);
         assert_eq!(hosts.get(project, here(), &without).await.unwrap().0, quiet);
+
+        // A Person's own is another once they replaced it.
+        let (own, ann) = (Own::new(), PersonId::new());
+        let with = own.with(ann, "t").await;
+        let anns = hosts.get(project, here(), &with).await.unwrap().0;
+        assert_eq!(hosts.get(project, here(), &with).await.unwrap().0, anns);
+        let other = own.with(ann, "u").await;
+        assert!(hosts.get(project, here(), &other).await.unwrap().0 > anns);
     }
 
     #[test]

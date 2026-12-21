@@ -715,6 +715,7 @@ mod tests {
                 stopping: false,
                 news: None,
                 times: Vec::new(),
+                token_of: None,
             };
             let author = Participant::Agent(agent);
             store::insert_turn(&sql, &turn, author, 1, &Settings::default()).unwrap();
@@ -773,6 +774,7 @@ mod tests {
                 stopping: false,
                 news: None,
                 times: Vec::new(),
+                token_of: None,
             };
             store::insert_turn(&sql, &turn, author, at, &Settings::default()).unwrap();
             let reply = Item {

@@ -118,7 +118,12 @@ replies?: ItemId, } } | { "kind": "message.edited", "payload": { item: ItemId, t
  * The Harness entry, the account, it runs on (ADR 0078, decision
  * 2). Older logs leave it out.
  */
-harness?: string, } } | { "kind": "turn.ended", "payload": { turn: TurnId, state: TurnState, reason?: string, failure?: Failure, 
+harness?: string, 
+/**
+ * The Person whose own GitHub token it holds (ADR 0179, decision
+ * 18); none for the machine's, and in older logs.
+ */
+token_of?: PersonId, } } | { "kind": "turn.ended", "payload": { turn: TurnId, state: TurnState, reason?: string, failure?: Failure, 
 /**
  * What its Agent tells its Person, with `notify` (ADR 0057).
  */

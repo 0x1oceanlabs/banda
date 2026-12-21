@@ -35,7 +35,7 @@ use agent_client_protocol::{
 use banda_harnesses::acp::Process;
 use banda_harnesses::hosts::{Activity, Held, Host};
 use banda_harnesses::{Failed, Harness};
-use banda_kernel::{Environment, Pass, Program};
+use banda_kernel::{Environment, Pass, PersonId, Program};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
@@ -131,6 +131,8 @@ pub struct Connection {
     /// Whether its sessions load what the Project's folder names, as the
     /// Project's trust was when it started (ADR 0083, decision 5).
     trusted: bool,
+    /// Whose own GitHub token its process holds ([`Connection::token_of`]).
+    token_of: Option<PersonId>,
 }
 
 impl Host for Connection {
@@ -159,6 +161,7 @@ impl Host for Connection {
             activity,
             sessions: Default::default(),
             trusted: harness.trusted(),
+            token_of: harness.credentials.of(),
         }))
     }
 
@@ -202,6 +205,11 @@ impl Connection {
     /// The Harness process.
     pub fn process(&self) -> &Process {
         &self.process
+    }
+
+    /// The Person whose own GitHub token it holds; none for the machine's.
+    pub fn token_of(&self) -> Option<PersonId> {
+        self.token_of
     }
 
     /// Keeps the host while the returned guard lives, for `session`'s work,
