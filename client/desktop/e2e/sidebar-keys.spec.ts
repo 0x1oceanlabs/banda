@@ -8,8 +8,7 @@
  * ring after a key, and none after a click, dark and light, as
  * `sidebar-s7b-*.png`. No key undoes: the Archived toast's Undo takes
  * back what it tells of; S on a card that asks or works says why in a
- * toast, and the pick stays; the tabs' polite line says the tab in view
- * and its count (S7c, as amended), and the refusal and the Undo, dark and
+ * toast, and the pick stays; and the refusal and the Undo, dark and
  * light, as `sidebar-s7c-*.png`.
  *
  * Threads start from outside the Window, as `banda call` starts them: one
@@ -21,7 +20,7 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   call,
-  firstThread,
+  draftTask,
   GLASS,
   leaveSidebar,
   openTerminal,
@@ -83,15 +82,42 @@ const seenOf = (window: Window, title: string) =>
     }
   ).tasks.find((one) => one.title === title)?.seen
 
-/** The sidebar's tab `name`. */
-const tabOf = (sidebar: Locator, name: string) =>
-  sidebar.getByRole("tab", { name: new RegExp(`^${name}`) })
+/** The titles the engine has archived, or put off, in the order given. */
+const putAway = (window: Window, how: "archived" | "later") =>
+  (
+    call(window, "agents.tasks") as {
+      tasks: { title: string; archived?: object; later?: object }[]
+    }
+  ).tasks
+    .filter((one) => one[how] !== undefined)
+    .map((one) => one.title)
+    .sort()
 
-test("triage by keys, ↓ S ↓ Z Enter U: Tab goes into the list, the pick goes on as a card leaves, Enter opens the card in its Pane, and the focus is never on the page (ADR 0098, S7b)", async () => {
+/** Waits until the engine has just `titles` archived, or put off. */
+const away = (window: Window, how: "archived" | "later", titles: string[]) =>
+  expect.poll(() => putAway(window, how)).toEqual([...titles].sort())
+
+/** The sidebar's list focused by its key, and its pick at the card
+ * `title`, by the arrows from the top. */
+async function pickCard(page: Page, list: Locator, title: string) {
+  if ((await focusOf(page)) !== "list") await page.keyboard.press("Alt+KeyL")
+  await expect(list).toBeFocused()
+  await page.keyboard.press("Home")
+  const card = cardOf(list, title)
+  for (let at = 0; at < 20; at++) {
+    if ((await card.getAttribute("aria-selected")) === "true") break
+    const before = await list.getAttribute("aria-activedescendant")
+    await page.keyboard.press("ArrowDown")
+    await expect(list).not.toHaveAttribute("aria-activedescendant", before!)
+  }
+  await picked(page, list, title)
+}
+
+test("triage by keys, ↓ S ↓ Z Enter U: Alt+L goes into the list, the pick goes on as a card leaves, Enter opens the card in its Pane, and the focus is never on the page (ADR 0098, S7b)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   const titles = [
     "call one",
     "call two",
@@ -102,7 +128,6 @@ test("triage by keys, ↓ S ↓ Z Enter U: Tab goes into the list, the pick goes
   for (const text of titles) await send(window, text)
   const sidebar = sidebarOf(page)
   const list = sidebar.getByRole("listbox")
-  const tab = (name: string) => tabOf(sidebar, name)
   await expect(list.locator("[data-card]")).toHaveCount(5)
   // The acts under the pointer are no Tab stops, and no card is one.
   await expect(list.locator("[data-acts]").first()).toHaveAttribute(
@@ -110,26 +135,17 @@ test("triage by keys, ↓ S ↓ Z Enter U: Tab goes into the list, the pick goes
     "true"
   )
 
-  // From the tabs, Tab goes into the list, one stop: no Thread is open,
-  // so the first card is picked, with the ring of a key.
-  await tab("Inbox").focus()
-  await page.keyboard.press("Tab")
-  await expect(list).toBeFocused()
-  await picked(page, list, "call one")
+  // Its key goes into the list, one stop, with the ring of a key, and
+  // the arrows walk it.
+  await pickCard(page, list, "call one")
   await expect(list).toHaveAttribute("data-keyed", "")
-  // And Shift+Tab goes back to the tab in view.
-  await page.keyboard.press("Shift+Tab")
-  await expect(tab("Inbox")).toBeFocused()
-  await page.keyboard.press("Tab")
-  await expect(list).toBeFocused()
-  await picked(page, list, "call one")
 
   // ↓ moves the pick; S archives it, and the pick goes on to the card
   // below, at once.
   await page.keyboard.press("ArrowDown")
   await picked(page, list, "call two")
   await page.keyboard.press("s")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive, 1")
+  await away(window, "archived", ["call two"])
   await expect(cardOf(list, "call two")).toHaveCount(0)
   await picked(page, list, "call three")
   await expect(list).toBeFocused()
@@ -145,7 +161,7 @@ test("triage by keys, ↓ S ↓ Z Enter U: Tab goes into the list, the pick goes
   await expect(when).toBeFocused()
   await when.fill("2h")
   await when.press("Enter")
-  await expect(tab("Later")).toHaveAccessibleName("Later, 1")
+  await away(window, "later", ["call four"])
   await expect(cardOf(list, "call four")).toHaveCount(0)
   await expect(list).toBeFocused()
   await picked(page, list, "call five")
@@ -167,40 +183,34 @@ test("triage by keys, ↓ S ↓ Z Enter U: Tab goes into the list, the pick goes
   await expect.poll(() => seenOf(window, "call five")).toBeUndefined()
   await expect(list).toBeFocused()
 
-  // The ends: Home and End go to the first and the last, and no further.
+  // The ends: Home and End go to the first stop, the Arc's line, and to
+  // the last, a section's or an open Pane's, and no further.
+  const stops = list.getByRole("option")
   await page.keyboard.press("Home")
-  await picked(page, list, "call one")
+  await expect(stops.first()).toHaveAttribute("aria-selected", "true")
   await page.keyboard.press("ArrowUp")
-  await picked(page, list, "call one")
-  // The last is an open Pane's row, under the last card (ADR 0143,
-  // decision 3).
-  const last = list.locator("[data-pane]").last()
+  await expect(stops.first()).toHaveAttribute("aria-selected", "true")
   await page.keyboard.press("End")
-  await expect(last).toHaveAttribute("aria-selected", "true")
+  await expect(stops.last()).toHaveAttribute("aria-selected", "true")
   await page.keyboard.press("ArrowDown")
-  await expect(last).toHaveAttribute("aria-selected", "true")
-  await page.keyboard.press("ArrowUp")
-  await picked(page, list, "call five")
+  await expect(stops.last()).toHaveAttribute("aria-selected", "true")
 
   // Esc gives the focus back to the Pane in focus; coming back, the pick
-  // is the open Thread's, wherever the keys left it.
-  await page.keyboard.press("Home")
-  await picked(page, list, "call one")
+  // is the open Task's, wherever the keys left it.
   await page.keyboard.press("Escape")
   await focusIs(page, "pane")
-  await list.focus()
+  await page.keyboard.press("Alt+KeyL")
   await picked(page, list, "call five")
 })
 
-test("Esc goes out one layer a press: the picker, the title's field, the sidebar over the Strip, then back to the Pane in focus; a field types the sidebar's letters (ADR 0098, S7b)", async () => {
+test("Esc goes out one layer a press: the picker, the title's field, the sidebar in a narrow window's place, then back to the Pane in focus; a field types the sidebar's letters (ADR 0098, S7b)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   for (const text of ["call one", "call two"]) await send(window, text)
   const sidebar = sidebarOf(page)
   const list = sidebar.getByRole("listbox")
-  const tab = (name: string) => tabOf(sidebar, name)
   await cardOf(list, "call one").click()
   await focusIs(page, "pane")
   await list.focus()
@@ -215,7 +225,7 @@ test("Esc goes out one layer a press: the picker, the title's field, the sidebar
   await expect(picker).toBeHidden()
   await expect(list).toBeFocused()
   await picked(page, list, "call one")
-  await expect(tab("Later")).toHaveAccessibleName("Later")
+  await away(window, "later", [])
 
   // 2, the title's field, opened by F2 in the card: it types the
   // sidebar's letters and digits, and Esc leaves the old title.
@@ -224,8 +234,7 @@ test("Esc goes out one layer a press: the picker, the title's field, the sidebar
   await expect(field).toBeFocused()
   await page.keyboard.type("szu 12/")
   await expect(field).toHaveValue("szu 12/")
-  await expect(tab("Inbox")).toHaveAttribute("aria-selected", "true")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive")
+  await away(window, "archived", [])
   await page.keyboard.press("Escape")
   await expect(field).toBeHidden()
   await expect(cardOf(list, "call one")).toBeVisible()
@@ -239,13 +248,12 @@ test("Esc goes out one layer a press: the picker, the title's field, the sidebar
   await focusIs(page, "pane")
   await expect(sidebar).toBeVisible()
 
-  // 5, over the Strip in a narrow window: Alt+A shows it and leaves the
-  // focus where it was; Esc in it hides it, and the Pane has the focus.
+  // 5, in the card's place in a narrow window: Alt+A shows it; Esc in it
+  // hides it, and the Pane has the focus.
   await sized(window, 700, 800)
   await expect(sidebar).toBeHidden()
   await page.keyboard.press("Alt+A")
   await expect(sidebar).toBeVisible()
-  await focusIs(page, "pane")
   await list.focus()
   await page.keyboard.press("Escape")
   await expect(sidebar).toBeHidden()
@@ -254,24 +262,22 @@ test("Esc goes out one layer a press: the picker, the title's field, the sidebar
 
 test("the sidebar's keys are its own: a terminal and the menu's search type them, and Alt+S, Alt+Z, Alt+U and Alt+A work from anywhere, the list too (ADR 0098, S7b)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   for (const text of ["call one", "call two", "call three"]) {
     await send(window, text)
   }
   const sidebar = sidebarOf(page)
   const list = sidebar.getByRole("listbox")
-  const tab = (name: string) => tabOf(sidebar, name)
 
   // In a terminal, s, z, u and the digits are typed: nothing is archived,
   // put off or shown.
   await openTerminal(page)
   await focusIs(page, "pane")
   await page.keyboard.type("echo s z u 1 2 3 4 /")
-  await expect(tab("Inbox")).toHaveAttribute("aria-selected", "true")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive")
-  await expect(tab("Later")).toHaveAccessibleName("Later")
+  await away(window, "archived", [])
+  await away(window, "later", [])
   await expect(pickerOf(page)).toBeHidden()
 
   // Alt+A hides the sidebar and shows it again, the focus staying in the
@@ -282,7 +288,7 @@ test("the sidebar's keys are its own: a terminal and the menu's search type them
   await expect(sidebar).toBeVisible()
   await focusIs(page, "pane")
   await page.keyboard.type("s")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive")
+  await away(window, "archived", [])
 
   // / in the list opens the Banda menu, the one search (Roma,
   // 2026-11-12), whose field types the letters and the digits.
@@ -296,8 +302,7 @@ test("the sidebar's keys are its own: a terminal and the menu's search type them
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
   expect(await focusOf(page)).not.toBe("body")
-  await expect(tab("Inbox")).toHaveAttribute("aria-selected", "true")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive")
+  await away(window, "archived", [])
 
   // From the list, Alt+Z and Alt+S act on the Thread in focus, as they do
   // from anywhere, not on the pick.
@@ -314,7 +319,7 @@ test("the sidebar's keys are its own: a terminal and the menu's search type them
   expect(await focusOf(page)).not.toBe("body")
   await list.focus()
   await page.keyboard.press("Alt+S")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive, 1")
+  await away(window, "archived", ["call one"])
   await expect(cardOf(list, "call one")).toHaveCount(0)
   await expect(cardOf(list, "call two")).toBeVisible()
   expect(await focusOf(page)).not.toBe("body")
@@ -362,9 +367,9 @@ async function look(window: Window, mode: "dark" | "light") {
 
 test("the pick's ring after a key, and none after a click, dark and light (ADR 0098, S7b)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   await wide(window)
   for (const text of ["call one", "call two", "call three"]) {
     await send(window, text)
@@ -373,46 +378,40 @@ test("the pick's ring after a key, and none after a click, dark and light (ADR 0
   for (const text of waiting) await send(window, text)
   const sidebar = sidebarOf(page)
   const list = sidebar.getByRole("listbox")
-  const tab = (name: string) => tabOf(sidebar, name)
   const ring = (card: Locator) =>
     card.evaluate((one) => getComputedStyle(one).outlineStyle)
-  await expect(list.locator("[data-card]")).toHaveCount(9)
+  await expect(list.locator("[data-card]")).toHaveCount(11)
   await leaveSidebar(page)
 
   for (const mode of ["dark", "light"] as const) {
     await look(window, mode)
-    // By key: Tab into the list, and ↓ to the second card.
-    await tab("Inbox").focus()
-    await page.keyboard.press("Tab")
-    await page.keyboard.press("Home")
-    await page.keyboard.press("ArrowDown")
-    await picked(page, list, "call two")
+    // By key: into the list, and by the arrows to the second card.
+    await pickCard(page, list, "call two")
     await expect(list).toHaveAttribute("data-keyed", "")
     expect(await ring(cardOf(list, "call two"))).toBe("solid")
     await sidebar.screenshot({
       path: `test-results/sidebar-s7b-key-${mode}.png`,
     })
 
-    // By a click, on "+ 2 more": the rest shows, its first card is
-    // picked, the list keeps the focus, and there is no ring.
-    await list.getByRole("option", { name: "+ 2 more" }).click()
-    await picked(page, list, "wait 7")
+    // By a click on a section's head, which folds it: the list keeps the
+    // focus and the pick, and there is no ring.
+    const working = list.getByRole("option", { name: /^Working/ })
+    await working.click()
+    await expect(cardOf(list, "wait 1")).toHaveCount(0)
     await expect(list).toBeFocused()
     await expect(list).not.toHaveAttribute("data-keyed")
-    expect(await ring(cardOf(list, "wait 7"))).toBe("none")
+    expect(await ring(working)).toBe("none")
     await leaveSidebar(page)
     await sidebar.screenshot({
       path: `test-results/sidebar-s7b-click-${mode}.png`,
     })
 
     // A key brings the ring back, on the pick.
-    await page.keyboard.press("ArrowDown")
-    await picked(page, list, "wait 8")
-    expect(await ring(cardOf(list, "wait 8"))).toBe("solid")
-
-    // A tab switch cuts the shelf again.
-    await tab("Working").click()
-    await tab("Inbox").click()
+    await page.keyboard.press("ArrowUp")
+    await picked(page, list, "call three")
+    expect(await ring(cardOf(list, "call three"))).toBe("solid")
+    await working.click()
+    await expect(cardOf(list, "wait 1")).toBeVisible()
   }
 })
 
@@ -424,7 +423,9 @@ const toastOf = (page: Page, words: string | RegExp) =>
  * Person at once. */
 async function asking(window: Window, text: string) {
   call(window, "agents.send", { harness: "fake", text, settings: null })
-  await expect(cardOf(sidebarOf(window.page), text)).toContainText("Asks")
+  await expect(cardOf(sidebarOf(window.page), text)).toHaveAccessibleName(
+    /, Asks, /
+  )
 }
 
 /** The words of an asking card's refusal, and of a working one's: its
@@ -433,11 +434,11 @@ const ASKS = /^“please ask first” asks you\.\s*Answer it, or Z puts it off\.
 const WORKS =
   /^“wait for the build” is at work\.\s*Z puts it off until it's done\.$/
 
-test("S S, and the toast's Undo, not Ctrl+Z, brings both cards back; S on a card that asks or works toasts why and the pick stays; the tabs' polite line says the tab in view and its count (ADR 0098, S7c, decision 10 as amended)", async () => {
+test("S S, and the toast's Undo, not Ctrl+Z, brings both cards back; S on a card that asks or works toasts why and the pick stays; the hint of its keys is read once (ADR 0098, S7c, decision 10 as amended)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   await asking(window, "please ask first")
   await send(window, "wait for the build")
   for (const text of ["call one", "call two", "call three"]) {
@@ -445,93 +446,45 @@ test("S S, and the toast's Undo, not Ctrl+Z, brings both cards back; S on a card
   }
   const sidebar = sidebarOf(page)
   const list = sidebar.getByRole("listbox")
-  const tab = (name: string) => tabOf(sidebar, name)
-  // The tabs' polite line names the tab in view and its count.
-  const said = sidebar.locator("[aria-live=polite]")
-  await expect(said).toHaveText("Inbox, 4 Tasks")
-
   // Into the list, described by the hint of its keys.
-  await tab("Inbox").focus()
-  await page.keyboard.press("Tab")
-  await expect(list).toBeFocused()
+  await pickCard(page, list, "please ask first")
   await expect(list).toHaveAccessibleDescription(
     "S archives, Z puts off, U marks unread. Shift+F10 for more."
   )
-  await picked(page, list, "please ask first")
 
   // S on the card that asks: its toast says why, the pick stays, nothing
   // is archived.
   await page.keyboard.press("s")
   await expect(toastOf(page, ASKS)).toBeVisible()
   await picked(page, list, "please ask first")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive")
-  // And on the one at work, the last card: the open Panes close the list
-  // under it (ADR 0143, decision 3).
-  await page.keyboard.press("End")
-  await expect(list.locator("[data-pane]").last()).toHaveAttribute(
-    "aria-selected",
-    "true"
-  )
-  await page.keyboard.press("ArrowUp")
-  await picked(page, list, "wait for the build")
+  await away(window, "archived", [])
+  // And on the one at work.
+  await pickCard(page, list, "wait for the build")
   await page.keyboard.press("s")
   await expect(toastOf(page, WORKS)).toBeVisible()
   await picked(page, list, "wait for the build")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive")
+  await away(window, "archived", [])
 
   // S S: two archived, the pick on the third.
-  await page.keyboard.press("Home")
-  await page.keyboard.press("ArrowDown")
-  await picked(page, list, "call one")
+  await pickCard(page, list, "call one")
   await page.keyboard.press("s")
   await picked(page, list, "call two")
   await page.keyboard.press("s")
   await picked(page, list, "call three")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive, 2")
-  await expect(said).toHaveText("Inbox, 2 Tasks")
+  await away(window, "archived", ["call one", "call two"])
   const archived = toastOf(page, "Archived 2")
   await expect(archived).toBeVisible()
 
   // No key takes them back; the toast's Undo takes both.
   await page.keyboard.press("Control+z")
-  await expect(tab("Archive")).toHaveAccessibleName("Archive, 2")
+  await away(window, "archived", ["call one", "call two"])
   await archived.getByRole("button", { name: "Undo" }).click()
-  await expect(tab("Archive")).toHaveAccessibleName("Archive")
+  await away(window, "archived", [])
   await expect(cardOf(list, "call one")).toBeVisible()
   await expect(cardOf(list, "call two")).toBeVisible()
-  await expect(said).toHaveText("Inbox, 4 Tasks")
-
-  // A call that comes counts in the line.
-  await send(window, "call four")
-  await expect(said).toHaveText("Inbox, 5 Tasks")
-
-  // The last card goes: the one that asks is put off, the rest archived,
-  // and the line says the Inbox holds none.
-  await list.focus()
-  await page.keyboard.press("Home")
-  await picked(page, list, "please ask first")
-  await page.keyboard.press("z")
-  const when = pickerOf(page).getByRole("textbox", {
-    name: "When it comes back",
-  })
-  await when.fill("2h")
-  await when.press("Enter")
-  await expect(list).toBeFocused()
-  for (const title of ["call one", "call two", "call three", "call four"]) {
-    await picked(page, list, title)
-    await page.keyboard.press("s")
-  }
-  await expect(sidebar.getByText("Nothing waits for you")).toBeVisible()
-  await expect(said).toHaveText("Inbox, no Tasks")
-  expect(await focusOf(page)).toBe("list")
-  // A tab shown by its key says itself, and its count.
-  await page.keyboard.press("3")
-  await expect(said).toHaveText("Later, 1 Task")
-  await page.keyboard.press("1")
-  await expect(said).toHaveText("Inbox, no Tasks")
-  await list.focus()
 
   // The hint was read once: the list is described by it no more.
+  await list.focus()
   await page.keyboard.press("Escape")
   await focusIs(page, "pane")
   await list.focus()
@@ -540,9 +493,9 @@ test("S S, and the toast's Undo, not Ctrl+Z, brings both cards back; S on a card
 
 test("a refusal's toast, and the Archived toast with its Undo, dark and light (ADR 0098, S7c)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await draftTask(window)
   await wide(window)
   await asking(window, "please ask first")
   for (const text of ["call one", "call two", "call three"]) {
@@ -550,15 +503,11 @@ test("a refusal's toast, and the Archived toast with its Undo, dark and light (A
   }
   const sidebar = sidebarOf(page)
   const list = sidebar.getByRole("listbox")
-  const tab = (name: string) => tabOf(sidebar, name)
   await leaveSidebar(page)
 
   for (const mode of ["dark", "light"] as const) {
     await look(window, mode)
-    await tab("Inbox").focus()
-    await page.keyboard.press("Tab")
-    await page.keyboard.press("Home")
-    await picked(page, list, "please ask first")
+    await pickCard(page, list, "please ask first")
     await page.keyboard.press("s")
     const refusal = toastOf(page, ASKS)
     await expect(refusal).toBeVisible()
@@ -570,7 +519,7 @@ test("a refusal's toast, and the Archived toast with its Undo, dark and light (A
     await page.keyboard.press("ArrowDown")
     await page.keyboard.press("s")
     await page.keyboard.press("s")
-    await expect(tab("Archive")).toHaveAccessibleName("Archive, 2")
+    await away(window, "archived", ["call one", "call two"])
     const archived = toastOf(page, "Archived 2")
     await expect(archived).toBeVisible()
     await page.screenshot({ path: `test-results/sidebar-s7c-undo-${mode}.png` })
@@ -578,7 +527,7 @@ test("a refusal's toast, and the Archived toast with its Undo, dark and light (A
     // Back as it was, for the other look.
     // The toast that asks for the Thread that asks stays: Notifications'.
     await archived.getByRole("button", { name: "Undo" }).click()
-    await expect(tab("Archive")).toHaveAccessibleName("Archive")
+    await away(window, "archived", [])
     await expect(toastOf(page, /^Archived/)).toHaveCount(0)
     // Off the toasts, which hold while the pointer is on them.
     await leaveSidebar(page)
