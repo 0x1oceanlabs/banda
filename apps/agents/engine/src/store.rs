@@ -49,7 +49,8 @@ pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
 pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use turns::{
-    any_ongoing, every_thread, last_failed, ongoing_threads, queued, queued_word, told_since,
+    any_ongoing, every_thread, forget_turns, last_failed, ongoing_threads, queued, queued_word,
+    told_since,
 };
 use views::marks_at;
 pub use views::{Marks, cleared, hidden, later, laters, marks_of, seen};
@@ -933,7 +934,7 @@ pub fn note(sql: &Connection, turn: TurnId) -> Result<Option<String>, Error> {
 pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error> {
     let mut statement = sql.prepare(
         "SELECT id, message, state, reason, failure, started_at, ended_at, settings, harness,
-            opener FROM agents_turns WHERE thread = ?1 ORDER BY created_at, id",
+            opener, forgotten FROM agents_turns WHERE thread = ?1 ORDER BY created_at, id",
     )?;
     let rows = statement.query_map(params![thread], |row| {
         let opener = word_of::<Opener>(row, 9)?;
@@ -957,6 +958,7 @@ pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error>
             plan: settings.is_some_and(|settings| settings.plan),
             by_person: opener.by_person(),
             requeued: opener == Opener::Requeue && row.get::<_, Option<i64>>(5)?.is_none(),
+            forgotten: row.get(10)?,
             can: Default::default(),
         })
     })?;
@@ -1294,7 +1296,8 @@ pub fn last_named_reply(
         .optional()?)
 }
 
-/// The ID the Harness gave the last reply it named before `message`.
+/// The ID the Harness gave the last reply it named before `message`, past
+/// the turns its session does not hold ([`forget_turns`]).
 pub fn named_reply_before(
     sql: &Connection,
     thread: ThreadId,
@@ -1305,6 +1308,7 @@ pub fn named_reply_before(
             "SELECT harness_message FROM agents_items
              WHERE thread = ?1 AND harness_message IS NOT NULL AND sub IS NULL
              AND rowid < (SELECT rowid FROM agents_items WHERE id = ?2)
+             AND NOT COALESCE((SELECT forgotten FROM agents_turns WHERE id = turn), 0)
              ORDER BY rowid DESC LIMIT 1",
             params![thread, message],
             |row| row.get(0),

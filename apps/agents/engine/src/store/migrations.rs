@@ -605,4 +605,5 @@ CREATE INDEX agents_pointer_watches_answered ON agents_pointer_watches (thread)
     "ALTER TABLE agents_threads ADD COLUMN arc_since INTEGER;", // when a Task became the Arc it is: what came to its Person's turn before is no news to it (#4778; `wakes/catch_up.rs`)
     // The Question discussed by a side chat's message (ADR 0209).
     "ALTER TABLE agents_items ADD COLUMN side_question TEXT;",
+    "ALTER TABLE agents_turns ADD COLUMN forgotten INTEGER NOT NULL DEFAULT 0;", // whether its Thread's session holds nothing of it, lost or cleared since (#4733; `divider.rs`)
 ];

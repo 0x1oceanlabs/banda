@@ -2,12 +2,13 @@
 //! among the rest, written only when it changed.
 
 use crate::acp::Running;
-use crate::emit;
 use crate::model::{Fact, Offer, ThreadId};
 use crate::store;
+use crate::{clearing, emit};
 use banda_kernel::{Error, Participant, Tx};
 
-/// Writes what the Harness offers in the Thread, when that changed. A
+/// Writes what the Harness offers in the Thread, with Banda's own command,
+/// when that changed. A
 /// session that has not said its commands yet leaves the Thread's slash
 /// commands and skills.
 pub fn offered(
@@ -21,7 +22,7 @@ pub fn offered(
     let offer = Offer {
         slash_commands: kept(
             &before.slash_commands,
-            said.map_or(&before.slash_commands, |c| &c.slash_commands),
+            &clearing::offered(said.map_or(&before.slash_commands, |c| &c.slash_commands)),
         ),
         skills: kept(&before.skills, said.map_or(&before.skills, |c| &c.skills)),
         ..running.offer.clone()

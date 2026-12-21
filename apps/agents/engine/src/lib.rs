@@ -33,6 +33,7 @@ mod between;
 mod cards;
 mod changes;
 pub mod chosen_modes;
+mod clearing;
 pub mod counts;
 mod crews;
 mod decisions;
@@ -2101,7 +2102,12 @@ impl Agents {
 
     async fn fork(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<Forked, Refusal> {
         let author = call.participant();
-        call.command(move |tx| fork(tx, author, turn)).await
+        call.command(move |tx| {
+            let forked = fork(tx, author, turn)?;
+            divider::forked(tx.sql(), forked.thread)?;
+            Ok(forked)
+        })
+        .await
     }
 
     async fn side_chat(

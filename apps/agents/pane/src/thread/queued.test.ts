@@ -4,7 +4,7 @@ import { whyWaits } from "./queued"
 test("a waiting message says why it cannot go now, and only then", () => {
   expect(whyWaits("asks", false, "Claude")?.word).toBe("Waits for your answer")
   expect(whyWaits("stopping", false, "Claude")?.title).toBe(
-    "Claude is stopping: it goes once it has stopped."
+    "It goes once the turn that runs has ended."
   )
   expect(whyWaits("restarts", false, "Claude")?.word).toBe(
     "Sends after the restart"

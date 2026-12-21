@@ -120,22 +120,11 @@ impl Ending {
     }
 }
 
-/// Whether a Thread may be forked at the end of a turn: the turn ran and
-/// ended, and no turn of the Thread runs now, nor any of its `lanes` (ADR
-/// 0027; ADR 0103, Open questions).
-pub fn may_fork(state: TurnState, works: bool, lanes: Lanes) -> Result<(), Refusal> {
-    let turn = TurnFacts {
-        works,
-        lanes: lanes.work,
-        lanes_direct: lanes.direct,
-        ..TurnFacts::of(state)
-    };
-    next(&turn, Event::Fork).map(drop)
-}
-
-/// Whether a Thread may go back to before `turn`'s message, one of its
-/// `turns`, while its `lanes` are as they are (ADR 0027).
-pub fn may_rewind(
+/// Whether a Thread may be forked at the end of `turn`, one of its `turns`
+/// (`Event::Fork`), or go back to before its message (`Event::Rewind`),
+/// while its `lanes` are as they are (ADR 0027; ADR 0103, Open questions).
+pub fn may_go_from(
+    event: Event,
     turn: TurnId,
     turns: &[TurnView],
     openers: &HashMap<TurnId, Opener>,
@@ -144,7 +133,7 @@ pub fn may_rewind(
     let (_, found) = facts(turns, openers, false, lanes)
         .find(|(one, _)| one.id == turn)
         .ok_or_else(|| Refusal::not_found("There is no such turn."))?;
-    next(&found, Event::Rewind).map(drop)
+    next(&found, event).map(drop)
 }
 
 /// Whether `turn`, one of its Thread's `turns`, goes again: a Person asked
@@ -166,12 +155,13 @@ pub fn retry(turns: &[TurnView], turn: TurnId, by_notice: bool) -> Result<bool, 
     next(&facts, Event::Retry).map(|_| true)
 }
 
-/// What a turn says of itself to the rules: its state, and whether its
-/// Harness refused it. One not among its Thread's turns yet is new: it
+/// What a turn says of itself to the rules: its state, whether its Harness
+/// refused it, and whether its Thread's session holds it. One not among its Thread's turns yet is new: it
 /// waits.
 fn own(turn: Option<&TurnView>) -> TurnFacts {
     turn.map_or(TurnFacts::of(TurnState::Queued), |turn| TurnFacts {
         refused: turn.failure == Some(Failure::REFUSED),
+        forgotten: turn.forgotten,
         ..TurnFacts::of(turn.state)
     })
 }
@@ -185,6 +175,9 @@ pub struct Position {
     pub latest: bool,
     /// A turn after it runs its message: it went again.
     pub again: bool,
+    /// It is its Thread's first: going back to before it needs nothing of
+    /// a session.
+    pub opens: bool,
 }
 
 /// Where `turn` stands among `turns`, in the order they were made. A turn
@@ -196,6 +189,7 @@ pub fn position(turns: &[TurnView], turn: TurnId) -> Position {
             first: false,
             latest: false,
             again: false,
+            opens: false,
         };
     };
     let mut its = counted().filter(|t| t.message == found.message);
@@ -206,6 +200,7 @@ pub fn position(turns: &[TurnView], turn: TurnId) -> Position {
         first,
         latest: last && begun.map(|t| t.id) == Some(turn),
         again: !last,
+        opens: counted().next().map(|t| t.id) == Some(turn),
     }
 }
 
@@ -288,6 +283,7 @@ impl Works {
             by_person: opener.by_person(),
             first: position.first,
             latest: position.latest,
+            opens: position.opens,
             held: self.held,
             works: self.works,
             own_works: self.own_works,
@@ -359,6 +355,7 @@ mod tests {
             plan: false,
             by_person: true,
             requeued: false,
+            forgotten: false,
             can: Can::default(),
         }
     }
@@ -407,6 +404,25 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_its_session_does_not_hold_is_neither_forked_nor_gone_back_to_but_the_first() {
+        let mut turns = [true, true, false].map(|forgotten| TurnView {
+            forgotten,
+            ..turn(ItemId::new(), TurnState::Done)
+        });
+        let (openers, lanes) = (HashMap::new(), Lanes::default());
+        can(&mut turns, &openers, false, lanes, Now::Starts);
+        for (at, turn) in turns.iter().enumerate() {
+            let held = !turn.forgotten;
+            let back = held || at == 0;
+            assert_eq!((turn.can.fork, turn.can.rewind), (held, back));
+            for (event, may) in [(Event::Fork, held), (Event::Rewind, back)] {
+                let went = may_go_from(event, turn.id, &turns, &openers, lanes);
+                assert_eq!(went.is_ok(), may);
+            }
+        }
+    }
+
+    #[test]
     fn can_takes_fork_and_rewind_while_a_lane_works() {
         let mut turns = vec![
             turn(ItemId::new(), TurnState::Done),
@@ -425,10 +441,10 @@ mod tests {
             assert!(!turn.can.stop, "Stop is not this step's");
         }
         let id = turns[0].id;
-        assert!(may_rewind(id, &turns, &openers, at_work).is_err());
-        assert!(may_rewind(id, &turns, &openers, Lanes::default()).is_ok());
-        assert!(may_fork(TurnState::Done, false, at_work).is_err());
-        assert!(may_fork(TurnState::Done, false, Lanes::default()).is_ok());
+        for event in [Event::Fork, Event::Rewind] {
+            let may = |lanes| may_go_from(event.clone(), id, &turns, &openers, lanes);
+            assert!(may(at_work).is_err() && may(Lanes::default()).is_ok());
+        }
     }
 
     #[test]

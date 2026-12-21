@@ -27,6 +27,7 @@ mod prompting;
 
 use crate::acp::{self, KeptModel, Opened, Session, Steered};
 use crate::between;
+use crate::clearing;
 use crate::crews;
 use crate::doing::Doer;
 use crate::drive::drive;
@@ -198,7 +199,7 @@ pub async fn start(
     let begun = project
         .write(move |tx| {
             let Some(mut turn) = store::turn(tx.sql(), start.turn)? else {
-                return Ok(None);
+                return Ok(Begun::Not);
             };
             let person = starters::works_for(tx.sql(), turn.message)?;
             turn.token_of = github::holder(&list, said, person);
@@ -207,11 +208,18 @@ pub async fn start(
             // queue waits until a Person lets the queue go. The outbox
             // starts a Thread's turns one at a time, so no turn but the
             // Agent's own runs beside it.
+            // Its message clears the conversation: Banda does it, asking
+            // the Harness nothing, and the turn ends as it began (#4733).
+            let by_person = turn.opener.by_person();
+            let clears = clearing::clears(tx.sql(), turn.thread, turn.message, by_person)?;
+            if clears && clearing::refused(tx, &turn)? {
+                return Ok(Begun::Not);
+            }
             if let Err(refused) = writer::apply(tx, agent, &turn, Event::Start)? {
                 if store::running(tx.sql(), turn.thread)?.is_some() {
                     tracing::warn!(%refused, "a turn did not start beside another");
                 }
-                return Ok(None);
+                return Ok(Begun::Not);
             }
             // A turn a restart cut goes on: its Agent is told so, and its
             // message stays where it ran.
@@ -223,6 +231,11 @@ pub async fn start(
                 .map(|t| t.id);
             if first == Some(turn.id) && !goes_on {
                 store::move_last(tx.sql(), turn.message)?;
+            }
+            if clears {
+                clearing::clear(tx, &turn)?;
+                writer::tell(tx, agent, &turn, Event::End(Ending::done()))?;
+                return Ok(Begun::Cleared(turn.thread));
             }
             // A turn Banda opened by telling its Agent: its notice's
             // words, and whose they are.
@@ -254,12 +267,18 @@ pub async fn start(
                 store::set_turn_settings(tx.sql(), turn.id, &settings)?;
                 crate::full_access::supervised(tx, banda, turn.thread, &fence, why)?;
             }
-            Ok(Some((turn, message, settings, goes_on)))
+            let works = (turn, message, settings, goes_on);
+            Ok(Begun::Works(Box::new(works)))
         })
         .await;
     let (turn, message, settings, goes_on) = match begun {
-        Ok(Some(begun)) => begun,
-        Ok(None) => return Outcome::Done,
+        Ok(Begun::Works(works)) => *works,
+        Ok(Begun::Not) => return Outcome::Done,
+        // The session open here goes too, before the Task's next turn.
+        Ok(Begun::Cleared(thread)) => {
+            live.forget_thread(project.id(), thread).await;
+            return Outcome::Done;
+        }
         Err(error) => return Outcome::Retry(error.to_string()),
     };
     // A turn a restart cut is said as it goes on and as its Harness ends
@@ -286,6 +305,17 @@ pub async fn start(
         let agent = Participant::Agent(turn.agent);
         writer::tell(tx, agent, &turn, Event::End(ending.clone()))
     })
+}
+
+/// What became of a turn as the outbox started it.
+enum Begun {
+    /// It works: with its message, its settings, and whether it goes on
+    /// after a restart.
+    Works(Box<(store::Turn, Message, Settings, bool)>),
+    /// It cleared its Thread's conversation, and ended.
+    Cleared(ThreadId),
+    /// It did not start, or ended as it did.
+    Not,
 }
 
 /// The message a turn sends: its text and the images it carries.
@@ -607,13 +637,20 @@ async fn work(
         if let Some(own) = session.offered().filter(|_| !forked) {
             live.offers().keep(&harness.id, &own);
         }
+        // It has none of what was said, nor is it handed it.
+        let anew = !forked && (arrived.as_ref()).is_none_or(|a| a.history.is_none());
+        let agent = Participant::Agent(turn.agent);
         project
             .write(move |tx| {
                 store::set_evidence(tx.sql(), thread, &evidence)?;
                 // A new session was told of no machine (ADR 0122).
                 store::set_told_from(tx.sql(), thread, None)?;
+                if lost || anew {
+                    crate::divider::opened(tx.sql(), thread, turn_id, lost)?;
+                }
+                // The window hears at once which turns it holds nothing of.
                 if lost {
-                    crate::divider::afresh(tx.sql(), thread)?;
+                    queue::say(tx, agent, thread)?;
                 }
                 Ok(())
             })

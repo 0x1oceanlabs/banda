@@ -2,6 +2,7 @@
 //! into it, a stop, and the options it runs with.
 
 use super::*;
+use crate::rules::message::clears_by;
 
 /// How long a Harness may take to say whether a message joins its turn.
 const STEERING: Duration = Duration::from_secs(30);
@@ -59,13 +60,6 @@ pub struct Prompt {
     /// what follows, after the text (issue #149).
     pub command: Option<String>,
     pub images: Vec<PromptImage>,
-}
-
-/// Whether `text` asks to clear the conversation, as Claude Code's `/clear`
-/// and its other names do.
-pub(super) fn clears(text: &str) -> bool {
-    let first = text.split(char::is_whitespace).next();
-    matches!(first, Some("/clear" | "/reset" | "/new"))
 }
 
 /// An image as a Harness gets it: its kind and its bytes.
@@ -410,7 +404,7 @@ impl Session {
         });
         let (routes, session) = (connection.routes.clone(), session.clone());
         let name = connection.process.name().to_owned();
-        let clears = clears(prompt.command.as_deref().unwrap_or(&prompt.text));
+        let clears = clears_by(prompt.command.as_deref().unwrap_or(&prompt.text)).is_some();
         let done = tokio::spawn(async move {
             // No answer means the connection's tasks have gone, as its
             // Harness has: the prompt was never sent, or never answered.
@@ -537,20 +531,5 @@ impl Session {
             .cx()
             .send_notification(cancel)
             .map_err(plain)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::clears;
-
-    #[test]
-    fn only_a_command_that_clears_does() {
-        for text in ["/clear", "/reset", "/new", "/clear now", "/new\nand go"] {
-            assert!(clears(text), "{text}");
-        }
-        for text in ["/clearing", "/new/file.rs fails", "please /clear", ""] {
-            assert!(!clears(text), "{text}");
-        }
     }
 }

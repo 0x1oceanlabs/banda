@@ -1,6 +1,7 @@
 //! A Task's turns as code outside the turn core asks for them (#3189): those
 //! that wait, the last that failed, those Banda opened by telling, the
-//! Tasks with one going on, and a new one that waits.
+//! Tasks with one going on, a new one that waits, and those its session
+//! holds no more (#4733).
 
 use super::{TURN, Turn, read_turn, word};
 use crate::model::{ItemId, Opener, ThreadId, TurnId, TurnState};
@@ -89,4 +90,15 @@ pub fn every_thread(sql: &Connection) -> Result<Vec<(ThreadId, AgentId)>, Error>
     let mut statement = sql.prepare("SELECT id, agent FROM agents_threads")?;
     let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Keeps that `thread`'s session holds none of its turns to now, but
+/// `turn`, if given, which starts a new one, and those that wait.
+pub fn forget_turns(sql: &Connection, thread: ThreadId, but: Option<TurnId>) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_turns SET forgotten = 1
+         WHERE thread = ?1 AND state <> ?2 AND id IS NOT ?3",
+        params![thread, queued_word(), but],
+    )?;
+    Ok(())
 }

@@ -1,8 +1,8 @@
 /**
  * The slash commands a message can start with, as the composer suggests
- * them: the Harness's, and, as in T3 Code, the window's own `/plan` and
- * `/default`, which switch plan mode and send nothing; and `/side`, whose
- * words go to the Task's side chat (ADR 0209).
+ * them: the Harness's with the engine's own `/clear`, and, as in T3 Code,
+ * the window's own `/plan` and `/default`, which switch plan mode and send
+ * nothing; and `/side`, whose words go to the Task's side chat (ADR 0209).
  */
 import type { Offer, Skill, SlashCommand } from "@banda/contract/agents"
 import type { Known } from "@banda/ui/lib/prompt"
@@ -33,8 +33,8 @@ const SIDE: Suggested = {
 
 /** Every slash command a message in the Thread can start with: the
  * window's own first, those of plan mode when the Harness can plan and
- * `/side` where a side chat opens (`side`), then the Harness's. One of
- * the Harness's named as one of the window's is left out. */
+ * `/side` where a side chat opens (`side`), then those the engine says. One
+ * of these named as one of the window's is left out. */
 export function suggested(offer: Offer, side = false): Suggested[] {
   const own = [...(offer.plans ? OWN : []), ...(side ? [SIDE] : [])]
   const taken = new Set(own.map((command) => command.name))
@@ -89,17 +89,23 @@ export function matching<Named extends { name: string; description: string }>(
     .map((found) => found.command)
 }
 
+/** The command Banda adds to every Harness's: it clears the conversation
+ * (#4733). */
+const CLEAR = "clear"
+
 /** The commands and skills a message's words are chips of, as the
- * composer and the Thread read them: the Harness's own commands, not the
- * window's, which go as words with more after them. Until its Harness
- * says commands of its own, none is known, nor a slip. */
+ * composer and the Thread read them: the Harness's own commands and
+ * Banda's `/clear`, not the window's, which go as words with more after
+ * them. Until its Harness says commands of its own, none is known, nor a
+ * slip. */
 export function knownOf(commands: Suggested[], skills: Skill[]): Known {
   const own = commands.filter(
     (command) => command.planMode === undefined && !command.side
   )
   return {
-    commands:
-      own.length > 0 ? new Set(own.map((command) => command.name)) : undefined,
+    commands: own.some((command) => command.name !== CLEAR)
+      ? new Set(own.map((command) => command.name))
+      : undefined,
     skills: new Set(skills.map((skill) => skill.name)),
   }
 }

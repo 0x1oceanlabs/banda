@@ -15,7 +15,7 @@
 use crate::effects::{START, STOP, TurnEffect};
 use crate::model::{Body, Fact, Item, ItemId, Opener, Settings, ThreadId, TurnId, TurnState};
 use crate::rules::{self, Ending, Event, Step, Then, TurnFacts};
-use crate::{changes, emit, marks, questions, store};
+use crate::{changes, clearing, emit, marks, questions, store};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
 use rusqlite::Connection;
 
@@ -276,8 +276,9 @@ fn end(
     if state == TurnState::Done {
         crate::titles::after_first(tx, turn.thread)?;
     }
-    // The Tasks that wait for this one are told (ADR 0166, decision 5).
-    if ran {
+    // The Tasks that wait for this one are told (ADR 0166, decision 5): not
+    // of a clear, in which its Agent did nothing (#4733).
+    if ran && !clearing::cleared(tx.sql(), turn.thread, turn.id)? {
         crate::waits::turn_ended(tx, author, turn, state, reason.as_deref())?;
     }
     // The answer goes back by itself to the Task whose Agent asked.
@@ -286,7 +287,7 @@ fn end(
 
 /// Holds the Thread's queue: its waiting turns start once a Person lets
 /// it go.
-fn hold(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+pub fn hold(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
     held_to(tx, author, thread, true).map(drop)
 }
 

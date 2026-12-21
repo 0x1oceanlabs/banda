@@ -28,7 +28,7 @@ own?: string,
 plans: boolean, 
 /**
  * What a message can start with to have the Harness run a command,
- * such as `/compact`.
+ * such as `/compact`, or Banda, as `/clear` (#4733).
  */
 slash_commands: Array<SlashCommand>, 
 /**

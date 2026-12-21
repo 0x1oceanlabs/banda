@@ -8,7 +8,7 @@ use crate::effects::Message;
 use crate::images::Images;
 use crate::model::{Body, Input, Item, ItemId, SlashCommand, ThreadId};
 use crate::rules::{self, to_thread::Wrote};
-use crate::{plain, store};
+use crate::{clearing, plain, store};
 use banda_kernel::{Error, ModuleProject};
 
 /// What its Agent reads before each message there: its session is a copy
@@ -204,7 +204,8 @@ pub(crate) async fn runs_command(
         None => project
             .read(move |sql| Ok(store::offer(sql, thread)?.slash_commands))
             .await
-            .map(|offered| runs(&offered))
+            // Banda's own is no word of what the Harness runs.
+            .map(|offered| name != clearing::NAME && runs(&offered))
             .map_err(plain)?,
     })
 }

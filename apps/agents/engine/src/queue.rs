@@ -21,7 +21,7 @@ use crate::model::{
     Body, Can, Fact, ImageId, Item, ItemId, Now, Opener, ThreadId, TurnCan, TurnId, TurnView,
 };
 use crate::rules::Event;
-use crate::{Error, Sent, emit, rules, search, sent, store, talk, waits, writer};
+use crate::{Error, Sent, clearing, emit, rules, search, sent, store, talk, waits, writer};
 use banda_kernel::{AgentId, ModuleProject, Participant, Refusal, Tx, Working};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -61,7 +61,11 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
         }
         None => rules::now(None, false),
     };
-    let now = restarts(sql, now)?;
+    let now = match now {
+        // It waits behind one that clears the conversation ([`joined`]).
+        Now::Joins if clearing::waits(sql, thread, queued(&turns))? => Now::Stopping,
+        now => restarts(sql, now)?,
+    };
     rules::can(&mut turns, &openers, held, lanes, now);
     Ok(Answer { turns, now, held })
 }
@@ -71,6 +75,9 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
 #[derive(Default, PartialEq, Serialize, Deserialize)]
 struct Said {
     now: Option<Now>,
+    /// Those its session does not hold.
+    #[serde(default)]
+    forgotten: Vec<TurnId>,
     turns: HashMap<TurnId, Can>,
 }
 
@@ -107,6 +114,8 @@ pub fn say(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(),
         return Ok(());
     };
     let Answer { turns, now, .. } = answer(tx.sql(), thread)?;
+    let gone = turns.iter().filter(|turn| turn.forgotten);
+    let forgotten: Vec<TurnId> = gone.map(|turn| turn.id).collect();
     let nothing = Can::default();
     let changed: Vec<TurnCan> = turns
         .iter()
@@ -116,11 +125,13 @@ pub fn say(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(),
             can: turn.can,
         })
         .collect();
-    if changed.is_empty() && before.now == Some(now) {
+    let forgot = before.forgotten != forgotten;
+    if changed.is_empty() && before.now == Some(now) && !forgot {
         return Ok(());
     }
     let said = Said {
         now: Some(now),
+        forgotten: forgotten.clone(),
         turns: (turns.iter())
             .map(|turn| (turn.id, queues(turn.can)))
             .filter(|(_, can)| *can != nothing)
@@ -134,6 +145,7 @@ pub fn say(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(),
         thread,
         now,
         turns: changed,
+        forgotten: if forgot { forgotten } else { Vec::new() },
     };
     crate::write_fact(tx, author, Some(thread), &can).map(drop)
 }
@@ -160,6 +172,8 @@ fn moves(fact: &Fact) -> bool {
     matches!(
         fact,
         Fact::MessagePosted { .. }
+            // One that waits may clear the conversation now, or no more.
+            | Fact::MessageEdited { .. }
             | Fact::MessageSteered { .. }
             | Fact::NoticePosted { .. }
             | Fact::TurnQueued { .. }
@@ -253,14 +267,35 @@ pub fn drained(tx: &mut Tx<'_>, draining: bool) -> Result<(), Error> {
     Ok(())
 }
 
-/// The Thread's turn a message sent now goes into, if it joins one: one
+/// The Thread's turn `message`, sent now, goes into, if it joins one: one
 /// that runs, unless it is stopping, or is the Agent's own, which takes
-/// a message as a turn of its own.
-fn joined(sql: &Connection, thread: ThreadId) -> Result<Option<store::Turn>, Error> {
+/// a message as a turn of its own. One that clears the conversation waits
+/// for the turn's end, and every one sent after it for its (#4733).
+fn joined(
+    sql: &Connection,
+    thread: ThreadId,
+    message: &Message,
+) -> Result<Option<store::Turn>, Error> {
     let Some(running) = store::running(sql, thread)? else {
         return Ok(None);
     };
+    let waits = || -> Result<bool, Error> {
+        let turns = store::queued(sql, thread)?;
+        let each = turns
+            .iter()
+            .map(|turn| (turn.message, turn.opener.by_person()));
+        clearing::waits(sql, thread, each)
+    };
+    if clearing::asks(sql, thread, message)? || waits()? {
+        return Ok(None);
+    }
     Ok(joins(sql, &running)?.then_some(running))
+}
+
+/// Each of `turns` that waits: its message, and whether a Person opened it.
+fn queued(turns: &[TurnView]) -> impl Iterator<Item = (ItemId, bool)> + '_ {
+    let waiting = turns.iter().filter(|turn| turn.state.queued());
+    waiting.map(|turn| (turn.message, turn.by_person))
 }
 
 /// Whether a message sent now joins `turn`, as the database has it now
@@ -283,7 +318,7 @@ pub fn post(
     tx: &mut Tx<'_>,
     author: Participant,
     (thread, agent): (ThreadId, AgentId),
-    Message { text, images }: Message,
+    message: Message,
     steer: bool,
     by: Option<talk::By>,
     question: Option<ItemId>,
@@ -298,9 +333,10 @@ pub fn post(
     let by_person = opener.by_person();
     let from = by.and_then(|by| by.elsewhere);
     let running = match steer && by_person {
-        true => joined(tx.sql(), thread)?,
+        true => joined(tx.sql(), thread, &message)?,
         false => None,
     };
+    let Message { text, images } = message;
     let item = Item {
         id: ItemId::new(),
         turn: running.as_ref().map(|running| running.id),
@@ -440,12 +476,12 @@ pub fn withdraw(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<()
 /// stopped, it waits its turn, and a held queue goes on.
 pub fn send_now(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
     let found = waiting(tx, turn)?;
-    let Some(running) = joined(tx.sql(), found.thread)? else {
+    let message = Message::read(tx.sql(), found.message)?
+        .ok_or_else(|| Refusal::invalid("Only a message can be sent."))?;
+    let Some(running) = joined(tx.sql(), found.thread, &message)? else {
         writer::resume(tx, author, found.thread)?;
         return Ok(());
     };
-    let message = Message::read(tx.sql(), found.message)?
-        .ok_or_else(|| Refusal::invalid("Only a message can be sent."))?;
     writer::apply(tx, author, &found, Event::Withdraw)??;
     store::set_item_turn(tx.sql(), found.message, Some(running.id))?;
     store::move_last(tx.sql(), found.message)?;

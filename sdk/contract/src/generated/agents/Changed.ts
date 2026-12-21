@@ -33,4 +33,9 @@ mode?: Mode,
 /**
  * What became of its session.
  */
-session?: SessionWent, };
+session?: SessionWent, 
+/**
+ * Its Person cleared the conversation, beside a `session` that starts
+ * afresh (#4733).
+ */
+cleared?: boolean, };

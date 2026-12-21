@@ -151,7 +151,12 @@ by_person?: boolean,
 /**
  * As [`TurnView::requeued`] says.
  */
-requeued?: boolean, } } | { "kind": "thread.held", "payload": { thread: ThreadId, held: boolean, } } | { "kind": "thread.can", "payload": { thread: ThreadId, now: Now, turns: Array<TurnCan>, } } | { "kind": "thread.later", "payload": { thread: ThreadId, until?: number, 
+requeued?: boolean, } } | { "kind": "thread.held", "payload": { thread: ThreadId, held: boolean, } } | { "kind": "thread.can", "payload": { thread: ThreadId, now: Now, turns: Array<TurnCan>, 
+/**
+ * Every turn that is [`TurnView::forgotten`], where there are
+ * more or fewer than when it was last said.
+ */
+forgotten?: Array<TurnId>, } } | { "kind": "thread.later", "payload": { thread: ThreadId, until?: number, 
 /**
  * Someday: no time, and it never wakes by itself.
  */

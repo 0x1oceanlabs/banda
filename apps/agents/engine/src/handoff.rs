@@ -134,9 +134,11 @@ impl Line {
 /// The lines of `items` that go: messages, tool calls, plans and the
 /// Agent's own Questions with their answers. Thoughts, notices, dividers,
 /// pages, issues and sub-agents, with what they asked, do not (ADR 0103,
-/// decision 10).
+/// decision 10); and none said before its Person last cleared it (#4733).
 fn lines(items: &[Item]) -> Vec<Line> {
-    items.iter().filter_map(line).collect()
+    let clears = |item: &Item| matches!(&item.body, Body::Moved { changed, .. } if changed.cleared);
+    let from = items.iter().rposition(clears).map_or(0, |at| at + 1);
+    items[from..].iter().filter_map(line).collect()
 }
 
 /// The line `item` gives, if it goes. Each kind of entry is decided here,
@@ -452,6 +454,33 @@ mod tests {
         // another App's is not the Agent's.
         assert!(!history.text.contains("Which colour?"), "{}", history.text);
         assert!(!history.text.contains("Move to Codex?"), "{}", history.text);
+    }
+
+    // The Person asked for it to go: no Harness is handed it later (#4733).
+    #[test]
+    fn a_handoff_takes_nothing_from_before_a_clear() {
+        let cleared = Item {
+            body: Body::Moved {
+                from: "fake".into(),
+                to: "fake".into(),
+                how: crate::model::Moved::Same,
+                changed: Box::new(crate::model::Changed {
+                    cleared: true,
+                    ..Default::default()
+                }),
+            },
+            ..message(false, "")
+        };
+        let mut items = vec![
+            message(true, "Old"),
+            message(true, "/clear"),
+            cleared,
+            message(true, "New"),
+        ];
+        let history = handoff(ThreadId::new(), "Codex", &items).unwrap();
+        assert!(history.text.contains("<history>\n[Person] New\n</history>"));
+        items.pop();
+        assert!(handoff(ThreadId::new(), "Codex", &items).is_none());
     }
 
     #[test]

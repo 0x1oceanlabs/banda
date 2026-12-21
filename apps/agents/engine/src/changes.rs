@@ -283,6 +283,7 @@ mod tests {
             plan: false,
             by_person: true,
             requeued: false,
+            forgotten: false,
             can: Can::default(),
         }
     }
