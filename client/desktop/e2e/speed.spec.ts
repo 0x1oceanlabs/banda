@@ -6,7 +6,7 @@
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { draftTask, nextCard, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -67,12 +67,15 @@ function percentile(values: number[], p: number): number {
 
 test("the window starts fast, stays small and answers keys at once", async () => {
   const launched = Date.now()
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  // The first Arc's draft, which a first run opens.
+  await expect(
+    nextCard(page).getByRole("textbox", { name: "Message to Fake AI" })
+  ).toBeVisible()
   const startup = Date.now() - launched
 
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await expect(composer).toBeFocused()
 
   // A keystroke's way: from the key to the frame that shows it.
