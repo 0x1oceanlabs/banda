@@ -14,7 +14,7 @@
  * (windows.ts).
  */
 import {
-  PLACES,
+  panePlaces,
   type PoppedAsk as PoppedAskValue,
   poppedOf,
   poppedRoute,
@@ -36,7 +36,7 @@ const PoppedAsk = Schema.Union([
         args: Schema.Record(Schema.String, Schema.MutableJson),
       }),
       from: Schema.String,
-      place: Schema.optional(Schema.Literals(PLACES)),
+      place: Schema.optional(Schema.Literals(panePlaces())),
     }),
   }),
   Schema.Struct({
