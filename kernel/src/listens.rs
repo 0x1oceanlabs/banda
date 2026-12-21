@@ -25,10 +25,21 @@
 //! kinds = ["changed"]
 //! whose = "device"
 //! ```
+//!
+//! And which of its facts are one Person's own: those that name a Person
+//! in the field `[own]` says, but of the kinds in its `open`. A follower
+//! is told theirs and no other Person's, whatever their role; one that
+//! names none is everyone's (#3425).
+//!
+//! ```toml
+//! [own]
+//! whose = "person"
+//! open = ["moved"]
+//! ```
 
 use crate::module::Module;
 use crate::projects::{PROJECT_CHANGED, PROJECTS};
-use crate::{DeviceId, Event, EventFilter, Refusal};
+use crate::{DeviceId, Event, EventFilter, PersonId, Refusal};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -43,6 +54,36 @@ struct Manifest {
     stays: Vec<String>,
     #[serde(default)]
     readers: Readers,
+    own: Option<Own>,
+}
+
+/// Which facts of a module are one Person's own.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Own {
+    whose: String,
+    #[serde(default)]
+    open: Vec<String>,
+}
+
+/// Whose own a fact is.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Whose {
+    Everyones,
+    Persons(PersonId),
+    /// It names one this engine cannot read: no one is told it.
+    Unread,
+}
+
+impl Own {
+    pub(crate) fn whose(&self, event: &Event) -> Whose {
+        let named = &event.payload[self.whose.as_str()];
+        if named.is_null() || self.open.contains(&event.kind) {
+            return Whose::Everyones;
+        }
+        let person = named.as_str().and_then(|person| person.parse().ok());
+        person.map_or(Whose::Unread, Whose::Persons)
+    }
 }
 
 /// What one who only reads hears of a module of the machine in its log.
@@ -112,6 +153,24 @@ pub(crate) fn readers(
         given.insert(module.name(), manifest(&**module)?.readers);
     }
     Ok(given)
+}
+
+/// Which facts of `module` are one Person's own, as its manifest says.
+pub(crate) fn own(module: &dyn Module) -> Result<Option<Own>, Refusal> {
+    Ok(manifest(module)?.own)
+}
+
+/// Which facts are one Person's own, by the part that wrote them: what
+/// each of `modules` says in its manifest. Refused for a manifest that is
+/// not read.
+pub(crate) fn owns(modules: &[Arc<dyn Module>]) -> Result<HashMap<&'static str, Own>, Refusal> {
+    let mut owns = HashMap::new();
+    for module in modules {
+        if let Some(own) = own(&**module)? {
+            owns.insert(module.name(), own);
+        }
+    }
+    Ok(owns)
 }
 
 /// The facts `module`'s listener `name` hears of another part, as its

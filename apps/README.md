@@ -54,7 +54,9 @@ an App needs (ADR 0082, decision 2) is built. A platform part that writes
 in the machine's log says in `[readers]` which of its facts one who only
 reads the machine is told: `kinds`, the facts by their kinds, and `whose`,
 the field of a fact that names the reader's own device. With no such
-table, none; the kernel reads it as it opens
+table, none. A part whose facts may be one Person's own says in `[own]`
+which field names that Person, `whose`: such a fact is told to them alone,
+but of the kinds it leaves `open`. The kernel reads both as it opens
 (`kernel/src/listens.rs`). The window's own part
 declares itself in `client/web/app.toml` too, with no `kind`, `api` or
 `[needs]`, as it is neither an App nor a platform part (ADR 0087,

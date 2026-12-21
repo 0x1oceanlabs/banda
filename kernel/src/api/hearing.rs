@@ -125,8 +125,12 @@ pub(super) async fn follow(
     }
     loop {
         let event = match heard.next().await {
-            Ok(Some(event)) if told.is_told(&event) => event,
-            Ok(Some(_)) => continue,
+            Ok(Some(event)) => match told.is_told(&event).await {
+                Ok(true) => event,
+                Ok(false) => continue,
+                // Not known whether it is theirs: they read anew.
+                Err(_) => break,
+            },
             Ok(None) => {
                 // The closed log's buffer goes before the wait, not after.
                 drop(heard);

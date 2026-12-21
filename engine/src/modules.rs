@@ -83,6 +83,10 @@ struct Manifest {
     /// the kernel, which holds it, reads and checks the table.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     readers: BTreeMap<String, Value>,
+    /// Which of its facts are one Person's own (#3425): the kernel reads
+    /// and checks the table.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    own: BTreeMap<String, Value>,
     /// The paths it takes that the contract lacks yet, each with why.
     #[serde(default)]
     unstable: BTreeMap<String, String>,
@@ -231,6 +235,7 @@ pub fn installed(apps: &std::path::Path) -> Vec<Offer> {
             was_methods: Vec::new(),
             needs: Some(Needs::default()),
             readers: BTreeMap::new(),
+            own: BTreeMap::new(),
             unstable: BTreeMap::new(),
         },
     };
@@ -623,10 +628,10 @@ mod tests {
     }
 
     /// The manifest an engine part hands the kernel, which reads in it
-    /// what the part may hear of another (ADR 0082, decision 2) and what it
-    /// gives readers of the machine's log, is its `app.toml` and no other
-    /// text; one that says neither may hand none. Only a part of the machine
-    /// writes in that log.
+    /// what the part may hear of another (ADR 0082, decision 2), what it
+    /// gives readers of the machine's log and what is a Person's own, is
+    /// its `app.toml` and no other text; one that says none of them may
+    /// hand none. Only a part of the machine writes in that log.
     #[test]
     fn the_manifest_an_engine_part_hands_the_kernel_is_its_app_toml() {
         let parts = crate::apps::on_a_test_host(crate::apps::scanned::parts);
@@ -637,14 +642,53 @@ mod tests {
             };
             let hears = (offer.manifest.needs.as_ref()).is_some_and(|n| !n.listens.is_empty());
             let gives = !offer.manifest.readers.is_empty();
+            let owns = !offer.manifest.own.is_empty();
             let handed = part.manifest();
             assert!(
-                handed == listed.manifest || (handed.is_empty() && !hears && !gives),
+                handed == listed.manifest || (handed.is_empty() && !hears && !gives && !owns),
                 "{id}'s Module::manifest is its {MANIFEST}"
             );
             let machines = part.scope() == banda_kernel::Scope::Machine;
             assert!(machines || !gives, "{id} has no facts in the machine's log");
         }
+    }
+
+    /// The field `[own]` says names whose a fact is, and the kinds it
+    /// leaves open, are ones the part's facts have: misspelt, a Person's
+    /// own would be told to all.
+    #[test]
+    fn what_a_part_says_is_a_persons_own_is_in_its_facts() {
+        let mut says = 0;
+        for offer in offers()
+            .iter()
+            .filter(|offer| !offer.manifest.own.is_empty())
+        {
+            let (id, own) = (&offer.manifest.id, &offer.manifest.own);
+            let generated = "../sdk/contract/src/generated";
+            let facts = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("{generated}/{id}/Fact.ts"));
+            let facts = std::fs::read_to_string(facts).unwrap();
+            let whose = own["whose"].as_str().unwrap();
+            let fields = [format!("{whose}:"), format!("{whose}?:")];
+            let names = |fact: &&str| {
+                let words: Vec<&str> = fact.split_whitespace().collect();
+                (words.windows(2))
+                    .any(|two| fields.iter().any(|f| f == two[0]) && two[1] == "PersonId,")
+            };
+            let named: Vec<&str> = (facts.split("\"kind\": \"").skip(1).filter(names))
+                .map(|fact| fact.split('"').next().unwrap())
+                .collect();
+            let open: Vec<&str> = (own.get("open").and_then(Value::as_array).into_iter())
+                .flatten()
+                .map(|kind| kind.as_str().unwrap())
+                .collect();
+            for kind in &open {
+                assert!(named.contains(kind), "{id}: {kind} names no {whose}");
+            }
+            assert!(named.len() > open.len(), "{id}: no fact is a Person's own");
+            says += 1;
+        }
+        assert!(says > 0, "the agents App says one");
     }
 
     /// What the workspaces open as a Group of its own is what the window's

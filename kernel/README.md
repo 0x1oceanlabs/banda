@@ -204,6 +204,11 @@ The kernel holds only what every module needs, and it names no module.
   yet (#1928). Of the machine's log, one who only reads is told what its
   `app.toml` gives readers: facts by their kinds, or by the field that
   names the reader's device (`[readers]`), and with no such table none.
+  A fact that names a Person in the field an `app.toml`'s `[own]` says is
+  that Person's own, in any log: a follower is told theirs alone, by any
+  name of theirs, whatever their role, and an Agent its Person's while no
+  one else wrote in its Task (`Told::is_told`, `Members::is_own`). A
+  module's own listeners in the engine hear all.
   A listener new to a log starts at its head. In one scope a
   reaction acks its fact in the transaction it writes in (`Tx::ack`), so
   it runs once, and a second ack is refused. One that cannot, its work
