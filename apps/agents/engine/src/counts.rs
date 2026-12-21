@@ -1024,13 +1024,11 @@ mod tests {
     fn the_inbox_hears_what_the_windows_list_follows() {
         use std::collections::BTreeSet;
         let contract = include_str!("../../../../sdk/contract/src/agents.ts");
-        let from = contract.find("export const LIST_KINDS = [").expect("LIST_KINDS");
+        let from = contract
+            .find("export const LIST_KINDS = [")
+            .expect("LIST_KINDS");
         let to = from + contract[from..].find("]").expect("its end");
-        let window: BTreeSet<&str> = contract[from..to]
-            .split('"')
-            .skip(1)
-            .step_by(2)
-            .collect();
+        let window: BTreeSet<&str> = contract[from..to].split('"').skip(1).step_by(2).collect();
         let heard = listed().kinds.expect("kinds");
         let inbox: BTreeSet<&str> = heard.iter().map(String::as_str).collect();
         assert_eq!(inbox, window);

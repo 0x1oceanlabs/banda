@@ -96,7 +96,10 @@ async fn follow(
         // goes with, and heard again where it ended.
         // Only a Project whose list this Person read: what they may read.
         for &project in said.keys() {
-            if doing.get(&project).is_some_and(|hears| !hears.is_finished()) {
+            if doing
+                .get(&project)
+                .is_some_and(|hears| !hears.is_finished())
+            {
                 continue;
             }
             if let Some(pieces) = doings.hear(project) {
