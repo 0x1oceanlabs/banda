@@ -83,31 +83,15 @@ struct Asker {
 /// the tool answers.
 pub async fn point(call: &Call, point: Point) -> Result<String, Refusal> {
     let (author, here) = (call.participant(), call.project().id());
-    let asker = match (
-        point.project.filter(|project| *project != here),
-        author.agent(),
-    ) {
+    let asker = match (point.project.filter(|to| *to != here), author.agent()) {
         (Some(project), Some(agent)) => {
-            // Asked there as the window will be: a Question of a Task that
-            // carries an Arc's conversation is shown to no other Project,
-            // so none points at it.
             let (task, item) = (point.task, point.entry);
-            let shown = away(
-                call,
-                agent,
-                Pointer {
-                    project,
-                    task,
-                    item,
-                },
-            );
-            let (asker, shown) = tokio::join!(asker(call, project, task), shown);
-            if let Err(refused) = shown
-                && refused.message == store::arc_talk::ACROSS
-            {
-                return Err(refused);
-            }
-            Some(asker)
+            let pointer = Pointer {
+                project,
+                task,
+                item,
+            };
+            Some(asked_there(call, agent, pointer).await?)
         }
         _ => None,
     };
@@ -115,6 +99,19 @@ pub async fn point(call: &Call, point: Point) -> Result<String, Refusal> {
     // as none reads them (`away`).
     let trusted = call.project().trusted();
     (call.command(move |tx| write(tx, author, here, point, asker, trusted))).await
+}
+
+/// What this engine knows of the Task whose Question `pointer` names in
+/// another Project, for `agent` to point at it: refused there as the
+/// window would be, where that Task carries an Arc's conversation and so
+/// shows no other Project its Questions.
+async fn asked_there(call: &Call, agent: AgentId, pointer: Pointer) -> Result<Asker, Refusal> {
+    let read = asker(call, pointer.project, pointer.task);
+    let (asker, shown) = tokio::join!(read, away(call, agent, pointer));
+    match shown {
+        Err(refused) if refused == Refusal::forbidden(store::arc_talk::ACROSS) => Err(refused),
+        _ => Ok(asker),
+    }
 }
 
 /// The doors of pointing, which `methods!` names in `lib.rs`.
