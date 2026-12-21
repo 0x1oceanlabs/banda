@@ -12,14 +12,14 @@ import { cardTask, GLASS, startWindow, wallpaper, type Window } from "./window"
 let window: Window
 test.afterEach(async () => window?.close())
 
-test("a side chat opens as a tab of its Task's card, knows the Task, and leaves its chat and the sidebar as they were", async () => {
+test("a side chat opens as a tab of its Task's card, knows the Task, and leaves its chat and Task count unchanged", async () => {
   window = await startWindow()
   const { page, dir } = window
   await page.setViewportSize({ width: 1440, height: 900 })
   const { card, composer } = await cardTask(window, "remember apples")
   const logs = card.getByRole("log")
   await expect(logs.getByText("I will remember apples.")).toBeVisible()
-  const lines = page.locator("[data-place]")
+  const lines = page.locator('[data-place]:not([data-key^="pane:"])')
   const listed = await lines.count()
 
   await card.getByRole("button", { name: "Open beside the Agent" }).click()
@@ -48,6 +48,11 @@ test("a side chat opens as a tab of its Task's card, knows the Task, and leaves 
   await expect(card.getByText("what do you remember")).toHaveCount(2)
   await expect(logs.first().getByText("what do you remember")).toHaveCount(0)
   await expect(lines).toHaveCount(listed)
+  await expect(
+    page
+      .locator('[data-open-task][data-key^="pane:"]')
+      .filter({ hasText: "Side chat" })
+  ).toHaveCount(1)
 
   wallpaper(dir)
   for (const mode of ["light", "dark"] as const)

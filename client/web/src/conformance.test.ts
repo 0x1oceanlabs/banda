@@ -102,10 +102,10 @@ function filesAnswers(method: string): JsonValue | undefined {
 }
 
 /** A Task arc has, as its Pane and its side chat's read it. */
-const CHAT: Omit<Conformance, "kind"> = {
+const CHAT: (typeof GIVEN)[string] = {
   modules: ["agents"],
   args: { thread: "s", harness: "", title: "" },
-  answers: (method) =>
+  answers: (method): JsonValue | undefined =>
     method === "agents.task"
       ? { held: [] }
       : method === "agents.tasks"

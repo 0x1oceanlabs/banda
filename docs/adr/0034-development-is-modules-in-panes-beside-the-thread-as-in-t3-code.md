@@ -309,6 +309,9 @@ the rest are our defaults, as T3 Code does, and stay Roma's to change.
     carries a digest of the Thread. "Bring back" puts what it ended with
     into the Thread's next message.
 
+    _2026-12-21, Roma, «Вкладка рядом с чатом», «Да, когда я прошу»,
+    «Итог по кнопке» — see [ADR 0209](0209-a-side-chat-knows-its-task-and-the-task-hears-none-of-it.md)._
+
 11. **Not now.**
     - A worktree per Thread (_decided_: later): it changes a Thread's
       folder and what deleting a Thread removes, and gets its own ADR.
