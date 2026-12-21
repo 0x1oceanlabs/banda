@@ -4,15 +4,15 @@ import { defineConfig } from "@playwright/test"
  * The specs that run at a door too, by their files' names. One that holds
  * no Electron handle comes in once it passes there, whole; of those,
  * these do not yet (#3666):
- * - `themes`, `overview`: the glass is the desktop's;
+ * - `themes`: the glass is the desktop's;
  * - `app-site`: a site's App draws its page in the desktop's webview;
  * - `settings`: its tests write the machine's own window's keys, which
  *   a tab shows and does not write (#4198);
  * - `placing`: it tries `banda files` and a program's open, which land in
  *   the owner's arrangement, not the tab's, until #4637;
- * Of those that hold the handle, `tiles`, `overview` (beside its glass),
- * `thread-save`, `remote-files`, `remote-panes` and `remote-terminal` do
- * so only in some tests.
+ * `thread-save` stays out: its one test holds the handle. A spec that
+ * holds it in some tests only comes in with those skipped at a door, each
+ * with why (`remote-*`, `tiles`, `overview`).
  */
 const AT_THE_DOOR = [
   "act.spec.ts",
@@ -46,6 +46,7 @@ const AT_THE_DOOR = [
   "next-trust.spec.ts",
   "next-waits-words.spec.ts",
   "next-widths.spec.ts",
+  "overview.spec.ts",
   "pane-tab.spec.ts",
   "projects.spec.ts",
   "push-bell.spec.ts",
@@ -75,6 +76,7 @@ const AT_THE_DOOR = [
   "thread-paths.spec.ts",
   "thread-size.spec.ts",
   "thread-subagents.spec.ts",
+  "tiles.spec.ts",
   "top-layer.spec.ts",
 ]
 
