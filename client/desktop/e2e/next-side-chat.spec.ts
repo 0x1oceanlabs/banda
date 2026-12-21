@@ -194,7 +194,8 @@ test("the side chat reads the selected card, and can draft again after a rewind"
 
 test("a narrow card reveals the answer draft, keeps the tab and can draft a message too", async () => {
   const { card } = await twoQuestions()
-  await window.page.setViewportSize({ width: 420, height: 900 })
+  const narrow = () => window.page.setViewportSize({ width: 420, height: 900 })
+  await narrow()
   const question = card.getByRole("group", {
     name: "Which layout stays?",
     exact: true,
@@ -209,8 +210,10 @@ test("a narrow card reveals the answer draft, keeps the tab and can draft a mess
   await box.press("Enter")
   const draft = side.getByRole("button", { name: "Put in my answer" })
   await expect(draft).toBeEnabled()
-  await expect(question).toBeHidden()
   await pictures(window, "side-narrow-tab", [420])
+  // pictures restores the wide window. Both drafts start with one tab in view.
+  await narrow()
+  await expect(question).toBeHidden()
   await draft.click()
   await expect(field).toBeVisible()
   await expect(field).toHaveValue(
@@ -219,9 +222,11 @@ test("a narrow card reveals the answer draft, keeps the tab and can draft a mess
   await expect(tab).toHaveAttribute("aria-selected", "false")
   await expect(side).toBeHidden()
   await pictures(window, "side-narrow-answer", [420])
+  await narrow()
   const main = card.getByRole("textbox", { name: "Message to Fake AI" })
   await main.fill("/side")
   await main.press("Enter")
+  await expect(question).toBeHidden()
   await side.getByRole("button", { name: "Put in my message" }).click()
   await expect(side).toBeHidden()
   await expect(main).toContainText(
