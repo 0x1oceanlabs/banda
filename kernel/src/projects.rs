@@ -968,7 +968,7 @@ impl Kernel {
     /// Makes the data of a new Project, whose folder exists, opens it and
     /// lists it.
     async fn place_project(&self, manifest: Manifest) -> Result<ProjectSummary, Refusal> {
-        let data = project::place(&self.projects_data, &manifest, |_| Ok(()))?;
+        let data = project::Aside::write(&self.projects_data, &manifest, |_| Ok(()))?.place()?;
         self.open_placed(data, manifest).await
     }
 

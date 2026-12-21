@@ -179,7 +179,7 @@ fn move_one(folder: &Path, projects: &Path, named: &mut Vec<PathBuf>) -> Result<
         Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {}
         Err(error) => return Err(error.into()),
     }
-    project::place(projects, &manifest, |to| copy(&old, to))?;
+    project::Aside::write(projects, &manifest, |to| copy(&old, to))?.place()?;
     drop(lock);
     std::fs::remove_dir_all(&old)?;
     Ok(true)
