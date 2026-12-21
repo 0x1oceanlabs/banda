@@ -23,6 +23,7 @@ tempfile.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 ts-rs.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 banda-environments = { path = "../../../platform/environments" }

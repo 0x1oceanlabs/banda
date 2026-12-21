@@ -629,8 +629,7 @@ impl Kernel {
                 if kernel.strong_count() == 0 {
                     return;
                 }
-                // The Project is held only to read and to write, not while
-                // its folder is read.
+                Project::find_source(&project).await;
                 let Some((folder, name)) = project.upgrade().and_then(|p| p.sign_wanted()) else {
                     continue;
                 };
@@ -656,6 +655,7 @@ impl Kernel {
         let Ok(project) = self.project(summary.id).await else {
             return Ok(self.lettered(summary).await);
         };
+        Project::find_source(&Arc::downgrade(&project)).await;
         let found = tokio::task::spawn_blocking(move || project.find_sign()).await;
         let summary = found.map_err(|_| Refusal::internal())??;
         Ok(self.lettered(summary).await)

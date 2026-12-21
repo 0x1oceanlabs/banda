@@ -12,7 +12,7 @@ use crate::listens;
 use crate::module::Module;
 use crate::outbox::{self, Boot, Claim, Lease, Outcome};
 use crate::passes::{Pass, Passes};
-use crate::sign::{self, Kept, Picked, Sign};
+use crate::sign::{Kept, Picked, Sign};
 use crate::store::{Receipt, Store};
 use crate::tables::Tables;
 use crate::window::Window;
@@ -33,6 +33,7 @@ use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
 mod arrival;
+mod discovery;
 mod landed;
 mod opening;
 mod reads;
@@ -52,6 +53,9 @@ pub(crate) const GONE: &str = ".gone";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Manifest {
+    /// Discovered on this machine. Never written to a Project file.
+    #[serde(skip)]
+    source: Option<String>,
     pub id: ProjectId,
     pub name: String,
     /// The Project's folder, absolute. Empty in a manifest from before
@@ -149,6 +153,7 @@ impl Manifest {
     /// A new Project's manifest, for its folder `folder`.
     pub fn new(folder: &Path, name: &str, author: Participant, command: CommandId) -> Manifest {
         Manifest {
+            source: None,
             id: ProjectId::new(),
             name: name.to_owned(),
             folder: folder.to_owned(),
@@ -174,6 +179,7 @@ impl Manifest {
     /// What the window lists of it; `missing` when its folder is gone.
     pub fn summary(&self, missing: bool) -> ProjectSummary {
         ProjectSummary {
+            source: self.source.clone(),
             id: self.id,
             name: self.name.clone(),
             folder: self.folder.display().to_string(),
@@ -583,58 +589,6 @@ impl Project {
 
     pub fn summary(&self) -> ProjectSummary {
         self.manifest.lock().unwrap().summary(false)
-    }
-
-    /// Looks in its folder for its sign's picture again (ADR 0070, decision
-    /// 2), and keeps what it finds, or lets go of what it found before.
-    pub(crate) fn find_sign(&self) -> Result<ProjectSummary, Error> {
-        match self.sign_wanted() {
-            Some((folder, name)) => self.keep_sign(sign::find(&folder, &name)),
-            None => Ok(self.summary()),
-        }
-    }
-
-    /// Where to look for its sign's picture, and for which name; none when
-    /// it is not looked for: a picture the Person picked stays, and No
-    /// Project's has none.
-    pub(crate) fn sign_wanted(&self) -> Option<(PathBuf, String)> {
-        let manifest = self.manifest.lock().unwrap();
-        let picked = matches!(manifest.sign, Some(Picked::Picture { .. }));
-        (!manifest.scratch && !picked).then(|| (manifest.folder.clone(), manifest.name.clone()))
-    }
-
-    /// Keeps `found` as its sign's picture, or lets go of the one found
-    /// before; nothing is written when it is the same.
-    pub(crate) fn keep_sign(&self, found: Option<sign::Found>) -> Result<ProjectSummary, Error> {
-        let before = self.manifest.lock().unwrap().picture.clone();
-        let same = |found: &sign::Found| {
-            before.as_ref().is_some_and(|kept| {
-                kept.found.as_deref() == Some(&found.path)
-                    && kept.version == sign::version(&found.bytes)
-            })
-        };
-        let kept = match found {
-            Some(found) if same(&found) => return Ok(self.summary()),
-            Some(found) => Some(sign::keep(
-                &self.data,
-                found.kind,
-                &found.bytes,
-                Some(found.path),
-            )?),
-            None if before.as_ref().is_none_or(|kept| kept.found.is_none()) => {
-                return Ok(self.summary());
-            }
-            None => {
-                sign::forget(&self.data);
-                None
-            }
-        };
-        self.change(|manifest| manifest.picture = kept)
-    }
-
-    /// The picture its sign keeps, found or picked.
-    pub(crate) fn picture(&self) -> Option<Kept> {
-        self.manifest.lock().unwrap().picture.clone()
     }
 
     /// Its words to its Agents ([`Manifest::instructions`]).

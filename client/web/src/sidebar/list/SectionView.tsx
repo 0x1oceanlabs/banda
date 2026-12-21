@@ -188,10 +188,14 @@ export function SectionView({
   const view = useMemo<CardView>(
     () => ({
       group: settings.group,
-      lines: settings.bySection ? ("section" as const) : settings.card,
+      lines: sections ? (settings.card === 1 ? 1 : 2) : settings.card,
       sections,
     }),
-    [settings.group, settings.card, settings.bySection, sections]
+    [settings.group, settings.card, sections]
+  )
+  const ungrouped = useMemo<CardView>(
+    () => ({ ...view, group: "none" }),
+    [view]
   )
   // Grouped by Project, this machine's groups stand under its own label,
   // as another's do, where the Person asked it named too (ADR 0095,
@@ -200,7 +204,7 @@ export function SectionView({
   const here = useThisNamed(settings.machines.thisToo)
   // The Panes' section is no machine's: no label names it.
   const label =
-    !named && view.group === "project" && !items.every(closes)
+    !sections && !named && view.group === "project" && !items.every(closes)
       ? here
       : undefined
   const card = (item: CardItem) => {
@@ -210,7 +214,13 @@ export function SectionView({
         item={item}
         engine={engine}
         now={now}
-        view={view}
+        view={
+          sections &&
+          view.group === "project" &&
+          item.region.startsWith("section:")
+            ? ungrouped
+            : view
+        }
         current={isCurrent(row.project.id, row.listed.pane)}
         picked={item.key === picked}
         strayed={strayed.has(row.listed.id)}
@@ -330,7 +340,7 @@ export function SectionView({
         )
         // Another machine's Project has no menu yet: each act would go to
         // this machine's engine.
-        return project && block.host === undefined ? (
+        return project && block.host === undefined && !block.summary?.shared ? (
           <ProjectMenu project={project}>{head}</ProjectMenu>
         ) : (
           head

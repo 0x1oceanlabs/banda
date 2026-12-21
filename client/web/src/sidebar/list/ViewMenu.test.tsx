@@ -104,16 +104,17 @@ test("the old window's 3 is by section: it shows either so, and writes the defau
   expect(writes()).toEqual([["sidebar.toml", "card", '"section"']])
 })
 
-test("the new window's menu has what its list reads: Your turn's order, the Tasks an Arc leads and a card's lines by section, 1 or 2, three standing as two, and no file (Roma, 2026-12-18; #4241)", () => {
+test("the new window offers Inbox and Projects and one or two lines (Roma, 2026-12-18; #4241)", () => {
   draw({ ...DEFAULT_SIDEBAR, card: 3, bySection: false }, true)
   expect(
     [...page.querySelectorAll("[role=radiogroup], [role=switch]")].map((one) =>
       one.getAttribute("aria-label")
     )
   ).toEqual([
+    "Layout",
+    "Card lines",
     "Your turn first",
     "Show Arc's Tasks in the sidebar",
-    "Card lines",
   ])
   expect(
     [
@@ -121,13 +122,15 @@ test("the new window's menu has what its list reads: Your turn's order, the Task
         '[role=radiogroup][aria-label="Card lines"] [role=radio]'
       ),
     ].map((one) => one.textContent)
-  ).toEqual(["By section", "1", "2"])
+  ).toEqual(["1", "2"])
   expect(picked("Card lines")).toEqual(["2"])
-  act(() => option("Card lines", "By section").click())
+  act(() => option("Layout", "Projects").click())
+  act(() => option("Card lines", "1").click())
   act(() => switchOf("Show Arc's Tasks in the sidebar").click())
   act(() => option("Your turn first", "Newest").click())
   expect(writes()).toEqual([
-    ["sidebar.toml", "card", '"section"'],
+    ["sidebar.toml", "group", '"project"'],
+    ["sidebar.toml", "card", "1"],
     ["sidebar.toml", "arcs.tasks", "false"],
     ["sidebar.toml", "inbox.order", '"newest"'],
   ])

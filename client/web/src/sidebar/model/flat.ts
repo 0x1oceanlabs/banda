@@ -127,7 +127,9 @@ export function itemsOf(blocks: readonly Block[]): Item[] {
         at = {
           region: block.key,
           place: block.project?.name ?? NO_PROJECT,
-          ...(block.host === undefined ? {} : { host: block.host }),
+          ...(block.summary || block.host === undefined
+            ? {}
+            : { host: block.host }),
         }
         grouped = true
         put(block)

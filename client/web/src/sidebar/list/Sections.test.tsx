@@ -91,7 +91,8 @@ async function draw(
   run: Run = () => undefined,
   held: Lists = lists,
   dismiss?: () => void,
-  kept = sectionsView()
+  kept = sectionsView(),
+  group: "none" | "project" = "none"
 ) {
   const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
   flags.IS_REACT_ACT_ENVIRONMENT = true
@@ -131,8 +132,7 @@ async function draw(
                     kept={kept}
                     look={{
                       ...DEFAULT_SIDEBAR,
-                      // The list in sections shows them whatever these say.
-                      group: "project",
+                      group,
                       inbox: { ...DEFAULT_SIDEBAR.inbox, open: false },
                     }}
                   >
@@ -349,4 +349,33 @@ test("with no Arc the card over it is the first one's line alone, which asks for
   const card = document.querySelector("[data-arcs]")
   expect(card?.querySelector("[data-new-arc=first]")?.textContent).toBe("Arc")
   expect(card?.querySelector("[data-arc-fold]")).toBeNull()
+})
+
+test("Projects folds active Tasks together and shows only nonzero counts while folded", async () => {
+  const tasks = { [WORK]: [...lists[WORK]!, one("Finished")] }
+  await draw("Seen", undefined, tasks, undefined, sectionsView(), "project")
+  const header = document.querySelector<HTMLElement>(
+    '[data-group="project:work"]'
+  )!
+  expect(header.textContent).toContain("work4")
+  expect(cards()).toHaveLength(4)
+  const counts = () =>
+    [...header.parentElement!.querySelectorAll("[title]")].map((el) =>
+      el.getAttribute("title")
+    )
+  expect(counts()).not.toContain("Done")
+  await act(async () => header.click())
+  expect(cards()).toEqual([])
+  expect(counts()).toEqual(
+    expect.arrayContaining(["Asks you", "Done", "Working"])
+  )
+  await act(async () =>
+    header
+      .parentElement!.querySelector<HTMLButtonElement>('button[title="Done"]')!
+      .click()
+  )
+  expect(cards()).toHaveLength(4)
+  expect(
+    document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
+  ).toMatch(/^Finished/)
 })

@@ -422,17 +422,23 @@ test("General, the sidebar's card lines, and hearing a sound", async () => {
   await expect(settings.getByRole("group", { name: "Fake AI" })).toBeVisible()
 
   await toSection(settings, "Sidebar")
-  // No preset row, and no Group by: the new window's list reads it not,
-  // so its row is the old window's (#4228, #4241; #4495).
+  // Layout and origin grouping are separate settings.
   await expect(settings.locator('[data-key="preset"]')).toHaveCount(0)
-  await expect(settings.locator('[data-key="group"]')).toHaveCount(0)
+  await expect(settings.locator('[data-key="group"]')).toBeVisible()
+  const origin = settings
+    .locator('[data-key="projects.origin"]')
+    .getByRole("switch")
+  await expect(origin).toBeChecked()
+  await origin.click()
+  await expect
+    .poll(() => textOf(join(dir, "config/sidebar.toml")))
+    .toMatch(/^origin = false$/m)
   // Each key says what it does.
   await expect(settings).toContainText("How many lines a card has")
-  // A card's lines: by its section, 1 or 2, by section by default (decision
-  // 9, as amended again; #4241).
+  // Two lines by default.
   const card = settings.getByRole("radiogroup", { name: "Card lines" })
-  await expect(card.getByRole("radio")).toHaveText(["By section", "1", "2"])
-  await expect(card.getByRole("radio", { name: "By section" })).toHaveAttribute(
+  await expect(card.getByRole("radio")).toHaveText(["1", "2"])
+  await expect(card.getByRole("radio", { name: "2" })).toHaveAttribute(
     "aria-checked",
     "true"
   )

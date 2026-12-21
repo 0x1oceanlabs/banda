@@ -32,7 +32,7 @@ export const DEFAULT_SIDEBAR: Sidebar = {
   bySection: true,
   inbox: { order: "oldest", open: true, working: true },
   sort: { by: "attention" },
-  projects: { order: "changed", rollup: true },
+  projects: { origin: true, order: "changed", rollup: true },
   bar: {
     show: "closed",
     counts: ["asking", "done", "working"],

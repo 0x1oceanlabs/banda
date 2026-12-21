@@ -102,11 +102,19 @@ engine's count, and the folded head the lists' sums as the stores added
 them (`useArcs`), with a plus, "5+", where a sum is not known. The list
 of tabs has no folder, and an Arc stands there as the Task it is.
 
-By section the list draws two lines in Your turn and for a wait with
-the Agent's words, one elsewhere. An explicit size applies everywhere,
-with three drawn as two. At both sizes the first line shows the Mark,
-Project Sign, title and time. The second line starts under the Sign
-(ADRs 0206 and 0211). Working uses
+The View menu switches between Inbox and Projects. Projects folds Your
+turn, Open and Working into groups by name, No Project last. Pinned,
+Panes, Later and Archive keep their places. The header counts everything
+in the group and, when folded, shows separate Marks and counts for
+questions, results and work, omitting zeros. Settings → Sidebar can turn
+off grouping by Git origin. With it on, a shared source key from the
+engine groups rows across machines. A shared header has no single
+Project's menu. Each Task keeps its own Project and machine.
+
+Card lines offers one or two throughout. Three and the old section
+default give two. The first line holds the Mark, Project Sign, title and
+time. Under a Project header its Sign is already there. Line two starts
+just past the Mark (ADRs 0098, 0206 and 0211). Working uses
 Open's title and time contrast. The Mark stays blue, and Tasks waiting
 on a fact stay dimmer. Line two gives
 the question, result, work or wait directly. It ends with Plan mode or

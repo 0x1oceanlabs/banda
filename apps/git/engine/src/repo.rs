@@ -46,6 +46,46 @@ pub fn web_of(url: &str) -> Option<String> {
     (plain(owner) && plain(name)).then(|| format!("https://github.com/{owner}/{name}"))
 }
 
+/// The same network repository through SSH (including scp syntax) or
+/// HTTPS. Keep namespace, case and nonstandard ports. Neither a URL nor
+/// its credentials leave the adapter. Local paths mean different things
+/// on different machines.
+pub(crate) fn source_of(remote: &str) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let address = if remote.contains("://") {
+        remote.to_owned()
+    } else {
+        let (host, path) = remote.split_once(':')?;
+        if host.len() < 2 || host.contains(['/', '\\']) || path.starts_with(':') {
+            return None;
+        }
+        format!("ssh://{host}/{path}")
+    };
+    let url = url::Url::parse(&address).ok()?;
+    if !matches!(url.scheme(), "https" | "ssh" | "http" | "git") {
+        return None;
+    }
+    let host = url.host_str()?.to_ascii_lowercase();
+    let port = match (url.scheme(), url.port()) {
+        ("ssh", Some(22)) | ("git", Some(9418)) | (_, None) => String::new(),
+        (_, Some(n)) => format!(":{n}"),
+    };
+    let path = url.path().trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    if path.is_empty()
+        || host == "localhost"
+        || host.ends_with(".localhost")
+        || host
+            .trim_matches(['[', ']'])
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+    {
+        return None;
+    }
+    let key = format!("{host}{port}/{path}");
+    Some(format!("{:x}", Sha256::digest(key)))
+}
+
 /// A repository, at its top folder: every git runs there, so every path
 /// is from the top.
 #[derive(Clone)]
@@ -844,7 +884,39 @@ pub fn plain_path(path: &str) -> Result<&str, Refusal> {
 
 #[cfg(test)]
 mod web {
-    use super::web_of;
+    use super::{source_of, web_of};
+
+    #[test]
+    fn source_is_an_opaque_key_of_the_host_and_whole_namespace() {
+        let key = source_of("https://example.org/group/team/repo.git").unwrap();
+        for url in [
+            "git@EXAMPLE.org:group/team/repo.git",
+            "ssh://git@example.org:22/group/team/repo/",
+            "https://user:token@example.org/group/team/repo.git?extra=secret",
+        ] {
+            assert_eq!(source_of(url).as_ref(), Some(&key));
+        }
+        assert_eq!(key.len(), 64);
+        for url in [
+            "file:///tmp/work",
+            "../work",
+            "/a/b",
+            "C:/work",
+            "ssh://localhost/project",
+            "https://127.0.0.1/docs",
+            "ssh://git@[::1]:8022/docs",
+            "",
+        ] {
+            assert_eq!(source_of(url), None);
+        }
+        for url in [
+            "https://example.org/group/other/repo",
+            "https://example.org:8443/group/team/repo",
+            "git@elsewhere.org:group/team/repo",
+        ] {
+            assert_ne!(source_of(url).unwrap(), key);
+        }
+    }
 
     #[test]
     fn a_repository_on_github_is_its_page_whichever_way_it_is_reached() {

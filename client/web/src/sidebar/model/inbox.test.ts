@@ -1450,3 +1450,61 @@ test("with `[arcs] tasks` off, an Arc's line shows the loudest mark of the Tasks
     ["ops", undefined],
   ])
 })
+
+test("Projects joins common sources across machines while preserving the original row and action keys", () => {
+  const draw = (origin: boolean, folded = false) =>
+    sidebarOf({
+      lists: {
+        p1: [
+          listed("a", "asking", NOW),
+          listed("p", "working", NOW, { pinned: 1 }),
+          listed("later", "rest", NOW, { later: { at: NOW, someday: true } }),
+        ],
+        p9: [listed("b", "done", NOW), listed("c", "working", NOW)],
+        p2: [listed("unrelated", "rest", NOW)],
+      },
+      now: NOW,
+      projects: [
+        { ...banda, source: "key" },
+        { ...work, name: banda.name },
+      ],
+      elsewhere: [
+        { name: "mac", projects: [{ ...onMac, name: "other", source: "key" }] },
+      ],
+      settings: {
+        group: "project",
+        projects: { origin, rollup: true, order: "name" },
+        inbox: { open: true, working: true, order: "oldest" },
+      },
+      view: {
+        tab: "inbox",
+        sections: true,
+        folded: new Set(folded ? ["source:key"] : []),
+      },
+    })
+  const groups = (drawn: Drawn) =>
+    drawn.items.flatMap((i) =>
+      i.kind === "piece" && i.piece.kind === "group" ? [i.piece] : []
+    )
+  expect(groups(draw(false))).toHaveLength(3)
+  const both = draw(true)
+  expect(groups(both)).toHaveLength(2)
+  expect(groups(both).find((g) => g.key === "source:key")).toMatchObject({
+    project: banda,
+    summary: { total: 3, asking: 1, done: 1, shared: true },
+    working: 1,
+  })
+  expect(
+    both.items.flatMap((i) =>
+      i.kind === "card" && i.region === "source:key" ? [i.entry.row.host] : []
+    )
+  ).toEqual([undefined, "mac", "mac"])
+  const shut = draw(true, true)
+  expect(
+    shut.items.some((i) => i.kind === "card" && i.region === "source:key")
+  ).toBe(false)
+  expect(shut.counts).toEqual(both.counts)
+  expect(
+    shut.items.some((i) => i.kind === "card" && i.entry.row.listed.id === "p")
+  ).toBe(true)
+})

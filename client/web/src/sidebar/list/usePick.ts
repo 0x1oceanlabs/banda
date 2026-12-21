@@ -17,7 +17,9 @@ import { PICK, pickedOf, type SidebarView, tabInView } from "./view"
 /** How "+ N more" shows the rest and picks its first card, as `→` does:
  * the pick's, which works on the list as it is drawn; none outside one.
  * The key picked, the items read in the list's view (`pickedOf`). */
-export const Expand = createContext<(stop: Element) => void>(() => {})
+export const Expand = createContext<(stop: Element, target?: string) => void>(
+  () => {}
+)
 
 /** The key of a stop that is no Thread's card, a group's header, "+ N
  * more" or a Project's card: its machine's, as its region's, and its
@@ -133,7 +135,7 @@ export function usePick({
 
   /** Unfolds a folded group, or shows the rest of a cut list, and picks
    * the first card it shows. */
-  const expand = (stop: Element) => {
+  const expand = (stop: Element, target?: string) => {
     const group = stop.getAttribute("data-group")
     // "↳ + N more at work" unfolds its parent's children (decision 24).
     const unfold = stop.getAttribute("data-unfold")
@@ -153,6 +155,13 @@ export function usePick({
     flushSync(() =>
       group !== null ? toggle(group) : unfold !== null ? toggle(unfold) : more()
     )
+    // A folded Project's count asks for the first Task with that Mark.
+    // Fall back to the first stop if it changed while the pointer rested.
+    if (target && stopOf(target)) {
+      own.focus({ preventScroll: true })
+      moveTo(target)
+      return
+    }
     // After a head, its first stop, which may be an open Pane's row.
     const first = stopsIn(own).find(
       (card) =>

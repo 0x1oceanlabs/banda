@@ -257,11 +257,16 @@ const TILING_NEXT: Section = {
 }
 
 /** The rows the new window's view menu has, in its order (#4241). */
-const SIDEBAR_MENU = ["inbox.order", "arcs.tasks", "card"]
+const SIDEBAR_MENU = [
+  "group",
+  "card",
+  "inbox.order",
+  "arcs.tasks",
+  "projects.origin",
+]
 
-/** What the new window's list reads not: Group by is the old window's,
- * and Sort by and Projects order no window reads (#4228). */
-const SIDEBAR_UNREAD = ["group", "sort.by", "projects.order"]
+/** What the new window's list reads not: Sort by and Projects order no window reads (#4228). */
+const SIDEBAR_UNREAD = ["sort.by", "projects.order"]
 
 /**
  * The Sidebar as the new window draws it (Roma, 2026-12-18; #4241): the

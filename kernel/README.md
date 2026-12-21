@@ -42,7 +42,9 @@ The kernel holds only what every module needs, and it names no module.
   otherwise than the log last said, its subject the Project's ID and its
   payload which Project and what happened to it, `added`, `updated`,
   `located` or `removed` (`ProjectChanged`); a sign found as the engine
-  starts is said so too. A command that changes nothing, or is sent
+  starts is said so too. Alongside the sign, the folder adapter can
+  supply a common source key for grouping in the list. It lives in
+  memory alone and gives no access to another Project. A command that changes nothing, or is sent
   again, says nothing. `projects.listed` gives the list with its place in
   that log, `at`, and who follows the Projects reads it again on each
   fact after it: every list of them in a window does (`useProjects`,
@@ -882,7 +884,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `passes.rs` | An Agent's pass: its Project, its Thread and when it ends |
 | `peek.rs` | What a Project's file says before it lands: the keys it is sealed to, and its Project's name, a free folder and whether it is here (`projects.peek`) |
 | `peers.rs` | The road to the Person's other machines, for what a module carries there (ADR 0166) |
-| `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it; data that came whole put in place once it opens here and is on the disk (`project/landed.rs`, `project/settled.rs`); an open past `SLOW_OPEN` says its parts' times in the log (`project/opening.rs`, [the engine's page](../engine/README.md#what-it-does), #3528) |
+| `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it. Its sign and source are found in its folder (`project/discovery.rs`). Data that came whole put in place once it opens here and is on the disk (`project/landed.rs`, `project/settled.rs`); an open past `SLOW_OPEN` says its parts' times in the log (`project/opening.rs`, [the engine's page](../engine/README.md#what-it-does), #3528) |
 | `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed; `projects/closed.rs` opens a closed one once it can, `projects/folders.rs` reads the folder a Person writes |
 | `pty.rs` | The terminal a program runs on, as the environment hands it back |
 | `reach.rs` | The path guard: where a path really is, and whether its caller may reach it (ADR 0073) |

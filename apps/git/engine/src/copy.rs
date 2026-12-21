@@ -493,6 +493,21 @@ async fn copied(of: &Path, environment: Arc<dyn Environment>) -> Result<Repo, Re
 
 #[async_trait::async_trait]
 impl banda_kernel::Copier for Worktrees {
+    async fn source(&self, of: &Path) -> Option<String> {
+        // Never inherit a parent repository for a subfolder. This reads
+        // only local metadata and contacts no remote.
+        if !of.join(".git").exists() {
+            return None;
+        }
+        let ran = git(of, ["remote", "get-url", "origin"], Opts::default())
+            .await
+            .ok()?;
+        if !ran.success {
+            return None;
+        }
+        crate::repo::source_of(&ran.text())
+    }
+
     async fn takes(&self, of: &Path, environment: Arc<dyn Environment>) -> Result<(), Refusal> {
         copied(of, environment).await.map(|_| ())
     }

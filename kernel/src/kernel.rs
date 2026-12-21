@@ -90,7 +90,7 @@ pub struct Kernel {
 pub(crate) struct Runs {
     pub modules: Arc<[Arc<dyn Module>]>,
     /// The modules each Project runs: those of the Project's scope.
-    pub in_projects: Arc<[Arc<dyn Module>]>,
+    pub(crate) in_projects: Arc<[Arc<dyn Module>]>,
     /// The tools of the modules, for Agents.
     pub tools: Arc<[Tool]>,
     /// The Apps this engine runs, as the engine handed them and as each
@@ -260,6 +260,10 @@ impl Entry {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ProjectSummary {
+    /// Opaque key of a common source, for grouping in the list only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub source: Option<String>,
     pub id: ProjectId,
     pub name: String,
     /// Where the Project's folder is on this machine.

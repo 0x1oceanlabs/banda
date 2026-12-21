@@ -423,6 +423,41 @@ impl World {
     }
 }
 
+#[tokio::test]
+async fn projects_share_only_an_opaque_key_for_the_same_network_origin() {
+    let world = World::bare().await;
+    let mut keys = Vec::new();
+    for remote in [
+        "git@example.org:org/r.git",
+        "https://example.org/org/r",
+        "https://example.org/other/r",
+        "",
+    ] {
+        let folder = tempfile::tempdir().unwrap();
+        repository(folder.path());
+        if !remote.is_empty() {
+            run_git(folder.path(), &["remote", "add", "origin", remote]);
+        }
+        let added = world
+            .kernel
+            .call(
+                Participant::Person(world.owner),
+                "projects.add",
+                None,
+                Some(CommandId::new()),
+                json!({"folder":folder.path()}),
+            )
+            .await
+            .unwrap();
+        assert!(!added.to_string().contains("example.org"));
+        keys.push(added["source"].clone());
+    }
+    assert!(keys[0].is_string());
+    assert_eq!(keys[0], keys[1]);
+    assert_ne!(keys[1], keys[2]);
+    assert!(keys[3].is_null());
+}
+
 /// Makes `folder` a repository with no commits, on `main`, configured in
 /// it alone.
 fn repository(folder: &std::path::Path) {

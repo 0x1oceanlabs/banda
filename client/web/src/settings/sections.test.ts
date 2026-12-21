@@ -187,12 +187,12 @@ test("the new window lists no Tiling, and a search lands on what of it the new w
   expect(inNext(sectionOf("appearance"))).toBe(sectionOf("appearance"))
 })
 
-test("the new window's Sidebar draws the three rows of its view menu, and a link to another shows the whole section (#4241)", () => {
+test("the new window's Sidebar draws its view menu and origin switch, and a link to another shows the whole section (#4241)", () => {
   const sidebar = inNext(sectionOf("sidebar"))
   expect(sidebar).not.toBe(sectionOf("sidebar"))
   expect(
     groupsOf(sidebar).flatMap((group) => group.rows.map((row) => row.key))
-  ).toEqual(["inbox.order", "arcs.tasks", "card"])
+  ).toEqual(["group", "card", "inbox.order", "arcs.tasks", "projects.origin"])
   expect(sidebar.custom?.card).toBeDefined()
   const there = (words: string) =>
     search(words, true, true)
@@ -203,10 +203,10 @@ test("the new window's Sidebar draws the three rows of its view menu, and a link
   // reads not.
   expect(restOf(sidebar).map((row) => row.key)).toContain("later.presets")
   expect(there("later.presets")).toEqual(["later.presets"])
-  for (const key of ["group", "sort.by", "projects.order"])
+  for (const key of ["sort.by", "projects.order"])
     expect(there(key), key).not.toContain(key)
   expect(inNext(sectionOf("sidebar"), "card")).toBe(sidebar)
-  expect(inNext(sectionOf("sidebar"), "group")).toBe(sectionOf("sidebar"))
+  expect(inNext(sectionOf("sidebar"), "sort.by")).toBe(sectionOf("sidebar"))
 })
 
 test("a key another table draws is found too, and leads to the section that draws it (ADR 0149, decision 2)", () => {

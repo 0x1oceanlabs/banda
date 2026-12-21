@@ -2204,7 +2204,7 @@ mod tests {
         ("apps/browser/engine/src/lib.rs", 1250),
         ("apps/files/engine/src/lib.rs", 1200),
         ("engine/src/main.rs", 1550),
-        ("kernel/src/project.rs", 1850),
+        ("kernel/src/project.rs", 1800),
         ("kernel/src/projects.rs", 1500),
         ("kernel/src/store.rs", 1250),
         ("platform/apps/engine/src/folder.rs", 900),
