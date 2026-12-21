@@ -1432,6 +1432,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Markdown (`tableOf`) by the order of the body tables after HTML parsing
   and sanitizing, and draws its rows as CSV with the window's CSV
   previewer, Files' table.
+  A proposed plan and a Question use the same action. In a Question
+  `part` names the Markdown containing the table, such as `about` or
+  the preview of a choice. A pointer to a Question is read through
+  `agents.pointed` on the pointing entry.
 - **A diagram and a Visual open larger the same two ways** (ADR 0193;
   #3636), their buttons above them, always shown (`LookButtons` of
   `@banda/ui`). A diagram, a reply's or one of any Pane's Markdown

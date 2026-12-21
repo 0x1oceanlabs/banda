@@ -1,8 +1,10 @@
 import type { ProjectId } from "@banda/contract"
 import type { WindowApi } from "@banda/ui/module"
 import { expect, test, vi } from "vitest"
+import type { QuestionBody } from "../thread/asks"
 import { tablesThrough } from "./look"
-import { showTable } from "./TablePane"
+import { textOf } from "./parts"
+import { showTable, tablePane } from "./TablePane"
 
 const R1 = "r1" as ProjectId
 
@@ -50,8 +52,65 @@ test("a table with no Task, message or place among the message's opens nothing",
   showTable.run(none.window, { thread: "t", entry: "e" })
   showTable.run(none.window, { thread: "t", entry: "e", nth: -1 })
   showTable.run(none.window, { thread: "t", entry: "e", nth: 1.5 })
+  showTable.run(none.window, { thread: "t", entry: "e", nth: 0, part: false })
   expect(none.peek).not.toHaveBeenCalled()
   expect(none.open).not.toHaveBeenCalled()
+})
+
+test("the source of a Question's table survives an answer and does not depend on the visible choice (#4915)", () => {
+  const question: QuestionBody = {
+    kind: "question",
+    state: "answered",
+    title: "Where?",
+    plan: "Plan",
+    about: "Background",
+    choices: [],
+    form: [
+      {
+        id: "where",
+        title: "",
+        description: "Field",
+        required: true,
+        secret: false,
+        input: {
+          kind: "choice",
+          choices: [
+            { value: "a", name: "One", preview: "First" },
+            {
+              value: "b",
+              name: "Two",
+              description: "Other",
+              preview: "Second",
+            },
+          ],
+        },
+      },
+    ],
+    values: { where: "a" },
+  }
+  expect(textOf(question, "plan")).toBe("Plan")
+  expect(textOf(question, "title")).toBe("Where?")
+  expect(textOf(question, "about")).toBe("Background")
+  expect(textOf(question, "field.0")).toBe("Field")
+  expect(textOf(question, "field.0.1.description")).toBe("Other")
+  expect(textOf(question, "field.0.1.preview")).toBe("Second")
+  expect(textOf(question, "field.0.2.preview")).toBeUndefined()
+  expect(textOf(question, "values")).toBeUndefined()
+})
+
+test("two first tables of the same Question keep separate Panes through the action (#4915)", () => {
+  const { window, open } = windowOf()
+  const look = tablesThrough((id, args) => {
+    expect(id).toBe("agents.table.show")
+    showTable.run(window, args)
+  }, R1)!
+  const table = { thread: "t", entry: "q", nth: 0 }
+  look({ ...table, part: "about" }, true)
+  look({ ...table, part: "field.0.0.preview" }, true)
+  const [about, preview] = open.mock.calls.map(([pane]) => pane.args)
+  expect(about).toEqual({ ...table, part: "about" })
+  expect(preview).toEqual({ ...table, part: "field.0.0.preview" })
+  expect(tablePane.identity!(about)).not.toEqual(tablePane.identity!(preview))
 })
 
 test("a Thread looks at its tables through the action, as an Agent or the CLI would (window rule 3)", () => {

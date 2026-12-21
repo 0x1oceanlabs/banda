@@ -36,6 +36,8 @@ import {
 import { useHold } from "@banda/ui/hooks/use-hold"
 import { cn } from "@banda/ui/lib/utils"
 import { CheckIcon } from "lucide-react"
+import { PartTables } from "../table/look"
+import type { Owner, Part } from "../table/parts"
 import {
   answered,
   asked,
@@ -364,14 +366,18 @@ function Asks({ field, single }: { field: FormField; single: boolean }) {
             className="mt-0 text-foreground"
             render={<div />}
           >
-            <Words>{description}</Words>
+            <Words part="description" owner={field}>
+              {description}
+            </Words>
           </QuestionnaireDescription>
         )}
       </>
     )
   return (
     <QuestionnaireTitle>
-      <Words>{description}</Words>
+      <Words part="description" owner={field}>
+        {description}
+      </Words>
     </QuestionnaireTitle>
   )
 }
@@ -380,23 +386,29 @@ function Asks({ field, single }: { field: FormField; single: boolean }) {
  * (#2361), in the card's size; a picture stays small, and a click shows
  * it whole. */
 export function Words({
+  part,
+  owner,
   children,
   className,
 }: {
+  part: Part
+  owner?: Owner
   children: string
   className?: string
 }) {
   return (
     // A picture opened whole is the picture's: its keys pick no choice.
     <div className="contents" onKeyDown={(event) => event.stopPropagation()}>
-      <Markdown
-        className={cn(
-          "space-y-1.5 text-ui! select-text [&_img]:max-h-44",
-          className
-        )}
-      >
-        {children}
-      </Markdown>
+      <PartTables part={part} owner={owner}>
+        <Markdown
+          className={cn(
+            "space-y-1.5 text-ui! select-text [&_img]:max-h-44",
+            className
+          )}
+        >
+          {children}
+        </Markdown>
+      </PartTables>
     </div>
   )
 }
@@ -546,7 +558,13 @@ function FormInput({
               )}
               {choice.description && (
                 <QuestionnaireChoiceDescription>
-                  <Words className="text-meta!">{choice.description}</Words>
+                  <Words
+                    part="description"
+                    owner={choice}
+                    className="text-meta!"
+                  >
+                    {choice.description}
+                  </Words>
                 </QuestionnaireChoiceDescription>
               )}
             </QuestionnaireChoice>
@@ -649,7 +667,11 @@ export function Preview({
       <span className="text-small font-medium text-muted-foreground">
         {choice.name}
       </span>
-      <Words className="min-h-0 flex-1 overflow-y-auto [&_img]:max-h-52">
+      <Words
+        part="preview"
+        owner={choice}
+        className="min-h-0 flex-1 overflow-y-auto [&_img]:max-h-52"
+      >
         {choice.preview ?? ""}
       </Words>
     </section>

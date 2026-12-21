@@ -42,6 +42,8 @@ import { CrewStartBody } from "./CrewStart"
 import { SwitchAskBody } from "./SwitchAsk"
 import { startHead } from "../thread/crew"
 import { ProposedPlan } from "../entries/parts/ProposedPlan"
+import { PartTables, QuestionTables } from "../table/look"
+import { useThreadAround } from "../thread/context"
 import {
   answersOf,
   beforeLine,
@@ -86,6 +88,7 @@ export type AnswerKeys = (answer: "decline" | "main") => boolean
 export function Question({
   question,
   item,
+  pointer,
   project,
   card,
   askedAt,
@@ -94,7 +97,9 @@ export function Question({
 }: {
   question: QuestionBody
   /** Its entry, where its answer's post says how it went (#4297). */
-  item?: ItemId
+  item: ItemId
+  /** The entry here that points at another Task's Question. */
+  pointer?: string
   /** Its Project, where it is not the Thread's: a pointed Question's. */
   project?: ProjectId
   card?: React.ReactNode
@@ -105,6 +110,7 @@ export function Question({
   /** The Task that asked, where it stands in another's chat (#3493). */
   task?: string
 }) {
+  const { thread } = useThreadAround()
   const answers = question.state === "open" ? card : undefined
   const { posted, on } = question
   const line = answers ? undefined : question.state === "open" ? (
@@ -120,7 +126,7 @@ export function Question({
         agent={agent}
         task={task}
       />
-      {item && posted && on && (
+      {posted && on && (
         <PostedLine
           key={posted.state === "not_posted" ? posted.attempt : posted.state}
           item={item}
@@ -132,12 +138,19 @@ export function Question({
       )}
     </div>
   )
-  if (question.plan === undefined) return answers ?? line
   return (
-    <div className="flex flex-col gap-3">
-      <ProposedPlan text={question.plan}>{line}</ProposedPlan>
-      {answers}
-    </div>
+    <QuestionTables value={{ thread, entry: pointer ?? item, question }}>
+      {question.plan === undefined ? (
+        (answers ?? line)
+      ) : (
+        <div className="flex flex-col gap-3">
+          <PartTables part="plan">
+            <ProposedPlan text={question.plan}>{line}</ProposedPlan>
+          </PartTables>
+          {answers}
+        </div>
+      )}
+    </QuestionTables>
   )
 }
 
@@ -326,6 +339,7 @@ export function QuestionCard({
         <>
           {form ? (
             <Words
+              part="title"
               className={cn(
                 "max-h-64 shrink-0 overflow-y-auto",
                 agentAsk
@@ -466,7 +480,11 @@ function About({ children }: { children: string }) {
           )}
         </span>
       </button>
-      {open && <Words className="px-3 pb-3">{children}</Words>}
+      {open && (
+        <Words part="about" className="px-3 pb-3">
+          {children}
+        </Words>
+      )}
     </div>
   )
 }
