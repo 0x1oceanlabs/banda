@@ -86,6 +86,7 @@ mod served;
 mod shown;
 pub mod ssh;
 mod trying;
+mod vouched;
 mod went;
 
 pub use address::door_at;

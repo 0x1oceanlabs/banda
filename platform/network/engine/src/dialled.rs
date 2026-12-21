@@ -278,11 +278,19 @@ async fn said(mut word: watch::Receiver<Word>, within: Duration) -> Word {
 }
 
 /// The relay at `relay` refuses this device for `reason`, in words that
-/// say what to do where iroh-relay's own list refused it: until the
-/// account lets devices in, the key is put in that list by hand.
+/// say what to do: where Banda's relay does not know it, a new one is
+/// paired where its machine's door is reached, after which its network
+/// vouches for it
+/// (ADR 0177, decision 6); where iroh-relay's own list refused it, the
+/// key is put in that list by hand.
 fn refused(relay: &RelayUrl, reason: &str) -> Refusal {
     let at = relay.host_str().unwrap_or("The relay");
     Refusal::forbidden(match reason {
+        _ if crate::vouched::unknown(relay, reason) => "That machine does not let this device in \
+             through the internet yet. If this device is new, pair it on the same network as \
+             your machine, or over your tailnet; after that it reaches the machine from \
+             anywhere."
+            .to_owned(),
         "not authorized" => {
             format!("{at} refuses this device: its key is not in the relay's list ({reason})")
         }
@@ -1243,6 +1251,30 @@ pub(crate) mod tests {
         assert_eq!(
             refused.message,
             "127.0.0.1 refuses this device: its key is not in the relay's list (not authorized)"
+        );
+    }
+
+    /// A device Banda's relay does not know is told what to do in plain
+    /// words; another relay's refusal keeps its own.
+    #[test]
+    fn a_device_not_paired_is_told_to_pair_where_its_machine_is() {
+        let url: RelayUrl = "https://relay.banda.so".parse().unwrap();
+        let unknown = refused(&url, "this relay does not know this key").message;
+        assert!(unknown.starts_with("That machine does not let this device in"));
+        assert!(
+            !unknown.contains("relay") && !unknown.contains("key"),
+            "{unknown}"
+        );
+        let theirs: RelayUrl = "https://relay.team.example".parse().unwrap();
+        let elsewhere = refused(&theirs, "this relay does not know this key").message;
+        assert_eq!(
+            elsewhere,
+            "relay.team.example refuses this device (this relay does not know this key)"
+        );
+        let other = refused(&url, "told again too soon").message;
+        assert_eq!(
+            other,
+            "relay.banda.so refuses this device (told again too soon)"
         );
     }
 

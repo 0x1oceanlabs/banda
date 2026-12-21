@@ -23,14 +23,21 @@
 //! from a small pool, one connection a key, for no longer than pairing
 //! takes, unless it pairs on it. Handshakes not finished are held apart,
 //! and a key the machine removes loses its connections at once.
+//!
+//! The endpoint tells its relay the keys of its network as it comes to it
+//! and as they change ([`tells`]), so Banda's relay lets in whoever the
+//! network vouches for (ADR 0177, decision 6, as amended 2026-12-21).
 
 use crate::pipe::Owned;
+use crate::vouched::{self, Keys};
 use crate::{Paired, key_bytes};
 use banda_kernel::devices::Pipe;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use iroh::endpoint::{Connection, Incoming, RecvStream, SendStream, VarInt};
-use iroh::{Endpoint, PublicKey, RelayUrl};
+use iroh::{Endpoint, PublicKey, RelayUrl, Watcher as _};
+use iroh_relay::client::{ClientBuilder, ConnectError};
+use iroh_relay::protos::handshake;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -125,6 +132,11 @@ pub(crate) async fn keep(
                 tokio::select! {
                     changed = relay.changed() => changed.is_ok(),
                     () = answer(endpoint, &door) => true,
+                    // Once the relay is not to be told, the endpoint goes on.
+                    () = async {
+                        tells(endpoint, door.paired.changes(), || door.paired.vouches(), Pace::RELAY).await;
+                        std::future::pending().await
+                    } => true,
                     () = door.pipes.closed() => false,
                 }
             }
@@ -284,15 +296,18 @@ impl Paired {
                 "this machine is not at its relay {relay}: it is no relay's address, or the relay does not answer"
             );
         };
-        let at = (relay.parse::<RelayUrl>().ok())
-            .and_then(|url| url.host_str().map(str::to_owned))
-            .unwrap_or(relay);
+        let url = relay.parse::<RelayUrl>().ok();
+        let at = (url.as_ref().and_then(|url| url.host_str())).map_or(relay, str::to_owned);
         let status = iroh::Watcher::get(&mut endpoint.home_relay_status());
         if let Some(reason) = status.iter().find_map(|one| one.auth_denied_reason()) {
-            return format!(
-                "{at} does not let this machine's host key in ({reason}): add {} to the relay's list",
-                endpoint.id()
-            );
+            let key = endpoint.id();
+            let does = match url.is_some_and(|url| vouched::unknown(&url, reason)) {
+                true => format!(
+                    "a machine of the network it lets in tells it this one's key as it comes to it; the network's first machine is let in by hand, by its key {key}"
+                ),
+                false => format!("add {key} to the relay's list"),
+            };
+            return format!("{at} does not let this machine's host key in ({reason}): {does}");
         }
         format!(
             "it does not answer by its key at {at}: it is asleep, or at another relay than this machine, where both are to name the same one in machine.toml"
@@ -607,6 +622,199 @@ impl Drop for Holding {
             Some((key, device)) => now.give_back(key, device),
             None => now.opening -= 1,
         }
+    }
+}
+
+/// How long a telling may take, and how long one not taken waits.
+struct Pace {
+    within: Duration,
+    again: Duration,
+    again_most: Duration,
+}
+
+impl Pace {
+    /// As the endpoint dials and binds again.
+    const RELAY: Pace = Pace {
+        within: DIALS_WITHIN,
+        again: AGAIN,
+        again_most: AGAIN_AT_MOST,
+    };
+}
+
+/// How long a list told stands before it is read again, though nothing
+/// said it changed.
+const LOOKS_AGAIN: Duration = Duration::from_secs(60 * 60);
+
+/// What a telling was answered.
+enum Told {
+    /// Taken whole.
+    Taken,
+    /// Let in, or no common protocol: a relay with no check of Banda's.
+    Stock,
+    /// Refused for another reason, not answered, or not reached.
+    NotTaken(String),
+}
+
+/// Tells the relay `endpoint` comes to, each time it comes, the keys
+/// `keys` says, read anew as `changes` says. Ends where the relay is not
+/// to be told: neither Banda's nor the Person's own.
+async fn tells(
+    endpoint: &Endpoint,
+    mut changes: watch::Receiver<u64>,
+    keys: impl Fn() -> Keys,
+    pace: Pace,
+) {
+    let mut status = endpoint.home_relay_status();
+    let mut warned = false;
+    let mut wait = pace.again;
+    loop {
+        // It tells as it comes to its relay: before, the relay may not
+        // know it, and a list told would be refused. Each coming tells
+        // anew, as the relay cuts a machine whose list it needs anew.
+        let url = loop {
+            if let Some(one) = status.get().iter().find(|one| one.is_connected()) {
+                break one.url().clone();
+            }
+            if status.updated().await.is_err() {
+                return;
+            }
+        };
+        if !vouched::may_tell(&url) {
+            tracing::warn!(
+                relay = %url,
+                "the relay is not told this network's keys: it is neither Banda's, reached by https, nor at a loopback or tailnet address"
+            );
+            return;
+        }
+        let mut taken = None::<Keys>;
+        loop {
+            changes.borrow_and_update();
+            let now = keys();
+            let told = match now.too_large() {
+                Some(why) => {
+                    if !std::mem::replace(&mut warned, true) {
+                        tracing::warn!("{why}");
+                    }
+                    None
+                }
+                None => {
+                    warned = false;
+                    let again = taken.as_ref() != Some(&now);
+                    match again {
+                        true => Some(tell(endpoint, &url, &now, pace.within).await),
+                        false => None,
+                    }
+                }
+            };
+            match told {
+                None => {}
+                Some(Told::Taken) => {
+                    tracing::info!(keys = now.count(), "the relay was told this network's keys");
+                    (taken, wait) = (Some(now), pace.again);
+                }
+                Some(Told::Stock) => {
+                    // Told again as the endpoint comes to it again, as to a
+                    // relay that became Banda's at its address; no sooner
+                    // than the longest wait, as the telling holds its key
+                    // there for a moment beside the endpoint's.
+                    tracing::info!(
+                        "the relay has no check of Banda's: it is told this network's keys again as this machine comes to it again"
+                    );
+                    let (left, ()) =
+                        tokio::join!(status.updated(), tokio::time::sleep(pace.again_most));
+                    match left {
+                        Ok(_) => break,
+                        Err(_) => return,
+                    }
+                }
+                Some(Told::NotTaken(why)) => {
+                    // It may have kept it, or kept it late: what it holds is
+                    // not known, so the next list is told.
+                    taken = None;
+                    // A machine the relay takes for a device waits the
+                    // longest, as another machine's word makes it one.
+                    if vouched::not_a_machine(&why) {
+                        wait = pace.again_most;
+                    }
+                    tracing::debug!(
+                        why,
+                        ?wait,
+                        "the relay did not take this network's keys: told again"
+                    );
+                    // Again after `wait`, or sooner as the list changes: the
+                    // network's other news does not hurry it; and no more
+                    // once it leaves its relay.
+                    let again = tokio::time::sleep(wait);
+                    tokio::pin!(again);
+                    let left = loop {
+                        tokio::select! {
+                            () = &mut again => break false,
+                            changed = changes.changed() => {
+                                if changed.is_err() || keys() != now {
+                                    break false;
+                                }
+                            }
+                            left = status.updated() => match left {
+                                Ok(_) => break true,
+                                Err(_) => return,
+                            },
+                        }
+                    };
+                    wait = (wait * 2).min(pace.again_most);
+                    match left {
+                        true => break,
+                        false => continue,
+                    }
+                }
+            }
+            // Until the list changes, or the endpoint leaves its relay. Its
+            // status says nothing new while it stays, so any word from it is
+            // a leaving, though it may be back by the time it is read; and
+            // only here is it read, so no leaving goes unseen. It looks
+            // again in a while all the same, as what changes with time, a
+            // machine removed long enough ago, says no change.
+            tokio::select! {
+                () = tokio::time::sleep(LOOKS_AGAIN) => {}
+                changed = changes.changed() => if changed.is_err() {
+                    return;
+                },
+                left = status.updated() => match left {
+                    Ok(_) => break,
+                    Err(_) => return,
+                },
+            }
+        }
+    }
+}
+
+/// Tells `keys` once at `url`, as `endpoint` reaches it: by its key, its
+/// resolver and the certificates it trusts.
+async fn tell(endpoint: &Endpoint, url: &RelayUrl, keys: &Keys, within: Duration) -> Told {
+    let Ok(dns) = endpoint.dns_resolver() else {
+        return Told::NotTaken("the endpoint is closed".to_owned());
+    };
+    let client = ClientBuilder::new(url.clone(), endpoint.secret_key().clone(), dns.clone())
+        .tls_client_config(endpoint.tls_config().clone())
+        .min_protocol_version(iroh::RelayProtocolVersion::V3)
+        .auth_token(keys.token());
+    match tokio::time::timeout(within, client.connect()).await {
+        Err(_) => Told::NotTaken(format!("no answer in {within:?}")),
+        // Let in, or an older relay, which speaks no protocol it is told by.
+        Ok(
+            Ok(_)
+            | Err(
+                ConnectError::NoCommonProtocolVersion { .. }
+                | ConnectError::BadVersionHeader { .. },
+            ),
+        ) => Told::Stock,
+        Ok(Err(ConnectError::Handshake {
+            source: handshake::Error::ServerDeniedAuth { reason, .. },
+            ..
+        })) => match vouched::taken(&reason) == Some(keys.count()) {
+            true => Told::Taken,
+            false => Told::NotTaken(reason),
+        },
+        Ok(Err(error)) => Told::NotTaken(error.to_string()),
     }
 }
 
@@ -1055,5 +1263,261 @@ mod tests {
         let (mac, _) = device(1, &paired, true).await;
         let mac = mac.connect(at, ALPN).await.unwrap();
         assert_eq!(opens(mac, 40).await, 40);
+    }
+
+    mod tells {
+        use super::super::*;
+        use iroh_relay::server::{Access, AccessControl, ClientRequest};
+
+        /// How a stand-in for Banda's relay answers a telling.
+        #[derive(Debug)]
+        enum Answers {
+            Takes,
+            /// Refuses the first so many, then takes.
+            Refuses(usize),
+            /// Refuses the one of that number alone, as one it kept late.
+            RefusesThe(usize),
+            /// Takes the one that tells for a device, as a machine removed.
+            TakesForADevice,
+            /// Does not answer the first, then takes.
+            StallsFirst,
+            /// Lets it in, as a relay with no check of Banda's.
+            LetsIn,
+        }
+
+        /// A relay that lets everyone in, and answers a telling as `answers`
+        /// says, keeping each list told.
+        #[derive(Debug)]
+        struct StandIn {
+            answers: Answers,
+            told: Mutex<Vec<String>>,
+        }
+
+        impl AccessControl for StandIn {
+            async fn on_connect(&self, request: &ClientRequest) -> Access {
+                let Some(token) = request.auth_token() else {
+                    return Access::Allow;
+                };
+                let at = {
+                    let mut told = self.told.lock().unwrap();
+                    told.push(token.clone());
+                    told.len()
+                };
+                let deny = |why: String| Access::Deny { reason: Some(why) };
+                if let Answers::StallsFirst = self.answers
+                    && at == 1
+                {
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
+                match self.answers {
+                    Answers::Refuses(first) if at <= first => {
+                        deny("told again too soon".to_owned())
+                    }
+                    Answers::RefusesThe(one) if at == one => {
+                        deny("the relay could not keep it".to_owned())
+                    }
+                    Answers::LetsIn => Access::Allow,
+                    Answers::TakesForADevice => {
+                        deny("only a machine tells its network's keys".to_owned())
+                    }
+                    _ => deny(format!("keys1 taken {}", Keys::read(&token).count())),
+                }
+            }
+        }
+
+        const QUICK: Pace = Pace {
+            within: Duration::from_millis(1500),
+            again: Duration::from_millis(100),
+            again_most: Duration::from_millis(400),
+        };
+
+        struct Telling {
+            stand_in: Arc<StandIn>,
+            server: iroh_relay::server::Server,
+            endpoint: Endpoint,
+            keys: Arc<Mutex<Keys>>,
+            changes: watch::Sender<u64>,
+            task: tokio::task::JoinHandle<()>,
+        }
+
+        fn keys(devices: &[u8]) -> Keys {
+            Keys {
+                machines: vec![[1; 32]],
+                devices: devices.iter().map(|n| [*n; 32]).collect(),
+            }
+        }
+
+        async fn telling(answers: Answers, first: Keys) -> Telling {
+            let stand_in = Arc::new(StandIn {
+                answers,
+                told: Mutex::default(),
+            });
+            let (_, url, server) =
+                iroh::test_utils::run_relay_server_with_access(false, stand_in.clone())
+                    .await
+                    .unwrap();
+            let seed = [1; 32];
+            let endpoint = crate::relayed::endpoint(&seed, url.clone(), Vec::new())
+                .await
+                .unwrap();
+            let keys = Arc::new(Mutex::new(first));
+            let (changes, told) = watch::channel(0);
+            let (at, now) = (endpoint.clone(), keys.clone());
+            let now = move || now.lock().unwrap().clone();
+            let task = tokio::spawn(async move { tells(&at, told, now, QUICK).await });
+            Telling {
+                stand_in,
+                server,
+                endpoint,
+                keys,
+                changes,
+                task,
+            }
+        }
+
+        impl Telling {
+            /// Says the network's keys are `now`.
+            fn set(&self, now: Keys) {
+                *self.keys.lock().unwrap() = now;
+                self.changes.send_modify(|changed| *changed += 1);
+            }
+
+            fn told(&self) -> Vec<Keys> {
+                let told = self.stand_in.told.lock().unwrap();
+                told.iter().map(|token| Keys::read(token)).collect()
+            }
+
+            /// Waits until what the relay was told is as `it` says.
+            async fn until_it(&self, it: impl Fn(&[Keys]) -> bool) -> Vec<Keys> {
+                let so = async {
+                    while !it(&self.told()) {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                };
+                tokio::time::timeout(Duration::from_secs(20), so)
+                    .await
+                    .unwrap_or_else(|_| panic!("told {:?}", self.told()));
+                self.told()
+            }
+
+            /// Waits until the relay was told `n` lists.
+            async fn until(&self, n: usize) -> Vec<Keys> {
+                self.until_it(|told| told.len() >= n).await
+            }
+
+            /// Says that, a while on, still `n` lists were told.
+            async fn stays(&self, n: usize) {
+                tokio::time::sleep(QUIET).await;
+                assert_eq!(self.told().len(), n);
+            }
+
+            /// Cuts the endpoint from its relay, which it comes to again.
+            fn cut(&self) {
+                let service = self.server.relay_service().unwrap();
+                service.clients().disconnect(self.endpoint.id(), None);
+            }
+
+            async fn end(self) {
+                self.task.abort();
+                self.endpoint.close().await;
+                self.server.shutdown().await.unwrap();
+            }
+        }
+
+        /// A while in which nothing more should be told.
+        const QUIET: Duration = Duration::from_millis(800);
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn it_tells_as_it_comes_to_its_relay_and_as_its_list_changes_and_no_more() {
+            let telling = telling(Answers::Takes, keys(&[10, 11])).await;
+            assert_eq!(telling.until(1).await, [keys(&[10, 11])]);
+            // The same list said again is not told again.
+            telling.set(keys(&[10, 11]));
+            telling.stays(1).await;
+            // A device removed leaves the list told.
+            telling.set(keys(&[10]));
+            assert_eq!(telling.until(2).await[1], keys(&[10]));
+            // Cut by the relay, it comes again and tells again.
+            telling.cut();
+            assert_eq!(telling.until(3).await[2], keys(&[10]));
+            telling.stays(3).await;
+            telling.end().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn a_list_not_taken_is_told_again_and_one_given_up_on_as_it_is_by_then() {
+            let refused = telling(Answers::Refuses(2), keys(&[10])).await;
+            assert_eq!(
+                refused.until(3).await,
+                [keys(&[10]), keys(&[10]), keys(&[10])]
+            );
+            refused.stays(3).await;
+            refused.end().await;
+            // One at a time: the list changed while one was not answered is
+            // the one told after it.
+            let stalls = telling(Answers::StallsFirst, keys(&[10, 11])).await;
+            stalls.until(1).await;
+            stalls.set(keys(&[10]));
+            let told = stalls.until(2).await;
+            assert_eq!(told, [keys(&[10, 11]), keys(&[10])]);
+            stalls.stays(2).await;
+            stalls.end().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn a_list_refused_leaves_what_the_relay_holds_unknown() {
+            // The relay may have kept a list it refused: going back to the
+            // list taken before it, the machine tells it all the same.
+            let telling = telling(Answers::RefusesThe(2), keys(&[10])).await;
+            telling.until(1).await;
+            telling.set(keys(&[10, 11]));
+            telling.until(2).await;
+            telling.set(keys(&[10]));
+            telling
+                .until_it(|told| told[2..].contains(&keys(&[10])))
+                .await;
+            telling.end().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn a_relay_with_no_check_of_bandas_is_told_once_each_time_it_is_come_to() {
+            let telling = telling(Answers::LetsIn, keys(&[10])).await;
+            telling.until(1).await;
+            telling.set(keys(&[11]));
+            telling.stays(1).await;
+            // Come to again, as to a relay that may be Banda's now.
+            telling.cut();
+            assert_eq!(telling.until(2).await[1], keys(&[11]));
+            telling.stays(2).await;
+            telling.end().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn a_machine_its_relay_takes_for_a_device_tells_again_at_the_longest_wait() {
+            // Another machine's word may make it one: the same list is told
+            // again, and a new one at once.
+            let telling = telling(Answers::TakesForADevice, keys(&[10])).await;
+            assert_eq!(telling.until(2).await, [keys(&[10]), keys(&[10])]);
+            telling.set(keys(&[11]));
+            telling.until_it(|told| told.contains(&keys(&[11]))).await;
+            telling.end().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn a_network_too_large_for_its_relay_tells_it_nothing() {
+            let made_up = |n: usize| {
+                let mut key = [7; 32];
+                key[..8].copy_from_slice(&n.to_be_bytes());
+                key
+            };
+            let mut large = keys(&[]);
+            large.devices = (0..=crate::vouched::DEVICES_MOST).map(made_up).collect();
+            let telling = telling(Answers::Takes, large).await;
+            telling.stays(0).await;
+            // Smaller again, it is told.
+            telling.set(keys(&[10]));
+            assert_eq!(telling.until(1).await, [keys(&[10])]);
+            telling.end().await;
+        }
     }
 }

@@ -129,7 +129,7 @@ impl Paired {
     /// The machines the network removed lately that this one has a road
     /// to: each is met once more, so it learns it is out
     /// ([`tell_out`]).
-    fn removed_lately(&self) -> Vec<Member> {
+    pub(crate) fn removed_lately(&self) -> Vec<Member> {
         let by_key = self.0.endpoint.borrow().is_some();
         let since = now_ms() - TOLD_FOR;
         let log = self.0.log.lock().unwrap();
@@ -575,6 +575,12 @@ mod tests {
             .collect();
         assert_eq!(told.len(), TOLD_MOST);
         assert!(!told.contains(&keys[0]));
+        // Its relay lets them in as devices, so they are reached to be
+        // told, while their word lets no one in.
+        let vouched = arc.vouches();
+        let key = |text: &String| crate::key_bytes(text).unwrap();
+        assert!(told.iter().all(|one| vouched.devices.contains(&key(one))));
+        assert!(!vouched.machines.contains(&key(&keys[2])));
     }
 
     /// A machine whose endpoint by its key binds after it started, as
