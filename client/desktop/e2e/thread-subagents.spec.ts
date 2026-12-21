@@ -13,11 +13,12 @@ import {
   atDoor,
   desktopOf,
   FREE,
-  firstThread,
-  plateOf,
+  draftTask,
+  drawerTask,
   leaveSidebar,
+  lineOf,
+  nextCard,
   setInFront,
-  sidebarOf,
   sized,
   startWindow,
   type Window,
@@ -52,8 +53,8 @@ const placeOf = async (part: Locator) => {
 }
 
 test("sub-agents show as rows where they started, grouped, and settle into one line", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow({ look: LOOK })
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents three asks")
   await composer.press("Enter")
   // One line counts the three, only what asks in colour; their rows are
@@ -62,9 +63,12 @@ test("sub-agents show as rows where they started, grouped, and settle into one l
   const group = thread.getByRole("button", { name: /^3 sub-agents/ })
   await expect(group).toHaveText(/3 sub-agents · 2 working · 1 asks/)
   await expect(group.getByText("1 asks")).toHaveClass(/text-attention/)
-  const explore = thread.getByRole("button", { name: "Explore" })
-  const general = thread.getByRole("button", { name: "Read a.txt one line" })
-  const reviewer = thread.getByRole("button", { name: "Reviewer" })
+  const explore = thread.getByRole("button", { name: "Explore", exact: true })
+  const general = thread.getByRole("button", {
+    name: "Read a.txt one line",
+    exact: true,
+  })
+  const reviewer = thread.getByRole("button", { name: "Reviewer", exact: true })
   await expect(explore).toContainText("Map where [row] keys are read")
   await expect(general).toContainText("general")
   // The one that asks says what, and the Thread draws no line that waits
@@ -74,7 +78,9 @@ test("sub-agents show as rows where they started, grouped, and settle into one l
   await expect(thread.getByText(/^Waiting for you/)).toBeHidden()
   // The live line counts the one that asks as at work, and does not wait
   // on the Person for it (ADR 0103, decision 28).
-  await expect(thread.getByText("· 3 sub-agents at work")).toBeVisible()
+  await expect(
+    thread.getByText("3 sub-agents at work", { exact: true })
+  ).toBeVisible()
   await expect(
     thread.locator("[data-slot=trace-line]", { hasText: "Waiting for you" })
   ).toHaveCount(0)
@@ -120,8 +126,8 @@ test("sub-agents show as rows where they started, grouped, and settle into one l
 })
 
 test("a sub-agent's question docks, names who asks, and its answer reaches it; its row turns to a triangle and back", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow({ look: LOOK })
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents three asks")
   await composer.press("Enter")
   const question = thread.getByRole("group", { name: "pnpm vitest" })
@@ -153,9 +159,9 @@ test("the notice of a sub-agent's question says who asks", async () => {
     atDoor(),
     "the system notice is the desktop's; a tab's is push-bell.spec's"
   )
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await composer.fill("sub-agents three asks")
   // The window is behind as it comes: seen, it would be told in no notice.
   await setInFront(page, false)
@@ -170,9 +176,8 @@ test("the notice of a sub-agent's question says who asks", async () => {
 })
 
 test("a row opens in place and nothing above it moves", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { page } = window
-  const { thread, composer } = await firstThread(page)
+  window = await startWindow({ look: LOOK })
+  const { thread, composer } = await draftTask(window)
   for (const word of ["one", "two", "three"]) {
     await composer.fill(word)
     await composer.press("Enter")
@@ -212,20 +217,20 @@ test("a row opens in place and nothing above it moves", async () => {
   await sized(window, 1440)
   await report.scrollIntoViewIfNeeded()
   await expect(report).toBeInViewport()
-  // An open row offers Open beside, and no Stop: Banda shows sub-agents
-  // and manages none (ADR 0103, call 11).
+  // An open row offers Open as a tab, and no Stop: Banda shows
+  // sub-agents and manages none (ADR 0103, call 11).
   const opened = thread.locator("[data-slot=subagent]")
   await expect(opened.getByRole("button", { name: /Stop/ })).toHaveCount(0)
   await expect(
-    opened.getByRole("button", { name: "Open beside" })
+    opened.getByRole("button", { name: "Open as a tab" })
   ).toBeVisible()
   await shots(window, "opened")
 })
 
-test("a Pane opened while a sub-agent works goes into its Thread's Group", async () => {
-  window = await startWindow({ old: true, files: FREE, look: LOOK })
+test("a Pane opened while a sub-agent works goes into its Task's card, as a tab", async () => {
+  window = await startWindow({ files: FREE, look: LOOK })
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   writeFileSync(join(dir, "root", "Work", "notes.md"), "one\n")
   await composer.fill("sub-agents slow")
   await composer.press("Enter")
@@ -237,15 +242,16 @@ test("a Pane opened while a sub-agent works goes into its Thread's Group", async
     kind: "files.file",
     args: { path: "notes.md" },
   })
-  const opened = page.locator(`[data-tile="${pane}"]`)
-  const group = await plateOf(thread).getAttribute("data-group-plate")
-  expect(group).toBeTruthy()
-  await expect(plateOf(opened)).toHaveAttribute("data-group-plate", group!)
+  expect(pane).toBeTruthy()
+  await expect(
+    nextCard(page).getByRole("tab").filter({ hasText: "notes.md" })
+  ).toHaveAttribute("aria-selected", "true")
+  await expect(thread).toBeVisible()
 })
 
 test("a sub-agent that fails stays in its row and the Thread keeps working", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow({ look: LOOK })
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents fails")
   await composer.press("Enter")
   const row = thread.getByRole("button", { name: "Read a.txt one line" })
@@ -260,30 +266,30 @@ test("a sub-agent that fails stays in its row and the Thread keeps working", asy
 })
 
 test("the live line names the sub-agents at work", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow({ look: LOOK })
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents slow three")
   await composer.press("Enter")
-  await expect(thread.getByText(/^Working for/)).toBeVisible()
-  await expect(thread.getByText("· 3 sub-agents at work")).toBeVisible()
+  await expect(
+    thread.getByText("3 sub-agents at work", { exact: true })
+  ).toBeVisible()
   await shots(window, "live-line")
 })
 
 test("the live line says which sub-agent it waits on when one is at work", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow({ look: LOOK })
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents slow")
   await composer.press("Enter")
-  await expect(thread.getByText(/^Working for/)).toBeVisible()
   await expect(
-    thread.getByText("· Waiting on Read a.txt one line")
+    thread.getByText("Waiting on Read a.txt one line", { exact: true })
   ).toBeVisible()
   await shots(window, "live-line-one")
 })
 
 test("sub-agents that outlive their turn keep the live line, and the composer stays free", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow({ look: LOOK })
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents outlive slow")
   await composer.press("Enter")
   await expect(thread.getByText(/^The sub-agents said:/)).toBeVisible()
@@ -325,25 +331,25 @@ test("sub-agents that outlive their turn keep the live line, and the composer st
   await expect(line).toBeVisible()
 })
 
-/** The Pane beside a Thread that shows its sub-agents, and its parts. */
-function besidePane(page: Window["page"]) {
+/** The Pane a Thread shows its sub-agents in, a tab of its card, and its
+ * parts: its title is its tab's. */
+function subagentPane(page: Window["page"]) {
   const pane = page.locator("[data-slot=subagent-pane]")
   return {
     pane,
-    tile: page.locator("[data-tile]", { has: pane }),
-    title: pane.getByRole("heading", { level: 2 }),
+    title: nextCard(page).getByRole("tab", { selected: true }),
     crumbs: pane.getByRole("navigation", { name: "Where it is" }),
     status: pane.locator("[data-slot=subagent-status]"),
     brief: pane.locator("[data-slot=subagent-brief]"),
   }
 }
 
-/** Opens sub-agent `name` of `scope` beside, by its row's Open beside,
- * which the pointer shows in its time's place, and the keys reach; or, as
- * `words` says, by the same button's Open, over its Thread. By the keys
+/** Opens sub-agent `name` of `scope` as a tab of its card, by its row's
+ * Open as a tab, which the pointer shows in its time's place, and the keys
+ * reach; or, as `words` says, by the same button's Open, over its Thread. By the keys
  * here: the window under test matches no (hover: hover), which Tailwind's
  * hover asks for. */
-async function openBeside(scope: Locator, name: string, words = "Open beside") {
+async function openSub(scope: Locator, name: string, words = "Open as a tab") {
   const label = scope.page().getByRole("button", { name, exact: true })
   const row = scope.getByRole("button", { name, exact: true })
   await row.hover()
@@ -355,30 +361,26 @@ async function openBeside(scope: Locator, name: string, words = "Open beside") {
   return row
 }
 
-test("Open beside shows a sub-agent in its Thread's Group, live to its end", async () => {
+test("Open as a tab shows a sub-agent in its Task's card, live to its end", async () => {
   window = await startWindow({
-    old: true,
     look: LOOK,
     env: { FAKE_AGENT_OUTLIVES_BY: "8000" },
   })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents outlive")
   await composer.press("Enter")
   const row = thread.getByRole("button", { name: "Read a.txt one line" })
   await expect(row.getByRole("img", { name: "Working" })).toBeVisible()
-  // Its row opened offers it; it opens in the Thread's Group.
+  // Its row opened offers it; it opens as a tab of the Task's card.
   await row.click()
   await thread
     .locator("[data-slot=subagent]")
-    .getByRole("button", { name: "Open beside" })
+    .getByRole("button", { name: "Open as a tab" })
     .click()
-  const beside = besidePane(page)
+  const beside = subagentPane(page)
   await expect(beside.pane).toBeVisible()
-  const group = await plateOf(thread).getAttribute("data-group-plate")
-  expect(group).toBeTruthy()
-  await expect(plateOf(beside.tile)).toHaveAttribute("data-group-plate", group!)
-  // Its header names it and its Thread; its brief is the Harness's.
+  // Its tab names it, its header its Thread; its brief is the Harness's.
   await expect(beside.title).toHaveText("Read a.txt one line")
   await expect(beside.pane).toContainText("sub-agent of sub-agents outlive")
   await expect(beside.brief).toContainText("Fake AI asked")
@@ -411,18 +413,18 @@ test("Open beside shows a sub-agent in its Thread's Group, live to its end", asy
   await shots(window, "beside-done")
 })
 
-test("a Thread has one sub-agent Pane: another row's Open beside shows that one in it", async () => {
-  window = await startWindow({ old: true, look: LOOK })
+test("a Thread has one sub-agent Pane: another row's Open as a tab shows that one in it", async () => {
+  window = await startWindow({ look: LOOK })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents three")
   await composer.press("Enter")
   await expect(thread.getByText(/^The sub-agents said:/)).toBeVisible()
   await thread.getByRole("button", { name: /^Ran 3 sub-agents/ }).click()
   const rows = thread.locator("[data-slot=subagent]")
   await expect(rows).toHaveCount(3)
-  const beside = besidePane(page)
-  const explore = await openBeside(thread, "Explore")
+  const beside = subagentPane(page)
+  const explore = await openSub(thread, "Explore")
   await expect(beside.title).toHaveText("Explore")
   // Its model is not its Thread's: the bar says it.
   await expect(beside.status).toHaveAttribute(
@@ -434,15 +436,16 @@ test("a Thread has one sub-agent Pane: another row's Open beside shows that one 
   await expect(
     lit.getByRole("button", { name: "Explore", exact: true })
   ).toBeVisible()
-  const tile = await beside.tile.getAttribute("data-tile")
+  // The Task's tab and the sub-agents' one.
+  await expect(nextCard(page).getByRole("tab")).toHaveCount(2)
   // Another sub-agent: the same Pane, which shows it now, and its row is
   // the one lit.
   // Back in the Thread, whose composer takes the focus as it comes.
   await composer.click()
-  const reviewer = await openBeside(thread, "Reviewer")
+  const reviewer = await openSub(thread, "Reviewer")
   await expect(beside.title).toHaveText("Reviewer")
   await expect(beside.pane).toHaveCount(1)
-  await expect(beside.tile).toHaveAttribute("data-tile", tile!)
+  await expect(nextCard(page).getByRole("tab")).toHaveCount(2)
   await expect(lit).toHaveCount(1)
   await expect(
     lit.getByRole("button", { name: "Reviewer", exact: true })
@@ -453,19 +456,19 @@ test("a Thread has one sub-agent Pane: another row's Open beside shows that one 
 })
 
 test("a nested sub-agent opens deeper in the same Pane, with its crumbs, and Esc goes back up", async () => {
-  window = await startWindow({ old: true, look: LOOK })
+  window = await startWindow({ look: LOOK })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents nested")
   await composer.press("Enter")
   await expect(thread.getByText(/^The sub-agents said:/)).toBeVisible()
-  await openBeside(thread, "Read a.txt one line")
-  const beside = besidePane(page)
+  await openSub(thread, "Read a.txt one line")
+  const beside = subagentPane(page)
   await expect(beside.title).toHaveText("Read a.txt one line")
   await expect(beside.crumbs).toHaveCount(0)
   // Its own sub-agent is a row in it, one level down.
   await expect(beside.pane.locator("[data-slot=subagent]")).toHaveCount(1)
-  await openBeside(beside.pane, "Explore")
+  await openSub(beside.pane, "Explore", "Open beside")
   // Deeper: the crumbs from its Thread, its label, then its title muted;
   // its parent asked it.
   await expect(beside.title).toHaveText("Explore")
@@ -497,25 +500,25 @@ test("a nested sub-agent opens deeper in the same Pane, with its crumbs, and Esc
   await expect(beside.title).toHaveText("Read a.txt one line")
   await expect(beside.pane).toBeVisible()
   // A crumb goes to its level, the Thread's to the Thread.
-  await openBeside(beside.pane, "Explore")
+  await openSub(beside.pane, "Explore", "Open beside")
   await beside.crumbs
     .getByRole("button", { name: "Read a.txt one line" })
     .click()
   await expect(beside.title).toHaveText("Read a.txt one line")
-  await openBeside(beside.pane, "Explore")
+  await openSub(beside.pane, "Explore", "Open beside")
   await beside.crumbs.getByRole("button", { name: "sub-agents nested" }).click()
   await expect(thread).toHaveAttribute("data-focused", "true")
 })
 
-test("a Codex sub-agent with no name opens beside by its number, its answer returned to its Harness", async () => {
-  window = await startWindow({ old: true, look: LOOK })
+test("a Codex sub-agent with no name opens as a tab by its number, its answer returned to its Harness", async () => {
+  window = await startWindow({ look: LOOK })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents codex unnamed")
   await composer.press("Enter")
   await expect(thread.getByText(/^The sub-agents said:/)).toBeVisible()
-  await openBeside(thread, "Agent 1")
-  const beside = besidePane(page)
+  await openSub(thread, "Agent 1")
+  const beside = subagentPane(page)
   await expect(beside.title).toHaveText("Agent 1")
   await expect(beside.pane).toContainText(
     "sub-agent of sub-agents codex unnamed"
@@ -528,18 +531,17 @@ test("a Codex sub-agent with no name opens beside by its number, its answer retu
 
 test("Ask about it starts the Thread's message with the sub-agent's chip, and its bubble shows it sent", async () => {
   window = await startWindow({
-    old: true,
     look: LOOK,
     env: { FAKE_AGENT_OUTLIVES_BY: "8000" },
   })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents outlive")
   await composer.press("Enter")
   const row = thread.getByRole("button", { name: "Read a.txt one line" })
   await expect(row.getByRole("img", { name: "Working" })).toBeVisible()
-  await openBeside(thread, "Read a.txt one line")
-  const beside = besidePane(page)
+  await openSub(thread, "Read a.txt one line")
+  const beside = subagentPane(page)
   // At the status bar's end, by the Thread's Harness, as it works.
   const ask = beside.status.getByRole("button", {
     name: "Ask Fake AI about it",
@@ -575,9 +577,9 @@ test("Ask about it starts the Thread's message with the sub-agent's chip, and it
 })
 
 test("what the Agent writes to a sub-agent after its brief is a row in the Thread and a bubble in its Pane", async () => {
-  window = await startWindow({ old: true, look: LOOK })
+  window = await startWindow({ look: LOOK })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents again")
   await composer.press("Enter")
   // Where the Agent sent it: "Messaged", its label, then its words.
@@ -586,8 +588,8 @@ test("what the Agent writes to a sub-agent after its brief is a row in the Threa
     /^Messaged Read a\.txt one line\s*· Read it once more\.$/
   )
   await expect(thread.getByText(/^The sub-agents said:/)).toBeVisible()
-  await openBeside(thread, "Read a.txt one line")
-  const beside = besidePane(page)
+  await openSub(thread, "Read a.txt one line")
+  const beside = subagentPane(page)
   // Its first brief stays the brief; what came after is a bubble of its
   // own, among its work.
   await expect(beside.brief).toContainText("Fake AI asked")
@@ -602,17 +604,17 @@ test("what the Agent writes to a sub-agent after its brief is a row in the Threa
 })
 
 test("a message queued for a sub-agent at work is a row with no words", async () => {
-  window = await startWindow({ old: true, look: LOOK })
+  window = await startWindow({ look: LOOK })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("sub-agents queued")
   await composer.press("Enter")
   const messaged = thread.locator("[data-slot=messaged]")
   await expect(messaged).toHaveText("Messaged Read a.txt one line")
   await expect(thread.getByText(/^The sub-agents said:/)).toBeVisible()
-  await openBeside(thread, "Read a.txt one line")
+  await openSub(thread, "Read a.txt one line")
   // Its words never came: no bubble in its Pane.
-  const beside = besidePane(page)
+  const beside = subagentPane(page)
   await expect(beside.brief).toBeVisible()
   await expect(beside.pane.locator("[data-slot=subagent-wrote]")).toHaveCount(0)
 })
@@ -631,46 +633,33 @@ function screenOf(scope: Locator) {
   }
 }
 
-/** The Thread `thread` shows, by its tile, which stays found while a
- * screen hides its composer. */
-async function tileOf(thread: Locator) {
-  const tile = await thread.getAttribute("data-tile")
-  return thread.page().locator(`[data-tile="${tile}"]`)
-}
-
-test("in a narrow window a sub-agent opens over its Thread as a screen, and ← and Esc go back to it as it was", async () => {
-  window = await startWindow({ old: true, look: LOOK })
+test("in the Drawer a sub-agent opens over its Thread as a screen, and ← and Esc go back to it as it was", async () => {
+  window = await startWindow({ look: LOOK })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
-  const tile = await tileOf(thread)
-  // Narrower than the sidebar and a column: the sidebar hides, and
-  // nothing can be drawn beside the Thread.
-  await sized(window, 728)
-  await expect(
-    page.getByRole("complementary", { name: "Sidebar" })
-  ).toBeHidden()
+  // The Drawer's Thread is alone: nothing can be drawn beside it.
+  const { drawer, composer } = await drawerTask(window)
   await composer.fill("sub-agents nested")
   await composer.press("Enter")
-  await expect(tile.getByText(/^The sub-agents said:/)).toBeVisible()
+  await expect(drawer.getByText(/^The sub-agents said:/)).toBeVisible()
   await composer.fill("a draft")
-  const view = tile.locator("[data-slot=message-scroller-viewport]")
+  const view = drawer.locator("[data-slot=message-scroller-viewport]")
   await expect
     .poll(() => view.evaluate((one) => one.scrollHeight > one.clientHeight))
     .toBe(false)
   // Its row's button reads Open, opened or not.
-  const row = tile.getByRole("button", {
+  const row = drawer.getByRole("button", {
     name: "Read a.txt one line",
     exact: true,
   })
   await row.click()
-  const opened = tile.locator("[data-slot=subagent]")
-  await expect(opened.getByRole("button", { name: "Open beside" })).toHaveCount(
-    0
-  )
+  const opened = drawer.locator("[data-slot=subagent]")
+  await expect(
+    opened.getByRole("button", { name: "Open as a tab" })
+  ).toHaveCount(0)
   await opened.getByRole("button", { name: "Open", exact: true }).click()
   // The screen covers the Thread, its composer included, under the Pane's
   // own header: ←, its label and its Thread, then its brief and work.
-  const over = screenOf(tile)
+  const over = screenOf(drawer)
   await expect(over.screen).toBeVisible()
   await expect(over.screen).toBeFocused()
   await expect(over.title).toHaveText("Read a.txt one line")
@@ -679,7 +668,7 @@ test("in a narrow window a sub-agent opens over its Thread as a screen, and ← 
   await expect(over.screen).toContainText("alpha")
   await expect(composer).toBeHidden()
   await expect(
-    tile.getByRole("button", { name: "Close sub-agents nested" })
+    drawer.getByRole("button", { name: "Close sub-agents nested" })
   ).toBeVisible()
   // Its status bar at the bottom, with no text box and no Stop.
   await expect(over.status).toHaveAttribute("aria-label", /^Done · /)
@@ -707,7 +696,7 @@ test("in a narrow window a sub-agent opens over its Thread as a screen, and ← 
   // Its own sub-agent is one more screen, in place of the breadcrumb, and
   // Esc goes up one level at a time.
   await opened.getByRole("button", { name: "Open", exact: true }).click()
-  await openBeside(over.screen, "Explore", "Open")
+  await openSub(over.screen, "Explore", "Open")
   await expect(over.all).toHaveCount(2)
   await expect(over.title).toHaveText("Explore")
   await expect(over.screen).toContainText("sub-agent of Read a.txt one line")
@@ -748,18 +737,15 @@ test("in a narrow window a sub-agent opens over its Thread as a screen, and ← 
 })
 
 test("Ask Claude about it from a screen goes back to the Thread, its composer focused with the sub-agent's chip", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { page } = window
-  const { thread, composer } = await firstThread(page)
-  const tile = await tileOf(thread)
-  await sized(window, 728)
+  window = await startWindow({ look: LOOK })
+  const { drawer, composer } = await drawerTask(window)
   await composer.fill("sub-agents nested")
   await composer.press("Enter")
-  await expect(tile.getByText(/^The sub-agents said:/)).toBeVisible()
+  await expect(drawer.getByText(/^The sub-agents said:/)).toBeVisible()
   await composer.fill("why?")
-  await openBeside(tile, "Read a.txt one line", "Open")
-  const over = screenOf(tile)
-  await openBeside(over.screen, "Explore", "Open")
+  await openSub(drawer, "Read a.txt one line", "Open")
+  const over = screenOf(drawer)
+  await openSub(over.screen, "Explore", "Open")
   await expect(over.all).toHaveCount(2)
   await over.status
     .getByRole("button", { name: "Ask Fake AI about it" })
@@ -773,18 +759,14 @@ test("Ask Claude about it from a screen goes back to the Thread, its composer fo
 })
 
 test("in the Drawer a sub-agent opens over its Thread, and Esc goes back without lifting the Drawer", async () => {
-  window = await startWindow({ old: true, look: LOOK })
+  window = await startWindow({ look: LOOK })
   const { page } = window
-  await firstThread(page)
-  const drawer = page.getByRole("dialog", { name: "Drawer" })
-  await page.keyboard.press("Alt+Backquote")
-  await expect(drawer).toHaveAttribute("data-drawer")
-  const ask = drawer.getByRole("textbox", { name: "Message to Fake AI" })
+  const { drawer, composer: ask } = await drawerTask(window)
   await ask.fill("sub-agents three")
   await ask.press("Enter")
   await expect(drawer.getByText(/^The sub-agents said:/)).toBeVisible()
   await drawer.getByRole("button", { name: /^Ran 3 sub-agents/ }).click()
-  const reviewer = await openBeside(drawer, "Reviewer", "Open")
+  const reviewer = await openSub(drawer, "Reviewer", "Open")
   const over = screenOf(drawer)
   await expect(over.title).toHaveText("Reviewer")
   await expect(over.status).toBeVisible()
@@ -803,46 +785,32 @@ test("in the Drawer a sub-agent opens over its Thread, and Esc goes back without
   await expect(drawer).not.toHaveAttribute("data-drawer")
 })
 
-/** The sidebar's card of the Thread named `title`, in its Working tab, and
- * its lines, top down. */
-async function workingCard(window: Window, title: string) {
-  const sidebar = sidebarOf(window.page)
-  await sidebar.getByRole("tab", { name: /^Working/ }).click()
-  const card = sidebar
-    .getByRole("tabpanel")
-    .getByRole("option", { name: new RegExp(`^${title},`) })
-  return { card, lines: card.locator(":scope > span") }
-}
-
-test("a failed sub-agent shows red on its Thread's Mark while the Thread works, and line 2 counts those at work (ADR 0103, step 3)", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { thread, composer } = await firstThread(window.page)
+test("a failed sub-agent shows red on its Thread's Mark while the Thread works, as its line says it works (ADR 0103, step 3)", async () => {
+  window = await startWindow({ look: LOOK })
+  const { thread, composer } = await draftTask(window)
   const title = "sub-agents three fails lingers"
   await composer.fill(title)
   await composer.press("Enter")
   const row = thread.getByRole("button", { name: "Reviewer" })
   await expect(row.getByRole("img", { name: "Failed" })).toBeVisible()
-  const { card, lines } = await workingCard(window, title)
+  const card = lineOf(window.page, title)
   await expect(card).toHaveAccessibleName(new RegExp(`^${title}, Working,`))
   await expect(card.locator('[data-satellite="failed"]')).toBeAttached()
-  await expect(lines.nth(1)).toHaveText("2 sub-agents at work")
   await shots(window, "sidebar-failed")
 })
 
 test("a sub-agent that outlives its turn keeps its card in Working, not Done, until it ends (ADR 0103, decision 19)", async () => {
   window = await startWindow({
-    old: true,
     look: LOOK,
     env: { FAKE_AGENT_OUTLIVES_BY: "6000" },
   })
-  const { thread, composer } = await firstThread(window.page)
+  const { thread, composer } = await draftTask(window)
   const title = "sub-agents outlive"
   await composer.fill(title)
   await composer.press("Enter")
   await expect(thread.getByText(/^The sub-agents said:/)).toBeVisible()
-  const { card, lines } = await workingCard(window, title)
+  const card = lineOf(window.page, title)
   await expect(card).toHaveAccessibleName(new RegExp(`^${title}, Working,`))
-  await expect(lines.nth(1)).toHaveText("Waiting on Read a.txt one line")
   await expect(card.locator('[data-satellite="failed"]')).toHaveCount(0)
   await shots(window, "sidebar-outlive")
   // It ends: the Thread works no more. Open in front of its Person, it is
@@ -851,5 +819,4 @@ test("a sub-agent that outlives its turn keeps its card in Working, not Done, un
   await expect(card).toHaveAccessibleName(new RegExp(`^${title}, Open,`), {
     timeout: 20_000,
   })
-  await expect(lines.nth(1)).not.toHaveText(/at work|Waiting on/)
 })

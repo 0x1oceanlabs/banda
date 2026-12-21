@@ -12,13 +12,7 @@ import { expect, test } from "@playwright/test"
 import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import {
-  firstThread,
-  sidebarOf,
-  sized,
-  startWindow,
-  type Window,
-} from "./window"
+import { draftTask, lineOf, sized, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -54,8 +48,8 @@ async function shots(window: Window, name: string) {
 
 test("Claude asks to start a Crew; once started its card works on after the turn, and its end comes back before Claude goes on", async () => {
   const cue = cued()
-  window = await startWindow({ old: true, look: LOOK, env: cue.env })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow({ look: LOOK, env: cue.env })
+  const { thread, composer } = await draftTask(window)
   const title = "crew start log"
   await composer.fill(title)
   await composer.press("Enter")
@@ -111,14 +105,9 @@ test("Claude asks to start a Crew; once started its card works on after the turn
   await expect(thread.getByText("· Fake AI goes on when it ends")).toBeVisible()
   // Show only: no Stop on the card.
   await expect(card.getByRole("button", { name: /Stop/ })).toHaveCount(0)
-  // Line 2 names the Crew and its phase.
-  const sidebar = sidebarOf(window.page)
-  await sidebar.getByRole("tab", { name: /^Working/ }).click()
-  const row = sidebar
-    .getByRole("tabpanel")
-    .getByRole("option", { name: new RegExp(`^${title},`) })
-  await expect(row.locator(":scope > span").nth(1)).toHaveText(
-    "Crew audit-routes · Fix 1/3"
+  // Its line in the list says it works on, in one line (#2742).
+  await expect(lineOf(window.page, title)).toHaveAccessibleName(
+    new RegExp(`^${title}, Working,`)
   )
   await shots(window, "at-work")
 
@@ -139,8 +128,8 @@ test("Claude asks to start a Crew; once started its card works on after the turn
 
 test("past 24 agents a phase is a bar with its count", async () => {
   const cue = cued()
-  window = await startWindow({ old: true, look: LOOK, env: cue.env })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow({ look: LOOK, env: cue.env })
+  const { thread, composer } = await draftTask(window)
   await composer.fill("crew big")
   await composer.press("Enter")
   const card = thread.getByRole("group", { name: "Crew audit-routes" })
@@ -155,8 +144,8 @@ test("past 24 agents a phase is a bar with its count", async () => {
 })
 
 test("a Crew whose agent asks between turns docks its Question as the Crew's", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow({ look: LOOK })
+  const { thread, composer } = await draftTask(window)
   await composer.fill("crew asks")
   await composer.press("Enter")
   const question = thread.getByRole("group", { name: "echo ok > d.txt" })
@@ -168,8 +157,8 @@ test("a Crew whose agent asks between turns docks its Question as the Crew's", a
 })
 
 test("a Lost Crew offers Ask Claude to go on, a ready message in the composer", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow({ look: LOOK })
+  const { thread, composer } = await draftTask(window)
   await composer.fill("crew dies")
   await composer.press("Enter")
   const card = thread.getByRole("group", { name: "Crew audit-routes" })
@@ -183,8 +172,8 @@ test("a Lost Crew offers Ask Claude to go on, a ready message in the composer", 
 })
 
 test("Ultracode names itself in the label in the top effort's magenta", async () => {
-  window = await startWindow({ old: true, look: LOOK })
-  const { thread, composer } = await firstThread(window.page)
+  window = await startWindow({ look: LOOK })
+  const { thread, composer } = await draftTask(window)
   await composer.fill("crew ultracode")
   await composer.press("Enter")
   const model = window.page.getByRole("button", { name: /^Model: .*Ultracode/ })
