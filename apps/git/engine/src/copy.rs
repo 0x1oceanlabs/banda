@@ -560,8 +560,9 @@ impl banda_kernel::Copier for Worktrees {
         into: &Path,
         environment: Arc<dyn Environment>,
         held: &banda_kernel::Bundled,
+        copies: &[(String, banda_kernel::Bundled)],
     ) -> Result<(), Refusal> {
-        crate::backup::unbundle(from, into, environment, held).await
+        crate::backup::unbundle(from, into, environment, held, copies).await
     }
 
     async fn unbundle_copy(

@@ -33,8 +33,10 @@ use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
 mod arrival;
+mod landed;
 mod opening;
 mod reads;
+mod settled;
 pub(crate) use arrival::{Arrival, Coming, arrive};
 pub(crate) use reads::read_here;
 
@@ -368,6 +370,21 @@ pub struct Project {
     lock: Option<File>,
 }
 
+/// The store in a Project's `data`, with the tables of `modules`, first
+/// brought back from the version `back_from`, if one is taken back.
+fn opened_store(
+    data: &Path,
+    modules: &[Arc<dyn Module>],
+    back_from: Option<&str>,
+) -> Result<Store, Error> {
+    let tables: Vec<_> = modules.iter().map(|m| Tables::of(&**m)).collect();
+    let path = data.join(DATABASE);
+    if let Some(from) = back_from {
+        crate::store::back(&path, &tables, from)?;
+    }
+    Store::open(&path, &tables)
+}
+
 impl Project {
     /// A Project's name, which the Person may change: it names no folder.
     pub(crate) fn name_of(name: &str) -> Result<&str, Refusal> {
@@ -433,16 +450,11 @@ impl Project {
         }
         let lock = locked(&data.join(LOCK))?;
         let mut times = opening::Opening::begin(manifest.id);
-        let tables: Vec<_> = modules.iter().map(|m| Tables::of(&**m)).collect();
-        let path = data.join(DATABASE);
-        let store = tokio::task::spawn_blocking(move || {
-            if let Some(from) = &back_from {
-                crate::store::back(&path, &tables, from)?;
-            }
-            Store::open(&path, &tables)
-        })
-        .await
-        .map_err(|_| Error::Closed)??;
+        let (at, run) = (data.clone(), modules.clone());
+        let store =
+            tokio::task::spawn_blocking(move || opened_store(&at, &run, back_from.as_deref()))
+                .await
+                .map_err(|_| Error::Closed)??;
         times.stepped = times.since();
         for off in store.off() {
             tracing::error!(

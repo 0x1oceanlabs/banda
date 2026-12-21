@@ -530,34 +530,52 @@ impl Kernel {
             let (project, from) = (self.project(id).await?, (contents.host, name, file));
             return Err(crate::handed::doubled(&project, from, by_whom).await?);
         }
-        let held = contents
-            .projects
-            .first()
-            .and_then(|held| held.folder.as_ref());
+        // The older copy here, whose place it takes.
+        let older = met.map(|(id, _)| id);
+        let one = contents.projects.first();
+        let carried = one.map_or(&[][..], |one| &one.copies[..]);
+        let held = one.and_then(|one| one.folder.as_ref());
         if let Some(held) = held {
             let none = || Refusal::invalid(crate::copies::UNBUNDLES_NONE);
             let copier = self.copier.as_ref().ok_or_else(none)?;
             let (from, environment) = (aside.path().join(BUNDLE), self.environment.clone());
-            copier.unbundle(&from, &folder, environment, held).await?;
+            let made = copier.unbundle(&from, &folder, environment, held, carried);
+            made.await?;
             let _ = crate::host::remove_left(&from);
         }
         // The file takes the Project's own id, its data the folder it was
-        // written for, and is whole now: put in place, and only then the
-        // older copy here goes, as a removal takes it. Where the engine ends
-        // between, the next start tells them apart (`handed::replaced`).
-        if let Some((id, _)) = met {
+        // written for, and is whole now: put in place once its store opens
+        // here, and only then the older copy here goes, as a removal takes
+        // it. Where the engine ends between, the next start tells them apart
+        // (`handed::replaced`).
+        if let Some(id) = older {
             manifest.id = id;
-            self.may_go(id).await?;
         }
         self.copies_placed(&mut manifest, held.is_some());
         manifest.write(aside.path())?;
-        let data = aside.place()?;
-        if let Some((id, _)) = met {
+        let modules = self.runs().in_projects.clone();
+        let back_from = self.back_from.clone();
+        let landed = tokio::task::spawn_blocking(move || {
+            aside.landed(&folder, &modules, back_from.as_deref())
+        });
+        let aside = landed.await.map_err(|_| Error::Closed)??;
+        // Asked after that wait, which may be long: a Copy made meanwhile
+        // keeps the older copy, and nothing lands.
+        if let Some(id) = older {
+            self.may_go(id).await?;
+        }
+        let placed = tokio::task::spawn_blocking(move || aside.place_whole());
+        let data = placed.await.map_err(|_| Error::Closed)??;
+        if let Some(id) = older {
             self.goes(id).await;
         }
-        let summary = self.open_placed(data, manifest).await?;
-        // Made once the Project stands, so a landing that fails leaves none.
-        let carried = (contents.projects.first()).map_or(&[][..], |held| &held.copies[..]);
+        // With no older copy to go back to, one that does not open stays.
+        let summary = match older {
+            Some(_) => self.open_or_closed(data, manifest).await,
+            None => self.open_placed(data, manifest).await?,
+        };
+        // Made once the Project stands, so a landing that fails leaves none;
+        // till then their work is on branches in its folder.
         if let Ok(project) = self.project(summary.id).await {
             project.copies_landed(carried).await;
         }

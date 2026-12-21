@@ -222,22 +222,26 @@ pub trait Copier: Send + Sync + 'static {
 
     /// Makes `into`, an empty folder, the one `held` says `from` was
     /// bundled from: its branch at its commit, its work not committed on
-    /// top, and its remotes.
+    /// top, and its remotes. The work not committed of each Copy it
+    /// `carried` is on a branch of its own there, till that one is made
+    /// ([`Copier::unbundle_copy`]).
     async fn unbundle(
         &self,
         from: &Path,
         into: &Path,
         environment: Arc<dyn Environment>,
         held: &Bundled,
+        carried: &[(String, Bundled)],
     ) -> Result<(), Refusal> {
-        let _ = (from, into, environment, held);
+        let _ = (from, into, environment, held, carried);
         Err(Refusal::invalid(UNBUNDLES_NONE))
     }
 
     /// Makes `copy` of the repository `of` is the top of, unbundled from a
     /// Project's file, in its folder, which is not there: at the commit
-    /// `held` says, its work not committed on top. One it cannot make keeps
-    /// its work on a branch of its own, which the refusal names.
+    /// `held` says, its work not committed on top, and off the branch it was
+    /// on since. One it cannot make keeps it there, and the refusal names
+    /// that branch.
     async fn unbundle_copy(
         &self,
         of: &Path,

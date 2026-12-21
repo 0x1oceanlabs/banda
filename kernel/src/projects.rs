@@ -2,6 +2,7 @@
 //! made, trusted, changed, located and removed, and their signs; and the
 //! fact `changed`, which says each of those in this machine's log.
 
+mod closed;
 mod folders;
 
 pub(crate) use folders::{folder_found, folder_to_be, from_home};
@@ -382,12 +383,6 @@ pub struct ProjectList {
 /// log: the prefix of its own methods, which no module takes.
 pub(crate) const PROJECTS: &str = "projects";
 
-/// How often a missing Project's folder is looked for again.
-const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// The looks between two tries of a Project that did not open: a whole open.
-const TRY_AGAIN: u32 = 15;
-
 /// The kernel's one fact of this machine's Projects (ADR 0127): one for
 /// each Project whose line in `projects.list` reads otherwise than the
 /// log last said, written as `projects` in this machine's log, its
@@ -592,6 +587,11 @@ impl Kernel {
         }
         *told = Some(now);
     }
+
+    /// [`Kernel::tell`] of what the engine found by itself, as the owner's.
+    async fn tell_found(&self) {
+        self.tell(Participant::Person(self.owner())).await;
+    }
 }
 
 impl Kernel {
@@ -643,7 +643,7 @@ impl Kernel {
                 }
             }
             if let Some(kernel) = kernel.upgrade() {
-                kernel.tell(Participant::Person(kernel.owner())).await;
+                kernel.tell_found().await;
             }
         });
     }
@@ -659,48 +659,6 @@ impl Kernel {
         let found = tokio::task::spawn_blocking(move || project.find_sign()).await;
         let summary = found.map_err(|_| Refusal::internal())??;
         Ok(self.lettered(summary).await)
-    }
-
-    /// Looks again, every [`LOOK_AGAIN`], for the folder of each Project
-    /// missing as the engine started, and opens the Project as `locate`
-    /// does once its folder is back where it was: a disk that is
-    /// unlocked or mounted after the engine starts, as at a login. One
-    /// that did not open is tried again every [`TRY_AGAIN`] looks (#2820).
-    /// It stops once none is closed, or the kernel closes.
-    pub(crate) fn find_missing(self: &Arc<Self>) {
-        let kernel = Arc::downgrade(self);
-        tokio::spawn(async move {
-            for looked in 1u32.. {
-                tokio::time::sleep(LOOK_AGAIN).await;
-                let Some(kernel) = kernel.upgrade() else {
-                    return;
-                };
-                let closed: Vec<_> = (kernel.projects.read().await.values())
-                    .filter_map(|entry| match entry {
-                        Entry::Closed { manifest, why, .. } => {
-                            Some((manifest.id, manifest.folder.clone(), why.is_some()))
-                        }
-                        Entry::Open(_) => None,
-                    })
-                    .collect();
-                if closed.is_empty() {
-                    return;
-                }
-                for (id, folder, failed) in closed {
-                    if !folder.is_dir() || (failed && looked % TRY_AGAIN != 1) {
-                        continue;
-                    }
-                    let _adding = kernel.adding.lock().await;
-                    kernel.note().await;
-                    // Located or removed meanwhile, it has nothing left to open.
-                    if let Ok(found) = kernel.open_missing(id, &folder).await {
-                        tracing::info!(folder = %folder.display(), "a Project's folder is back");
-                        let _ = kernel.find_sign_now(found).await;
-                    }
-                    kernel.tell(Participant::Person(kernel.owner())).await;
-                }
-            }
-        });
     }
 
     async fn copies(
@@ -986,13 +944,42 @@ impl Kernel {
                 return Err(error.into());
             }
         };
-        let summary = project.summary();
-        self.projects
-            .write()
-            .await
-            .insert(project.id(), Entry::Open(project));
+        Ok(self.enlist(Entry::Open(project)).await)
+    }
+
+    /// [`Kernel::open_placed`], but one whose folder is gone, or that does
+    /// not open, is listed closed, with its why.
+    pub(crate) async fn open_or_closed(&self, data: PathBuf, manifest: Manifest) -> ProjectSummary {
+        let why = if manifest.folder.is_dir() {
+            match self.open_project(data.clone(), manifest.clone()).await {
+                Ok(project) => return self.enlist(Entry::Open(project)).await,
+                Err(error) => {
+                    tracing::error!(data = %data.display(), %error, "a Project did not open");
+                    Some(crate::kernel::said(&error).into())
+                }
+            }
+        } else {
+            tracing::warn!(
+                folder = %manifest.folder.display(),
+                "a Project's folder is gone; it waits to be located"
+            );
+            None
+        };
+        let manifest = Box::new(manifest);
+        let closed = Entry::Closed {
+            data,
+            manifest,
+            why,
+        };
+        self.enlist(closed).await
+    }
+
+    /// Lists the Project `entry` is.
+    async fn enlist(&self, entry: Entry) -> ProjectSummary {
+        let summary = entry.summary();
+        self.projects.write().await.insert(summary.id, entry);
         self.opened.send_replace(());
-        Ok(summary)
+        summary
     }
 
     /// Opens the missing Project `id` at `folder`, written into its

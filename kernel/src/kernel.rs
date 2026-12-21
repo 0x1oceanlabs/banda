@@ -38,8 +38,9 @@ pub struct Kernel {
     /// away while it runs through its [`Registry`](crate::Registry).
     pub(crate) runs: watch::Sender<Arc<Runs>>,
     pub(crate) projects: Projects,
-    /// Said as a Project opens, once `projects` has it: what waits for one
-    /// to be open again looks then.
+    /// Said as a Project opens or is listed closed, once `projects` has
+    /// it: what waits for one to be open again, or for a closed one, looks
+    /// then.
     pub(crate) opened: watch::Sender<()>,
     /// Held while a Project is added, so one folder never becomes two.
     pub(crate) adding: tokio::sync::Mutex<()>,

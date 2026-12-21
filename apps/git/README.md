@@ -151,11 +151,13 @@ whole of it):
   snapshot on the work tree with no LFS smudge, leaving the index at
   `HEAD`: the work not committed is work not committed again.
 - Each Copy goes too: `bundle` takes its work by the same snapshot, a
-  Copy whose work it cannot take staying out, and `unbundle_copy` adds
-  its worktree in the folder the kernel names, on its branch or
-  detached at its `HEAD`, and lays its snapshot so. One not made leaves
-  its folder as it was, and its work on the branch
-  `banda/<name>-restored-<its snapshot>`.
+  Copy whose work it cannot take staying out. `unbundle` puts each one's
+  snapshot on the branch `banda/<name>-restored-<its snapshot>`, so its
+  work is there also where the engine ends before it is made.
+  `unbundle_copy` adds its worktree in the folder the kernel names, on its
+  branch or detached at its `HEAD`, lays its snapshot so and takes that
+  branch away. One not made leaves its folder as it was, and its work on
+  that branch.
 
 A turn's checkpoints are of the folder its Thread works in: its Copy,
 when its start names one (`checkpoint.rs`, which hears `thread.started`

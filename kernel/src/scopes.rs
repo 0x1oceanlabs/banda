@@ -4,7 +4,7 @@
 use crate::access;
 use crate::apps::App;
 use crate::environment::{Environment, Nowhere};
-use crate::kernel::{Entry, Kernel, PowerStreams, Projects, Runs};
+use crate::kernel::{Kernel, PowerStreams, Projects, Runs};
 use crate::module::{Module, Scope, Stream, Wall};
 use crate::outbox::Boot;
 use crate::passes::{self, Passes};
@@ -343,36 +343,7 @@ impl KernelBuilder {
                 continue;
             }
             folders.insert(manifest.folder.clone(), data.clone());
-            let id = manifest.id;
-            let why = if !manifest.folder.is_dir() {
-                tracing::warn!(
-                    folder = %manifest.folder.display(),
-                    "a Project's folder is gone; it waits to be located"
-                );
-                None
-            } else {
-                match kernel.open_project(data.clone(), manifest.clone()).await {
-                    Ok(project) => {
-                        kernel
-                            .projects
-                            .write()
-                            .await
-                            .insert(id, Entry::Open(project));
-                        continue;
-                    }
-                    Err(error) => {
-                        tracing::error!(data = %data.display(), %error, "a Project did not open");
-                        Some(crate::kernel::said(&error).into())
-                    }
-                }
-            };
-            let manifest = Box::new(manifest);
-            let closed = Entry::Closed {
-                data,
-                manifest,
-                why,
-            };
-            kernel.projects.write().await.insert(id, closed);
+            kernel.open_or_closed(data, manifest).await;
         }
         peers.tried(&ids, ids.len());
         if upgrading {

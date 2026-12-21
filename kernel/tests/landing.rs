@@ -5,8 +5,8 @@
 //! here without the file that took its place (#4828).
 
 use banda_kernel::{
-    Bundled, Call, CommandId, Copier, Environment, Kernel, Kind, Landing, Lost, Made, Module,
-    ModuleProject, Opening, Participant, PersonId, ProjectCopy, ProjectId, Refusal, Right,
+    Bundled, Call, CommandId, Copier, Environment, Error, Kernel, Kind, Landing, Lost, Made,
+    Module, ModuleProject, Opening, Participant, PersonId, ProjectCopy, ProjectId, Refusal, Right,
     SealedFor, Sealer, Sealing, Wrapped,
 };
 use serde_json::{Value, json};
@@ -81,6 +81,13 @@ impl Module for Notes {
         }
     }
 
+    async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
+        match fs::read(project.folder().join("work")) {
+            Ok(work) if work == SHUT => Err(Refusal::conflict("No note opens.").into()),
+            _ => Ok(()),
+        }
+    }
+
     async fn closing(&self, _: ModuleProject) {
         self.0.take("put away");
     }
@@ -103,6 +110,12 @@ impl Module for Notes {
         .await
     }
 }
+
+/// The work of a Project whose store a newer Banda stepped as it lands.
+const NEWER: &[u8] = b"a newer Banda's";
+
+/// The work of a Project whose notes do not open, though its store does.
+const SHUT: &[u8] = b"shut";
 
 /// The folder is one file, `work`: brought in two halves, with a step
 /// between.
@@ -172,8 +185,15 @@ impl Copier for Folders {
         into: &Path,
         _: Arc<dyn Environment>,
         _: &Bundled,
+        _: &[(String, Bundled)],
     ) -> Result<(), Refusal> {
         let work = fs::read(from).unwrap();
+        if work == NEWER {
+            let sql = rusqlite::Connection::open(from.with_file_name("project.sqlite3")).unwrap();
+            let step =
+                "INSERT INTO kernel_migrations (ledger, step, at) VALUES ('kernel', 9999, 0)";
+            sql.execute(step, []).unwrap();
+        }
         fs::write(into.join("work"), &work[..work.len() / 2]).unwrap();
         self.0.take("half the folder");
         fs::write(into.join("work"), &work).unwrap();
@@ -297,6 +317,133 @@ async fn let_go(lock: &Path) {
     panic!("the engine never let go of {}", lock.display());
 }
 
+/// Moves the Project `id` of `by` from an engine to the one of the machine
+/// `key`, by `file`, into `folder`: the move's epoch, and what landed.
+async fn moved(
+    from: &Kernel,
+    to: &Kernel,
+    (id, by): (ProjectId, Participant),
+    key: &str,
+    file: &Path,
+    folder: PathBuf,
+) -> (u64, Result<ProjectId, Refusal>) {
+    let epoch = from.hand_off(id, key.into(), key.into(), by).await.unwrap();
+    let sealed = SealedFor::Machine(key.into());
+    let made = fs::File::create(file).unwrap();
+    from.pack(id, sealed, made).await.unwrap();
+    let landing = Landing {
+        folder,
+        anew: false,
+        trusted: true,
+        by,
+    };
+    let opened = fs::File::open(file).unwrap();
+    let landed = to.unpack(opened, Opening::Machine, landing).await;
+    (epoch, landed.map(|(_, landed)| landed.id))
+}
+
+/// The engines of the machines `here` and `there`, each in its folder of
+/// `dir`, and a Project `here` with a note, whose folder's file is `work`.
+async fn two(
+    dir: &Path,
+    owner: PersonId,
+    steps: &Steps,
+    work: &[u8],
+) -> (Arc<Kernel>, Arc<Kernel>, ProjectId) {
+    let by = Participant::Person(owner);
+    for root in ["here", "there"] {
+        fs::create_dir_all(dir.join(root)).unwrap();
+    }
+    let here = engine(&dir.join("here"), "here", owner, steps).await;
+    let there = engine(&dir.join("there"), "there", owner, steps).await;
+    let (made, command) = (json!({ "name": "Atlas" }), Some(CommandId::new()));
+    let made = here.call(by, "projects.create", None, command, made).await;
+    let made = made.unwrap();
+    let id: ProjectId = serde_json::from_value(made["id"].clone()).unwrap();
+    let folder = PathBuf::from(made["folder"].as_str().unwrap());
+    fs::write(folder.join("work"), work).unwrap();
+    note(&here, by, id, "here").await;
+    (here, there, id)
+}
+
+/// A Project that moved from `here` to `there`, and changed there: its
+/// folder's file is `work` now. What came of it as it went back into
+/// `here/Back`, and its epoch, on the engine that has the older copy.
+async fn back(
+    dir: &Path,
+    by: PersonId,
+    work: &[u8],
+) -> (Arc<Kernel>, ProjectId, u64, Result<ProjectId, Refusal>) {
+    let (here, there, id) = two(dir, by, &Steps::default(), b"work").await;
+    let (at, by) = (|name: &str| dir.join(name), Participant::Person(by));
+    let (file, folder) = (at("1.banda"), at("there/Atlas"));
+    let (_, landed) = moved(&here, &there, (id, by), "there", &file, folder.clone()).await;
+    assert_eq!(landed.unwrap(), id);
+    note(&there, by, id, "there").await;
+    fs::write(folder.join("work"), work).unwrap();
+    if work == SHUT {
+        // Past the look for closed Projects of a start, which finds none.
+        tokio::time::sleep(Duration::from_millis(2_500)).await;
+    }
+    let (file, folder) = (at("2.banda"), at("here/Back"));
+    let (epoch, landed) = moved(&there, &here, (id, by), "here", &file, folder).await;
+    (here, id, epoch, landed)
+}
+
+/// A file whose store this Banda does not open lands nothing, and the
+/// older copy here stays as it was, open: neither gone nor replaced
+/// (#4847).
+#[tokio::test]
+async fn a_file_that_does_not_open_leaves_the_older_copy_here() {
+    let dir = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let by = Participant::Person(owner);
+    let (here, id, epoch, landed) = back(dir.path(), owner, NEWER).await;
+    let refused = landed.unwrap_err();
+    assert!(refused.message.contains("newer Banda"), "{refused:?}");
+    let older = [(id, json!(["here"]), 4)];
+    assert_eq!(found(&here, by).await, older);
+    assert_eq!(data_of(&dir.path().join("here")), [id.to_string()]);
+    let folder = dir.path().join("here/Back");
+    assert!(!folder.exists(), "the folder it made is gone too");
+    let ask = json!({ "project": id, "epoch": epoch });
+    let landed = here.call(by, "projects.landed", None, None, ask).await;
+    assert_eq!(landed.unwrap(), json!(false), "so the source keeps it");
+}
+
+/// One that took the older copy's place and does not open all the same
+/// stays, whole and closed with its why, and opens by itself once it can,
+/// as after a start (#4847).
+#[tokio::test]
+async fn a_file_in_place_that_does_not_open_stays_closed_till_it_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let (here, id, _, landed) = back(dir.path(), owner, SHUT).await;
+    assert_eq!(landed.unwrap(), id);
+    let listed = here.projects().await;
+    let [project] = &listed[..] else {
+        panic!("one Project: {listed:?}");
+    };
+    assert_eq!(project.closed.as_deref(), Some("No note opens."));
+    assert_eq!(data_of(&dir.path().join("here")).len(), 1);
+    let work = dir.path().join("here/Back/work");
+    assert_eq!(fs::read(&work).unwrap(), SHUT, "its folder with it");
+
+    fs::write(&work, "open").unwrap();
+    let opens = async {
+        while here.projects().await[0].closed.is_some() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let opened = tokio::time::timeout(Duration::from_secs(60), opens).await;
+    opened.expect("it is tried again");
+    let notes = json!(["here", "there"]);
+    assert_eq!(
+        found(&here, Participant::Person(owner)).await,
+        [(id, notes, 4)]
+    );
+}
+
 /// A Project moves to `there`, which has none of it, and then back `here`,
 /// in the place of the copy it left.
 #[tokio::test]
@@ -305,15 +452,6 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
     let at = |name: &str| dir.path().join(name);
     let (owner, steps) = (PersonId::new(), Steps::default());
     let by = Participant::Person(owner);
-    for root in ["here", "there"] {
-        fs::create_dir_all(at(root)).unwrap();
-    }
-    let here = engine(&at("here"), "here", owner, &steps).await;
-    let there = engine(&at("there"), "there", owner, &steps).await;
-    let (made, command) = (json!({ "name": "Atlas" }), Some(CommandId::new()));
-    let made = here.call(by, "projects.create", None, command, made).await;
-    let made = made.unwrap();
-    let id: ProjectId = serde_json::from_value(made["id"].clone()).unwrap();
     // More than one read of the file brings, and nothing zstd makes small.
     let mut rows = 1_u64;
     let work: Vec<u8> = std::iter::repeat_with(|| {
@@ -322,24 +460,11 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
     })
     .take(1_000_000)
     .collect();
-    let first = PathBuf::from(made["folder"].as_str().unwrap());
-    fs::write(first.join("work"), &work).unwrap();
-    note(&here, by, id, "here").await;
+    let (here, there, id) = two(dir.path(), owner, &steps, &work).await;
 
-    let moved = async |from: &Kernel, to: &Kernel, key: &str, file: PathBuf, folder: PathBuf| {
-        let epoch = from.hand_off(id, key.into(), key.into(), by).await.unwrap();
-        let sealed = SealedFor::Machine(key.into());
-        let made = fs::File::create(&file).unwrap();
-        from.pack(id, sealed, made).await.unwrap();
-        let landing = Landing {
-            folder,
-            anew: false,
-            trusted: true,
-            by,
-        };
-        let opened = fs::File::open(&file).unwrap();
-        let landed = to.unpack(opened, Opening::Machine, landing).await.unwrap();
-        assert_eq!(landed.1.id, id);
+    let lands = async |from: &Kernel, to: &Kernel, key: &str, file: PathBuf, folder: PathBuf| {
+        let (epoch, landed) = moved(from, to, (id, by), key, &file, folder).await;
+        assert_eq!(landed.unwrap(), id);
         epoch
     };
     let whole = work.len();
@@ -347,7 +472,7 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
     // To a machine that has none of it: until it is in place, a start there
     // finds nothing, and says that it never landed.
     steps.watch(&at("there/.data"), &at("new"));
-    let epoch = moved(&here, &there, "there", at("1.banda"), at("there/Atlas")).await;
+    let epoch = lands(&here, &there, "there", at("1.banda"), at("there/Atlas")).await;
     steps.stop();
     let landed = async |kernel: &Kernel, epoch: u64| {
         let ask = json!({ "project": id, "epoch": epoch });
@@ -369,7 +494,7 @@ async fn an_engine_that_ends_as_a_file_lands_leaves_the_project_whole_or_not_at_
     // is put away; the file whole from then on.
     note(&there, by, id, "there").await;
     steps.watch(&at("here/.data"), &at("back"));
-    let epoch = moved(&there, &here, "here", at("2.banda"), at("here/Back")).await;
+    let epoch = lands(&there, &here, "here", at("2.banda"), at("here/Back")).await;
     steps.stop();
     let after = [(id, json!(["here", "there"]), whole)];
     assert_eq!(found(&here, by).await, after);
