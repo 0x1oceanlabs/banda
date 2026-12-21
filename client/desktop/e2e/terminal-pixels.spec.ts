@@ -22,7 +22,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { newTerminal, read, sized, startWindow, type Window } from "./window"
+import { read, sized, startWindow, terminalIn, type Window } from "./window"
 
 let window: Window
 
@@ -95,10 +95,10 @@ const png = (buffer: Buffer) =>
 
 for (const scale of [1, 1.6, 2]) {
   test(`a terminal's pixels as it prints, scrolls, selects and resizes, at a scale of ${scale} (ADR 0088)`, async () => {
-    window = await startWindow({ old: true, deviceScaleFactor: scale })
+    window = await startWindow({ deviceScaleFactor: scale })
     const { page, dir } = window
     const project = join(dir, "root", "Work")
-    const screen = await newTerminal(page)
+    const screen = await terminalIn(window)
     writeFileSync(join(project, "paint.sh"), PAINT)
     writeFileSync(join(project, "diagonals.sh"), DIAGONALS)
     const canvas = screen.locator("canvas").first()
