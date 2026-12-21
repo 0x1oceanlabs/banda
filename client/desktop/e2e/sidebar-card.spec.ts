@@ -1,9 +1,8 @@
 /**
- * The sidebar's card (ADR 0098, S6a): three lines wherever it stands, by
- * default (two or one where `card` says, which sidebar-group.spec.ts tries),
- * each a left and a right; grouped by Project, line 3 leaves the Project
- * to its header (decisions 8 and 9, as amended). Colour only on a call's mark
- * and time: an asking card is orange, says Asks and its question; Failed
+ * The sidebar's card (ADR 0098, S6a) defaults to two lines in every
+ * section. The old window defaults to three and sidebar-group.spec.ts
+ * tries its other sizes. In the new window only the Mark takes the call's
+ * colour. An asking card says Asks and its question; Failed
  * is red, says why, and has nothing on its right; Done is green with its
  * note, which is never red; Woke is yellow and says who put it off. Later
  * says when it wakes on 24 hours. Each card, and the Inbox whole, is
@@ -193,7 +192,7 @@ async function focusShots(window: Window, name: string, card: Locator) {
   }
 }
 
-test("a card's lines by its section: two in Your turn, its question, why it failed, its note and who put it off, with the call's colour on its mark alone; one for the rest (ADR 0098, S6a; ADR 0206)", async () => {
+test("cards default to two lines in every section and only the Mark takes the call's colour (ADR 0098, S6a, #4976)", async () => {
   test.setTimeout(300_000)
   window = await startWindow({ look: 'mode = "dark"\n' })
   const { page } = window
@@ -276,9 +275,9 @@ test("a card's lines by its section: two in Your turn, its question, why it fail
     expect(await colourOf(line)).not.toBe(colour)
   }
 
-  // Open and at work: one line each, with no colour; the time is short.
-  await expect(linesOf(open)).toHaveCount(1)
-  await expect(linesOf(working)).toHaveCount(1)
+  // Open and Working keep the same size and the short time.
+  await expect(linesOf(open)).toHaveCount(2)
+  await expect(linesOf(working)).toHaveCount(2)
   await expect(open).not.toHaveAttribute("data-tone")
   await expect(working.locator("[data-time]")).toHaveText(/^(now|\d+[smh])$/)
   await open.click()
@@ -292,17 +291,17 @@ test("a card's lines by its section: two in Your turn, its question, why it fail
     working,
   })
 
-  // Later and the Archive, folded until a click: one line each.
+  // Later and Archive keep the same size when unfolded.
   await placeOf(sidebar, "Later").first().click()
   const later = cardOf(sidebar, "sleep one")
-  await expect(linesOf(later)).toHaveCount(1)
+  await expect(linesOf(later)).toHaveCount(2)
   // On 24 hours, whatever the system's locale: "18:30" or "Wed 9:00".
   await expect(later.locator("[data-time]")).toHaveText(
     /^([A-Z][a-z]{2} )?\d{1,2}:\d\d$/
   )
   await placeOf(sidebar, "Archive").first().click()
   const archived = cardOf(sidebar, "old one")
-  await expect(linesOf(archived)).toHaveCount(1)
+  await expect(linesOf(archived)).toHaveCount(2)
   await shots(window, "later", { later, archived })
 })
 
@@ -802,15 +801,16 @@ test("a working card says what its Agent does as its Mark shows it: the command 
   await expect(said(silent)).toHaveText("No events for 3m", { timeout: 40_000 })
   await expect(markOf(silent)).toHaveAttribute("data-doing", "stuck")
 
-  // Away, each goes to Working, of one line there. At its limit, its right
-  // says when it goes on; a screen reader hears what each does.
+  // On moving to Working the card keeps its status line and the time
+  // it resumes. A screen reader hears what each Agent does.
   const goesOn = (await said(limited).textContent())!.replace(
     "Usage limit · goes on at ",
     ""
   )
   await leaveSidebar(page)
   await expect(cardOf(placeOf(sidebar, "Working"), "card three")).toBeVisible()
-  await expect(linesOf(limited)).toHaveCount(1)
+  await expect(linesOf(limited)).toHaveCount(2)
+  await expect(said(limited)).toHaveText(`Usage limit · goes on at ${goesOn}`)
   await expect(limited.locator("[data-time]")).toHaveText(goesOn)
   await expect(limited).toHaveAccessibleName(
     new RegExp(`^card three, Working, goes on `)
