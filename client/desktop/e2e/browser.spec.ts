@@ -2500,6 +2500,26 @@ test("browser screenshots are MCP images with masked fields and live Agent setti
     expect(Math.max(...pixel)).toBeLessThan(20)
   expect(samples.canvas[1]).toBeGreaterThan(220)
 
+  // A capture Electron never answers is refused in time, with what to do,
+  // and keeps no later one: the next is asked of Electron anew (#4017).
+  await app.evaluate(({ webContents }, url) => {
+    const tab = webContents
+      .getAllWebContents()
+      .find((one) => one.getType() === "webview" && one.getURL() === url)!
+    const capturePage = tab.capturePage
+    tab.capturePage = () => {
+      tab.capturePage = capturePage
+      return new Promise(() => {})
+    }
+  }, `${address}/`)
+  const asked = Date.now()
+  const hung = await shot()
+  expect(hung.isError).toBe(true)
+  expect(hung.content[0].text).toContain("Show this tab in a browser Pane")
+  expect(Date.now() - asked).toBeLessThan(15_000)
+  const after = await shot()
+  expect(after.isError, after.content[0].text).toBeFalsy()
+
   // A resize follows the actual native viewport; zoom/HiDPI cases above
   // exercise bounding when physical pixels exceed the image limit.
   await app.evaluate(({ BrowserWindow }) =>
