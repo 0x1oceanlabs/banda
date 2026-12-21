@@ -219,8 +219,9 @@ const bare = (line: Record<string, unknown>) =>
 
 test("what the one Pane says goes to the app", async () => {
   const { phoneSays } = await import("./phone")
-  phoneSays!.title("A Task")
-  phoneSays!.opens("p1" as never, { kind: "files.file", args: { path: "a" } })
+  const said = phoneSays!(ROUTE)
+  said.title("A Task")
+  said.opens("p1" as never, { kind: "files.file", args: { path: "a" } })
   expect(app.said.map(bare)).toEqual([
     { says: "title", title: "A Task" },
     {
@@ -236,7 +237,7 @@ const ROUTE = "#one/p1/agents.task/t1/writes"
 
 test("what the Person writes in the app's box goes by the Thread's send, and the page says once what became of it (#4422)", async () => {
   const { phoneSays, TAKES_IN } = await import("./phone")
-  const { writes } = phoneSays!
+  const { writes } = phoneSays!(ROUTE)
   const told = () =>
     app.said
       .filter((line) => line.says === "sent" || line.says === "unsent")
@@ -321,11 +322,30 @@ test("what was written as the page loaded goes once its Thread takes the box, on
     going = false
     return { sent: true } as const
   })
-  phoneSays!.writes.takes(send)
+  phoneSays!(ROUTE).writes.takes(send)
   await vi.waitFor(() =>
     expect(app.said.filter((line) => line.says === "sent")).toHaveLength(2)
   )
   expect(send.mock.calls).toEqual([["a"], ["b"]])
+})
+
+test("the first message waits for its own Thread, even during a change of route (#5019)", async () => {
+  const { phoneSays } = await import("./phone")
+  const old = vi.fn()
+  const next = vi.fn(async () => ({ sent: true }) as const)
+  vi.stubGlobal("location", { hash: ROUTE })
+  const leave = phoneSays!(ROUTE).writes.takes(old)
+  const route = "#one/p2/agents.task/new/writes"
+  location.hash = route
+  app.hears!(JSON.stringify({ says: "written", id: 1, text: "hello", route }))
+  expect(old).not.toHaveBeenCalled()
+  leave()
+  phoneSays!(ROUTE).writes.takes(old)
+  expect(old).not.toHaveBeenCalled()
+  phoneSays!(route).writes.takes(next)
+  await settle()
+  expect(next.mock.calls).toEqual([["hello"]])
+  expect(app.said.map(bare)).toEqual([{ says: "sent", id: 1 }])
 })
 
 test("what lies under the app's controls is the page's to pad by, as it changes (#4512)", async () => {

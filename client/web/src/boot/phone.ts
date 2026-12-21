@@ -93,7 +93,7 @@ function ask<A extends keyof Asks>(
 
 /** The one Pane's send, once its Thread took the app's box: what the
  * Person wrote there goes to it. */
-let sends: ((text: string) => Promise<Sent>) | undefined
+let box: { route: string; send: (text: string) => Promise<Sent> } | undefined
 
 /** Why a message written in the app's box did not go where no Thread
  * took the box in time. */
@@ -113,7 +113,9 @@ const early: (() => Promise<void>)[] = []
  * written under another route than the page shows goes nowhere. */
 async function written(id: number, text: string, route: string) {
   if (route !== location.hash) return tell({ says: "unsent", id, why: ANOTHER })
-  if (!sends) {
+  // The new route may be in the address while the old Thread still owns
+  // the box, or the new one still waits for the machine's first Account.
+  if (box?.route !== route) {
     const late = setTimeout(() => {
       early.splice(early.indexOf(now), 1)
       tell({ says: "unsent", id, why: NO_BOX })
@@ -125,7 +127,7 @@ async function written(id: number, text: string, route: string) {
     early.push(now)
     return
   }
-  const sent: Sent = await sends(text).catch(() => NOT_SENT)
+  const sent: Sent = await box.send(text).catch(() => NOT_SENT)
   tell(
     "sent" in sent
       ? { says: "sent", id }
@@ -281,7 +283,7 @@ export const phoneParts = app && {
  * Pane it would open, and what it would put in its composer, which is
  * the app's box; the box's messages it sends by the send its Thread
  * hands. None elsewhere. */
-export const phoneSays = app && {
+const forRoute = (route: string) => ({
   title: (title: string) => tell({ says: "title", title }),
   opens: (project: ProjectId, pane: Opened) =>
     tell({ says: "opens", project, pane }),
@@ -290,16 +292,19 @@ export const phoneSays = app && {
       tell({ says: "writes", text, ...(quote && { quote }) }),
     asking: (open: boolean) => tell({ says: "asking", open }),
     takes: (send: (text: string) => Promise<Sent>) => {
-      sends = send
+      if (route !== location.hash) return () => {}
+      const taken = (box = { route, send })
       // Each in turn, as the Thread sends one at a time: the first now.
       const [first, ...rest] = early.splice(0)
       if (first) void rest.reduce((last, now) => last.then(now), first())
       return () => {
-        if (sends === send) sends = undefined
+        if (box === taken) box = undefined
       }
     },
   },
-}
+})
+
+export const phoneSays = app && forRoute
 
 // The app's lines come to the page from its first script on.
 if (app) app.hears = heard

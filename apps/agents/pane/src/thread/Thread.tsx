@@ -275,7 +275,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const own = state ?? writers.own
   const ofArc = own?.kind === "arc"
   const replies = useReplying(thread, state, send, composer)
-  useWrittenThere(composer, place, replies.send, holds, steering, asks.open)
+  // The page keeps the first message until Send has an Account or a refusal.
+  const takes = thread === null && !harness && !holds ? undefined : place
+  useWrittenThere(composer, takes, replies.send, holds, steering, asks.open)
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
   // gives one, which then says whether it shows (`useDetailsSwitch`).

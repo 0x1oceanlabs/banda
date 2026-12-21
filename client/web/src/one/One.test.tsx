@@ -5,6 +5,7 @@
  * and no composer, drawn without a Pane made in the machine's workspaces.
  */
 import type { Engine, ProjectId, Status } from "@banda/contract"
+import type { StartsOnNow } from "@banda/contract/harnesses"
 import { FORGETTING, type HostsDevice, KeptHosts } from "@banda/core"
 import { HostsContext } from "@banda/core/react"
 import { act } from "react"
@@ -14,11 +15,13 @@ import { One, type Said } from "./One"
 import { NEW, oneOf, oneRoute, type Shown } from "@banda/contract/one"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+// A Thread clears Find's highlights as it opens. Happy DOM has no registry.
+vi.stubGlobal("CSS", { supports: () => false, highlights: new Map() })
 
 // Its machine lists Project p1 alone.
 const LISTED = vi.hoisted(() => ({
   state: "ready" as const,
-  value: [{ id: "p1", name: "p1" }],
+  value: [{ id: "p1", name: "p1", sign: { kind: "letters", text: "P" } }],
 }))
 vi.mock("@banda/ui/hooks/use-projects", async (original) => ({
   ...(await original<typeof import("@banda/ui/hooks/use-projects")>()),
@@ -38,26 +41,35 @@ const OPEN: Status = {
   boot: "b1",
 } as Status
 
-/** An engine open with the agents module, which answers nothing: what
- * the page asks of it, by name. */
-function quiet(): { engine: Engine; asked: string[] } {
+/** An engine open with the agents module. It answers only where a new
+ * Task starts, when given, and records what the page asks by name. */
+function quiet(starts?: Promise<StartsOnNow>): {
+  engine: Engine
+  asked: string[]
+} {
+  const status = starts ? { ...OPEN, machine: "here" as ProjectId } : OPEN
   const asked: string[] = []
   const pending = () => new Promise<never>(() => undefined)
   const engine = new Proxy(
     {},
     {
       get: (_, name) => {
-        if (name === "status") return OPEN
+        if (name === "status") return status
+        if (name === "stale") return !starts
         if (name === "then") return undefined
         if (name === "in") return () => engine
         if (name === "watch")
           return (watcher: (status: Status) => void) => {
-            watcher(OPEN)
+            watcher(status)
             return () => undefined
           }
         return (method?: unknown) => {
           if (typeof method === "string") asked.push(method)
-          return name === "read" || name === "command" || name === "run"
+          if (method === "harnesses.starts_on" && starts) return starts
+          return name === "read" ||
+            name === "command" ||
+            name === "run" ||
+            name === "call"
             ? pending()
             : () => undefined
         }
@@ -73,8 +85,12 @@ const NO_HOSTS: HostsDevice = {
   start: () => undefined,
 }
 
-async function drawn(said: Said, shown: Shown = THREAD) {
-  const { engine, asked } = quiet()
+async function drawn(
+  said: Said,
+  shown: Shown = THREAD,
+  starts?: Promise<StartsOnNow>
+) {
+  const { engine, asked } = quiet(starts)
   const hosts = new KeptHosts(NO_HOSTS, FORGETTING, engine)
   const root = createRoot(
     document.body.appendChild(document.createElement("div"))
@@ -180,6 +196,21 @@ test("a new Task where the place writes is the Thread its first send makes, and 
   expect(told.writes.takes).toHaveBeenCalledWith(expect.any(Function))
   expect(asked).not.toContain("agents.send")
   expect(told.opens).not.toHaveBeenCalled()
+  act(() => root.unmount())
+})
+
+test("a new Task takes the phone's first message once it knows the Account (#5019)", async () => {
+  const told = said()
+  let answer!: (now: StartsOnNow) => void
+  const starts = new Promise<StartsOnNow>((resolve) => (answer = resolve))
+  const { asked, root } = await drawn(told, { ...THREAD, shows: NEW }, starts)
+  expect(asked).toContain("harnesses.starts_on")
+  expect(told.writes.takes).not.toHaveBeenCalled()
+  await act(async () =>
+    answer({ at: 1, starts: { id: "fake", default: "fake", fallback: false } })
+  )
+  expect(told.writes.takes).toHaveBeenCalledTimes(1)
+  expect(asked).not.toContain("agents.send")
   act(() => root.unmount())
 })
 

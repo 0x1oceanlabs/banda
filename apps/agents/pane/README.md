@@ -97,6 +97,10 @@ The Thread decides whether Escape stops the turn. The composer marks
 its editor with `data-esc-stops` while a suggestion list leaves the key
 free. The working line shows the hint on hover while that editor has focus.
 
+On the phone, a new Task takes the frame's first message once its machine
+has named the Account it starts on. Until then the page keeps the message
+for that Task alone, under the same time limit as while the Thread loads.
+
 ## A new entry
 
 When a Thread is to show something new:

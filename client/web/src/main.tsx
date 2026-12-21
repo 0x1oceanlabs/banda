@@ -24,7 +24,7 @@ import { settingsThrough } from "./settings/write"
 import { device } from "./boot"
 import { phoneSays } from "./boot/phone"
 import { DIRECTORY } from "./directory"
-import { oneOf, type Shown } from "@banda/contract/one"
+import { oneOf, oneRoute, type Shown } from "@banda/contract/one"
 
 // Whether the page is in Banda's desktop window, which alone draws a page
 // in it: a browser's is at a machine's door.
@@ -133,10 +133,13 @@ function open(engine: Engine) {
       : one
         ? import("./one/One").then(({ One, IN_TAB }) => {
             const hosts = hostsBeside(engine)
-            const said = phoneSays ? { ...IN_TAB, ...phoneSays } : IN_TAB
             const drawn = (shown: Shown) => (
               <HostsContext value={hosts}>
-                <One engine={engine} shown={shown} said={said} />
+                <One
+                  engine={engine}
+                  shown={shown}
+                  said={phoneSays?.(oneRoute(shown)) ?? IN_TAB}
+                />
               </HostsContext>
             )
             // The place names another Thread by the route, and it shows.
