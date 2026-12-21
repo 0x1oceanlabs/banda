@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { useLive } from "@banda/ui/hooks/use-live"
+import { useRead } from "@banda/ui/hooks/use-read"
 import type { ThreadList } from "@banda/contract/agents"
 import type { Inboxed, Watch, WatchProps } from "@banda/ui/pane"
 import { harnessName, useHarnesses } from "../harnesses"
@@ -79,18 +80,11 @@ export const threadsInbox: Inboxed<InboxView> = {
     view,
   }: WatchProps & { view: InboxView }) {
     // Reported once its marks moved, as the Watch reads once they did.
-    const [over, setOver] = useState<readonly unknown[]>()
-    useEffect(() => {
-      let gone = false
-      void move.over(engine, project, host).then(() => {
-        if (!gone) setOver([engine, project, host])
-      })
-      return () => {
-        gone = true
-      }
-    }, [engine, project, host])
-    const moved =
-      over?.[0] === engine && over[1] === project && over[2] === host
+    const over = useMemo(
+      () => () => move.over(engine, project, host),
+      [engine, project, host]
+    )
+    const moved = useRead(over).state === "ready"
     return (
       <ThreadsReport
         engine={engine}
