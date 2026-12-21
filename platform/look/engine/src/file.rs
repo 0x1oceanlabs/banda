@@ -377,9 +377,10 @@ pub fn read<T: OneFile>(path: &Path, text: &str, problems: &mut Vec<Problem>) ->
 }
 
 /// The text of the settings file at `path`, none when it is not there, for
-/// whoever writes by it or keeps it: a save in place empties a file, then
-/// writes it, so one of no bytes is read once more a moment later. One
-/// still empty then is empty (#4771).
+/// whoever writes the file by it or starts by it: a save in place empties a
+/// file, then writes it, so one of no bytes is read once more a moment
+/// later. One still empty then is empty (#4771). It waits, so it is not for
+/// what reads the file at each call.
 pub fn settled(path: &Path) -> std::io::Result<Option<String>> {
     settled_after(path, || std::thread::sleep(Duration::from_millis(50)))
 }
