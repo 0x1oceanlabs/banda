@@ -213,6 +213,14 @@ test("a Project's sign is any icon of Lucide's, searched for or found in its gro
     }[]
     return `${work!.sign.kind} ${work!.sign.text}`
   }
+  // projects.list can see the previous pick while the window still waits
+  // for its reply. A click waits for an enabled option. Enter in the
+  // search needs the same wait (#4946).
+  const pickByKey = async (name: string) => {
+    await expect(icon(name).first()).toBeEnabled()
+    await search.press("Enter")
+    await expect.poll(sign).toBe(`icon ${name}`)
+  }
   // It has the keys as it opens, the 16 suggested first, and few of the
   // icons drawn.
   await expect(search).toBeFocused()
@@ -222,8 +230,7 @@ test("a Project's sign is any icon of Lucide's, searched for or found in its gro
 
   // By a word, and the keys.
   await search.fill("sailboat")
-  await search.press("Enter")
-  await expect.poll(sign).toBe("icon sailboat")
+  await pickByKey("sailboat")
   await expect(icon("sailboat")).toHaveAttribute("aria-selected", "true")
   await search.fill("no such icon")
   await expect(page.getByText("No icon for “no such icon”.")).toBeVisible()
@@ -233,8 +240,7 @@ test("a Project's sign is any icon of Lucide's, searched for or found in its gro
   await search.press("ArrowDown")
   await search.press("ArrowDown")
   await search.press("ArrowRight")
-  await search.press("Enter")
-  await expect.poll(sign).toBe("icon camera")
+  await pickByKey("camera")
 
   // By its group, and a click. Weather is the last, too short to come to
   // the top.
@@ -248,8 +254,7 @@ test("a Project's sign is any icon of Lucide's, searched for or found in its gro
   await expect(group).toContainText("Weather")
   await expect(search).toBeFocused()
   await search.press("ArrowRight")
-  await search.press("Enter")
-  await expect.poll(sign).toBe("icon cloud-rain-wind")
+  await pickByKey("cloud-rain-wind")
   // Scrolled away, it is in hand no more, and Enter picks nothing.
   await icons.hover()
   await page.mouse.wheel(0, -3000)
@@ -260,8 +265,7 @@ test("a Project's sign is any icon of Lucide's, searched for or found in its gro
   await page.getByRole("option", { name: "Weather", exact: true }).click()
   await search.focus()
   await search.press("ArrowDown")
-  await search.press("Enter")
-  await expect.poll(sign).toBe("icon cloud")
+  await pickByKey("cloud")
   await search.fill("sail")
   await search.press("Escape")
   await expect(group).toContainText("Suggested")
