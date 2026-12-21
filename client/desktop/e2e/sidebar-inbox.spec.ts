@@ -462,6 +462,18 @@ test("a card's acts: Archive acts at once, the card goes, and Archived · Undo b
   await expect(rows).toHaveCount(3)
   await leaveSidebar(page)
   await expect(placeOf(sidebar, "Later")).toHaveText(["Later · 1"])
+
+  // With Later unfolded, a card put off goes at once all the same (#4830).
+  await placeOf(sidebar, "Later").click()
+  await expect(rowsIn(sidebar, "Later")).toHaveCount(1)
+  await rowsNamed(sidebar, "call three").hover()
+  await actOf(sidebar, "call three", "Later").click()
+  await field.fill("3h")
+  await field.press("Enter")
+  await expect(rows).toHaveCount(2)
+  await expect(rowsNamed(sidebar, "call three")).toHaveCount(0)
+  await leaveSidebar(page)
+  await expect(rowsIn(sidebar, "Later")).toHaveCount(2)
 })
 
 test("each place's card at rest and under the pointer, and the toast, dark and light (ADR 0098, S7a)", async () => {
