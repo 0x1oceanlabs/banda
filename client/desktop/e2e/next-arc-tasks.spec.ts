@@ -12,7 +12,7 @@ import {
   addWork,
   agentCalls,
   call,
-  firstThread,
+  draftTask,
   leaveSidebar,
   passOf,
   pictures,
@@ -127,28 +127,15 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   await pictures(window, "next-arc-tasks-open")
 })
 
-test("in the new window a sub-agent's row opens it as a tab of its Task's card, and says so; the old window still says Open beside (#4261)", async () => {
+test("a sub-agent's row opens it as a tab of its Task's card, and says so (#4261)", async () => {
   window = await startWindow({
-    old: true,
     env: { FAKE_AGENT_OUTLIVES_BY: "8000" },
   })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await composer.fill("sub-agents outlive")
   await composer.press("Enter")
   const name = "Read a.txt one line"
-  // The old window is as it was. Shut again, the row is as it came.
-  const old = thread.getByRole("button", { name, exact: true })
-  await old.click()
-  await expect(
-    thread
-      .locator("[data-slot=subagent]")
-      .getByRole("button", { name: "Open beside", exact: true })
-  ).toBeVisible()
-  await old.click()
-  await expect(old).toHaveAttribute("aria-expanded", "false")
-
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
   const card = page.locator("[data-next-card]")
   const open = card
