@@ -686,7 +686,8 @@ export function put(
  * PATH, its sidebar grouped by Project unless `sidebar` says otherwise,
  * with more `files`; in `dir`, a window's folder before, it opens again
  * on what that window left. At a door, where no main reaches arc by ssh,
- * the browser is handed arc at arc's own door (`handedArc`). */
+ * the browser is handed arc at arc's own door (`handedArc`), once for a
+ * fresh arc whose engine runs. */
 export const withArc = async (
   arc: Arc,
   {
@@ -785,7 +786,7 @@ async function tlsDoor(arc: Arc, door: number): Promise<number> {
     "req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes " +
     "-days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost"
   execFileSync("openssl", [...made.split(" "), "-keyout", key, "-out", cert], {
-    stdio: "ignore",
+    stdio: ["ignore", "ignore", "inherit"],
   })
   const free = netServer().listen(0, "127.0.0.1")
   await once(free, "listening")
@@ -795,10 +796,14 @@ async function tlsDoor(arc: Arc, door: number): Promise<number> {
   rmSync(listens, { force: true })
   const forward = spawn(
     process.execPath,
-    [join(arc.bin, "forward.cjs"), "-N", "-L", `${link}:127.0.0.1:${door}`],
-    { stdio: "ignore" }
+    [
+      join(arc.bin, "forward.cjs"),
+      "-N",
+      "-L",
+      `127.0.0.1:${link}:127.0.0.1:${door}`,
+    ],
+    { stdio: ["ignore", "ignore", "inherit"] }
   )
-  await expect.poll(() => existsSync(listens)).toBe(true)
   const open = new Set<Duplex>()
   const server = createServer(
     { key: readFileSync(key), cert: readFileSync(cert) },
@@ -808,15 +813,16 @@ async function tlsDoor(arc: Arc, door: number): Promise<number> {
         [tab, there],
         [there, tab],
       ] as const) {
+        // A side that goes without ending ends the other as it goes.
+        let ended = false
         open.add(from)
         from.pipe(into)
+        from.on("end", () => (ended = true))
         from.on("error", () => into.destroy())
-        from.on("close", () => (open.delete(from), into.destroy()))
+        from.on("close", () => (open.delete(from), ended || into.destroy()))
       }
     }
   )
-  server.listen(0, "127.0.0.1")
-  await once(server, "listening")
   const close = arc.close
   arc.close = () => {
     server.close()
@@ -824,6 +830,11 @@ async function tlsDoor(arc: Arc, door: number): Promise<number> {
     forward.kill()
     close()
   }
+  await expect
+    .poll(() => (forward.exitCode === null ? existsSync(listens) : "gone"))
+    .toBe(true)
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
   return (server.address() as AddressInfo).port
 }
 
