@@ -67,6 +67,23 @@ fn fake_agent() -> PathBuf {
         .clone()
 }
 
+/// Raises the soft limit on open files, as the engine does where it runs:
+/// on 32 cores these tests hold more than 900, and a shell starts at 1024,
+/// on macOS at 256 (#4807). To 10240, the most every Mac allows.
+#[cfg(unix)]
+fn open_files() {
+    use rustix::process::{Resource, getrlimit, setrlimit};
+    let mut limit = getrlimit(Resource::Nofile);
+    let most = limit.maximum.unwrap_or(u64::MAX).min(10_240);
+    if limit.current.is_some_and(|now| now < most) {
+        limit.current = Some(most);
+        setrlimit(Resource::Nofile, limit).unwrap();
+    }
+}
+
+#[cfg(not(unix))]
+fn open_files() {}
+
 /// The fence as it holds whole.
 fn holds() -> Fence {
     Fence::holds(vec![FenceLayer::Namespaces, FenceLayer::Landlock], false)
@@ -209,6 +226,7 @@ impl World {
         agents: Agents,
         fence: Fence,
     ) -> (Arc<Kernel>, Asks) {
+        open_files();
         let environment = Recorded::new(Local).saying(fence);
         let asks = environment.asks();
         // A new Project is trusted unless its folder looks like another's
