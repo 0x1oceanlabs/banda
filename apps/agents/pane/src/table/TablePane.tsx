@@ -79,8 +79,7 @@ function TablePane({
   if (csv === null || !bytes)
     return (
       <p className="m-auto text-meta text-muted-foreground">
-        This table cannot be shown: it is no longer in its Task, or it is
-        written in HTML.
+        This table could not be read from its Task.
       </p>
     )
   // No CSV previewer here, as with Files off: its rows as text.

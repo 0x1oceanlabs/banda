@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { Markdown } from "./markdown"
 import { tableCopied } from "../lib/markdown-copy"
+import { tableOf } from "../lib/markdown-tables"
 import { MarkdownTables, TABLE_ROWS } from "./markdown-table"
 
 const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -67,25 +68,40 @@ test("Copy writes the table by tabs and lines, its HTML beside", async () => {
 
 test("with a host, Quick Look and Open as Pane stand above each table and name which of the reply's tables it is", async () => {
   const show = vi.fn()
+  const text = [
+    "<!-- <table> -->",
+    "<table><tr><td>raw</td></tr></table>",
+    reply(1),
+    "And then:",
+    reply(2),
+  ].join("\n\n")
   const host = document.body.appendChild(document.createElement("div"))
   root = createRoot(host)
   await act(async () => {
     root!.render(
       <MarkdownTables show={show}>
-        <Markdown>{`${reply(1)}\n\nAnd then:\n\n${reply(2)}`}</Markdown>
+        <Markdown>{text}</Markdown>
       </MarkdownTables>
     )
   })
   const buttons = (name: string) => [
     ...host.querySelectorAll<HTMLButtonElement>(`[aria-label="${name}"]`),
   ]
-  expect(buttons("Quick Look")).toHaveLength(2)
-  await act(async () => buttons("Quick Look")[1].click())
+  expect(buttons("Quick Look")).toHaveLength(3)
+  await act(async () => buttons("Quick Look")[2].click())
   await act(async () => buttons("Open as Pane")[0].click())
   expect(show.mock.calls).toEqual([
-    [1, undefined],
+    [2, undefined],
     [0, true],
   ])
+  for (const [nth] of show.mock.calls) {
+    const drawn = host.querySelectorAll("table")[nth]
+    expect(tableOf(text, nth)).toEqual(
+      [...drawn.rows].map((row) =>
+        [...row.cells].map((cell) => cell.textContent)
+      )
+    )
+  }
 })
 
 test("with no host, as in a file's Markdown, a table has Copy alone", async () => {

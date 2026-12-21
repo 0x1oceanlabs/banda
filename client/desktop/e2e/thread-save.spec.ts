@@ -16,7 +16,12 @@ test("Quick Look's Save puts a reply's table, as CSV, and its diagram, as SVG, w
   const project = join(dir, "root", "Work")
   await composer.fill(
     [
-      "Two blocks:",
+      // The comment draws no table. Save must get the second table's
+      // values even when the first has the same columns (#4070).
+      "Three blocks:",
+      "<!-- <table> -->",
+      "| A | B |\n|---|---|\n| 9 | 8 |",
+      "And then:",
       "| A | B |\n|---|---|\n| 1 | 2 |",
       "```mermaid\ngraph TD; A-->B\n```",
       // A line after it, so the composer's fence closes before the end.
@@ -26,7 +31,7 @@ test("Quick Look's Save puts a reply's table, as CSV, and its diagram, as SVG, w
   await composer.press("Enter")
   const reply = card.locator("[data-quotable]").last()
   const looks = reply.getByRole("button", { name: "Quick Look", exact: true })
-  await expect(looks).toHaveCount(2)
+  await expect(looks).toHaveCount(3)
   const peek = page.locator("[data-peek]")
 
   // The system's save dialog, as the Person answers it: what it offered,
@@ -49,11 +54,11 @@ test("Quick Look's Save puts a reply's table, as CSV, and its diagram, as SVG, w
   // By the keys: the window's first diagram is drawn up to a second after
   // its words and moves the reply, so a press on the button may end on the
   // table, and is no click.
-  await looks.nth(0).press("Enter")
+  await looks.nth(1).press("Enter")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
   const save = peek.getByRole("button", { name: "Save", exact: true })
   await expect(save).toBeVisible()
-  await expect(peek.getByRole("table")).toBeVisible()
+  await expect(peek.getByRole("cell", { name: "1", exact: true })).toBeVisible()
   await page.screenshot({ path: "test-results/thread-save.png" })
   await save.click()
   await expect
@@ -70,7 +75,7 @@ test("Quick Look's Save puts a reply's table, as CSV, and its diagram, as SVG, w
 
   const diagram = await offered("diagram.svg")
   await page.keyboard.press("Escape")
-  await looks.nth(1).click()
+  await looks.nth(2).click()
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Diagram")
   await peek.getByRole("button", { name: "Save", exact: true }).click()
   await expect
