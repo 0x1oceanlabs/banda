@@ -285,6 +285,20 @@ impl World {
             .unwrap()
     }
 
+    /// The test Project's own database, for what no call says or does.
+    #[cfg(unix)]
+    fn store(&self) -> rusqlite::Connection {
+        let path = self
+            ._root
+            .path()
+            .join(".data/projects")
+            .join(self.project.to_string())
+            .join("project.sqlite3");
+        let sql = rusqlite::Connection::open(path).unwrap();
+        sql.busy_timeout(Duration::from_secs(5)).unwrap();
+        sql
+    }
+
     /// The list once `until` holds of it, within five seconds.
     #[cfg(unix)]
     async fn list_until(&self, until: impl Fn(&Value) -> bool) -> Value {
@@ -554,7 +568,6 @@ async fn read_again(world: &World, answer: Value) {
 #[tokio::test]
 async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     let world = World::new(|root| gh(root, &on("aaaaaaa1", "OPEN"))).await;
-    let root = world._root.path().to_path_buf();
     let agent = Participant::Agent(AgentId::new());
     let say =
         |kind: &str, payload: Value| json!({ "kind": kind, "thread": "t2", "payload": payload });
@@ -581,18 +594,20 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     asked_to_wait(&world, pull).await;
     let waits = say("wait.set", json!({ "source": "pulls", "subject": pull }));
     world.call(agent, "agents.say", waits).await.unwrap();
-    // Read with no list asked for: red already, as it was linked, it is
-    // the baseline once it is kept.
+    // Read and kept with no list asked for, as a list reads it itself: red
+    // already, as it was linked, it is the baseline.
+    let store = world.store();
+    let kept = || -> bool {
+        let any = "SELECT EXISTS (SELECT 1 FROM pulls_read)";
+        store.query_row(any, [], |row| row.get(0)).unwrap()
+    };
     for _ in 0..100 {
-        if runs(&root) > 0 {
+        if kept() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(runs(&root) > 0, "gh was not run");
-    world
-        .list_until(|listed| listed["pulls"][0]["snapshot"]["commit"] == "aaaaaaa1")
-        .await;
+    assert!(kept(), "it was not read with no window");
     assert_eq!(news(&world, pull).await.len(), 1, "only the wait it asked");
 
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
@@ -913,20 +928,6 @@ mod posting {
     use rusqlite::Connection;
 
     impl World {
-        /// Only the test Project's disposable database. Triggers below
-        /// fail a real transaction at either side of the GitHub request.
-        fn post_store(&self) -> Connection {
-            let path = self
-                ._root
-                .path()
-                .join(".data/projects")
-                .join(self.project.to_string())
-                .join("project.sqlite3");
-            let sql = Connection::open(path).unwrap();
-            sql.busy_timeout(Duration::from_secs(5)).unwrap();
-            sql
-        }
-
         async fn post(&self, item: &str, attempt: Option<&str>) {
             let mut payload = json!({"page":"https://github.com/o/r/issues/8",
                 "words":format!("Answer {item}"),"item":item});
@@ -982,7 +983,7 @@ mod posting {
     #[tokio::test]
     async fn a_failed_result_write_retries_the_write_alone() {
         let world = World::new(gh_that_posts).await;
-        let sql = world.post_store();
+        let sql = world.store();
         fail_result(&sql);
         world.post("q", Some("first")).await;
         world.sent(1).await;
@@ -1001,7 +1002,7 @@ mod posting {
     #[tokio::test]
     async fn no_ack_no_marker_no_send_until_restart() {
         let world = World::new(gh_that_posts).await;
-        let sql = world.post_store();
+        let sql = world.store();
         sql.execute_batch(
             "CREATE TRIGGER fail_start BEFORE UPDATE ON pulls_posts
             WHEN NEW.sending IS NOT NULL
@@ -1025,7 +1026,7 @@ mod posting {
     /// The same log with the slot missing is a pre-upgrade Project.
     async fn stopped(older: bool) {
         let world = World::new(gh_that_posts).await;
-        let sql = world.post_store();
+        let sql = world.store();
         world.post("done", None).await;
         assert_eq!(world.outcomes(1).await[0].kind, "answer.posted");
         fail_result(&sql);
