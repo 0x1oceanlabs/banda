@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test"
  * The specs that run at a door too, by their files' names. One that holds
  * no Electron handle comes in once it passes there, whole; of those,
  * these do not yet (#3666):
- * - `remote-bytes`, `-git`, `-move`, `-run`, `-settings`, `same-path`,
+ * - `remote-bytes`, `-move`, `same-path`,
  *   `next-arc-away`, `next-composer`: they need a second machine, which a
  *   tab reaches at arc's door over TLS on loopback (`arc.ts`'s `tlsDoor`,
  *   as `remote-files` does), one spec at a time (#4187);
@@ -52,6 +52,9 @@ const AT_THE_DOOR = [
   "projects.spec.ts",
   "push-bell.spec.ts",
   "remote-files.spec.ts",
+  "remote-git.spec.ts",
+  "remote-run.spec.ts",
+  "remote-settings.spec.ts",
   "safe.spec.ts",
   "sidebar-panes.spec.ts",
   "terminal.spec.ts",

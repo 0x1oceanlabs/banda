@@ -9,7 +9,13 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, shot, withArc } from "./arc"
-import { openTask, recordProblem, toSection, type Window } from "./window"
+import {
+  atDoor,
+  openTask,
+  recordProblem,
+  toSection,
+  type Window,
+} from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -87,12 +93,13 @@ test("Settings opened from arc's Thread show arc's Sharing, written on arc, and 
   expect(textOf(ours)).toBe(before)
   await shot(page, "settings-for-arc")
 
-  // This machine's, a click away: its own value, and its file to open.
+  // This machine's, a click away: its own value, and its file to open,
+  // where the device opens files outside Banda, as a tab does not.
   await switchOf.getByRole("radio", { name: /^This (Mac|machine)$/ }).click()
   await expect(problems).toHaveAttribute("aria-checked", "false")
-  await expect(
-    settings.getByRole("button", { name: "Open file" })
-  ).toBeVisible()
+  await expect(settings.getByRole("button", { name: "Open file" })).toHaveCount(
+    atDoor() ? 0 : 1
+  )
 })
 
 test("arc's settings while arc is away: its pill says so, and a change is refused at once in its words", async () => {
