@@ -1,7 +1,7 @@
 import { cn } from "@banda/ui/lib/utils"
 import { useEffect, useLayoutEffect, useRef } from "react"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
-import { onPage, type PaneState } from "@banda/ui/pane"
+import type { PaneState } from "@banda/ui/pane"
 import { moveOf } from "../look"
 import { Moving } from "../motion"
 import type { Entry, Gone, Workspaces as State } from "./model"
@@ -135,17 +135,6 @@ export function Workspaces({
     })
   }, [list, current, overview])
   useLayoutEffect(() => () => stacked(undefined), [])
-  // A page in the layer takes the keys as `onPage` says: the tile that
-  // holds the page takes the focus then and there.
-  useEffect(
-    () =>
-      onPage((holder) => {
-        const tile = holder.closest<HTMLElement>("[data-tile]")
-        if (tile?.dataset.tile && tile.dataset.focused !== "true")
-          frame.focus(tile.dataset.tile)
-      }),
-    [frame]
-  )
   const step = useRef(onStep)
   // What the mouse's moving reads as it goes.
   const carrying = useRef<Carrying>({

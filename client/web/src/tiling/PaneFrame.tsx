@@ -4,6 +4,7 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -36,6 +37,7 @@ import {
 } from "@banda/ui/components/pane-header"
 import {
   type Label,
+  onPage,
   type PaneProps,
   paneHost,
   type PaneState,
@@ -371,9 +373,18 @@ export const PaneFrame = memo(function PaneFrame({
   }, [takes])
 
   // A tile that has the focus already only hears its own echo.
-  const take = () => {
+  const take = useCallback(() => {
     if (!focused) frame.focus(entry.id)
-  }
+  }, [focused, frame, entry.id])
+  // A page it holds in the layer takes the keys as `onPage` says, with
+  // nothing of the tile's own heard.
+  useEffect(
+    () =>
+      onPage((holder) => {
+        if (element.current?.contains(holder)) take()
+      }),
+    [take]
+  )
   // Banda's buttons at the header's end (ADR 0066): the Pane menu, or in a window
   // of its own, where nothing tiles, the way back.
   const popOut = frame.popOut
@@ -607,7 +618,8 @@ export const PaneFrame = memo(function PaneFrame({
                   owner={owner}
                   elsewhere={there !== undefined}
                   focused={takes}
-                  selected={selected}
+                  // A card darkens none of its Panes, so a page neither.
+                  selected={card !== undefined || selected}
                   alone={noRoom}
                   handle={handle}
                   run={clicked}
