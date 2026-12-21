@@ -526,7 +526,6 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["act.spec.ts", 3],
   ["app-view.spec.ts", 2],
   ["browser.spec.ts", 2],
-  ["files-agent.spec.ts", 1],
   ["files-tree.spec.ts", 1],
   ["hosts.spec.ts", 4],
   ["keys.spec.ts", 7],

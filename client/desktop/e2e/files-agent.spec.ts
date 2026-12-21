@@ -1,7 +1,16 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
-import { firstThread, git, startWindow, type Window } from "./window"
+import {
+  cardTab,
+  draftTask,
+  git,
+  nextCard,
+  sized,
+  startWindow,
+  unfoldWork,
+  type Window,
+} from "./window"
 
 let window: Window
 
@@ -27,9 +36,10 @@ const TURN_DOT =
   'svg[data-icon-name="banda-tree-turn"], svg[data-icon-name="banda-tree-both"]'
 
 test("the file an Agent works on pulses on the tree, Follow takes the tree and the file there, the turn's files keep a dot, and a comment on lines goes to the Thread", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
+  await sized(window, 1440)
   const project = join(dir, "root", "Work")
   put(project, "notes.md", "one\ntwo\nthree\n")
   put(project, "src/util.ts", "export const one = 1\nexport const two = 2\n")
@@ -55,6 +65,19 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
   await row("README.md").dblclick()
   const readme = page.getByRole("region", { name: "README.md", exact: true })
   await expect(readme).toBeVisible()
+  // Its tab carried below the tree, so the two are seen together.
+  const card = (await nextCard(page).boundingBox())!
+  const from = (await cardTab(page, "README.md").boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(card.x + card.width - 200, card.y + card.height - 150, {
+    steps: 8,
+  })
+  await page.mouse.up()
+  await expect(
+    nextCard(page).locator("[data-tabs='1'] [data-carries]")
+  ).toHaveCount(1)
+  await expect(tree).toBeVisible()
 
   // Follow is off at first, and kept with the Pane once on.
   const follow = pane.getByRole("button", { name: "Follow the Agent" })
@@ -70,6 +93,7 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
   await composer.click()
   await composer.fill("walk the files")
   await composer.press("Enter")
+  await unfoldWork(thread)
   await expect(thread.getByText("Read notes.md")).toBeVisible()
   await expect.poll(() => pulseOf(row("notes.md"))).toBe("banda-pulse")
   await expect(row("notes.md")).toHaveAttribute("aria-selected", "true")
@@ -82,6 +106,8 @@ test("the file an Agent works on pulses on the tree, Follow takes the tree and t
   // with it, the line lit.
   await composer.fill("go on")
   await composer.press("Enter")
+  await expect(thread.getByText("go on", { exact: true })).toBeVisible()
+  await unfoldWork(thread)
   await expect(
     thread.getByRole("button", { name: /^Edited src\/util\.ts/ })
   ).toBeVisible()
