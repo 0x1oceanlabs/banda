@@ -9,10 +9,16 @@
  * names no module: the Window hands it the kinds it knows.
  */
 import type { JsonValue } from "@banda/contract"
+import { unreached, useReach } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import { useModules, useStatus } from "@banda/ui/hooks/use-status"
 import type { AnyPaneKind } from "@banda/ui/module"
-import { type PaneProps, type PaneState, paneOf } from "@banda/ui/pane"
+import {
+  type PaneProps,
+  type PaneState,
+  paneHost,
+  paneOf,
+} from "@banda/ui/pane"
 import { createContext, type ReactNode } from "react"
 
 type Args = { [key: string]: JsonValue }
@@ -93,23 +99,30 @@ export function insteadOf(
   kinds: Kinds,
   kind: AnyPaneKind,
   pane: PaneState,
-  props: Pick<PaneProps<Args>, "engine" | "open" | "runs">
+  props: Pick<PaneProps<Args>, "engine" | "open" | "runs" | "project">
 ): ReactNode {
   if (kind.kind !== firstOf(kinds)?.kind || !atStart(kind, pane))
     return undefined
-  return <Instead kinds={kinds} {...props} />
+  return <Instead kinds={kinds} host={paneHost(pane)} {...props} />
 }
 
 function Instead({
   kinds,
+  host: named,
   engine,
   open,
   runs,
+  project,
 }: {
   kinds: Kinds
-} & Pick<PaneProps<Args>, "engine" | "open" | "runs">) {
+  host: string | undefined
+} & Pick<PaneProps<Args>, "engine" | "open" | "runs" | "project">) {
   const modules = useModules(engine)
-  const reached = useStatus(engine).state === "open"
+  // Another machine's is reached while the Window says it is live, as the
+  // card's + has it, not while a socket to it stays open: a tab's stays
+  // open while that machine is silent.
+  const away = unreached(useReach(project, named))
+  const reached = useStatus(engine).state === "open" && !away
   const choices = othersOf(kinds, modules, runs)
   if (choices.length === 0) return null
   return (

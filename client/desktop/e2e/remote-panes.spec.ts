@@ -21,6 +21,7 @@ import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
 import {
   agentAnswers,
   agentCalls,
+  atDoor,
   bandaMenu,
   headerShows,
   newTile,
@@ -242,6 +243,7 @@ async function again(): Promise<Page> {
 }
 
 test("arc's Thread restored as the window starts again with arc away from the first moment says arc is away, by the directory alone: the arrangement names no machine", async () => {
+  test.skip(atDoor(), "it starts the desktop's window again; a tab reloads")
   // A silent link is ended in about 15 s, as its hold's pings go
   // unanswered, and comes back after its waits.
   test.setTimeout(SHOTS ? 300_000 : 180_000)
@@ -280,6 +282,7 @@ test("arc's Thread restored as the window starts again with arc away from the fi
 })
 
 test("what waits for arc still shows after a restart with arc held from the first moment, by the directory and the row this device kept, and goes to arc once it is back (H5e-2)", async () => {
+  test.skip(atDoor(), "it starts the desktop's window again; a tab reloads")
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   await onArc()
   expect(window!.banda("call", "workspaces.list")).not.toContain('"host"')

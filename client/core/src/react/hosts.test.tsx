@@ -2,9 +2,10 @@ import type { ProjectId } from "@banda/contract"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, test, vi } from "vitest"
 import { inWindow } from "../directory"
-import { FORGETTING, KeptHosts, reachWords } from "../hosts"
+import { FORGETTING, KeptHosts, reachWords, type Shown } from "../hosts"
 import { away, desktop, live, ownEngine, project, Socket } from "../testing"
 import {
+  unreached,
   HostsContext,
   type Reach,
   useEngineOf,
@@ -225,4 +226,16 @@ test("a Pane reads its machine by one rule, this one too: while its own engine a
   })
   expect(read("mine").waiting).toBe(1)
   expect(read("r1", "arc").waiting).toBe(0)
+})
+
+test("a Pane's place is away while another host is not live, or no host is known; this machine's never is", () => {
+  const engine = ownEngine().engine
+  const shown = (state: Shown["state"]) => ({ state }) as Shown
+  expect(unreached({ engine })).toBe(false)
+  expect(unreached({ host: "arc", shown: shown(live), engine })).toBe(false)
+  expect(unreached({ host: "arc", shown: shown(away), engine })).toBe(true)
+  expect(unreached({ host: "arc", shown: undefined, engine: undefined })).toBe(
+    true
+  )
+  expect(unreached({ host: null })).toBe(true)
 })

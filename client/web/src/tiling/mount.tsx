@@ -356,6 +356,7 @@ export function PaneMount({
                 engine,
                 open,
                 runs: handles.runs,
+                project,
               })}
             />
           </LinkClaims>

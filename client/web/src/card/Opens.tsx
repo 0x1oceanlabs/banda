@@ -7,7 +7,7 @@
  * (`pane.reopen`).
  */
 import type { Closed } from "@banda/contract/workspaces"
-import { HostsContext, usePaneOn, useReach } from "@banda/core/react"
+import { HostsContext, unreached, usePaneOn, useReach } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import {
   DropdownMenu,
@@ -46,14 +46,14 @@ export const Opens = memo(function Opens({
   frame: Frame
 }) {
   const reach = useReach(from.project, paneHost(from.pane))
-  const { host, shown } = reach
+  const { host } = reach
   const { runs } = useRunsFrom(from, reach, frame.run)
   const paneOn = usePaneOn()
   const keyOf = useKeyLabel()
   const kept = useContext(HostsContext)
   const there = host ? kept.modulesOf(host) : undefined
   const choices = othersOf(KINDS, there ?? modules, runs)
-  const away = host !== undefined && shown?.state.state !== "live"
+  const away = unreached(reach)
   if (choices.length === 0 && !closed) return null
   const was = closed && nameOf(paneOf(closed), undefined, closed.named)
   return (
