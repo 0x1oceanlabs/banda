@@ -369,6 +369,8 @@ pub struct Project {
     pub(crate) peers: Option<Arc<crate::peers::Peers>>,
     /// Dropped with the Project: what hears the machine for it ends then.
     open: watch::Sender<()>,
+    /// Dropped on rediscovery or close to cancel the previous watch.
+    source_watch: std::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     /// The engine's run that opened it: it owns the effects the engine runs,
     /// and its clock times the workers' leases.
     boot: Boot,
@@ -503,6 +505,7 @@ impl Project {
             projects,
             peers,
             open: watch::Sender::new(()),
+            source_watch: Default::default(),
             boot: boot.clone(),
             lock: Some(lock),
         });

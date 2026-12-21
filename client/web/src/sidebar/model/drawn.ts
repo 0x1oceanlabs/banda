@@ -32,6 +32,7 @@ import {
 } from "./inbox"
 import { type Open, panesOf, withPanes } from "./panes"
 import { type Elsewhere, type Row, rowsOf } from "./rows"
+import type { Jumps } from "./groups"
 import type { Settings } from "./settings"
 
 /** The key of the Panes' head, where the list is in sections. */
@@ -101,6 +102,8 @@ export type Drawn = {
    * tab's empty words, the parts' heads, the groups' headers, the cards,
    * the dividers and what a cut list leaves out. */
   items: Item[]
+  /** Where the bar goes when Projects replace the Inbox sections. */
+  jumps?: Jumps
   /** Set while nothing in the Inbox is the Person's, on every tab. */
   zero?: Zero
   /** The `project:thing` key of each Thread Alt+U walks, in the one order
@@ -136,9 +139,7 @@ export function sidebarOf({
 }: SidebarInput): Drawn {
   const rows = [
     ...rowsOf(lists, projects, now),
-    ...elsewhere.flatMap((host) =>
-      rowsOf(lists, host.projects, now, host.name)
-    ),
+    ...elsewhere.flatMap((host) => rowsOf(lists, host.projects, now, host)),
   ]
   const calls = projectCallsOf(projects)
   // A new Arc's draft stands in the Arcs' folder, where it is drawn: one,
@@ -156,6 +157,7 @@ export function sidebarOf({
     now,
     {
       calls,
+      catalog: { projects, elsewhere },
       none: projects.every((project) => project.scratch),
     },
     { sum: arcs, focus, draft }
@@ -170,7 +172,7 @@ export function sidebarOf({
       quiet: false,
     })),
     ...rows.flatMap(({ stand, listed }) =>
-      isAway(stand)
+      isAway(stand) || (stand === "working" && listed.away)
         ? []
         : [
             {

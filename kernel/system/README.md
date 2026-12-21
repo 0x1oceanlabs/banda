@@ -24,7 +24,7 @@ takes, which it shows no module again.
 | `https.rs` | The one HTTPS client for the requests the engine makes itself: TLS, proxies |
 | `processes.rs` | This user's processes, each known by number and start, so none another took is signalled (Unix) |
 | `started.rs` | What an environment hands back for each program it starts, and the handle that stops it; `started/` per system |
-| `watching.rs` | One watcher of folders for the whole engine (ADR 0073) |
+| `watching.rs` | One watcher of folders for the whole engine (ADR 0073). A new subscription renews the shared watch when the directory at that path has been replaced. |
 
 ## Checks
 

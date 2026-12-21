@@ -578,6 +578,12 @@ impl Kernel {
         // till then their work is on branches in its folder.
         if let Ok(project) = self.project(summary.id).await {
             project.copies_landed(carried).await;
+            // Restore discovers the source with the sign. A move ends
+            // here, so start following its folder on this machine now.
+            if moved {
+                Project::find_source(&Arc::downgrade(&project), self.sources.clone()).await;
+                return Ok((contents, project.summary()));
+            }
         }
         Ok((contents, summary))
     }

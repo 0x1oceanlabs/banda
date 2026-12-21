@@ -34,7 +34,7 @@ import type { Drawn } from "../model/drawn"
 import { firstAct } from "../cards/ProjectCard"
 import { useAskedTab } from "./showing"
 import { useActs, useDoing } from "./useActs"
-import { Expand, isRow, usePick } from "./usePick"
+import { PickActions, isRow, usePick } from "./usePick"
 import { PICK, type SidebarView } from "./view"
 
 /** A menu or a popover that shows, as a card's menu or the view menu. */
@@ -229,9 +229,12 @@ export function useSidebarKeys(
     ])
   )
   const scope = useScope(SIDEBAR, handlers)
-  // `sidebar.show {tab}` brings the matching section and its first
-  // card into view, as when the counts ask for Working (#4252).
+  // In Projects the first matching card can be inside a folded group.
+  // Otherwise show the section and pick its first card (#4252).
   const show = (asked: Tab) => {
+    const target =
+      (asked === "inbox" || asked === "working") && ordered.jumps?.[asked]
+    if (target) return picking.reveal(target)
     const drawn = view.show(asked, undefined, true)
     if (drawn) picking.ring()
     listbox.current?.focus({ preventScroll: true })
@@ -276,13 +279,10 @@ const HINT = "sb-hint"
 let hinted = false
 
 /**
- * The tab in view as one list (ADR 0098, decision 13): one Tab stop, a
- * `listbox` that keeps the focus while the keys move its pick, which its
- * items read (`pickedOf`, `Expand`). As it first takes the focus in a
- * window, it is described by the hint of its keys in force, once (spec
- * §2.8). A list with no tabs, as the one in sections, is no tab's panel:
- * it is named by what it lists, and fills its place, with what scrolls of
- * it inside.
+ * The sidebar and the small inbox each have one Tab stop (ADR 0098,
+ * decision 13). The listbox keeps focus as the keys move its pick.
+ * Items read `pickedOf` and use `PickActions` to reveal a card. The
+ * first focus in a window also describes the keys in force (spec §2.8).
  */
 export function PickList({
   small = false,
@@ -325,7 +325,7 @@ export function PickList({
           !small && "min-h-0 flex-1"
         )}
       >
-        <Expand value={picking.expand}>{children}</Expand>
+        <PickActions value={picking}>{children}</PickActions>
       </div>
     </div>
   )

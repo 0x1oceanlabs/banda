@@ -14,8 +14,19 @@ import type { ProjectSummary } from "@banda/contract"
 import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
 import { atOf, lookOf, STAND_WORDS, type Stand } from "@banda/ui/status"
 import type { Drawn, SidebarInput } from "./drawn"
-import { itemKey, keyOf, type Row, rowKey } from "./rows"
-import { groupsOf, placeOf, type Parts } from "./groups"
+import { itemKey, keyOf, liveWork, pieceKey, type Row, rowKey } from "./rows"
+import {
+  groupsOf,
+  jumpFor,
+  linksOf,
+  placeOf,
+  projectCard,
+  summaryOf,
+  type Catalog,
+  type Jumps,
+  type Parts,
+  type Summary,
+} from "./groups"
 import type { Settings } from "./settings"
 import { dayAt } from "../../calls/later-time"
 import { folderGone } from "@banda/ui/lib/projects"
@@ -102,6 +113,7 @@ export const projectsMark = (calls: readonly ProjectCall[]): MarkState =>
  * the Person, and whether none of its own is there yet, the first run. */
 export type ProjectsHeard = {
   calls?: readonly ProjectCall[]
+  catalog?: Catalog
   none?: boolean
 }
 
@@ -153,14 +165,8 @@ export type Block =
       mark: MarkState
       waiting: number
       working: number
-      /** In sections a shared heading is no one Project's menu. */
-      summary?: {
-        total: number
-        asking: number
-        done: number
-        shared: boolean
-        first: Partial<Record<"asking" | "done" | "working", string>>
-      }
+      /** In sections, the counts and the folders of this group. */
+      summary?: Summary
     }
   /** The hairline above Open (decision 3). */
   | { kind: "divider"; key: string }
@@ -201,7 +207,10 @@ export type TabCount = { count: number; calls: boolean }
  * sections, the Panes' head stands in its place with no count, for
  * `sidebarOf` to put the open Panes that are no Task's there, or take it
  * out. */
-export type Inbox = Pick<Drawn, "tabs" | "yours" | "zero" | "keys"> & {
+export type Inbox = Pick<
+  Drawn,
+  "tabs" | "yours" | "zero" | "keys" | "jumps"
+> & {
   blocks: Block[]
 }
 
@@ -339,24 +348,39 @@ export function inboxOf(
   // In sections, one an Arc leads leaves the list where the Person asked
   // so (#2742, row 17), unless pinned: its Arc's Tasks show it. One
   // archived stays in the Archive, as the Arc's Tasks show none.
-  const hidden = (row: Row) =>
-    view.sections === true &&
-    view.arcs?.tasks === false &&
-    row.stand !== "archived" &&
-    !isPinned(row) &&
-    ledBy(row) !== undefined
+  const arcOf = (row: Row) => {
+    if (inFolder(row)) return row
+    if (
+      view.sections &&
+      view.arcs?.tasks === false &&
+      row.stand !== "archived" &&
+      !isPinned(row)
+    )
+      return ledBy(row)
+  }
   // One hidden that asks the Person still asks: the bar counts it, its
   // Arc's line shows its mark (#4106), and the list says no inbox zero
   // over it.
   let away = 0
   const asking: Record<string, Row[]> = {}
+  const viaArc: Jumps = {}
   for (const row of rows) {
-    if (inFolder(row)) continue
-    if (!hidden(row)) by[row.stand].push(row)
-    else if (row.stand === "turn" || row.stand === "open") {
+    const arc = arcOf(row)
+    if (!arc) {
+      by[row.stand].push(row)
+      continue
+    }
+    // The small inbox counts an Arc's hidden work. If it has no card
+    // to show, point to the Arc without changing the Person's setting.
+    const tab = jumpFor(row)
+    if (tab)
+      viaArc[tab] ??= {
+        group: sectionKey("arcs"),
+        key: pieceKey(undefined, itemKey(arc)),
+      }
+    if (row !== arc && (row.stand === "turn" || row.stand === "open")) {
       away++
-      if (row.stand === "turn" && !row.listed.stands?.quiet)
-        (asking[itemKey(ledBy(row)!)] ??= []).push(row)
+      if (tab === "inbox") (asking[itemKey(arc)] ??= []).push(row)
     }
   }
   const entryOf = (row: Row): Entry => {
@@ -383,6 +407,7 @@ export function inboxOf(
   // What waits on a fact goes after what works, on the same shelf and
   // the same tab (ADR 0168): its Agent's work goes on without its Person.
   const works = entries("working", oldest)
+  const live = atWork(works)
   const working = [...works, ...entries("waits_on", oldest)]
   const turn = view.order === "newest" ? [...calling].reverse() : calling
   // In sections every place shows, whatever `[inbox]` says of the Inbox.
@@ -402,7 +427,7 @@ export function inboxOf(
   const archived = reads("archive") ? entries("archived", newest) : []
   const zero = zeroed
     ? {
-        ...zeroOf(works.length, later, view, now),
+        ...zeroOf(live, later, view, now),
         ...(heard.none && rows.length === 0 ? { first: true as const } : {}),
       }
     : undefined
@@ -440,6 +465,7 @@ export function inboxOf(
       ...(shut ? [] : held()),
     ]
   }
+  let links: ReturnType<typeof linksOf> | undefined
   const blocks = ((): Block[] => {
     // Every place in one list, each under its head, in their order (ADR
     // 0188): the Inbox's parts whole, the Panes' head for `sidebarOf` to
@@ -455,6 +481,20 @@ export function inboxOf(
       const rest = (held: readonly Entry[]) =>
         held.filter(({ row }) => !isPinned(row))
       const [turns, opens, busy] = [turn, open, working].map(rest)
+      const [shelf, count] = shelfSays(busy)
+      if (byProject) {
+        const cut = new Map<string, string>()
+        for (const { entry, children } of familiesOf(busy))
+          for (const child of children.slice(CHILDREN))
+            cut.set(itemKey(child.row), itemKey(entry.row))
+        links = linksOf(
+          [...turn, ...open, ...working],
+          asks,
+          view.projects?.origin !== false,
+          rootOf,
+          { pinned: sectionKey("pinned"), cut, viaArc }
+        )
+      }
       const calls = turn.length - turns.length
       const sleeps = by.later.filter((row) => !isPinned(row)).length
       return [
@@ -486,7 +526,8 @@ export function inboxOf(
               now,
               rootOf,
               asks,
-              view.projects?.origin !== false
+              heard.catalog,
+              links
             )
           : [
               ...section(
@@ -498,8 +539,12 @@ export function inboxOf(
               ...section("open", STAND_WORDS.open, opens.length, () => [
                 cards("open", "open", opens),
               ]),
-              ...section("working", ...shelfSays(busy), () =>
-                workingOf("working", familiesOf(busy), folded)
+              ...section(
+                "working",
+                shelf,
+                busy.length,
+                () => workingOf("working", familiesOf(busy), folded),
+                count ?? null
               ),
             ]),
         {
@@ -550,12 +595,13 @@ export function inboxOf(
   return {
     tabs: {
       inbox: { count: yours + shown.length, calls: yours > 0 },
-      working: { count: works.length, calls: false },
+      working: { count: live, calls: false },
       later: { count: by.later.length, calls: false },
       archive: { count: by.archived.length, calls: false },
     },
     yours,
     blocks,
+    ...(links && { jumps: links.jumps }),
     ...(zero ? { zero } : {}),
     // At work, each child under its parent, not by when it began.
     keys: [
@@ -722,17 +768,18 @@ function inbox(
 
 /** What Working's head says of `working`: how many work; where nothing
  * does, what its Threads wait on, and how many (ADR 0168). */
-function shelfSays(working: readonly Entry[]): [label: string, count: number] {
+function shelfSays(working: readonly Entry[]): [label: string, count?: number] {
   const works = atWork(working)
-  return works > 0
-    ? [STAND_WORDS.working, works]
-    : [STAND_WORDS.waits_on, working.length]
+  if (works) return [STAND_WORDS.working, works]
+  // Offline workers keep their cards but supply no live count.
+  if (working.some(({ row }) => row.stand === "working"))
+    return [STAND_WORDS.working]
+  return [STAND_WORDS.waits_on, working.length]
 }
 
-/** How many of the Working shelf's `entries` work: the rest wait on a
- * fact (ADR 0168). */
+/** Exclude both offline workers and Tasks waiting on a fact (ADR 0168). */
 function atWork(entries: readonly Entry[]): number {
-  return entries.filter(({ row }) => row.stand === "working").length
+  return entries.filter(({ row }) => liveWork(row)).length
 }
 
 /** The key of `row`'s parent's card, when another Agent started it. */
@@ -825,27 +872,17 @@ function grouped(
   now: number,
   rootOf: (row: Row) => Row,
   asks: readonly ProjectCall[] = [],
-  // Only the new window asks for the summary, with or without joining.
-  origin?: boolean
+  catalog?: Catalog,
+  links?: ReturnType<typeof linksOf>
 ): Block[] {
-  return groupsOf(parts, rootOf, asks, origin === true).flatMap(
+  return groupsOf(parts, rootOf, asks, catalog, links).flatMap(
     ([key, group]): Block[] => {
-      const { turn = [], open = [], working = [] } = group.parts
+      const { turn = [], working = [] } = group.parts
       const shut = folded.has(key)
-      const calls = turn.map(({ row }) => lookOf(row.listed, now).look)
       const looks = [
         ...group.asks.map(({ asks }) => PROJECT_LOOK[asks]),
-        ...calls,
+        ...turn.map(({ row }) => lookOf(row.listed, now).look),
       ]
-      const first: Partial<Record<"asking" | "done" | "working", string>> = {}
-      if (shut && origin !== undefined) {
-        for (const [index, look] of calls.entries()) {
-          if (look === "asking" || look === "done")
-            first[look] ??= itemKey(turn[index]!.row)
-        }
-        const busy = working.find((entry) => entry.row.stand === "working")
-        if (busy) first.working = itemKey(busy.row)
-      }
       return [
         {
           kind: "group",
@@ -853,17 +890,7 @@ function grouped(
           ...placeOf(group.first),
           folded: shut,
           mark: loudest(looks),
-          ...(origin === undefined
-            ? {}
-            : {
-                summary: {
-                  total: looks.length + open.length + working.length,
-                  asking: looks.filter((mark) => mark === "asking").length,
-                  done: looks.filter((mark) => mark === "done").length,
-                  shared: group.shared,
-                  first,
-                },
-              }),
+          ...(links && { summary: summaryOf(group, looks, links, shut) }),
           waiting: looks.length,
           working: atWork(working),
         },
@@ -874,7 +901,7 @@ function grouped(
               `${key}:`,
               folded,
               group.asks,
-              origin === undefined
+              links === undefined
             )),
       ]
     }
@@ -897,7 +924,7 @@ function partsOf(
   return [
     ...asks.map((call): Block => ({
       kind: "project",
-      key: `project-card:${call.project.id}`,
+      key: projectCard(call),
       ...call,
     })),
     ...(turn.length > 0 ? [cards(`${prefix}turn`, "turn", turn)] : []),

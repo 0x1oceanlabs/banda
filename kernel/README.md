@@ -44,8 +44,11 @@ The kernel holds only what every module needs, and it names no module.
   `located` or `removed` (`ProjectChanged`); a sign found as the engine
   starts is said so too. Alongside the sign, the folder adapter can
   supply a common source key for grouping in the list. It lives in
-  memory alone and gives no access to another Project. A command that changes nothing, or is sent
-  again, says nothing. `projects.listed` gives the list with its place in
+  memory alone and gives no access to another Project. The adapter's
+  `source_files` name the local inputs. An open Project watches them
+  through the shared watcher and publishes a changed key through the
+  same log. A move or rediscovery replaces its watch. A command that
+  changes nothing, or is sent again, says nothing. `projects.listed` gives the list with its place in
   that log, `at`, and who follows the Projects reads it again on each
   fact after it: every list of them in a window does (`useProjects`,
   `client/ui/src/hooks/use-projects.ts`), each machine's from its own

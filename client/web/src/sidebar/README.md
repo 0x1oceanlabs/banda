@@ -108,10 +108,22 @@ The View menu switches between Inbox and Projects. Projects folds Your
 turn, Open and Working into groups by name, No Project last. Pinned,
 Panes, Later and Archive keep their places. The header counts everything
 in the group and, when folded, shows separate Marks and counts for
-questions, results and work, omitting zeros. Settings → Sidebar can turn
-off grouping by Git origin. With it on, a shared source key from the
-engine groups rows across machines. A shared header has no single
-Project's menu. Each Task keeps its own Project and machine.
+failures, questions, results and live work, omitting zeros. A machine
+out of reach keeps its last rows. Its workers stay out of the live
+counts. Settings → Sidebar can turn off grouping by Git origin. With it
+on, a shared source key from the engine groups rows across machines.
+
+A shared header takes its name and Sign from registered folders, this
+machine first, then by machine key and Project ID. It stays put when a
+Task is pinned or put off. Its menu lists each folder by machine and
+path, marks offline machines, and offers the first Task where there is
+one and Copy folder path. Only a local folder has Project actions. The
+bar, folded counts and folder menu all use the same destinations from
+`model/groups.ts`. They reveal the Task through folded groups, Pinned
+or a cut family without changing the order Alt+U walks. If the bar
+counts work hidden by `[arcs] tasks = false` and there is no matching
+card, it picks the Arc. A shared header keeps room for its name. When
+the counts cannot fit beside it, they wrap together underneath.
 
 Card lines offers one or two lines in both the sidebar and the small
 inbox. The default `"section"` and a saved `3` give two lines in the

@@ -1508,3 +1508,104 @@ test("Projects joins common sources across machines while preserving the origina
     shut.items.some((i) => i.kind === "card" && i.entry.row.listed.id === "p")
   ).toBe(true)
 })
+
+test("pinned, sleeping and empty clones keep a stable heading and their own folder, archived clones stay out", () => {
+  const source = "joined"
+  const local = { ...banda, source, name: "Zulu" }
+  const other = { ...work, source, name: "Beta" }
+  const remote = { ...onMac, source, name: "Alpha" }
+  const draw = (localTasks: Listed[], away?: number) =>
+    sidebarOf({
+      now: NOW,
+      projects: [
+        other,
+        local,
+        { ...project("p0", "Archived"), source, archived: true },
+      ],
+      elsewhere: [{ name: "laptop", projects: [remote], away }],
+      lists: {
+        p1: localTasks,
+        p9: [listed("worker", "working", NOW)],
+      },
+      settings: {
+        group: "project",
+        inbox: { order: "oldest", working: true, open: true },
+      },
+      view: {
+        tab: "inbox",
+        sections: true,
+        folded: new Set(["source:joined"]),
+      },
+    })
+  const header = (drawn: Drawn) =>
+    drawn.items.flatMap((i) =>
+      i.kind === "piece" && i.piece.kind === "group" ? [i.piece] : []
+    )
+  for (const tasks of [
+    [],
+    [listed("p", "done", NOW)],
+    [listed("p", "done", NOW, { pinned: 1 })],
+    [listed("p", "rest", NOW, { later: { at: NOW, someday: true } })],
+  ]) {
+    const groups = header(draw(tasks))
+    expect(groups).toHaveLength(1)
+    expect(groups[0]).toMatchObject({
+      key: "source:joined",
+      folded: true,
+      project: local,
+      working: 1,
+      summary: {
+        shared: true,
+        folders: [
+          { project: local },
+          { project: other },
+          { project: remote, host: "laptop", first: { key: "laptop:worker" } },
+        ],
+      },
+    })
+  }
+  const offline = draw([], 0)
+  expect(header(offline)[0]).toMatchObject({
+    working: 0,
+    summary: { total: 1 },
+  })
+  expect(header(offline)[0]?.summary?.folders[2]?.offline).toBe(true)
+  expect(offline.jumps?.working).toBeUndefined()
+  expect(offline.counts.working.count).toBe(0)
+  expect(offline.tabs.working.count).toBe(0)
+  expect(offline.keys).toEqual(["p9:worker"])
+  expect(draw([]).jumps?.working).toEqual({
+    group: "source:joined",
+    key: "laptop:worker",
+  })
+})
+
+test("the last worker offline keeps its card in Inbox and Projects with no live count", () => {
+  for (const group of ["none", "project"] as const) {
+    const drawn = sidebarOf({
+      now: NOW,
+      projects: [],
+      elsewhere: [{ name: "mac", projects: [onMac], away: 0 }],
+      lists: { p9: [listed("busy", "working", NOW)] },
+      settings: {
+        group,
+        inbox: { order: "oldest", working: true, open: true },
+      },
+      view: { tab: "inbox", sections: true },
+    })
+    expect(drawn.items.find((i) => i.kind === "card")).toMatchObject({
+      key: "mac:busy",
+      entry: { row: { listed: { away: true } } },
+    })
+    expect(drawn.counts.working.count).toBe(0)
+    expect(drawn.tabs.working.count).toBe(0)
+    if (group === "none") {
+      const header = drawn.items.find((i) => i.key === "section:working")
+      expect(header).toMatchObject({
+        kind: "piece",
+        piece: { label: "Working" },
+      })
+      expect(header).not.toHaveProperty("piece.count")
+    }
+  }
+})

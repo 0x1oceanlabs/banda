@@ -10,23 +10,16 @@ import {
 } from "react"
 import { flushSync } from "react-dom"
 import { useStore } from "@banda/core/react"
+import type { Target } from "../model/groups"
 import type { Tab } from "../model/inbox"
 import { pickAfter, pickIn, type Step, stepped } from "../model/pick"
 import { PICK, pickedOf, type SidebarView, tabInView } from "./view"
 
-/** How "+ N more" shows the rest and picks its first card, as `→` does:
- * the pick's, which works on the list as it is drawn; none outside one.
+/** How a click inside the list brings a card into view and picks it.
  * The key picked, the items read in the list's view (`pickedOf`). */
-export const Expand = createContext<(stop: Element, target?: string) => void>(
-  () => {}
-)
-
-/** The key of a stop that is no Thread's card, a group's header, "+ N
- * more" or a Project's card: its machine's, as its region's, and its
- * item's in the list. */
-export function pieceKey(host: string | undefined, item: string): string {
-  return `${host ?? ""}#${item}`
-}
+export const PickActions = createContext<
+  Pick<ReturnType<typeof usePick>, "expand" | "reveal"> | undefined
+>(undefined)
 
 /** What a stop of the pick carries, a card or a piece: an id, which
  * `aria-activedescendant` names, its role, its key, and whether it is the
@@ -135,7 +128,7 @@ export function usePick({
 
   /** Unfolds a folded group, or shows the rest of a cut list, and picks
    * the first card it shows. */
-  const expand = (stop: Element, target?: string) => {
+  const expand = (stop: Element) => {
     const group = stop.getAttribute("data-group")
     // "↳ + N more at work" unfolds its parent's children (decision 24).
     const unfold = stop.getAttribute("data-unfold")
@@ -155,13 +148,6 @@ export function usePick({
     flushSync(() =>
       group !== null ? toggle(group) : unfold !== null ? toggle(unfold) : more()
     )
-    // A folded Project's count asks for the first Task with that Mark.
-    // Fall back to the first stop if it changed while the pointer rested.
-    if (target && stopOf(target)) {
-      own.focus({ preventScroll: true })
-      moveTo(target)
-      return
-    }
     // After a head, its first stop, which may be an open Pane's row.
     const first = stopsIn(own).find(
       (card) =>
@@ -328,7 +314,9 @@ export function usePick({
   /** The pick's ring, as a key brings it, for a focus the list takes
    * by a key elsewhere, or has already (#4225, #4252). */
   const ring = () => {
-    byKey.current = !list.current?.contains(document.activeElement)
+    // A count button inside the list can still have the focus. It goes
+    // away as its group opens, and the list itself then takes the focus.
+    byKey.current = list.current !== document.activeElement
     setKeyed(true)
   }
 
@@ -337,6 +325,11 @@ export function usePick({
     at: () => stopOf(now.current.picked),
     goneFrom,
     expand,
+    /** A jump, even by a click, needs a visible destination. */
+    reveal: (target: Target) => {
+      ring()
+      view.reveal(target)
+    },
     /** Moves the pick by `step`, as the small inbox puts it on its first
      * card. */
     step: to,

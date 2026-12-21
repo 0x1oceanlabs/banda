@@ -19,6 +19,15 @@ test("promotion changes a Project list even if no other field changes", () => {
   expect(sameProjects([{ ...project, scratch: true }], [project])).toBe(false)
 })
 
+test("a source alone can join, move or split a Project's group", () => {
+  const first = { ...project, source: "one" }
+  const next = { ...project, source: "two" }
+  expect(sameProjects([project], [first])).toBe(false)
+  expect(sameProjects([first], [next])).toBe(false)
+  expect(sameProjects([next], [project])).toBe(false)
+  expect(sameProjects([first], [{ ...first }])).toBe(true)
+})
+
 test("a change of trust changes a Project list, so its sign's corner follows", () => {
   expect(sameProjects([{ ...project, trusted: false }], [project])).toBe(false)
 })
