@@ -235,6 +235,8 @@ test("what the one Pane says goes to the app", async () => {
 
 /** The route the app gave the page, as the box's messages name it. */
 const ROUTE = "#one/p1/agents.task/t1/writes"
+const write = (id: number, text: string, route = ROUTE) =>
+  app.hears!(JSON.stringify({ says: "written", id, text, route }))
 
 test("what the Person writes in the app's box goes by the Thread's send, and the page says once what became of it (#4422)", async () => {
   const { phoneSays, TAKES_IN } = await import("./phone")
@@ -243,8 +245,6 @@ test("what the Person writes in the app's box goes by the Thread's send, and the
     app.said
       .filter((line) => line.says === "sent" || line.says === "unsent")
       .map(bare)
-  const write = (id: number, text: string, route = ROUTE) =>
-    app.hears!(JSON.stringify({ says: "written", id, text, route }))
   vi.stubGlobal("location", { hash: ROUTE })
   // Before a Thread took the box, it waits for one a while; then it is
   // said unsent.
@@ -309,11 +309,8 @@ test("what the Person writes in the app's box goes by the Thread's send, and the
 test("what was written as the page loaded goes once its Thread takes the box, one after another (#4452)", async () => {
   const { phoneSays } = await import("./phone")
   vi.stubGlobal("location", { hash: ROUTE })
-  for (const [id, text] of [
-    [1, "a"],
-    [2, "b"],
-  ] as const)
-    app.hears!(JSON.stringify({ says: "written", id, text, route: ROUTE }))
+  write(1, "a")
+  write(2, "b")
   // The Thread sends one at a time, as its Send does.
   let going = false
   const send = vi.fn(async () => {
@@ -335,14 +332,14 @@ test("a message that expired behind another never goes later (#5019)", async () 
   vi.stubGlobal("location", { hash: ROUTE })
   vi.useFakeTimers()
   try {
-    for (const id of [1, 2])
-      app.hears!(
-        JSON.stringify({ says: "written", id, text: String(id), route: ROUTE })
-      )
+    write(1, "1")
+    write(2, "2")
     const send = vi.fn(async () => {
       await new Promise((done) => setTimeout(done, TAKES_IN + 1))
       return { sent: true } as const
     })
+    const leave = phoneSays!(ROUTE).writes.takes(send)
+    leave()
     phoneSays!(ROUTE).writes.takes(send)
     await vi.advanceTimersByTimeAsync(TAKES_IN + 1)
     expect(send.mock.calls).toEqual([["1"]])
@@ -364,7 +361,7 @@ test("the first message waits for its own Thread, even during a change of route 
   const leave = previous.writes.takes(old)
   const route = "#one/p2/agents.task/new/writes"
   location.hash = route
-  app.hears!(JSON.stringify({ says: "written", id: 1, text: "hello", route }))
+  write(1, "hello", route)
   expect(old).not.toHaveBeenCalled()
   leave()
   previous.writes.takes(old)
