@@ -11,6 +11,7 @@ import type { ListedThread } from "./generated/agents/ListedThread"
 import type { Stands } from "./generated/agents/Stands"
 import type { TaskCan } from "./generated/agents/TaskCan"
 import type { ModuleFile } from "./look"
+import { WHOSE } from "./generated/agents/WHOSE"
 import { VERSION } from "./generated/agents/VERSION"
 
 export type { AccountUse } from "./generated/agents/AccountUse"
@@ -418,49 +419,8 @@ export function withStands(
   return { ...row, stands, ...(can && row.manages && { can }) }
 }
 
-/** Whether each field of a listed row is the Task's, the same for every
- * reader, or its reader's own, as the engine's `ListedThread::shared`
- * says them: one added to the row is named here, or the types refuse
- * it. */
-const WHOSE = {
-  id: "task",
-  harness: "task",
-  title: "task",
-  updated_at: "task",
-  was: "task",
-  copy: "task",
-  plan: "task",
-  kind: "task",
-  main: "task",
-  plan_mode: "task",
-  agent: "task",
-  parent: "task",
-  latest: "task",
-  asking: "task",
-  message: "task",
-  waits: "task",
-  archived: "task",
-  changed_lines: "task",
-  subagents: "task",
-  crew: "task",
-  crew_ended: "task",
-  later: "reader",
-  seen: "reader",
-  rung: "reader",
-  unread: "reader",
-  hears: "reader",
-  hidden: "reader",
-  pinned: "reader",
-  stands: "reader",
-  can: "reader",
-  manages: "reader",
-  doing: "reader",
-  stepped: "reader",
-  compacting: "reader",
-  limit_until: "reader",
-  shows: "reader",
-} satisfies Record<keyof ListedThread, "task" | "reader">
-
+/** The fields of a listed row that are its reader's own, as the engine's
+ * `ListedThread::shared` leaves them out (`WHOSE`, written from it). */
 const OWN = (Object.keys(WHOSE) as (keyof ListedThread)[]).filter(
   (key) => WHOSE[key] === "reader"
 )
