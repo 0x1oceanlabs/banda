@@ -75,6 +75,6 @@ fn shells(
         "untrusted": own("BANDA_UNTRUSTED"),
         "sources": sources,
         "settings": options.and_then(|options| options.get("settings")),
-        "prompt": prompt.map(|prompt| crate::words_of(&prompt.content)),
+        "prompt": prompt.map(|prompt| crate::prompt::words_of(&prompt.content)),
     })
 }
