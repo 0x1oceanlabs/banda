@@ -14,6 +14,7 @@
  * (windows.ts).
  */
 import {
+  type Place,
   type PoppedAsk as PoppedAskValue,
   poppedOf,
   poppedRoute,
@@ -25,6 +26,15 @@ import { BRIDGE } from "../bridge"
 import { MAIN_PAGE } from "./page"
 import { Windows } from "./windows"
 
+/** Where it may ask for what it opens: each `Place` there is, so the
+ * compiler says one this leaves out, which would open nothing (#4839). */
+const PLACES = {
+  right: true,
+  below: true,
+  instead: true,
+  group: true,
+} satisfies Record<Place, true>
+
 /** What a Pane in its own window asks of the window (`PoppedAsk`). */
 const PoppedAsk = Schema.Union([
   Schema.Struct({
@@ -35,7 +45,7 @@ const PoppedAsk = Schema.Union([
         args: Schema.Record(Schema.String, Schema.MutableJson),
       }),
       from: Schema.String,
-      place: Schema.optional(Schema.Literals(["right", "below", "instead"])),
+      place: Schema.optional(Schema.Literals(Object.keys(PLACES) as Place[])),
     }),
   }),
   Schema.Struct({

@@ -236,9 +236,12 @@ it("an ask is to open a Pane beside or to run an action, and nothing else", () =
     true
   )
   expect(decoded([{ open: { project: "p", pane, from: "p-1" } }])).toBe(true)
-  expect(
-    decoded([{ open: { project: "p", pane, from: "p-1", place: "right" } }])
-  ).toBe(true)
+  // Each place there is, `group` too: a Task's + opens there (#4839).
+  for (const place of ["right", "below", "instead", "group"])
+    expect(
+      decoded([{ open: { project: "p", pane, from: "p-1", place } }]),
+      place
+    ).toBe(true)
   expect(decoded([])).toBe(false)
   expect(decoded([{ run: { action: 1 } }])).toBe(false)
   expect(decoded([{ run: {} }])).toBe(false)
