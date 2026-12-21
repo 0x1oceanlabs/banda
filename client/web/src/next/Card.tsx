@@ -183,7 +183,7 @@ export const Card = memo(function Card({
   const starts = useMemo(() => every.filter(unstarted), [every])
   const drafted = every.some((entry) => draftOf(entry.pane) === "arc")
   const [drew, setDrew] = useState(false)
-  if (drafted && !drew) setDrew(true)
+  if (first && drafted && !drew) setDrew(true)
   // Until the draft is drawn, what gives way to it takes no keys: they go
   // to the draft, and a part the Person opened meanwhile, as Settings,
   // keeps them (#4708).
@@ -193,8 +193,6 @@ export const Card = memo(function Card({
     !drew &&
     (shown === undefined || starts.length === every.length)
   const empty = giving && here
-  // A tile of the card takes the keys with nothing over it, once the
-  // draft is drawn.
   const keys = !covered && !giving
   // Those it gives way to go once the draft is there, not before.
   const replaced = useRef<readonly string[]>([])
