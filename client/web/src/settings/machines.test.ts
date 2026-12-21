@@ -151,6 +151,11 @@ test("a machine never heard has no icon to clash with, and its name counts (#487
     sameName: "mini",
   })
   expect(settle({ ...mini, name: "studio" }, [mini]).named.icon).toBe("anchor")
+  // One a newer Banda has, drawn as a desktop here, stays its own.
+  const newer = { icon: "toaster-9000" }
+  expect(settle({ ...mini, name: "studio" }, [mini], newer)).toEqual({
+    named: { ...mini, name: "studio" },
+  })
 })
 
 test("a member who adds a machine is told of a name that stays shared, and of no icon (#4078)", () => {

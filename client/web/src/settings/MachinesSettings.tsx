@@ -36,11 +36,7 @@ import {
   CardTitle,
 } from "@banda/ui/components/card"
 import { Input } from "@banda/ui/components/input"
-import {
-  isMachineIcon,
-  MachineIcon,
-  MachineMark,
-} from "@banda/ui/components/machine-icon"
+import { MachineIcon, MachineMark } from "@banda/ui/components/machine-icon"
 import {
   Popover,
   PopoverContent,
@@ -107,7 +103,6 @@ import {
   awayWords,
   type Beside,
   foundNamed,
-  iconLeft,
   iconWords,
   installSteps,
   lidWords,
@@ -1391,11 +1386,7 @@ async function settleAdded(
   })
   if (!said) return undefined
   const found = cleanNamed(said, key)
-  const clashing = settle(found, shown())
-  // An icon a newer Banda has, and this window not, stays as it is.
-  const settled = isMachineIcon((said as Partial<Named>).icon)
-    ? clashing
-    : iconLeft(found, clashing)
+  const settled = settle(found, shown(), said as Partial<Named>)
   try {
     if (settled.sameName !== undefined)
       await writeMachine(engine, "name", settled.named.name)
@@ -1645,8 +1636,11 @@ function AddMachine({
   const words = found && testWords(found.test, found.address)
   // A machine at that address shows already: main would refuse it.
   const already = found && hosts.find((one) => one.state.ssh === found.address)
+  const said = found?.test.state === "found" ? found.test.named : undefined
   const settled =
-    named && !already ? settle(named, shownBeside(here, hosts)) : undefined
+    named && !already
+      ? settle(named, shownBeside(here, hosts), said ?? undefined)
+      : undefined
   // By the name Connect found, until it answers with its own.
   const addAt = async (ssh: string, name: string | undefined) => {
     const entry = await device.hosts.add({ ssh })
