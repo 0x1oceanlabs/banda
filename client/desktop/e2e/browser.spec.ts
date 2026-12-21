@@ -316,7 +316,9 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   await expect.poll(() => inPages(app, "document.hasFocus()")).toEqual([true])
   await pressInPage(app, "W", ["alt"])
   await expect(alpha).toBeHidden()
-  await expect.poll(() => inPages(app, "1")).toEqual([])
+  // Read while it goes, it answers with an error: read again.
+  const gone = () => inPages(app, "1").catch(() => null)
+  await expect.poll(gone).toEqual([])
 })
 
 test("in the new window a Person's page loads in the card, waits under the overview, keeps through a switch to the old window and back, and loads in a window of its own; an App's site does too (#4402)", async () => {
