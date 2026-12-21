@@ -733,14 +733,17 @@ async fn to_arcs<W: Wake>(
         Ok(out) => out,
         Err(retry) => return retry,
     };
-    arcs.retain(|arc| !out.contains(&arc.project) && !(home && arc.project != project.id()));
+    arcs.retain(|arc| !out.contains(&arc.project));
+    // Picked as for any Task, so this Project's Arcs are woken as they
+    // would be, and then none of another Project's with `home`.
     let (first, then) = picked(&arcs, task, project.id());
+    let mine = |arc: &&ArcOf| !home || arc.project == project.id();
     let mut silent = false;
-    for arc in first {
+    for arc in first.into_iter().filter(mine) {
         silent |= !wake_one(project, agent, person, arc.project, wake(arc.task), rule).await;
     }
     if silent {
-        for arc in then {
+        for arc in then.into_iter().filter(mine) {
             wake_one(project, agent, person, arc.project, wake(arc.task), rule).await;
         }
     }
