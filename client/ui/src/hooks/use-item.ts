@@ -93,8 +93,7 @@ export function titleElsewhere(
         one.id === thread &&
         one.host !== host &&
         !one.archived &&
-        one.on === undefined &&
-        one.task !== false
+        one.on === undefined
     )
     if (one) return one.title
   }

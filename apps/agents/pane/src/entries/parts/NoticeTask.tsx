@@ -42,8 +42,8 @@ export function NoticeTask({ thread }: { thread: string }) {
     found.state === "ready" && !card ? thread : null,
     host
   )
-  if (listed) return <Title title={listed} />
-  if (!card || gone) return null
+  if (!card) return listed ? <Title title={listed} /> : null
+  if (gone) return null
   const title = (named.state === "ready" && named.view.title) || card.title
   const opens = openElsewhere(acts.openFrom, {
     project: card.project,
@@ -105,7 +105,7 @@ export function titleSource(
 
 /** The reads of Tasks under way, by engine: lines of the same Task share
  * one, as an Arc's chat has many, and a card's goes to every Project of the
- * Person on each of their machines; a line shown again after reads anew. */
+ * Person on that machine; a line shown again after reads anew. */
 const reads = new WeakMap<Engine, Map<string, Promise<ThreadList>>>()
 
 /** The Tasks `asked` of `project`: the same read under way, if there is

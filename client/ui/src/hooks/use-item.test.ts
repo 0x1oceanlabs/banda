@@ -35,18 +35,17 @@ test("what a Thread's Agent started is found in every Project, but not what anot
   expect(startedBy(lists({ p2: all.p2 }), "lead")).toBeUndefined()
 })
 
-test("the title of another machine's Task is found by its ID, in whichever Project lists it; not of one of the machine that asks, nor of what another App lists on one, nor of what is archived or no Task", () => {
+test("the title of another machine's Task is found by its ID, in whichever Project lists it; not of one of the machine that asks, nor of what another App lists on one, nor of one archived", () => {
   const all = lists({
     p1: [
       task("t1", { on: "agent", title: "its browser", host: "boxb" }),
-      task("shell", { task: false, host: "boxb" }),
       task("t3"),
       task("archived", { archived: true, host: "boxb" }),
     ],
     p2: [task("t1", { title: "The docs", host: "boxb", away: true })],
   })
   expect(titleElsewhere(all, "t1", undefined)).toBe("The docs")
-  for (const none of ["shell", "t3", "archived", "gone"])
+  for (const none of ["t3", "archived", "gone"])
     expect(titleElsewhere(all, none, undefined)).toBeUndefined()
   // As a Pane of boxb reads it: its own Tasks are not elsewhere, and this
   // machine's are.
