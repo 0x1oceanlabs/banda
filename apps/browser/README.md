@@ -224,7 +224,10 @@ PR.
     in the system's own password dialog, then Download. An Agent's call
     there asks in its Task, "Set up" or "Not now", and Settings →
     Browser has its row; on a machine with no screen session the step
-    stops with `banda browser setup` for a terminal. A
+    stops with `banda browser setup` for a terminal. The row calls
+    through a Project of that machine's, so a machine with no Project
+    shows none, and `banda browser setup` in a terminal sets it up there
+    (#5145). A
     Banda that carries no driver refuses `browser_open` in words.
   - A Person's Pane watches a machine's tab through `browser.watch`
     (ADR 0132, slice 2): a stream of the page's address and title, and
