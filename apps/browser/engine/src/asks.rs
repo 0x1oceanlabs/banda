@@ -83,6 +83,12 @@ pub(crate) type Go = Arc<
         + Sync,
 >;
 
+/// How long after the Person answered a Question its Project, opening
+/// again, still tells its Agent the answer was not done. An answer older than
+/// that is from a run long gone, whose Task went on without it: told now,
+/// it would only wake an Agent with nothing to do.
+const TOLD_WITHIN: i64 = 24 * 60 * 60 * 1000;
+
 /// The answers to the setup's Question.
 const SETUP_CHOICES: [Choice; 2] = [
     choice("set_up", "Set up", true),
@@ -135,6 +141,17 @@ struct State {
     open: HashMap<String, Open>,
     /// The Threads asked to set the browser up since the engine started.
     setups: HashMap<Uuid, SetupAsk>,
+    /// The Questions whose answer this run took, to say once its setup
+    /// ended or its tabs loaded, by their asks' IDs, until that is said.
+    took: HashMap<String, Took>,
+}
+
+/// Where an answer this run took stands.
+enum Took {
+    /// Its setup runs, or its tabs load.
+    Running,
+    /// Its words were not written: its Project says them as it opens again.
+    Unsaid(String),
 }
 
 /// What the Person said of the sites in the machine's tabs and of the
@@ -416,9 +433,9 @@ impl Asks {
         self.changed();
         let gone = gone
             .into_iter()
-            .map(|(agent, unasked)| (Participant::Agent(agent), unasked));
+            .map(|(agent, unasked)| (Participant::Agent(agent), Fact::Unasked(unasked)));
         let why = "a Question on a site whose tabs went stays open";
-        say_unasked(project, gone.collect(), why).await;
+        say_all(project, gone.collect(), why).await;
     }
 
     /// Asks the Person, in the Thread `thread` of `call`'s pass, to set
@@ -497,23 +514,80 @@ impl Asks {
         }
     }
 
-    /// Takes back each Question `project` still asked the Person as the
+    /// Says `told` to its Agent in `project` once `says` is known, which no
+    /// other answer waits for: in that Project as it is open then, which
+    /// may have closed and opened again meanwhile.
+    fn said_later(
+        self: &Arc<Self>,
+        project: &ModuleProject,
+        by: Participant,
+        told: Heard,
+        says: impl Future<Output = String> + Send + 'static,
+    ) {
+        let ask = told.ask.clone();
+        self.state().took.insert(ask.clone(), Took::Running);
+        let (this, project) = (self.clone(), project.id());
+        tokio::spawn(async move {
+            let says = says.await;
+            let open = this
+                .state()
+                .projects
+                .get(&project)
+                .and_then(|weak| weak.upgrade());
+            let text = says.clone();
+            let why = "an answer of the Person's was not said to its Agent";
+            let said = match open {
+                Some(project) => {
+                    let told = Fact::Heard(Heard { says, ..told });
+                    say_all(&project, vec![(by, told)], why).await
+                }
+                None => {
+                    tracing::warn!("{why}: its Project closed");
+                    false
+                }
+            };
+            let mut state = this.state();
+            if said {
+                state.took.remove(&ask);
+            } else {
+                state.took.insert(ask, Took::Unsaid(text));
+            }
+        });
+    }
+
+    /// Takes back each Question its Project still asked the Person as the
     /// engine started (#1949): what it was asked on ended with the run
     /// before, the machine's tabs and what was kept of the Person's lent
     /// ones, and so did the Once answers. Its Task waits for the Person no
-    /// more, and the Agent's next call asks again, once. One answered or
-    /// closed meanwhile is let be, and so is one this run asked, which it
-    /// keeps.
-    async fn take_back_before(&self, project: &ModuleProject) {
+    /// more, and the Agent's next call asks again, once. One closed
+    /// meanwhile is let be, and so is one this run asked, which it keeps.
+    ///
+    /// One answered and acked whose Agent was never told, as the run
+    /// before ended while its setup ran or its tabs loaded, or its words
+    /// were not written, is told Banda stopped before it was done (#1956),
+    /// if that was within [`TOLD_WITHIN`]. Only an answer at or
+    /// before `before`, the log's head before `heard` began, and not
+    /// `late`, was acked: `heard` gives the others, to be run. One this
+    /// run took it says itself, or, unwritten, says here in its own words.
+    async fn take_back_before(&self, heard: &Listener, before: i64, setups: Option<&Setups>) {
+        let Some(project) = heard.project() else {
+            return;
+        };
         let own = ["browser.asked", "browser.heard", "browser.unasked"];
-        let Some(own) = every(project, Some("browser"), &own, 0).await else {
+        let Some(own) = every(&project, Some("browser"), &own, 0).await else {
             return;
         };
         let mut open = BTreeMap::new();
         for event in own {
             match (Fact::read(&event), event.subject) {
                 (Some(Fact::Asked(asked)), Some(thread)) => {
-                    open.insert(asked.ask().to_owned(), (event.seq, thread, event.author));
+                    let ask = asked.ask().to_owned();
+                    // The site it asked of; none for the setup.
+                    let site = match asked {
+                        Asking::Site(asked) => Some(asked.site),
+                        Asking::Setup(_) => None,
+                    };
+                    open.insert(ask, (event.seq, thread, event.author, site));
                 }
                 (Some(Fact::Heard(Heard { ask, .. }) | Fact::Unasked(Unasked { ask, .. })), _) => {
                     open.remove(&ask);
@@ -527,25 +601,67 @@ impl Asks {
             return;
         };
         let kinds = ["question.answered", "question.closed"];
-        let Some(closes) = every(project, None, &kinds, first).await else {
+        let Some(closes) = every(&project, None, &kinds, first).await else {
             return;
         };
+        let (mut said, now) = (Vec::new(), banda_kernel::now_ms());
         for event in closes {
-            open.remove(event.payload["item"].as_str().unwrap_or_default());
+            let item = event.payload["item"].as_str().unwrap_or_default();
+            let Some((_, thread, _, site)) = open.remove(item) else {
+                continue;
+            };
+            let acked = event.seq <= before && !heard.late(&event);
+            let recent = now - event.at < TOLD_WITHIN;
+            if event.kind != "question.answered" || !acked || !recent {
+                continue;
+            }
+            let took = match self.state().took.get(item) {
+                Some(Took::Running) => continue,
+                Some(Took::Unsaid(says)) => Some(says.clone()),
+                None => None,
+            };
+            let says = match (took, site, event.payload["choice"].as_str()) {
+                (Some(says), ..) => says,
+                (None, None, Some("set_up")) => {
+                    // One that ended ready, its words unwritten, is ready.
+                    if setups.is_some_and(|setups| setups.now().ready) {
+                        READY.to_owned()
+                    } else {
+                        not_set_up("Banda stopped before the setup ended")
+                    }
+                }
+                (None, Some(site), Some(choice @ ("once" | "always"))) => {
+                    // Once ended with the run before.
+                    let again = if choice == "once" {
+                        ", and your Person is asked again"
+                    } else {
+                        ""
+                    };
+                    format!(
+                        "{site}: Banda stopped before its tabs loaded the address. Call again{again}."
+                    )
+                }
+                _ => continue,
+            };
+            let ask = item.to_owned();
+            said.push((event.author, Fact::Heard(Heard { thread, ask, says })));
         }
         // Read last: a Question asked meanwhile is kept before its fact.
         {
             let state = self.state();
             open.retain(|ask, _| !state.open.contains_key(ask));
         }
-        if open.is_empty() {
-            return;
+        if !said.is_empty() {
+            let why = "an Agent was not told that the engine restarted before its answer was done";
+            say_all(&project, said, why).await;
         }
-        let gone = open
-            .into_iter()
-            .map(|(ask, (_, thread, by))| (by, Unasked { thread, ask }));
-        let why = "the browser did not take back what it asked before";
-        say_unasked(project, gone.collect(), why).await;
+        if !open.is_empty() {
+            let gone = open
+                .into_iter()
+                .map(|(ask, (_, thread, by, _))| (by, Fact::Unasked(Unasked { thread, ask })));
+            let why = "the browser did not take back what it asked before";
+            say_all(&project, gone.collect(), why).await;
+        }
     }
 
     /// Takes each answer to a Question of its own, one at a time, until
@@ -557,13 +673,13 @@ impl Asks {
     pub(crate) async fn follow(
         self: Arc<Self>,
         mut heard: Listener,
+        before: i64,
         write: Option<Write>,
         setups: Option<Arc<Setups>>,
         go: Go,
     ) {
-        if let Some(project) = heard.project() {
-            self.take_back_before(&project).await;
-        }
+        self.take_back_before(&heard, before, setups.as_deref())
+            .await;
         loop {
             let event = match heard.next().await {
                 Ok(Some(event)) => event,
@@ -612,7 +728,7 @@ impl Asks {
                                 this.state().setups.insert(asked, SetupAsk::Told);
                                 says
                             };
-                            said_later(&project, event.author, heard(String::new()), says);
+                            self.said_later(&project, event.author, heard(String::new()), says);
                             None
                         }
                         Some(Open::Setup { thread: asked }) => (choice == "not_now").then(|| {
@@ -630,7 +746,7 @@ impl Asks {
                                 // The tabs load first, which no other
                                 // answer waits for; then it is said.
                                 let says = loaded(says, tabs, agent, go.clone());
-                                said_later(&project, event.author, heard(String::new()), says);
+                                self.said_later(&project, event.author, heard(String::new()), says);
                                 None
                             }
                             Some((says, _)) => Some(heard(says)),
@@ -711,32 +827,6 @@ fn unload(state: &mut State, tab: u32) -> bool {
     any
 }
 
-/// Says `told` to its Agent in `project` once `says` is known, which no
-/// other answer waits for.
-fn said_later(
-    project: &ModuleProject,
-    by: Participant,
-    told: Heard,
-    says: impl Future<Output = String> + Send + 'static,
-) {
-    let project = project.downgrade();
-    tokio::spawn(async move {
-        let says = says.await;
-        let Some(project) = project.upgrade() else {
-            return;
-        };
-        let told = Heard { says, ..told };
-        let said = project.write(move |tx| {
-            let thread = told.thread.clone();
-            tx.say(&Fact::Heard(told), Some(&thread), by)?;
-            Ok(())
-        });
-        if let Err(error) = said.await {
-            tracing::warn!(%error, "an answer of the Person's was not said to its Agent");
-        }
-    });
-}
-
 /// What the Agent is told once the Person allowed a site: `says`, and
 /// where each of `tabs` that waited to load an address went, which `go`
 /// takes there first.
@@ -765,36 +855,41 @@ async fn loaded(
     says
 }
 
+/// What the Agent is told of a setup that ended ready.
+const READY: &str = "Banda's browser is ready. Carry on.";
+
+/// What the Agent is told of a setup that did not end ready, and `why`.
+fn not_set_up(why: &str) -> String {
+    let why = why.trim_end_matches('.');
+    format!("Banda's browser was not set up: {why}. Carry on without it, or ask your Person.")
+}
+
 /// Runs the setup with `setups`, or waits for the one that runs, and says
 /// what the Agent is told once it ended.
 async fn set_up(setups: Option<&Arc<Setups>>) -> String {
-    let not = |why: &str| {
-        let why = why.trim_end_matches('.');
-        format!("Banda's browser was not set up: {why}. Carry on without it, or ask your Person.")
-    };
     let Some(setups) = setups else {
-        return not("this Banda does not carry it yet");
+        return not_set_up("this Banda does not carry it yet");
     };
     match setups.start() {
         Ok(_) => {}
         // One that runs already, as from Settings, is the one waited for.
         Err(refused) if refused.code == banda_kernel::Code::Conflict => {}
-        Err(refused) => return not(&refused.message),
+        Err(refused) => return not_set_up(&refused.message),
     }
     let ended = setups.ended().await;
     if ended.ready {
-        return "Banda's browser is ready. Carry on.".to_owned();
+        return READY.to_owned();
     }
     let stopped = ended.steps.iter().find_map(|step| step.note.as_deref());
     match (stopped, ended.output.lines().last()) {
         // The command that does it in a terminal, for the Agent to pass on.
-        (Some(why), Some(command)) => not(&format!(
+        (Some(why), Some(command)) => not_set_up(&format!(
             "{} (in a terminal {}, `{command}` does it)",
             why.trim_end_matches('.'),
             setups.on()
         )),
-        (Some(why), None) => not(why),
-        (None, _) => not("it was stopped"),
+        (Some(why), None) => not_set_up(why),
+        (None, _) => not_set_up("it was stopped"),
     }
 }
 
@@ -833,19 +928,27 @@ async fn asked_before(
     Ok(None)
 }
 
-/// Says `browser.unasked` of each Question `gone` names, its author the
-/// Agent that asked it; `why` what stays open when the log refuses.
-async fn say_unasked(project: &ModuleProject, gone: Vec<(Participant, Unasked)>, why: &str) {
-    let unasked = project.write(move |tx| {
-        for (by, unasked) in gone {
-            let thread = unasked.thread.clone();
-            tx.say(&Fact::Unasked(unasked), Some(&thread), by)?;
+/// Says each of `facts`, a `browser.heard` or `browser.unasked` about its
+/// Thread, with its author, and whether they were written; `why` what
+/// stays open when the log refuses.
+async fn say_all(project: &ModuleProject, facts: Vec<(Participant, Fact)>, why: &str) -> bool {
+    let said = project.write(move |tx| {
+        for (by, fact) in facts {
+            let thread = match &fact {
+                Fact::Heard(Heard { thread, .. }) | Fact::Unasked(Unasked { thread, .. }) => {
+                    Some(thread.clone())
+                }
+                _ => None,
+            };
+            tx.say(&fact, thread.as_deref(), by)?;
         }
         Ok(())
     });
-    if let Err(error) = unasked.await {
+    let said = said.await;
+    if let Err(error) = &said {
         tracing::warn!(%error, "{why}");
     }
+    said.is_ok()
 }
 
 /// Every fact of `project`'s log of `kinds`, of `module` when it names

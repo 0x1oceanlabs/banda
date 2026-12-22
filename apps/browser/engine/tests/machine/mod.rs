@@ -924,6 +924,11 @@ async fn a_site_with_no_rule_asks_the_person_in_the_task_and_their_answer_holds(
 
 /// The machine's engine started again over the same folders and log.
 async fn started_again(machine: Machine) -> Machine {
+    started_again_with(machine, Chromium::at(CHROMIUM.into())).await
+}
+
+/// [`started_again`], its machine's tabs in `chromium`.
+async fn started_again_with(machine: Machine, chromium: Arc<Chromium>) -> Machine {
     let Machine {
         root,
         owner,
@@ -935,7 +940,7 @@ async fn started_again(machine: Machine) -> Machine {
     // one started sooner leaves the Project closed.
     let mut tries = 0;
     let kernel = loop {
-        let kernel = tasks_kernel(root.path(), owner).await;
+        let kernel = tasks_with(root.path(), owner, chromium.clone()).await;
         let person = Participant::Person(owner);
         if kernel.follow(person, project).await.is_ok() {
             break kernel;
@@ -1026,7 +1031,6 @@ async fn a_question_asked_before_the_engine_started_again_is_taken_back() {
 /// shell's lines: with the Tasks' App to hear.
 #[cfg(target_os = "linux")]
 async fn unallowed(pkexec: &str) -> Machine {
-    use banda_browser::chromium::AppArmor;
     let root = tempfile::tempdir().unwrap();
     let at = |name: &str| root.path().join(name);
     std::fs::create_dir_all(at("profiles")).unwrap();
@@ -1050,14 +1054,8 @@ async fn unallowed(pkexec: &str) -> Machine {
         .join("chrome-headless-shell-linux64");
     std::fs::create_dir_all(&program).unwrap();
     std::fs::write(program.join("chrome-headless-shell"), "").unwrap();
-    let chromium = Chromium::pinned(&at("banda-dev"), pin, Some("linux64")).guarded_by(AppArmor {
-        restricts: at("restricts"),
-        profiles: at("profiles"),
-        pkexec: at("pkexec"),
-        parser: "/bin/true".into(),
-    });
     let owner = PersonId::new();
-    let kernel = tasks_with(root.path(), owner, Arc::new(chromium)).await;
+    let kernel = tasks_with(root.path(), owner, guarded(root.path())).await;
     let project = project(&kernel, owner, "Work").await;
     Machine {
         root,
@@ -1065,6 +1063,21 @@ async fn unallowed(pkexec: &str) -> Machine {
         kernel,
         project,
     }
+}
+
+/// The fetched Chromium of [`unallowed`]'s machine in `root`, which its
+/// system keeps the sandbox from.
+#[cfg(target_os = "linux")]
+fn guarded(root: &Path) -> Arc<Chromium> {
+    use banda_browser::chromium::AppArmor;
+    let at = |name: &str| root.join(name);
+    let chromium = Chromium::pinned(&at("banda-dev"), Pin::ours(), Some("linux64"));
+    Arc::new(chromium.guarded_by(AppArmor {
+        restricts: at("restricts"),
+        profiles: at("profiles"),
+        pkexec: at("pkexec"),
+        parser: "/bin/true".into(),
+    }))
 }
 
 #[cfg(target_os = "linux")]
@@ -1243,6 +1256,53 @@ async fn a_setup_that_stopped_or_not_now_tells_the_agent_and_its_task_is_not_ask
         );
     }
     assert_eq!(machine.facts("browser.asked").await.len(), 2);
+}
+
+/// A setup the Person said "Set up" to, still running as the engine
+/// stopped, never ends to tell its Agent: the engine started again tells
+/// it, once, and takes no answered Question back (#1956).
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_setup_the_engine_stopped_in_is_told_to_its_agent_as_it_starts_again() {
+    // The password dialog stays open.
+    let machine = unallowed("exec sleep 30").await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    refused(
+        machine.opens(by, thread).await,
+        Code::AppUnavailable,
+        SETUP_ASKED,
+    );
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    (machine.says("question.answered", thread, &id, Some("set_up"))).await;
+    for tries in 0.. {
+        if machine.setup("browser.setup").await["running"] == true {
+            break;
+        }
+        assert!(tries < 500, "the setup never ran");
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    // Its answer is acked just after the setup began.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(machine.facts("browser.heard").await.is_empty());
+
+    let root = machine.root.path().to_owned();
+    let machine = started_again_with(machine, guarded(&root)).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(heard.subject, Some(thread.to_string()));
+    assert_eq!(heard.author, Participant::Person(machine.owner));
+    assert_eq!(
+        heard.payload,
+        json!({
+            "thread": thread,
+            "ask": id,
+            "says": "Banda's browser was not set up: Banda stopped before the setup ended. Carry \
+                     on without it, or ask your Person.",
+        })
+    );
+    // The answer is not run again as well, nor taken back.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(machine.facts("browser.heard").await.len(), 1);
+    assert!(machine.facts("browser.unasked").await.is_empty());
 }
 
 impl Machine {

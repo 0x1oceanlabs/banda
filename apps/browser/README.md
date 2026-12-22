@@ -202,7 +202,10 @@ PR.
     ended (`machine/life.rs`, #2781), `browser.unasked` takes it back, and the
     Task asks no more (#1949). So does the engine as it starts, of each
     Question the run before still asked: what it was asked on ended with
-    that run, and the Agent's next call asks again, once. A machine's tab
+    that run, and the Agent's next call asks again, once. An answer the
+    run before took and never told, as it stopped while its setup ran or
+    its tabs loaded, the engine tells as it starts, within a day: Banda
+    stopped before it was done (#1956). A machine's tab
     ends with the Task that opened it: once that Task is deleted or
     archived (`thread.deleted`,
     `thread.archived`, heard as `task-ends`), the engine closes the
