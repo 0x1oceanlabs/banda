@@ -123,6 +123,10 @@ SSO and limits wait.
      says the state (ADR 0164, decision 8, as amended). Main still keeps
      the device key and hands it with each go, held in memory only, as
      above, and the page opens the road the engine names.
+   - _Extended 2026-12-22 by [ADR 0214](0214-an-invitation-lets-a-new-device-reach-a-machine-through-the-relay.md),
+     decision 2: to pair by an invitation through Banda's relay before
+     the account, the dialler's iroh key is the invitation's pass, also
+     as it asks again for a lost answer._
 
 5. **An invitation carries the key and the relay.** ADR 0152's link is
    `https://<door>/#<host key>.<secret>`; for a machine reached through a
@@ -135,6 +139,12 @@ SSO and limits wait.
      e-mail and a code) before the relay lets their device in (decision
      6). A link with no account stays for a tailnet's door and SSH, and
      for a team's own relay (decision 3).
+
+     _Extended 2026-12-22 by [ADR 0214](0214-an-invitation-lets-a-new-device-reach-a-machine-through-the-relay.md):
+     before the account, an owner's invitation lets a new device of the
+     owner in at Banda's relay for as long as it lasts. The link stays
+     the same._
+
    - An invitation is one thing with two carriers: this link, which an
      admin hands over, and the Banda account, which brings it by e-mail.
      What it carries is the same in both: the machine's host key, its
@@ -189,6 +199,9 @@ SSO and limits wait.
        ("By hand, the invitation next")):_ until the invitation is built,
        the list by hand holds a new phone's key too, as a phone pairs
        through the relay alone.
+     - _Extended 2026-12-22 by [ADR 0214](0214-an-invitation-lets-a-new-device-reach-a-machine-through-the-relay.md),
+       decisions 3 to 5:_ a machine tells the relay its open invitations'
+       passes too, in a list apart that no restart of the relay keeps.
    - A team's relay is the stock `iroh-relay` image with its own list of
      keys or hook, and works with no account (decision 3).
 
