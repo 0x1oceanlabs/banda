@@ -53,6 +53,23 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
   await page.getByRole("menuitem", { name: "Files" }).click()
   const border = card.getByRole("separator", { name: "The Agent's width" })
   await expect(border).toBeVisible()
+  // The title takes its hover cue only on focus. The same Files tab
+  // stays in front and changes its fill as the keys go across (#5092).
+  const title = card.locator('[data-form="lead"] h2 [role="button"]')
+  await title.hover()
+  // Headless Electron can move a pointer without supporting hover CSS.
+  const hover = await page.evaluate(() => matchMedia("(hover: hover)").matches)
+  const arrow = title.locator("svg")
+  const tab = card.locator('[data-tabs] [data-shown="true"]')
+  const fill = () => tab.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await expect(arrow).toHaveCSS("opacity", "0")
+  const active = await fill()
+  await page.keyboard.press("Alt+ArrowLeft")
+  await expect(arrow).toHaveCSS("opacity", hover ? "1" : "0")
+  await expect.poll(fill).not.toBe(active)
+  await page.keyboard.press("Alt+ArrowRight")
+  await expect(arrow).toHaveCSS("opacity", "0")
+  await expect.poll(fill).toBe(active)
   const marks = card.locator("[data-width-marks]")
   const held = marks.locator("[data-held]")
   const size = () =>
@@ -64,6 +81,19 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
     const { whole, agent } = await size()
     return Math.round((agent / whole) * 100)
   }
+  // The grip starts at the grid line, the tag straddles it (#5092).
+  const onLine = async () => {
+    const line = await card.evaluate(
+      (element) =>
+        element.getBoundingClientRect().left +
+        element.clientLeft +
+        parseFloat(getComputedStyle(element).gridTemplateColumns)
+    )
+    const grip = (await border.boundingBox())!
+    const tag = (await marks.locator("span").last().boundingBox())!
+    expect(Math.abs(grip.x - line)).toBeLessThan(1)
+    expect(Math.abs(tag.x + tag.width / 2 - line)).toBeLessThan(1)
+  }
   await expect(marks).toHaveCount(0)
 
   // Ten pixels short of a half it is at the half, and says so.
@@ -74,6 +104,7 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
   await expect(marks.locator("span").last()).toHaveText("1/2")
   await expect(held).toHaveCount(1)
   expect(await share()).toBe(50)
+  await onLine()
   await shoot("held")
   // Forty past it, it is where the hand is, and says its share.
   await to(whole / 2 + 80 - agent)
@@ -101,6 +132,7 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
   await expect(marks).toHaveAttribute("data-width-marks", "shown")
   await expect(marks.locator("span").last()).toHaveText("2/3")
   await expect.poll(share).toBe(67)
+  await onLine()
   await expect(marks).toHaveAttribute("data-width-marks", "gone")
   await page.keyboard.press("Alt+KeyR")
   await expect.poll(share).toBe(33)
