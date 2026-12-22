@@ -26,7 +26,12 @@ const updater = vi.hoisted(() => ({
   on: (() => {}) as unknown as EventEmitter["on"],
 }))
 const electron = vi.hoisted(() => ({ quit: vi.fn() }))
-const spawned = vi.hoisted(() => ({ calls: [] as string[][] }))
+const spawned = vi.hoisted(() => ({
+  calls: [] as string[][],
+  env: {} as NodeJS.ProcessEnv,
+  /** How `unshare -Ur true` ends. */
+  unshare: 0,
+}))
 vi.mock("electron-updater", () => ({
   autoUpdater: updater,
   Provider: class {},
@@ -34,13 +39,19 @@ vi.mock("electron-updater", () => ({
 vi.mock("electron", () => ({ app: electron }))
 vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
-  spawn: (_program: string, args: string[]) => {
+  spawn: (
+    _program: string,
+    args: string[],
+    options: { env: NodeJS.ProcessEnv }
+  ) => {
     spawned.calls.push(args)
+    spawned.env = options.env
     return { unref() {} }
   },
+  spawnSync: () => ({ status: spawned.unshare }),
 }))
 
-import { FELL_BACK, startOrScript } from "./after"
+import { FELL_BACK, startImageAgain, startOrScript } from "./after"
 import { appImageInstaller } from "./appimage"
 import type { Taking } from "./installer"
 
@@ -70,6 +81,7 @@ afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   chmodSync(apps, 0o755)
   rmSync(folder, { recursive: true, force: true })
 })
@@ -141,6 +153,55 @@ it("installing is one rename: the new file under its own name, listed, and the o
     join(apps, NEW),
     join(apps, OLD),
   ])
+})
+
+/** What a Banda started with `args` gives the AppImage it starts next,
+ * where `unshare -Ur true` ended with `unshare` as it started. */
+async function given(args: string[], unshare: number) {
+  const { argv } = process
+  process.argv = ["/tmp/.mount_banda-a/banda-dev", ...args]
+  vi.stubEnv("APPIMAGE", join(apps, OLD))
+  spawned.unshare = unshare
+  vi.resetModules()
+  try {
+    const after = await import("./after")
+    // The system answers otherwise by now.
+    spawned.unshare = 0
+    after.startImageAgain(join(apps, OLD))
+    after.startAfterOr(join(apps, NEW), join(apps, OLD))
+  } finally {
+    process.argv = argv
+  }
+  // `bash -c SCRIPT PID`, then the files and the arguments.
+  return spawned.calls.map((call) => call.slice(3))
+}
+
+it("what starts next asks the system for Chromium's sandbox anew, where the system refused it", async () => {
+  expect(await given(["--no-sandbox", "--hidden", "a b"], 1)).toEqual([
+    [join(apps, OLD), "--hidden", "a b"],
+    [join(apps, NEW), join(apps, OLD), "--hidden", "a b"],
+  ])
+})
+
+it("a --no-sandbox the Person gave goes on to what starts next", async () => {
+  expect(await given(["--no-sandbox", "--hidden"], 0)).toEqual([
+    [join(apps, OLD), "--no-sandbox", "--hidden"],
+    [join(apps, NEW), join(apps, OLD), "--no-sandbox", "--hidden"],
+  ])
+})
+
+it("what starts next gets no folder of this AppImage, nor of those before it", () => {
+  const here = "/tmp/.mount_banda-b"
+  vi.stubEnv("APPDIR", here)
+  vi.stubEnv("PATH", `${here}:${here}/usr/sbin:/usr/bin:/home/me/bin`)
+  vi.stubEnv(
+    "LD_LIBRARY_PATH",
+    `${here}/usr/lib:/tmp/appimage_extracted_a/usr/lib`
+  )
+  startImageAgain(join(apps, OLD))
+  expect(spawned.env.PATH).toBe("/usr/bin:/home/me/bin")
+  expect(spawned.env).not.toHaveProperty("LD_LIBRARY_PATH")
+  expect(spawned.env).not.toHaveProperty("APPDIR")
 })
 
 it("a file the Person named keeps its name, and the one that ran moves aside", async () => {
