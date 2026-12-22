@@ -17,7 +17,7 @@ import { Button } from "@banda/ui/components/button"
 import { Spinner } from "@banda/ui/components/spinner"
 import { bringsFiles, dropped as brought } from "@banda/ui/lib/file-drag"
 import { FileUpIcon } from "lucide-react"
-import { siteOf } from "./desktop"
+import { siteOf } from "./address"
 import { OverPage, useAnswering } from "./PageDialog"
 import type { Picker } from "./use-watch"
 

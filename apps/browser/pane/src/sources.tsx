@@ -7,7 +7,7 @@ import type { FindProps, MenuRow, Source } from "@banda/ui/module"
 import { paneOf } from "@banda/ui/pane"
 import { AppWindowIcon, GlobeIcon } from "lucide-react"
 import { isAddress, useAddressOf } from "./address"
-import { siteOf } from "./desktop"
+import { siteOf } from "./address"
 import { siteArgsOf, sitePane } from "./SitePane"
 
 export const webSource: Source = {

@@ -27,10 +27,10 @@ import { useScope } from "@banda/ui/hooks/use-scope"
 import { zoomHandlers } from "@banda/ui/hooks/use-zoom"
 import { definePane, HOLDS, type PaneProps } from "@banda/ui/pane"
 import { AppWindowIcon, ExternalLinkIcon, RotateCwIcon } from "lucide-react"
-import { siteOf } from "./desktop"
+import { siteOf } from "./address"
 import { usePageKeys } from "./host"
 import { actionOf, BROWSER, type Does } from "./keys"
-import { PageDialogOver } from "./PageDialog"
+import { PageDialogOver } from "./PersonPage"
 import {
   BLANK,
   drop,
