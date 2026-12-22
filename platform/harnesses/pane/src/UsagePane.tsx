@@ -75,12 +75,14 @@ function UsagePane({
 }: PaneProps<UsageArgs>) {
   const { tab, period } = { ...START, ...args }
   const now = useNow(MINUTE)
-  const { observers, limits, usage, accounts, plans, missing } = useReadings(
-    engine,
-    machines,
-    tab === "limits" ? undefined : period,
-    now
-  )
+  const { observers, limits, usage, accounts, plans, missing, offline } =
+    useReadings(
+      engine,
+      machines,
+      tab === "limits" ? undefined : period,
+      now,
+      args.machine
+    )
   // Keep the header mounted as the machine changes. The filter belongs
   // to a single scope, including the distinction between here and all.
   const across = !!machines?.length
@@ -132,10 +134,13 @@ function UsagePane({
             role="status"
             className="mx-auto mb-3 max-w-2xl text-meta wrap-anywhere text-warning"
           >
-            Partial · {missing.join(" · ")}
+            {across && "Partial · "}
+            {missing.join(" · ")}
           </p>
         )}
-        {tab === "limits" ? (
+        {offline ? (
+          <Quiet>No reading for this view while the machine is away.</Quiet>
+        ) : tab === "limits" ? (
           <LimitsTab {...limits} now={now} />
         ) : (
           <>
@@ -151,9 +156,6 @@ function UsagePane({
                       key={account.id}
                       account={account}
                       on={on.has(account.id)}
-                      sameName={accounts.some(
-                        (a) => a !== account && a.name === account.name
-                      )}
                       onClick={() => {
                         if (on.has(account.id) && on.size === 1) return
                         const next = new Set(
@@ -211,12 +213,10 @@ function UsagePane({
 function Toggle({
   account,
   on,
-  sameName,
   onClick,
 }: {
   account: Account
   on: boolean
-  sameName: boolean
   onClick: () => void
 }) {
   return (
@@ -232,9 +232,9 @@ function Toggle({
     >
       <Dot account={account} on={on} />
       <span className="wrap-anywhere">{account.name}</span>
-      {(account.machine || sameName) && (
+      {account.machine && (
         <span className="wrap-anywhere text-muted-foreground">
-          {account.machine ?? account.id}
+          {account.machine}
         </span>
       )}
     </button>

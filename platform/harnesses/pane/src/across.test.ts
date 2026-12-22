@@ -2,7 +2,7 @@ import type { Engine } from "@banda/contract"
 import type { UsageNow, UsageRow } from "@banda/contract/harnesses"
 import { DAY } from "@banda/ui/lib/words"
 import { expect, test, vi } from "vitest"
-import { type Machine, combine, idOn, lastDay } from "./across"
+import { type Machine, combine, commonUntil, idOn, lastDay } from "./across"
 import {
   accountsOf,
   breakdown,
@@ -54,7 +54,13 @@ function report(...rows: UsageRow[]): UsageNow {
 }
 
 test("only common sessions need detail, both continuations count and a filter can leave either copy", async () => {
-  const header = request("common")
+  const header = (extra: number) => ({
+    ...request("common"),
+    total: {
+      sessions: 1,
+      ...totalOf([request("common"), request("common", extra)]),
+    },
+  })
   const left = vi
     .fn()
     .mockResolvedValue(
@@ -69,8 +75,8 @@ test("only common sessions need detail, both continuations count and a filter ca
   const there = machine("there", right)
   const joined = await combine(
     [
-      { machine: here, usage: report(header, header, request("mine")) },
-      { machine: there, usage: report(header, request("common", 120)) },
+      { machine: here, usage: report(header(100), request("mine")) },
+      { machine: there, usage: report(header(120)) },
     ],
     []
   )
@@ -171,6 +177,39 @@ test("a changed journal, an old engine and disabled reading leave a named gap, n
   )
 })
 
+test.each([
+  { harness: "reassigned" },
+  { day: 9 * DAY },
+  { model: "another" },
+  { total: { ...request("s").total, cost_usd: 3 } },
+])(
+  "a detail row that changed its group or cost is refused (%j)",
+  async (change) => {
+    const call = vi
+      .fn()
+      .mockResolvedValue(report({ ...request("s", 100, "shared"), ...change }))
+    const good = vi.fn().mockResolvedValue(report(request("s", 100, "shared")))
+    const result = await combine(
+      [
+        { machine: machine("here", good), usage: report(request("s")) },
+        { machine: machine("arc", call), usage: report(request("s")) },
+      ],
+      []
+    )
+    expect(result.missing).toEqual(["arc · Journals changed during the read"])
+    expect(result.usage?.total.cost_usd).toBe(1)
+  }
+)
+
+test("one common end for a slow clock ignores a host that is away", () => {
+  const arc = machine("arc")
+  Object.assign(arc.engine, { offset: -2000.5, roundTrip: 41 })
+  expect(commonUntil([machine("here"), arc], 10_000)).toBe(7979)
+  expect(commonUntil([machine("here"), { ...arc, away: true }], 10_000)).toBe(
+    10_000
+  )
+})
+
 test("the bar uses a common rolling interval, skips the offline engine and marks missing reads", async () => {
   const local = vi.fn().mockResolvedValue(report(request("mine")))
   const other = vi.fn()
@@ -188,6 +227,15 @@ test("the bar uses a common rolling interval, skips the offline engine and marks
   })
   expect(other).not.toHaveBeenCalled()
   expect(lastDayWords(day)).toContain("Partial")
+  other.mockResolvedValue(report(request("arc", 200)))
+  const remote = await lastDay(
+    machine("here", local).engine,
+    [{ ...away, away: false }],
+    11 * DAY,
+    true
+  )
+  expect(local).toHaveBeenCalledTimes(1)
+  expect(lastDayWords(remote)).toBe("Last 24h · 200 tokens · $2.00 · Partial")
 })
 
 test("both intervals ask for sessions; missing history leaves the current interval available", async () => {

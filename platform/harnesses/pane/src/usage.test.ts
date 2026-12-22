@@ -115,6 +115,14 @@ test("each account keeps its emblem's colour, whatever else is shown", () => {
   ])
 })
 
+test("two accounts of the same name on one machine keep their local IDs in filters and charts", () => {
+  const accounts = accountsOf(
+    answer([view("one", "Work", "codex"), view("two", "Work", "codex")]),
+    ["one", "two"]
+  )
+  expect(accounts.map((a) => a.name)).toEqual(["Work · one", "Work · two"])
+})
+
 test("the days are each account's values, an empty day too", () => {
   const accounts = accountsOf(list, ["claude", "work", "codex"])
   const days = daysOf(rows, accounts, COST, 10 * DAY + 5, 13 * DAY)

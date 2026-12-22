@@ -29,6 +29,7 @@ import {
   nextCard,
   offered,
   openTask,
+  pictures,
   type Window,
 } from "./window"
 
@@ -590,6 +591,14 @@ test("Usage opened from arc defaults to all machines, can pick either and marks 
   await expect(usage.getByText("Partial · arc is away")).toBeVisible()
   await expect(weekly).toHaveCount(0)
   await shot(page, "usage-all-away")
+  await arcs.click()
+  await expect(weekly).toHaveAttribute("aria-valuenow", "85")
+  await all.click()
+  arc!.blackhole(false)
+  await expect(weekly).toHaveAttribute("aria-valuenow", "85", {
+    timeout: 60_000,
+  })
+  await expect(usage.getByText("Partial · arc is away")).toHaveCount(0)
 })
 
 test("Usage shares a journal filter between Tokens and Cost, never with the same account IDs on another machine", async () => {
@@ -675,6 +684,21 @@ test("Usage counts a copied journal once and both continuations, with the same t
     usage.getByText("1 repeated request counted once.")
   ).toBeVisible()
   await shot(page, "usage-all-tokens")
+  if (SHOTS) await pictures(window!, "usage-all-tokens", [1440, 728, 390])
+  if (!atDoor()) {
+    // When the Window's own engine is silent, arc still has its 165k.
+    const pid = window!.engine()!
+    process.kill(pid, "SIGSTOP")
+    try {
+      await expect(usage.getByText(/^Partial · This .* is away/)).toBeVisible({
+        timeout: 60_000,
+      })
+      await expect(total).toHaveText("165k")
+    } finally {
+      process.kill(pid, "SIGCONT")
+    }
+    await expect(total).toHaveText("220k", { timeout: 30_000 })
+  }
   await usage.getByRole("tab", { name: "Cost" }).click()
   await expect(total).toHaveText("$1.55")
   await shot(page, "usage-all-cost")

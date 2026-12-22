@@ -280,18 +280,30 @@ export function mostRoomOf(
 /**
  * Each machine's accounts, an account once (ADR 0120, decision 5): one
  * signed in on two machines, the same Harness and the same address, is
- * one account with one set of Limits, and stands with the first machine
+ * one account with one set of Limits, and stands with the first live machine
  * that has it, as `also` leaves one entry of an account on one machine.
  * An account whose Harness says no address is its machine's own.
  */
 export function onceOf(
   machines: readonly (readonly Limits[])[],
-  shared?: (first: Limits, other: Limits) => void
+  {
+    away = [],
+    shared,
+  }: {
+    away?: readonly boolean[]
+    shared?: (first: Limits, other: Limits) => void
+  } = {}
 ): Limits[][] {
   const seen = new Map<string, { group: Limits[]; index: number }>()
-  return machines.map((limits) => {
-    const group: Limits[] = []
-    for (const each of limits) {
+  const groups: Limits[][] = machines.map(() => [])
+  // A cached copy can stand on its own. It must never displace a live
+  // account or replace its current values, even if its clock is ahead.
+  const order = machines
+    .map((_, i) => i)
+    .sort((a, b) => Number(!!away[a]) - Number(!!away[b]))
+  for (const i of order) {
+    const group = groups[i]!
+    for (const each of machines[i]!) {
       const email = each.email?.trim().toLowerCase()
       const key = email && JSON.stringify([harnessOf(each), email])
       const found = key ? seen.get(key) : undefined
@@ -305,6 +317,7 @@ export function onceOf(
       // Display the latest successful reading. Account identity, aliases
       // and the target of an action always stay with the first machine.
       if (
+        !away[i] &&
         each.windows.length &&
         !each.failed &&
         (!first.windows.length || (each.read_at ?? 0) > (first.read_at ?? 0))
@@ -319,8 +332,8 @@ export function onceOf(
         }
       }
     }
-    return group
-  })
+  }
+  return groups
 }
 
 /** "back in 1h 12m", for an account that is out; "out" when its reset is

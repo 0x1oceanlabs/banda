@@ -137,12 +137,17 @@ export function Spend({
               {unit(total.unpriced, "request")} unpriced
             </span>
           )}
+          {repeated > 0 && (
+            <>
+              {" "}
+              ·{" "}
+              <span>
+                {count(repeated)} repeated {unit(repeated, "request")} counted
+                once.
+              </span>
+            </>
+          )}
         </div>
-        {repeated > 0 && (
-          <span className="text-meta text-muted-foreground">
-            {count(repeated)} repeated {unit(repeated, "request")} counted once.
-          </span>
-        )}
         {delta !== undefined && usage.before && (
           <div
             className="ml-auto text-meta text-muted-foreground tabular-nums"
