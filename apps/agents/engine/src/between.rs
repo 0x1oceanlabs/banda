@@ -382,7 +382,9 @@ fn open(
     text: String,
 ) -> Result<Option<Opened>, Error> {
     let held = store::evidence::<Evidence>(tx.sql(), thread)?;
-    if !held.is_some_and(|held| session.kept_in(&held)) || crate::marks::is_closed(tx.sql(), thread)? {
+    if !held.is_some_and(|held| session.kept_in(&held))
+        || crate::marks::is_closed(tx.sql(), thread)?
+    {
         return Ok(None);
     }
     let by = Participant::Agent(agent);

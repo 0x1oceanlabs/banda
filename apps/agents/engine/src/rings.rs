@@ -10,9 +10,10 @@
 //! window's teller and the phone's push, which read the owner's line,
 //! follow it.
 
+use crate::marks::{ArchiveAsk, Caller};
 use crate::model::{ListedThread, Ring, ThreadId};
 use crate::{starters, store};
-use banda_kernel::{Error, Participant, PersonId};
+use banda_kernel::{Error, Participant, PersonId, Tx};
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -115,11 +116,18 @@ pub fn closes_shared(sql: &Connection, listed: &ListedThread) -> Result<bool, Er
     Ok(listed.closable() && shared(sql, listed.thread.id)?)
 }
 
+/// Archives a Task as [`crate::marks::archive`] does, which a close asks
+/// whether two Persons wrote in it (#3425).
+pub fn archive(tx: &mut Tx<'_>, caller: Caller, ask: ArchiveAsk) -> Result<(), Error> {
+    let shared = ask.close && shared(tx.sql(), ask.thread)?;
+    crate::marks::archive(tx, caller, ask, shared)
+}
+
 /// Of `threads`, those [`closes_shared`] says, as a list says what its
 /// reader may do.
-pub fn shared_of(
+pub fn shared_of<'a>(
     sql: &Connection,
-    threads: &[ListedThread],
+    threads: impl IntoIterator<Item = &'a ListedThread>,
 ) -> Result<std::collections::HashSet<ThreadId>, Error> {
     let mut found = std::collections::HashSet::new();
     for thread in threads {

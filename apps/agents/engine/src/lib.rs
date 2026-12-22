@@ -1582,11 +1582,8 @@ impl Agents {
             let arcs = (unread, reader.person());
             let arc = wakes::reading(sql, author.agent())?;
             // Who wrote is asked only where its reader may close (#3425).
-            let shared = if manages == Some(true) && !short {
-                rings::shared_of(sql, &threads)?
-            } else {
-                Default::default()
-            };
+            let closes = manages == Some(true) && !short;
+            let shared = rings::shared_of(sql, threads.iter().filter(|_| closes))?;
             Ok((threads, went, arcs, asked, (arc, shared)))
         };
         let (at, (mut threads, went, arcs, asked, (arc, shared))) =
@@ -2137,7 +2134,6 @@ impl Agents {
     ) -> Result<Forked, Refusal> {
         let author = call.participant();
         call.command(move |tx| {
-            // A closed Task's session takes nothing, by a side chat neither.
             marks::open(tx.sql(), thread)?;
             rewinding::side_chat(tx, author, thread)
         })
@@ -2148,7 +2144,6 @@ impl Agents {
         let author = call.participant();
         call.command(move |tx| {
             let thread = rewind(tx, author, turn)?;
-            // Nor is a closed Task cut back (#3425): this write goes.
             marks::open(tx.sql(), thread)?;
             divider::rewound(tx.sql(), thread)?;
             marks::rewound(thread, tx.sql())
@@ -2331,15 +2326,9 @@ impl Agents {
         // The kernel lets an Agent through only in a trusted Project.
         let caller = marks::caller(&call);
         let (project, thread, close) = (call.project().id(), ask.thread, ask.close);
-        call.command(move |tx| {
-            // Whether two Persons wrote in it, which a close asks (#3425).
-            let shared = close && rings::shared(tx.sql(), thread)?;
-            marks::archive(tx, caller, ask, shared)
-        })
-        .await?;
-        // Closed, its session goes, and what its Harness would go on with by
-        // itself with it; once it is reopened, its next message picks the
-        // session up again (#3425).
+        call.command(move |tx| rings::archive(tx, caller, ask))
+            .await?;
+        // Closed, its session goes until it is reopened (#3425).
         if close {
             self.live.forget_thread(project, thread).await;
         }
