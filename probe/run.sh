@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One run: probe/run.sh off|on|long. off and on walk the same way with
+# One run: probe/run.sh off|on|long|switches. off and on walk the same way with
 # Sharing off and on; long leaves Banda alone past an hourly look.
 set -uo pipefail
 P=/root/probe; S=$1; V=0.5693.0; here=$(cd "$(dirname "$0")" && pwd)
@@ -14,12 +14,16 @@ sha256sum /home/person/banda.AppImage > $P/sha256; chown person /home/person/ban
 ls -la /home/person /home/person/.config > $P/home.txt; chown -R person: /home/person
 (person Xvfb :99 -screen 0 1440x1000x24 > $P/xvfb.log 2>&1 < /dev/null &); sleep 2
 
+if [ "$S" = switches ]; then   # the fetches turned off before the first start
+  person mkdir -p .config/banda; echo 'updates = "off"' | person tee .config/banda/machine.toml >/dev/null; echo 'blocker = false' | person tee .config/banda/browser.toml >/dev/null
+fi
 phase 1-first-launch
 (person ./banda.AppImage --remote-debugging-port=9222 > $P/banda.log 2>&1 < /dev/null &)
 for _ in $(seq 90); do curl -s -o /dev/null http://127.0.0.1:9222/json/version && break; sleep 1; done
 sleep 25; drive shot=1-first
 phase 2-idle
 if [ "$S" = long ]; then sleep 4200; drive shot=2-idle; phase end; exit 0; fi
+if [ "$S" = switches ]; then sleep 150; drive shot=2-idle; call updates.state '{}' >/dev/null; call keys.settings '{}' >/dev/null; phase end; exit 0; fi
 sleep 80
 
 phase 3-project
