@@ -38,6 +38,10 @@ beforeAll(() => {
   program("banda-fake-agent")
 })
 
+// Each test starts an engine and waits by the clock, some for several
+// answers a second late: on a busy runner that passes vitest's 5 s (#1287).
+vi.setConfig({ testTimeout: 15_000 })
+
 let dir: string
 let engine: ChildProcess | null = null
 let client: Engine | null = null
@@ -1294,8 +1298,7 @@ test("a call and a stream that act, on their way as their machine goes, end as o
   expect(asked("git.init")).toHaveLength(1)
   expect(asked("git.act")).toHaveLength(1)
   expect(commit).toHaveLength(1)
-  // Each round trip takes a second.
-}, 15_000)
+})
 
 test("an act on its way as the link to this machine's own engine breaks fails as one that may have run, with Lost, and is not asked again once it is back", async () => {
   noting()
