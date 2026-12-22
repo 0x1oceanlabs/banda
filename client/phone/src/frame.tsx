@@ -439,9 +439,10 @@ function Tasks({
   const said = linksSaid(reached, link.why())
   const [stand, setStand] = useState<Stand>()
   const [asking, setAsking] = useState(false)
+  const system = stand === "denied" || stand === "on"
   const turnOn = () => {
     if (asking) return
-    if (stand === "denied" || stand === "on") {
+    if (system) {
       void Linking.openSettings().catch(() => undefined)
       return
     }
@@ -561,7 +562,7 @@ function Tasks({
         {connected?.name ? (
           <View style={styles.joined}>
             <Text style={styles.joinedName}>{connected.name}</Text>
-            <Text style={styles.noticeText}>{joinedSaid.link(true)}</Text>
+            <Text style={styles.noticeText}>{joinedSaid.connected}</Text>
           </View>
         ) : null}
         <Text style={styles.how}>{joinedSaid.asks}</Text>
@@ -688,7 +689,13 @@ function Tasks({
               publicKey={link.key}
               notices={
                 stand && stand !== "none"
-                  ? { stand, turnOn, asking }
+                  ? {
+                      label: system
+                        ? settingsSaid.notifications
+                        : joinedSaid.on,
+                      onPress: turnOn,
+                      asking,
+                    }
                   : undefined
               }
               onPair={onPair}

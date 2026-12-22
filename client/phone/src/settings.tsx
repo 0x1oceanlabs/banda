@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Glass } from "./glass"
 import { Dot, Icon } from "./icons"
 import { dim, sheet, size, type, useLook, weight } from "./look"
-import { joinedSaid, listSaid, settingsSaid as said } from "./words"
+import { listSaid, settingsSaid as said } from "./words"
 
 /** The relay's manual list takes a public key in hex (ADR 0177).
  * Only show it on request, including before the first pairing. */
@@ -52,8 +52,8 @@ export function Settings({
   machines: readonly { name: string; open: boolean }[]
   publicKey: string
   notices?: {
-    stand: "ask" | "later" | "on" | "denied"
-    turnOn: () => void
+    label: string
+    onPress: () => void
     asking: boolean
   }
   onPair: () => void
@@ -98,17 +98,13 @@ export function Settings({
                 <Pressable
                   accessibilityRole="button"
                   disabled={notices.asking}
-                  onPress={notices.turnOn}
+                  onPress={notices.onPress}
                   style={({ pressed }) => [
                     styles.row,
                     pressed && styles.pressed,
                   ]}
                 >
-                  <Text style={styles.label}>
-                    {notices.stand === "on" || notices.stand === "denied"
-                      ? said.notifications
-                      : joinedSaid.on}
-                  </Text>
+                  <Text style={styles.label}>{notices.label}</Text>
                 </Pressable>
               </View>
             </>

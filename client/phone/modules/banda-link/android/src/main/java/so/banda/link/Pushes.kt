@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import java.io.File
 import org.json.JSONObject
 import so.banda.link.uniffi.linkPushOpened
 
@@ -42,7 +43,7 @@ class Pushes : FirebaseMessagingService() {
     val scope = PushKeys.scope(filesDir) ?: return
     // A pairing is private to one Person. An old address might still
     // receive a push while its return is waiting for the gateway.
-    val grant = runCatching { JSONObject(java.io.File(filesDir, "push.json").readText()) }.getOrNull()
+    val grant = runCatching { JSONObject(File(filesDir, "push.json").readText()) }.getOrNull()
     if (grant?.optString("scope") != scope || grant.optString("said") != "on") return
     val said = try {
       PushKeys.kept(filesDir, scope)?.let { JSONObject(linkPushOpened(it, sealed)) }
@@ -58,7 +59,7 @@ class Pushes : FirebaseMessagingService() {
 
   // The token itself stays here. A frame asleep checks on its next wake.
   override fun onNewToken(token: String) {
-    changed?.invoke()
+    runCatching { changed?.invoke() }
   }
 
   companion object {
@@ -74,9 +75,11 @@ class Pushes : FirebaseMessagingService() {
     private const val BY = "so.banda.push.by"
     private const val AT = "so.banda.push.at"
 
+    fun opens(intent: Intent) = intent.action == OPENS && intent.hasExtra(TO)
+
     /** Only the notice's action carries a destination, and only once. */
-    fun tapped(intent: Intent, files: java.io.File): String? =
-      if (intent.action != OPENS || intent.getStringExtra(SCOPE) != PushKeys.scope(files)) null
+    fun tapped(intent: Intent, files: File): String? =
+      if (!opens(intent) || intent.getStringExtra(SCOPE) != PushKeys.scope(files)) null
       else intent.getStringExtra(TO)?.also { intent.removeExtra(TO) }?.ifEmpty { null }
 
     /** Whether this build has a push service: its settings are in the

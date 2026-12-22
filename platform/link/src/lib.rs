@@ -42,7 +42,7 @@ use tokio_tungstenite::tungstenite::http::HeaderValue;
 pub mod process;
 mod push;
 
-pub use push::{push_keys, push_opened, push_release, push_says, vapid};
+pub use push::{push_keys, push_opened, push_record, push_release, push_says, vapid};
 
 /// The one protocol the door speaks to a device that dials its key.
 pub const ALPN: &[u8] = b"banda/door/1";

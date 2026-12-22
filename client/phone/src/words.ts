@@ -211,9 +211,8 @@ export const boxSaid = {
 export const joinedSaid = {
   title: "This phone is in",
   sees: (machine: string | undefined) =>
-    `It sees the work on ${machine ?? "your machine"}.`,
-  /** Beside the machine's name: whether the link to it is open. */
-  link: (open: boolean) => (open ? "on" : "connecting"),
+    `It sees the work on ${machine || listSaid.yours}.`,
+  connected: "on",
   asks: "Let it tell you when an Agent needs you, finishes work or runs into a problem.",
   on: "Turn on notifications",
   later: "Not now",
