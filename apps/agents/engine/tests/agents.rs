@@ -26230,6 +26230,7 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
     let refused = forbidden(read(reads, &task, work.project).await);
     assert!(refused.contains("does not hear that Project"), "{refused}");
 }
+
 /// An Arc searches the messages of a Project it hears, by the rule it
 /// reads them by, and reads on from a hit whole (#4898): no hit in an
 /// Arc's Task there, none for an Agent that is no Arc, and no one asks
@@ -26243,8 +26244,11 @@ async fn an_arc_searches_a_project_it_hears_as_it_reads_it() {
     make_arc(&home, &arc, Some(vec![work.project])).await;
     let reads = agent_of(&view);
     let (task, _) = work.finish(None, "the heron nests by the mill").await;
-    let (of_arc, _) = work.finish(None, "the heron is the Arc's").await;
+    let (of_arc, first) = work.finish(None, "remember the heron is the Arc's").await;
     make_arc(&work, &of_arc, Some(vec![home.project])).await;
+    // Nor in its fork, which holds its conversation too.
+    let fork = json!({ "turn": first.turns[0].id });
+    (work.call(work.person(), "agents.fork", fork).await).unwrap();
     let search = |who| {
         let ask = json!({ "words": "heron", "project": work.project });
         home.call(who, "agents.search", ask)
@@ -26254,7 +26258,11 @@ async fn an_arc_searches_a_project_it_hears_as_it_reads_it() {
     let threads: Vec<&Value> = (found.as_array().unwrap().iter())
         .map(|hit| &hit["thread"])
         .collect();
-    assert_eq!(threads, [&json!(task)], "no hit in an Arc's Task there");
+    assert_eq!(
+        threads,
+        [&json!(task)],
+        "no hit in an Arc's Task there, nor its fork"
+    );
     let more = json!({ "entry": found[0]["item"] });
     let whole = read_across(&home, reads, &task, work.project, more).await;
     let whole = whole.unwrap()["whole"]["body"]["text"].clone();
