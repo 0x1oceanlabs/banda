@@ -2,7 +2,7 @@
  * The sidebar docked on the left (ADR 0025, decision 10): whether the
  * Person shows it and how wide they dragged it, both kept; and, in a
  * window too narrow for it beside one column, whether it shows over the
- * Strip for now.
+ * card for now.
  */
 import { useCallback, useEffect, useLayoutEffect, useState } from "react"
 import { useLookColumns } from "../look"
@@ -23,14 +23,14 @@ export function useDocked() {
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth)
   useLayoutEffect(() => {
     document.documentElement.style.setProperty(
-      "--sidebar-width",
+      "--sidebar-kept",
       `${sidebarWidth}rem`
     )
   }, [sidebarWidth])
   useEffect(() => keepSidebarWidth(sidebarWidth), [sidebarWidth])
   // Its edge dragged past the narrowest: letting go hides it.
   const [hiding, setHiding] = useState(false)
-  // Narrow, the window hides the sidebar and shows it over the Strip when
+  // Narrow, the window hides the sidebar and shows it over the card when
   // asked; wide, it keeps the Person's choice.
   const columnMin = useLookColumns().min
   const narrow = useNarrow(columnMin, sidebarWidth)

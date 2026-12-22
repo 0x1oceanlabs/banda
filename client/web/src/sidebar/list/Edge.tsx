@@ -40,11 +40,7 @@ export function Edge({
   const widestNow = () => widest(window.innerWidth / remInPx(), columnMin)
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const root = document.documentElement
-    // Drawn straight into the page while the pointer moves, once a frame,
-    // and kept on letting go: the Shell draws again only then.
-    const draw = (rem: number) =>
-      root.style.setProperty("--sidebar-width", `${rem}rem`)
+    const style = document.documentElement.style
     const px = remInPx()
     const most = widestNow()
     const near = magnet / px
@@ -58,7 +54,8 @@ export function Edge({
       now = { rem: dragged(rem, most, SET, near), hides }
       frame ||= onMove(() => {
         frame = 0
-        draw(now.rem)
+        // A key can change the kept width while the pointer is down.
+        style.setProperty("--sidebar-preview", `${now.rem}rem`)
         setDrag(now)
       })
     }
@@ -66,7 +63,7 @@ export function Edge({
       cancelFrame(frame)
       setDrag(undefined)
       if (now.hides) onHiding(false)
-      draw(keep && !now.hides ? now.rem : width)
+      style.removeProperty("--sidebar-preview")
       if (!keep) return
       if (now.hides) onHide()
       else onWidth(now.rem)
