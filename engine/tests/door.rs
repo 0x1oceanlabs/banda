@@ -3407,10 +3407,10 @@ async fn a_persons_marks_of_a_task_are_told_to_no_one_else() {
 /// What waits for each Person comes to their window in one stream,
 /// `calls.inbox` (P4-5b, #4967), as they read it themselves: Ann's marks of
 /// a Task say the owner's stream nothing at all, not even its row again,
-/// and a turn of it says its row to each, with their own marks alone. It
-/// says first which Apps' lists it carries. What a Project's Tasks do and
-/// what its terminals call for come only after its list. An Agent is sent
-/// to `tasks`.
+/// and a turn of it says its row to each, with their own marks alone.
+/// Each list says which Apps' lists it carries. What a Project's Tasks do
+/// and what its terminals call for come only after its list. An Agent is
+/// sent to `tasks`.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
@@ -3433,21 +3433,15 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     for session in [&mut owner, &mut ann] {
         let opened = called(session, inbox.clone()).await;
         assert_eq!(opened["ok"]["stream"], 7, "{opened}");
-        // Each Project's list, the first saying which Apps' lists it
-        // carries, then that they are all, then what its Tasks do and its
+        // Each Project's list, each saying which Apps' lists it carries,
+        // then that they are all, then what its Tasks do and its
         // terminals call for now.
         let first = heard_until(session, is("whole")).await;
-        assert_eq!(
-            piece(&first[0])["takes"],
-            json!(["agents", "terminal"]),
-            "{first:?}"
-        );
-        let later = |frame: &&Value| frame["data"].get("takes").is_some();
-        assert_eq!(
-            first.iter().filter(later).count(),
-            1,
-            "said once: {first:?}"
-        );
+        let says_takes = |frame: &Value| {
+            !is("listed")(frame) && !is("whole")(frame)
+                || frame["data"]["takes"] == json!(["agents", "terminal"])
+        };
+        assert!(first.iter().all(says_takes), "{first:?}");
         let (whole, lists) = first.split_last().unwrap();
         assert!(
             (lists.iter()).all(|frame| is("listed")(frame) || beside(frame)),

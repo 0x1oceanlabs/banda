@@ -60,11 +60,17 @@ impl Handed {
                 project,
                 module: TERMINAL.to_owned(),
                 list,
-                takes: None,
+                takes: takes(),
             })),
             _ => None,
         }
     }
+}
+
+/// Which Apps' lists the stream says, on each list and on `whole`: a
+/// window takes the others' from their own Watches.
+fn takes() -> Option<Vec<String>> {
+    Some(vec![AGENTS.to_owned(), TERMINAL.to_owned()])
 }
 
 /// How a piece an App says of a Project becomes a frame.
@@ -111,9 +117,6 @@ async fn follow(
     let mut said: HashMap<ProjectId, Said> = HashMap::new();
     let mut doing: HashMap<(ProjectId, &'static str), AbortHandle> = HashMap::new();
     let mut whole = false;
-    // Its first frame says which Apps' lists it carries: a window takes
-    // the others' from their own Watches.
-    let mut takes = Some(vec![AGENTS.to_owned(), TERMINAL.to_owned()]);
     loop {
         heard.catch_up(&mut lists).await;
         let listed: BTreeMap<ProjectId, Value> = (lists.lists())
@@ -144,14 +147,14 @@ async fn follow(
                         project,
                         module: AGENTS.to_owned(),
                         list,
-                        takes: None,
+                        takes: takes(),
                     });
                     if let Some(none) = &none {
                         pieces.push(Inbox::Listed {
                             project,
                             module: TERMINAL.to_owned(),
                             list: none.clone(),
-                            takes: None,
+                            takes: takes(),
                         });
                     }
                 }
@@ -162,15 +165,10 @@ async fn follow(
             let projects = said.keys().copied().collect();
             pieces.push(Inbox::Whole {
                 projects,
-                takes: None,
+                takes: takes(),
             });
         }
-        for mut piece in pieces {
-            if let Inbox::Listed { takes: first, .. } | Inbox::Whole { takes: first, .. } =
-                &mut piece
-            {
-                *first = first.take().or_else(|| takes.take());
-            }
+        for piece in pieces {
             if says.send(json!(piece)).await.is_err() {
                 return stop(doing);
             }

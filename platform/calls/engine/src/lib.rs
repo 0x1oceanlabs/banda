@@ -88,9 +88,10 @@ pub enum Inbox {
         project: ProjectId,
         module: String,
         list: Value,
-        /// Said on the stream's first frame alone: the Apps whose lists it
-        /// says. A reader takes the others' from their own Watches, and
-        /// from an inbox whose first frame does not say this, agents' alone.
+        /// The Apps whose lists the stream says, on each list and on
+        /// `whole`. A reader takes the others' from their own Watches, and
+        /// from an inbox that does not say this, one from before, agents'
+        /// alone.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         takes: Option<Vec<String>>,
@@ -127,9 +128,10 @@ pub enum Inbox {
     /// kept of another Project, from before the stream began, goes then.
     Whole {
         projects: Vec<ProjectId>,
-        /// Said on the stream's first frame alone: the Apps whose lists it
-        /// says. A reader takes the others' from their own Watches, and
-        /// from an inbox whose first frame does not say this, agents' alone.
+        /// The Apps whose lists the stream says, on each list and on
+        /// `whole`. A reader takes the others' from their own Watches, and
+        /// from an inbox that does not say this, one from before, agents'
+        /// alone.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         takes: Option<Vec<String>>,

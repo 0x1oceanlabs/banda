@@ -5,7 +5,7 @@
  * Project from the pieces (`Inboxed.take`); this keeps those, by module
  * and Project, and drops a Project the inbox says is no more.
  */
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Inbox } from "@banda/contract/calls"
 import type { Inboxed } from "@banda/ui/pane"
@@ -16,13 +16,11 @@ export type Viewed = { module: string; project: ProjectId; view: unknown }
 /** What each module keeps of each Project, by `module:project`. */
 export type Views = Readonly<Record<string, Viewed>>
 
-/** What an engine's inbox says: which modules' lists it carries, none
- * before it said anything, and what each keeps of each Project. */
-export type Heard = { takes?: ReadonlySet<string>; views: Views }
+/** What an engine's inbox says: which modules' lists it carries, and
+ * what each keeps of each Project. */
+export type Heard = { takes: ReadonlySet<string>; views: Views }
 
 const NONE: Views = {}
-
-const NOTHING: Heard = { views: NONE }
 
 /** How long an inbox its engine ended waits before it is asked again. */
 const AGAIN_MS = 2_000
@@ -68,25 +66,26 @@ function kept(views: Views, keeps: (viewed: Viewed) => boolean): Views {
     : Object.fromEntries(left)
 }
 
-/** Which of `modules` an inbox carries after `piece`, as its first frame
- * says: where that said none, it is one from before that said so, and
- * carries those every inbox says. */
+/** Which modules an inbox carries after `piece`, as each list and
+ * `whole` says: where one says none, it is from an engine from before,
+ * which carries those every inbox says (`always`). The same set while it
+ * says the same. */
 function takesAfter(
-  takes: ReadonlySet<string> | undefined,
+  takes: ReadonlySet<string>,
   piece: Inbox,
-  modules: ReadonlyMap<string, Inboxed>
+  always: readonly string[]
 ): ReadonlySet<string> {
-  // Said again as the client hears it anew on a reconnect, as the engine
-  // may be another.
-  if ("takes" in piece && piece.takes) return new Set(piece.takes)
-  if (takes) return takes
-  return new Set([...modules].filter(([, it]) => it.always).map(([id]) => id))
+  if (piece.type !== "listed" && piece.type !== "whole") return takes
+  const said = piece.takes ?? always
+  return said.length === takes.size && said.every((it) => takes.has(it))
+    ? takes
+    : new Set(said)
 }
 
 /**
- * What `engine`'s inbox says, while a module may take it: none before it
- * says anything, then which modules it carries, and each one's of each
- * Project as it changes. Heard again after a reconnect, each list
+ * What `engine`'s inbox says, while a module may take it: which modules
+ * it carries, until it says them those every inbox does, and each one's
+ * of each Project as it changes. Heard again after a reconnect, each list
  * replaces the one kept, and a Project the engine no longer lists goes
  * once it said them all (`whole`), so nothing shown blinks in between.
  */
@@ -95,6 +94,10 @@ export function useInbox(
   modules: ReadonlyMap<string, Inboxed>
 ): Heard {
   const hears = modules.size > 0
+  const always = useMemo(
+    () => [...modules].filter(([, it]) => it.always).map(([id]) => id),
+    [modules]
+  )
   const [heard, setHeard] = useState<{ engine: Engine } & Heard>()
   // Opened again as the engine ends it, as one that starts its inbox
   // after the window came.
@@ -102,29 +105,23 @@ export function useInbox(
   useEffect(() => {
     if (!hears) return
     let again: ReturnType<typeof setTimeout> | undefined
-    // What it carries is what this stream says first, as an engine that
-    // restarted may be another.
-    let first = true
     const stop = engine.stream(
       undefined,
       "calls.inbox",
       {},
-      (piece) => {
-        const fresh = first
-        first = false
+      (piece) =>
         setHeard((was) => {
           const before = was?.engine === engine ? was : undefined
           const views = taken(before?.views ?? NONE, piece, modules)
           const takes = takesAfter(
-            fresh ? undefined : before?.takes,
+            before?.takes ?? new Set(always),
             piece,
-            modules
+            always
           )
           return before && views === before.views && takes === before.takes
             ? before
             : { engine, views, takes }
-        })
-      },
+        }),
       // What it said stands, as last heard, until it says again.
       () => {
         again = setTimeout(() => setOpens((opens) => opens + 1), AGAIN_MS)
@@ -134,6 +131,10 @@ export function useInbox(
       clearTimeout(again)
       stop()
     }
-  }, [engine, hears, modules, opens])
-  return hears && heard?.engine === engine ? heard : NOTHING
+  }, [engine, hears, modules, always, opens])
+  const before = useMemo(
+    () => ({ takes: new Set(always), views: NONE }),
+    [always]
+  )
+  return hears && heard?.engine === engine ? heard : before
 }
