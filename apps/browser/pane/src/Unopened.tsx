@@ -1,7 +1,7 @@
 /** A page that did not open, said to the Person in its place (#2023): in
  * a machine's tab and in one of the window's own. */
 import { Button } from "@banda/ui/components/button"
-import { siteOf } from "./desktop"
+import { siteOf } from "./address"
 import { Words } from "./Glass"
 
 /** Why the page at `url` did not open on `on`, a machine's name or "this

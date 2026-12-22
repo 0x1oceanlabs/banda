@@ -378,6 +378,12 @@ PR.
     tab has the machine's icon, its address the machine's name. The Pane
     opens for another machine's Project while all its tabs are that
     machine's.
+    The Pane is one shell, `BrowserPane.tsx`, around the shown tab's
+    body: a page of the Person's (`PersonPage.tsx`) or a machine's tab
+    (`MachineTab.tsx`). What draws a machine's tab loads no value of
+    `./pages`, `./host`, `./desktop` or `electron`, so any client draws
+    it: `pane/src/architecture.test.ts` walks its imports, and its list
+    (`browser-machine-reach`) only falls (#5160).
   - Each of a Task's machine tabs is docked on its
     composer (#2030, part b): the browser's part of Threads' Slot
     `thread.docked` (`DockedTabs.tsx`, `docked-tabs.ts`). A tab is a Task's

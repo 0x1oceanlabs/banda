@@ -8,25 +8,24 @@
  * 0132, decision 6).
  */
 import {
+  type ReactNode,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react"
-import { type Engine, newId, type ProjectId, Refused } from "@banda/contract"
+import { type Engine, newId, type ProjectId } from "@banda/contract"
 import { BROWSER_FILE, type Browser as Settings } from "@banda/contract/browser"
 import type { SeenTab } from "@banda/contract/browser"
 import { type ProjectFile, useMachineOf } from "@banda/core/react"
-import { PageDialogOver } from "./PageDialog"
 import { Button } from "@banda/ui/components/button"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { PaneHeader } from "@banda/ui/components/pane-header"
-import { DrawnIn, TopLayer } from "@banda/ui/components/top-layer"
+import { TopLayer } from "@banda/ui/components/top-layer"
 import { useFile } from "@banda/ui/lib/look"
 import { cn } from "@banda/ui/lib/utils"
-import { definePane, HOLDS, type Listed, type PaneProps } from "@banda/ui/pane"
+import { definePane, HOLDS, type PaneProps } from "@banda/ui/pane"
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -38,11 +37,11 @@ import {
 } from "lucide-react"
 import { addressOf } from "./address"
 import { Address } from "./AddressField"
-import { Extensions, WEB_STORE } from "./Extensions"
-import type { SiteAnswer, Wait } from "./desktop"
+import { WEB_STORE } from "./Extensions"
+import type { SiteAnswer } from "./desktop"
 import { browserHost, usePageKeys } from "./host"
 import { useCovered } from "./keyboard"
-import { readMachineTabs, useLentAsk, useMachineTabs } from "./machine-tabs"
+import { readMachineTabs, useMachineTabs } from "./machine-tabs"
 import {
   knownPlace,
   MoreTabs,
@@ -61,28 +60,17 @@ import {
   LEND,
 } from "./keys"
 import { Downloads } from "./Downloads"
-import { AskSite, Driving, HandedOver, Stopped, Words } from "./Glass"
-import { LendButton, LentChip, LentMark } from "./Lend"
-import { said, Watched } from "./MachineView"
-import { MachineSheet, NewTab } from "./MachineTabs"
+import { LentMark } from "./Lend"
+import { useMachineTab } from "./MachineTab"
+import { said } from "./MachineView"
+import { stopIn, usePersonPage } from "./PersonPage"
+import { NewTab } from "./MachineTabs"
+import { allowSite, handBack, isOpen, threadOf, useLentTo } from "./threads"
 import {
-  allowSite,
-  answerSite,
-  handBack,
-  handBackThere,
-  isOpen,
-  threadOf,
-  useLentTo,
-  useTurnOf,
-} from "./threads"
-import {
-  ON_PAGE,
-  BLANK,
   drop,
   type Holder,
   hold,
   holdersChanged,
-  type Page,
   type PageState,
   pageAt,
   pageOf,
@@ -111,19 +99,11 @@ import {
   withoutTab,
   withTab,
 } from "./tabs"
-import {
-  NotAWebAddress,
-  Reloads,
-  THIS_DEVICE,
-  Unopened,
-  webAddress,
-} from "./Unopened"
-import { useWatch } from "./use-watch"
-import { YourFiles } from "./YourFiles"
-import { drives, leftFor, openedTab, waits } from "./watching"
+import { openedTab } from "./watching"
 import { usePhone } from "@banda/ui/hooks/use-phone"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { zoomHandlers } from "@banda/ui/hooks/use-zoom"
+import type { ZoomStep } from "@banda/ui/lib/zoom"
 
 /** A machine's name and icon, as its mark takes them. */
 export type Named = React.ComponentProps<typeof MachineMark>["named"]
@@ -380,15 +360,6 @@ function BrowserPane({
   )
 }
 
-/** The one wait a page shows of `waits`, while `driven` or not: a tab
- * handed to the Person is theirs; a site's question, then a stopped
- * Thread, show once no other drives the tab. */
-function shownOf(waits: readonly Wait[], driven: boolean): Wait | undefined {
-  const of = (reason: Wait["reason"]) =>
-    waits.find((wait) => wait.reason === reason)
-  return of("handoff") ?? (driven ? undefined : (of("site") ?? of("stopped")))
-}
-
 /** What the tabs show, and what they do. */
 export type TabsProps = {
   args: BrowserArgs
@@ -417,6 +388,58 @@ export type TabsProps = {
     { getting: boolean; driven: boolean; onStop: () => void } | undefined
 }
 
+/** A machine as the directory shows it: its name, and whether it is
+ * there. */
+export type At = NonNullable<ReturnType<typeof useMachineOf>>["shown"]
+
+/** Back, Forward and Reload. */
+type Step = "back" | "forward" | "reload"
+
+/**
+ * The shown tab as the Pane's shell asks it: a page of the Person's
+ * (`PersonPage.tsx`) or a machine's tab (`MachineTab.tsx`). The shell's
+ * buttons and keys go to it, and its parts take their places in the
+ * shell.
+ */
+export type Body = {
+  /** Whether the tab has its view: a page of the Person's, once made. */
+  made: boolean
+  /** What the address shows: whole where its site would not say enough. */
+  url: string
+  whole: boolean
+  /** Opens `to`, an address. */
+  open: (to: string) => void
+  /** The address gives the keys back. */
+  leave: () => void
+  /** Gives the keys to the tab, as it shows or its tile takes the focus;
+   * false where the address takes them. */
+  focus: () => boolean
+  /** Whether Back, Forward and Reload go anywhere now. */
+  can: Record<Step, boolean>
+  step: (to: Step) => void
+  loading: boolean
+  /** Its icon, where the Pane shows no tabs. */
+  icon: { state: PageState | undefined; getting?: boolean }
+  /** What ends the address: the lend, or the tab's machine. */
+  mark: ReactNode
+  /** The header's buttons of the tab's own. */
+  tools: ReactNode
+  /** Takes the slot's element. */
+  held: (element: HTMLDivElement | null) => void
+  /** The tab whose page the slot holds in the window's layer. */
+  holds?: string
+  inSlot: ReactNode
+  over?: ReactNode
+  watched?: TabsProps["watched"]
+  /** Closes the tab, where that is not the Pane's to do. */
+  close?: () => void
+  /** A key of the page's. */
+  key: (key: Exclude<Does, "address" | TabKey>) => void
+  zoom?: (step: ZoomStep) => void
+}
+
+/** The Pane's shell: its header, its tabs and the address, around the
+ * shown tab's body. */
 function Browser({
   engine,
   project,
@@ -473,184 +496,81 @@ function Browser({
   close: () => void
 }) {
   const root = useRef<HTMLDivElement>(null)
-  const slot = useRef<HTMLDivElement>(null)
   const address = useRef<HTMLInputElement>(null)
-  // The page is made once its tab shows with an address to open. A
-  // machine's tab has none: its machine has the page.
-  const { machine } = tab
-  const page = tab.url && machine === undefined ? pageOf(tab.id, tab.url) : null
-  const watch = useWatch(engine, project, machine, tab.id)
-  const { told, nowhere } = watch
   // The machine that has the Pane's Project, as the directory says.
   const at = useMachineOf(project, undefined)?.shown
-  const named = at?.named.name ?? "its machine"
   const phone = usePhone()
   const listed = useMachineTabs(engine, project)
-  // The field over a machine's picture that takes its keys.
-  const field = useRef<HTMLTextAreaElement | null>(null)
-  const keys = useCallback((element: HTMLTextAreaElement | null) => {
-    field.current = element
-  }, [])
   // A phone's keyboard covers the window's foot: the Pane keeps above it.
   const covered = useCovered()
-  const [sheet, setSheet] = useState(false)
-  /** An act on the machine's tab, by its method. */
-  const there = (
-    method: "browser.stop" | "browser.let_drive",
-    args: { tab: number }
-  ) => void said(engine.call(method, args, { project }))
-  /** An address the Person gave that the tab's machine will not open, as
-   * no web page's: said in the page's place, not in a toast (#4718). */
-  const [refused, setRefused] = useState<{
-    url: string
-    tab: number
-    from: string
-  } | null>(null)
-  /** The Person's last address, so a late refusal of an earlier one
-   * says nothing. */
-  const latest = useRef(0)
-  /** Takes the machine's tab to an address, or back, forward or reload. */
-  const navigate = (tab: number, to: string) => {
-    setRefused(null)
-    return engine.call("browser.navigate", { tab, to }, { project })
-  }
-  /** Takes the machine's tab back, forward or reload: not where its
-   * history goes nowhere, by a button, a key or a sheet. */
-  const go = (to: string) => {
-    if (machine !== undefined && !nowhere(to)) void said(navigate(machine, to))
-  }
-  // The tab keeps where its machine's page went, as a page's does.
-  useEffect(() => {
-    if (machine !== undefined && told.url) onPage(told.url, told.title)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- as it is told
-  }, [machine, told.url, told.title])
-  const turn = useTurnOf(told.driver?.agent)
-  // An Agent drives it only while its turn runs, and not a tab it handed
-  // over, was stopped in, or left for another (`leftFor`, #4268).
-  const driving =
-    (machine !== undefined &&
-      !told.handed &&
-      told.driver?.agent !== told.stopped &&
-      drives(told.driver, turn) &&
-      !leftFor(listed, machine, told.driver?.agent) &&
-      told.driver) ||
-    false
-  // The words go once the tab goes elsewhere or another tab shows.
-  if (refused && (refused.tab !== machine || refused.from !== told.url))
-    setRefused(null)
-  const live = machine !== undefined && told.phase === "live"
-  const place = watch.place
-  const held = useCallback(
-    (element: HTMLDivElement | null) => {
-      slot.current = element
-      place(element)
-    },
-    [place]
-  )
-  // The Pane draws again on any page's change (`watchPages`).
-  const state = page?.state ?? BLANK
-
-  useEffect(() => {
-    const element = slot.current
-    if (!page || !element) return
-    page.show(element, dimmed)
-    return () => page.release(element)
-  }, [page, dimmed])
-
-  // The page the Person looks at is the extensions' active tab.
-  const contents = page?.contents ?? null
-  const shown = shownOf(state.waits, state.driver !== null)
-  // A lent tab's site its Agent's Task asks for: the engine's Question,
-  // answered here or in the Task (#3027).
-  const lent = useLentAsk(project, contents)
-  useEffect(() => {
-    if (focused && contents !== null) browserHost()?.shown(contents)
-  }, [focused, contents])
-
-  // A tile that takes the focus gives it to its page, or to the address;
-  // so does a tab that comes to show. The first address typed in a tab
-  // made its page: it takes the keys.
-  const before = useRef({ tab: tab.id, page: page !== null })
-  useEffect(() => {
-    const was = before.current
-    before.current = { tab: tab.id, page: page !== null }
-    const switched = was.tab !== tab.id
-    if (page && !switched && !was.page) return page.focus()
-    if (!focused) return
-    if (!switched && root.current?.contains(document.activeElement)) return
-    if (page && !page.state.dialog) page.focus()
-    else if (!page && (machine === undefined || !tab.url))
-      address.current?.focus()
-    // A phone's keyboard comes up only where the page takes text.
-    // A dialog or a chooser over a machine's page keeps the focus it took.
-    else if (machine !== undefined && !phone && !waits(told))
-      field.current?.focus({ preventScroll: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the tab or the focus changes
-  }, [focused, page, tab.id, machine])
-
-  const open = (typed: string) => {
-    const to = addressOf(typed, settings.search)
-    if (machine !== undefined) {
-      const tab = machine
-      const one = ++latest.current
-      void said(
-        navigate(tab, to).catch((error: unknown) => {
-          // Any other refusal is a toast, as every act on the tab's is.
-          if (
-            !(error instanceof Refused) ||
-            error.refusal.code !== "invalid" ||
-            webAddress(to)
-          )
-            throw error
-          if (one === latest.current)
-            setRefused({ url: to, tab, from: told.url })
-        })
-      )
-    } else if (page) page.load(to)
-    else onOpen(to)
-  }
-
+  // A phone has one Pane and no tabs of its own: no row of them.
+  const tabsAt = phone ? undefined : knownPlace(settings.tabs)
+  const left = tabsAt === "left"
+  const under = tabsAt === "row"
   // Whether the Pane holds tabs of this device: in Banda's desktop window,
   // for a Project of this machine. Where it holds none, as for a Project
   // of another machine, a new tab is the machine's; where it holds them,
   // one on the machine is offered beside its own (#2739).
   const own = device && browserHost() !== undefined && !phone
   const onThere = at !== undefined && tabs.onThere
+  const person = usePersonPage({
+    engine,
+    project,
+    device,
+    tab,
+    tabs: tabs.args.tabs,
+    settings,
+    focused,
+    dimmed,
+    tabsAt,
+    onOpen,
+    onStore,
+    onThread,
+    onHandBack,
+    onSite,
+  })
+  const there = useMachineTab({
+    engine,
+    project,
+    tab,
+    tabs,
+    at,
+    listed,
+    phone,
+    focused,
+    across,
+    onPage,
+    onThread,
+    onThere,
+    close,
+  })
+  const body = there ?? person.body
+  const keep = person.body.held
+  const place = there?.held
+  const held = useCallback(
+    (element: HTMLDivElement | null) => {
+      keep(element)
+      place?.(element)
+    },
+    [keep, place]
+  )
 
-  // A tab of the Person's is lent to a Thread of the Pane's Project by
-  // their gesture, and taken back the same way (ADR 0083, decision 4):
-  // the picker or the chip's card shows meanwhile. Each is the shown
-  // tab's: another tab shown closes it. The picker its key opens has its
-  // first Thread ready for Enter.
-  const [popup, setPopup] = useState<{
-    tab: string
-    is: "pick" | "card"
-    byKey?: boolean
-  }>()
-  const lending = popup?.tab === tab.id ? popup.is : null
-  const setLending = (is: "pick" | "card" | null, byKey = false) =>
-    setPopup(is ? { tab: tab.id, is, byKey } : undefined)
-  const lendable = device && contents !== null
-  const lend = (thread: Listed | null) => {
-    setLending(null)
-    if (contents === null) return
-    const to = thread?.agent
-      ? { agent: thread.agent, thread: thread.id, project }
-      : null
-    // A lend main refuses is left unhandled, as a Problem (ADR 0039).
-    void browserHost()?.lend(contents, to)
-  }
-  // Its key lends the shown tab, or takes it back: pressed in the Pane,
-  // or in the page it shows. One from a page out of sight is no gesture
-  // on the tab that shows.
-  const lendKey = (_?: unknown, pressed?: Event) => {
-    const from = pressed?.target
-    if (pages.some((each) => each !== page && each.element === from))
-      return false
-    if (state.lent) lend(null)
-    else if (lendable) setLending("pick", true)
-    return true
-  }
+  // A tile that takes the focus gives it to its tab, or to the address;
+  // so does a tab that comes to show. The first address typed in a tab
+  // made its page: it takes the keys.
+  const before = useRef({ tab: tab.id, made: body.made })
+  useEffect(() => {
+    const was = before.current
+    before.current = { tab: tab.id, made: body.made }
+    const switched = was.tab !== tab.id
+    if (body.made && !switched && !was.made) return void body.focus()
+    if (!focused) return
+    if (!switched && root.current?.contains(document.activeElement)) return
+    if (!body.focus()) address.current?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the tab or the focus changes
+  }, [focused, body.made, tab.id, tab.machine])
+
+  const open = (typed: string) => body.open(addressOf(typed, settings.search))
 
   // The browser's keys (ADR 0071, decision 1): its scope is its tile,
   // and each of its tabs' pages, as a key may come from one out of sight.
@@ -661,17 +581,12 @@ function Browser({
       address.current?.focus()
       address.current?.select()
     } else if (isTabKey(key)) {
-      // A machine's tab closes on its machine, as by its button, and not
-      // under an Agent's hands.
-      if (key === "tab-close" && machine !== undefined) {
-        if (!driving) tabs.onClose(tabs.args.shown)
-      }
+      if (key === "tab-close" && body.close) body.close()
       // No key opens a tab of this device where the Pane holds none: a
       // new tab is the machine's there.
       else if (own || (key !== "tab-new" && key !== "tab-reopen")) onTabKey(key)
       else if (key === "tab-new" && onThere) onThere()
-    } else if (page) ON_PAGE[key](page)
-    else if (key !== "devtools") go(key === "reload-hard" ? "reload" : key)
+    } else body.key(key)
     return true
   }
   const scope = useScope(
@@ -680,12 +595,12 @@ function Browser({
       ...Object.fromEntries(
         BROWSER_KEYS.map((key) => [actionOf(key.does), () => does(key.does)])
       ),
-      ...zoomHandlers(BROWSER, (step) => page?.zoom(step)),
-      [LEND]: lendKey,
+      ...zoomHandlers(BROWSER, (step) => body.zoom?.(step)),
+      [LEND]: (_?: unknown, pressed?: Event) => person.lendKey(pressed),
     },
     { tile: true }
   )
-  const pages = tabs.args.tabs.flatMap((each) => pageAt(each.id) ?? [])
+  const { pages } = person
   const heldIds = pages.map((each) => each.id).join(" ")
   useEffect(() => {
     const elements = [root.current, ...pages.map((each) => each.element)]
@@ -694,28 +609,14 @@ function Browser({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the same pages
   }, [heldIds, scope])
 
-  // A phone has one Pane and no tabs of its own: no row of them.
-  const tabsAt = phone ? undefined : knownPlace(settings.tabs)
-  const left = tabsAt === "left"
-  const under = tabsAt === "row"
   const marked = {
     ...tabs,
     machine: at?.named,
     there: listed,
     onNew: own && tabs.onNew,
     onThere,
+    watched: body.watched,
   }
-  if (machine !== undefined)
-    marked.watched = {
-      getting: told.phase === "getting",
-      driven: driving !== false,
-      onStop: () => there("browser.stop", { tab: machine }),
-    }
-  // The tabs moving size the slot inside the Tile, which no Configure
-  // says: the page follows before the frame shows.
-  useLayoutEffect(() => {
-    page?.relaid()
-  }, [tabsAt, page])
   return (
     <div
       ref={root}
@@ -734,7 +635,7 @@ function Browser({
       >
         {tabsAt === "top" && <TabStrip {...marked} side="top" />}
         {phone ? (
-          <TabIcon state={page?.state} getting={marked.watched?.getting} />
+          <TabIcon {...body.icon} />
         ) : (
           <>
             <Button
@@ -742,10 +643,8 @@ function Browser({
               size="icon-xs"
               aria-label="Back"
               title="Back (Ctrl+[)"
-              disabled={
-                machine === undefined ? !state.back : !live || nowhere("back")
-              }
-              onClick={() => (page ? page.back() : go("back"))}
+              disabled={!body.can.back}
+              onClick={() => body.step("back")}
             >
               <ArrowLeftIcon />
             </Button>
@@ -754,12 +653,8 @@ function Browser({
               size="icon-xs"
               aria-label="Forward"
               title="Forward (Ctrl+])"
-              disabled={
-                machine === undefined
-                  ? !state.forward
-                  : !live || nowhere("forward")
-              }
-              onClick={() => (page ? page.forward() : go("forward"))}
+              disabled={!body.can.forward}
+              onClick={() => body.step("forward")}
             >
               <ArrowRightIcon />
             </Button>
@@ -768,11 +663,11 @@ function Browser({
               size="icon-xs"
               aria-label="Reload"
               title="Reload (Ctrl+R)"
-              disabled={machine === undefined ? !page : !live}
-              onClick={() => (page ? page.reload() : go("reload"))}
+              disabled={!body.can.reload}
+              onClick={() => body.step("reload")}
             >
               <RotateCwIcon
-                className={state.loading ? "animate-spin" : undefined}
+                className={body.loading ? "animate-spin" : undefined}
               />
             </Button>
           </>
@@ -788,94 +683,21 @@ function Browser({
               : // A machine's name at its end leaves the address its place.
                 cn(
                   "w-56 min-w-44 shrink-64",
-                  machine === undefined && "min-w-24 has-[input:focus]:min-w-44"
+                  !body.whole && "min-w-24 has-[input:focus]:min-w-44"
                 )
           )}
         >
           <Address
             key={tab.id}
             ref={address}
-            url={state.url || tab.url}
-            whole={machine !== undefined}
+            url={body.url}
+            whole={body.whole}
             onOpen={open}
-            onLeave={() =>
-              page
-                ? page.focus()
-                : !phone &&
-                  !waits(told) &&
-                  field.current?.focus({ preventScroll: true })
-            }
+            onLeave={body.leave}
           />
-          {machine !== undefined ? (
-            // Where a tab of the Person's has its lend: the machine this
-            // one is open on, said once.
-            at && (
-              <MachineMark
-                named={at.named}
-                form="full"
-                title={`This tab is open on ${at.named.name}`}
-                className="px-1 text-ui"
-              />
-            )
-          ) : state.lent ? (
-            <LentChip
-              agent={state.lent.agent}
-              open={lending === "card"}
-              onOpen={(open) => setLending(open ? "card" : null)}
-              onBack={() => lend(null)}
-              onThread={() => {
-                setLending(null)
-                onThread(state.lent!.agent)
-              }}
-            />
-          ) : (
-            lendable && (
-              <LendButton
-                project={project}
-                open={lending === "pick"}
-                byKey={popup?.byKey === true}
-                onOpen={(open) => setLending(open ? "pick" : null)}
-                onLend={lend}
-              />
-            )
-          )}
+          {body.mark}
         </div>
-        {phone && machine !== undefined && (
-          <button
-            type="button"
-            aria-label={`Tabs on ${named}: ${listed.length}`}
-            onClick={() => setSheet(true)}
-            className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-small border px-1 text-meta text-muted-foreground tabular-nums"
-          >
-            {listed.length}
-          </button>
-        )}
-        {phone && machine !== undefined && (
-          <MachineSheet
-            open={sheet}
-            onOpen={setSheet}
-            there={listed}
-            project={project}
-            machine={at?.named}
-            shown={machine}
-            live={live}
-            nowhere={nowhere}
-            onGo={go}
-            onWatch={tabs.onWatch}
-            onClose={tabs.onCloseThere}
-            onThere={onThere}
-          />
-        )}
-        {browserHost() && machine === undefined && (
-          <Extensions
-            tab={contents}
-            pinned={settings.pinned}
-            onStore={onStore}
-          />
-        )}
-        {machine !== undefined && (
-          <YourFiles given={told.given} machine={named} />
-        )}
+        {body.tools}
         <Downloads />
         {tabsAt && <TabsSwitch now={tabsAt} />}
       </PaneHeader>
@@ -889,103 +711,12 @@ function Browser({
         <div
           ref={held}
           // A machine's tab holds nothing in the window's layer.
-          {...(machine === undefined && { [HOLDS]: tab.id })}
+          {...(body.holds !== undefined && { [HOLDS]: body.holds })}
           className="relative min-w-0 flex-1 overflow-hidden"
         >
-          {machine === undefined ? (
-            <Notice state={state} page={page} url={tab.url} />
-          ) : (
-            <Watched
-              watch={watch}
-              across={across}
-              machine={named}
-              inPlace={
-                refused && (
-                  <NotAWebAddress
-                    url={refused.url}
-                    on={named}
-                    onBack={() => setRefused(null)}
-                  />
-                )
-              }
-              focused={focused}
-              away={at !== undefined && at.state.state !== "live"}
-              driving={driving}
-              keys={keys}
-              phone={phone}
-              onThread={onThread}
-              onReload={() => go("reload")}
-              onGone={() => tabs.onGone(tabs.args.shown)}
-              onStop={() => there("browser.stop", { tab: machine })}
-              onLet={() => there("browser.let_drive", { tab: machine })}
-              onSite={(question, answer) =>
-                void said(answerSite(engine, project, question, answer))
-              }
-              // A phone shows one Pane: the Person goes back to the Task
-              // that waited, and the tab stays open on its machine.
-              onHandBack={() =>
-                void said(
-                  handBackThere(engine, project, machine).then(() => {
-                    if (phone) close()
-                  })
-                )
-              }
-            />
-          )}
+          {body.inSlot}
         </div>
-        {page && <PageDialogOver page={page} focused={focused} />}
-        {page && state.driver && (
-          <DrawnIn element={page.over}>
-            <Driving
-              driver={state.driver}
-              onThread={onThread}
-              onStop={() => stopIn(contents, true)}
-            />
-          </DrawnIn>
-        )}
-        {/* One thing over the page: a wait of the tab's own, as a stop,
-            comes first, and the Question stays in the Task meanwhile. */}
-        {page && !shown && !state.driver && lent?.question && lent.asks && (
-          <DrawnIn element={page.over}>
-            <AskSite
-              agent={lent.driving?.agent ?? ""}
-              site={lent.asks}
-              onThread={onThread}
-              onAnswer={(answer) =>
-                void said(answerSite(engine, project, lent.question!, answer))
-              }
-            />
-          </DrawnIn>
-        )}
-        {page && shown && contents != null && (
-          <DrawnIn element={page.over}>
-            {shown.reason === "handoff" ? (
-              <HandedOver
-                agent={shown.agent}
-                why={shown.why}
-                onThread={onThread}
-                onDone={() => onHandBack(contents, shown.agent, shown.why)}
-              />
-            ) : shown.reason === "site" ? (
-              <AskSite
-                agent={shown.agent}
-                site={shown.site}
-                onThread={onThread}
-                onAnswer={(answer) =>
-                  onSite(contents, shown.agent, shown.site, answer)
-                }
-              />
-            ) : (
-              <Stopped
-                agent={shown.agent}
-                onThread={onThread}
-                onLet={() =>
-                  void browserHost()?.answered(contents, shown.agent)
-                }
-              />
-            )}
-          </DrawnIn>
-        )}
+        {body.over}
       </div>
     </div>
   )
@@ -1231,14 +962,6 @@ function TabItem({
   )
 }
 
-/** Stops what drives the page of `contents`: a Thread there alone, else
- * every session on it (ADR 0029, decision 4). */
-function stopIn(contents: number | null | undefined, thread: boolean) {
-  if (contents == null) return
-  if (thread) browserHost()?.release(contents)
-  else browserHost()?.stop(contents)
-}
-
 /** The mark of an Agent that drives the tab, a stop under the pointer.
  * A click stops it: in the window's tab a Thread there alone, else every
  * session on the tab ends (ADR 0029, decision 4); in a machine's, the
@@ -1258,35 +981,5 @@ function Driven({ words, onStop }: { words: string; onStop: () => void }) {
       <BotIcon className="group-hover/stop:hidden" />
       <SquareIcon className="hidden fill-current group-hover/stop:block" />
     </button>
-  )
-}
-
-/** What the slot says when no page shows in it. */
-function Notice({
-  state,
-  page,
-  url,
-}: {
-  state: PageState
-  page: Page | null
-  url: string
-}) {
-  if (!("banda" in window)) {
-    return (
-      <Words>The browser shows pages in Banda's desktop window only.</Words>
-    )
-  }
-  if (!url) return <Words>Search or type an address above.</Words>
-  const reload = () => page?.reload()
-  if (state.crashed)
-    return <Reloads onReload={reload}>This page crashed.</Reloads>
-  if (!state.failed) return null
-  return (
-    <Unopened
-      why={state.failed}
-      url={state.url}
-      on={THIS_DEVICE}
-      onReload={reload}
-    />
   )
 }

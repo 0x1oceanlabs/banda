@@ -6,7 +6,7 @@
  * `DockedTabs.tsx` draws it.
  */
 import type { SeenTab } from "@banda/contract/browser"
-import { siteOf } from "./desktop"
+import { siteOf } from "./address"
 
 /** The Task the docked tabs are of. */
 export type Task = {

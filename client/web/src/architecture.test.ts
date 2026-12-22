@@ -948,7 +948,6 @@ const LONG_SLACK = 50
 // list: ts-long-files
 const LONG_FILES: [string, number][] = [
   ["apps/agents/pane/src/thread/CrewPane.tsx", 1450],
-  ["apps/browser/pane/src/BrowserPane.tsx", 1300],
   ["apps/files/pane/src/TreePane.tsx", 1700],
   ["apps/terminal/pane/src/TerminalPane.tsx", 1250],
   ["client/core/src/hosts.ts", 1400],
@@ -967,7 +966,6 @@ const LONG_FILES: [string, number][] = [
 /** The step of the deep refactor plan that cuts a listed file, where it
  * names one: a failure says it. */
 const LONG_CUT_BY: Record<string, string> = {
-  "apps/browser/pane/src/BrowserPane.tsx": "P5-10",
   "client/desktop/src/hosts.ts": "P1-5",
   "client/web/src/settings/MachinesSettings.tsx": "P1-5",
   "client/web/src/tiling/model.ts": "P5-9",
