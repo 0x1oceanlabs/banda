@@ -288,8 +288,6 @@ test("combined limits keep local IDs and warning thresholds separate and hide a 
           ],
         },
       },
-      journal: { state: "loading" } as const,
-      period: undefined,
     },
   })
   const joined = limitsAcross([

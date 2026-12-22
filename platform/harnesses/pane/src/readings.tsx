@@ -26,12 +26,15 @@ import {
 import { harnessOf, onceOf } from "./limits"
 import { type Counted, type Period, accountsOf, counterFor } from "./usage"
 
-type Reading = {
+type LimitsReading = {
   list: AccountList | undefined
   limits: Live<LimitsNow>
+}
+
+type JournalReading = {
   journal: Live<Counted>
-  period?: Period
-  split?: boolean
+  period: Period
+  split: boolean
 }
 
 function Reader({
@@ -39,19 +42,24 @@ function Reader({
   period,
   now,
   across,
-  say,
+  onLimits,
+  onJournal,
 }: {
   engine: Engine
   period?: Period
   now: number
   across: boolean
-  say: (engine: Engine, reading: Reading) => void
+  onLimits: (engine: Engine, reading: LimitsReading) => void
+  onJournal: (engine: Engine, reading: JournalReading) => void
 }) {
   const list = useAccounts(engine)
   const limits = useLimitsLive(engine, now)
   useEffect(() => {
     void engine.call("harnesses.limits", { read: true }).catch(() => undefined)
   }, [engine])
+  useEffect(() => {
+    onLimits(engine, { list, limits })
+  }, [onLimits, engine, list, limits])
 
   const count = useMemo(
     () => counterFor((span) => engine.call("harnesses.usage", span), across),
@@ -79,12 +87,23 @@ function Reader({
   )
   const journal = useMachineLive(engine, source, now)
   useEffect(() => {
-    say(engine, { list, limits, journal, period, split: across })
-  }, [say, engine, list, limits, journal, period, across])
+    if (period && journal.state !== "loading")
+      onJournal(engine, { journal, period, split: across })
+  }, [onJournal, engine, journal, period, across])
   return null
 }
 
-type Seen = { machine: Machine; reading?: Reading }
+type Seen<T> = { machine: Machine; reading?: T }
+
+function readingsOf<T>(
+  machines: Machine[],
+  byEngine: Map<Engine, T>
+): Seen<T>[] {
+  return machines.map((machine) => ({
+    machine,
+    reading: byEngine.get(machine.engine),
+  }))
+}
 
 function unavailable<T>(machine: Machine, live?: Live<T>) {
   if (machine.away) return machine.name + " is away"
@@ -94,7 +113,7 @@ function unavailable<T>(machine: Machine, live?: Live<T>) {
 
 /** Never combine the same local ID across machines. Fold duplicate
  * logins only for Limits, retaining each machine's own journal in Cost. */
-export function limitsAcross(seen: Seen[]) {
+export function limitsAcross(seen: Seen<LimitsReading>[]) {
   const list: AccountList = { at: 0, accounts: [], harnesses: [] }
   const missing: string[] = []
   const origins = new Map<string, string[]>()
@@ -137,7 +156,7 @@ export function limitsAcross(seen: Seen[]) {
 
 // A journal can change hands on one machine. Never apply the latest
 // account chips to a total that used another set of journal sources.
-function sourcesOf(seen: Seen[]) {
+function sourcesOf(seen: Seen<JournalReading>[]) {
   return seen.flatMap(({ machine, reading }) => {
     const journal = reading?.journal
     if (machine.away || journal?.state !== "ready" || !journal.view.reading)
@@ -147,15 +166,17 @@ function sourcesOf(seen: Seen[]) {
 }
 
 function useCombined(
-  seen: Seen[],
+  seen: Seen<JournalReading>[],
   others: readonly WidgetMachine[],
   period: Period | undefined,
   now: number
 ) {
   const here = seen[0]!.machine
+  // A tick refreshes the same view. Returning from Limits or another
+  // period starts a new view even when no machine changed.
+  const view = useMemo(() => ({ here, period }), [here, period])
   const [last, set] = useState<{
-    period: Period
-    here: Machine
+    view: typeof view
     others: readonly WidgetMachine[]
     sources: string[]
     answer: Awaited<ReturnType<typeof combine>>
@@ -177,27 +198,26 @@ function useCombined(
     }
     let stopped = false
     void combine(journals, missing).then((answer) => {
-      if (!stopped)
-        set({ period, here, others, sources: sourcesOf(seen), answer })
+      if (!stopped) set({ view, others, sources: sourcesOf(seen), answer })
     })
     return () => {
       stopped = true
     }
-  }, [seen, here, others, period, now])
+  }, [seen, view, others, period, now])
   // The Window keeps the same sessions while picking a single machine.
   // Show the last complete count on return while the new read runs,
   // only within this minute and for exactly the same live machines.
   if (
     !period ||
-    last?.period !== period ||
+    last?.view.period !== period ||
     last.others !== others ||
     !sameOrder(last.sources, sourcesOf(seen))
   )
     return
   if (
-    last.here !== here &&
-    (last.here.engine !== here.engine ||
-      last.here.away !== here.away ||
+    last.view !== view &&
+    (last.view.here.engine !== here.engine ||
+      last.view.here.away !== here.away ||
       !last.answer.usage ||
       last.answer.missing.length ||
       Math.abs(now - last.answer.usage.until) >= MINUTE ||
@@ -233,34 +253,24 @@ export function useReadings(
   const until = useMemo(() => commonUntil(targets, now), [targets, now])
   // Keep the last screen for a machine the Person can still pick while
   // away. Only current targets participate, and only live ones in sums.
-  const [book, set] = useState(new Map<Engine, Reading>())
-  const say = useCallback((engine: Engine, reading: Reading) => {
-    set((was) => {
-      const last = was.get(engine)
-      if (!last) return new Map(was).set(engine, reading)
-      // A new subscription first reports loading. If the machine goes
-      // away during that read, keep what was already on screen. A refusal
-      // replaces it immediately.
-      const limits =
-        reading.limits.state === "loading" ? last.limits : reading.limits
-      const journal = reading.journal.state === "loading" ? last : reading
-      return new Map(was).set(engine, {
-        limits,
-        list: reading.list,
-        journal: journal.journal,
-        period: journal.period,
-        split: journal.split,
+  const [meters, setMeters] = useState(new Map<Engine, LimitsReading>())
+  const onLimits = useCallback(
+    (engine: Engine, { list, limits }: LimitsReading) => {
+      setMeters((was) => {
+        const shown =
+          limits.state === "loading" ? was.get(engine)?.limits : limits
+        return new Map(was).set(engine, { list, limits: shown ?? limits })
       })
-    })
-  }, [])
-  const seen = useMemo(
-    () =>
-      targets.map((machine) => ({
-        machine,
-        reading: book.get(machine.engine),
-      })),
-    [targets, book]
+    },
+    []
   )
+  // A limits update must not ask for all the shared records again.
+  // Keep the journal inputs stable until a journal answers or refuses.
+  const [journals, setJournals] = useState(new Map<Engine, JournalReading>())
+  const onJournal = useCallback((engine: Engine, reading: JournalReading) => {
+    setJournals((was) => new Map(was).set(engine, reading))
+  }, [])
+  const seen = useMemo(() => readingsOf(targets, journals), [targets, journals])
   const joined = useCombined(seen, machines, period, until)
   const observers = targets.map(
     (machine) =>
@@ -271,18 +281,20 @@ export function useReadings(
           period={period}
           now={until}
           across={across}
-          say={say}
+          onLimits={onLimits}
+          onJournal={onJournal}
         />
       )
   )
-  const one = book.get(engine)
+  const own = meters.get(engine)
   const limits = across
-    ? limitsAcross(seen)
+    ? limitsAcross(readingsOf(targets, meters))
     : {
-        live: one?.limits ?? { state: "loading" as const },
-        list: one?.list,
+        live: own?.limits ?? { state: "loading" as const },
+        list: own?.list,
         missing: [],
       }
+  const one = journals.get(engine)
   const usage: Live<Counted> = !across
     ? ((one?.period === period ? one?.journal : undefined) ?? {
         state: "loading",
@@ -296,7 +308,8 @@ export function useReadings(
   const plans = new Map<string, string | undefined>()
   const accounts = seen.flatMap(({ machine, reading }, index) => {
     const key = (id: string) => (across ? idOn(machine, id) : id)
-    const live = reading?.limits
+    const meter = meters.get(machine.engine)
+    const live = meter?.limits
     if (live?.state === "ready")
       for (const l of live.view.limits)
         for (const id of [l.harness, ...(l.also ?? [])])
@@ -304,7 +317,7 @@ export function useReadings(
     const journal = reading?.journal
     if (journal?.state !== "ready") return []
     const local = accountsOf(
-      reading?.list,
+      meter?.list,
       journal.view.reads.map((r) => r.harness)
     )
     if (!across) return local

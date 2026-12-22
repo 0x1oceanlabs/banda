@@ -657,7 +657,7 @@ test("Usage shares a journal filter between Tokens and Cost, never with the same
 
 test("Usage counts a copied journal once and both continuations, with the same totals in the bar (ADR 0213)", async () => {
   test.setTimeout(180_000)
-  const timestamp = new Date(Date.now() - 15_000).toISOString()
+  const timestamp = new Date(Date.now() - 5 * 60_000).toISOString()
   function answer(id: string, scale: number) {
     return {
       type: "token_usage_record",
@@ -697,6 +697,8 @@ test("Usage counts a copied journal once and both continuations, with the same t
   for (const machine of [window!, arc!])
     machine.banda("call", "harnesses.limits", "--params", '{"read":true}')
 
+  // Keep the page behind the engines even after advancing its clock.
+  await page.clock.install({ time: Date.now() - 3 * 60_000 })
   const usage = await openUsage(page, composer)
   await expect(usage.getByText("2 machines", { exact: true })).toBeVisible()
   await expect(usage.getByRole("meter", { name: "Weekly used" })).toHaveCount(1)
@@ -785,6 +787,23 @@ test("Usage counts a copied journal once and both continuations, with the same t
   await expect(
     usage.getByRole("button", { name: /Local work This / })
   ).toBeVisible()
+
+  // The same machines stay selected on Limits, but after a minute
+  // the old count no longer belongs on screen while the next one loads.
+  await usage.getByRole("tab", { name: "Limits" }).click()
+  await page.clock.fastForward("02:00")
+  arc!.blackhole(true)
+  try {
+    await expect.poll(() => arc!.applies()?.hole).toBe(true)
+    await tokens.click()
+    await expect(usage.getByText("Counting usage…")).toBeVisible({
+      timeout: 5_000,
+    })
+    await expect(total).toHaveCount(0)
+  } finally {
+    arc!.blackhole(false)
+  }
+  await expect(total).toHaveText("220k")
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: /^Usage limits:/ }).click()
   await expect(page.getByText(/Last 24h · 220k tokens · \$1\.55/)).toBeVisible()
