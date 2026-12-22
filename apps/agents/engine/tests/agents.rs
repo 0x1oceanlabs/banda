@@ -14692,13 +14692,20 @@ async fn a_side_chat_forks_at_a_background_reply_after_a_project_move() {
     let root = tempfile::tempdir().unwrap();
     let work = keeps_sessions_in(root.path()).await;
     let (home, _) = work.beside("Home").await;
+    let (away, _) = work.beside("Away").await;
     let (task, _) = work.finish(None, "remember apples").await;
     work.move_to(work.person(), &task, home.project)
         .await
         .unwrap();
     home.lanes_end(Some(&task), "sub-agents background", 1)
         .await;
-    home.move_to(home.person(), &task, work.project)
+    home.move_to(home.person(), &task, away.project)
+        .await
+        .unwrap();
+    // Both fresh processes can number their first reply the same.
+    away.lanes_end(Some(&task), "sub-agents background", 2)
+        .await;
+    away.move_to(away.person(), &task, work.project)
         .await
         .unwrap();
     let side = work.side_chat(&task).await.unwrap();
@@ -14708,7 +14715,7 @@ async fn a_side_chat_forks_at_a_background_reply_after_a_project_move() {
         read.contains("apples, Started it in the background."),
         "{read}"
     );
-    assert!(read.contains("The sub-agents said"), "{read}");
+    assert_eq!(read.matches("The sub-agents said").count(), 2, "{read}");
     assert!(reply.subagents.is_empty());
 }
 
