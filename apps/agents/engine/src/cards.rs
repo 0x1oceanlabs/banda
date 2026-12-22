@@ -294,18 +294,36 @@ impl Cards {
         }
     }
 
+    /// Its cards, to change.
+    pub fn each(&mut self) -> &mut [TaskCard] {
+        match self {
+            Cards::Waiting(waiting) => &mut waiting.cards,
+            Cards::Latest(cards) => cards,
+        }
+    }
+
     /// Says each card, or the Project with none, is on `machine`, as
     /// read from another machine.
     pub fn on(&mut self, machine: Option<String>) {
-        match self {
-            Cards::Waiting(WaitingCards { cards, empty, .. }) => {
-                (cards.iter_mut()).for_each(|card| card.machine = machine.clone());
-                (empty.iter_mut()).for_each(|empty| empty.machine = machine.clone());
-            }
-            Cards::Latest(cards) => {
-                (cards.iter_mut()).for_each(|card| card.machine = machine.clone())
-            }
+        (self.each().iter_mut()).for_each(|card| card.machine = machine.clone());
+        if let Cards::Waiting(WaitingCards {
+            empty: Some(empty), ..
+        }) = self
+        {
+            empty.machine = machine;
         }
+    }
+}
+
+impl TaskCard {
+    /// Leaves on it what finds its Task and `send`s to it, as another
+    /// Project's Agent is shown an Arc's (#5083): none of its Plan, what it
+    /// waits on, its Question or its turn. An Arc hears its Person's
+    /// Projects, and those lines may say another's work.
+    pub fn to_find(&mut self) {
+        (self.plan, self.now, self.next, self.needs) = (None, None, None, None);
+        (self.asks, self.turn) = (None, None);
+        self.waits_on.clear();
     }
 }
 

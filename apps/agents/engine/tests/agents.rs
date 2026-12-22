@@ -23,7 +23,7 @@ use banda_kernel::{
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -27962,7 +27962,8 @@ async fn a_question_of_a_task_that_carries_an_arcs_conversation_is_not_shown_acr
 
 /// A copy of an Arc's conversation, as a fork of its Task, is in no card
 /// another Project's Agent is shown (#3418); the Arc's own card stays,
-/// for that Agent to `send` to it, and its Person is shown each.
+/// for that Agent to `send` to it, and says no more than finds it
+/// (#5083). Its Person is shown each, whole.
 #[tokio::test]
 async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
     let root = tempfile::tempdir().unwrap();
@@ -27980,6 +27981,23 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
     let fork = json!({ "turn": first.turns[0].id });
     let forked = home.call(home.person(), "agents.fork", fork).await.unwrap();
     let forked = forked["thread"].clone();
+    // Both of Home's keep a Plan, wait on a pull request and ask.
+    for task in [&plain, &theirs] {
+        let its = Participant::Agent(home.listed(task).await.agent);
+        let steps = json!([
+            { "text": "Build the engine", "state": "in_progress" },
+            { "text": "Open the PR", "state": "pending" },
+            { "text": "Show it", "state": "waits", "needs": "Look at it" },
+        ]);
+        let plan = json!({ "steps": steps });
+        home.call(its, "agents.plan", plan).await.unwrap();
+        let pull = "https://github.com/acme/app/pull/7";
+        let wait = json!({ "subject": pull, "thread": task, "waits": true, "label": "#7" });
+        home.call(home.person(), "pulls.say", wait).await.unwrap();
+        home.until_waits(task, 1).await;
+        let asked = json!({ "title": "Ship it?", "about": "All green.", "choices": [{ "name": "Yes" }, { "name": "Not yet" }] });
+        home.call(its, "agents.ask", asked).await.unwrap();
+    }
     let work = &work;
     // Home's cards, as another Project is shown them.
     let of_home = &json!(home.project);
@@ -27989,23 +28007,52 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
         let cards = listed["elsewhere"].as_array().cloned().unwrap_or_default();
         (cards.into_iter())
             .filter(|card| card["project"] == *of_home)
-            .map(|card| card["task"].clone())
-            .collect::<Vec<_>>()
+            .map(|card| (card["task"].clone(), card))
+            .collect::<HashMap<_, _>>()
     };
+    // What a card says beyond what finds its Task.
+    let more = ["plan", "now", "next", "needs", "waits_on", "asks", "turn"];
+    let whole = |card: &Value| more.iter().all(|line| card.get(line).is_some());
 
-    let theirs_shown = cards(agent_of(&va)).await;
-    assert_eq!(theirs_shown.len(), 2, "{theirs_shown:?}");
-    assert!(theirs_shown.contains(&plain) && theirs_shown.contains(&theirs));
+    let shown = cards(agent_of(&va)).await;
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert!(whole(&shown[&plain]), "{shown:?}");
+    // Every field there is named here, so a new one is decided on.
+    let found = |card: &Value| {
+        let finds = [
+            "task",
+            "title",
+            "project",
+            "project_name",
+            "harness",
+            "stands",
+            "updated_at",
+            "kind",
+            "unread",
+        ];
+        let said = card.as_object().unwrap();
+        assert!(said.keys().all(|key| finds.contains(&&**key)), "{card}");
+        assert_eq!(card["stands"]["calls"], "asking", "{card}");
+    };
+    found(&shown[&theirs]);
     // Turned back, it keeps its card, and its fork stays out.
     let back = json!({ "task": theirs, "arc": false });
     arc_asked(&home, home.person(), home.project, back)
         .await
         .unwrap();
-    assert_eq!(cards(agent_of(&va)).await, theirs_shown);
+    let shown = cards(agent_of(&va)).await;
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    found(&shown[&theirs]);
     let shown = cards(work.person()).await;
-    for one in [&plain, &theirs, &forked] {
-        assert!(shown.contains(one), "{shown:?}");
+    assert!(shown.contains_key(&forked), "{shown:?}");
+    for one in [&plain, &theirs] {
+        assert!(whole(&shown[one]), "{shown:?}");
     }
+    // An Agent of its own Project reads it whole too.
+    let one = json!({ "short": true, "task": theirs });
+    let its = Participant::Agent(home.listed(&plain).await.agent);
+    let listed = home.call(its, "agents.tasks", one).await.unwrap();
+    assert!(whole(&listed["cards"][0]), "{listed}");
 }
 
 /// An Arc reads a Task of its Person's other machine, asked there (ADR
