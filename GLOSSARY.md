@@ -78,9 +78,9 @@ Claude Code's week. Banda shows the share spent of each, and when it resets
 _Avoid_: quota, rate limit.
 
 **Usage**:
-The tokens a Harness's sessions spent on this computer, in Banda or not,
-and what they would cost through the API. The Usage Pane counts them from
-the Harnesses' own journals (ADR 0043).
+The tokens a Harness's sessions spent, in Banda or not, and what they
+would cost through the API. The Usage Pane counts the Harnesses' own
+journals across machines or on one, once per record (ADRs 0043 and 0212).
 
 **Sign-in**:
 How a Person lets a Harness work under their account, in a way the Harness
