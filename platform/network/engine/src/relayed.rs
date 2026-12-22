@@ -696,9 +696,17 @@ async fn tells(
             return;
         }
         let mut taken = None::<Keys>;
+        let mut ordinary_only = false;
+        let current = |ordinary_only: bool| {
+            let mut now = keys();
+            if ordinary_only {
+                now.passes.clear();
+            }
+            now
+        };
         loop {
             changes.borrow_and_update();
-            let now = keys();
+            let mut now = current(ordinary_only);
             if let Some(left) = now.passes_said(&mut passes_said) {
                 tracing::warn!("{left}");
             }
@@ -744,6 +752,13 @@ async fn tells(
                     }
                 }
                 Some(Told::NotTaken(why)) => {
+                    // Keep removals going on a relay from before passes.
+                    // Try passes anew on the next connection.
+                    if !now.passes.is_empty() && vouched::unread(&why) {
+                        ordinary_only = true;
+                        now.passes.clear();
+                        tracing::warn!("this relay does not take invitation passes yet");
+                    }
                     // It may have kept it, or kept it late: what it holds is
                     // not known, so the next list is told. No ask waits on
                     // it meanwhile, but where the last list stands.
@@ -770,7 +785,7 @@ async fn tells(
                         tokio::select! {
                             () = &mut again => break false,
                             changed = changes.changed() => {
-                                if changed.is_err() || keys() != now {
+                                if changed.is_err() || current(ordinary_only) != now {
                                     break false;
                                 }
                             }
@@ -830,7 +845,7 @@ async fn tell(endpoint: &Endpoint, url: &RelayUrl, keys: &Keys, within: Duration
         Ok(Err(ConnectError::Handshake {
             source: handshake::Error::ServerDeniedAuth { reason, .. },
             ..
-        })) => match vouched::taken(&reason) == Some(keys.count()) {
+        })) => match keys.taken(&reason) {
             true => Told::Taken,
             false => Told::NotTaken(reason),
         },
@@ -1320,6 +1335,7 @@ mod tests {
         #[derive(Debug)]
         enum Answers {
             Takes,
+            OrdinaryOnly,
             /// Refuses the first so many, then takes.
             Refuses(usize),
             /// Refuses the one of that number alone, as one it kept late.
@@ -1363,6 +1379,10 @@ mod tests {
                     Answers::RefusesThe(one) if at == one => {
                         deny("the relay could not keep it".to_owned())
                     }
+                    Answers::OrdinaryOnly if at == 2 => deny("told again too soon".to_owned()),
+                    Answers::OrdinaryOnly if token.starts_with("keys2.") => {
+                        deny("not a word this relay reads".to_owned())
+                    }
                     Answers::LetsIn => Access::Allow,
                     Answers::TakesForADevice => {
                         deny("only a machine tells its network's keys".to_owned())
@@ -1391,6 +1411,7 @@ mod tests {
             Keys {
                 machines: vec![[1; 32]],
                 devices: devices.iter().map(|n| [*n; 32]).collect(),
+                passes: vec![],
                 passes_left: 0,
             }
         }
@@ -1492,6 +1513,29 @@ mod tests {
             telling.cut();
             assert_eq!(telling.until(3).await[2], keys(&[10]));
             telling.stays(3).await;
+            telling.end().await;
+        }
+
+        /// While an invitation is open a relay from before still
+        /// learns a device's removal, and gets no pass as a device.
+        #[tokio::test(flavor = "multi_thread")]
+        async fn an_older_relay_keeps_learning_the_ordinary_list() {
+            let open = |devices: &[u8]| Keys {
+                passes: vec![([30; 32], 1_800_000_000_000)],
+                ..keys(devices)
+            };
+            let telling = telling(Answers::OrdinaryOnly, open(&[10])).await;
+            assert_eq!(
+                telling.until(3).await,
+                [open(&[10]), keys(&[10]), keys(&[10])]
+            );
+            telling.set(open(&[10]));
+            telling.stays(3).await;
+            telling.set(open(&[]));
+            assert_eq!(telling.until(4).await[3], keys(&[]));
+            telling.cut();
+            let after = telling.until(6).await;
+            assert_eq!(&after[4..], &[open(&[]), keys(&[])]);
             telling.end().await;
         }
 

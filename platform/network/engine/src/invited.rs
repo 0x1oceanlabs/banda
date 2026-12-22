@@ -268,15 +268,15 @@ impl Paired {
     }
 
     /// Holds for the device of `key` the invitation that `proof` proves
-    /// on the connection the door gave `nonce`: what it says, and whether
-    /// this device is the first to use it. Refused where it proves none
+    /// on the connection the door gave `nonce`: its terms, whether this is
+    /// the first use, and its deadline. Refused where it proves none
     /// that waits, or one another device used.
     pub(super) fn invited(
         &self,
         proof: &str,
         nonce: &str,
         key: &str,
-    ) -> Result<(Holds, bool), Refusal> {
+    ) -> Result<(Holds, bool, i64), Refusal> {
         let refused = || {
             Refusal::forbidden(
                 "This invitation was used already, or its time is out. Make a new one on \
@@ -299,7 +299,7 @@ impl Paired {
             return Err(refused());
         }
         one.used_by = Some(key.to_owned());
-        Ok((one.holds.clone(), first))
+        Ok((one.holds.clone(), first, one.until))
     }
 
     /// The secret of the invitation told by `id`, for `person`, who made
@@ -403,7 +403,7 @@ impl Paired {
         answer: oneshot::Sender<Result<Came, Refusal>>,
     ) -> Result<(), Refusal> {
         let key = add.key.clone();
-        let (holds, first) = self.invited(proof, nonce, &key)?;
+        let (holds, first, until) = self.invited(proof, nonce, &key)?;
         // The owner's own device is told to the relay, a member's not yet.
         let told = holds.owners(self.0.owner);
         let paired = self.clone();
@@ -424,7 +424,7 @@ impl Paired {
             });
             let device = (device.await).unwrap_or_else(|error| Err(internal(error)));
             if device.is_ok() && told {
-                paired.relay_knows(&key).await;
+                paired.relay_knows(&key, until).await;
             }
             // Its device went before it heard: a member's is taken back.
             // An owner's stays, and its pass with it, so the device that
@@ -1043,7 +1043,14 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let owner = PersonId::new();
         let paired = Paired::open(state.path(), owner).unwrap();
-        let told = || paired.vouches().devices;
+        let told = || {
+            paired
+                .vouches()
+                .passes
+                .into_iter()
+                .map(|(key, _)| key)
+                .collect::<Vec<_>>()
+        };
         let mut vouching = paired.vouching();
         let (_, secret, _) = paired.invite(None, owner, None, None).unwrap();
         vouching.changed().await.unwrap();
@@ -1053,7 +1060,15 @@ mod tests {
 
         let asked = paired.ask(holding(asking(1, "Phone", "AAAA-0001"), &secret));
         asked.unwrap().answer.await.unwrap().unwrap();
-        assert!(told().contains(&[1; 32]) && told().contains(&pass));
+        assert!(paired.vouches().devices.contains(&[1; 32]) && told().contains(&pass));
+        // The list of used links can be read after the deadline, but
+        // the pass no longer lets even a returning device through.
+        let until = {
+            let mut list = paired.0.invitations.lock().unwrap();
+            std::mem::replace(&mut list[0].until, now_ms() - 1)
+        };
+        assert!(!told().contains(&pass), "a used pass still expires");
+        (paired.0.invitations.lock().unwrap())[0].until = until;
         // It comes in by its own key: it heard.
         paired.heard_in(&URL_SAFE_NO_PAD.encode([1; 32]));
         assert!(!told().contains(&pass));
@@ -1087,12 +1102,19 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let owner = PersonId::new();
         let paired = Paired::open(state.path(), owner).unwrap();
-        let told = || paired.vouches().devices;
+        let told = || {
+            paired
+                .vouches()
+                .passes
+                .into_iter()
+                .map(|(key, _)| key)
+                .collect::<Vec<_>>()
+        };
         let (_, secret, _) = paired.invite(None, owner, None, None).unwrap();
         let pass = pass_of(&secret);
         let phone = || holding(asking(1, "Phone", "AAAA-0001"), &secret);
         drop(paired.ask(phone()).unwrap().answer);
-        while !told().contains(&[1; 32]) {
+        while !paired.vouches().devices.contains(&[1; 32]) {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -1116,6 +1138,24 @@ mod tests {
         let changed = tokio::time::timeout(std::time::Duration::from_secs(5), vouching.changed());
         changed.await.expect("the relay is told anew").unwrap();
         assert!(!told().contains(&pass_of(&secret)));
+    }
+
+    #[tokio::test]
+    async fn an_invitation_almost_out_of_time_does_not_wait_for_the_relay() {
+        use crate::tests::{asking, holding};
+        let (_at, paired) = crate::joining::tests::machine();
+        let told = &paired.0.invitations.told;
+        told.send_replace(Some(paired.vouches()));
+        let (_, secret, _) = paired.invite(None, paired.0.owner, None, None).unwrap();
+        (paired.0.invitations.lock().unwrap().last_mut().unwrap()).until = now_ms() + 4_000;
+        let asked = paired
+            .ask(holding(asking(1, "Phone", "AAAA-0001"), &secret))
+            .unwrap();
+        let heard = tokio::time::timeout(std::time::Duration::from_secs(2), asked.answer).await;
+        heard
+            .expect("the answer goes while the pass works")
+            .unwrap()
+            .unwrap();
     }
 
     /// A device an invitation let in hears so once the relay this machine
