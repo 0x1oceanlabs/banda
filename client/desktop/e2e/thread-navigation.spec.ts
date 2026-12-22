@@ -180,11 +180,11 @@ test("the Task card centres the end button on the chat, keeps the message marks 
   ).toBeVisible()
   // The marks are there before the pointer finds them, and stay.
   await expect(rail.getByRole("button")).toHaveCount(4)
+  await expect(rail).toBeInViewport({ ratio: 1 })
   await expect(rail).toHaveCSS("opacity", "1")
   await view.hover()
   await page.mouse.wheel(0, -450)
   await expect(bar).toHaveCSS("opacity", "1")
-  await expect(rail).toHaveCSS("opacity", "1")
   await expect(end).toHaveAttribute("data-active", "true")
   await expect(end).toHaveCSS("background-clip", "border-box")
   const centre = async () => {

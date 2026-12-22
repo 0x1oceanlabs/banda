@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react"
 import { useMessageScroller } from "@banda/ui/components/message-scroller"
-import { cn } from "@banda/ui/lib/utils"
 import { atEnd, OWN, rowOf } from "./ScrollPlace"
 
 /** From this many messages a Thread is long enough for a minimap. */
@@ -28,9 +27,9 @@ export function stepTo(tops: number[], by: -1 | 1): number | undefined {
  * A minimap of what the Person sent, as T3 Code's (ADR 0010, decision
  * 9): a mark for each message down the Thread's edge, which names it and
  * goes to it. Inside the Thread's message scroller, in a lane of its own
- * in the gutter (ADR 0058). The marks stand at the Task card's left
- * edge at all times, so the Person finds them without knowing where to
- * hover. Under a finger, as on the phone, no
+ * in the gutter (ADR 0058). The marks stand at the Thread's left edge
+ * without a hover, so the Person finds them without knowing where to
+ * look. Under a finger, as on the phone, no
  * marks show, as they are a pointer's to hover and aim at, and a screen
  * reader still finds them (#4535). The keys go the same
  * way, in a Thread of any length: to the message before, or to the one
@@ -90,21 +89,13 @@ export function Minimap({
             key={id}
             type="button"
             aria-label={said}
-            className={cn(
-              "group/mark flex min-h-0.5 flex-1 items-center outline-none",
-              "relative min-h-0 pl-1.5"
-            )}
+            className="group/mark relative flex min-h-0 flex-1 items-center pl-1.5 outline-none"
             onClick={(event) => {
               if (event.detail) event.currentTarget.blur()
               scrollToMessage(id, { align: "start", behavior: "smooth" })
             }}
           >
-            <span
-              className={cn(
-                "h-0.5 w-1.5 rounded-full bg-muted-foreground/40 group-focus-visible/mark:bg-ring",
-                "origin-left transition-transform group-focus-visible/mark:scale-x-150 group-[:hover]/mark:scale-x-150 group-[:hover]/mark:bg-foreground motion-reduce:transition-none"
-              )}
-            />
+            <span className="h-0.5 w-1.5 origin-left rounded-full bg-muted-foreground/40 transition-transform group-focus-visible/mark:scale-x-150 group-focus-visible/mark:bg-ring group-[:hover]/mark:scale-x-150 group-[:hover]/mark:bg-foreground motion-reduce:transition-none" />
             <span
               aria-hidden
               data-tip={said}

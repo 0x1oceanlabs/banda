@@ -1256,11 +1256,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   keep their width. A Harness's own list of
   one turn is Steps, below.
 - **Moving through a Task.** The button to the end stays centred on
-  the composer when the Plan shifts the column. The marks for the
-  Person's messages stand on the Task card's left edge at all times, so
-  they are found without knowing where to hover; a mark says its message
-  under the pointer or keyboard focus. The scrollbar on the right fades
-  after scrolling and takes no room from the text.
+  the composer when the Plan shifts the column. From three messages of
+  the Person's, their marks stand on the Thread's left edge without a
+  hover, so they are found without knowing where to look; a mark says
+  its message under the pointer or keyboard focus, and under a finger
+  none show. The scrollbar on the right fades after scrolling and takes
+  no room from the text.
 - **A Task's row, said whole (P4-5).** The same listener says each row
   that changed by `thread.listed`, after `thread.stands` and in the same
   write: the row `listing::listed` reads, the one `agents.tasks` answers,
