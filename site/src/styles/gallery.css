@@ -678,22 +678,6 @@ button {
   padding-block: 84px;
   border-top: 0;
 }
-.test label {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-size: 18px;
-  line-height: 1.35;
-  padding: 15px 0;
-  border-bottom: 1px solid #15151544;
-  cursor: pointer;
-}
-.test input {
-  height: 22px;
-  width: 22px;
-  accent-color: var(--blue);
-  flex-shrink: 0;
-}
 .test .verdict {
   font-weight: 620;
   font-size: 18px;
@@ -1002,9 +986,6 @@ button {
   }
   .test {
     padding-block: 55px;
-  }
-  .test label {
-    font-size: 16px;
   }
   .meter {
     font-size: 11px;

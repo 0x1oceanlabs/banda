@@ -136,9 +136,12 @@ banda harness setup claude
 
 Or `codex`. It installs the Harness's CLI for the team's user, and its
 last step prints the link to sign in with in a browser; the code it then
-shows goes on the same terminal. A Turn on the machine runs on this
-sign-in, whoever's Task it is (decision 18). A member's own sign-in is
-not built yet ([#2950](https://github.com/0x1oceanlabs/banda/issues/2950)).
+shows goes on the same terminal. This sets up the machine’s account.
+A member can also connect their own account. For a new Task, Banda
+tries the member’s enabled accounts first and can fall back to the
+machine’s account. Check which account the Task uses before sending
+work. Separate provider sign-ins still share the same OS user.
+See [how account selection works](../platform/harnesses/README.md).
 
 ## 7. Updates
 

@@ -25,9 +25,9 @@ export const pages = {
       "Choose a Project on another machine and keep work there while you disconnect your laptop. Review connection and availability requirements.",
   },
   "/teams/": {
-    title: "Banda for teams — Shared Linux server setup and limits",
+    title: "Banda on a shared Linux server — Access and limits",
     description:
-      "Check whether a shared server fits your team. Review member access, shared provider sign-ins, operating systems and a sample pilot.",
+      "Review shared operating system access, agent accounts and the limits of running Banda on a Linux server.",
   },
   "/data/": {
     title: "Banda data flow — Project files, agents and sharing",
@@ -37,7 +37,7 @@ export const pages = {
   "/docs/": {
     title: "Banda documentation — Setup and guides",
     description:
-      "Install Banda, create a first Task, connect an ACP agent or evaluate a team server. Find the architecture and App development guides.",
+      "Install Banda, create a first Task, connect an ACP agent or check shared server access. Find the architecture and App development guides.",
   },
   "/docs/first-task/": {
     title: "Your first Banda Task — Make a personal homepage",
@@ -62,6 +62,6 @@ export const pages = {
   "/for-agents/": {
     title: "Evaluate Banda with your AI agent",
     description:
-      "Get evaluation prompts for an individual or team. Check compatibility, privacy, access and provider requirements against public sources.",
+      "Ask your agent whether Banda fits the way you work. Check compatibility, privacy, access and provider requirements against public sources.",
   },
 } as const

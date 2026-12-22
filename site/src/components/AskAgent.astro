@@ -1,5 +1,5 @@
 ---
-import { prompts } from "../lib/prompts"
+import { agentPrompt } from "../lib/prompts"
 ---
 
 <dialog id="ask-agent" aria-labelledby="ask-title" aria-describedby="ask-intro">
@@ -10,20 +10,13 @@ import { prompts } from "../lib/prompts"
     <div class="overline">Banda　 /　 Second opinion</div>
     <h2 id="ask-title">Ask your agent.</h2>
     <p id="ask-intro">
-      Pick a prompt. Paste it into the agent you already use.
+      Copy this into a chat with the agent that knows you best.
     </p>
-    <div class="choices" role="group" aria-label="Choose who it’s for">
-      {prompts.map(({ label, text }, i) => (
-        <button type="button" aria-pressed={i === 0} data-prompt={text}>
-          {label}
-        </button>
-      ))}
-    </div>
     <textarea
       aria-label="Prompt to copy"
       readonly
       spellcheck="false"
-    ></textarea>
+    >{agentPrompt}</textarea>
     <div class="actions">
       <button type="button" class="copy-prompt">
         Copy prompt
@@ -37,21 +30,10 @@ import { prompts } from "../lib/prompts"
   const links = document.querySelectorAll<HTMLAnchorElement>("[data-ask-agent]")
   const dialog = document.querySelector<HTMLDialogElement>("#ask-agent")!
   const text = dialog.querySelector("textarea")!
-  const choices = dialog.querySelectorAll<HTMLButtonElement>("[data-prompt]")
   const copy = dialog.querySelector<HTMLButtonElement>(".copy-prompt")!
   const status = dialog.querySelector('[role="status"]')!
 
-  function choose(button: HTMLButtonElement) {
-    for (const choice of choices) {
-      choice.setAttribute("aria-pressed", String(choice === button))
-    }
-    text.value = button.dataset.prompt!
-    text.scrollTop = 0
-    copy.textContent = "Copy prompt"
-    status.textContent = "Only copies text."
-  }
-
-  // Without a modal dialog the link still opens both prompts as Markdown.
+  // Without a modal dialog the link opens the prompt as Markdown.
   if (typeof dialog.showModal === "function") {
     for (const link of links) {
       link.setAttribute("aria-haspopup", "dialog")
@@ -59,26 +41,25 @@ import { prompts } from "../lib/prompts"
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
           return
         event.preventDefault()
-        choose(choices[link.dataset.askAgent === "1" ? 1 : 0]!)
+        copy.textContent = "Copy prompt"
+        status.textContent = "Only copies text."
         dialog.showModal()
+        text.scrollTop = 0
       })
     }
   }
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close()
   })
-  for (const choice of choices) {
-    choice.addEventListener("click", () => choose(choice))
-  }
   copy.addEventListener("click", async () => {
     const prompt = text.value
     try {
       await navigator.clipboard.writeText(prompt)
-      if (!dialog.open || text.value !== prompt) return
+      if (!dialog.open) return
       copy.textContent = "Copied ✓"
       status.textContent = "Paste it into your agent."
     } catch {
-      if (!dialog.open || text.value !== prompt) return
+      if (!dialog.open) return
       text.focus()
       text.select()
       status.textContent = "Copy the selected text manually."
@@ -124,8 +105,7 @@ import { prompts } from "../lib/prompts"
     font-size: 29px;
     line-height: 1;
   }
-  .exit:hover,
-  .choices [aria-pressed="false"]:hover {
+  .exit:hover {
     background: rgb(20 20 20 / 7%);
   }
   .overline {
@@ -144,25 +124,8 @@ import { prompts } from "../lib/prompts"
     max-width: 43ch;
     color: var(--gallery-ink-2);
   }
-  .choices,
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 20px 0 12px;
-  }
-  .choices button,
-  .copy-prompt {
-    border: 1px solid rgb(20 20 20 / 20%);
-    padding: 8px 17px;
-    font-size: 14px;
-    font-weight: 620;
-  }
-  .choices [aria-pressed="true"] {
-    background: var(--gang-woke);
-    border-color: var(--gallery-ink);
-  }
   textarea {
+    margin-top: 20px;
     display: block;
     width: 100%;
     height: clamp(165px, 40vh, 374px);
@@ -175,11 +138,16 @@ import { prompts } from "../lib/prompts"
     resize: vertical;
   }
   .actions {
+    display: flex;
+    align-items: center;
     margin: 18px 0 0;
     gap: 15px;
     flex-wrap: wrap;
   }
   .copy-prompt {
+    border: 1px solid var(--gallery-ink);
+    font-size: 14px;
+    font-weight: 620;
     background: var(--gallery-ink);
     color: var(--gallery-plate);
     padding: 13px 22px;
