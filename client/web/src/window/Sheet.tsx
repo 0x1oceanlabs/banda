@@ -241,7 +241,7 @@ export function Sheet({
             owner={owner}
             elsewhere={of.there !== undefined}
             project={project}
-            pane={pane}
+            pane={of.pane ?? pane}
             // Where the Flow says, as any Pane the Person opens.
             open={(project, pane) => shell.open(pane, project)}
             update={update}
@@ -269,6 +269,12 @@ function useOwnId(): ProjectId | undefined {
 function useOwnMachine(): Owner {
   const machine = useOwnId()
   return useMemo(() => (machine ? { machine } : "window"), [machine])
+}
+
+function allMachines(pane: PaneState): PaneState {
+  const args = { ...pane.args }
+  delete args.machine
+  return { ...pane, args }
 }
 
 /**
@@ -300,15 +306,19 @@ function useFor(
       named === undefined && !across
         ? known.find((host) => host.name === hosts.hostOf(project))
         : known.find((host) => host.machine === named)
-    if (known.length === 0 || own === undefined) return { there }
+    // An away machine keeps its ID. If the machine was removed, the
+    // Pane follows the fallback shown by the switch, even when the last
+    // other machine went and there is no switch left.
+    const fallback =
+      across && named !== undefined && !there && named !== own
+        ? allMachines(pane)
+        : undefined
+    if (known.length === 0 || own === undefined)
+      return { there, pane: fallback }
     const all = across
       ? {
           picked: !there && named !== own,
-          pick: () => {
-            const args = { ...pane.args }
-            delete args.machine
-            update({ ...pane, args })
-          },
+          pick: () => update(allMachines(pane)),
         }
       : undefined
     const under = (
@@ -339,6 +349,11 @@ function useFor(
         )}
       </>
     )
-    return { there, under, machines: all?.picked ? machines : undefined }
+    return {
+      there,
+      under,
+      pane: fallback,
+      machines: all?.picked ? machines : undefined,
+    }
   }, [sheet, kind, others, own, hosts, update, across, machines])
 }

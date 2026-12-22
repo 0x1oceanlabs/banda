@@ -363,7 +363,7 @@ function Shares({
           <span
             key={account.id}
             style={{ flex: share, background: account.colour }}
-            title={`${account.name}: ${write(value)}, ${Math.round(share * 100)}%`}
+            title={`${nameOf(account)}: ${write(value)}, ${Math.round(share * 100)}%`}
           />
         ))}
     </div>
@@ -389,10 +389,7 @@ function DaysChart({
     accounts.map((a) => [
       a.key,
       {
-        label:
-          a.harness && a.harness !== a.name
-            ? `${a.name} · ${a.harness}`
-            : a.name,
+        label: nameOf(a),
         color: a.colour,
       },
     ])
