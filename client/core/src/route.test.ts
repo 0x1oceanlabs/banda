@@ -182,6 +182,38 @@ test("a Pane's values are its owner's: a Project of another machine it names is 
   hosts.engine("arc").close()
 })
 
+test("of another machine's Project a Pane names a thing alone, for an act that takes that name: nothing else of the Pane's goes, and one that names nothing is refused as ever", async () => {
+  const { hosts } = await machines()
+  const follow: Act = {
+    title: "Go to a Task a chat names",
+    at: "window",
+    names: ({ project, task }) =>
+      typeof task === "string" ? { project: project!, task } : undefined,
+  }
+  const more = { task: "t1", typed: "rm -rf ." }
+  expect(routeAct(hosts, follow, onMine, { project: "r1", ...more })).toEqual({
+    runs: true,
+    args: { project: "r1", task: "t1" },
+  })
+  expect(
+    routeAct(hosts, follow, onArc, { project: "mine", ...more })
+  ).toMatchObject({ runs: true, args: { project: "mine", task: "t1" } })
+  expect(
+    routeAct(hosts, follow, onMine, { project: "r1", typed: "ls" })
+  ).toMatchObject({ runs: false, why: "That is not on this machine" })
+  // On one machine it runs with all it was given.
+  const own = { project: "mine", ...more }
+  expect(routeAct(hosts, follow, onMine, own)).toEqual({
+    runs: true,
+    args: own,
+  })
+  // A Project no machine is known to have opens nowhere from here.
+  expect(
+    routeAct(hosts, follow, onMine, { project: "s9", task: "t1" }).runs
+  ).toBe(false)
+  hosts.engine("arc").close()
+})
+
 test("an owner the Window does not know fails closed, never on this machine", async () => {
   const { hosts } = await machines()
   const gone: From = {

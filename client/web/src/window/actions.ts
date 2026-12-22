@@ -888,7 +888,12 @@ export function actOf(action: Action<Shell>): Act {
       ? { title, at: "owner", app: "files", here: true }
       : { title, at: "device", here: true, unable: unableOf(id) }
   const here = ON_THIS_MACHINE.has(owner) && id !== "project.add"
-  return { title, at: here ? "device" : "window", unable: unableOf(id) }
+  return {
+    title,
+    at: here ? "device" : "window",
+    names: action.names,
+    unable: unableOf(id),
+  }
 }
 
 /** The action `name` runs: the one of that id, or the one that answers

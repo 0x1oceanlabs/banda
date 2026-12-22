@@ -19,7 +19,7 @@ import type { FromTask, SentBody, SentState } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
 import { useThreadAround } from "../thread/context"
-import { TaskMessage, THREAD_ZOOM, openElsewhere } from "./parts/Messages"
+import { TaskMessage, THREAD_ZOOM, useOpenFrom } from "./parts/Messages"
 import { FADES } from "./parts/RowTrigger"
 import type { EntryProps } from "./types"
 
@@ -43,9 +43,8 @@ export function SentEntry({ item, goesTo, found }: EntryProps<"sent">) {
           machine: to.machine,
         }
       : undefined
-  const opens = to.project
-    ? openElsewhere(acts.openFrom, elsewhere)
-    : listed && (() => acts.openAsked(listed))
+  const there = useOpenFrom(elsewhere)
+  const opens = to.project ? there : listed && (() => acts.openAsked(listed))
   const verb = tells ? "Told" : "Asked"
   const title = `${verb} ${name}`
   const look = STANDS[state](item.body)

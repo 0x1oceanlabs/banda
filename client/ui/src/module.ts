@@ -283,6 +283,10 @@ export type Action<Context = WindowApi> = {
    * the key sheet and an Agent may give it, as a JSON Schema, as the
    * engine's tools give theirs; `takes` writes one. */
   args?: ArgsSchema
+  /** From a Pane of another machine than the Project its args name, it
+   * runs with this alone of them: the one thing they name, by its ID
+   * (`Act.names`). None for an action that then does not run. */
+  names?: (args: Args) => Args | undefined
   /** Its key acts as the Person: it sends words to an Agent, or runs or
    * opens something outside Banda (ADR 0083, decision 3). Only the Person
    * binds it so: `true` whatever it is given, or the args that make it

@@ -11,6 +11,6 @@ import type { ThreadId } from "./ThreadId";
 export type FromTask = { project: ProjectId, thread: ThreadId, project_name: string, title: string, 
 /**
  * For a Task of another machine of the Person's network: that
- * machine's name, as it was. This window opens no Task there.
+ * machine's name, as it was.
  */
 machine?: string, };

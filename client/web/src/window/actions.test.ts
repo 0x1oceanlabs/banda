@@ -19,6 +19,7 @@ import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
 import { byHand, CARD_ACTIONS, cardKeys } from "./keys"
+import { modules } from "../modules"
 import { TILING_ACTIONS } from "../tiling/actions"
 import { sideWhole } from "../tiling/card"
 import { current, open, start } from "../tiling/model"
@@ -442,6 +443,53 @@ test("an action from a key goes through the router as one from a Pane: on arc, w
   expect(route).toHaveBeenCalledWith("actions")
   run!("menu.at", { route: "actions" })
   expect(ran).toHaveBeenCalledWith("menu.at", { route: "actions" })
+})
+
+test("a Task a chat names opens on another machine by its ID alone, and no other Pane goes there from a Pane (#4904; ADR 0106, law 3)", () => {
+  const hosts = arcHosts(["agents", "terminal"])
+  const ran = vi.fn()
+  const { run, runs } = handlesOf(
+    hosts,
+    ROUTING,
+    { project: MINE, pane: { args: {} } },
+    ran,
+    undefined
+  )
+  const task = {
+    kind: "agents.task",
+    args: { thread: "t1", title: "Told", scratch: "mine", host: "studio" },
+  }
+  const named = { thread: "t1", harness: "", title: "" }
+  const terminal = {
+    kind: "terminal.terminal",
+    args: { terminal: "one", typed: "ls" },
+  }
+  const draft = { kind: "agents.task", args: { thread: null, draft: "d1" } }
+  for (const id of ["pane.follow", "pane.beside"]) {
+    ran.mockClear()
+    expect(runs!(id, { project: R1, pane: task })).toEqual({ runs: true })
+    run!(id, { project: R1, pane: task })
+    expect(ran).toHaveBeenCalledWith(id, {
+      project: R1,
+      pane: { kind: "agents.task", args: named },
+    })
+    ran.mockClear()
+    for (const pane of [terminal, draft]) {
+      expect(runs!(id, { project: R1, pane }).runs, pane.kind).toBe(false)
+      run!(id, { project: R1, pane })
+    }
+    expect(ran).not.toHaveBeenCalled()
+    // On its own machine it opens with all it was given.
+    run!(id, { project: MINE, pane: task })
+    expect(ran).toHaveBeenCalledWith(id, { project: MINE, pane: task })
+  }
+  // Only these acts take a name there, and only a Task and a side chat are
+  // named so, by the Thread's ID: a new one of either is decided on here.
+  const takers = ACTIONS.filter(({ names }) => names).map(({ id }) => id)
+  expect(takers).toEqual(["pane.follow", "pane.beside"])
+  const kinds = modules.flatMap(({ panes }) => panes)
+  const byId = kinds.filter((kind) => kind.named).map(({ kind }) => kind)
+  expect(byId).toEqual(["agents.task", "agents.side"])
 })
 
 test("a key's act on a Project this machine added since its list was read runs, once that list is read again; one no machine has is refused (ADR 0106, law 3)", async () => {

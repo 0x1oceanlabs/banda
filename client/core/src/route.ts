@@ -62,6 +62,11 @@ export type Act = {
     args: Args | undefined,
     machine: string
   ) => Pick<Refused, "why" | "offer"> | undefined
+  /** `args` cut to the one thing they name, by its Project and its ID,
+   * which is all that goes from a Pane to another machine's Project: a
+   * Task a chat names. None where they name no such thing, or for an act
+   * that takes more of the Pane's than a name. */
+  names?: (args: Args) => Args | undefined
   /** Why this device does not run it at all, wherever its Project is, as
    * a browser tab opens no file in the system's app. None where it runs. */
   unable?: () => string | undefined
@@ -69,7 +74,7 @@ export type Act = {
 
 /**
  * Where an act is asked from: a Pane, whose values are its owner's alone,
- * so a Project of another machine it names is refused; or the Person's
+ * so of another machine's Project it only names a thing; or the Person's
  * key, menu or Widget, where Here is, whose args name any Project, and
  * whose Project, where they name none, is Here's.
  */
@@ -154,7 +159,9 @@ const refused = (
  *   of the window or the device that takes no Project's values.
  * - A Pane's values are its owner's: a Project of another machine it
  *   names is refused, as values of two machines are, never sent to that
- *   machine in the Pane's place.
+ *   machine in the Pane's place. Only the name of a thing there goes,
+ *   with nothing else of the Pane's, for an act that opens it by that
+ *   alone (`Act.names`).
  * - What this device cannot do runs nowhere (`Act.unable`).
  * - The window's own acts run, whatever their owner.
  * - On this machine, every act runs, as before.
@@ -203,7 +210,9 @@ export function routeAct(
       if ("nowhere" in whose) return refused(whose.nowhere)
       if (!sameWhere(whose, its)) {
         const name = "host" in its ? nameOf(hosts, its.host) : "this machine"
-        return refused(`That is not on ${name}`)
+        const names = args && act.names?.(args)
+        if (!names) return refused(`That is not on ${name}`)
+        runWith = names
       }
     }
   } else if (act.at !== "window") {

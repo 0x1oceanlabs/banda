@@ -16,12 +16,12 @@
  */
 import { useCallback, useMemo, useState } from "react"
 import type { Engine, Params, ProjectId } from "@banda/contract"
-import type { TaskCard, ThreadList } from "@banda/contract/agents"
+import type { FromTask, TaskCard, ThreadList } from "@banda/contract/agents"
 import { useTitleElsewhere } from "@banda/ui/hooks/use-item"
 import { READ_AGAIN, type Source, useLive } from "@banda/ui/hooks/use-live"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useThreadAround } from "../../thread/context"
-import { openElsewhere } from "./Messages"
+import { useOpenFrom } from "./Messages"
 
 export function NoticeTask({ thread }: { thread: string }) {
   const { engine, project, host, acts } = useThreadAround()
@@ -42,16 +42,10 @@ export function NoticeTask({ thread }: { thread: string }) {
     found.state === "ready" && !card ? thread : null,
     host
   )
+  const opens = useOpenFrom(card && fromCard(card))
   if (!card) return listed ? <Title title={listed} /> : null
   if (gone) return null
   const title = (named.state === "ready" && named.view.title) || card.title
-  const opens = openElsewhere(acts.openFrom, {
-    project: card.project,
-    thread: card.task,
-    project_name: card.project_name,
-    title,
-    machine: card.machine,
-  })
   return (
     <Title
       title={title}
@@ -59,13 +53,30 @@ export function NoticeTask({ thread }: { thread: string }) {
         opens &&
         (() =>
           void read().then(
-            (now) => (now ? opens() : setGone(true)),
+            // Where it is now, should it have moved. None of another
+            // machine may be only out of this engine's reach: its Pane
+            // says so.
+            (now) =>
+              now
+                ? acts.openFrom(fromCard(now))
+                : card.machine
+                  ? opens()
+                  : setGone(true),
             () => opens()
           ))
       }
     />
   )
 }
+
+/** The Task `card` is of, as what opens it takes it. */
+const fromCard = (card: TaskCard): FromTask => ({
+  project: card.project,
+  thread: card.task,
+  project_name: card.project_name,
+  title: card.title,
+  machine: card.machine,
+})
 
 /** The title after the line: a click opens its Task, where `onOpen` does. */
 function Title({ title, onOpen }: { title: string; onOpen?: () => void }) {

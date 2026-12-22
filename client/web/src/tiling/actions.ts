@@ -52,6 +52,7 @@ import { filling, grouping, regrouping, shiftingInside } from "./groups"
 import {
   closing,
   closingShown,
+  namesOf,
   picking,
   pickOf,
   placed,
@@ -783,6 +784,7 @@ const operations: readonly Action<Tiling>[] = [
     section: "Panes",
     title: "Go to a Task a chat names, with the way back",
     unlisted: true,
+    names: namesOf,
     run: (tiling, args) => pick(tiling, args, true),
   },
   {
@@ -794,6 +796,7 @@ const operations: readonly Action<Tiling>[] = [
     section: "Panes",
     title: "Bring a Pane beside the one in focus",
     unlisted: true,
+    names: namesOf,
     // A Task brought beside another joins its card as a tab (row 96).
     run: (tiling, args) => {
       const picked = pickOf(args)
