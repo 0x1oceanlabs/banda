@@ -95,7 +95,7 @@ pub async fn move_task(
     if project == here.id() {
         return Ok(());
     }
-    let message = crate::moving::words(author, message)?;
+    let mut message = crate::moving::words(author, message)?;
     // One move of it at a time, and no delete meanwhile.
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
     let there = call.other(project).await?;
@@ -134,18 +134,24 @@ pub async fn move_task(
             came = came.with_own_or_none("evidence", None);
         }
         let came = came.in_project((home, &here.name()), project, &gone);
-        let (came, queued) = came.held_while_carried(words && member == thread);
+        // The Person addressed the Task alone, never its other tabs.
+        let note = if member == thread {
+            message.take()
+        } else {
+            None
+        };
+        let (came, queued) = came.held_while_carried(note.is_some());
         waits |= queued;
         files.push((one.files, arc(member, &one.rows)));
         originals.push((member, one.rows));
-        arriving.push((member, came, one.images));
+        arriving.push((member, came, one.images, note));
     }
     // A copy that went on there refuses the whole move before any file
     // is copied. A crash between arrival and departure can be retried.
     let arriving = there
         .read(move |sql| {
-            for (member, rows, _) in &arriving {
-                already(sql, *member, rows, words && *member == thread)?;
+            for (member, rows, _, note) in &arriving {
+                already(sql, *member, rows, note.is_some())?;
             }
             Ok(arriving)
         })
@@ -165,13 +171,7 @@ pub async fn move_task(
         .write(move |tx| {
             crate::moving::came::keep(tx, id, thread, None)?;
             let mut arrived = Vec::new();
-            let mut message = message;
-            for (member, rows, images) in arriving {
-                let note = if member == thread {
-                    message.take()
-                } else {
-                    None
-                };
+            for (member, rows, images, note) in arriving {
                 let written = arrive(
                     tx,
                     author,
