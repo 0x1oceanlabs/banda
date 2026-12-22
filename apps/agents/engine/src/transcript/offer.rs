@@ -8,13 +8,13 @@ use crate::{clearing, emit};
 use banda_kernel::{Error, Participant, Tx};
 
 /// `offer` with the models `newer` offers and the version of the CLI that
-/// did; the one it runs stays among them. Whether its models changed.
-fn with_models(offer: &mut Offer, newer: &Offer) -> bool {
+/// did; the one it runs stays among them.
+fn with_models(offer: &mut Offer, newer: &Offer) {
     offer.cli.clone_from(&newer.cli);
     let at = HarnessOption::model_among(&offer.options);
     let models = HarnessOption::model_among(&newer.options);
     let Some((at, models)) = at.zip(models) else {
-        return false;
+        return;
     };
     let (own, models) = (&mut offer.options[at], &newer.options[models]);
     let before = std::mem::replace(&mut own.choices, models.choices.clone());
@@ -24,7 +24,6 @@ fn with_models(offer: &mut Offer, newer: &Offer) -> bool {
         own.choices
             .extend(before.iter().find(|choice| choice.value == *runs).cloned());
     }
-    own.choices != before
 }
 
 /// Whether `offer` is of a newer CLI than `than`.
@@ -50,11 +49,8 @@ pub fn takes_models(
     if offer.cli == now.cli {
         return Ok(());
     }
-    let changed = with_models(&mut offer, now);
+    with_models(&mut offer, now);
     store::set_offer(tx.sql(), thread, &offer)?;
-    if !changed {
-        return Ok(());
-    }
     let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
     };
