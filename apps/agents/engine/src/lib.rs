@@ -2325,8 +2325,9 @@ impl Agents {
     async fn archive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {
         // The kernel lets an Agent through only in a trusted Project.
         let caller = marks::caller(&call);
+        let command = call.command_id()?;
         let (project, thread, close) = (call.project().id(), ask.thread, ask.close);
-        call.command(move |tx| rings::archive(tx, caller, ask))
+        call.command(move |tx| rings::archive(tx, caller, ask, command))
             .await?;
         // Closed, its session goes until it is reopened (#3425).
         if close {
