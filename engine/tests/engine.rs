@@ -2323,8 +2323,9 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
     assert_eq!(refusal(&answer), "forbidden");
     let status = places.banda(&["status"]).output().unwrap();
     let status: Value = serde_json::from_slice(&status.stdout).unwrap();
+    // The same right guards this write and the ping below, which reads (#3235).
     let trust_it = format!(
-        "Only the owner or an admin of {} changes this in a Project its Person trusts.",
+        "Only the owner or an admin of {} can do this in a Project its Person trusts.",
         text(&status["named"]["name"])
     );
     assert_eq!(text(&refused(&answer)["error"]["message"]), trust_it);

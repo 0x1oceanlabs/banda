@@ -3796,7 +3796,7 @@ async fn an_owners_agent_changes_their_own_settings_and_the_machines_only_where_
     assert_eq!(
         refusal(&machines.stderr)["error"]["message"],
         format!(
-            "Only the owner or an admin of {} changes this in a Project its Person trusts.",
+            "Only the owner or an admin of {} can do this in a Project its Person trusts.",
             machine_name(&engine)
         ),
         "{machines:?}"

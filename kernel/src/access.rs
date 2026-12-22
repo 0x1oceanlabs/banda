@@ -123,10 +123,10 @@ fn decide(
         (Role::Viewer, _) => Err(Refusal::forbidden(
             "A viewer of this machine reads, and changes nothing.",
         )),
-        (Role::Member, Right::Administer) => Err(only_an_admin(&machine(), ".")),
+        (Role::Member, Right::Administer) => Err(only_an_admin(&machine(), "changes this.")),
         (Role::Admin, Right::Administer) if agent && !standing.trusted => Err(only_an_admin(
             &machine(),
-            " in a Project its Person trusts.",
+            "can do this in a Project its Person trusts.",
         )),
         (_, _) if !agent => Ok(()),
         (_, Right::Read | Right::Write | Right::Administer) => Ok(()),
@@ -196,12 +196,9 @@ pub(crate) fn at_most_member(capped: bool, right: Right, method: &str) -> Result
     }
 }
 
-/// What a member, and an Agent of theirs, is told of the machine's own,
-/// the machine called `machine`, and `then` what else it needs.
-fn only_an_admin(machine: &str, then: &str) -> Refusal {
-    Refusal::forbidden(format!(
-        "Only the owner or an admin of {machine} changes this{then}"
-    ))
+/// The same Project trust check guards reads and writes (#3235).
+fn only_an_admin(machine: &str, action: &str) -> Refusal {
+    Refusal::forbidden(format!("Only the owner or an admin of {machine} {action}"))
 }
 
 /// [`at_most_member`] of what is the owner's alone ([`Members::as_owner`]).
@@ -952,7 +949,7 @@ mod tests {
         let every = Right::EVERY;
         let admin_only = "Only the owner or an admin of arc changes this.";
         let trust_it =
-            "Only the owner or an admin of arc changes this in a Project its Person trusts.";
+            "Only the owner or an admin of arc can do this in a Project its Person trusts.";
         let viewer = "A viewer of this machine reads, and changes nothing.";
         let person = Participant::Person(PersonId::new());
         let agent = Participant::Agent(AgentId::new());
