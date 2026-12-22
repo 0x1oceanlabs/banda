@@ -2,8 +2,8 @@
 // Measures how the window of a trial draws long Tasks, at rest and while
 // their Agents work, so a change to the window's speed says its numbers
 // before and after (#2448). It writes the Tasks with the fake agent's
-// `toil`, opens them alone in the trial's window, side by side, and runs
-// `scripts/drive.mjs profile` twice.
+// `toil`, opens them in the trial's window, shows the first Task's card
+// and runs `scripts/drive.mjs profile` twice.
 //
 //   scripts/try.sh --hidden --detach
 //   scripts/bench.mjs [--trial SLUG] [--tasks 8] [--turns 30] [--calls 60]
@@ -132,20 +132,22 @@ for (;;) {
 }
 console.error("")
 
-// They alone in the window, side by side.
+// They alone in the window. All stay mounted while one card shows.
 for (const workspace of call("workspaces.list").workspaces)
   for (const column of workspace.columns)
     for (const pane of column.panes) call("workspaces.close", { pane: pane.id })
 // Each with its Harness, as the sidebar opens one: a Task's Pane with its
 // ID alone breaks (#3284).
-for (const task of tasks)
-  call("workspaces.open", {
-    project,
-    kind: "agents.task",
-    args: { thread: task, harness: "fake" },
-  })
+const panes = tasks.map(
+  (task) =>
+    call("workspaces.open", {
+      project,
+      kind: "agents.task",
+      args: { thread: task, harness: "fake" },
+    }).pane
+)
 const entries = call("agents.task", { task: tasks[0] }, project).items.length
-drive("wait", "nav[aria-label=Workspaces]")
+drive("wait", "[data-next-card]")
 // A fresh trial asks its first run's question over the window, and the
 // page under its blurred backdrop is another page to draw: answered as a
 // Person does who ticks neither box.
@@ -162,16 +164,15 @@ drive(
     return Boolean(button)
   })()`
 )
-// The workspace they opened on, which the window may not show: the
-// one shown had only the Panes closed above.
-const shown = call("workspaces.list").workspaces.find((workspace) =>
-  workspace.columns.some((column) =>
-    column.panes.some((pane) => pane.args?.thread === tasks[0])
-  )
-)
-if (!shown) fail("the Tasks' Panes stand on no workspace of this window")
-drive("click", `[data-workspace="${shown.id}"]`)
-drive("wait", "[data-slot=message-scroller-item]")
+// A hidden Thread has messages too. Measure only the one in front (#5098).
+execFileSync(join(trial, "banda"), [
+  "act",
+  "pane.pick",
+  "--args",
+  JSON.stringify({ entry: panes[0] }),
+])
+const shown = `[data-next-card] [data-tile="${panes[0]}"][data-focused=true]`
+drive("wait", `${shown} [data-slot=message-scroller-item]`)
 await pause(3000)
 
 console.log(
@@ -184,7 +185,8 @@ console.log(drive("profile", "5"))
 const row = drive(
   "eval",
   `(() => {
-    const content = document.querySelector("[data-slot=message-scroller-content]")
+    const content = document.querySelector('${shown} [data-slot=message-scroller-content]')
+    if (!content?.checkVisibility()) throw new Error("The measured Thread is hidden")
     const middle = (times) => times.sort((a, b) => a - b)[4].toFixed(1)
     const added = [], taken = []
     for (let one = 0; one < 9; one++) {
