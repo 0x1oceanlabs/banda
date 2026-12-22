@@ -498,12 +498,15 @@ test("each place's card at rest and under the pointer, and the toast, dark and l
     settings: null,
   })
   const sidebar = sidebarOf(page)
-  // Later and the Archive show what they hold once a click unfolds them.
-  for (const name of ["Later", "Archive"])
-    await placeOf(sidebar, name).first().click()
+  // Once the pointer reaches Later the order stays put (ADR 0098,
+  // decision 6). Let the last two arrivals land before going there (#5075).
+  await leaveSidebar(page)
   await expect(rowsNamed(sidebar, "please ask first")).toContainText(
     "Run a check"
   )
+  await expect(placeOf(sidebar, "Archive").first()).toBeVisible()
+  for (const name of ["Later", "Archive"])
+    await placeOf(sidebar, name).first().click()
   await leaveSidebar(page)
 
   // Each place: its card, and the acts it shows.
