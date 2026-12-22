@@ -234,6 +234,17 @@ test("a command that wrote nothing has nothing to wait for", async () => {
   expect(sendingTo(engine)).toEqual({})
 })
 
+test.each([true, false])(
+  "a personal archive change (%s) another window already made grants no Undo or restore",
+  async (archived) => {
+    const { engine, asked } = engineIn()
+    const sent = mark(engine, PROJECT, "t1", { archived, scope: "mine" })
+    asked[0]!.answer(null)
+    expect(await sent).toBe(false)
+    expect(sendingTo(engine)).toEqual({})
+  }
+)
+
 test("a fresh read of the list, as after a rewind, stands where the log does", async () => {
   const { engine, asked } = engineIn()
   const sent = mark(engine, PROJECT, "t1", { archived: false })

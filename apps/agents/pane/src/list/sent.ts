@@ -135,7 +135,9 @@ function change(
 /**
  * Sends `mark` of `thread`, in `project`, to its host, `engine`: shown at
  * once, until the list hears what it did (`settle`). Whether the host took
- * it. Its command is sent `once` (`Engine.commandAt`): a host away, or an
+ * it. For Archive and Unarchive only a write counts, so Undo cannot
+ * restore a pin or open a card for a mark already gone in another window.
+ * Its command is sent `once` (`Engine.commandAt`): a host away, or an
  * engine not open, is sent nothing, and what is on its way of that Thread
  * stays as it was; one whose host goes, or whose connection breaks,
  * before it answers takes the mark back here, and is not sent again once
@@ -181,7 +183,7 @@ export async function mark(
     change(engine, thread, which, (part) =>
       !own(part) ? part : at === null || reopen ? undefined : { ...part!, at }
     )
-    return true
+    return !("archived" in mark) || at !== null
   } catch (error) {
     change(engine, thread, which, (part) => (own(part) ? undefined : part))
     if (!quiet) toast.error(problem(error, actOf(mark)))
