@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { Segment, Segments } from "@banda/ui/components/segments"
+import { Choice, type Worded } from "@banda/ui/components/setting-row"
 import type { JsonValue } from "@banda/contract"
 import type { Sidebar } from "@banda/contract/sidebar"
 import { Button } from "@banda/ui/components/button"
@@ -15,50 +15,37 @@ import { useLookSidebar } from "../../look"
 import { GROUP_WORDS } from "../model/settings"
 import { writeSidebar } from "./write-setting"
 
-/** A choice of the view, a key of `sidebar.toml`, its options in words. */
-type Choice = {
+type ViewRow = {
   label: string
   key: string
-  options: readonly (readonly [JsonValue, string])[]
-  value: (sidebar: Sidebar) => JsonValue
-}
-
-/** A switch of the view, a key of `sidebar.toml` (decision 3). */
-type Toggle = {
-  label: string
-  key: string
-  on: (sidebar: Sidebar) => boolean
-}
-
-/** The order of Your turn. */
-const TURN: Choice = {
-  label: "Your turn first",
-  key: "inbox.order",
-  options: [
-    ["oldest", "Oldest"],
-    ["newest", "Newest"],
-  ],
-  value: (sidebar) => sidebar.inbox.order,
-}
+} & (
+  | { options: Worded[]; value: (sidebar: Sidebar) => JsonValue }
+  | { on: (sidebar: Sidebar) => boolean }
+)
 
 /** Inbox or Projects changes the layout alone. Both have the same cards. */
-const ROWS: readonly (Choice | Toggle)[] = [
+const ROWS: readonly ViewRow[] = [
   {
     label: "Layout",
     key: "group",
-    options: Object.entries(GROUP_WORDS),
+    options: Object.entries(GROUP_WORDS).map(([value, title]) => ({
+      value,
+      title,
+    })),
     value: ({ group }) => group,
   },
   {
     label: "Card lines",
     key: "card",
-    options: [
-      [1, "1"],
-      [2, "2"],
-    ],
+    options: [{ value: 1 }, { value: 2 }],
     value: ({ card }) => (card === 1 ? 1 : 2),
   },
-  TURN,
+  {
+    label: "Your turn first",
+    key: "inbox.order",
+    options: [{ value: "oldest" }, { value: "newest" }],
+    value: (sidebar) => sidebar.inbox.order,
+  },
   {
     label: "Show Arc's Tasks in the sidebar",
     key: "arcs.tasks",
@@ -90,57 +77,31 @@ export function ViewMenu() {
   )
 }
 
+// The look can still show the value a second pick returns to. Send both
+// picks in order, as Settings does, even before the next read (#5129).
 export function ViewRows({ sidebar }: { sidebar: Sidebar }) {
-  const row = (one: Choice | Toggle) =>
-    "on" in one ? (
-      <ToggleRow key={one.key} toggle={one} sidebar={sidebar} />
-    ) : (
-      <ChoiceRow key={one.key} choice={one} sidebar={sidebar} />
-    )
   return (
     <>
       <div className={MENU_LABEL}>View</div>
-      {ROWS.map(row)}
+      {ROWS.map((row) => (
+        <Line key={row.key} label={row.label}>
+          {"on" in row ? (
+            <Switch
+              label={row.label}
+              on={row.on(sidebar)}
+              onChange={(next) => writeSidebar(row.key, next)}
+            />
+          ) : (
+            <Choice
+              label={row.label}
+              options={row.options}
+              value={row.value(sidebar)}
+              onPick={(picked) => writeSidebar(row.key, picked)}
+            />
+          )}
+        </Line>
+      ))}
     </>
-  )
-}
-
-/** A choice's row: its options side by side, the one in force picked. */
-function ChoiceRow({ choice, sidebar }: { choice: Choice; sidebar: Sidebar }) {
-  const { label, key, options, value } = choice
-  return (
-    <Line label={label}>
-      <Segments aria-label={label}>
-        {options.map(([option, words]) => {
-          const picked = option === value(sidebar)
-          return (
-            <Segment
-              key={words}
-              checked={picked}
-              onClick={() => {
-                if (!picked) writeSidebar(key, option)
-              }}
-            >
-              {words}
-            </Segment>
-          )
-        })}
-      </Segments>
-    </Line>
-  )
-}
-
-/** A switch's row. */
-function ToggleRow({ toggle, sidebar }: { toggle: Toggle; sidebar: Sidebar }) {
-  const { label, key, on } = toggle
-  return (
-    <Line label={label}>
-      <Switch
-        label={label}
-        on={on(sidebar)}
-        onChange={(next) => writeSidebar(key, next)}
-      />
-    </Line>
   )
 }
 

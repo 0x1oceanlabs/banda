@@ -91,3 +91,24 @@ test("the new window offers Inbox and Projects and one or two lines (Roma, 2026-
     )
   ).toBe(false)
 })
+
+test("a second choice before the look changes still reaches the writer (#5129)", () => {
+  draw()
+  expect(writes()).toEqual([])
+  for (const [label, first, last] of [
+    ["Card lines", "1", "2"],
+    ["Layout", "Projects", "Inbox"],
+    ["Your turn first", "Newest", "Oldest"],
+  ] as const) {
+    act(() => option(label, first).click())
+    act(() => option(label, last).click())
+  }
+  expect(writes()).toEqual([
+    ["sidebar.toml", "card", "1"],
+    ["sidebar.toml", "card", "2"],
+    ["sidebar.toml", "group", '"project"'],
+    ["sidebar.toml", "group", '"none"'],
+    ["sidebar.toml", "inbox.order", '"newest"'],
+    ["sidebar.toml", "inbox.order", '"oldest"'],
+  ])
+})

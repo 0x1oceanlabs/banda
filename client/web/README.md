@@ -382,8 +382,10 @@ PR.
   Arc's draft once the machine has said where its No Project is.
 - **The sidebar** lists Tasks in Inbox or Projects with one or two
   lines per card. The view menu sets the layout, lines, order of
-  Your turn and whether to show an Arc's Tasks. `next/Side.tsx` holds
-  Search and + New, each a button for an existing action.
+  Your turn and whether to show an Arc's Tasks. View and Settings send
+  each choice in order, even a return to what still shows while a write
+  is in flight (#5129). `next/Side.tsx` holds Search and + New, each a
+  button for an existing action.
   One pure function, `sidebarOf` in `client/web/src/sidebar/model/drawn.ts`,
   says what the sidebar draws, from what it is given: the rows of
   `rows.ts`, laid out by `inbox.ts`, as the flat list of `flat.ts`, with
