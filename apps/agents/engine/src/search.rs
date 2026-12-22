@@ -70,7 +70,7 @@ pub struct Hit {
 }
 
 /// The call's own Project's messages that hold `ask`'s words: with `arcs`
-/// false, none of an Arc's Task.
+/// false, none of a Task that carries an Arc's conversation.
 pub async fn here(call: &Call, ask: SearchAsk, arcs: bool) -> Result<Vec<Found>, Refusal> {
     let SearchAsk { words, limit, .. } = ask;
     let found = call
@@ -132,15 +132,18 @@ fn write(sql: &Connection, which: &str, values: impl rusqlite::Params) -> Result
 /// first, at most `?2`: by FTS5's rank, then the latest. `item` names the
 /// row's item, so a row whose rowid another item has now is never read as
 /// that item's. Each message with its text, and its text as the index
-/// marks the words in it.
-const SEARCH: &str = "WITH best AS (
+/// marks the words in it. With `?3` false, none of a Task that carries an
+/// Arc's conversation (`store::arc_talk`).
+fn searched() -> String {
+    format!(
+        "WITH best AS (
         SELECT rowid FROM (
             SELECT s.rowid, s.rank AS score, i.at, ROW_NUMBER() OVER (
                 PARTITION BY i.thread ORDER BY s.rank, i.at DESC, i.rowid DESC
             ) AS nth
             FROM agents_search s JOIN agents_items i ON i.rowid = s.rowid AND i.id = s.item
             WHERE agents_search MATCH ?1 AND (?3 OR i.thread NOT IN (
-                SELECT id FROM agents_threads WHERE kind = 'arc'
+                SELECT id FROM agents_threads WHERE {}
             ))
         ) WHERE nth = 1 ORDER BY score, at DESC, rowid DESC LIMIT ?2
     )
@@ -148,7 +151,10 @@ const SEARCH: &str = "WITH best AS (
         highlight(agents_search, 0, char(2), char(3))
     FROM agents_search s JOIN agents_items i ON i.rowid = s.rowid
     WHERE agents_search MATCH ?1 AND s.rowid IN best
-    ORDER BY s.rank, i.at DESC, i.rowid DESC";
+    ORDER BY s.rank, i.at DESC, i.rowid DESC",
+        crate::store::arc_talk::CARRIES
+    )
+}
 
 /// Writes the item's text into the index as the item reads now, if it is
 /// a message its Thread shows, in place of what the index kept of it.
@@ -223,8 +229,9 @@ pub async fn backfill(project: WeakModuleProject) {
 
 /// The Threads whose messages hold every one of `words`, each once by its
 /// best message, the best first, at most `limit`.
-/// With `arcs` false, it leaves out the messages of an Arc's Task, which
-/// hold its Person's words and its memory (#3418).
+/// With `arcs` false, it leaves out the messages of a Task that carries
+/// an Arc's conversation, which hold its Person's words and its memory
+/// (#3418).
 pub fn search(
     sql: &Connection,
     words: &str,
@@ -235,7 +242,7 @@ pub fn search(
         return Ok(Vec::new());
     };
     let limit = limit.unwrap_or(LIMIT).clamp(1, MOST);
-    let mut found = sql.prepare(SEARCH)?;
+    let mut found = sql.prepare(&searched())?;
     let rows = found.query_map(params![query, limit, arcs], |row| {
         let (text, marked): (String, String) = (row.get(3)?, row.get(4)?);
         let (snippet, hits) = snippet(&text, &matched(&marked, text.chars().count()));
