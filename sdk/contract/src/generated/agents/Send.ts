@@ -4,6 +4,7 @@ import type { ImageId } from "./ImageId";
 import type { ItemId } from "./ItemId";
 import type { NewArc } from "./NewArc";
 import type { Settings } from "./Settings";
+import type { SideDraft } from "./SideDraft";
 import type { ThreadId } from "./ThreadId";
 import type { WrittenFrom } from "./WrittenFrom";
 
@@ -69,4 +70,9 @@ replies?: ItemId | null,
  * The Question in a Task that the Person is discussing in its side
  * chat. Only its entry is kept. This never answers it (ADR 0209).
  */
-discusses?: ItemId | null, };
+discusses?: ItemId | null, 
+/**
+ * A Person asks a side chat to draft an answer to the Question
+ * in `discusses`, or a message to its Task. Sent alone.
+ */
+draft?: SideDraft | null, };

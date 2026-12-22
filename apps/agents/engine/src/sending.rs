@@ -16,8 +16,8 @@
 
 use crate::arcs::NewArc;
 use crate::model::{
-    Calls, Fact, HarnessOption, ImageId, ItemId, Mode, Offer, OptionValue, Settings, ThreadId,
-    ThreadSummary, WrittenFrom,
+    Calls, Fact, HarnessOption, ImageId, ItemId, Mode, Offer, OptionValue, Settings, SideDraft,
+    ThreadId, ThreadSummary, WrittenFrom,
 };
 use crate::rings::Rings;
 use crate::{Sent, arcs, effects, emit, full_access, queue, rules, store, talk, wakes};
@@ -580,6 +580,49 @@ pub(crate) struct Send {
     #[ts(optional = nullable)]
     #[schemars(skip)]
     pub(crate) discusses: Option<ItemId>,
+    /// A Person asks a side chat to draft an answer to the Question
+    /// in `discusses`, or a message to its Task. Sent alone.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    #[schemars(skip)]
+    pub(crate) draft: Option<SideDraft>,
+}
+
+impl Send {
+    /// A draft request supplies its own words for the history. Only a
+    /// Person in a side chat can make one or discuss a Question. The
+    /// queue checks the Task and card as it keeps the message.
+    pub(crate) fn prepare(&mut self, author: Participant) -> Result<(), Refusal> {
+        if (self.discusses.is_some() || self.draft.is_some())
+            && (self.thread.is_none() || !matches!(author, Participant::Person(_)))
+        {
+            return Err(Refusal::invalid(
+                "A Person discusses a Question or asks for a draft in a side chat.",
+            ));
+        }
+        let Some(draft) = self.draft else {
+            return rules::message::may_send(&self.text, &self.images);
+        };
+        if !self.text.is_empty()
+            || !self.images.is_empty()
+            || self.steer
+            || self.replies.is_some()
+            || self.settings.is_some()
+        {
+            return Err(Refusal::invalid("Ask for a draft on its own."));
+        }
+        self.text = match (draft, self.discusses) {
+            (SideDraft::Message, None) => "You asked for a draft message",
+            (SideDraft::Answer { .. }, Some(_)) => "You asked for a draft answer",
+            _ => {
+                return Err(Refusal::invalid(
+                    "Choose a Question only for a draft answer.",
+                ));
+            }
+        }
+        .to_owned();
+        Ok(())
+    }
 }
 
 /// What a Person writes to an Agent: text, images, or both.
@@ -651,7 +694,7 @@ pub(crate) fn send(
     author: Participant,
     target: Target,
     Message { text, images }: Message,
-    (settings, steer, replies): (Option<Settings>, bool, Option<ItemId>),
+    (settings, steer, links): (Option<Settings>, bool, queue::Links),
     by: Option<talk::By>,
     fence: &Fence,
 ) -> Result<Sent, Error> {
@@ -673,7 +716,7 @@ pub(crate) fn send(
             if let Some(by) = &by {
                 by.may_write(tx, id, &title)?;
             }
-            if let Some(replies) = replies {
+            if let Some(replies) = links.replies {
                 queue::may_reply(tx.sql(), id, replies)?;
             }
             if let Some(settings) = settings {
@@ -714,8 +757,7 @@ pub(crate) fn send(
             false => queue::Goes::Waits,
         },
         by,
-        None,
-        replies,
+        links,
     )
 }
 

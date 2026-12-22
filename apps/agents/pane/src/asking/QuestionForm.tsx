@@ -145,10 +145,7 @@ export function QuestionForm({
     const target = shown[page]
     if (answering || !takesDraft(form, target)) return undefined
     return {
-      field:
-        shown.length > 1
-          ? `field ${page + 1} (${JSON.stringify(target.title)})`
-          : undefined,
+      field: page + 1,
       append: (text: string) =>
         setDraft((now) => writeOwn(now, target, text, true)),
     }

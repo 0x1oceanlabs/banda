@@ -19,6 +19,7 @@ import type { QuestionState } from "./QuestionState";
 import type { Reaction } from "./Reaction";
 import type { SentState } from "./SentState";
 import type { SentTo } from "./SentTo";
+import type { SideDraft } from "./SideDraft";
 import type { SubagentId } from "./SubagentId";
 import type { ThreadId } from "./ThreadId";
 import type { ToolContent } from "./ToolContent";
@@ -54,6 +55,11 @@ question?: ItemId,
  * quote over it and the Harness reads first (#2742, row 68).
  */
 replies?: ItemId, 
+/**
+ * A request for a draft in a side chat. Its text says what
+ * the Person did and a change of text clears the request.
+ */
+draft?: SideDraft, 
 /**
  * The reactions set on it, each by whom (#2742, rows 68 and 81).
  * A Person it names is named anew as a Task moves, as `edited_by`.

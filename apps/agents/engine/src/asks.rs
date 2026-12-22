@@ -343,8 +343,10 @@ pub(crate) fn told(
         message,
         queue::Goes::Waits,
         None,
-        question,
-        None,
+        queue::Links {
+            question,
+            ..Default::default()
+        },
     )?;
     Ok(())
 }

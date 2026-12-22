@@ -232,6 +232,7 @@ mod tests {
                 from: None,
                 question: None,
                 replies: None,
+                draft: None,
                 reactions: Vec::new(),
                 edited_by,
                 points: None,

@@ -18,7 +18,8 @@
 
 use crate::effects::{Message, STEER, SteerEffect};
 use crate::model::{
-    Body, Can, Fact, ImageId, Item, ItemId, Now, Opener, ThreadId, TurnCan, TurnId, TurnView,
+    Body, Can, Fact, ImageId, Item, ItemId, Now, Opener, SideDraft, ThreadId, TurnCan, TurnId,
+    TurnView,
 };
 use crate::rules::Event;
 use crate::{Error, Sent, clearing, emit, rules, search, sent, store, talk, waits, writer};
@@ -335,12 +336,22 @@ pub enum Goes {
     Held,
 }
 
+/// What a message refers to, kept as it enters the queue.
+#[derive(Default)]
+pub(crate) struct Links {
+    /// The Question whose answer is all it tells.
+    pub question: Option<ItemId>,
+    /// The message of this Thread it answers.
+    pub replies: Option<ItemId>,
+    /// The Question of its Task a side chat is discussing.
+    pub discusses: Option<ItemId>,
+    /// What its Person asks it to draft.
+    pub draft: Option<SideDraft>,
+}
+
 /// A message in `thread`, whose Agent is `agent`, where `goes` says. `by`
-/// says how another Thread's Agent wrote it, and from which Thread;
-/// `question` is the one whose answer is all it tells, and `replies` the
-/// message of the Thread it answers. Only a Person's word joins the turn
-/// that runs or lets a held queue go on.
-#[allow(clippy::too_many_arguments)]
+/// says how another Thread's Agent wrote it, and from which Thread.
+/// Only a Person's word joins the turn that runs or lets a held queue go on.
 pub fn post(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -348,8 +359,12 @@ pub fn post(
     message: Message,
     goes: Goes,
     by: Option<talk::By>,
-    question: Option<ItemId>,
-    replies: Option<ItemId>,
+    Links {
+        question,
+        replies,
+        discusses,
+        draft,
+    }: Links,
 ) -> Result<Sent, Error> {
     let now = tx.now();
     let (opener, from_thread) = match &by {
@@ -377,12 +392,24 @@ pub fn post(
             from: from.clone(),
             question,
             replies,
+            draft,
             reactions: Vec::new(),
             edited_by: Vec::new(),
             points: None,
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
+    if discusses.is_some() || draft.is_some() {
+        let card = store::sides::discuss(tx.sql(), thread, item.id, discusses)?;
+        if let Some(SideDraft::Answer { field }) = draft
+            && card
+                .as_ref()
+                .and_then(|q| rules::message::draft_field(q, field))
+                .is_none()
+        {
+            return Err(Refusal::invalid("Choose a field that takes a written answer.").into());
+        }
+    }
     store::carry_images(tx.sql(), &images, item.id)?;
     if let Some(running) = running {
         writer::touched(tx, author, thread)?;
@@ -414,6 +441,7 @@ pub fn post(
         from,
         question,
         replies,
+        draft,
         by_person,
     };
     writer::make(tx, author, &turn, Event::Queue, Some(posted))?;
@@ -456,6 +484,7 @@ pub fn edit(tx: &mut Tx<'_>, author: Participant, turn: TurnId, text: String) ->
         text: was,
         images,
         question,
+        draft,
         edited_by,
         ..
     } = &mut message.body
@@ -468,8 +497,9 @@ pub fn edit(tx: &mut Tx<'_>, author: Participant, turn: TurnId, text: String) ->
         return Ok(());
     }
     was.clone_from(&text);
-    // No longer the engine's words for an answer: it shows as it reads.
+    // The editor's words replace the answer or draft request.
     *question = None;
+    *draft = None;
     // The editor's words are for its Agent: it counts them as a writer
     // (#3407), for good, though the message be taken back, as a standing
     // only falls.

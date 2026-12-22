@@ -410,6 +410,7 @@ function project(state: ThreadState, event: Event): ThreadState {
             ...(fact.payload.from && { from: fact.payload.from }),
             ...(fact.payload.question && { question: fact.payload.question }),
             ...(fact.payload.replies && { replies: fact.payload.replies }),
+            ...(fact.payload.draft && { draft: fact.payload.draft }),
           }),
         ],
         turns: [
@@ -885,11 +886,12 @@ export function working(state: ThreadState): TurnView | undefined {
 }
 
 /** What the Person sent the Thread, oldest first, for ↑ and ↓ in the
- * composer: each text once in a row, none empty. */
+ * composer: each text once in a row, no empty messages or actions. */
 export function sent(state: ThreadState): string[] {
   const texts: string[] = []
   for (const { author, body } of state.items) {
-    const said = author.kind === "person" && body.kind === "message"
+    const said =
+      author.kind === "person" && body.kind === "message" && !body.draft
     if (said && body.text && texts.at(-1) !== body.text) texts.push(body.text)
   }
   return texts

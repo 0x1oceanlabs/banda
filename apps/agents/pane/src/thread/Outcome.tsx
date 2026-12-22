@@ -88,7 +88,7 @@ export function discussing(
     : {}
 }
 
-type Writer = { field?: string; append: (text: string) => void }
+type Writer = { field: number; append: (text: string) => void }
 const cards = new Map<string, Writer>()
 
 export type Discussion = {
@@ -154,11 +154,17 @@ export function Outcome({
   const [request, setRequest] = useState<Request>()
   const turn =
     request?.turn && state.turns.find((one) => one.id === request.turn)
+  // Editing a queued request makes it an ordinary message. Its reply
+  // needs neither a check of the card nor a place in the draft.
+  const asked =
+    turn && turn.state === "done"
+      ? state.items.findLast((item) => item.id === turn.message)?.body
+      : undefined
+  const drafted = asked?.kind === "message" && !!asked.draft
   // Another window can answer before this one hears the event. Read
   // the Task's row once per completed draft, even for the same card.
-  const done = !!turn && turn.state === "done"
   const check = useMemo(() => {
-    if (!done || !target?.question || request?.target !== target) return null
+    if (!drafted || !target?.question || request?.target !== target) return null
     const { task, question } = target
     return () =>
       engine.call("agents.tasks", { task }, { project, once: true }).then(
@@ -170,7 +176,7 @@ export function Outcome({
         // A failed read says nothing about whether the card closed.
         () => undefined
       )
-  }, [done, engine, project, request, target])
+  }, [drafted, engine, project, request, target])
   const waiting = useRead(check)
   const open = waiting.state === "ready" ? waiting.value : undefined
   // The receipt can arrive before the turn, or after a rewind already
@@ -194,6 +200,7 @@ export function Outcome({
       target !== destinationOf(project, thread)
     )
       return
+    if (turn.state === "done" && !drafted) return
     const reply = state.items
       .filter((item) => item.turn === turn.id)
       .findLast(isReply)
@@ -222,7 +229,18 @@ export function Outcome({
       return
     }
     afterDraft?.()
-  }, [request, turn, pending, state, project, thread, target, afterDraft, open])
+  }, [
+    request,
+    turn,
+    pending,
+    state,
+    project,
+    thread,
+    target,
+    afterDraft,
+    open,
+    drafted,
+  ])
 
   if (
     !target ||
@@ -232,23 +250,17 @@ export function Outcome({
   )
     return null
   const ask = async () => {
-    const purpose = target.question
-      ? "my answer to the quoted question" +
-        (writer?.field ? " for " + writer.field : "")
-      : "my next message to the main Task"
-    const text =
-      "From our discussion, draft " +
-      purpose +
-      ". Return only one short sentence in my language. Do not use tools, act, or send anything."
     setRequest({ target, writer })
     try {
       const { answer, at } = await engine.commandAt(
         "agents.send",
-        {
-          thread,
-          text,
-          ...(target.question && { discusses: target.question }),
-        },
+        target.question && writer
+          ? {
+              thread,
+              discusses: target.question,
+              draft: { kind: "answer", field: writer.field },
+            }
+          : { thread, draft: { kind: "message" } },
         project
       )
       if (!answer.turn) throw new Error("No draft started")

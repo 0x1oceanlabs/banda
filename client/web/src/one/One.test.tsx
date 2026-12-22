@@ -365,16 +365,34 @@ test("selecting a tab preserves the Task's mounted form and gives only the tab a
   act(() => root.unmount())
 })
 
-test.each([true, false])(
-  "only an open side chat can put its reply in the Task's answer (Back before the acknowledgement: %s)",
-  async (back) => {
+test.each(["open", "back", "edited"])(
+  "only an open side chat can put an unedited request's reply in the Task's answer (%s)",
+  async (how) => {
+    const back = how === "back"
+    const inserted = how === "open"
     let finish!: () => void
     const sent = new Promise((ok) => {
       finish = () => ok({ turn: "draft" })
     })
+    let requestArgs: unknown
+    let checks = 0
     const place = said()
     const after = { ...THREAD, tab: { kind: "agents.side", shows: "s" } }
     const reply = { kind: "message", text: "Keep both" }
+    const draft = { kind: "answer", field: 1 }
+    const request = {
+      id: "request",
+      turn: "draft",
+      at: 1,
+      author: { kind: "person", id: "p" },
+      body: {
+        kind: "message",
+        images: [],
+        ...(how === "edited"
+          ? { text: "Which do you prefer?" }
+          : { text: "You asked for a draft answer", draft }),
+      },
+    }
     const ask = {
       kind: "question",
       state: "open",
@@ -416,15 +434,21 @@ test.each([true, false])(
       tab,
       THREAD,
       undefined,
-      (method, { thread, task }) => {
+      (method, args) => {
+        const { thread, task } = args
         if (method === "agents.side_chat") return { thread: "s" }
-        if (method === "agents.send") return sent
+        if (method === "agents.send") {
+          requestArgs = args
+          return sent
+        }
         // The same Question still waits when the draft is ready.
-        if (method === "agents.tasks" && task === THREAD.shows)
+        if (method === "agents.tasks" && task === THREAD.shows) {
+          checks++
           return {
             at: 1,
             tasks: [{ id: task, asking: [{ item: "question" }] }],
           }
+        }
         if (method !== "agents.task") return
         const side = thread === "s"
         // The reply can already be in the Thread when agents.send
@@ -433,8 +457,16 @@ test.each([true, false])(
         return {
           at: 1,
           task: { id: thread, title: "Layouts", harness: "fake" },
-          turns: [{ id: turn, state: "done", can: { fork: true } }],
+          turns: [
+            {
+              id: turn,
+              message: side ? request.id : "first",
+              state: "done",
+              can: { fork: true },
+            },
+          ],
           items: [
+            ...(side ? [request] : []),
             {
               id: side ? "reply" : "question",
               turn,
@@ -475,14 +507,16 @@ test.each([true, false])(
     await draw(after)
     await click("Put in my answer")
     expect(asked.filter((method) => method === "agents.send")).toHaveLength(1)
+    expect(requestArgs).toEqual({ thread: "s", discusses: "question", draft })
     if (back) await draw(THREAD)
     expect(field.isConnected).toBe(true)
     await act(async () => finish())
     if (back) await draw(after)
     expect(field.isConnected).toBe(true)
-    expect(field.value).toBe(back ? "" : "Keep both")
-    expect(place.opens).toHaveBeenCalledTimes(back ? 1 : 2)
-    if (!back)
+    expect(checks).toBe(inserted ? 1 : 0)
+    expect(field.value).toBe(inserted ? "Keep both" : "")
+    expect(place.opens).toHaveBeenCalledTimes(inserted ? 2 : 1)
+    if (inserted)
       expect(place.opens).toHaveBeenLastCalledWith(
         THREAD.project,
         expect.objectContaining({

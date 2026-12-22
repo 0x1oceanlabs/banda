@@ -513,7 +513,15 @@ pub(crate) fn arrive(
             images: Vec::new(),
         };
         let held = queue::Goes::Held;
-        queue::post(tx, author, (thread, agent), words, held, None, None, None)?;
+        queue::post(
+            tx,
+            author,
+            (thread, agent),
+            words,
+            held,
+            None,
+            Default::default(),
+        )?;
     }
     notices::post(tx, author, thread, said)?;
     ThreadRows::read(tx.sql(), thread)?.ok_or_else(|| Refusal::internal().into())

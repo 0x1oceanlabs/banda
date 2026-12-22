@@ -13843,6 +13843,123 @@ async fn a_side_chat_reads_only_the_question_its_message_discusses() {
     assert_eq!(world.listed(&task).await.asking.len(), 2);
 }
 
+/// The Harness hears the instruction. History, events and search keep
+/// the action the Person took. No request submits the waiting Question.
+#[tokio::test]
+async fn a_side_chat_keeps_draft_requests_apart_from_the_instruction() {
+    let root = tempfile::tempdir().unwrap();
+    let recordings = root.path().join("recordings");
+    let fake = Harnesses::new(vec![recorded_fake(&recordings)]);
+    let world = World::new_with(root.path(), Agents::new(fake)).await;
+    let (task, _) = world.finish(None, "remember layouts").await;
+    let side = world.side_chat(&task).await.unwrap();
+    world.send(Some(&task), "choose with drinks").await;
+    let id = open(&world.until(&task, asking).await).unwrap().0;
+    let answer = |field| {
+        json!({
+            "task": side, "discusses": id, "draft": {"kind": "answer", "field": field}
+        })
+    };
+    let message = json!({"task": side, "draft": {"kind": "message"}});
+    for (request, label) in [
+        (message, "You asked for a draft message"),
+        (answer(1), "You asked for a draft answer"),
+        (answer(2), "You asked for a draft answer"),
+    ] {
+        let sent = world
+            .call(world.person(), "agents.send", request.clone())
+            .await
+            .unwrap();
+        let view = world
+            .until(&side, |v| state(v, &sent["turn"]) == Some(TurnState::Done))
+            .await;
+        assert_eq!(
+            last_reply_in(&view, &sent["turn"]),
+            "message: Keep both layouts until the migration is complete."
+        );
+        let events = world.events_of(&side, "message.posted").await;
+        let posted = events.last().unwrap();
+        let item = view
+            .items
+            .iter()
+            .find(|i| json!(i.id) == posted["item"])
+            .unwrap();
+        for message in [posted, &json!(item.body)] {
+            assert_eq!(message["text"], label);
+            assert_eq!(message["draft"], request["draft"]);
+        }
+    }
+
+    let requests = sent_lines(&recordings);
+    let prompts: Vec<_> = requests
+        .iter()
+        .filter(|f| f["method"] == "session/prompt")
+        .filter_map(|f| f["params"]["prompt"][0]["text"].as_str())
+        .filter(|text| text.contains("From our discussion, draft "))
+        .collect();
+    assert_eq!(prompts.len(), 3, "{prompts:?}");
+    for target in [
+        "my next message to the main Task",
+        r#"field 1 ("Colour")"#,
+        r#"field 2 ("Drinks")"#,
+    ] {
+        let prompt = prompts.iter().find(|text| text.contains(target)).unwrap();
+        assert!(prompt.ends_with("Do not use tools, act, or send anything."));
+        assert!(!prompt.contains("You asked for a draft"));
+    }
+    let search = |words| world.call(world.person(), "agents.search", json!({ "words": words }));
+    assert_eq!(search("discussion draft").await.unwrap(), json!([]));
+    let found = search("draft answer").await.unwrap();
+    assert_eq!(found[0]["snippet"], "You asked for a draft answer");
+    assert_eq!(open(&world.thread(&task).await).unwrap().0, id);
+    world.answer(id, "decline").await;
+    world.until(&task, settled(2)).await;
+    assert_eq!(
+        world
+            .call(world.person(), "agents.send", answer(2))
+            .await
+            .unwrap_err()
+            .code,
+        Code::Invalid
+    );
+}
+
+#[tokio::test]
+async fn a_side_chat_only_drafts_for_its_person_and_the_chosen_field_of_its_task() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, _) = world.finish(None, "remember layouts").await;
+    let side = world.side_chat(&task).await.unwrap();
+    let question = world.asks(&task, "Which layout?").await;
+    let (other, _) = world.finish(None, "hello").await;
+    let theirs = world.asks(&other, "When?").await;
+    let answer = json!({ "kind": "answer", "field": 1 });
+    let message = json!({ "kind": "message" });
+    let ask = |who, request| world.call(who, "agents.send", request);
+    for args in [
+        json!({ "task": task, "draft": message }),
+        json!({ "task": side, "draft": message, "text": "Also do this" }),
+        json!({ "task": side, "draft": message, "steer": true }),
+        json!({ "task": side, "draft": message, "discusses": question }),
+        json!({ "task": side, "draft": answer }),
+        json!({ "task": side, "draft": answer, "discusses": theirs }),
+        json!({ "task": side, "draft": {"kind": "answer", "field": 0}, "discusses": question }),
+        json!({ "task": side, "draft": {"kind": "answer", "field": 2}, "discusses": question }),
+    ] {
+        assert_eq!(
+            ask(world.person(), args).await.unwrap_err().code,
+            Code::Invalid
+        );
+    }
+    let args = json!({ "task": side, "draft": message });
+    assert_eq!(
+        ask(world.agent(), args).await.unwrap_err().code,
+        Code::Invalid
+    );
+    assert!(world.thread(&side).await.turns.is_empty());
+    assert_eq!(world.thread(&task).await.turns.len(), 1);
+}
+
 #[tokio::test]
 async fn a_side_chat_refuses_a_stale_question_but_keeps_words_already_queued() {
     let root = tempfile::tempdir().unwrap();
@@ -14126,11 +14243,11 @@ async fn a_side_chat_never_quotes_a_card_for_words_an_agent_rewrote_in_the_queue
     let side = world.side_chat(task).await.unwrap();
     world.send(Some(&side), "please ask first").await;
     let waits = open(&world.until(&side, asking).await).unwrap().0;
-    for selected in [true, false] {
-        let mut words = json!({ "task": side, "text": "explain" });
-        if selected {
-            words["discusses"] = json!(item);
-        }
+    for words in [
+        json!({ "task": side, "text": "explain" }),
+        json!({ "task": side, "text": "explain", "discusses": item }),
+        json!({ "task": side, "draft": { "kind": "answer", "field": 1 }, "discusses": item }),
+    ] {
         let queued = world
             .call(world.person(), "agents.send", words)
             .await
@@ -14142,7 +14259,13 @@ async fn a_side_chat_never_quotes_a_card_for_words_an_agent_rewrote_in_the_queue
             .unwrap();
     }
     world.answer(waits, "reject").await;
-    let done = world.until(&side, settled(3)).await;
+    let done = world.until(&side, settled(4)).await;
+    assert!(
+        !done
+            .items
+            .iter()
+            .any(|item| matches!(item.body, Body::Message { draft: Some(_), .. }))
+    );
     for turn in &done.turns[1..] {
         let read = last_reply_in(&done, &json!(turn.id));
         assert!(read.contains("what did you read"), "{read}");

@@ -32,6 +32,7 @@ import type { SentState } from "./SentState";
 import type { SentTo } from "./SentTo";
 import type { SessionTold } from "./SessionTold";
 import type { Settings } from "./Settings";
+import type { SideDraft } from "./SideDraft";
 import type { Stands } from "./Stands";
 import type { Subagent } from "./Subagent";
 import type { SubagentId } from "./SubagentId";
@@ -111,6 +112,11 @@ question?: ItemId,
  * The message of its Thread it answers (#2742, row 68).
  */
 replies?: ItemId, 
+/**
+ * A request for a draft in a side chat. Its text says what
+ * the Person did and a change of text clears the request.
+ */
+draft?: SideDraft, 
 /**
  * Its turn is a Person's, as [`TurnView::by_person`] says.
  */

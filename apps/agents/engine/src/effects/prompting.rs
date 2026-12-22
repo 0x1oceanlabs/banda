@@ -6,7 +6,7 @@
 use crate::acp::{Prompt, PromptImage, Running};
 use crate::effects::Message;
 use crate::images::Images;
-use crate::model::{Body, Input, Item, ItemId, SlashCommand, ThreadId};
+use crate::model::{Body, Input, Item, ItemId, SideDraft, SlashCommand, ThreadId};
 use crate::rules::{self, to_thread::Wrote};
 use crate::{clearing, plain, store};
 use banda_kernel::{Error, ModuleProject};
@@ -19,6 +19,28 @@ const TOLD: &str = "This is a side chat of your Task: your Person talks with you
     and the Task's own conversation hears none of this. Answer what they ask here, and read \
     and search as you need. Do not go on with the Task's work, and change files or anything \
     else only when they ask for it here. What the Task asked them, they answer there.";
+
+/// Only the Harness receives the instruction. A Question may have
+/// closed while this turn waited, in which case we quote no field.
+fn draft_request(draft: SideDraft, card: Option<&Body>) -> String {
+    let purpose = match draft {
+        SideDraft::Message => "my next message to the main Task".to_owned(),
+        SideDraft::Answer { field } => {
+            match card.and_then(|q| rules::message::draft_field(q, field)) {
+                Some(target) if !target.title.is_empty() => format!(
+                    "my answer to the quoted question for field {field} ({:?})",
+                    target.title
+                ),
+                Some(_) => format!("my answer to the quoted question for field {field}"),
+                None => "my answer to the question we discussed".to_owned(),
+            }
+        }
+    };
+    format!(
+        "From our discussion, draft {purpose}. Return only one short sentence in my language. \
+             Do not use tools, act, or send anything."
+    )
+}
 
 /// A live Question may come after the reply we forked at. Include its
 /// visible words and options, never field values, defaults or secret
@@ -146,6 +168,13 @@ pub(crate) async fn prompt_of(
         let text = std::mem::take(&mut prompt.text);
         let (notices, now, told, side, text) = project
             .write(move |tx| {
+                let side = store::sides::of(tx.sql(), thread)?
+                    .map(|task| store::sides::discussed(tx.sql(), task, thread, item))
+                    .transpose()?;
+                let text = match &side {
+                    Some((card, Some(draft))) => draft_request(*draft, card.as_ref()),
+                    _ => text,
+                };
                 let text = crate::queue::read_by_agent(tx, thread, item, &text)?;
                 let notices = store::notices_of(tx.sql(), thread, item, true)?;
                 let now = store::written_from(tx.sql(), item)?;
@@ -153,15 +182,12 @@ pub(crate) async fn prompt_of(
                 if now.is_some() && now != told {
                     store::set_told_from(tx.sql(), thread, now.as_ref())?;
                 }
-                let side = store::sides::of(tx.sql(), thread)?
-                    .map(|task| store::sides::discussed(tx.sql(), task, thread, item))
-                    .transpose()?;
                 Ok((notices, now, told, side, text))
             })
             .await
             .map_err(plain)?;
         prompt.text = crate::notices::before(&notices, &text);
-        if let Some(question) = side {
+        if let Some((question, _)) = side {
             prompt.text = side_prompt(&prompt.text, question.as_ref());
         }
         prompt.text = rules::message::from_machine(now.as_ref(), told.as_ref(), &prompt.text);
@@ -232,6 +258,22 @@ fn as_skill(prompt: Prompt, running: &Running) -> Prompt {
             ..prompt
         },
         None => prompt,
+    }
+}
+
+#[test]
+fn a_draft_names_its_page_even_when_two_fields_have_no_title() {
+    let card: Body = serde_json::from_value(serde_json::json!({
+        "kind": "question", "state": "open", "title": "When?", "choices": [],
+        "form": [
+            {"id": "a", "title": "", "description": "First release", "input": {"kind": "text"}},
+            {"id": "b", "title": "", "description": "Last release", "input": {"kind": "text"}}
+        ]
+    }))
+    .unwrap();
+    for field in [1, 2] {
+        let prompt = draft_request(SideDraft::Answer { field }, Some(&card));
+        assert!(prompt.contains(&format!("for field {field}.")), "{prompt}");
     }
 }
 

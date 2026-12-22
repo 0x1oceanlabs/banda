@@ -68,7 +68,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   only an open Question of this Task. If it closes while the message
   waits, the words go without a quote. The Agent reads the open card's
   words as a quote, without defaults, secret fields, the draft or an answer.
-  Without a selection the latest tab can read a lone open Harness Question.
+  A Person asks for a draft with `agents.send.draft` alone (a message)
+  or with `discusses` (an answer on a numbered page of that Question).
+  A choice and its own words share a page. Only a field for plain words
+  takes a draft. The message and `message.posted` keep the request and a
+  short label. Editing it in the queue clears the request. Only the
+  Harness reads the instruction, built at delivery by `draft_request`.
+  Without a selection the latest tab can read a lone open Harness Question
+  for ordinary discussion.
   Both paths require the Person's own message, including any edits, as
   `/clear` does (`store::person_message`). Rewinding the Task retires the
   first turn's empty snapshot before another Question can use that tab.

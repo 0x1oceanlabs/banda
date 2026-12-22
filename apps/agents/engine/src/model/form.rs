@@ -7,6 +7,20 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
 
+/// What a Person asked a side chat to draft. The message keeps the
+/// action in words too, so an older window can read it (ADR 0209).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum SideDraft {
+    Message,
+    Answer {
+        /// The page of the Question, starting at one. A choice and
+        /// the field for the Person's own words share a page.
+        field: u32,
+    },
+}
+
 /// One field of a Question's form. The Harness wrote it; Banda shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]

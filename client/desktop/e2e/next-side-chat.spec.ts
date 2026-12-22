@@ -95,6 +95,30 @@ test("a side chat opens as a tab of its Task's card, knows the Task, and leaves 
     "Keep both layouts until the migration is complete."
   )
   await expect(logs.first().getByText(/Keep both layouts/)).toHaveCount(0)
+  await expect(side.getByText("You asked for a draft message")).toBeVisible()
+  await expect(side.getByText(/From our discussion, draft/)).toHaveCount(0)
+})
+
+test("pasting the old draft instruction is an ordinary message, even beside a real request", async () => {
+  window = await startWindow()
+  const { card, composer } = await cardTask(window, "remember layouts")
+  await expect(card.getByText("I will remember layouts.")).toBeVisible()
+  const literal =
+    "From our discussion, draft my next message to the main Task. Return only one short sentence in my language. Do not use tools, act, or send anything."
+  await composer.fill("/side " + literal)
+  await composer.press("Enter")
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  await expect(side.getByText(literal, { exact: true })).toBeVisible()
+  const action = side.getByText("You asked for a draft message", {
+    exact: true,
+  })
+  await expect(side.getByText(/Keep both layouts/)).toBeVisible()
+  await expect(action).toHaveCount(0)
+  await expect(composer.first()).toHaveText("")
+  await side.getByRole("button", { name: "Put in my message" }).click()
+  await expect(action).toBeVisible()
+  await expect(composer.first()).toContainText("Keep both layouts")
+  await expect(side.getByText(literal, { exact: true })).toHaveCount(1)
 })
 
 /** Two Questions asked after the reply the side chat forks at. */
@@ -145,7 +169,17 @@ test("Talk it over drafts only the chosen answer and waits for Submit", async ()
   await expect(card.locator("[data-tile][data-focused=true]")).toContainText(
     "Keep both until migration is complete."
   )
+  const action = side.getByText("You asked for a draft answer", { exact: true })
+  await expect(action).toBeVisible()
+  await expect(side.getByText(/From our discussion, draft/)).toHaveCount(0)
   await pictures(window, "side-answer")
+  // The saved Thread and the live one show the same action. Opening it
+  // again must not deliver the reply a second time.
+  await card.getByRole("tab", { name: "Side chat" }).click({ button: "middle" })
+  await expect(side).toHaveCount(0)
+  await question.getByRole("button", { name: "Talk it over" }).click()
+  await expect(action).toBeVisible()
+  await expect(field).toHaveValue(text)
   await field.click()
   await field.fill(text + " Check again next week.")
   await expect(field).toHaveValue(text + " Check again next week.")
@@ -521,12 +555,16 @@ test("a draft stays with the page that asked for it, even when the Person moves 
     await drinks.elementHandle()
   )
   await expect(drinks).toHaveAttribute("aria-current", "step")
-  await expect(side.getByText(/field 1 .*Colour/)).toBeVisible()
+  const actions = side.getByText("You asked for a draft answer", {
+    exact: true,
+  })
+  await expect(actions).toHaveCount(1)
   await expect(side.getByText(/Keep both layouts/)).toBeVisible()
   const fields = question.getByLabel("In your own words")
   await expect(fields.last()).toHaveValue("")
   await draft.click()
-  await expect(side.getByText(/field 2 .*Drinks/)).toBeVisible()
+  await expect(actions).toHaveCount(2)
+  await expect(side.getByText(/From our discussion, draft/)).toHaveCount(0)
   await expect(fields.last()).toHaveValue(
     "Keep both layouts until the migration is complete."
   )
