@@ -5117,6 +5117,12 @@ test("a Project whose folder is gone is a card in Your turn, and Locate folder o
   const logo = page.getByRole("banner").locator("[data-logo]")
   await expect(logo).toHaveAccessibleName("Banda: Failed")
 
+  // The New Task the start draws takes the keys as it comes: after the
+  // click below, that would close the small Inbox (#5228).
+  await expect(
+    page.getByRole("region", { name: "New Task" }).getByRole("textbox")
+  ).toBeFocused()
+
   // The bar's count says it too with the sidebar hidden, and leads to it.
   await page.keyboard.press("Alt+A")
   await expect(sidebar).toBeHidden()
