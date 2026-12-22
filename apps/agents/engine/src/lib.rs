@@ -139,7 +139,7 @@ use sending::{Message, Send, Target, fresh, send};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use starters::Reader;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -1644,7 +1644,7 @@ impl Agents {
         let (_, by) = marks::caller(&call);
         let (reader, rings) = (Reader::of(&call).await, self.rings());
         // An Agent of another Project is shown no copy of an Arc's
-        // conversation, a fork or a side chat (`arc_talk::leave_out`), and
+        // conversation, a fork or a side chat (`arc_talk::as_across`), and
         // of the Arc's own card what finds it. Its Person is shown each whole.
         let here = call.project().id();
         let across =
@@ -1652,19 +1652,15 @@ impl Agents {
         // One Task named is read alone.
         let listed = move |sql: &_| {
             let mut threads = listing::listed(sql, &doing, (of.task, None), (by, reader, rings))?;
-            let arcs = match across {
-                true => store::arc_talk::leave_out(sql, &mut threads)?,
-                false => HashSet::new(),
-            };
+            let mut arcs = Default::default();
+            if across {
+                arcs = store::arc_talk::as_across(sql, &mut threads)?;
+            }
             Ok((threads, arcs))
         };
         let (_, (threads, arcs)) = call.project().view(listed).await?;
         let mut cards = self.cards_of(&call, &threads, of);
-        (cards
-            .each()
-            .iter_mut()
-            .filter(|card| arcs.contains(&card.task)))
-        .for_each(model::TaskCard::to_find);
+        cards.only_to_find(&arcs);
         // Read from another machine, each says this one.
         if call.delivered_from_machine().is_some() {
             cards.on(self.machine_named());

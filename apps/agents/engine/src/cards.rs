@@ -26,6 +26,7 @@ use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 use ts_rs::TS;
 
 /// What `away` calls the other machines, where none was asked.
@@ -295,10 +296,20 @@ impl Cards {
     }
 
     /// Its cards, to change.
-    pub fn each(&mut self) -> &mut [TaskCard] {
+    fn each(&mut self) -> &mut [TaskCard] {
         match self {
             Cards::Waiting(waiting) => &mut waiting.cards,
             Cards::Latest(cards) => cards,
+        }
+    }
+
+    /// Leaves on the cards of `arcs` only what finds them, as another
+    /// Project's Agent is shown an Arc's (#5083, [`to_find`]).
+    pub fn only_to_find(&mut self, arcs: &HashSet<ThreadId>) {
+        for card in self.each() {
+            if arcs.contains(&card.task) {
+                to_find(card);
+            }
         }
     }
 
@@ -315,16 +326,37 @@ impl Cards {
     }
 }
 
-impl TaskCard {
-    /// Leaves on it what finds its Task and `send`s to it, as another
-    /// Project's Agent is shown an Arc's (#5083): none of its Plan, what it
-    /// waits on, its Question or its turn. An Arc hears its Person's
-    /// Projects, and those lines may say another's work.
-    pub fn to_find(&mut self) {
-        (self.plan, self.now, self.next, self.needs) = (None, None, None, None);
-        (self.asks, self.turn) = (None, None);
-        self.waits_on.clear();
-    }
+/// Leaves on `card` what finds its Task and `send`s to it: none of its
+/// Plan, what it waits on, its Question or its turn. An Arc hears its
+/// Person's Projects, and those lines may say another's work. Each field
+/// is named, so a new one is decided on here.
+fn to_find(card: &mut TaskCard) {
+    let TaskCard {
+        plan,
+        now,
+        next,
+        needs,
+        waits_on,
+        asks,
+        turn,
+        task: _,
+        title: _,
+        project: _,
+        project_name: _,
+        harness: _,
+        stands: _,
+        quiet: _,
+        parent: _,
+        updated_at: _,
+        machine: _,
+        kind: _,
+        main: _,
+        unread: _,
+        pinned: _,
+    } = card;
+    (*plan, *now, *next, *needs) = (None, None, None, None);
+    (*asks, *turn) = (None, None);
+    waits_on.clear();
 }
 
 /// The cards of every other open Project, here and on the Person's other

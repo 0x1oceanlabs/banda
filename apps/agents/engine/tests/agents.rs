@@ -27995,8 +27995,7 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
         let wait = json!({ "subject": pull, "thread": task, "waits": true, "label": "#7" });
         home.call(home.person(), "pulls.say", wait).await.unwrap();
         home.until_waits(task, 1).await;
-        let asked = json!({ "title": "Ship it?", "about": "All green.", "choices": [{ "name": "Yes" }, { "name": "Not yet" }] });
-        home.call(its, "agents.ask", asked).await.unwrap();
+        home.asks(task, "Ship it?").await;
     }
     let work = &work;
     // Home's cards, as another Project is shown them.
@@ -28010,6 +28009,7 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
             .map(|card| (card["task"].clone(), card))
             .collect::<HashMap<_, _>>()
     };
+    let theirs_named = home.listed(&theirs).await.thread.title;
     // What a card says beyond what finds its Task.
     let more = ["plan", "now", "next", "needs", "waits_on", "asks", "turn"];
     let whole = |card: &Value| more.iter().all(|line| card.get(line).is_some());
@@ -28017,21 +28017,9 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
     let shown = cards(agent_of(&va)).await;
     assert_eq!(shown.len(), 2, "{shown:?}");
     assert!(whole(&shown[&plain]), "{shown:?}");
-    // Every field there is named here, so a new one is decided on.
     let found = |card: &Value| {
-        let finds = [
-            "task",
-            "title",
-            "project",
-            "project_name",
-            "harness",
-            "stands",
-            "updated_at",
-            "kind",
-            "unread",
-        ];
-        let said = card.as_object().unwrap();
-        assert!(said.keys().all(|key| finds.contains(&&**key)), "{card}");
+        assert!(more.iter().all(|line| card.get(line).is_none()), "{card}");
+        assert_eq!(card["title"], theirs_named, "{card}");
         assert_eq!(card["stands"]["calls"], "asking", "{card}");
     };
     found(&shown[&theirs]);

@@ -10,8 +10,8 @@
 //! waits on it for its reply (`elsewhere::watched`,
 //! `elsewhere::carry_end`), is shown its Questions (`points::pointed`,
 //! `pointer_watch`), or the card of a copy (`agents.cards`: the Arc's own
-//! stays, to be found and sent to, and says no more,
-//! `TaskCard::to_find`), and no other Project's Arc is woken for it
+//! stays, to be sent to, with only what finds it,
+//! `Cards::only_to_find`), and no other Project's Arc is woken for it
 //! (`wakes::picked`, `wakes::at_turn`).
 
 use crate::model::{ListedThread, ThreadId};
@@ -42,12 +42,12 @@ pub(crate) fn not_across(sql: &Connection, thread: ThreadId) -> Result<(), Error
     }
 }
 
-/// Leaves out of `threads` the copies of an Arc's conversation ([`COPY`]),
-/// and the parent each other names among them. A Task that is or was an
-/// Arc keeps its card: that is how another Project's Agent finds it to
-/// `send` to it, as [`ACROSS`] says. Answers those, whose cards say no
-/// more than that (`TaskCard::to_find`).
-pub(crate) fn leave_out(
+/// Makes of `threads` what another Project's Agent is shown: without the
+/// copies of an Arc's conversation ([`COPY`]), and the parent each other
+/// names among them. A Task that is or was an Arc stays, to be found and
+/// sent to, as [`ACROSS`] says. Answers the Project's Tasks of that kind,
+/// whose cards say only what finds them (`Cards::only_to_find`).
+pub(crate) fn as_across(
     sql: &Connection,
     threads: &mut Vec<ListedThread>,
 ) -> Result<HashSet<ThreadId>, Error> {
