@@ -929,7 +929,11 @@ mod tests {
     }
 
     /// A machine whose door, a page, is served by its key at `relay`.
-    async fn at_relay(dir: &tempfile::TempDir, name: &str, relay: &str) -> Paired {
+    async fn at_relay(
+        dir: &tempfile::TempDir,
+        name: &str,
+        relay: watch::Receiver<Option<String>>,
+    ) -> Paired {
         let state = dir.path().join(name);
         std::fs::create_dir(&state).unwrap();
         let paired = Paired::open(&state, PersonId::new()).unwrap();
@@ -937,14 +941,17 @@ mod tests {
         let page =
             axum::Router::new().route("/", axum::routing::get(move || async move { "the door" }));
         tokio::spawn(async move { axum::serve(pipes, page).await });
-        let (keep_relay, relay) = watch::channel(Some(relay.to_owned()));
-        std::mem::forget(keep_relay);
         let mut listens = paired.answer_at_key(relay, to_door);
-        let binds = listens.wait_for(|at| !at.is_empty());
-        tokio::time::timeout(Duration::from_secs(10), binds)
+        // Binding the local sockets says nothing about whether the
+        // relay can already reach this machine (#3720).
+        let online = async {
+            listens.wait_for(|at| !at.is_empty()).await.unwrap();
+            let endpoint = paired.0.endpoint.borrow().clone().unwrap();
+            endpoint.online().await;
+        };
+        tokio::time::timeout(Duration::from_secs(10), online)
             .await
-            .unwrap()
-            .unwrap();
+            .unwrap_or_else(|_| panic!("{name} did not connect to the test relay"));
         paired
     }
 
@@ -966,8 +973,9 @@ mod tests {
     async fn a_machine_of_the_network_reaches_anothers_door_by_its_key_through_the_relay() {
         let (_, url, _relay) = iroh::test_utils::run_relay_server().await.unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let arc = at_relay(&dir, "arc", url.as_str()).await;
-        let mac = at_relay(&dir, "mac", url.as_str()).await;
+        let (_keep, relay) = watch::channel(Some(url.to_string()));
+        let arc = at_relay(&dir, "arc", relay.clone()).await;
+        let mac = at_relay(&dir, "mac", relay).await;
         let admit = crate::Admit {
             host_key: mac.host_key_text(),
             name: "m1pro".to_owned(),

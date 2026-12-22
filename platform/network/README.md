@@ -254,7 +254,10 @@ stands: wanted, asking, where, or why not (`engine/src/served.rs`).
 Where `relay` in machine.toml names one, the module keeps this machine
 dialled by its host key there (ADR 0177): an iroh endpoint whose secret
 is the host key, at that relay and on no lookup service, speaking
-`banda/door/1`. Each stream a device opens on it goes to the door as one
+`banda/door/1`. The addresses `answer_at_key` reports say where this
+endpoint listens locally. The two-machine test waits for both endpoints
+to connect to the test relay before the first dial (#3720).
+Each stream a device opens on it goes to the door as one
 more pipe, through the kernel's port (`devices::pipes`), so the door does
 not know it came this way (`engine/src/relayed.rs`). Its relay's list does not bound
 who dials it, as a direct path reaches it too, so it holds a bounded
