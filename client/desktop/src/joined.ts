@@ -149,3 +149,37 @@ export function joinedOf(
   })
   return { hosts: [...rows, ...more], handedAs }
 }
+
+/** Whether `one` is reached as this machine's engine holds it and by no
+ * ssh: that hold moves to a road the machine says anew by itself. */
+const heldAlone = (one: Listed) =>
+  one.handed !== undefined && one.ssh === undefined
+
+/** What changes from hosts `before` to hosts `after`, by name: the hosts
+ * that come, those that go, and those whose `ssh`, `door` or `banda`
+ * changed, which are reached again. A hold by host key follows both a
+ * change of road and the id a join gives this device (#3358). */
+export function diffOf(before: readonly Listed[], after: readonly Listed[]) {
+  const was = new Map(before.map((one) => [one.name, one]))
+  const now = new Set(after.map(({ name }) => name))
+  const names = (list: readonly Listed[]) => list.map(({ name }) => name)
+  return {
+    added: names(after.filter(({ name }) => !was.has(name))),
+    removed: names(before.filter(({ name }) => !now.has(name))),
+    changed: names(
+      after.filter((one) => {
+        const old = was.get(one.name)
+        return (
+          old &&
+          (old.ssh !== one.ssh ||
+            old.banda !== one.banda ||
+            old.handed?.hostKey !== one.handed?.hostKey ||
+            (!heldAlone(one) &&
+              (old.door !== one.door ||
+                old.relay !== one.relay ||
+                old.handed?.device !== one.handed?.device)))
+        )
+      })
+    ),
+  }
+}

@@ -44,6 +44,12 @@ page is one part of. A change to main changes this page in the same PR.
   from it, not from an error's, and asks again as it is let in or told
   a new why.
   No page gets the secret.
+  For another machine held by its host key alone, the engine tells
+  main which device its door welcomed (`Held.device`). A join can
+  change the device ID in the list. Main keeps the same hold through
+  that change so the page's calls on the relay can finish (#3358).
+  When an older engine omits the ID, each live address takes it from
+  the latest hand for the same host key.
   The page served for development (`pnpm --filter @banda/desktop dev`,
   Vite's own origin, in a window that is not packaged) pairs by a key of
   its own (`dev-page.key`) as a device of that origin, "Development page
