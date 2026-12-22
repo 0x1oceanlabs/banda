@@ -4,7 +4,9 @@ use super::model::{UsageRead, UsageRow, UsageTotal};
 use super::{DAY, Source, prices};
 use crate::module::Fact;
 use banda_kernel::{Error, ModuleProject, Participant};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use rusqlite::{Connection, OptionalExtension};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 
 /// Codex's journals read again: its prompts were not counted before.
@@ -148,12 +150,38 @@ impl Sum {
     }
 }
 
+// These are equality keys only (ADR 0212). Neither a journal path nor
+// an Account ID can identify a copy. Scope sessions by provider and
+// records by session. Keep 128 bits and send no raw journal IDs.
+fn opaque(scope: &str, value: &str) -> String {
+    let digest = Sha256::new()
+        .chain_update(scope)
+        .chain_update([0])
+        .chain_update(value)
+        .finalize();
+    URL_SAFE_NO_PAD.encode(&digest[..16])
+}
+
+pub(crate) fn session_key(value: &str) -> bool {
+    value.len() == 22 && URL_SAFE_NO_PAD.decode(value).is_ok()
+}
+
+#[derive(Eq, PartialEq, Ord, PartialOrd)]
+struct Group {
+    day: i64,
+    harness: String,
+    model: String,
+    session: Option<String>,
+    record: Option<String>,
+}
+
 pub(super) type View = (UsageTotal, Vec<UsageRow>, Vec<UsageRead>);
 pub(super) fn view(
     sql: &Connection,
     sources: &[Source],
     since: i64,
     until: i64,
+    split: Option<&HashSet<String>>,
 ) -> Result<View, Error> {
     let ids: Vec<&str> = sources.iter().map(|s| s.id.as_str()).collect();
     let names: BTreeMap<&str, &Source> = sources.iter().map(|s| (s.id.as_str(), s)).collect();
@@ -169,23 +197,40 @@ pub(super) fn view(
         until
     ])?;
     let mut all = Sum::default();
-    let mut by: BTreeMap<(i64, String, String), Sum> = BTreeMap::new();
+    let mut by: BTreeMap<Group, Sum> = BTreeMap::new();
     while let Some(row) = cursor.next()? {
         let source: String = row.get(0)?;
         let time: i64 = row.get(1)?;
         let record: Record = serde_json::from_str(&row.get::<_, String>(2)?)?;
+        let entry = names[source.as_str()];
+        let mut group = Group {
+            day: time.div_euclid(DAY) * DAY,
+            harness: entry.harness.clone(),
+            model: record.model.clone(),
+            session: None,
+            record: None,
+        };
+        if let Some(keys) = split {
+            let session = opaque(entry.provider, &record.session);
+            if !keys.is_empty() {
+                if !keys.contains(&session) {
+                    continue;
+                }
+                group.record = Some(opaque(&session, &record.copy_key()));
+            }
+            group.session = Some(session);
+        }
         all.add(&source, &record);
-        let harness = names[source.as_str()].harness.clone();
-        by.entry((time.div_euclid(DAY) * DAY, harness, record.model.clone()))
-            .or_default()
-            .add(&source, &record);
+        by.entry(group).or_default().add(&source, &record);
     }
     let rows = by
         .into_iter()
-        .map(|((day, harness, model), sum)| UsageRow {
-            day,
-            harness,
-            model,
+        .map(|(group, sum)| UsageRow {
+            day: group.day,
+            harness: group.harness,
+            model: group.model,
+            session: group.session,
+            record: group.record,
             total: sum.finish(),
         })
         .collect();

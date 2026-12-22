@@ -2,5 +2,8 @@
 
 /**
  * A half-open interval of at most 90 days. Defaults to the past 24 hours.
+ * With split_sessions (ADR 0212), an empty list groups by opaque session
+ * key. With keys, return records of just those sessions, one row per
+ * record. Omit for the ordinary daily totals. Person with Write.
  */
-export type AskUsage = { since?: number, until?: number, read?: boolean, };
+export type AskUsage = { since?: number, until?: number, read?: boolean, split_sessions?: Array<string>, };

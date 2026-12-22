@@ -326,6 +326,9 @@ struct AskLimits {
 }
 
 /// A half-open interval of at most 90 days. Defaults to the past 24 hours.
+/// With split_sessions (ADR 0212), an empty list groups by opaque session
+/// key. With keys, return records of just those sessions, one row per
+/// record. Omit for the ordinary daily totals. Person with Write.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "harnesses/")]
 struct AskUsage {
@@ -338,6 +341,9 @@ struct AskUsage {
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     read: bool,
+    #[serde(default)]
+    #[ts(optional)]
+    split_sessions: Option<Vec<String>>,
 }
 
 /// The limits as last read, at the machine's log's position `at`: a
@@ -651,11 +657,23 @@ impl HarnessesModule {
                 "Usage needs an interval of at most 90 days within the last 92 days.",
             ));
         }
-        if args.read && !only_reads(&call).await {
+        let split = args.split_sessions;
+        if let Some(keys) = &split {
+            if call.person().is_none() {
+                return Err(Refusal::forbidden(
+                    "Only a Person can combine Usage across machines.",
+                ));
+            }
+            call.allowed(Right::Write).await?;
+            if !keys.iter().all(|key| crate::usage::session_key(key)) {
+                return Err(Refusal::invalid("Use the session keys from Usage."));
+            }
+        }
+        if args.read && (split.is_some() || !only_reads(&call).await) {
             self.usage.scan(call.project()).await?;
         }
         self.usage
-            .now(call.project(), since, until)
+            .now(call.project(), since, until, split)
             .await
             .map_err(Into::into)
     }

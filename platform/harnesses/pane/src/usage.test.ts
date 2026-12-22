@@ -1,3 +1,5 @@
+import type { Engine } from "@banda/contract"
+import { limitsAcross } from "./readings"
 import type {
   AccountList,
   HarnessView,
@@ -242,6 +244,73 @@ test("Limits keeps unread entries, hides disabled ones and folds shared logins",
   ])
   expect(groups[0]?.accounts[1]?.aliases).toEqual(["Personal"])
   expect(groups[2]?.accounts[0]?.missing).toBe("Limits unavailable")
+})
+
+test("combined limits keep local IDs and warning thresholds separate and hide a shared login's aliases", () => {
+  const seen = (name: string, local: boolean) => ({
+    machine: { key: name, name, away: false, engine: {} as Engine },
+    reading: {
+      list: answer(local ? [views[0]!] : views),
+      limits: {
+        state: "ready" as const,
+        view: {
+          at: 0,
+          look: "icon" as const,
+          warn: local ? 80 : 60,
+          limits: [
+            {
+              harness: "claude",
+              name: "Claude Code",
+              kind: "claude",
+              email: "same@example.com",
+              windows: [],
+              also: local ? [] : ["work"],
+            },
+            ...(local
+              ? []
+              : [
+                  {
+                    harness: "codex",
+                    name: "Codex",
+                    kind: "codex",
+                    email: "same@example.com",
+                    windows: [],
+                  },
+                ]),
+          ],
+        },
+      },
+      journal: { state: "loading" } as const,
+      period: undefined,
+    },
+  })
+  const joined = limitsAcross([
+    seen("here", true),
+    seen("arc", false),
+    {
+      machine: {
+        key: "away",
+        name: "Laptop",
+        away: true,
+        engine: {} as Engine,
+      },
+    },
+  ])
+  expect(joined.missing).toEqual(["Laptop is away"])
+  if (joined.live.state !== "ready") throw new Error("Missing limits")
+  const groups = limitGroups(joined.list, joined.live.view.limits, 0)
+  expect(
+    groups.flatMap((g) =>
+      g.accounts.map((a) => [
+        a.name,
+        joined.origins.get(a.id),
+        joined.warnings.get(a.id),
+      ])
+    )
+  ).toEqual([
+    ["Claude Code", ["here", "arc"], 80],
+    ["Codex", ["arc"], 60],
+  ])
 })
 
 test("removing the only selected account still leaves sources to count", () => {

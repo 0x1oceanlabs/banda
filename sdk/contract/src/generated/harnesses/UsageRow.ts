@@ -4,9 +4,11 @@ import type { UsageTotal } from "./UsageTotal";
 /**
  * One UTC day's usage by Harness entry and model. Session counts across
  * rows overlap: use the overall total for a distinct session count.
+ * Only split_sessions gives the opaque session key, and when asked
+ * for that session, a record key per prompt or request.
  */
 export type UsageRow = { 
 /**
  * UTC midnight, in milliseconds since 1970.
  */
-day: number, harness: string, model: string, total: UsageTotal, };
+day: number, harness: string, model: string, session?: string, record?: string, total: UsageTotal, };

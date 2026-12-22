@@ -171,6 +171,31 @@ test("an account on two machines counts once, with the first that has it", () =>
   expect(onceOf([[mine], [codexToo]])).toEqual([[mine], [codexToo]])
 })
 
+test("a fresher successful reading keeps the first machine's account and leaves both snapshots intact", () => {
+  const here = {
+    ...personal,
+    email: "P@example.com",
+    also: ["work"],
+    failed: { at: now, why: "Offline" },
+  }
+  const there = { ...work, email: " p@example.com ", read_at: now }
+  const [ours, others] = onceOf([[here], [there]])
+  expect(ours?.[0]).toMatchObject({
+    harness: here.harness,
+    name: here.name,
+    also: here.also,
+    windows: there.windows,
+    read_at: now,
+    failed: undefined,
+  })
+  expect(others).toEqual([])
+  expect(here.failed.why).toBe("Offline")
+  expect(there.also).toBeUndefined()
+  expect(onceOf([[here], [{ ...there, failed: here.failed }]])[0]).toEqual([
+    here,
+  ])
+})
+
 test("the hover line names each account under its Harness", () => {
   expect(tooltipOf([personal, work, codex], now)).toBe(
     "Claude Code: Personal Weekly 74% · Work out, back in 1h 12m · Codex: Weekly 4%"

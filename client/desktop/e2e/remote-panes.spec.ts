@@ -538,29 +538,33 @@ async function openUsage(page: Page, composer: Locator) {
   return usage
 }
 
-test("Usage opened from arc's Thread counts arc, by the switch under its header; This Mac's is this machine's; while arc is away its pill says so (ADR 0120, decision 5)", async () => {
+test("Usage opened from arc defaults to all machines, can pick either and marks a partial view when arc goes away (ADR 0212)", async () => {
   test.setTimeout(180_000)
   // arc has a Codex account with limits; this machine has none.
   const { page, composer } = await onArc([TITLE], arcWithLimits)
   arc!.banda("call", "harnesses.limits", "--params", '{"read":true}')
   const usage = await openUsage(page, composer)
 
-  // Opened from arc's Thread, it is arc's: arc's account and its limits.
+  // Even from arc's Thread the first view includes both machines.
   const whose = usage.getByRole("radiogroup", { name: "Usage for" })
   const arcs = whose.getByRole("radio", { name: "arc" })
-  await expect(arcs).toHaveAttribute("aria-checked", "true")
+  const all = whose.getByRole("radio", { name: "All machines" })
+  await expect(all).toHaveAttribute("aria-checked", "true")
   await expect(usage.getByRole("tab", { name: "Limits" })).toHaveAttribute(
     "aria-selected",
     "true"
   )
   const weekly = usage.getByRole("meter", { name: "Weekly used" })
   await expect(weekly).toHaveAttribute("aria-valuenow", "85")
+  await arcs.click()
+  await expect(arcs).toHaveAttribute("aria-checked", "true")
+  await expect(weekly).toHaveAttribute("aria-valuenow", "85")
   await shot(page, "usage-for-arc")
 
   // This machine's own: no account here has limits. The pick stays as
   // the tab changes.
   await arcs.press("ArrowLeft")
-  const here = whose.getByRole("radio").first()
+  const here = whose.getByRole("radio", { name: /^This / })
   await expect(here).toHaveAttribute("aria-checked", "true")
   await expect(
     usage
@@ -582,6 +586,10 @@ test("Usage opened from arc's Thread counts arc, by the switch under its header;
   ).toBeVisible({ timeout: 60_000 })
   await expect(weekly).toHaveAttribute("aria-valuenow", "85")
   await shot(page, "usage-for-arc-away")
+  await all.click()
+  await expect(usage.getByText("Partial · arc is away")).toBeVisible()
+  await expect(weekly).toHaveCount(0)
+  await shot(page, "usage-all-away")
 })
 
 test("Usage shares a journal filter between Tokens and Cost, never with the same account IDs on another machine", async () => {
@@ -598,6 +606,8 @@ test("Usage shares a journal filter between Tokens and Cost, never with the same
   const { page, composer } = await onArc([TITLE], twoAccounts)
   twoAccounts(window!)
   const usage = await openUsage(page, composer)
+  const whose = usage.getByRole("radiogroup", { name: "Usage for" })
+  await whose.getByRole("radio", { name: "arc" }).click()
   await usage.getByRole("tab", { name: "Tokens" }).click()
   const week = usage.getByRole("radio", { name: "7d" })
   await expect(week).toHaveAttribute("aria-checked", "true")
@@ -606,9 +616,83 @@ test("Usage shares a journal filter between Tokens and Cost, never with the same
   await usage.getByRole("tab", { name: "Cost" }).click()
   await expect(shared).toHaveAttribute("aria-pressed", "false")
 
-  const whose = usage.getByRole("radiogroup", { name: "Usage for" })
-  await whose.getByRole("radio").first().click()
+  await whose.getByRole("radio", { name: /^This / }).click()
   await expect(shared).toHaveAttribute("aria-pressed", "true")
+})
+
+test("Usage counts a copied journal once and both continuations, with the same totals in the bar (ADR 0212)", async () => {
+  test.setTimeout(180_000)
+  const timestamp = new Date(Date.now() - 15_000).toISOString()
+  function answer(id: string, scale: number) {
+    return {
+      type: "token_usage_record",
+      timestamp,
+      payload: {
+        response_id: id,
+        usage: {
+          input_tokens: 100 * scale,
+          cached_input_tokens: 60 * scale,
+          cache_write_input_tokens: 15 * scale,
+          output_tokens: 10 * scale,
+        },
+      },
+    }
+  }
+  function journal(dir: string, id: string, scale: number) {
+    const list = join(dir, "config/harnesses.toml")
+    writeFileSync(
+      list,
+      readFileSync(list, "utf8") + codexEntry(dir, "same@example.com", 40)
+    )
+    const records = [
+      { type: "session_meta", timestamp, payload: { id: "copied" } },
+      { type: "turn_context", timestamp, payload: { model: "gpt-6.3-astra" } },
+      { type: "event_msg", timestamp, payload: { type: "task_started" } },
+      answer("common", 500),
+      answer(id, scale),
+    ]
+    put(join(dir, "home-codex", "sessions"), {
+      "test.jsonl": records.map((x) => JSON.stringify(x)).join("\n") + "\n",
+    })
+  }
+  const { page, composer } = await onArc([TITLE], ({ dir }) =>
+    journal(dir, "there", 1000)
+  )
+  journal(window!.dir, "here", 500)
+  for (const machine of [window!, arc!])
+    machine.banda("call", "harnesses.limits", "--params", '{"read":true}')
+
+  const usage = await openUsage(page, composer)
+  await expect(usage.getByText("2 machines", { exact: true })).toBeVisible()
+  await expect(usage.getByRole("meter", { name: "Weekly used" })).toHaveCount(1)
+  await shot(page, "usage-all-limits")
+  const tokens = usage.getByRole("tab", { name: "Tokens" })
+  await tokens.click()
+  const total = usage.locator(".text-figure")
+  // 110k here + 165k there, with 55k in common.
+  await expect(total).toHaveText("220k")
+  await expect(
+    usage.getByText("1 repeated request counted once.")
+  ).toBeVisible()
+  await shot(page, "usage-all-tokens")
+  await usage.getByRole("tab", { name: "Cost" }).click()
+  await expect(total).toHaveText("$1.55")
+  await shot(page, "usage-all-cost")
+  const local = usage.getByRole("button", { name: /Codex This / })
+  await local.click()
+  await expect(total).toHaveText("$1.16")
+  await tokens.click()
+  await expect(total).toHaveText("165k")
+  await local.click()
+  await expect(total).toHaveText("220k")
+  const whose = usage.getByRole("radiogroup", { name: "Usage for" })
+  await whose.getByRole("radio", { name: /^This / }).click()
+  await expect(total).toHaveText("110k")
+  await whose.getByRole("radio", { name: "arc" }).click()
+  await expect(total).toHaveText("165k")
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: /^Usage limits:/ }).click()
+  await expect(page.getByText(/Last 24h · 220k tokens · \$1\.55/)).toBeVisible()
 })
 
 test("the bar's Limits count arc's accounts too: listed under arc, dim as of when arc is away, and an account on both machines once (ADR 0120, decision 5)", async () => {

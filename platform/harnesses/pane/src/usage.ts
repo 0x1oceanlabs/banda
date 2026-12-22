@@ -27,6 +27,8 @@ export type Account = {
   /** Its emblem's colour, as CSS (ADR 0093, decision 3): the same in the
    * charts as on the chip and in the picker. */
   colour: string
+  /** Present when the chart names journals on more than one machine. */
+  machine?: string
   /** The key a chart's row keeps its value under. */
   key: string
 }
@@ -102,12 +104,36 @@ function plus(a: Sum, b: Sum): Sum {
   }
 }
 
+/** Pick copies after filtering. If the Person leaves just one machine's
+ * journal on, it still includes every request it saw. A streaming message
+ * can be more complete on one machine. Prefer a price on a tie. */
+export function distinct(rows: readonly UsageRow[]): UsageRow[] {
+  const found = new Map<string, UsageRow>()
+  const whole: UsageRow[] = []
+  for (const row of rows) {
+    if (!row.record) {
+      whole.push(row)
+      continue
+    }
+    const last = found.get(row.record)
+    if (
+      !last ||
+      TOKENS(row.total) > TOKENS(last.total) ||
+      (TOKENS(row.total) === TOKENS(last.total) &&
+        row.total.unpriced < last.total.unpriced)
+    ) {
+      found.set(row.record, row)
+    }
+  }
+  return whole.concat([...found.values()])
+}
+
 /** The rows of the accounts that are on. */
 export function rowsOn(
   rows: readonly UsageRow[],
   on: ReadonlySet<string>
 ): UsageRow[] {
-  return rows.filter((row) => on.has(row.harness))
+  return distinct(rows.filter((row) => on.has(row.harness)))
 }
 
 /** Every row summed. */
@@ -292,17 +318,24 @@ export function unit(value: number, word: "token" | "prompt" | "request") {
 
 /** One scan per open Pane and machine. A period picked during the first
  * scan waits for it too. Both intervals then see the indexed journals. */
-export type Counted = UsageNow & { before?: UsageNow }
+export type Counted = UsageNow & {
+  before?: UsageNow
+  /** Machines left out of the combined answer and why. */
+  missing?: string[]
+  mixedPrices?: boolean
+}
 
 export function counterFor(
-  call: (args: Params<"harnesses.usage">) => Promise<UsageNow>
+  call: (args: Params<"harnesses.usage">) => Promise<UsageNow>,
+  across = false
 ) {
   let scanned = false
   let pending: Promise<UsageNow> | undefined
-  return async (period: Period): Promise<Counted> => {
+  const grouping = across ? { split_sessions: [] } : {}
+  return async (period: Period, now = Date.now()): Promise<Counted> => {
     if (pending) await pending
-    const { since, until, before } = spanOf(period, Date.now())
-    const request = call({ since, until, read: !scanned })
+    const { since, until, before } = spanOf(period, now)
+    const request = call({ since, until, read: !scanned, ...grouping })
     if (!scanned) {
       pending = request
         .then((usage) => {
@@ -315,7 +348,12 @@ export function counterFor(
     }
     const usage = await (pending ?? request)
     if (!before || !usage.reading) return usage
-    return { ...usage, before: await call(before) }
+    // A previous interval can be unavailable even when the current one
+    // succeeded. Losing a comparison must not hide a machine's usage.
+    const previous = await call({ ...before, ...grouping }).catch(
+      () => undefined
+    )
+    return { ...usage, before: previous }
   }
 }
 
@@ -346,7 +384,9 @@ export function comparison(
   measure: Measure
 ) {
   const previous = usage.before
-  if (!previous?.reading || !usage.reading) return undefined
+  if (!previous?.reading || !usage.reading || usage.missing?.length)
+    return undefined
+  if (measure === COST && usage.mixedPrices) return undefined
   for (const period of [usage, previous]) {
     const reads = period.reads.filter((r) => on.has(r.harness))
     if (reads.length !== on.size || reads.some(incomplete)) return undefined
@@ -368,11 +408,15 @@ export function breakdown(
   const measure = cost ? COST : TOKENS
   const write = cost ? dollars : count
   const on = new Set(accounts.map((a) => a.id))
-  const rows = rowsOn(usage.rows, on)
+  const included = usage.rows.filter((row) => on.has(row.harness))
+  const rows = distinct(included)
   const total = totalOf(rows)
+  const repeated =
+    included.reduce((n, row) => n + row.total.requests, 0) - total.requests
   const value = measure(total)
   const issues = usage.reads.filter((r) => on.has(r.harness) && incomplete(r))
-  const partial = issues.length > 0 || (cost && total.unpriced > 0)
+  const partial =
+    !!usage.missing?.length || issues.length > 0 || (cost && total.unpriced > 0)
   const unknown = cost && unpriced(total)
   const amounts = byAccount(rows, accounts, measure).map((part) => {
     const { account, total } = part
@@ -393,6 +437,7 @@ export function breakdown(
   }))
   return {
     total,
+    repeated,
     issues,
     partial,
     unknown,
@@ -408,7 +453,7 @@ export function breakdown(
 }
 
 /** The widget reads the engine's default interval, a rolling day. */
-export function lastDayWords(usage: UsageNow | undefined): string | undefined {
+export function lastDayWords(usage: Counted | undefined): string | undefined {
   if (!usage?.reading) return undefined
   const tokens = TOKENS(usage.total)
   if (!tokens) return undefined
@@ -416,6 +461,7 @@ export function lastDayWords(usage: UsageNow | undefined): string | undefined {
     ? "Unpriced"
     : dollars(usage.total.cost_usd)
   const partial =
+    !!usage.missing?.length ||
     usage.reads.some(incomplete) ||
     (usage.total.unpriced > 0 && !unpriced(usage.total))
   return `Last 24h · ${count(tokens)} ${unit(tokens, "token")} · ${cost}${partial ? " · Partial" : ""}`

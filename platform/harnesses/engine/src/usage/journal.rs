@@ -19,6 +19,23 @@ pub(super) struct Record {
     pub cache_write_long: u64,
 }
 
+impl Record {
+    /// A file position alone is local. Two copies of a journal can grow
+    /// at the same offset after a fork. Keep the provider's real IDs stable
+    /// across streaming updates, but qualify byte offsets by their event.
+    pub(super) fn copy_key(&self) -> std::borrow::Cow<'_, str> {
+        if let Ok((_, id)) = serde_json::from_str::<(serde::de::IgnoredAny, String)>(&self.key)
+            && let Some(("prompt" | "request", offset)) = id.split_once(':')
+            && offset.parse::<u64>().is_ok()
+        {
+            return serde_json::to_string(&(&self.key, &self.timestamp, &self.tokens))
+                .expect("record identity serializes")
+                .into();
+        }
+        self.key.as_str().into()
+    }
+}
+
 fn number(value: &Value, key: &str) -> u64 {
     value.get(key).and_then(Value::as_u64).unwrap_or(0)
 }
@@ -124,7 +141,26 @@ pub(super) fn timestamp(text: &str) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::timestamp;
+    use super::{Decoder, Journal, timestamp};
+    use serde_json::json;
+
+    #[test]
+    fn copied_offsets_require_the_same_event_but_response_ids_survive_updates() {
+        let key = |second: u8, input: u64, response: Option<&str>| {
+            let mut rows = vec![];
+            let event = json!({
+                "type": "token_usage_record",
+                "timestamp": format!("2026-11-04T01:00:0{second}Z"),
+                "payload": {"response_id": response, "usage": {"input_tokens": input, "output_tokens": 1}}
+            });
+            Decoder::default().read(Journal::Codex, &event, 200, "copied", &mut rows);
+            rows[0].copy_key().into_owned()
+        };
+        assert_eq!(key(1, 10, None), key(1, 10, None));
+        assert_ne!(key(1, 10, None), key(2, 10, None));
+        assert_ne!(key(1, 10, None), key(1, 12, None));
+        assert_eq!(key(1, 10, Some("r")), key(2, 12, Some("r")));
+    }
 
     #[test]
     fn damaged_timestamps_do_not_overflow_or_become_another_day() {

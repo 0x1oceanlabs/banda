@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-pub(crate) use store::{REREAD_CODEX, TABLES};
+pub(crate) use store::{REREAD_CODEX, TABLES, session_key};
 
 /// The name of its listener of the accounts, which it hears only to end
 /// as the machine's Project closes: the kernel keeps its place by it.
@@ -30,6 +30,7 @@ struct Source {
     name: String,
     root: PathBuf,
     format: Journal,
+    provider: &'static str,
 }
 
 /// Entries pointing to one journal directory share its history. The first
@@ -55,6 +56,7 @@ fn sources(harnesses: &[Harness]) -> Vec<Source> {
                 name: h.name.clone(),
                 root,
                 format,
+                provider: row.id,
             })
         })
         .collect()
@@ -180,11 +182,13 @@ impl Reader {
         project: &ModuleProject,
         since: i64,
         until: i64,
+        split: Option<Vec<String>>,
     ) -> Result<UsageNow, Error> {
         let (harnesses, settings) = self.harnesses.usage();
         let sources = sources(&harnesses);
+        let split = split.map(|keys| keys.into_iter().collect());
         let (at, (total, rows, reads)) = project
-            .view(move |sql| store::view(sql, &sources, since, until))
+            .view(move |sql| store::view(sql, &sources, since, until, split.as_ref()))
             .await?;
         Ok(UsageNow {
             at,

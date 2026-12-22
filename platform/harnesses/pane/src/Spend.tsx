@@ -42,9 +42,9 @@ export type Form = "area" | "bars"
 
 /** An account as a row names it: `Work · Claude`. */
 const nameOf = (a: Account) =>
-  a.harness && a.harness !== a.name
-    ? `${a.name} · ${a.harness.split(" ")[0]}`
-    : a.name
+  [a.name, a.harness !== a.name && a.harness?.split(" ")[0], a.machine]
+    .filter(Boolean)
+    .join(" · ")
 
 /** A UTC day, as the chart's axis and tooltip name it. */
 const dayWords = (day: number) =>
@@ -74,6 +74,7 @@ export function Spend({
   const cost = kind === "cost"
   const {
     total,
+    repeated,
     amount,
     issues,
     partial,
@@ -87,7 +88,13 @@ export function Spend({
     days,
   } = breakdown(usage, accounts, kind)
   if (accounts.length === 0)
-    return <Quiet>No local journals to count on this machine.</Quiet>
+    return (
+      <Quiet>
+        {usage.missing
+          ? "No journals to count on the available machines."
+          : "No local journals to count on this machine."}
+      </Quiet>
+    )
   const notices = issues.map((r) => (
     <p key={r.harness} className="mb-2 text-meta wrap-anywhere text-warning">
       {r.name} ·{" "}
@@ -131,6 +138,11 @@ export function Spend({
             </span>
           )}
         </div>
+        {repeated > 0 && (
+          <span className="text-meta text-muted-foreground">
+            {count(repeated)} repeated {unit(repeated, "request")} counted once.
+          </span>
+        )}
         {delta !== undefined && usage.before && (
           <div
             className="ml-auto text-meta text-muted-foreground tabular-nums"
@@ -200,6 +212,11 @@ export function Spend({
                 <span className="inline-flex min-w-0 items-center gap-2 wrap-anywhere">
                   <Dot account={account} />
                   {account.name}
+                  {account.machine && (
+                    <span className="text-muted-foreground">
+                      {account.machine}
+                    </span>
+                  )}
                   {account.harness && account.harness !== account.name && (
                     <span className="text-muted-foreground/70">
                       {account.harness}
@@ -264,10 +281,14 @@ export function Spend({
       </div>
       <footer className="mt-5 border-t border-border pt-3 text-meta text-muted-foreground">
         <p>
-          Local journals include sessions outside Banda. Shared folders count
-          once.
+          {usage.missing
+            ? "Journals include sessions outside Banda. Each request counts toward one selected source."
+            : "Local journals include sessions outside Banda. Shared folders count once."}
         </p>
-        {cost && usage.price_revision && (
+        {cost && usage.mixedPrices && (
+          <p>Machines use different price tables.</p>
+        )}
+        {cost && !usage.mixedPrices && usage.price_revision && (
           <p title={usage.price_revision}>
             Recorded costs or standard API rates · Price table{" "}
             {usage.price_revision.slice(0, 7)}

@@ -33,11 +33,11 @@
  *         and their pace, and the Slot's fill beside a spent one; this
  *         machine's first, then each other machine's under its name and
  *         icon, dim "as of 14:02" while it is away; usage over the last 24 hours on
- *         this machine, when the limits were read, and Usage →
+ *         all machines, when the limits were read, and Usage →
  *   runs  `harnesses.limits.look` from the right click's menu;
  *         `harnesses.usage` from Usage →, which opens the Usage Pane
  */
-import type { Limits, LimitsLook, UsageNow } from "@banda/contract/harnesses"
+import type { Limits, LimitsLook } from "@banda/contract/harnesses"
 import {
   Popover,
   PopoverContent,
@@ -46,7 +46,8 @@ import {
 } from "@banda/ui/components/popover"
 import { useLimitsLive } from "@banda/ui/hooks/use-starts-on"
 import { LimitMeter } from "./parts"
-import { lastDayWords } from "./usage"
+import { lastDay } from "./across"
+import { type Counted, lastDayWords } from "./usage"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useHarnesses } from "@banda/ui/hooks/use-harnesses"
 import { Emblem, emblemOf, type EmblemOf } from "@banda/ui/components/emblem"
@@ -135,7 +136,20 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   )
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string>()
-  const [usage, setUsage] = useState<UsageNow>()
+  const [usage, setUsage] = useState<Counted>()
+  useEffect(() => {
+    if (!open) return
+    let stopped = false
+    setUsage(undefined)
+    void lastDay(engine, machines, Date.now())
+      .then((day) => {
+        if (!stopped) setUsage(day)
+      })
+      .catch(() => undefined)
+    return () => {
+      stopped = true
+    }
+  }, [engine, machines, open, now])
   // The look written in harnesses.toml, from wherever: the engine reads the
   // file as it answers, so read again.
   const written = useLook(writtenIn, undefined)
@@ -191,10 +205,6 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
             void machine.engine
               .call("harnesses.limits", { read: true })
               .catch(() => undefined)
-        void engine
-          .call("harnesses.usage", {})
-          .then(setUsage)
-          .catch(() => setUsage(undefined))
       }}
     >
       <PopoverTrigger
@@ -494,7 +504,7 @@ function Foot({
   onUsage,
 }: {
   limits: readonly Limits[]
-  usage: UsageNow | undefined
+  usage: Counted | undefined
   now: number
   onUsage: () => void
 }) {

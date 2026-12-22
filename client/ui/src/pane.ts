@@ -28,7 +28,7 @@ import {
   type ProjectFile,
 } from "@banda/core"
 import type { MarkState } from "./components/banda-mark"
-import type { Chip } from "./module"
+import type { Chip, WidgetMachine } from "./module"
 import type { Chime } from "./sound/families"
 
 /**
@@ -209,6 +209,9 @@ export type Label = {
 
 export type PaneProps<A> = {
   engine: Engine
+  /** Other sessions for an across-machines Sheet in its combined view.
+   * In the view of one machine only its own engine is given (ADR 0212). */
+  machines?: readonly WidgetMachine[]
   project: ProjectId
   args: A
   /** This Pane's ID, as `workspaces.list` names it: a terminal tells what
@@ -353,6 +356,8 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
   /** It comes as the Sheet, in the centre over the tiles, not as a tile,
    * as Settings and Usage do (ADR 0102, decision 5). */
   sheet?: true
+  /** This Sheet opens on all machines, with one selectable (ADR 0212). */
+  across?: true
   /**
    * False when the Pane draws its own header, as the browser's row of tabs
    * and address: the frame then draws none (`PaneHeader` draws one).

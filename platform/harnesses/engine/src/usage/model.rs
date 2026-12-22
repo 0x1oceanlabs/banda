@@ -35,6 +35,8 @@ pub struct UsageTotal {
 
 /// One UTC day's usage by Harness entry and model. Session counts across
 /// rows overlap: use the overall total for a distinct session count.
+/// Only split_sessions gives the opaque session key, and when asked
+/// for that session, a record key per prompt or request.
 #[derive(Clone, Debug, Serialize, TS)]
 #[ts(export, export_to = "harnesses/")]
 pub struct UsageRow {
@@ -43,6 +45,12 @@ pub struct UsageRow {
     pub day: i64,
     pub harness: String,
     pub model: String,
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub record: Option<String>,
     pub total: UsageTotal,
 }
 
