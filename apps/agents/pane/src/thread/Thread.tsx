@@ -764,6 +764,11 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         engine={engine}
         project={project}
         closed={writers.closed}
+        onStop={
+          turn?.state === "running" && turn.can.stop
+            ? () => stop(turn)
+            : undefined
+        }
         covered={covered}
       >
         {thread && state?.sideOf && (
