@@ -3152,6 +3152,17 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
     arcOf(page, "Cloud 2").getByText("After the network")
   ).toBeVisible({ timeout: 20_000 })
 
+  // Connect knows that address now and offers no second Add (#5063).
+  const addAddress = settings.getByRole("textbox", {
+    name: "Address of the machine to add",
+  })
+  await addAddress.fill("arc")
+  await addAddress.press("Enter")
+  await expect(found).toContainText("Cloud 2 is added already.")
+  await expect(found.getByRole("button", { name: "Add" })).toHaveCount(0)
+  await expect(found).not.toContainText("is taken")
+  await found.getByRole("button", { name: "Cancel" }).click()
+
   // In one network a device is removed from every machine of it: Remove…
   // offers no machine to keep it on, and names them (#2404).
   const phone = Buffer.alloc(32, 7).toString("base64url")
