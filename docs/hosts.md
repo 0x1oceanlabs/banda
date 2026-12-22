@@ -220,7 +220,8 @@ as a browser opens nothing there yet. Until it does (slice 5), its QR
 carries the machine's door on the tailnet where it serves one, for a
 phone there; with no such door, the relay's link. Where the relay lacks
 the invitation's pass, as a member's, the door's link comes first and is
-the one shown (#5168). The relay's pasted there, this
+the one shown (#5168); with no door, the dialog warns that the link lets
+no new device in, and names the switch that serves one (#5174). The relay's pasted there, this
 machine's engine dials the key the link names at that relay
 (`network.dial`), Banda reads the door's line through the port it
 answers, and this window asks there as at any door: the relay carries

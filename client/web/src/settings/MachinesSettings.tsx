@@ -101,6 +101,7 @@ import {
   OLDER_HERE,
   olderWords,
   saidOlder,
+  SERVE_DOOR,
   servedWords,
   Told,
   type Wrote,
@@ -1090,7 +1091,7 @@ function PluggedIn({
 }
 
 /**
- * "Reach this machine from your other devices" (ADR 0152, decision 4),
+ * `SERVE_DOOR` (ADR 0152, decision 4),
  * for this machine or in another machine's `row`: how its door on the
  * tailnet stands, as its engine streams it (`network.serving`), turned
  * through `onTurn`, which writes `serve-door` there. While the machine is
@@ -1140,7 +1141,7 @@ function ServeDoor({
   }, [engine, live, name])
   const ready = live && serving !== undefined
   const on = serving?.wanted ?? false
-  const title = "Reach this machine from your other devices"
+  const title = SERVE_DOOR
   // A member is refused the stream too, in the same words: said once.
   const about = refused
     ? withRefused(serving && servedWords(name, live, serving), refused)

@@ -90,7 +90,8 @@ function machine(devices: PairedDevice[], invite?: Made | Refused) {
     if (method === "network.invitation") {
       if (!invite || invite instanceof Refused || params?.id !== invite.id)
         throw new Refused({ code: "not_found", message: "No invitation." })
-      return { secret: invite.secret, links: invite.links }
+      const { secret, links, relay_refuses } = invite
+      return { secret, links, relay_refuses }
     }
     return {
       host_key: "host",
@@ -439,6 +440,55 @@ test("an invitation whose first link is the door's, as its relay lacks its pass,
   }
 })
 
+test("a link the relay refuses, of a machine that serves no door, warns as it is made and names the switch, an admin's to turn (#5174)", async () => {
+  const relay = "https://relay.banda.so"
+  const relayLink = `${relay}/#${"h".repeat(43)}.${"s".repeat(43)}`
+  const drawn = async (
+    links: string[],
+    relay_refuses: boolean | undefined,
+    own: boolean
+  ) => {
+    const arc = machine([MAC], {
+      secret: "s".repeat(43),
+      host_key: "h".repeat(43),
+      id: "refused",
+      until: Date.now() + 5 * 60_000,
+      links,
+      relay_refuses,
+      by: MAC.id,
+    })
+    await shown(
+      <InviteDialog
+        at={{ engine: arc.engine, name: "arc" }}
+        others={[]}
+        relay={relay}
+        own={own}
+        onClose={() => {}}
+      />
+    )
+    await act(async () => {})
+    return [...document.querySelectorAll("[data-invite]")].at(-1)!.textContent
+  }
+  const cannot = "A new device cannot open this link over the internet."
+  const any = "It reaches the machine from any network"
+  const mine = await drawn([relayLink], true, false)
+  expect(mine).toContain(
+    `${cannot} Turn on “Reach this machine from your other devices” for arc in Settings → Machines, then make a new link: that one opens on a device that shares a tailnet with arc.`
+  )
+  expect(mine).not.toContain(any)
+  expect(await drawn([relayLink], true, true)).toContain(
+    `${cannot} Ask an admin of arc to turn on “Reach this machine from your other devices” there, then make a new link:`
+  )
+  // The door's link is there to hand, and says what it needs.
+  expect(await drawn([LINK, relayLink], true, false)).not.toContain(cannot)
+  // The relay takes it, or the engine is from before it says.
+  for (const refuses of [false, undefined]) {
+    const said = await drawn([relayLink], refuses, false)
+    expect(said).not.toContain(cannot)
+    expect(said).toContain(any)
+  }
+})
+
 test("an invitation for a member asks their role and name first, draws the tailnet's code beside a relay's link, watches every invitation it made, and keeps one it could not cancel (ADR 0179, decision 15)", async () => {
   vi.useFakeTimers({
     toFake: [
@@ -455,7 +505,10 @@ test("an invitation for a member asks their role and name first, draws the tailn
     host_key: "h".repeat(43),
     id: `invitation-${n}`,
     until,
-    links: [relayLink, LINK],
+    // The second is made once the relay lacks its pass and no door is
+    // served (#5174).
+    links: n === 1 ? [relayLink, LINK] : [relayLink],
+    relay_refuses: n > 1,
     by: MAC.id,
   })
   const invited: { invitation: string; device: PairedDevice["id"] }[] = []
@@ -524,6 +577,9 @@ test("an invitation for a member asks their role and name first, draws the tailn
   await act(async () => button("Make a new one").click())
   await tick(0)
   expect(dialog.textContent).toContain("Invite Lena as member")
+  expect(dialog.textContent).toContain(
+    "Lena's device cannot open this link over the internet. Turn on “Reach this machine from your other devices” for team in Settings → Machines, then make a new link: that one opens over a tailnet you share."
+  )
   // Cancelling fails: the invitation stays, with why, to cancel again.
   await act(async () => button("Cancel the invitation").click())
   await tick(0)

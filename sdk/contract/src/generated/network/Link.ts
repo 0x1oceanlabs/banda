@@ -19,4 +19,10 @@ secret: string,
  * `https://<door>/#<host key>.<secret>`. The relay's is the last where
  * the relay is known to lack the invitation's pass (#5168).
  */
-links: Array<string>, };
+links: Array<string>, 
+/**
+ * The relay is known to lack the invitation's pass, so its link lets
+ * no new device in: a door's does, where `links` has one (#5174). An
+ * engine from before it does not say.
+ */
+relay_refuses?: boolean, };

@@ -189,6 +189,12 @@ pub struct Link {
     /// `https://<door>/#<host key>.<secret>`. The relay's is the last where
     /// the relay is known to lack the invitation's pass (#5168).
     pub links: Vec<String>,
+    /// The relay is known to lack the invitation's pass, so its link lets
+    /// no new device in: a door's does, where `links` has one (#5174). An
+    /// engine from before it does not say.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub relay_refuses: bool,
 }
 
 /// With no params at all it reads as with no role, as it took none

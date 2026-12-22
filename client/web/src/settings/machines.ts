@@ -505,9 +505,12 @@ export function unmetWords(
   return `${name} has not had this machine's changes since ${since}: Quiet, devices, machines. ${unmet.why}`
 }
 
-/** What "Reach this machine from your other devices" says of the machine
- * `name`, by how its door stands as its engine says (`serving`; none
- * before it said), and whether it is `live`. */
+/** The title of the switch that serves a machine's door on the tailnet. */
+export const SERVE_DOOR = "Reach this machine from your other devices"
+
+/** What `SERVE_DOOR` says of the machine `name`, by how its door stands as
+ * its engine says (`serving`; none before it said), and whether it is
+ * `live`. */
 export function servedWords(
   name: string,
   live: boolean,

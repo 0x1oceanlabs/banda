@@ -195,7 +195,8 @@ that relay (ADR 0177, decision 5), and `network.list` says the relay.
 Where that relay is known to lack the invitation's pass (one with a
 role, a member's own device's, one there was no room for), the door's
 link on the tailnet comes first, as the first is the one handed over
-(#5168). The relay's word is waited for four seconds; with none, the
+(#5168), and the answer says so (`relay_refuses`), for the dialog to
+warn where no door is served (#5174). The relay's word is waited for four seconds; with none, the
 door's comes first where the invitation has no pass.
 An invitation with no role is for a device of whoever makes it, which
 any member may, and no viewer (#3418): the method's right is `Read`,
