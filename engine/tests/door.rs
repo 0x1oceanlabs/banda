@@ -4324,8 +4324,8 @@ async fn a_task_closed_for_everyone_stays_closed_until_reopened() {
     assert!(wrote["error"].is_null(), "{wrote}");
     let ended = || {
         let theirs = listed(&owner("agents.tasks", json!({})), &task);
-        let state = theirs["latest"]["state"].as_str().unwrap_or_default();
-        (!["queued", "running"].contains(&state)).then_some(theirs)
+        let latest = &theirs["latest"];
+        (latest["turn"] == wrote["ok"]["turn"] && latest["state"] == "done").then_some(theirs)
     };
     let theirs = common::wait_for(Duration::from_secs(30), ended).expect("her turn ends");
     assert_eq!(theirs["can"]["close"], true, "{theirs}");
@@ -4420,10 +4420,14 @@ async fn undo_takes_back_only_the_close_that_wrote_the_mark() {
     )
     .await;
     assert!(wrote["error"].is_null(), "{wrote}");
-    common::wait_for(Duration::from_secs(30), || {
-        (row()["can"]["close"] == true).then_some(())
+    // Close may already be offered while Ann's message is queued (#4903).
+    let now = common::wait_for(Duration::from_secs(30), || {
+        let now = row();
+        let latest = &now["latest"];
+        (latest["turn"] == wrote["ok"]["turn"] && latest["state"] == "done").then_some(now)
     })
-    .expect("shared and idle");
+    .expect("her turn ends");
+    assert_eq!(now["can"]["close"], true, "{now}");
 
     let close = |command: banda_kernel::CommandId| {
         json!({
