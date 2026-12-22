@@ -29,7 +29,7 @@
 //! network vouches for (ADR 0177, decision 6, as amended 2026-12-21).
 
 use crate::pipe::Owned;
-use crate::vouched::{self, Keys};
+use crate::vouched::{self, Keys, Latest};
 use crate::{Paired, key_bytes};
 use banda_kernel::devices::Pipe;
 use base64::Engine as _;
@@ -158,7 +158,7 @@ pub(crate) async fn keep(
         if let Some(endpoint) = endpoint {
             bound.send_replace(Vec::new());
             door.paired.0.endpoint.send_replace(None);
-            door.paired.0.invitations.told.send_replace(None);
+            door.paired.0.invitations.told.send_replace(Latest::Pending);
             endpoint.close().await;
             tracing::info!("the door by the host key is closed");
         }
@@ -667,7 +667,7 @@ async fn tells(
     endpoint: &Endpoint,
     mut changes: watch::Receiver<u64>,
     keys: impl Fn() -> Keys,
-    told: &watch::Sender<Option<Keys>>,
+    told: &watch::Sender<Latest>,
     pace: Pace,
 ) {
     let mut status = endpoint.home_relay_status();
@@ -679,7 +679,7 @@ async fn tells(
         // anew, as the relay cuts a machine whose list it needs anew.
         // Away from its relay, what it took is not known: no ask waits
         // for it.
-        told.send_replace(None);
+        told.send_replace(Latest::Pending);
         let url = loop {
             if let Some(one) = status.get().iter().find(|one| one.is_connected()) {
                 break one.url().clone();
@@ -688,7 +688,9 @@ async fn tells(
                 return;
             }
         };
+        let origin = url.origin().ascii_serialization();
         if !vouched::may_tell(&url) {
+            told.send_replace(Latest::NoList(origin));
             tracing::warn!(
                 relay = %url,
                 "the relay is not told this network's keys: it is neither Banda's, reached by https, nor at a loopback or tailnet address"
@@ -708,7 +710,10 @@ async fn tells(
                     if !std::mem::replace(&mut warned, true) {
                         tracing::warn!("{why}");
                     }
-                    told.send_replace(None);
+                    // When the list fits again, tell it even if it is
+                    // exactly the last one. Readers need its answer.
+                    taken = None;
+                    told.send_replace(Latest::Pending);
                     None
                 }
                 None => {
@@ -724,7 +729,11 @@ async fn tells(
                 None => {}
                 Some(Told::Taken) => {
                     tracing::info!(keys = now.count(), "the relay was told this network's keys");
-                    told.send_replace(Some(now.clone()));
+                    told.send_replace(if ordinary_only {
+                        Latest::Devices(origin.clone(), now.clone())
+                    } else {
+                        Latest::Taken(origin.clone(), now.clone())
+                    });
                     (taken, wait) = (Some(now), pace.again);
                 }
                 Some(Told::Stock) => {
@@ -736,7 +745,7 @@ async fn tells(
                         "the relay has no check of Banda's: it is told this network's keys again as this machine comes to it again"
                     );
                     // It lets in any key: none waits to be told.
-                    told.send_replace(None);
+                    told.send_replace(Latest::NoList(origin.clone()));
                     let (left, ()) =
                         tokio::join!(status.updated(), tokio::time::sleep(pace.again_most));
                     match left {
@@ -756,8 +765,15 @@ async fn tells(
                     // not known, so the next list is told. No ask waits on
                     // it meanwhile, but where the last list stands.
                     taken = None;
-                    if !vouched::too_soon(&why) {
-                        told.send_replace(None);
+                    let too_soon = vouched::too_soon(&why);
+                    if too_soon {
+                        // This relay accepts a list once a second. Changes
+                        // inside that second go in the same next list.
+                        wait = pace.again;
+                    } else if ordinary_only {
+                        told.send_replace(Latest::NoList(origin.clone()));
+                    } else {
+                        told.send_replace(Latest::Pending);
                     }
                     // A machine the relay takes for a device waits the
                     // longest, as another machine's word makes it one.
@@ -769,15 +785,15 @@ async fn tells(
                         ?wait,
                         "the relay did not take this network's keys: told again"
                     );
-                    // Again after `wait`, or sooner as the list changes: the
-                    // network's other news does not hurry it; and no more
+                    // A new list can hurry a retry outside that second. The
+                    // network's other news does not hurry it. No more
                     // once it leaves its relay.
                     let again = tokio::time::sleep(wait);
                     tokio::pin!(again);
                     let left = loop {
                         tokio::select! {
                             () = &mut again => break false,
-                            changed = changes.changed() => {
+                            changed = changes.changed(), if !too_soon => {
                                 if changed.is_err() || keys().told_as(ordinary_only) != now {
                                     break false;
                                 }
@@ -1354,7 +1370,7 @@ mod tests {
         #[derive(Debug)]
         struct StandIn {
             answers: Answers,
-            told: Mutex<Vec<String>>,
+            told: Mutex<Vec<(tokio::time::Instant, String)>>,
         }
 
         impl AccessControl for StandIn {
@@ -1364,7 +1380,7 @@ mod tests {
                 };
                 let at = {
                     let mut told = self.told.lock().unwrap();
-                    told.push(token.clone());
+                    told.push((tokio::time::Instant::now(), token.clone()));
                     told.len()
                 };
                 let deny = |why: String| Access::Deny { reason: Some(why) };
@@ -1405,6 +1421,7 @@ mod tests {
             endpoint: Endpoint,
             keys: Arc<Mutex<Keys>>,
             changes: watch::Sender<u64>,
+            latest: watch::Receiver<Latest>,
             task: tokio::task::JoinHandle<()>,
         }
 
@@ -1440,16 +1457,15 @@ mod tests {
             let (changes, told) = watch::channel(0);
             let (at, now) = (endpoint.clone(), keys.clone());
             let now = move || now.lock().unwrap().clone();
-            let task =
-                tokio::spawn(
-                    async move { tells(&at, told, now, &watch::channel(None).0, QUICK).await },
-                );
+            let (taken, latest) = watch::channel(Latest::Pending);
+            let task = tokio::spawn(async move { tells(&at, told, now, &taken, QUICK).await });
             Telling {
                 stand_in,
                 server,
                 endpoint,
                 keys,
                 changes,
+                latest,
                 task,
             }
         }
@@ -1466,7 +1482,7 @@ mod tests {
             fn told(&self) -> Vec<Keys> {
                 let told = self.stand_in.told.lock().unwrap();
                 told.iter()
-                    .map(|token| as_told(Keys::read(token)))
+                    .map(|(_, token)| as_told(Keys::read(token)))
                     .collect()
             }
 
@@ -1552,6 +1568,26 @@ mod tests {
         }
 
         #[tokio::test(flavor = "multi_thread")]
+        async fn changing_the_list_cannot_hurry_a_relay_that_said_too_soon() {
+            let telling = telling(Answers::Refuses(1), keys(&[10])).await;
+            telling.until(1).await;
+            // A replacement and a removal before the next list is due.
+            telling.set(keys(&[10, 11]));
+            tokio::task::yield_now().await;
+            telling.set(keys(&[11]));
+            telling.until(2).await;
+            let between = {
+                let sent = telling.stand_in.told.lock().unwrap();
+                sent[1].0 - sent[0].0
+            };
+            assert!(between >= QUICK.again, "told again after {between:?}");
+            telling
+                .until_it(|told| told.last() == Some(&keys(&[11])))
+                .await;
+            telling.end().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
         async fn a_list_not_taken_is_told_again_and_one_given_up_on_as_it_is_by_then() {
             let refused = telling(Answers::Refuses(2), keys(&[10])).await;
             assert_eq!(
@@ -1619,11 +1655,20 @@ mod tests {
             };
             let mut large = keys(&[]);
             large.devices = (0..=crate::vouched::DEVICES_MOST).map(made_up).collect();
-            let telling = telling(Answers::Takes, large).await;
+            let telling = telling(Answers::Takes, large.clone()).await;
             telling.stays(0).await;
+            // A smaller list might name a fresh pass. It still needs
+            // an answer, unlike a list sent to a stock relay.
+            assert!(matches!(*telling.latest.borrow(), Latest::Pending));
             // Smaller again, it is told.
             telling.set(keys(&[10]));
             assert_eq!(telling.until(1).await, [keys(&[10])]);
+            // Going over and back to the same list also needs an answer.
+            telling.set(large);
+            telling.stays(1).await;
+            assert!(matches!(*telling.latest.borrow(), Latest::Pending));
+            telling.set(keys(&[10]));
+            assert_eq!(telling.until(2).await, [keys(&[10]), keys(&[10])]);
             telling.end().await;
         }
     }

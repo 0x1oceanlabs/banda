@@ -7,6 +7,8 @@
 
 use super::*;
 
+mod link;
+
 /// A device `network.add` pairs: by its key, as the Person or a program
 /// names it.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
@@ -60,9 +62,8 @@ pub(super) struct Invitations {
     open: Mutex<Vec<Invited>>,
     /// Counts the invitations made, used and gone: the relay is told anew.
     pub(crate) changed: watch::Sender<u64>,
-    /// The keys the relay last took, while one is told; none where none
-    /// is, as no relay of Banda's or the Person's is named.
-    pub(crate) told: watch::Sender<Option<vouched::Keys>>,
+    /// What the relay last took, while one is told.
+    pub(crate) told: watch::Sender<vouched::Latest>,
 }
 
 impl std::ops::Deref for Invitations {
@@ -303,25 +304,6 @@ impl Paired {
         }
         one.used_by = Some(key.to_owned());
         Ok((one.holds.clone(), first, answer_by))
-    }
-
-    /// The secret of the invitation told by `id`, for `person`, who made
-    /// it, while it waits to be used. Refused alike where a device used
-    /// it, its time is out, it was dropped, the engine started again since,
-    /// or another made it: no word says which.
-    pub(super) fn secret(&self, id: &str, person: PersonId) -> Result<String, Refusal> {
-        let now = now_ms();
-        let invitations = self.0.invitations.lock().unwrap();
-        let waits = |one: &&Invited| {
-            one.id == id && one.until > now && one.used_by.is_none() && one.holds.person == person
-        };
-        let one = invitations.iter().find(waits).ok_or_else(|| {
-            Refusal::not_found(
-                "This invitation was used already, its time is out, or Banda there started \
-                 again since: make a new one.",
-            )
-        })?;
-        Ok(URL_SAFE_NO_PAD.encode(one.secret))
     }
 
     /// What the invitation told by `id` says, while the machine keeps it.
@@ -872,30 +854,6 @@ impl NetworkModule {
         })
     }
 
-    /// The secret of an invitation the caller made, and its links to the
-    /// places its door is served now: its maker's alone to read.
-    pub(super) async fn invitation(
-        &self,
-        call: Call,
-        InvitationId { id }: InvitationId,
-    ) -> Result<Link, Refusal> {
-        // A viewer reads no link of one made while they were a member.
-        brings_in(&call).await?;
-        let secret = self.paired.secret(&id, person(&call)?)?;
-        let host_key = self.paired.host_key_text();
-        let link = |door: String| format!("{door}/#{host_key}.{secret}");
-        let links = self.beyond().await.into_iter().map(link).collect();
-        Ok(Link { secret, links })
-    }
-
-    /// Where a device reaches this machine's door from beyond it: its
-    /// relay first, which reaches it from any network; then its doors on
-    /// the tailnet.
-    async fn beyond(&self) -> Vec<String> {
-        let relay = self.paired.relay().into_iter();
-        relay.chain(self.doors().await).collect()
-    }
-
     /// Drops an invitation: its maker's to drop, and one with a role, an
     /// admin's, as it was an admin's to make (ADR 0179, decision 15).
     pub(super) async fn uninvite(
@@ -999,27 +957,6 @@ mod tests {
         assert!(named(None, Some("Lena")).is_err());
     }
 
-    #[test]
-    fn only_its_maker_reads_an_invitation_s_secret_and_only_while_it_waits() {
-        let state = tempfile::tempdir().unwrap();
-        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
-        let (maker, other) = (PersonId::new(), PersonId::new());
-        let (id, secret, _) = paired.invite(None, maker, None, None).unwrap();
-        assert_eq!(paired.secret(&id, maker).unwrap(), secret);
-        assert!(paired.secret(&id, other).is_err());
-        assert!(paired.secret("unknown", maker).is_err());
-        // Used by a device, it is read no more, though it is kept.
-        (paired.0.invitations.lock().unwrap())[0].used_by = Some("key".into());
-        assert!(paired.secret(&id, maker).is_err());
-        // Its time out, or dropped, it is read no more.
-        let (id, _, _) = paired.invite(None, maker, None, None).unwrap();
-        (paired.0.invitations.lock().unwrap())[1].until = now_ms();
-        assert!(paired.secret(&id, maker).is_err());
-        let (id, _, _) = paired.invite(None, maker, None, None).unwrap();
-        paired.uninvite(&id).unwrap();
-        let refused = paired.secret(&id, maker).unwrap_err();
-        assert_eq!(refused.code, banda_kernel::Code::NotFound);
-    }
     /// The secret's pass key, as the relay is told it.
     fn pass_of(secret: &str) -> [u8; 32] {
         vouched::pass_key(&key_bytes(secret).unwrap())
@@ -1135,7 +1072,10 @@ mod tests {
         use crate::tests::{asking, holding};
         let (_at, paired) = crate::joining::tests::machine();
         let told = &paired.0.invitations.told;
-        told.send_replace(Some(paired.vouches()));
+        told.send_replace(vouched::Latest::Taken(
+            "https://relay.banda.so".into(),
+            paired.vouches(),
+        ));
         let (_, secret, _) = paired.invite(None, paired.0.owner, None, None).unwrap();
         let ends_in = |ms: i64| {
             (paired.0.invitations.lock().unwrap().last_mut().unwrap()).until = now_ms() + ms;
@@ -1165,7 +1105,10 @@ mod tests {
         let paired = Paired::open(state.path(), owner).unwrap();
         let told = &paired.0.invitations.told;
         // A relay is told: what it took names neither device yet.
-        told.send_replace(Some(paired.vouches()));
+        told.send_replace(vouched::Latest::Taken(
+            "https://relay.banda.so".into(),
+            paired.vouches(),
+        ));
         let in_list = |key: [u8; 32]| {
             let paired = paired.clone();
             async move {
@@ -1184,7 +1127,10 @@ mod tests {
         in_list([1; 32]).await;
         let soon = tokio::time::timeout(std::time::Duration::from_millis(300), &mut answer);
         assert!(soon.await.is_err(), "not before the relay names it");
-        told.send_replace(Some(paired.vouches()));
+        told.send_replace(vouched::Latest::Taken(
+            "https://relay.banda.so".into(),
+            paired.vouches(),
+        ));
         let heard = tokio::time::timeout(std::time::Duration::from_secs(5), answer);
         heard
             .await
