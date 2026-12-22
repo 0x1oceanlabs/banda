@@ -368,6 +368,7 @@ fn check_move(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
         awaited: store::awaited(sql, thread)?,
         answers_elsewhere: crate::elsewhere::awaited_elsewhere(sql, thread)?,
         forks: stays && !fresh,
+        closed: store::archived(sql, thread)?.is_some_and(|archived| archived.by.is_some()),
     })?;
     Ok(fresh)
 }

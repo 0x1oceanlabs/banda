@@ -489,9 +489,9 @@ pub fn unarchived(
     author: Participant,
     (thread, person): (ThreadId, Option<PersonId>),
 ) -> Result<bool, Error> {
-    if archive_of(tx.sql(), (thread, person))?.is_none() {
+    let Some(was) = archive_of(tx.sql(), (thread, person))? else {
         return Ok(false);
-    }
+    };
     set_archive(tx.sql(), (thread, person), None)?;
     emit(
         tx,
@@ -499,6 +499,10 @@ pub fn unarchived(
         thread,
         &Fact::ThreadUnarchived { thread, person },
     )?;
+    // Reopened, what waited in it while it was closed goes on (#3425).
+    if closed(Some(was)) {
+        crate::writer::reopened(tx, thread)?;
+    }
     Ok(true)
 }
 
@@ -507,7 +511,7 @@ pub fn unarchived(
 /// their list tells by its time, so an archive is kept only of one in
 /// Archive (`writer::touched`, #3197).
 pub fn back(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
-    if !closed(store::archived(tx.sql(), thread)?) {
+    if !is_closed(tx.sql(), thread)? {
         unarchived(tx, author, (thread, None))?;
     }
     tx.sql().execute(
@@ -517,10 +521,23 @@ pub fn back(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<()
     Ok(())
 }
 
+/// Whether `thread` is closed for everyone, until it is reopened (#3425):
+/// a side chat as the Task it is of is, which runs that Task's session.
+pub fn is_closed(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    Ok(closed(archived_as_task(sql, thread)?))
+}
+
 /// Whether `thread` takes a message, or is put off or run again: not
-/// one closed for everyone, until it is reopened (#3425).
+/// one closed for everyone, nor a side chat of one, until it is reopened
+/// (#3425).
 pub fn open(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    Ok(crate::rules::archive::open(store::archived(sql, thread)?)?)
+    Ok(crate::rules::archive::open(archived_as_task(sql, thread)?)?)
+}
+
+/// How `thread` is archived for everyone, or the Task it is a side chat of.
+fn archived_as_task(sql: &Connection, thread: ThreadId) -> Result<Option<Archived>, Error> {
+    let task = store::sides::of(sql, thread)?.unwrap_or(thread);
+    store::archived(sql, task)
 }
 
 /// When `thread` was archived for everyone in it, or for `person` alone.

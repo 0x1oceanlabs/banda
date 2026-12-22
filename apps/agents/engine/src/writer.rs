@@ -108,7 +108,9 @@ pub fn tell(
 
 /// What the rules know of `turn` among its Thread's turns now.
 pub fn known(sql: &Connection, turn: &store::Turn) -> Result<TurnFacts, Error> {
-    let held = store::held(sql, turn.thread)?;
+    // A closed Task's queue is held as a stopped one's, whatever came into
+    // it, an answer or what an Agent told it, until it is reopened (#3425).
+    let held = store::held(sql, turn.thread)? || marks::is_closed(sql, turn.thread)?;
     let turns = store::turns(sql, turn.thread)?;
     let openers = store::openers(sql, turn.thread)?;
     let lanes = store::lanes_at_work(sql, turn.thread)?;
@@ -304,11 +306,26 @@ pub fn rest(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<()
 }
 
 /// Lets a held queue go on: its waiting turns start in the order they were
-/// sent, after any turn that was queued before.
+/// sent, after any turn that was queued before. In a closed Task they wait
+/// until it is reopened (#3425), and what lets them go writes on: the end
+/// of a turn, a move that lands. Its Person's Go on is refused at its door.
 pub fn resume(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
-    // What waits in a closed Task waits until it is reopened (#3425).
-    marks::open(tx.sql(), thread)?;
+    if marks::is_closed(tx.sql(), thread)? {
+        return Ok(());
+    }
     if !held_to(tx, author, thread, false)? {
+        return Ok(());
+    }
+    for waiting in store::queued(tx.sql(), thread)? {
+        start_later(tx, thread, waiting.id)?;
+    }
+    Ok(())
+}
+
+/// `thread`, reopened (#3425): what waited in it while it was closed
+/// starts, unless its queue is held for its own reason.
+pub fn reopened(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
+    if store::held(tx.sql(), thread)? {
         return Ok(());
     }
     for waiting in store::queued(tx.sql(), thread)? {
