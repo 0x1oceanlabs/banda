@@ -267,8 +267,9 @@ impl Paired {
     /// Holds for the device of `key` the invitation that `proof` proves
     /// on the connection the door gave `nonce`: its terms, whether this is
     /// the first use, and its deadline. Refused where it proves none
-    /// that waits a dial's time yet, as its answer goes back by the pass
-    /// before the relay forgets it, or one another device used.
+    /// that waits, or one another device used, or where the owner's own
+    /// device would use it first with less than a dial's time left: its
+    /// answer goes back by the pass, which the relay forgets on time.
     pub(super) fn invited(
         &self,
         proof: &str,
@@ -290,10 +291,13 @@ impl Paired {
         let now = now_ms();
         let mut invitations = self.0.invitations.lock().unwrap();
         invitations.retain(|one| one.kept(now));
-        let answer = crate::relayed::DIALS_WITHIN.as_millis() as i64;
-        let one = (invitations.iter_mut()).find(|one| one.until > now + answer && proves(one));
+        let one = (invitations.iter_mut()).find(|one| one.until > now && proves(one));
         let one = one.ok_or_else(refused)?;
         let first = one.used_by.is_none();
+        let answer = crate::relayed::DIALS_WITHIN.as_millis() as i64;
+        if first && one.holds.owners(self.0.owner) && one.until <= now + answer {
+            return Err(refused());
+        }
         if one.used_by.as_deref().is_some_and(|used| used != key) {
             return Err(refused());
         }
