@@ -28,6 +28,7 @@ pub(crate) const DEVICES_MOST: usize = 448;
 const _: () = assert!(crate::INVITED_MOST <= 8 && crate::INVITED_FOR <= 5 * 60 * 1000);
 
 /// An invitation's temporary public key and its deadline in Unix milliseconds.
+/// The relay is told the time it has left, so no two clocks need agree.
 pub(crate) type PassKey = ([u8; 32], i64);
 
 /// The keys a network tells its relay: of its machines that sign, this
@@ -55,24 +56,30 @@ impl Keys {
         keys
     }
 
-    /// The ordinary list is kept across restarts. An invitation is
-    /// never on that list, even where an older relay takes no passes.
+    /// The connection's token: `keys1.<machines>.<devices>`, each the keys'
+    /// bytes one after another, in base64url, or with passes
+    /// `keys2.<machines>.<devices>.<passes>`, each pass its key and the
+    /// milliseconds it has left, big endian. The ordinary list is kept
+    /// across restarts; a pass is never on it, even where an older relay
+    /// takes no passes.
     pub(crate) fn token(&self) -> String {
         let machines = URL_SAFE_NO_PAD.encode(self.machines.concat());
         let devices = URL_SAFE_NO_PAD.encode(self.devices.concat());
         if self.passes.is_empty() {
             return format!("keys1.{machines}.{devices}");
         }
+        let now = now_ms();
         let mut bytes = Vec::with_capacity(self.passes.len() * 40);
         for (key, until) in &self.passes {
             bytes.extend_from_slice(key);
-            bytes.extend_from_slice(&until.to_be_bytes());
+            bytes.extend_from_slice(&((until - now).max(0) as u64).to_be_bytes());
         }
         let passes = URL_SAFE_NO_PAD.encode(bytes);
         format!("keys2.{machines}.{devices}.{passes}")
     }
 
-    /// The keys a token names, as the relay reads them.
+    /// The keys a token names, as the relay reads them, a pass's deadline
+    /// by this clock.
     #[cfg(test)]
     pub(crate) fn read(token: &str) -> Keys {
         let (normal, passes) = match token.strip_prefix("keys2.") {
@@ -83,11 +90,9 @@ impl Keys {
                 let passes = bytes
                     .chunks(40)
                     .map(|record| {
-                        let (key, until) = record.split_at(32);
-                        (
-                            key.try_into().unwrap(),
-                            i64::from_be_bytes(until.try_into().unwrap()),
-                        )
+                        let (key, left) = record.split_at(32);
+                        let left = u64::from_be_bytes(left.try_into().unwrap());
+                        (key.try_into().unwrap(), now_ms() + left as i64)
                     })
                     .collect();
                 (normal, passes)
@@ -212,12 +217,14 @@ impl Paired {
         let open = invitations
             .iter()
             .filter(|one| one.until > now && !one.answered && one.holds.owners(self.0.owner));
-        let (paired, waiting): (Vec<_>, Vec<_>) = open.partition(|one| {
+        let (paired, mut waiting): (Vec<_>, Vec<_>) = open.partition(|one| {
             one.used_by
                 .as_deref()
                 .and_then(key_bytes)
                 .is_some_and(|key| devices.binary_search(&key).is_ok())
         });
+        // One a device asks by now comes before one no device has used.
+        waiting.sort_by_key(|one| one.used_by.is_none());
         let room = DEVICES_MOST.saturating_sub(devices.len());
         let shown = paired.len().min(room) + room.saturating_sub(paired.len()) / 2;
         let left = (paired.len() + waiting.len()).saturating_sub(shown);
@@ -518,7 +525,11 @@ mod tests {
         );
         let sent = Keys::read(&told.token());
         assert_eq!(sent.devices, told.devices);
-        assert_eq!(sent.passes, told.passes);
+        let named = |keys: &Keys| keys.passes.iter().map(|(key, _)| *key).collect::<Vec<_>>();
+        assert_eq!(named(&sent), named(&told));
+        for ((_, sent), (_, told)) in sent.passes.iter().zip(&told.passes) {
+            assert!((told - 1_000..=told + 1_000).contains(sent), "by time left");
+        }
         let mut said = false;
         let left = told.passes_said(&mut said).unwrap();
         assert!(

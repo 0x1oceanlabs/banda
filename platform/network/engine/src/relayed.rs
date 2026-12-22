@@ -1416,6 +1416,12 @@ mod tests {
             }
         }
 
+        /// `keys` with its passes named by key alone.
+        fn as_told(keys: Keys) -> Keys {
+            let passes = keys.passes.iter().map(|(key, _)| (*key, 0)).collect();
+            Keys { passes, ..keys }
+        }
+
         async fn telling(answers: Answers, first: Keys) -> Telling {
             let stand_in = Arc::new(StandIn {
                 answers,
@@ -1454,9 +1460,13 @@ mod tests {
                 self.changes.send_modify(|changed| *changed += 1);
             }
 
+            /// What the relay was told, a pass by its key: the time it has
+            /// left moves on.
             fn told(&self) -> Vec<Keys> {
                 let told = self.stand_in.told.lock().unwrap();
-                told.iter().map(|token| Keys::read(token)).collect()
+                told.iter()
+                    .map(|token| as_told(Keys::read(token)))
+                    .collect()
             }
 
             /// Waits until what the relay was told is as `it` says.
@@ -1521,13 +1531,14 @@ mod tests {
         #[tokio::test(flavor = "multi_thread")]
         async fn an_older_relay_keeps_learning_the_ordinary_list() {
             let open = |devices: &[u8]| Keys {
-                passes: vec![([30; 32], 1_800_000_000_000)],
+                passes: vec![([30; 32], crate::now_ms() + 60_000)],
                 ..keys(devices)
             };
+            let told = |devices: &[u8]| as_told(open(devices));
             let telling = telling(Answers::OrdinaryOnly, open(&[10])).await;
             assert_eq!(
                 telling.until(3).await,
-                [open(&[10]), keys(&[10]), keys(&[10])]
+                [told(&[10]), keys(&[10]), keys(&[10])]
             );
             telling.set(open(&[10]));
             telling.stays(3).await;
@@ -1535,7 +1546,7 @@ mod tests {
             assert_eq!(telling.until(4).await[3], keys(&[]));
             telling.cut();
             let after = telling.until(6).await;
-            assert_eq!(&after[4..], &[open(&[]), keys(&[])]);
+            assert_eq!(&after[4..], &[told(&[]), keys(&[])]);
             telling.end().await;
         }
 

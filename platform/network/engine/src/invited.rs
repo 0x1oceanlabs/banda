@@ -248,14 +248,11 @@ impl Paired {
             let paired = self.clone();
             runtime.spawn(async move {
                 // By the clock `passes` reads, which may be set back.
-                // At its time, and once one a device used is kept no more.
-                for at in [until, until + INVITED_FOR] {
-                    while now_ms() < at {
-                        let left = (at - now_ms()).max(1) as u64;
-                        tokio::time::sleep(std::time::Duration::from_millis(left)).await;
-                    }
-                    paired.invitations_changed();
+                while now_ms() < until {
+                    let left = (until - now_ms()).max(1) as u64;
+                    tokio::time::sleep(std::time::Duration::from_millis(left)).await;
                 }
+                paired.invitations_changed();
             });
         }
         Ok((id, URL_SAFE_NO_PAD.encode(secret), until))
@@ -427,8 +424,9 @@ impl Paired {
                 paired.relay_knows(&key, until).await;
             }
             // Its device went before it heard: a member's is taken back.
-            // An owner's stays, and its pass with it, so the device that
-            // asks again by it hears who it is here.
+            // An owner's stays, and its pass with it until its time is
+            // out, so the device that asks again by it then hears who it
+            // is here.
             if let Err(Ok(came)) = answer.send(device) {
                 let _ = tokio::task::spawn_blocking(move || paired.unpaired(came.device)).await;
             }
