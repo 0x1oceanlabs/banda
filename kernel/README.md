@@ -35,7 +35,10 @@ The kernel holds only what every module needs, and it names no module.
   to `WORDS_MOST` characters, none in No Project; `ModuleProject::instructions`,
   and `projects.instructions` for a window; ADR 0165), and `projects.remove` forgets
   a Project: its modules stop what runs there (`Module::closing`), its data
-  becomes `<id>.gone` and is deleted, and its folder is not touched. Each
+  becomes `<id>.gone` and is deleted, and its folder is not touched. Data
+  that cannot move, as on Windows while a file in it is open, is deleted
+  where it is as the Project closes; a file that lands under the same ID
+  waits a few seconds for the removal to end, then is refused (#5205). Each
   change is said in this machine's log (ADR 0127): after a command of
   `projects.*`, the kernel writes one fact `changed` as `projects`, a name
   no module takes, for each Project whose line in the list reads

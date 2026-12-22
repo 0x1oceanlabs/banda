@@ -494,6 +494,16 @@ impl Kernel {
                         "This Project is still being removed: try again in a moment.",
                     ));
                 }
+                // One that did not open as the engine started: it is the
+                // Person's, and never written over.
+                let place = projects.join(manifest.id.to_string());
+                if place.exists() {
+                    return Err(Refusal::conflict(format!(
+                        "Banda has older data of this Project, which its list does not \
+                         show: move {} away, then try again.",
+                        place.display()
+                    )));
+                }
                 manifest.folder = into;
                 // Trusted here only as the Person says here (ADR 0083,
                 // decision 5).
