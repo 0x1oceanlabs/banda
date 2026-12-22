@@ -22,11 +22,7 @@ impl NetworkModule {
     /// Read the secret only afterwards, as the invitation can be dropped,
     /// used or expire while the list is on its way.
     async fn link(&self, id: &str, maker: PersonId) -> Result<Link, Refusal> {
-        let pass = self.paired.read_open(id, maker, |one| {
-            one.holds
-                .owners(self.paired.0.owner)
-                .then_some((one.pass, one.until))
-        })?;
+        let pass = (self.paired).read_open(id, maker, |one| (one.pass, one.until))?;
         let started = tokio::time::Instant::now();
         let doors = self.doors().await;
         let relay = self.paired.relay_for_link(pass, started).await;
@@ -239,8 +235,8 @@ mod tests {
         let wrong = network.link(&id, guest);
         assert!(timeout(soon, wrong).await.unwrap().is_err());
 
-        // Each waits for the relay's word, one with no pass too: whether
-        // the relay lacks it says which link comes first (#5168).
+        // Each waits for the relay's word: whether the relay lacks its
+        // pass says which link comes first (#5168).
         let link_by = Duration::from_secs(4);
         for (id, maker) in [(&id, owner), (&role, owner), (&theirs, guest)] {
             let read = network.link(id, maker);
@@ -253,7 +249,6 @@ mod tests {
             assert!(!link.relay_refuses, "it has not said");
         }
         let told = &paired.0.invitations.told;
-        // One with no pass waits for no list to name it.
         told.send_replace(vouched::Latest::Taken(
             "https://relay.banda.so".into(),
             paired.vouches(),
@@ -264,9 +259,9 @@ mod tests {
             let read = timeout(soon, network.link(id, maker)).await.unwrap();
             read.unwrap().relay_refuses
         };
-        assert!(refuses(&role, owner).await, "with a role");
-        assert!(refuses(&theirs, guest).await, "a member's own device");
-        assert!(!refuses(&id, owner).await, "the owner's own");
+        for (id, maker) in [(&id, owner), (&role, owner), (&theirs, guest)] {
+            assert!(!refuses(id, maker).await, "it took each pass");
+        }
         told.send_replace(vouched::Latest::NoList("https://relay.banda.so".into()));
         assert_eq!(link().await.unwrap().unwrap().secret, secret, "stock");
         assert!(!refuses(&role, owner).await, "a list kept by hand");
@@ -275,13 +270,15 @@ mod tests {
             paired.vouches().told_as(true),
         ));
         assert_eq!(link().await.unwrap().unwrap().secret, secret, "older relay");
-        assert!(refuses(&id, owner).await, "a relay that takes no passes");
+        for (id, maker) in [(&id, owner), (&role, owner), (&theirs, guest)] {
+            assert!(refuses(id, maker).await, "a relay that takes no passes");
+        }
     }
 
     /// #5168: the door's link is handed first only where Banda's relay is
-    /// known to lack the invitation's pass: one with a role, or for a
-    /// member's own second device. The owner's own keeps the relay's, as
-    /// does any at a relay that keeps its own list or takes none.
+    /// known to lack the invitation's pass, whoever it is for: the owner's
+    /// own device, a member's own, or one with a role. Any keeps the
+    /// relay's where it took the pass, keeps its own list or takes none.
     #[tokio::test(start_paused = true)]
     async fn the_doors_link_comes_first_where_the_relay_lacks_the_pass() {
         let (_at, paired) = crate::joining::tests::machine();
@@ -298,10 +295,7 @@ mod tests {
             .unwrap();
         let told = &paired.0.invitations.told;
         let first = async |id: &str, maker: PersonId| {
-            let pass = (paired.read_open(id, maker, |one| {
-                one.holds.owners(owner).then_some((one.pass, one.until))
-            }))
-            .unwrap();
+            let pass = (paired.read_open(id, maker, |one| (one.pass, one.until))).unwrap();
             let now = tokio::time::Instant::now();
             let relay = paired.relay_for_link(pass, now).await;
             handed(relay, vec![door.to_owned()]).remove(0)
@@ -312,24 +306,19 @@ mod tests {
             }
         };
         told.send_replace(vouched::Latest::Taken(banda.into(), paired.vouches()));
-        assert_eq!(first(&mine, owner).await, banda, "the owner's own");
-        assert_eq!(first(&theirs, guest).await, door, "a member's own device");
-        assert_eq!(first(&role, owner).await, door, "with a role");
+        all(banda, "it took the pass").await;
         // A relay from before passes, which said so and is told the
         // devices alone next.
         told.send_replace(vouched::Latest::NoPasses(banda.into()));
-        assert_eq!(first(&mine, owner).await, door, "it takes no passes");
+        all(door, "it takes no passes").await;
         told.send_replace(vouched::Latest::Devices(
             banda.into(),
             paired.vouches().told_as(true),
         ));
-        assert_eq!(first(&mine, owner).await, door, "a relay with no passes");
-        // It said nothing in time: only the owner's own has a pass it may
-        // take yet.
+        all(door, "a relay with no passes").await;
+        // It said nothing in time, and may take each pass yet.
         told.send_replace(vouched::Latest::Pending);
-        assert_eq!(first(&mine, owner).await, banda, "no word yet");
-        assert_eq!(first(&theirs, guest).await, door, "no word yet");
-        assert_eq!(first(&role, owner).await, door, "no word yet");
+        all(banda, "no word yet").await;
         // The stock relay, whose list is kept by hand.
         told.send_replace(vouched::Latest::NoList(banda.into()));
         all(banda, "takes no list").await;

@@ -212,6 +212,7 @@ pub(super) async fn asked(
     };
     match answered {
         Ok(device) => {
+            door.devices.reaches(device).await;
             let said = paired_message(door_nonce, &key, device);
             let sig = URL_SAFE_NO_PAD.encode(door.devices.sign(said.as_bytes()));
             let _ = sink

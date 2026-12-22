@@ -192,12 +192,12 @@ and its links by that id with `network.invitation`, a `call`, while it
 waits to be used, from memory (#3115).
 Where machine.toml names a relay, the invitation's first link is at
 that relay (ADR 0177, decision 5), and `network.list` says the relay.
-Where that relay is known to lack the invitation's pass (one with a
-role, a member's own device's, one there was no room for), the door's
-link on the tailnet comes first, as the first is the one handed over
-(#5168), and the answer says so (`relay_refuses`), for the dialog to
-warn where no door is served (#5174). The relay's word is waited for four seconds; with none, the
-door's comes first where the invitation has no pass.
+Where that relay is known to lack the invitation's pass (there was no
+room for it, or the relay takes none), the door's link on the tailnet
+comes first, as the first is the one handed over (#5168), and the answer
+says so (`relay_refuses`), for the dialog to warn where no door is served
+(#5174). The relay's word is waited for four seconds; with none, the
+door's comes first only where there was no room for the pass.
 An invitation with no role is for a device of whoever makes it, which
 any member may, and no viewer (#3418): the method's right is `Read`,
 and it asks `Write` of its caller. One with a role, `admin` or `member`
@@ -294,7 +294,9 @@ number of connections, told apart by whose the key that dials is
 other machines of the network, have 256, members' devices 256 of their
 own, each 4 a key. The passes of this machine's open invitations have 16
 and any other key 16, each one a key, for no longer than pairing takes
-(five minutes, and half a minute more), unless it pairs on it. Those in
+(five minutes, and half a minute more), unless it pairs on it; one
+whose invitation went counts with the strangers from then, where they have
+room, and ends 15 s later. Those in
 their handshake, whose key is not proved yet, are held apart: 64 at once
 of each of the four, as the relay names the key, and 8 of one key. One
 that comes straight, from an address, counts with the strangers, and
@@ -306,26 +308,25 @@ s, and a device the machine removes loses its connections at once. This
 crate is the one that names iroh, which `kernel/tests/architecture.rs`
 holds.
 
-The relay lets in whoever its network vouches for (ADR 0177, decision 6,
-as amended 2026-12-21): each machine tells its relay the host keys of the
-machines that sign for its network and the keys of its devices not
-removed, and only a network's first machine is listed on the relay by
-hand (the list in `engine/src/vouched.rs`, told by `relayed.rs`). It
-tells on a short connection of its own, by its host key and relay
-protocol 3 alone, with the list as the token; the relay's refusal says
-whether it took it, and the connection the endpoint holds goes on. It
-tells each time the endpoint comes to its relay, and as the list changes
-while it is there, one telling at a time; a list not taken is told again
-after a wait that grows from a second to a minute. When the relay says
-the list came too soon, the machine collects the changes for a second
-and tells it the latest list once. The keys go only to
-Banda's relay, over `https`, or to a relay at a loopback or tailnet
-address, and never a part of a list: past 64 machines or 448 devices it
-tells nothing, and its log says the network is too large for its relay.
-A relay with no check of Banda's, which lets the telling in, is told once
-each time this machine comes to it.
+The relay lets in whoever its network vouches for (ADR 0177, decision 6, as
+amended 2026-12-21): each machine tells its relay the host keys of the
+machines that sign for its network, the keys of its devices not removed and
+those of its own members' devices (#5168), and only a network's first
+machine is listed on the relay by hand (the list in `engine/src/vouched.rs`,
+told by `relayed.rs`). It tells on a short connection of its own, by its
+host key and relay protocol 3 alone, with the list as the token; the relay's
+refusal says whether it took it, and the connection the endpoint holds goes
+on. It tells each time the endpoint comes to its relay, and as the list
+changes while it is there, one telling at a time; a list not taken is told
+again after a wait that grows from a second to a minute. When the relay says
+the list came too soon, the machine collects the changes for a second and
+tells it the latest list once. The keys go only to Banda's relay, over
+`https`, or to a relay at a loopback or tailnet address, and never a part of
+a list: past 64 machines or 448 devices it tells nothing, and its log says
+the network is too large for its relay. A relay with no check of Banda's,
+which lets the telling in, is told once each time this machine comes to it.
 
-An invitation for the owner's own device names its pass separately
+An invitation, whoever it is for, names its pass separately
 from the devices while it is open (#4960, `engine/src/invited.rs`).
 HKDF-SHA256 makes the Ed25519 key from the secret, with no salt and
 the info `banda-relay-pass/1` (`vouched::pass_seed`). The device makes
@@ -334,12 +335,11 @@ network through the relay as a stranger alone. At the door the device
 asks by its own key. The pass is never paired.
 
 Before giving out the link, `network.invitation`
-(`engine/src/invited/link.rs`) waits up to four seconds for the relay
-the link names to take this pass (#5120). That includes the time
-spent looking up doors on the tailnet.
-Where no pass is told there is no such wait. The limit keeps the
-tailnet usable when the relay is down. The maker gets the secret only
-if the invitation is still open after the wait.
+(`engine/src/invited/link.rs`) waits up to four seconds for the relay the
+link names to take this pass (#5120). That includes the time spent looking
+up doors on the tailnet. Where there is no room for the pass there is no
+such wait. The limit keeps the tailnet usable when the relay is down. The
+maker gets the secret only if the invitation is still open after the wait.
 
 A list with passes gives each pass the time its invitation has left,
 so the relay needs no clock of the machine's. The relay keeps them in
@@ -350,28 +350,31 @@ a device already on that relay's list can take an invitation through
 it (ADR 0214, decision 5).
 
 The door takes no first ask in the last fifteen seconds of an
-invitation for the owner's own device. It waits up to fifteen seconds
-for its relay to take the device's key before it answers, and less
-near the end, so the answer reaches the device while its pass still
-works. A device whose answer was lost all the same comes in by its own
-key, which the relay has by then, and the door tells it who it is. It
+invitation. Once the device is paired, and the Person it brings is a
+member, the door waits up to fifteen seconds for its relay to take the
+device's key before it says so (`Devices::reaches`), and less near the
+end, so the answer reaches the device while its pass still works. A
+device whose answer was lost all the same, or that left as the door
+waited, is in: it comes by its own key, which the relay has by then, or
+by the same link again, and the door tells it who it is. The machine
 stops naming the pass when the device comes in by its own key or its
 invitation expires, whichever comes first. Devices have priority. A
 waiting invitation needs room for its pass and for the device it lets
 in. The log says once when passes are left out. A device they are for
-pairs over the machine's tailnet, as one with a role does.
-The relay hears of no member's device yet (#4970). Refused there, a
-device that goes to a machine outside its own network (handed, or
-brought over ssh), or dials a team's, is not told to pair as a new one,
-as it has an id there already. It is told to remove the machine and ask
-for a new invitation only where an admin there sees it is not paired:
-the window takes none for a machine it lists (#5166). The device cannot
-tell from here whether it is a member's device there. A dial through a
-relay with no team keeps the words for a new device: it may be one, come
-to join. A dial by an invitation is refused as `not_found`, not
-`forbidden`: only the machine's owner's own invitation has a pass, and
-its link does not say whose it is, so the words go by whose the machine
-is, and the window shows no key to put in a list (#5168).
+pairs over the machine's tailnet.
+
+A member's device is named to the relay by the machine it is paired with
+alone, while it is paired there, and is in no network's log (#5168).
+Members' devices come after the network's own and leave sixteen of the 448
+places for the open invitations, the longest paired first: they never make
+the list too large, and one left out comes in over the machine's tailnet, as
+its log says once. The relay lets a key in before it knows whom it dials, so
+such a device can dial the network's other machines. Their doors take it for
+a stranger: it can ask to join, its `hello` proves no device there, and no
+method answers it. Refused at the relay, a device reads what to do by how it
+goes there: as a new one, to a machine outside its own network, or by an
+invitation, which is `not_found` and shows no key to put in a list (`refused`
+in `engine/src/dialled.rs`, #5168).
 
 A Project's file is sealed here (ADR 0184, decision 5;
 `engine/src/sealed.rs`): `Paired` is the kernel's `Sealer`, and seals with

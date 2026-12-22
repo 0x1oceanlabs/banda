@@ -13,6 +13,7 @@
 //! written, and is told no more once the invitation is used or gone.
 
 use crate::{Paired, key_bytes, now_ms};
+use banda_kernel::DeviceId;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::hkdf;
@@ -63,28 +64,30 @@ pub(crate) enum LetsIn {
 }
 
 impl Latest {
-    /// Whether the relay at `at` is known to lack `pass`, or with none one
-    /// it is never told: it said it lets in by the network's list, and has
-    /// not taken that pass. Not known before its word.
-    fn lacks(&self, at: &str, pass: Option<&PassKey>) -> bool {
+    /// Whether the relay at `at` is known to lack `pass`: it said it lets
+    /// in by the network's list, and has not taken that pass. Not known
+    /// before its word.
+    fn lacks(&self, at: &str, pass: &PassKey) -> bool {
         match self {
             Latest::Pending | Latest::NoList(_) => false,
             Latest::NoPasses(of) | Latest::Devices(of, _) => of == at,
-            Latest::Taken(of, keys) => {
-                of == at && !pass.is_some_and(|pass| keys.passes.contains(pass))
-            }
+            Latest::Taken(of, keys) => of == at && !keys.passes.contains(pass),
         }
     }
 }
 
 /// The keys a network tells its relay: of its machines that sign, this
-/// one's with them, and of its devices not removed and not among its
-/// machines, as a key named as both is a machine. A device of another
-/// member of a team is in no list of this one's.
+/// one's with them, and of the devices not removed and not among its
+/// machines, as a key named as both is a machine: the network's own, then
+/// those of this machine's members, whom no other machine of the network
+/// names (#5168).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Keys {
     pub(crate) machines: Vec<[u8; 32]>,
     pub(crate) devices: Vec<[u8; 32]>,
+    /// The members' devices left out, as the relay's bound has no place
+    /// for them.
+    pub(crate) devices_left: usize,
     /// A pass and when it runs out, in Unix milliseconds. A relay must
     /// be able to drop it while the machine that told it is offline.
     pub(crate) passes: Vec<PassKey>,
@@ -155,6 +158,7 @@ impl Keys {
         Keys {
             machines: keys(machines),
             devices: keys(devices),
+            devices_left: 0,
             passes,
             passes_left: 0,
         }
@@ -208,17 +212,18 @@ impl Keys {
         })
     }
 
-    /// What the log says of the passes left out, once until they fit
-    /// again, `said` keeping whether it said so.
-    pub(crate) fn passes_said(&self, said: &mut bool) -> Option<String> {
-        let left = self.passes_left;
-        let first = left > 0 && !std::mem::replace(said, true);
-        *said &= left > 0;
+    /// What the log says of the passes and the members' devices left out,
+    /// once until all fit again, `said` keeping whether it said so.
+    pub(crate) fn left_said(&self, said: &mut bool) -> Option<String> {
+        let (passes, devices) = (self.passes_left, self.devices_left);
+        let left = passes + devices > 0;
+        let first = left && !std::mem::replace(said, true);
+        *said &= left;
         first.then(|| {
             format!(
-                "{left} open invitations are not told to the relay: there is no room for a pass \
-                 and its device among {DEVICES_MOST}, so a device they are for comes in over this \
-                 machine's tailnet"
+                "{passes} open invitations and {devices} members' devices are not told to the \
+                 relay: there is no room for them among {DEVICES_MOST} devices, so those devices \
+                 come in over this machine's tailnet"
             )
         })
     }
@@ -274,31 +279,38 @@ impl Paired {
 
     /// Used passes whose device has been added need one place until
     /// that device comes in. Each fresh pass needs two, one for the
-    /// device it lets in. Reserve both so the answer can reach it.
+    /// device it lets in. Reserve both so the answer can reach it. The
+    /// owner's come first, and one that lets in a member's device is told
+    /// only where the members' devices among `devices` left it a place.
     fn passes(&self, devices: &[[u8; 32]]) -> (Vec<PassKey>, usize) {
         let now = now_ms();
         let invitations = self.0.invitations.lock().unwrap();
-        let open = invitations
-            .iter()
-            .filter(|one| one.until > now && !one.answered && one.holds.owners(self.0.owner));
-        let (paired, mut waiting): (Vec<_>, Vec<_>) = open.partition(|one| {
+        let owner = self.0.owner;
+        let mut open: Vec<_> = (invitations.iter())
+            .filter(|one| one.until > now && !one.answered)
+            .collect();
+        // Of each, one a device asks by now comes before one no device
+        // has used.
+        open.sort_by_key(|one| (!one.holds.owners(owner), one.used_by.is_none()));
+        let all = open.len();
+        let (paired, mut waiting): (Vec<_>, Vec<_>) = open.into_iter().partition(|one| {
             one.used_by
                 .as_deref()
                 .and_then(key_bytes)
                 .is_some_and(|key| devices.binary_search(&key).is_ok())
         });
-        // One a device asks by now comes before one no device has used.
-        waiting.sort_by_key(|one| one.used_by.is_none());
+        let owners = waiting.partition_point(|one| one.holds.owners(owner));
+        waiting.truncate(owners + members_room(devices.len()));
         let room = DEVICES_MOST.saturating_sub(devices.len());
         let shown =
             (paired.len().min(room) + room.saturating_sub(paired.len()) / 2).min(PASSES_MOST);
-        let left = (paired.len() + waiting.len()).saturating_sub(shown);
-        let passes = paired
+        let passes: Vec<_> = paired
             .into_iter()
             .chain(waiting)
             .take(shown)
             .map(|one| (one.pass, one.until))
             .collect();
+        let left = all - passes.len();
         (passes, left)
     }
 
@@ -330,7 +342,7 @@ impl Paired {
     /// there may yet let in a device whose own key it knows.
     pub(crate) async fn relay_for_link(
         &self,
-        pass: Option<PassKey>,
+        pass: PassKey,
         started: tokio::time::Instant,
     ) -> Option<(String, LetsIn)> {
         let mut named = self.0.relay.get()?.clone();
@@ -349,11 +361,10 @@ impl Paired {
             }
             // One dropped, or left out for room, is on no list to wait for.
             let now = self.vouches();
-            let left_out = pass.is_some_and(|pass| !now.passes.contains(&pass));
-            if now.too_large().is_some() || left_out {
+            if now.too_large().is_some() || !now.passes.contains(&pass) {
                 let lets_in = match &*told.borrow() {
                     Latest::NoList(of) if *of == at => LetsIn::Yes,
-                    last if last.lacks(&at, pass.as_ref()) => LetsIn::No,
+                    last if last.lacks(&at, &pass) => LetsIn::No,
                     _ => LetsIn::Unlikely,
                 };
                 return Some((at, lets_in));
@@ -363,26 +374,20 @@ impl Paired {
                 Latest::NoList(origin) | Latest::NoPasses(origin) | Latest::Devices(origin, _) => {
                     origin == &at
                 }
-                Latest::Taken(origin, keys) => {
-                    origin == &at && pass.is_none_or(|pass| keys.passes.contains(&pass))
-                }
+                Latest::Taken(origin, keys) => origin == &at && keys.passes.contains(&pass),
             });
-            let unsaid = match pass {
-                Some(_) => LetsIn::Yes,
-                None => LetsIn::Unlikely,
-            };
             tokio::select! {
                 biased;
-                _ = tokio::time::sleep_until(by) => return Some((at, unsaid)),
+                _ = tokio::time::sleep_until(by) => return Some((at, LetsIn::Yes)),
                 changed = named.changed() => if changed.is_err() {
-                    return Some((at, unsaid));
+                    return Some((at, LetsIn::Yes));
                 },
                 // A dropped pass, or one crowded out by another device,
                 // may never appear on any list.
                 _ = invitations.changed() => continue,
                 _ = devices.changed() => continue,
                 last = ready => {
-                    let lacks = last.is_ok_and(|last| last.lacks(&at, pass.as_ref()));
+                    let lacks = last.is_ok_and(|last| last.lacks(&at, &pass));
                     return Some((at, if lacks { LetsIn::No } else { LetsIn::Yes }));
                 }
             }
@@ -390,13 +395,17 @@ impl Paired {
     }
 
     /// Waits until the relay this machine tells has taken a list that
-    /// names `key`, as the device of that key dials by it once it hears it
-    /// is paired, and the relay lets in only the keys it was told. Not
-    /// past a dial's time, nor past `answer_by`, while the pass still
-    /// carries the answer: the device dials again in a while all the same,
-    /// and the relay is told on. At once where no relay is told.
-    pub(crate) async fn relay_knows(&self, key: &str, answer_by: i64) {
-        let Some(key) = key_bytes(key) else { return };
+    /// names the key of `device`, let in by an invitation, as it dials by
+    /// that key once it hears it is paired, and the relay lets in only the
+    /// keys it was told. Not past a dial's time, nor past
+    /// [`crate::invited::Invited::answer_by`]: the device dials again in a
+    /// while all the same, and the relay is told on. At once where no relay
+    /// is told, or none will be told that key, as a member's there is no
+    /// place for.
+    pub(crate) async fn relay_knows(&self, device: DeviceId) {
+        let Some((key, answer_by)) = self.came_by(device) else {
+            return;
+        };
         let mut told = self.0.invitations.told.subscribe();
         let names = |last: &Latest| match last {
             Latest::Pending | Latest::NoList(_) | Latest::NoPasses(_) => true,
@@ -404,7 +413,7 @@ impl Paired {
         };
         let left = std::time::Duration::from_millis((answer_by - now_ms()).max(0) as u64);
         let within = crate::relayed::DIALS_WITHIN.min(left);
-        if within.is_zero() {
+        if within.is_zero() || !self.vouches().devices.contains(&key) {
             return;
         }
         if tokio::time::timeout(within, told.wait_for(names))
@@ -433,14 +442,36 @@ impl Paired {
         // A key named as both is a machine, as the relay takes it.
         devices.retain(|key| machines.binary_search(key).is_err());
         drop(known);
+        // This machine's members' come after the network's own, and leave
+        // each open invitation its pass and the device it lets in: they
+        // never make the list too large to be told, nor keep the owner's
+        // new device out. The longest paired come first, so a new one puts
+        // out none that comes in by it.
+        let theirs: Vec<[u8; 32]> = (self.listed_apart().iter())
+            .filter_map(|one| key_bytes(&one.key))
+            .filter(|key| {
+                machines.binary_search(key).is_err() && devices.binary_search(key).is_err()
+            })
+            .collect();
+        let room = members_room(devices.len());
+        let shown = theirs.len().min(room);
+        devices.extend(&theirs[..shown]);
+        devices.sort_unstable();
         let (passes, passes_left) = self.passes(&devices);
         Keys {
             machines,
             devices,
+            devices_left: theirs.len() - shown,
             passes,
             passes_left,
         }
     }
+}
+
+/// The places members' devices have left where `devices` are named: each
+/// open invitation keeps two, its pass's and that of the device it lets in.
+fn members_room(devices: usize) -> usize {
+    DEVICES_MOST.saturating_sub(devices + 2 * PASSES_MOST)
 }
 
 /// Banda's relay, the one Banda names (ADR 0177, decisions 3 and 6).
@@ -530,6 +561,7 @@ mod tests {
         let mut keys = Keys {
             machines: vec![[1; 32]],
             devices: vec![[2; 32]],
+            devices_left: 0,
             passes: vec![([3; 32], 1)],
             passes_left: 0,
         };
@@ -548,6 +580,7 @@ mod tests {
         let keys = |machines: usize, devices: usize| Keys {
             machines: vec![[1; 32]; machines],
             devices: vec![[2; 32]; devices],
+            devices_left: 0,
             passes: vec![],
             passes_left: 0,
         };
@@ -637,6 +670,94 @@ mod tests {
         assert_eq!(arc.vouches().devices.len(), DEVICES_MOST);
     }
 
+    /// #5168: members' devices fill what the network's own and the open
+    /// invitations leave of the bound, the longest paired first. A full
+    /// list drops theirs before any of the owner's, and is never too large
+    /// for them; a member's invitation has a pass only where its device
+    /// has a place.
+    #[test]
+    fn members_devices_take_the_places_the_owners_and_the_invitations_leave() {
+        use banda_kernel::{PersonId, access::Role};
+        let (_at, arc) = crate::joining::tests::machine();
+        let owner = arc.0.owner;
+        let ann = PersonId::new();
+        // Their keys sort before the owner's, so no order of keys helps.
+        let key = |of: u8, n: usize| -> [u8; 32] {
+            let mut key = [of; 32];
+            key[1..9].copy_from_slice(&n.to_be_bytes());
+            key
+        };
+        let pair = |key: [u8; 32], person: PersonId| {
+            let add = crate::tests::add(&URL_SAFE_NO_PAD.encode(key), "Phone");
+            arc.add_as(add, None, person).unwrap().id
+        };
+        let kept = 2 * PASSES_MOST;
+        let owners = 400;
+        for n in 0..owners {
+            pair(key(200, n), owner);
+        }
+        let places = DEVICES_MOST - kept - owners;
+        let invite = |person: PersonId, role: Option<Role>| {
+            let name = role.map(|_| "Ann".to_owned());
+            arc.invite(None, person, role, name).unwrap().0
+        };
+        let first = pair(key(1, 999), ann);
+        for n in 1..places - 1 {
+            pair(key(1, n), ann);
+        }
+        // One place is left, for one member's invitation; the owner's own
+        // have theirs apart.
+        let one = invite(owner, Some(Role::Member));
+        let two = invite(ann, None);
+        invite(owner, None);
+        let told = arc.vouches();
+        assert_eq!((told.passes.len(), told.passes_left), (2, 1));
+        assert_eq!(
+            (told.devices.len(), told.devices_left),
+            (owners + places - 1, 0)
+        );
+        for id in [one, two] {
+            arc.uninvite(&id).unwrap();
+        }
+
+        for n in 0..5 {
+            pair(key(2, n), ann);
+        }
+        invite(ann, None);
+        while arc.0.invitations.lock().unwrap().len() < crate::INVITED_MOST {
+            invite(owner, None);
+        }
+        let told = arc.vouches();
+        assert!(told.too_large().is_none());
+        assert_eq!(told.devices.len(), DEVICES_MOST - kept);
+        assert_eq!(told.devices_left, 4);
+        let has = |of: u8| told.devices.iter().filter(|one| one[0] == of).count();
+        assert_eq!((has(200), has(1), has(2)), (owners, places - 1, 1));
+        assert!(told.devices.contains(&key(1, 999)) && told.devices.contains(&key(2, 0)));
+        assert!(told.devices.is_sorted());
+        // Each of the owner's invitations keeps its places, theirs none.
+        assert_eq!(told.passes.len(), PASSES_MOST - 1);
+        assert_eq!(told.passes_left, 1);
+        let mut said = false;
+        let left = told.left_said(&mut said).unwrap();
+        assert!(
+            left.starts_with("1 open invitations and 4 members' devices are not told"),
+            "{left}"
+        );
+
+        // One of theirs that goes gives its place to the next; the owner's
+        // own push theirs out, never the other way.
+        arc.remove_apart(first, None).unwrap();
+        assert!(arc.vouches().devices.contains(&key(2, 1)));
+        for n in 0..DEVICES_MOST - owners {
+            pair(key(201, n), owner);
+        }
+        let told = arc.vouches();
+        assert!(told.too_large().is_none());
+        assert_eq!((told.devices.len(), told.passes.len()), (DEVICES_MOST, 0));
+        assert!(told.devices.iter().all(|one| one[0] >= 200));
+    }
+
     /// A clock set back can leave more invitations open than the relay
     /// reads passes: the rest wait, and the telling is still taken.
     #[test]
@@ -693,21 +814,21 @@ mod tests {
             assert!((told - 1_000..=told + 1_000).contains(sent), "by time left");
         }
         let mut said = false;
-        let left = told.passes_said(&mut said).unwrap();
+        let left = told.left_said(&mut said).unwrap();
         assert!(
-            left.starts_with("1 open invitations are not told"),
+            left.starts_with("1 open invitations and 0 members' devices are not told"),
             "{left}"
         );
-        assert_eq!(told.passes_said(&mut said), None, "said once");
+        assert_eq!(told.left_said(&mut said), None, "said once");
         arc.uninvite(&first).unwrap();
         let fits = arc.vouches();
         assert_eq!(
             (fits.devices.len() + fits.passes.len(), fits.passes_left),
             (DEVICES_MOST - 2, 0)
         );
-        assert_eq!(fits.passes_said(&mut said), None);
+        assert_eq!(fits.left_said(&mut said), None);
         assert!(
-            told.passes_said(&mut said).is_some(),
+            told.left_said(&mut said).is_some(),
             "said again once it fit"
         );
 
@@ -715,7 +836,7 @@ mod tests {
         // before the relay answers, so its maker need wait no longer.
         let (_set, relay) = watch::channel(Some("https://relay.banda.so".to_owned()));
         arc.0.relay.set(relay).unwrap();
-        let pass = fits.passes.last().copied();
+        let pass = *fits.passes.last().unwrap();
         let read = arc.relay_for_link(pass, Instant::now());
         tokio::pin!(read);
         let soon = Duration::from_millis(100);

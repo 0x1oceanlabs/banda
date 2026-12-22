@@ -52,7 +52,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
         "membership",
         &[
             "log", "guests", "pairing", "invited", "front", "meeting", "quiet", "sealed", "handed",
-            "joining", "vouching",
+            "joining", "vouching", "waiting",
         ],
     ),
     (

@@ -81,3 +81,9 @@ the network's log (#4970). Its invitation gets no pass. The first
 machine still goes on the relay's list by hand. Opening the relay
 beyond Roma's own machines still waits for the reviews in #3192.
 The account's rules in ADR 0178 and ADR 0195 stand.
+
+_Amended 2026-12-22 (#5168; Roma, "Да, пускать через relay." ("Yes, let
+it in through the relay.")):_ an invitation for a member, or a member's
+for a device of their own, gets a pass by the same rules as the owner's.
+In the relay's room for one machine's list the network's own devices come
+first, then a place for open invitations, then members' devices.

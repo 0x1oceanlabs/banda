@@ -191,6 +191,13 @@ SSO and limits wait.
      - A member's device is in no network's log, so it is never named. The
        relay stays for Roma's own network until the reviews before it
        opens outside are done (#3192).
+     - _Amended 2026-12-22 (#5168; Roma, "Да, пускать через relay."
+       ("Yes, let it in through the relay.")):_ a machine names the
+       devices of its own members to the relay too, by their public keys
+       alone, while they are paired there. They stay out of the network's
+       log (ADR 0179, decision 15). Another machine of the network takes
+       such a device for a stranger. The relay still serves Roma's own
+       machines alone, now with their members.
      - The check keeps the last word of each machine on its disk, so a
        relay started again needs no machine to be awake. While the check
        does not answer, no new connection is let in; those held stay.

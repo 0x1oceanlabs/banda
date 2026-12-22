@@ -81,6 +81,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use futures::future::BoxFuture;
 use futures::{SinkExt, StreamExt};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
@@ -202,6 +203,13 @@ pub trait Devices: Send + Sync + 'static {
     /// The asking kept under `code` waits no more at the door: its device
     /// went, or its time ran out. Said after its answer is let go of.
     fn left(&self, _code: &str) {}
+    /// Ends once the roads to this machine let `device` in, just paired
+    /// at the door, or have had their time to: the door waits for it
+    /// before it says `paired`, as the device dials by its own key
+    /// from then. The member it brings is one by then (#5168).
+    fn reaches(&self, _device: DeviceId) -> BoxFuture<'static, ()> {
+        Box::pin(std::future::ready(()))
+    }
     /// The device `device` the port answered an asking with is not let in
     /// after all: the member it brings was not taken in. What the port
     /// kept for it goes, and the invitation it used waits again.

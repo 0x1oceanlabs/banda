@@ -79,8 +79,9 @@ pub(crate) struct Bounds {
     /// asking waits for its answer, or an invitation lasts, and a little
     /// more, so the door says its own end first.
     pub(crate) stranger_for: Duration,
-    /// How long a pass keeps its connection once its invitation is gone:
-    /// the door's last word on it goes first.
+    /// How long a pass keeps its connection once its invitation is gone,
+    /// among the strangers where they have room: the door's last word on
+    /// it goes first.
     pub(crate) uninvited_for: Duration,
     /// Connections in their handshake, whose key is not proved yet: held
     /// apart from the pools, so those that never finish take no room of
@@ -525,14 +526,16 @@ async fn answer(endpoint: &Endpoint, door: &Door) {
             tokio::pin!(streams);
             let mut changes = paired.changes();
             if !device {
+                // Its invitation went: it stays a while, so it hears the
+                // door's last word, as the stranger it is now. Its place is
+                // another's at once, but where the strangers have no room.
                 let gone = async {
                     paired.uninvites(key.as_bytes()).await;
+                    holding.moves(Whose::Stranger, key, &bounds);
                     tokio::time::sleep(bounds.uninvited_for).await;
                 };
                 tokio::select! {
                     () = &mut streams => return,
-                    // Its invitation went: it hears so, and keeps no
-                    // other's place.
                     () = gone, if whose == Whose::Invited => {
                         connection.close(GONE, b"its invitation was dropped, or its time is out");
                         return;
@@ -759,7 +762,7 @@ async fn tells(
     pace: Pace,
 ) {
     let mut status = endpoint.home_relay_status();
-    let (mut warned, mut passes_said) = (false, false);
+    let (mut warned, mut left_said) = (false, false);
     let mut wait = pace.again;
     loop {
         // It tells as it comes to its relay: before, the relay may not
@@ -790,7 +793,7 @@ async fn tells(
         loop {
             changes.borrow_and_update();
             let mut now = keys().told_as(ordinary_only);
-            if let Some(left) = now.passes_said(&mut passes_said) {
+            if let Some(left) = now.left_said(&mut left_said) {
                 tracing::warn!("{left}");
             }
             let answer = match now.too_large() {
@@ -965,6 +968,7 @@ mod tests {
     use iroh::endpoint::ConnectionError;
     use iroh::endpoint::presets;
     use iroh::{RelayMode, SecretKey};
+    use iroh_relay::server::{Access, AccessControl, ClientRequest};
     use ring::signature::KeyPair;
 
     #[test]
@@ -1140,6 +1144,89 @@ mod tests {
         assert!(none.is_none());
     }
 
+    /// A relay that lets in the keys `named` tells it, as Banda's does by
+    /// what each machine told: anyone, until it is set.
+    #[derive(Default)]
+    struct ByList(std::sync::OnceLock<Paired>);
+
+    impl std::fmt::Debug for ByList {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("ByList")
+        }
+    }
+
+    impl AccessControl for ByList {
+        async fn on_connect(&self, request: &ClientRequest) -> Access {
+            let Some(named) = self.0.get() else {
+                return Access::Allow;
+            };
+            let (keys, key) = (named.vouches(), *request.endpoint_id().as_bytes());
+            let why = match request.auth_token() {
+                Some(_) => format!("keys1 taken {}", keys.count()),
+                None if keys.machines.contains(&key) || keys.devices.contains(&key) => {
+                    return Access::Allow;
+                }
+                None => vouched::UNKNOWN.to_owned(),
+            };
+            Access::Deny { reason: Some(why) }
+        }
+    }
+
+    /// #5168: a member's device comes in at their machine's door through
+    /// the relay, by the key that machine alone names. The relay lets the
+    /// key dial the network's other machines too: there the door takes it
+    /// for a stranger, and knows no such device.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_members_device_is_let_in_by_its_machine_and_is_a_stranger_at_the_others() {
+        use crate::tests::{asking, bare, holding};
+        let list = Arc::new(ByList::default());
+        let (_, url, _relay) = iroh::test_utils::run_relay_server_with_access(false, list.clone())
+            .await
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let (_keep, relay) = watch::channel(Some(url.to_string()));
+        let arc = at_relay(&dir, "arc", relay.clone()).await;
+        let mac = at_relay(&dir, "mac", relay).await;
+        crate::joining::tests::pair(&arc, &mac);
+        assert!(list.0.set(arc.clone()).is_ok());
+
+        let seed = [5; 32];
+        let key = *SecretKey::from_bytes(&seed).public().as_bytes();
+        let role = Some(banda_kernel::access::Role::Member);
+        let (_, secret, _) = arc
+            .invite(None, arc.0.owner, role, Some("Ann".into()))
+            .unwrap();
+        let mut asks = asking(5, "Ann's phone", "AAAA-0005");
+        asks.key = key;
+        let ann = bare(arc.ask(holding(asks, &secret)))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(ann.member.is_some());
+        assert!(arc.vouches().devices.contains(&key));
+
+        let phone = endpoint(&seed, url.clone(), vec![]).await.unwrap();
+        let to = async |machine: &Paired| {
+            let id = PublicKey::from_bytes(&machine.host_key()).unwrap();
+            let at = EndpointAddr::new(id).with_relay_url(url.clone());
+            let dialled = tokio::time::timeout(Duration::from_secs(20), phone.connect(at, ALPN));
+            dialled.await.unwrap().unwrap()
+        };
+        let at_arc = to(&arc).await;
+        assert_eq!(opens(&at_arc, 40).await, 40, "a device's at arc");
+        assert!(arc.device(ann.device).is_some());
+
+        let at_mac = to(&mac).await;
+        let few = opens(&at_mac, 40).await;
+        assert_eq!(few, banda_link::STREAMS as usize, "a stranger's at the Mac");
+        assert!(!mac.comes(&key) && !mac.vouches().devices.contains(&key));
+        assert!(mac.device(ann.device).is_none(), "its hello proves no one");
+
+        arc.remove_apart(ann.device, None).unwrap();
+        assert_eq!(closed_with(&at_arc).await, GONE);
+        assert!(!arc.vouches().devices.contains(&key));
+    }
+
     /// Bounds small enough to fill in a test.
     const SMALL: Bounds = Bounds {
         network_most: 2,
@@ -1200,6 +1287,22 @@ mod tests {
         (dir, paired, addr)
     }
 
+    /// An endpoint of `secret`'s key, with no relay.
+    async fn bound(secret: SecretKey) -> Endpoint {
+        Endpoint::builder(presets::Minimal)
+            .secret_key(secret)
+            .relay_mode(RelayMode::Disabled)
+            .bind()
+            .await
+            .unwrap()
+    }
+
+    /// The key an invitation of `secret` is dialled by, its pass.
+    fn pass_of(secret: &str) -> SecretKey {
+        let secret = key_bytes(secret).unwrap();
+        crate::dialled::Seed(crate::vouched::pass_seed(&secret)).secret()
+    }
+
     /// A device of the key `seed`, which `paired` pairs where `pair`.
     async fn device(seed: u8, paired: &Paired, pair: bool) -> (Endpoint, banda_kernel::DeviceId) {
         let secret = SecretKey::from_bytes(&[seed; 32]);
@@ -1218,12 +1321,7 @@ mod tests {
             }
             false => banda_kernel::DeviceId::new(),
         };
-        let endpoint = Endpoint::builder(presets::Minimal)
-            .secret_key(secret)
-            .relay_mode(RelayMode::Disabled)
-            .bind()
-            .await
-            .unwrap();
+        let endpoint = bound(secret).await;
         (endpoint, id)
     }
 
@@ -1298,12 +1396,7 @@ mod tests {
         let (stranger, _) = device(10, &paired, false).await;
         let first = stranger.connect(at.clone(), ALPN).await.unwrap();
         assert!(asks(&first).await.ends_with("the door"));
-        let other = Endpoint::builder(presets::Minimal)
-            .secret_key(SecretKey::from_bytes(&[10; 32]))
-            .relay_mode(RelayMode::Disabled)
-            .bind()
-            .await
-            .unwrap();
+        let other = bound(SecretKey::from_bytes(&[10; 32])).await;
         let second = other.connect(at, ALPN).await.unwrap();
         assert_eq!(closed_with(&second).await, FULL);
     }
@@ -1312,32 +1405,61 @@ mod tests {
     /// holds one connection of it, a stranger's, as the pass is no device.
     #[tokio::test]
     async fn two_devices_on_one_invitation_hold_one_strangers_connection() {
-        let (_dir, paired, at) = door(SMALL).await;
+        let bounds = Bounds {
+            uninvited_for: Duration::from_secs(3),
+            ..SMALL
+        };
+        let (_dir, paired, at) = door(bounds).await;
         let (id, secret, _) = paired.invite(None, paired.0.owner, None, None).unwrap();
-        let secret = key_bytes(&secret).unwrap();
-        let pass = crate::dialled::Seed(crate::vouched::pass_seed(&secret)).secret();
+        let pass = pass_of(&secret);
         assert!(
             !paired.comes(pass.public().as_bytes()),
             "the pass is no device"
         );
         let mut dialled = Vec::new();
         for _ in 0..2 {
-            let one = Endpoint::builder(presets::Minimal)
-                .secret_key(pass.clone())
-                .relay_mode(RelayMode::Disabled)
-                .bind()
-                .await
-                .unwrap();
+            let one = bound(pass.clone()).await;
             let connection = one.connect(at.clone(), ALPN).await.unwrap();
             dialled.push((one, connection));
         }
         assert!(asks(&dialled[0].1).await.ends_with("the door"));
         assert_eq!(closed_with(&dialled[1].1).await, FULL);
-        // Dropped, it still hears the door's word, then gives its place
-        // back to the next one's.
+        // Dropped, it still hears the door's word, but the place is another
+        // invitation's at once.
         paired.uninvite(&id).unwrap();
         assert!(asks(&dialled[0].1).await.ends_with("the door"));
+        let (_, secret, _) = paired.invite(None, paired.0.owner, None, None).unwrap();
+        let next = bound(pass_of(&secret)).await;
+        let next = next.connect(at, ALPN).await.unwrap();
+        assert!(asks(&next).await.ends_with("the door"));
+        assert!(dialled[0].1.close_reason().is_none());
         assert_eq!(closed_with(&dialled[0].1).await, GONE);
+    }
+
+    /// Strangers who fill their pool cut off no one whose invitation went
+    /// before it heard the door's last word.
+    #[tokio::test]
+    async fn an_invitation_that_went_keeps_its_connection_a_while_among_full_strangers() {
+        let bounds = Bounds {
+            uninvited_for: Duration::from_secs(3),
+            ..SMALL
+        };
+        let (_dir, paired, at) = door(bounds).await;
+        let mut held = Vec::new();
+        for seed in [10, 11] {
+            let (stranger, _) = device(seed, &paired, false).await;
+            let connection = stranger.connect(at.clone(), ALPN).await.unwrap();
+            assert!(asks(&connection).await.ends_with("the door"));
+            held.push((stranger, connection));
+        }
+        let (id, secret, _) = paired.invite(None, paired.0.owner, None, None).unwrap();
+        let pass = bound(pass_of(&secret)).await;
+        let invited = pass.connect(at, ALPN).await.unwrap();
+        assert!(asks(&invited).await.ends_with("the door"));
+        paired.uninvite(&id).unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(asks(&invited).await.ends_with("the door"));
+        assert_eq!(closed_with(&invited).await, GONE);
     }
 
     /// A stranger's connection ends once pairing would have.
@@ -1492,29 +1614,30 @@ mod tests {
         assert_eq!(closed_with(&connection).await, GONE);
     }
 
+    /// How many of `many` streams `connection` opens at once.
+    async fn opens(connection: &Connection, many: u32) -> usize {
+        let mut open = Vec::new();
+        for _ in 0..many {
+            let opening = tokio::time::timeout(Duration::from_millis(500), connection.open_bi());
+            let Ok(Ok((mut send, recv))) = opening.await else {
+                break;
+            };
+            send.write_all(b"G").await.unwrap();
+            open.push((send, recv));
+        }
+        open.len()
+    }
+
     /// A stranger opens few streams at once, a device many.
     #[tokio::test]
     async fn a_stranger_opens_few_streams_a_device_many() {
         let (_dir, paired, at) = door(SMALL).await;
-        let opens = |connection: Connection, many: u32| async move {
-            let mut open = Vec::new();
-            for _ in 0..many {
-                let opening =
-                    tokio::time::timeout(Duration::from_millis(500), connection.open_bi());
-                let Ok(Ok((mut send, recv))) = opening.await else {
-                    return open.len();
-                };
-                send.write_all(b"G").await.unwrap();
-                open.push((send, recv));
-            }
-            open.len()
-        };
         let (stranger, _) = device(10, &paired, false).await;
         let stranger = stranger.connect(at.clone(), ALPN).await.unwrap();
-        assert_eq!(opens(stranger, 40).await, banda_link::STREAMS as usize);
+        assert_eq!(opens(&stranger, 40).await, banda_link::STREAMS as usize);
         let (mac, _) = device(1, &paired, true).await;
         let mac = mac.connect(at, ALPN).await.unwrap();
-        assert_eq!(opens(mac, 40).await, 40);
+        assert_eq!(opens(&mac, 40).await, 40);
     }
 
     mod tells {
@@ -1603,6 +1726,7 @@ mod tests {
                 machines: vec![[1; 32]],
                 devices: devices.iter().map(|n| [*n; 32]).collect(),
                 passes: vec![],
+                devices_left: 0,
                 passes_left: 0,
             }
         }
