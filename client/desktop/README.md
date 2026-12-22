@@ -352,6 +352,11 @@ page is one part of. A change to main changes this page in the same PR.
   the same Task and tabs again. `e2e/keys.spec.ts` and `e2e/motion.spec.ts`
   measure the live card, including a change between two Tasks.
 
+- **The page under test.** `e2e/window.ts` sets `BANDA_PAGE_FILES` to this
+  checkout's `client/web/dist`. A shared engine may have been compiled
+  elsewhere. `door.spec.ts` checks that the browser and the desktop load
+  the same entry script (#5069).
+
 - **Architecture tests.** Main runs an effect only in `main.ts`, on its
   runtime, and in the two places `client/desktop/src/architecture.test.ts`
   lists with their count and reason (ADR 0020). The bridge does not

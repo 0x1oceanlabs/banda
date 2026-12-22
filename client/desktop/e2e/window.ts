@@ -307,6 +307,9 @@ export async function startWindow({
     BANDA_ROOT: join(dir, "root"),
     BANDA_DATA: join(dir, "data"),
     BANDA_STATE: join(dir, "state"),
+    // Both the page at a door and a browser visiting the desktop's
+    // engine need this checkout's build, wherever cargo ran (#5069).
+    BANDA_PAGE_FILES: join(repository, "client/web/dist"),
     // The engine and the look read only this folder: no Omarchy, no
     // Hyprland.
     BANDA_CONFIG: join(dir, "config"),

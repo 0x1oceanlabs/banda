@@ -96,6 +96,11 @@ test("a browser at this machine's door shows a code; the window asks the Person,
   // window is never shown.
   const shown = drawn(tab)
   await expect(card).toHaveAttribute("data-pairing", "asked")
+  // Both pages must load this checkout's build, even with an engine
+  // compiled in another checkout (#5069). Vite names the entry by hash.
+  const entry = 'script[type="module"][src]'
+  const src = await page.locator(entry).getAttribute("src")
+  expect(await tab.locator(entry).getAttribute("src")).toBe(src)
   // Whose door it is, by the name the machine gives itself.
   await expect(card.getByRole("heading")).not.toHaveText(/^(Banda)?$/)
   const code = await card.getByLabel("Code").textContent()
