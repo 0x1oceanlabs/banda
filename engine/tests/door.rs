@@ -2,6 +2,9 @@
 //! device that comes in over a WebSocket by its own key.
 
 mod common;
+#[cfg(unix)]
+#[path = "door/ssh.rs"]
+mod ssh;
 
 #[cfg(unix)]
 use common::CARRIES;
@@ -22,7 +25,7 @@ use ring::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
 use serde_json::{Value, json};
 use socket::{Socket, next, say};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
@@ -32,9 +35,8 @@ const PROTOCOL: u32 = banda_kernel::devices::PROTOCOLS.max;
 /// An engine of the test's own, as a window starts one, and its places.
 struct Engine {
     dir: tempfile::TempDir,
+    /// Its stdin stays open until the engine is to stop.
     child: Child,
-    /// Held open: the engine stops as it closes.
-    _stdin: ChildStdin,
     /// What it said as it began to serve.
     running: Value,
 }
@@ -75,7 +77,6 @@ impl Engine {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        let stdin = child.stdin.take().unwrap();
         let mut line = String::new();
         BufReader::new(child.stdout.take().unwrap())
             .read_line(&mut line)
@@ -83,7 +84,6 @@ impl Engine {
         Engine {
             dir,
             child,
-            _stdin: stdin,
             running: serde_json::from_str(&line).expect("the engine says where it serves"),
         }
     }
@@ -132,7 +132,7 @@ impl Engine {
 
     /// Stops it, and hands back its places for the next to start in.
     fn stop(mut self) -> tempfile::TempDir {
-        drop(self._stdin);
+        drop(self.child.stdin.take());
         let _ = self.child.wait();
         self.dir
     }
@@ -968,17 +968,18 @@ fn a_removed_cli_is_let_in_again_only_by_the_person() {
     assert!(ok, "{erred}");
 }
 
-/// `network.bring` of row `arc`, as main hears it: each word as it comes.
+/// A stream on this machine's engine, as main hears it, until dropped.
 #[cfg(unix)]
-struct Brings {
+struct Hearing {
     asked: Child,
     words: std::sync::mpsc::Receiver<Value>,
+    within: Duration,
 }
 
 #[cfg(unix)]
-impl Brings {
-    fn of(here: &Engine, params: &Value) -> Brings {
-        let args = ["call", "network.bring", "--params", &params.to_string()];
+impl Hearing {
+    fn of(here: &Engine, method: &str, params: &Value, within: Duration) -> Hearing {
+        let args = ["call", method, "--params", &params.to_string()];
         let mut asked = (banda(&here.dir, &args).stdout(Stdio::piped()).spawn()).unwrap();
         let said = BufReader::new(asked.stdout.take().unwrap());
         let (tells, words) = std::sync::mpsc::channel();
@@ -987,28 +988,40 @@ impl Brings {
                 let _ = tells.send(serde_json::from_str(&line).unwrap());
             }
         });
-        Brings { asked, words }
+        Hearing {
+            asked,
+            words,
+            within,
+        }
     }
 
     /// The next word in which the machine stands so.
+    #[track_caller]
     fn until(&self, state: &str) -> Value {
-        let until = std::time::Instant::now() + Duration::from_secs(60);
+        self.hear(|word| word["reach"]["state"] == state)
+    }
+
+    /// The caller identifies which wait timed out, even for two words
+    /// of the same stream (#3934).
+    #[track_caller]
+    fn hear(&self, wanted: impl Fn(&Value) -> bool) -> Value {
+        let until = std::time::Instant::now() + self.within;
         let mut heard = Vec::new();
         while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
             let Ok(word) = self.words.recv_timeout(left) else {
                 break;
             };
-            if word["reach"]["state"] == state {
+            if wanted(&word) {
                 return word;
             }
             heard.push(word);
         }
-        panic!("it was never {state}: {heard:?}");
+        panic!("the stream did not say it: {heard:?}");
     }
 }
 
 #[cfg(unix)]
-impl Drop for Brings {
+impl Drop for Hearing {
     fn drop(&mut self) {
         let _ = self.asked.kill();
         let _ = self.asked.wait();
@@ -1059,7 +1072,7 @@ async fn a_window_brings_a_machine_by_ssh_and_is_held_there_while_it_is_heard() 
     let arc = Engine::start();
     let (here, seed) = an_engine_beside(&arc);
     let ask = json!({ "name": "arc", "seed": URL_SAFE_NO_PAD.encode(seed) });
-    let brings = Brings::of(&here, &ask);
+    let brings = Hearing::of(&here, "network.bring", &ask, Duration::from_secs(60));
     let live = brings.until("live");
     assert_eq!(live["reach"]["ssh"], true, "{live}");
     assert_eq!(live["host_key"], arc.host_key(), "{live}");
@@ -1112,7 +1125,7 @@ async fn a_machine_only_ssh_reaches_becomes_one_network_with_this_one() {
     let arc = Engine::start();
     let (here, seed) = an_engine_beside(&arc);
     let ask = json!({ "name": "arc", "seed": URL_SAFE_NO_PAD.encode(seed) });
-    let brings = Brings::of(&here, &ask);
+    let brings = Hearing::of(&here, "network.bring", &ask, Duration::from_secs(60));
     let live = brings.until("live");
     let address = live["address"].clone();
     let unite = json!({ "host_key": arc.host_key(), "name": "arc", "here": "laptop" });

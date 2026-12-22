@@ -2,7 +2,7 @@
  * Another machine's port opened here (ADR 0120, decision 2), with a fake
  * of `Hosts` that says which machines are live and one of this machine's
  * engine, which opens it: what that does with ssh is its own tests' to
- * say (engine/tests/by_ssh.rs).
+ * say (engine/tests/door/ssh.rs).
  */
 import { connect, createServer, type AddressInfo, type Server } from "node:net"
 import { afterEach, expect, it } from "@effect/vitest"

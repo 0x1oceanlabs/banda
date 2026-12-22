@@ -1977,7 +1977,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_row_held_at_its_door_refreshes_both_roads_without_another_ssh() {
-        let (_dir, paired, seed, device) = crate::bringing::tests::at_arc(true);
+        let (_dir, paired, seed, device) = crate::bringing::tests::at_arc();
         let old = Said {
             door: Some(DOOR.to_owned()),
             relay: Some("https://relay.example.net".to_owned()),
@@ -2006,7 +2006,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_row_edited_away_tells_whoever_hears_its_machines_as_main_lets_go() {
-        let (dir, paired, seed, device) = crate::bringing::tests::at_arc(true);
+        let (dir, paired, seed, device) = crate::bringing::tests::at_arc();
         paired.goes_by(Arc::new(Roads::default()));
         let said = Said {
             door: Some(DOOR.to_owned()),

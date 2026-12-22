@@ -369,5 +369,5 @@ page is one part of. A change to main changes this page in the same PR.
   engine owns it (#3045). Main starts no ssh: it makes the arguments of
   a Terminal's (`starts-ssh`, which only falls). The engine brings the
   machines only ssh reaches, tests one, installs Banda on it, stops it and
-  opens its ports (#3380), or `banda by-ssh`, one child of main's, beside
-  an engine from before that (`client/desktop/src/by-ssh.ts`).
+  opens its ports (#3380). The window asks that engine through
+  `network.bring` and the methods in `client/desktop/src/by-ssh.ts`.

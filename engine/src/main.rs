@@ -69,7 +69,6 @@ mod alive;
 mod app;
 mod apps;
 mod build_id;
-mod by_ssh;
 mod calling;
 // macOS's engine stops what a crashed one left; Linux's unit does (ADR
 // 0086, decision 1). Its tests run on every Unix.
@@ -202,13 +201,6 @@ enum Command {
     /// Pairs this banda as a device on another machine of hosts.toml, by
     /// your ssh login there, for `banda --host <machine>`.
     Pair { machine: String },
-    /// Brings the machines of hosts.toml by ssh for a window whose engine
-    /// is older than it.
-    #[command(hide = true)]
-    BySsh {
-        /// An empty folder of the window's for what it keeps meanwhile.
-        kept: PathBuf,
-    },
     /// Calls one API method and prints its answer as JSON.
     Call {
         /// For example projects.list or agents.send.
@@ -1014,7 +1006,6 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
         } => browser_setup(&places).await,
         Command::Devices { what } => devices::devices(&places, what).await,
         Command::Pair { machine } => there::pair(&places, &machine).await,
-        Command::BySsh { kept } => by_ssh::run(&places, &kept).await,
         Command::Secret { what } => account::secret(&places, what).await,
         Command::Act { id, args } => act::act(&places, id, args).await,
         Command::Files { path, project } => files::open(&places, path, project).await,

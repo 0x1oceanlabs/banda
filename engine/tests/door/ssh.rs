@@ -1,23 +1,15 @@
-//! `banda by-ssh`, and by it what the engine does by this machine's ssh
-//! (#3380): `network.bring`'s own go, and Test, Install, Stop Banda and a
-//! port opened here. It is the engine's code, with the machines of `hosts.toml` played by an `ssh` of
-//! the test's own. What a real engine at the other end comes to is in
-//! `door.rs`.
-#![cfg(unix)]
+//! The engine's SSH methods, with an ssh of the test's own (#3380,
+//! #3787). The cases in door.rs go on to a real engine at the other end.
 
-mod common;
-
+use super::{Engine, Hearing, common, signed_in_as};
 use banda_kernel::devices::PROTOCOLS;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::{Value, json};
-use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, channel};
-use std::time::{Duration, Instant};
+use std::process::{Command, ExitStatus};
+use std::time::Duration;
 
 /// Longer than a go takes, whatever the machine does meanwhile.
 const LONG: Duration = Duration::from_secs(30);
@@ -99,50 +91,73 @@ fn signs_in(link: &str, signed: &str) -> String {
 const SAYS_SILENCE: &str = "echo \"$silence\" > \"$there/silence\"\n";
 
 /// The machines of a test's `hosts.toml`, as its `ssh` has them.
-struct There(tempfile::TempDir);
+struct There(Engine);
 
 impl There {
     /// Each by its name, with what it does for what `ssh` is asked.
     fn of(machines: &[(&str, &[(&str, String)])]) -> There {
-        let there = There(tempfile::tempdir().unwrap());
-        let bin = there.0.path().join("bin");
+        let dir = signed_in_as(&[]);
+        let bin = dir.path().join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::write(bin.join("ssh"), SSH).unwrap();
         std::fs::set_permissions(bin.join("ssh"), std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut hosts = String::new();
         for (name, does) in machines {
-            std::fs::create_dir_all(there.0.path().join(name)).unwrap();
+            let at = dir.path().join(name);
+            std::fs::create_dir_all(&at).unwrap();
             for (what, script) in *does {
-                there.does(name, what, script);
+                std::fs::write(at.join(what), script).unwrap();
             }
             hosts.push_str(&format!(
                 "[[hosts]]\nname = \"{name}\"\nssh = \"{name}\"\n\n"
             ));
         }
-        std::fs::create_dir_all(there.config()).unwrap();
-        std::fs::write(there.config().join("hosts.toml"), hosts).unwrap();
+        std::fs::write(dir.path().join("config/hosts.toml"), hosts).unwrap();
+        let path = std::env::var("PATH").unwrap_or_default();
+        let there = There(Engine::start_on(
+            dir,
+            Some(format!("{}:{path}", bin.display())),
+        ));
+        there
+            .0
+            .banda(&["devices", "add", "--self", "--key", &key(7)]);
         there
     }
 
-    fn config(&self) -> std::path::PathBuf {
-        self.0.path().join("config")
+    /// Reap the engine while its ssh and state are still in place.
+    fn stop(&mut self) -> Option<ExitStatus> {
+        let child = &mut self.0.child;
+        drop(child.stdin.take());
+        let status = common::wait_for(LONG, || child.try_wait().ok().flatten());
+        if status.is_none() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        status
+    }
+
+    /// Asks the engine to bring this window's device to `name`.
+    fn bring(&self, name: &str, start: bool) -> Hearing {
+        let seed = URL_SAFE_NO_PAD.encode([7; 32]);
+        let ask = json!({ "name": name, "start": start, "seed": seed });
+        Hearing::of(&self.0, "network.bring", &ask, LONG)
     }
 
     /// From now on `name` does `script` as `what` is asked of it.
     fn does(&self, name: &str, what: &str, script: &str) {
-        std::fs::write(self.0.path().join(name).join(what), script).unwrap();
+        std::fs::write(self.0.dir.path().join(name).join(what), script).unwrap();
     }
 
     /// How many seconds of silence the line to `name` takes, as
     /// [`SAYS_SILENCE`] wrote it.
     fn silence(&self, name: &str) -> u64 {
-        let said = std::fs::read_to_string(self.0.path().join(name).join("silence"));
+        let said = std::fs::read_to_string(self.0.dir.path().join(name).join("silence"));
         said.unwrap().trim().parse().unwrap()
     }
 
     /// What ssh ran at `name`.
     fn ran(&self, name: &str) -> Vec<String> {
-        let ran = std::fs::read_to_string(self.0.path().join(name).join("ran"));
+        let ran = std::fs::read_to_string(self.0.dir.path().join(name).join("ran"));
         (ran.unwrap_or_default().lines())
             .map(str::to_owned)
             .collect()
@@ -151,14 +166,16 @@ impl There {
     /// The process of the ssh at `name`, which says it in `pid`.
     fn pid(&self, name: &str) -> String {
         let pid = common::wait_for(LONG, || {
-            let pid = std::fs::read_to_string(self.0.path().join(name).join("pid")).ok()?;
+            let pid = std::fs::read_to_string(self.0.dir.path().join(name).join("pid")).ok()?;
             (!pid.trim().is_empty()).then(|| pid.trim().to_owned())
         });
-        pid.expect("an ssh runs there")
+        let pid = pid.expect("an ssh runs there");
+        std::fs::remove_file(self.0.dir.path().join(name).join("pid")).unwrap();
+        pid
     }
 
     /// Waits until that ssh, `pid`, is gone.
-    fn ends(&self, name: &str, pid: &str) {
+    fn ends(pid: &str) {
         // One killed may stay a zombie until the child next waits for one.
         let gone = common::wait_for(LONG, || {
             let found = Command::new("ps").args(["-o", "stat=", "-p", pid]).output();
@@ -166,115 +183,24 @@ impl There {
             (found.is_empty() || found.starts_with(b"Z")).then_some(())
         });
         assert!(gone.is_some(), "ssh {pid} outlives who asked for it");
-        std::fs::remove_file(self.0.path().join(name).join("pid")).unwrap();
-    }
-
-    /// `banda by-ssh` beside them.
-    fn banda(&self) -> Command {
-        let mut banda = common::on(&self.config());
-        let path = std::env::var("PATH").unwrap_or_default();
-        let at = |name: &str| self.0.path().join(name);
-        banda
-            .arg("by-ssh")
-            .arg(at("kept"))
-            .env("PATH", format!("{}:{path}", at("bin").display()))
-            .env("BANDA_STATE", at("state"))
-            .env("BANDA_DATA", at("data"))
-            .env("BANDA_CACHE", at("cache"))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped());
-        banda
-    }
-
-    fn brings(&self) -> Brings {
-        let mut child = self.banda().spawn().unwrap();
-        let said = BufReader::new(child.stdout.take().unwrap());
-        let (tells, words) = channel();
-        std::thread::spawn(move || {
-            for line in said.lines().map_while(Result::ok) {
-                let _ = tells.send(serde_json::from_str(&line).unwrap());
-            }
-        });
-        Brings {
-            asks: child.stdin.take(),
-            child,
-            words,
-            heard: HashMap::new(),
-        }
     }
 }
 
-/// `banda by-ssh` as main runs it.
-struct Brings {
-    child: Child,
-    asks: Option<ChildStdin>,
-    words: Receiver<Value>,
-    /// What it said of each ask, not looked at yet.
-    heard: HashMap<u64, Vec<Value>>,
-}
-
-impl Brings {
-    fn ask(&mut self, line: &Value) {
-        let asks = self.asks.as_mut().unwrap();
-        writeln!(asks, "{line}").unwrap();
-        asks.flush().unwrap();
-    }
-
-    /// Asks for machine `name` as `id`, its engine started though it stopped
-    /// as asked where `start`.
-    fn bring(&mut self, id: u64, name: &str, start: bool) {
-        let seed = URL_SAFE_NO_PAD.encode([7; 32]);
-        let bring = json!({ "name": name, "start": start, "seed": seed });
-        self.asks(id, "bring", bring);
-    }
-
-    /// Asks `network`'s `method` as `id`.
-    fn asks(&mut self, id: u64, method: &str, params: Value) {
-        self.ask(&json!({ "id": id, "method": method, "params": params }));
-    }
-
-    /// What `id` is answered: the next thing said, or why not.
-    fn said(&mut self, id: u64) -> Value {
-        let word = self.until(id, |word| word.get("ended").is_none());
-        match word.get("said") {
-            Some(said) => said.clone(),
-            None => word["refused"]["message"].clone(),
-        }
-    }
-
-    /// The next word of `id` that is `wanted`; what came before it is gone.
-    fn until(&mut self, id: u64, wanted: impl Fn(&Value) -> bool) -> Value {
-        let until = Instant::now() + LONG;
-        let mut before = Vec::new();
-        loop {
-            let mut heard = self.heard.remove(&id).unwrap_or_default().into_iter();
-            while let Some(word) = heard.next() {
-                if wanted(&word) {
-                    self.heard.insert(id, heard.collect());
-                    return word;
-                }
-                before.push(word);
-            }
-            let left = until.saturating_duration_since(Instant::now());
-            let Ok(word) = self.words.recv_timeout(left) else {
-                panic!("{id} was never so: {before:#?}");
-            };
-            let of = word["id"].as_u64().unwrap();
-            self.heard.entry(of).or_default().push(word);
-        }
-    }
-
-    /// Why `id` next stands `state` there.
-    fn why(&mut self, id: u64, state: &str) -> String {
-        let word = self.until(id, |word| word["said"]["reach"]["state"] == state);
-        word["said"]["reach"]["why"].as_str().unwrap().to_owned()
-    }
-}
-
-impl Drop for Brings {
+impl Drop for There {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if self.0.child.stdin.is_some() {
+            self.stop();
+        }
+    }
+}
+
+impl Hearing {
+    #[track_caller]
+    fn why(&self, state: &str) -> String {
+        self.until(state)["reach"]["why"]
+            .as_str()
+            .unwrap()
+            .to_owned()
     }
 }
 
@@ -298,23 +224,22 @@ fn an_engine_stopped_there_as_asked_stays_so_until_the_person_starts_it() {
             &[("status", stopped(Some(false))), ("start", starts(3))],
         ),
     ]);
-    let mut brings = there.brings();
-    for (id, name) in [(1, "asked"), (2, "older"), (3, "crashed")] {
-        brings.bring(id, name, false);
-    }
+    let asked = there.bring("asked", false);
+    let older = there.bring("older", false);
+    let crashed = there.bring("crashed", false);
     // As asked, or a Banda from before it said which: not started.
-    for (id, name) in [(1, "asked"), (2, "older")] {
-        let word = brings.until(id, |word| word["said"]["stopped"] == true);
-        let why = &word["said"]["reach"]["why"];
+    for (stream, name) in [(asked, "asked"), (older, "older")] {
+        let word = stream.hear(|word| word["stopped"] == true);
+        let why = &word["reach"]["why"];
         assert_eq!(why, "its Banda was stopped there", "{word}");
         assert_eq!(there.ran(name), ["status"]);
     }
     // One that ended by itself is, and then is not paired here: away.
-    assert_eq!(brings.why(3, "away"), "it did not pair this device");
+    assert_eq!(crashed.why("away"), "it did not pair this device");
     assert_eq!(there.ran("crashed")[..3], ["status", "start", "pairs"]);
     // The Person's gesture starts it, with no question first.
-    brings.bring(4, "asked", true);
-    assert_eq!(brings.why(4, "away"), "it did not pair this device");
+    let started = there.bring("asked", true);
+    assert_eq!(started.why("away"), "it did not pair this device");
     assert_eq!(there.ran("asked")[..3], ["status", "start", "pairs"]);
 }
 
@@ -324,11 +249,10 @@ fn an_engine_stopped_there_as_asked_stays_so_until_the_person_starts_it() {
 fn an_ask_to_start_an_engine_outlives_an_ssh_that_reached_nothing() {
     let stopped = prints(&json!({ "running": false, "stopped": true }));
     let there = There::of(&[("arc", &[("status", stopped)])]);
-    let mut brings = there.brings();
-    brings.bring(1, "arc", true);
-    assert_eq!(brings.why(1, "away"), "ssh could not reach arc");
+    let brings = there.bring("arc", true);
+    assert_eq!(brings.why("away"), "ssh could not reach arc");
     there.does("arc", "start", &prints(&runs(&key(1))));
-    assert_eq!(brings.why(1, "away"), "it did not pair this device");
+    assert_eq!(brings.why("away"), "it did not pair this device");
     assert_eq!(there.ran("arc")[..3], ["start", "start", "pairs"]);
 }
 
@@ -352,7 +276,6 @@ fn what_is_wrong_there_is_said_in_banda_s_words_and_refuses_the_machine() {
             &[("config", "echo 'localforward 8080 [x]:80'\n".to_owned())],
         ),
     ]);
-    let mut brings = there.brings();
     let said = [
         ("none", "found there; set banda in hosts.toml"),
         ("doorless", "is older than its door; update it there"),
@@ -362,9 +285,8 @@ fn what_is_wrong_there_is_said_in_banda_s_words_and_refuses_the_machine() {
         ("forwards", "ssh's config forwards ports for forwards"),
         ("nowhere", "There is no machine \"nowhere\" in hosts.toml"),
     ];
-    for (id, (name, why)) in (1..).zip(said) {
-        brings.bring(id, name, false);
-        let refused = brings.why(id, "refused");
+    for (name, why) in said {
+        let refused = there.bring(name, false).why("refused");
         assert!(refused.contains(why), "{name}: {refused}");
     }
     // Refused by its config before any ssh goes.
@@ -389,16 +311,15 @@ fn what_may_pass_leaves_the_machine_away_and_it_is_asked_again() {
         ),
         ("unpaired", &[("status", prints(&runs(&key(1))))]),
     ]);
-    let mut brings = there.brings();
     let said = [
         ("unreached", "ssh could not reach unreached"),
         ("odd", "banda there said something unexpected"),
         ("mac", "nobody is logged in there"),
         ("unpaired", "it did not pair this device"),
     ];
-    for (id, (name, why)) in (1..).zip(said) {
-        brings.bring(id, name, false);
-        let away = brings.why(id, "away");
+    let streams = said.map(|(name, _)| there.bring(name, false));
+    for (brings, (name, why)) in streams.iter().zip(said) {
+        let away = brings.why("away");
         assert!(away.contains(why), "{name}: {away}");
     }
     let went = |name: &str| {
@@ -433,20 +354,18 @@ fn a_sign_in_link_is_said_while_ssh_waits_for_the_person() {
             )],
         ),
     ]);
-    let mut brings = there.brings();
-    brings.bring(1, "asks", false);
-    brings.bring(2, "lies", false);
-    let word = brings.until(1, |word| word["said"].get("sign_in").is_some());
-    let held = &word["said"];
-    assert_eq!(held["sign_in"], "https://login.tailscale.com/a/1bc2d3");
-    assert_eq!(held["reach"]["state"], "connecting", "{word}");
+    let brings = there.bring("asks", false);
+    let lies = there.bring("lies", false);
+    let word = brings.hear(|word| word.get("sign_in").is_some());
+    assert_eq!(word["sign_in"], "https://login.tailscale.com/a/1bc2d3");
+    assert_eq!(word["reach"]["state"], "connecting", "{word}");
     // Signed in, ssh goes on, and the link is said no more.
     there.does("asks", "signed", "");
-    let word = brings.until(1, |word| word["said"]["stopped"] == true);
-    assert!(word["said"].get("sign_in").is_none(), "{word}");
+    let word = brings.hear(|word| word["stopped"] == true);
+    assert!(word.get("sign_in").is_none(), "{word}");
     there.does("lies", "signed", "");
-    let word = brings.until(2, |word| word["said"]["reach"]["state"] == "away");
-    assert!(word["said"].get("sign_in").is_none(), "{word}");
+    let word = lies.until("away");
+    assert!(word.get("sign_in").is_none(), "{word}");
 }
 
 /// A tailnet may ask the Person for each ssh: the one that pairs waits for
@@ -467,19 +386,18 @@ fn a_sign_in_asked_for_as_the_window_is_paired_is_said_too() {
             ("pairs", format!("{waits}{}{}", asks(2), pairs())),
         ],
     )]);
-    let mut brings = there.brings();
-    brings.bring(1, "arc", false);
-    let link = |word: &Value| word["said"].get("sign_in").cloned();
-    let word = brings.until(1, |word| link(word).is_some());
+    let brings = there.bring("arc", false);
+    let link = |word: &Value| word.get("sign_in").cloned();
+    let word = brings.hear(|word| link(word).is_some());
     assert_eq!(link(&word).unwrap(), "https://login.tailscale.com/a/1");
     there.does("arc", "1", "");
-    let word = brings.until(1, |word| link(word).is_none());
-    assert_eq!(word["said"]["reach"]["state"], "connecting", "{word}");
+    let word = brings.hear(|word| link(word).is_none());
+    assert_eq!(word["reach"]["state"], "connecting", "{word}");
     there.does("arc", "pairs-now", "");
-    let word = brings.until(1, |word| link(word).is_some());
+    let word = brings.hear(|word| link(word).is_some());
     assert_eq!(link(&word).unwrap(), "https://login.tailscale.com/a/2");
     there.does("arc", "2", "");
-    brings.until(1, |word| word["said"]["host_key"] == key(1));
+    brings.hear(|word| word["host_key"] == key(1));
 }
 
 /// The line asks for a sign-in too, on a tailnet that asks at each ssh: it
@@ -497,20 +415,19 @@ fn a_line_waits_for_a_sign_in_and_goes_on_by_it() {
             ("line", line),
         ],
     )]);
-    let mut brings = there.brings();
-    brings.bring(1, "arc", false);
-    brings.until(1, |word| word["said"]["sign_in"] == link);
+    let brings = there.bring("arc", false);
+    brings.hear(|word| word["sign_in"] == link);
     assert!(there.silence("arc") > 600);
     assert_eq!(there.ran("arc"), ["status", "pairs", "line"]);
     there.does("arc", "signed", "");
     // In, it is asked for its door, which this test has none of.
-    let word = brings.until(1, |word| word["said"]["reach"]["state"] == "away");
-    let why = word["said"]["reach"]["why"].as_str().unwrap();
+    let word = brings.until("away");
+    let why = word["reach"]["why"].as_str().unwrap();
     assert!(
         why.contains("its door did not answer through the forward"),
         "{why}"
     );
-    assert!(word["said"].get("sign_in").is_none(), "{word}");
+    assert!(word.get("sign_in").is_none(), "{word}");
 }
 
 /// What the Person's ssh config starts, as a ProxyCommand's helper, may
@@ -526,10 +443,9 @@ fn an_ssh_whose_helper_holds_its_stderr_open_has_ended_all_the_same() {
             ("line", format!("{helper}exit 3\n")),
         ],
     )]);
-    let mut brings = there.brings();
-    brings.bring(1, "arc", false);
-    let word = brings.until(1, |word| word["said"]["reach"]["state"] == "away");
-    let why = word["said"]["reach"]["why"].as_str().unwrap();
+    let brings = there.bring("arc", false);
+    let word = brings.until("away");
+    let why = word["reach"]["why"].as_str().unwrap();
     assert!(why.ends_with("ended before it answered (code 3)"), "{why}");
 }
 
@@ -542,11 +458,9 @@ fn a_machine_that_says_the_host_key_another_proved_is_refused_and_pairs_no_windo
         ]
     };
     let there = There::of(&[("devbox", &says(&pairs())), ("arc", &says(&pairs()))]);
-    let mut brings = there.brings();
-    brings.bring(1, "devbox", false);
-    brings.until(1, |word| word["said"]["host_key"] == key(1));
-    brings.bring(2, "arc", false);
-    let why = brings.why(2, "refused");
+    let brings = there.bring("devbox", false);
+    brings.hear(|word| word["host_key"] == key(1));
+    let why = there.bring("arc", false).why("refused");
     assert_eq!(why, "it says the host key that another machine proved");
     assert_eq!(there.ran("arc"), ["status"]);
 }
@@ -572,21 +486,20 @@ exit 255
         ("taken", &machine(2, taken)),
         ("other", &machine(3, LISTENS)),
     ]);
-    let mut brings = there.brings();
     let said = [
         ("ends", "ended before it answered (code 3)"),
         ("taken", "the forward to taken could not listen"),
         ("other", "its door did not answer through the forward"),
     ];
-    for (id, (name, why)) in (1..).zip(said) {
-        brings.bring(id, name, false);
-        let word = brings.until(id, |word| {
-            assert!(word["said"].get("address").is_none(), "{word}");
-            word["said"]["reach"]["why"]
+    let streams = said.map(|(name, _)| there.bring(name, false));
+    for (brings, (name, why)) in streams.iter().zip(said) {
+        let word = brings.hear(|word| {
+            assert!(word.get("address").is_none(), "{word}");
+            word["reach"]["why"]
                 .as_str()
                 .is_some_and(|said| said.contains(why))
         });
-        assert_eq!(word["said"]["reach"]["state"], "away", "{word}");
+        assert_eq!(word["reach"]["state"], "away", "{name}: {word}");
     }
     let lines = |name: &str| there.ran(name).iter().filter(|one| *one == "line").count();
     // Another port each time one was taken, and no other for any reason else.
@@ -601,39 +514,18 @@ exit 255
 }
 
 #[test]
-fn one_heard_no_more_ends_its_ssh_and_the_child_ends_with_its_stdin() {
+fn the_ssh_ends_when_the_stream_or_its_engine_ends() {
     let waits = "echo $$ > \"$there/pid\"\nexec sleep 60\n";
-    let there = There::of(&[("arc", &[("status", waits.to_owned())])]);
-    let mut brings = there.brings();
-    brings.bring(1, "arc", false);
-    let first = there.pid("arc");
-    brings.ask(&json!({ "id": 1 }));
-    there.ends("arc", &first);
-    brings.bring(2, "arc", false);
-    let second = there.pid("arc");
-    drop(brings.asks.take());
-    let ended = common::wait_for(LONG, || brings.child.try_wait().unwrap());
-    assert!(ended.expect("it ends with its stdin").success());
-    there.ends("arc", &second);
-    // What it kept is in the folder it was given, none in the engine's.
-    assert!(there.0.path().join("kept").exists());
-    assert!(!there.0.path().join("state").exists());
-}
-
-/// An Agent has Banda start no ssh: the child is the window's, as
-/// `network.bring` is.
-#[test]
-fn an_agent_s_pass_gets_no_machine_by_ssh() {
-    let there = There::of(&[("arc", &[])]);
-    let mut banda = there.banda();
-    let pass = banda
-        .env("BANDA_TOKEN", "a-pass")
-        .env("BANDA_ENGINE", "http://127.0.0.1:9");
-    let out = pass.stdin(Stdio::null()).output().unwrap();
-    assert!(!out.status.success());
-    let said = String::from_utf8_lossy(&out.stderr);
-    assert!(said.contains("forbidden"), "{said}");
-    assert_eq!(there.ran("arc"), Vec::<String>::new());
+    let mut there = There::of(&[("arc", &[("status", waits.to_owned())])]);
+    let first = there.bring("arc", false);
+    let pid = there.pid("arc");
+    drop(first);
+    There::ends(&pid);
+    let _second = there.bring("arc", false);
+    let pid = there.pid("arc");
+    let status = there.stop().expect("the engine stops with its window");
+    assert!(status.success(), "{status}");
+    There::ends(&pid);
 }
 
 /// What `banda --version` says there, and then its `status`.
@@ -698,33 +590,37 @@ fn test_says_what_is_at_an_address_and_starts_nothing_there() {
         ),
         ("unreached", &[]),
     ]);
-    let mut brings = there.brings();
-    let mut tried = |id: u64, name: &str| {
-        brings.asks(id, "try_ssh", json!({ "ssh": name }));
-        brings.said(id)
+    let tried = |name: &str| {
+        there.0.banda(&[
+            "call",
+            "network.try_ssh",
+            "--params",
+            &json!({"ssh":name}).to_string(),
+        ])["ok"]
+            .clone()
     };
     let banda = json!({ "build": "1d72", "version": "0.1763.0" });
     assert_eq!(
-        tried(1, "runs"),
+        tried("runs"),
         json!({
             "state": "found", "system": "Arch Linux[31m",
             "named": { "name": "arc", "icon": "desktop" }, "banda": banda,
             "engine": { "build": "1d72", "version": "0.1763.0", "speaks": true },
         })
     );
-    let newer = tried(2, "newer");
+    let newer = tried("newer");
     let engine = json!({ "build": null, "version": "0.1763.0", "speaks": false });
     assert_eq!(newer["engine"], engine, "{newer}");
-    let rests = tried(3, "rests");
+    let rests = tried("rests");
     assert_eq!(rests["engine"], Value::Null, "{rests}");
     assert_eq!(rests["system"], "Linux", "as its uname says: {rests}");
-    let missing = tried(4, "none");
+    let missing = tried("none");
     assert_eq!(missing["state"], "missing", "{missing}");
     assert_eq!(missing["system"], "Arch Linux", "{missing}");
     assert_eq!(missing["arch"], "x86_64", "{missing}");
     let url = "https://login.tailscale.com/a/1bc2d3";
-    assert_eq!(tried(5, "asks"), json!({ "state": "signin", "url": url }));
-    for (id, (name, state, why)) in (6..).zip([
+    assert_eq!(tried("asks"), json!({ "state": "signin", "url": url }));
+    for (name, state, why) in [
         (
             "older",
             "refused",
@@ -738,8 +634,8 @@ fn test_says_what_is_at_an_address_and_starts_nothing_there() {
             "ssh's config forwards ports for forwards",
         ),
         ("unreached", "away", "ssh could not reach unreached"),
-    ]) {
-        let said = tried(id, name);
+    ] {
+        let said = tried(name);
         assert_eq!(said["state"], state, "{name}: {said}");
         assert!(
             said["why"].as_str().unwrap().contains(why),
@@ -752,8 +648,13 @@ fn test_says_what_is_at_an_address_and_starts_nothing_there() {
         "asked once, and nothing started"
     );
     // A `banda` the Person named is looked for nowhere else.
-    brings.asks(20, "try_ssh", json!({ "ssh": "none", "banda": "~/banda" }));
-    let named = brings.said(20);
+    let named = there.0.banda(&[
+        "call",
+        "network.try_ssh",
+        "--params",
+        &json!({ "ssh": "none", "banda": "~/banda" }).to_string(),
+    ]);
+    let named = &named["ok"];
     assert_eq!(named["why"], "no ~/banda there; check banda in hosts.toml");
 }
 
@@ -776,54 +677,55 @@ fn install_puts_this_banda_there_by_its_own_script_one_at_a_time_and_can_be_canc
             )],
         ),
     ]);
-    let mut brings = there.brings();
-    let mut id = 0;
-    let mut asks = |brings: &mut Brings, method: &str, ssh: &str| {
-        id += 1;
-        brings.asks(id, method, json!({ "ssh": ssh }));
-        id
+    let installing = |ssh: &str| {
+        let ask = json!({ "ssh": ssh });
+        there
+            .0
+            .banda(&["call", "network.install", "--params", &ask.to_string()]);
+        Hearing::of(&there.0, "network.installing", &ask, LONG)
     };
-    let ends = |brings: &mut Brings, id: u64| {
-        let word = brings.until(id, |word| word["said"].get("ended").is_some());
-        word["said"].clone()
-    };
-    let heard = asks(&mut brings, "install", "arc");
-    let done = ends(&mut brings, heard);
+    let ends = |stream: &Hearing| stream.hear(|word| word.get("ended").is_some());
+    let done = ends(&installing("arc"));
     let installed = json!({
         "state": "installed", "version": "0.9.0", "path": "/home/roma/a b/0.9.0",
     });
     assert_eq!(done["ended"], installed, "{done}");
     assert_eq!(done["lines"].as_array().unwrap().len(), 11, "{done}");
-    let asked = std::fs::read_to_string(there.0.path().join("arc/asked")).unwrap();
+    let asked = std::fs::read_to_string(there.0.dir.path().join("arc/asked")).unwrap();
     let script = asked.strip_prefix("echo ").unwrap().split(' ').next();
     let script = base64::engine::general_purpose::STANDARD.decode(script.unwrap());
-    assert_eq!(script.unwrap(), include_bytes!("../../scripts/install.sh"));
+    assert_eq!(
+        script.unwrap(),
+        include_bytes!("../../../scripts/install.sh")
+    );
     let how = format!(
         "| base64 -d | sh -s -- --channel dev {}",
         env!("BANDA_VERSION")
     );
     assert!(asked.trim().ends_with(&how), "{how}");
 
-    let heard = asks(&mut brings, "install", "full");
-    let failed = ends(&mut brings, heard);
+    let failed = ends(&installing("full"));
     let why = json!({ "state": "failed", "why": "no room there" });
     assert_eq!(failed["ended"], why);
 
     // One at an address, until it is cancelled; its ssh goes with it.
-    let heard = asks(&mut brings, "install", "slow");
-    brings.until(heard, |word| {
-        word["said"]["lines"][0] == "downloading banda 50"
-    });
-    let again = asks(&mut brings, "install", "slow");
+    let slow = installing("slow");
+    slow.hear(|word| word["lines"][0] == "downloading banda 50");
+    let ask = json!({"ssh":"slow"}).to_string();
+    let again = there
+        .0
+        .refused(&["call", "network.install", "--params", &ask]);
     assert_eq!(
-        brings.said(again),
+        again["error"]["message"],
         "Banda is being installed on slow already"
     );
-    let cancelled = asks(&mut brings, "cancel_install", "slow");
-    assert_eq!(brings.said(cancelled), Value::Null);
-    let failed = ends(&mut brings, heard);
+    let cancelled = there
+        .0
+        .banda(&["call", "network.cancel_install", "--params", &ask]);
+    assert_eq!(cancelled["ok"], Value::Null);
+    let failed = ends(&slow);
     assert_eq!(failed["ended"]["why"], "Install was cancelled", "{failed}");
-    there.ends("slow", &there.pid("slow"));
+    There::ends(&there.pid("slow"));
 }
 
 #[test]
@@ -843,8 +745,7 @@ fn stop_banda_stops_it_there_but_while_agents_work_only_as_the_person_says_so() 
         ("breaks", &[("stop", "exit 9\n".to_owned())]),
         ("unreached", &[]),
     ]);
-    let mut brings = there.brings();
-    for (id, (name, force, said)) in (1..).zip([
+    for (name, force, said) in [
         ("rests", false, "stopped"),
         ("works", false, "working"),
         ("works", true, "stopped"),
@@ -857,9 +758,13 @@ fn stop_banda_stops_it_there_but_while_agents_work_only_as_the_person_says_so() 
             false,
             "There is no machine \"roma@rests\" in hosts.toml",
         ),
-    ]) {
-        brings.asks(id, "stop_there", json!({ "name": name, "force": force }));
-        let answer = brings.said(id);
+    ] {
+        let params = json!({ "name": name, "force": force }).to_string();
+        let args = ["call", "network.stop_there", "--params", &params];
+        let answer = match said {
+            "stopped" | "working" => there.0.banda(&args)["ok"].clone(),
+            _ => there.0.refused(&args)["error"]["message"].clone(),
+        };
         assert!(
             answer.as_str().unwrap().starts_with(said),
             "{name}: {answer}"
@@ -875,52 +780,46 @@ fn a_port_there_opens_here_at_its_own_number_or_the_next_free_one_while_it_is_he
         ("arc", &[("line", format!("{SAYS_SILENCE}{LISTENS}"))]),
         ("ends", &[("line", "exit 3\n".to_owned())]),
     ]);
-    let mut brings = there.brings();
     // A port of this machine's that this test holds: the next one is free
     // enough, or the one after.
     let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = held.local_addr().unwrap().port();
-    let opens = |brings: &mut Brings, id: u64, name: &str, port: u16, same: bool| {
-        brings.asks(
-            id,
-            "open_port",
-            json!({ "name": name, "port": port, "same": same }),
-        );
-        brings.until(id, |word| word["said"]["state"] != "opening")["said"].clone()
+    let opens = |name: &str, same: bool| {
+        let ask = json!({ "name": name, "port": port, "same": same });
+        let stream = Hearing::of(&there.0, "network.open_port", &ask, LONG);
+        let said = stream.hear(|word| word["state"] != "opening");
+        (stream, said)
     };
-    let open = opens(&mut brings, 1, "arc", port, false);
+    let (heard, open) = opens("arc", false);
     assert_eq!(open["state"], "open", "{open}");
     let next = u16::try_from(open["port"].as_u64().unwrap()).unwrap();
     assert!((port + 1..port + 10).contains(&next), "{open}");
     // No hold pings it: its own ssh ends it once that machine is silent.
     assert!(there.silence("arc") < 30);
     // At that number alone, it is taken.
-    assert_eq!(
-        opens(&mut brings, 2, "arc", port, true),
-        json!({ "state": "taken" })
-    );
+    assert_eq!(opens("arc", true).1, json!({ "state": "taken" }));
     drop(held);
     // Let go of, it may be held a moment more: by another test's
     // connection given it meanwhile, or by a child just forked, which has
     // the listener until its program starts (#3945).
-    let mut asks = 100..;
     let own = common::wait_for(LONG, || {
-        let own = opens(&mut brings, asks.next().unwrap(), "arc", port, true);
-        (own["state"] != "taken").then_some(own)
+        let own = opens("arc", true);
+        (own.1["state"] != "taken").then_some(own)
     });
-    assert_eq!(own, Some(json!({ "state": "open", "port": port })));
-    let ends = opens(&mut brings, 4, "ends", port, false);
+    let (_own, said) = own.expect("the port was let go of");
+    assert_eq!(said, json!({ "state": "open", "port": port }));
+    let (_, ends) = opens("ends", false);
     let why = format!("ssh to ends did not open its port {port}.");
     assert_eq!(ends, json!({ "state": "refused", "why": why }));
-    // An ask the child does not read is refused, and the others go on.
-    brings.asks(5, "open_port", json!({ "name": "arc", "port": 0 }));
-    assert_eq!(
-        brings.said(5),
-        "banda by-ssh does not read what it was asked."
-    );
+    // A bad port is refused while the other streams stay open.
+    let bad = json!({ "name": "arc", "port": 0 }).to_string();
+    let refused = there
+        .0
+        .refused(&["call", "network.open_port", "--params", &bad]);
+    assert_eq!(refused["error"]["code"], "invalid", "{refused}");
     // Heard no more, it listens no more.
     assert!(std::net::TcpStream::connect(("127.0.0.1", next)).is_ok());
-    brings.ask(&json!({ "id": 1 }));
+    drop(heard);
     let closed = common::wait_for(LONG, || {
         std::net::TcpStream::connect(("127.0.0.1", next))
             .is_err()
