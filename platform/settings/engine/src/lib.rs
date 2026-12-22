@@ -655,7 +655,9 @@ mod keys_in_force {
                 .unwrap_or_default()
         };
         assert_eq!(keys_of("column.next-width"), ["Ctrl+Alt+R"]);
-        assert_eq!(keys_of("pane.send-2"), ["Ctrl+Alt+Shift+2"]);
+        assert_eq!(keys_of("column.previous-width"), ["Ctrl+Alt+Shift+R"]);
+        // A former shortcut stays free when the mod changes.
+        assert!(keys_of("pane.send-2").is_empty());
         assert_eq!(keys_of("column.wider"), ["Ctrl+Alt+Super+Right"]);
         assert_eq!(keys_of("terminal.new"), ["Ctrl+Alt+Super+Return"]);
         // The reset is no mod's.
