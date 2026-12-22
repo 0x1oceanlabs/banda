@@ -320,6 +320,54 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
   await shot(page, "move-4-on-arc")
 })
 
+test("the open side chat moves with the Task to arc, keeps its own history and drafts there (#5026)", async () => {
+  test.setTimeout(180_000)
+  const { page, thread, ours, theirs } = await onBoth()
+  const main = thread.getByRole("textbox", { name: /Message to Fake AI/ })
+  await main.fill("remember apples")
+  await main.press("Enter")
+  await expect(thread.getByText("I will remember apples.")).toBeVisible()
+  await page.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Side chat" }).click()
+  const side = page.getByRole("region", { name: "Side chat", exact: true })
+  const box = side.getByRole("textbox", { name: /Message to Fake AI/ })
+  await box.fill("remember pears")
+  await box.press("Enter")
+  await expect(side.getByText("I will remember pears.")).toBeVisible()
+  const tabs = async () =>
+    (await panesOf()).map(({ id, project, args }) => [id, project, args.thread])
+  const before = await tabs()
+  expect(before).toHaveLength(2)
+
+  const dialog = await moveToArc(page)
+  await dialog.getByRole("button", { name: "Move", exact: true }).click()
+  await expect(toastsOf(page)).toContainText("Moved to banda on arc")
+  await expect.poll(() => threadsOf(window!.banda, ours)).toEqual([])
+  await expect
+    .poll(() => threadsOf(arc!.banda, theirs))
+    .toEqual([[TITLE, "done"]])
+  await expect
+    .poll(tabs)
+    .toEqual(before.map(([id, , thread]) => [id, theirs, thread]))
+
+  // Fake AI keeps its sessions on the first machine. The two prompts
+  // on arc show exactly which history reached each Agent there.
+  await expect(side).toContainText("Moved here from")
+  await box.fill("what did you read")
+  await box.press("Enter")
+  await expect(side).toContainText("[Person] remember apples")
+  await expect(side).toContainText("[Side chat] [Person] remember pears")
+  await main.fill("what did you read")
+  await main.press("Enter")
+  await expect(thread).toContainText("[Person] remember apples")
+  await expect(thread).not.toContainText("pears")
+  await side.getByRole("button", { name: "Put in my message" }).click()
+  await expect(main).toContainText(
+    "Keep both layouts until the migration is complete."
+  )
+  await shot(page, "move-side-chat")
+})
+
 test("a folder on arc with changes of its own takes the Thread into a Copy, and is not touched (ADR 0150)", async () => {
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, here, there, ours, theirs } = await onBoth()

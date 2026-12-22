@@ -26,4 +26,9 @@ copy_as: string,
  * Its Agent here: what that Agent left on this machine, as its
  * browser's tabs, goes once the Task did (ADR 0150, decision 6).
  */
-agent?: string, };
+agent?: string, 
+/**
+ * Agents of its side chats. Their browser tabs close at the same
+ * departure as the Task's own (ADR 0150, decision 6).
+ */
+side_agents?: Array<string>, };

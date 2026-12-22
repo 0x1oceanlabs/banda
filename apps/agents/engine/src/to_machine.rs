@@ -15,294 +15,59 @@
 //! was packed. Cut short between the two, the Thread is in both Projects
 //! and nothing of it is lost.
 //!
-//! An artefact is a tar in the Project's data, `moves/<move>.tar`:
-//! `thread.json`, what [`Carried`] says, and each file beneath `data/` as
-//! it is named beneath a Project's data. Beside it, `moves/<move>/` keeps
-//! what the next step reads: here the rows as they were packed, there the
-//! files until they land. Both go as the move ends, and what a move left
-//! behind goes after a day ([`pieces::sweep`]). How the Thread came is kept
-//! there in the store ([`came`]).
-//!
 //! Only a Person packs, carries, unpacks, leaves and gives back: the
 //! artefact holds the whole conversation, and takes it across the wall
 //! between Projects and machines.
+//!
+//! The archive holds the group in `thread.json` and its files under
+//! `data/`. The sender keeps the original rows until departure. The
+//! receiver stages the files until they land. Both folders go as the
+//! move ends. [`pieces::sweep`] takes leftovers after a day.
 
+mod protocol;
+
+use crate::acp::Evidence;
 use crate::effects::Arrived;
 use crate::handoff;
 use crate::images::blocking;
 use crate::kept;
-use crate::live::{Hold, Live};
+use crate::live::{Hold, Holding, Live};
 use crate::memory;
-use crate::model::Moved;
-use crate::model::{Fact, ThreadId};
+use crate::model::{Moved, ThreadId};
 use crate::moving::came;
 use crate::moving::rows::{Came, ImageRow, ThreadRows};
 use crate::notices::NOTICE;
 use crate::rules::to_project::{may_go_to, notice, notice_across};
 use crate::store;
 use crate::to_project::{self, Files, Leaving};
-use crate::{BASE64, emit};
-use banda_harnesses::{Harnesses, claude_sessions};
-use banda_kernel::{Call, Code, Error, ProjectId, Refusal};
-use banda_system::host::pieces::{self, PIECE};
-use base64::Engine as _;
+use banda_harnesses::{Harness, Harnesses, claude_sessions};
+use banda_kernel::{Call, Code, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
+use banda_system::host::pieces;
+pub(crate) use protocol::moves;
+use protocol::{
+    CARRIED, Part, Ran, artefact, machine, named, no_move, packed_file, part, ran, staging,
+};
+pub use protocol::{
+    Keeps, Leave, MovedOn, OneMove, Packed, Piece, PieceAsk, TakePiece, Unpack, Unpacked, packed,
+    take_piece,
+};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
-use ts_rs::TS;
 use uuid::Uuid;
-
-/// The largest artefact an engine takes.
-const MOST: u64 = 8 * 1024 * 1024 * 1024;
 
 /// Where an artefact holds a session's journal, beneath its `data`.
 const JOURNALS: &str = "journals";
 
-/// The session a Thread's rows say it goes on with.
-fn session_of(rows: &ThreadRows) -> Option<String> {
-    let evidence: Value = serde_json::from_str(rows.own("evidence")?).ok()?;
-    Some(evidence.get("session")?.as_str()?.to_owned())
-}
-
-/// The account a Thread that ran on `ran` on another machine goes on
-/// with here: the one signed in as its login, else one of its Harness
-/// ([`Harnesses::matching`], ADR 0167, decision 4).
-fn entry_here(harnesses: &Harnesses, ran: &Ran) -> Option<banda_harnesses::Harness> {
-    harnesses.matching(&ran.sessions, &ran.entry, ran.login.as_ref())
-}
-
-/// How a move is carried and what its steps are asked: two machines
-/// that say the same may move a Thread between them (`agents.keeps`).
-/// 2: a Thread works in a Copy where it arrives (ADR 0150).
-/// 3: the turns that wait in it go with it, and `moved_on` starts them.
-const CARRIED: u32 = 3;
-
-/// What `agents.pack_task` answers: the move, and its artefact's size
-/// and SHA-256, in hex, which `unpack_task` is given.
-#[derive(Clone, Debug, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Packed {
-    #[serde(rename = "move")]
-    pub id: String,
-    pub thread: ThreadId,
-    #[ts(type = "number")]
-    pub size: u64,
-    pub sha256: String,
-    /// The account it runs on here, for the window to ask the other
-    /// machine for one of the same Harness before it carries anything.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub harness: Option<Ran>,
-    /// The Copy it works in here: its work is packed there, and it works
-    /// in a Copy where it arrives (ADR 0150, decision 2).
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub copy: Option<String>,
-    /// A name for the Copy it gets where it arrives, if it gets one: the
-    /// one it works in here, else one from its title.
-    pub copy_as: String,
-    /// Its Agent here: what that Agent left on this machine, as its
-    /// browser's tabs, goes once the Task did (ADR 0150, decision 6).
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent: Option<String>,
-}
-
-/// The account a Thread runs on, as its machine has it: the entry's ID,
-/// where its sessions live, which another machine's account of the same
-/// Harness shares (`claude`, or a Codex Harness's ID), and the Harness's
-/// name.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Ran {
-    pub entry: String,
-    pub sessions: String,
-    pub name: String,
-    /// The login the entry was signed in as, where Banda kept it (ADR
-    /// 0158, decision 1): the machine it goes to takes its entry of the
-    /// same login. None from a Banda before.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub login: Option<banda_harnesses::accounts::Login>,
-}
-
-/// Which of a move's files a piece is of: the Thread's artefact, or the
-/// bundle of its folder's work, which the Git App writes beside it and
-/// reads there (ADR 0116, decision 8).
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
-)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum Part {
-    #[default]
-    Thread,
-    Folder,
-}
-
-impl Part {
-    fn extension(self) -> &'static str {
-        match self {
-            Part::Thread => "tar",
-            Part::Folder => "bundle",
-        }
-    }
-}
-
-/// What `agents.packed` and `agents.take_piece` name: one of a move's
-/// files from byte `at`.
-#[derive(Deserialize, TS, schemars::JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct PieceAsk {
-    #[serde(rename = "move")]
-    pub id: String,
-    #[serde(default)]
-    #[ts(optional)]
-    pub part: Option<Part>,
-    #[ts(type = "number")]
-    pub at: u64,
-}
-
-/// A piece of an artefact, in base64, and whether more comes after it.
-#[derive(Clone, Debug, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Piece {
-    pub data: String,
-    pub more: bool,
-}
-
-/// What `agents.take_piece` is given: a piece for byte `at`.
-#[derive(Deserialize, TS, schemars::JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct TakePiece {
-    #[serde(rename = "move")]
-    pub id: String,
-    #[serde(default)]
-    #[ts(optional)]
-    pub part: Option<Part>,
-    #[ts(type = "number")]
-    pub at: u64,
-    pub data: String,
-}
-
-/// What `agents.unpack_task` is asked: the move, and the SHA-256 its
-/// artefact was packed with.
-#[derive(Deserialize, TS, schemars::JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct Unpack {
-    #[serde(rename = "move")]
-    pub id: String,
-    pub sha256: String,
-    /// The name of the machine it comes from, and of this one, as the
-    /// window shows them: what the Thread's line says of its move.
-    #[serde(default)]
-    #[ts(optional)]
-    pub from: Option<String>,
-    #[serde(default)]
-    #[ts(optional)]
-    pub on: Option<String>,
-    /// Whether the folder's work that was not committed was unpacked
-    /// here before it (`git.unpack_folder`), which the line says too.
-    #[serde(default)]
-    #[ts(optional)]
-    pub folder: Option<bool>,
-    /// The Copy of this Project's folder it works in from now on, as
-    /// `git.unpack_folder` made it; none for the folder itself.
-    #[serde(default)]
-    #[ts(optional)]
-    pub copy: Option<String>,
-    /// The servers an Agent had started in the Project it comes from,
-    /// which its line names: they do not run here (ADR 0150, decision
-    /// 10).
-    #[serde(default)]
-    #[ts(optional, as = "Option<Vec<Listening>>")]
-    pub listening: Vec<Listening>,
-    /// Its Person's words for its Agent here, which wait in it, held by
-    /// the move, until it left where it was (#4779).
-    #[serde(default)]
-    #[ts(optional)]
-    pub message: Option<String>,
-}
-
-/// A server that listened where a Thread comes from: its port, and its
-/// program in a few words, `pnpm dev`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
-#[ts(export, export_to = "agents/")]
-pub struct Listening {
-    pub port: u16,
-    pub program: String,
-}
-
-/// What `agents.unpack_task` answers: the Thread that came, and whether
-/// its Person's words for the move wait in it here.
-#[derive(Clone, Debug, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Unpacked {
-    pub thread: ThreadId,
-    /// None from an engine before #4779, which takes no words: they are
-    /// said once the Task left, as before (`agents.moved_on`'s `text`).
-    #[serde(default)]
-    pub words: bool,
-}
-
-/// What `agents.leave_task` is asked: the move, and the Project the
-/// Thread went to, as its machine names it.
-#[derive(Deserialize, TS, schemars::JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct Leave {
-    #[serde(rename = "move")]
-    pub id: String,
-    pub project: ProjectId,
-    /// The name of the machine that Project is on, as the window shows
-    /// it.
-    #[serde(default)]
-    #[ts(optional)]
-    pub machine: Option<String>,
-    /// Whether the folder's work went with it: the Copy it worked in
-    /// here is removed then (ADR 0150, decision 3).
-    #[serde(default)]
-    #[ts(optional)]
-    pub folder: Option<bool>,
-    /// Whether its Person's words for the move landed with it there
-    /// (`Unpacked::words`): they are not said again.
-    #[serde(default)]
-    #[ts(optional, as = "Option<bool>")]
-    pub words: bool,
-}
-
-/// What `agents.give_back` is asked: the move whose copy goes.
-#[derive(Deserialize, TS, schemars::JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct OneMove {
-    #[serde(rename = "move")]
-    pub id: String,
-}
-
-/// What `agents.keeps` answers: how this engine keeps a Task.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Keeps {
-    /// The version of the facts' payloads.
-    pub version: u32,
-    /// The SHA-256, in hex, of the tables and columns a Task's rows are
-    /// in.
-    pub shape: String,
-}
-
-/// What `agents.moved_on` is asked: the move that brought the Task, and
-/// the Person's words for its Agent, where they did not land with it, as
-/// from an engine before #4779 (grace).
-#[derive(Deserialize, TS, schemars::JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct MovedOn {
-    #[serde(rename = "move")]
-    pub id: String,
-    #[serde(default)]
-    #[ts(optional)]
-    pub text: Option<String>,
+/// The session and account the Thread actually ran on. Its Person may
+/// already have selected another account for the next turn.
+fn evidence_of(rows: &ThreadRows) -> Option<Evidence> {
+    serde_json::from_str(rows.own("evidence")?).ok()
 }
 
 /// A Thread as its artefact carries it.
@@ -313,15 +78,75 @@ struct Carried {
     /// the same way takes it.
     version: u32,
     shape: Vec<(String, Vec<String>)>,
-    thread: ThreadId,
     from: From,
+    /// The Task first, followed by its side chats in the store's order.
+    tabs: Vec<Tab>,
+}
+
+/// One Thread as it was packed. Its rows here are never changed: the
+/// departure compares them with the source again before removing it.
+#[derive(Serialize, Deserialize)]
+struct Tab {
+    thread: ThreadId,
     rows: ThreadRows,
+    fresh: bool,
     images: Vec<ImageRow>,
     files: Files,
     earlier: Option<String>,
     /// The account it ran on there.
-    #[serde(default)]
     ran: Option<Ran>,
+    /// Where to read the journal here. Only its path relative to the
+    /// receiving Harness's home goes into the artefact, in `files`.
+    #[serde(skip)]
+    journal: Option<PathBuf>,
+}
+
+impl Carried {
+    /// Gather each member's files beside the rows. If a journal could
+    /// not be staged, the receiver must hand off the history instead.
+    fn stage(&mut self, data: &Path, into: &Path) -> io::Result<()> {
+        for tab in &mut self.tabs {
+            let arc = to_project::arc(tab.thread, &tab.rows);
+            to_project::copy_all(data, into, &tab.files, arc)?;
+            // A missing journal is handed over as history instead (ADR 0150).
+            if let (Some(file), Some(at)) = (&tab.journal, &tab.files.journal) {
+                let to = into.join(JOURNALS).join(at);
+                let made = to.parent().map_or(Ok(()), fs::create_dir_all);
+                if let Err(error) = made.and_then(|()| fs::copy(file, &to)) {
+                    tracing::warn!(%error, "a session's journal does not go with its Task");
+                    let _ = fs::remove_file(&to);
+                    tab.files.journal = None;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Check the group before a file is copied or an account is touched.
+    /// No duplicate, nested chat or tab of another Task may be in it.
+    fn members(&self) -> Result<Vec<ThreadId>, Refusal> {
+        let wrong = || Refusal::conflict("The Task did not come whole: carry it again.");
+        let task = self.tabs.first().ok_or_else(wrong)?.thread;
+        let mut seen = HashSet::new();
+        let mut ids = Vec::new();
+        for tab in &self.tabs {
+            let parent = (tab.thread != task).then_some(task);
+            if !seen.insert(tab.thread) || !tab.rows.belongs_to(tab.thread, parent, &self.shape) {
+                return Err(wrong());
+            }
+            ids.push(tab.thread);
+        }
+        Ok(ids)
+    }
+}
+
+/// Keep every member in place for one step. A hold is released on return
+/// even if a later member was busy.
+fn hold<'a>(live: &'a Live, members: &[ThreadId]) -> Result<Vec<Holding<'a>>, Hold> {
+    members
+        .iter()
+        .map(|&id| live.hold(id, Hold::Moving))
+        .collect()
 }
 
 /// The Project a Thread comes from, as its machine has it.
@@ -342,79 +167,6 @@ fn person_only(call: &Call) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// A move's ID as its files are named: a UUID as it is written, so never
-/// a path.
-fn named(id: &str) -> Result<Uuid, Refusal> {
-    Uuid::try_parse(id)
-        .ok()
-        .filter(|named| named.to_string() == id)
-        .ok_or_else(|| Refusal::invalid("That is no move's ID."))
-}
-
-/// Where the moves of the Project whose data is in `data` keep their files.
-pub(crate) fn moves(data: &Path) -> PathBuf {
-    data.join("moves")
-}
-
-fn artefact(data: &Path, id: Uuid) -> PathBuf {
-    packed_file(data, id, Part::Thread)
-}
-
-fn part(data: &Path, id: Uuid) -> PathBuf {
-    carried_file(data, id, Part::Thread)
-}
-
-/// One of a move's files as it was packed here.
-fn packed_file(data: &Path, id: Uuid, part: Part) -> PathBuf {
-    moves(data).join(format!("{id}.{}", part.extension()))
-}
-
-/// One of a move's files as it is carried here, piece by piece.
-fn carried_file(data: &Path, id: Uuid, part: Part) -> PathBuf {
-    moves(data).join(format!("{id}.{}.part", part.extension()))
-}
-
-fn staging(data: &Path, id: Uuid) -> PathBuf {
-    moves(data).join(id.to_string())
-}
-
-/// The folder `id` of its own beneath [`moves`], made.
-pub(crate) fn made(data: &Path, id: Uuid) -> io::Result<PathBuf> {
-    let folder = staging(data, id);
-    fs::create_dir_all(&folder)?;
-    Ok(folder)
-}
-
-fn no_move() -> Refusal {
-    Refusal::not_found("There is no such move: pack the Task again.")
-}
-
-/// A machine's name as a window gave it: one short line, or none.
-fn machine(name: Option<String>) -> Option<String> {
-    let name = name?.trim().to_owned();
-    let short = !name.is_empty() && name.chars().count() <= 32;
-    (short && !name.chars().any(char::is_control)).then_some(name)
-}
-
-/// The account entry `id` is, as another machine reads it.
-fn ran(harnesses: &Harnesses, id: &str) -> Ran {
-    let Some(entry) = harnesses.find(id) else {
-        return Ran {
-            entry: id.to_owned(),
-            sessions: id.to_owned(),
-            name: id.to_owned(),
-            login: None,
-        };
-    };
-    let of = (entry.of.as_deref()).and_then(|of| harnesses.find(of));
-    Ran {
-        entry: entry.id.clone(),
-        sessions: entry.sessions().to_owned(),
-        name: of.map_or_else(|| entry.name.clone(), |of| of.name),
-        login: entry.login.clone(),
-    }
-}
-
 /// Packs `thread`, at rest, into an artefact in this Project's data.
 pub async fn pack(
     live: &Live,
@@ -425,40 +177,29 @@ pub async fn pack(
     person_only(call)?;
     let here = call.project();
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
-    let (leaving, shape, on) = here
+    let (members, shape) = here
         .read(move |sql| {
-            let leaving = to_project::leaving(sql, thread, true)?;
-            let on = store::thread(sql, thread)?.map(|found| found.harness);
-            Ok((leaving, ThreadRows::shape(sql)?, on))
+            Ok((
+                to_project::group(sql, thread, true)?,
+                ThreadRows::shape(sql)?,
+            ))
         })
         .await?;
-    let on = on.filter(|id| !id.is_empty());
-    let ran = on.as_deref().map(|id| ran(harnesses, id));
-    let Leaving {
-        rows,
-        images,
-        mut files,
-        earlier,
-        ..
-    } = leaving;
-    files.kept = rows.kept_in(&kept::folder(here.data()));
-    // Its session's journal, where its Harness keeps it in its own home
-    // and not in the Project, as Codex: it goes along (ADR 0150, decision
-    // 9). One that cannot be read stays, and its history is handed there.
-    let journal = match (on.and_then(|id| harnesses.find(&id)), session_of(&rows)) {
-        (Some(entry), Some(session)) => entry.journal(&session).await.unwrap_or_else(|error| {
-            tracing::warn!(%error, "a session's journal does not go with its Task");
-            None
-        }),
-        _ => None,
-    };
-    files.journal = (journal.as_ref()).map(|(_, at)| {
-        let parts = at
-            .components()
-            .map(|part| part.as_os_str().to_string_lossy());
-        parts.collect::<Vec<_>>().join("/")
-    });
-    let journal = journal.map(|(file, _)| file);
+    let ids: Vec<_> = members.iter().skip(1).map(|(id, _)| *id).collect();
+    let _sides = hold(live, &ids).map_err(Hold::refused)?;
+    let mut tabs = Vec::new();
+    for (member, leaving) in members {
+        tabs.push(packing(harnesses, here.data(), member, leaving).await);
+    }
+    let task = &tabs[0];
+    let rows = &task.rows;
+    let ran = task.ran.clone();
+    let agent = rows.own("agent").map(str::to_owned);
+    let side_agents = tabs
+        .iter()
+        .skip(1)
+        .filter_map(|tab| tab.rows.own("agent").map(str::to_owned))
+        .collect();
     // Where it works: its Copy's folder, which its line names there.
     let copy = rows.own("copy").map(str::to_owned);
     let folder = match &copy {
@@ -471,29 +212,21 @@ pub async fn pack(
             banda_kernel::copy_named(rows.own("title").unwrap_or_default(), &thread.to_string())
         }
     };
-    let carried = Carried {
+    let mut carried = Carried {
         version: CARRIED,
         shape,
-        thread,
         from: From {
             project: here.id(),
             name: here.name(),
             folder: folder.display().to_string(),
             data: here.data().display().to_string(),
         },
-        rows,
-        images,
-        files,
-        earlier,
-        ran: ran.clone(),
+        tabs,
     };
-    let agent = carried.rows.own("agent").map(str::to_owned);
     let (data, id) = (here.data().to_owned(), Uuid::new_v4());
-    let mut carried = carried;
-    let (size, sha256) =
-        blocking(move || write_artefact(&data, id, &mut carried, journal.as_deref()))
-            .await
-            .map_err(to_project::refusal)?;
+    let (size, sha256) = blocking(move || write(&data, id, &mut carried))
+        .await
+        .map_err(to_project::refusal)?;
     Ok(Packed {
         id: id.to_string(),
         thread,
@@ -503,7 +236,273 @@ pub async fn pack(
         copy,
         copy_as,
         agent,
+        side_agents,
     })
+}
+
+/// The files and account of one member. An unopened side chat still names
+/// its Task's session. Only the Thread that owns a session packs its journal.
+async fn packing(harnesses: &Harnesses, data: &Path, thread: ThreadId, leaving: Leaving) -> Tab {
+    let Leaving {
+        rows,
+        fresh,
+        images,
+        mut files,
+        earlier,
+    } = leaving;
+    let on = rows.own("harness").filter(|id| !id.is_empty());
+    let ran = on.map(|id| ran(harnesses, id));
+    files.kept = rows.kept_in(&kept::folder(data));
+    let evidence = evidence_of(&rows);
+    let owner = evidence.as_ref().and_then(|e| harnesses.find(e.harness()));
+    // Only the sender knows whether two of its accounts share sessions.
+    let fresh = fresh
+        || evidence.as_ref().is_some_and(|e| {
+            on != Some(e.harness())
+                && !owner
+                    .as_ref()
+                    .zip(ran.as_ref())
+                    .is_some_and(|(old, new)| old.sessions() == new.sessions)
+        });
+    let own = evidence.filter(|e| !fresh && !e.forks());
+    let journal = match (owner, own) {
+        (Some(entry), Some(e)) => entry.journal(e.session()).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "a session's journal does not go with its Task");
+            None
+        }),
+        _ => None,
+    };
+    files.journal = (journal.as_ref()).map(|(_, at)| {
+        let parts = at
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy());
+        parts.collect::<Vec<_>>().join("/")
+    });
+    Tab {
+        thread,
+        rows,
+        fresh,
+        images,
+        files,
+        earlier,
+        ran,
+        journal: journal.map(|(file, _)| file),
+    }
+}
+
+/// What all the tabs of one move have in common.
+struct Landing<'a> {
+    here: &'a ModuleProject,
+    harnesses: &'a Harnesses,
+    author: Participant,
+    from: &'a From,
+    copied: &'a Path,
+    members: &'a [ThreadId],
+    copy: Option<&'a str>,
+    elsewhere: bool,
+    from_machine: Option<&'a str>,
+    on: Option<&'a str>,
+    /// A retry reads the first landing's sessions and installs nothing.
+    retry: bool,
+    /// Account and session of each journal received so far. The Task
+    /// lands first, so a tab that will fork it knows if it got here.
+    landed: Sessions,
+}
+
+type Sessions = HashMap<String, HashSet<String>>;
+
+/// A fresh landing needs an empty place for every member. A retry
+/// leaves the entire group and all its files alone. Its session choices
+/// are the ones made on the first landing, including any failed import.
+fn previous(
+    sql: &Connection,
+    id: Uuid,
+    members: &[ThreadId],
+    copy: Option<&str>,
+) -> Result<Option<Sessions>, Error> {
+    came::may_land(sql, id)?;
+    let task = members[0];
+    let sides = &members[1..];
+    if store::thread(sql, task)?.is_some() {
+        to_project::same_sides(sql, task, sides.iter().copied())?;
+        let mut landed = Sessions::new();
+        for &member in members {
+            if let Some(e) = store::evidence::<Evidence>(sql, member)? {
+                landed
+                    .entry(e.harness().to_owned())
+                    .or_default()
+                    .insert(e.session().to_owned());
+            }
+        }
+        return Ok(Some(landed));
+    }
+    to_project::same_sides(sql, task, std::iter::empty())?;
+    for &side in sides {
+        if store::thread(sql, side)?.is_some() {
+            return Err(Refusal::conflict("A side chat is in this Project already.").into());
+        }
+    }
+    if let Some(name) = copy
+        && store::threads_in_copy(sql, name)? > 0
+    {
+        return Err(Refusal::conflict(
+            "Another Task works in that Copy here: the Task that comes gets one of its own.",
+        )
+        .into());
+    }
+    Ok(None)
+}
+
+/// One tab as it will be written, after the whole group checks out.
+struct Ready {
+    thread: ThreadId,
+    rows: ThreadRows,
+    files: Files,
+    images: Vec<ImageRow>,
+    pending: Option<Pending>,
+}
+
+impl Landing<'_> {
+    async fn prepare(
+        &mut self,
+        tab: Tab,
+        account: Option<Harness>,
+        words: bool,
+    ) -> Result<Ready, Refusal> {
+        let Tab {
+            thread,
+            rows,
+            files,
+            mut images,
+            earlier,
+            fresh,
+            ran,
+            ..
+        } = tab;
+        let theirs = kept::folder(Path::new(&self.from.data));
+        let ours = kept::folder(self.here.data());
+        let mut rows = rows
+            .kept_moved(&theirs, &ours, &files.kept)
+            .with_own_or_none("copy", self.copy.map(str::to_owned));
+        if let Some(earlier) = earlier {
+            rows = rows.with_own("sessions", earlier);
+        }
+        if fresh {
+            rows = rows.with_own_or_none("evidence", None);
+        }
+        let (rows, _) = rows.held_while_carried(words);
+        let mut rows = rows.in_project(
+            (self.from.project, &self.from.name),
+            self.here.id(),
+            self.members,
+        );
+        let mut pending = None;
+        if self.elsewhere {
+            rows = rows
+                .persons_as(self.author)?
+                .seen_from(self.from_machine, self.on, self.members)?
+                .held_asked_again()
+                // An Arc wakes anew by this machine's clock (#4778).
+                .with_own_or_none("arc_since", None);
+            images = images
+                .into_iter()
+                .map(|image| image.persons_as(self.author))
+                .collect::<Result<_, _>>()?;
+            if let (Some(ran), Some(entry)) = (ran, account) {
+                (rows, pending) = self.receive(rows, &files, &ran, &entry, fresh).await;
+            }
+        }
+        // A tab with no session starts exactly as a side chat without
+        // fork support does. At its next prompt `effects::work` reads its
+        // Task only through the original cutoff and its own ended turns.
+        // A plain handoff here would know just the tab and miss the Task.
+        if rows.own("side_of").is_some() && rows.own("evidence").is_none() {
+            pending = None;
+            rows = rows.with_own_or_none("arrival", None);
+        }
+        Ok(Ready {
+            thread,
+            rows,
+            images,
+            files,
+            pending,
+        })
+    }
+
+    async fn receive(
+        &mut self,
+        rows: ThreadRows,
+        files: &Files,
+        ran: &Ran,
+        entry: &Harness,
+        fresh: bool,
+    ) -> (ThreadRows, Option<Pending>) {
+        if !self.retry
+            && let (Some(at), Some(e)) = (&files.journal, evidence_of(&rows))
+        {
+            let from = self.copied.join(JOURNALS).join(at);
+            match entry.take_journal(Path::new(at), &from, e.session()).await {
+                Ok(()) => {
+                    self.landed
+                        .entry(entry.id.clone())
+                        .or_default()
+                        .insert(e.session().to_owned());
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "a session's journal did not land: its history is handed");
+                }
+            }
+        }
+        let sessions = claude_sessions(self.copied);
+        let carried = |session: &str| {
+            self.landed
+                .get(&entry.id)
+                .is_some_and(|sessions| sessions.contains(session))
+                || (banda_kernel::plain_name(session) == Some(session)
+                    && sessions.join(format!("{session}.jsonl")).is_file())
+        };
+        settled(self.harnesses, rows, ran, &carried, entry, fresh)
+    }
+}
+
+impl Ready {
+    /// Write one tab and remember what it came with, so that a late
+    /// give-back cannot take away a changed copy.
+    fn write(
+        self,
+        tx: &mut Tx<'_>,
+        author: Participant,
+        home: (ProjectId, Option<String>),
+        said: &str,
+        message: Option<String>,
+        retry: bool,
+    ) -> Result<(ThreadId, ThreadRows), Error> {
+        let Self {
+            thread,
+            mut rows,
+            images,
+            pending,
+            ..
+        } = self;
+        if retry {
+            // Compare the handoff the next turn is still owed as well.
+            if let Some(pending) = pending {
+                let arrived = arrival(tx.sql(), thread, &rows, pending)?;
+                rows = rows.with_own("arrival", store::json(&arrived)?);
+            }
+            let kept = to_project::already(tx.sql(), thread, &rows, message.as_deref())?
+                .ok_or_else(|| Refusal::conflict("The Task left before the move was confirmed."))?;
+            return Ok((thread, kept));
+        }
+        let mut rows =
+            to_project::arrive(tx, author, thread, (&rows, &images), home, said, message)?;
+        if let Some(pending) = pending {
+            let arrived = arrival(tx.sql(), thread, &rows, pending)?;
+            store::set_arrival(tx.sql(), thread, Some(&arrived))?;
+            rows = rows.with_own("arrival", store::json(&arrived)?);
+        }
+        Ok((thread, rows))
+    }
 }
 
 /// What a Thread from another machine goes on with here, written with
@@ -516,24 +515,17 @@ struct Pending {
 }
 
 /// `rows`, a Thread's that ran on `ran` on another machine, as it goes on
-/// here (ADR 0116, decision 5), on `here`'s name for a refusal: on the
-/// account of the same ID and Harness, else on one of that Harness that
-/// is on; its session the same where `carried` says it came along, as
-/// Claude Code's, and none where it stayed there, as Codex's, whose
-/// history its next turn is handed.
+/// here (ADR 0116, decision 5), on `entry`, this machine's choice of the
+/// account. The same session continues if it came along. Otherwise
+/// the next turn receives the Thread's history.
 fn settled(
     harnesses: &Harnesses,
     mut rows: ThreadRows,
     ran: &Ran,
     carried: &dyn Fn(&str) -> bool,
-    here: &str,
-) -> Result<(ThreadRows, Option<Pending>), Refusal> {
-    let entry = entry_here(harnesses, ran).ok_or_else(|| {
-        Refusal::conflict(format!(
-            "{here} has no {}: add it there, or move the Task to another Agent first.",
-            ran.name
-        ))
-    })?;
+    entry: &Harness,
+    mut hand: bool,
+) -> (ThreadRows, Option<Pending>) {
     if entry.id != ran.entry {
         rows = rows.with_own("harness", entry.id.clone());
     }
@@ -543,14 +535,11 @@ fn settled(
             .and_then(Value::as_str)
             .map(str::to_owned)
     };
-    let mut hand = false;
     let evidence = rows.own("evidence").map(serde_json::from_str::<Value>);
     if let Some(Ok(mut evidence)) = evidence {
         if session(&evidence).is_some_and(|id| carried(&id)) {
-            // An account of another ID here goes on with it as its own.
-            if evidence.get("harness").and_then(Value::as_str) == Some(&ran.entry) {
-                evidence["harness"] = entry.id.clone().into();
-            }
+            // The sender checked the owner before packing this session.
+            evidence["harness"] = entry.id.clone().into();
             rows = rows.with_own("evidence", evidence.to_string());
         } else {
             rows = rows.with_own_or_none("evidence", None);
@@ -572,21 +561,36 @@ fn settled(
     }
     let pending = (hand || entry.id != ran.entry).then(|| Pending {
         from: ran.entry.clone(),
-        to: entry.id,
+        to: entry.id.clone(),
         hand: hand.then(|| ran.name.clone()),
     });
-    Ok((rows, pending))
+    (rows, pending)
 }
 
-/// Writes what `pending` says a Thread's next turn starts with: its
+/// What `pending` says a Thread's next turn starts with: its
 /// history, when it is handed any, and its divider.
-fn arrive_there(
-    tx: &mut banda_kernel::Tx<'_>,
+fn arrival(
+    sql: &Connection,
     thread: ThreadId,
+    rows: &ThreadRows,
     pending: Pending,
-) -> Result<String, Error> {
+) -> Result<Arrived, Error> {
+    // The first move can still owe the next prompt its history. A
+    // different account on the second machine changes only the divider.
+    if pending.hand.is_none()
+        && let Some(owed) = rows.own("arrival")
+    {
+        let owed: Arrived = serde_json::from_str(owed)?;
+        if owed.divider.1 == pending.from && owed.history.is_some() {
+            return Ok(Arrived {
+                shown: false,
+                history: owed.history,
+                divider: (pending.from, pending.to, owed.divider.2),
+            });
+        }
+    }
     let history = match &pending.hand {
-        Some(name) => handoff::handoff(thread, name, &store::items(tx.sql(), thread)?),
+        Some(name) => handoff::handoff(thread, name, &store::ended_items(sql, thread, None)?),
         None => None,
     };
     let how = match (&pending.hand, &history) {
@@ -598,41 +602,316 @@ fn arrive_there(
                 .unwrap_or_default(),
         },
     };
-    let arrived = Arrived {
+    Ok(Arrived {
         shown: false,
         history: history.map(|h| h.text),
         divider: (pending.from, pending.to, how),
+    })
+}
+
+/// Unpacks the artefact carried here as move `id` into this Project: the
+/// Thread whole, as it comes from another Project.
+pub async fn unpack(
+    live: &Live,
+    harnesses: &Harnesses,
+    call: &Call,
+    ask: Unpack,
+) -> Result<Unpacked, Refusal> {
+    let Unpack {
+        id,
+        sha256,
+        from: from_machine,
+        on,
+        folder,
+        copy,
+        listening,
+        message,
+    } = ask;
+    person_only(call)?;
+    let message = crate::moving::words(call.participant(), message)?;
+    let words = message.is_some();
+    let here = call.project();
+    may_go_to(here.scratch())?;
+    // Where it works from now on: the Copy made for it, or the folder.
+    let works_in = match &copy {
+        Some(name) => here.in_copy(name)?.folder(),
+        None => here.folder(),
     };
-    store::set_arrival(tx.sql(), thread, Some(&arrived))?;
-    Ok(serde_json::to_string(&arrived)?)
+    let (author, id) = (call.participant(), named(&id)?);
+    let (carried, copied) = receive(here.data(), id, sha256).await?;
+    let ours = here.read(ThreadRows::shape).await?;
+    if carried.version != CARRIED || carried.shape != ours {
+        return Err(Refusal::conflict(
+            "This machine keeps a Task another way than the one it comes from: update Banda \
+             on both, then move the Task.",
+        ));
+    }
+    let members = carried.members()?;
+    let thread = members[0];
+    let _held = hold(live, &members).map_err(Hold::refused)?;
+    let Carried { from, tabs, .. } = carried;
+    let (ids, name) = (members.clone(), copy.clone());
+    let previous = here
+        .read(move |sql| previous(sql, id, &ids, name.as_deref()))
+        .await?;
+    let retry = previous.is_some();
+    // Its Person and accounts are this machine's with a move from
+    // another machine. A retry or a move between two Projects here keeps
+    // every tab's identity.
+    let elsewhere = from.project != here.id() && call.other(from.project).await.is_err();
+    let (from_machine, on) = (machine(from_machine), machine(on));
+    let mut landing = Landing {
+        here,
+        harnesses,
+        author,
+        from: &from,
+        copied: &copied,
+        members: &members,
+        copy: copy.as_deref(),
+        elsewhere,
+        from_machine: from_machine.as_deref(),
+        on: on.as_deref(),
+        retry,
+        landed: previous.unwrap_or_default(),
+    };
+    let accounts = tabs
+        .iter()
+        .map(|tab| {
+            tab.ran
+                .as_ref()
+                .filter(|_| elsewhere)
+                .map(|ran| ran.account(harnesses, on.as_deref(), tab.thread == thread))
+                .transpose()
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut arriving = Vec::new();
+    for (tab, account) in tabs.into_iter().zip(accounts) {
+        let note = words && tab.thread == thread;
+        arriving.push(landing.prepare(tab, account, note).await?);
+    }
+    // A repeat may have diverged on either side. Never replace a
+    // file there, even when the previous acknowledgement was lost.
+    if !retry {
+        let data = here.data().to_owned();
+        arriving = blocking(move || {
+            if copied.is_dir() {
+                for tab in arriving.iter().rev() {
+                    let arc = to_project::arc(tab.thread, &tab.rows);
+                    to_project::copy_all(&copied, &data, &tab.files, arc)?;
+                }
+            }
+            Ok(arriving)
+        })
+        .await
+        .map_err(to_project::refusal)?;
+    }
+    let said = match elsewhere {
+        true => notice_across(
+            (
+                &from.name,
+                from_machine
+                    .as_deref()
+                    .unwrap_or(crate::rules::message::ANOTHER),
+                Path::new(&from.folder),
+            ),
+            (on.as_deref().unwrap_or("this machine"), &works_in),
+            copy.is_some(),
+            folder.unwrap_or(false),
+            &listening
+                .iter()
+                .map(|server| (server.port, server.program.clone()))
+                .collect::<Vec<_>>(),
+            NOTICE,
+        ),
+        false => notice(&from.name, Path::new(&from.folder), &works_in, NOTICE),
+    };
+    let home = (from.project, from_machine.filter(|_| elsewhere));
+    call.command(move |tx| {
+        let mut message = message;
+        let mut arrived = Vec::new();
+        for tab in arriving {
+            // The move's words go to the Task alone.
+            let note = if tab.thread == thread {
+                message.take()
+            } else {
+                None
+            };
+            arrived.push(tab.write(tx, author, home.clone(), &said, note, retry)?);
+        }
+        to_project::same_sides(tx.sql(), thread, members.iter().skip(1).copied())?;
+        let came = Came::Together {
+            from: from.project,
+            members: arrived,
+        };
+        came::keep(tx, id, thread, Some(&came))
+    })
+    .await?;
+    arrived(here.data(), id).await;
+    Ok(Unpacked { thread, words })
+}
+
+/// Takes the Thread packed as move `id` out of this Project, for the
+/// `project` it went to, if it is still as it was packed and at rest.
+pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> {
+    let Leave {
+        id,
+        project,
+        machine: to,
+        folder: went,
+        words,
+    } = ask;
+    let to = (project, machine(to));
+    person_only(call)?;
+    let here = call.project();
+    let (author, id) = (call.participant(), named(&id)?);
+    let carried = original(here.data(), id).await?;
+    let members = carried.members()?;
+    let thread = members[0];
+    let copy = carried.tabs[0].rows.own("copy").map(str::to_owned);
+    let _held = hold(live, &members).map_err(Hold::refused)?;
+    let originals: Vec<_> = carried
+        .tabs
+        .into_iter()
+        .map(|tab| (tab.thread, tab.rows))
+        .collect();
+    // Its Copy went with it, all but ignored files: nothing is left
+    // here to keep it for (ADR 0150, decision 3). But a fork works where
+    // its source does: the Copy stays while one does.
+    let gone = members.clone();
+    let lone = call
+        .command(move |tx| {
+            crate::waits::tasks_gone(tx, author, &gone, "moved to another machine")?;
+            crate::moving::left(tx, thread, project, id, false, words)?;
+            to_project::leave_together(tx, author, thread, &originals, to)?;
+            unowned(tx.sql(), copy)
+        })
+        .await?;
+    for member in members {
+        live.forget_thread(here.id(), member).await;
+    }
+    if let (Some(name), Some(true)) = (lone, went)
+        && let Err(refusal) = here.remove_copy(&name, true).await
+    {
+        tracing::warn!(%refusal, "the Copy a moved Task left stays");
+    }
+    left(here.data(), id).await;
+    Ok(())
+}
+
+/// A fork made after packing or arrival may still be using the same Copy.
+/// Only its last owner, on either machine, may take that folder away.
+fn unowned(sql: &Connection, copy: Option<String>) -> Result<Option<String>, Error> {
+    let Some(name) = copy else { return Ok(None) };
+    if store::threads_in_copy(sql, &name)? > 0 {
+        return Ok(None);
+    }
+    store::forget_copy(sql, &name)?;
+    Ok(Some(name))
+}
+
+/// How this engine keeps a Thread, for another machine to compare with
+/// its own before it packs one for here.
+pub async fn keeps(call: &Call) -> Result<Keeps, Refusal> {
+    person_only(call)?;
+    let shape = call.project().read(ThreadRows::shape).await?;
+    let said = serde_json::to_vec(&shape).map_err(Error::from)?;
+    let shape = (Sha256::digest(said).iter())
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Ok(Keeps {
+        version: CARRIED,
+        shape,
+    })
+}
+
+/// The Thread move `id` brought into this Project, while that is kept: a
+/// day.
+pub async fn brought(call: &Call, id: &str) -> Result<ThreadId, Refusal> {
+    person_only(call)?;
+    let id = named(id)?;
+    let came = call.project().read(move |sql| came::of(sql, id));
+    came.await?.ok_or_else(no_move)
+}
+
+/// Takes the copy move `id` wrote here back out, as the Thread stayed
+/// where it was: only while the copy is as it came, so nothing done with
+/// it here since is lost. A copy that is gone leaves nothing to do, and one
+/// that has not landed yet lands no more; one held meanwhile is asked for
+/// again.
+pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Result<(), Refusal> {
+    person_only(call)?;
+    let here = call.project();
+    let (author, id) = (call.participant(), named(&id)?);
+    let found = here
+        .write(move |tx| {
+            let Some(thread) = came::give_back(tx, id)? else {
+                return Ok(None);
+            };
+            Ok(came::kept(tx.sql(), id)?.map(|came| (thread, came)))
+        })
+        .await?;
+    let Some((thread, came)) = found else {
+        return Ok(());
+    };
+    let (from, mut original, earlier) = match came {
+        Came::Together { from, members } => (from, members, None),
+        Came::Earlier { from, rows, words } => (from, vec![(thread, rows)], Some(words)),
+    };
+    let members: Vec<_> = original.iter().map(|(id, _)| *id).collect();
+    let _held =
+        hold(live, &members).map_err(|held| Refusal::new(Code::Busy, held.refused().message))?;
+    let gone = members.clone();
+    let given = call
+        .command(move |tx| {
+            // A later move replaces this landing, even if its rows match.
+            if came::of(tx.sql(), id)? != Some(thread) {
+                return Ok(None);
+            }
+            // Older landings kept their rows before the arrival notice
+            // and any message. Reconstruct the checked copy first.
+            if let Some(words) = earlier {
+                let went_on = "The Task went on here since it came, so its copy stays.";
+                original[0].1 = ThreadRows::read(tx.sql(), thread)?
+                    .filter(|there| there.came_with(&original[0].1, words))
+                    .ok_or_else(|| Refusal::conflict(went_on))?;
+            }
+            let copy = original[0].1.own("copy").map(str::to_owned);
+            crate::waits::tasks_gone(tx, author, &gone, "left this Project")?;
+            to_project::leave_together(tx, author, thread, &original, (from, None))?;
+            Ok(Some(unowned(tx.sql(), copy)?))
+        })
+        .await?;
+    let Some(copy) = given else {
+        return Ok(());
+    };
+    for member in members {
+        live.forget_thread(here.id(), member).await;
+    }
+    // The Copy made for it here goes with it.
+    if let Some(name) = copy
+        && let Err(refusal) = here.remove_copy(&name, true).await
+    {
+        tracing::warn!(%refusal, "the Copy made for a Task that stayed where it was stays");
+    }
+    Ok(())
+}
+
+/// The folder `id` of its own beneath [`moves`], made.
+pub(crate) fn made(data: &Path, id: Uuid) -> io::Result<PathBuf> {
+    let folder = staging(data, id);
+    fs::create_dir_all(&folder)?;
+    Ok(folder)
 }
 
 /// Writes `carried` and its files as move `id`'s artefact beneath `data`,
 /// and answers its size and SHA-256. Its files are copied through no link
 /// into a folder of the move's own first, so the tar holds plain files
 /// only.
-fn write_artefact(
-    data: &Path,
-    id: Uuid,
-    carried: &mut Carried,
-    journal: Option<&Path>,
-) -> io::Result<(u64, String)> {
+fn write(data: &Path, id: Uuid, carried: &mut Carried) -> io::Result<(u64, String)> {
     pieces::sweep(&moves(data));
     let staged = staging(data, id);
     fs::create_dir_all(staged.join("data"))?;
-    let arc = to_project::arc(carried.thread, &carried.rows);
-    to_project::copy_all(data, &staged.join("data"), &carried.files, arc)?;
-    // Its journal, from its Harness's home, beside what the Project keeps.
-    // One that cannot be read stays, and its history is handed there.
-    if let (Some(file), Some(at)) = (journal, &carried.files.journal) {
-        let to = staged.join("data").join(JOURNALS).join(at);
-        let made = to.parent().map_or(Ok(()), fs::create_dir_all);
-        if let Err(error) = made.and_then(|()| fs::copy(file, &to)) {
-            tracing::warn!(%error, "a session's journal does not go with its Task");
-            let _ = fs::remove_file(&to);
-            carried.files.journal = None;
-        }
-    }
+    carried.stage(data, &staged.join("data"))?;
     let said = serde_json::to_vec(carried).map_err(io::Error::other)?;
     fs::write(staged.join("thread.json"), &said)?;
     let path = artefact(data, id);
@@ -681,81 +960,10 @@ fn sha256(path: &Path) -> io::Result<String> {
         .collect())
 }
 
-/// The piece of a packed move's artefact from byte `at`.
-pub async fn packed(call: &Call, PieceAsk { id, part, at }: PieceAsk) -> Result<Piece, Refusal> {
-    person_only(call)?;
-    let of = part.unwrap_or_default();
-    let path = packed_file(call.project().data(), named(&id)?, of);
-    let read = blocking(move || pieces::read(&path, at));
-    let (piece, more) = read.await.map_err(|_| no_move())?;
-    Ok(Piece {
-        data: BASE64.encode(piece),
-        more,
-    })
-}
-
-/// Keeps a piece of a move's artefact in this Project's data, at byte
-/// `at`: the next one, or one kept already, as a piece sent again.
-pub async fn take_piece(
-    call: &Call,
-    TakePiece { id, part, at, data }: TakePiece,
-) -> Result<(), Refusal> {
-    let of = part.unwrap_or_default();
-    person_only(call)?;
-    let here = call.project();
-    may_go_to(here.scratch())?;
-    let piece = (BASE64.decode(data)).map_err(|_| Refusal::invalid("A piece is base64."))?;
-    if piece.len() > PIECE {
-        return Err(Refusal::invalid("A piece is 512 KiB at most."));
-    }
-    let (data, id) = (here.data().to_owned(), named(&id)?);
-    let kept = blocking(move || {
-        if at == 0 {
-            pieces::sweep(&moves(&data));
-        }
-        if at.saturating_add(piece.len() as u64) > MOST {
-            return Ok(false);
-        }
-        pieces::keep(&carried_file(&data, id, of), at, &piece)
-    });
-    match kept.await.map_err(Error::from)? {
-        true => Ok(()),
-        false => Err(Refusal::conflict(
-            "That piece is not the next one: carry the Task again.",
-        )),
-    }
-}
-
-/// Unpacks the artefact carried here as move `id` into this Project: the
-/// Thread whole, as it comes from another Project.
-pub async fn unpack(
-    live: &Live,
-    harnesses: &Harnesses,
-    call: &Call,
-    ask: Unpack,
-) -> Result<Unpacked, Refusal> {
-    let Unpack {
-        id,
-        sha256,
-        from: from_machine,
-        on,
-        folder,
-        copy,
-        listening,
-        message,
-    } = ask;
-    person_only(call)?;
-    let message = crate::moving::words(call.participant(), message)?;
-    let words = message.is_some();
-    let here = call.project();
-    may_go_to(here.scratch())?;
-    // Where it works from now on: the Copy made for it, or the folder.
-    let works_in = match &copy {
-        Some(name) => here.in_copy(name)?.folder(),
-        None => here.folder(),
-    };
-    let (author, id) = (call.participant(), named(&id)?);
-    let data = here.data().to_owned();
+/// Verify the archive and give its contents to the receiving Project.
+async fn receive(data: &Path, id: Uuid, sha256: String) -> Result<(Carried, PathBuf), Refusal> {
+    let copied = staging(data, id).join("data");
+    let data = data.to_owned();
     let opened = blocking(move || open_artefact(&data, id, &sha256)).await;
     let carried = opened.map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => no_move(),
@@ -764,138 +972,25 @@ pub async fn unpack(
         }
         _ => to_project::refusal(error).into(),
     })?;
-    let Carried {
-        version,
-        shape,
-        thread,
-        from,
-        rows,
-        images,
-        files,
-        earlier,
-        ran,
-    } = carried;
-    let ours = here.read(ThreadRows::shape).await?;
-    if version != CARRIED || shape != ours {
-        return Err(Refusal::conflict(
-            "This machine keeps a Task another way than the one it comes from: update Banda \
-             on both, then move the Task.",
-        ));
-    }
-    let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
-    // The Copy made for it is no other Task's: a move names none that
-    // one works in, so giving it back takes none from under one.
-    if let Some(name) = copy.clone() {
-        let taken = here.read(move |sql| store::threads_in_copy(sql, &name));
-        if taken.await? > 0 {
-            return Err(Refusal::conflict(
-                "Another Task works in that Copy here: the Task that comes gets one of its own.",
-            ));
-        }
-    }
-    let theirs = kept::folder(Path::new(&from.data));
-    let mut came = rows
-        .kept_moved(&theirs, &kept::folder(here.data()), &files.kept)
-        .with_own_or_none("copy", copy.clone());
-    if let Some(earlier) = earlier {
-        came = came.with_own("sessions", earlier);
-    }
-    // The turns that wait in it start here once it left where it was
-    // (`moved_on`).
-    let (came, _) = came.held_while_carried(words);
-    let mut came = came.in_project((from.project, &from.name), here.id(), &[thread]);
-    let (staged, data) = (staging(here.data(), id), here.data().to_owned());
-    let copied = staged.join("data");
-    // From a Project that is none of this machine's, it comes from
-    // another machine: its Person is this one's here, and its account and
-    // session are this machine's to say.
-    let elsewhere = from.project != here.id() && call.other(from.project).await.is_err();
-    let (from_machine, on) = (machine(from_machine), machine(on));
-    let mut images = images;
-    let mut pending = None;
-    if elsewhere {
-        came = (came.persons_as(author)?)
-            .seen_from(from_machine.as_deref(), on.as_deref())?
-            .held_asked_again()
-            // Since when it is an Arc is by that machine's clock, and one
-            // that lands is woken anew (#4778).
-            .with_own_or_none("arc_since", None);
-        images = (images.into_iter())
-            .map(|image| image.persons_as(author))
-            .collect::<Result<_, _>>()?;
-        if let Some(ran) = &ran {
-            // Its journal goes into the home of the account it goes on
-            // with here, where its Harness keeps sessions there: Codex's.
-            // One that does not land is as one that did not come.
-            let mut landed = None;
-            if let (Some(at), Some(session), Some(entry)) = (
-                &files.journal,
-                session_of(&came),
-                entry_here(harnesses, ran),
-            ) {
-                let from = copied.join(JOURNALS).join(at);
-                match entry.take_journal(Path::new(at), &from, &session).await {
-                    Ok(()) => landed = Some(session),
-                    Err(error) => {
-                        tracing::warn!(%error, "a session's journal did not land: its history is handed");
-                    }
-                }
-            }
-            let sessions = claude_sessions(&copied);
-            let carried = |session: &str| {
-                landed.as_deref() == Some(session)
-                    || (banda_kernel::plain_name(session) == Some(session)
-                        && sessions.join(format!("{session}.jsonl")).is_file())
-            };
-            let here = on.as_deref().unwrap_or("This machine");
-            (came, pending) = settled(harnesses, came, ran, &carried, here)?;
-        }
-    }
-    let arc = to_project::arc(thread, &came);
-    let found = came.clone();
-    here.read(move |sql| to_project::already(sql, thread, &found, words))
-        .await?;
+    Ok((carried, copied))
+}
+
+/// The sender's record of the group as packed, for the last comparison.
+async fn original(data: &Path, id: Uuid) -> Result<Carried, Refusal> {
+    let staged = staging(data, id);
+    let said = staged.join("thread.json");
     blocking(move || {
-        if copied.is_dir() {
-            to_project::copy_all(&copied, &data, &files, arc)?;
-        }
-        Ok(())
+        pieces::plain(&said)?;
+        serde_json::from_slice(&fs::read(&said)?).map_err(io::Error::other)
     })
     .await
-    .map_err(to_project::refusal)?;
-    let said = match elsewhere {
-        true => notice_across(
-            (
-                &from.name,
-                from_machine
-                    .as_deref()
-                    .unwrap_or(crate::rules::message::ANOTHER),
-                Path::new(&from.folder),
-            ),
-            (on.as_deref().unwrap_or("this machine"), &works_in),
-            copy.is_some(),
-            folder.unwrap_or(false),
-            &listening
-                .iter()
-                .map(|server| (server.port, server.program.clone()))
-                .collect::<Vec<_>>(),
-            NOTICE,
-        ),
-        false => notice(&from.name, Path::new(&from.folder), &works_in, NOTICE),
-    };
-    let home = (from.project, from_machine.filter(|_| elsewhere));
-    call.command(move |tx| {
-        to_project::arrive(tx, author, thread, (&came, &images), home, &said, message)?;
-        // As it came, with what its next turn starts with: its copy is
-        // given back only while it is still so.
-        if let Some(pending) = pending {
-            came = came.with_own("arrival", arrive_there(tx, thread, pending)?);
-        }
-        let (from, rows) = (from.project, came);
-        came::keep(tx, id, thread, Some(&Came { from, rows, words }))
-    })
-    .await?;
-    let data = here.data().to_owned();
+    .map_err(|_| no_move())
+}
+
+/// The transaction kept the group. Forget the incoming files.
+async fn arrived(data: &Path, id: Uuid) {
+    let staged = staging(data, id);
+    let data = data.to_owned();
     let tidied = blocking(move || {
         fs::remove_dir_all(staged)?;
         fs::remove_file(part(&data, id))
@@ -903,7 +998,22 @@ pub async fn unpack(
     if let Err(error) = tidied.await {
         tracing::warn!(%error, "what a move carried here could not be tidied");
     }
-    Ok(Unpacked { thread, words })
+}
+
+/// The source let go of the group. Its packed files can go too.
+async fn left(data: &Path, id: Uuid) {
+    let staged = staging(data, id);
+    let path = artefact(data, id);
+    let folder = packed_file(data, id, Part::Folder);
+    let tidied = blocking(move || {
+        // Its folder's work, where the Git App packed any.
+        let _ = fs::remove_file(&folder);
+        fs::remove_dir_all(&staged)?;
+        fs::remove_file(&path)
+    });
+    if let Err(error) = tidied.await {
+        tracing::warn!(%error, "a move's artefact could not be taken away");
+    }
 }
 
 /// Opens the artefact carried here as move `id`, if it is `sha256`'s,
@@ -957,145 +1067,6 @@ fn put_entry(staged: &Path, entry: &mut tar::Entry<'_, impl Read>) -> io::Result
         fs::create_dir_all(folder)?;
     }
     io::copy(entry, &mut File::create_new(&to)?).map(drop)
-}
-
-/// Takes the Thread packed as move `id` out of this Project, for the
-/// `project` it went to, if it is still as it was packed and at rest.
-pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> {
-    let Leave {
-        id,
-        project,
-        machine: to,
-        folder: went,
-        words,
-    } = ask;
-    let to = (project, machine(to));
-    person_only(call)?;
-    let here = call.project();
-    let (author, id) = (call.participant(), named(&id)?);
-    let staged = staging(here.data(), id);
-    let said = staged.join("thread.json");
-    let carried: Carried = blocking(move || {
-        pieces::plain(&said)?;
-        serde_json::from_slice(&fs::read(&said)?).map_err(io::Error::other)
-    })
-    .await
-    .map_err(|_| no_move())?;
-    let (thread, rows) = (carried.thread, carried.rows);
-    let copy = rows.own("copy").map(str::to_owned);
-    let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
-    // Its Copy went with it, all but ignored files: nothing is left
-    // here to keep it for (ADR 0150, decision 3). But a fork works where
-    // its source does: the Copy stays while one does.
-    let home = here.id();
-    let lone = call
-        .command(move |tx| {
-            crate::waits::tasks_gone(tx, author, &[thread], "moved to another machine")?;
-            to_project::leave_sides(tx, author, thread, home)?;
-            crate::moving::left(tx, thread, project, id, false, words)?;
-            to_project::leave(tx, author, thread, &rows, to)?;
-            Ok(match &copy {
-                Some(name) if store::threads_in_copy(tx.sql(), name)? == 0 => {
-                    // Gone with it or left here, it is no Task's to
-                    // settle any more (`deleting::sweep_copies`).
-                    store::forget_copy(tx.sql(), name)?;
-                    copy
-                }
-                _ => None,
-            })
-        })
-        .await?;
-    live.forget_thread(here.id(), thread).await;
-    if let (Some(name), Some(true)) = (lone, went)
-        && let Err(refusal) = here.remove_copy(&name, true).await
-    {
-        tracing::warn!(%refusal, "the Copy a moved Task left stays");
-    }
-    let path = artefact(here.data(), id);
-    let folder = packed_file(here.data(), id, Part::Folder);
-    let tidied = blocking(move || {
-        // Its folder's work, where the Git App packed any.
-        let _ = fs::remove_file(&folder);
-        fs::remove_dir_all(&staged)?;
-        fs::remove_file(&path)
-    });
-    if let Err(error) = tidied.await {
-        tracing::warn!(%error, "a move's artefact could not be taken away");
-    }
-    Ok(())
-}
-
-/// How this engine keeps a Thread, for another machine to compare with
-/// its own before it packs one for here.
-pub async fn keeps(call: &Call) -> Result<Keeps, Refusal> {
-    person_only(call)?;
-    let shape = call.project().read(ThreadRows::shape).await?;
-    let said = serde_json::to_vec(&shape).map_err(Error::from)?;
-    let shape = (Sha256::digest(said).iter())
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    Ok(Keeps {
-        version: CARRIED,
-        shape,
-    })
-}
-
-/// The Thread move `id` brought into this Project, while that is kept: a
-/// day.
-pub async fn brought(call: &Call, id: &str) -> Result<ThreadId, Refusal> {
-    person_only(call)?;
-    let id = named(id)?;
-    let came = call.project().read(move |sql| came::of(sql, id));
-    came.await?.ok_or_else(no_move)
-}
-
-/// Takes the copy move `id` wrote here back out, as the Thread stayed
-/// where it was: only while the copy is as it came, so nothing done with
-/// it here since is lost. A copy that is gone leaves nothing to do, and one
-/// that has not landed yet lands no more; one held meanwhile is asked for
-/// again.
-pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Result<(), Refusal> {
-    person_only(call)?;
-    let here = call.project();
-    let (author, id) = (call.participant(), named(&id)?);
-    let came = here.write(move |tx| came::give_back(tx, id));
-    let Some(thread) = came.await? else {
-        return Ok(());
-    };
-    let held = live.hold(thread, Hold::Moving);
-    let _held = held.map_err(|held| Refusal::new(Code::Busy, held.refused().message))?;
-    let made = call.command(move |tx| {
-        // As it is kept now: it may have come by a later move meanwhile.
-        let Some(Came { from, rows, words }) = came::kept(tx.sql(), id)? else {
-            return Ok(None);
-        };
-        let there = ThreadRows::read(tx.sql(), thread)?;
-        if !there.is_some_and(|there| there.came_with(&rows, words)) {
-            let went_on = "The Task went on here since it came, so its copy stays.";
-            return Err(Refusal::conflict(went_on).into());
-        }
-        crate::waits::tasks_gone(tx, author, &[thread], "left this Project")?;
-        store::forget_thread(tx.sql(), thread, tx.now())?;
-        store::keep_left(tx.sql(), thread, (from, None), tx.now())?;
-        let left = Fact::ThreadLeft {
-            thread,
-            to: from,
-            machine: None,
-        };
-        emit(tx, author, thread, &left)?;
-        Ok(Some(rows.own("copy").map(str::to_owned)))
-    });
-    let Some(made) = made.await? else {
-        return Ok(());
-    };
-    live.forget_thread(here.id(), thread).await;
-    // The Copy made for it here goes with it.
-    if let Some(name) = made
-        && let Err(refusal) = here.remove_copy(&name, true).await
-    {
-        tracing::warn!(%refusal, "the Copy made for a Task that stayed where it was stays");
-    }
-    Ok(())
 }
 
 #[cfg(test)]

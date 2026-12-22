@@ -69,6 +69,10 @@ same PR.
   invitation, which lets one device in for five minutes (ADR 0152), and
   prints its id: `banda call network.invitation` reads its link by that,
   as the command's receipt keeps no secret.
+- **A Task moving to another machine** (ADRs 0125, 0150 and 0209) takes its
+  side chats in one move. After `agents.leave_task` succeeds, `src/reach.rs`
+  calls `browser.left` for the Task's Agent and each side chat's Agent.
+  A refused move leaves their tabs open.
 - **The engine is the machine's, and outlives the window** (ADR 0086,
   decisions 1 and 3). On Linux it is a systemd user unit of the Person's
   session, `<folder>-engine` (`banda-engine`, `banda-dev-engine`; a state

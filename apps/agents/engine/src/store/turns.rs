@@ -6,7 +6,7 @@
 use super::{ITEM, TURN, Turn, read_item, read_turn, unended, word};
 use crate::model::{Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use banda_kernel::{AgentId, Error};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 impl Turn {
     /// A new turn of `agent` in `thread`, for `message`, that waits to run.
@@ -48,6 +48,20 @@ pub fn queued_word() -> String {
 /// The Thread's turns that wait, in the order they were sent.
 pub fn queued(sql: &Connection, thread: ThreadId) -> Result<Vec<Turn>, Error> {
     turns_in(sql, thread, TurnState::Queued)
+}
+
+/// The message appended on landing, if the last turn still waits. The
+/// sending machine's clock can put older queued turns later by time.
+pub(crate) fn appended_message(
+    sql: &Connection,
+    thread: ThreadId,
+) -> Result<Option<ItemId>, Error> {
+    let appended = "SELECT message FROM (
+        SELECT message, state FROM agents_turns WHERE thread = ?1 ORDER BY rowid DESC LIMIT 1
+    ) WHERE state = ?2";
+    Ok(sql
+        .query_row(appended, params![thread, queued_word()], |row| row.get(0))
+        .optional()?)
 }
 
 /// The Thread's turn that failed last, if one did.

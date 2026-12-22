@@ -100,15 +100,7 @@ pub async fn move_task(
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
     let there = call.other(project).await?;
     may_go_to(there.scratch())?;
-    let members = here
-        .read(move |sql| {
-            let mut members = vec![(thread, leaving(sql, thread, false)?)];
-            for side in store::sides::beside(sql, thread)? {
-                members.push((side, taking(sql, side, false)?));
-            }
-            Ok(members)
-        })
-        .await?;
+    let members = here.read(move |sql| group(sql, thread, false)).await?;
     let mut held = Vec::new();
     let mut originals = Vec::new();
     let mut arriving = Vec::new();
@@ -151,7 +143,7 @@ pub async fn move_task(
     let arriving = there
         .read(move |sql| {
             for (member, rows, _, note) in &arriving {
-                already(sql, *member, rows, note.is_some())?;
+                already(sql, *member, rows, note.as_deref())?;
             }
             Ok(arriving)
         })
@@ -183,7 +175,7 @@ pub async fn move_task(
                 )?;
                 arrived.push((member, written));
             }
-            same_sides(tx.sql(), thread, &arrived)?;
+            same_sides(tx.sql(), thread, arrived.iter().skip(1).map(|(id, _)| *id))?;
             Ok(arrived)
         })
         .await?;
@@ -192,7 +184,7 @@ pub async fn move_task(
             let how = format!("moved to the Project {project}");
             crate::waits::tasks_gone(tx, author, &gone, &how)?;
             crate::moving::left(tx, thread, project, id, waits, words)?;
-            leave_together(tx, author, thread, &originals, project)
+            leave_together(tx, author, thread, &originals, (project, None))
         })
         .await;
     match &left {
@@ -206,32 +198,45 @@ pub async fn move_task(
     left
 }
 
+/// One snapshot for the Task and all the tabs travelling beside it.
+pub(crate) fn group(
+    sql: &Connection,
+    thread: ThreadId,
+    across: bool,
+) -> Result<Vec<(ThreadId, Leaving)>, Error> {
+    if store::sides::of(sql, thread)?.is_some() {
+        return Err(Refusal::conflict("A side chat stays beside its Task.").into());
+    }
+    let mut group = vec![(thread, taking(sql, thread, across)?)];
+    for side in store::sides::beside(sql, thread)? {
+        group.push((side, taking(sql, side, across)?));
+    }
+    Ok(group)
+}
+
 /// A new or missing tab since the snapshot invalidates the whole move.
-/// The Task comes first, its side chats in the store's stable order.
-fn same_sides(
+pub(crate) fn same_sides(
     sql: &Connection,
     task: ThreadId,
-    members: &[(ThreadId, ThreadRows)],
+    expected: impl Iterator<Item = ThreadId>,
 ) -> Result<(), Error> {
-    let sides = store::sides::beside(sql, task)?;
-    if sides.iter().ne(members.iter().skip(1).map(|(id, _)| id)) {
+    if expected.ne(store::sides::beside(sql, task)?) {
         return Err(Refusal::conflict("The Task's side chats changed. Move it again.").into());
     }
     Ok(())
 }
 
-/// In the same write, for both departure and undo. Take the Task last
-/// so an unopened tab can check the session it will fork.
-fn leave_together(
+/// Leave in reverse so a pending fork can still name its source.
+pub(crate) fn leave_together(
     tx: &mut Tx<'_>,
     author: Participant,
     task: ThreadId,
     members: &[(ThreadId, ThreadRows)],
-    to: ProjectId,
+    to: (ProjectId, Option<String>),
 ) -> Result<(), Error> {
-    same_sides(tx.sql(), task, members)?;
+    same_sides(tx.sql(), task, members.iter().skip(1).map(|(id, _)| *id))?;
     for (member, rows) in members.iter().rev() {
-        leave(tx, author, *member, rows, (to, None))?;
+        leave(tx, author, *member, rows, to.clone())?;
     }
     Ok(())
 }
@@ -267,15 +272,6 @@ pub(crate) struct Files {
     /// Only a move to another machine carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) journal: Option<String>,
-}
-
-/// `thread` whole, if it may move: `across`, to another machine, where
-/// its Copy's work goes with it, or to another Project of this one.
-pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Result<Leaving, Error> {
-    if store::sides::of(sql, thread)?.is_some() {
-        return Err(Refusal::conflict("A side chat stays beside its Task.").into());
-    }
-    taking(sql, thread, across)
 }
 
 /// One member, either the Task itself or a side chat moving with it.
@@ -444,20 +440,31 @@ pub(crate) fn refusal(error: io::Error) -> Error {
 
 /// `thread` as the Project it moves to has it already: none, as it should
 /// be; or its rows, when a move cut short left it there as it came with
-/// `rows`, and its Person's `words` for the move where they landed, and
+/// `rows`, and its Person's `message` for the move where it landed, and
 /// the move goes on. One that went on there is refused.
 pub(crate) fn already(
     sql: &Connection,
     thread: ThreadId,
     rows: &ThreadRows,
-    words: bool,
+    message: Option<&str>,
 ) -> Result<Option<ThreadRows>, Error> {
-    match ThreadRows::read(sql, thread)? {
-        Some(there) if !there.came_with(rows, words) => {
-            Err(Refusal::conflict("This Task is in that Project already.").into())
-        }
-        there => Ok(there),
+    let Some(there) = ThreadRows::read(sql, thread)? else {
+        return Ok(None);
+    };
+    let conflict = || Refusal::conflict("This Task is in that Project already.");
+    if !there.came_with(rows, message.is_some()) {
+        return Err(conflict().into());
     }
+    // A previous landing with different words in the queue is not the
+    // same move. Never acknowledge a message that would not be posted.
+    if let Some(message) = message {
+        let appended = store::appended_message(sql, thread)?.ok_or_else(conflict)?;
+        let (_, item) = store::item(sql, appended)?.ok_or_else(conflict)?;
+        if !matches!(item.body, crate::model::Body::Message { text, .. } if text == message) {
+            return Err(conflict().into());
+        }
+    }
+    Ok(Some(there))
 }
 
 /// Writes `rows` and `images`, `thread` whole, into this Project, from
@@ -474,7 +481,7 @@ pub(crate) fn arrive(
     said: &str,
     message: Option<String>,
 ) -> Result<ThreadRows, Error> {
-    if let Some(came) = already(tx.sql(), thread, rows, message.is_some())? {
+    if let Some(came) = already(tx.sql(), thread, rows, message.as_deref())? {
         return Ok(came);
     }
     rows.insert(tx.sql())?;
@@ -502,35 +509,13 @@ pub(crate) fn arrive(
     ThreadRows::read(tx.sql(), thread)?.ok_or_else(|| Refusal::internal().into())
 }
 
-/// The Task `task` left the Project `here` for another place: its side
-/// chats stay, as Tasks of their own, so what was said in them is found.
-pub(crate) fn leave_sides(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    task: ThreadId,
-    here: ProjectId,
-) -> Result<(), Error> {
-    let title = store::title(tx.sql(), task)?.unwrap_or_default();
-    for side in store::sides::beside(tx.sql(), task)? {
-        store::sides::detach(tx.sql(), side, &title)?;
-        // Every list reads itself again.
-        let arrived = Fact::ThreadArrived {
-            thread: side,
-            from: here,
-            machine: None,
-        };
-        emit(tx, author, side, &arrived)?;
-    }
-    Ok(())
-}
-
 /// Takes `thread` out of this Project for `to`, if it is still as `rows`,
 /// what was copied there, has it, and still at rest: what other Threads
 /// do for it is no row of its own, and what its Person saw of it
 /// meanwhile is let go. Those that wait on it are told by who moves it
 /// (`waits::tasks_gone`), in the same change: not for the copy of a move
 /// that failed, taken back out, since that Task never came.
-pub(crate) fn leave(
+fn leave(
     tx: &mut Tx<'_>,
     author: Participant,
     thread: ThreadId,
@@ -582,7 +567,7 @@ async fn take_back(
         return;
     }
     let taken = there
-        .write(move |tx| leave_together(tx, author, thread, &arrived, home))
+        .write(move |tx| leave_together(tx, author, thread, &arrived, (home, None)))
         .await;
     if let Err(error) = taken {
         tracing::warn!(%error, "a Task that did not move is in both Projects");

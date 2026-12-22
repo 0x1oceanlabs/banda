@@ -485,9 +485,11 @@ struct Packed {
     #[serde(default)]
     copy: Option<String>,
     copy_as: String,
-    /// Its Agent here.
+    /// The Task's Agent and those of the side chats moving with it.
     #[serde(default)]
     agent: Option<String>,
+    #[serde(default)]
+    side_agents: Vec<String>,
 }
 
 /// What `agents.packed` answers.
@@ -855,7 +857,7 @@ async fn carry_there(
     }
     // The tabs its Agent opened here close: this machine's browser is
     // not where it works any more (ADR 0150, decision 6).
-    if let Some(agent) = &packed.agent {
+    for agent in packed.agent.iter().chain(&packed.side_agents) {
         let left = json!({ "agent": agent });
         if let Err(refusal) = here(from, None, "browser.left", left).await {
             tracing::warn!(%refusal, "a moved Task's tabs stay open here");
