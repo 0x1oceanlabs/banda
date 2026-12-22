@@ -714,6 +714,19 @@ test("Usage counts a copied journal once and both continuations, with the same t
   await expect(usage.getByTitle(/^Codex · This .*: /)).toBeAttached()
   await usage.getByRole("radio", { name: "7d" }).click()
   await expect(total).toHaveText("220k")
+  // Returning to the same selection shows the current minute's total
+  // immediately, even while the next read waits for arc.
+  const whose = usage.getByRole("radiogroup", { name: "Usage for" })
+  await whose.getByRole("radio", { name: /^This / }).click()
+  await expect(total).toHaveText("110k")
+  arc!.blackhole(true)
+  try {
+    await expect.poll(() => arc!.applies()?.hole).toBe(true)
+    await whose.getByRole("radio", { name: "All machines" }).click()
+    await expect(total).toHaveText("220k", { timeout: 5_000 })
+  } finally {
+    arc!.blackhole(false)
+  }
   await shot(page, "usage-all-tokens")
   if (SHOTS) await pictures(window!, "usage-all-tokens", [1440, 728, 390])
   if (!atDoor()) {
@@ -740,9 +753,6 @@ test("Usage counts a copied journal once and both continuations, with the same t
   await expect(total).toHaveText("165k")
   await local.click()
   await expect(total).toHaveText("220k")
-  const whose = usage.getByRole("radiogroup", { name: "Usage for" })
-  await whose.getByRole("radio", { name: /^This / }).click()
-  await expect(total).toHaveText("110k")
   await whose.getByRole("radio", { name: "arc" }).click()
   await expect(total).toHaveText("165k")
   await page.keyboard.press("Escape")
