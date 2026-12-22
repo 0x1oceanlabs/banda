@@ -1,3 +1,4 @@
+import type { RequestOptions } from "node:http"
 import type { ProviderRuntimeOptions } from "electron-updater/out/providers/Provider"
 import { describe, expect, it, vi } from "vitest"
 import {
@@ -72,10 +73,12 @@ function source(
   platform: "linux" | "darwin" = "linux"
 ) {
   const asked: string[] = []
+  const sent: RequestOptions["headers"][] = []
   const executor = {
-    request: vi.fn(async (options: { hostname: string; path: string }) => {
+    request: vi.fn(async (options: RequestOptions) => {
       const url = `https://${options.hostname}${options.path}`
       asked.push(url)
+      sent.push(options.headers)
       const answer = answers[url]
       if (typeof answer === "string") return answer
       // As builder-util-runtime's HttpError: the headers after the status.
@@ -105,7 +108,7 @@ function source(
       isUseMultipleRangeRequest: true,
     }
   )
-  return { releases, asked }
+  return { releases, asked, sent }
 }
 
 /** Banda Dev's answers: the list, and each release's `dev-linux.yml`. */
@@ -488,6 +491,23 @@ describe("Banda's source", () => {
       `${API}/releases/tags/v0.761.0`,
       `${DOWNLOAD}/v0.761.0/latest-linux.yml`,
     ])
+  })
+
+  it("sends no ID of electron-updater's (#5224)", async () => {
+    const { releases, sent } = source(
+      "stable",
+      "0.750.0",
+      "0.761.0",
+      answers(stable("0.761.0"))
+    )
+    // As electron-updater does before each look, with a header of its own.
+    releases.setRequestHeaders({ "x-user-staging-id": "an-id", "x-kept": "1" })
+    await releases.getLatestVersion()
+    expect(sent).toHaveLength(2)
+    for (const headers of sent) {
+      expect(headers).toMatchObject({ "x-kept": "1" })
+      expect(headers).not.toHaveProperty("x-user-staging-id")
+    }
   })
 
   it("finds nothing before its engine found a Stable above its own", async () => {

@@ -14,6 +14,7 @@
  * `dev-linux.yml` to `latest-linux.yml`, which would install Banda over
  * Banda Dev once a release holds both apps' files.
  */
+import type { OutgoingHttpHeaders } from "node:http"
 import { above as isAbove, isVersion } from "@banda/contract/version"
 import { Schema } from "effect"
 import {
@@ -218,6 +219,16 @@ export class Releases extends Provider<Found> {
     super({ ...runtime, isUseMultipleRangeRequest: false })
     this.source = options
     this.updater = updater
+  }
+
+  /** electron-updater puts `x-user-staging-id` on each look, a random
+   * ID for a rollout in stages, which Banda has none of: no request says
+   * which install asks (#5224). The library still keeps the ID in the
+   * window's folder, in `.updaterId`, and nothing sends it. */
+  override setRequestHeaders(headers: OutgoingHttpHeaders | null): void {
+    const kept = { ...headers }
+    delete kept["x-user-staging-id"]
+    super.setRequestHeaders(kept)
   }
 
   async getLatestVersion(): Promise<Found> {
