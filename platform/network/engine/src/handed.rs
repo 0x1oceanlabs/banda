@@ -127,6 +127,12 @@ pub(crate) struct Said {
 /// `said.json` keeps it.
 pub(crate) type Says = HashMap<String, Said>;
 
+/// A machine's answer from before it joined may still be on disk.
+/// For a member, only the log can add an address to a hand.
+fn said_by<'a>(says: &'a Says, log: &crate::log::Read, key: &str) -> Option<&'a Said> {
+    says.get(key).filter(|_| !log.signs(key))
+}
+
 /// A machine as the file keeps it.
 #[derive(Deserialize, Serialize)]
 struct Kept {
@@ -413,7 +419,7 @@ impl crate::Paired {
             }
         }
         for mut machine in more {
-            if let Some(said) = says.get(&machine.host_key) {
+            if let Some(said) = said_by(&says, log.read(), &machine.host_key) {
                 machine.door = machine.door.or_else(|| said.door.clone());
                 machine.relay = machine.relay.or_else(|| said.relay.clone());
             }
@@ -445,6 +451,10 @@ impl crate::Paired {
             relay: said.relay.as_deref().and_then(relay_origin),
         };
         let _changing = self.0.changing.lock().unwrap();
+        // It could have joined while the hold waited for its answer.
+        if self.is_other(host_key) {
+            return Ok(false);
+        }
         let mut says = self.0.says.lock().unwrap().clone();
         if says.get(host_key) == Some(&said) {
             return Ok(false);
@@ -471,15 +481,21 @@ impl crate::Paired {
     /// handed none: where a page this machine serves may connect besides
     /// its own door.
     pub fn other_doors(&self) -> Vec<String> {
-        let mut doors: Vec<String> = (self.0.members.borrow().iter())
-            .filter(|one| !one.here)
+        let here = self.host_key_text();
+        let log = self.0.log.lock().unwrap();
+        let mut doors: Vec<String> = (log.read().signing())
+            .filter(|one| one.key != here)
             .flat_map(|one| &one.doors)
             .filter_map(|door| crate::door_host(door))
             .map(str::to_owned)
             .collect();
         let known = self.0.known.lock().unwrap();
         let says = self.0.says.lock().unwrap();
-        let said = |machine: &Machine| says.get(&machine.host_key)?.door.as_deref();
+        let said = |machine: &Machine| {
+            said_by(&says, log.read(), &machine.host_key)?
+                .door
+                .as_deref()
+        };
         doors.extend(
             (known.iter())
                 .filter(|one| one.removed_at.is_none())
@@ -608,6 +624,14 @@ mod tests {
             relay: old.clone(),
         };
         arc.hand(owner(), phone, vec![handed.clone()]).unwrap();
+        // A hold can keep a relay only before the machine joins.
+        let key = handed.host_key.clone();
+        let cached = Said {
+            door: None,
+            relay: old.clone(),
+        };
+        assert!(arc.says_roads(&key, cached.clone()).unwrap());
+        assert_eq!(arc.0.says.lock().unwrap()[&key], cached);
         let door = "https://mac.example.ts.net".to_owned();
         mac.served_at(vec![door.clone()]);
         pair(&arc, &mac);
@@ -637,25 +661,17 @@ mod tests {
         mac.served_at(Vec::new());
         tell(&arc, None);
         assert!(reached(&arc).is_empty());
-        // Nor can a relay learned at a door by a hold.
-        let key = handed.host_key.clone();
+        // Nor can the relay cached by that hold, even after a restart.
         let by_door = Machine {
             door: Some(door),
             relay: None,
             ..handed
         };
         arc.hand(owner(), phone, vec![by_door.clone()]).unwrap();
-        arc.says_roads(
-            &key,
-            Said {
-                door: None,
-                relay: old,
-            },
-        )
-        .unwrap();
         assert_eq!(reached(&arc), std::slice::from_ref(&by_door));
         drop(arc);
         let again = crate::Paired::open(at_arc.path(), banda_kernel::PersonId::new()).unwrap();
+        assert_eq!(again.0.says.lock().unwrap()[&key], cached);
         assert_eq!(reached(&again), [by_door]);
         tell(&again, relay.clone());
         assert_eq!(reached(&again)[0].relay, relay);

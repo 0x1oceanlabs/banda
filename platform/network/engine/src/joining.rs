@@ -356,6 +356,25 @@ impl Paired {
         Ok(joining)
     }
 
+    /// Read the log on a device's existing session with a member. A
+    /// machine may have no door or relay of its own for a meeting.
+    pub(crate) async fn learn_log(&self, session: &mut dyn crate::Welcomed) -> Result<(), Refusal> {
+        let read = session.ask("network.log", json!({}));
+        let answer = match tokio::time::timeout(crate::PINGS_EVERY, read).await {
+            Ok(Ok(answer)) => answer,
+            Ok(Err(Some(no))) => return Err(no),
+            _ => {
+                return Err(Refusal::app_unavailable(
+                    "That machine did not answer with its log.",
+                ));
+            }
+        };
+        let entries = serde_json::from_value(answer)
+            .map_err(|_| Refusal::invalid("That machine answered no log."))?;
+        self.takes(Owner::machine(), entries).await?;
+        Ok(())
+    }
+
     /// [`Paired::take`], off the runtime's threads.
     async fn takes(&self, owner: Owner, entries: Vec<Entry>) -> Result<Vec<Entry>, Refusal> {
         let paired = self.clone();
