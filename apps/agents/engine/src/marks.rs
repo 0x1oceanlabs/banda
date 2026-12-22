@@ -372,7 +372,11 @@ pub fn archive(
         person,
         by: closer,
     };
-    emit(tx, author, thread, &archived)
+    emit(tx, author, thread, &archived)?;
+    if close {
+        crate::queue::closed(tx, author, thread)?;
+    }
+    Ok(())
 }
 
 /// Marks `thread` `archived`, as `author` says, for everyone in it, or
@@ -501,6 +505,7 @@ pub fn unarchived(
     )?;
     // Reopened, what waited in it while it was closed goes on (#3425).
     if closed(Some(was)) {
+        crate::queue::closed(tx, author, thread)?;
         crate::writer::reopened(tx, thread)?;
     }
     Ok(true)

@@ -19851,6 +19851,13 @@ async fn anything_new_after_the_archive_brings_the_thread_back() {
     assert!(!listed.is_archived());
     let back = world.facts("thread.unarchived").await;
     assert_eq!((back.len(), back[0].author), (1, person));
+    // What may be done with the turn it brings is said after the message
+    // that brings it, which names that turn (#5150).
+    let posted = world.facts("message.posted").await;
+    let can = world.facts("thread.can").await;
+    let said = can.iter().find(|can| can.seq > back[0].seq).unwrap();
+    let last = posted.last().unwrap().seq;
+    assert!(said.seq > last, "thread.can at {} before {last}", said.seq);
 
     // Archived again, it is archived from now.
     world.archive(person, &thread, true).await.unwrap();
