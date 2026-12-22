@@ -2312,23 +2312,6 @@ impl Agents {
         }
     }
 
-    async fn see_woke(&self, call: Call, ask: SeeWokeAsk) -> Result<(), Refusal> {
-        let caller = marks::person(&call)?;
-        call.command(move |tx| laters::see_woke(tx, caller, ask))
-            .await
-    }
-
-    async fn read(&self, call: Call, ask: ReadAsk) -> Result<(), Refusal> {
-        let caller = marks::person(&call)?;
-        call.command(move |tx| marks::read(tx, caller, ask)).await
-    }
-
-    async fn unread(&self, call: Call, OneThread { thread }: OneThread) -> Result<(), Refusal> {
-        let caller = marks::person(&call)?;
-        call.command(move |tx| marks::unread(tx, caller, thread))
-            .await
-    }
-
     async fn archive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {
         // The kernel lets an Agent through only in a trusted Project.
         let caller = marks::caller(&call);
@@ -2367,11 +2350,6 @@ impl Agents {
         let copy = copy.map(|name| deleting::Leaves { name, lose });
         deleting::let_go(&self.live, call.project(), (thread, sides), copy);
         Ok(())
-    }
-
-    async fn import_marks(&self, call: Call, ask: ImportMarks) -> Result<Imported, Refusal> {
-        let caller = marks::person(&call)?;
-        call.command(move |tx| marks::import(tx, caller, ask)).await
     }
 
     async fn rename(&self, call: Call, Rename { thread, title }: Rename) -> Result<(), Refusal> {

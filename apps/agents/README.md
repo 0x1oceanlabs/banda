@@ -1308,7 +1308,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   cleared_at, pinned)`, keyed by both. `marks.rs` is its one writer
   (`laters.rs` writes a Later through it; the architecture test holds
   that, and that no other file names the old columns of
-  `agents_threads`). Whose row a call reads and writes is one rule,
+  `agents_threads`). The four commands only a Person may use to mark
+  what they saw (`read`, `unread`, `see_woke`, `import_marks`) and their
+  check live together in `marks.rs`.
+  Whose row a call reads and writes is one rule,
   `starters::whose`: the Person who calls, as this machine names them
   (`Call::person`); for an Agent or no caller, the Person the Task acts
   for, else the machine's owner. A list reads its reader's row with each
