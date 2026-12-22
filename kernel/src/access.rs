@@ -240,13 +240,13 @@ pub struct Members {
     /// of the engine, a few bytes each, and forgets them as the engine
     /// restarts: the module's tables are what was written.
     acting: RwLock<BTreeMap<AgentId, Acting>>,
-    /// The table of names (ADR 0179, decision 8): each other name a
-    /// Person had, and the Person it names here. Only the owner has one:
-    /// the Person of the network this machine joined, as the log it keeps
-    /// itself says it ([`Members::also_named`]), so what was recorded
-    /// under the ID this machine minted stays theirs and nothing is
-    /// rewritten (decision 19).
-    names: RwLock<BTreeMap<PersonId, PersonId>>,
+    /// The table of names (ADR 0179, decision 8). Only the owner has other
+    /// names, so it is theirs: the Person of the network this machine is
+    /// in, first, then the ID they go by on each machine of it, as the log
+    /// it keeps itself says them ([`Members::also_named`]). So what was
+    /// recorded under the ID a machine minted stays theirs, here and where
+    /// a Project went (#5215), and nothing is rewritten (decision 19).
+    names: RwLock<Vec<PersonId>>,
     /// What each member's facts say of them beside their role: their
     /// name, who brought them and since when (`members.rs`), and the root
     /// that binds their ID, which `Members::judge` takes a carried word
@@ -521,36 +521,45 @@ impl Members {
     /// decision 8), and one it lacks names itself. The one place that
     /// says who a name is.
     pub fn named(&self, person: PersonId) -> PersonId {
-        if self.read().contains_key(&person) {
+        if person == self.owner {
             return person;
         }
+        let place = (self.names.read())
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .position(|name| *name == person);
+        // The network's own is first, and its machines say the owner by it:
+        // theirs also where a member had it once.
+        let owners = place.is_some_and(|place| {
+            !self.read().contains_key(&person) && (place == 0 || !self.known(person))
+        });
+        if owners { self.owner } else { person }
+    }
+
+    /// The owner's other names, as the table has them, the network's first.
+    fn owners_names(&self) -> Vec<PersonId> {
         let names = self.names.read();
-        let names = names.unwrap_or_else(|poisoned| poisoned.into_inner());
-        names.get(&person).copied().unwrap_or(person)
+        names
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     /// Every name that names a member: their own IDs, and the names the
     /// table points to them by.
     pub(crate) fn every_name(&self) -> std::collections::BTreeSet<PersonId> {
-        let roles = self.read();
-        let names = self.names.read();
-        let names = names.unwrap_or_else(|poisoned| poisoned.into_inner());
-        let named =
-            (names.iter()).filter(|(name, to)| !roles.contains_key(name) && roles.contains_key(to));
-        (roles.keys().copied())
-            .chain(named.map(|(name, _)| *name))
-            .collect()
+        let mut names: std::collections::BTreeSet<_> = self.read().keys().copied().collect();
+        if names.contains(&self.owner) {
+            let others = self.owners_names().into_iter();
+            names.extend(others.filter(|name| self.is_owner(*name)));
+        }
+        names
     }
 
     /// Every ID this machine knows a Person by, a member now or before,
     /// each with the root of the network that brought them: none for one
     /// it made, and for the owner's by any name (#2771).
     pub(crate) fn roots(&self) -> BTreeMap<PersonId, Option<String>> {
-        let named: Vec<PersonId> = {
-            let names = self.names.read();
-            let names = names.unwrap_or_else(|poisoned| poisoned.into_inner());
-            names.keys().copied().collect()
-        };
+        let named = self.owners_names();
         let about = self.about.read();
         let about = about.unwrap_or_else(|poisoned| poisoned.into_inner());
         (named.into_iter().map(|name| (name, None)))
@@ -558,17 +567,13 @@ impl Members {
             .collect()
     }
 
-    /// Takes `network`, the Person of the network this machine is in, as
-    /// the log it keeps itself says it, as the owner's second name (ADR
-    /// 0179, decisions 8 and 19); none, for a machine in no network,
-    /// leaves the owner theirs alone. Only the door's port says it: no
-    /// name a caller gives becomes one.
-    pub(crate) fn also_named(&self, network: Option<PersonId>) {
-        let names = network
-            .filter(|network| *network != self.owner)
-            .map(|network| (network, self.owner));
-        *(self.names.write()).unwrap_or_else(|poisoned| poisoned.into_inner()) =
-            names.into_iter().collect();
+    /// Takes `names`, the Person of the network this machine is in and then
+    /// the ID they go by on each machine of it, as the log it keeps itself
+    /// says them, as the owner's (ADR 0179, decisions 8 and 19); none, for
+    /// a machine in no network, leaves the owner theirs alone. Only the
+    /// door's port says them: no name a caller gives becomes one.
+    pub(crate) fn also_named(&self, names: Vec<PersonId>) {
+        *(self.names.write()).unwrap_or_else(|poisoned| poisoned.into_inner()) = names;
         // Who hears the members hears their names anew.
         self.roles.send_modify(|_| ());
     }
@@ -576,11 +581,7 @@ impl Members {
     /// The name the network knows the owner by ([`Members::also_named`]),
     /// or their own ID on a machine in no network.
     fn owner_as_named(&self) -> PersonId {
-        let names = self.names.read();
-        let names = names.unwrap_or_else(|poisoned| poisoned.into_inner());
-        (names.iter())
-            .find_map(|(name, to)| (*to == self.owner).then_some(*name))
-            .unwrap_or(self.owner)
+        (self.owners_names().first().copied()).unwrap_or(self.owner)
     }
 
     /// Every member, with their role.
@@ -597,6 +598,13 @@ impl Members {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .get(&person)
             .cloned()
+    }
+
+    /// Whether the facts say anything of `person`, a member now or before.
+    fn known(&self, person: PersonId) -> bool {
+        (self.about.read())
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .contains_key(&person)
     }
 
     /// Changes what the facts say of the members beside their roles, in
@@ -1208,7 +1216,7 @@ mod tests {
         let network = PersonId::new();
         let renamed = AgentId::new();
         members.acts_for(renamed, Some(owner), &[network], false);
-        members.also_named(Some(network));
+        members.also_named(vec![network]);
         assert_eq!(own(renamed, Right::Write), Ok(owner));
     }
 
@@ -1328,7 +1336,7 @@ mod tests {
         let may = |participant: Participant, right| members.allows(&participant, right, true);
         assert!(may(Participant::Person(network), Right::Read).is_err());
 
-        members.also_named(Some(network));
+        members.also_named(vec![network]);
         for right in [Right::Read, Right::Administer, Right::Trust] {
             assert_eq!(may(Participant::Person(owner), right), Ok(()));
             assert_eq!(may(Participant::Person(network), right), Ok(()));
@@ -1344,14 +1352,57 @@ mod tests {
 
         // A network whose Person is a member here names that member
         // alone: no member stands as the owner by it.
-        members.also_named(Some(ann));
+        members.also_named(vec![ann]);
         assert_eq!(members.named(ann), ann);
         assert!(may(Participant::Person(ann), Right::Write).is_err());
         assert_eq!(members.every_name(), [owner, ann].into());
         // And out of a network, the owner is theirs alone again.
-        members.also_named(None);
+        members.also_named(Vec::new());
         assert!(may(Participant::Person(network), Right::Read).is_err());
         assert_eq!(may(Participant::Person(owner), Right::Administer), Ok(()));
+    }
+
+    /// The owner goes by an ID of its own on each of their machines
+    /// (#5215): the Agent of a Task one of them began, in a Project moved
+    /// here, stands as the owner's once its ID is learned, and the owner is
+    /// said by the network's to another machine still. One a member has, or
+    /// had, is no name of the owner's.
+    #[test]
+    fn a_name_of_the_owner_on_another_machine_stands_as_the_owner_and_a_members_never() {
+        let (owner, network, there) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let (ann, bo) = (PersonId::new(), PersonId::new());
+        let members = Members::of(owner);
+        members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Viewer)]));
+        // Bo was a member, and is none now.
+        members.change_about(|about| {
+            about.insert(bo, Default::default());
+        });
+        let (moved, bos) = (AgentId::new(), AgentId::new());
+        members.acts_for(moved, Some(there), &[owner], false);
+        members.acts_for(bos, Some(bo), &[], false);
+        members.also_named(vec![network]);
+        let may = |agent, right| members.allows(&Participant::Agent(agent), right, true);
+        assert!(may(moved, Right::Read).is_err());
+
+        members.also_named(vec![network, there, ann, bo]);
+        assert_eq!(may(moved, Right::Administer), Ok(()));
+        assert_eq!(members.crosses(moved), Ok(()));
+        assert!(may(bos, Right::Read).is_err());
+        assert_eq!(members.named(there), owner);
+        for one in [ann, bo] {
+            assert_eq!(members.named(one), one);
+            assert!(!members.is_owner(one));
+        }
+        let names = [owner, network, there, ann];
+        assert_eq!(members.every_name(), names.into());
+        assert_eq!(members.owner_as_named(), network);
+        // The network's own is the owner's, whoever had it before.
+        members.also_named(vec![bo, there]);
+        assert_eq!(members.named(bo), owner);
+        // On the network's first machine, by the owner's own.
+        members.also_named(vec![owner, there]);
+        assert_eq!(members.owner_as_named(), owner);
+        assert_eq!(members.named(there), owner);
     }
 
     /// A Person's own, as their Quiet, is theirs, and their Agent's where
@@ -1360,7 +1411,7 @@ mod tests {
     fn an_agent_acts_on_the_own_of_the_person_it_stands_as() {
         let (owner, ann, network) = (PersonId::new(), PersonId::new(), PersonId::new());
         let members = Members::of(owner);
-        members.also_named(Some(network));
+        members.also_named(vec![network]);
         let (owners, anns, unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
         members.acts_for(owners, Some(owner), &[], false);
         members.acts_for(anns, Some(ann), &[], false);
@@ -1460,7 +1511,7 @@ mod tests {
             PersonId::new(),
         );
         let members = Members::of(owner);
-        members.also_named(Some(network));
+        members.also_named(vec![network]);
         let (owners, admins, unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
         let (by_admin, by_ann, by_unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
         members.acts_for(owners, Some(owner), &[network], false);
@@ -1514,7 +1565,7 @@ mod tests {
     fn a_record_names_the_member_a_change_acts_for() {
         let (owner, ann, network) = (PersonId::new(), PersonId::new(), PersonId::new());
         let members = Members::of(owner);
-        members.also_named(Some(network));
+        members.also_named(vec![network]);
         let (anns, mixed, unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
         let member_of = |participant| members.member_of(&participant);
         // A Person by the name this machine knows them by.
@@ -1555,7 +1606,7 @@ mod tests {
         let (owner, ann, network) = (PersonId::new(), PersonId::new(), PersonId::new());
         let members = Members::of(owner);
         members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
-        members.also_named(Some(network));
+        members.also_named(vec![network]);
         // Who began it first, then who else wrote, once each; the owner by
         // the network's name, which each of its machines reads as theirs.
         let shared = AgentId::new();
@@ -1639,7 +1690,7 @@ mod tests {
                 .is_err()
         );
         // The network's name of the owner names the owner here.
-        team.also_named(Some(network));
+        team.also_named(vec![network]);
         let by_network = AgentId::new();
         assert_eq!(team.judge(by_network, &bare(&[network])), Ok(()));
         assert_eq!(team.own(&Participant::Agent(by_network)), Ok(owner));

@@ -310,14 +310,16 @@ The kernel holds only what every module needs, and it names no module.
   the owner as its one member, an admin, and says so first. An engine before this one passes over facts it does not know.
   A machine that joined the Person's network keeps the PersonId it
   minted, its owner, and `Members` keeps decision 8's table of names:
-  the network's Person, as the log this machine keeps itself says it
-  (`Devices::whose_network`, taken as the door starts and as a join
-  changes it), is a second name of the owner. `Members::named` is the
+  the network's Person, and the ID they go by on each machine of it, as
+  the log this machine keeps itself says them (`Devices::whose_network`,
+  taken as the door starts and as they change), are other names of the
+  owner. So the Agents of a Project another of their machines began stand
+  as theirs once it is moved here (#5215). `Members::named` is the
   one place that says whom a name names, and `role_of` and a module's
   `Call::person` read a Person through it; the door tells the devices'
   port every name of a member (`Devices::members`). A member's own ID is
-  always theirs, only the owner has a second name, and nothing on disk is
-  rewritten (decision 19).
+  always theirs, a former member's too but the network's own, only the
+  owner has other names, and nothing on disk is rewritten (decision 19).
   What is a Person's own, as their Quiet (ADR 0181, decision 5), a
   module asks of `Call::own(right)` (`Members::own_to`): a Person's, by that
   name; an Agent's Person's, the Person it stands as as `allows` reads

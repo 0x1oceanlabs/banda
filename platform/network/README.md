@@ -678,6 +678,15 @@ this machine serves may connect to those doors. `network.machines` gives
 a device each machine it reaches with its relay too: the member's, else
 the one it was handed by (`network.hand`), kept as an origin.
 
+A machine that joined says the ID its owner goes by on it, an entry
+`owner`: the one it minted before, which the Projects it began keep
+wherever they are moved (#5215). It says it as it joins, or as it next
+starts where it joined before there was one (`Log::say_owner`). The entry
+counts while the machine signs, of itself alone, and stays once it is
+removed; no machine takes another's along to a network it joins or begins
+next. The kernel hears each (`Devices::whose_network`), the network's own
+first.
+
 A machine says the logins its Harnesses hold in the log too, an entry
 `logins` (ADR 0174): who, at which Harness, and what its Account is
 called and drawn as and when it was named, never a token, a folder or an end. The harnesses

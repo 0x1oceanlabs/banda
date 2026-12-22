@@ -756,12 +756,14 @@ impl Paired {
                 let does = log::Does::Doors { doors, relay };
                 let _ = theirs.append(&self.0.host, now_ms(), None, does);
             }
-            // And the logins it holds, and the Person's Quiet, for the same reason.
+            // And the logins it holds, its owner's ID here, and what its
+            // Person said, for the same reason.
             let logins = self.0.logins.lock().unwrap().clone().unwrap_or_default();
             if !logins.is_empty() {
                 let _ = theirs.append(&self.0.host, now_ms(), None, log::Does::Logins { logins });
             }
             self.carry_said(log.read(), &mut theirs);
+            theirs.say_owner(&self.0.host, now_ms(), self.0.owner);
             // Each moved is known by its id there too, which that log does not
             // say was another here: what it was handed is kept by both before
             // the log, so stopped between the two, neither loses it.

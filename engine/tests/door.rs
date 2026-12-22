@@ -1389,9 +1389,11 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
     let admit = json!({ "host_key": mac.host_key(), "name": "m1pro" });
     let log = call(&arc, "network.admit", admit);
     let joined = call(&mac, "network.join", json!({ "entries": log["ok"] }));
+    // The network's own, the phone, the Mac, and what the Mac says its
+    // owner went by before.
     assert_eq!(
         joined["ok"]["entries"].as_array().unwrap().len(),
-        3,
+        4,
         "{joined}"
     );
     let taken = call(
