@@ -19,7 +19,9 @@ chat keeps its Stop button while the Task is closed. When the row says
 the Task is open, `withCan` also restores Edit from here, even if the
 chat was read while closed. The `thread.can` fact leaves rewind out.
 `list/sent.ts` sends the reader's archive with `mine`, Close with `close`,
-and Reopen with neither. An older host offers neither Close nor Reopen.
+and Reopen with neither. An ordinary Unarchive uses `only_plain` when
+the host includes `can.close`, even when false. An older host offers
+neither Close nor Reopen and keeps its original Unarchive.
 
 ## Where things live
 

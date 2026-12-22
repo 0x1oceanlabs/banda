@@ -59,10 +59,11 @@ export type PersonMark =
   | { woke: WokeSeen }
 
 /** `mine` hides or unhides only for the reader. `everyone` is the
- * explicit Close or its Reopen. A plain archive works on older engines. */
+ * explicit Close or its Reopen. `plain` brings an ordinary Archive
+ * back only while it is one. An older host has no Close or scope. */
 type Archive = {
   archived: boolean
-  scope?: "mine" | "everyone"
+  scope?: "mine" | "everyone" | "plain"
   /** The command of this Close, or the one Undo means (#5081). */
   closeId?: string
 }
@@ -214,13 +215,16 @@ function commandOf(
     engine.commandAt(method, params, project, command, { once: true })
   if ("archived" in mark) {
     const target = mark.scope === "mine" ? { thread, mine: true } : { thread }
-    if (!mark.archived)
+    if (!mark.archived) {
+      if (mark.scope === "plain")
+        return send("agents.unarchive", { thread, only_plain: true })
       return send(
         "agents.unarchive",
         mark.closeId === undefined
           ? target
           : { thread, undo_close: mark.closeId }
       )
+    }
     return send(
       "agents.archive",
       mark.scope === "everyone" ? { thread, close: true } : target
@@ -279,10 +283,11 @@ function markedBy(thread: ListedThread, sending: Sending): Shown {
   if (archive && !archive.archived) {
     // Undo of a personal archive must not undo someone else's Close.
     const back = without(now, "hidden")
-    now =
-      archive.scope === "mine" && archiveHolds(back)
-        ? back
-        : ahead(without(back, "archived"), "unarchived")
+    if (archive.scope !== "plain" || now.archived?.by === undefined)
+      now =
+        archive.scope === "mine" && archiveHolds(back)
+          ? back
+          : ahead(without(back, "archived"), "unarchived")
   } else if (archive && !archiveHolds(now)) {
     const field = archive.scope === "mine" ? "hidden" : "archived"
     now = ahead(

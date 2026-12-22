@@ -547,6 +547,13 @@ test("a slow host leaves neither a pending Close nor a Reopen open to the Archiv
   ).toBeUndefined()
 })
 
+test("a delayed ordinary Unarchive never draws over a newer Close (#5081)", () => {
+  const { engine } = engineIn()
+  void mark(engine, PROJECT, "t1", { archived: false, scope: "plain" })
+  const newer = thread({ archived: { at: 9, by: "someone", close_id: "new" } })
+  expect(shownOf(engine, list(2, newer))).toBe(newer)
+})
+
 test("the toast knows the ID of Close, even before its fact; Undo sends a fresh command for just that Close (#5081)", () => {
   const { engine, asked } = engineIn()
   const scope = "everyone"

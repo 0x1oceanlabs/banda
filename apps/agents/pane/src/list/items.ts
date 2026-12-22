@@ -543,9 +543,12 @@ const archive: ItemAction = {
     if (listed.archived === "closed" && (archived || scope === undefined))
       return
     const mine = archived ? may(listed, "close") : listed.archived === "mine"
+    // A host that offers Close says can.close, even when false. Its
+    // ordinary Unarchive must still leave a later Close alone (#5081).
+    const plain = !archived && listed.can?.close !== undefined
     const change: PersonMark = {
       archived,
-      scope: scope ?? (mine ? "mine" : undefined),
+      scope: scope ?? (mine ? "mine" : plain ? "plain" : undefined),
       ...(closeId !== undefined && { closeId }),
     }
     const thread = at.listed.id as ThreadId

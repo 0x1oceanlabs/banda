@@ -88,8 +88,10 @@ again even if another machine answered last. Restoring Later keeps the
 card open and offers no second Undo. A scheduled retry names only
 the failed turn the Person chose (#5101). A host without that parameter
 refuses the retry. The Window reports it and never retries a different
-turn (ADR 0183, decision 9). A refused Close Undo
-restores nothing for that Task and leaves the other cards alone.
+turn (ADR 0183, decision 9). A refused Undo restores nothing for
+that Task and leaves the other cards alone. Even Undo of a plain
+Archive waits on a host that supports Close. Someone may have closed
+the Task since the Window last heard of it.
 A closed Task opens from Archive for reading. Only Reopen in its Thread
 brings it back, so its row offers no Unarchive.
 
