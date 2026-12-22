@@ -67,6 +67,13 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
         now => restarts(sql, now)?,
     };
     rules::can(&mut turns, &openers, held, lanes, now);
+    // A closed Task is not run again, reached nor cut back (#3425).
+    if crate::marks::is_closed(sql, thread)? {
+        for turn in &mut turns {
+            let can = &mut turn.can;
+            (can.retry, can.steer, can.rewind) = (false, false, false);
+        }
+    }
     Ok(Answer { turns, now, held })
 }
 
@@ -184,6 +191,9 @@ fn moves(fact: &Fact) -> bool {
             | Fact::QuestionAsked { .. }
             | Fact::QuestionAnswered { .. }
             | Fact::QuestionClosed { .. }
+            // Closed for everyone or reopened, it is run again or not.
+            | Fact::ThreadArchived { by: Some(_), .. }
+            | Fact::ThreadUnarchived { person: None, .. }
     )
 }
 
