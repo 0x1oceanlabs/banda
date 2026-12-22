@@ -267,7 +267,8 @@ impl Paired {
     /// Holds for the device of `key` the invitation that `proof` proves
     /// on the connection the door gave `nonce`: its terms, whether this is
     /// the first use, and its deadline. Refused where it proves none
-    /// that waits, or one another device used.
+    /// that waits a dial's time yet, as its answer goes back by the pass
+    /// before the relay forgets it, or one another device used.
     pub(super) fn invited(
         &self,
         proof: &str,
@@ -289,7 +290,8 @@ impl Paired {
         let now = now_ms();
         let mut invitations = self.0.invitations.lock().unwrap();
         invitations.retain(|one| one.kept(now));
-        let one = (invitations.iter_mut()).find(|one| one.until > now && proves(one));
+        let answer = crate::relayed::DIALS_WITHIN.as_millis() as i64;
+        let one = (invitations.iter_mut()).find(|one| one.until > now + answer && proves(one));
         let one = one.ok_or_else(refused)?;
         let first = one.used_by.is_none();
         if one.used_by.as_deref().is_some_and(|used| used != key) {
@@ -1125,17 +1127,23 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_invitation_almost_out_of_time_does_not_wait_for_the_relay() {
+    async fn an_invitation_near_its_end_leaves_its_answer_time() {
         use crate::tests::{asking, holding};
         let (_at, paired) = crate::joining::tests::machine();
         let told = &paired.0.invitations.told;
         told.send_replace(Some(paired.vouches()));
         let (_, secret, _) = paired.invite(None, paired.0.owner, None, None).unwrap();
-        (paired.0.invitations.lock().unwrap().last_mut().unwrap()).until = now_ms() + 4_000;
-        let asked = paired
-            .ask(holding(asking(1, "Phone", "AAAA-0001"), &secret))
-            .unwrap();
-        let heard = tokio::time::timeout(std::time::Duration::from_secs(2), asked.answer).await;
+        let ends_in = |ms: i64| {
+            (paired.0.invitations.lock().unwrap().last_mut().unwrap()).until = now_ms() + ms;
+        };
+        // Too late for an answer to come back by the pass: not taken.
+        ends_in(10_000);
+        let phone = || holding(asking(1, "Phone", "AAAA-0001"), &secret);
+        assert!(paired.ask(phone()).is_err());
+        // A second past a dial's time: it waits for the relay that second.
+        ends_in(16_000);
+        let asked = paired.ask(phone()).unwrap();
+        let heard = tokio::time::timeout(std::time::Duration::from_secs(3), asked.answer).await;
         heard
             .expect("the answer goes while the pass works")
             .unwrap()
