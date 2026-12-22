@@ -249,7 +249,14 @@ impl crate::NetworkModule {
                 ));
             }
             (Some(pass), None) => (dialler.port_by_pass(&pass, seed, &host_key, &relay).await)?,
-            (None, team) => (dialler.port(seed, &host_key, &relay, team).await)?,
+            (None, team) => {
+                // A team's machine outside this network paired this device
+                // apart from it, as a member's (#4970); a dial with no team
+                // may be a new device's.
+                let apart = !self.paired.is_other(&host_key);
+                let team = team.map(|team| (team, apart));
+                (dialler.port(seed, &host_key, &relay, team).await)?
+            }
         };
         Ok(Dialled {
             port: Some(port),
@@ -327,14 +334,10 @@ impl crate::NetworkModule {
             // Kept by nothing: its relay connection is its own, and where
             // the window stands there is not written.
             let mut by = AsDevice {
-                doors: doors.as_ref(),
-                dialler: &paired.0.dialler,
-                host_key: &machine.host_key,
                 device,
-                seed: &seed,
-                catching_up: None,
                 comes: ComesAs::Page,
                 told: pinged,
+                ..paired.as_device(doors.as_ref(), &machine, &seed)
             };
             let went = first_road(&Where::of(&machine).roads(), &mut by).await;
             went.map(|(road, _)| road)
@@ -423,6 +426,7 @@ impl Paired {
             seed,
             comes: self.comes_as(seed),
             told: None,
+            apart: !self.is_other(&machine.host_key),
         }
     }
 
@@ -776,6 +780,10 @@ struct AsDevice<'a> {
     comes: ComesAs,
     /// Where a ping hears its steps: its go keeps nothing.
     told: Option<Told>,
+    /// The machine is no other of this device's network, but one it reaches
+    /// apart from it: its relay refuses in words of a device not new there
+    /// (`dialled::refused`, #4970).
+    apart: bool,
 }
 
 /// Where a go says its steps, as a ping streams them.
@@ -800,9 +808,17 @@ impl Ways for AsDevice<'_> {
             Road::Door => door_pipe(self.doors, by).await,
             // A ping's go keeps nothing: its relay connection is its own.
             Road::Relay if self.told.is_some() => {
-                (self.dialler.ping_pipe(self.seed, self.host_key, by)).await
+                (self
+                    .dialler
+                    .ping_pipe(self.seed, self.host_key, by, self.apart))
+                .await
             }
-            Road::Relay => (self.dialler.relay_pipe(self.seed, self.host_key, by)).await,
+            Road::Relay => {
+                (self
+                    .dialler
+                    .relay_pipe(self.seed, self.host_key, by, self.apart))
+                .await
+            }
             // By a line that is there already (`Paired::line_as`): its
             // record names no ssh (`Where::roads`).
             Road::Ssh => {

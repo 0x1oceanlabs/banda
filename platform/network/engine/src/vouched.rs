@@ -414,11 +414,14 @@ pub(crate) fn may_tell(url: &reqwest::Url) -> bool {
     }
 }
 
+/// What Banda's relay refuses a key in that no machine has told it.
+pub(crate) const UNKNOWN: &str = "this relay does not know this key";
+
 /// Whether the relay at `url` refused for `reason` a key no machine of
 /// the network has told it: Banda's relay, which this network tells, not
 /// knowing a key, as a device not paired yet.
 pub(crate) fn unknown(url: &reqwest::Url, reason: &str) -> bool {
-    may_tell(url) && reason == "this relay does not know this key"
+    may_tell(url) && reason == UNKNOWN
 }
 
 /// A relay that takes ordinary lists but predates invitation passes.

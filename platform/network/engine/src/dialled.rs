@@ -343,21 +343,34 @@ async fn said(mut word: watch::Receiver<Word>, within: Duration) -> Word {
     word.borrow().clone()
 }
 
+/// The words iroh-relay's own list refuses a key in.
+const NOT_AUTHORIZED: &str = "not authorized";
+
 /// The relay at `relay` refuses this device for `reason`, in words that
-/// say what to do: where Banda's relay does not know it, a new one is
+/// say what to do. Where Banda's relay does not know it, a new one is
 /// paired where its machine's door is reached, after which its network
-/// vouches for it
-/// (ADR 0177, decision 6); where iroh-relay's own list refused it, the
-/// key is put in that list by hand.
-fn refused(relay: &RelayUrl, reason: &str) -> Refusal {
+/// vouches for it (ADR 0177, decision 6). One that reaches the machine
+/// `apart` from its own network (handed, brought over ssh, or a team's)
+/// has an id there already, and no engine here knows whether it is a
+/// member's device there (ADR 0179, decision 15; #4970). It is told to
+/// remove the machine only once an admin has seen it is not paired: on a
+/// guess, that would give up a pairing that still works. Where
+/// iroh-relay's own list refused it, the key is put in that list by hand.
+fn refused(relay: &RelayUrl, reason: &str, apart: bool) -> Refusal {
     let at = relay.host_str().unwrap_or("The relay");
     Refusal::forbidden(match reason {
-        _ if crate::vouched::unknown(relay, reason) => "That machine does not let this device in \
-             through the internet yet. If this device is new, pair it on the same network as \
-             your machine, or over your tailnet; after that it reaches the machine from \
-             anywhere."
-            .to_owned(),
-        "not authorized" => {
+        _ if crate::vouched::unknown(relay, reason) => {
+            let then = if apart {
+                "If this device is still paired there, it comes in over a tailnet the two share. \
+                 An admin of that machine sees in its Settings → Devices whether it is; if it is \
+                 not, remove the machine here and ask for a new invitation."
+            } else {
+                "If this device is new, pair it on the same network as your machine, or over \
+                 your tailnet; after that it reaches the machine from anywhere."
+            };
+            format!("That machine does not let this device in through the internet yet. {then}")
+        }
+        NOT_AUTHORIZED => {
             format!("{at} refuses this device: its key is not in the relay's list ({reason})")
         }
         _ => format!("{at} refuses this device ({reason})"),
@@ -403,18 +416,23 @@ impl Dialler {
     /// The loopback port that carries each connection to the door of the
     /// machine of `host_key` (base64url), at `relay`, dialled by `seed`'s
     /// key: the one it had, or a new one. Nothing is dialled yet: the
-    /// first connection to the port dials.
+    /// first connection to the port dials. A `team`'s machine comes with
+    /// whether this device reaches it apart from its network ([`refused`]).
     pub(crate) async fn port(
         self: &Arc<Self>,
         seed: Seed,
         host_key: &str,
         relay: &str,
-        team: Option<DialledTeam>,
+        team: Option<(DialledTeam, bool)>,
     ) -> Result<u16, Refusal> {
         let line = line(&seed, host_key, relay)?;
-        if let Some(team) = team {
-            self.team(&line, &seed, host_key, team);
-        }
+        let apart = match team {
+            Some((team, apart)) => {
+                self.team(&line, &seed, host_key, team);
+                apart
+            }
+            None => false,
+        };
         // Asked at each dial: one it refused after the last dial answered
         // is told now, and where it refused the key, it is asked again by
         // an endpoint made anew, as a key its list took in since is let in.
@@ -427,7 +445,7 @@ impl Dialler {
         } else {
             self.status_within.unwrap_or(STATUS_WITHIN)
         };
-        self.relay_word(&line, word, before, within).await?;
+        self.relay_word(&line, word, before, within, apart).await?;
         // A dial may be another caller's while the window is still live.
         self.forget(&line, b"dialled again", true).await;
         self.bind(seed, line).await
@@ -564,26 +582,29 @@ impl Dialler {
         word: watch::Receiver<Word>,
         before: Option<String>,
         within: Duration,
+        apart: bool,
     ) -> Result<(), Refusal> {
         match (said(word, within).await, before) {
-            (Some(Err(reason)), _) | (None, Some(reason)) => Err(refused(&line.2, &reason)),
+            (Some(Err(reason)), _) | (None, Some(reason)) => Err(refused(&line.2, &reason, apart)),
             _ => Ok(()),
         }
     }
 
     /// A pipe to the door of the machine of `host_key` through `relay`,
     /// dialled by `seed`'s key, for a go; else why not, in the relay's
-    /// words where it refuses this device.
+    /// words where it refuses this device ([`refused`]).
     pub(crate) async fn relay_pipe(
         &self,
         seed: &Seed,
         host_key: &str,
         relay: &str,
+        apart: bool,
     ) -> Result<Box<dyn Pipe>, String> {
         let line = line(seed, host_key, relay).map_err(|refusal| refusal.message)?;
         let (_, word, before) = self.endpoint(seed, &line, true).await?;
         let within = self.status_within.unwrap_or(STATUS_WITHIN);
-        (self.relay_word(&line, word, before, within).await).map_err(|refusal| refusal.message)?;
+        (self.relay_word(&line, word, before, within, apart).await)
+            .map_err(|refusal| refusal.message)?;
         Ok(Box::new(self.answered(self.stream(seed, &line)).await?))
     }
 
@@ -627,6 +648,7 @@ impl Dialler {
         seed: &Seed,
         host_key: &str,
         relay: &str,
+        apart: bool,
     ) -> Result<Box<dyn Pipe>, String> {
         let line = line(seed, host_key, relay).map_err(|refusal| refusal.message)?;
         let (device, _, relay) = &line;
@@ -642,7 +664,7 @@ impl Dialler {
         };
         let went = async {
             let within = self.status_within.unwrap_or(STATUS_WITHIN);
-            (self.relay_word(&line, word, None, within).await)
+            (self.relay_word(&line, word, None, within, apart).await)
                 .map_err(|refusal| refusal.message)?;
             self.answered(async {
                 let connection = (endpoint.connect(self.at(&line), ALPN).await)
@@ -1054,7 +1076,7 @@ pub(crate) mod tests {
         let (_dir, paired, dialler, host_key) = a_door_near().await;
         let relay = "http://127.0.0.1:9";
         let seed = Seed([9; 32]);
-        let mut pipe = (dialler.ping_pipe(&seed, &host_key, relay).await).unwrap();
+        let mut pipe = (dialler.ping_pipe(&seed, &host_key, relay, false).await).unwrap();
         pipe.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
             .await
             .unwrap();
@@ -1120,7 +1142,7 @@ pub(crate) mod tests {
             match request.endpoint_id() == self.0 {
                 true => iroh_relay::server::Access::Allow,
                 false => iroh_relay::server::Access::Deny {
-                    reason: Some("not authorized".to_owned()),
+                    reason: Some(NOT_AUTHORIZED.to_owned()),
                 },
             }
         }
@@ -1146,7 +1168,7 @@ pub(crate) mod tests {
             .unwrap();
         let (_, url, _relay) = iroh::test_utils::run_relay_server_with_access(
             false,
-            Arc::new(Refuses(Duration::ZERO)),
+            Arc::new(Refuses(Duration::ZERO, NOT_AUTHORIZED)),
         )
         .await
         .unwrap();
@@ -1186,7 +1208,7 @@ pub(crate) mod tests {
         assert!(matches!(reach, Reach::Refused { .. }), "{reach:?}");
         // The door holds one connection of a key it does not know: the
         // ping by that key is let in, as none of the go's is held.
-        let mut pipe = (near.ping_pipe(&seed, &host_key, relay).await).unwrap();
+        let mut pipe = (near.ping_pipe(&seed, &host_key, relay, false).await).unwrap();
         pipe.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
             .await
             .unwrap();
@@ -1230,7 +1252,10 @@ pub(crate) mod tests {
         tokio::time::timeout(within, across_a_dial(Box::new(page)))
             .await
             .expect("the page still reads");
-        let held = dialler.relay_pipe(&seed, &host, relay).await.unwrap();
+        let held = dialler
+            .relay_pipe(&seed, &host, relay, false)
+            .await
+            .unwrap();
         tokio::time::timeout(within, across_a_dial(held))
             .await
             .expect("the hold still reads");
@@ -1398,12 +1423,12 @@ pub(crate) mod tests {
             "not dialled yet"
         );
         let device = banda_kernel::DeviceId::new();
-        let team = Some(DialledTeam {
+        let team = DialledTeam {
             device,
             name: "team".to_owned(),
-        });
+        };
         dialler
-            .port(Seed([8; 32]), &host_key, relay, team)
+            .port(Seed([8; 32]), &host_key, relay, Some((team, false)))
             .await
             .unwrap();
         let doors = dialler.team_doors();
@@ -1502,10 +1527,10 @@ pub(crate) mod tests {
         );
     }
 
-    /// A relay that refuses every key, after `after`, with the words
-    /// iroh-relay's own list says.
+    /// A relay that refuses every key, after the time and with the words
+    /// it is given.
     #[derive(Debug)]
-    struct Refuses(Duration);
+    struct Refuses(Duration, &'static str);
 
     impl iroh_relay::server::AccessControl for Refuses {
         async fn on_connect(
@@ -1514,7 +1539,7 @@ pub(crate) mod tests {
         ) -> iroh_relay::server::Access {
             tokio::time::sleep(self.0).await;
             iroh_relay::server::Access::Deny {
-                reason: Some("not authorized".to_owned()),
+                reason: Some(self.1.to_owned()),
             }
         }
     }
@@ -1529,7 +1554,7 @@ pub(crate) mod tests {
     async fn a_relay_that_refuses_the_device_refuses_the_dial() {
         let (_, url, _relay) = iroh::test_utils::run_relay_server_with_access(
             false,
-            Arc::new(Refuses(Duration::ZERO)),
+            Arc::new(Refuses(Duration::ZERO, NOT_AUTHORIZED)),
         )
         .await
         .unwrap();
@@ -1545,24 +1570,111 @@ pub(crate) mod tests {
         );
     }
 
+    /// #4970: a go to a machine handed to this device, outside its own
+    /// network, is not told to pair as a new one where Banda's relay does
+    /// not know it.
+    #[tokio::test]
+    async fn a_device_paired_apart_is_not_told_to_pair_again() {
+        let (_, url, _relay) = iroh::test_utils::run_relay_server_with_access(
+            false,
+            Arc::new(Refuses(Duration::ZERO, crate::vouched::UNKNOWN)),
+        )
+        .await
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let here = Paired::open(dir.path(), PersonId::new()).unwrap();
+        let machine = crate::Machine {
+            name: "Ann's laptop".to_owned(),
+            host_key: a_host_key(),
+            door: None,
+            relay: Some(url.to_string()),
+            device: DeviceId::new(),
+        };
+        let (reach, _) = here
+            .go_as(
+                &Revokes,
+                &machine,
+                &Seed([4; 32]),
+                false,
+                crate::going::Attempt::Normal,
+            )
+            .await
+            .unwrap();
+        let Reach::Away { why } = reach else {
+            panic!("{reach:?}");
+        };
+        assert!(
+            why.contains("If this device is still paired there"),
+            "{why}"
+        );
+        assert!(!why.contains("If this device is new"), "{why}");
+    }
+
+    /// #4970: a team's dial told that its machine is apart from this
+    /// network is not told to pair as a new one either.
+    #[tokio::test]
+    async fn a_team_s_machine_is_dialled_as_a_device_paired_apart() {
+        let (_, url, _relay) = iroh::test_utils::run_relay_server_with_access(
+            false,
+            Arc::new(Refuses(Duration::ZERO, crate::vouched::UNKNOWN)),
+        )
+        .await
+        .unwrap();
+        let dialler = Arc::new(Dialler::default());
+        let team = DialledTeam {
+            device: DeviceId::new(),
+            name: "Ann's laptop".to_owned(),
+        };
+        let refused = dialler
+            .port(
+                Seed([4; 32]),
+                &a_host_key(),
+                url.as_str(),
+                Some((team, true)),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::Forbidden, "{refused:?}");
+        assert!(
+            refused
+                .message
+                .contains("If this device is still paired there"),
+            "{refused:?}"
+        );
+        assert!(
+            !refused.message.contains("If this device is new"),
+            "{refused:?}"
+        );
+    }
+
     /// A device Banda's relay does not know is told what to do in plain
-    /// words; another relay's refusal keeps its own.
+    /// words: to pair where it may be new, and what one paired apart from
+    /// its network can do (#4970); another relay's refusal keeps its own.
     #[test]
     fn a_device_not_paired_is_told_to_pair_where_its_machine_is() {
         let url: RelayUrl = "https://relay.banda.so".parse().unwrap();
-        let unknown = refused(&url, "this relay does not know this key").message;
+        let unknown = refused(&url, crate::vouched::UNKNOWN, false).message;
         assert!(unknown.starts_with("That machine does not let this device in"));
         assert!(
-            !unknown.contains("relay") && !unknown.contains("key"),
+            unknown.contains("If this device is new, pair it"),
             "{unknown}"
         );
+        let apart = refused(&url, crate::vouched::UNKNOWN, true).message;
+        assert!(
+            apart.contains("If this device is still paired there"),
+            "{apart}"
+        );
+        assert!(!apart.contains("If this device is new"), "{apart}");
+        for said in [&unknown, &apart] {
+            assert!(!said.contains("relay") && !said.contains("key"), "{said}");
+        }
         let theirs: RelayUrl = "https://relay.team.example".parse().unwrap();
-        let elsewhere = refused(&theirs, "this relay does not know this key").message;
+        let elsewhere = refused(&theirs, crate::vouched::UNKNOWN, true).message;
         assert_eq!(
             elsewhere,
             "relay.team.example refuses this device (this relay does not know this key)"
         );
-        let other = refused(&url, "told again too soon").message;
+        let other = refused(&url, "told again too soon", true).message;
         assert_eq!(
             other,
             "relay.banda.so refuses this device (told again too soon)"
@@ -1575,10 +1687,12 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_refusal_after_the_wait_is_told_at_the_next_dial() {
         let late = Duration::from_millis(600);
-        let (_, url, _relay) =
-            iroh::test_utils::run_relay_server_with_access(false, Arc::new(Refuses(late)))
-                .await
-                .unwrap();
+        let (_, url, _relay) = iroh::test_utils::run_relay_server_with_access(
+            false,
+            Arc::new(Refuses(late, NOT_AUTHORIZED)),
+        )
+        .await
+        .unwrap();
         let dialler = Arc::new(Dialler {
             status_within: Some(Duration::from_millis(100)),
             ..Dialler::default()
@@ -1621,7 +1735,7 @@ pub(crate) mod tests {
                 iroh_relay::server::Access::Allow
             } else {
                 iroh_relay::server::Access::Deny {
-                    reason: Some("not authorized".to_owned()),
+                    reason: Some(NOT_AUTHORIZED.to_owned()),
                 }
             }
         }
