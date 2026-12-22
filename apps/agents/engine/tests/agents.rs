@@ -22328,6 +22328,7 @@ async fn a_moved_tasks_words_wait_in_it_until_it_goes_on() {
     carrier.moves_in(&work);
     let (home, _) = work.beside("Home").await;
     let (thread, before) = work.finish(None, "hello").await;
+    let side = work.side_chat(&thread).await.unwrap();
     carrier.steps.add_permits(8);
     let ask = json!({ "thread": thread, "project": home.project, "message": "go on" });
     let asked = work.call(work.person(), "agents.move_to", ask).await;
@@ -22337,6 +22338,11 @@ async fn a_moved_tasks_words_wait_in_it_until_it_goes_on() {
     }
     work.until_moving(&[]).await;
     assert_eq!(carrier.tries(), 1, "that it goes on, and no words");
+    let tab = home.thread(&side).await;
+    assert!(
+        !tab.held && tab.turns.is_empty(),
+        "only the Task gets the words"
+    );
     let view = home.thread(&thread).await;
     assert!(view.held, "held by its move: that it goes on is not heard");
     assert_eq!(view.turns.len(), before.turns.len() + 1);
