@@ -2,9 +2,9 @@
  * The card's geometry and visibility (ADR 0188). A hidden Pane stays
  * mounted and its Tile stops drawing (ADR 0088, decision 4).
  */
+import { remInPx } from "@banda/ui/lib/borders"
 import { boxOf } from "@banda/ui/lib/tile"
 import { AGENT_LEAST, type CardRoom, PANEL_LEAST, TILE_LEAST } from "./card"
-import { remInPx } from "./layout"
 import type { Entry } from "./model"
 
 /**

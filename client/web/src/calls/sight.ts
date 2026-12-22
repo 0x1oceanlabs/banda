@@ -27,9 +27,8 @@ export type Shows = (pane: PaneState) => string | null
  * screen (ADR 0087, decision 9). */
 const ON_SCREEN_SHARE = 0.5
 
-/** What of the workspace on screen shows: the share of each column inside
- * its Strip's clip, by its id, as the Tiling measures it (`shownOf`, in
- * `tiling/layout.ts`); none when nothing is measured. */
+/** The share of each column inside a measured clip, by id. A card
+ * says which Panes it drew instead. */
 export type Shown = () => ReadonlyMap<string, number> | undefined
 
 /** What the screen shows of the workspace on screen, past its model. */

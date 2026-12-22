@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react"
-import { remInPx } from "../tiling/layout"
+import { remInPx } from "@banda/ui/lib/borders"
 
 /**
  * Whether the window is narrower than the sidebar, `sidebar` rem wide, and

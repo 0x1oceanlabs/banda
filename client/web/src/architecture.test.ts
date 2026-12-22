@@ -1137,6 +1137,16 @@ const LAYOUT_MOTION = [
  * what only tests use. The look check reads the same (look.test.ts). */
 const drawing = drawingFiles(root)
 
+test("the sidebar and both card borders share capture and cancellation (#5054)", () => {
+  for (const file of ["sidebar/list/Edge.tsx", "next/Border.tsx"]) {
+    const code = readFileSync(join(app, "web/src", file), "utf8")
+    expect(code, file).toContain("useBorderDrag()")
+    expect(code, file).not.toMatch(
+      /setPointerCapture|lostpointercapture|addEventListener\(["']keydown/
+    )
+  }
+})
+
 /** What animates layout in each file that draws, by its path. */
 const moving = drawing.flatMap((file) =>
   layoutMotion(readFileSync(file, "utf8")).map(
@@ -1183,7 +1193,6 @@ const OWN_FRAMES: Record<string, number> = {
   "client/ui/src/components/code-file.tsx": 4,
   "client/ui/src/components/file-tree.tsx": 3,
   "client/ui/src/components/line-comment.tsx": 1,
-  "client/web/src/sidebar/list/Edge.tsx": 1,
   "client/web/src/titles/Title.tsx": 2,
 }
 

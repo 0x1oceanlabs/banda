@@ -106,7 +106,6 @@ function Sidebar({ docked, sides, ...shown }: SideProps) {
         onWidth={docked.setSidebarWidth}
         onHide={docked.hideSidebar}
         onHiding={docked.setHiding}
-        flush
         magnet={magnetOf(snap)}
       />
     </>
