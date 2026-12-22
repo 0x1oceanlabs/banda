@@ -402,16 +402,14 @@ it("the Agents' old profiles go at the start, and nothing beside them", async ()
   )
   try {
     await Effect.runPromise(forgetAgents(root))
-    expect(readdirSync(join(root, "Partitions")).sort()).toEqual(
-      [
-        "agents-0199A3C4-0000-7000-8000-000000000001",
-        "agents-0199a3c4-0000-7000-8000-000000000001-x",
-        linked,
-        "agents-0199a3c4-0000-7000-8000-000000000003",
-        "agents-work",
-        "browser",
-      ].sort()
-    )
+    expect(readdirSync(join(root, "Partitions")).sort()).toEqual([
+      "agents-0199A3C4-0000-7000-8000-000000000001",
+      "agents-0199a3c4-0000-7000-8000-000000000001-x",
+      linked,
+      "agents-0199a3c4-0000-7000-8000-000000000003",
+      "agents-work",
+      "browser",
+    ])
     // The Person's profile is whole, and so is what the link names.
     expect(existsSync(join(root, "Partitions", "browser", "Cookies"))).toBe(
       true
@@ -425,25 +423,29 @@ it("the Agents' old profiles go at the start, and nothing beside them", async ()
   }
 })
 
-it("with no Partitions folder the start goes on, and one that cannot go stays", async () => {
-  const bare = mkdtempSync(join(tmpdir(), "banda-partitions-"))
+it("with no Partitions folder the start goes on", async () => {
+  const bare = userData()
   await Effect.runPromise(forgetAgents(bare))
   rmSync(bare, { recursive: true })
-
-  // Root removes what it likes: only another account is held so.
-  if (process.getuid?.() === 0) return
-  const other = "agents-0199a3c4-0000-7000-8000-000000000004"
-  const root = userData(OLD, other)
-  const held = join(root, "Partitions", OLD, "Local Storage")
-  mkdirSync(held)
-  writeFileSync(join(held, "leveldb"), "")
-  chmodSync(held, 0o500)
-  try {
-    await Effect.runPromise(forgetAgents(root))
-    expect(existsSync(join(held, "leveldb"))).toBe(true)
-    expect(existsSync(join(root, "Partitions", other))).toBe(false)
-  } finally {
-    chmodSync(held, 0o700)
-    rmSync(root, { recursive: true, force: true })
-  }
 })
+
+// Root removes what it likes: only another account is held so.
+it.skipIf(process.getuid?.() === 0)(
+  "a profile that cannot go stays, and the others go",
+  async () => {
+    const other = "agents-0199a3c4-0000-7000-8000-000000000004"
+    const root = userData(OLD, other)
+    const held = join(root, "Partitions", OLD, "Local Storage")
+    mkdirSync(held)
+    writeFileSync(join(held, "leveldb"), "")
+    chmodSync(held, 0o500)
+    try {
+      await Effect.runPromise(forgetAgents(root))
+      expect(existsSync(join(held, "leveldb"))).toBe(true)
+      expect(existsSync(join(root, "Partitions", other))).toBe(false)
+    } finally {
+      chmodSync(held, 0o700)
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)

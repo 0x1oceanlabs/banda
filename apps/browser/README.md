@@ -41,7 +41,8 @@ PR.
     kept of an Agent's tab in a Pane's args, a tab that names its
     Project as `agents` or an address alone, is left out as the args
     are read (`readArgs`), and its profile, `persist:agents-<project>`,
-    attaches no page.
+    attaches no page: the window removes its folder as it starts
+    (`forgetAgents`, #2068).
   - Page dialogs are owned by `Dialogs` in main and drawn at the center of
     their page. Native callbacks, the prompt shim, the Person's bridge and
     Agent actions share a dialog ID; the first answer wins (ADR 0060).
