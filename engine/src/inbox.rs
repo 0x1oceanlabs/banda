@@ -50,20 +50,30 @@ pub(crate) struct Handed {
 
 impl Handed {
     /// What `module` says of `project` as it changes, each piece as a
-    /// frame of the stream; none before its part is built.
-    fn hear(&self, module: &'static str, project: ProjectId) -> Option<(Stream, Framed)> {
+    /// frame of the stream, and whether it is said only to one who may run
+    /// programs here, as what a terminal calls for is what a program
+    /// printed (`terminal.calls` asks `Run`); none before its part is built.
+    fn hear(&self, module: &'static str, project: ProjectId) -> Option<(Stream, Framed, bool)> {
         match module {
-            AGENTS => Some((self.doings.hear(project)?, |project, piece| Inbox::Doing {
-                project,
-                module: AGENTS.to_owned(),
-                piece,
-            })),
-            TERMINAL => Some((self.calls.hear(project)?, |project, list| Inbox::Listed {
-                project,
-                module: TERMINAL.to_owned(),
-                list,
-                takes: takes(),
-            })),
+            AGENTS => Some((
+                self.doings.hear(project)?,
+                |project, piece| Inbox::Doing {
+                    project,
+                    module: AGENTS.to_owned(),
+                    piece,
+                },
+                false,
+            )),
+            TERMINAL => Some((
+                self.calls.hear(project)?,
+                |project, list| Inbox::Listed {
+                    project,
+                    module: TERMINAL.to_owned(),
+                    list,
+                    takes: takes(),
+                },
+                true,
+            )),
             _ => None,
         }
     }
@@ -94,9 +104,6 @@ async fn follow(
 ) {
     let mut lists = Lists::open(kernel.machine());
     let mut heard = Heard::new(kernel.clone(), reader.person);
-    // What a terminal calls for is what a program printed: each piece is
-    // said as it is to one who may run programs here as it goes, as
-    // `terminal.calls` asks, and as none to one who may not.
     let reader = Arc::new(reader);
     // As their role changes, the stream ends, and what it said is said
     // anew as the window opens it again.
@@ -126,18 +133,22 @@ async fn follow(
             .filter(|project| !lists.listed().contains(project))
             .copied()
             .collect();
-        said.retain(|project, _| !gone.contains(project));
-        // What hears a Project that went has ended before it is said gone,
-        // so nothing it heard comes after.
-        let (ended, stay) = doing
-            .drain()
-            .partition(|((project, _), _)| gone.contains(project));
-        doing = stay;
-        for (_, hears) in ended {
-            hears.abort();
-            let _ = hears.await;
+        if !gone.is_empty() {
+            said.retain(|project, _| !gone.contains(project));
+            // What hears a Project that went has ended before it is said
+            // gone, so nothing it heard comes after.
+            let ended: Vec<_> = (doing.keys())
+                .filter(|(project, _)| gone.contains(project))
+                .copied()
+                .collect();
+            for key in ended {
+                if let Some(hears) = doing.remove(&key) {
+                    hears.abort();
+                    let _ = hears.await;
+                }
+            }
+            pieces.extend(gone.iter().map(|&project| Inbox::Gone { project }));
         }
-        pieces.extend(gone.iter().map(|&project| Inbox::Gone { project }));
         for (project, list) in listed {
             match said.get_mut(&project) {
                 Some(was) => pieces.extend(was.moved(project, list)),
@@ -180,8 +191,8 @@ async fn follow(
             {
                 continue;
             }
-            if let Some((pieces, framed)) = apps.hear(module, project) {
-                let asks = (module == TERMINAL).then(|| reader.clone());
+            if let Some((pieces, framed, asks)) = apps.hear(module, project) {
+                let asks = asks.then(|| reader.clone());
                 let hears = hear(pieces, project, framed, asks, says.clone());
                 doing.insert((project, module), tokio::spawn(hears));
             }
@@ -245,19 +256,20 @@ async fn hear(
     asks: Option<Arc<Reader>>,
     says: mpsc::Sender<serde_json::Value>,
 ) {
-    // None is said once while it stays none.
-    let mut none = false;
+    let none = json!(banda_terminal::model::Calls {
+        terminals: Vec::new()
+    });
+    // Said once while it stays none.
+    let mut said_none = false;
     while let Some(mut piece) = pieces.recv().await {
         if let Some(reader) = &asks {
-            let was = none;
-            none = !reader.runs().await;
-            if none && was {
+            let may = reader.runs().await;
+            if !may && said_none {
                 continue;
             }
-            if none {
-                piece = json!(banda_terminal::model::Calls {
-                    terminals: Vec::new()
-                });
+            said_none = !may;
+            if !may {
+                piece = none.clone();
             }
         }
         if says.send(json!(framed(project, piece))).await.is_err() {

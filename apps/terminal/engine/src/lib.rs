@@ -86,6 +86,9 @@ pub const SETTINGS: [banda_look::SettingsFile; 1] =
 /// The most a window types at once.
 const AT_ONCE: usize = 64 * 1024;
 
+/// Every Project's open terminals, by their IDs.
+type Opened = Arc<Mutex<HashMap<TerminalId, Arc<Terminal>>>>;
+
 #[derive(Default)]
 pub struct Terminals {
     /// Every Project's open terminals: each Project's `running` counts
@@ -361,9 +364,6 @@ fn calls_of(open: Opened, fronts: watch::Receiver<()>, project: ProjectId) -> St
 /// terminal part says where it keeps them as it is built.
 #[derive(Clone, Default)]
 pub struct HeardCalls(Arc<OnceLock<(Opened, watch::Receiver<()>)>>);
-
-/// Every Project's open terminals, by their IDs.
-type Opened = Arc<Mutex<HashMap<TerminalId, Arc<Terminal>>>>;
 
 impl HeardCalls {
     /// Hears what `terminals` keeps. The first holds: an engine builds one.
