@@ -297,11 +297,12 @@ The door takes no first ask in the last fifteen seconds of an
 invitation for the owner's own device. It waits up to fifteen seconds
 for its relay to take the device's key before it answers, and less
 near the end, so the answer reaches the device while its pass still
-works. It stops naming the pass when the
-device comes in by its own key or its invitation expires, whichever
-comes first. Devices have priority. A waiting invitation needs room
-for its pass and for the device it lets in. The log says once when
-passes are left out. A device they are for
+works. A device whose answer was lost all the same comes in by its own
+key, which the relay has by then, and the door tells it who it is. It
+stops naming the pass when the device comes in by its own key or its
+invitation expires, whichever comes first. Devices have priority. A
+waiting invitation needs room for its pass and for the device it lets
+in. The log says once when passes are left out. A device they are for
 pairs on the machine's network or tailnet, as one with a role does.
 The relay hears of no member's device yet (#4970).
 
