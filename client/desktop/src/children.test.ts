@@ -31,11 +31,14 @@ import {
 } from "@banda/contract"
 import { windowKey } from "./key"
 import { Program } from "./program"
-import { script } from "./testing"
+import { script, soon } from "./testing"
 
 /** A spawner whose programs end as `ends` says for their nth run, and
  * which notes when each started. */
-function fakeSpawner(ends: (run: number) => Effect.Effect<number>) {
+function fakeSpawner(
+  ends: (run: number) => Effect.Effect<number>,
+  first?: (run: number) => string
+) {
   const starts: number[] = []
   const spawner = ChildProcessSpawner.make(() =>
     Effect.gen(function* () {
@@ -47,7 +50,9 @@ function fakeSpawner(ends: (run: number) => Effect.Effect<number>) {
         isRunning: Effect.succeed(true),
         kill: () => Effect.void,
         stdin: Sink.drain,
-        stdout: Stream.empty,
+        stdout: first
+          ? Stream.make(Buffer.from(first(run) + "\n"))
+          : Stream.empty,
         stderr: Stream.empty,
         all: Stream.empty,
         getInputFd: () => Sink.drain,
@@ -304,6 +309,94 @@ const keyedOwn = (door: string) => {
   )
 }
 
+const openClient = () =>
+  vi.spyOn(Client.prototype, "watch").mockImplementation((hear) => {
+    hear({ state: "open", boot: "test", engine: "test", modules: [] })
+    return () => {}
+  })
+
+for (const result of ["success", "refusal"] as const)
+  it.live(
+    `a late pairing ${result} from a previous run cannot replace the current engine's door or device (#3079)`,
+    () =>
+      Effect.gen(function* () {
+        const stop = yield* Deferred.make<number>()
+        const end = yield* Deferred.make<number>()
+        const { spawner } = fakeSpawner(
+          (run) => Deferred.await(run === 0 ? stop : end),
+          (run) =>
+            JSON.stringify({
+              protocol: 1,
+              port: 1,
+              secret: "test",
+              window: "/w",
+              door: 5500 + run,
+              host_key: "host-" + run,
+            })
+        )
+        const program = script("")
+        const key = windowKey(dirname(program))
+        const device = (id: string) => ({
+          id,
+          name: "Window",
+          kind: "desktop" as const,
+          key: key.public,
+          added_at: 1,
+          here: true,
+        })
+        let answer!: () => void
+        const late = new Promise<ReturnType<typeof device>>((done, fail) => {
+          answer = () =>
+            result === "success"
+              ? done(device("old"))
+              : fail(new Error("old run"))
+        })
+        const watch = openClient()
+        const command = vi
+          .spyOn(Client.prototype, "command")
+          .mockReturnValueOnce(late)
+          .mockReturnValueOnce(late)
+          .mockResolvedValueOnce(device("new"))
+        yield* Effect.gen(function* () {
+          const own = yield* OwnEngine
+          yield* soon(() => expect(command).toHaveBeenCalledTimes(1))
+          yield* own.pair
+          yield* soon(() => expect(command).toHaveBeenCalledTimes(2))
+          yield* Deferred.succeed(stop, 3)
+          expect(yield* Effect.flip(own.reached)).toBeInstanceOf(EngineStopped)
+          yield* own.start
+          const current = {
+            url: "ws://127.0.0.1:5501/ws",
+            door: { device: "new", hostKey: "host-1" },
+          }
+          expect(yield* own.reached).toEqual(current)
+          // Both answers from the first run, on start and on request,
+          // reach main after the next run has paired the window.
+          answer()
+          yield* Effect.yieldNow
+          expect(yield* own.reached).toEqual(current)
+          expect((yield* own.here).state).toBe("live")
+        }).pipe(
+          Effect.ensuring(Deferred.succeed(end, 0)),
+          Effect.provide(
+            engineLayer(Effect.succeed(Option.none()), {}, () => {}, key).pipe(
+              Layer.provide(Program.layer({ program })),
+              Layer.provide(
+                Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner)
+              ),
+              Layer.provide(NodeServices.layer)
+            )
+          ),
+          Effect.ensuring(
+            Effect.sync(() => {
+              watch.mockRestore()
+              command.mockRestore()
+            })
+          )
+        )
+      })
+  )
+
 it.live(
   "the window logs each retry of the same pairing refusal without the engine's secret or key",
   () =>
@@ -319,10 +412,7 @@ it.live(
       const spies = [
         vi.spyOn(console, "info").mockImplementation(said),
         vi.spyOn(console, "error").mockImplementation(said),
-        vi.spyOn(Client.prototype, "watch").mockImplementation((hear) => {
-          hear({ state: "open", engine: "test", boot: "test", modules: [] })
-          return () => {}
-        }),
+        openClient(),
         vi.spyOn(Client.prototype, "command").mockRejectedValue(refused),
       ]
       try {
