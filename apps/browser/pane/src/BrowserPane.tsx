@@ -9,7 +9,6 @@
  */
 import {
   type ReactNode,
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -388,10 +387,6 @@ export type TabsProps = {
     { getting: boolean; driven: boolean; onStop: () => void } | undefined
 }
 
-/** A machine as the directory shows it: its name, and whether it is
- * there. */
-export type At = NonNullable<ReturnType<typeof useMachineOf>>["shown"]
-
 /** Back, Forward and Reload. */
 type Step = "back" | "forward" | "reload"
 
@@ -545,16 +540,7 @@ function Browser({
     close,
   })
   const body = there ?? person.body
-  const keep = person.body.held
-  const place = there?.held
-  const held = useCallback(
-    (element: HTMLDivElement | null) => {
-      keep(element)
-      place?.(element)
-    },
-    [keep, place]
-  )
-
+  const { held } = body
   // A tile that takes the focus gives it to its tab, or to the address;
   // so does a tab that comes to show. The first address typed in a tab
   // made its page: it takes the keys.
@@ -568,7 +554,7 @@ function Browser({
     if (!switched && root.current?.contains(document.activeElement)) return
     if (!body.focus()) address.current?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as the tab or the focus changes
-  }, [focused, body.made, tab.id, tab.machine])
+  }, [focused, body.made, tab.id])
 
   const open = (typed: string) => body.open(addressOf(typed, settings.search))
 

@@ -5,8 +5,13 @@
  * bridge (`./host`, `./desktop`) or `electron`. A type is no value: an
  * `import type` names nothing at run time.
  */
-import { existsSync, readFileSync } from "node:fs"
-import { basename, dirname, join, relative } from "node:path"
+import { readFileSync } from "node:fs"
+import { basename, dirname, isAbsolute, join, relative } from "node:path"
+import {
+  beyond,
+  valuesTaken,
+  workspaceResolver,
+} from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 
 const FOLDER = import.meta.dirname
@@ -14,22 +19,7 @@ const FOLDER = import.meta.dirname
 const START = join(FOLDER, "MachineTab.tsx")
 /** What the machine's side may not reach. */
 const ELECTRONS = new Set(["pages", "host", "desktop"])
-
-/** The modules `source` loads at run time: every import and re-export
- * but `import type` and `export type`. */
-function valueImports(source: string): string[] {
-  return [
-    ...source.matchAll(
-      /^(?:import|export)\s+(?!type\b)(?:[^"';]*?\bfrom\s*)?["']([^"']+)["']/gm
-    ),
-  ].map((match) => match[1]!)
-}
-
-/** The file a relative `name` of `from` is. */
-function fileOf(from: string, name: string): string | undefined {
-  const base = join(dirname(from), name)
-  return [`${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find(existsSync)
-}
+const resolve = workspaceResolver(join(FOLDER, "../../../.."))
 
 /** Files the machine's side reaches that still reach the Person's pages,
  * each with its reason, which go with #5160.
@@ -42,32 +32,34 @@ const CROSSING: [string, string][] = [
   // A page's icon, beside the tabs' row, which reads the Person's pages.
   ["TabsInView.tsx", "#5160"],
 ]
-const ALLOWED = new Set(CROSSING.map(([at]) => at))
 
 test("a machine's tab reaches no value of the Person's pages", () => {
   const seen = new Set<string>()
-  const crossing: string[] = []
-  const listed = new Set<string>()
+  /** Each file that reaches them, and what it reaches. */
+  const crossing = new Map<string, string[]>()
   const walk = (file: string) => {
     if (seen.has(file)) return
     seen.add(file)
-    const at = relative(FOLDER, file)
-    for (const name of valueImports(readFileSync(file, "utf8"))) {
-      const electron =
-        name === "electron" ||
-        (name.startsWith(".") && ELECTRONS.has(basename(name)))
-      if (electron) {
-        if (ALLOWED.has(at)) listed.add(at)
-        else crossing.push(`${at}: ${name}`)
+    const source = readFileSync(file, "utf8")
+    for (const [module, names] of Object.entries(valuesTaken(source, file))) {
+      // A module it takes nothing of but types loads nothing.
+      if (names.length === 0) continue
+      const near = isAbsolute(module)
+      if (module === "electron" || (near && ELECTRONS.has(basename(module)))) {
+        const at = relative(FOLDER, file)
+        crossing.set(at, [...(crossing.get(at) ?? []), basename(module)])
         continue
       }
-      if (!name.startsWith(".")) continue
-      const next = fileOf(file, name)
+      const next = near && resolve(`./${relative(dirname(file), module)}`, file)
       if (next) walk(next)
     }
   }
   walk(START)
-  expect(crossing).toEqual([])
+  const found = [...crossing.keys()]
+  const listed = CROSSING.map(([at]) => at)
+  expect(
+    beyond(found, listed).map((at) => `${at}: ${crossing.get(at)!.join(", ")}`)
+  ).toEqual([])
   // A crossing gone leaves the list.
-  expect([...ALLOWED].filter((at) => !listed.has(at))).toEqual([])
+  expect(beyond(listed, found)).toEqual([])
 })
