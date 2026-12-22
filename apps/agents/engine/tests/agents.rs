@@ -27935,6 +27935,11 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
         home.until_waits(task, 1).await;
         home.asks(task, "Ship it?").await;
     }
+    // The plain one waits on the fork too, whose title its card names.
+    let its = Participant::Agent(home.listed(&plain).await.agent);
+    let on = json!({ "task": forked });
+    home.call(its, "agents.wait", on).await.unwrap();
+    let on_fork = home.until_waits(&plain, 2).await.waits[1].label.clone();
     let work = &work;
     // Home's cards, as another Project is shown them.
     let of_home = &json!(home.project);
@@ -27955,6 +27960,8 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
     let shown = cards(agent_of(&va)).await;
     assert_eq!(shown.len(), 2, "{shown:?}");
     assert!(whole(&shown[&plain]), "{shown:?}");
+    let on = json!(["#7", "a Task of another Project"]);
+    assert_eq!(shown[&plain]["waits_on"], on, "{shown:?}");
     let found = |card: &Value| {
         assert!(more.iter().all(|line| card.get(line).is_none()), "{card}");
         assert_eq!(card["title"], theirs_named, "{card}");
@@ -27974,6 +27981,7 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
     for one in [&plain, &theirs] {
         assert!(whole(&shown[one]), "{shown:?}");
     }
+    assert_eq!(shown[&plain]["waits_on"], json!(["#7", on_fork]));
     // An Agent of its own Project reads it whole too.
     let one = json!({ "short": true, "task": theirs });
     let its = Participant::Agent(home.listed(&plain).await.agent);
