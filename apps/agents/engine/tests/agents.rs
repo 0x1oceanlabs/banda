@@ -13772,13 +13772,20 @@ async fn a_task_is_deleted_with_its_side_chats_once_they_rest() {
     assert_eq!(gone.code, Code::NotFound);
 }
 
+/// A Project move starts a new Harness process. Let both read the same
+/// sessions, as they do on one machine.
+async fn keeps_sessions_in(root: &Path) -> World {
+    let sessions = root.join("fake-sessions");
+    let env = [("FAKE_AGENT_SESSIONS", sessions.to_str().unwrap())];
+    World::new_with(root, Agents::new(harnesses_with(&env))).await
+}
+
 /// The Task's sessions and every tab go together, including one that
 /// has not yet forked at a reply. Only the Task appears in the list.
 #[tokio::test]
 async fn a_task_moves_with_its_side_chats_and_their_sessions() {
-    let (root, sessions) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let env = [("FAKE_AGENT_SESSIONS", sessions.path().to_str().unwrap())];
-    let work = World::new_with(root.path(), Agents::new(harnesses_with(&env))).await;
+    let root = tempfile::tempdir().unwrap();
+    let work = keeps_sessions_in(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let person = work.person();
     let (task, _) = work.finish(None, "remember apples").await;
@@ -13911,7 +13918,7 @@ async fn a_side_chat_can_move_with_a_session_the_task_used_before_a_switch() {
 #[tokio::test]
 async fn an_unopened_side_chat_moves_even_when_its_task_cleared_the_source_session() {
     let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
+    let work = keeps_sessions_in(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let (task, _) = work.finish(None, "remember apples").await;
     let old = work.side_chat(&task).await.unwrap();
@@ -13939,8 +13946,8 @@ async fn an_unopened_side_chat_moves_even_when_its_task_cleared_the_source_sessi
         !read.contains("remember later") && !read.contains("pears"),
         "{read}"
     );
-    let (_, read) = ask_read(&home, &side).await;
-    assert!(!read.contains("apples"), "{read}");
+    let (_, fresh) = home.finish(Some(&side), "what do you remember").await;
+    assert_eq!(last_reply(&fresh), "message: I remember: pears.");
 }
 
 #[tokio::test]
