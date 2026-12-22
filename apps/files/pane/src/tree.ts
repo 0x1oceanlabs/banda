@@ -149,6 +149,9 @@ export function onlyFolder(
   entries: readonly Entry[],
   showing: Showing
 ): string | null {
+  // The top has no row to join. Listing it again must leave its child
+  // as the Person left it (#3031).
+  if (folder === "") return null
   const shown = shownOf(entries, showing)
   const [only] = shown
   return shown.length === 1 && isFolder(only) ? `${folder}${only.name}/` : null

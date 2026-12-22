@@ -76,7 +76,8 @@ the same PR.
     folder listed as it opens, a folder of one folder as one row, what git
     ignores greyed, dotfiles on Ctrl+Shift+., git's marks from the git
     module's `git.watch` where the folder is in the Project, the open
-    folders watched with `files.watch`;
+    folders watched with `files.watch`. The top has no row of its own,
+    so listing it again leaves its only folder open or folded as it was.
   - typing filters it with `files.find`, the matches under their folders.
 
   Its keys are its own, with Ctrl (⌘), never the mod; each is also an
