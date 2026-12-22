@@ -23,9 +23,10 @@ use tokio::sync::watch;
 /// takes them.
 const MACHINES_MOST: usize = 64;
 pub(crate) const DEVICES_MOST: usize = 448;
-// Banda's relay reads at most eight passes, each for five minutes at
-// most: a machine never has more invitations open, nor for longer.
-const _: () = assert!(crate::INVITED_MOST <= 8 && crate::INVITED_FOR <= 5 * 60 * 1000);
+/// The most passes one telling names, as Banda's relay takes them, each
+/// for five minutes at most: no invitation is open for longer.
+const PASSES_MOST: usize = 8;
+const _: () = assert!(crate::INVITED_FOR <= 5 * 60 * 1000);
 
 /// A pass on the wire: its key, then the milliseconds it has left.
 const PASS_BYTES: usize = 32 + 8;
@@ -247,7 +248,8 @@ impl Paired {
         // One a device asks by now comes before one no device has used.
         waiting.sort_by_key(|one| one.used_by.is_none());
         let room = DEVICES_MOST.saturating_sub(devices.len());
-        let shown = paired.len().min(room) + room.saturating_sub(paired.len()) / 2;
+        let shown =
+            (paired.len().min(room) + room.saturating_sub(paired.len()) / 2).min(PASSES_MOST);
         let left = (paired.len() + waiting.len()).saturating_sub(shown);
         let passes = paired
             .into_iter()
@@ -517,6 +519,30 @@ mod tests {
         arc.add_as(crate::tests::add(&key, "Phone"), None, arc.0.owner)
             .unwrap();
         assert_eq!(arc.vouches().devices.len(), DEVICES_MOST);
+    }
+
+    /// A clock set back can leave more invitations open than the relay
+    /// reads passes: the rest wait, and the telling is still taken.
+    #[test]
+    fn no_more_passes_than_the_relay_reads() {
+        let (_at, arc) = crate::joining::tests::machine();
+        let invite = || arc.invite(None, arc.0.owner, None, None).unwrap().0;
+        let first = invite();
+        for _ in 1..crate::INVITED_MOST {
+            invite();
+        }
+        let until = |set: Option<i64>| {
+            let mut list = arc.0.invitations.lock().unwrap();
+            let one = list.iter_mut().find(|one| one.id == first).unwrap();
+            // Used, and not answered yet: kept past its time.
+            one.used_by = Some(URL_SAFE_NO_PAD.encode([9; 32]));
+            std::mem::replace(&mut one.until, set.unwrap_or(now_ms() - 1))
+        };
+        let was = until(None);
+        invite();
+        until(Some(was));
+        let told = arc.vouches();
+        assert_eq!((told.passes.len(), told.passes_left), (PASSES_MOST, 1));
     }
 
     /// Open invitations' passes fill what the network's devices leave of
