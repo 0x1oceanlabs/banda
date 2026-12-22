@@ -1,0 +1,61 @@
+---
+import Page from "@/layouts/Page.astro"
+import Snippet from "@/components/Snippet.astro"
+---
+
+<Page>
+  <div class="wrap leadin">
+    <div class="kicker">Docs　 /　 Agents</div>
+    <h1 class="headline">Bring your own agent.</h1>
+    <p class="intro">
+      Banda can talk to agents that speak the Agent Client Protocol. Start with
+      the launch instructions from the agent’s author.
+    </p>
+  </div>
+  <div class="wrap reading">
+    <section>
+      <h2>01　Install it.</h2>
+      <div>
+        <p>
+          Install the agent or its ACP adapter on the machine where the Task
+          will run. Sign in there if required. Find its ACP launch command. A
+          plain chat CLI may need a separate adapter.
+        </p>
+        <a class="goa" href="https://agentclientprotocol.com/">
+          Read the protocol <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </section>
+    <section>
+      <h2>02　Connect it.</h2>
+      <div>
+        <p>
+          In Banda, open Settings → Agents → Add an Agent. Enter the launch
+          command for the ACP integration. Keep credentials out of the command.
+        </p>
+      </div>
+    </section>
+    <section>
+      <h2>03　Test a Task.</h2>
+      <div>
+        <p>Open an empty Project and start a Task with the new agent.</p>
+        <Snippet
+          text={
+            "Reply with the word “hello”. Do not run tools or change files."
+          }
+        />
+        <p>
+          If nothing starts, confirm the executable is available to Banda on
+          that machine, check the sign-in and verify the command starts ACP
+          mode.
+        </p>
+      </div>
+    </section>
+  </div>
+  <div class="wrap onward">
+    <h2 class="headline">Now make something.</h2>
+    <a class="pill" href="/docs/first-task/">
+      First Task <span aria-hidden="true">→</span>
+    </a>
+  </div>
+</Page>

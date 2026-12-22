@@ -1,0 +1,155 @@
+---
+import MiniSite from "@/components/MiniSite.astro"
+---
+
+<svg
+  class="drawing seam"
+  viewBox="0 0 1440 90"
+  aria-hidden="true"
+  fill="none"
+  stroke-linejoin="round"
+  stroke-linecap="round"
+>
+  <g fill="#0e0e1e" filter="url(#wob)">
+    <path d="M-25 46Q160 15 430 25T925 20T1470 33V108H-25Z" />
+    <path d="M704 45V14" stroke="#0e0e1e" stroke-width="15" />
+  </g>
+  <g stroke-width="8" filter="url(#wob)">
+    <path d="M188 10V70" stroke="#f08a24" />
+    <path d="M1278 11V54" stroke="#2550c9" />
+    <path d="M334 5V34" stroke="#f2f1ed" />
+  </g>
+</svg>
+<section class="studio" id="try">
+  <div class="wrap">
+    <div class="duo studiohead">
+      <div>
+        <div class="kicker">01　 /　 Change agents</div>
+        <h2 class="headline">
+          We broke up.
+          <br /> I kept the files.
+        </h2>
+      </div>
+      <p class="intro">
+        Claude Code made a homepage for your computer. Give it a name, then ask
+        Codex to turn out the lights. Same Task. Same file.
+      </p>
+    </div>
+    <div class="dark lab" data-no-md>
+      <div class="labtop">
+        <img width="32" height="32" src="/favicon.svg" alt="" />
+        <strong>My computer</strong>
+        <span> personal-site</span>
+        <small>Scripted demo</small>
+      </div>
+      <div class="twopanes">
+        <div class="leftpane">
+          <div class="barline">
+            <i></i> Make a homepage <span id="who">Claude Code</span>
+          </div>
+          <div class="chat">
+            <div class="note">
+              Make my computer its own little corner of the internet.
+            </div>
+            <b>Claude Code</b>
+            <p>
+              I made <code>index.html</code>. What’s your computer called?
+            </p>
+            <label>
+              Computer name
+              <input
+                id="nickname"
+                disabled
+                value="Potato"
+                maxlength="16"
+                spellcheck="false"
+                autocomplete="off"
+              />
+            </label>
+            <div id="handoff" hidden>
+              <b>Codex</b>
+              <p>Added a night sky to the same file. The name stays.</p>
+            </div>
+          </div>
+          <div class="chooser" hidden>
+            <button type="button" class="pill" id="swap">
+              Switch to Codex　→
+            </button>
+          </div>
+        </div>
+        <div class="rightpane">
+          <div class="barline">
+            <i></i>index.html<span id="day">Day</span>
+          </div>
+          <MiniSite />
+          <div class="saveas">
+            1 file　·　Works offline{" "}
+            <button type="button" class="minibtn" id="save" hidden>
+              Keep the file ↓
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="labfoot">
+      <small>This demo runs in your browser. No AI requests.</small>
+      <a class="goa" href="/agents/">
+        How the handoff works <span aria-hidden="true">→</span>
+      </a>
+      <a class="goa" href="/workspace/">
+        Tour the workspace <span aria-hidden="true">→</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<script>
+  import styles from "../styles/mini.css?raw"
+  const name = document.querySelector<HTMLInputElement>("#nickname")!
+  const preview = document.querySelector<HTMLElement>(".lab .tiny")!
+  const original = preview.cloneNode(true) as HTMLElement
+  const save = document.querySelector<HTMLButtonElement>("#save")!
+  const swap = document.querySelector<HTMLButtonElement>("#swap")!
+  function rename() {
+    preview.querySelector("[data-pet]")!.textContent =
+      name.value.trim() || "Potato"
+  }
+  name.disabled = false
+  name.addEventListener("input", rename)
+  rename()
+  swap.parentElement!.hidden = false
+  swap.addEventListener("click", () => {
+    const night = preview.classList.toggle("nite")
+    document.querySelector("#day")!.textContent = night ? "Night" : "Day"
+    document.querySelector("#who")!.textContent = night
+      ? "Codex"
+      : "Claude Code"
+    document.querySelector<HTMLElement>("#handoff")!.hidden = !night
+    swap.textContent = night ? "Back to Claude Code ↶" : "Switch to Codex →"
+    if (matchMedia("(max-width:700px)").matches)
+      preview.parentElement!.scrollIntoView({ block: "center" })
+  })
+  save.hidden = false
+  save.addEventListener("click", () => {
+    // Serialize the drawing, with the name as a text node. The export needs
+    // neither the rest of the site nor a script to reopen it.
+    original.classList.toggle("nite", preview.classList.contains("nite"))
+    original.querySelector("[data-pet]")!.textContent =
+      preview.querySelector("[data-pet]")!.textContent
+    const file = new Blob(
+      [
+        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>My personal homepage</title><style>body{margin:0}.tiny{min-height:100svh;padding-block:2rem!important}.tiny .pc{max-width:660px}</style><style>',
+        styles,
+        "</style><body>",
+        original.outerHTML,
+        "</body></html>",
+      ],
+      { type: "text/html;charset=utf-8" }
+    )
+    const link = document.createElement("a")
+    link.href = URL.createObjectURL(file)
+    link.download = "index.html"
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+  })
+</script>

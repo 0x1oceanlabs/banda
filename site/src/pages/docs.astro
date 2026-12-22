@@ -1,0 +1,79 @@
+---
+import Page from "@/layouts/Page.astro"
+import { guide } from "@/lib/site"
+---
+
+<Page>
+  <div class="wrap leadin">
+    <div class="kicker">Documentation　 /　 Index</div>
+    <h1 class="headline">
+      What are you
+      <br /> trying to do?
+    </h1>
+    <p class="intro">
+      Start with one folder or plan a rollout on your team’s server.
+    </p>
+  </div>
+  <div class="wrap indexlist">
+    <div class="rule">
+      <a class="rowlink" href="/install/">
+        Install Banda <span aria-hidden="true">→</span>
+      </a>
+      <p>macOS, Linux and Windows</p>
+    </div>
+    <div class="rule">
+      <a class="rowlink" href="/docs/first-task/">
+        Make a first Task <span aria-hidden="true">→</span>
+      </a>
+      <p>A one-file homepage</p>
+    </div>
+    <div class="rule">
+      <a class="rowlink" href="/workspace/">
+        Learn the workspace <span aria-hidden="true">→</span>
+      </a>
+      <p>Panes, Tasks and Inbox</p>
+    </div>
+    <div class="rule">
+      <a class="rowlink" href="/docs/acp/">
+        Add an ACP agent <span aria-hidden="true">→</span>
+      </a>
+      <p>Use another provider</p>
+    </div>
+    <div class="rule">
+      <a class="rowlink" href="/machines/">
+        Connect a computer <span aria-hidden="true">→</span>
+      </a>
+      <p>Run Tasks remotely</p>
+    </div>
+    <div class="rule">
+      <a class="rowlink" href="/teams/">
+        Share a team server <span aria-hidden="true">→</span>
+      </a>
+      <p>Requirements and access</p>
+    </div>
+    <div class="rule">
+      <a class="rowlink" href="/data/">
+        Trace your data <span aria-hidden="true">→</span>
+      </a>
+      <p>Providers and telemetry</p>
+    </div>
+    <div class="rule">
+      <a class="rowlink" href="/for-agents/">
+        Evaluate with an agent <span aria-hidden="true">→</span>
+      </a>
+      <p>Sources, prompts and Markdown</p>
+    </div>
+    <div class="rule">
+      <a class="rowlink" href={guide("docs/sdk/guidelines.md")}>
+        Build a Banda App <span aria-hidden="true">↗</span>
+      </a>
+      <p>SDK guidelines</p>
+    </div>
+    <div class="rule">
+      <a class="rowlink" href={guide("docs/architecture.md")}>
+        Read the architecture <span aria-hidden="true">↗</span>
+      </a>
+      <p>How the pieces fit together</p>
+    </div>
+  </div>
+</Page>

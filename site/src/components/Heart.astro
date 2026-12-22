@@ -1,0 +1,44 @@
+---
+import PaintedFriend from "@/components/PaintedFriend.astro"
+---
+
+<svg
+  class="drawing"
+  viewBox="0 0 640 480"
+  aria-hidden="true"
+  fill="none"
+  stroke-linejoin="round"
+  stroke-linecap="round"
+>
+  <path
+    d="M320 58C243 -6 109 15 71 123C21 280 212 340 306 441L373 386L293 326L361 262L282 186L349 126Z"
+    fill="#e9452d"
+    filter="url(#wob)"
+  />
+  <path
+    d="M346 53Q504 -45 574 121Q623 232 399 377L327 326L391 258L309 184L379 125Z"
+    fill="#e9452d"
+    filter="url(#wob)"
+  />
+  <g transform="translate(140 214) rotate(-19) scale(1)">
+    <PaintedFriend state="working" />
+  </g>
+  <g transform="translate(478 193) rotate(19) scale(1.06)">
+    <PaintedFriend state="asks" />
+  </g>
+  <path
+    transform="translate(563 49) scale(0.86)"
+    fill="#ffdf38"
+    d="M0 -28 Q2 -4 23 0 Q2 4 0 28 Q-4 3 -23 0 Q-3 -4 0 -28Z"
+  />
+  <path
+    transform="translate(64 78) scale(1.4)"
+    fill="#ffdf38"
+    d="M0 -28 Q2 -4 23 0 Q2 4 0 28 Q-4 3 -23 0 Q-3 -4 0 -28Z"
+  />
+  <path
+    transform="translate(524 340) scale(0.7)"
+    fill="#ffdf38"
+    d="M0 -28 Q2 -4 23 0 Q2 4 0 28 Q-4 3 -23 0 Q-3 -4 0 -28Z"
+  />
+</svg>

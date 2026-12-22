@@ -1,0 +1,129 @@
+---
+import Page from "@/layouts/Page.astro"
+import Receipt from "@/components/Receipt.astro"
+import { guide } from "@/lib/site"
+---
+
+<Page>
+  <section class="chapter sun">
+    <div class="wrap duo">
+      <div>
+        <div class="kicker">Data　 /　 The desktop app</div>
+        <h1 class="headline">
+          What leaves
+          <br /> the building?
+        </h1>
+        <p class="intro">
+          An agent working on your machine can still send requests to a
+          provider. Follow a file through one example Task.
+        </p>
+        <div class="acts">
+          <a class="pill" href="/ask.md" data-ask-agent="0">
+            Ask your agent ↗
+          </a>
+          <a class="goa" href={guide("docs/sharing.md")}>
+            All sharing events <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </div>
+      <div class="illustration">
+        <Receipt />
+      </div>
+    </div>
+  </section>
+  <div class="wrap test">
+    <div>
+      <div class="kicker">Example　 /　 index.html</div>
+      <h2 class="headline">Follow a file.</h2>
+      <p>See what each action can send.</p>
+    </div>
+    <div>
+      <div class="filters" hidden role="group" aria-label="Trace an action">
+        <button type="button" class="minibtn">
+          Open
+        </button>
+        <button type="button" class="minibtn">
+          Ask
+        </button>
+        <button type="button" class="minibtn">
+          Switch
+        </button>
+        <button type="button" class="minibtn">
+          Share
+        </button>
+      </div>
+      <div id="trace" aria-live="polite">
+        <p class="verdict">
+          Project → Your machine. The file lives in the Project folder on the
+          computer running this Task.
+        </p>
+        <p class="verdict">
+          Task → Provider. Ask an agent to edit the file and it may include your
+          prompt and file contents in a request.
+        </p>
+        <p class="verdict">
+          Banda → Next agent. Selected history can become context for a
+          different provider. The file stays in the Project.
+        </p>
+        <p class="verdict">
+          Settings → Sharing. Optional usage reports go to PostHog. Turning
+          reports off does not disable agent requests.
+        </p>
+      </div>
+    </div>
+  </div>
+  <div class="wrap reading">
+    <section>
+      <h2>On your machine</h2>
+      <div>
+        <p>
+          The Project folder holds the files. Banda keeps the Task’s history on
+          the machine running it. On a shared server, that means the server.
+          Review who can run programs there.
+        </p>
+        <a
+          class="goa"
+          href={guide(
+            "docs/adr/0179-a-machine-has-members-and-a-role-says-what-each-may-do.md"
+          )}
+        >
+          Team access <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </section>
+    <section>
+      <h2>Outside Banda</h2>
+      <div>
+        <p>
+          A provider can receive prompts, file contents and tool output through
+          its agent. The browser contacts sites you open. Commands an agent runs
+          can also use the network. Check the provider’s terms and your own
+          network policies.
+        </p>
+      </div>
+    </section>
+    <section>
+      <h2>What Banda reports</h2>
+      <div>
+        <p>
+          Optional usage counts and problem reports go to PostHog in the US.
+          Inspect the sent events in Settings → Sharing. Read any issue you
+          submit before sending it.
+        </p>
+        <a class="goa" href={guide("docs/sharing.md")}>
+          See each field <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </section>
+  </div>
+  <div class="wrap onward">
+    <h2 class="headline">Still unsure?</h2>
+    <a class="pill" href="/for-agents/">
+      Give your agent the facts <span aria-hidden="true">→</span>
+    </a>
+  </div>
+  <script>
+    import { selectPanel } from "../lib/panels"
+    selectPanel("#trace p", 0)
+  </script>
+</Page>

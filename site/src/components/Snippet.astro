@@ -1,0 +1,35 @@
+---
+interface Props {
+  text: string
+}
+---
+
+<div class="snippet">
+  <pre>{Astro.props.text}</pre>
+  <button type="button" class="minibtn" data-copy hidden>
+    Copy
+  </button>
+</div>
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-copy]"
+  )) {
+    const code = button.previousElementSibling!
+    button.hidden = false
+    let reset = 0
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? "")
+        button.textContent = "Copied"
+      } catch {
+        const range = document.createRange()
+        range.selectNodeContents(code)
+        getSelection()?.removeAllRanges()
+        getSelection()?.addRange(range)
+        button.textContent = "Selected"
+      }
+      clearTimeout(reset)
+      reset = window.setTimeout(() => (button.textContent = "Copy"), 1800)
+    })
+  }
+</script>

@@ -1,0 +1,70 @@
+---
+import { repo } from "../lib/site"
+const sections = [
+  ["/workspace/", "Tour"],
+  ["/agents/", "Agents"],
+  ["/machines/", "Machines"],
+  ["/teams/", "Teams"],
+  ["/data/", "Your data"],
+  ["/docs/", "Docs"],
+] as const
+---
+
+<header class="wrap nav clubnav">
+  <a class="word" href="/" aria-label="Banda home">
+    <img width="32" height="32" src="/favicon.svg" alt="" />
+    Banda
+  </a>
+  <nav aria-label="Main" id="navlinks">
+    {sections.map(([href, title]) => (
+      <a
+        href={href}
+        aria-current={Astro.url.pathname === href ? "page" : undefined}
+      >
+        {title}
+      </a>
+    ))}
+    <a href={repo}>GitHub ↗</a>
+  </nav>
+  <div>
+    <a class="pill" href="/install/">
+      Install ↓
+    </a>
+    <button
+      type="button"
+      class="minibtn"
+      hidden
+      id="menubtn"
+      aria-expanded="false"
+      aria-controls="navlinks"
+    >
+      Menu
+    </button>
+  </div>
+</header>
+
+<script>
+  const menu = document.querySelector<HTMLButtonElement>("#menubtn")!
+  const links = document.querySelector("#navlinks")!
+  function openMenu(open: boolean) {
+    menu.setAttribute("aria-expanded", String(open))
+    menu.textContent = open ? "Close" : "Menu"
+    links.classList.toggle("open", open)
+  }
+  menu.hidden = false
+  menu.addEventListener("click", () => {
+    const open = menu.getAttribute("aria-expanded") !== "true"
+    openMenu(open)
+    if (open) links.querySelector("a")?.focus()
+  })
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && links.classList.contains("open")) {
+      openMenu(false)
+      menu.focus()
+    }
+  })
+  document.addEventListener("click", (event) => {
+    if (event.target instanceof Node && !menu.contains(event.target))
+      openMenu(false)
+  })
+</script>

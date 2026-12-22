@@ -1,0 +1,101 @@
+---
+import Page from "@/layouts/Page.astro"
+import TwoMachines from "@/components/TwoMachines.astro"
+import { guide } from "@/lib/site"
+---
+
+<Page>
+  <section class="chapter blue">
+    <div class="wrap duo">
+      <div>
+        <div class="kicker">Machines　 /　 Scripted demo</div>
+        <h1 class="headline">
+          Your laptop
+          <br /> can go to sleep.
+        </h1>
+        <p class="intro">
+          The job runs on the other computer. Close this laptop and watch the
+          remote Task keep ticking.
+        </p>
+        <div class="acts">
+          <button type="button" class="pill" id="lidbtn" hidden>
+            Close the laptop ↓
+          </button>
+          <a class="goa" href={guide("docs/hosts.md")}>
+            Connection guide <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </div>
+      <div class="illustration">
+        <TwoMachines />
+        <div class="meter" hidden>
+          <span id="lidstate">Laptop open</span>{" "}
+          <b>
+            devbox　●　working　<span id="count">00:00</span>
+          </b>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div class="wrap reading">
+    <section>
+      <h2>Which machine does the work?</h2>
+      <div>
+        <p>
+          Choose a Project on the remote machine. Its engine runs the Task
+          there, beside its files, agent programs and provider sign-ins.
+          Projects on your laptop stay on your laptop.
+        </p>
+      </div>
+    </section>
+    <section>
+      <h2>Connect the two.</h2>
+      <div>
+        <p>
+          Run compatible Banda versions on both machines. Use SSH if you already
+          reach the remote machine that way. You can also connect through a
+          configured Tailscale address or relay.
+        </p>
+        <a class="goa" href={guide("docs/hosts.md")}>
+          Set up a connection <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </section>
+    <section>
+      <h2>What if it goes offline?</h2>
+      <div>
+        <p>
+          If the server loses its connection to you, its row dims. The window
+          can show the last known state. If the machine itself sleeps or shuts
+          down, work there can’t keep running.
+        </p>
+      </div>
+    </section>
+  </div>
+  <div class="wrap onward">
+    <h2 class="headline">More than one person?</h2>
+    <a class="pill" href="/teams/">
+      Share a server <span aria-hidden="true">→</span>
+    </a>
+  </div>
+  <script>
+    const button = document.querySelector<HTMLButtonElement>("#lidbtn")!
+    const art = document.querySelector(".machines-art")!
+    const count = document.querySelector("#count")!
+    button.hidden = false
+    document.querySelector<HTMLElement>(".meter")!.hidden = false
+    button.addEventListener("click", () => {
+      const shut = art.classList.toggle("sleep")
+      button.textContent = shut ? "Open the laptop ↑" : "Close the laptop ↓"
+      document.querySelector("#lidstate")!.textContent = shut
+        ? "Laptop shut"
+        : "Laptop open"
+    })
+    const start = Date.now()
+    window.setInterval(() => {
+      count.textContent = new Date(Date.now() - start)
+        .toISOString()
+        .slice(14, 19)
+    }, 1000)
+  </script>
+</Page>

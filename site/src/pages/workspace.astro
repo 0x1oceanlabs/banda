@@ -1,0 +1,23 @@
+---
+import Page from "@/layouts/Page.astro"
+import Cast from "@/components/Cast.astro"
+import Dive from "@/components/Dive.astro"
+import Inbox from "@/components/Inbox.astro"
+import Night from "@/components/Night.astro"
+import Panes from "@/components/Panes.astro"
+---
+
+<Page>
+  <Cast />
+  <Night>
+    <Dive slot="dive" />
+    <Inbox />
+    <Panes />
+  </Night>
+  <div class="wrap onward">
+    <h2 class="headline">Your turn.</h2>
+    <a class="pill" href="/docs/first-task/">
+      Start a Task <span aria-hidden="true">→</span>
+    </a>
+  </div>
+</Page>

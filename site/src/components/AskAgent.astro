@@ -34,7 +34,7 @@ import { prompts } from "../lib/prompts"
 </dialog>
 
 <script>
-  const link = document.querySelector<HTMLAnchorElement>("[data-ask-agent]")!
+  const links = document.querySelectorAll<HTMLAnchorElement>("[data-ask-agent]")
   const dialog = document.querySelector<HTMLDialogElement>("#ask-agent")!
   const text = dialog.querySelector("textarea")!
   const choices = dialog.querySelectorAll<HTMLButtonElement>("[data-prompt]")
@@ -53,14 +53,16 @@ import { prompts } from "../lib/prompts"
 
   // Without a modal dialog the link still opens both prompts as Markdown.
   if (typeof dialog.showModal === "function") {
-    link.setAttribute("aria-haspopup", "dialog")
-    link.addEventListener("click", (event) => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
-        return
-      event.preventDefault()
-      choose(choices[0]!)
-      dialog.showModal()
-    })
+    for (const link of links) {
+      link.setAttribute("aria-haspopup", "dialog")
+      link.addEventListener("click", (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+          return
+        event.preventDefault()
+        choose(choices[link.dataset.askAgent === "1" ? 1 : 0]!)
+        dialog.showModal()
+      })
+    }
   }
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close()

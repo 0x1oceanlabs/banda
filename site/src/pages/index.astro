@@ -1,39 +1,121 @@
 ---
-import Cast from "../components/Cast.astro"
-import Dive from "../components/Dive.astro"
-import Footer from "../components/Footer.astro"
-import Hero from "../components/Hero.astro"
-import Inbox from "../components/Inbox.astro"
-import Install from "../components/Install.astro"
-import Machines from "../components/Machines.astro"
-import Night from "../components/Night.astro"
-import OwnAgents from "../components/OwnAgents.astro"
-import PaintBox from "../components/PaintBox.astro"
-import Panes from "../components/Panes.astro"
-import Page from "../layouts/Page.astro"
-
-// banda.so's home: two worlds. The gallery wall, where the gang hangs as
-// a painting, and Banda's dark desk, where the same gang works as Marks.
-// The page dives from one into the other and comes back to install.
+import Page from "@/layouts/Page.astro"
+import Gang from "@/components/Gang.astro"
+import Hero from "@/components/Hero.astro"
+import Playground from "@/components/Playground.astro"
+import Receipt from "@/components/Receipt.astro"
+import TeamFolder from "@/components/TeamFolder.astro"
+import TwoMachines from "@/components/TwoMachines.astro"
 ---
 
-<Page
-  title="Banda — Open-source workspace for AI agents on your computers"
-  description="Run Claude Code, Codex or any ACP agent on your own computers or a shared server. Before you install Banda, ask your agent why you shouldn’t."
-  bodyClass="gallery"
->
-  <PaintBox />
+<Page>
+  <script is:inline>
+    // Keep bookmarks from the one-page site, including the README download link.
+    function followBookmark() {
+      const section = location.hash
+      if (section === "#install") location.replace("/install/")
+      else if (section === "#machines") location.replace("/machines/")
+      else if (section === "#own") location.replace("/agents/")
+      else if (["#cast", "#desk", "#inbox", "#panes"].includes(section))
+        location.replace("/workspace/" + section)
+    }
+    followBookmark()
+    addEventListener("hashchange", followBookmark)
+  </script>
   <Hero />
-  <main>
-    <Cast />
-    <Night>
-      <Dive slot="dive" />
-      <Inbox />
-      <Panes />
-      <Machines />
-      <OwnAgents />
-    </Night>
-    <Install />
-  </main>
-  <Footer />
+  <Playground />
+  <section class="chapter blue">
+    <div class="wrap duo">
+      <div>
+        <div class="kicker">02　 /　 Another machine</div>
+        <h2 class="headline">
+          Close the lid.
+          <br /> Keep going.
+        </h2>
+        <p class="intro">
+          Start a Task on that old PC under your desk. Check in from your
+          laptop. Shut the laptop and walk away. The PC keeps working as long as
+          it stays awake.
+        </p>
+        <div class="acts">
+          <a class="pill" href="/machines/">
+            Try closing the lid <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+      <div class="illustration">
+        <TwoMachines />
+      </div>
+    </div>
+  </section>
+  <section class="chapter flip">
+    <div class="wrap duo">
+      <div>
+        <div class="kicker">03　 /　 Teams</div>
+        <h2 class="headline">
+          Please try
+          <br /> this at work.
+        </h2>
+        <p class="intro">
+          Put Banda on a Linux server your team controls. Invite a colleague.
+          Find out whose AI login a Task uses before you give it real work.
+        </p>
+        <div class="acts">
+          <a class="pill" href="/teams/">
+            Check your team setup <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+      <div class="illustration">
+        <TeamFolder />
+      </div>
+    </div>
+  </section>
+  <section class="chapter sun">
+    <div class="wrap duo">
+      <div>
+        <div class="kicker">04　 /　 Your data</div>
+        <h2 class="headline">
+          What leaves
+          <br /> the building?
+        </h2>
+        <p class="intro">
+          Running an agent on your computer still lets it talk to its provider.
+          Trace a Task from your folder to the outside world.
+        </p>
+        <div class="acts">
+          <a class="pill" href="/data/">
+            Follow the data <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+      <div class="illustration">
+        <Receipt />
+      </div>
+    </div>
+  </section>
+  <section class="wrap manifesto">
+    <div class="kicker">A note from Banda</div>
+    <h2 class="headline">
+      What is a <em>personal</em> computer when you’re no longer the only one
+      working on it?
+    </h2>
+    <a class="goa" href="/why/">
+      Why we made Banda <span aria-hidden="true">→</span>
+    </a>
+  </section>
+  <div class="wrap finish" id="install">
+    <Gang />
+    <div>
+      <h2 class="headline">Get your gang together.</h2>
+      <div class="acts">
+        <a class="pill" href="/install/">
+          Install Banda <span aria-hidden="true">→</span>
+        </a>
+        <a class="pill" href="/ask.md" data-ask-agent="0">
+          Ask your agent ↗
+        </a>
+      </div>
+    </div>
+  </div>
 </Page>
