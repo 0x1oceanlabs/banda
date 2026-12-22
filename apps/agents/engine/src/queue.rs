@@ -114,7 +114,7 @@ pub fn heard(
 /// chats take nothing while it is closed (`marks::shut`). Only a Close or a
 /// Reopen asks it: an ordinary Archive leaves it to the message that
 /// brings the Task back (#5150).
-pub fn closed(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+pub fn say_with_sides(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
     say(tx, author, thread)?;
     for side in store::sides::beside(tx.sql(), thread)? {
         say(tx, author, side)?;

@@ -374,7 +374,7 @@ pub fn archive(
     };
     emit(tx, author, thread, &archived)?;
     if close {
-        crate::queue::closed(tx, author, thread)?;
+        crate::queue::say_with_sides(tx, author, thread)?;
     }
     Ok(())
 }
@@ -505,7 +505,7 @@ pub fn unarchived(
     )?;
     // Reopened, what waited in it while it was closed goes on (#3425).
     if closed(Some(was)) {
-        crate::queue::closed(tx, author, thread)?;
+        crate::queue::say_with_sides(tx, author, thread)?;
         crate::writer::reopened(tx, thread)?;
     }
     Ok(true)
