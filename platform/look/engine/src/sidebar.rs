@@ -30,11 +30,10 @@ pub enum GroupBy {
     Project,
 }
 
-/// How many lines a card has (ADR 0098, decision 9, as amended again):
-/// one or two in the new window. The legacy section value and three
-/// both give two there, three in the old window (#4976).
-/// The window reads it as lines, "section" as 3, which a Banda of the
-/// last Stable reads too, and `Sidebar::by_section` beside it.
+/// A sidebar card takes one or two lines (ADR 0098, decision 9, #4976).
+/// The default `"section"` and a saved `3` give two lines there and three
+/// in the small inbox. On the wire both are `3`, distinguished by
+/// [`Sidebar::by_section`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, TS)]
 #[ts(export, export_to = "sidebar/", type = "3 | 2 | 1")]
 pub enum Card {
@@ -55,17 +54,16 @@ impl TryFrom<toml::Value> for Card {
             toml::Value::Integer(2) => Ok(Card::Two),
             toml::Value::Integer(1) => Ok(Card::One),
             toml::Value::String(word) if word == "section" => Ok(Card::Section),
-            toml::Value::String(word) if word == "auto" => Err(
-                "card = \"auto\" is no longer used: \"section\" gives a card the lines of where it stands"
-                    .to_owned(),
-            ),
+            toml::Value::String(word) if word == "auto" => {
+                Err("card = \"auto\" is no longer used. Set card = 1 or card = 2.".to_owned())
+            }
             value => Err(format!("card is \"section\", 3, 2 or 1, not {value}")),
         }
     }
 }
 
 impl Card {
-    /// How many lines the old window draws: three by section.
+    /// The numeric value sent to clients, including those that predate sections.
     fn lines<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Card::Section | Card::Three => serializer.serialize_u8(3),
@@ -99,14 +97,18 @@ impl JsonSchema for Card {
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         schemars::json_schema!({
-            "description": "How many lines a card has throughout the list.",
+            "description": "Choose one or two lines per card in the sidebar and the small inbox.",
             "oneOf": [
                 {
                     "const": "section",
-                    "title": "By section",
-                    "description": "Two lines in the new window and three in the old one."
+                    "title": "Default",
+                    "description": "Two lines in the sidebar and three in the small inbox."
                 },
-                { "const": 3, "title": "3" },
+                {
+                    "const": 3,
+                    "title": "3",
+                    "description": "Kept for compatibility. Shows the same lines as the default."
+                },
                 { "const": 2, "title": "2" },
                 { "const": 1, "title": "1" },
             ],
@@ -218,7 +220,7 @@ pub struct SidebarSettings {
     /// header.
     #[schemars(title = "Group by", extend("x-person" = true))]
     pub group: Option<GroupBy>,
-    /// How many lines a card has throughout the list.
+    /// Choose one or two lines per card in the sidebar and the small inbox.
     #[schemars(title = "Card lines", extend("x-person" = true))]
     pub card: Option<Card>,
     /// What the Inbox shows, and in what order.
@@ -263,21 +265,20 @@ pub struct InboxSettings {
     /// Your turn's order: the oldest call first, or the newest.
     #[schemars(title = "Your turn first", extend("x-person" = true))]
     pub order: Option<InboxOrder>,
-    /// Open in the Inbox: Tasks seen, with no turn running.
+    /// Kept for older clients. Use the Open heading to fold the section.
     pub open: Option<bool>,
-    /// The Working shelf in the Inbox, under Open.
+    /// Kept for older clients. Use the Working heading to fold the section.
     pub working: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct MachinesSettings {
-    /// How another machine shows on its rows: its icon and name, its icon
-    /// alone, or not at all.
+    /// Show another machine's icon with its name where space allows,
+    /// show only its icon, or hide both.
     pub rows: Option<MachineRows>,
-    /// Name this machine too, as the others are: a label over its
-    /// Projects, its rows where no label names it, its Panes' headers.
-    /// Only with another machine in hosts.toml.
+    /// Include this machine on cards and Pane headers when there is
+    /// another machine in hosts.toml.
     pub this_too: Option<bool>,
 }
 
@@ -293,7 +294,7 @@ pub struct LaterSettings {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct SortSettings {
-    /// What comes first in a section.
+    /// Kept for older clients. The Window ignores this sort order.
     #[schemars(title = "Sort by", extend("x-person" = true))]
     pub by: Option<SortBy>,
 }
@@ -304,10 +305,10 @@ pub struct ProjectsSettings {
     /// Show Tasks from the same repository together across machines. Files stay where they are.
     #[schemars(title = "Group projects by Git origin", extend("x-person" = true))]
     pub origin: Option<bool>,
-    /// The order of the Projects.
+    /// Kept for older clients. The Window ignores this Project order.
     #[schemars(title = "Projects order", extend("x-person" = true))]
     pub order: Option<ProjectOrder>,
-    /// A Project shows its loudest mark and how many need you.
+    /// Show counts and Marks on folded Project headings.
     pub rollup: Option<bool>,
 }
 
@@ -339,10 +340,11 @@ pub struct Sidebar {
     /// value resolved by the file alone leaves it empty.
     pub file: String,
     pub group: GroupBy,
-    /// A card's lines as the old window draws them, "section" as 3.
+    /// The saved line count. The default `"section"` is sent as 3.
+    /// The sidebar draws 3 as two lines. The small inbox keeps all three.
     #[serde(serialize_with = "Card::lines")]
     pub card: Card,
-    /// Whether `card` says "section", for clients with the former layout.
+    /// Whether `card` is `"section"` in the settings.
     pub by_section: bool,
     pub inbox: Inbox,
     pub sort: Sort,
@@ -368,9 +370,9 @@ pub struct Arcs {
 pub struct Inbox {
     /// Your turn's order.
     pub order: InboxOrder,
-    /// Open shows, under Your turn.
+    /// Whether to include Open in a client with Inbox tabs.
     pub open: bool,
-    /// The Working shelf shows, under Open.
+    /// Whether to include Working in a client with Inbox tabs.
     pub working: bool,
 }
 
@@ -729,8 +731,7 @@ mod tests {
         assert!(problems[0].message.starts_with("preset is no longer used"));
         assert_eq!(
             problems[1].message,
-            "card = \"auto\" is no longer used: \"section\" gives a card the lines of where \
-             it stands"
+            "card = \"auto\" is no longer used. Set card = 1 or card = 2."
         );
         assert_eq!(problems[1].column, Some(8), "at its value");
         assert!(problems[2].message.contains("machine"), "{problems:?}");
@@ -740,8 +741,7 @@ mod tests {
         assert_eq!(sidebar.sort.by, SortBy::Title, "the rest holds");
     }
 
-    /// ADR 0098, decision 9 as amended again: 3, 2 or 1 lines, or by
-    /// section (#4241), as the Person picks, and written back so.
+    /// A file keeps its value, including 3 and "section" (ADR 0098, decision 9).
     #[test]
     fn a_card_has_as_many_lines_as_the_person_picks() {
         let read = |sidebar: &Sidebar| {

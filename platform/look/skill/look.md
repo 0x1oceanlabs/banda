@@ -120,13 +120,16 @@ Every key, with its default:
   `float = 0.2` or `float = 0`, which dialogs, toasts, floating bars and
   a switch's thumb share; what is carried, a Pane being moved or a Peek:
   `lift`.
-- "Hide that on the bar", "put it in the middle": `[bar]` lists each
-  part's widgets by id, in order, and a part's list replaces Banda's (the
-  defaults above), so leave the id out, or move it to `center`. What each
-  module's widget shows is in the `modules` topic and `banda modules`.
-  With the sidebar hidden, `sidebar.counts` says whose turn it is and who
-  works. A click opens the small inbox. The bar skips `workspaces.list`
-  and `window.flow` in older settings. Leave the Person's lists intact.
+- To rearrange the Bar, right-click it and choose **Edit bar**. A widget
+  can move between the three parts and the tray. Under `[bar]` a part's
+  list replaces the default for that part. Preserve the other IDs when
+  making a change. The clock starts in the tray. Listing `clock.now` in a
+  part shows it there unless the file also puts it in `off`. An explicit
+  `off` list, even `[]`, replaces the default tray. An explicit position for
+  `window.update`, `window.problems` or `window.connection` takes precedence
+  over `off`. The Window skips `workspaces.list` and
+  `window.flow`. With the sidebar hidden, `sidebar.counts` says whose
+  turn it is and who works. A click opens the small inbox.
 - "Less motion": `[motion]` `slowdown = 2`, or `off = true`.
 - "No sounds": `[sound]` `family = "off"`. Only when something fails:
   `done = false` and `asking = false`.

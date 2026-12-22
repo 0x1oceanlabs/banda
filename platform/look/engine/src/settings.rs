@@ -300,42 +300,30 @@ pub struct Shadows {
 pub struct Bar {
     #[schemars(range(min = 0))]
     pub height: Option<f64>,
-    /// How the bar showed the workspaces, numbers or dots: still read, so
-    /// a `look.toml` that says it loads, and let go. The bar shows a free
-    /// workspace by its number and a Project's by its Sign, always.
+    /// Read and ignore the retired workspace display preference.
     #[serde(rename = "workspaces", skip_serializing)]
     #[schemars(skip)]
     _workspaces: Option<serde::de::IgnoredAny>,
-    /// The widgets on the bar's left, after the Mark, by id, in order: the
-    /// workspaces, `"workspaces.list"` (ADR 0024, ADR 0064), and the Flow,
-    /// `"window.flow"` (ADR 0098).
+    /// Widget IDs in order after the Mark. The Window skips the older
+    /// `"workspaces.list"` and `"window.flow"` entries.
     pub left: Option<Vec<String>>,
     /// The widgets in the bar's middle, by id, in order: the sidebar's
     /// counts, `"sidebar.counts"`, which open the small inbox (ADR 0098,
     /// decision 22).
     pub center: Option<Vec<String>>,
-    /// The widgets on the bar's right, by id, in order: the workspaces set
-    /// aside, `"workspaces.aside"`; the cup that keeps this machine awake,
-    /// `"machines.awake"`; the update, `"window.update"`, the
-    /// look's problems, `"window.problems"`, and the engine's connection,
-    /// `"window.connection"`, which stand last here when no part lists
-    /// them.
+    /// Widget IDs in order on the right. Update, problems and connection
+    /// appear last unless listed elsewhere or kept in the tray.
     pub right: Option<Vec<String>>,
-    /// What the new window keeps off its bar, in Edit bar's tray, by id,
-    /// though a part lists it: Banda's own the Person took off, the update,
-    /// the look's problems or the engine's connection, of which one no part
-    /// lists stands last on the right unless it is named here (ADR 0064,
-    /// decision 3); and by default the clock, `"clock.now"` (#2742, row
-    /// 57). The old window reads none of it.
+    /// Widgets in the Edit bar tray. Explicit positions for update,
+    /// problems and connection take precedence over this list.
+    /// By default the tray holds `"clock.now"` unless your own file places
+    /// it on the Bar (ADR 0064, decision 3).
     pub off: Option<Vec<String>>,
 }
 
 /// Banda's widgets in each part of the bar, by id (ADR 0024, decision 4).
-/// The Flow stands beside the workspaces, as it arranges the desk (ADR
-/// 0098, decision 20); a `left` of the Person's own replaces this list,
-/// so one written before the Flow came has no Flow. The middle holds the
-/// sidebar's counts: with the sidebar hidden, they say whose turn it is
-/// and who works, and open the small inbox (ADR 0098, decision 22).
+/// Keep IDs that older clients read. The Window skips the retired
+/// workspace and Flow widgets and keeps the remaining order.
 pub const BAR_LEFT: &[&str] = &["workspaces.list", "window.flow"];
 pub const BAR_CENTER: &[&str] = &["sidebar.counts"];
 pub const BAR_RIGHT: &[&str] = &[
@@ -354,17 +342,12 @@ pub const BAR_RIGHT: &[&str] = &[
 /// one name of the App's, in both.
 const CLOCK: &str = "clock.now";
 
-/// What the new window keeps in Edit bar's tray by default (`Bar::off`):
-/// the clock, which Banda's `right` still lists for the old window, as it
-/// has no tray (#2742, row 57; ADR 0188, decision 4).
+/// The clock starts in the Edit bar tray (#2742, row 57).
 pub const BAR_OFF: &[&str] = &[CLOCK];
 
-/// What the new window keeps in Edit bar's tray (`Bar::off`), as the
-/// engine decides it: the Person's own where their file says it; else
-/// Banda's (`BAR_OFF`, the clock), but for one a part of their own file
-/// lists, which stays on the Bar where they put it, so no file of theirs
-/// is rewritten for it (#2742, row 57; ADR 0064, decision 3). None where
-/// it names none.
+/// An explicit `off` list wins, including an empty one. Otherwise, a
+/// widget the Person placed on the Bar stays there even if the default
+/// tray names it (ADR 0064, decision 3).
 pub fn off_of(all: &Bar, mine: &Bar) -> Option<Vec<String>> {
     let off = match &mine.off {
         Some(off) => off.clone(),

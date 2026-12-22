@@ -1,79 +1,74 @@
 ---
 name: sidebar
-description: Arrange Banda's sidebar - group by Project or not, a card's lines, the Inbox's order and parts - in ~/.config/banda/sidebar.toml.
+description: Arrange Banda's sidebar - group by Project, choose card lines and order Your turn - in ~/.config/banda/sidebar.toml.
 ---
 
 # The sidebar
 
-`~/.config/banda/sidebar.toml` arranges the sidebar, the Person's inbox
-of their Agents' work (ADR 0098): how the list is grouped, how many
-lines a card has, and what the Inbox shows. Its keys lie over Banda's
-defaults.
-
-The view menu in the sidebar's foot writes the keys of the view below
-into this file, one at a time, and keeps everything else. If the file is
-not there yet, it starts as this template:
+`~/.config/banda/sidebar.toml` controls the list on this machine. The
+sidebar's View menu writes one key at a time and keeps the others. If
+there is no file yet, it starts with this template.
 
 <!-- include ../sidebar.toml -->
 
 ## The view
 
-- `group`: `"none"`, one list, the Inbox (the default); or
-  `"project"`, each Project under its header.
-- `card`: how many lines a card has. `"section"` (the default): in the
-  new window's sections, two in Your turn and one elsewhere; the old
-  window draws it as 3. Or the same everywhere, the small inbox too:
-  `3`, its mark and title, what it says, its Project, machine and
-  Harness, which the new window draws as 2; `2`, the first two, the
-  machine's icon on line 1; or `1`, line 1 alone.
-- `[inbox]`: `order` is Your turn's, `"oldest"` first (the default, so
-  no one waits forever) or `"newest"`. Alt+U walks the oldest first
-  whatever it says. `open = false` leaves Open out of the Inbox, and
-  `working = false` its Working shelf.
+- `group = "none"` shows the Inbox by section. This is the default.
+  `group = "project"` shows the same cards under their Projects. In
+  Projects, `[projects]` `origin = true` groups copies with the same
+  Git origin across machines. Set it to `false` to list them separately.
+- `card = 1` shows one line. `card = 2` adds the question, result or work.
+  Both apply to the sidebar and the small inbox under the Bar’s counts.
+  The default `"section"` and a saved `3` give two lines in the sidebar
+  and three in the small inbox. Write `1` or `2` for a new choice.
+- Under `[inbox]`, `order = "oldest"` puts the oldest call first in Your
+  turn. This is the default. `"newest"` reverses the order. Alt+U still
+  goes to the oldest call first.
+- In the Inbox, click a section heading to fold or unfold its cards.
+  The older `[inbox]` keys `open` and `working` have no effect on the
+  section list.
 
-## Keys no longer used
+## Earlier settings
 
-ADR 0098 put these out of use: `preset`, `[group]` and its keys
-(`by`, `states`, `bottom`, `folded`, `limit`, `empty`), `[row]` and its
-keys (`lines`, `hide`, `line1`–`line3`), `[projects]` `list` and
-`new-thread`; `group = "machine"`, which reads as `"none"`; and
-`card = "auto"`, which reads as `"section"`. A file
-that still says one is told so at its line; the key is left out and the
-rest of the file holds. Take the line out, and write `group` or
-`card` instead where one says the same.
+The Window ignores `[sort]` `by` and `[projects]` `order`. They remain
+readable for compatibility.
+
+Banda reports retired keys at their lines and applies the rest of the
+file. Remove `preset`, the old `[group]` and `[row]` tables, and `list`
+and `new-thread` under `[projects]`. Replace `group = "machine"` with
+`group = "none"` and `card = "auto"` with `card = 1` or `card = 2`.
 
 ## Machines
 
-With another machine in `hosts.toml` (ADR 0095), the window names it by
-the name and icon it gives itself: on its cards, before the account's
-emblem, on a label over its Projects, grouped by Project, and in its
-Panes' headers, always.
-`[machines]` `rows` says how its cards show it: `"named"`, its icon and
-name (the default), `"icon"` alone, or `"off"`, on no card at all.
-This machine is not named, unless `this-too = true`. With one machine
-nothing is named, and these keys change nothing.
+With more than one machine, `[machines]` `rows` controls how cards
+identify another machine. The default `"named"` includes the name where
+the layout has room, such as a two-line card under a Project. In the
+Inbox a two-line card shows just the icon. Choose `"icon"` to leave out
+the name everywhere, or `"off"` to leave out both. Set `this-too = true`
+to include this machine.
 
 ## Arcs
 
-`[arcs]` `tasks = false` takes the Tasks an Arc leads out of the new
-window's sections: each is then found in its Arc's Tasks tab. A pinned
-one stays, and an archived one stays in the Archive. One that asks the
-Person is still counted by the bar, and keeps inbox zero away.
+`[arcs]` `tasks = false` keeps an Arc's Tasks in its Tasks tab and
+takes them out of the sidebar. Pinned Tasks stay in Pinned and archived
+ones stay in the Archive. The Bar still counts a Task that asks the
+Person.
 
-## Asked for, and what to set
+## Common requests
 
-- "Group my Tasks by Project": `group = "project"`.
-- "Smaller cards" or "one line each": `card = 2` or `card = 1`.
-- "Cards as they were": `card = "section"`, or take the line out.
-- "The newest call first": `[inbox]` `order = "newest"`.
-- "Only what is my turn in the Inbox": `[inbox]` `open = false` and
-  `working = false`.
-- "Only the other machine's icon on its rows": `[machines]` `rows = "icon"`.
-- "No icon of another machine on its Tasks": `[machines]` `rows = "off"`.
-- "Show this machine too": `[machines]` `this-too = true`.
-- "Keep my Arcs' Tasks out of the sidebar": `[arcs]` `tasks = false`.
-- "The Later picker offers half an hour and Friday afternoon": `[later]`
-  `presets = ["30m", "fri 14"]`. Each is said as the picker's field reads
-  it: a while (`45m`, `2h`), a time (`18:00`), or a day and its time
-  (`tomorrow 9:00`, `mon 9:00`, `next week`). Eight at most; one it cannot
-  read is named as a problem and left out.
+| Request | Table | Setting |
+| --- | --- | --- |
+| Group my Tasks by Project | Top level | `group = "project"` |
+| Keep clones separate | `[projects]` | `origin = false` |
+| One line per card | Top level | `card = 1` |
+| Two lines in both lists | Top level | `card = 2` |
+| Newest call first | `[inbox]` | `order = "newest"` |
+| Identify a machine by its icon alone | `[machines]` | `rows = "icon"` |
+| Hide machine icons and names on cards | `[machines]` | `rows = "off"` |
+| Show this machine too | `[machines]` | `this-too = true` |
+| Keep my Arcs' Tasks out of the list | `[arcs]` | `tasks = false` |
+| Offer half an hour and Friday afternoon in Later | `[later]` | `presets = ["30m", "fri 14"]` |
+
+Later accepts up to eight presets. Use a duration (`45m`, `2h`), a time
+(`18:00`) or a day with an optional time (`tomorrow 9:00`, `mon 9:00`,
+`next week`). Banda reports and skips any preset it cannot read.

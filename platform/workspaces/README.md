@@ -102,7 +102,7 @@ Group, and for the Project a Task left as its Group follows it.
   (`closed.rs`), the words of `tiling.toml` they read (`rule.rs`,
   `columns.rs`), and what a device looks at with what a change does to
   it (`view.rs`: the focus, the screen, where the focus goes back to
-  after a close, and a Group's side that has the new window's card whole
+  after a close, and the side of a Group that fills the card
   while the focus stays in it; ADR 0135, decisions 7 and 9; ADR 0188).
   A side is the Group's first column, or all the columns after it (the
   side panel's one or two tiles; #2742, row 39): a side whole stays so as
@@ -111,9 +111,8 @@ Group, and for the Project a Task left as its Group follows it.
   a Thread shown as a tab counts as focus on its host's panel. Only
   the focus on screen can give a side back (#4919).
   The upper tile's column keeps the share of the panel's height the
-  Person gave it (`Column.height`, by `tile_height`; #4201): halves with
-  none, and the old window, which draws a column the screen's height,
-  reads none.
+  Person gave it (`Column.height`, by `tile_height`, #4201). Without a
+  saved share the two tiles split the height equally.
   It is a leaf, with no store, file or clock, so it also
   builds for a client as WebAssembly (`cargo build -p banda-tiling
   --target wasm32-unknown-unknown`; ADR 0088, decision 11), and its

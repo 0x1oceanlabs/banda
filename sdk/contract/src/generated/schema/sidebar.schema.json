@@ -13,7 +13,7 @@
     },
     "card": {
       "title": "Card lines",
-      "description": "How many lines a card has throughout the list.",
+      "description": "Choose one or two lines per card in the sidebar and the small inbox.",
       "x-person": true,
       "$ref": "#/$defs/Card",
       "x-class": "shared"
@@ -75,15 +75,16 @@
       ]
     },
     "Card": {
-      "description": "How many lines a card has throughout the list.",
+      "description": "Choose one or two lines per card in the sidebar and the small inbox.",
       "oneOf": [
         {
-          "title": "By section",
-          "description": "Two lines in the new window and three in the old one.",
+          "title": "Default",
+          "description": "Two lines in the sidebar and three in the small inbox.",
           "const": "section"
         },
         {
           "title": "3",
+          "description": "Kept for compatibility. Shows the same lines as the default.",
           "const": 3
         },
         {
@@ -106,11 +107,11 @@
           "$ref": "#/$defs/InboxOrder"
         },
         "open": {
-          "description": "Open in the Inbox: Tasks seen, with no turn running.",
+          "description": "Kept for older clients. Use the Open heading to fold the section.",
           "type": "boolean"
         },
         "working": {
-          "description": "The Working shelf in the Inbox, under Open.",
+          "description": "Kept for older clients. Use the Working heading to fold the section.",
           "type": "boolean"
         }
       },
@@ -136,7 +137,7 @@
       "properties": {
         "by": {
           "title": "Sort by",
-          "description": "What comes first in a section.",
+          "description": "Kept for older clients. The Window ignores this sort order.",
           "x-person": true,
           "$ref": "#/$defs/SortBy"
         }
@@ -174,12 +175,12 @@
         },
         "order": {
           "title": "Projects order",
-          "description": "The order of the Projects.",
+          "description": "Kept for older clients. The Window ignores this Project order.",
           "x-person": true,
           "$ref": "#/$defs/ProjectOrder"
         },
         "rollup": {
-          "description": "A Project shows its loudest mark and how many need you.",
+          "description": "Show counts and Marks on folded Project headings.",
           "type": "boolean"
         }
       },
@@ -315,11 +316,11 @@
       "type": "object",
       "properties": {
         "rows": {
-          "description": "How another machine shows on its rows: its icon and name, its icon\nalone, or not at all.",
+          "description": "Show another machine's icon with its name where space allows,\nshow only its icon, or hide both.",
           "$ref": "#/$defs/MachineRows"
         },
         "this-too": {
-          "description": "Name this machine too, as the others are: a label over its\nProjects, its rows where no label names it, its Panes' headers.\nOnly with another machine in hosts.toml.",
+          "description": "Include this machine on cards and Pane headers when there is\nanother machine in hosts.toml.",
           "type": "boolean"
         }
       },

@@ -20,10 +20,11 @@ export type Sidebar = {
  */
 file: string, group: GroupBy, 
 /**
- * A card's lines as the old window draws them, "section" as 3.
+ * The saved line count. The default `"section"` is sent as 3.
+ * The sidebar draws 3 as two lines. The small inbox keeps all three.
  */
 card: Card, 
 /**
- * Whether `card` says "section", for clients with the former layout.
+ * Whether `card` is `"section"` in the settings.
  */
 bySection: boolean, inbox: Inbox, sort: Sort, projects: Projects, bar: BarCounts, later: Later, machines: Machines, arcs: Arcs, };

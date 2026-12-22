@@ -10,10 +10,10 @@ export type Inbox = {
  */
 order: InboxOrder, 
 /**
- * Open shows, under Your turn.
+ * Whether to include Open in a client with Inbox tabs.
  */
 open: boolean, 
 /**
- * The Working shelf shows, under Open.
+ * Whether to include Working in a client with Inbox tabs.
  */
 working: boolean, };

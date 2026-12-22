@@ -406,7 +406,7 @@
           "minimum": 0
         },
         "left": {
-          "description": "The widgets on the bar's left, after the Mark, by id, in order: the\nworkspaces, `\"workspaces.list\"` (ADR 0024, ADR 0064), and the Flow,\n`\"window.flow\"` (ADR 0098).",
+          "description": "Widget IDs in order after the Mark. The Window skips the older\n`\"workspaces.list\"` and `\"window.flow\"` entries.",
           "type": "array",
           "items": {
             "type": "string"
@@ -420,14 +420,14 @@
           }
         },
         "right": {
-          "description": "The widgets on the bar's right, by id, in order: the workspaces set\naside, `\"workspaces.aside\"`; the cup that keeps this machine awake,\n`\"machines.awake\"`; the update, `\"window.update\"`, the\nlook's problems, `\"window.problems\"`, and the engine's connection,\n`\"window.connection\"`, which stand last here when no part lists\nthem.",
+          "description": "Widget IDs in order on the right. Update, problems and connection\nappear last unless listed elsewhere or kept in the tray.",
           "type": "array",
           "items": {
             "type": "string"
           }
         },
         "off": {
-          "description": "What the new window keeps off its bar, in Edit bar's tray, by id,\nthough a part lists it: Banda's own the Person took off, the update,\nthe look's problems or the engine's connection, of which one no part\nlists stands last on the right unless it is named here (ADR 0064,\ndecision 3); and by default the clock, `\"clock.now\"` (#2742, row\n57). The old window reads none of it.",
+          "description": "Widgets in the Edit bar tray. Explicit positions for update,\nproblems and connection take precedence over this list.\nBy default the tray holds `\"clock.now\"` unless your own file places\nit on the Bar (ADR 0064, decision 3).",
           "type": "array",
           "items": {
             "type": "string"

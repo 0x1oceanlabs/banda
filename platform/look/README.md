@@ -20,9 +20,17 @@ decisions 2 and 3):
   again each time `look.read` answers otherwise. A client reads again on
   each, and asks on no timer.
 
-In the new window `sidebar.toml` selects Inbox or Projects with `group`.
-`[projects] origin` defaults to true. It lets the list group Projects
-with the same source without changing the folders.
+In `sidebar.toml`, `group` selects Inbox or Projects. Under `[projects]`,
+`origin` defaults to true. Projects with the same Git origin can share a
+heading across machines. Their folders stay where they are. Set `card`
+to `1` or `2` for that many lines in both the sidebar and the small inbox.
+The default `"section"` and a saved `3` give two lines in the sidebar
+and three in the small inbox. Clicking a heading folds its section.
+
+Under `[bar]` in `look.toml`, the clock starts in the Edit bar tray.
+The engine respects an explicit `off` list, including `[]`. Without one,
+placing `clock.now` in a part keeps it on the Bar. The Window ignores the
+retired `workspaces.list` and `window.flow` entries in saved lists.
 
 One follower in the engine reads the look for every client. The engine's
 one watcher tells it of a change in the folders its files are in; it then

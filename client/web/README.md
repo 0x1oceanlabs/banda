@@ -139,18 +139,18 @@ PR.
   opens appears beside its Task (#4835). A saved layout still works, even
   with a device preference for the retired Strip (#5010). Its Bar leaves
   the old Pager and Flow entries in saved lists alone. The Bar is
-  `next/bar/Bar.tsx`, which the Person arranges in place (#3920; ADR 0064,
-  decision 1): a right-click or a widget dragged starts Edit bar, with a
-  tray of the widgets no list of `[bar]` names, and of those `[bar]`'s
-  `off` names though a list does: Banda's update, problems and
-  connection, which go there only so (#3920), and the clock,
-  which is off by default (#2742, row 57). Where
-  its engine refuses `[bar]`, as in a tab at a door, Edit bar starts not
-  and says why in Settings' words (`next/bar/edit.ts`, #4642). A click on a widget there
-  opens its card (`next/bar/WidgetCard.tsx`, #3926): the keys it names as
-  its own (`Widget.settings`), drawn as Settings draws them, and where it
-  goes; a widget with settings ends its own card with the way to them
-  (`WidgetFoot` of `@banda/ui`). Where one would stand is
+  `next/bar/Bar.tsx`. A right-click or dragging a widget starts Edit bar
+  (#3920, ADR 0064, decision 1). The tray holds widgets left off the Bar
+  or named in `[bar]` `off`. The clock starts there (#2742, row 57).
+  Update, problems and connection go on the right when no part or tray
+  lists them. Explicit positions for those three take precedence over
+  `off`. If the engine cannot change `[bar]`, as in a tab at a door,
+  Edit bar gives the same reason as Settings (`next/bar/edit.ts`, #4642).
+  Clicking a widget while editing opens its card (`next/bar/WidgetCard.tsx`,
+  #3926). The card shows the widget's position and the controls for its
+  `Widget.settings` keys, drawn as in Settings. A widget with settings
+  links to these controls from its own card (`WidgetFoot` in `@banda/ui`).
+  The position of a dragged widget comes from
   `next/bar/zones.ts`, and what carries it, as it does a tab of the side
   panel, `card/lifted.ts`. Its sidebar is the sidebar's own
   list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
@@ -164,12 +164,11 @@ PR.
   across over the card while `docked.ts` says it shows over the rest, or
   while nothing is focused, and a pick lets it go (`Dismiss`); the Pane
   in front then has the phone's way back at its header's start
-  (`phone/back.tsx`, shown where `useSingle` holds). Quiet is the Bar's
-  bell's in both windows (`bar/bell/Bell.tsx`, #4436), over the last
-  notices the notifications App puts in its Slot `bar.bell`; the foot's
-  left has, with another machine, the machines' dot
-  (`MachinesPopover`, #4299). On a
-  phone the card that asks for pushes stands over the list, and a row's
+  (`phone/back.tsx`, shown where `useSingle` holds). The Bar's bell
+  (`bar/bell/Bell.tsx`, #4436) shows Quiet above recent notices from
+  the notifications App's `bar.bell` Slot. With another machine, the
+  machines' dot sits at the bottom left (`MachinesPopover`, #4299).
+  On a phone the card that asks for pushes stands over the list, and a row's
   acts have a place of their own at its end. Its card
   (`next/Card.tsx`) draws the Group the focus is in, as the engine
   arranged it and `tiling/card.ts` reads it: the Group's Thread, its
@@ -203,9 +202,8 @@ PR.
   `platform/tiling/src/view.rs`), so the card watches nothing: a Pane
   the Person goes to shows, one closed that sends the focus back shows
   the two sides, and a Pane an Agent opens behind a hidden panel moves
-  no focus and is a dot on ◨, which then stands in the Agent's head. A
-  column `full` is the old window's alone. A Pane's header in the card
-  ends with its two doors (`Doors` of `next/Panel.tsx`, rows 97 and 98):
+  no focus and is a dot on ◨, which then stands in the Agent's head.
+  A Pane's header in the card ends with its two doors (`Doors` of `next/Panel.tsx`, rows 97 and 98):
   over the whole window and back (`pane.zoom`, Alt+Shift+F, the
   window's `useZoom`: the Pane alone in the card's room, the sidebar
   gone, the Bar kept), and in a window of its own (`pane.pop-out`), whose
@@ -613,7 +611,7 @@ and that Pane reads only its top folder there.
   (#2448); its page says what to write instead. Of ADR 0087's checks, three ratchets that only
   fall hold what the Tiling imports of the Window, the App strings in the
   Window, the Tiling and the sidebar list, and a line ceiling on the
-  Window's root (decisions 1 and 5); only the new window and a Task's own
+  Window's root (decisions 1 and 5); only the main Window and a Task's own
   window (`window/PoppedTask.tsx`) take the card's parts in `card/`, its
   tabs, their + and what carries them, which take neither window (#4263); what the sidebar list's components
   still take as code is listed, none of it a Project's or a Thread's verb,
