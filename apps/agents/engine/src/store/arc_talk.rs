@@ -45,29 +45,32 @@ pub(crate) fn not_across(sql: &Connection, thread: ThreadId) -> Result<(), Error
 /// Arc keeps its card: that is how another Project's Agent finds it to
 /// `send` to it, as [`ACROSS`] says.
 pub(crate) fn leave_out(sql: &Connection, threads: &mut Vec<ListedThread>) -> Result<(), Error> {
-    let mut carried = sql.prepare(&format!("SELECT id FROM agents_threads WHERE {COPY}"))?;
-    let carried = (carried.query_map([], |row| row.get::<_, ThreadId>(0))?)
+    let mut copies = sql.prepare(&format!("SELECT id FROM agents_threads WHERE {COPY}"))?;
+    let copies = (copies.query_map([], |row| row.get::<_, ThreadId>(0))?)
         .collect::<Result<HashSet<_>, _>>()?;
-    threads.retain(|task| !carried.contains(&task.thread.id));
+    threads.retain(|task| !copies.contains(&task.thread.id));
     for task in threads {
-        task.parent = task.parent.filter(|parent| !carried.contains(parent));
+        task.parent = task.parent.filter(|parent| !copies.contains(parent));
     }
     Ok(())
 }
 
 /// Whether `thread` is a copy of an Arc's conversation ([`COPY`]).
 pub(crate) fn copy(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    let copy = format!("SELECT {COPY} FROM agents_threads WHERE id = ?1");
-    let copy = sql.query_row(&copy, params![thread], |row| row.get(0));
-    Ok(copy.optional()?.unwrap_or(false))
+    row_is(sql, thread, COPY)
 }
 
 /// Whether `thread` carries an Arc's conversation: an Arc's Task does by
 /// its kind still, whatever its row says.
 pub(crate) fn carries(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    let carries = format!("SELECT {CARRIES} FROM agents_threads WHERE id = ?1");
-    let carries = sql.query_row(&carries, params![thread], |row| row.get(0));
-    Ok(carries.optional()?.unwrap_or(false))
+    row_is(sql, thread, CARRIES)
+}
+
+/// Whether `thread`'s row is as `which`, in SQL, says; one gone is not.
+fn row_is(sql: &Connection, thread: ThreadId, which: &str) -> Result<bool, Error> {
+    let asked = format!("SELECT {which} FROM agents_threads WHERE id = ?1");
+    let is = sql.query_row(&asked, params![thread], |row| row.get(0));
+    Ok(is.optional()?.unwrap_or(false))
 }
 
 /// Makes `thread` carry an Arc's conversation if `from`, its source as a
@@ -75,8 +78,8 @@ pub(crate) fn carries(sql: &Connection, thread: ThreadId) -> Result<bool, Error>
 pub(crate) fn take(sql: &Connection, thread: ThreadId, from: ThreadId) -> Result<(), Error> {
     sql.execute(
         &format!(
-            "UPDATE agents_threads SET arc_talk = arc_talk
-                 OR (SELECT {CARRIES} FROM agents_threads WHERE id = ?2)
+            "UPDATE agents_threads SET arc_talk = max(arc_talk,
+                 coalesce((SELECT {CARRIES} FROM agents_threads WHERE id = ?2), 0))
              WHERE id = ?1"
         ),
         params![thread, from],
