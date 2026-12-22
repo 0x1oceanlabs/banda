@@ -3,10 +3,10 @@
 // place that calls GitHub's API, reads every release, names the PRs
 // between two commits, and says whether a release holds all of Banda's
 // files.
-import { execFileSync } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { parseArgs } from "node:util"
+import { parseArgs, promisify } from "node:util"
 
 import {
   above,
@@ -143,6 +143,49 @@ export async function bytesOf(token, repo, asset) {
   )
   if (!response.ok) throw new Error(`${asset.name}: ${response.status}`)
   return Buffer.from(await response.arrayBuffer())
+}
+
+/** The files that `file`'s attestations by release.yml on main name, as gh
+ * verifies them: none where GitHub holds no attestation of it. gh that
+ * fails otherwise is run once more, and then throws: a GitHub that does
+ * not answer is not a file nobody attested. */
+export async function attestedBeside(
+  token,
+  file,
+  pause = 10_000,
+  run = promisify(execFile)
+) {
+  const ask = async () => {
+    const { stdout } = await run(
+      "gh",
+      [
+        "attestation",
+        "verify",
+        file,
+        "--repo",
+        REPO,
+        "--cert-identity",
+        `https://github.com/${REPO}/.github/workflows/release.yml@refs/heads/main`,
+        "--deny-self-hosted-runners",
+        "--format",
+        "json",
+      ],
+      { env: { ...process.env, GH_TOKEN: token }, maxBuffer: 2 ** 26 }
+    )
+    return JSON.parse(stdout).flatMap(
+      (one) => one.verificationResult.statement.subject
+    )
+  }
+  const orNoFile = (error) => {
+    if (error.message.includes("HTTP 404")) return []
+    throw error
+  }
+  try {
+    return await ask().catch(orNoFile)
+  } catch {
+    await new Promise((done) => setTimeout(done, pause))
+    return ask().catch(orNoFile)
+  }
 }
 
 /** Every release of `repo`, drafts too, past the hundred a page holds. */

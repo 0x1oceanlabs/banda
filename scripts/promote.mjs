@@ -35,12 +35,11 @@
 // would do, and changes nothing. `--repo` and `--tap`, both, name a
 // scratch repository's, to try it. It calls GitHub with GH_TOKEN, or the
 // token `gh` holds.
-import { execFile, execFileSync } from "node:child_process"
+import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { basename, join, resolve } from "node:path"
-import { promisify } from "node:util"
+import { join, resolve } from "node:path"
 
 import {
   above,
@@ -54,6 +53,7 @@ import {
   REPO,
   STABLE_FEEDS,
   TAP,
+  attestedBeside,
   bytesOf,
   caskIn,
   everyRelease,
@@ -134,65 +134,29 @@ async function lineNow() {
 const over = (line, version) =>
   [line.stable, line.cask].find((at) => at && above(at, version))
 
-/** Each of Banda's update files `release` holds, its text by its name. */
+/** Each update file `release` holds, both apps', its text by its name. */
 async function feedsOf(release) {
   const feeds = {}
   await Promise.all(
-    STABLE_FEEDS.map(async (name) => {
-      const asset = fileOf(release, name)
+    release.assets.map(async ({ name }) => {
+      const asset = name.endsWith(".yml") && fileOf(release, name)
       if (asset) feeds[name] = String(await bytesOf(token, repo, asset))
     })
   )
   return feeds
 }
 
-/** The files that `file`'s attestations by release.yml on main name: none
- * where GitHub holds no attestation of it. gh is asked once more where it
- * fails otherwise, and then its word stops the promotion: a GitHub that
- * does not answer is not a file nobody attested. */
-async function namedBeside(file, again = true) {
-  try {
-    const { stdout } = await promisify(execFile)(
-      "gh",
-      [
-        ...["attestation", "verify", file, "--repo", repo],
-        "--cert-identity",
-        `https://github.com/${repo}/.github/workflows/release.yml@refs/heads/main`,
-        ...["--deny-self-hosted-runners", "--format", "json"],
-      ],
-      { env: { ...process.env, GH_TOKEN: token }, maxBuffer: 2 ** 26 }
-    )
-    return JSON.parse(stdout).flatMap(
-      (one) => one.verificationResult.statement.subject
-    )
-  } catch (error) {
-    const why = (error.stderr || error.message).trim()
-    if (why.includes("HTTP 404")) return []
-    if (!again) {
-      throw new Error(
-        `gh could not verify the attestation of ${basename(file)}: ${why}`
-      )
-    }
-    await new Promise((done) => setTimeout(done, 10_000))
-    return namedBeside(file, false)
-  }
-}
-
-/** Each update file of `release`, both apps', its text and the files its
- * attestations name. One names every file its job published, so no large
- * file is read. */
-async function attestedIn(release) {
+/** Each of `feeds`, its text and the files its attestations name. One
+ * names every file its job published, so no large file is read. */
+async function attestedIn(feeds) {
   const dir = mkdtempSync(join(tmpdir(), "banda-attested-"))
   try {
     return await Promise.all(
-      release.assets
-        .filter(({ name }) => name.endsWith(".yml"))
-        .map(async (asset) => {
-          const text = String(await bytesOf(token, repo, asset))
-          const file = join(dir, asset.name)
-          writeFileSync(file, text)
-          return { text, files: await namedBeside(file) }
-        })
+      Object.entries(feeds).map(async ([name, text]) => {
+        const file = join(dir, name)
+        writeFileSync(file, text)
+        return { text, files: await attestedBeside(token, file) }
+      })
     )
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -263,18 +227,14 @@ if (lacking.length > 0) {
   )
 }
 // A trial's files, in a scratch repository, no build of main made.
-const unknown =
-  repo === REPO
-    ? unattested(
-        release,
-        version,
-        await attestedIn(release).catch((error) => refuse(error.message))
-      )
-    : []
-if (unknown.length > 0) {
-  refuse(
-    `${tag} holds files that no attestation of its update files by release.yml on main names, so it is not promoted:\n${unknown.map((one) => `  ${one}`).join("\n")}`
-  )
+const attests = repo === REPO
+if (attests) {
+  const unknown = unattested(release, version, await attestedIn(feeds))
+  if (unknown.length > 0) {
+    refuse(
+      `${tag} holds files that no attestation of its update files by release.yml on main names, so it is not promoted:\n${unknown.map((one) => `  ${one}`).join("\n")}`
+    )
+  }
 }
 
 // What it becomes.
@@ -317,7 +277,7 @@ console.log(
   `  files: whole, ${STABLE_FEEDS.length} update files and each file they name; ${zip.url} is the one latest-mac.yml names`
 )
 console.log(
-  repo === REPO
+  attests
     ? `  attested: all ${release.assets.length} files, by release.yml on main`
     : "  attested: not asked, in a scratch repository"
 )

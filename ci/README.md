@@ -401,10 +401,8 @@ It refuses a Dev that is not out, one below the Stable that is out or the
 `banda` cask, one from before Banda told a Stable by its tag (1781), one
 that lacks any of Banda's update files or a file one names, one whose
 Mac zip is not the one its update file names, and one with a file that no
-attestation by `release.yml` on main names, by its name and its sha256:
-gh verifies those of the update files, each of which names all its job
-published. So a Dev from before the attestations (5779) is no Stable
-again. Then the release is titled
+attestation by `release.yml` on main names, so any from before 5779.
+Then the release is titled
 `Banda 1781 · 2 Dec`, loses its prerelease mark and is marked Latest,
 which is how Banda finds it, its notes name the PRs since the Stable
 before, and the `banda` cask in the tap takes its zip. The release stays
