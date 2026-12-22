@@ -122,15 +122,15 @@ export type Settled = {
  * is no icon of its own. */
 export type Beside = { name: string; icon?: MachineIcon }
 
-/** What Add makes of a new machine that names itself `found`, beside the
- * machines shown (`shown`: this one and the others): its name numbered
- * and a sign for its icon, as each clashes (decision 3). An icon it
- * `said` that this window has not, a newer Banda's, stays as it is. */
+/** The name and icon for a machine that answers `said`. Clean its name
+ * and icon for display, keeping `key` as a fallback. Only a known icon
+ * may move. A future icon drawn as a desktop here stays its own. */
 export function settle(
-  found: Named,
-  shown: readonly Beside[],
-  said: unknown = found
+  said: unknown,
+  key: string,
+  shown: readonly Beside[]
 ): Settled {
+  const found = cleanNamed(said, key)
   const name = numbered(
     found.name,
     shown.map((one) => one.name)
@@ -160,24 +160,13 @@ export const lacksIcon = (error: unknown) =>
   error.refusal.code === "invalid" &&
   error.refusal.message.includes("unknown variant")
 
-/** `settled` with the icon the machine names itself by (`found`), where
- * no sign is written in its place. */
-export const iconLeft = (
-  found: Named,
-  { named, sameName }: Settled
-): Settled => ({
-  named: { ...found, name: named.name },
-  ...(sameName !== undefined && { sameName }),
-})
-
-/** What Add has settled of the machine that names itself `found` where
+/** What Add has settled of the machine where
  * `error` kept it from writing `settled` on it, and why (`failed`). An
  * icon alone that the Person may not change there, as a member, stays the
  * machine's own and is no failure (#4078); a name two machines share is
  * said. A sign an older Banda has not is said too, the name written
  * before it standing. */
 export function unwritten(
-  found: Named,
   settled: Settled,
   error: unknown
 ): { settled: Settled; failed?: string } {
@@ -187,7 +176,10 @@ export function unwritten(
   const failed = failedWords(error)
   if (!(error instanceof Refused && error.refusal.code === "forbidden"))
     return { settled, failed }
-  const left = iconLeft(found, settled)
+  const left: Settled = {
+    named: { name: named.name, icon: sameIcon?.icon ?? named.icon },
+    ...(settled.sameName !== undefined && { sameName: settled.sameName }),
+  }
   return left.sameName === undefined
     ? { settled: left }
     : { settled: left, failed }

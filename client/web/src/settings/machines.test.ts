@@ -84,13 +84,13 @@ test("Add settles a new machine beside the ones shown, and says what it will wri
     { name: "arc", icon: "server" as const },
   ]
   // Nothing clashes: it stays as it names itself.
-  const devbox = settle({ name: "devbox", icon: "desktop" }, shown)
+  const devbox = settle({ name: "devbox", icon: "desktop" }, "key", shown)
   expect(devbox).toEqual({ named: { name: "devbox", icon: "desktop" } })
   expect(settleWords(devbox)).toEqual([])
   expect(addedWords("devbox", devbox)).toBe("Added devbox.")
 
   // Its icon clashes with arc's: it takes a sign.
-  const moved = settle({ name: "devbox", icon: "server" }, shown)
+  const moved = settle({ name: "devbox", icon: "server" }, "key", shown)
   expect(moved).toEqual({
     named: { name: "devbox", icon: "anchor" },
     sameIcon: { name: "arc", icon: "server" },
@@ -100,7 +100,7 @@ test("Add settles a new machine beside the ones shown, and says what it will wri
   ])
 
   // Both clash.
-  const both = settle({ name: "ARC", icon: "server" }, shown)
+  const both = settle({ name: "ARC", icon: "server" }, "key", shown)
   expect(both).toEqual({
     named: { name: "ARC 2", icon: "anchor" },
     sameName: "ARC",
@@ -118,9 +118,9 @@ test("Add settles a new machine beside the ones shown, and says what it will wri
     "Added ARC, but Banda could not write the name ARC 2 and the anchor icon on it: Too long."
   )
   // Nothing clashed: by the name it says, not the key it was added by.
-  expect(addedWords("box2", settle({ name: "Cloud", icon: "vm" }, shown))).toBe(
-    "Added Cloud."
-  )
+  expect(
+    addedWords("box2", settle({ name: "Cloud", icon: "vm" }, "key", shown))
+  ).toBe("Added Cloud.")
   // Before its first welcome, by the name Connect found.
   expect(addedWords("arc")).toBe("Added arc.")
 })
@@ -131,7 +131,7 @@ test("an older engine, which has not the sign, is said, and the name Add wrote s
     code: "invalid",
     message: "icon: unknown variant `anchor`, expected one of `laptop`",
   })
-  const { settled, failed } = unwritten(found, settle(found, [found]), older)
+  const { settled, failed } = unwritten(settle(found, "key", [found]), older)
   expect(addedWords("arc", settled, failed)).toBe(
     "Added arc 2, but Banda could not write the anchor icon on it: Banda is older there and has no such icon. Update it, then pick one in its row."
   )
@@ -146,14 +146,16 @@ test("an older engine, which has not the sign, is said, and the name Add wrote s
 
 test("a machine never heard has no icon to clash with, and its name counts (#4878)", () => {
   const mini = { name: "mini", icon: "desktop" as const }
-  expect(settle(mini, [{ name: "mini" }])).toEqual({
+  expect(settle(mini, "key", [{ name: "mini" }])).toEqual({
     named: { name: "mini 2", icon: "desktop" },
     sameName: "mini",
   })
-  expect(settle({ ...mini, name: "studio" }, [mini]).named.icon).toBe("anchor")
+  expect(settle({ ...mini, name: "studio" }, "key", [mini]).named.icon).toBe(
+    "anchor"
+  )
   // One a newer Banda has, drawn as a desktop here, stays its own.
   const newer = { icon: "desktop", lucide: "toaster-9000" }
-  expect(settle({ ...mini, name: "studio" }, [mini], newer)).toEqual({
+  expect(settle({ ...newer, name: "studio" }, "key", [mini])).toEqual({
     named: { ...mini, name: "studio" },
   })
 })
@@ -166,7 +168,7 @@ test("a member who adds a machine is told of a name that stays shared, and of no
   })
   const added = (name: string, error: unknown) => {
     const found = { name, icon: "server" as const }
-    const { settled, failed } = unwritten(found, settle(found, shown), error)
+    const { settled, failed } = unwritten(settle(found, "key", shown), error)
     return addedWords(name, settled, failed)
   }
   expect(added("team", member)).toBe("Added team.")

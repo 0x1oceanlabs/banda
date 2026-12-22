@@ -962,7 +962,7 @@ const LONG_FILES: [string, number][] = [
   ["client/ui/src/components/banda-mark.tsx", 2150],
   ["client/ui/src/testing/architecture.ts", 1500],
   ["client/web/src/menu/BandaMenu.tsx", 1100],
-  ["client/web/src/settings/MachinesSettings.tsx", 1950],
+  ["client/web/src/settings/MachinesSettings.tsx", 1200],
   ["client/web/src/tiling/model.ts", 1300],
   ["client/web/src/tiling/Overview.tsx", 1050],
   ["sdk/contract/src/engine.ts", 1550],

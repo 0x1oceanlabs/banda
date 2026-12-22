@@ -570,7 +570,12 @@ PR.
     writes as the desktop does. `device.settings.own` says only whether
     this device is its machine's own window, which picks its look (ADR
     0146, decision 4).
-  - In Machines, all open rows share one `network.unmet` stream from this
+  - In Machines, `AddMachine` owns Connect, Install and Add. The existing
+    machine's Test and Add share `MachineConnection`. `adding.ts` previews
+    name and icon changes on Connect and settles them on the new machine's
+    first welcome. It reads the current names from `KeptHosts` then, even
+    if Settings has closed, leaving out the new machine itself (#5063).
+    All open rows share one `network.unmet` stream from this
     machine. Each Network line reads its host key from the list. Closing
     the last row stops the stream and drops the list.
   - The words of a row, its title, its about and its options, are the

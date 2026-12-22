@@ -5,29 +5,24 @@
  * opens in place, its battery and why it is awake while it is live, its
  * name and icon and whether it stays awake on power written on that
  * machine through its engine while it is live, its address and its
- * `banda` written in `hosts.toml` through the desktop;
- * and Add a machine, which finds it first, then numbers a name and gives
- * a sign for an icon that clash with a machine shown, written on the new
- * machine once it first answers (decision 3). Every write here is the
+ * `banda` written in `hosts.toml` through the desktop. `AddMachine` finds
+ * and adds a machine (decision 3). Every write here is the
  * Person's: the engines take them as theirs, and the desktop's calls are
  * the window's.
  */
 import {
-  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
 } from "react"
-import { type Door, doorIn, type Engine, type ProjectId } from "@banda/contract"
+import { type Engine } from "@banda/contract"
 import type { Serving } from "@banda/contract/network"
 import type { MachineIcon as Icon, Named } from "@banda/contract/machines"
 import { tomlOf } from "@banda/contract/settings"
 import { Button } from "@banda/ui/components/button"
-import { CopyButton } from "@banda/ui/components/copy-button"
 import {
   Card,
   CardContent,
@@ -56,23 +51,16 @@ import {
   withRefused,
   writeMachine,
 } from "./machine-settings"
-import {
-  cleanNamed,
-  everNamed,
-  forgetNamed,
-  useStatus,
-} from "@banda/ui/hooks/use-status"
+import { cleanNamed, forgetNamed, useStatus } from "@banda/ui/hooks/use-status"
 import { shownProjects } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import {
-  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   LaptopIcon,
   PlayIcon,
   PlugZapIcon,
   PowerIcon,
-  SquareTerminalIcon,
   Undo2Icon,
 } from "lucide-react"
 import {
@@ -87,17 +75,13 @@ import {
 } from "@banda/core/react"
 import { BatteryIcon } from "@banda/ui/components/battery-icon"
 import { device } from "../boot"
-import { join, type Joining, KeyRefused, Stopped } from "./join"
 import { useTurnsOn } from "../calls/battery"
 import { useLookProblems, useLookSettings } from "../look"
-import { Copyable } from "./Fence"
 import { usePicks } from "./usePicks"
 import { MachinePicker } from "./MachinePicker"
 import { Members, useMembers, youAreWords } from "./Members"
 import { NetworkLine } from "./NetworkLine"
 import {
-  addedWords,
-  broughtWords,
   AWAKE_ROWS,
   type AwakeKey,
   awakeValue,
@@ -105,30 +89,22 @@ import {
   type Beside,
   foundNamed,
   iconWords,
-  installSteps,
   lidWords,
   NAME_MOST,
   pluggedInThere,
   powerRow,
   renameWords,
-  type Settled,
-  settle,
-  settleWords,
   shellLine,
   showRows,
   shownOn,
   testWords,
-  nearOffered,
   OLDER_HERE,
   olderWords,
   saidOlder,
   servedWords,
   Told,
-  unwritten,
   type Wrote,
 } from "./machines"
-import { bringIn } from "../devices/asking"
-import { reachedNow } from "../devices/reached"
 import {
   buildWords,
   factsWords,
@@ -143,6 +119,15 @@ import { AWAKE_UNTIL } from "../machines/by-hand"
 import { KeepAwakeRow } from "./KeepAwakeRow"
 import { UpdatesRow } from "./UpdatesRow"
 
+import { AddMachine } from "./AddMachine"
+import { shownBeside } from "./adding"
+import {
+  type ClaudeThere,
+  SignIn,
+  SignInClaude,
+  TestFound,
+} from "./MachineConnection"
+
 /** A name as a field gives it: empty goes back to what Banda finds. */
 const nameOf = (text: string) => (text === "" ? null : text)
 
@@ -156,19 +141,6 @@ function takenBy(others: readonly Beside[]): ReadonlyMap<Icon, string[]> {
     if (icon) taken.set(icon, [...(taken.get(icon) ?? []), name])
   return taken
 }
-
-/** The machines shown: this one (`here`) first, then those of `hosts`
- * but machine `except`. */
-const shownBeside = (
-  here: Named | undefined,
-  hosts: readonly Shown[],
-  except?: string
-): Beside[] => [
-  ...(here ? [here] : []),
-  ...hosts
-    .filter((one) => one.name !== except)
-    .map(({ name, named }) => (everNamed(name) ? named : { name: named.name })),
-]
 
 /** How often an open row reads its machine's last round trip. */
 const ROUND_TRIP_EVERY = 5000
@@ -188,20 +160,8 @@ function useRoundTrip(engine: Engine, on: boolean): number | undefined {
 }
 
 export function MachinesSettings({ engine, lit, run }: SectionProps) {
-  const kept = useContext(HostsContext)
   const hosts = useHosts()
   const here = useHereNamed()
-  // This machine as Add's settling reads it once a new machine answers,
-  // which may be after this section has gone.
-  const hereNow = useRef(here)
-  useEffect(() => {
-    hereNow.current = here
-  }, [here])
-  // The machines shown now, but machine `except`.
-  const shown = useCallback(
-    (except?: string) => shownBeside(hereNow.current, kept.get(), except),
-    [kept]
-  )
   // "Sign in to Claude on <name>": a terminal here, a shell of a Project
   // here, that runs Claude there over ssh; the App that answers
   // `run.command@1` opens it, so not from a dialog of the settings.
@@ -255,88 +215,12 @@ export function MachinesSettings({ engine, lit, run }: SectionProps) {
             engine={engine}
             here={here}
             hosts={hosts}
-            shown={shown}
             claude={claude}
           />
         </CardContent>
       </Card>
       {hosts.length > 0 && <ShowCard name={here?.name} />}
     </>
-  )
-}
-
-/** What opens "Sign in to Claude on <name>" (ADR 0119, decision 8): a
- * shell of this machine's `project` in a terminal Pane, where `ssh -t
- * <ssh> claude` is typed, with Banda's own options but free to ask, and
- * the Person signs in with /login. None where there is no Project here,
- * or Settings is a dialog: the Person is given the command. */
-type ClaudeThere = {
-  project: ProjectId | undefined
-  open: ((ssh: string) => Promise<void>) | undefined | false
-}
-
-/** "Sign in to Claude on <name>", for the machine at `ssh`. */
-function SignInClaude({
-  claude,
-  ssh,
-  name,
-  onCheck,
-}: {
-  claude: ClaudeThere
-  ssh: string
-  name: string
-  /** Reads who is signed in there again. */
-  onCheck?: () => void
-}) {
-  const { busy, problem, ask } = useAsk()
-  const { open } = claude
-  const line = `ssh -t ${ssh} claude`
-  return (
-    <div className="flex flex-col gap-1.5">
-      {open ? (
-        <span className="text-meta text-muted-foreground">
-          A terminal here runs Claude on {name}: type /login there.
-        </span>
-      ) : (
-        <>
-          <span className="text-meta text-muted-foreground">
-            {claude.project === undefined
-              ? "No Project here for its terminal: run"
-              : "Run"}{" "}
-            this in a terminal here, then type /login there.
-          </span>
-          <div className="flex items-center gap-1.5">
-            <code className="min-w-0 flex-1 truncate rounded-control bg-muted px-2 py-1 font-mono text-meta">
-              {line}
-            </code>
-            <CopyButton text={line} label="Copy the command" />
-          </div>
-        </>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {open && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void ask(() => open(ssh))}
-          >
-            <SquareTerminalIcon />
-            Sign in to Claude on {name}
-          </Button>
-        )}
-        {onCheck && (
-          <Button size="sm" variant="ghost" onClick={onCheck}>
-            Check again
-          </Button>
-        )}
-      </div>
-      {problem && (
-        <p role="alert" className="text-meta text-destructive">
-          {problem}
-        </p>
-      )}
-    </div>
   )
 }
 
@@ -1289,612 +1173,5 @@ function ServeDoor({
       onChange={onTurn}
       className={className}
     />
-  )
-}
-
-/** Tailscale's sign-in at `url`, which opens in the system's browser, as
- * every link of the page. */
-function SignIn({ url, children }: { url: string; children: ReactNode }) {
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noreferrer"
-      className="font-medium text-ring underline-offset-3 hover:underline"
-    >
-      {children}
-    </a>
-  )
-}
-
-/** What a Test or Connect found, or why not, with Tailscale's sign-in. */
-function TestFound({
-  test,
-  words,
-  icon,
-  actions,
-  children,
-}: {
-  test: HostTest
-  words: ReturnType<typeof testWords>
-  icon?: Icon
-  /** Its buttons, on its right. */
-  actions?: ReactNode
-  /** More lines under what it found. */
-  children?: ReactNode
-}) {
-  return (
-    <div
-      role="status"
-      className={cn(
-        "mx-2.5 mb-2 flex items-start gap-3 rounded-control bg-muted/50 px-3 py-2.5 text-ui",
-        !words.found && "text-muted-foreground"
-      )}
-    >
-      {words.found && (
-        <MachineIcon
-          icon={icon ?? "desktop"}
-          size={20}
-          className="mt-0.5 text-muted-foreground"
-        />
-      )}
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className={cn(words.found && "font-medium")}>
-          {test.state === "signin" ? (
-            <SignIn url={test.url}>{words.title}</SignIn>
-          ) : (
-            words.title
-          )}
-        </div>
-        {words.detail && (
-          <div className="text-meta text-muted-foreground">{words.detail}</div>
-        )}
-        {children}
-      </div>
-      {actions && (
-        <div className="flex shrink-0 items-center gap-1.5 self-center">
-          {actions}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/**
- * Waits for the first welcome of machine `key`'s `engine`, then numbers
- * its name and gives it a sign past the machines `shown` then, and writes
- * what changed on it, in its machine.toml (ADR 0095, decision 3). It goes
- * on if Settings closes meanwhile; what it wrote, or why that was not
- * written (`failed`), as it never throws; nothing for an engine that
- * names itself nothing.
- */
-async function settleAdded(
-  engine: Engine,
-  key: string,
-  shown: () => readonly Beside[]
-): Promise<{ settled: Settled; failed?: string } | undefined> {
-  const said = await new Promise<unknown>((done) => {
-    let heard = false
-    let stop: (() => void) | undefined = undefined
-    stop = engine.watch((status) => {
-      if (heard || status.state !== "open") return
-      heard = true
-      done(status.named)
-      stop?.()
-    })
-    // `watch` tells the status at once: an engine open already.
-    if (heard) stop()
-  })
-  if (!said) return undefined
-  const found = cleanNamed(said, key)
-  const settled = settle(found, shown(), said)
-  try {
-    if (settled.sameName !== undefined)
-      await writeMachine(engine, "name", settled.named.name)
-    if (settled.sameIcon !== undefined)
-      await writeMachine(engine, "icon", settled.named.icon)
-    return { settled }
-  } catch (error) {
-    return unwritten(found, settled, error)
-  }
-}
-
-/** Install running on machine `name`: each step its `install.sh` said
- * so far, in words, the last with a spinner, and Cancel. */
-function Installing({
-  name,
-  lines,
-  cancel,
-}: {
-  name: string
-  lines: readonly string[]
-  cancel: () => void
-}) {
-  const steps = installSteps(lines, name)
-  return (
-    <div
-      role="status"
-      className="flex items-start gap-3 rounded-control bg-muted/50 px-3 py-2.5 text-ui"
-    >
-      <MachineIcon
-        icon="server"
-        size={20}
-        className="mt-0.5 text-muted-foreground"
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="font-medium">Installing Banda on {name}</div>
-        {steps.length === 0 && (
-          <div className="flex items-center gap-2 text-meta text-muted-foreground">
-            <Spinner className="size-3" />
-            Reaching {name}
-          </div>
-        )}
-        {steps.map((step) => (
-          <div
-            key={step.words}
-            className={cn(
-              "flex items-center gap-2 text-meta",
-              step.done ? "text-muted-foreground" : "text-foreground"
-            )}
-          >
-            {step.done ? (
-              <CheckIcon className="size-3" />
-            ) : (
-              <Spinner className="size-3" />
-            )}
-            {step.words}
-          </div>
-        ))}
-      </div>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="self-center"
-        onClick={cancel}
-      >
-        Cancel
-      </Button>
-    </div>
-  )
-}
-
-/** Addresses Add a machine offers under `label`, as chips: one picked
- * is the address, and Add connects there at once. None, nothing. */
-function Chips({
-  label,
-  chips,
-  picked,
-  busy,
-  pick,
-}: {
-  label: string
-  chips: readonly {
-    value: string
-    title?: string
-    shown: ReactNode
-    mono?: boolean
-  }[]
-  picked: string
-  busy: boolean
-  pick: (value: string) => void
-}) {
-  if (chips.length === 0) return null
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className="flex flex-wrap items-center gap-1.5 text-meta text-muted-foreground"
-    >
-      {label}:
-      {chips.map(({ value, title, shown, mono }) => (
-        <button
-          key={value}
-          type="button"
-          title={title}
-          aria-pressed={picked === value}
-          disabled={busy}
-          onClick={() => pick(value)}
-          className={cn(
-            "inline-flex items-center gap-1 rounded-control border px-2 py-0.5 text-meta text-foreground hover:bg-accent disabled:opacity-50",
-            mono && "font-mono",
-            picked === value && "border-ring"
-          )}
-        >
-          {shown}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/**
- * Add a machine: the Hosts of `~/.ssh/config` as chips, an address, and
- * Connect, which finds what is there and starts nothing; then Add, which
- * writes it in `hosts.toml` by a key made from the address. The Person
- * types no name: the machine has its own.
- */
-function AddMachine({
-  engine,
-  here,
-  hosts,
-  shown,
-  claude,
-}: {
-  /** This machine's engine. */
-  engine: Engine
-  /** This machine's name and icon now. */
-  here: Named | undefined
-  hosts: readonly Shown[]
-  /** The machines shown now, this one first, but machine `except`, as
-   * Add settles against. */
-  shown: (except?: string) => readonly Beside[]
-  claude: ClaudeThere
-}) {
-  const kept = useContext(HostsContext)
-  const reached = hosts.flatMap((one) => one.state.ssh ?? []).join(" ")
-  // Read again as a machine comes or goes: none reached is suggested.
-  const suggest = useCallback(
-    () =>
-      device.hosts
-        .suggestions()
-        .then((all) => all.filter((one) => !reached.split(" ").includes(one))),
-    [reached]
-  )
-  const suggested = useRead(suggest)
-  // The machines near on the tailnet (ADR 0152, decision 5), asked as
-  // Machines opens: a suggestion, which asks at that door.
-  const nearby = useCallback(() => engine.call("network.nearby", {}), [engine])
-  const near = useRead(nearby)
-  const [address, setAddress] = useState("")
-  const [found, setFound] = useState<{ address: string; test: HostTest }>()
-  const [added, setAdded] = useState<{
-    name: string
-    settled?: Settled
-    failed?: string
-    /** What it said of the devices it let in there. */
-    brought?: string
-  }>()
-  /**
-   * The machine `entry` was added, by `name` until it answers with its
-   * own: once it answers, its name and icon are settled beside the others
-   * (`settleAdded`), and the Person's devices let in there and its own on
-   * the others (`bringIn`), whether Settings is open then or not; what
-   * was done, or why not, shows while it is.
-   */
-  const followAdded = (entry: HostEntry, name: string) => {
-    setAddress("")
-    setAdded({ name })
-    const there = kept.engine(entry.name)
-    void (async () => {
-      const done = await settleAdded(there, entry.name, () => shown(entry.name))
-      if (!done) return
-      setAdded({ name, ...done })
-      const { settled, failed } = done
-      // A name that was not written is not what it is called.
-      const named = (failed && settled.sameName) ?? settled.named.name
-      // As the window reaches them now, which may be after Settings went.
-      const others = reachedNow(kept, engine).filter(
-        (one) => one.engine !== there
-      )
-      const did = await bringIn({ engine: there, name: named }, others)
-      setAdded({ name, ...done, brought: broughtWords(named, did) })
-    })()
-  }
-  // The machine Install set up and Add added, by its address: what its
-  // Agents need there is offered next.
-  const [installed, setInstalled] = useState<{ ssh: string; name: string }>()
-  const { busy, doing, problem, ask } = useAsk()
-  // A machine asked at its door (ADR 0152): who answered there, the code
-  // its Person allows, and how to stop asking.
-  const [joining, setJoining] = useState<Joining & { stop: () => void }>()
-  // The relay that refused this device, and its key to send for its list.
-  const [refusedBy, setRefusedBy] = useState<KeyRefused>()
-  // An asking ends with the form that shows it: none goes on unseen.
-  const asked = useRef<() => void>(undefined)
-  useEffect(() => () => asked.current?.(), [])
-  const joinAt = (at: Door) =>
-    void ask(async () => {
-      setFound(undefined)
-      const asking = join(at, (said) =>
-        setJoining({ ...said, stop: asking.stop })
-      )
-      asked.current = asking.stop
-      try {
-        const { entry, name } = await asking.done
-        followAdded(entry, name)
-      } catch (error) {
-        if (error instanceof KeyRefused) setRefusedBy(error)
-        if (!(error instanceof Stopped)) throw error
-      } finally {
-        asked.current = undefined
-        setJoining(undefined)
-      }
-    }, "Looking for its door…")
-  // One at a time: a second's answer could come before the first's.
-  const connect = (to: string) => {
-    const ssh = to.trim()
-    if (!ssh || busy) return
-    setAdded(undefined)
-    setInstalled(undefined)
-    setRefusedBy(undefined)
-    // A door's address, or an invitation's link: this device asks there.
-    const at = doorIn(ssh)
-    if (at === "cut")
-      return void ask(() =>
-        Promise.reject(
-          new Told(
-            "This invitation does not read: its link may be cut short. Make a new one on that machine."
-          )
-        )
-      )
-    if (at) return joinAt(at)
-    void ask(async () => {
-      setFound(undefined)
-      setFound({ address: ssh, test: await device.hosts.test(ssh, null) })
-    }, `Looking at ${ssh}…`)
-  }
-  const named = found && foundNamed(found.test, found.address)
-  const words = found && testWords(found.test, found.address)
-  // A machine at that address shows already: main would refuse it.
-  const already = found && hosts.find((one) => one.state.ssh === found.address)
-  const said = found?.test.state === "found" ? found.test.named : undefined
-  const settled =
-    named && !already
-      ? settle(named, shownBeside(here, hosts), said)
-      : undefined
-  // By the name Connect found, until it answers with its own.
-  const addAt = async (ssh: string, name: string | undefined) => {
-    const entry = await device.hosts.add({ ssh })
-    setFound(undefined)
-    followAdded(entry, name ?? entry.name)
-  }
-  const add = () => {
-    if (!found) return
-    const ssh = found.address
-    const name = named?.name
-    void ask(() => addAt(ssh, name), "Adding…")
-  }
-  // Install, where Connect found no Banda (ADR 0119, decision 8): the
-  // machine downloads it and puts it in place, saying each step; then
-  // Connect again, and Add, which starts its engine.
-  const [installing, setInstalling] = useState<{
-    address: string
-    lines: string[]
-  }>()
-  const install = () => {
-    if (!found || busy) return
-    const ssh = found.address
-    setAdded(undefined)
-    setInstalled(undefined)
-    setInstalling({ address: ssh, lines: [] })
-    void ask(async () => {
-      try {
-        await device.hosts.install(ssh, (line) =>
-          setInstalling((now) =>
-            now?.address === ssh
-              ? { address: ssh, lines: [...now.lines, line] }
-              : now
-          )
-        )
-        const test = await device.hosts.test(ssh, null)
-        setFound({ address: ssh, test })
-        if (test.state === "found") {
-          const name = foundNamed(test, ssh)?.name
-          await addAt(ssh, name)
-          setInstalled({ ssh, name: name ?? ssh })
-        }
-      } finally {
-        setInstalling(undefined)
-      }
-    }, `Installing Banda on ${ssh}…`)
-  }
-  const chips = suggested.state === "ready" ? suggested.value : []
-  const nearChips =
-    near.state === "ready"
-      ? nearOffered(
-          near.value,
-          hosts.map(({ state }) => state)
-        )
-      : []
-  const pick = (value: string) => {
-    setAddress(value)
-    connect(value)
-  }
-  return (
-    <div className="flex flex-col gap-2.5 border-t px-(--card-spacing) pt-3 pb-1">
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-ui font-medium">Add a machine</span>
-        <span className="text-meta text-muted-foreground">
-          Banda reads its name and icon.
-        </span>
-      </div>
-      <Chips
-        label="On your tailnet"
-        chips={nearChips.map((one) => ({
-          value: one.door,
-          title: doorWords(one.door),
-          shown: (
-            <>
-              <MachineIcon icon="server" />
-              {one.name}
-            </>
-          ),
-        }))}
-        picked={address}
-        busy={busy}
-        pick={pick}
-      />
-      <Chips
-        label="From ~/.ssh/config"
-        chips={chips.map((chip) => ({ value: chip, shown: chip, mono: true }))}
-        picked={address}
-        busy={busy}
-        pick={pick}
-      />
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          connect(address)
-        }}
-      >
-        <Input
-          aria-label="Address of the machine to add"
-          placeholder="Name, user@machine, or a link"
-          value={address}
-          spellCheck={false}
-          className="h-8 flex-1 font-mono text-meta"
-          onChange={(event) => {
-            // What Connect found is of the address it looked at.
-            setAddress(event.target.value)
-            setFound(undefined)
-          }}
-        />
-        <Button
-          type="submit"
-          variant="outline"
-          disabled={busy || !address.trim()}
-        >
-          Connect
-        </Button>
-      </form>
-      {doing && !installing && !joining && (
-        <p className="flex items-center gap-2 text-meta text-muted-foreground">
-          <Spinner className="size-3" />
-          {doing}
-        </p>
-      )}
-      {joining && (
-        <div
-          role="status"
-          className="flex flex-col gap-2 rounded-control border px-3 py-2.5"
-        >
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-ui font-medium">{joining.name}</span>
-            <span className="text-meta text-muted-foreground">
-              {joining.relayed
-                ? `through ${doorWords(joining.door)}`
-                : `at its door, ${doorWords(joining.door)}`}
-            </span>
-          </div>
-          {joining.code ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span
-                aria-label="Code"
-                className="font-mono text-title tracking-wide whitespace-nowrap"
-              >
-                {joining.code}
-              </span>
-              <span className="min-w-0 flex-1 text-meta text-muted-foreground">
-                Allow this code on {joining.name}, or on a device {joining.name}{" "}
-                already lets in. It waits 5 minutes.
-              </span>
-            </div>
-          ) : (
-            <p className="flex items-center gap-2 text-meta text-muted-foreground">
-              <Spinner className="size-3" />
-              Asking {joining.name}…
-            </p>
-          )}
-          <div className="flex justify-end">
-            <Button size="sm" variant="ghost" onClick={joining.stop}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-      {installing && (
-        <Installing
-          name={installing.address}
-          lines={installing.lines}
-          cancel={() => void device.hosts.cancelInstall(installing.address)}
-        />
-      )}
-      {found && words && !installing && (
-        <div className="-mx-2.5">
-          <TestFound
-            test={found.test}
-            words={words}
-            icon={
-              settled?.named.icon ??
-              named?.icon ??
-              (found.test.state === "missing" ? "server" : undefined)
-            }
-            actions={
-              <>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setFound(undefined)}
-                >
-                  Cancel
-                </Button>
-                {found.test.state === "missing" ? (
-                  <Button size="sm" disabled={busy} onClick={install}>
-                    Install Banda on {found.address}
-                  </Button>
-                ) : (
-                  words.found &&
-                  !already && (
-                    <Button size="sm" disabled={busy} onClick={add}>
-                      Add
-                    </Button>
-                  )
-                )}
-              </>
-            }
-          >
-            {already && (
-              <div className="text-meta text-muted-foreground">
-                {already.named.name} is added already.
-              </div>
-            )}
-            {settled &&
-              settleWords(settled).map((line) => (
-                <div key={line} className="text-meta text-muted-foreground">
-                  {line}
-                </div>
-              ))}
-          </TestFound>
-        </div>
-      )}
-      {added && (
-        <p role="status" className="text-meta text-muted-foreground">
-          {addedWords(added.name, added.settled, added.failed)}
-          {added.brought && ` ${added.brought}`}
-        </p>
-      )}
-      {installed && (
-        <SignInClaude
-          claude={claude}
-          ssh={installed.ssh}
-          name={added?.settled?.named.name ?? installed.name}
-        />
-      )}
-      {problem && (
-        <p role="alert" className="text-meta text-destructive">
-          {problem}
-        </p>
-      )}
-      {refusedBy && problem === refusedBy.message && (
-        <KeyToList refused={refusedBy} />
-      )}
-    </div>
-  )
-}
-
-/** This device's key, for the list of the relay that refused it (ADR
- * 0177, decision 6): kept by hand, so a new invitation is asked for once
- * the key is on it. */
-function KeyToList({ refused }: { refused: KeyRefused }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-meta text-muted-foreground">This device’s key</span>
-      <Copyable text={refused.key} label="Copy the key" />
-      <span className="text-meta text-muted-foreground">
-        Send it to whoever keeps {refused.relay}’s list, then ask for a new
-        invitation.
-      </span>
-    </div>
   )
 }
