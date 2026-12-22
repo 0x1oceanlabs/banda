@@ -53,10 +53,16 @@ impl Wanted {
     }
 }
 
-/// A road by ssh to a machine's door, and the session it said welcome to.
-pub(crate) struct Came {
-    pub(crate) line: Line,
-    pub(crate) session: Box<dyn Welcomed>,
+/// The door answered over the ssh forward. Both answers end the go.
+pub(crate) enum Came {
+    Live {
+        line: Line,
+        session: Box<dyn Welcomed>,
+    },
+    Revoked {
+        asked: Instant,
+        why: String,
+    },
 }
 
 /// A hold's last road, by this machine's own ssh: asked where its door and
@@ -140,27 +146,26 @@ impl ByRow {
         !self.wanted.borrow().name.is_empty()
     }
 
-    /// Where the window is said to be there, where its other roads left it
-    /// at `held`, live by none: ssh's own word, as the last road; but a
-    /// door's refusal stands where ssh did not reach the machine either.
+    /// What the window hears when no road is live. A door's refusal
+    /// stands if ssh could not reach the machine. Where both refuse,
+    /// keep the signed removal a new invitation needs (#5056).
     pub(crate) fn says(&self, held: Held) -> Held {
-        if !self.wants() {
+        // After the forward confirmed a removal there is no ssh in
+        // progress. A later change of record still says the refusal.
+        if !self.wants() || (self.word.is_none() && self.due.is_none()) {
             return held;
         }
-        let word = match &self.word {
-            None => Held::of(Reach::Connecting),
-            Some(word)
-                if !word.stopped
-                    && matches!(word.reach, Reach::Away { .. })
-                    && matches!(held.reach, Reach::Refused { .. }) =>
-            {
-                return held;
-            }
-            Some(word) => word.clone(),
-        };
-        Held {
-            why: held.why,
-            ..word
+        let word = self
+            .word
+            .clone()
+            .unwrap_or_else(|| Held::of(Reach::Connecting));
+        match (&held.reach, &word.reach) {
+            (Reach::Refused { .. }, Reach::Away { .. }) if !word.stopped => held,
+            (Reach::Refused { code, .. }, Reach::Refused { .. }) if *code == Code::Revoked => held,
+            _ => Held {
+                why: held.why,
+                ..word
+            },
         }
     }
 
@@ -307,6 +312,7 @@ impl ByRow {
         let not = match went {
             Ok(came) => {
                 (self.start, self.pairs) = (false, false);
+                self.due = None;
                 self.word = None;
                 return Some(came);
             }
@@ -386,6 +392,7 @@ impl Go {
         };
         let mut session = loop {
             let machine = brought.machine();
+            let asked = Instant::now();
             let hello = paired.line_as(self.doors.as_ref(), &machine, seed, line.port);
             let gone = match hello.await {
                 Ok(session) => break session,
@@ -402,13 +409,28 @@ impl Go {
             };
             if unknown && !std::mem::replace(&mut anew, true) {
                 let host_key = self.host_key.clone();
-                brought = paired
-                    .pairs_there(here, &row, host_key, seed, &signs)
-                    .await?;
+                brought = match paired.pairs_there(here, &row, host_key, seed, &signs).await {
+                    Ok(new) => new,
+                    // Keep the login's instructions, including how to
+                    // restore a CLI. Only a signed goodbye confirms
+                    // removal, never a conflict from devices add.
+                    Err(not) if matches!(gone, Gone::Refused(_)) => {
+                        return Ok(Came::Revoked {
+                            asked,
+                            why: not.why(),
+                        });
+                    }
+                    Err(not) => return Err(not),
+                };
                 continue;
             }
             match gone {
-                Gone::Refused(refusal) => return Err(Not::Refused(refusal.message)),
+                Gone::Refused(refusal) => {
+                    return Ok(Came::Revoked {
+                        asked,
+                        why: refusal.message,
+                    });
+                }
                 Gone::Away { why, .. } => {
                     tracing::info!(machine = self.name, why, "no welcome through ssh");
                     return Err(Not::Away(
@@ -420,7 +442,7 @@ impl Go {
         paired
             .learn_roads(session.as_mut(), &brought.host_key)
             .await;
-        Ok(Came { line, session })
+        Ok(Came::Live { line, session })
     }
 }
 
@@ -584,6 +606,43 @@ mod tests {
         row.lost(None, HELD_LONG, false);
         let connecting = Held::of(Reach::Connecting);
         assert_eq!(row.says(connecting.clone()), connecting);
+    }
+
+    #[test]
+    fn an_ssh_removal_is_still_said_after_a_retry_with_no_new_answer() {
+        let (_dir, _wanted, mut row) = by_row(0);
+        row.others_first = false;
+        let why = "removed".to_owned();
+        let answer = Came::Revoked {
+            asked: Instant::now(),
+            why: why.clone(),
+        };
+        assert!(row.ended(Ok(answer)).is_some());
+        row.others_ended(true);
+        let removed = Held::of(Reach::Refused {
+            code: Code::Revoked,
+            why,
+        });
+        assert_eq!(row.says(removed.clone()), removed);
+    }
+
+    #[test]
+    fn ssh_cannot_hide_or_supply_the_doors_confirmation_of_removal() {
+        let (_dir, _wanted, mut row) = by_row(0);
+        let removed = Held::of(Reach::Refused {
+            code: Code::Revoked,
+            why: "This device was removed from this machine.".to_owned(),
+        });
+        let refused = Not::Refused("ssh could not pair it".to_owned()).held();
+        row.word = Some(refused.clone());
+        assert_eq!(row.says(away("its door")), refused);
+        assert_eq!(
+            row.says(Not::Refused("another refusal".to_owned()).held()),
+            refused
+        );
+        assert_eq!(row.says(removed.clone()), removed);
+        row.word = Some(Not::Stopped.held());
+        assert!(row.says(removed).stopped);
     }
 
     #[test]

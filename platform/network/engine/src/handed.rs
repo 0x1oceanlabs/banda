@@ -123,6 +123,35 @@ pub(crate) struct Said {
     pub(crate) relay: Option<String>,
 }
 
+impl Said {
+    /// Read only the machine's own doors and its relay. Another version
+    /// of Banda may say more in `network.shown` than this one knows.
+    pub(crate) fn from_shown(answer: serde_json::Value) -> Result<Self, serde_json::Error> {
+        #[derive(Deserialize)]
+        struct ShownRoads {
+            #[serde(default)]
+            machines: Vec<ShownRow>,
+            #[serde(default)]
+            relay: Option<String>,
+        }
+
+        #[derive(Deserialize)]
+        struct ShownRow {
+            #[serde(default)]
+            here: bool,
+            #[serde(default)]
+            doors: Vec<String>,
+        }
+
+        let shown: ShownRoads = serde_json::from_value(answer)?;
+        let here = shown.machines.into_iter().find(|one| one.here);
+        Ok(Self {
+            door: here.and_then(|here| here.doors.into_iter().next()),
+            relay: shown.relay,
+        })
+    }
+}
+
 /// What machines handed or brought say of their own roads, by host key, as
 /// `said.json` keeps it.
 pub(crate) type Says = HashMap<String, Said>;

@@ -392,8 +392,7 @@ impl Paired {
             .machines
             .into_iter()
             .find(|m| m.host_key == machine.host_key)?;
-        // The usual view already drops relays switched off here or
-        // withdrawn by the member. A fresh hand cannot undo that.
+        // A fresh hand cannot restore a relay the member withdrew.
         if machine.relay.is_none() {
             new.relay = None;
         }
