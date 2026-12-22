@@ -1139,6 +1139,7 @@ mod tests {
             ("network.add", Administer),
             ("network.remove", Administer),
             ("network.log", Administer),
+            ("network.vouch", Administer),
             ("network.admit", Administer),
             ("network.join", Administer),
             ("network.take", Administer),
@@ -1454,6 +1455,10 @@ mod tests {
             (
                 "network.log",
                 "it reads the network's log, for the Person alone to hand to another machine",
+            ),
+            (
+                "network.vouch",
+                "it says that the device that asks is of this network now, for one door's connection, keeping nothing",
             ),
             (
                 "network.ping",

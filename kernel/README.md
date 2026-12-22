@@ -818,7 +818,9 @@ The kernel holds only what every module needs, and it names no module.
   and 7). It is `[1, 3]`: 2 since a carried word names the Persons its
   Task is for (`devices::NAMES_PERSONS`), which a machine that speaks 1
   would read as no one's; 3 since it names their roots
-  (`devices::ROOTS`), which one that speaks 2 would not compare.
+  (`devices::ROOTS`), which one that speaks 2 would not compare. At 4
+  the door asks a member's device for its own network (#2771): built, and
+  off while `max` is below it.
 - **Streams.** A module can answer a window with live pieces that are not
   facts, such as what a terminal prints: the window asks for a stream
   (`stream`) and hears its pieces (`piece`) until it ends (`ended`) or the

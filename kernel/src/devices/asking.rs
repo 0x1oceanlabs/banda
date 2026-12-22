@@ -165,8 +165,8 @@ pub(super) async fn asked(
         if let Some(network) = network {
             match tokio::time::timeout(api::HELLO_WITHIN, said.next()).await {
                 Ok(Some(Ok(Message::Text(text)))) => {
-                    if let Ok(DeviceFrame::Network { entries }) = serde_json::from_str(&text) {
-                        let _ = network.send(Some(entries));
+                    if let Ok(DeviceFrame::Network { brought }) = serde_json::from_str(&text) {
+                        let _ = network.send(Some(brought));
                     }
                 }
                 Ok(_) => return,

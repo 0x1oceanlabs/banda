@@ -336,9 +336,12 @@ export function browserDevice(
         (asking) => {
           // An invitation lets one device in, once: what is asked after
           // it is let in or refused asks for a code. A connection lost
-          // before the door answered used nothing, and keeps it.
-          if (asking.state === "paired" || asking.state === "refused")
-            [invited, read] = [undefined, true]
+          // before the door answered used nothing, and keeps it; so does
+          // a door that says to try again in a moment, `busy`.
+          const used =
+            asking.state === "paired" ||
+            (asking.state === "refused" && asking.refusal.code !== "busy")
+          if (used) [invited, read] = [undefined, true]
           if (asking.state !== "paired") return heard(asking)
           const now: Paired = {
             device: asking.device,

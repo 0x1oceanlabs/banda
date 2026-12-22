@@ -1,16 +1,12 @@
 //! The network a member's device brings by its invitation (#2771), one at
-//! a time: read whole, it says who she is here; the third one refused
-//! spends the invitation.
+//! a time: vouched for and read whole, it says who she is here; the third
+//! one refused spends the invitation.
 
 use super::*;
-
-/// Whether the door asks a device for its network: no engine does until
-/// the rest of #2771 is in, and every member is a Person new here till
-/// then. Held by engine/tests/door.rs (`invited_in`).
-pub(super) const ASKED_FOR: bool = cfg!(test);
+use crate::vouching;
 
 /// How many refused networks spend an invitation (#2771): each did not
-/// read, or did not come in time.
+/// read, had no fresh word for it, or did not come in time.
 const REFUSED_MOST: u8 = 3;
 
 /// What a device hears whose network the door could not take, however it
@@ -25,7 +21,10 @@ fn unread() -> Refusal {
 
 /// Why a device waits while another connection may bring a network.
 pub(super) fn busy() -> Refusal {
-    Refusal::conflict("This invitation is being used right now. Try again in a moment.")
+    Refusal::new(
+        banda_kernel::Code::Busy,
+        "This invitation is being used right now. Try again in a moment.",
+    )
 }
 
 impl Paired {
@@ -46,13 +45,15 @@ impl Paired {
     }
 
     /// Who the device of `key`, which holds the invitation told by `id`,
-    /// is by the network `brought` takes: none where the device brings
-    /// none, and the Person and root its network says where it reads
-    /// ([`Paired::whose`]). Refused where it does not or did not come, and
-    /// the invitation waits for a device again or is spent.
+    /// is by the network `brought` takes, on the connection the door gave
+    /// `nonce`: none where the device brings none, and the Person and root
+    /// its network says where the door takes it ([`Paired::whose`]).
+    /// Refused where it does not or it did not come, and the invitation
+    /// waits for a device again or is spent.
     pub(super) async fn who_comes(
         &self,
-        brought: Option<oneshot::Receiver<Option<Vec<Value>>>>,
+        brought: Option<oneshot::Receiver<Option<Value>>>,
+        nonce: &str,
         id: &str,
         key: &str,
     ) -> Result<Option<(PersonId, String)>, Refusal> {
@@ -63,9 +64,11 @@ impl Paired {
             Ok(None) => Ok(None),
             Err(_) => Err(unread()),
             // Off the async workers: a long log is a second's work.
-            Ok(Some(entries)) => {
-                let (paired, at) = (self.clone(), key.to_owned());
-                written(move || paired.whose(entries, &at)).await.map(Some)
+            Ok(Some(network)) => {
+                let (paired, nonce, at) = (self.clone(), nonce.to_owned(), key.to_owned());
+                written(move || paired.whose(network, &nonce, &at))
+                    .await
+                    .map(Some)
             }
         };
         let mut invitations = self.0.invitations.lock().unwrap();
@@ -83,15 +86,16 @@ impl Paired {
 
     /// Who the device of `key` is by the network it brought: the Person
     /// that network is, and its root, the host key that signed its first
-    /// entry, where its log reads whole and has `key` as a device (#2771).
-    /// Refused in the same words where it does not read, where
-    /// its entries are more than a log holds, or where this machine knows
-    /// that ID, a member's now or before, by another root or by none. One
-    /// by the same root who is a member now is told so, before anything is
-    /// kept under their ID: their other devices come by an invitation of
-    /// their own.
-    fn whose(&self, entries: Vec<Value>, key: &str) -> Result<(PersonId, String), Refusal> {
-        let (person, root) = said(entries, key).ok_or_else(unread)?;
+    /// entry, where a machine of it vouches for `key` on this connection
+    /// ([`vouching::said`], #2771). Refused in the same words where none
+    /// does, where it does not read, or where this machine knows that ID,
+    /// a member's now or before, by another root or by none. One by the
+    /// same root who is a member now is told so, before anything is kept
+    /// under their ID: their other devices come by an invitation of their
+    /// own.
+    fn whose(&self, network: Value, nonce: &str, key: &str) -> Result<(PersonId, String), Refusal> {
+        let said = vouching::said(network, nonce, &self.host_key_text(), key);
+        let (person, root) = said.ok_or_else(unread)?;
         let known = self.0.persons.lock().unwrap();
         if (known.roots.get(&person)).is_some_and(|held| held.as_ref() != Some(&root)) {
             return Err(unread());
@@ -103,13 +107,4 @@ impl Paired {
         }
         Ok((person, root))
     }
-}
-
-/// The Person and the root the network of `entries` says, where it reads
-/// whole and has `key` as a device.
-fn said(entries: Vec<Value>, key: &str) -> Option<(PersonId, String)> {
-    let entries: Vec<log::Entry> = serde_json::from_value(Value::Array(entries)).ok()?;
-    let read = log::Log::brought(entries).ok()?;
-    read.devices.iter().find(|one| one.stands(key))?;
-    Some((read.begun?, read.root()?.to_owned()))
 }

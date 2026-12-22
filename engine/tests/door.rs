@@ -66,12 +66,24 @@ impl Engine {
         Self::start_on(dir, Some(path))
     }
 
+    /// The same, whose door asks a member's device for its own network, as
+    /// none does until the rest of #2771 is in (`vouching::asked_for`).
+    #[cfg(unix)]
+    fn start_asking() -> Engine {
+        let dir = signed_in_as(&[]);
+        let path = fake_tailscale(&dir);
+        Self::start_with(dir, &[("PATH", &path), ("BANDA_TEST_NETWORK", "1")])
+    }
+
     fn start_on(dir: tempfile::TempDir, path: Option<String>) -> Engine {
+        let path = path.iter().map(|path| ("PATH", path.as_str()));
+        Self::start_with(dir, &path.collect::<Vec<_>>())
+    }
+
+    fn start_with(dir: tempfile::TempDir, envs: &[(&str, &str)]) -> Engine {
         common::own_top(dir.path());
         let mut serve = banda(&dir, &["serve", "--with-parent"]);
-        if let Some(path) = path {
-            serve.env("PATH", path);
-        }
+        serve.envs(envs.iter().copied());
         let mut child = serve
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -502,6 +514,18 @@ async fn ask_invited(
     name: &str,
     invited: Option<&dyn Fn(&str) -> String>,
 ) -> (Socket, Value, Value) {
+    ask_bringing(port, key, name, invited, false).await
+}
+
+/// As [`ask_invited`]; where it `brings` its own network, it says so
+/// (#2771).
+async fn ask_bringing(
+    port: u64,
+    key: &Ed25519KeyPair,
+    name: &str,
+    invited: Option<&dyn Fn(&str) -> String>,
+    brings: bool,
+) -> (Socket, Value, Value) {
     let mut request = format!("ws://127.0.0.1:{port}/ws")
         .into_client_request()
         .unwrap();
@@ -525,7 +549,8 @@ async fn ask_invited(
     });
     if let Some(invited) = invited {
         asks["invited"] = json!(invited(challenge["nonce"].as_str().unwrap()));
-        // It would bring its own network, were it asked for it (#2771).
+    }
+    if brings {
         asks["network"] = json!(true);
     }
     say(&mut socket, asks).await;
@@ -2068,9 +2093,15 @@ fn an_invitation_s_receipt_keeps_no_secret_and_its_resend_makes_no_second_one() 
 #[cfg(unix)]
 async fn invited_in(engine: &Engine, secret: &str, key: &Ed25519KeyPair, name: &str) -> Value {
     let holds = |nonce: &str| proof(secret, nonce, key);
-    let (mut socket, _, asked) = ask_invited(engine.door(), key, name, Some(&holds)).await;
+    // It would bring its own network, and no engine asks for it yet: its
+    // door says a protocol from before (`vouching::asked_for`).
+    let (mut socket, challenge, asked) =
+        ask_bringing(engine.door(), key, name, Some(&holds), true).await;
     assert_eq!(asked["type"], "asked", "{asked}");
-    // No engine asks for it yet (`invited/network.rs`, `ASKED_FOR`).
+    assert!(
+        challenge["protocol"]["max"].as_u64() < Some(4),
+        "{challenge}"
+    );
     assert!(asked.get("network").is_none(), "{asked}");
     let paired = next(&mut socket).await;
     assert_eq!(paired["type"], "paired", "{paired}");
@@ -2119,6 +2150,74 @@ async fn a_member_comes_in(engine: &Engine, phone: &Ed25519KeyPair) -> (Value, V
     let (session, welcome) = come_in_from(engine.door(), &device, phone, Some(BROWSER)).await;
     assert_eq!(welcome["type"], "welcome", "{welcome}");
     (ann, device, session)
+}
+
+/// #2771: a member's device that brings its own Banda's network comes in
+/// as the Person she is there, once her own machine says of this very
+/// connection that the device is hers now, at a door that asks. Her log alone, or a word her
+/// machine gave for an earlier connection, lets in no one.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_comes_in_as_herself_by_her_own_machine_s_fresh_word() {
+    let (engine, hers) = (Engine::start_asking(), Engine::start_served());
+    let laptop = key();
+    let add = json!({
+        "key": public(&laptop), "name": "Ann's laptop", "kind": "browser", "origin": BROWSER,
+    });
+    let device = hers.banda(&["call", "network.add", "--params", &add.to_string()])["ok"].clone();
+    let (mut own, welcome) = come_in_from(hers.door(), &device["id"], &laptop, Some(BROWSER)).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let made = engine.banda(&[
+        "call",
+        "network.invite",
+        "--params",
+        r#"{"role":"member","name":"Ann"}"#,
+    ]);
+    let secret = secret_of(&engine, &made);
+    // The device asks at the door, and her machine is asked for its word
+    // on the challenge the door gave.
+    let mut asks = async || {
+        let holds = |nonce: &str| proof(&secret, nonce, &laptop);
+        let (socket, challenge, asked) =
+            ask_bringing(engine.door(), &laptop, "Ann's laptop", Some(&holds), true).await;
+        assert_eq!(asked["network"], true, "{asked}");
+        let at = json!({ "nonce": challenge["nonce"], "host_key": challenge["host_key"] });
+        let vouch = json!({ "type": "call", "id": 1, "method": "network.vouch", "params": at });
+        let vouched = called(&mut own, vouch).await;
+        assert!(vouched["ok"]["sig"].is_string(), "{vouched}");
+        (socket, vouched["ok"].clone())
+    };
+    let brings = async |socket: &mut Socket, brought: &Value| {
+        let network = json!({ "type": "network", "brought": brought });
+        say(socket, network).await;
+        next(socket).await
+    };
+    let unread = "This device's network could not be read: ask for a new invitation.";
+
+    let (mut socket, earlier) = asks().await;
+    let alone = json!({ "entries": earlier["entries"] });
+    let refused = brings(&mut socket, &alone).await;
+    assert_eq!(refused["reason"]["message"], unread, "{refused}");
+    let (mut socket, fresh) = asks().await;
+    let refused = brings(&mut socket, &earlier).await;
+    assert_eq!(refused["reason"]["message"], unread, "{refused}");
+    assert_ne!(fresh["sig"], earlier["sig"]);
+    let members = || engine.banda(&["call", "members.list"])["ok"].clone();
+    assert_eq!(members().as_array().unwrap().len(), 1, "no one came in");
+
+    let (mut socket, fresh) = asks().await;
+    let paired = brings(&mut socket, &fresh).await;
+    assert_eq!(paired["type"], "paired", "{paired}");
+    let ann = hers.banda(&["call", "members.list"])["ok"][0]["person"].clone();
+    let members = members();
+    let came = members.as_array().unwrap().iter();
+    let member = came.clone().find(|one| one["role"] == "member").unwrap();
+    assert_eq!(member["person"], ann, "{members}");
+
+    // A program on her machine is no device: it is given no word.
+    let at = json!({ "nonce": public(&key()), "host_key": engine.host_key() }).to_string();
+    let refused = hers.refused(&["call", "network.vouch", "--params", &at]);
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
 }
 
 /// What `engine`'s machine is called, as its refusals name it.

@@ -88,6 +88,7 @@ mod shown;
 pub mod ssh;
 mod trying;
 mod vouched;
+pub mod vouching;
 mod went;
 
 pub use address::door_at;
@@ -1489,6 +1490,10 @@ banda_kernel::methods! {
         /// Person's. Hand it to another machine of the network with
         /// `network.take`.
         call log(Nothing) -> Vec<Entry>, Administer, read;
+        /// This network's log and this machine's word that the device that
+        /// asks is of it now, for that device to come in by at the door of
+        /// another Person's machine, on one connection (#2771).
+        call vouch(vouching::Vouch) -> vouching::Vouched, Administer, read;
         /// Admits another of the Person's machines to this machine's
         /// network, by its host key: it signs for the network from here
         /// on, and a device of the network is let in at its door. Answers
@@ -2057,6 +2062,10 @@ impl NetworkModule {
         Ok(self.paired.entries())
     }
 
+    async fn vouch(&self, call: Call, at: vouching::Vouch) -> Result<vouching::Vouched, Refusal> {
+        self.paired.vouch(call.device(), at)
+    }
+
     async fn meet(&self, call: Call, meeting: meeting::Meeting) -> Result<Vec<Entry>, Refusal> {
         meeting::at_door(&self.paired, call.device(), meeting).await
     }
@@ -2339,7 +2348,7 @@ mod tests {
             kind: "browser".to_owned(),
             origin: Some("https://arc.example".to_owned()),
             code: code.to_owned(),
-            nonce: "nonce".to_owned(),
+            nonce: vouching::tests::nonce(vouching::tests::NONCE),
             invited: None,
         }
     }
