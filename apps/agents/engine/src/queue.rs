@@ -42,10 +42,9 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
     let mut turns = store::turns(sql, thread)?;
     let openers = store::openers(sql, thread)?;
     let held = store::held(sql, thread)?;
-    // Its queue is held while it is closed, as the writer holds it
-    // (`writer::known`). Closed, or a side chat of a Task that is, it takes
-    // nothing new: its turns are not run again, reached nor cut back.
-    let holds = held || crate::marks::is_closed(sql, thread)?;
+    let holds = crate::writer::holds(sql, thread)?;
+    // Closed, or a side chat of a Task that is, it takes nothing new: its
+    // turns are not run again, reached nor cut back.
     let shut = crate::marks::shut(sql, thread)?;
     let lanes = store::lanes_at_work(sql, thread)?;
     let now = match store::running(sql, thread)? {
