@@ -16,7 +16,7 @@ pub fn may_archive(main: bool, works: bool, asks: bool) -> Result<(), Refusal> {
 }
 
 /// What a message into a closed Task is told (#3425).
-pub const CLOSED: &str = "This Task is closed for everyone: it takes nothing until a Person who writes in it reopens it.";
+pub const CLOSED: &str = "This Task is closed for everyone: it takes nothing until it is reopened.";
 
 /// Whether a Task is closed for everyone (#3425): archived by a Person
 /// who closed it, which nothing new undoes, only Reopen.

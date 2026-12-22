@@ -1355,7 +1355,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Later, a retry, its held queue going on (`writer::resume`) and an Edit
   (`agents.may_rewind`, before its files go back): `marks::open`. What a
   wait brings is a line its Agent reads once it is reopened, no turn.
-  Only a Person reopens it, by `agents.unarchive`. `TaskCan.close` says
+  It is reopened by `agents.unarchive`, which takes `Manage`: its
+  Person's, or a trusted Agent's (ADR 0162). `TaskCan.close` says
   it may be closed, `TaskCan.reopen` that it is.
   A deleted Task's rows go with it
   (`store::delete_thread`).

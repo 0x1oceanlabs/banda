@@ -4339,13 +4339,12 @@ async fn a_task_closed_for_everyone_stays_closed_until_reopened() {
         assert_eq!(listed["can"]["close"], false, "{listed}");
     }
 
-    // It takes no message, hers nor the owner's, in words that say who
-    // reopens it; a Later and an Edit are refused it too, and its Agent
-    // does not reopen it.
+    // It takes no message, hers nor the owner's, in words that say it is
+    // reopened first; a Later and an Edit are refused it too.
     let refused = hers("agents.send", json!({ "task": task, "text": "still?" })).await;
     assert_eq!(
         refused["error"]["message"],
-        "This Task is closed for everyone: it takes nothing until a Person who writes in it reopens it.",
+        "This Task is closed for everyone: it takes nothing until it is reopened.",
         "{refused}"
     );
     let later = hers("agents.later", json!({ "thread": task, "after": "1h" })).await;
@@ -4353,11 +4352,6 @@ async fn a_task_closed_for_everyone_stays_closed_until_reopened() {
     let first = &owner("agents.task", json!({ "thread": task }))["ok"]["turns"][0]["id"];
     let edit = refuses("agents.may_rewind", json!({ "turn": first }));
     assert_eq!(edit["error"]["code"], "conflict", "{edit}");
-    let reopens = json!({ "thread": task }).to_string();
-    let its = its_agent(&engine)(&["call", "agents.unarchive", "--params", &reopens]);
-    assert!(!its.status.success(), "{its:?}");
-    let its = refusal(&its.stderr);
-    assert_eq!(its["error"]["code"], "forbidden", "{its}");
     // Closed again, nothing is written; a viewer is refused a Close.
     assert!(owner("agents.archive", closes.clone())["error"].is_null());
     let mut viewer = comes_in_as(&engine, "viewer", "Vic").await;
