@@ -999,8 +999,9 @@ test("Archive is personal in a shared Task, Close is for everyone and only Reope
       .filter({ hasText: /Closed(?: \d+)? for everyone/ })
       .getByRole("button", { name: "Undo" })
   await close(await menu(anna)).click()
-  // Close put her card away. She can still read it in the open Archive.
+  // Close put her card away. Reload folded the Archive again.
   await leaveSidebar(anna)
+  await placeOf(sidebarOf(anna), "Archive").first().click()
   await lineOf(anna, title).click()
   await undo(anna).hover()
   await expect(nextCard(anna).getByText(/Closed by you/)).toBeVisible()
