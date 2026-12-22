@@ -141,6 +141,7 @@ pub fn look(shape: &Shape, view: &View, aim: Option<&str>) -> View {
         None => stays(view.current.as_ref(), shape.0.len(), |w| &shape.0[w].id),
     };
     let mut next = View::default();
+    let mut looking = None;
     for (w, workspace) in shape.0.iter().enumerate() {
         let columns = &workspace.columns;
         let mut active: Vec<usize> = columns
@@ -168,15 +169,30 @@ pub fn look(shape: &Shape, view: &View, aim: Option<&str>) -> View {
             }
         }
         let focused = (columns.get(focus))
+            .filter(|_| w == current)
             .and_then(|column| column.panes.get(active[focus]))
-            .filter(|_| w == current);
-        let trail = trail_of(workspace, view, focused.map(|pane| pane.id.as_str()));
+            .map(|pane| pane.id.as_str());
+        looking = focused.or(looking);
+        let trail = trail_of(workspace, view, focused);
         if !trail.is_empty() {
             next.trail.insert(workspace.id.clone(), trail);
         }
-        next.whole.extend(whole_in(workspace, view, focus));
     }
     next.beside = beside_of(shape, view);
+    if !view.whole.is_empty() {
+        // Only the focus on screen can give a side back. A Thread as
+        // a tab is on its host's panel, even across workspaces. Neither
+        // its own Group nor a workspace's last focus decides (#4919).
+        let focus = looking.map(
+            |id| match next.beside.iter().find(|pair| pair.thread == id) {
+                Some(pair) => (pair.host.as_str(), true),
+                None => (id, false),
+            },
+        );
+        for workspace in &shape.0 {
+            next.whole.extend(whole_in(workspace, view, focus));
+        }
+    }
     next.current = (shape.0.get(current)).map(|workspace| Held {
         id: workspace.id.clone(),
         at: current,
@@ -234,14 +250,14 @@ fn trail_of(workspace: &ShapeWorkspace, view: &View, focused: Option<&str>) -> V
     trail.split_off(over)
 }
 
-/// The workspace's columns that keep their Group's card whole, with its
-/// focus on column `focus`: each of a side the view names a column of,
-/// its Group with another column here, the focus not on the other side.
-/// All of the side, so it stays whole as one of its two tiles goes.
+/// A side named in the view keeps the whole card while its Group has
+/// another side and the focus has not crossed to it. Keep every column
+/// of the side so one tile can close. `focus` names the Pane and whether
+/// the focus is on a Thread beside it.
 fn whole_in<'a>(
     workspace: &'a ShapeWorkspace,
     view: &'a View,
-    focus: usize,
+    focus: Option<(&str, bool)>,
 ) -> impl Iterator<Item = String> + 'a {
     let columns = &workspace.columns;
     // A column's side of its Group: the first column, or those after it.
@@ -250,8 +266,13 @@ fn whole_in<'a>(
         let first = (columns.iter()).find(|one| one.group.as_ref() == Some(group))?;
         Some((group, first.id == column.id))
     };
-    let across = move |one: &'a ShapeColumn, other: &'a ShapeColumn| {
-        (side(one).zip(side(other)))
+    let focused = focus.and_then(|(pane, beside)| {
+        let (at, _) = place_in(workspace, pane)?;
+        let (group, first) = side(&columns[at])?;
+        Some((group, first && !beside))
+    });
+    let across = move |one: &'a ShapeColumn, other| {
+        (side(one).zip(other))
             .is_some_and(|((group, first), (its, leads))| group == its && first != leads)
     };
     let named = move |column: &'a ShapeColumn| {
@@ -260,8 +281,8 @@ fn whole_in<'a>(
     (columns.iter())
         .filter(move |column| {
             named(column)
-                && columns.iter().any(|other| across(column, other))
-                && !columns.get(focus).is_some_and(|at| across(column, at))
+                && columns.iter().any(|other| across(column, side(other)))
+                && !across(column, focused)
         })
         .map(|column| column.id.clone())
 }
@@ -639,6 +660,39 @@ mod tests {
         (view.beside.iter())
             .map(|one| (one.host.as_str(), one.thread.as_str()))
             .collect()
+    }
+
+    #[test]
+    fn a_thread_beside_is_on_its_hosts_panel_not_in_its_own_group() {
+        let mut shape = grouped(&[
+            ("a", &[&["host"], &["files"], &["lower"]]),
+            ("b", &[&["tab"], &["other"]]),
+        ]);
+        for across in [false, true] {
+            if across {
+                let columns = shape.0[0].columns.split_off(3);
+                shape.0.push(ShapeWorkspace {
+                    id: "v".to_owned(),
+                    columns,
+                });
+            }
+            let view = put(&after(&shape, &["host"]), "host", "tab");
+            let mut view = whole(&view, "files");
+            view.whole.push("column of other".into());
+            let tab = look(&shape, &view, Some("tab"));
+            assert_eq!(focused(&tab), "tab");
+            assert_eq!(
+                tab.whole,
+                ["column of files", "column of lower", "column of other"]
+            );
+            assert_eq!(look(&shape, &tab, None), tab);
+            let lower = look(&shape, &tab, Some("lower"));
+            assert_eq!(lower.whole, tab.whole);
+            let host = look(&shape, &tab, Some("host"));
+            assert_eq!(host.whole, ["column of other"]);
+            let hidden = whole(&host, "host");
+            assert!(look(&shape, &hidden, Some("tab")).whole.is_empty());
+        }
     }
 
     #[test]

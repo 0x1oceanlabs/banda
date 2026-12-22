@@ -187,6 +187,8 @@ PR.
   focus is in, and Mod+F does what the buttons do,
   one change of the view (`sideWhole`, which `column.maximize` runs
   there in place of the engine's call, so `banda act` does the same).
+  A Thread in focus as a tab belongs to its host's panel for this
+  action, even across workspaces. Its own Group stays as it was (#4919).
   The view's two sides are the Group's first column and the rest, so a
   Thread the old window left behind another Pane is put first by that act
   (`threadFirst`, #3879), never by a look.
