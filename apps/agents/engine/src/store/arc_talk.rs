@@ -44,10 +44,11 @@ pub(crate) fn not_across(sql: &Connection, thread: ThreadId) -> Result<(), Error
 }
 
 /// Makes of `threads` what another Project's Agent is shown: without the
-/// copies of an Arc's conversation ([`COPY`]), the parent each other
-/// names among them, and the title of one it waits on. A Task that is or was an Arc stays, to be found and
-/// sent to, as [`ACROSS`] says. Answers the Project's Tasks of that kind,
-/// whose cards say only what finds them (`Cards::only_to_find`).
+/// copies of an Arc's conversation ([`COPY`]), and with none of them named
+/// as another's parent, nor by its title in what another waits on. A Task
+/// that is or was an Arc stays, to be found and sent to, as [`ACROSS`]
+/// says. Answers the Project's Tasks of that kind, whose cards say only
+/// what finds them (`Cards::only_to_find`).
 pub(crate) fn as_across(
     sql: &Connection,
     threads: &mut Vec<ListedThread>,
@@ -64,8 +65,9 @@ pub(crate) fn as_across(
     threads.retain(|task| !copies.contains(&task.thread.id));
     for task in threads {
         task.parent = task.parent.filter(|parent| !copies.contains(parent));
-        for on in task.waits.iter_mut().filter(|on| on.source == TASK) {
-            if copies.iter().any(|copy| copy.to_string() == on.subject) {
+        for on in &mut task.waits {
+            // As it is to that Agent: a Task of a Project not its own.
+            if on.source == TASK && on.subject.parse().is_ok_and(|on| copies.contains(&on)) {
                 on.label = ELSEWHERE.to_owned();
             }
         }
