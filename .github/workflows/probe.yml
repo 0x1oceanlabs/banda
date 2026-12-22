@@ -1,0 +1,30 @@
+# Of a branch, never of main (#5224): what a published Banda asks of the
+# network, on a machine thrown away after, with made-up data.
+name: probe
+on:
+  push:
+    branches: ["probe/cloud-what-leaves"]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        sharing: ["off", "on"]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - run: sudo bash probe/setup.sh
+      - run: sudo --preserve-env=PATH env "PATH=$PATH" bash probe/run.sh ${{ matrix.sharing }}
+      - if: always()
+        run: sudo bash probe/pack.sh "$PWD/probe/key.pub"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sealed-${{ matrix.sharing }}
+          path: /tmp/sealed
+          retention-days: 3
