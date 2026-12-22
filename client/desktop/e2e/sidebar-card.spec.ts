@@ -153,6 +153,16 @@ test("cards default to two lines in every section and only the Mark takes the ca
   // The list holds still under the pointer: it leaves.
   await leaveSidebar(page)
 
+  // agentSays takes the last session to open. A turn can say it runs
+  // before then, so keep this the only session until it has its note.
+  await send(window, "wait toast")
+  const note = "Toast and a test added"
+  await agentSays(window, "notify", { text: note })
+  finish(window, "wait toast")
+  await expect
+    .poll(() => threadNamed(window, "wait toast")?.latest)
+    .toMatchObject({ state: "done", note })
+
   // One of each place: open, put off, archived, at work.
   await send(window, "read one")
   call(window, "agents.read", { thread: idOf(window, "read one") })
@@ -171,9 +181,7 @@ test("cards default to two lines in every section and only the Mark takes the ca
     until: Date.now() + 2000,
   })
   await expect(woke.getByRole("img", { name: "Woke" })).toBeVisible()
-  // Your turn: one that fails, one that asks, one done with its note. The
-  // note is its Agent's, from the Thread whose session opened last: the
-  // one that asks has asked before it starts.
+  // The other calls in Your turn: one that fails and one that asks.
   call(window, "agents.send", {
     harness: "fake",
     text: "fail now",
@@ -188,12 +196,6 @@ test("cards default to two lines in every section and only the Mark takes the ca
     settings: null,
   })
   await expect(asks).toContainText("Run a check")
-  await send(window, "wait toast")
-  await agentSays(window, "notify", { text: "Toast and a test added" })
-  finish(window, "wait toast")
-  await expect
-    .poll(() => threadNamed(window, "wait toast")?.latest?.state)
-    .toBe("done")
 
   const attention = await tokenOf(page, "--attention")
   const destructive = await tokenOf(page, "--destructive")
