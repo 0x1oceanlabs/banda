@@ -1000,6 +1000,64 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
     assert_eq!(taken.code, Code::Conflict, "one folder is one Project");
 }
 
+/// A Project removed while something in it is open keeps its data in place
+/// where it cannot be moved, as on Windows, until it closes: its file
+/// restored at once waits for that (#5205).
+#[tokio::test]
+async fn a_project_removed_and_restored_at_once_lands_once_its_old_data_went() {
+    let here = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let notes = Notes::default();
+    let kernel = open(here.path(), owner, &notes).await;
+    let person = Participant::Person(owner);
+    let project = create(&kernel, owner, "Research").await;
+    add(&kernel, person, &project, "first").await.unwrap();
+    let call = |method: &'static str, ask: Value| {
+        let command = Some(CommandId::new());
+        kernel.call(person, method, None, command, ask)
+    };
+    let file = here.path().join("research.banda");
+    let ask = json!({ "project": project.id, "to": file });
+    call("projects.backup", ask).await.unwrap();
+
+    let still_open = kernel.project(project.id).await.unwrap();
+    // No folder moves over one with a file in it, on any system.
+    let data = still_open.data().to_owned();
+    let gone = data.with_extension("gone");
+    std::fs::create_dir_all(&gone).unwrap();
+    std::fs::write(gone.join("in the way"), "").unwrap();
+    let folder = here.path().join("Restored");
+    let ask = json!({ "project": project.id });
+    call("projects.remove", ask).await.unwrap();
+    assert!(data.exists(), "it could not be moved");
+
+    let ask = json!({ "from": file, "phrase": RIGHT, "folder": folder });
+    let closes = async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        drop(still_open);
+    };
+    let (restored, ()) = tokio::join!(call("projects.restore", ask), closes);
+    restored.unwrap();
+    let listed = kernel.call(person, "notes.list", Some(project.id), None, Value::Null);
+    assert_eq!(listed.await.unwrap()["items"], json!(["first"]));
+
+    // Data of no Project in the list is the Person's, and never written over.
+    let other = tempfile::tempdir().unwrap();
+    let kernel = open(other.path(), owner, &notes).await;
+    let made = create(&kernel, owner, "Other").await;
+    let beside = kernel.project(made.id).await.unwrap().data().to_owned();
+    let stray = beside.with_file_name(project.id.to_string());
+    std::fs::create_dir_all(&stray).unwrap();
+    let folder = other.path().join("Restored");
+    let ask = json!({ "from": file, "phrase": RIGHT, "folder": folder });
+    let command = Some(CommandId::new());
+    let refused = kernel.call(person, "projects.restore", None, command, ask);
+    let refused = refused.await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict, "{refused:?}");
+    let named = refused.message.contains(&stray.display().to_string());
+    assert!(named && stray.exists(), "{refused:?}");
+}
+
 /// `projects.backup` writes the file whole or not at all, for a Person
 /// alone; `projects.restore` lands it, and a file cut short, or one the
 /// phrase does not open, lands nothing, half a Project least of all.
