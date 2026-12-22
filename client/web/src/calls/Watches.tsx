@@ -237,7 +237,6 @@ export const Watches = memo(function Watches({
   )
 })
 
-/** What `module`'s Watch of `project` goes by. */
 /**
  * One Watches for each other host that is live (ADR 0081, decision 4),
  * so what its engine's Apps list flows into the Window's stores under its

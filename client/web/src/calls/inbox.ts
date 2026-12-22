@@ -98,6 +98,11 @@ export function useInbox(
     () => [...modules].filter(([, it]) => it.always).map(([id]) => id),
     [modules]
   )
+  // Before it says anything: those every inbox says, and no list.
+  const unsaid = useMemo<Heard>(
+    () => ({ takes: new Set(always), views: NONE }),
+    [always]
+  )
   const [heard, setHeard] = useState<{ engine: Engine } & Heard>()
   // Opened again as the engine ends it, as one that starts its inbox
   // after the window came.
@@ -111,15 +116,13 @@ export function useInbox(
       {},
       (piece) =>
         setHeard((was) => {
-          const before = was?.engine === engine ? was : undefined
-          const views = taken(before?.views ?? NONE, piece, modules)
-          const takes = takesAfter(
-            before?.takes ?? new Set(always),
-            piece,
-            always
-          )
-          return before && views === before.views && takes === before.takes
-            ? before
+          const before = was?.engine === engine ? was : unsaid
+          const views = taken(before.views, piece, modules)
+          const takes = takesAfter(before.takes, piece, always)
+          return was === before &&
+            views === before.views &&
+            takes === before.takes
+            ? was
             : { engine, views, takes }
         }),
       // What it said stands, as last heard, until it says again: but a
@@ -140,10 +143,6 @@ export function useInbox(
       clearTimeout(again)
       stop()
     }
-  }, [engine, hears, modules, always, opens])
-  const before = useMemo(
-    () => ({ takes: new Set(always), views: NONE }),
-    [always]
-  )
-  return hears && heard?.engine === engine ? heard : before
+  }, [engine, hears, modules, always, unsaid, opens])
+  return hears && heard?.engine === engine ? heard : unsaid
 }
