@@ -957,6 +957,25 @@ test("Archive is mine once Close is offered; only Close or its Undo acts for eve
   expect(old.sent).toEqual([])
 })
 
+test("a stale ordinary Archive never falls back to Reopen when the host refuses (#5081)", async () => {
+  const can = { archive: true, pin: true, delete: false }
+  const actionOf = action("agents.archive-task")
+  const back = { project: "s1", item: "t1", archived: false }
+  const done = vi.fn()
+  const stale = fake(
+    listed({ archived: true, can: { ...can, close: false } }),
+    new Error("now closed")
+  )
+  actionOf.run(stale.window, back, done)
+  await expect(done.mock.calls[0]![0]).resolves.toBe(false)
+  expect(stale.sent).toEqual([
+    ["agents.unarchive", { thread: "t1", only_plain: true }],
+  ])
+  const older = fake(listed({ archived: true, can }))
+  actionOf.run(older.window, back)
+  expect(older.sent).toEqual([["agents.unarchive", { thread: "t1" }]])
+})
+
 test("the archive action reports the reply to Undo, including a refused stale Close (#5081)", async () => {
   const item = listed({ archived: "closed", closeId: "first" })
   const undo = {

@@ -175,9 +175,9 @@ export function toldArchived(
             if (reply) run(action.id, target, reply)
             else run(action.id, target)
           }
-          if (one.closeId) {
-            // The local list can still show that Close after another
-            // Person reopened it. Only restore what the host took back.
+          if (one.closeId || (!one.scope && listed.can?.close !== undefined)) {
+            // A stale row may still show our Archive or Close after
+            // another Person closed the Task. Wait for the host (#5081).
             take(steps[0]!, (accepted) => {
               if (accepted) for (const step of steps.slice(1)) take(step)
               returned(one, accepted)
