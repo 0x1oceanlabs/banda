@@ -4349,7 +4349,10 @@ async fn a_task_closed_for_everyone_stays_closed_until_reopened() {
     );
     let later = hers("agents.later", json!({ "thread": task, "after": "1h" })).await;
     assert_eq!(later["error"]["code"], "conflict", "{later}");
-    let first = &owner("agents.task", json!({ "thread": task }))["ok"]["turns"][0]["id"];
+    let first = &owner("agents.task", json!({ "thread": task }))["ok"]["turns"][0];
+    // Nor are Retry and Edit offered, which it would refuse.
+    assert_eq!(first["can"]["rewind"], false, "{first}");
+    let first = &first["id"];
     let edit = refuses("agents.may_rewind", json!({ "turn": first }));
     assert_eq!(edit["error"]["code"], "conflict", "{edit}");
     // Nor does its session, by a side chat.
@@ -4366,6 +4369,8 @@ async fn a_task_closed_for_everyone_stays_closed_until_reopened() {
     assert!(reopened["error"].is_null(), "{reopened}");
     let theirs = listed(&owner("agents.tasks", json!({})), &task);
     assert!(theirs.get("archived").is_none(), "{theirs}");
+    let first = &owner("agents.task", json!({ "thread": task }))["ok"]["turns"][0];
+    assert_eq!(first["can"]["rewind"], true, "{first}");
     let wrote = hers("agents.send", json!({ "task": task, "text": "again" })).await;
     assert!(wrote["error"].is_null(), "{wrote}");
 }
