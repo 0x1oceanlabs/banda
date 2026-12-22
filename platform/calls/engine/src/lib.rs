@@ -19,13 +19,19 @@ use ts_rs::TS;
 type Opens = Box<dyn Fn(Reader) -> Stream + Send + Sync>;
 
 /// Whose stream it is, and what they may hear in it beside their lists, as
-/// the kernel decided it as they asked.
-#[derive(Clone, Copy, Debug)]
+/// the kernel decides it for the call they opened it by.
 pub struct Reader {
     pub person: PersonId,
-    /// Whether they may run programs here (`Right::Run`), which what a
-    /// terminal calls for asks, as its words are what a program printed.
-    pub runs: bool,
+    call: Call,
+}
+
+impl Reader {
+    /// Whether they may run programs here now (`Right::Run`), which what a
+    /// terminal calls for asks, as its words are what a program printed. A
+    /// role is the machine's (#2567): asked again as theirs changes.
+    pub async fn runs(&self) -> bool {
+        self.call.allowed(Right::Run).await.is_ok()
+    }
 }
 
 /// The streams of what waits for each Person, which the engine opens as it
@@ -66,10 +72,7 @@ impl Calls {
         let person = call.person().ok_or_else(|| {
             Refusal::invalid("Only a Person's window or phone hears its inbox: an Agent reads its Tasks with `tasks`.")
         })?;
-        // A role is the machine's (#2567): one who may not run programs
-        // here, a viewer, hears nothing a program printed.
-        let runs = call.allowed(Right::Run).await.is_ok();
-        self.inboxes.open(Reader { person, runs })
+        self.inboxes.open(Reader { person, call })
     }
 }
 

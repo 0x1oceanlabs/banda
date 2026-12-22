@@ -181,19 +181,26 @@ test("rows no Watch is to say again go: of an App the machine runs no more, and 
 function counting() {
   const opened: string[] = []
   let say: ((piece: unknown) => void) | undefined
+  let end: (() => void) | undefined
   const engine = {
     stream: (
       _: ProjectId | undefined,
       method: string,
       __: unknown,
-      onPiece: (piece: unknown) => void
+      onPiece: (piece: unknown) => void,
+      onEnd: () => void
     ) => {
       opened.push(method)
-      if (method === "calls.inbox") say = onPiece
+      if (method === "calls.inbox") [say, end] = [onPiece, onEnd]
       return () => {}
     },
   } as unknown as Engine
-  return { engine, opened, say: (piece: unknown) => act(() => say!(piece)) }
+  return {
+    engine,
+    opened,
+    say: (piece: unknown) => act(() => say!(piece)),
+    end: () => act(() => end!()),
+  }
 }
 
 /** Twenty Projects' Watches on `engine`, with `modules`. */
@@ -273,6 +280,47 @@ test("an inbox that says it carries the terminals' calls too leaves no Watch rea
   expect(heard.length).toBe(0)
   expect(new Set(fromInbox)).toEqual(new Set(["terminal p3"]))
   await act(() => now.root.unmount())
+})
+
+test("an inbox opened again for one who may no longer hear the terminals' calls says none, and what it said of them goes", async () => {
+  vi.useFakeTimers()
+  try {
+    const after = counting()
+    const now = await twenty(after.engine, ["agents", "terminal", "calls"])
+    const rows = () =>
+      Object.values(now.stores.items.get())
+        .flat()
+        .map((one) => one.id)
+    await after.say({
+      type: "whole",
+      projects: ["p3"],
+      takes: ["agents", "terminal"],
+    })
+    await after.say({
+      type: "listed",
+      project: "p3",
+      module: "terminal",
+      list: [task("t")],
+    })
+    expect(rows()).toEqual(["t"])
+    // Made a viewer: the engine ends it, and opened again it says no
+    // terminal calls them, and no Watch reads one.
+    await after.end()
+    await act(() => vi.advanceTimersByTime(2_000))
+    expect(after.opened).toEqual(["calls.inbox", "calls.inbox"])
+    await after.say({
+      type: "listed",
+      project: "p3",
+      module: "terminal",
+      list: [],
+      takes: ["agents", "terminal"],
+    })
+    expect(heard.length).toBe(0)
+    expect(rows()).toEqual([])
+    await act(() => now.root.unmount())
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test("one that left, said again by a list read anew, is followed once, and again only as it leaves again", async () => {

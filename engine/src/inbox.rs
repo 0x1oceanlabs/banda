@@ -86,21 +86,28 @@ async fn follow(
 ) {
     let mut lists = Lists::open(kernel.machine());
     let mut heard = Heard::new(kernel.clone(), reader.person);
-    // What a terminal calls for is what a program printed: for one who
-    // may run programs here, as `terminal.calls` asks.
-    let modules: &[&'static str] = if reader.runs {
-        &[AGENTS, TERMINAL]
-    } else {
-        &[AGENTS]
-    };
+    // Heard before what they may is asked, so no change of their role
+    // falls between.
     let mut roles = match kernel.machine() {
-        Some(machine) => (kernel
+        Some(machine) => kernel
             .follow(Participant::Person(reader.person), machine)
-            .await)
+            .await
             .ok(),
         None => None,
     }
     .map(|machine| machine.subscribe());
+    // What a terminal calls for is what a program printed: heard for one
+    // who may run programs here, as `terminal.calls` asks. One who may not
+    // is told none, once with each Project's list.
+    let runs = reader.runs().await;
+    let (modules, none): (&[&'static str], _) = if runs {
+        (&[AGENTS, TERMINAL], None)
+    } else {
+        let none = banda_terminal::model::Calls {
+            terminals: Vec::new(),
+        };
+        (&[AGENTS], serde_json::to_value(none).ok())
+    };
     let mut said: HashMap<ProjectId, Said> = HashMap::new();
     let mut doing: HashMap<(ProjectId, &'static str), AbortHandle> = HashMap::new();
     let mut whole = false;
@@ -139,6 +146,14 @@ async fn follow(
                         list,
                         takes: None,
                     });
+                    if let Some(none) = &none {
+                        pieces.push(Inbox::Listed {
+                            project,
+                            module: TERMINAL.to_owned(),
+                            list: none.clone(),
+                            takes: None,
+                        });
+                    }
                 }
             }
         }
@@ -184,7 +199,16 @@ async fn follow(
             moved = heard.moved() => Some(moved),
             () = lists.looks_next(ms) => None,
             () = says.closed() => return stop(doing),
-            () = changes(&mut roles, reader.person) => return stop(doing),
+            theirs = changes(&mut roles, reader.person) => {
+                // The stream ends, and what they may is decided anew as
+                // the window opens it again: their role is the kernel's
+                // only once its fact was said, so a fact of theirs ends
+                // it as it comes.
+                if theirs || reader.runs().await != runs {
+                    return stop(doing);
+                }
+                None
+            }
         };
         if let Some(moved) = moved {
             heard.gather(moved, &mut lists).await;
@@ -198,10 +222,9 @@ fn stop(doing: HashMap<(ProjectId, &'static str), AbortHandle>) {
     doing.into_values().for_each(|doing| doing.abort());
 }
 
-/// Returns as `person`'s role on this machine changes, or as what tells it
-/// falls behind: the stream ends, and the right it is read by is decided
-/// anew as the window opens it again.
-async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: PersonId) {
+/// Returns as `person`'s role on this machine changed, true, or may
+/// have: as what tells it falls behind or ends.
+async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: PersonId) -> bool {
     let Some(facts) = roles else {
         return std::future::pending().await;
     };
@@ -213,10 +236,14 @@ async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: Pe
                     && fact.kind == "changed"
                     && fact.subject.as_deref() == Some(&person) =>
             {
-                return;
+                return true;
             }
             Ok(_) => {}
-            Err(_) => return,
+            Err(broadcast::error::RecvError::Lagged(_)) => return false,
+            Err(broadcast::error::RecvError::Closed) => {
+                *roles = None;
+                return false;
+            }
         }
     }
 }
