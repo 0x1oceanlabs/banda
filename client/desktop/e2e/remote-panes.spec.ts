@@ -755,6 +755,36 @@ test("Usage counts a copied journal once and both continuations, with the same t
   await expect(total).toHaveText("220k")
   await whose.getByRole("radio", { name: "arc" }).click()
   await expect(total).toHaveText("165k")
+
+  // The same folder can change ownership while the Person looks at
+  // one machine. Never filter the old total with the new Account IDs.
+  await whose.getByRole("radio", { name: /^This / }).click()
+  await expect(total).toHaveText("110k")
+  const file = join(window!.dir, "config/harnesses.toml")
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      'id = "codex"',
+      'id = "local-work"\nname = "Local work"\nof = "codex"'
+    )
+  )
+  await expect(usage.getByText(/^Local work/).first()).toBeVisible()
+  await expect(total).toHaveText("110k")
+  arc!.blackhole(true)
+  try {
+    await expect.poll(() => arc!.applies()?.hole).toBe(true)
+    await whose.getByRole("radio", { name: "All machines" }).click()
+    await expect(usage.getByText("Counting usage…")).toBeVisible({
+      timeout: 5_000,
+    })
+    await expect(total).toHaveCount(0)
+  } finally {
+    arc!.blackhole(false)
+  }
+  await expect(total).toHaveText("220k")
+  await expect(
+    usage.getByRole("button", { name: /Local work This / })
+  ).toBeVisible()
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: /^Usage limits:/ }).click()
   await expect(page.getByText(/Last 24h · 220k tokens · \$1\.55/)).toBeVisible()
