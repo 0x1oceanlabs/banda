@@ -237,7 +237,8 @@ export function TitleField({
     })
   }
   useLayoutEffect(() => {
-    before.current = document.activeElement
+    // StrictMode runs this again with the field itself in focus.
+    before.current ??= document.activeElement
     input.current?.focus()
     input.current?.select()
   }, [])
