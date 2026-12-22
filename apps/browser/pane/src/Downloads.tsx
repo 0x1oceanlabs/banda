@@ -2,7 +2,6 @@
  * The downloads of this run in a browser Pane's bar: a ring while any
  * runs, and the list under it, each shown in its folder once it is done.
  */
-import { useSyncExternalStore } from "react"
 import { Button } from "@banda/ui/components/button"
 import {
   DropdownMenu,
@@ -13,11 +12,11 @@ import {
 import { RingMeter } from "@banda/ui/components/ring-meter"
 import { DownloadIcon } from "lucide-react"
 import type { Download } from "./desktop"
-import { browserHost, downloadsNow, watchDownloads } from "./host"
+import { browserHost, useDownloads } from "./host"
 
 /** This run's downloads: a ring while any runs, and the list under it. */
 export function Downloads() {
-  const downloads = useSyncExternalStore(watchDownloads, downloadsNow)
+  const downloads = useDownloads()
   if (!downloads.length) return null
   const running = downloads.filter((each) => each.state === "running")
   const received = running.reduce((sum, each) => sum + each.received, 0)

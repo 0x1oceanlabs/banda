@@ -41,7 +41,7 @@ import { Spinner } from "@banda/ui/components/spinner"
 import { Switch } from "@banda/ui/components/switch"
 import { BusySwitch, Stands, SwitchRow } from "./SwitchRow"
 import { useAccount } from "@banda/ui/hooks/use-harnesses"
-import { useProjects } from "@banda/ui/hooks/use-projects"
+import { useProjects, useShellProject } from "@banda/ui/hooks/use-projects"
 import { useRead } from "@banda/ui/hooks/use-read"
 import {
   FILE,
@@ -166,11 +166,7 @@ export function MachinesSettings({ engine, lit, run }: SectionProps) {
   // "Sign in to Claude on <name>": a terminal here, a shell of a Project
   // here, that runs Claude there over ssh; the App that answers
   // `run.command@1` opens it, so not from a dialog of the settings.
-  const { listed } = useProjects(engine)
-  const project =
-    listed.state === "ready"
-      ? shownProjects(listed.value).find((one) => !one.missing)?.id
-      : undefined
+  const project = useShellProject(engine)
   const claude = useMemo<ClaudeThere>(
     () => ({
       project,

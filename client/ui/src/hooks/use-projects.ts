@@ -10,7 +10,11 @@ import { onRestart } from "./use-file-url"
 import { READ_AGAIN, type Source, useMachineLive } from "./use-live"
 import type { Read } from "./use-read"
 import { useMachine } from "./use-status"
-import { sameProjects } from "@banda/ui/lib/projects"
+import {
+  openProjects,
+  sameProjects,
+  shownProjects,
+} from "@banda/ui/lib/projects"
 
 /** What a machine says as its Projects' list reads otherwise (ADR 0127):
  * the kernel's own fact, in that machine's log. */
@@ -124,6 +128,15 @@ export function useProjects(engine: Engine): {
     return refusal ? { state: "refused", refusal } : LOADING
   }, [projects, refusal])
   return { listed, said: view, put }
+}
+
+/** The Project of `engine`'s machine whose shell runs a line the settings
+ * offer there: the first that can be opened; none before the list is read. */
+export function useShellProject(engine: Engine): ProjectId | undefined {
+  const { listed } = useProjects(engine)
+  return listed.state === "ready"
+    ? openProjects(shownProjects(listed.value))[0]?.id
+    : undefined
 }
 
 /**

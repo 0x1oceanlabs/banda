@@ -68,6 +68,7 @@ mod act;
 mod alive;
 mod app;
 mod apps;
+mod browser;
 mod build_id;
 mod calling;
 // macOS's engine stops what a crashed one left; Linux's unit does (ADR
@@ -361,7 +362,7 @@ enum Command {
     /// The browser this machine's Agents use with no window (ADR 0132).
     Browser {
         #[command(subcommand)]
-        what: BrowserCommand,
+        what: browser::BrowserCommand,
     },
     /// The devices this machine lets in: lists, pairs or removes one.
     ///
@@ -555,16 +556,6 @@ impl Command {
 }
 
 #[derive(Subcommand)]
-enum BrowserCommand {
-    /// Makes this machine ready for its Agents to browse: fetches Banda's
-    /// browser for them, a Chromium with no window, and, where the system
-    /// keeps Chromium's sandbox from it (Ubuntu), allows it with sudo. Run
-    /// it once, in a terminal; without it the browser is fetched on an
-    /// Agent's first call.
-    Setup,
-}
-
-#[derive(Subcommand)]
 enum ProblemsCommand {
     /// Prints one Problem's report in Markdown: what broke and where,
     /// Banda's version and system, the workspaces by their Panes' kinds
@@ -700,20 +691,6 @@ enum SettingsCommand {
 
 fn file_names() -> clap::builder::PossibleValuesParser {
     clap::builder::PossibleValuesParser::new(apps::SETTINGS.files().map(|file| file.name))
-}
-
-/// `banda browser setup`, which is the Person's: it asks for sudo.
-async fn browser_setup(places: &Places) -> Result<(), Failure> {
-    if client::Pass::from_env()?.is_some() {
-        return Err(Failure::Refused(Refusal::forbidden(
-            "Only your Person makes this machine ready for its Agents to browse: give them \
-             `banda browser setup` to run in a terminal.",
-        )));
-    }
-    let chromium = banda_browser::chromium::Chromium::of(&places.data);
-    let program = (chromium.setup(|line| eprintln!("{line}")).await).map_err(Failure::Broken)?;
-    crate::say!("Banda's browser for Agents is ready: {}", program.display());
-    Ok(())
 }
 
 fn main() -> ExitCode {
@@ -1001,9 +978,7 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
         }
         Command::Account { what } => account::account(&places, what).await,
         Command::Harness { what } => account::harness(&places, what).await,
-        Command::Browser {
-            what: BrowserCommand::Setup,
-        } => browser_setup(&places).await,
+        Command::Browser { what } => browser::browser(&places, what).await,
         Command::Devices { what } => devices::devices(&places, what).await,
         Command::Pair { machine } => there::pair(&places, &machine).await,
         Command::Secret { what } => account::secret(&places, what).await,

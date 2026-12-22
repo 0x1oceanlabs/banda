@@ -4,7 +4,8 @@
  * of the bridge has (`hostOf`); none outside Banda's desktop window. Its
  * news goes to the pages and to the downloads here.
  */
-import { useEffect } from "react"
+import { useEffect, useSyncExternalStore } from "react"
+import type { WindowStep } from "@banda/contract/browser"
 import { hostOf } from "@banda/ui/desktop"
 import { useKeysIn, useMod } from "@banda/ui/hooks/use-key-of"
 import type {
@@ -23,7 +24,8 @@ export function browserHost(): BrowserHost | undefined {
 }
 
 /** Tells main the keys in force, which it takes from a page and gives
- * the window (ADR 0071, decision 4): each Pane that shows a page does. */
+ * the window (ADR 0071, decision 4): each Pane that shows a page does,
+ * and what else is to hear main's news from before it. */
 export function usePageKeys(): void {
   const mod = useMod()
   const keys = useKeysIn(BROWSER)
@@ -39,22 +41,32 @@ export function hearNews(listener: (news: BrowserNews) => void): () => void {
 
 /** This run's downloads, the latest last, as main keeps them. */
 let downloads: readonly Download[] = []
+
+/** The step that brings back the sandbox this window's pages miss; none
+ * where they have it. */
+let missing: WindowStep | undefined
+
 const watching = new Set<() => void>()
 
 hearNews((news) => {
-  if (news.kind !== "downloads") return
-  downloads = news.downloads
+  if (news.kind === "downloads") downloads = news.downloads
+  else if (news.kind === "unsandboxed") missing = news.step
+  else return
   for (const each of watching) each()
 })
 
-/** Calls `changed` on each change of the downloads; returns how to stop. */
-export function watchDownloads(changed: () => void): () => void {
+/** Calls `changed` on each change of the two; returns how to stop. */
+function watch(changed: () => void): () => void {
   watching.add(changed)
   return () => watching.delete(changed)
 }
 
-export function downloadsNow(): readonly Download[] {
-  return downloads
+export function useDownloads(): readonly Download[] {
+  return useSyncExternalStore(watch, () => downloads)
+}
+
+export function useMissing(): WindowStep | undefined {
+  return useSyncExternalStore(watch, () => missing)
 }
 
 /** The extensions' buttons, while a Pane shows them. */

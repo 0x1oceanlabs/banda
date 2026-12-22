@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from "react"
-import type { Channel, Engine, Fence, ProjectId, Status } from "@banda/contract"
+import {
+  type Channel,
+  type Engine,
+  type Fence,
+  mine,
+  type ProjectId,
+  type Status,
+} from "@banda/contract"
 import { MACHINE_NAMED, type Named } from "@banda/contract/machines"
+import { above } from "@banda/contract/version"
 import { isMachineIcon, machineIconOf } from "../components/machine-icon"
 import { kept } from "../lib/kept"
 
@@ -42,6 +50,13 @@ export const useMachine = (engine: Engine): ProjectId | undefined =>
  * it first said it; a connection that breaks keeps it, as the machine. */
 export const useChannel = (engine: Engine): Channel | undefined =>
   useLastSaid(engine, (open) => open.channel)
+
+/** Whether the engine is of an older Banda than this window, as while it
+ * still works after an update; a version Banda does not publish is not. */
+export const useOlder = (engine: Engine): boolean => {
+  const version = useLastSaid(engine, (open) => open.version)
+  return above(mine() ?? "", version ?? "")
+}
 
 /** What `pick` reads in the engine's open status, from when it first said
  * it; a connection that breaks keeps it. */

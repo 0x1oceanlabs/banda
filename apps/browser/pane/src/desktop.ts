@@ -5,7 +5,7 @@
  */
 import type { ProjectId } from "@banda/contract"
 import { type HostOf, invoke, push, send } from "@banda/contract/bridge"
-import type { Dialog, Tabs } from "@banda/contract/browser"
+import type { Dialog, Tabs, WindowStep } from "@banda/contract/browser"
 
 import type { Key, Mod, Pressed } from "@banda/ui/lib/keys"
 
@@ -87,6 +87,9 @@ export type BrowserNews =
   | { kind: "waits"; from: number; waits: readonly Wait[] }
   /** The tab's lend now, or none (ADR 0083, decision 4). */
   | { kind: "lent"; from: number; lend: Lend | null }
+  /** This window runs without Chromium's sandbox, and the step that
+   * brings it back: every window hears it, as the downloads. */
+  | { kind: "unsandboxed"; step: WindowStep }
 
 /**
  * A lend of one of the Person's tabs (ADR 0083, decision 4): the Thread it
@@ -202,7 +205,8 @@ export const BROWSER_BRIDGE = {
   /** The keys in force in a page, as the window holds them (ADR 0071,
    * decision 4): main gives the window these, and leaves the mod's keys
    * alone to the page, for the mouse's moves. A Pane says them as it
-   * starts, and its window hears this run's downloads in turn. */
+   * starts, and Settings' section of the browser; the window hears this
+   * run's downloads in turn, and whether its pages miss their sandbox. */
   keys: send<[keys: PageKeys]>(),
   /** A key main took from a browser page, by its web contents' ID: the
    * window presses it on the page's element (`pages.ts`), so Banda's

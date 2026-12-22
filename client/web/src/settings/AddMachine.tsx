@@ -26,7 +26,7 @@ import {
 } from "@banda/core/react"
 import { device } from "../boot"
 import { join, type Joining, KeyRefused, Stopped } from "./join"
-import { Copyable } from "./Fence"
+import { Copyable } from "@banda/ui/components/copyable"
 import {
   addedWords,
   broughtWords,
