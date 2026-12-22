@@ -23,8 +23,8 @@ import {
   sameMod,
 } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
-import { bindPath, KEYS_FILE, type Move, movesOf } from "../actions/actions"
-import { useLookKeys } from "../window/keys"
+import { bindPath, KEYS_FILE } from "../actions/actions"
+import { type Move, movesOf, useLookKeys } from "../window/keys"
 import { onThisDevice } from "./write"
 import { withRefused } from "./machine-settings"
 import { usuals } from "../registry"
@@ -185,7 +185,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
             {modLabel(asked.mod)}?
           </p>
           {asked.moves.map(({ bind, to, action }) => (
-            <div key={bind.text} className="flex items-center gap-1.5">
+            <div key={bindPath(bind)} className="flex items-center gap-1.5">
               <Kbd>{keyLabel(bind)}</Kbd>
               {to ? (
                 <>

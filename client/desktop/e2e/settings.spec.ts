@@ -788,6 +788,33 @@ test("Keys distinguishes an invalid line from a freed key and a command the card
   expect(readFileSync(join(dir, "config/keys.toml"), "utf8")).toBe(saved)
 })
 
+test("inline key bindings keep the window and the sidebar apart (#5050)", async () => {
+  const saved =
+    'binds = { "Alt+W" = "none", sidebar = { "Alt+W" = "sidebar.archive-picked" } }\n'
+  window = await startWindow({ files: { "config/keys.toml": saved } })
+  const { page, dir } = window
+  await cardTask(window)
+  const settings = await openSettings(page)
+  await toSection(settings, "Keys")
+  const whole = settings.locator('[data-key="Alt+W"]')
+  const side = settings.locator('[data-key^="binds.sidebar."]')
+  await expect(whole).toContainText("goes to the Pane")
+  await expect(side).toContainText("sidebar.archive-picked")
+  await side.getByRole("button", { name: "Change Alt+W" }).click()
+  await expect(side).toContainText("Press a key")
+  await expect(whole).not.toContainText("Press a key")
+  await page.keyboard.press("Escape")
+  await expect(side).not.toContainText("Press a key")
+  const read = () => readFileSync(join(dir, "config/keys.toml"), "utf8")
+  expect(read()).toBe(saved)
+  await side.getByRole("button", { name: "Change Alt+W" }).click()
+  await page.keyboard.press("Alt+KeyJ")
+  await expect(side.getByRole("button", { name: "Change Alt+J" })).toBeVisible()
+  await expect(whole).toContainText("goes to the Pane")
+  expect(read()).toContain('"Alt+W" = "none"')
+  expect(read()).toContain('"Alt+J" = "sidebar.archive-picked"')
+})
+
 test("Keys: the main key moves Banda's keys, and the Person's lines with it (ADR 0068)", async () => {
   window = await startWindow({
     files: {

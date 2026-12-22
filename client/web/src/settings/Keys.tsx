@@ -15,8 +15,8 @@ import { Kbd } from "@banda/ui/components/kbd"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import { keyLabel, keyText, keyToBind } from "@banda/ui/lib/keys"
 import { KeyboardIcon } from "lucide-react"
-import { bindPath, KEYS_FILE, RESET_KEY, runs } from "../actions/actions"
-import { useLookKeys } from "../window/keys"
+import { bindPath, KEYS_FILE, RESET_KEY } from "../actions/actions"
+import { runs, useLookKeys } from "../window/keys"
 import { ModCard } from "./Mod"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { device } from "../boot"
@@ -54,16 +54,19 @@ export function Keys() {
             No keys of your own: Banda's are all there are.
           </p>
         ) : (
-          keys.binds.map((bind) => (
-            <Line
-              key={bind.text}
-              bind={bind}
-              action={runs(bind, keys.actions)}
-              settings={binds ? undefined : onThisDevice}
-              asking={asking === bind.text}
-              ask={(on) => setAsking(on ? bind.text : undefined)}
-            />
-          ))
+          keys.binds.map((bind) => {
+            const path = bindPath(bind)
+            return (
+              <Line
+                key={path}
+                bind={bind}
+                action={runs(bind, keys.actions)}
+                settings={binds ? undefined : onThisDevice}
+                asking={asking === path}
+                ask={(on) => setAsking(on ? path : undefined)}
+              />
+            )
+          })
         )}
       </Card>
       {binds && <p className="px-1 text-meta text-muted-foreground">{binds}</p>}
@@ -113,7 +116,7 @@ function Line({
 
   return (
     <RowFrame
-      dataKey={bind.text}
+      dataKey={bind.scope ? bindPath(bind) : bind.text}
       title={
         action ? (
           <span>
