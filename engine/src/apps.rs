@@ -2228,7 +2228,6 @@ mod tests {
         ("platform/fence/src/linux/launch.rs", 1050),
         ("platform/harnesses/engine/src/accounts/mod.rs", 1300),
         ("platform/harnesses/engine/src/list.rs", 1350),
-        ("platform/look/engine/src/keys.rs", 1100),
         ("platform/look/engine/src/lib.rs", 1500),
         ("platform/network/engine/src/lib.rs", 2300),
         ("platform/tiling/src/model.rs", 1450),

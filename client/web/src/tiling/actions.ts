@@ -26,7 +26,6 @@ import { type PaneState, paneOf } from "@banda/ui/pane"
 import { firstOf } from "../launcher"
 import { columnsOf } from "../look"
 import { identityOf, KINDS, leads, showsOf } from "../registry"
-import { keyTarget } from "./shortcuts"
 import { sayArranged, unarrange, undoesNow } from "./arranged"
 import {
   cardBefore,
@@ -852,6 +851,14 @@ const IN_CARD: ReadonlySet<string> = new Set([
   "pane.focus-right",
   "pane.focus-up",
   "pane.focus-down",
+])
+
+/** The three shortcuts the card kept (#3927). The manifest tells the
+ * look where an older binding goes. Only a key follows it, never an act. */
+const keyTarget: ReadonlyMap<string, string> = new Map([
+  ["pane.next-height", "column.previous-width"],
+  ["pane.focus-up-or-workspace", "pane.focus-up"],
+  ["pane.focus-down-or-workspace", "pane.focus-down"],
 ])
 
 /** The other operations stay available by id. Keep what used to be

@@ -126,6 +126,16 @@ test("Settings names the actual action while a move keeps the original line (#50
   ]
   expect(runs(saved, actions)).toBe("column.previous-width")
   expect(runs(unused, actions)).toBeUndefined()
+  // An invalid action does not release the default (Alt+W still closes).
+  const typo = { ...unused, shift: false, text: "Alt+W", action: "pane.clos" }
+  expect(
+    runs(typo, [
+      {
+        id: "pane.close",
+        keys: [{ ...typo, line: undefined, primary: false }],
+      },
+    ])
+  ).toBeUndefined()
   const moved = movesOf(
     { ...DEFAULT_KEYS, binds: [saved, unused], actions },
     { ...alt, ctrl: true }

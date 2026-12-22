@@ -51,6 +51,8 @@ The look resolves earlier bindings of `pane.next-height` to
 to the card's arrows (#5050). An operation kept for `banda act` alone
 has `formerKeys` in its manifest. The look recognizes a line freeing one
 of those keys and reports a line trying to bind the operation itself.
+`engine/src/keys/actions.rs` holds the declarations, the two lookups
+and the check on arguments shared by a key and an act.
 
 **On Hyprland** a machine's service has no session, so no compositor's
 socket of its own. The desktop window names the folder of Hyprland's

@@ -18,8 +18,7 @@ import type { ActionKeys } from "@banda/contract/look"
 import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
-import { byHand, CARD_ACTIONS } from "./keys"
-import { cardKeys } from "../tiling/shortcuts"
+import { byHand, CARD_ACTIONS, cardKeys } from "./keys"
 import { TILING_ACTIONS } from "../tiling/actions"
 import { sideWhole } from "../tiling/card"
 import { current, open, start } from "../tiling/model"
@@ -250,6 +249,11 @@ test("the card's actions and keys act on what it draws (ADR 0188)", () => {
   ).toBeUndefined()
   const recent = [{ ...old, keys: [] }, ...moved]
   expect(cardKeys(recent)).toBe(recent)
+  const command = {
+    id: "workspace.go-1",
+    keys: [{ ...held, code: "KeyW", line: 2 }],
+  }
+  expect(cardKeys([command])).toEqual([{ id: command.id, keys: [] }])
   // The side in focus takes the whole card on this device (#3254).
   const whole = ACTIONS.find((action) => action.id === "column.maximize")
   // Only where the card draws two sides (`cardSides`, #3315): a narrow

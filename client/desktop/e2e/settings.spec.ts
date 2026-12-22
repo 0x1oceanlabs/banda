@@ -773,6 +773,21 @@ test("Usage never becomes a Pane: the draft's \"Or open\" and the card's + leave
   await expect(page.getByRole("menuitem", { name: /Usage/ })).toHaveCount(0)
 })
 
+test("Keys distinguishes an invalid line from a freed key and a command the card does not take (#5050)", async () => {
+  const saved =
+    '[binds]\n"Alt+W" = "pane.clos"\n"Alt+R" = "none"\n"Alt+J" = "workspace.go-1"\n'
+  window = await startWindow({ files: { "config/keys.toml": saved } })
+  const { page, dir } = window
+  await cardTask(window)
+  const settings = await openSettings(page)
+  await toSection(settings, "Keys")
+  const line = (key: string) => settings.locator(`[data-key="Alt+${key}"]`)
+  await expect(line("W")).toContainText("Line ignored")
+  await expect(line("R")).toContainText("goes to the Pane")
+  await expect(line("J")).toContainText("Line ignored")
+  expect(readFileSync(join(dir, "config/keys.toml"), "utf8")).toBe(saved)
+})
+
 test("Keys: the main key moves Banda's keys, and the Person's lines with it (ADR 0068)", async () => {
   window = await startWindow({
     files: {

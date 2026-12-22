@@ -269,7 +269,7 @@ PR.
   The Tiling declares the card's actions and their default keys. The menu
   and key router use `CARD_ACTIONS` (`window/keys.ts`). Arrangement
   commands with `formerKeys` still run by ID, outside the menu.
-  The same three `keysTo` entries the look reads tell `tiling/shortcuts.ts`
+  The same three `keysTo` entries the look reads tell `window/keys.ts`
   how to take keys from a still running older engine. Undo keeps its
   shortcut while the toast offers it (#5050).
   The arrows go between Agent and panel and

@@ -8,7 +8,12 @@
  * here and no Pane kept is the Top layer's (`top/stack.ts`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { DEFAULT_KEYS, type Mod } from "@banda/contract/look"
+import {
+  type ActionKeys,
+  DEFAULT_KEYS,
+  type Keys,
+  type Mod,
+} from "@banda/contract/look"
 import { scopesOf } from "@banda/ui/hooks/use-scope"
 import { aPageSaid, holdsAlone, withMore } from "@banda/ui/lib/keys"
 import type { Action } from "@banda/ui/module"
@@ -22,7 +27,7 @@ import {
   pressFor,
   withKeys,
 } from "../actions/actions"
-import { useLookKeys } from "../look"
+import { useLook } from "@banda/ui/lib/look"
 import { modules } from "../modules"
 import { windowModule } from "../registry"
 import { ACTIONS, runAction, type Shell as Parts } from "./actions"
@@ -73,6 +78,35 @@ export const CARD_ACTIONS = ACTIONS.filter((action) => !action.formerKeys).map(
     return action.id === "pane.close" ? asking(action) : action
   }
 )
+
+const commands = new Map(
+  ACTIONS.filter((action) => action.formerKeys).map(({ id, keysTo }) => [
+    id,
+    keysTo,
+  ])
+)
+
+/** An earlier engine may still be running (ADR 0086, decision 6). Read
+ * only what it assigned. The card kept three shortcuts, the other
+ * commands take none. A current look leaves all of them empty (#5050). */
+export function cardKeys(actions: ActionKeys[]): ActionKeys[] {
+  if (!actions.some(({ id, keys }) => keys.length && commands.has(id)))
+    return actions
+  const byId = new Map(actions.map(({ id, keys }) => [id, keys]))
+  for (const [from, to] of commands) {
+    const keys = byId.get(from)
+    if (!keys?.length) continue
+    if (to) byId.set(to, [...(byId.get(to) ?? []), ...keys])
+    byId.set(from, [])
+  }
+  return Array.from(byId, ([id, keys]) => ({ id, keys }))
+}
+
+/** The same keys for the router and Settings. Keep the written lines. */
+export function useLookKeys(): Keys {
+  const keys = useLook((look) => look.keys, DEFAULT_KEYS)
+  return useMemo(() => ({ ...keys, actions: cardKeys(keys.actions) }), [keys])
+}
 
 /** A row's × asks before closing a Pane just as its key does. */
 export const byHand = (id: string) =>
