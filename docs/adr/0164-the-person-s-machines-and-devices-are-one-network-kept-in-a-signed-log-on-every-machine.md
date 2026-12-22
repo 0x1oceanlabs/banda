@@ -72,6 +72,17 @@ proposed them.
      _As built 2026-12-19 (#3045, 4c-2b):_ they move, and stay on disk,
      read once and written no more, for a Stable from before to go back
      to; a later slice takes them out.
+   - _Amended 2026-12-23 (#5215; Roma, "Да, записывать." ("Yes, write it
+     down."), 2026-12-23):_ a machine says the ID its owner goes by on it,
+     an entry `owner`: the one it minted before it joined (ADR 0179,
+     decision 19), a random number with no name, address or key. Every
+     machine of the network reads what was recorded under that ID as the
+     owner's, so a Project moved between them keeps whose it is. A machine
+     says its own ID and no other machine's, while it signs, and the entry
+     stays once it is removed. An ID that a member of the machine has, or
+     had, is theirs and is not read as the owner's. The ID of the network
+     itself, from its first entry, is the owner's even if a former member
+     had it. An engine from before keeps the entry and reads nothing of it.
 
 4. **Who signs.** A machine of the network signs, and vouches for the
    machines and devices it adds. A device signs nothing: a gesture on it

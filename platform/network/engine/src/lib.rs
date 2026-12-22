@@ -499,10 +499,10 @@ struct Kept {
     /// said anew only as they change.
     held: watch::Sender<Vec<MachineLogins>>,
     quiet: quiet::Held,
-    /// The network's Person, as its log's first entry says it: the
-    /// kernel's second name of this machine's owner (ADR 0179, decision
-    /// 8), said anew as a join changes it.
-    begun: watch::Sender<Option<PersonId>>,
+    /// Every ID the network's Person goes by, as its log says them
+    /// ([`log::Read`]'s `owners`): the kernel's other names of this machine's
+    /// owner (ADR 0179, decision 8), said anew as they change.
+    owners: watch::Sender<Vec<PersonId>>,
 }
 
 /// This machine's host key and the devices it paired, as the engine holds
@@ -520,9 +520,15 @@ impl Paired {
         let (host, seed) = host::key(&state.join(HOST_KEY))?;
         let host_key = URL_SAFE_NO_PAD.encode(host.public_key());
         let log = match log::Log::open(state, &host_key)? {
-            Some(log) => {
+            Some(mut log) => {
                 // A start that stopped as it wrote the log left it.
                 set_aside(&state.join(DEVICES), "moved")?;
+                // One that joined before a machine said it (#5215).
+                if log.say_owner(&host, now_ms(), owner)
+                    && let Err(why) = log.keep()
+                {
+                    tracing::warn!(%why, "its owner's ID is not in this machine's log");
+                }
                 log
             }
             None => begun(state, &host, &host_key, owner)?,
@@ -567,7 +573,7 @@ impl Paired {
             nowhere: ProjectId::new(),
             state: state.to_owned(),
             quiet: quiet::Held::new(log.read(), owner, state),
-            begun: watch::channel(log.read().begun).0,
+            owners: watch::channel(log.read().owners.clone()).0,
             log: Mutex::new(log),
             phrased: Mutex::default(),
             handed_file,
@@ -899,7 +905,7 @@ impl Paired {
         // (`network.machines`).
         let members = members_of(log.read(), &host_key);
         tell_changed(&self.0.members, members);
-        tell_changed(&self.0.begun, log.read().begun);
+        tell_changed(&self.0.owners, log.read().owners.clone());
         self.tell_held(log, &host_key);
         self.0.kept.send_modify(|kept| *kept += 1);
         Ok(!lost.is_empty() || expected)
@@ -1365,8 +1371,8 @@ impl Devices for Paired {
         }
     }
 
-    fn whose_network(&self) -> watch::Receiver<Option<PersonId>> {
-        self.0.begun.subscribe()
+    fn whose_network(&self) -> watch::Receiver<Vec<PersonId>> {
+        self.0.owners.subscribe()
     }
 }
 
@@ -4056,8 +4062,30 @@ mod tests {
         assert!(answer.await.unwrap().unwrap().member.is_some());
     }
 
+    /// What a machine says in the log it says of itself: gone to another
+    /// network, it takes no other machine's ID along, so none of the
+    /// Person who had it before reaches the next one's machines (#5215).
+    #[test]
+    fn a_machine_takes_its_own_owners_id_alone_to_another_network() {
+        let [(_a, arc), (_b, mac), (_c, devbox)] = [(); 3].map(|()| machine());
+        let [on_arc, on_mac, on_devbox] = [&arc, &mac, &devbox].map(|one| one.0.owner);
+        let goes_by = |one: &Paired| one.whose_network().borrow().clone();
+        pair(&arc, &mac);
+        (arc.remove_machine(Owner::machine(), &mac.host_key_text(), None)).unwrap();
+        mac.take(Owner::machine(), arc.entries()).unwrap();
+        // The one that stays keeps what was said; the one removed begins
+        // anew with its own.
+        assert_eq!(goes_by(&arc), [on_arc, on_mac]);
+        assert_eq!(goes_by(&mac), [on_mac]);
+
+        pair(&devbox, &arc);
+        assert_eq!(goes_by(&arc), [on_devbox, on_arc]);
+        assert_eq!(goes_by(&devbox), [on_devbox, on_arc]);
+    }
+
     /// ADR 0179, decisions 8 and 19: a machine that joins keeps the
-    /// PersonId it minted, and reads the network's Person from the log.
+    /// PersonId it minted, and each reads the network's Person from the
+    /// log, by every ID they go by (#5215).
     #[tokio::test]
     async fn two_machines_of_one_network_read_one_person_and_a_members_device_is_not_it() {
         let (at_arc, at_mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -4065,7 +4093,7 @@ mod tests {
         let arc = Paired::open(at_arc.path(), on_arc).unwrap();
         let mac = Paired::open(at_mac.path(), on_mac).unwrap();
         let network = mac.whose_network();
-        assert_eq!(*network.borrow(), Some(on_mac));
+        assert_eq!(*network.borrow(), [on_mac]);
 
         let admit = Admit {
             host_key: mac.host_key_text(),
@@ -4075,13 +4103,24 @@ mod tests {
         let joining = mac.join(Owner::machine(), admitted, None).unwrap();
         arc.take(Owner::machine(), joining.entries).unwrap();
         assert!(network.has_changed().unwrap());
-        assert_eq!(*arc.whose_network().borrow(), Some(on_arc));
-        assert_eq!(*network.borrow(), Some(on_arc));
+        assert_eq!(*arc.whose_network().borrow(), [on_arc, on_mac]);
+        assert_eq!(*network.borrow(), [on_arc, on_mac]);
         assert_eq!(mac.0.owner, on_mac, "its own ID stays");
+        // Said once: a machine that starts again says nothing anew, and one
+        // that joined before a machine said it says it then.
+        let mut said = mac.entries();
+        let again = Paired::open(at_mac.path(), on_mac).unwrap();
+        assert_eq!(again.entries(), said);
+        assert!(said.pop().unwrap().body.contains(&on_mac.to_string()));
+        keep_json(&at_mac.path().join(log::FILE), &said).unwrap();
+        let again = Paired::open(at_mac.path(), on_mac).unwrap();
+        assert_eq!(*again.whose_network().borrow(), [on_arc, on_mac]);
+        let read = log::Log::open(at_mac.path(), &mac.host_key_text()).unwrap();
+        assert_eq!(read.unwrap().read().owners, [on_arc, on_mac], "and kept");
         // A later meeting changes it not.
         mac.take(Owner::machine(), arc.entries()).unwrap();
         arc.take(Owner::machine(), mac.entries()).unwrap();
-        assert_eq!(*mac.whose_network().borrow(), Some(on_arc));
+        assert_eq!(*mac.whose_network().borrow(), [on_arc, on_mac]);
 
         // A member's device acts as the member, never as the network's
         // Person.
@@ -4093,7 +4132,7 @@ mod tests {
         let ann = came.member.unwrap().person;
         assert_ne!(ann, on_arc);
         assert_eq!(arc.device(came.device).unwrap().person, ann);
-        assert_eq!(*arc.whose_network().borrow(), Some(on_arc));
+        assert_eq!(*arc.whose_network().borrow(), [on_arc, on_mac]);
     }
 
     #[test]

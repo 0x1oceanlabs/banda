@@ -223,12 +223,14 @@ pub trait Devices: Send + Sync + 'static {
     /// them, none where none did: a network a device brings that names one
     /// by another root is refused (#2771).
     fn members(&self, _members: &BTreeSet<PersonId>, _roots: &BTreeMap<PersonId, Option<String>>) {}
-    /// The Person of the network this machine is in, as the log it keeps
-    /// itself says it, now and as a join changes it (ADR 0179, decisions
-    /// 8 and 19): the kernel takes it as a second name of this machine's
-    /// owner. None for a machine that keeps no network.
-    fn whose_network(&self) -> watch::Receiver<Option<PersonId>> {
-        watch::channel(None).1
+    /// Every ID the Person of the network this machine is in goes by on
+    /// a machine of it, the network's own first, as the log it keeps
+    /// itself says them, now and as they change (ADR 0179, decisions 8 and
+    /// 19): the kernel takes them as names of this machine's owner. Only
+    /// what a machine of that network signed of its own owner is one
+    /// (#5215). None for a machine that keeps no network.
+    fn whose_network(&self) -> watch::Receiver<Vec<PersonId>> {
+        watch::channel(Vec::new()).1
     }
 }
 
@@ -577,10 +579,10 @@ pub fn router(kernel: Arc<Kernel>, devices: impl Devices, engine: impl Into<Stri
         engine: engine.into(),
         unproved: Arc::default(),
     });
-    // The owner's second name holds before anything is served; the task
+    // The owner's other names hold before anything is served; the task
     // takes each change after.
     let mut network = door.devices.whose_network();
-    door.kernel.members.also_named(*network.borrow_and_update());
+    (door.kernel.members).also_named(network.borrow_and_update().clone());
     let mut changes = door.kernel.members.changes();
     changes.borrow_and_update();
     let weak = Arc::downgrade(&door);
@@ -591,8 +593,8 @@ pub fn router(kernel: Arc<Kernel>, devices: impl Devices, engine: impl Into<Stri
         follow(weak, changes, tell_members).await;
     });
     tokio::spawn(follow(Arc::downgrade(&door), network, |door| async move {
-        let person = *door.devices.whose_network().borrow();
-        door.kernel.members.also_named(person);
+        let names = door.devices.whose_network().borrow().clone();
+        door.kernel.members.also_named(names);
     }));
     Router::new()
         .route(api::PATH, get(upgrade))
