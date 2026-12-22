@@ -206,22 +206,25 @@ fn stop(doing: HashMap<(ProjectId, &'static str), JoinHandle<()>>) {
     doing.into_values().for_each(|doing| doing.abort());
 }
 
-/// Returns as `person`'s role on this machine may have changed: as a fact
-/// of theirs comes, or as what tells it falls behind or ends.
+/// Returns as a fact of `person`'s role on this machine comes. What
+/// falls behind is let go: what a terminal calls for asks their right
+/// itself, so a change missed only leaves the stream saying what it did.
 async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: PersonId) {
-    let Some(facts) = roles else {
-        return std::future::pending().await;
-    };
     let person = person.to_string();
-    loop {
+    while let Some(facts) = roles {
         match facts.recv().await {
             Ok(fact)
-                if fact.module != "members"
-                    || fact.kind != "changed"
-                    || fact.subject.as_deref() != Some(&person) => {}
-            _ => return,
+                if fact.module == "members"
+                    && fact.kind == "changed"
+                    && fact.subject.as_deref() == Some(&person) =>
+            {
+                return;
+            }
+            Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+            Err(broadcast::error::RecvError::Closed) => *roles = None,
         }
     }
+    std::future::pending().await
 }
 
 /// Says each piece `project`'s App says, as `framed` makes it a frame,
@@ -234,13 +237,20 @@ async fn hear(
     asks: Option<Arc<Reader>>,
     says: mpsc::Sender<serde_json::Value>,
 ) {
+    // None is said once while it stays none.
+    let mut none = false;
     while let Some(mut piece) = pieces.recv().await {
-        if let Some(reader) = &asks
-            && !reader.runs().await
-        {
-            piece = json!(banda_terminal::model::Calls {
-                terminals: Vec::new()
-            });
+        if let Some(reader) = &asks {
+            let was = none;
+            none = !reader.runs().await;
+            if none && was {
+                continue;
+            }
+            if none {
+                piece = json!(banda_terminal::model::Calls {
+                    terminals: Vec::new()
+                });
+            }
         }
         if says.send(json!(framed(project, piece))).await.is_err() {
             return;
