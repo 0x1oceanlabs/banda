@@ -91,6 +91,10 @@ export type PageSocket =
  * What the one Pane says to the place that shows it, as `Said` of
  * `client/web/src/one` has it. Told, not answered.
  *
+ * What addresses a Pane carries its route. A late line for the Task
+ * must never fill a side chat's box or replace its title (#5039). The
+ * answers to a send are instead matched by `id`, even after Back.
+ *
  * - `title`: its title.
  * - `opens`: a Pane it would open, which the phone does what it will
  *   with.
@@ -108,16 +112,17 @@ export type PageSocket =
  *   that begins with one open.
  */
 export type PageTells =
-  | { says: "title"; title: string }
+  | { says: "title"; route: string; title: string }
   | {
       says: "opens"
+      route: string
       project: ProjectId
       pane: { kind: string; args: { [key: string]: JsonValue } }
     }
-  | { says: "writes"; text: string; quote?: true }
+  | { says: "writes"; route: string; text: string; quote?: true }
   | { says: "sent"; id: number }
   | { says: "unsent"; id: number; why: string }
-  | { says: "asking"; open: boolean }
+  | { says: "asking"; route: string; open: boolean }
 
 /** A message of the page. */
 export type PageSays = PageAsks | PageSocket | PageTells
@@ -212,16 +217,21 @@ const PAGE: { [Says in PageSays["says"]]: Fields } = {
   open: { socket: count, url: text },
   send: { socket: count, text },
   close: { socket: count },
-  title: { title: text },
+  title: { route: text, title: text },
   opens: {
+    route: text,
     project: isProject,
     // What `JSON.parse` gave is JSON's, so a Pane's `args` are.
     pane: (pane) => table(pane) && isKind(pane.kind) && table(pane.args),
   },
-  writes: { text, quote: (quote) => quote === undefined || quote === true },
+  writes: {
+    route: text,
+    text,
+    quote: (quote) => quote === undefined || quote === true,
+  },
   sent: { id: count },
   unsent: { id: count, why: text },
-  asking: { open: (open) => typeof open === "boolean" },
+  asking: { route: text, open: (open) => typeof open === "boolean" },
 }
 
 /** What reads as what the phone heard on a socket or tells unasked, by

@@ -41,6 +41,19 @@ export const IN_TAB: Said = {
   },
 }
 
+/** A live form stays in its own Pane when the frame takes the Person to
+ * a tab. No box, navigation or title is shared with the one in front. */
+const BEHIND: Said = {
+  title: () => {},
+  opens: () => {},
+  writes: {
+    tabs: "behind",
+    put: () => {},
+    takes: () => () => {},
+    asking: () => {},
+  },
+}
+
 /**
  * One Pane's content and nothing of the window (ADR 0202, decision 2):
  * the Pane that shows `shown`, a thing that is there, made by its kind
@@ -60,6 +73,9 @@ export function One({
   said: Said
 }) {
   const modules = useModules(engine)
+  const { tab, ...primary } = shown
+  const over =
+    tab && shown.writes && said.writes.tabs ? { ...primary, ...tab } : undefined
   // Whether this machine's own Projects are known, so one no machine has
   // is said to be so, not waited for.
   const [known, setKnown] = useState(false)
@@ -69,12 +85,21 @@ export function One({
       <Previewers value={previewers}>
         <Shows
           // Another Pane named is another, from its own args.
-          key={oneRoute(shown)}
-          shown={shown}
+          key={oneRoute(primary)}
+          shown={primary}
           known={known}
           modules={modules}
-          said={said}
+          said={over ? BEHIND : said}
         />
+        {over && (
+          <Shows
+            key={oneRoute(shown)}
+            shown={over}
+            known={known}
+            modules={modules}
+            said={said}
+          />
+        )}
       </Previewers>
       <Toaster />
     </div>
@@ -156,7 +181,8 @@ function Shows({
     }),
     [project, said, fresh, kindName]
   )
-  const { title } = labelOf(pane, label)
+  // An unsupported link has no args to give a Pane's title function.
+  const title = named ? labelOf(pane, label).title : ""
   useEffect(() => said.title(title), [said, title])
   const gate = gateOf(pane, there === undefined ? undefined : runs, modules)
   // It shows one thing that is there, as a Task by its ID, or a new one
@@ -176,7 +202,12 @@ function Shows({
     <section
       aria-label={title}
       data-one=""
-      className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+      inert={said === BEHIND}
+      className={
+        said === BEHIND
+          ? "hidden"
+          : "relative flex min-h-0 flex-1 flex-col overflow-hidden"
+      }
     >
       <PaneMount
         kind={gate.opens}

@@ -307,13 +307,14 @@ const forRoute = (route: string) => {
     if (location.hash === route) tell(said)
   }
   return {
-    title: (title: string) => here({ says: "title", title }),
+    title: (title: string) => here({ says: "title", route, title }),
     opens: (project: ProjectId, pane: Opened) =>
-      here({ says: "opens", project, pane }),
+      here({ says: "opens", route, project, pane }),
     writes: {
+      tabs: "front" as const,
       put: ({ text, quote }: Written) =>
-        here({ says: "writes", text, ...(quote && { quote }) }),
-      asking: (open: boolean) => here({ says: "asking", open }),
+        here({ says: "writes", route, text, ...(quote && { quote }) }),
+      asking: (open: boolean) => here({ says: "asking", route, open }),
       takes: (send: (text: string) => Promise<Sent>) => {
         if (route !== location.hash) return () => {}
         const taken = (box = { route, send })

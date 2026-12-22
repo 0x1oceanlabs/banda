@@ -47,9 +47,13 @@ const OPEN: Status = {
   boot: "b1",
 } as Status
 
-/** An engine open with the agents module. It answers only where a new
- * Task starts, when given, and records what the page asks by name. */
-function quiet(starts?: Promise<StartsOnNow>) {
+/** An engine open with the agents module. Only the calls a test names
+ * answer. The others stay pending. */
+type Answer = (
+  method: string,
+  args: { thread?: string; task?: string }
+) => unknown
+function quiet(starts?: Promise<StartsOnNow>, answer?: Answer) {
   const status = starts ? { ...OPEN, machine: "here" as ProjectId } : OPEN
   const asked: string[] = []
   const sent = vi.fn()
@@ -84,12 +88,22 @@ function quiet(starts?: Promise<StartsOnNow>) {
               if (changed === hear) changed = undefined
             }
           }
-        return (method?: unknown, args?: unknown) => {
-          if (typeof method === "string") asked.push(method)
+        return (method?: unknown, args = {}) => {
+          if (typeof method === "string") {
+            asked.push(method)
+            const given = answer?.(method, args)
+            if (given !== undefined) {
+              const result = Promise.resolve(given)
+              return name === "commandAt"
+                ? result.then((answer) => ({ answer, at: 1 }))
+                : result
+            }
+          }
           if (method === "harnesses.starts_on" && starts) return starts
           if (method === "agents.send") sent(args)
           return name === "read" ||
             name === "command" ||
+            name === "commandAt" ||
             name === "run" ||
             name === "call"
             ? pending()
@@ -114,21 +128,24 @@ const NO_HOSTS: HostsDevice = {
 async function drawn(
   said: Said,
   shown: Shown = THREAD,
-  starts?: Promise<StartsOnNow>
+  starts?: Promise<StartsOnNow>,
+  answer?: Answer
 ) {
-  const { engine, ...calls } = quiet(starts)
+  const { engine, ...calls } = quiet(starts, answer)
   const hosts = new KeptHosts(NO_HOSTS, FORGETTING, engine)
   const root = createRoot(
     document.body.appendChild(document.createElement("div"))
   )
-  await act(async () =>
-    root.render(
-      <HostsContext value={hosts}>
-        <One engine={engine} shown={shown} said={said} />
-      </HostsContext>
+  const draw = (shown: Shown) =>
+    act(async () =>
+      root.render(
+        <HostsContext value={hosts}>
+          <One engine={engine} shown={shown} said={said} />
+        </HostsContext>
+      )
     )
-  )
-  return { ...calls, root }
+  await draw(shown)
+  return { ...calls, root, draw }
 }
 
 /** A Task's Thread with no composer, as the phone's frame names it. */
@@ -193,7 +210,9 @@ test("it draws the Pane alone: no tile, header or sidebar, nothing in focus, no 
 test.each(["terminal.terminal", "browser.browser", "files.file", "nothing"])(
   "a link shows only a kind made by its ID: %s is drawn as nothing (#4283)",
   async (kind) => {
-    const { asked, root } = await drawn(said(), { ...THREAD, kind })
+    const place = said()
+    const { asked, root } = await drawn(place, { ...THREAD, kind })
+    expect(place.title).toHaveBeenLastCalledWith("")
     expect(document.querySelector("[data-one]")).toBeNull()
     expect(document.body.textContent).toContain(
       "This place shows one thing that is there"
@@ -311,3 +330,167 @@ test.each([
   expect(asked).toEqual([])
   act(() => root.unmount())
 })
+
+test("selecting a tab preserves the Task's mounted form and gives only the tab a box", async () => {
+  const primary = said()
+  const place = {
+    ...primary,
+    writes: { ...primary.writes, tabs: "front" as const },
+  }
+  const { root, draw } = await drawn(place)
+  const task = document.querySelector("[data-one]")
+  const tab = { ...THREAD, tab: { kind: "agents.side", shows: "s1" } }
+  expect(oneOf(oneRoute(tab))).toEqual(tab)
+  expect(oneOf(oneRoute({ ...tab, shows: NEW }))).toBeUndefined()
+  expect(
+    oneOf(oneRoute({ ...tab, tab: { kind: "agents.side", shows: NEW } }))
+  ).toBeUndefined()
+  expect(oneOf(oneRoute(tab) + "/extra")).toBeUndefined()
+  await draw(tab)
+  const both = document.querySelectorAll("[data-one]")
+  expect(both).toHaveLength(2)
+  expect(both[0]).toBe(task)
+  expect(task?.hasAttribute("inert")).toBe(true)
+  expect(both[1]?.hasAttribute("inert")).toBe(false)
+  expect(primary.writes.takes).toHaveBeenCalledTimes(2)
+  expect(primary.writes.asking).toHaveBeenLastCalledWith(false)
+  expect(primary.title).toHaveBeenLastCalledWith("Side chat")
+  primary.writes.asking.mockClear()
+  await draw(THREAD)
+  expect(document.querySelectorAll("[data-one]")).toHaveLength(1)
+  expect(document.querySelector("[data-one]")).toBe(task)
+  expect(task?.hasAttribute("inert")).toBe(false)
+  expect(primary.writes.takes).toHaveBeenCalledTimes(3)
+  expect(primary.writes.asking).toHaveBeenLastCalledWith(false)
+  act(() => root.unmount())
+})
+
+test.each([true, false])(
+  "only an open side chat can put its reply in the Task's answer (Back before the acknowledgement: %s)",
+  async (back) => {
+    let finish!: () => void
+    const sent = new Promise((ok) => {
+      finish = () => ok({ turn: "draft" })
+    })
+    const place = said()
+    const after = { ...THREAD, tab: { kind: "agents.side", shows: "s" } }
+    const reply = { kind: "message", text: "Keep both" }
+    const ask = {
+      kind: "question",
+      state: "open",
+      app: "agents.asks",
+      title: "Which layout?",
+      choices: [
+        { id: "accept", name: "Submit", allows: true, always: false },
+        { id: "decline", name: "Skip", allows: false, always: false },
+      ],
+      form: [
+        {
+          id: "answer",
+          title: "Layout",
+          required: true,
+          secret: false,
+          input: {
+            kind: "choice",
+            choices: [
+              { value: "1", name: "Keep both" },
+              { value: "2", name: "Drop one" },
+            ],
+          },
+          other: "answer_custom",
+        },
+        {
+          id: "answer_custom",
+          title: "Other",
+          required: false,
+          secret: false,
+          input: { kind: "text", longest: 4000 },
+        },
+      ],
+    }
+    const tab = {
+      ...place,
+      writes: { ...place.writes, tabs: "front" as const },
+    }
+    const { root, draw, asked } = await drawn(
+      tab,
+      THREAD,
+      undefined,
+      (method, { thread, task }) => {
+        if (method === "agents.side_chat") return { thread: "s" }
+        if (method === "agents.send") return sent
+        // The same Question still waits when the draft is ready.
+        if (method === "agents.tasks" && task === THREAD.shows)
+          return {
+            at: 1,
+            tasks: [{ id: task, asking: [{ item: "question" }] }],
+          }
+        if (method !== "agents.task") return
+        const side = thread === "s"
+        // The reply can already be in the Thread when agents.send
+        // answers with the ID of the turn that wrote it.
+        const turn = side ? "draft" : "first"
+        return {
+          at: 1,
+          task: { id: thread, title: "Layouts", harness: "fake" },
+          turns: [{ id: turn, state: "done", can: { fork: true } }],
+          items: [
+            {
+              id: side ? "reply" : "question",
+              turn,
+              at: 1,
+              author: { kind: "agent", id: "a" },
+              body: side ? reply : ask,
+            },
+          ],
+          settings: { mode: "supervised", plan: false, options: {} },
+          offer: {
+            options: [],
+            plans: false,
+            slash_commands: [],
+            skills: [],
+            no_images: false,
+          },
+          held: false,
+          ...(side && { side_of: "t1" }),
+        }
+      }
+    )
+    const click = async (label: string) => {
+      const button = [...document.querySelectorAll("button")].find(
+        (item) =>
+          item.textContent?.includes(label) ||
+          item.getAttribute("aria-label") === label
+      )
+      if (!button) throw new Error(label)
+      await act(async () => button.click())
+    }
+    // Keep the original answer field, even while the side chat is in front.
+    const field = document.querySelector<HTMLInputElement>(
+      "input[data-slot=questionnaire-input]"
+    )
+    if (!field) throw new Error("Missing answer field")
+    await click("Talk it over")
+    expect(place.opens).toHaveBeenCalledTimes(1)
+    await draw(after)
+    await click("Put in my answer")
+    expect(asked.filter((method) => method === "agents.send")).toHaveLength(1)
+    if (back) await draw(THREAD)
+    expect(field.isConnected).toBe(true)
+    await act(async () => finish())
+    if (back) await draw(after)
+    expect(field.isConnected).toBe(true)
+    expect(field.value).toBe(back ? "" : "Keep both")
+    expect(place.opens).toHaveBeenCalledTimes(back ? 1 : 2)
+    if (!back)
+      expect(place.opens).toHaveBeenLastCalledWith(
+        THREAD.project,
+        expect.objectContaining({
+          kind: THREAD.kind,
+          args: expect.objectContaining({ thread: THREAD.shows }),
+        })
+      )
+    expect(place.writes.put).not.toHaveBeenCalled()
+    act(() => root.unmount())
+  }
+)

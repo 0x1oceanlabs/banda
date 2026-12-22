@@ -1,0 +1,128 @@
+import { expect, test, vi } from "vitest"
+import type { Engine, ProjectId } from "@banda/contract"
+import { destinationOf } from "./Outcome"
+import { threadArgs } from "./session"
+import { openSide, sideOf } from "./side"
+
+const project = "phone" as ProjectId
+const setup = () => {
+  const command = vi.fn(async (method: string) =>
+    method === "agents.side_chat" ? { thread: "s" } : {}
+  )
+  const open = vi.fn()
+  const send = vi.fn(async () => true)
+  const told = vi.fn()
+  const props = {
+    engine: { command } as unknown as Engine,
+    project,
+    open,
+    args: threadArgs({ thread: "t" }),
+    writes: {
+      tabs: "front" as const,
+      put: vi.fn(),
+      takes: () => () => {},
+      asking: vi.fn(),
+    },
+  }
+  const side = sideOf(props, {})
+  const write = (text: string) => side.writing(send)(text, [], false, told)
+  return { command, open, send, told, props, side, write }
+}
+
+test("the place sends /side words only to the engine's side chat", async () => {
+  const { command, open, send, write } = setup()
+  expect(await write(" /side why two? ")).toBe(true)
+  expect(command.mock.calls).toEqual([
+    ["agents.side_chat", { thread: "t" }, project],
+    ["agents.send", { thread: "s", text: "why two?" }, project],
+  ])
+  expect(send).not.toHaveBeenCalled()
+  expect(open).toHaveBeenCalledWith(
+    { kind: "agents.side", args: { thread: "s" } },
+    "group"
+  )
+  expect(await write("/side")).toBe(true)
+  expect(command).toHaveBeenCalledTimes(3)
+  expect(await write("/sides")).toBe(true)
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+test("a failed, early or nested /side stays unsent, never a message to the Task", async () => {
+  const { command, open, send, told, write, props } = setup()
+  command.mockRejectedValueOnce(new Error("not available"))
+  expect(await write("/side secret")).toBe(false)
+  command
+    .mockResolvedValueOnce({ thread: "s" })
+    .mockRejectedValueOnce(new Error("offline"))
+  expect(await write("/side secret")).toBe(false)
+  for (const state of [undefined, { sideOf: "t" }]) {
+    const nested = sideOf(props, state)
+    expect(nested.onSide).toBeUndefined()
+    expect(await nested.writing(send)("/side secret", [], false, told)).toBe(
+      false
+    )
+  }
+  expect(told).toHaveBeenCalledTimes(4)
+  expect(send).not.toHaveBeenCalled()
+  expect(open).not.toHaveBeenCalled()
+})
+
+test("the open card stays the target and the place can return after drafting", async () => {
+  const { side, props, open, command } = setup()
+  side.onSide?.("", "q")
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
+  expect(command).toHaveBeenCalledTimes(1)
+  expect(destinationOf(project, "s")).toEqual({ task: "t", question: "q" })
+  sideOf(
+    { ...props, args: threadArgs({ thread: "s" }) },
+    { sideOf: "t" }
+  ).afterDraft?.()
+  expect(open).toHaveBeenLastCalledWith(
+    { kind: "agents.task", args: threadArgs({ thread: "t" }) },
+    "group"
+  )
+})
+
+test("a late opening cannot redirect the second Question's answer or reopen its tab", async () => {
+  const { side, props, open, command } = setup()
+  let first!: () => void
+  const late = new Promise<{ thread: string }>((resolve) => {
+    first = () => resolve({ thread: "s" })
+  })
+  command.mockReturnValueOnce(late)
+  side.onSide?.("", "first")
+  // The Task rendered again while the first reply was still on its way.
+  sideOf(props, {}).onSide?.("", "second")
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
+  first()
+  await late
+  expect(open).toHaveBeenCalledTimes(1)
+  expect(destinationOf(project, "s")).toEqual({ task: "t", question: "second" })
+})
+
+test("a message keeps the Question chosen at Send even after another opens", async () => {
+  const { command, props } = setup()
+  const first = await openSide(props.engine, project, "t", "q1", vi.fn())
+  await openSide(props.engine, project, "t", "q2", vi.fn())
+  await first?.send("which layout?")
+  expect(command).toHaveBeenLastCalledWith(
+    "agents.send",
+    { thread: "s", text: "which layout?", discusses: "q1" },
+    project
+  )
+  expect(destinationOf(project, "s")?.question).toBe("q2")
+})
+
+test("the first message waits for the selected Question's parent to load", async () => {
+  const { side, props, send, told, open } = setup()
+  side.onSide?.("", "q")
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
+  const tab = { ...props, args: threadArgs({ thread: "s" }) }
+  const pending = sideOf(tab, undefined)
+  expect(await pending.writing(send)("explain", [], false, told)).toBe(false)
+  expect(told).toHaveBeenCalledWith(expect.stringContaining("load"))
+  expect(send).not.toHaveBeenCalled()
+  const ready = sideOf(tab, { sideOf: "t" })
+  expect(await ready.writing(send)("explain", [], false, told)).toBe(true)
+  expect(send).toHaveBeenCalledTimes(1)
+})
