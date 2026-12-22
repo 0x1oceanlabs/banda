@@ -1,11 +1,10 @@
 import type { Problem } from "@banda/contract/look"
 import { tomlOf } from "@banda/contract/settings"
-import { sameData, type Shown } from "@banda/core"
-import { HostsContext, useHostsBy } from "@banda/core/react"
-import type { Widget, WidgetMachine, WidgetProps } from "@banda/ui/module"
+import type { Widget, WidgetProps } from "@banda/ui/module"
 import { sameOrder } from "@banda/ui/lib/order"
-import { type ReactNode, useCallback, useContext, useMemo } from "react"
+import { type ReactNode, useCallback, useMemo } from "react"
 import { useLookBar, useLookSettings } from "../../look"
+import { useShownSessions } from "../../machines/sessions"
 import { runs, widgets } from "../../registry"
 import { onThisDevice as writer } from "../../settings/write"
 import type { Layout } from "./arrange"
@@ -17,22 +16,6 @@ export type Drawn = { id: string; node: ReactNode } & Pick<
   Widget,
   "name" | "icon" | "when" | "settings"
 >
-
-/** The other machines the Window shows, live or away, as a widget is
- * given them but for their sessions. */
-const shownOf = (hosts: readonly Shown[]): Omit<WidgetMachine, "engine">[] =>
-  hosts.flatMap(({ name, named, state: { state }, asOf }) =>
-    state === "live" || state === "away"
-      ? [
-          {
-            name,
-            named,
-            away: state === "away",
-            ...(state === "away" && asOf !== undefined && { asOf }),
-          },
-        ]
-      : []
-  )
 
 /**
  * The widgets of each part of the bar, drawn, as the look's `[bar]` lists
@@ -73,12 +56,7 @@ export function useWidgets(
     )
     return { parts, off }
   }, [bar, running, settings])
-  const hosts = useContext(HostsContext)
-  const shown = useHostsBy(shownOf, sameData)
-  const machines = useMemo(
-    () => shown.map((one) => ({ ...one, engine: hosts.engine(one.name) })),
-    [shown, hosts]
-  )
+  const machines = useShownSessions()
   const draw = (id: string): Drawn => {
     const { Widget, name, icon, when, settings } = widgets.get(id)!.widget
     return {

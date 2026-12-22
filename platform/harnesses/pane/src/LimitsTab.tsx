@@ -1,4 +1,4 @@
-/** All enabled accounts of this machine. A shared login has one row.
+/** All enabled accounts in view. A shared login has one row.
  * Keep names in one column when the window is common to the group. */
 import type {
   AccountList,
@@ -27,12 +27,19 @@ export function LimitsTab({
   live,
   list,
   now,
+  origins,
+  warnings,
+  missing,
 }: {
+  origins?: ReadonlyMap<string, string[]>
+  warnings?: ReadonlyMap<string, number>
+  missing?: string[]
   live: Live<LimitsNow>
   list: AccountList | undefined
   now: number
 }) {
-  if (live.state === "loading") return <Quiet>Reading the limits…</Quiet>
+  if (live.state === "loading")
+    return missing?.length ? null : <Quiet>Reading the limits…</Quiet>
   if (live.state === "refused") return <Quiet>{live.refusal.message}</Quiet>
   const { limits, warn } = live.view
   const groups = limitGroups(list, limits, now)
@@ -93,7 +100,8 @@ export function LimitsTab({
                 entry={entry}
                 group={group}
                 now={now}
-                warn={warn}
+                warn={warnings?.get(entry.id) ?? warn}
+                machines={origins?.get(entry.id)}
               />
             ))}
           </section>
@@ -118,7 +126,9 @@ function AccountRows({
   group,
   now,
   warn,
+  machines,
 }: {
+  machines?: string[]
   entry: Group["accounts"][number]
   group: Group
   now: number
@@ -135,7 +145,10 @@ function AccountRows({
             {label}
           </span>
         )}
-        {missing}
+        {machines && (
+          <span className="min-w-0 wrap-anywhere">{machines.join(", ")}</span>
+        )}
+        <span className="wrap-anywhere">{missing}</span>
       </p>
     )
   const { windows, failed, plan } = limits
@@ -165,6 +178,7 @@ function AccountRows({
           extra={heading ? undefined : extra}
           limits={limits}
           aliases={aliases}
+          machines={machines}
           window={window}
           now={now}
           warn={warn}
@@ -184,6 +198,7 @@ function LimitRow({
   extra,
   limits,
   aliases,
+  machines,
   window,
   now,
   warn,
@@ -192,6 +207,7 @@ function LimitRow({
   extra?: string
   limits: Limits
   aliases: string[]
+  machines?: string[]
   window?: LimitWindow
   now: number
   warn: number
@@ -207,9 +223,25 @@ function LimitRow({
     <details className="group/limit -mx-2 rounded-control open:bg-foreground/4">
       <summary className="cursor-pointer list-none rounded-control px-2 hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
         <span className="flex min-h-9 items-center gap-2 py-1 @md/usage:gap-3">
-          {short && (
-            <span className="w-16 shrink-0 wrap-anywhere @md/usage:w-21">
+          {(short || machines) && (
+            <span
+              className={
+                machines
+                  ? "w-24 shrink-0 wrap-anywhere"
+                  : "w-16 shrink-0 wrap-anywhere @md/usage:w-21"
+              }
+            >
               {short}
+              {machines && (
+                <span
+                  className="block truncate text-meta text-muted-foreground"
+                  title={machines.join(", ")}
+                >
+                  {machines.length > 1
+                    ? `${machines.length} machines`
+                    : machines[0]}
+                </span>
+              )}
               {extra && (
                 <span className="block text-meta text-muted-foreground">
                   {extra}
@@ -276,6 +308,7 @@ function LimitRow({
           </p>
         )}
         {forecast && <p className="text-warning">{forecast}</p>}
+        {machines && <p>{machines.join(", ")}</p>}
         {aliases.length > 0 && <p>Shared with {aliases.join(", ")}</p>}
         {(email || read_at !== undefined) && (
           <p className="flex flex-wrap justify-between gap-x-3">

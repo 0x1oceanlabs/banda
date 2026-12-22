@@ -6,7 +6,7 @@
  * one picked is not live, its pill says so under the switch.
  */
 import { Segment, Segments } from "@banda/ui/components/segments"
-import { LaptopIcon } from "lucide-react"
+import { LaptopIcon, LayersIcon } from "lucide-react"
 import { useId } from "react"
 import type { Shown } from "@banda/core"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
@@ -18,6 +18,7 @@ const THIS = THIS_COMPUTER.charAt(0).toUpperCase() + THIS_COMPUTER.slice(1)
 export function SettingsFor({
   of = "Settings",
   hosts,
+  all,
   on,
   onPick,
 }: {
@@ -28,6 +29,8 @@ export function SettingsFor({
   hosts: readonly Shown[]
   /** The one picked, by its key; none for this one. */
   on?: string
+  /** Only a Sheet that can combine the readings has this choice. */
+  all?: { picked: boolean; pick: () => void }
   onPick: (on: string | undefined) => void
 }) {
   const choices = [
@@ -40,17 +43,28 @@ export function SettingsFor({
   ]
   const id = useId()
   return (
-    <div className="flex items-center gap-2.5 border-b px-4 py-2 text-ui text-muted-foreground">
-      <span id={id}>{of} for</span>
-      <Segments aria-labelledby={id}>
+    <div className="flex flex-wrap items-center gap-2.5 border-b px-4 py-2 text-ui text-muted-foreground">
+      <span
+        id={id}
+        className={all ? "sr-only @md/usage:not-sr-only" : undefined}
+      >
+        {of} for
+      </span>
+      <Segments aria-labelledby={id} className="max-w-full flex-wrap">
+        {all && (
+          <Segment checked={all.picked} onClick={all.pick}>
+            <LayersIcon /> All machines
+          </Segment>
+        )}
         {choices.map((choice) => (
           <Segment
             key={choice.key ?? ""}
-            checked={choice.key === on}
+            checked={!all?.picked && choice.key === on}
+            className="max-w-full"
             onClick={() => onPick(choice.key)}
           >
             {choice.icon}
-            {choice.name}
+            <span className="truncate">{choice.name}</span>
           </Segment>
         ))}
       </Segments>

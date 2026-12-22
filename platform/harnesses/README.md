@@ -254,9 +254,16 @@ PR.
   history keeps the previous calculation until it ages out.
   Repeated records and entries sharing a folder count once. The store
   retains counters and session identifiers, never conversation text.
-  The Usage Pane counts one machine, the one whose engine it is given:
-  the window's switch "Usage for" picks it, and the Pane says
-  `elsewhere` (ADR 0120, decision 5).
+  Usage opens on **All machines** (ADR 0212). “Usage for” picks one
+  machine for all three tabs. Limits with the same Harness and address
+  appear once. Without an address they stay separate. Each source keeps
+  its machine in Tokens and Cost. Unreachable or refused sources leave a
+  visible gap and no comparison.
+  For a Person with Write, `split_sessions: []` adds an opaque session
+  key to each engine's rows. For sessions in common, the Window asks for
+  the keys in that list and gets one row per request or prompt with an
+  opaque record key. It counts copies once after filtering, keeping both
+  continuations. The bar uses the same join for its last 24 hours.
   The Pane opens on **Limits**. It groups enabled accounts by Harness
   and keeps the engine's shared logins together. Codex plans follow
   [its status display](https://github.com/openai/codex/blob/927d8ba2f91af85b9d8d87299693df3791c7a184/codex-rs/tui/src/subscription.rs),

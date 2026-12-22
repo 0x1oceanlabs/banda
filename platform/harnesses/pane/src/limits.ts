@@ -284,17 +284,43 @@ export function mostRoomOf(
  * that has it, as `also` leaves one entry of an account on one machine.
  * An account whose Harness says no address is its machine's own.
  */
-export function onceOf(machines: readonly (readonly Limits[])[]): Limits[][] {
-  const seen = new Set<string>()
-  return machines.map((limits) =>
-    limits.filter((each) => {
-      if (each.email === undefined) return true
-      const account = `${harnessOf(each)} ${each.email.toLowerCase()}`
-      if (seen.has(account)) return false
-      seen.add(account)
-      return true
-    })
-  )
+export function onceOf(
+  machines: readonly (readonly Limits[])[],
+  shared?: (first: Limits, other: Limits) => void
+): Limits[][] {
+  const seen = new Map<string, { group: Limits[]; index: number }>()
+  return machines.map((limits) => {
+    const group: Limits[] = []
+    for (const each of limits) {
+      const email = each.email?.trim().toLowerCase()
+      const key = email && JSON.stringify([harnessOf(each), email])
+      const found = key ? seen.get(key) : undefined
+      if (!found) {
+        if (key) seen.set(key, { group, index: group.length })
+        group.push(each)
+        continue
+      }
+      const first = found.group[found.index]!
+      shared?.(first, each)
+      // Display the latest successful reading. Account identity, aliases
+      // and the target of an action always stay with the first machine.
+      if (
+        each.windows.length &&
+        !each.failed &&
+        (!first.windows.length || (each.read_at ?? 0) > (first.read_at ?? 0))
+      ) {
+        found.group[found.index] = {
+          ...first,
+          windows: each.windows,
+          read_at: each.read_at,
+          plan: each.plan ?? first.plan,
+          failed: undefined,
+          note: undefined,
+        }
+      }
+    }
+    return group
+  })
 }
 
 /** "back in 1h 12m", for an account that is out; "out" when its reset is

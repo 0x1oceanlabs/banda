@@ -283,6 +283,7 @@ export function PaneMount({
   peek,
   alone,
   writes,
+  machines,
   handle,
   run,
 }: {
@@ -305,6 +306,7 @@ export function PaneMount({
   alone?: boolean
   /** The place writes the messages (`PaneProps.writes`). */
   writes?: PaneProps<Args>["writes"]
+  machines?: PaneProps<Args>["machines"]
   handle: Handle
   run: ((action: string, args?: Args) => void) | undefined
 }) {
@@ -349,6 +351,7 @@ export function PaneMount({
               {...(peek && { peek })}
               {...(alone && { alone })}
               {...(writes && { writes })}
+              {...(machines && kind.across && { machines })}
               {...handle}
               open={open}
               {...handles}

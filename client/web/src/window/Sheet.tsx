@@ -18,6 +18,7 @@ import {
 import { TileHeader } from "@banda/ui/components/pane-header"
 import { onDraw } from "@banda/ui/lib/frames"
 import { onPage, type PaneState, paneOf } from "@banda/ui/pane"
+import { useShownSessions } from "../machines/sessions"
 import { kindOf, labelOf, sheetsOf } from "../registry"
 import { settingsPane } from "../settings/pane"
 import { SettingsFor } from "../settings/SettingsFor"
@@ -130,8 +131,8 @@ export function useSheet(where: () => ProjectId) {
  * go back where they were; there is one at a time. Settings are the
  * window's, on this machine's engine, as each of their sections acts for
  * the machine whose parts it shows (ADR 0106, decision 1, step 5b). A
- * Pane whose kind says `elsewhere`, as Usage, is one machine's, on that
- * machine's engine: the switch under its header says whose (`useFor`).
+ * Sheet whose kind says `elsewhere` has the switch under its header
+ * (`useFor`). A kind that says `across` can show all machines together.
  */
 export function Sheet({
   state,
@@ -236,6 +237,7 @@ export function Sheet({
         <TileHeader value={header}>
           <FloatingPane
             engine={of.there ? hosts.engine(of.there.name) : shell.engine}
+            machines={of.machines}
             owner={owner}
             elsewhere={of.there !== undefined}
             project={project}
@@ -272,8 +274,9 @@ function useOwnMachine(): Owner {
 /**
  * Whose the Sheet's Pane is, where its kind says `elsewhere` (ADR 0120,
  * decision 5): the machine its args name, `machine`, by its Host scope's
- * ID; while they name none, the machine of the Project the Person opened
- * it in. `there` is that machine where it is another; `under` the switch
+ * ID. Without one it shows all for a kind that says `across` (ADR 0212),
+ * else the machine of the Project the Person opened it in. `there` is
+ * that machine where it is another; `under` the switch
  * between this machine and the others whose ID the Window knows, the
  * same as Settings', and that machine's pill while the Window does not
  * reach it. A pick is kept in the Pane's args.
@@ -286,19 +289,32 @@ function useFor(
   const others = useHosts()
   const own = useOwnId()
   const kind = sheet && kindOf(sheet.pane.kind)
+  const across = kind?.across
+  const machines = useShownSessions()
   return useMemo(() => {
     if (!sheet || !kind?.elsewhere) return {}
     const { project, pane } = sheet
     const known = others.filter((host) => host.machine !== undefined)
     const named = pane.args.machine
     const there =
-      named === undefined
+      named === undefined && !across
         ? known.find((host) => host.name === hosts.hostOf(project))
         : known.find((host) => host.machine === named)
     if (known.length === 0 || own === undefined) return { there }
+    const all = across
+      ? {
+          picked: !there && named !== own,
+          pick: () => {
+            const args = { ...pane.args }
+            delete args.machine
+            update({ ...pane, args })
+          },
+        }
+      : undefined
     const under = (
       <>
         <SettingsFor
+          all={all}
           of={kind.name ?? labelOf(pane).title}
           hosts={known}
           on={there?.name}
@@ -323,6 +339,6 @@ function useFor(
         )}
       </>
     )
-    return { there, under }
-  }, [sheet, kind, others, own, hosts, update])
+    return { there, under, machines: all?.picked ? machines : undefined }
+  }, [sheet, kind, others, own, hosts, update, across, machines])
 }

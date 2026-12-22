@@ -27,6 +27,7 @@ import {
   IN_PROGRAM,
   type Label,
   paneHost,
+  type PaneProps,
   type PaneState,
   type Place,
 } from "@banda/ui/pane"
@@ -464,6 +465,7 @@ export const FLOATING =
  * (`elsewhere`), by the router. */
 export function FloatingPane({
   engine,
+  machines,
   owner,
   elsewhere = false,
   project,
@@ -478,6 +480,7 @@ export function FloatingPane({
   alone = false,
 }: {
   engine: Engine
+  machines?: PaneProps<Args>["machines"]
   owner: Owner
   elsewhere?: boolean
   project: ProjectId
@@ -516,6 +519,7 @@ export function FloatingPane({
         <PaneMount
           kind={gate.opens}
           engine={engine}
+          machines={machines}
           project={project}
           pane={pane}
           owner={owner}

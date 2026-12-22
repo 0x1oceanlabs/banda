@@ -233,6 +233,17 @@ async fn a_viewer_reads_the_usage_kept_and_starts_no_scan() {
     assert_eq!(usage(&kernel, first, true).await["total"]["requests"], 0);
     assert_eq!(usage(&kernel, owner, true).await["total"]["requests"], 1);
     assert_eq!(usage(&kernel, first, true).await["total"]["requests"], 1);
+    let refused = kernel
+        .call(
+            Participant::Person(first),
+            "harnesses.usage",
+            None,
+            None,
+            json!({"split_sessions":[],"read":true}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, banda_kernel::Code::Forbidden);
 }
 
 #[tokio::test]
@@ -369,4 +380,96 @@ async fn codex_fork_inherits_the_parent_history_without_charging_it_again() {
     assert_eq!(counted["total"]["sessions"], 3);
     assert_eq!(counted["total"]["prompts"], 2);
     assert_eq!(counted["total"]["tokens"]["input"], 180);
+}
+
+#[tokio::test]
+async fn copies_share_opaque_keys_but_their_continuations_are_distinct() {
+    let owner = PersonId::new();
+    let now = banda_kernel::now_ms() - 10_000;
+    let mut keys = Vec::new();
+    for machine in ["left", "right"] {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        setup(root, true);
+        let kernel = open(root, owner).await;
+        let path = root.join(format!("claude/projects/p/{machine}.jsonl"));
+        append(&path, &claude("copied", now, 12));
+        append(&path, &claude(machine, now, 23));
+        // Even a matching session ID must not join different Harnesses.
+        let other = root.join("codex/sessions/2026/other.jsonl");
+        append(
+            &other,
+            &json!({"type":"session_meta","payload":{"id":"claude-session"}}),
+        );
+        append(&other, &codex(now, 7, 0, 3));
+        let ordinary = usage(&kernel, owner, true).await;
+        assert!(ordinary["rows"][0].get("session").is_none());
+        let index = kernel
+            .call(
+                Participant::Person(owner),
+                "harnesses.usage",
+                None,
+                None,
+                json!({"split_sessions":[]}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(index["total"], ordinary["total"]);
+        let rows = index["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|row| row.get("record").is_none()));
+        assert_ne!(rows[0]["session"], rows[1]["session"]);
+        let session =
+            rows.iter().find(|row| row["harness"] == "claude").unwrap()["session"].clone();
+        assert_eq!(session.as_str().unwrap().len(), 22);
+        let details = kernel
+            .call(
+                Participant::Person(owner),
+                "harnesses.usage",
+                None,
+                None,
+                json!({"split_sessions":[session, session]}),
+            )
+            .await
+            .unwrap();
+        let rows = details["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(details["total"]["requests"], 2);
+        assert_eq!(details["total"]["sessions"], 1);
+        assert!(rows.iter().all(|row| row["session"] == session));
+        for forbidden in [
+            "PRIVATE",
+            "claude-session",
+            "req-copied",
+            "jsonl",
+            root.to_str().unwrap(),
+        ] {
+            assert!(!index.to_string().contains(forbidden));
+            assert!(!details.to_string().contains(forbidden));
+        }
+        let key = |n| {
+            rows.iter()
+                .find(|row| row["total"]["tokens"]["input"] == n)
+                .unwrap()["record"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        keys.push((session, key(12_u64), key(23_u64)));
+        let refused = kernel
+            .call(
+                Participant::Person(owner),
+                "harnesses.usage",
+                None,
+                None,
+                json!({"split_sessions":["claude-session"]}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::Invalid);
+    }
+    assert_eq!(keys[0].0, keys[1].0);
+    assert_eq!(keys[0].1, keys[1].1);
+    assert_ne!(keys[0].2, keys[1].2);
+    assert_ne!(keys[0].1, keys[0].2);
 }
