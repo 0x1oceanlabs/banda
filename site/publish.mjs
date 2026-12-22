@@ -95,7 +95,7 @@ const urls = []
 const index = [
   "# Banda",
   "> Open-source workspace for people and AI agents on their own machines.",
-  "[Evaluation prompts](" + new URL("ask.md", home) + ")",
+  "[Evaluation prompt](" + new URL("ask.md", home) + ")",
   "## Pages",
 ]
 // Adding a new destination extends the walk until we have followed all links.

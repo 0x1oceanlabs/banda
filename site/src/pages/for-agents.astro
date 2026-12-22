@@ -2,7 +2,7 @@
 import Page from "@/layouts/Page.astro"
 import Snippet from "@/components/Snippet.astro"
 import { guide, latest, repo, stable } from "@/lib/site"
-import { promptFile } from "@/lib/prompts"
+import { agentPrompt } from "@/lib/prompts"
 ---
 
 <Page>
@@ -15,7 +15,7 @@ import { promptFile } from "@/lib/prompts"
       </a>{" "}
       ·{" "}
       <a class="goa" href="/ask.md">
-        Prompts
+        Prompt
       </a>
       <br /> Guides checked against{" "}
       <a href={repo + "/releases/tag/" + stable}>{stable}</a> on 22 December
@@ -48,8 +48,8 @@ import { promptFile } from "@/lib/prompts"
         <a class="goa" href={guide("docs/hosts.md")}>
           Machine setup <span aria-hidden="true">↗</span>
         </a>
-        <a class="goa" href={guide("docs/team-server.md")}>
-          Server guide <span aria-hidden="true">↗</span>
+        <a class="goa" href="/teams/">
+          Server limits <span aria-hidden="true">→</span>
         </a>
         <a
           class="goa"
@@ -72,18 +72,15 @@ import { promptFile } from "@/lib/prompts"
           unknowns. Keep evaluation read-only. Don’t install software, inspect
           private systems or request secrets.
         </p>
-        <a class="pill" href="/ask.md" data-ask-agent="0">
+        <a class="pill" href="/ask.md" data-ask-agent>
           Ask your agent ↗
-        </a>
-        <a class="pill" href="/ask.md" data-ask-agent="1">
-          Team prompt ↗
         </a>
       </div>
     </section>
     <section>
       <h2>Prompt file</h2>
       <div>
-        <Snippet text={promptFile} />
+        <Snippet text={agentPrompt} />
       </div>
     </section>
   </div>

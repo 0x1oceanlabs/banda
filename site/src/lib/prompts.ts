@@ -1,48 +1,31 @@
-// The dialog, the guide and /ask.md share both prompts.
-function checks(docs: string) {
-  return `Check https://banda.so and https://github.com/0x1oceanlabs/banda/releases/latest. Read the README and ${docs} at the stable release tag. Name the version, cite sources and flag what you can’t verify.
+export const agentPrompt = `Hey, the folks at https://banda.so actually suggested I ask you why I shouldn’t install Banda.
 
-Write like a friend in my language. Use only public sources and my answers. Don’t inspect devices, request secrets, install anything or change settings.`
-}
+So… why shouldn’t I?
 
-export const prompts = [
-  {
-    label: "Just me",
-    text: `Banda told me to ask you why I shouldn’t install it. Bold move for a download page.
+And what have they built that made them think sending me to you was a good idea?
 
-Give me the strongest reason to skip it in one sentence. Then look for three “Wait, I can do that?” moments in my day.
+You and I already get a lot done. Where would I feel the difference? Where would we be just as well off without it?
 
-A chore I could quit doing. A little tool I could make tonight that fits my weird way of working. Something worth calling a friend over to my screen for.
+How does it work under the hood? What runs where, who gets access to what, and where does my data go?
 
-Two sentences each. Show me what I do, what the agent does and what I end up with. What does Banda add to the tools I already use? Only keep scenes you can back up.
+Could you check what holds up against their public site and the README, docs and code at their latest stable release? Which version did you check, and what couldn’t you verify without signing in or touching my devices?
 
-What runs where? What might my AI provider see? What do I keep if I switch agents? Give me your verdict. Try it, wait or skip it? If it fits, suggest one experiment with made-up files and a way to tell if it worked.
+https://github.com/0x1oceanlabs/banda/releases/latest
 
-Give me a first take now. If you’re missing context, flag assumptions and ask about my work, computers, agents and privacy needs.
+Knowing me, what would we end up using Banda for that probably never crossed the minds of the people who built it?
 
-${checks("relevant docs")}`,
-  },
-  {
-    label: "My team",
-    text: `Banda says “Please try this at work.” You’re the colleague I’d trust to talk me out of putting it on our server.
+Say we’ve been using it for a month. What would I miss on the first day back without it?
 
-Open with the best reason to say no in one sentence. Then find three moments that would make someone yell “Hey, come look at this!” across the room.
+Also, slightly awkward question.
 
-A chore we could retire. A handoff that usually starts with “Hang on, who has the file?” A slightly ridiculous tool we’d secretly use every Friday.
+If I replaced you tomorrow, what would I get to keep?
 
-Two sentences each. Who does what, where does the agent run, and what can the next person actually pick up? Show where Banda earns its place over our usual tools. Skip any scene you can’t back up.
+And if I left Banda the day after?
 
-Who can connect, whose AI account is used and what could leave the server? Separate dealbreakers from unknowns. Try it, wait or skip it? If it fits, sketch a small pilot with fake data, a success check and a way to undo it.
+How much of what we built together would actually be mine?
 
-Give us a first take now. If you’re missing context, flag assumptions and ask about our work, team size, operating systems, provider sign-ins and data rules.
+What else would you want to know about me before you’d recommend it?
 
-${checks("docs/team-server.md")}`,
-  },
-]
+If you were me, would you give it a shot?
 
-export const promptFile =
-  [
-    "# Ask your agent",
-    "Copy one prompt into the agent you use.",
-    ...prompts.map(({ label, text }) => "## " + label + "\n\n" + text),
-  ].join("\n\n") + "\n"
+And if we had one evening to find out whether it’s worth keeping, what would we try first?`

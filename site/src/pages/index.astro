@@ -4,7 +4,7 @@ import Gang from "@/components/Gang.astro"
 import Hero from "@/components/Hero.astro"
 import Playground from "@/components/Playground.astro"
 import Receipt from "@/components/Receipt.astro"
-import TeamFolder from "@/components/TeamFolder.astro"
+import Heart from "@/components/Heart.astro"
 import TwoMachines from "@/components/TwoMachines.astro"
 ---
 
@@ -51,23 +51,23 @@ import TwoMachines from "@/components/TwoMachines.astro"
   <section class="chapter flip">
     <div class="wrap duo">
       <div>
-        <div class="kicker">03　 /　 Teams</div>
+        <div class="kicker">03　 /　 Switch agents</div>
         <h2 class="headline">
-          Please try
-          <br /> this at work.
+          We broke up.
+          <br /> I kept the files.
         </h2>
         <p class="intro">
-          Put Banda on a Linux server your team controls. Invite a colleague.
-          Find out whose AI login a Task uses before you give it real work.
+          Switch from Claude Code to Codex in the middle of a Task. Your files
+          stay put. The new agent gets a selection of the conversation.
         </p>
         <div class="acts">
-          <a class="pill" href="/teams/">
-            Check your team setup <span aria-hidden="true">→</span>
+          <a class="pill" href="/agents/">
+            What carries over? <span aria-hidden="true">→</span>
           </a>
         </div>
       </div>
       <div class="illustration">
-        <TeamFolder />
+        <Heart />
       </div>
     </div>
   </section>
@@ -112,7 +112,7 @@ import TwoMachines from "@/components/TwoMachines.astro"
         <a class="pill" href="/install/">
           Install Banda <span aria-hidden="true">→</span>
         </a>
-        <a class="pill" href="/ask.md" data-ask-agent="0">
+        <a class="pill" href="/ask.md" data-ask-agent>
           Ask your agent ↗
         </a>
       </div>

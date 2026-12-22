@@ -1,28 +1,26 @@
 ---
 import Page from "@/layouts/Page.astro"
 import TeamFolder from "@/components/TeamFolder.astro"
-import { guide } from "@/lib/site"
+import { guide, stable } from "@/lib/site"
 ---
 
 <Page>
   <section class="chapter blue">
     <div class="wrap duo">
       <div>
-        <div class="kicker">Teams　 /　 A shared computer</div>
+        <div class="kicker">Reference　 /　 Linux with systemd</div>
         <h1 class="headline">
-          Please try
-          <br /> this at work.
+          Shared server
+          <br /> limits.
         </h1>
         <p class="intro">
-          One server for up to ten people. Each person brings their own device.
-          Everyone using Codex on that server runs it through the same sign-in.
+          A server can have up to ten members. Everyone who can run programs
+          there shares one operating system account. Use separate machines if
+          people need private files or credentials.
         </p>
         <div class="acts">
-          <a class="pill" href="/ask.md" data-ask-agent="1">
-            Ask your agent ↗
-          </a>
           <a class="goa" href="#fit">
-            Check the fit <span aria-hidden="true">→</span>
+            Review access <span aria-hidden="true">↓</span>
           </a>
         </div>
       </div>
@@ -31,35 +29,7 @@ import { guide } from "@/lib/site"
       </div>
     </div>
   </section>
-  <div class="wrap test" id="fit">
-    <div>
-      <div class="kicker">Shared server　 /　 Pilot</div>
-      <h2 class="headline">Should we?</h2>
-      <p>Tick everything that’s true for your pilot.</p>
-    </div>
-    <div>
-      <label>
-        <input type="checkbox" />
-        Our pilot has ten people or fewer.
-      </label>
-      <label>
-        <input type="checkbox" />
-        We can use Linux with systemd.
-      </label>
-      <label>
-        <input type="checkbox" />
-        We trust everyone with the same OS account and files.
-      </label>
-      <label>
-        <input type="checkbox" />A shared sign-in per agent is allowed by our
-        provider and team.
-      </label>
-      <p class="verdict" aria-live="polite">
-        Review all four requirements before trying a pilot.
-      </p>
-    </div>
-  </div>
-  <div class="wrap reading">
+  <div class="wrap reading" id="fit">
     <section>
       <h2>Who gets the keys?</h2>
       <div>
@@ -79,34 +49,37 @@ import { guide } from "@/lib/site"
         </a>
       </div>
     </section>
-    <section>
-      <h2>An afternoon pilot.</h2>
+    <section id="accounts">
+      <h2>Whose AI account?</h2>
       <div>
         <p>
-          Pick a clean Linux server and an approved test account. Connect via
-          Tailscale or a relay. Invite one colleague. Give an agent a folder of
-          invented bug reports and ask for a shortlist of duplicates.
+          Step 6 of the {stable} server guide is out of date. That release
+          already supports personal agent accounts. A new Task tries the
+          member’s enabled accounts first and can fall back to the machine’s
+          account.
         </p>
         <p>
-          Check who can see the Task, which account is billed and what the
-          provider received. Remove the test access, revoke the provider sign-in
-          and retire the test server when you finish.
+          Check which account will receive the work and pay for it. Separate
+          provider sign-ins still share the same operating system user.
         </p>
-        <a class="goa" href={guide("docs/team-server.md")}>
-          Seven setup steps <span aria-hidden="true">↗</span>
+        <a class="goa" href={guide("platform/harnesses/README.md")}>
+          Account selection <span aria-hidden="true">↗</span>
         </a>
       </div>
     </section>
     <section>
-      <h2>When to wait.</h2>
+      <h2>What has been tested?</h2>
       <div>
         <p>
-          Need a separate AI login for every member, private Projects between
-          members or stronger isolation? Keep work on separate machines for now.
-          There’s also no built-in whole-machine backup yet.
+          The server guide describes checks with a simulated agent. Those checks
+          don’t establish how a real provider handles your team’s work. There’s
+          also no built-in whole-machine backup yet.
         </p>
-        <a class="goa" href="/machines/">
-          Use separate machines <span aria-hidden="true">→</span>
+        <a
+          class="goa"
+          href={guide("docs/team-server.md#what-is-proven-and-what-is-not")}
+        >
+          Server test coverage <span aria-hidden="true">↗</span>
         </a>
       </div>
     </section>
@@ -117,23 +90,4 @@ import { guide } from "@/lib/site"
       Trace the data <span aria-hidden="true">→</span>
     </a>
   </div>
-  <script>
-    const checks = Array.from(
-      document.querySelectorAll<HTMLInputElement>("#fit input")
-    )
-    const tips = [
-      "Start with a group of ten or fewer.",
-      "You’ll need Linux with systemd for this setup.",
-      "Keep separate machines if you need isolation.",
-      "Check account terms. If people need individual sign-ins, wait.",
-    ]
-    function assess() {
-      const first = checks.findIndex((box) => !box.checked)
-      document.querySelector("#fit .verdict")!.textContent =
-        first === -1
-          ? "Worth a small pilot with sample data. Review the access model below first."
-          : tips[first]!
-    }
-    for (const check of checks) check.addEventListener("change", assess)
-  </script>
 </Page>

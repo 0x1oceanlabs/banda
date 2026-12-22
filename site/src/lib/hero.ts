@@ -40,15 +40,14 @@ export function playBubble(canvas: HTMLElement) {
     },
     {
       state: "asks",
-      msg: "Separate Codex logins on that server?",
-      answer: "Yes, one each.",
+      msg: "What do you need it to do?",
+      answer: "Work while my laptop sleeps.",
       ms: 5100,
     },
-    { state: "working", msg: "Checking the team setup guide…", ms: 2200 },
-    // docs/team-server.md, step 6. Revisit when members can sign in separately.
+    { state: "working", msg: "Checking where the Task runs…", ms: 2200 },
     {
       state: "done",
-      msg: "I’d wait. Everyone on that server uses one login.",
+      msg: "That works. Just keep the PC awake.",
       ms: 5100,
     },
   ]
