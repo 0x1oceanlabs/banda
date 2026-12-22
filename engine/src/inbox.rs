@@ -23,7 +23,7 @@ use crate::calling::Heard;
 use crate::status::Lists;
 use banda_agents::HeardDoings;
 use banda_calls::{Inbox, Reader};
-use banda_kernel::{Event, Kernel, Participant, PersonId, ProjectId, Stream, now_ms};
+use banda_kernel::{Event, EventFilter, Kernel, Participant, PersonId, ProjectId, Stream, now_ms};
 use banda_terminal::HeardCalls;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -50,10 +50,15 @@ pub(crate) struct Handed {
 
 impl Handed {
     /// What `module` says of `project` as it changes, each piece as a
-    /// frame of the stream, and whether it is said only to one who may run
-    /// programs here, as what a terminal calls for is what a program
-    /// printed (`terminal.calls` asks `Run`); none before its part is built.
-    fn hear(&self, module: &'static str, project: ProjectId) -> Option<(Stream, Framed, bool)> {
+    /// frame of the stream, and what it says instead to one who may not
+    /// run programs here, where it says only to one who may: what a
+    /// terminal calls for is what a program printed (`terminal.calls`
+    /// asks `Run`). None before its part is built.
+    fn hear(
+        &self,
+        module: &'static str,
+        project: ProjectId,
+    ) -> Option<(Stream, Framed, Option<Value>)> {
         match module {
             AGENTS => Some((
                 self.doings.hear(project)?,
@@ -62,7 +67,7 @@ impl Handed {
                     module: AGENTS.to_owned(),
                     piece,
                 },
-                false,
+                None,
             )),
             TERMINAL => Some((
                 self.calls.hear(project)?,
@@ -72,7 +77,9 @@ impl Handed {
                     list,
                     takes: takes(),
                 },
-                true,
+                Some(json!(banda_terminal::model::Calls {
+                    terminals: Vec::new()
+                })),
             )),
             _ => None,
         }
@@ -137,15 +144,13 @@ async fn follow(
             said.retain(|project, _| !gone.contains(project));
             // What hears a Project that went has ended before it is said
             // gone, so nothing it heard comes after.
-            let ended: Vec<_> = (doing.keys())
-                .filter(|(project, _)| gone.contains(project))
-                .copied()
+            let ended: Vec<_> = doing
+                .extract_if(|(project, _), _| gone.contains(project))
+                .map(|(_, hears)| hears)
                 .collect();
-            for key in ended {
-                if let Some(hears) = doing.remove(&key) {
-                    hears.abort();
-                    let _ = hears.await;
-                }
+            for hears in ended {
+                hears.abort();
+                let _ = hears.await;
             }
             pieces.extend(gone.iter().map(|&project| Inbox::Gone { project }));
         }
@@ -191,8 +196,8 @@ async fn follow(
             {
                 continue;
             }
-            if let Some((pieces, framed, asks)) = apps.hear(module, project) {
-                let asks = asks.then(|| reader.clone());
+            if let Some((pieces, framed, none)) = apps.hear(module, project) {
+                let asks = none.map(|none| (reader.clone(), none));
                 let hears = hear(pieces, project, framed, asks, says.clone());
                 doing.insert((project, module), tokio::spawn(hears));
             }
@@ -228,16 +233,14 @@ fn stop(doing: HashMap<(ProjectId, &'static str), JoinHandle<()>>) {
 /// as what tells it falls behind, true: one it let go of may have been
 /// theirs.
 async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: PersonId) -> bool {
-    let person = person.to_string();
+    let theirs = EventFilter {
+        module: Some("members".to_owned()),
+        subject: Some(person.to_string()),
+        kinds: Some(vec!["changed".to_owned()]),
+    };
     while let Some(facts) = roles {
         match facts.recv().await {
-            Ok(fact)
-                if fact.module == "members"
-                    && fact.kind == "changed"
-                    && fact.subject.as_deref() == Some(&person) =>
-            {
-                return false;
-            }
+            Ok(fact) if theirs.matches(&fact) => return false,
             Ok(_) => {}
             Err(broadcast::error::RecvError::Lagged(_)) => return true,
             Err(broadcast::error::RecvError::Closed) => *roles = None,
@@ -248,29 +251,26 @@ async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: Pe
 
 /// Says each piece `project`'s App says, as `framed` makes it a frame,
 /// until it ends or `says` closes. Where it `asks` whether its reader may
-/// run programs here, it says none to one who may not, as it goes.
+/// run programs here, it says its none to one who may not, as it goes,
+/// once while it stays none.
 async fn hear(
     mut pieces: Stream,
     project: ProjectId,
     framed: Framed,
-    asks: Option<Arc<Reader>>,
+    asks: Option<(Arc<Reader>, Value)>,
     says: mpsc::Sender<serde_json::Value>,
 ) {
-    let none = json!(banda_terminal::model::Calls {
-        terminals: Vec::new()
-    });
-    // Said once while it stays none.
     let mut said_none = false;
     while let Some(mut piece) = pieces.recv().await {
-        if let Some(reader) = &asks {
+        if let Some((reader, none)) = &asks {
             let may = reader.runs().await;
-            if !may && said_none {
-                continue;
-            }
-            said_none = !may;
             if !may {
+                if said_none {
+                    continue;
+                }
                 piece = none.clone();
             }
+            said_none = !may;
         }
         if says.send(json!(framed(project, piece))).await.is_err() {
             return;
