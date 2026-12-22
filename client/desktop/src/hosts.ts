@@ -20,13 +20,12 @@
  * there is that machine's own `banda stop`.
  */
 import { mkdirSync, watch } from "node:fs"
-import { homedir, hostname } from "node:os"
+import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { Refused } from "@banda/desktop-kit"
 import {
   type DoorFound,
   type RelayRefused,
-  doorSocket,
   doorWords,
   type EngineAt,
   type HostEntry,
@@ -51,6 +50,7 @@ import {
 import { ChildProcessSpawner } from "effect/process"
 import { helloTo, type Invited } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
+import { invitations } from "./invitations"
 import { moved, wasOf } from "./doors-moved"
 import {
   addedTo,
@@ -70,20 +70,14 @@ import {
 import { OwnEngine } from "./engine"
 import { Program, versionOf } from "./program"
 import {
-  cleaned,
-  DEVICE,
   type Door,
-  HOST_KEY,
   keep,
-  lineAt,
   type Link,
   type Listed,
-  isDoor,
   ownOf,
   provedBy,
   provedKept,
   unproved,
-  RELAY,
   type Run,
   type Tell,
   type Times,
@@ -179,6 +173,8 @@ type Kept = {
   readonly relay?: string
   readonly link: Link
   readonly address?: EngineAt
+  /** The machine that proved it removed this device on this go. */
+  readonly revokedBy?: string
   readonly go: number
   readonly next?: Deferred.Deferred<void>
 }
@@ -365,11 +361,6 @@ export class Hosts extends Context.Service<
         const engine = yield* OwnEngine
         const scope = yield* Effect.scope
         const all = yield* SubscriptionRef.make<readonly Kept[]>([])
-        // The addresses `door` found in this run of main, and whether each
-        // is a relay's: the page may reach a door's as it asks there, and
-        // `join` takes only one found, as what it was. One is let go of
-        // as it is joined.
-        const found = new Map<string, boolean>()
         const own = yield* Effect.cached(
           program.path.pipe(
             Effect.flatMap(versionOf),
@@ -428,22 +419,6 @@ export class Hosts extends Context.Service<
         const handedOf = (name: string) => handedAs.get(name)
         /** The names the machines handed were given (`joinedOf`). */
         const named: Named = new Map()
-        /** Refuses the machine at `door`, or of `hostKey`, where a host is
-         * it already: the file's, or one handed. */
-        const notAdded = (door: string, hostKey: string) => {
-          const already =
-            addedAs(fileHosts, door, hostKey, run) ??
-            [...handedAs].find(
-              ([, at]) => at.door === door || at.hostKey === hostKey
-            )?.[0]
-          return already === undefined
-            ? Effect.void
-            : Effect.fail(
-                new Refused({
-                  message: `That machine is added already: it is ${already}.`,
-                })
-              )
-        }
         /** The hosts to reach (`joinedOf`), and what each handed was
          * handed by, kept. */
         const joined = (): Listed[] => {
@@ -460,6 +435,38 @@ export class Hosts extends Context.Service<
             list.find((one) => one.name === name)
           )
 
+        /** Refuse a duplicate before dialling or spending an invitation.
+         * Only a link from the machine that removed this device can
+         * renew its pairing in the same row. */
+        const adding = (
+          door: string,
+          hostKey: string,
+          invited: boolean,
+          answer?: { was?: string; device: string }
+        ) =>
+          Effect.gen(function* () {
+            const already =
+              addedAs(fileHosts, door, hostKey, run) ??
+              [...handedAs].find(
+                ([, at]) => at.door === door || at.hostKey === hostKey
+              )?.[0]
+            if (already === undefined) return
+            const row = yield* keptOf(already)
+            const at = handedAs.get(already)
+            if (invited && row && (!at || at.hostKey === hostKey)) {
+              // The list can carry the new pairing before the page
+              // returns it. Only that very ID can finish this join.
+              if (answer && at?.device !== answer.was) {
+                if (at?.device === answer.device) return row
+              } else if (row.revokedBy === hostKey) return row
+            }
+            return yield* new Refused({
+              message: `That machine is added already: it is ${already}.`,
+            })
+          })
+
+        const joining = invitations(run, adding)
+
         /** Keeps `host` reached, until the layer's scope closes or it goes
          * from `hosts.toml`; `stopped`, it first waits for the page to start
          * it, as the Person stopped its engine. */
@@ -470,8 +477,8 @@ export class Hosts extends Context.Service<
                 list.map((one) => (one.name === host.name ? to(one) : one))
               )
             const tell: Tell = {
-              set: (link, address) =>
-                change((one) => ({ ...one, link, address })),
+              set: (link, address, revokedBy) =>
+                change((one) => ({ ...one, link, address, revokedBy })),
               begin: (next, link = { state: "connecting" }) =>
                 change((one) => ({
                   name: one.name,
@@ -616,6 +623,13 @@ export class Hosts extends Context.Service<
          * handed are now. */
         const rejoin = lock.withPermit(Effect.suspend(() => apply(joined())))
 
+        /** The list the engine sent or a pairing it has just kept. */
+        const heard = (now: readonly Listed[]) => {
+          if (JSON.stringify(now) === JSON.stringify(handed)) return Effect.void
+          handed = now
+          return Effect.asVoid(rejoin)
+        }
+
         /** Whether host `name` is one of `hosts.toml`'s. */
         const inFile = (name: string) =>
           fileHosts.some((one) => one.name === name)
@@ -743,9 +757,7 @@ export class Hosts extends Context.Service<
           doors: Effect.map(SubscriptionRef.get(all), (list) =>
             doorHosts([
               ...list.map((one) => one.address?.url),
-              ...[...found]
-                .filter(([, relayed]) => !relayed)
-                .map(([door]) => doorSocket(door)),
+              ...joining.doors(),
             ])
           ),
           address: (name: string) =>
@@ -782,107 +794,45 @@ export class Hosts extends Context.Service<
             })
           ),
           add: (machine) => change((text) => addOf(text, machine)),
-          door: (door, invited) =>
-            Effect.gen(function* () {
-              const refuse = (message: string) => new Refused({ message })
-              if (!key)
-                return yield* refuse(
-                  "A window served for development pairs with no machine."
-                )
-              // The host key an invitation's link names, where it does.
-              const linked =
-                invited !== undefined && HOST_KEY.test(invited.hostKey)
-                  ? invited.hostKey
-                  : undefined
-              if (!isDoor(door) && !(linked && RELAY.test(door)))
-                return yield* refuse(
-                  "Banda reaches a machine at its door, an https address with no path, or through its relay by the link of its invitation."
-                )
-              // An invitation's link at a relay: this machine's engine
-              // dials the key it names there (ADR 0177, decision 5).
-              const answered = yield* answering(
-                door,
-                linked !== undefined,
-                times.answer
-              )
-              let at = door
-              let said = answered.line
-              const { relayed } = answered
-              if (relayed && linked !== undefined) {
-                // Asked before the dial, which starts that machine's
-                // connection anew, as a go would.
-                const added = addedAs(fileHosts, door, linked, run)
-                if (added)
-                  return yield* refuse(
-                    `That machine is added already: it is ${added} in hosts.toml.`
-                  )
-                // By the pass its secret makes, which this device is
-                // let in by before it is paired there (#4960).
-                const dialled = yield* run.dial(linked, door, {
-                  pass: invited?.secret,
-                })
-                if (dialled === undefined)
-                  return yield* refuse(
-                    `This machine's engine did not dial through ${door}.`
-                  )
-                // Its words, and this device's key as the relay's list
-                // takes it, which the Person sends to whoever keeps it.
-                if ("refused" in dialled)
-                  return {
-                    refused: dialled.refused,
-                    key: Buffer.from(key.public, "base64url").toString("hex"),
-                  }
-                at = `http://127.0.0.1:${dialled.port}`
-                said = yield* lineAt(at, RELAY_WAIT)
-              }
-              const [, says, hostKey] = BANDA_LINE.exec(said ?? "") ?? []
-              if (said === undefined)
-                return yield* refuse(`Nothing answers at ${door}.`)
-              // Another machine's word, cleaned as a Welcome's name is.
-              const name = cleaned(says, 16)
-              if (name === null || hostKey === undefined)
-                return yield* refuse(
-                  `What answers at ${door} is not the door of a Banda engine.`
-                )
-              // What iroh dialled is that key's alone, and an invitation
-              // is its machine's: the door must say the key it names.
-              if (linked !== undefined && hostKey !== linked)
-                return yield* refuse(
-                  `${name} is not the machine that made this invitation.`
-                )
-              // Said before this device asks there: an asking allowed, or
-              // an invitation used, for a machine that is added already
-              // would be spent on nothing.
-              yield* notAdded(door, hostKey)
-              found.set(door, relayed)
-              return {
-                name,
-                hostKey,
-                key: key.public,
-                device: hostname(),
-                ...(relayed ? { at } : {}),
-              }
-            }),
+          door: joining.door,
           asked: (message: string) =>
             Effect.sync(() =>
               key && askBy(message, key.public) ? key.sign(message) : undefined
             ),
-          join: ({ door, hostKey, device, name }, handed) =>
+          join: ({ door, hostKey, device, name }, handAtDoor) =>
             Effect.gen(function* () {
-              const refuse = (message: string) => new Refused({ message })
-              if (!HOST_KEY.test(hostKey))
-                return yield* refuse("That is no door and host key of Banda's.")
-              if (!DEVICE.test(device))
-                return yield* refuse("That is no device of a machine's.")
-              yield* notAdded(door, hostKey)
-              // A door or a relay as `door` found it: what answered there,
-              // never what a probe now fails to hear.
-              const relayed = found.get(door)
-              if (relayed === undefined)
-                return yield* refuse(
-                  `Banda joins a machine where it asked first: ask at ${door} again.`
-                )
-              found.delete(door)
+              const { row, relayed } = yield* joining.take(
+                door,
+                hostKey,
+                device
+              )
+              if (row) {
+                // A new pairing of the same machine. Keep its other
+                // road, name and ssh settings, and retry this hold.
+                const by = handedOf(row.name)
+                yield* run.hand({
+                  name: row.name,
+                  host_key: hostKey,
+                  device,
+                  door: relayed ? (by?.door ?? row.door) : door,
+                  relay: relayed ? door : (by?.relay ?? row.relay),
+                })
+                // An older engine can say live before the new list.
+                // Keep the ID it just took for this hand alone. A list
+                // received meanwhile can have other roads or a newer ID.
+                if (by?.hostKey === hostKey && by.device !== device)
+                  yield* heard(
+                    handed.map((one) =>
+                      one.handed?.hostKey === hostKey &&
+                      one.handed.device === by.device
+                        ? { ...one, handed: { ...one.handed, device } }
+                        : one
+                    )
+                  )
+                yield* run.again(hostKey)
+                const { name, ssh, door: direct, relay, banda } = row
+                return { name, ssh, door: direct, relay, banda }
+              }
               if (relayed) {
                 // This machine's engine keeps its pairing, and its row its
                 // name and its relay, found by the host key it proved
@@ -907,22 +857,16 @@ export class Hosts extends Context.Service<
               }
               // Heard first, so its coming is not missed.
               const listed = yield* Effect.forkScoped(handedNow(hostKey))
-              yield* handed
+              yield* handAtDoor
               const one = yield* Fiber.join(listed)
               if (Option.isNone(one))
-                return yield* refuse(
-                  "This machine's engine kept it, but this window has not heard so yet. It shows once it does."
-                )
+                return yield* new Refused({
+                  message:
+                    "This machine's engine kept it, but this window has not heard so yet. It shows once it does.",
+                })
               return { name: one.value.name, door }
             }).pipe(Effect.scoped),
-          hand: (machines) =>
-            Effect.suspend(() => {
-              const now = handedFrom(machines)
-              if (JSON.stringify(now) === JSON.stringify(handed))
-                return Effect.void
-              handed = now
-              return Effect.asVoid(rejoin)
-            }),
+          hand: (machines) => Effect.suspend(() => heard(handedFrom(machines))),
           set: (name, to) =>
             Effect.suspend(() => {
               const at = handedOnly(name)
@@ -1065,43 +1009,6 @@ const changesOf = (file: string) =>
       )
     )
   })
-
-/** How long the first answer through a relay may take: the engine dials
- * the machine first. */
-export const RELAY_WAIT = 15_000
-
-/** A door's line: the name its machine says, and its host key. */
-export const BANDA_LINE = /^Banda on (.{1,64}) · ([\w-]{43})\s*$/u
-
-/** What answers at `address` within `within` ms: a door, by the line it
- * says; else, where `relay` asks it, an iroh relay, well at `/healthz`
- * as relay.banda.so is (ADR 0177, decision 5), told by what answers and
- * never by a door's not answering. Both are asked at once. */
-export const answering = (address: string, relay: boolean, within: number) =>
-  Effect.map(
-    Effect.all(
-      [
-        isDoor(address) ? lineAt(address, within) : Effect.succeed(undefined),
-        relay && RELAY.test(address)
-          ? lineAt(address, within, "/healthz")
-          : Effect.succeed(undefined),
-      ],
-      { concurrency: "unbounded" }
-    ),
-    ([line, health]) => ({
-      line,
-      relayed: !BANDA_LINE.test(line ?? "") && isWell(health),
-    })
-  )
-
-/** Whether `health` is an iroh relay's word that it is well. */
-const isWell = (health: string | undefined) => {
-  try {
-    return (JSON.parse(health ?? "") as { status?: unknown }).status === "ok"
-  } catch {
-    return false
-  }
-}
 
 /** The host of each of `sockets` at another machine's door, with its
  * port where it has one, once, sorted: an engine through this machine's

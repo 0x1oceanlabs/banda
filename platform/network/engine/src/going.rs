@@ -24,7 +24,7 @@
 //! to ten, however often it is asked.
 
 use crate::dialled::{Dial, Dialled, Seed, Signer};
-pub(crate) use crate::reaches::{At, Reaches};
+pub(crate) use crate::reaches::{At, Attempt, Reaches};
 pub use crate::reaches::{HELD_LONG, WAITS_FIRST, WAITS_MOST};
 use crate::road::Road;
 use crate::ssh::BySsh;
@@ -332,6 +332,7 @@ impl crate::NetworkModule {
                 host_key: &machine.host_key,
                 device,
                 seed: &seed,
+                catching_up: None,
                 comes: ComesAs::Page,
                 told: pinged,
             };
@@ -418,6 +419,7 @@ impl Paired {
             dialler: &self.0.dialler,
             host_key: &machine.host_key,
             device: machine.device,
+            catching_up: None,
             seed,
             comes: self.comes_as(seed),
             told: None,
@@ -464,13 +466,14 @@ impl Paired {
         machine: &Machine,
         seed: &Seed,
         door: bool,
-        retry: bool,
+        attempt: Attempt,
     ) -> Result<(Reach, Option<Box<dyn Welcomed>>), Refusal> {
         let dialler = &self.0.dialler;
         let mut there = Where::of(machine);
         there.door = there.door.filter(|_| door);
-        let by = self.as_device(doors, machine, seed);
-        let went = self::go(by, &dialler.reaches, there, seed, retry).await?;
+        let mut by = self.as_device(doors, machine, seed);
+        by.catching_up = (attempt == Attempt::Rejoin || self.awaiting_log(machine)).then_some(self);
+        let went = self::go(by, &dialler.reaches, there, seed, attempt).await?;
         if let Reach::Refused { .. } = went.0 {
             let host = crate::dialled::host_of(&machine.host_key)?;
             dialler.refused(&(seed.secret().public(), host)).await;
@@ -535,7 +538,7 @@ impl Paired {
         seed: Seed,
         retry: bool,
     ) -> Result<Dialled, Refusal> {
-        let machine = self.going_as(caller, &host_key, &seed)?;
+        let mut machine = self.going_as(caller, &host_key, &seed)?;
         let at = (seed.secret().public(), crate::dialled::host_of(&host_key)?);
         // A hold live there keeps its state: a go of its own would start
         // it anew, or say away over it (#3274).
@@ -544,8 +547,9 @@ impl Paired {
             None => {
                 let doors = self.doors()?;
                 // The session its hello made is no one's here: it closes.
-                let went = self.go_as(doors.as_ref(), &machine, &seed, true, retry);
-                (went.await?.0, false)
+                let attempt = self.attempt(&at, &mut machine, retry);
+                let go = self.go_as(doors.as_ref(), &machine, &seed, true, attempt);
+                (go.await?.0, false)
             }
         };
         let dialler = &self.0.dialler;
@@ -679,13 +683,13 @@ pub(crate) async fn go<W: Ways>(
     reaches: &Reaches,
     there: Where<'_>,
     seed: &Seed,
-    retry: bool,
+    attempt: Attempt,
 ) -> Result<(Reach, Option<W::Welcome>), Refusal> {
     let host = crate::dialled::host_of(there.host_key)?;
     let at = (seed.secret().public(), host);
     // A go its caller lets go of puts back what was, and leaves no
     // `connecting` behind.
-    let going = match reaches.going(at, retry) {
+    let going = match reaches.going(at, attempt) {
         Ok(going) => going,
         Err(kept) => return Ok((kept, None)),
     };
@@ -761,6 +765,9 @@ struct AsDevice<'a> {
     dialler: &'a crate::dialled::Dialler,
     host_key: &'a str,
     device: DeviceId,
+    /// A new pairing with a member must catch up on the signed log
+    /// before the go says it is live, even after a restart.
+    catching_up: Option<&'a Paired>,
     seed: &'a Seed,
     /// As the window's page, from Banda's own origin, or as the `banda`
     /// CLI, from none, as `banda --host` comes after it.
@@ -809,7 +816,13 @@ impl Ways for AsDevice<'_> {
             sign: self.seed.signer(),
             comes: self.comes,
         };
-        self.doors.hello(pipe, self.host_key, coming).await
+        let mut session = self.doors.hello(pipe, self.host_key, coming).await?;
+        if let Some(here) = self.catching_up {
+            let key = self.seed.secret().public();
+            here.confirmed_pairing(session.as_mut(), self.host_key, self.device, key)
+                .await?;
+        }
+        Ok(session)
     }
 
     fn said(&mut self, step: impl FnOnce() -> Step) {
@@ -990,7 +1003,7 @@ mod tests {
         seed: &Seed,
         retry: bool,
     ) -> Result<Reach, Refusal> {
-        let went = super::go(ways, reaches, there, seed, retry).await;
+        let went = super::go(ways, reaches, there, seed, Attempt::of(retry)).await;
         went.map(|(reach, _)| reach)
     }
 
@@ -1291,6 +1304,33 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn an_ordinary_retry_still_hears_a_different_answer_from_the_door() {
+        let (roads, reaches, host) = (Fake::default(), Reaches::default(), host());
+        let seed = Seed([1; 32]);
+        let go = |retry| {
+            go(
+                &roads,
+                &reaches,
+                Where {
+                    relay: None,
+                    ..there(&host)
+                },
+                &seed,
+                retry,
+            )
+        };
+        *roads.door.lock().unwrap() = Some(Err(Some(Refusal::new(Code::Revoked, "Removed."))));
+        assert!(matches!(go(false).await.unwrap(), Reach::Refused { .. }));
+        *roads.door.lock().unwrap() = Some(Err(Some(Refusal::forbidden("No membership."))));
+        assert!(
+            matches!(go(true).await.unwrap(), Reach::Away { why } if why.contains("No membership."))
+        );
+        *roads.door.lock().unwrap() = Some(Ok(()));
+        tokio::time::advance(WAITS_MOST).await;
+        assert_eq!(go(false).await.unwrap(), Reach::Live { road: Road::Door });
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_road_ended_writes_over_no_newer_word_and_one_that_held_short_waits_longer() {
         let reaches = Reaches::default();
         let at = (
@@ -1327,7 +1367,7 @@ mod tests {
         // A go from a road that held a minute counts anew.
         reaches.set(at, Reach::Live { road: Road::Relay });
         tokio::time::advance(HELD_LONG).await;
-        reaches.going(at, false).unwrap().end(away());
+        reaches.going(at, Attempt::Normal).unwrap().end(away());
         assert_eq!(reaches.waits_until(&at), waits(1));
         // A refusal said meanwhile stands over a road's end.
         reaches.set(at, door);
@@ -1344,7 +1384,7 @@ mod tests {
         assert_eq!(reaches.of(&at), Some(refused.clone()));
         // A late GONE from that connection cannot end another go,
         // even one cancelled before it heard the door's answer.
-        let trial = reaches.going(at, true).unwrap();
+        let trial = reaches.going(at, Attempt::Rejoin).unwrap();
         reaches.gone(at, "closed");
         assert_eq!(reaches.of(&at), Some(Reach::Connecting));
         drop(trial);
@@ -1545,6 +1585,281 @@ mod tests {
         // A removed device's seed proves no one any more.
         (paired.remove(crate::invited::Owner::machine(), tab, None)).unwrap();
         assert_eq!(go(3, host()).await.unwrap_err().code, Code::Forbidden);
+    }
+
+    struct Entries(Option<Value>);
+    #[async_trait]
+    impl Welcomed for Entries {
+        async fn ask(&mut self, method: &str, _: Value) -> Result<Value, Option<Refusal>> {
+            assert_eq!(method, "network.log");
+            self.0.take().ok_or(None)
+        }
+
+        async fn ping(&mut self, _: Duration) -> Pinged {
+            Pinged::Answered
+        }
+    }
+
+    /// Between admit and join the other machine still has a network
+    /// of its own. The session that will carry the join can end here.
+    #[tokio::test]
+    async fn a_first_pairing_can_reopen_between_admit_and_join() {
+        use crate::invited::Owner;
+        use crate::joining::tests::machine;
+        use crate::tests::add;
+
+        let (state, here) = machine();
+        let (_there, there) = machine();
+        let owner = Owner::machine();
+        let host = there.host_key_text();
+        let key = Seed([1; 32]).secret().public();
+        let text = URL_SAFE_NO_PAD.encode(key.as_bytes());
+        let local = here
+            .add_as(add(&text, "Window"), None, here.0.owner)
+            .unwrap()
+            .id;
+        let remote = there
+            .add_as(add(&text, "Window"), None, there.0.owner)
+            .unwrap()
+            .id;
+        assert_ne!(local, remote);
+        // A second key is paired here too. Only the first one was
+        // ever paired under that ID there.
+        let wrong = Seed([2; 32]).secret().public();
+        let other = URL_SAFE_NO_PAD.encode(wrong.as_bytes());
+        here.add_as(add(&other, "Other"), None, here.0.owner)
+            .unwrap();
+        let handed = Machine {
+            name: "studio".to_owned(),
+            host_key: host.clone(),
+            device: remote,
+            door: Some("https://studio.example".to_owned()),
+            relay: None,
+        };
+        here.hand(owner, local, vec![handed.clone()]).unwrap();
+        let entries = here
+            .admit(
+                owner,
+                crate::Admit {
+                    host_key: host.clone(),
+                    name: handed.name.clone(),
+                },
+                None,
+            )
+            .unwrap();
+        let here = crate::Paired::open(state.path(), here.0.owner).unwrap();
+        assert!(here.awaiting_log(&handed));
+        let before = there.entries();
+        let said = || Entries(Some(serde_json::json!(&before)));
+        assert!(
+            here.confirmed_pairing(&mut Entries(None), &host, remote, key)
+                .await
+                .is_err()
+        );
+        assert!(
+            here.confirmed_pairing(&mut said(), &host, remote, wrong)
+                .await
+                .is_err()
+        );
+        assert!(
+            here.confirmed_pairing(&mut said(), &host, DeviceId::new(), key)
+                .await
+                .is_err()
+        );
+        here.confirmed_pairing(&mut said(), &host, remote, key)
+            .await
+            .unwrap();
+        assert_eq!(here.entries(), entries, "no entry imported before join");
+        assert_eq!(here.paired_as(&text, None), Some(local));
+        let joined = there.join(owner, entries, None).unwrap();
+        // A cut after network.join loses the answer. The next hello
+        // still says the ID there, now an alias of the ID here.
+        let mut current = Entries(Some(serde_json::json!(&joined.entries)));
+        here.confirmed_pairing(&mut current, &host, remote, key)
+            .await
+            .unwrap();
+        assert!(!here.awaiting_log(&handed));
+        // The old answer cannot confirm another ID after they have joined.
+        assert!(
+            here.confirmed_pairing(&mut said(), &host, remote, key)
+                .await
+                .is_err()
+        );
+    }
+
+    /// One member still has the old device in its log after the other
+    /// let the same key in by a second invitation.
+    #[tokio::test]
+    async fn a_retry_after_pairing_again_learns_the_new_device_from_the_member() {
+        use crate::invited::Owner;
+        use crate::joining::tests::{machine, pair};
+        use crate::tests::{add, back};
+
+        #[derive(Default)]
+        struct Again {
+            came: Mutex<Vec<DeviceId>>,
+            log: Mutex<Option<Value>>,
+            restarted: bool,
+        }
+
+        #[async_trait]
+        impl super::Hello for Again {
+            async fn tailnet(&self, by: &str) -> Option<Box<dyn Pipe>> {
+                // The door that answered the new invitation changed.
+                let at = if !self.restarted && self.came.lock().unwrap().is_empty() {
+                    "https://studio.example"
+                } else {
+                    "https://new.example"
+                };
+                (by == at).then(pipe)
+            }
+
+            async fn hello(
+                &self,
+                _: Box<dyn Pipe>,
+                _: &str,
+                coming: Coming,
+            ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
+                self.came.lock().unwrap().push(coming.device);
+                Ok(Box::new(Entries(self.log.lock().unwrap().clone())))
+            }
+        }
+
+        for (signed, reboot) in [(false, false), (true, false), (false, true), (true, true)] {
+            let (state, here) = machine();
+            let (_there, there) = machine();
+            let owner = Owner::machine();
+            let host = there.host_key_text();
+            let seed = Seed([1; 32]);
+            let key = URL_SAFE_NO_PAD.encode(seed.secret().public().as_bytes());
+            let at = (
+                seed.secret().public(),
+                crate::dialled::host_of(&host).unwrap(),
+            );
+            let (_third, third) = machine();
+            pair(&here, &third);
+            pair(&here, &there);
+            if signed {
+                there.served_at(vec!["https://studio.example".to_owned()]);
+                there.say_doors().unwrap();
+            }
+            let old = there
+                .add_as(add(&key, "Window"), None, there.0.owner)
+                .unwrap()
+                .id;
+            here.take(owner, there.entries()).unwrap();
+            let stale = serde_json::json!(there.entries());
+            if signed {
+                there.served_at(vec!["https://new.example".to_owned()]);
+                there.say_doors().unwrap();
+            }
+            there.remove(owner, old, None).unwrap();
+            let new = there
+                .add_as(back(add(&key, "Window")), None, there.0.owner)
+                .unwrap()
+                .id;
+            assert_ne!(old, new);
+            // The member might never have announced a road. The hand
+            // then names the device there, not the one in our own log.
+            if !signed {
+                here.hand(
+                    owner,
+                    old,
+                    vec![Machine {
+                        name: "studio".to_owned(),
+                        host_key: host.clone(),
+                        device: old,
+                        door: Some("https://studio.example".to_owned()),
+                        relay: None,
+                    }],
+                )
+                .unwrap();
+            }
+            let mut handed = here.going_as(None, &host, &seed).unwrap();
+            assert_eq!(handed.device, old);
+            handed.device = new;
+            handed.door = Some("https://new.example".to_owned());
+            handed.name = "renamed".to_owned();
+
+            let refused = Reach::Refused {
+                code: Code::Revoked,
+                why: "removed".to_owned(),
+            };
+            let doors = Arc::new(Again::default());
+            here.goes_by(doors.clone());
+            let go = |retry| here.go(None, host.clone(), seed.clone(), retry);
+            let word = &here.0.dialler.reaches;
+            // Where the member did sign a road, a hand alone never
+            // replaces the log, even before a refusal.
+            if signed {
+                here.hand(owner, old, vec![handed.clone()]).unwrap();
+            }
+            go(true).await.unwrap();
+            assert_eq!(*doors.came.lock().unwrap(), [old]);
+            word.set(at, refused.clone());
+            let other = Machine {
+                host_key: third.host_key_text(),
+                ..handed.clone()
+            };
+            here.hand(owner, old, vec![handed.clone(), other]).unwrap();
+            assert_eq!(go(false).await.unwrap().reach, Some(refused.clone()));
+            assert_eq!(*doors.came.lock().unwrap(), [old]);
+            // A retry can prove the new id to catch up, never go live on
+            // its own word if it cannot get the log.
+            let tried = go(true).await.unwrap();
+            assert_eq!(*doors.came.lock().unwrap(), [old, new]);
+            assert_eq!(
+                tried.reach,
+                Some(refused.clone()),
+                "no answer to network.log"
+            );
+            // Even a signed log with no new pairing proves nothing.
+            *doors.log.lock().unwrap() = Some(stale);
+            assert_eq!(go(true).await.unwrap().reach, Some(refused.clone()));
+            assert_eq!(here.paired_as(&key, None), Some(old));
+            assert_eq!(go(false).await.unwrap().reach, Some(refused));
+            let (active, doors) = if reboot {
+                // A restart loses the refusal. With no signed road the
+                // first go uses the hand, but still needs the log. With
+                // one, it tries that old address first, now silent.
+                let restarted = crate::Paired::open(state.path(), here.0.owner).unwrap();
+                let retry = Arc::new(Again {
+                    restarted: true,
+                    ..Again::default()
+                });
+                restarted.goes_by(retry.clone());
+                let first = restarted
+                    .go(None, host.clone(), seed.clone(), false)
+                    .await
+                    .unwrap();
+                assert!(matches!(first.reach, Some(Reach::Away { .. })));
+                let expected = if signed { vec![] } else { vec![new] };
+                assert_eq!(*retry.came.lock().unwrap(), expected);
+                assert_eq!(restarted.paired_as(&key, None), Some(old));
+                (restarted, retry)
+            } else {
+                (here, doors)
+            };
+            if !reboot {
+                handed.relay = Some("https://relay.example".to_owned());
+                active.hand(owner, old, vec![handed.clone()]).unwrap();
+            }
+            *doors.log.lock().unwrap() = Some(serde_json::json!(there.entries()));
+            let tried = active
+                .go(None, host.clone(), seed.clone(), true)
+                .await
+                .unwrap();
+            assert_eq!(tried.reach, Some(Reach::Live { road: Road::Door }));
+            assert_eq!(active.paired_as(&key, None), Some(new));
+            assert_eq!(doors.came.lock().unwrap().last(), Some(&new));
+            // Only the hand naming the new id at a member comes back.
+            // Its name and second road survive the change and a restart.
+            let opened = crate::Paired::open(state.path(), active.0.owner).unwrap();
+            for paired in [&active, &opened] {
+                assert_eq!(paired.paired_now(new).unwrap().machines, [handed.clone()]);
+                assert_eq!(paired.going_as(None, &host, &seed).unwrap(), handed);
+            }
+        }
     }
 
     /// Doors that answer each hello in turn as set, and the doors asked.

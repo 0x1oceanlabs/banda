@@ -12,7 +12,7 @@
 //! every engine since the last Stable answers (`network.list`, `admit`,
 //! `join` and `take`), so one from before is united too.
 
-use crate::going::Reach;
+use crate::going::{At, Attempt, Reach};
 use crate::holding::{AskedThere, Held};
 use crate::invited::Owner;
 use crate::{
@@ -20,6 +20,7 @@ use crate::{
     internal, joined, left, log, machine_named, now_ms, written,
 };
 use banda_kernel::{Call, DeviceId, Refusal};
+use base64::Engine as _;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -356,9 +357,148 @@ impl Paired {
         Ok(joining)
     }
 
+    /// A retry from the window or its hold can bring a new pairing.
+    /// Use the roads just handed to it until the logs meet.
+    pub(crate) fn attempt(&self, at: &At, machine: &mut crate::Machine, retry: bool) -> Attempt {
+        if retry && let Some(new) = self.paired_again(at, machine) {
+            *machine = new;
+            Attempt::Rejoin
+        } else {
+            Attempt::of(retry)
+        }
+    }
+
+    /// The other member paired this key again before the logs met.
+    /// Use the hand only to prove the key there and catch up. A
+    /// hand from before a join cannot override the network's own ID.
+    fn paired_again(&self, at: &At, machine: &crate::Machine) -> Option<crate::Machine> {
+        let away = match self.0.dialler.reaches.of(at) {
+            Some(Reach::Refused {
+                code: banda_kernel::Code::Revoked,
+                ..
+            }) => false,
+            Some(Reach::Away { .. }) => true,
+            _ => return None,
+        };
+        if !self.is_other(&machine.host_key) {
+            return None;
+        }
+        // Without a road in the log, the hand already names the new
+        // device there. The key still identifies its old record here.
+        let key = crate::URL_SAFE_NO_PAD.encode(at.0.as_bytes());
+        let here =
+            self.find(|one| one.person.is_none() && one.removed_at.is_none() && one.key == key)?;
+        let mut new = here
+            .machines
+            .into_iter()
+            .find(|m| m.host_key == machine.host_key)?;
+        // The usual view already drops relays switched off here or
+        // withdrawn by the member. A fresh hand cannot undo that.
+        if machine.relay.is_none() {
+            new.relay = None;
+        }
+        // A restart forgets the refusal. If the signed roads just
+        // failed, a retry can try a different road in the new hand.
+        // With the same roads, keep trying the network's own ID.
+        if away
+            && (new.door.is_none() || new.door == machine.door)
+            && (new.relay.is_none() || new.relay == machine.relay)
+        {
+            return None;
+        }
+        (new.has_road() && self.awaiting_log(&new)).then_some(new)
+    }
+
+    /// A hand can survive a restart before the log confirms the new
+    /// pairing. A member can name that ID only while catching up.
+    /// A machine outside this network has its own IDs.
+    pub(crate) fn awaiting_log(&self, machine: &crate::Machine) -> bool {
+        let log = self.0.log.lock().unwrap();
+        let read = log.read();
+        read.signs(&machine.host_key)
+            && !read
+                .devices
+                .iter()
+                .any(|one| one.ids().any(|id| id == machine.device))
+    }
+
+    /// The new pairing counts only after this member's log confirms
+    /// that it is the same key under the new id.
+    pub(crate) async fn confirmed_pairing(
+        &self,
+        session: &mut dyn crate::Welcomed,
+        host_key: &str,
+        device: DeviceId,
+        key: crate::going::PublicKey,
+    ) -> Result<(), Option<Refusal>> {
+        let entries = Self::their_log(session)
+            .await
+            .map_err(|_| session.revoked())?;
+        let here = self.clone();
+        let host = host_key.to_owned();
+        let proved = written(move || here.proves_pairing(entries, &host, device, key)).await;
+        if !matches!(proved, Ok(true)) || session.revoked().is_some() || !self.is_other(host_key) {
+            return Err(session.revoked());
+        }
+        Ok(())
+    }
+
+    /// The hold can start again between admission here and the first
+    /// join there. Until then only that machine knows its ID for the
+    /// device. Check its own log without taking it into ours.
+    fn proves_pairing(
+        &self,
+        entries: Vec<Entry>,
+        host_key: &str,
+        device: DeviceId,
+        key: crate::going::PublicKey,
+    ) -> Result<bool, Refusal> {
+        let _changing = self.0.changing.lock().unwrap();
+        let mut log = self.0.log.lock().unwrap();
+        let mine = self.host_key_text();
+        if !log.read().signs(host_key) || host_key == mine {
+            return Ok(false);
+        }
+        if entries.first() == log.entries().first() {
+            self.taken(&mut log, entries)?;
+            // A join whose answer was lost can make the ID in the
+            // hello an alias. Resolve it as the door does.
+            let paired = self
+                .key_of(device)
+                .or_else(|| self.key_of(log.read().now_of(&mine, device)?));
+            return Ok(paired == Some(key));
+        }
+        // Once it has signed here, no log from before the join counts.
+        if log.signed_by(host_key) {
+            return Ok(false);
+        }
+        let there = log::Log::joined(&self.0.state, entries).map_err(internal)?;
+        let read = there.read();
+        let key = crate::URL_SAFE_NO_PAD.encode(key.as_bytes());
+        Ok(read.signing().map(|one| one.key.as_str()).eq([host_key])
+            && read.devices.iter().any(|one| {
+                one.paired_at == host_key
+                    && one.device.id == device
+                    && one.device.key == key
+                    && one.only_at.is_none()
+                    && one.removed_at.is_none()
+            })
+            && log
+                .read()
+                .devices
+                .iter()
+                .any(|one| one.device.key == key && one.removed_for(&mine).is_none()))
+    }
+
     /// Read the log on a device's existing session with a member. A
     /// machine may have no door or relay of its own for a meeting.
     pub(crate) async fn learn_log(&self, session: &mut dyn crate::Welcomed) -> Result<(), Refusal> {
+        let entries = Self::their_log(session).await?;
+        self.takes(Owner::machine(), entries).await?;
+        Ok(())
+    }
+
+    async fn their_log(session: &mut dyn crate::Welcomed) -> Result<Vec<Entry>, Refusal> {
         let read = session.ask("network.log", json!({}));
         let answer = match tokio::time::timeout(crate::PINGS_EVERY, read).await {
             Ok(Ok(answer)) => answer,
@@ -369,10 +509,8 @@ impl Paired {
                 ));
             }
         };
-        let entries = serde_json::from_value(answer)
-            .map_err(|_| Refusal::invalid("That machine answered no log."))?;
-        self.takes(Owner::machine(), entries).await?;
-        Ok(())
+        serde_json::from_value(answer)
+            .map_err(|_| Refusal::invalid("That machine answered no log."))
     }
 
     /// [`Paired::take`], off the runtime's threads.

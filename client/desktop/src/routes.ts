@@ -149,7 +149,11 @@ export const TIMES: Times = {
  * `next` ends the wait before, as `link` (connecting, or stopped for the
  * wait before the first go). */
 export type Tell = {
-  readonly set: (link: Link, address?: EngineAt) => Effect.Effect<void>
+  readonly set: (
+    link: Link,
+    address?: EngineAt,
+    revokedBy?: string
+  ) => Effect.Effect<void>
   readonly begin: (
     next: Deferred.Deferred<void>,
     link?: Link
@@ -299,7 +303,13 @@ export const keep = (
               : reach.state === "away" || reach.state === "refused"
                 ? { state: reach.state, why: reach.why }
                 : { state: "connecting" }
-          yield* set(link)
+          const revokedBy =
+            reach.state === "refused" &&
+            reach.code === "revoked" &&
+            link.state === "refused"
+              ? hostKey
+              : undefined
+          yield* set(link, undefined, revokedBy)
           if (link.state === "stopped" && before.state !== "stopped")
             yield* Console.error(stoppedWords(host))
           if (reach.state === "refused" && link.state === "refused")
@@ -370,6 +380,7 @@ export type Door = {
   hostKey: string
   device: string
   door?: string
+  relay?: string
 }
 
 /** A host key, as an engine says it: an Ed25519 key in base64url. */

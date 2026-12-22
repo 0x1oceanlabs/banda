@@ -1109,11 +1109,10 @@ fn read_through<'a>(
     host_key: &str,
     machines: impl Fn(DeviceId) -> Option<&'a Vec<Machine>>,
 ) -> Vec<PairedDevice> {
+    let handed = handed::for_log(read, host_key, machines);
     (read.devices.iter())
         .map(|one| {
             let device = &one.device;
-            let mut handed = one.ids().find_map(&machines).cloned().unwrap_or_default();
-            handed.retain(|machine| !gone(read, machine));
             let removed_at = one.removed_for(host_key);
             PairedDevice {
                 id: device.id,
@@ -1127,7 +1126,7 @@ fn read_through<'a>(
                 invited: device.invited,
                 removed_at,
                 machines: match removed_at {
-                    None => handed,
+                    None => handed(one),
                     Some(_) => Vec::new(),
                 },
                 person: None,

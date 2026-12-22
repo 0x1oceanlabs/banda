@@ -508,7 +508,19 @@ carries it), which a receipt would replay stale.
   refused (#3036). A go and the device's relay connections wait for a
   Person's `retry`. A carry of the Quiet that hears the door revoke
   the session stops there, even during the call (#5035). A row with an
-  ssh login can still pair it anew as below.
+  ssh login can still pair it anew as below. After a new invitation,
+  a member may still know this device's old ID. On a retry after the
+  signed refusal it can try the new ID for the same key at the
+  same machine to fetch the signed log (#5056). Only the log can
+  confirm that ID and let the hold go live. Until then the refusal
+  stands. If the engine restarts with a hand for an ID the member
+  has yet to confirm, its first go using that ID checks the log too.
+  Where the log still names the old address, the first go tries it.
+  If it fails, a retry can try a different address in the new hand
+  under the same check. A hold can also reopen between admission
+  and a first join. The machine joining still knows this device by
+  its own ID then. The engine checks that pairing in the machine's
+  own signed log and keeps the two networks separate until the join.
 - **Away.** A relay's refusal, a connection closed with `GONE`, or no
   answer is `away`. A go dials it again only after a wait that doubles
   from one second to ten; a connection the page or the Quiet asks

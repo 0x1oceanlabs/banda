@@ -694,6 +694,11 @@ type Roads = Map<
     relay?: string
     says?: { door?: string; relay?: string }
     as?: string
+    handedDevice?: string
+    /** A list that arrives while the engine is keeping a pairing. */
+    whileHanding?: Effect.Effect<void>
+    /** The engine proved a removal on this hold. */
+    removed?: boolean
     /** How this machine's engine refuses to be handed it. */
     refuses?: "revoked" | "conflict" | "not_found"
   }
@@ -726,10 +731,15 @@ const ownEngine = (
             const { door, relay } = machine
             roads.set(machine.host_key, {
               ...roads.get(machine.host_key),
+              handedDevice: machine.device,
               door,
               relay,
             })
-          })
+          }).pipe(
+            Effect.andThen(
+              roads.get(machine.host_key)?.whileHanding ?? Effect.void
+            )
+          )
     },
     again: (hostKey: string) =>
       Effect.gen(function* () {
@@ -821,8 +831,12 @@ const fakeHold =
             else if (relay !== undefined) {
               const dialled = yield* dial(hostKey, relay)
               if (dialled !== undefined && "refused" in dialled) {
-                const refused = { state: "refused", code: "forbidden" } as const
-                yield* say({ reach: { ...refused, why: dialled.refused } })
+                const code = roads.get(hostKey)?.removed
+                  ? "revoked"
+                  : "forbidden"
+                yield* say({
+                  reach: { state: "refused", code, why: dialled.refused },
+                })
                 yield* Deferred.await(yield* askedAgain(hostKey))
                 why = undefined
                 continue
@@ -2231,6 +2245,193 @@ it.live(
 )
 
 it.live(
+  "a second invitation can pair a removed window again in the same row, only for the machine whose door revoked it",
+  () =>
+    Effect.gen(function* () {
+      const door = yield* doorOf(HOST_KEY)
+      const { port } = door.address() as AddressInfo
+      const direct = `http://127.0.0.1:${port}`
+      const relay = yield* relayOf
+      for (const [at, removed, early, as, during] of [
+        [relay, false],
+        [relay, true],
+        [relay, true, true],
+        [relay, true, false, "from-hold"],
+        [direct, true],
+        [relay, true, false, undefined, "first"],
+        [relay, true, false, undefined, "third"],
+      ] as const) {
+        const fake = fakeHosts()
+        const proved = join(fake.dir, "host-keys.json")
+        writeFileSync(proved, JSON.stringify({ [HOST_KEY]: "arc" }))
+        const file = join(fake.dir, "hosts.toml")
+        const toml = `[[hosts]]
+name = "arc"
+relay = "${relay}"
+`
+        const roads: Roads = new Map([[HOST_KEY, { relay, removed, as }]])
+        const answer = yield* Deferred.make<void>()
+        let pending = false
+        const dial = (_key: string, _relay: string, by?: DialBy) =>
+          Effect.gen(function* () {
+            if (pending) yield* Deferred.await(answer)
+            return roads.get(HOST_KEY)?.handedDevice === "second" || by?.pass
+              ? { port }
+              : { refused: "the same words" }
+          })
+        yield* Effect.gen(function* () {
+          const hosts = yield* Hosts
+          yield* hosts.hand([
+            { name: "arc", host_key: HOST_KEY, device: "first", relay },
+          ])
+          yield* reaches((host) => host.state === "refused")
+          const link = invitedBy(HOST_KEY)
+          const bare = yield* Effect.flip(hosts.door(direct))
+          expect(bare.message).toContain("added already")
+          if (!removed) {
+            const no = yield* Effect.flip(hosts.door(at, link))
+            expect(no.message).toContain("added already")
+            return
+          }
+          yield* hosts.door(at, link)
+          const machine = {
+            name: "New name",
+            hostKey: HOST_KEY,
+            device: "second",
+            door: at,
+          }
+          const wrong = yield* Effect.flip(
+            hosts.join(
+              { ...machine, hostKey: "b".repeat(43) },
+              Effect.die("another machine")
+            )
+          )
+          expect(wrong.message).toContain("ask")
+          if (early) {
+            // The engine has the pairing before the page returns it.
+            // A new go already started, but has not yet answered.
+            pending = true
+            yield* hosts.hand([
+              { name: "arc", host_key: HOST_KEY, device: "second", relay },
+            ])
+            yield* hosts.start("arc")
+            yield* reaches((host) => host.state === "connecting")
+            const stale = yield* Effect.flip(
+              hosts.join({ ...machine, device: "stale" }, Effect.die("stale"))
+            )
+            expect(stale.message).toContain("added already")
+          }
+          if (during) {
+            // A new list while network.hand is pending can refresh
+            // this same pairing or already carry a still newer one.
+            roads.get(HOST_KEY)!.whileHanding = hosts.hand([
+              { name: "arc", host_key: HOST_KEY, device: during, relay },
+              {
+                name: "other",
+                host_key: "c".repeat(43),
+                device: "more",
+                relay,
+              },
+            ])
+          }
+          const row = yield* hosts.join(machine, Effect.die("a new row"))
+          expect(row.name).toBe("arc")
+          expect(roads.get(HOST_KEY)?.handedDevice).toBe("second")
+          yield* Deferred.succeed(answer, undefined)
+          yield* reaches((host) => host.state === "live")
+          expect(yield* hosts.addressNow("arc")).toMatchObject({
+            door: {
+              device: as ?? (during === "third" ? "third" : "second"),
+              hostKey: HOST_KEY,
+            },
+          })
+          expect(readFileSync(file, "utf8")).toEqual(toml)
+          expect(roads.get(HOST_KEY)?.relay).toBe(relay)
+          const again = yield* Effect.flip(hosts.door(at, link))
+          expect(again.message).toContain("added already")
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(hostsOn(fake, {}, toml, KEY, proved, dial, roads))
+        )
+      }
+    }).pipe(Effect.scoped),
+  20000
+)
+
+it.live(
+  "a door the page can ask at keeps only the last host key that answered there",
+  () =>
+    Effect.gen(function* () {
+      const door = "https://studio.example"
+      let key = HOST_KEY
+      vi.spyOn(globalThis, "fetch").mockImplementation(
+        async () => new Response(`Banda on studio · ${key}\n`)
+      )
+      const hosts = yield* Hosts
+      yield* hosts.door(door)
+      expect(yield* hosts.doors).toEqual(["studio.example"])
+      key = "b".repeat(43)
+      const refused = yield* Effect.flip(hosts.door(door, invitedBy(HOST_KEY)))
+      expect(refused.message).toContain("not the machine")
+      expect(yield* hosts.doors).toEqual([])
+      key = HOST_KEY
+      yield* hosts.door(door)
+      key = "b".repeat(43)
+      yield* hosts.door(door)
+      const wrong = yield* Effect.flip(
+        hosts.join(
+          { name: "studio", hostKey: HOST_KEY, device: "device-1", door },
+          Effect.die("the previous machine")
+        )
+      )
+      expect(wrong.message).toContain("where it asked first")
+    }).pipe(Effect.scoped, Effect.provide(hostsOn(fakeHosts(), {}, "", KEY)))
+)
+
+it.live(
+  "two invitations through the same relay keep the door each machine proved",
+  () =>
+    Effect.gen(function* () {
+      const relay = yield* relayOf
+      const keys = ["a".repeat(43), "b".repeat(43)]
+      const ports = new Map<string, number>()
+      for (const key of keys) {
+        const door = yield* doorOf(key)
+        ports.set(key, (door.address() as AddressInfo).port)
+      }
+      const dial = (key: string) => Effect.succeed({ port: ports.get(key)! })
+      const fake = fakeHosts()
+      const proved = join(fake.dir, "host-keys.json")
+      const roads: Roads = new Map()
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        for (const key of keys) yield* hosts.door(relay, invitedBy(key))
+        expect(yield* hosts.doors).toEqual([])
+        const rows = []
+        for (const hostKey of keys) {
+          const name = "studio-" + hostKey[0]
+          const device = "device-" + hostKey[0]
+          rows.push({ name, host_key: hostKey, relay, device })
+          yield* Effect.forkScoped(
+            until(() => roads.get(hostKey)?.relay === relay).pipe(
+              Effect.andThen(hosts.hand(rows.slice()))
+            )
+          )
+          const entry = yield* hosts.join(
+            { name, hostKey, device, door: relay },
+            Effect.die("a relay's is handed by the window")
+          )
+          expect(entry).toEqual({ name, relay })
+        }
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, "", KEY, proved, dial, roads))
+      )
+    }).pipe(Effect.scoped),
+  20000
+)
+
+it.live(
   "a machine joined through its relay is written with that relay alone, by its name, and reached there (ADR 0177, decision 5)",
   () =>
     Effect.gen(function* () {
@@ -2385,7 +2586,11 @@ it.live(
         // Nothing of it in main's old file: a Stable from before finds no
         // pairing for its row, and says so in words.
         expect(existsSync(join(fake.dir, "host-doors.json"))).toBe(false)
-        expect(roads.get(key)).toEqual({ relay, as: "device-here" })
+        expect(roads.get(key)).toEqual({
+          relay,
+          as: "device-here",
+          handedDevice: "device-9",
+        })
       }).pipe(
         Effect.scoped,
         Effect.provide(hostsOn(fake, {}, "", KEY, proved, dial, roads))

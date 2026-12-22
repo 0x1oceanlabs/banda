@@ -35,7 +35,7 @@
 
 use crate::by_row::{ByRow, Came, Wanted};
 use crate::dialled::{DialledTeam, Seed, TeamAt};
-use crate::going::{At, Gone, HELD_LONG, Hello, Pinged, Reach, Welcomed, reach_of};
+use crate::going::{At, Attempt, Gone, HELD_LONG, Hello, Pinged, Reach, Welcomed, reach_of};
 use crate::handed::Said;
 use crate::road::Road;
 use crate::ssh::Line;
@@ -355,7 +355,7 @@ impl Holding {
     async fn once(&mut self, why: &mut Option<String>, came: Option<Came>) -> Option<Came> {
         // Watched before it is read, so no change made meanwhile is missed.
         let record = &mut self.record();
-        let Some(machine) = self.machine() else {
+        let Some(mut machine) = self.machine() else {
             // Nothing the last road left is kept for one it reaches no more.
             self.left = None;
             let why = "This device reaches that machine no more.".to_owned();
@@ -369,7 +369,7 @@ impl Holding {
                     why: why.clone(),
                     ..Held::of(Reach::Connecting)
                 });
-                self.goes(&machine).await
+                self.goes(&mut machine).await
             }
         };
         let went = match went {
@@ -426,11 +426,14 @@ impl Holding {
 
     /// The one go there by its door and its relay, with ssh beside it where
     /// a window brings the machine so: the first that comes to something.
-    async fn goes(&mut self, machine: &Machine) -> Went {
-        let door = machine.relay.is_none() || self.door_after.is_none_or(|at| at <= Instant::now());
+    async fn goes(&mut self, machine: &mut Machine) -> Went {
         let anew = std::mem::take(&mut self.anew);
+        let attempt = self.paired.attempt(&self.at, machine, anew);
+        let door = attempt == Attempt::Rejoin
+            || machine.relay.is_none()
+            || self.door_after.is_none_or(|at| at <= Instant::now());
         let (paired, doors, seed) = (self.paired.clone(), self.doors.clone(), self.seed.clone());
-        let go = paired.go_as(doors.as_ref(), machine, &seed, door, anew);
+        let go = paired.go_as(doors.as_ref(), machine, &seed, door, attempt);
         tokio::pin!(go);
         loop {
             tokio::select! {
@@ -1344,7 +1347,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_door_learned_after_a_relay_closes_is_tried_on_the_next_go() {
         let roads = Arc::new(Roads::default());
-        let (_dir, paired, device, machine) = here(roads.clone(), Some("http://127.0.0.1:9"));
+        let (_dir, paired, device, mut machine) = here(roads.clone(), Some("http://127.0.0.1:9"));
         let missing = Machine {
             door: None,
             ..machine.clone()
@@ -1365,7 +1368,7 @@ mod tests {
         // A missed address check on the relay was no failed door dial.
         paired.hand(owner, device, vec![machine.clone()]).unwrap();
         assert_eq!(held.door_after, None, "new door left waiting");
-        held.goes(&machine).await;
+        held.goes(&mut machine).await;
         assert_eq!(*roads.asked.lock().unwrap(), [DOOR]);
     }
 
@@ -1451,7 +1454,11 @@ mod tests {
             // A join replaces the hold before the next go on the old one.
             // The same key goes at once, with no explicit retry.
             assert_eq!(reaches.waits_until(&at()), None);
-            drop(reaches.going(at(), false).expect("no failure to wait for"));
+            drop(
+                reaches
+                    .going(at(), Attempt::Normal)
+                    .expect("no failure to wait for"),
+            );
             assert_eq!(reaches.of(&at()), None, "no live road left either");
         }
     }
@@ -1460,7 +1467,7 @@ mod tests {
     async fn a_changed_record_does_not_retry_over_a_signed_refusal() {
         for early in [true, false] {
             let roads = Arc::new(Roads::default());
-            let (_dir, paired, _, machine) = here(roads.clone(), None);
+            let (_dir, paired, _, mut machine) = here(roads.clone(), None);
             let mut held = unheard(&paired);
             let mut record = held.record();
             let mut why = None;
@@ -1482,7 +1489,7 @@ mod tests {
             if !early {
                 reaches.set(at(), refused.clone());
             }
-            let went = held.goes(&machine).await;
+            let went = held.goes(&mut machine).await;
             assert!(
                 roads.asked.lock().unwrap().is_empty(),
                 "dialled after removal"
