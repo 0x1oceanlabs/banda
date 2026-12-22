@@ -28,6 +28,9 @@ pub struct TurnFacts {
     pub refused: bool,
     /// Its Thread's queue waits for a Person.
     pub held: bool,
+    /// Its Task is closed for everyone, or it is a side chat of one: it is
+    /// not run again nor cut back until it is reopened (#3425).
+    pub closed: bool,
     /// It runs and was asked to stop: by a Person, or by Banda for a
     /// message its Harness cannot take while it works.
     pub stopping: bool,
@@ -66,6 +69,7 @@ impl TurnFacts {
             first: true,
             latest: true,
             held: false,
+            closed: false,
             stopping: false,
             plan_declined: false,
             works: false,
@@ -240,6 +244,9 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         Event::Steer => to(Running),
         // Stopped for a message, it holds nothing: the message runs next.
         Event::GiveWay => Ok(Step::to(Running).then(Then::AskStop)),
+        Event::Retry | Event::Rewind if turn.closed => {
+            Err(Refusal::conflict(super::archive::CLOSED))
+        }
         // A Person asked for it, it failed or was cut short, and nothing
         // came after it in its Thread.
         Event::Retry if turn.by_notice => Err(Refusal::invalid(
@@ -625,5 +632,25 @@ mod tests {
         assert_eq!(cut.ending, Some(Ending::cut_short()));
         let asked = next(&TurnFacts::of(Running), Event::Stop).unwrap();
         assert_eq!(asked.ending, None, "it ends when its Harness does");
+    }
+
+    /// #3425: a closed Task's turn is not tried again nor cut back, in
+    /// the words its doors say, though it would be open.
+    #[test]
+    fn a_closed_tasks_turn_is_not_tried_again_nor_rewound() {
+        let failed = TurnFacts::of(TurnState::Failed);
+        assert!(next(&failed, Event::Retry).is_ok() && next(&failed, Event::Rewind).is_ok());
+        let closed = TurnFacts {
+            closed: true,
+            ..failed
+        };
+        for event in [Event::Retry, Event::Rewind] {
+            let refused = next(&closed, event).unwrap_err();
+            assert_eq!(refused.message, super::super::archive::CLOSED);
+        }
+        assert!(
+            next(&closed, Event::Fork).is_ok(),
+            "a fork takes nothing of it"
+        );
     }
 }

@@ -526,15 +526,22 @@ pub fn is_closed(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     Ok(closed(store::archived(sql, thread)?))
 }
 
-/// Whether `thread` takes a message, or is put off or run again: not one
-/// closed for everyone, nor a side chat of one, which would run its
-/// session, until it is reopened (#3425).
-pub fn open(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    crate::rules::archive::open(store::archived(sql, thread)?)?;
-    if let Some(task) = store::sides::of(sql, thread)? {
-        crate::rules::archive::open(store::archived(sql, task)?)?;
+/// Whether `thread` takes nothing: closed for everyone, or a side chat of
+/// one, which would run its session, until it is reopened (#3425).
+pub fn shut(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    if is_closed(sql, thread)? {
+        return Ok(true);
     }
-    Ok(())
+    match store::sides::of(sql, thread)? {
+        Some(task) => is_closed(sql, task),
+        None => Ok(false),
+    }
+}
+
+/// Refused where [`shut`]: `thread` takes no message, nor is put off or
+/// run again.
+pub fn open(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    Ok(crate::rules::archive::open(shut(sql, thread)?)?)
 }
 
 /// When `thread` was archived for everyone in it, or for `person` alone.

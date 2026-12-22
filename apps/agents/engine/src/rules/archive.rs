@@ -24,10 +24,10 @@ pub fn closed(archived: Option<Archived>) -> bool {
     archived.is_some_and(|archived| archived.by.is_some())
 }
 
-/// Whether a Task takes a message or is put off: not one closed for
-/// everyone, which only Reopen brings back (#3425).
-pub fn open(archived: Option<Archived>) -> Result<(), Refusal> {
-    if closed(archived) {
+/// Refused for a Task `shut`, closed for everyone or a side chat of one:
+/// it takes no message and is not put off until Reopen (#3425).
+pub fn open(shut: bool) -> Result<(), Refusal> {
+    if shut {
         return Err(Refusal::conflict(CLOSED));
     }
     Ok(())
@@ -250,9 +250,8 @@ mod tests {
             "nothing new opens it"
         );
         assert!(!holds(closed_by, AT + 1, true, false), "what works shows");
-        assert_eq!(open(closed_by).unwrap_err().message, CLOSED);
-        assert!(open(Some(Archived { at: AT, by: None })).is_ok());
-        assert!(open(None).is_ok());
-        assert!(closed(closed_by) && !closed(None));
+        assert_eq!(open(closed(closed_by)).unwrap_err().message, CLOSED);
+        assert!(!closed(Some(Archived { at: AT, by: None })) && !closed(None));
+        assert!(open(false).is_ok());
     }
 }
