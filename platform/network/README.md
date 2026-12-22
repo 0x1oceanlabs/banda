@@ -614,7 +614,9 @@ module's to decide ([ADR 0196](../../docs/adr/0196-who-is-told-of-a-call-and-on-
 this module (`engine/src/front.rs`) gives it the facts by Person, whose each device that takes
 pushes is (`Paired::pushed`), whether they look at Banda on one of theirs
 (`Paired::looking`) and whether their Quiet holds (`Paired::quiet_holds`),
-and sends the push (`Paired::push`).
+and sends the push (`Paired::push`). The VAPID header comes from
+`banda_link::vapid`, also used by a phone returning its endpoint to
+the push service (ADR 0204).
 
 One bell sets Quiet on the team machines too (#2867). The hold
 (`network.hold`) registers a team's machine as the device it is there,

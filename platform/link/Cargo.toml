@@ -13,8 +13,11 @@ futures.workspace = true
 # The dial by a host key (ADR 0177): this crate and the network module's
 # engine crate are the two that take iroh.
 iroh.workspace = true
+# A push opened with the device's own key (RFC 8291).
+p256.workspace = true
 # An invitation's proof and random bytes, as the engine's crate has them.
 ring.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true

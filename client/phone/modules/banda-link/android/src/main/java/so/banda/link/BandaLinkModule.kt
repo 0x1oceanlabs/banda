@@ -1,9 +1,14 @@
 package so.banda.link
 
+import android.util.Log
+import androidx.core.app.NotificationManagerCompat
+import com.google.firebase.messaging.FirebaseMessaging
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import so.banda.link.uniffi.Hears
 import so.banda.link.uniffi.LinkException
 import so.banda.link.uniffi.linkClose
@@ -11,6 +16,8 @@ import so.banda.link.uniffi.linkHmac
 import so.banda.link.uniffi.linkMachine
 import so.banda.link.uniffi.linkOpen
 import so.banda.link.uniffi.linkPause
+import so.banda.link.uniffi.linkPushSays
+import so.banda.link.uniffi.linkPushRelease
 import so.banda.link.uniffi.linkRandom
 import so.banda.link.uniffi.linkSend
 import so.banda.link.uniffi.linkSign
@@ -36,22 +43,29 @@ private inline fun <T> linked(call: () -> T): T =
  * The Expo module around `banda-link-ffi`'s UniFFI bindings. It owns no
  * rule: each function is one call of the crate, with JavaScript's types on
  * one side and the bindings' on the other. What is the phone's own is here:
- * where the device's seed is kept, and a text kept by name.
+ * where the device's seed and its keys for pushes are kept, a text kept by
+ * name, and the system's push service: its token, and where a notice's tap
+ * goes (`Pushes`).
  */
 class BandaLinkModule : Module() {
+  private val pendingTap = AtomicReference<String?>(null)
+
   private fun files(): File =
     requireNotNull(appContext.reactContext) { "no React context" }.filesDir
 
   /** A name with no folder in it: what is kept lies in the app's folder alone. */
   private fun kept(name: String): File {
-    require(name.matches(Regex("[\\w.-]+")) && name != "device.seed") { "no such name: $name" }
+    require(name.matches(Regex("[\\w.-]+")) && name != "device.seed" &&
+        name != "push.keys" && !name.endsWith(".next")) {
+      "no such name: $name"
+    }
     return File(files(), name)
   }
 
   override fun definition() = ModuleDefinition {
     Name("BandaLink")
 
-    Events("onLink")
+    Events("onLink", "onPushTapped")
 
     // May be called again: a JavaScript reload makes a new module while the
     // native library stays loaded, and the link starts anew under it.
@@ -95,6 +109,46 @@ class BandaLinkModule : Module() {
     Function("hmac") { secret: String, message: String -> linked { linkHmac(secret, message) } }
 
     Function("random") { length: Int -> linked { linkRandom(length.toUInt()) } }
+
+    // The gateway a push comes through, named as the app was built; none
+    // where the build was given no push service, and pushes are then off.
+    Function("pushGateway") { ->
+      val has = Pushes.has(requireNotNull(appContext.reactContext))
+      if (!has) Log.i("Banda", "pushes are off: this build has no push service")
+      BuildConfig.PUSH_GATEWAY.takeIf { has && it.isNotEmpty() }
+    }
+
+    Function("pushAllowed") { ->
+      NotificationManagerCompat.from(requireNotNull(appContext.reactContext)).areNotificationsEnabled()
+    }
+
+    // Only the configured gateway can be the audience of a return.
+    AsyncFunction("pushRelease") { ->
+      val keys = checkNotNull(PushKeys.kept(files()))
+      linked { linkPushRelease(keys, BuildConfig.PUSH_GATEWAY, System.currentTimeMillis() / 1000) }
+    }
+
+    AsyncFunction("pushToken") { promise: Promise ->
+      FirebaseMessaging.getInstance().token.addOnCompleteListener { asked ->
+        if (asked.isSuccessful) promise.resolve(asked.result)
+        else promise.reject(LinkCodedException("ERR_PUSH_TOKEN", "the system gave no token for pushes", asked.exception))
+      }
+    }
+
+    AsyncFunction("pushSays") { -> linked { linkPushSays(PushKeys.of(files())) } }
+
+    // Where the tap that brought the app up goes, once.
+    Function("pushTapped") { ->
+      val launched = appContext.currentActivity?.intent?.let(Pushes::tapped)
+      pendingTap.getAndSet(null) ?: launched
+    }
+
+    OnNewIntent { intent ->
+      Pushes.tapped(intent)?.let {
+        pendingTap.set(it)
+        sendEvent("onPushTapped", emptyMap<String, Any>())
+      }
+    }
 
     Function("read") { name: String -> kept(name).takeIf { it.isFile }?.readText() }
 
