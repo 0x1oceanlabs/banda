@@ -106,12 +106,18 @@ pub fn heard(
     if !moves(fact) {
         return Ok(());
     }
+    say(tx, author, thread)
+}
+
+/// Says again what a Person may do in `thread` and in each of its side
+/// chats, as it was closed for everyone or reopened (#3425): its side
+/// chats take nothing while it is closed (`marks::shut`). Only a Close or a
+/// Reopen asks it: an ordinary Archive leaves it to the message that
+/// brings the Task back (#5150).
+pub fn closed(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
     say(tx, author, thread)?;
-    // Its side chats take nothing while it is closed (`marks::shut`).
-    if closes(fact) {
-        for side in store::sides::beside(tx.sql(), thread)? {
-            say(tx, author, side)?;
-        }
+    for side in store::sides::beside(tx.sql(), thread)? {
+        say(tx, author, side)?;
     }
     Ok(())
 }
@@ -195,15 +201,6 @@ fn moves(fact: &Fact) -> bool {
             | Fact::QuestionAsked { .. }
             | Fact::QuestionAnswered { .. }
             | Fact::QuestionClosed { .. }
-    ) || closes(fact)
-}
-
-/// Whether `fact` closes a Task for everyone or reopens it: it is run again
-/// or not, and so are its side chats (#3425).
-fn closes(fact: &Fact) -> bool {
-    matches!(
-        fact,
-        Fact::ThreadArchived { by: Some(_), .. } | Fact::ThreadUnarchived { person: None, .. }
     )
 }
 
