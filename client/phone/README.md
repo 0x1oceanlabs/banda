@@ -206,6 +206,18 @@ Each builds the link first (`link-android.sh`, `link-ios.sh`) into the
 native module's `prebuilt/`, then writes the native project from `app.json`
 (`expo prebuild`): `android/` and `ios/` are never kept.
 
+### The app icon
+
+Both platforms use the three tiles from `client/desktop/icons/banda.svg`.
+On iOS, Xcode lights the tiles in `assets/Banda.icon` and makes the dark,
+tinted and clear variants. Android masks the foreground over the graphite
+background and tints a separate monochrome layer for themed icons. A
+notification uses just the white tiles on transparency at 24 dp.
+
+After a change to the tiles, run `node client/phone/scripts/icons.mjs`
+from the repository root with `resvg` on the path. Commit the SVG and
+PNGs it writes. App builds use those files directly.
+
 ## Not here yet
 
 The third screen, a Task's tabs (#3573), the Agent's picker of a new

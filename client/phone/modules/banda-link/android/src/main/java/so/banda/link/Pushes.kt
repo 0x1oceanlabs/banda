@@ -125,7 +125,7 @@ class Pushes : FirebaseMessagingService() {
       )
       val body = said.optString("body").ifEmpty { "A Task needs you" }
       val notice = NotificationCompat.Builder(context, CHANNEL)
-        .setSmallIcon(context.applicationInfo.icon)
+        .setSmallIcon(R.drawable.banda_notification)
         .setContentTitle(said.optString("title").ifEmpty { "Banda" })
         .setContentText(body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
