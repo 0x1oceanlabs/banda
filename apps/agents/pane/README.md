@@ -26,6 +26,10 @@ neither Close nor Reopen and keeps its original Unarchive. Only a
 command that changed the archive lets Undo restore a card or its pin.
 Another window or a new message can already have brought it back.
 
+An Arc's header and the first line of its latest run share one look
+with its sidebar Mark (#5230). The arch keeps its eyes while idle.
+Earlier replies and drafts use the same still face without an animator.
+
 ## Where things live
 
 | Folder | What |

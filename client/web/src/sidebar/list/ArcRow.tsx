@@ -1,9 +1,9 @@
-import { ArcOrb } from "@banda/ui/components/arc-orb"
-import { BandaMark } from "@banda/ui/components/banda-mark"
+import { ArcOrb, BandaMark, ThreadMark } from "@banda/ui/components/banda-mark"
 import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { cn } from "@banda/ui/lib/utils"
+import { lookOf } from "@banda/ui/status"
 import { ChevronDownIcon, PlusIcon } from "lucide-react"
 import { useContext } from "react"
 import { rowLook } from "../cards/row"
@@ -35,11 +35,13 @@ const FOLD = sectionKey("arcs")
  */
 export function ArcRow({
   arc,
+  now,
   stop,
   picked,
   current,
 }: {
   arc: Extract<Block, { kind: "arc" }>
+  now: number
   /** Its key among the list's stops. */
   stop: string
   picked: boolean
@@ -60,6 +62,7 @@ export function ArcRow({
     ...pickProps(stop, picked),
     // A row a click goes to, for the pick's Enter (`isRow`).
     "data-arc": listed.id,
+    "data-row": "",
     "data-current": current || undefined,
     tabIndex: -1,
     // Heard after its name, which stays the Arc's.
@@ -73,7 +76,12 @@ export function ArcRow({
   // Named in place, it is no button: a field stands in none.
   const held = (
     <>
-      <ArcOrb dim={away} />
+      <ThreadMark
+        listed={listed}
+        {...lookOf(listed, now)}
+        current={current}
+        className={away ? "opacity-40" : undefined}
+      />
       {field ?? (
         <FadeText tip={listed.title} className="min-w-0 flex-1">
           {listed.title}

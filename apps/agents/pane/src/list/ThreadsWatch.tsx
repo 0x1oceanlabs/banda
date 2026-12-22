@@ -183,23 +183,24 @@ function ThreadsReport({
  * comes from the machine it runs on (ADR 0081, decision 4). None before it
  * says anything, and again for another engine or Project.
  */
-function useDoings(
-  engine: WatchProps["engine"],
+export function useDoings(
+  engine: WatchProps["engine"] | undefined,
   project: WatchProps["project"]
 ): Doings | undefined {
+  // An Arc can stop listening and return to the same engine. Only the
+  // new subscription's first piece may say what it does now.
+  const source = useMemo(() => engine && { engine, project }, [engine, project])
   const [heard, setHeard] = useState<{
-    engine: WatchProps["engine"]
-    project: WatchProps["project"]
+    source: typeof source
     doings: Doings
   }>()
   useEffect(
     () =>
-      hearDoing(engine, project, (doings) =>
-        setHeard({ engine, project, doings })
+      source &&
+      hearDoing(source.engine, source.project, (doings) =>
+        setHeard({ source, doings })
       ),
-    [engine, project]
+    [source]
   )
-  return heard?.engine === engine && heard.project === project
-    ? heard.doings
-    : undefined
+  return heard && heard.source === source ? heard.doings : undefined
 }

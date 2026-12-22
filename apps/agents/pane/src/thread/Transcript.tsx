@@ -11,9 +11,10 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@banda/ui/components/message-scroller"
-import { ArcOrb } from "@banda/ui/components/arc-orb"
+import { ArcOrb, ThreadMark } from "@banda/ui/components/banda-mark"
 import { Spinner } from "@banda/ui/components/spinner"
-import { useNow } from "@banda/ui/hooks/use-now"
+import { useMinute, useNow } from "@banda/ui/hooks/use-now"
+import { lookOf } from "@banda/ui/status"
 import {
   Trace,
   TraceIcon,
@@ -24,7 +25,10 @@ import { type Known, NOTHING_KNOWN } from "@banda/ui/lib/prompt"
 import { cn } from "@banda/ui/lib/utils"
 import { ArrowDownIcon, ClockIcon } from "lucide-react"
 import { ArcAway, useAway } from "./ArcAway"
-import { isPersons, orbAt } from "./arc-chat"
+import { isPersons, liveOrbAt, orbAt } from "./arc-chat"
+import { withDoing } from "../list/list"
+import { listedOf } from "../list/rows"
+import { useDoings } from "../list/ThreadsWatch"
 import { CHAT } from "./chat-layout"
 import { isOpenAsk } from "./asks"
 import {
@@ -237,6 +241,8 @@ export function Transcript({
     [writers, state.forkedFrom]
   )
   const byTask = (item: Item) => writerOf(writers, item) !== undefined
+  const liveOrb = arc ? liveOrbAt(lines, byTask) : -1
+  const face = arc && <LiveOrb own={writers.own} away={Boolean(away)} />
   const viewport = useRef<HTMLDivElement>(null)
   const messages = lines.flatMap((line) =>
     line.kind === "item" &&
@@ -326,7 +332,9 @@ export function Transcript({
                   arc && !isPersons(line) && ORB_ROOM
                 )}
               >
-                {arc && orbAt(line, lines[index - 1], byTask) && <Orb />}
+                {arc &&
+                  orbAt(line, lines[index - 1], byTask) &&
+                  (index === liveOrb ? face : <ArcOrb className={ORB} />)}
                 <LineOf line={line} facts={facts} />
               </MessageScrollerItem>
             ))}
@@ -335,7 +343,7 @@ export function Transcript({
                 key="getting-ready"
                 className={arc ? ORB_ROOM : undefined}
               >
-                {arc && orbAt("next", lines.at(-1), byTask) && <Orb />}
+                {liveOrb === lines.length && face}
                 <Trace>
                   {state.now === "restarts" ? (
                     // The engine drains before a restart: the turn waits,
@@ -446,8 +454,29 @@ function roomAfter(line: Line, next: Line | undefined, live?: Item) {
  * they stand in one column. */
 const ORB_ROOM = "relative ps-8"
 
-/** An Arc's orb beside the first of what it says. */
-const Orb = () => <ArcOrb className="absolute start-0 top-0.5 size-5.5" />
+const ORB = "absolute start-0 top-0.5 size-5.5"
+
+/** The chat already follows its own row. Only the last face needs the
+ * stream of what the Agent does, and only while a turn runs. */
+function LiveOrb({ own, away }: { own: Listing["own"]; away: boolean }) {
+  const { engine, project } = useThreadAround()
+  const doings = useDoings(
+    own?.latest?.state === "running" && !away ? engine : undefined,
+    project
+  )
+  const now = useMinute()
+  if (own?.kind !== "arc") return <ArcOrb className={ORB} />
+  const listed = listedOf(withDoing([own], doings)[0]!, own.harness)
+  if (away) listed.away = true
+  return (
+    <ThreadMark
+      listed={listed}
+      {...lookOf(listed, now)}
+      current
+      className={ORB}
+    />
+  )
+}
 
 const MINUTE = 60_000
 

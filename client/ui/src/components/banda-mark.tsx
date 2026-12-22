@@ -97,12 +97,14 @@ export function toneOf(mark: MarkState): string | undefined {
  * Mark's blue (ADR 0107, decision 3). An Agent's tile alone at work is
  * coloured by who draws it, a Thread's mark by its weight, the bar's
  * counts grey. */
-function hatOf(mark: MarkState, variant: "logo" | "agent") {
+function hatOf(mark: MarkState, variant: Variant) {
   return variant === "logo" && works(mark) ? "text-mark-working" : toneOf(mark)
 }
 
 /** Where a mark's masks reach, in its user space: past every pose. */
 const REACH = { x: "-60", y: "-90", width: "260", height: "260" } as const
+
+type Variant = "logo" | "agent" | "arc"
 
 /** Each eye's two lids, the top one first. */
 const LIDS = ["top", "bottom", "top", "bottom"] as const
@@ -130,8 +132,8 @@ export function BandaMark({
   /** Its `doing` has held already, as a card holds it with its words:
    * shown at once. */
   held?: boolean
-  /** `logo`: the three tiles; `agent`: the Agent's tile alone. */
-  variant?: "logo" | "agent"
+  /** The three tiles, the Agent alone, or the Agent in an Arc's arch. */
+  variant?: Variant
   /** Seconds between the logo's tricks while at rest; 0 for none. */
   playful?: number
   /**
@@ -254,6 +256,7 @@ export function BandaMark({
           text's (ADR 0099, decision 9). */}
       <g
         data-agent
+        data-slot={variant === "arc" ? "arc-orb" : undefined}
         fill="currentColor"
         className={tone ? hatOf(state, variant) : undefined}
       >
@@ -1202,10 +1205,14 @@ function snoresOf(amount: number): Snore[] {
   return STILL_ZZ.map(([x, y, size]) => ({ x, y, size, opacity: amount }))
 }
 
-function drawnOf(p: Pose): Drawn {
-  // The outline and the eyes' place: each shape's, by how much of it.
+// The arch in the Agent tile's 48 by 45 box. Its feet stay apart through
+// every pose. The eye anchors stay at the square's even as a question
+// would move them down into the wider part of a triangle.
+const ARCH =
+  "M52 33.7V25C52 9.7 62 0.3 76 0.3S100 9.7 100 25V33.7Q100 44.6 90.2 44.6C82.5 44.6 83.9 35.9 76 35.9S69.5 44.6 61.8 44.6Q52 44.6 52 33.7Z"
+
+function outline(w: Weights): string {
   // Plain loops, as it runs for each mark that moves, on every tick.
-  const { w } = p
   let d = ""
   for (let i = 0; i < POINTS; i++) {
     let x = CX
@@ -1216,7 +1223,12 @@ function drawnOf(p: Pose): Drawn {
     }
     d += `${i ? "L" : "M"}${f(x)} ${f(y)}`
   }
-  d += "Z"
+  return d + "Z"
+}
+
+function drawnOf(p: Pose, arc = false): Drawn {
+  const w = arc ? STILL.idle.w : p.w
+  const d = arc ? ARCH : outline(w)
   let eyeY = 0
   let eyeGap = 0
   for (let k = 0; k < w.length; k++) {
@@ -1294,6 +1306,39 @@ function drawnOf(p: Pose): Drawn {
   return { d, turns, eyes, lids, glyph, cursor, shown, bells }
 }
 
+// A draft or an earlier reply has no live status. Use the same still
+// face without mounting an Animator or its masks for each old message.
+const face = drawnOf(STILL.idle, true)
+const archFace =
+  face.d +
+  face.eyes
+    .map(
+      ({ cx, cy, rx, ry }) =>
+        `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`
+    )
+    .join("")
+
+export function ArcOrb({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="48 -6 56 56"
+      aria-hidden
+      data-slot="arc-orb"
+      className={cn(
+        "size-4 shrink-0 overflow-visible text-mark-open",
+        className
+      )}
+    >
+      <path
+        d={archFace}
+        transform={face.turns.join(" ")}
+        fill="currentColor"
+        fillRule="evenodd"
+      />
+    </svg>
+  )
+}
+
 /**
  * The Agent's tile awake, as its outline with small eyes and nothing in
  * it: a place an Agent may take, as the browser's button that lends a tab
@@ -1350,7 +1395,7 @@ export function ThreadMark({
 }: {
   /** What it is the Mark of: a Thread as its App lists it, or any thing
    * with a Mark, as a Pane that calls, by an ID of its own. */
-  listed: Pick<Listed, "id" | "mark" | "subagents">
+  listed: Pick<Listed, "id" | "mark" | "subagents" | "arc">
   look?: MarkState
   doing?: MarkDoing
   /** Its `doing` has held already, as its card's words hold it. */
@@ -1363,7 +1408,7 @@ export function ThreadMark({
   // other's, where the name a machine gives its host is its own.
   return (
     <BandaMark
-      variant="agent"
+      variant={listed.arc ? "arc" : "agent"}
       state={look}
       doing={doing}
       held={held}
@@ -1513,6 +1558,7 @@ function releaseHolds() {
 export class Animator {
   private readonly svg: SVGSVGElement
   private readonly logo: boolean
+  private readonly arc: boolean
   private readonly parts: Parts
 
   /** What it draws: its look, or what its Agent at work does. */
@@ -1560,9 +1606,10 @@ export class Animator {
     calm: false,
   }
 
-  constructor(svg: SVGSVGElement, variant: "logo" | "agent") {
+  constructor(svg: SVGSVGElement, variant: Variant) {
     this.svg = svg
     this.logo = variant === "logo"
+    this.arc = variant === "arc"
     const one = (selector: string) => svg.querySelector(selector)!
     const all = (selector: string) => [...svg.querySelectorAll(selector)]
     this.parts = {
@@ -2040,7 +2087,7 @@ export class Animator {
 
   private paint(p: Pose) {
     this.last = p
-    const drawn = drawnOf(p)
+    const drawn = drawnOf(p, this.arc)
     const { parts } = this
     parts.body.setAttribute("d", drawn.d)
     parts.turns.forEach((group, i) =>

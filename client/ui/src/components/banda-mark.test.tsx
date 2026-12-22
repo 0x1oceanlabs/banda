@@ -5,6 +5,7 @@ import { callLeft, LOOPED, LOOPS, phaseOf } from "../lib/mark-rhythm"
 import { shownOf } from "../lib/mark-state"
 import type { Listed } from "../pane"
 import {
+  ArcOrb,
   BandaMark,
   groupState,
   MARK_ORDER,
@@ -563,7 +564,7 @@ async function motion({ reduced = false, still = false } = {}) {
         current = false,
       } = {}
     ) {
-      const mark = new Animator(drawn.svg, variant as "agent" | "logo")
+      const mark = new Animator(drawn.svg, variant as "agent" | "logo" | "arc")
       mark.set({ state, doing, held, playful, news, beat, current })
       return {
         mark,
@@ -641,6 +642,69 @@ test("a first draw plays no news: the mark starts in its look, and its loops are
     expect(drawn.attributes("[data-body]").d, state).toBe(outlineOf(state))
     mark.dispose()
   }
+})
+
+test("the Arc keeps its arch through every look and doing on the Agent's beat", async () => {
+  const time = await motion()
+  const arc = svg()
+  const agent = svg()
+  const a = time.mark(arc, "idle", { variant: "arc", held: true })
+  const b = time.mark(agent, "idle", { held: true })
+  const arch = arc.attributes("[data-body]").d
+  expect(arch).toBeTruthy()
+  expect(arch).not.toBe(agent.attributes("[data-body]").d)
+  expect(renderToStaticMarkup(<ArcOrb />)).toContain(`d="${arch}`)
+  const same = () => {
+    expect(arc.attributes("[data-body]").d).toBe(arch)
+    expect(arc.attributes()).toEqual(agent.attributes())
+    expect(turnsOf(arc)).toBe(turnsOf(agent))
+  }
+  const change = (state: MarkState, doing?: MarkDoing) => {
+    a.set(state, doing)
+    b.set(state, doing)
+    time.run(5)
+    same()
+    time.run(200)
+    same()
+  }
+  for (const state of STATES) change(state)
+  for (const doing of [
+    "read",
+    "think",
+    "search",
+    "edit",
+    "execute",
+    "fetch",
+    "reply",
+    "other",
+    "compacting",
+    "stuck",
+    "limit",
+  ] as const) {
+    change("working", doing)
+    expect(arc.attributes()["data-doing"]).toBe(doing)
+  }
+  time.still(true)
+  change("asking")
+  // The triangle's low eyes would fall into the gap between the feet.
+  expect(Number(arc.attributes("[data-eye]", 0).cy)).toBeLessThan(
+    Number(agent.attributes("[data-eye]", 0).cy)
+  )
+  expect(arc.attributes()["data-loop"]).toBeUndefined()
+  a.mark.dispose()
+  b.mark.dispose()
+})
+
+test("only an Arc gets an arch, with its own status colour", () => {
+  const listed = { id: "a", mark: "asking" } as const
+  const mark = renderToStaticMarkup(
+    <ThreadMark listed={{ ...listed, arc: {} }} />
+  )
+  expect(mark).toContain('data-slot="arc-orb"')
+  expect(mark).toContain("text-attention")
+  expect(renderToStaticMarkup(<ThreadMark listed={listed} />)).not.toContain(
+    "arc-orb"
+  )
 })
 
 test("a toast's call is news as it is first drawn: done flips and woke arrives, the rest start in their look", async () => {

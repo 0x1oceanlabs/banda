@@ -34,3 +34,14 @@ export const orbAt = (
 ): boolean =>
   (line === "next" || isArcs(line, byTask)) &&
   (before === undefined || !isArcs(before, byTask))
+
+/** Only the run still at the end of the chat shows the Arc's live face.
+ * If it hasn't spoken yet, the queued line can take that place. */
+export function liveOrbAt(
+  lines: readonly Line[],
+  byTask: (item: Item) => boolean
+): number {
+  let at = lines.length
+  while (at > 0 && isArcs(lines[at - 1]!, byTask)) at--
+  return at
+}

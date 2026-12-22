@@ -1,6 +1,6 @@
 import type { Item } from "@banda/contract/agents"
 import { expect, test } from "vitest"
-import { isPersons, orbAt } from "./arc-chat"
+import { isPersons, liveOrbAt, orbAt } from "./arc-chat"
 import type { Line } from "./timeline"
 
 const said = (id: string, author: "person" | "agent"): Line => ({
@@ -13,6 +13,17 @@ const said = (id: string, author: "person" | "agent"): Line => ({
   } as Item,
 })
 const work: Line = { kind: "work", id: "work", items: [] }
+
+test("the live face belongs only to the last run, including work before a reply", () => {
+  const byTask = (item: Item) => item.id === "other"
+  const lines = [said("first", "agent"), said("again", "person")]
+  expect(liveOrbAt([], byTask)).toBe(0)
+  expect(liveOrbAt(lines, byTask)).toBe(lines.length)
+  lines.push(work, said("answer", "agent"))
+  expect(liveOrbAt(lines, byTask)).toBe(2)
+  lines.push(said("other", "agent"))
+  expect(liveOrbAt(lines, byTask)).toBe(lines.length)
+})
 
 /** The places of `lines` the orb stands beside, with what "other" wrote
  * another Task's. */
