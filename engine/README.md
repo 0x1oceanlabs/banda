@@ -168,7 +168,8 @@ same PR.
   nothing; what the engine refused it tries again 2 s later, and a
   Project whose Tasks stay refused, or its App off past a minute, each
   4 s and on a `changed` of the Projects, as what ends a refusal (an App
-  turned on, a role) says no fact it follows (#5030). It runs
+  turned on, a role) says no fact it follows (#5030). What a newer engine
+  says in words it does not read, it reads again each 10 s (#5171). It runs
   until its reader goes, or with `--with-parent` until its stdin closes,
   as the window's children do:
   a bar that starts it so keeps stdin open (Quickshell's `Process`:

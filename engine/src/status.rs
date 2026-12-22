@@ -445,9 +445,9 @@ impl Lists {
     }
 
     /// Reads what moved since the last time, the first time all. What the
-    /// engine refused, or said in words this program does not read, is
-    /// tried again until it is read: in a moment, but a Project that stays
-    /// refused each [`REFUSED_AGAIN`].
+    /// engine refused is tried again until it is read: in a moment, but a
+    /// Project that stays refused each [`REFUSED_AGAIN`]. So is what it said
+    /// in words this program does not read, each [`UNREAD_AGAIN`].
     pub(crate) async fn catch_up(&mut self, reader: &mut impl Reads) -> Result<(), Failure> {
         if self.due.is_some_and(|at| at <= Instant::now()) {
             self.due = None;
@@ -487,7 +487,7 @@ impl Lists {
                     tracing::warn!(%error, "the engine's Projects are not read: no counts");
                 }
                 self.unread = true;
-                self.unheard();
+                self.looks_by(Instant::now() + UNREAD_AGAIN);
                 return Ok(());
             }
         };
@@ -524,7 +524,7 @@ impl Lists {
                 if known.is_none_or(|known| known.list.is_some()) {
                     tracing::warn!(%project, %error, "a Project's Tasks are not read: no counts");
                 }
-                self.unheard();
+                self.looks_by(Instant::now() + UNREAD_AGAIN);
                 None
             }
             Listing::Refused => {
@@ -734,7 +734,7 @@ const LOOKS_EVERY: Duration = Duration::from_secs(1);
 /// cannot follow.
 const OTHER_BUILD_EVERY: Duration = Duration::from_secs(5);
 
-/// How long what was not read waits to be tried again.
+/// How long what was refused, or is not heard, waits to be tried again.
 const AGAIN: Duration = Duration::from_secs(2);
 
 /// How long a Project that stays refused waits to be tried again: what ends
@@ -744,6 +744,11 @@ const AGAIN: Duration = Duration::from_secs(2);
 /// notifications' `words.ts`): one who reads later than another a Project
 /// that answers again has two tries within those.
 const REFUSED_AGAIN: Duration = Duration::from_secs(4);
+
+/// How long what the engine said in words this program does not read waits
+/// to be read again: as a rule only an update of this program ends that,
+/// and until then the counts are not known (#5171).
+const UNREAD_AGAIN: Duration = Duration::from_secs(10);
 
 /// How long a list refused for now is kept, as an App that starts or
 /// brings its tables up to date after an update; one turned off goes after.
@@ -1137,12 +1142,15 @@ mod tests {
         starts: Option<ProjectId>,
         /// It refuses the Projects themselves.
         away: bool,
+        /// It says what is read by this method in newer words.
+        newer: Option<&'static str>,
         asked: Vec<&'static str>,
     }
     impl Reads for Engine {
         async fn read(&mut self, what: Listed) -> Result<Value, Failure> {
             self.asked.push(what.method().0);
             match what {
+                what if self.newer == Some(what.method().0) => Ok(json!({ "at": 5 })),
                 Listed::Projects if self.away => {
                     Err(Failure::Refused(Refusal::app_unavailable("It starts.")))
                 }
@@ -1375,6 +1383,26 @@ mod tests {
         assert_eq!(waited(&mut lists, &mut engine).await, 2);
         assert_eq!(lists.lists().count(), 1);
         assert_eq!(lists.refused().count(), 0);
+    }
+
+    /// What a newer engine says in words this program does not read is read
+    /// again each [`UNREAD_AGAIN`], not each moment (#5171). Meanwhile
+    /// nothing is counted, rather than nobody.
+    #[tokio::test(start_paused = true)]
+    async fn what_is_said_in_newer_words_is_not_read_again_each_moment() {
+        for newer in ["projects.listed", "agents.tasks"] {
+            let mut lists = Lists::new(Some(ProjectId::new()));
+            let mut engine = engine_of(&listed(false, false, false));
+            engine.newer = Some(newer);
+            assert!(lists.catch_up(&mut engine).await.is_ok());
+            for _ in 0..2 {
+                assert_eq!(waited(&mut lists, &mut engine).await, 10);
+                assert_eq!(lists.counts(0, true), None);
+            }
+            engine.newer = None;
+            assert_eq!(waited(&mut lists, &mut engine).await, 10);
+            assert!(lists.counts(0, true).is_some());
+        }
     }
 
     /// One whose App is turned off is tried each moment for a while, as one
