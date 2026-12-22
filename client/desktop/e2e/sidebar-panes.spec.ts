@@ -2,6 +2,7 @@
  * The sidebar lists the open Panes that are no Task's (ADR 0143, decision
  * 3): in a last section, "Panes", which closes the Inbox.
  */
+import type { Arranged } from "@banda/contract/workspaces"
 import { expect, test } from "@playwright/test"
 import {
   draftTask,
@@ -42,13 +43,8 @@ test("the open Panes that are no Task's close the Inbox, each stands once, and a
   await openNew(page, "Files")
   await expect(panes).toHaveCount(2)
   // As its tile is called: what the shell says it runs, not its kind.
-  const terminal = await panes.nth(0).getAttribute("data-pane")
-  await expect(
-    page.locator(`section[data-tile="${terminal}"]`)
-  ).toHaveAttribute(
-    "aria-label",
-    await panes.nth(0).locator("span").first().innerText()
-  )
+  const terminal = (await panes.nth(0).getAttribute("data-pane"))!
+  await expectTerminalName(window, terminal)
   await expect(sidebar.getByText("Panes · 2")).toBeVisible()
   await expect(panes.nth(1)).toHaveAttribute("data-current", "true")
 
@@ -58,7 +54,7 @@ test("the open Panes that are no Task's close the Inbox, each stands once, and a
   await panes.nth(0).click()
   await expect(
     page.locator('section[data-tile][data-focused="true"]')
-  ).toHaveAttribute("data-tile", terminal!)
+  ).toHaveAttribute("data-tile", terminal)
   await expect(panes.nth(0)).toHaveAttribute("data-current", "true")
   await expect(tiles).toHaveCount(count)
 
@@ -74,11 +70,23 @@ function namePane(window: Window, pane: string, named: object | null) {
 
 /** What the engine keeps of what the Pane `id` said it shows. */
 async function keptName(window: Window, id: string) {
-  type Kept = { columns: { panes: { id: string; named?: unknown }[] }[] }
   const listed = await window.asWindow("workspaces.list")
-  const { workspaces } = listed as { workspaces: Kept[] }
+  const { workspaces } = listed as Arranged
   const panes = workspaces.flatMap((w) => w.columns.flatMap((c) => c.panes))
   return panes.find((pane) => pane.id === id)?.named ?? null
+}
+
+// Until the shell speaks the row may still say "Terminal" (#5096).
+async function expectTerminalName(window: Window, id: string) {
+  const { page } = window
+  await expect.poll(() => keptName(window, id)).not.toBeNull()
+  const { title } = (await keptName(window, id))!
+  const row = sidebarOf(page).locator(`[data-pane="${id}"]`)
+  await expect(row.locator("span").first()).toHaveText(title)
+  await expect(page.locator(`section[data-tile="${id}"]`)).toHaveAttribute(
+    "aria-label",
+    title
+  )
 }
 
 test("what a Pane says it shows is its own by the engine, and names it where it says nothing (ADR 0143, decision 5)", async () => {
@@ -94,13 +102,7 @@ test("what a Pane says it shows is its own by the engine, and names it where it 
   await openTerminal(page)
   const terminal = (await focused.getAttribute("data-tile"))!
   expect(terminal).not.toBe(task)
-  await expect
-    .poll(() => keptName(window, terminal), { timeout: 15_000 })
-    .not.toBeNull()
-  const { title } = (await keptName(window, terminal)) as { title: string }
-  await expect(sidebar.locator(`[data-pane="${terminal}"]`)).toContainText(
-    title
-  )
+  await expectTerminalName(window, terminal)
 
   // A Pane that says nothing here is called as the engine keeps it, in
   // the list and on its tile; with none kept, by its kind again.
