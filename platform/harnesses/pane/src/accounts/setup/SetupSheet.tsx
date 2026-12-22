@@ -11,7 +11,8 @@ import { CopyButton } from "@banda/ui/components/copy-button"
 import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
 import { Input } from "@banda/ui/components/input"
 import { SetupSheet as Sheet } from "@banda/ui/components/setup-sheet"
-import { loginOutput } from "../login-output"
+import { DeviceLogin } from "../DeviceLogin"
+import { loginOutput, devicePrompt } from "../login-output"
 import { HISTORY, headOf, rowOf } from "./setup"
 
 export function SetupSheet({
@@ -36,13 +37,20 @@ export function SetupSheet({
   done?: string
 }) {
   const output = loginOutput(setup.output)
+  const device = setup.login && setup.device_login
+  const prompt = device ? devicePrompt(output) : undefined
+  const details = device
+    ? prompt
+      ? output.text.replaceAll(prompt.code, "••••-••••")
+      : ""
+    : output.text
   const harness = setup.harness
   return (
     <Sheet
       icon={<Emblem of={account} className="size-6" />}
       head={headOf(setup)}
       setup={setup}
-      output={output.text}
+      output={details}
       open={open}
       onOpenChange={onOpenChange}
       start={rowOf(setup).button ?? "Set up"}
@@ -61,6 +69,8 @@ export function SetupSheet({
           <Button variant="outline" disabled={busy} onClick={onTry}>
             Try this Agent anyway
           </Button>
+        ) : device ? (
+          <DeviceLogin key={setup.login} output={output} prompt={prompt} />
         ) : (
           setup.login && (
             <SignInReply

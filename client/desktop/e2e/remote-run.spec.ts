@@ -160,18 +160,41 @@ test("Codex on arc signs in by the one door, with a device code alone, in the Ta
   await shot(page, "codex-sign-in-on-arc")
 
   await code.click()
-  // arc's engine runs Codex's CLI, and the Task shows what it says.
-  await expect(thread.getByLabel("Sign-in output")).toContainText("FAKE-CODE")
+  const shown = thread.getByText("FAKE-CODE", { exact: true })
+  await expect(shown).toBeVisible()
+  await expect(thread.getByLabel("Reply to sign-in")).toHaveCount(0)
+  await expect(
+    thread.getByRole("button", { name: "Open sign-in page · example.invalid" })
+  ).toBeVisible()
   await expect(page.getByRole("region", { name: /^Sign in:/ })).toHaveCount(0)
   await shot(page, "codex-device-code-on-arc")
+  await thread.getByRole("button", { name: "Hide sign-in code" }).click()
+  await expect(shown).toHaveCount(0)
+  await expect(
+    thread.getByRole("button", { name: "Copy device code" })
+  ).toHaveCount(0)
+  await thread.getByRole("button", { name: "Show sign-in code" }).click()
+  await expect(shown).toBeVisible()
   // The window reloaded while it runs finds it again and watches it on,
   // so the turn still goes again once it ends well.
   await page.reload()
-  await expect(thread.getByLabel("Sign-in output")).toContainText("FAKE-CODE")
-  // The Person entered the code on its page: Codex's CLI ends well.
-  const reply = thread.getByLabel("Reply to sign-in")
-  await reply.fill("done")
-  await reply.press("Enter")
+  await expect(shown).toBeVisible()
+  // Stand in for the provider confirming the code to the fake CLI.
+  const { login } = JSON.parse(
+    arc!.banda(
+      "call",
+      "harnesses.account_status",
+      "--params",
+      JSON.stringify({ harness: "codex" })
+    )
+  ).ok.login
+  arc!.banda(
+    "call",
+    "harnesses.login_input",
+    "--params",
+    JSON.stringify({ login, text: "done\n" })
+  )
+  await expect(shown).toHaveCount(0)
   await expect.poll(() => arc!.signedIn()).toBe(true)
   await expect(thread.getByText(`You said: ${TITLE}`)).toBeVisible()
 })

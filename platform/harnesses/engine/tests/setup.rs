@@ -397,7 +397,11 @@ END
 chmod +x {0:?}"#,
         cli.display().to_string()
     );
+    let member = PersonId::new();
+    drop(open(root.path(), member, &line).await);
+    common::let_go(root.path()).await;
     let kernel = open(root.path(), owner, &line).await;
+    common::stands(&kernel, owner, member, "member").await;
     let of = json!({"harness":"codex"});
     let mut watch = kernel
         .stream(other(), "harnesses.setup_watch", None, of.clone())
@@ -427,6 +431,26 @@ chmod +x {0:?}"#,
         .unwrap();
     assert_eq!(now["running"], true, "{now}");
     assert!(now["login"].is_string());
+    assert_eq!(now["device_login"], true);
+    let limited = ask(&kernel, member, "harnesses.setup", "codex")
+        .await
+        .unwrap();
+    assert_eq!(limited["running"], true);
+    assert_eq!(states(&limited), ["done", "done", "running"]);
+    assert!(limited["device_login"].is_null());
+    assert!(limited["login"].is_null());
+    assert_eq!(limited["output"], "");
+    let login = kernel
+        .call(
+            other(),
+            "harnesses.login_status",
+            None,
+            None,
+            json!({"login":now["login"]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(login["device_login"], true);
     let status = kernel
         .call(other(), "harnesses.account_status", None, None, of.clone())
         .await
@@ -447,5 +471,7 @@ chmod +x {0:?}"#,
         .unwrap();
     let stopped = ended(&kernel, owner).await;
     assert!(stopped["login"].is_null());
+    assert!(stopped["device_login"].is_null());
+    assert_eq!(stopped["output"], "");
     assert_eq!(stopped["ready"], false);
 }

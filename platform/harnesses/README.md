@@ -181,7 +181,12 @@ PR.
   account's kind. The paired window on the machine uses the plan's
   `own_way`. A different device can use only a way marked `anywhere`.
   For a Codex subscription this is the CLI's device code, even when the
-  adapter lists only its browser login. A missing way never switches
+  adapter lists only its browser login. A running `device_login` in
+  `login_status` or `setup` asks the Person to enter the code on the
+  provider page. Both views show the code immediately, or the CLI's
+  instructions if the format is unfamiliar. Only a click opens the
+  HTTPS page on this device. Setup clears the output when the device
+  login ends. A missing way never switches
   the account from API billing to a plan. The CLI is found in its
   vendor's folder, which no PATH may
   name yet (`cli.rs`). A step is done when the

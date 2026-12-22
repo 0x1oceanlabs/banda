@@ -804,7 +804,7 @@ impl Accounts {
         };
         let (status, cancel) = self
             .logins
-            .reserve(&harness.id, Some(&way.id), harness.person)?;
+            .reserve(&harness.id, Some(&way), harness.person)?;
         let way = addressed(&harness, way);
         let before = sign_ins::held(&harness)
             .await
@@ -1134,10 +1134,12 @@ fn addressed(harness: &Harness, mut way: crate::model::SignInWay) -> crate::mode
     way
 }
 
+const DEVICE_ARGS: [&str; 2] = ["login", "--device-auth"];
+
 /// The CLI's own device login, without its ACP server arguments. Codex
 /// offers this alongside browser login, Grok uses it for its own way.
 pub(crate) fn device_login(harness: &Harness, cli: &str) -> banda_kernel::Program {
-    let args = vec!["login".to_owned(), "--device-auth".to_owned()];
+    let args = Vec::from(DEVICE_ARGS.map(str::to_owned));
     let mut program = banda_kernel::Program::terminal(cli, args);
     program.env = harness.env.clone();
     program
