@@ -486,14 +486,15 @@ export type Writers = {
 }
 
 /** What opens `task`, a Task of another Project, there, on its machine; none
- * for one of a machine this window does not know, asked again as it does.
+ * for one of a machine this window does not show, as one taken out of its
+ * machines, asked again as it does. One only away opens.
  * One of the chat's own machine always opens: its Project may be so new
  * that the window reads it only as the click asks. */
 export function useOpenFrom(task: FromTask | undefined) {
   const { acts, project } = useThreadAround()
   // With no task the chat's own Project stands in, for the hook alone.
   const known = useMachineOf(task?.project ?? project, undefined)
-  return task && (known || !task.machine)
+  return task && (known?.shown || !task.machine)
     ? () => acts.openFrom(task)
     : undefined
 }
