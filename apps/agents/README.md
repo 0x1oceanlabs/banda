@@ -42,11 +42,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   one whose session starts at its last ended turn (`rewinding::forked`).
   A running turn, a queued message and a sub-agent still at work never
   enter that snapshot. During the first turn the session starts empty.
+  If the last reply came from another account, `rewinding::side_fork_point`
+  checks that the same session arrived on the current account (`Moved::Same`)
+  before using that reply as its fork point.
   Without a named reply, session evidence or Harness support for a fork,
-  `effects` opens an independent session. Its first successful ordinary prompt reads
-  `handoff::beside` from the Task's ended turns through `side_at`. A bounded
-  selection stays in `side_history` when a fork is unavailable or before
-  a rewind removes those turns. Rewinding the side chat starts a fresh
+  `effects` opens an independent session. Its first successful ordinary
+  prompt reads `handoff::beside` through the Task's last ended turn, `side_at`.
+  A bounded selection stays in `side_history` when a fork is unavailable
+  or a rewind would remove those turns. Rewinding the side chat starts a fresh
   session with that history and its surviving entries. A side chat's
   `/clear` still holds if a rewind removes the divider itself. A switch
   reads only ended turns (`store::ended_items`), never messages waiting

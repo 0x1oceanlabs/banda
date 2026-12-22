@@ -2,11 +2,11 @@
 //! message, whether it may and doing it, and a fork of it at a turn's end.
 
 use crate::handoff::{self, SideHistory};
-use crate::model::{Fact, ThreadId, ThreadSummary, TurnId};
+use crate::model::{Fact, Moved, ThreadId, ThreadSummary, TurnId};
 use crate::queue::turn_of;
 use crate::rules::Event;
 use crate::sending::{Starting, start_thread};
-use crate::{Forked, acp, emit, held, rules, store};
+use crate::{Forked, acp, effects, emit, held, rules, store};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
 use rusqlite::Connection;
 
@@ -175,6 +175,36 @@ fn forked(
     Ok((thread, agent))
 }
 
+/// The last ended turn can name a reply in a different session if the
+/// first turn on a new Harness is running. A move can also keep the
+/// session under a new account. Check both ends of that move.
+fn side_fork_point(
+    sql: &Connection,
+    source: &ThreadSummary,
+    turn: Option<TurnId>,
+) -> Result<Option<TurnId>, Error> {
+    let Some((id, ran)) = store::sides::retained(sql, source.id, turn)? else {
+        return Ok(None);
+    };
+    if ran.as_deref() == Some(source.harness.as_str()) {
+        return Ok(Some(id));
+    }
+    let Some(session) =
+        store::evidence::<acp::Evidence>(sql, source.id)?.filter(|e| e.harness() == source.harness)
+    else {
+        return Ok(None);
+    };
+    let same = match ran {
+        // Older copies made by Fork have no account on their turns.
+        None => session.forks(),
+        Some(ran) => store::arrival::<effects::Arrived>(sql, source.id)?.is_some_and(|arrival| {
+            let (from, to, how) = arrival.divider;
+            from == ran && to == source.harness && how == Moved::Same
+        }),
+    };
+    Ok(same.then_some(id))
+}
+
 /// The side chat of `task` its Person opens: the latest, while the Task
 /// went no further than that one knows, else a new one at its last ended
 /// turn. Unlike Fork, this copies no entries or lanes and need not wait for
@@ -197,16 +227,7 @@ pub(crate) fn side_chat(
     let thread = match latest {
         Some(latest) => latest,
         None => {
-            // The first turn on a different Harness may already have
-            // opened a session that knows nothing of the last reply.
-            // A Task just forked has only its pending fork as evidence.
-            let at = match store::sides::retained(tx.sql(), task, turn)? {
-                Some((id, Some(ran))) => (ran == source.harness).then_some(id),
-                Some((id, None)) => store::evidence::<acp::Evidence>(tx.sql(), task)?
-                    .filter(|e| e.forks() && e.harness() == source.harness)
-                    .map(|_| id),
-                None => None,
-            };
+            let at = side_fork_point(tx.sql(), &source, turn)?;
             let (made, _) = forked(tx, author, (source, at), store::sides::TITLE, Some(task))?;
             store::sides::link(tx.sql(), made, task, turn)?;
             made

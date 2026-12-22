@@ -25503,6 +25503,51 @@ async fn a_machine_with_no_such_harness_takes_no_thread_and_it_stays_where_it_wa
     assert!(m1pro.lists(&thread).await && !devbox.lists(&thread).await);
 }
 
+/// The reply belongs to the account that ran the turn. Its session can
+/// arrive under another account before the next turn ends (#4995).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_side_chat_forks_the_session_that_arrived_on_another_account() {
+    let (a, b, bin) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let cli = fake_cli(bin.path());
+    let account = |id: &str| {
+        let mut entries = claude_entries(&cli, &[id], None);
+        // Both fake processes read the named replies of the session that moved.
+        entries[0].env.insert(
+            "FAKE_AGENT_SESSIONS".into(),
+            cli.with_extension("sessions").to_str().unwrap().into(),
+        );
+        Agents::new(Harnesses::new(entries))
+    };
+    let from = World::new_on(a.path(), account("claude-a"), "claude-a").await;
+    let to = World::new_on(b.path(), account("claude-b"), "claude-b").await;
+    let opened = from.kernel.project(from.project).await.unwrap();
+    let sessions = opened.data().join("sessions/claude");
+    std::fs::create_dir_all(&sessions).unwrap();
+    for running in [false, true] {
+        let (task, (session, _)) = ask_session(&from, None).await;
+        from.finish(Some(&task), "remember apples").await;
+        std::fs::write(sessions.join(format!("{session}.jsonl")), "{}\n").unwrap();
+        move_across(&from, &to, &task).await.unwrap();
+        if running {
+            to.send(Some(&task), "please ask first").await;
+            to.until(&task, asking).await;
+        }
+        let side = to.side_chat(&task).await.unwrap();
+        let (_, reply) = to.finish(Some(&side), "what do you remember").await;
+        assert_eq!(last_reply(&reply), "message: I remember: apples.");
+        if running {
+            let item = open(&to.thread(&task).await).unwrap().0;
+            to.answer(item, "reject").await;
+            to.until(&task, settled(3)).await;
+        }
+    }
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn a_thread_whose_session_came_along_goes_on_with_it_on_the_other_machines_account() {
