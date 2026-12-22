@@ -143,6 +143,7 @@ PR.
   beside the one that runs as soon as it is down (`.<name>.new`), so
   installing is one rename. The file that ran stays until the new Banda
   ran a minute. The new one starts once Banda is gone (`after.ts`), and
+  asks the system anew whether Chromium's sandbox can run there; and
   if it ends badly within fifteen seconds the old one starts in its
   place, told so by the script that started it
   (`BANDA_UPDATE_FELL_BACK`): it says "did not start", and takes that

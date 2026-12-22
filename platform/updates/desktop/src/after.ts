@@ -3,7 +3,7 @@
  * new AppImage on Linux, or the old one where that does not start, and
  * `open` of the new app on macOS.
  */
-import { spawn } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 
 /**
  * Runs `command` with `env` once this process is gone, so what it starts
@@ -97,20 +97,54 @@ export const startOrScript = (startsIn = STARTS_IN): string =>
  * own.
  */
 export function startAfterOr(image: string, old: string): void {
-  onceGone(startOrScript(), [image, old, ...process.argv.slice(1)], imageEnv())
+  onceGone(startOrScript(), [image, old, ...imageArgs()], imageEnv())
 }
 
 /** Starts the AppImage at `image` again, with this Banda's arguments,
  * once this Banda is gone, as `startAfterOr` does with none to fall back
  * on: Quit and reopen's, from an AppImage (#3591). */
 export function startImageAgain(image: string): void {
-  startAfter([image, ...process.argv.slice(1)], imageEnv())
+  startAfter([image, ...imageArgs()], imageEnv())
 }
 
-/** This process's environment without what its AppImage set, which the
- * AppImage started sets again. */
+const NO_SANDBOX = "--no-sandbox"
+
+/** Whether this AppImage's AppRun added `--no-sandbox`, as it does where
+ * `unshare -Ur true` fails; else the Person gave it. Asked as Banda
+ * starts, as AppRun just did: the system may answer otherwise later. */
+const added =
+  !!process.env.APPIMAGE &&
+  process.argv.includes(NO_SANDBOX) &&
+  spawnSync("unshare", ["-Ur", "true"], { stdio: "ignore" }).status !== 0
+
+/** This Banda's arguments without what AppRun added: the AppImage started
+ * asks the system anew whether Chromium's sandbox can run there. */
+function imageArgs(): string[] {
+  const args = process.argv.slice(1)
+  return added ? args.filter((one) => one !== NO_SANDBOX) : args
+}
+
+/** The lists of folders AppRun puts its AppImage's own in front of. */
+const IMAGE_LISTS = [
+  "PATH",
+  "LD_LIBRARY_PATH",
+  "XDG_DATA_DIRS",
+  "GSETTINGS_SCHEMA_DIR",
+]
+
+/** A folder of an AppImage that runs, mounted or extracted: it goes as
+ * the AppImage ends. */
+const IN_IMAGE = /\/(\.mount_|appimage_extracted_)/
+
+/** This process's environment without what its AppImage set, or one it
+ * was updated from: the AppImage started sets its own. */
 function imageEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env }
   for (const name of ["APPIMAGE", "APPDIR", "ARGV0", "OWD"]) delete env[name]
+  for (const name of IMAGE_LISTS) {
+    const left = env[name]?.split(":").filter((one) => !IN_IMAGE.test(one))
+    if (left?.length) env[name] = left.join(":")
+    else delete env[name]
+  }
   return env
 }
