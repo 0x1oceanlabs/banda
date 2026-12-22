@@ -13991,6 +13991,32 @@ async fn a_side_chat_reads_the_waiting_permission_without_answering_it() {
 }
 
 #[tokio::test]
+async fn a_side_chat_does_not_choose_between_two_harness_questions() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let sent = world.send(None, "sub-agents asks outlive").await;
+    let task = &sent["task"];
+    let (permission, _) = asked(&world.until(task, asking).await).unwrap();
+    world.send(Some(task), "choose").await;
+    world.until(task, |v| questions(v).len() == 2).await;
+    assert_eq!(world.listed(task).await.asking.len(), 2);
+
+    let side = world.side_chat(task).await.unwrap();
+    let (_, view) = world.finish(Some(&side), "what did you read").await;
+    let read = last_reply(&view);
+    assert!(!read.contains("pnpm vitest"), "{read}");
+    assert!(!read.contains("Which colour?"), "{read}");
+    assert_eq!(world.listed(task).await.asking.len(), 2);
+
+    world.answer(permission, "allow-once").await;
+    let (_, view) = world.finish(Some(&side), "what did you read").await;
+    let read = last_reply(&view);
+    assert!(read.contains("Which colour?"), "{read}");
+    let question = open(&world.thread(task).await).unwrap().0;
+    world.answer(question, "decline").await;
+}
+
+#[tokio::test]
 async fn a_side_chat_never_quotes_a_waiting_question_for_another_agent() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
