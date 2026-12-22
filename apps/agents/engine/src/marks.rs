@@ -530,9 +530,9 @@ pub fn is_closed(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
 /// closed for everyone, nor a side chat of one, which would run its
 /// session, until it is reopened (#3425).
 pub fn open(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    let task = store::sides::of(sql, thread)?;
-    for one in std::iter::once(thread).chain(task) {
-        crate::rules::archive::open(store::archived(sql, one)?)?;
+    crate::rules::archive::open(store::archived(sql, thread)?)?;
+    if let Some(task) = store::sides::of(sql, thread)? {
+        crate::rules::archive::open(store::archived(sql, task)?)?;
     }
     Ok(())
 }

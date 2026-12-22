@@ -504,9 +504,10 @@ impl Live {
     }
 
     /// Lets go of `thread`'s session in each process of `project`, as its
-    /// Person deleted the Thread, or moved it to another Project: what its
-    /// Harness says between turns then has no Thread to go to here, and a
-    /// moved Thread's next turn opens its session there.
+    /// Person deleted the Thread, moved it to another Project, or closed
+    /// it for everyone: what its Harness says between turns then has no
+    /// Thread to go to here, and a moved Thread's next turn opens its
+    /// session there.
     pub async fn forget_thread(&self, project: ProjectId, thread: ThreadId) {
         for (_, connection) in self.hosts.running(project).await {
             connection.forget_thread(thread).await;

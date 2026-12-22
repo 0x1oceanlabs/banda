@@ -1582,9 +1582,10 @@ impl Agents {
             let arcs = (unread, reader.person());
             let arc = wakes::reading(sql, author.agent())?;
             // Who wrote is asked only where its reader may close (#3425).
-            let shared = match manages == Some(true) && !short {
-                true => rings::shared_of(sql, &threads)?,
-                false => Default::default(),
+            let shared = if manages == Some(true) && !short {
+                rings::shared_of(sql, &threads)?
+            } else {
+                Default::default()
             };
             Ok((threads, went, arcs, asked, (arc, shared)))
         };
@@ -2332,7 +2333,7 @@ impl Agents {
         let (project, thread, close) = (call.project().id(), ask.thread, ask.close);
         call.command(move |tx| {
             // Whether two Persons wrote in it, which a close asks (#3425).
-            let shared = ask.close && rings::shared(tx.sql(), ask.thread)?;
+            let shared = close && rings::shared(tx.sql(), thread)?;
             marks::archive(tx, caller, ask, shared)
         })
         .await?;

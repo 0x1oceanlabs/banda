@@ -109,15 +109,21 @@ pub fn shared(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     Ok(writers(sql, thread)?.len() > 1)
 }
 
-/// Of `threads`, those two Persons wrote in, asked only of one that may be
-/// closed (#3425), as a list says what its reader may do.
+/// Whether `listed` may be closed for everyone but for who wrote in it,
+/// and two Persons did (#3425): who wrote is asked of no other.
+pub fn closes_shared(sql: &Connection, listed: &ListedThread) -> Result<bool, Error> {
+    Ok(listed.closable() && shared(sql, listed.thread.id)?)
+}
+
+/// Of `threads`, those [`closes_shared`] says, as a list says what its
+/// reader may do.
 pub fn shared_of(
     sql: &Connection,
     threads: &[ListedThread],
 ) -> Result<std::collections::HashSet<ThreadId>, Error> {
     let mut found = std::collections::HashSet::new();
-    for thread in threads.iter().filter(|thread| thread.closable()) {
-        if shared(sql, thread.thread.id)? {
+    for thread in threads {
+        if closes_shared(sql, thread)? {
             found.insert(thread.thread.id);
         }
     }
