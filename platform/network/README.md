@@ -282,7 +282,9 @@ protocol 3 alone, with the list as the token; the relay's refusal says
 whether it took it, and the connection the endpoint holds goes on. It
 tells each time the endpoint comes to its relay, and as the list changes
 while it is there, one telling at a time; a list not taken is told again
-after a wait that grows from a second to a minute. The keys go only to
+after a wait that grows from a second to a minute. When the relay says
+the list came too soon, the machine collects the changes for a second
+and tells it the latest list once. The keys go only to
 Banda's relay, over `https`, or to a relay at a loopback or tailnet
 address, and never a part of a list: past 64 machines or 448 devices it
 tells nothing, and its log says the network is too large for its relay.
@@ -296,6 +298,14 @@ the info `banda-relay-pass/1` (`vouched::pass_seed`). The device makes
 the same key and dials by it. The pass reaches each machine of that
 network through the relay as a stranger alone. At the door the device
 asks by its own key. The pass is never paired.
+
+Before giving out the link, `network.invitation`
+(`engine/src/invited/link.rs`) waits up to four seconds for the relay
+the link names to take this pass (#5120). That includes the time
+spent looking up doors on the tailnet.
+Where no pass is told there is no such wait. The limit keeps the
+tailnet usable when the relay is down. The maker gets the secret only
+if the invitation is still open after the wait.
 
 A list with passes gives each pass the time its invitation has left,
 so the relay needs no clock of the machine's. The relay keeps them in

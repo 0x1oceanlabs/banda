@@ -35,6 +35,17 @@ const PASS_BYTES: usize = 32 + 8;
 /// The relay is told the time it has left, so no two clocks need agree.
 pub(crate) type PassKey = ([u8; 32], i64);
 
+/// What the relay last took. A first list still on its way is different
+/// from a relay which takes no list, or only machines and devices.
+#[derive(Default)]
+pub(crate) enum Latest {
+    #[default]
+    Pending,
+    NoList(String),
+    Devices(String, Keys),
+    Taken(String, Keys),
+}
+
 /// The keys a network tells its relay: of its machines that sign, this
 /// one's with them, and of its devices not removed and not among its
 /// machines, as a key named as both is a machine. A device of another
@@ -278,6 +289,54 @@ impl Paired {
         }
     }
 
+    /// The relay at which to give out a link. The list can reach it while
+    /// the doors are looked up. Allow four seconds in all, so losing the
+    /// relay cannot take the tailnet away. Only the current relay's word
+    /// counts, even when the Person names another as we wait.
+    pub(crate) async fn relay_for_link(
+        &self,
+        pass: Option<PassKey>,
+        started: tokio::time::Instant,
+    ) -> Option<String> {
+        let Some(pass) = pass else {
+            return self.relay();
+        };
+        let mut named = self.0.relay.get()?.clone();
+        let mut told = self.0.invitations.told.subscribe();
+        let mut invitations = self.0.invitations.changed.subscribe();
+        let mut devices = self.changes();
+        let by = started + std::time::Duration::from_secs(4);
+        loop {
+            let at = named
+                .borrow_and_update()
+                .as_deref()
+                .and_then(crate::log::relay_said)?;
+            let url = reqwest::Url::parse(&at).ok()?;
+            if !may_tell(&url) {
+                return Some(at);
+            }
+            let now = self.vouches();
+            if now.too_large().is_some() || !now.passes.contains(&pass) {
+                return Some(at);
+            }
+            let ready = told.wait_for(|last| match last {
+                Latest::Pending => false,
+                Latest::NoList(origin) | Latest::Devices(origin, _) => origin == &at,
+                Latest::Taken(origin, keys) => origin == &at && keys.passes.contains(&pass),
+            });
+            tokio::select! {
+                biased;
+                _ = tokio::time::sleep_until(by) => return self.relay(),
+                changed = named.changed() => if changed.is_err() { return self.relay() },
+                // A dropped pass, or one crowded out by another device,
+                // may never appear on any list.
+                _ = invitations.changed() => continue,
+                _ = devices.changed() => continue,
+                _ = ready => return Some(at),
+            }
+        }
+    }
+
     /// Waits until the relay this machine tells has taken a list that
     /// names `key`, as the device of that key dials by it once it hears it
     /// is paired, and the relay lets in only the keys it was told. Not
@@ -287,8 +346,10 @@ impl Paired {
     pub(crate) async fn relay_knows(&self, key: &str, answer_by: i64) {
         let Some(key) = key_bytes(key) else { return };
         let mut told = self.0.invitations.told.subscribe();
-        let names =
-            |keys: &Option<Keys>| (keys.as_ref()).is_none_or(|keys| keys.devices.contains(&key));
+        let names = |last: &Latest| match last {
+            Latest::Pending | Latest::NoList(_) => true,
+            Latest::Devices(_, keys) | Latest::Taken(_, keys) => keys.devices.contains(&key),
+        };
         let left = std::time::Duration::from_millis((answer_by - now_ms()).max(0) as u64);
         let within = crate::relayed::DIALS_WITHIN.min(left);
         if within.is_zero() {
@@ -547,9 +608,11 @@ mod tests {
 
     /// Open invitations' passes fill what the network's devices leave of
     /// the relay's bound, those left out said once until they fit.
-    #[test]
-    fn passes_fill_what_the_devices_leave_of_the_bound() {
+    #[tokio::test(start_paused = true)]
+    async fn passes_fill_what_the_devices_leave_of_the_bound() {
         use crate::joining::tests::machine;
+        use std::time::Duration;
+        use tokio::time::{Instant, timeout};
         let (_at, arc) = machine();
         for n in 0..DEVICES_MOST - 4 {
             let key = URL_SAFE_NO_PAD.encode([n.to_le_bytes(), [0; 8], [0; 8], [1; 8]].concat());
@@ -592,5 +655,19 @@ mod tests {
             told.passes_said(&mut said).is_some(),
             "said again once it fit"
         );
+
+        // The last pass fits now. A new device uses the room it needs
+        // before the relay answers, so its maker need wait no longer.
+        let (_set, relay) = watch::channel(Some("https://relay.banda.so".to_owned()));
+        arc.0.relay.set(relay).unwrap();
+        let read = arc.relay_for_link(fits.passes.last().copied(), Instant::now());
+        tokio::pin!(read);
+        let soon = Duration::from_millis(100);
+        assert!(timeout(soon, &mut read).await.is_err());
+        let key = URL_SAFE_NO_PAD.encode([10; 32]);
+        arc.add_as(crate::tests::add(&key, "Phone"), None, arc.0.owner)
+            .unwrap();
+        assert_eq!(arc.vouches().passes_left, 1);
+        assert_eq!(timeout(soon, read).await.unwrap(), arc.relay());
     }
 }
