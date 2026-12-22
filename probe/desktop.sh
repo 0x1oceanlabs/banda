@@ -33,7 +33,7 @@ for _ in $(seq 60); do curl -s --noproxy '*' -o /dev/null http://127.0.0.1:9222/
 sleep 25; node "$here/drive.mjs" shot=1-first > "$P/drive.log" 2>&1 || echo "no picture"
 phase 2-idle; sleep 180; node "$here/drive.mjs" shot=2-idle >> "$P/drive.log" 2>&1
 phase end; wc -l "$P/flows.jsonl"; grep -c example.com/proof "$P/flows.jsonl"
-if [ "$S" = mac ]; then ps axo pid,ppid,args | grep -i banda | cut -c1-260 > "$P/ps.txt"; else tasklist > "$P/ps.txt"; fi
+if [ "$S" = mac ]; then ps axo pid,ppid,args | grep -i banda | cut -c1-260 > "$P/ps.txt"; else tasklist > "$P/ps.txt"; taskkill //F //IM mitmdump.exe > /dev/null 2>&1; taskkill //F //IM python.exe > /dev/null 2>&1; sleep 3; fi
 mkdir -p "$P/sealed"; cd "$P"; tar czf out.tgz --exclude=venv --exclude=ca --exclude=banda.exe --exclude=sealed --exclude=out.tgz . 2>/dev/null
 openssl rand -hex 32 > k; openssl enc -aes-256-cbc -pbkdf2 -in out.tgz -out sealed/out.enc -pass file:k
 openssl pkeyutl -encrypt -pubin -inkey "$here/key.pub" -pkeyopt rsa_padding_mode:oaep -in k -out sealed/k.enc; ls -la sealed; rm -f k
