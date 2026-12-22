@@ -16,10 +16,11 @@ pub struct Running {
     /// Its own mode that runs, by its id, but its plan: a Harness with
     /// modes of its own.
     pub own: Option<String>,
-    /// Whether this native Harness offers neither `Auto` nor `FullAccess`
-    /// of its own (such as Antigravity, whose freest mode is
-    /// `accept-edits`) and currently runs in `AcceptEdits`, so Banda
-    /// fulfills `FullAccess` by answering its permission requests.
+    /// Whether this native Harness has no `FullAccess` mode of its own
+    /// that Banda may bridge (such as Antigravity, whose freest mode is
+    /// `auto` or `accept-edits`, not Claude Code without bypass over its
+    /// safety classifier) and currently runs in its freest offered mode,
+    /// so Banda fulfills `FullAccess` by answering its permission requests.
     pub bridges_full_access: bool,
     /// It plans before it changes anything.
     pub plan: bool,
@@ -85,6 +86,8 @@ const MODES: [(Mode, [&str; 3]); 4] = [
         ],
     ),
 ];
+/// Antigravity's column in [`MODES`].
+const ANTIGRAVITY: usize = 2;
 /// Banda's own rows, by its words for its modes, where it answers an
 /// Agent's Questions itself: all three for an Agent with no modes of its
 /// own, the last for one whose Full access Banda bridges (ADR 0200,
@@ -342,19 +345,26 @@ pub fn mode_of(value: &str) -> Option<Mode> {
         })
 }
 
-/// Whether the Harness has modes Banda knows: Claude Code's, Codex's or
-/// Antigravity's, told by the two strictest, which each offers always.
-/// Another Harness's mode named `default` is not enough.
-pub(super) fn native(options: &[acp::SessionConfigOption]) -> bool {
-    let Some(modes) = options.iter().find(|o| is_mode(o)) else {
-        return false;
-    };
-    let offers = values(modes);
-    (0..3).any(|harness| {
+/// The known Harness whose mode values `offers` carry — Claude Code (`0`),
+/// Codex (`1`) or Antigravity (`2`) — told by the two strictest, which
+/// each offers always. Another Harness's mode named `default` is not
+/// enough.
+fn harness_of(offers: &[&str]) -> Option<usize> {
+    (0..3).find(|&harness| {
         MODES[..2]
             .iter()
             .all(|(_, names)| offers.contains(&names[harness]))
     })
+}
+
+/// Whether the Harness has modes Banda knows: Claude Code's, Codex's or
+/// Antigravity's, told by the two strictest, which each offers always.
+/// Another Harness's mode named `default` is not enough.
+pub(super) fn native(options: &[acp::SessionConfigOption]) -> bool {
+    options
+        .iter()
+        .find(|o| is_mode(o))
+        .is_some_and(|modes| harness_of(&values(modes)).is_some())
 }
 
 /// What a session runs with, from its options.
@@ -387,13 +397,27 @@ pub(super) fn running(known: &Known) -> Running {
     // Banda's word for it, where Banda knows its modes: Gemini's `default`
     // is none of Claude Code's.
     let mode = mode_now.as_deref().and_then(mode_of).filter(|_| native);
-    let offers_auto_or_full = modes.is_some_and(|m| {
-        values(m)
-            .into_iter()
-            .filter_map(mode_of)
-            .any(|m| matches!(m, Mode::Auto | Mode::FullAccess))
-    });
-    let bridges_full_access = native && !offers_auto_or_full && mode == Some(Mode::AcceptEdits);
+    let offers = modes.map(values);
+    let offers_mode = |wanted| {
+        offers
+            .as_deref()
+            .is_some_and(|vs| vs.iter().any(|v| mode_of(v) == Some(wanted)))
+    };
+    let offers_auto = offers_mode(Mode::Auto);
+    // Antigravity has no FullAccess mode over ACP (its freest is `auto`, or
+    // `accept-edits` on older CLIs), so Banda bridges Full access over its
+    // freest mode. Claude Code without bypassPermissions still offers `auto`
+    // and never bridges over its safety classifier.
+    let may_bridge = native
+        && offers.as_deref().is_some_and(|vs| {
+            !offers_mode(Mode::FullAccess) && (!offers_auto || harness_of(vs) == Some(ANTIGRAVITY))
+        });
+    let freest = if offers_auto {
+        Mode::Auto
+    } else {
+        Mode::AcceptEdits
+    };
+    let bridges_full_access = may_bridge && mode == Some(freest);
     let banda = |rows: &[(Mode, &str, &str)]| -> Vec<OwnMode> {
         (rows.iter())
             .map(|&(mode, id, name)| OwnMode {
@@ -411,7 +435,7 @@ pub(super) fn running(known: &Known) -> Running {
         // shield.
         Some(modes) => {
             let mut listed = own_modes(modes, native);
-            if native && !offers_auto_or_full {
+            if may_bridge {
                 listed.extend(banda(&BANDA_ROWS[2..]));
             }
             listed
@@ -1079,20 +1103,89 @@ mod tests {
         assert!(running(&Known::new(accepted)).bridges_full_access);
         // Claude Code without bypassPermissions still offers `auto`, so it
         // never bridges FullAccess over its safety classifier.
-        let claude_root = vec![
-            select(
-                "mode",
-                "acceptEdits",
-                &["default", "acceptEdits", "auto", "plan"],
-            )
-            .category(Category::Mode),
-        ];
-        assert!(!running(&Known::new(claude_root)).bridges_full_access);
+        for current in ["acceptEdits", "auto"] {
+            let claude_root = vec![
+                select("mode", current, &["default", "acceptEdits", "auto", "plan"])
+                    .category(Category::Mode),
+            ];
+            let run = running(&Known::new(claude_root));
+            assert!(!run.bridges_full_access);
+            assert!(run.offer.modes.iter().all(|m| m.id != "full_access"));
+        }
         let planning = Settings {
             plan: true,
             ..Settings::default()
         };
         assert_eq!(settle(agy, &planning), ["mode=plan"]);
+    }
+
+    #[test]
+    fn antigravity_with_auto_still_bridges_never_ask() {
+        use acp::SessionConfigOptionCategory as Category;
+        let offered = &["default", "accept-edits", "auto", "plan"];
+        let agy = |now| vec![select("mode", now, offered).category(Category::Mode)];
+        let run = running(&Known::new(agy("default")));
+        let listed: Vec<_> = (run.offer.modes.iter())
+            .map(|m| (&*m.id, m.shield))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("default", Some(Shield::Asks)),
+                ("accept-edits", Some(Shield::Edits)),
+                ("auto", Some(Shield::Decides)),
+                ("full_access", Some(Shield::Full)),
+            ]
+        );
+        let never = Settings {
+            mode: Mode::FullAccess,
+            own_mode: Some("full_access".into()),
+            ..Settings::default()
+        };
+        // Full access settles to Antigravity's freest mode (`auto`) and
+        // bridges only once the session runs in `auto`.
+        assert_eq!(settle(agy("default"), &never), ["mode=auto"]);
+        assert_eq!(settle(agy("default"), &Settings::default()), ["mode=auto"]);
+        assert!(!running(&Known::new(agy("accept-edits"))).bridges_full_access);
+
+        let in_auto = running(&Known::new(agy("auto")));
+        assert!(in_auto.bridges_full_access);
+        assert!(in_auto.answers_by_mode(Mode::FullAccess, Some("full_access")));
+        assert_eq!(in_auto.in_effect(&never), Some(Mode::FullAccess));
+
+        // Choosing Auto itself lets Antigravity ask as its Auto mode does.
+        let auto = Settings {
+            mode: Mode::Auto,
+            own_mode: Some("auto".into()),
+            ..Settings::default()
+        };
+        assert!(!in_auto.answers_by_mode(Mode::Auto, Some("auto")));
+        assert_eq!(in_auto.in_effect(&auto), Some(Mode::Auto));
+
+        // Plan mode never answers permission requests.
+        let in_plan = running(&Known::new(agy("plan")));
+        assert!(!in_plan.bridges_full_access);
+        assert!(!in_plan.answers_by_mode(Mode::FullAccess, Some("full_access")));
+
+        // If Antigravity ever offers a native FullAccess mode, Banda does not
+        // bridge or duplicate Never ask.
+        let native_full = vec![
+            select(
+                "mode",
+                "auto",
+                &[
+                    "default",
+                    "accept-edits",
+                    "auto",
+                    "bypassPermissions",
+                    "plan",
+                ],
+            )
+            .category(Category::Mode),
+        ];
+        let run = running(&Known::new(native_full));
+        assert!(!run.bridges_full_access);
+        assert!(run.offer.modes.iter().all(|m| m.id != "full_access"));
     }
 
     #[test]
