@@ -1,14 +1,13 @@
 import { expect, test } from "vitest"
 import { ACTIONS } from "../window/actions"
+import { movesOf, runs } from "../window/keys"
 import { keyText, matches } from "@banda/ui/lib/keys"
 import { DEFAULT_KEYS, type Mod } from "@banda/contract/look"
 import {
   actionFor,
   actsAsPerson,
-  movesOf,
   pressFor,
   RESET_KEY,
-  runs,
   withKeys,
 } from "./actions"
 import type { Action } from "@banda/ui/module"
@@ -150,6 +149,32 @@ test("Settings names the actual action while a move keeps the original line (#50
     ["pane.next-height", "column.previous-width", "Ctrl+Alt+Shift+Y"],
     ["workspace.go-1", undefined, "Ctrl+Alt+Shift+W"],
   ])
+})
+
+test("inline binds on one line keep the same chord separate by scope (#5050)", () => {
+  const key = {
+    code: "KeyW",
+    alt: true,
+    ctrl: false,
+    super: false,
+    shift: false,
+    primary: false,
+    line: 1,
+  }
+  const whole = { ...key, text: "Alt+W", action: "pane.close" }
+  const side = { ...whole, scope: "sidebar", action: "sidebar.archive-picked" }
+  const taken = [whole, side].map(({ action: id }) => ({ id, keys: [key] }))
+  for (const order of [taken, [...taken].reverse()]) {
+    expect(runs(whole, order)).toBe(whole.action)
+    expect(runs(side, order)).toBe(side.action)
+  }
+  expect(runs({ ...whole, action: undefined }, taken.slice(1))).toBeUndefined()
+  expect(
+    movesOf(
+      { ...DEFAULT_KEYS, binds: [whole, side], actions: taken },
+      { alt: true, ctrl: true, super: false }
+    ).map(({ action }) => action)
+  ).toEqual([whole.action, side.action])
 })
 
 test("the keys in force are the look's, each with what it gives its action", () => {

@@ -271,7 +271,9 @@ PR.
   commands with `formerKeys` still run by ID, outside the menu.
   The same three `keysTo` entries the look reads tell `window/keys.ts`
   how to take keys from a still running older engine. Undo keeps its
-  shortcut while the toast offers it (#5050).
+  shortcut while the toast offers it. A retired ⌘ key stays free even
+  where it would also run a Ctrl shortcut on a Mac. Settings identifies
+  a binding by its scope and key, even within an inline table (#5050).
   The arrows go between Agent and panel and
   along the tabs, stopping at their ends (`cardStep` in `tiling/card.ts`).
   The view menu switches between Inbox and Projects. A close by
