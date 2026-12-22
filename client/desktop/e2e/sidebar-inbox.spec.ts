@@ -441,6 +441,8 @@ test("a card's acts: Archive acts at once, the card goes, and Archived · Undo b
   await expect.poll(() => archived(window, "call two")).toBe(false)
   await expect(rowsNamed(sidebar, "call two")).toHaveCount(1)
   await leaveSidebar(page)
+  // Undo can return the card before Your turn has all four in order (#5080).
+  await landed(sidebar, [...calls, "please ask first"])
   expect(await topsOf(rows)).toEqual(held)
 
   // Later opens the picker at the card: beside it, level with its top.
