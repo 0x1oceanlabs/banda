@@ -2866,31 +2866,38 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   // By hand, for an hour: a time in its machine.toml, and the engine says
   // why it is awake. Off takes the line out (#3074).
   const keep = here.getByRole("combobox", { name: "Keep m1pro awake" })
+  // It takes no pick while the write before it runs, which ends after the
+  // file has it, nor one of what it still shows.
+  const shows = async (words: RegExp) => {
+    await expect(keep).toHaveText(words)
+    await expect(keep).not.toHaveAttribute("aria-readonly", "true")
+  }
   const pick = async (name: string) => {
     await keep.click()
     await page.getByRole("option", { name, exact: true }).click()
   }
-  await expect(keep).toHaveText(/^Off/)
+  await shows(/^Off/)
   await pick("1 hour")
   await expect
     .poll(() => readFileSync(ours, "utf8"))
     .toMatch(/^awake-until = "20\d\d-.*Z"$/m)
-  await expect(keep).toHaveText(/^Until (\w{3} )?\d+:\d\d/)
+  await shows(/^Until (\w{3} )?\d+:\d\d/)
   await pick("Until I turn it off")
   await expect
     .poll(() => readFileSync(ours, "utf8"))
     .toMatch(/^awake-until = "turned-off"$/m)
-  await expect(keep).toHaveText(/^Until I turn it off/)
+  await shows(/^Until I turn it off/)
   await settingsShot(page, "1-kept-awake")
   await pick("Off")
   await expect.poll(() => readFileSync(ours, "utf8")).not.toMatch(/awake-until/)
-  await expect(keep).toHaveText(/^Off/)
+  await shows(/^Off/)
   // Typed on the closed select, a choice is the Person's pick too.
   await keep.focus()
   await page.keyboard.press("u")
   await expect
     .poll(() => readFileSync(ours, "utf8"))
     .toMatch(/^awake-until = "20\d\d-.*Z"$/m)
+  await shows(/^Until (\w+ )?\d+:\d\d/)
   await pick("Off")
   await expect.poll(() => readFileSync(ours, "utf8")).not.toMatch(/awake-until/)
 
