@@ -344,6 +344,44 @@ test("a Dev is promoted only when a build of main attested every file it holds (
   expect(unattested(release, "0.5779.0", [])).toHaveLength(3)
 })
 
+test("a file nobody attested is told from a GitHub that does not answer", async () => {
+  const { attestedBeside } = (await import(
+    resolve(root, "scripts/releases.mjs")
+  )) as {
+    attestedBeside: (
+      token: string,
+      file: string,
+      pause: number,
+      run: () => Promise<{ stdout: string }>
+    ) => Promise<unknown[]>
+  }
+  const subject = [{ name: "latest.yml", digest: { sha256: "a1" } }]
+  const stdout = JSON.stringify([
+    { verificationResult: { statement: { subject } } },
+  ])
+  // What gh does, call by call: it fails with a message, or verifies.
+  const asked = async (...fails: string[]) => {
+    let calls = 0
+    const said = await attestedBeside("t", "latest.yml", 0, async () => {
+      const why = fails[calls++]
+      if (why) throw new Error(`Command failed: gh\n${why}`)
+      return { stdout }
+    }).catch((error: Error) => error.message)
+    return { said, calls }
+  }
+  expect(await asked()).toEqual({ said: subject, calls: 1 })
+  expect(await asked("Error: HTTP 404: Not Found")).toEqual({
+    said: [],
+    calls: 1,
+  })
+  const down = "Error: HTTP 502: Bad Gateway"
+  expect(await asked(down)).toEqual({ said: subject, calls: 2 })
+  expect(await asked(down, down)).toEqual({
+    said: expect.stringContaining(down),
+    calls: 2,
+  })
+})
+
 test("a call GitHub answers 5xx or the network drops goes once more, and a release made though it answered 5xx is not made twice (#2915)", async () => {
   const { githubWith } = (await import(
     resolve(root, "scripts/releases.mjs")
