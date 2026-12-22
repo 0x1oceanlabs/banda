@@ -282,14 +282,7 @@ pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Resul
 fn taking(sql: &Connection, thread: ThreadId, across: bool) -> Result<Leaving, Error> {
     let rows = ThreadRows::read(sql, thread)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-    let mut state = stands(sql, thread)?;
-    // A Task can clear or rewind its session after a tab opened. Leave
-    // that stale reference here. The tab's own cutoff goes with it.
-    let fresh = state.forks && store::sides::of(sql, thread)?.is_some();
-    if fresh {
-        state.forks = false;
-    }
-    may_move(state)?;
+    let fresh = check_move(sql, thread)?;
     if !across {
         moves_here(rows.own("copy"))?;
     }
@@ -352,21 +345,26 @@ fn comes_with(source: &[Evidence], pending: &Evidence) -> bool {
         .any(|e| e.harness() == pending.harness() && e.session() == pending.session())
 }
 
-/// Where `thread`'s work stands, as the store has it now.
-pub(crate) fn stands(sql: &Connection, thread: ThreadId) -> Result<Stands, Error> {
+/// Check each member at packing and again at departure. A side chat
+/// whose Task has cleared or rewound its session can go without it. It
+/// starts fresh with the history through its own cutoff. An ordinary
+/// pending fork has no such history and stays.
+fn check_move(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     let pending = store::evidence::<Evidence>(sql, thread)?.filter(Evidence::forks);
-    let forks = match pending {
+    let stays = match pending {
         None => false,
         Some(pending) => !comes_with(&source_sessions(sql, thread)?, &pending),
     };
-    Ok(Stands {
+    let fresh = stays && store::sides::of(sql, thread)?.is_some();
+    may_move(Stands {
         works: store::running(sql, thread)?.is_some(),
         lanes: store::lanes_unended(sql, thread)?,
         asks: store::asks(sql, thread)?,
         awaited: store::awaited(sql, thread)?,
         answers_elsewhere: crate::elsewhere::awaited_elsewhere(sql, thread)?,
-        forks,
-    })
+        forks: stays && !fresh,
+    })?;
+    Ok(fresh)
 }
 
 /// Copies the files of `files` from one Project's data, `from`, into
@@ -547,7 +545,7 @@ pub(crate) fn leave(
         let changed = "The Task changed as it moved, and stays here: move it again.";
         return Err(Refusal::conflict(changed).into());
     }
-    may_move(stands(tx.sql(), thread)?)?;
+    check_move(tx.sql(), thread)?;
     store::forget_thread(tx.sql(), thread, tx.now())?;
     store::keep_left(tx.sql(), thread, (to, machine.as_deref()), tx.now())?;
     let left = Fact::ThreadLeft {
