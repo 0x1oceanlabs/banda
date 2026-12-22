@@ -16,9 +16,16 @@ import { focused, open, start, type Workspaces } from "./model"
 import { placingOf } from "./opening"
 
 // What the toasts were told.
-const toast = vi.hoisted(() =>
-  Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn() })
-)
+const toast = vi.hoisted(() => {
+  let next = 1
+  return Object.assign(
+    vi.fn(
+      (_title: string, options: { id?: string | number }) =>
+        options.id ?? next++
+    ),
+    { error: vi.fn(), dismiss: vi.fn() }
+  )
+})
 vi.mock("@banda/ui/components/sonner", () => ({ toast }))
 
 const row = placingOf("row", [])
@@ -56,9 +63,14 @@ function windowOf(state: Workspaces) {
 function offered() {
   const [title, options] = toast.mock.lastCall as [
     string,
-    { action?: { label: string; onClick: () => void } },
+    {
+      id?: string | number
+      action?: { label: string; onClick: () => void }
+      onDismiss: () => void
+      onAutoClose: () => void
+    },
   ]
-  return { title, action: options.action }
+  return { title, ...options, id: toast.mock.results.at(-1)?.value }
 }
 
 test("the Person's Arrange by Project says so, and its Undo puts the workspaces back once, the Pane in front still in front (ADR 0102, decision 9)", () => {
@@ -89,10 +101,8 @@ test("an Arrange by Project that moves nothing says so, with no Undo", () => {
   if ("refused" in moved) throw new Error(moved.message)
   const { tiling } = windowOf(resolve(moved.list, NO_VIEW))
   run(tiling, "workspaces.arrange")
-  expect(offered()).toEqual({
-    title: "Already arranged by Project",
-    action: undefined,
-  })
+  expect(offered().title).toBe("Already arranged by Project")
+  expect(offered().action).toBeUndefined()
   expect(undoesNow()).toBe(false)
 })
 
@@ -133,8 +143,7 @@ test("once the toast is gone, or another Arrange took its place, Ctrl+Z is left 
   document.body.innerHTML = ""
   run(tiling, "workspaces.arrange")
   expect(undoesNow()).toBe(true)
-  const [, first] = toast.mock.lastCall as [string, { onAutoClose: () => void }]
-  first.onAutoClose()
+  offered().onAutoClose()
   expect(undoesNow()).toBe(false)
 
   // A second Arrange's toast takes the first one's place: the first's
@@ -146,4 +155,25 @@ test("once the toast is gone, or another Arrange took its place, Ctrl+Z is left 
   expect(undos()).toEqual([])
   offered().action?.onClick()
   expect(undos()).toHaveLength(1)
+})
+
+test("Arrange after Undo survives the previous toast's delayed dismissal (#5050)", () => {
+  const { tiling } = windowOf(mixed())
+  run(tiling, "workspaces.arrange")
+  const first = offered()
+  // While visible, the same card shows the latest arrangement.
+  run(tiling, "workspaces.arrange")
+  const latest = offered()
+  expect(latest.id).toBe(first.id)
+  latest.action!.onClick()
+  expect(toast.dismiss).toHaveBeenLastCalledWith(latest.id)
+
+  // Sonner can still remove that ID after a new Arrange arrives.
+  run(tiling, "workspaces.arrange")
+  const next = offered()
+  expect(next.id).not.toBe(latest.id)
+  latest.onDismiss()
+  expect(undoesNow()).toBe(true)
+  next.onDismiss()
+  expect(undoesNow()).toBe(false)
 })
