@@ -11,9 +11,10 @@
 //
 // - refuses a Dev that is not out, one below the Stable that is out or
 //   the `banda` cask, as nothing goes back a version, one built before
-//   Banda told a Stable by its tag (`FIRST_STABLE`), and one whose set of
+//   Banda told a Stable by its tag (`FIRST_STABLE`), one whose set of
 //   Banda's files is not whole (`lacks`), or whose Mac zip is not the one
-//   its update file names;
+//   its update file names, and one with a file that release.yml on main
+//   did not attest (`unattested`);
 // - titles the release as a Person reads it, `Banda 1780 · 2 Dec`, takes
 //   its prerelease mark off and marks it Latest, which is how Banda finds
 //   it (`feed::Which::takes`), and writes into its notes the PRs main
@@ -34,11 +35,12 @@
 // would do, and changes nothing. `--repo` and `--tap`, both, name a
 // scratch repository's, to try it. It calls GitHub with GH_TOKEN, or the
 // token `gh` holds.
-import { execFileSync } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { promisify } from "node:util"
 
 import {
   above,
@@ -66,6 +68,7 @@ import {
   stablesIn,
   told,
   tokenOf,
+  unattested,
   versionMeant,
   versionOf,
 } from "./releases.mjs"
@@ -143,6 +146,45 @@ async function feedsOf(release) {
   return feeds
 }
 
+/** Each update file of `release`, both apps', its text and the files that
+ * its attestations by release.yml on main name: none where gh finds no
+ * such attestation, and says why. One attestation names every file its
+ * job published, so no large file is read. */
+async function attestedIn(release) {
+  const dir = mkdtempSync(join(tmpdir(), "banda-attested-"))
+  const ask = async (asset) => {
+    const text = String(await bytesOf(token, repo, asset))
+    const file = join(dir, asset.name)
+    writeFileSync(file, text)
+    try {
+      const { stdout } = await promisify(execFile)(
+        "gh",
+        [
+          ...["attestation", "verify", file, "--repo", repo],
+          "--cert-identity",
+          `https://github.com/${repo}/.github/workflows/release.yml@refs/heads/main`,
+          ...["--deny-self-hosted-runners", "--format", "json"],
+        ],
+        { env: { ...process.env, GH_TOKEN: token }, maxBuffer: 2 ** 26 }
+      )
+      const files = JSON.parse(stdout).flatMap(
+        (one) => one.verificationResult.statement.subject
+      )
+      return { text, files }
+    } catch (error) {
+      console.error(`${asset.name}: ${(error.stderr || error.message).trim()}`)
+      return { text, files: [] }
+    }
+  }
+  try {
+    return await Promise.all(
+      release.assets.filter(({ name }) => name.endsWith(".yml")).map(ask)
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
 // The tap must be there: with none, its cask would read as not written yet.
 if (!(await orNone(github("GET", `/repos/${tap}`)))) {
   refuse(`the tap ${tap} is not there, or this token does not see it.`)
@@ -206,6 +248,14 @@ if (lacking.length > 0) {
     `${tag} does not hold all of Banda's files, so it is not promoted:\n${lacking.map((one) => `  ${one}`).join("\n")}`
   )
 }
+// A trial's files, in a scratch repository, no build of main made.
+const unknown =
+  repo === REPO ? unattested(release, version, await attestedIn(release)) : []
+if (unknown.length > 0) {
+  refuse(
+    `${tag} holds files that release.yml on main did not attest, so it is not promoted:\n${unknown.map((one) => `  ${one}`).join("\n")}`
+  )
+}
 
 // What it becomes.
 const name = saidOf("Banda", version, dayIn(release.body ?? ""))
@@ -245,6 +295,11 @@ try {
 console.log(`${name}, of ${release.name} at ${tag}: ${release.html_url}`)
 console.log(
   `  files: whole, ${STABLE_FEEDS.length} update files and each file they name; ${zip.url} is the one latest-mac.yml names`
+)
+console.log(
+  repo === REPO
+    ? `  attested: all ${release.assets.length} files, by release.yml on main`
+    : "  attested: not asked, in a scratch repository"
 )
 console.log(`  title: ${release.name} → ${name}`)
 console.log(

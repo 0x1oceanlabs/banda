@@ -82,6 +82,18 @@ Download the [Windows installer](https://banda.so/#install)
 and run it. The installer works for your user without administrator rights.
 It's unsigned, so SmartScreen may warn and Smart App Control can block it.
 
+### Check a download
+
+GitHub attests each file of a release as built from this repository's
+`main`. With the [GitHub CLI](https://cli.github.com), signed in, check
+the file you downloaded:
+
+```sh
+gh attestation verify <file> --repo 0x1oceanlabs/banda --source-ref refs/heads/main
+```
+
+It fails for a file changed since, and for releases before 5779.
+
 ## What it needs
 
 Install an Agent on the machine where you want it to work and sign in if
