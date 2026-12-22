@@ -21,7 +21,9 @@ chat was read while closed. The `thread.can` fact leaves rewind out.
 `list/sent.ts` sends the reader's archive with `mine`, Close with `close`,
 and Reopen with neither. An ordinary Unarchive uses `only_plain` when
 the host includes `can.close`, even when false. An older host offers
-neither Close nor Reopen and keeps its original Unarchive.
+neither Close nor Reopen and keeps its original Unarchive. Only a
+command that changed the archive lets Undo restore a card or its pin.
+Another window or a new message can already have brought it back.
 
 ## Where things live
 
