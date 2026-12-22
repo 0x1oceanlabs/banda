@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc};
-use tokio::task::AbortHandle;
+use tokio::task::JoinHandle;
 
 /// How many pieces wait for a window that does not read them: one further
 /// behind has its stream end, and reads it whole again.
@@ -118,7 +118,7 @@ async fn follow(
     });
     let mut said: HashMap<ProjectId, Said> = HashMap::new();
     let mut nones = BTreeSet::new();
-    let mut doing: HashMap<(ProjectId, &'static str), AbortHandle> = HashMap::new();
+    let mut doing: HashMap<(ProjectId, &'static str), JoinHandle<()>> = HashMap::new();
     let mut whole = false;
     loop {
         heard.catch_up(&mut lists).await;
@@ -139,16 +139,19 @@ async fn follow(
             .filter(|project| !lists.listed().contains(project))
             .copied()
             .collect();
-        pieces.extend(gone.iter().map(|&project| Inbox::Gone { project }));
         said.retain(|project, _| !gone.contains(project));
         nones.retain(|project| !gone.contains(project));
-        doing.retain(|(project, _), hears| {
-            let stays = !gone.contains(project);
-            if !stays {
-                hears.abort();
-            }
-            stays
-        });
+        // What hears a Project that went has ended before it is said gone,
+        // so nothing it heard comes after.
+        let (ended, stay) = doing
+            .drain()
+            .partition(|((project, _), _)| gone.contains(project));
+        doing = stay;
+        for (_, hears) in ended {
+            hears.abort();
+            let _ = hears.await;
+        }
+        pieces.extend(gone.iter().map(|&project| Inbox::Gone { project }));
         for (project, list) in listed {
             match said.get_mut(&project) {
                 Some(was) => pieces.extend(was.moved(project, list)),
@@ -209,7 +212,7 @@ async fn follow(
             }
             if let Some((pieces, framed)) = apps.hear(module, project) {
                 let hears = hear(pieces, project, framed, says.clone());
-                doing.insert((project, module), tokio::spawn(hears).abort_handle());
+                doing.insert((project, module), tokio::spawn(hears));
             }
         }
         let ms = now_ms();
@@ -217,16 +220,9 @@ async fn follow(
             moved = heard.moved() => Some(moved),
             () = lists.looks_next(ms) => None,
             () = says.closed() => return stop(doing),
-            theirs = changes(&mut roles, reader.person) => {
-                // The stream ends, and what they may is decided anew as
-                // the window opens it again: their role is the kernel's
-                // only once its fact was said, so a fact of theirs ends
-                // it as it comes.
-                if theirs || reader.runs().await != runs {
-                    return stop(doing);
-                }
-                None
-            }
+            // The stream ends, and what they may is decided anew as the
+            // window opens it again.
+            () = changes(&mut roles, reader.person) => return stop(doing),
         };
         if let Some(moved) = moved {
             heard.gather(moved, &mut lists).await;
@@ -236,13 +232,15 @@ async fn follow(
 
 /// Ends what tells what each Project's work does and its terminals call
 /// for.
-fn stop(doing: HashMap<(ProjectId, &'static str), AbortHandle>) {
+fn stop(doing: HashMap<(ProjectId, &'static str), JoinHandle<()>>) {
     doing.into_values().for_each(|doing| doing.abort());
 }
 
-/// Returns as `person`'s role on this machine changed, or what tells it
-/// ended, true, or may have: as it falls behind.
-async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: PersonId) -> bool {
+/// Returns as `person`'s role on this machine may have changed: as a fact
+/// of theirs comes, which is said before the kernel takes it, so their
+/// right is asked only on a stream opened after; or as what tells it falls
+/// behind or ends.
+async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: PersonId) {
     let Some(facts) = roles else {
         return std::future::pending().await;
     };
@@ -250,17 +248,10 @@ async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: Pe
     loop {
         match facts.recv().await {
             Ok(fact)
-                if fact.module == "members"
-                    && fact.kind == "changed"
-                    && fact.subject.as_deref() == Some(&person) =>
-            {
-                return true;
-            }
-            Ok(_) => {}
-            Err(broadcast::error::RecvError::Lagged(_)) => return false,
-            // As the machine's log opens anew: the window opens it again
-            // on the log there is.
-            Err(broadcast::error::RecvError::Closed) => return true,
+                if fact.module != "members"
+                    || fact.kind != "changed"
+                    || fact.subject.as_deref() != Some(&person) => {}
+            _ => return,
         }
     }
 }
