@@ -99,9 +99,9 @@ RFC 8030 has one, which carries the sealed bytes and cannot open them
   "A Task needs you".
 - **The tap** names a Project and a Task. The phone waits for the
   machine list and each machine's Tasks. It only opens a unique match.
-  An incomplete list, two matches, or a later choice by the Person
-  leaves the current screen in place. The pending tap expires after
-  30 seconds.
+  Two matches cancel the tap, even if one of them disappears later.
+  A pending tap expires after 30 seconds or on another choice by the
+  Person. A machine that refused access leaves the list incomplete.
 - **While the app is in front** the frame holds `network.front` on
   every machine it reaches. The machine decides when to send a push
   (ADR 0196). Moving to the background ends the hold immediately,
@@ -113,7 +113,8 @@ RFC 8030 has one, which carries the sealed bytes and cannot open them
   launch, on a token change and at the first check after a day. If permission was
   withdrawn it gives the address back to the gateway with a signed
   DELETE and removes its subscription on each machine it reaches.
-  A gateway failure leaves the address for another try.
+  A gateway failure leaves the address for another try. Cancelling
+  Pair again keeps any pending return with the original pairing.
 
 A build takes pushes only where it is given both: `BANDA_PUSH_GATEWAY`,
 the gateway's origin, and `BANDA_GOOGLE_SERVICES`, the path of the

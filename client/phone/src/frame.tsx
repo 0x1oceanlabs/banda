@@ -55,6 +55,7 @@ import {
   type Tap,
   type Ports,
   pushes,
+  type Pushes,
   type PushNative,
   type Stand,
 } from "./push"
@@ -205,10 +206,19 @@ function Linked({
   link: Link
   shown: Shown
 }) {
+  // Pair again closes the list, but Cancel returns to the same pairing.
+  // Keep even a pending return of its push address across that visit.
+  const joined = (paired: Paired, previous?: Drafts) => {
+    const key = owner(paired)
+    return {
+      paired,
+      written: previous?.afterPair(key) ?? drafts(native, key, !paired.scoped),
+      delivery: pushes({ native, leave: permission(native) }),
+    }
+  }
   const [session, setSession] = useState(() => {
     const paired = kept(native)
-    if (!paired) return undefined
-    return { paired, written: drafts(native, owner(paired), !paired.scoped) }
+    return paired && joined(paired)
   })
   const [again, setAgain] = useState(false)
   const cancel = useCallback(() => setAgain(false), [])
@@ -219,6 +229,7 @@ function Linked({
       paired={session.paired}
       shown={shown}
       drafts={session.written}
+      delivery={session.delivery}
       onPair={() => setAgain(true)}
     />
   ) : (
@@ -228,9 +239,7 @@ function Linked({
       previous={session?.written}
       onCancel={session ? cancel : undefined}
       onPaired={(paired) => {
-        const key = owner(paired)
-        const written = session?.written.afterPair(key) ?? drafts(native, key)
-        setSession({ paired, written })
+        setSession(joined(paired, session?.written))
         setAgain(false)
       }}
     />
@@ -349,6 +358,7 @@ function Tasks({
   paired,
   shown,
   drafts,
+  delivery,
   onPair,
 }: {
   native: Phone
@@ -356,6 +366,7 @@ function Tasks({
   paired: Paired
   shown: Shown
   drafts: Drafts
+  delivery: Pushes
   onPair: () => void
 }) {
   // The machines this phone reaches (#4532): the one it paired at and
@@ -370,13 +381,10 @@ function Tasks({
     })
     return { machines, fronts }
   }, [native, link, paired])
-  const { notices, delivery } = useMemo(() => {
-    const delivery = pushes({ native, leave: permission(native) })
-    return {
-      delivery,
-      notices: notifyMachines(delivery, AppState.currentState !== "background"),
-    }
-  }, [native])
+  const notices = useMemo(
+    () => notifyMachines(delivery, AppState.currentState !== "background"),
+    [delivery]
+  )
   const [listed, setListed] = useState<Listed>({ machines: [] })
   const { rows } = listed
   /** The time the rows' times are said from: when the list was read, and
@@ -528,7 +536,8 @@ function Tasks({
   // A tap names a Project and a Task. Wait for the list to supply
   // their machine rather than opening the first machine by default.
   const tapped = tap && rowForTap(listed, tap)
-  if (tapped) {
+  if (tapped === null) setTap(undefined)
+  else if (tapped) {
     setSettings(false)
     open(tapped)
   }

@@ -460,12 +460,14 @@ test("the machines' Tasks are one list, each row on its machine, as machines com
   })
   expect(ids(now?.rows)).toEqual(["b1", "a1"])
   expect(now?.machines[1]?.projects).toEqual([])
+  expect(now?.complete).toBe(false)
 
   // One gone from the hosts is followed no more, and its engine is the
   // hosts' to end.
   shown = [shown[0]!]
   listeners.forEach((listener) => listener())
   expect(ids(now?.rows)).toEqual(["b1", "a1"])
+  expect(now?.complete).toBe(true)
   expect(devbox.stopped).toContain("watch")
   expect(closed).toEqual([])
 

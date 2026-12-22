@@ -279,6 +279,41 @@ test("a permission revoked in Android stops pushes, a later grant restores them"
   )
 })
 
+test("after cancelling Pair again a fresh engine waits for the pending return", async () => {
+  const { ports, state, machine, post, remove } = phone()
+  const delivery = pushes(ports)
+  const first = machine()
+  await delivery.turnOn()
+  await delivery.keep(first.engine)
+  let finish!: () => void
+  remove.mockImplementationOnce(
+    () =>
+      new Promise<void>((done) => {
+        finish = done
+      })
+  )
+  state.leave = false
+  const returning = delivery.keep(first.engine)
+  await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce())
+  // Cancel remounts the list and its engines, keeping the pairing.
+  const next = machine()
+  state.leave = true
+  const checked = vi.spyOn(ports.leave, "has")
+  const again = delivery.keep(next.engine)
+  await vi.waitFor(() => expect(checked).toHaveBeenCalled())
+  expect(post).toHaveBeenCalledOnce()
+  expect(next.command).not.toHaveBeenCalled()
+  finish()
+  await Promise.all([returning, again])
+  expect(post).toHaveBeenCalledTimes(2)
+  expect(next.command).toHaveBeenCalledWith("network.push_to", {
+    subscription: { ...SAYS, endpoint: "https://push.example/p/token-1-BK" },
+  })
+  state.leave = false
+  await delivery.keep(next.engine)
+  expect(remove).toHaveBeenCalledTimes(2)
+})
+
 test("leave revoked while a registration is in flight never starts a subscription", async () => {
   const { ports, state, machine, post, remove } = phone()
   const { engine, command } = machine()
@@ -352,12 +387,12 @@ test("a push waits for the matching Project and Task, with no guess between mach
   expect(rowForTap({ rows: [row], complete: false }, to)).toBeUndefined()
   expect(rowForTap({ rows: [other], complete: true }, to)).toBeUndefined()
   expect(rowForTap({ rows: [other, row], complete: true }, to)).toBe(row)
-  expect(
-    rowForTap(
-      { rows: [row, { ...row, machine: "workshop" }], complete: true },
-      to
-    )
-  ).toBeUndefined()
+  const both = [row, { ...row, machine: "workshop" }]
+  // Neither an archive nor losing the second machine may disambiguate
+  // this tap. Only another tap can open the remaining row.
+  expect(rowForTap({ rows: both, complete: false }, to)).toBeNull()
+  expect(rowForTap({ rows: both, complete: true }, to)).toBeNull()
+  expect(rowForTap({ rows: [row], complete: true }, { ...to })).toBe(row)
 })
 
 test("permission follows every open machine and can be withdrawn with all of them offline", () => {

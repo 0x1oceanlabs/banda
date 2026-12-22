@@ -434,16 +434,17 @@ export function notifyMachines(pushes: Pick<Pushes, "keep">, visible = true) {
 
 export type Tap = { project: ProjectId; task: string }
 
-/** A tap never crosses to a different Project or an ambiguous machine. */
+/** Wait for the lists (undefined), or discard an ambiguous tap (null).
+ * A later removal of one match cannot tell us which one sent it. */
 export function rowForTap(
   { rows, complete }: Pick<Listed, "rows" | "complete">,
   tap: Tap
 ) {
-  if (!complete) return
   const matches = rows?.filter(
     ({ project, task }) => project === tap.project && task.id === tap.task
   )
-  return matches?.length === 1 ? matches[0] : undefined
+  if (matches && matches.length > 1) return null
+  return complete ? matches?.[0] : undefined
 }
 
 /**
