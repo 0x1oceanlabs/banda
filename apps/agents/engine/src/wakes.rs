@@ -932,7 +932,11 @@ fn told(tx: &mut Tx<'_>, arc: ThreadId, once: Once) -> Result<bool, Error> {
 /// read is told it, as a wake tells it (#4583): each Task there at its
 /// Person's turn, by why and the turn that calls, so a wake for it that comes
 /// after opens no turn of the Arc. As a wake, only in a trusted Project.
-/// A card from an engine before `turn` keeps nothing.
+/// A card from an engine before `turn` keeps nothing. Nor does a list read
+/// for no one (`starters::Reader::NoOne`), by an Arc whose Task another
+/// Person wrote in: no row there stands at a reader's turn, and what its own
+/// Person's marks say is not that Agent's to act by. A wake may then open one
+/// more turn for a Task it read, and no more than one (#4953).
 pub async fn shown(call: &Call, arc: Option<ThreadId>, list: &ThreadList) {
     let Some(arc) = arc.filter(|_| call.project().trusted()) else {
         return;
