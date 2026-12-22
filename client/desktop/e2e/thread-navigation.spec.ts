@@ -157,7 +157,7 @@ test("the chat and composer centre in the space left by Task details", async () 
   await expect(() => centred(false)).toPass()
 })
 
-test("the Task card centres the end button on the chat, and reveals each edge separately", async () => {
+test("the Task card centres the end button on the chat, keeps the message marks in sight and fades the scrollbar", async () => {
   window = await startWindow()
   const { page } = window
   const { card, composer } = await cardTask(window)
@@ -178,11 +178,13 @@ test("the Task card centres the end button on the chat, and reveals each edge se
   await expect(
     card.getByRole("complementary", { name: "Task details" })
   ).toBeVisible()
-  await expect(rail).toHaveCSS("opacity", "0")
+  // The marks are there before the pointer finds them, and stay.
+  await expect(rail.getByRole("button")).toHaveCount(4)
+  await expect(rail).toHaveCSS("opacity", "1")
   await view.hover()
   await page.mouse.wheel(0, -450)
   await expect(bar).toHaveCSS("opacity", "1")
-  await expect(rail).toHaveCSS("opacity", "0")
+  await expect(rail).toHaveCSS("opacity", "1")
   await expect(end).toHaveAttribute("data-active", "true")
   await expect(end).toHaveCSS("background-clip", "border-box")
   const centre = async () => {
@@ -206,16 +208,13 @@ test("the Task card centres the end button on the chat, and reveals each edge se
   const first = rail.getByRole("button", { name: /^earliest/ })
   expect((await rail.boundingBox())!.x).toBe((await view.boundingBox())!.x)
   await first.hover()
-  await expect(rail).toHaveCSS("opacity", "1")
   await expect(bar).toHaveCSS("opacity", "0")
   await first.click()
   await page.mouse.move(0, 0)
-  await expect(rail).toHaveCSS("opacity", "0")
+  await expect(rail).toHaveCSS("opacity", "1")
   await expect(
     view.locator("[data-scroll-anchor=true]").filter({ hasText: "earliest" })
   ).toBeInViewport()
-  await first.focus()
-  await expect(rail).toHaveCSS("opacity", "1")
   await page.setViewportSize({ width: 390, height: 800 })
   await expect.poll(centre).toBeLessThan(1)
   await end.click()
