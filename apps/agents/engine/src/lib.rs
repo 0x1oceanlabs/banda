@@ -2103,6 +2103,7 @@ impl Agents {
         call.command(move |tx| {
             store::thread(tx.sql(), thread)?
                 .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+            marks::open(tx.sql(), thread)?;
             writer::resume(tx, author, thread)
         })
         .await
@@ -2144,8 +2145,12 @@ impl Agents {
         OneThread { thread }: OneThread,
     ) -> Result<Forked, Refusal> {
         let author = call.participant();
-        call.command(move |tx| rewinding::side_chat(tx, author, thread))
-            .await
+        call.command(move |tx| {
+            // A closed Task's session takes nothing, by a side chat neither.
+            marks::open(tx.sql(), thread)?;
+            rewinding::side_chat(tx, author, thread)
+        })
+        .await
     }
 
     async fn rewind(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<(), Refusal> {

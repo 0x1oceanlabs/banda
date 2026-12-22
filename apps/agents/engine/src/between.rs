@@ -372,7 +372,8 @@ struct Opened {
 /// from Banda, and it runs from now, with the GitHub token its process
 /// holds. `None` when the Thread is gone, or holds no longer `session`,
 /// the one that went on: as after its Person cleared it, when what that
-/// one says is no longer the Thread's (#5034).
+/// one says is no longer the Thread's (#5034). `None` too when it is
+/// closed for everyone, which takes nothing until it is reopened (#3425).
 fn open(
     tx: &mut Tx<'_>,
     (thread, session): (ThreadId, &Session),
@@ -381,7 +382,7 @@ fn open(
     text: String,
 ) -> Result<Option<Opened>, Error> {
     let held = store::evidence::<Evidence>(tx.sql(), thread)?;
-    if !held.is_some_and(|held| session.kept_in(&held)) {
+    if !held.is_some_and(|held| session.kept_in(&held)) || crate::marks::is_closed(tx.sql(), thread)? {
         return Ok(None);
     }
     let by = Participant::Agent(agent);

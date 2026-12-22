@@ -1365,12 +1365,15 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   whatever their own archive (`latest`). Nothing new takes it out
   (`holds`, `marks::back`). A message sent into it is refused at the one
   door, `sending::send`, but an answer to what its Agent asked; so are a
-  Later, a retry, its held queue going on (`writer::resume`) and an Edit
-  (`agents.may_rewind`, before its files go back): `marks::open`. What a
-  wait brings is a line its Agent reads once it is reopened, no turn.
-  It is reopened by `agents.unarchive`, which takes `Manage`: its
-  Person's, or a trusted Agent's (ADR 0162). `TaskCan.close` says
-  it may be closed, `TaskCan.reopen` that it is.
+  Later, a retry, its Person's Go on, a move, a side chat and an Edit
+  (`agents.may_rewind`, before its files go back): `marks::open`. A side
+  chat of it is closed as it is. Its queue is held (`writer::known`): an
+  answer, or what an Agent told it, waits there, and its Agent opens no
+  turn of its own (`between::open`). What a wait brings is a line its
+  Agent reads once it is reopened, no turn. It is reopened by
+  `agents.unarchive`, which takes `Manage`: its Person's, or a trusted
+  Agent's (ADR 0162); what waited then starts (`writer::reopened`).
+  `TaskCan.close` says it may be closed, `TaskCan.reopen` that it is.
   A deleted Task's rows go with it
   (`store::delete_thread`).
   The mark facts (`thread.seen`, `unseen`, `pinned`, `later`, `woke`,

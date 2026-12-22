@@ -27,6 +27,9 @@ pub struct Stands {
     /// session goes on past the reply, as its source's does, and would go
     /// along whole.
     pub forks: bool,
+    /// It is closed for everyone (#3425): it takes nothing, the Person's
+    /// words for a move neither, until it is reopened.
+    pub closed: bool,
 }
 
 /// Whether a Thread may move: only one at rest, as all its work is in the
@@ -37,7 +40,9 @@ pub struct Stands {
 /// the session it names says what came after the fork too, which the
 /// other Project's Agents would read.
 pub fn may_move(stands: Stands) -> Result<(), Refusal> {
-    let why = if stands.asks {
+    let why = if stands.closed {
+        "This Task is closed for everyone: reopen it before moving it."
+    } else if stands.asks {
         "This Task asks its Person: answer it before moving it."
     } else if stands.works {
         "This Task is at work: move it once its turn ends."
@@ -242,6 +247,11 @@ mod tests {
             ..Stands::default()
         };
         assert!(refused(forks).contains("send it a message"));
+        let closed = Stands {
+            closed: true,
+            ..asks
+        };
+        assert!(refused(closed).contains("reopen it"), "reopened first");
     }
 
     #[test]
