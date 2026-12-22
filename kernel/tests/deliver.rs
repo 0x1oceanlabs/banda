@@ -17,7 +17,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 mod roles;
-use roles::write_role;
+use roles::{write_member, write_role};
 
 /// Mail: `send` carries its text to `take` in the Project `to`, under the
 /// command `id`, or with `ask` asks the call `at` of `to` alone; `take` keeps what arrives, with where it came from and
@@ -778,17 +778,7 @@ async fn only_an_agent_of_the_owner_s_own_task_reaches_the_owner_s_other_machine
     let here = create(&on_arc, owner, "here").await;
     let beside = create(&on_arc, owner, "beside").await;
     let there = create(&on_mac, owner, "there").await;
-    let reaching = |kernel: &Arc<Kernel>| {
-        kernel.reaches(Arc::new(Road {
-            to: on_mac.clone(),
-            owner,
-            nowhere: ProjectId::new(),
-            as_device: banda_kernel::DeviceId::new(),
-            brought: Default::default(),
-            speaks: NEWEST,
-        }));
-    };
-    reaching(&on_arc);
+    reaching(&on_arc, &on_mac, owner, NEWEST);
     let one = |persons: Option<Vec<Option<PersonId>>>| {
         let agent = AgentId::new();
         mail_arc.tasks.lock().unwrap().insert(agent, persons);
@@ -823,7 +813,7 @@ async fn only_an_agent_of_the_owner_s_own_task_reaches_the_owner_s_other_machine
     let_go(on_arc, arc.path()).await;
     write_role(&arc.path().join("machine"), owner, ann, json!("member"));
     let on_arc = open(arc.path(), owner, &mail_arc).await;
-    reaching(&on_arc);
+    reaching(&on_arc, &on_mac, owner, NEWEST);
     let before = mail_mac.taken.lock().unwrap().len();
     for agent in [owners, answered] {
         let went = send(&on_arc, agent, &here, take(there.id, "take")).await;
@@ -919,19 +909,9 @@ async fn an_agent_of_a_member_of_both_machines_goes_between_them_as_she_stands_t
     write_role(&arc.path().join("machine"), owner, ann, json!("member"));
     write_role(&mac.path().join("machine"), owner, ann, json!("viewer"));
     // The road holds the Mac it leads to: each is opened again with it.
-    let reaching = |on_arc: &Arc<Kernel>, on_mac: &Arc<Kernel>, speaks| {
-        on_arc.reaches(Arc::new(Road {
-            to: on_mac.clone(),
-            owner,
-            nowhere: ProjectId::new(),
-            as_device: banda_kernel::DeviceId::new(),
-            brought: Default::default(),
-            speaks,
-        }));
-    };
     let on_mac = open(mac.path(), owner, &mail_mac).await;
     let on_arc = open(arc.path(), owner, &mail_arc).await;
-    reaching(&on_arc, &on_mac, NEWEST);
+    reaching(&on_arc, &on_mac, owner, NEWEST);
     let one = |persons: Vec<PersonId>| {
         let agent = AgentId::new();
         let persons = persons.into_iter().map(Some).collect();
@@ -965,7 +945,7 @@ async fn an_agent_of_a_member_of_both_machines_goes_between_them_as_she_stands_t
     write_role(&mac.path().join("machine"), owner, ann, json!("member"));
     let on_mac = open(mac.path(), owner, &mail_mac).await;
     let on_arc = open(arc.path(), owner, &mail_arc).await;
-    reaching(&on_arc, &on_mac, NEWEST);
+    reaching(&on_arc, &on_mac, owner, NEWEST);
     for agent in [owners, anns, shared] {
         let went = send(&on_arc, agent, &here, take()).await;
         assert!(went.is_ok(), "{went:?}");
@@ -997,7 +977,12 @@ async fn an_agent_of_a_member_of_both_machines_goes_between_them_as_she_stands_t
     // brought, and the read of whom to wake, which names none.
     let_go(on_arc, arc.path()).await;
     let on_arc = open(arc.path(), owner, &mail_arc).await;
-    reaching(&on_arc, &on_mac, banda_kernel::devices::PROTOCOLS.min);
+    reaching(
+        &on_arc,
+        &on_mac,
+        owner,
+        banda_kernel::devices::PROTOCOLS.min,
+    );
     for agent in [anns, shared] {
         let refused = send(&on_arc, agent, &here, take()).await.unwrap_err();
         assert_eq!(refused.message, OLDER);
@@ -1013,6 +998,81 @@ async fn an_agent_of_a_member_of_both_machines_goes_between_them_as_she_stands_t
 /// What a machine says of an Agent whose Task is for a Person who is no
 /// member of it.
 const NO_MEMBER: &str = "This Agent works for a Person who is no member of this machine.";
+
+/// A member is taken by the root of the network that brought her (#2771):
+/// a word another machine carries for her names it, and goes only to a
+/// machine that compares it. Her record there with the same root takes
+/// it; one with another root, or with none where the word names one, or
+/// the other way round, refuses it as for one who is no member; and a
+/// machine that names Persons but no roots is brought none that names one.
+#[tokio::test]
+async fn a_member_is_taken_by_the_root_of_the_network_that_brought_her() {
+    const NAMES_PERSONS: u32 = 2;
+    let cases = [
+        (Some("ann"), Some("ann"), NEWEST, None),
+        (Some("bob"), Some("ann"), NEWEST, Some(NO_MEMBER)),
+        (None, Some("ann"), NEWEST, Some(NO_MEMBER)),
+        (Some("ann"), None, NEWEST, Some(NO_MEMBER)),
+        (None, None, NEWEST, None),
+        (Some("ann"), Some("ann"), NAMES_PERSONS, Some(OLDER)),
+        (None, None, NAMES_PERSONS, None),
+    ];
+    for (here, there, speaks, refused) in cases {
+        let went = as_her(here, there, speaks).await;
+        let said = (here, there, speaks);
+        match refused {
+            None => assert!(went.is_ok(), "{said:?}: {went:?}"),
+            Some(words) => assert_eq!(went.unwrap_err().message, words, "{said:?}"),
+        }
+    }
+}
+
+/// What an Agent of Ann's Task on arc asks of the Mac, she a member of
+/// both, by the root `here` on arc and `there` on the Mac, the Mac
+/// speaking `speaks`.
+async fn as_her(here: Option<&str>, there: Option<&str>, speaks: u32) -> Result<Value, Refusal> {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (owner, ann) = (PersonId::new(), PersonId::new());
+    let (mail_arc, mail_mac) = (Mail::default(), Mail::default());
+    let on_arc = open(arc.path(), owner, &mail_arc).await;
+    let on_mac = open(mac.path(), owner, &mail_mac).await;
+    let from = create(&on_arc, owner, "here").await;
+    let to = create(&on_mac, owner, "there").await;
+    let_go(on_arc, arc.path()).await;
+    let_go(on_mac, mac.path()).await;
+    let member = json!("member");
+    write_member(
+        &arc.path().join("machine"),
+        owner,
+        ann,
+        member.clone(),
+        here,
+    );
+    write_member(&mac.path().join("machine"), owner, ann, member, there);
+    let on_mac = open(mac.path(), owner, &mail_mac).await;
+    let on_arc = open(arc.path(), owner, &mail_arc).await;
+    reaching(&on_arc, &on_mac, owner, speaks);
+    let agent = AgentId::new();
+    mail_arc
+        .tasks
+        .lock()
+        .unwrap()
+        .insert(agent, Some(vec![Some(ann)]));
+    let take = json!({ "to": to.id, "id": CommandId::new(), "at": "take", "text": "x" });
+    send(&on_arc, agent, &from, take).await
+}
+
+/// Leads `on_arc` to `on_mac`, both `owner`'s, the Mac speaking `speaks`.
+fn reaching(on_arc: &Arc<Kernel>, on_mac: &Arc<Kernel>, owner: PersonId, speaks: u32) {
+    on_arc.reaches(Arc::new(Road {
+        to: on_mac.clone(),
+        owner,
+        nowhere: ProjectId::new(),
+        as_device: banda_kernel::DeviceId::new(),
+        brought: Default::default(),
+        speaks,
+    }));
+}
 
 /// The road of a machine that is alone in its network.
 struct Alone;

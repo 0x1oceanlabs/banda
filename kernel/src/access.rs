@@ -248,7 +248,9 @@ pub struct Members {
     /// rewritten (decision 19).
     names: RwLock<BTreeMap<PersonId, PersonId>>,
     /// What each member's facts say of them beside their role: their
-    /// name, who brought them and since when (`members.rs`).
+    /// name, who brought them and since when (`members.rs`), and the root
+    /// that binds their ID, which `Members::judge` takes a carried word
+    /// by (#2771): what changes it changes who is let in.
     about: RwLock<BTreeMap<PersonId, crate::members::About>>,
     /// Held while the members change, one change at a time.
     pub(crate) changing: tokio::sync::Mutex<()>,
@@ -678,14 +680,16 @@ pub struct Carried {
     /// The Persons the Agent's Task is for, where it is not the owner's
     /// own (ADR 0166, decision 6, amended 2026-12-22): first who began it,
     /// then each other who wrote in it, by the names the network knows
-    /// them by. The receiver judges them by its own members
+    /// them by, each with the root of the network that brought them, where
+    /// one did (#2771). The receiver judges them by its own members
     /// ([`Members::judge`]), so it goes only to a machine that speaks
-    /// [`NAMES_PERSONS`](crate::devices::NAMES_PERSONS). None for the
-    /// owner's own, for news, and from an engine from before it: the
-    /// receiver reads that Agent as one whose Person it does not know.
+    /// [`NAMES_PERSONS`](crate::devices::NAMES_PERSONS), and one that names
+    /// a root to one that speaks [`ROOTS`](crate::devices::ROOTS). None
+    /// for the owner's own, for news, and from an engine from before it:
+    /// the receiver reads that Agent as one whose Person it does not know.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[ts(as = "Option<Vec<PersonId>>", optional)]
-    pub(crate) persons: Vec<PersonId>,
+    #[ts(as = "Option<Vec<away::NamedPerson>>", optional)]
+    pub(crate) persons: Vec<away::Named>,
 }
 
 impl Carried {
@@ -697,11 +701,15 @@ impl Carried {
     }
 
     /// The oldest protocol a machine must speak to take it: one that
-    /// names Persons goes only to one that judges them.
+    /// names Persons goes only to one that judges them, and one that
+    /// names a root only to one that compares it.
     pub(crate) fn speaks(&self) -> u32 {
-        match self.persons.is_empty() {
-            true => crate::devices::PROTOCOLS.min,
-            false => crate::devices::NAMES_PERSONS,
+        if self.persons.iter().any(|named| named.root.is_some()) {
+            crate::devices::ROOTS
+        } else if self.persons.is_empty() {
+            crate::devices::PROTOCOLS.min
+        } else {
+            crate::devices::NAMES_PERSONS
         }
     }
 }
@@ -904,6 +912,45 @@ pub fn within(only: Option<ProjectId>, project: Option<ProjectId>) -> Result<(),
 mod tests {
     use super::*;
     use crate::Code;
+
+    /// `persons`, each named with no root, as one whose ID a machine made.
+    fn bare(persons: &[PersonId]) -> Vec<away::Named> {
+        let named = |person: &PersonId| away::Named {
+            person: *person,
+            root: None,
+        };
+        persons.iter().map(named).collect()
+    }
+
+    /// A Person a word names with no root is said as a bare ID, as an
+    /// engine that names Persons but knows no roots reads it; one with a
+    /// root as an object, which such a word never goes to (#2771).
+    #[test]
+    fn a_person_named_with_no_root_is_said_as_an_engine_from_before_reads_it() {
+        #[derive(Debug, PartialEq, serde::Deserialize)]
+        struct Before {
+            persons: Vec<PersonId>,
+        }
+        let (ann, bob) = (PersonId::new(), PersonId::new());
+        let mut carried = Carried {
+            from: ProjectId::new(),
+            author: Some(AgentId::new()),
+            persons: bare(&[ann, bob]),
+        };
+        let said = serde_json::to_value(&carried).unwrap();
+        assert_eq!(said["persons"], serde_json::json!([ann, bob]));
+        let before: Before = serde_json::from_value(said.clone()).unwrap();
+        assert_eq!(before.persons, [ann, bob]);
+        assert_eq!(serde_json::from_value::<Carried>(said).unwrap(), carried);
+        assert_eq!(carried.speaks(), crate::devices::NAMES_PERSONS);
+
+        carried.persons[1].root = Some("bob's".into());
+        let said = serde_json::to_value(&carried).unwrap();
+        let rooted = serde_json::json!({ "person": bob, "root": "bob's" });
+        assert_eq!(said["persons"], serde_json::json!([ann, rooted]));
+        assert_eq!(serde_json::from_value::<Carried>(said).unwrap(), carried);
+        assert_eq!(carried.speaks(), crate::devices::ROOTS);
+    }
 
     /// Every right there is.
     const RIGHTS: [Right; 7] = [
@@ -1497,7 +1544,7 @@ mod tests {
         // the network's name, which each of its machines reads as theirs.
         let shared = AgentId::new();
         members.acts_for(shared, Some(ann), &[owner, ann], false);
-        assert_eq!(members.persons_of(shared), Some(vec![ann, network]));
+        assert_eq!(members.persons_of(shared), Some(bare(&[ann, network])));
         // One whose beginner is not known names none.
         let nameless = AgentId::new();
         members.acts_for(nameless, None, &[ann], false);
@@ -1520,10 +1567,10 @@ mod tests {
         // named the owner. One for a Person who is no member is refused.
         let alone = Members::of(owner);
         let owners = AgentId::new();
-        assert_eq!(alone.judge(owners, &[owner]), Ok(()));
+        assert_eq!(alone.judge(owners, &bare(&[owner])), Ok(()));
         assert_eq!(may(&alone, owners, Right::Administer), Ok(()));
         let anns = AgentId::new();
-        let refused = alone.judge(anns, &[ann]).unwrap_err();
+        let refused = alone.judge(anns, &bare(&[ann])).unwrap_err();
         assert_eq!(refused.code, Code::Forbidden);
         assert_eq!(
             refused.message,
@@ -1549,7 +1596,7 @@ mod tests {
         // The owner named: no higher than that. Its own, to read, is the
         // owner's; to change, nobody's.
         let owners = AgentId::new();
-        assert_eq!(team.judge(owners, &[owner]), Ok(()));
+        assert_eq!(team.judge(owners, &bare(&[owner])), Ok(()));
         assert!(may(&team, owners, Right::Administer).is_err());
         assert_eq!(may(&team, owners, Right::Write), Ok(()));
         let own = |agent, right| team.own_to(&Participant::Agent(agent), right, true);
@@ -1557,25 +1604,34 @@ mod tests {
         assert!(own(owners, Right::Write).is_err());
         // Ann on both machines stands as she does here.
         let anns = AgentId::new();
-        assert_eq!(team.judge(anns, &[ann]), Ok(()));
+        assert_eq!(team.judge(anns, &bare(&[ann])), Ok(()));
         assert_eq!(may(&team, anns, Right::Write), Ok(()));
         assert_eq!(own(anns, Right::Read), Ok(ann));
         // Bo, a viewer, among them: it reads, and changes nothing.
         let shared = AgentId::new();
-        assert_eq!(team.judge(shared, &[owner, bo]), Ok(()));
+        assert_eq!(team.judge(shared, &bare(&[owner, bo])), Ok(()));
         assert_eq!(may(&team, shared, Right::Read), Ok(()));
         assert!(may(&team, shared, Right::Write).is_err());
         // The limit: Bo left out stands as one not known, and no lower.
         let shortened = AgentId::new();
-        assert_eq!(team.judge(shortened, &[owner]), Ok(()));
+        assert_eq!(team.judge(shortened, &bare(&[owner])), Ok(()));
         assert_eq!(may(&team, shortened, Right::Write), Ok(()));
         // One no member among them is refused, whoever else is.
         let strangers = AgentId::new();
-        assert!(team.judge(strangers, &[owner, PersonId::new()]).is_err());
+        assert!(
+            team.judge(strangers, &bare(&[owner, PersonId::new()]))
+                .is_err()
+        );
         // The network's name of the owner names the owner here.
         team.also_named(Some(network));
         let by_network = AgentId::new();
-        assert_eq!(team.judge(by_network, &[network]), Ok(()));
+        assert_eq!(team.judge(by_network, &bare(&[network])), Ok(()));
         assert_eq!(team.own(&Participant::Agent(by_network)), Ok(owner));
+        // By no name with a root, as the owner's record has none (#2771).
+        let rooted = [away::Named {
+            person: network,
+            root: Some("another network's".into()),
+        }];
+        assert!(team.judge(AgentId::new(), &rooted).is_err());
     }
 }

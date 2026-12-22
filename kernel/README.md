@@ -294,9 +294,13 @@ The kernel holds only what every module needs, and it names no module.
   `changed` as `members` in this machine's log, the log of its scope and
   not the Person's network log (ADR 0164), so the members are this
   machine's alone: its subject the Person's ID, its payload the Person and
-  their role, or none once out, and the name an invitation gave
-  (`MemberChanged`; a fact from before names none), its author who changed
-  it. The kernel reads them through as it opens the machine's scope; a
+  their role, or none once out, the name an invitation gave, and the root
+  of the network that brought them where their own Banda's did: the host
+  key that signed its first entry, which binds their ID, as their first
+  fact says it (`MemberChanged`, #2771; a fact from before names neither,
+  and an engine from before reads one that does as the member it was),
+  its author who changed it. The kernel reads them through as it opens
+  the machine's scope; a
   log that says none has the owner as its one member, an admin, and says
   so first. An engine before this one passes over facts it does not know.
   A machine that joined the Person's network keeps the PersonId it
@@ -414,11 +418,16 @@ The kernel holds only what every module needs, and it names no module.
   knows them by (`Carried::persons`, `Members::persons_of`; ADR 0166,
   decision 6, amended 2026-12-22), and the machine it reaches judges
   them by its own members (`Members::judge`, in `Kernel::carried_arrival`):
-  refused where one of them is no member there, it stands as the lowest
+  refused where one of them is no member there, or one by another root
+  (each is named with the root of the network that brought them, none
+  for an ID a machine made, and the roots must match, or be none on both
+  sides; #2771), it stands as the lowest
   of them and never above an Agent whose Person is not known there
   (ADR 0179, decision 10). The machine that names them is trusted for
   whom it leaves out: its key speaks for the owner's own already. Such
-  a word needs protocol 2 (`devices::NAMES_PERSONS`): the port is told
+  a word needs protocol 2 (`devices::NAMES_PERSONS`), and one that names a
+  root protocol 3 (`devices::ROOTS`): on the wire a Person with no root is
+  a bare ID, as protocol 2 reads it (`access::Named`). The port is told
   so (`Carried::speaks`, the `speaks` of `Machines::bring` and
   `gather`), asks no machine that speaks less, and refuses with words
   that name it where no other has the Project; a read hears it gave
@@ -799,9 +808,10 @@ The kernel holds only what every module needs, and it names no module.
   optional field moves nothing), and `min` only past the last Stable's
   `max`, which `ci` holds: `scripts/contract.mjs --stable` refuses a
   break of that Stable's contract until `min` rose past it (decisions 6
-  and 7). It is `[1, 2]`: 2 since a carried word names the Persons its
+  and 7). It is `[1, 3]`: 2 since a carried word names the Persons its
   Task is for (`devices::NAMES_PERSONS`), which a machine that speaks 1
-  would read as no one's.
+  would read as no one's; 3 since it names their roots
+  (`devices::ROOTS`), which one that speaks 2 would not compare.
 - **Streams.** A module can answer a window with live pieces that are not
   facts, such as what a terminal prints: the window asks for a stream
   (`stream`) and hears its pieces (`piece`) until it ends (`ended`) or the

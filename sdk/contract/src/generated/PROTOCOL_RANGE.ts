@@ -2,4 +2,4 @@
 
 /** The protocols this client speaks, oldest and newest; the engine
  * picks the newest both speak (ADR 0183, decision 1). */
-export const PROTOCOL_RANGE = { min: 1, max: 2 } as const
+export const PROTOCOL_RANGE = { min: 1, max: 3 } as const
