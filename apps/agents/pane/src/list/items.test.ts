@@ -49,7 +49,11 @@ const listed = (more: Partial<Listed> = {}): Listed => ({
  * `agents.task` reads `view`. What each engine was asked, by its host,
  * it keeps, and what the Window was asked to run.
  */
-function fake(item: Listed, title: string | Error = "", view?: unknown) {
+function fake(
+  item: Listed,
+  title: string | Error | Promise<string> = "",
+  view?: unknown
+) {
   const named: (string | null)[] = []
   const asked: { host: string | undefined; name: string }[] = []
   const sent: [string, unknown][] = []
@@ -336,6 +340,46 @@ test("Later with a time puts it off at once, puts the Thread away, and Undo wake
   expect(sent.at(-1)).toEqual(["agents.wake", { thread: "t1" }])
 })
 
+test("Undo of a scheduled retry names only that failed turn, even when an older host refuses the field (#5101)", async () => {
+  const { window, sent, ran } = fake(
+    listed({ archived: "closed" }),
+    new Refused({
+      code: "invalid",
+      unknown: "resume_turn",
+      message: "Update Banda on devbox.",
+    })
+  )
+  action("task.later").run(window, {
+    project: "s1",
+    item: "t1",
+    until: 5000,
+    restore: true,
+    resumeTurn: "u1",
+  })
+  await vi.waitFor(() => expect(said.errors).toHaveLength(1))
+  expect(sent).toEqual([
+    ["agents.later", { thread: "t1", until: 5000, resume_turn: "u1" }],
+  ])
+  expect(ran).toEqual([])
+  expect(said.toasts).toEqual([])
+})
+
+test("restoring Later on Undo keeps the card open even after the host replies (#3425)", async () => {
+  let finish!: (answer: string) => void
+  const reply = new Promise<string>((resolve) => {
+    finish = resolve
+  })
+  const { window, sent, ran } = fake(listed({ archived: "closed" }), reply)
+  const at = { project: "s1", item: "t1" }
+  action("task.later").run(window, { ...at, someday: true, restore: true })
+  expect(sent).toEqual([["agents.later", { thread: "t1", someday: true }]])
+  window.run("pane.pick", at)
+  finish("ok")
+  await reply
+  expect(ran).toEqual([["pane.pick", at]])
+  expect(said.toasts).toEqual([])
+})
+
 test("Later till its turn ends sends no time", async () => {
   const { window, sent } = fake(listed({ mark: "working" }))
   action("task.later").run(window, { project: "s1", item: "t1", done: true })
@@ -367,6 +411,19 @@ test("Later asked for no time opens the Window's picker, for the Thread named or
     ["sidebar.later-picker", { project: "s1", item: "t1" }],
     ["sidebar.later-picker", { project: "s1", item: "t1" }],
   ])
+})
+
+test("a closed Task offers no Later picker or side chat, but Undo can restore a Later (#3425)", () => {
+  const item = listed({ archived: "closed" })
+  const { window, sent, ran } = fake(item)
+  const later = action("task.later")
+  expect(later.row(item, AT)).toBeNull()
+  later.run(window)
+  action("agents.side.open").run(window)
+  expect(ran).toEqual([])
+  expect(sent).toEqual([])
+  later.run(window, { someday: true })
+  expect(sent).toEqual([["agents.later", { thread: "t1", someday: true }]])
 })
 
 test("Wake now wakes it; what the engine refuses, a toast says", async () => {
@@ -509,7 +566,7 @@ test("an archive its host refuses, or whose host goes, comes back in the list wi
     said.errors = []
     const { window, ran, engine, waiting, heard } = held(listed())
     action("agents.archive-task").run(window, { ...at, archived: true })
-    expect(sendingTo(engine).t1?.archived?.to).toBe(true)
+    expect(sendingTo(engine).t1?.archived?.to.archived).toBe(true)
     expect(ran).toEqual([["pane.put-away", { ...at, group: true }]])
     waiting[0]!.refuse(error)
     await vi.waitFor(() => expect(said.errors).toHaveLength(1))
@@ -862,4 +919,63 @@ test("Copy as Markdown puts what was said in the Thread on the clipboard", async
       "# посмотри шапку pane\n\n## You\n\nhello\n\n## Claude Code\n\n**hi**\n",
     ])
   )
+})
+
+test("Archive is mine once Close is offered; only Close or its Undo acts for everyone (#3425)", () => {
+  const actionOf = action("agents.archive-task")
+  const at = { project: "s1", item: "t1" }
+  const can = { archive: true, pin: true, delete: false, close: true }
+  const both = fake(listed({ can }))
+  actionOf.run(both.window, { ...at, archived: true })
+  actionOf.run(both.window, { ...at, archived: false, scope: "mine" })
+  actionOf.run(both.window, { ...at, archived: true, scope: "everyone" })
+  expect(both.sent).toEqual([
+    ["agents.archive", { thread: "t1", mine: true }],
+    ["agents.unarchive", { thread: "t1", mine: true }],
+    ["agents.archive", { thread: "t1", close: true }],
+  ])
+  const away = fake(listed({ archived: "mine" }))
+  actionOf.run(away.window, { ...at, archived: false })
+  expect(away.sent).toEqual([
+    ["agents.unarchive", { thread: "t1", mine: true }],
+  ])
+  const closed = fake(
+    listed({ archived: "closed", can: { ...can, close: false, reopen: true } })
+  )
+  actionOf.run(closed.window, { ...at, archived: false })
+  actionOf.run(closed.window, { ...at, archived: true, scope: "everyone" })
+  expect(closed.sent).toEqual([])
+  actionOf.run(closed.window, { ...at, archived: false, scope: "mine" })
+  actionOf.run(closed.window, { ...at, archived: false, scope: "everyone" })
+  expect(closed.sent).toEqual([
+    ["agents.unarchive", { thread: "t1", mine: true }],
+    ["agents.unarchive", { thread: "t1" }],
+  ])
+  const old = fake(listed())
+  actionOf.run(old.window, { ...at, archived: true, scope: "everyone" })
+  actionOf.run(old.window, { ...at, archived: true, scope: "wrong" })
+  expect(old.sent).toEqual([])
+})
+
+test("the archive action reports the reply to Undo, including a refused stale Close (#5081)", async () => {
+  const item = listed({ archived: "closed", closeId: "first" })
+  const undo = {
+    project: "s1",
+    item: "t1",
+    archived: false,
+    scope: "everyone",
+    closeId: "first",
+  }
+  const done = vi.fn()
+  const archive = action("agents.archive-task")
+  const refused = fake(item, new Error("another Close"))
+  archive.run(refused.window, undo, done)
+  await expect(done.mock.calls[0]![0]).resolves.toBe(false)
+  expect(said.errors).toHaveLength(1)
+  const accepted = fake(item)
+  archive.run(accepted.window, undo, done)
+  expect(accepted.sent).toEqual([
+    ["agents.unarchive", { thread: "t1", undo_close: "first" }],
+  ])
+  await expect(done.mock.calls[1]![0]).resolves.toBe(true)
 })

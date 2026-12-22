@@ -25,8 +25,10 @@ const UNARCHIVE: readonly Act[] = ["unarchive"]
  */
 export function actsOf(
   stand: Stand,
-  listed: Pick<Listed, "can" | "mark" | "arc">
+  listed: Pick<Listed, "can" | "mark" | "arc" | "archived">
 ): readonly Act[] {
+  // Only Reopen in the Thread, even when a held message still calls.
+  if (listed.archived === "closed") return []
   switch (stand) {
     case "later":
       return WAKE

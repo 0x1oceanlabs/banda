@@ -54,9 +54,18 @@ import { ahead, archiveHolds, without } from "./list"
  */
 export type PersonMark =
   | { seen: TurnId | "latest" | null }
-  | { archived: boolean }
+  | Archive
   | { pinned: boolean }
   | { woke: WokeSeen }
+
+/** `mine` hides or unhides only for the reader. `everyone` is the
+ * explicit Close or its Reopen. A plain archive works on older engines. */
+type Archive = {
+  archived: boolean
+  scope?: "mine" | "everyone"
+  /** The command of this Close, or the one Undo means (#5081). */
+  closeId?: string
+}
 
 /** A mark on its way: what it says, the command that carries it, and,
  * once the host answered, where in its log that command wrote. */
@@ -65,7 +74,7 @@ type Part<T> = { to: T; command: string; at?: number }
 /** What is on its way of one Thread's marks. */
 export type Sending = {
   seen?: Part<TurnId | "latest" | null>
-  archived?: Part<boolean>
+  archived?: Part<Archive>
   pinned?: Part<boolean>
   woke?: Part<WokeSeen>
 }
@@ -146,11 +155,15 @@ export async function mark(
     "seen" in mark
       ? ["seen", mark.seen]
       : "archived" in mark
-        ? ["archived", mark.archived]
+        ? ["archived", mark]
         : "pinned" in mark
           ? ["pinned", mark.pinned]
           : ["woke", mark.woke]
-  const command = newId()
+  // Only Close takes the ID from the toast. Undo is a new command.
+  const command =
+    "archived" in mark && mark.archived && mark.closeId !== undefined
+      ? mark.closeId
+      : newId()
   const sending = commandOf(engine, project, thread, mark, command)
   // Shown only as it goes: one the engine refuses at once leaves an
   // earlier mark still waiting for its fact as it was.
@@ -160,9 +173,12 @@ export async function mark(
   const own = (part: Part<unknown> | undefined) => part?.command === command
   try {
     const { at } = await sending
-    // What wrote nothing has nothing to wait for: the list holds it.
+    // Reopen draws nothing ahead. A Task opened on its own has no
+    // list to settle it, so let its next Reopen through on the answer.
+    const reopen =
+      "archived" in mark && mark.scope === "everyone" && !mark.archived
     change(engine, thread, which, (part) =>
-      !own(part) ? part : at === null ? undefined : { ...part!, at }
+      !own(part) ? part : at === null || reopen ? undefined : { ...part!, at }
     )
     return true
   } catch (error) {
@@ -174,7 +190,11 @@ export async function mark(
 
 /** `mark` as the menu or the line that makes it names it. */
 export function actOf(mark: PersonMark): string {
-  if ("archived" in mark) return mark.archived ? "Archive" : "Unarchive"
+  if ("archived" in mark) {
+    if (mark.scope === "everyone")
+      return mark.archived ? "Close for everyone" : "Reopen"
+    return mark.archived ? "Archive" : "Unarchive"
+  }
   if ("pinned" in mark) return mark.pinned ? "Pin" : "Unpin"
   if ("woke" in mark) return "Dismiss"
   return mark.seen === null ? "Mark as unread" : "Mark as read"
@@ -192,10 +212,20 @@ function commandOf(
   // (decision 8).
   const send = <M extends MethodOf<"command">>(method: M, params: Params<M>) =>
     engine.commandAt(method, params, project, command, { once: true })
-  if ("archived" in mark)
-    return mark.archived
-      ? send("agents.archive", { thread })
-      : send("agents.unarchive", { thread })
+  if ("archived" in mark) {
+    const target = mark.scope === "mine" ? { thread, mine: true } : { thread }
+    if (!mark.archived)
+      return send(
+        "agents.unarchive",
+        mark.closeId === undefined
+          ? target
+          : { thread, undo_close: mark.closeId }
+      )
+    return send(
+      "agents.archive",
+      mark.scope === "everyone" ? { thread, close: true } : target
+    )
+  }
   if ("pinned" in mark)
     return send("agents.pin", { thread, pinned: mark.pinned })
   if ("woke" in mark)
@@ -208,6 +238,10 @@ function commandOf(
   )
 }
 
+/** A Close on its way already has no Unarchive. Who closed it and when
+ * are the host's to say, never made up by this window (#3425). */
+export type Shown = ListedThread & { closing?: string }
+
 /**
  * `threads` as the Person made them: each with what is on its way of its
  * marks over what its host listed. A seen shows only on the turn it names
@@ -219,7 +253,7 @@ function commandOf(
 export function shown(
   threads: readonly ListedThread[],
   sendings: Sendings
-): readonly ListedThread[] {
+): readonly Shown[] {
   let changed = false
   const marked = threads.map((thread) => {
     const sending = sendings[thread.id]
@@ -230,22 +264,32 @@ export function shown(
   return changed ? marked : threads
 }
 
-function markedBy(thread: ListedThread, sending: Sending): ListedThread {
+function markedBy(thread: ListedThread, sending: Sending): Shown {
   let now = thread
   // Each drawn ahead of where the engine will say it stands (`ahead`).
   const seen = sending.seen && seenOf(thread, sending.seen.to)
   if (seen === null) now = ahead(without(now, "seen"), "unseen")
   else if (seen !== undefined && now.seen !== seen)
     now = ahead({ ...now, seen }, "seen")
-  // Unarchive brings it back from the reader's own Archive too (#3425).
-  if (sending.archived?.to === false)
-    now = ahead(without(without(now, "archived"), "hidden"), "unarchived")
-  else if (sending.archived && !archiveHolds(now))
+  const target = sending.archived?.to
+  // Reopen waits for the host's row. Until it arrives we cannot tell
+  // whether the next Archive should be personal.
+  const archive =
+    target?.scope === "everyone" && !target.archived ? undefined : target
+  if (archive && !archive.archived) {
+    // Undo of a personal archive must not undo someone else's Close.
+    const back = without(now, "hidden")
+    now =
+      archive.scope === "mine" && archiveHolds(back)
+        ? back
+        : ahead(without(back, "archived"), "unarchived")
+  } else if (archive && !archiveHolds(now)) {
+    const field = archive.scope === "mine" ? "hidden" : "archived"
     now = ahead(
-      // Archive takes the pin off on its host too (#3205).
-      without({ ...now, archived: { at: now.updated_at } }, "pinned"),
+      without({ ...now, [field]: { at: now.updated_at } }, "pinned"),
       "archived"
     )
+  }
   // A pin on its way is the latest of all, so it shows where it will
   // stand once the host says its moment: the last pinned is the last.
   if (sending.pinned?.to === false) now = without(now, "pinned")
@@ -257,7 +301,9 @@ function markedBy(thread: ListedThread, sending: Sending): ListedThread {
   const was = later?.woke_seen
   if (woke && later && was !== "dismissed" && was !== woke)
     now = { ...now, later: { ...later, woke_seen: woke } }
-  return now
+  return archive?.scope === "everyone"
+    ? { ...now, closing: sending.archived!.command }
+    : now
 }
 
 /** The seen `to` gives `thread` as its list holds it: the turn it names,

@@ -23,6 +23,8 @@ export type LineFacts = {
   harness: string
   /** The composer's Esc stops the turn that runs, which its line says. */
   escStops: boolean
+  /** The Task is closed for everyone, so a failed turn must wait too. */
+  closed: boolean
   /** Whether a command is on its way. */
   answering: boolean
   /** The Thread's Later, if it sleeps. */

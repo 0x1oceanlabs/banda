@@ -151,6 +151,11 @@ export function useSidebarKeys(
     const row = rows.get(key)
     if (!row) return
     const { listed } = row
+    if (
+      listed.archived === "closed" &&
+      (does === "archive" || does === "later" || does === "pin")
+    )
+      return
     const project = row.project.id
     const on = {
       card: at.closest("[data-row]") ?? at,

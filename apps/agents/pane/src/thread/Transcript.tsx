@@ -225,6 +225,7 @@ export function Transcript({
     lanes,
     name,
     harness: state.harness,
+    closed: writers.closed !== undefined,
     answering,
     escStops,
     later,

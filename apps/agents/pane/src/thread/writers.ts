@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import {
   decodeFact,
@@ -25,7 +25,15 @@ export function writersSource(
     ...list,
     apply: (state, event) => {
       const fact = decodeFact(event)
-      if (event.subject === thread && fact?.kind === "thread.kind")
+      // This Thread's dock follows Close and Reopen, even when another
+      // Person did it: their rights are not this reader's (#3425).
+      if (
+        event.subject === thread &&
+        (fact?.kind === "thread.kind" ||
+          fact?.kind === "thread.archived" ||
+          fact?.kind === "thread.unarchived" ||
+          fact?.kind === "thread.stands")
+      )
         return list.apply(state, event)
       if (!state.rows) return applyThreads(state, event)
       // From an engine that says each row whole (P4-5): who writes is the
@@ -51,28 +59,40 @@ export function writersSource(
 export function useWriters(
   engine: Engine,
   project: ProjectId,
-  thread: string | null
+  thread: string | null,
+  sideOf: string | undefined,
+  onReopen: () => void
 ): Listing {
+  // A side chat has no row. Its Task's Close and Reopen govern both
+  // chats, but the Task's writer and Later are still its own.
+  const task = sideOf ?? thread
   const source = useMemo(
-    () => (thread === null ? null : writersSource(engine, project, thread)),
-    [engine, project, thread]
+    () => (task === null ? null : writersSource(engine, project, task)),
+    [engine, project, task]
   )
   const live = useLive(engine, project, source)
   const threads = live.state === "ready" ? live.view.tasks : undefined
-  return useMemo(() => {
-    const listing: {
-      threads: Map<string, ListedThread>
-      self?: string
-      own?: ListedThread
-    } = {
-      threads: new Map(),
-    }
+  const writers = useMemo(() => {
+    const others = new Map<string, ListedThread>()
+    const listing: Listing = { threads: others }
     for (const one of threads ?? []) {
+      if (one.id === task && one.archived?.by !== undefined)
+        listing.closed = one
       if (one.id === thread) {
         listing.self = one.agent
         listing.own = one
-      } else listing.threads.set(one.agent, one)
+      } else others.set(one.agent, one)
     }
     return listing
-  }, [threads, thread])
+  }, [threads, thread, task])
+
+  // A chat read while closed has no Edit from here. Rewind is left out
+  // of thread.can, so on Reopen read the chat again, keeping its pages.
+  const closed = useRef<typeof source>(null)
+  useEffect(() => {
+    if (!threads || !source) return
+    if (closed.current === source && !writers.closed) onReopen()
+    closed.current = writers.closed ? source : null
+  }, [threads, source, writers.closed, onReopen])
+  return writers
 }

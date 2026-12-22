@@ -4,7 +4,7 @@ import { Toaster } from "@banda/ui/components/sonner"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { useMachine } from "@banda/ui/hooks/use-status"
 import { openProjects } from "@banda/ui/lib/projects"
-import { HostsContext, useStore } from "@banda/core/react"
+import { HostsContext, type RunHere, useStore } from "@banda/core/react"
 import { Watches } from "../calls/Watches"
 import { followCalls, newStores, nowOf } from "../calls/stores"
 import { LaterPicker } from "../sidebar"
@@ -226,13 +226,17 @@ export function Shell({
   // What is asked from outside the window, it does, as for its own.
   useAsked(parts, frame.open, engine)
   const runs = useRunsHere(parts)
+  const run = useCallback<RunHere>(
+    (id, args, onResult) => parts.run(id, args, undefined, onResult),
+    [parts]
+  )
   return (
     <KeysInForce.Provider value={keys}>
       <Kept
         stores={stores}
         here={here}
         tiled={{ store: tiling.store, aside, flow, menus, names: tiling.names }}
-        run={parts.run}
+        run={run}
         runs={runs}
       >
         <PhoneForm projects={projects} single={sides.single}>

@@ -39,7 +39,7 @@ import {
   type WindowApi,
 } from "@banda/ui/module"
 import { type Listed, paneOf } from "@banda/ui/pane"
-import { asleep } from "@banda/ui/status"
+import { asleep, may } from "@banda/ui/status"
 import {
   AlarmClockIcon,
   CircleDotIcon,
@@ -60,7 +60,7 @@ import { textOf } from "./answering"
 import { markdownOf } from "./copy"
 import { busy, MOVE } from "./moving"
 import { SHOW } from "./rows"
-import { actOf, mark } from "./sent"
+import { actOf, mark, type PersonMark } from "./sent"
 
 /** A Thread as an item action finds it: its Project, and how the lists
  * hold it. */
@@ -369,18 +369,25 @@ type Until = number | "done" | "someday"
  * 11). Put off, it is put away as an archived one is, its Panes closed; a
  * toast says till when, with Undo, which wakes it.
  */
-function putOff(window: WindowApi, at: At, until: Until, resume = false) {
+function putOff(window: WindowApi, at: At, until: Until, args?: Args) {
   const thread = at.listed.id as ThreadId
   const asked =
     until === "done"
       ? { thread }
       : until === "someday"
         ? { thread, someday: true }
-        : { thread, until, resume }
+        : typeof args?.resumeTurn === "string"
+          ? // An older host refuses this field (ADR 0183, decision 9).
+            // Never retry whichever turn happened to fail last (#5101).
+            { thread, until, resume_turn: args.resumeTurn }
+          : { thread, until, resume: args?.resume === true }
   reached(window, at, "Later")
     ?.command("agents.later", asked, at.project)
     .then(
       () => {
+        // Undo is bringing the card back. A late reply must not put
+        // it away again or offer another Undo (#3425).
+        if (args?.restore === true) return
         window.run("pane.put-away", { project: at.project, item: thread })
         toast(
           until === "done"
@@ -412,22 +419,29 @@ const later: ItemAction = {
   args: itemArgs({
     until: { number: "when it wakes, in milliseconds since 1970" },
     resume: { flag: "with until, its failed turn goes again then" },
+    resumeTurn: "with until, try only this failed turn again",
     done: { flag: "it sleeps until its turn ends" },
     someday: { flag: "it sleeps with no time, until something wakes it" },
+    restore: { flag: "on Undo, restore Later and keep the card open" },
   }),
+  // Only a Person can ask a failed turn to go on by itself (ADR 0074).
+  runsAsPerson: ["resume", "resumeTurn", "restore"],
   group: "other",
   does: "later",
   offered: ["pane", "menu"],
   // The picker takes the focus.
   later: true,
   row: (item, at) =>
-    asleep(item, at.now) ? null : { title: "Later…", icon: AlarmClockIcon },
+    item.archived === "closed" || asleep(item, at.now)
+      ? null
+      : { title: "Later…", icon: AlarmClockIcon },
   run: (window, args) => {
     const at = threadAt(window, args)
     if (!at) return
     const until = untilOf(args)
-    if (until !== undefined) putOff(window, at, until, args?.resume === true)
-    else
+    // Undo restores a Later after Reopen, while the row can still say Closed.
+    if (until !== undefined) putOff(window, at, until, args)
+    else if (at.listed.archived !== "closed")
       window.run("sidebar.later-picker", {
         project: at.project,
         item: at.listed.id,
@@ -495,23 +509,53 @@ const archive: ItemAction = {
   args: {
     ...itemArgs({
       archived: { flag: "true archives it, false brings it back" },
+      scope: "mine for a personal archive, everyone for Close or Reopen",
+      closeId: "the command ID of this Close or the Close to undo",
     }),
     required: ["archived"],
   },
+  // The Window sends a scope only for a Person's gesture (#3425).
+  runsAsPerson: ["scope"],
   group: "other",
   does: "archive",
   row: () => null,
-  run: (window, args) => {
+  run: (window, args, report) => {
     const at = threadAt(window, args)
     const archived = args?.archived
     if (!at || typeof archived !== "boolean") return
+    const { listed } = at
+    const scope = args?.scope
+    const closeId = args?.closeId
+    if (
+      closeId !== undefined &&
+      (scope !== "everyone" || typeof closeId !== "string")
+    )
+      return
+    if (scope !== undefined && scope !== "mine" && scope !== "everyone") return
+    if (
+      scope === "everyone" &&
+      archived &&
+      (listed.archived || !may(listed, "close"))
+    )
+      return
+    // A personal Undo may clear the reader's own mark even after
+    // somebody else closed it. Only an explicit Reopen clears Close.
+    if (listed.archived === "closed" && (archived || scope === undefined))
+      return
+    const mine = archived ? may(listed, "close") : listed.archived === "mine"
+    const change: PersonMark = {
+      archived,
+      scope: scope ?? (mine ? "mine" : undefined),
+      ...(closeId !== undefined && { closeId }),
+    }
     const thread = at.listed.id as ThreadId
     // A host away is sent no mark (decision 8): its Thread stays as it
     // was, Panes and all, and a toast says why.
-    const engine = reached(window, at, actOf({ archived }))
+    const engine = reached(window, at, actOf(change))
     if (!engine) return
     const goes = engine.status.state === "open"
-    void mark(engine, at.project, thread, { archived })
+    const sent = mark(engine, at.project, thread, change)
+    report?.(sent)
     // Its Group goes with it (#4249).
     if (archived && goes)
       window.run("pane.put-away", {
@@ -779,6 +823,7 @@ const side: ItemAction = {
     const at = threadAt(window, args)
     if (!at) return
     const { project, listed } = at
+    if (listed.archived === "closed") return
     const engine = reached(window, at, "Side chat")
     if (!engine) return
     const opened = openSide(

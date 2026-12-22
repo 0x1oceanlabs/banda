@@ -1,6 +1,15 @@
 import { createContext, useContext } from "react"
-import type { Args, Run } from "../run"
+import type { Args } from "../run"
 import type { Route } from "../route"
+
+/** A local caller can ask whether the action's host confirmed a write,
+ * as Undo of Close does. A refusal or no write answers false. The
+ * callback stays in this window, outside the JSON args (#5081). */
+export type RunHere = (
+  action: string,
+  args?: Args,
+  onResult?: (accepted: boolean) => void
+) => void
 
 /**
  * The Window's run (ADR 0087, decision 11): it acts with the Window's Here
@@ -9,7 +18,7 @@ import type { Route } from "../route"
  * and a Pane's own window one that hands each action to the Window
  * (#4122); outside them nothing runs, as in a test.
  */
-export const RunContext = createContext<Run>(() => undefined)
+export const RunContext = createContext<RunHere>(() => undefined)
 
 /**
  * Runs an action by its id, the Window's, the Tiling's or an App's, with
@@ -19,7 +28,7 @@ export const RunContext = createContext<Run>(() => undefined)
  * is, as a key does; none needs a Here of another Tile's, and none was
  * built.
  */
-export function useRun(): Run {
+export function useRun(): RunHere {
   return useContext(RunContext)
 }
 

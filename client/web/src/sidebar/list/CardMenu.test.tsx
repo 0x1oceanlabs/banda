@@ -230,3 +230,37 @@ test("Move to Project lists each other machine under its name, an away one with 
   expect(machinesTo([{ state: "live", projects: [] }])).toEqual([])
   expect(machinesTo(undefined)).toEqual([])
 })
+
+test("Close gets a group of its own only when offered, and there is no Unarchive for a closed Task (#3425)", () => {
+  const can = { archive: true, pin: true, delete: false, close: true }
+  const shared = entriesOf(
+    "turn",
+    { mark: "done", can },
+    { ...MOVES, pins: true }
+  )
+  expect(shared.slice(1, 4)).toEqual([["archive", "later"], ["close"], ["pin"]])
+  const closed = entriesOf(
+    "archived",
+    {
+      mark: "done",
+      archived: "closed",
+      can: { ...can, close: false, reopen: true },
+    },
+    MOVES
+  ).flat()
+  expect(closed).not.toContain("unarchive")
+  expect(closed).not.toContain("close")
+  // Held on a closed Task: the call can be read but the Task stays closed.
+  const held = entriesOf(
+    "turn",
+    { mark: "asking", archived: "closed", can },
+    { ...MOVES, pins: true }
+  ).flat()
+  expect(held).toContain("open")
+  for (const act of ["unarchive", "close", "archive", "later", "side", "pin"])
+    expect(held).not.toContain(act)
+  // Undo must not take a previous personal archive off.
+  expect(
+    entriesOf("archived", { mark: "done", archived: "mine", can }, MOVES).flat()
+  ).not.toContain("close")
+})

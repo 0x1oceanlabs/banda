@@ -62,6 +62,7 @@ import {
   AppWindowIcon,
   CircleDotIcon,
   CircleIcon,
+  CircleSlashIcon,
   Columns2Icon,
   CopyIcon,
   FolderInputIcon,
@@ -99,6 +100,7 @@ export type Entry =
   | "beside"
   | "window"
   | "archive"
+  | "close"
   | "unarchive"
   | "later"
   | "done"
@@ -141,7 +143,10 @@ export type Entry =
  */
 export function entriesOf(
   stand: Stand,
-  listed: Pick<Listed, "can" | "mark" | "seen" | "waitsOn" | "pinned" | "arc">,
+  listed: Pick<
+    Listed,
+    "can" | "mark" | "seen" | "waitsOn" | "pinned" | "arc" | "archived"
+  >,
   {
     moves,
     scratch,
@@ -173,8 +178,12 @@ export function entriesOf(
   // Archive only where its engine says it may be: never the main Arc, nor
   // what asks or works.
   const archives: Entry[] = may(listed, "archive") ? ["archive"] : []
-  const acts: Entry[] =
-    stand === "archived"
+  // A held message from an untrusted Project can call on a closed Task.
+  const closed = listed.archived === "closed"
+  const active = !closed && stand !== "archived"
+  const acts: Entry[] = closed
+    ? []
+    : stand === "archived"
       ? ["unarchive"]
       : stand === "later"
         ? ["wake", "later", ...waits]
@@ -182,7 +191,7 @@ export function entriesOf(
           ? ["later", "done", ...waits, "stop"]
           : [...archives, "later", ...waits, ...unread]
   const pin: Entry[] =
-    pins && stand !== "archived" && may(listed, "pin")
+    pins && active && may(listed, "pin")
       ? [listed.pinned === undefined ? "pin" : "unpin"]
       : []
   const naming: Entry[] = [
@@ -196,9 +205,10 @@ export function entriesOf(
     [
       "open",
       windows ? "window" : "beside",
-      ...(stand === "archived" ? [] : ["side" as const]),
+      ...(active ? ["side" as const] : []),
     ],
     acts,
+    active && may(listed, "close") ? ["close"] : [],
     pin,
     naming,
     ["copy", ...(outside ? ["folder" as const] : [])],
@@ -243,6 +253,7 @@ const LOOK: Readonly<
   beside: { title: "Open beside", icon: Columns2Icon, key: "beside" },
   window: { title: "Open in a new window", icon: AppWindowIcon, key: "beside" },
   archive: { title: "Archive", icon: ACT_LOOK.archive.icon, key: "archive" },
+  close: { title: "Close for everyone", icon: CircleSlashIcon },
   unarchive: {
     title: "Unarchive",
     icon: ACT_LOOK.unarchive.icon,
@@ -354,6 +365,7 @@ function Entries({
     beside: () => open("pane.beside", { project, pane: listed.pane }),
     window: () => open("pane.pop-out", { project, pane: listed.pane }),
     archive: () => actOn(row, "archive", on()),
+    close: () => actOn(row, "close", on()),
     unarchive: () => actOn(row, "unarchive", on()),
     // The picker takes the focus once the menu has gone.
     later: () => later(() => actOn(row, "later", on())),

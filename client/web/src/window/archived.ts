@@ -20,7 +20,7 @@ export function toggled(
   thing: string
 ): boolean | undefined {
   const listed = lists[project]?.find((row) => row.id === thing)
-  if (!listed) return undefined
+  if (!listed || listed.archived === "closed") return undefined
   if (listed.archived) return false
   return may(listed, "archive") ? true : undefined
 }

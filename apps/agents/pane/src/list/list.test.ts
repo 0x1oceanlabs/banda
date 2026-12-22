@@ -561,6 +561,16 @@ test("a Thread moved to another Project leaves this list, and the other reads it
   )
 })
 
+test("a live Later keeps the failed turn that goes again on waking (#5101)", () => {
+  const off = event(
+    "thread.later",
+    { thread: "t1", until: 5000, resume: "u1" },
+    { author: person, subject: "t1" }
+  )
+  const asleep = applyThreads(one, off)
+  expect(asleep.tasks[0].later?.resume).toBe("u1")
+})
+
 test("a Thread keeps its latest Later, and what woke it", () => {
   const later = event(
     "thread.later",
@@ -1038,6 +1048,23 @@ test("a Thread's own row is read again as it becomes an Arc or hears other Proje
   expect(became("t2")).toHaveProperty("tasks")
 })
 
+test("another Person closes this Task: the dock reads the reader's own right to reopen it (#3425)", () => {
+  const { engine } = rowEngine(async () => ({ at: 9, tasks: [] }))
+  const source = writersSource(engine, "p" as ProjectId, "t1")
+  const state = { ...three, rows: true, reader: "me" }
+  const stands = (subject: string) =>
+    source.apply(
+      state,
+      event(
+        "thread.stands",
+        { thread: subject, person: "anna", stands: { stand: "archived" } },
+        { subject }
+      )
+    )
+  expect(stands("t1")).not.toHaveProperty("tasks")
+  expect(stands("t2")).toBe(state)
+})
+
 test("a row read again takes its place by its time, then its ID, the latest first, with the Arcs' sum beside it", async () => {
   const arcs = { unread: 4, of: ["t1"] }
   const moved = { ...row("t1", 25), title: "moved" }
@@ -1171,8 +1198,13 @@ test("the reader's own mark folds as one that names no Person, and reads nothing
 
 test("a Task closed for everyone folds who closed it, and stays archived whatever comes after (#3425)", () => {
   const closed = of("thread.archived", { by: "p" })
-  const task = applyThreads(read, closed).tasks[0]
-  expect(task.archived).toEqual({ at: closed.at, by: "p" })
+  const task = applyThreads(read, {
+    ...closed,
+    source: { by: "call", command: "one" },
+  }).tasks[0]
+  expect(task.archived).toEqual({ at: closed.at, by: "p", close_id: "one" })
+  expect(listedOf(task, "").closeId).toBe("one")
+  expect(applyThreads(read, closed).tasks[0].archived?.by).toBe("p")
   expect(archiveHolds({ ...task, updated_at: closed.at + 1 })).toBe(true)
   const archived = applyThreads(read, of("thread.archived", {})).tasks[0]
   const later = { ...archived, updated_at: (archived.archived?.at ?? 0) + 1 }

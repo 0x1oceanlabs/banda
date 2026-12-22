@@ -302,5 +302,5 @@ export function useThread(
     },
     [engine, project, thread, change]
   )
-  return { ...live, readEarlier, readWhole }
+  return { ...live, readEarlier, readWhole, again }
 }

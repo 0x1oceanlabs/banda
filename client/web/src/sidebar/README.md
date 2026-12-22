@@ -77,6 +77,22 @@ Archives made while Undo shows share one toast and one Undo. The next
 archive after Undo, dismissal or timeout starts a new group. A late
 dismissal of the first group's toast leaves the next one alone (#5111).
 
+Where the Task's host offers `can.close`, Archive (S) takes the Task out
+of the reader's own list. Close for everyone is a separate menu item with
+no key (#3425). Undo remembers whose archive to take back, even for
+several cards at once. Undo of Close names its command ID. Only once
+the host confirms the same Close does the Window restore the card,
+its pin or its Later (#5081). After the hosts reply, the cards that
+were in front open in reverse order of removal. The first is in front
+again even if another machine answered last. Restoring Later keeps the
+card open and offers no second Undo. A scheduled retry names only
+the failed turn the Person chose (#5101). A host without that parameter
+refuses the retry. The Window reports it and never retries a different
+turn (ADR 0183, decision 9). A refused Close Undo
+restores nothing for that Task and leaves the other cards alone.
+A closed Task opens from Archive for reading. Only Reopen in its Thread
+brings it back, so its row offers no Unarchive.
+
 The Arcs' folder stands above every place there (ADR 0187, decision 6;
 #2742, rows 78, 90 and 91): a line an Arc, an `arc` block each, the main
 one first and bold, with its orb, its name and its count of unread

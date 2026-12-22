@@ -17,6 +17,9 @@ test("each place offers d10's acts, Later first (ADR 0098, decision 10)", () => 
   expect(acts("later", "idle")).toEqual(["wake"])
   expect(acts("later", "asking")).toEqual(["wake"])
   expect(acts("archived", "idle")).toEqual(["unarchive"])
+  expect(actsOf("archived", { mark: "idle", archived: "closed" })).toEqual([])
+  // A held message from an untrusted Project can call on a closed Task.
+  expect(actsOf("turn", { mark: "asking", archived: "closed" })).toEqual([])
 })
 
 test("a Woke card that asks again is never archived while it asks (decision 11)", () => {

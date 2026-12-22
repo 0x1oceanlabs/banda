@@ -1,5 +1,5 @@
 import { type Engine, Lost, type ProjectId, Refused } from "@banda/contract"
-import type { ThreadId, TurnId } from "@banda/contract/agents"
+import type { Item, ThreadId, TurnId, TurnView } from "@banda/contract/agents"
 import { Unreachable } from "@banda/core/react"
 import { expect, test, vi } from "vitest"
 
@@ -8,7 +8,10 @@ vi.mock("@banda/ui/components/sonner", () => ({
   toast: { warning: (words: string) => void said.warnings.push(words) },
 }))
 
-const { becameOf, rewindTo } = await import("./rewind")
+const putBack = vi.hoisted(() => vi.fn())
+vi.mock("../composer/drafts", () => ({ putBack }))
+
+const { becameOf, editWith, rewindTo } = await import("./rewind")
 
 const PROJECT = "0196f000-0000-7000-8000-000000000021" as ProjectId
 const THREAD = "0196f000-0000-7000-8000-000000000001" as ThreadId
@@ -93,4 +96,23 @@ test("a rewind whose answer was lost went once its turn left its own Task, and d
   expect(becameOf(unsure, THREAD, turns())).toBe("went")
   // Sent on in its Task: another window's rewind later is not this one.
   expect(becameOf(unsure, THREAD, turns("a", TURN, last, "b"))).toBe("stayed")
+})
+
+test("an edit needs a box, and an edit underway keeps the message if a Close takes its box away (#3425)", async () => {
+  const box = { putBack: vi.fn() }
+  const composer: { current: typeof box | null } = { current: box }
+  const turn = { id: TURN } as TurnView
+  const body = { kind: "message", text: "keep me", images: [{ id: "i" }] }
+  const message = { body } as Item
+  const rewind = vi.fn(async () => true)
+  await editWith(null, composer, rewind, turn, message)
+  expect(rewind).not.toHaveBeenCalled()
+
+  const editing = editWith(THREAD, composer, rewind, turn, message)
+  composer.current = null
+  await editing
+  expect(box.putBack).not.toHaveBeenCalled()
+  expect(putBack).toHaveBeenCalledWith(THREAD, body.text, body.images)
+  await editWith(THREAD, composer, rewind, turn, message)
+  expect(rewind).toHaveBeenCalledTimes(1)
 })

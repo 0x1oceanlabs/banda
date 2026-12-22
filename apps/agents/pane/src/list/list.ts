@@ -477,6 +477,7 @@ function applied(state: ThreadList, event: Event): ThreadList {
         by: event.author,
         until: fact.payload.until,
         someday: fact.payload.someday,
+        resume: fact.payload.resume,
       }
       return change(state, event, (thread) =>
         ahead({ ...thread, later }, "later")
@@ -517,7 +518,10 @@ function applied(state: ThreadList, event: Event): ThreadList {
       // Closed for everyone, it says who closed it.
       const field = archiveField(fact.payload)
       const { by } = fact.payload
-      const at = by === undefined ? { at: event.at } : { at: event.at, by }
+      const at =
+        by === undefined
+          ? { at: event.at }
+          : { at: event.at, by, close_id: event.source?.command }
       // An archive takes the pin off (#3205).
       return change(state, event, (thread) =>
         ahead(without({ ...thread, [field]: at }, "pinned"), "archived")

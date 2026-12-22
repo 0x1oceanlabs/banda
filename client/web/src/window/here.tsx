@@ -16,7 +16,7 @@ import {
   HostsContext,
   KeptHere,
   type KeptHosts,
-  type Run,
+  type RunHere,
   RunContext,
   RunsContext,
   type Runs,
@@ -243,7 +243,7 @@ export function Kept({
   stores: Stores
   here: HereStore
   tiled: Tiled
-  run: Run
+  run: RunHere
   runs?: Runs
   children: ReactNode
 }) {

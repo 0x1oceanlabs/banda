@@ -51,7 +51,7 @@ export function Queue({
     busy: boolean
     reader: ImageReader
   }) {
-  const why = whyWaits(now, held, name)
+  const why = writers.closed ? undefined : whyWaits(now, held, name)
   const sendNow =
     now === "takes_over"
       ? undefined
@@ -63,7 +63,7 @@ export function Queue({
       : `${waiting.length} messages wait`
   return (
     <div className="flex flex-col gap-2">
-      {held && (
+      {held && !writers.closed && (
         <Trace>
           <TraceLine>
             <TraceIcon>
@@ -92,7 +92,7 @@ export function Queue({
           <li key={one.item.id}>
             <WaitingMessage
               waiting={one}
-              steerable={steerable}
+              steerable={steerable && !writers.closed}
               why={why}
               sendNow={sendNow}
               busy={busy}

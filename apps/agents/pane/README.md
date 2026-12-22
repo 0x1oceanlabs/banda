@@ -9,6 +9,17 @@ button together. `Meta` in `entries/parts/Messages.tsx` draws both writers'
 reactions and controls. A reply gets its controls when the Agent finishes
 writing it. A long request keeps its toggle available even at rest.
 
+`thread/MessageDock.tsx` puts Reopen where the message box was while a
+Task is closed for everyone (#3425). The Task's own row gives the closer
+and time. Its reader's `can.reopen` alone offers the button. The main
+chat and its side chats follow that same row when another Person closes
+or reopens the Task. Drafts and queued messages stay put. Try again and
+Continue return when the Task reopens. A chat read while closed gets its
+turns again on Reopen, including the right to edit from a message that
+`thread.can` leaves out.
+`list/sent.ts` sends the reader's archive with `mine`, Close with `close`,
+and Reopen with neither. An older host offers neither Close nor Reopen.
+
 ## Where things live
 
 | Folder | What |

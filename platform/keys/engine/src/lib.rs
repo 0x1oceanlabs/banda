@@ -1107,6 +1107,40 @@ mod tests {
             );
             assert!(may_act(WHOLE, person, act).is_ok(), "{act:?}");
         }
+        // Only a Person schedules a retry or takes back a Close.
+        for (id, arg, args) in [
+            (
+                "task.later",
+                "resume",
+                json!({ "until": 7000, "resume": true }),
+            ),
+            (
+                "task.later",
+                "resumeTurn",
+                json!({ "until": 7000, "resumeTurn": "u" }),
+            ),
+            (
+                "task.later",
+                "restore",
+                json!({ "someday": true, "restore": true }),
+            ),
+            (
+                "agents.archive-task",
+                "scope",
+                json!({ "scope": "everyone", "archived": false }),
+            ),
+        ] {
+            let act = acted(id, args);
+            let refused = may_act(WHOLE, agent, &act).unwrap_err();
+            assert_eq!(refused.code, Code::Forbidden, "{act:?}");
+            assert!(
+                refused
+                    .message
+                    .starts_with(&format!("Only your Person runs {id} with {arg}:")),
+                "{refused:?}"
+            );
+            assert!(may_act(WHOLE, person, &act).is_ok(), "{act:?}");
+        }
         // An Agent still binds the Composer's keys for its Person.
         let send = Bind {
             scope: Some("composer".to_owned()),

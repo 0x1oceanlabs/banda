@@ -12,10 +12,10 @@
  */
 import type { ProjectId } from "@banda/contract"
 import { toast } from "@banda/ui/components/sonner"
-import type { Run } from "@banda/core/react"
+import type { RunHere } from "@banda/core/react"
 import type { Args } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
-import { asleep } from "@banda/ui/status"
+import { asleep, may } from "@banda/ui/status"
 import { itemActionOf } from "../../window/items"
 
 /** One step that puts back what an archive changed: what it does, by
@@ -29,6 +29,8 @@ export type Archived = {
   listed: Listed
   steps: readonly Step[]
   front?: true
+  scope?: "mine" | "everyone"
+  closeId?: string
 }
 
 /** How `listed` sleeps at `now`, as the Later that puts it back to sleep
@@ -37,7 +39,11 @@ function sleepOf(listed: Listed, now: number): Args | undefined {
   const later = listed.later
   if (!later || !asleep(listed, now)) return undefined
   if (later.someday) return { someday: true }
-  return later.until === undefined ? { done: true } : { until: later.until }
+  if (later.until === undefined) return { done: true }
+  return {
+    until: later.until,
+    ...(later.resume && { resumeTurn: later.resume }),
+  }
 }
 
 /** What takes back the archive of `listed`, as it stood just before, at
@@ -48,16 +54,30 @@ export function archivedOf(
   project: ProjectId,
   listed: Listed,
   now: number,
-  front = false
+  front = false,
+  closeId?: string
 ): Archived {
   const slept = sleepOf(listed, now)
+  // Remember whose archive it was. The row can change before Undo.
+  const scope = closeId ? "everyone" : may(listed, "close") ? "mine" : undefined
   return {
     project,
     listed,
     ...(front && { front: true as const }),
+    ...(scope && { scope }),
+    ...(closeId && { closeId }),
     steps: [
-      { does: "archive", args: { archived: false } },
-      ...(slept ? [{ does: "later" as const, args: slept }] : []),
+      {
+        does: "archive",
+        args: {
+          archived: false,
+          ...(scope && { scope }),
+          ...(closeId && { closeId }),
+        },
+      },
+      ...(slept
+        ? [{ does: "later" as const, args: { ...slept, restore: true } }]
+        : []),
       ...(listed.pinned === undefined
         ? []
         : [{ does: "pin" as const, args: { pinned: true } }]),
@@ -73,36 +93,100 @@ const LASTS = 6000
  * still dismiss its ID while the next group is already on screen. */
 let shown: { id: string | number; all: readonly Archived[] } | undefined
 
+/** One Undo can include several kinds. Say what it will undo. */
+function summary(all: readonly Archived[]): string {
+  const count = (scope: Archived["scope"], verb: string, whose = "") => {
+    const n = all.filter((one) => one.scope === scope).length
+    return n === 0 ? "" : `${verb}${n === 1 ? "" : ` ${n}`}${whose}`
+  }
+  return [
+    count(undefined, "Archived"),
+    count("mine", "Archived", " for you"),
+    count("everyone", "Closed", " for everyone"),
+  ]
+    .filter(Boolean)
+    .join(" · ")
+}
+
 /** Tells of archives in the toast, whose Undo then takes them back with
  * the others it tells of, by their Threads' Apps' item actions. */
-export function toldArchived(run: Run, done: readonly Archived[]): void {
+export function toldArchived(
+  run: RunHere,
+  done: readonly Archived[],
+  itemNow: (project: ProjectId, item: string) => Listed | undefined
+): void {
   if (done.length === 0) return
   const told = [...(shown?.all ?? []), ...done]
-  const count = told.length > 1 ? ` ${told.length}` : ""
   const forget = () => {
     if (shown?.id === id) shown = undefined
   }
-  const id = toast(`Archived${count}`, {
+  const id = toast(summary(told), {
     id: shown?.id,
     duration: LASTS,
     action: {
       label: "Undo",
       onClick: () => {
         if (shown?.id !== id) return
-        const all = shown.all
+        // The host checks the same Close in its transaction (#5081).
+        // Here skip the card, Later and pin as well when we know it changed.
+        const all: Archived[] = []
+        let stale = false
+        for (const one of shown.all) {
+          const now = itemNow(one.project, one.listed.id)
+          if (one.closeId && one.closeId !== now?.closeId) {
+            stale = true
+          } else if (now?.archived === "closed" && !one.closeId) {
+            // My mark can still come off, with no change to the closed Task.
+            if (one.scope === "mine")
+              all.push({
+                ...one,
+                front: undefined,
+                steps: one.steps.slice(0, 1),
+              })
+          } else all.push(one)
+        }
         forget()
-        for (const { project, listed, steps } of all)
-          for (const { does, args } of steps) {
-            const action = itemActionOf(listed, does)
-            if (action) run(action.id, { project, item: listed.id, ...args })
+        if (stale) toast("This Task has changed since you closed it.")
+        const cards = new Set<Archived>()
+        let left = all.length
+        const returned = (one: Archived, accepted: boolean) => {
+          if (accepted && one.front) cards.add(one)
+          if (--left > 0) return
+          // The first archived opens last, in front, regardless of
+          // the order in which the machines replied (#3425).
+          for (const card of all.toReversed()) {
+            if (cards.has(card))
+              run("pane.pick", {
+                project: card.project,
+                pane: card.listed.pane,
+                group: true,
+              })
           }
-        // The cards in front open again, as their rows' clicks open them,
-        // the first archived last, in front, as it was before them all. A
-        // Task the Person opened since gives way to it.
-        for (const { project, listed } of all
-          .filter((one) => one.front)
-          .reverse())
-          run("pane.pick", { project, pane: listed.pane, group: true })
+        }
+        for (const one of all) {
+          const { project, listed, steps } = one
+          const take = (
+            { does, args }: Step,
+            reply?: (accepted: boolean) => void
+          ) => {
+            const action = itemActionOf(listed, does)
+            if (!action) return reply?.(false)
+            const target = { project, item: listed.id, ...args }
+            if (reply) run(action.id, target, reply)
+            else run(action.id, target)
+          }
+          if (one.closeId) {
+            // The local list can still show that Close after another
+            // Person reopened it. Only restore what the host took back.
+            take(steps[0]!, (accepted) => {
+              if (accepted) for (const step of steps.slice(1)) take(step)
+              returned(one, accepted)
+            })
+          } else {
+            for (const step of steps) take(step)
+            returned(one, true)
+          }
+        }
       },
     },
     onDismiss: forget,

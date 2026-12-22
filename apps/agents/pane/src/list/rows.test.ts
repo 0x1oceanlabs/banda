@@ -294,6 +294,23 @@ test("a Thread is archived while its host's archive holds: nothing happened sinc
   expect(listedOf(done, "").archived).toBeUndefined()
 })
 
+test("a closed Task still holds a message from an untrusted Project (#3425)", () => {
+  const held = thread({
+    asking: [{ item: "q", title: "?", held: "A message" }],
+    stands: ASKS,
+  })
+  const closed = { ...held, archived: { at: 9, by: "p1", close_id: "c1" } }
+  expect(listedOf(closed, "")).toMatchObject({
+    mark: "asking",
+    archived: "closed",
+    closeId: "c1",
+  })
+  expect(listedOf({ ...held, closing: "c1" }, "")).toMatchObject({
+    archived: "closed",
+    closeId: "c1",
+  })
+})
+
 test("a put-off Thread lists its Later, and whether its Person saw it wake", () => {
   const person = { kind: "person", id: "p1" } as const
   const later = { at: 1, by: person, until: 9 }
@@ -301,6 +318,8 @@ test("a put-off Thread lists its Later, and whether its Person saw it wake", () 
     at: 1,
     until: 9,
   })
+  const retry = thread({ later: { ...later, resume: "u1" } })
+  expect(listedOf(retry, "").later).toEqual({ at: 1, until: 9, resume: "u1" })
   const seen = thread({ later: { ...later, woke_seen: "dismissed" } })
   expect(listedOf(seen, "Claude").later).toEqual({
     at: 1,
@@ -472,4 +491,14 @@ test("an Arc lists that it is one, whether it is the main one, and its engine's 
   expect(
     listedOf(thread({ kind: "arc", main: true, unread: 3 }), "Claude").arc
   ).toEqual({ main: true, unread: 3 })
+})
+
+test("the reader's own archive is distinct, and Close holds even after news (#3425)", () => {
+  const own = thread({ hidden: { at: 5 } })
+  expect(listedOf(own, "").archived).toBe("mine")
+  const both = { ...own, archived: { at: 6, by: "anna" }, updated_at: 8 }
+  expect(listedOf(both, "")).toMatchObject({
+    archived: "closed",
+    archivedAt: 6,
+  })
 })

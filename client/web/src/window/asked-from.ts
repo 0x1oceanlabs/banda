@@ -17,7 +17,8 @@ function clickedIn(shell: Shell, from: string): Shell {
     // Kept from Quick Look, it opens as from this tile too.
     peek: (pane, project, how) => shell.peek(pane, project, { from, ...how }),
     // An action it runs in turn, as `file.attach` a Task's, runs so too.
-    run: (action, args, by) => shell.run(action, args, by ?? from),
+    run: (action, args, by, ...then) =>
+      shell.run(action, args, by ?? from, ...then),
   }
 }
 

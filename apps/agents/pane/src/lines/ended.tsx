@@ -25,7 +25,7 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
   const { turn } = line
   const { answering: busy, later } = facts
   const { acts } = useThreadAround()
-  const again = turn.can.retry
+  const again = turn.can.retry && !facts.closed
   const onRetry = again ? () => acts.retry(turn) : undefined
   const failure = turn.failure
   // One whose Harness declined its Person's command broke nothing: a

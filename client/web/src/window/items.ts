@@ -41,14 +41,16 @@ export const archiving: ItemAction<Shell> = {
   does: "archive",
   offered: ["menu"],
   row: (item) =>
-    item.archived
-      ? { title: "Unarchive thread", icon: ArchiveRestoreIcon }
-      : {
-          title: "Archive thread",
-          icon: ArchiveIcon,
-          // Where its engine says it may not be.
-          ...(may(item, "archive") ? {} : { off: true }),
-        },
+    item.archived === "closed"
+      ? null
+      : item.archived
+        ? { title: "Unarchive thread", icon: ArchiveRestoreIcon }
+        : {
+            title: "Archive thread",
+            icon: ArchiveIcon,
+            // Where its engine says it may not be.
+            ...(may(item, "archive") ? {} : { off: true }),
+          },
   run: (shell, args) => {
     const at = itemOf(shell, args)
     if (!at) return
