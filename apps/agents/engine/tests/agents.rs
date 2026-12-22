@@ -14519,6 +14519,9 @@ async fn a_side_chat_keeps_links_to_its_task_local_when_both_move() {
             .unwrap();
     }
     work.rests(&side).await;
+    // The first tell starts a second turn on the Task. Both tabs
+    // must be at rest before the move takes its snapshot.
+    work.until(&task, settled(2)).await;
     assert_eq!(
         sent_named(&work.thread(&side).await),
         [(None, None), (None, None)]
