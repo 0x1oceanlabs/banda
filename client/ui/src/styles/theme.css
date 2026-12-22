@@ -228,9 +228,8 @@
   --tile-shadow: 0 0 #0000;
   --panel-shadow: 0 0 #0000;
   --bar-rule: transparent;
-  /* The sidebar floats over the Strip's left: the Strip's columns start
-     past it, and scroll on under it. */
-  --sidebar-width: 16rem;
+  /* The edge previews a drag over the width kept by the Window. */
+  --sidebar-width: var(--sidebar-preview, var(--sidebar-kept, 16rem));
   --sidebar-inset: 0px;
   /* The Agent's column in the new window's card, beside its Panes
      (#2742, row 35): 42% of the card, never under 340 px nor over 600.

@@ -5640,7 +5640,12 @@ test("the sidebar's edge drags its width, which the card follows and the window 
   await edge.dblclick()
   await expect.poll(width).toBe(256)
   await edge.focus()
+  // A press without a drag must not undo the width kept by a key (#5054).
+  await edge.hover()
+  await page.mouse.down()
   await page.keyboard.press("ArrowRight")
+  await expect.poll(width).toBe(272)
+  await page.mouse.up()
   await expect.poll(width).toBe(272)
 
   // Its foot, icons with no words beside them: the gear and the view
