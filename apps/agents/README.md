@@ -1373,10 +1373,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `by`, the Person who closed it, and it is closed for each reader
   whatever their own archive (`latest`). Nothing new takes it out
   (`holds`, `marks::back`). A message sent into it is refused at the one
-  door, `sending::send`, but an answer to what its Agent asked; so are a
+  door (`sending::may_take`), but an answer to what its Agent asked. None
+  waits in it for a yes: `held::hold` asks the same, and one that holds a
+  message is closed once its Person answered. `marks::open` refuses a
   Later, a retry, its Person's Go on, a move, a side chat and an Edit
-  (`agents.may_rewind`, before its files go back): `marks::open`, which
-  refuses a side chat of it too, as that would run its session
+  (`agents.may_rewind`, before its files go back), and refuses a side chat
+  of it too, as that would run its session
   (`marks::shut`); what a side chat already runs or holds, and a fork,
   stay its own. Their turns offer no Retry, Edit nor steer
   (`queue::answer`): the turn rules know them closed (`TurnFacts::closed`)

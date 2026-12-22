@@ -11892,6 +11892,75 @@ async fn a_message_from_a_project_not_trusted_waits_for_the_persons_yes() {
     assert_eq!(inbound().await.unwrap()["projects"][0]["says"], "refuse");
 }
 
+/// A Task closed for everyone holds no message for a yes it would refuse
+/// (#5077): its sender, of a Project not trusted, is told, and the Task
+/// asks no one. Reopened, it holds one again.
+#[tokio::test]
+async fn a_closed_task_holds_no_message_from_a_project_not_trusted() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (_, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let trust = json!({ "project": work.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+    // Another Person wrote what it has, or it is no one's to close.
+    let store = root
+        .path()
+        .join(".data/projects")
+        .join(home.project.to_string())
+        .join("project.sqlite3");
+    let sql = rusqlite::Connection::open(store).unwrap();
+    let [ann, me] = [Participant::Person(PersonId::new()), home.person()]
+        .map(|person| serde_json::to_string(&person).unwrap());
+    let hers = "UPDATE agents_items SET author = ?1 WHERE thread = ?2 AND author = ?3";
+    let wrote = sql.execute(hers, [&ann, b.as_str().unwrap(), &me]);
+    assert_eq!(wrote.unwrap(), 1);
+    drop(sql);
+    let close = || {
+        let close = json!({ "thread": b, "close": true });
+        home.call(home.person(), "agents.archive", close)
+    };
+    close().await.unwrap();
+
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    let send = || work.call(agent_of(&va), "agents.send", ask.clone());
+    let refused = send().await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict);
+    assert!(
+        refused.message.contains("closed for everyone"),
+        "{refused:?}"
+    );
+    // Nor a quiet word, which would ask its Person too.
+    let mut word = ask.clone();
+    word["quiet"] = json!(true);
+    let quiet = work.call(agent_of(&va), "agents.tell", word).await;
+    assert_eq!(quiet.unwrap_err().code, Code::Conflict);
+    let listed = home.listed(&b).await;
+    assert!(listed.asking.is_empty() && listed.is_archived());
+
+    // Reopened, it holds one, and is not closed over it until its Person
+    // answered.
+    home.archive(home.person(), &b, false).await.unwrap();
+    assert!(home.listed(&b).await.can.unwrap().close);
+    // Nor over one a side chat of it holds, which is closed with it.
+    let side = home.side_chat(&b).await.unwrap();
+    home.finish(Some(&side), "aside").await;
+    for to in [&b, &side] {
+        let mut ask = ask.clone();
+        ask["thread"] = to.clone();
+        let held = work.call(agent_of(&va), "agents.send", ask).await.unwrap();
+        assert_eq!(held["held"], json!(true));
+        assert!(!home.listed(&b).await.can.unwrap().close);
+        assert_eq!(close().await.unwrap_err().code, Code::Conflict);
+        let refuse = json!({ "item": held["item"], "choice": "refuse" });
+        let answers = home.call(home.person(), "agents.answer", refuse);
+        answers.await.unwrap();
+    }
+    close().await.unwrap();
+}
+
 /// A message held for a day with no answer is let go (ADR 0166, decision
 /// 3): its sender is told, and the Question closes.
 #[tokio::test]

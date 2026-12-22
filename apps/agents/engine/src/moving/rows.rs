@@ -393,7 +393,7 @@ impl ThreadRows {
     pub fn with_own_or_none(mut self, column: &str, text: Option<String>) -> ThreadRows {
         use rusqlite::types::Value;
         if let Some(own) = self.0.first_mut()
-            && let Some(at) = own.columns.iter().position(|named| named == column)
+            && let Some(at) = own.at(column)
             && let Some(row) = own.rows.first_mut()
         {
             row[at] = text.map_or(Value::Null, Value::Text);
@@ -428,10 +428,11 @@ impl ThreadRows {
     /// These rows with the Thread's queue held by its move
     /// ([`store::HELD_BY_MOVE`]), when a turn waits in it and no one else
     /// held it, or its Person's `words` for the move come with it (#4779),
-    /// which let their own hold go; and whether they are so. A Thread arrives so where it moves: the
-    /// turns that wait start only once it left where it was, as its queue
-    /// is let go there, and a Person lets it go when that word never came.
-    /// One that moves on before it came is held so still.
+    /// which let their own hold go; and whether they are so. A Thread
+    /// arrives so where it moves: the turns that wait start only once it
+    /// left where it was, as its queue is let go there, and a Person lets
+    /// it go when that word never came. One that moves on before it came
+    /// is held so still.
     pub fn held_while_carried(mut self, words: bool) -> (ThreadRows, bool) {
         use rusqlite::types::Value;
         let queued = Value::Text(store::queued_word());
@@ -445,7 +446,7 @@ impl ThreadRows {
         let mut held = false;
         if waits
             && let Some(own) = self.0.first_mut()
-            && let Some(at) = own.columns.iter().position(|named| named == "held")
+            && let Some(at) = own.at("held")
             && let Some(row) = own.rows.first_mut()
             // The words let a queue its Person held go, as a message of
             // theirs does, once the Task left where it was.
@@ -460,7 +461,7 @@ impl ThreadRows {
     /// The text of the Thread's own row's `column`, if it has one.
     pub fn own(&self, column: &str) -> Option<&str> {
         let own = self.0.first()?;
-        let at = own.columns.iter().position(|named| named == column)?;
+        let at = own.at(column)?;
         match own.rows.first()?.get(at)? {
             rusqlite::types::Value::Text(text) => Some(text),
             _ => None,
@@ -477,8 +478,7 @@ impl ThreadRows {
         let here = json(&person)?;
         let whole = serde_json::to_value(person).map_err(Error::from)?;
         for table in &mut self.0 {
-            let column = |name: &str| table.columns.iter().position(|named| named == name);
-            let (author, body) = (column("author"), column("body"));
+            let (author, body) = (table.at("author"), table.at("body"));
             for row in &mut table.rows {
                 if let Some(Value::Text(author)) = author.and_then(|at| row.get_mut(at))
                     && matches!(serde_json::from_str(author), Ok(Participant::Person(_)))
@@ -685,8 +685,7 @@ impl ThreadRows {
         use rusqlite::types::Value;
         let items = self.0.iter().filter(|table| table.table == "agents_items");
         items.flat_map(|table| {
-            let at = |name: &str| table.columns.iter().position(|named| named == name);
-            let (author, body) = (at("author"), at("body"));
+            let (author, body) = (table.at("author"), table.at("body"));
             table.rows.iter().filter_map(move |row| {
                 let text = |at: Option<usize>| match row.get(at?)? {
                     Value::Text(text) => Some(text.as_str()),
