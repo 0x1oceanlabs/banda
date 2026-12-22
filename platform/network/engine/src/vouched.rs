@@ -49,16 +49,17 @@ pub(crate) enum Latest {
     Taken(String, Keys),
 }
 
-/// The relay an invitation's link goes through, and what is known of its
+/// Whether an invitation's link at the relay lets a new device in, by its
 /// pass there (`Paired::relay_for_link`).
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct ForLink {
-    pub(crate) at: String,
-    /// It is known to lack the pass: its link lets no new device in.
-    pub(crate) refuses: bool,
-    /// It refuses, or most likely does, as it has not said and is told no
-    /// such pass: a door's link is handed before its own.
-    pub(crate) after_doors: bool,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LetsIn {
+    /// It took the pass, or goes by no list of the network's; or it has
+    /// yet to say, and is told the pass.
+    Yes,
+    /// It has yet to say, and is told no such pass.
+    Unlikely,
+    /// It is known to lack the pass.
+    No,
 }
 
 impl Latest {
@@ -331,14 +332,7 @@ impl Paired {
         &self,
         pass: Option<PassKey>,
         started: tokio::time::Instant,
-    ) -> Option<ForLink> {
-        let link = |at, refuses, after_doors| {
-            Some(ForLink {
-                at,
-                refuses,
-                after_doors,
-            })
-        };
+    ) -> Option<(String, LetsIn)> {
         let mut named = self.0.relay.get()?.clone();
         let mut told = self.0.invitations.told.subscribe();
         let mut invitations = self.0.invitations.changed.subscribe();
@@ -351,16 +345,18 @@ impl Paired {
                 .and_then(crate::log::relay_said)?;
             let url = reqwest::Url::parse(&at).ok()?;
             if !may_tell(&url) {
-                return link(at, false, false);
+                return Some((at, LetsIn::Yes));
             }
             // One dropped, or left out for room, is on no list to wait for.
             let now = self.vouches();
             let left_out = pass.is_some_and(|pass| !now.passes.contains(&pass));
             if now.too_large().is_some() || left_out {
-                let last = told.borrow();
-                let no_list = matches!(&*last, Latest::NoList(of) if *of == at);
-                let refuses = last.lacks(&at, pass.as_ref());
-                return link(at, refuses, !no_list);
+                let lets_in = match &*told.borrow() {
+                    Latest::NoList(of) if *of == at => LetsIn::Yes,
+                    last if last.lacks(&at, pass.as_ref()) => LetsIn::No,
+                    _ => LetsIn::Unlikely,
+                };
+                return Some((at, lets_in));
             }
             let ready = told.wait_for(|last| match last {
                 Latest::Pending => false,
@@ -371,11 +367,15 @@ impl Paired {
                     origin == &at && pass.is_none_or(|pass| keys.passes.contains(&pass))
                 }
             });
+            let unsaid = match pass {
+                Some(_) => LetsIn::Yes,
+                None => LetsIn::Unlikely,
+            };
             tokio::select! {
                 biased;
-                _ = tokio::time::sleep_until(by) => return link(at, false, pass.is_none()),
+                _ = tokio::time::sleep_until(by) => return Some((at, unsaid)),
                 changed = named.changed() => if changed.is_err() {
-                    return link(at, false, pass.is_none());
+                    return Some((at, unsaid));
                 },
                 // A dropped pass, or one crowded out by another device,
                 // may never appear on any list.
@@ -383,7 +383,7 @@ impl Paired {
                 _ = devices.changed() => continue,
                 last = ready => {
                     let lacks = last.is_ok_and(|last| last.lacks(&at, pass.as_ref()));
-                    return link(at, lacks, lacks);
+                    return Some((at, if lacks { LetsIn::No } else { LetsIn::Yes }));
                 }
             }
         }
@@ -730,22 +730,16 @@ mod tests {
         let told = &arc.0.invitations.told;
         told.send_replace(Latest::Taken(at.clone(), arc.vouches()));
         let lacks = timeout(soon, read).await.unwrap();
-        let said = |lacks| {
-            Some(ForLink {
-                at: at.clone(),
-                refuses: lacks,
-                after_doors: lacks,
-            })
-        };
-        assert_eq!(lacks, said(true));
+        assert_eq!(lacks, Some((at.clone(), LetsIn::No)));
         told.send_replace(Latest::NoList(at.clone()));
         let read = arc.relay_for_link(pass, Instant::now());
-        assert_eq!(timeout(soon, read).await.unwrap(), said(false));
+        let listless = timeout(soon, read).await.unwrap();
+        assert_eq!(listless, Some((at.clone(), LetsIn::Yes)));
         // Left out, and no word from the relay yet: the door's comes first,
         // and nothing is said to be refused (#5174).
         told.send_replace(Latest::Pending);
         let read = arc.relay_for_link(pass, Instant::now());
-        let unsaid = timeout(soon, read).await.unwrap().unwrap();
-        assert!(!unsaid.refuses && unsaid.after_doors);
+        let unsaid = timeout(soon, read).await.unwrap();
+        assert_eq!(unsaid, Some((at, LetsIn::Unlikely)));
     }
 }

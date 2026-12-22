@@ -118,6 +118,34 @@ async function shown(node: React.ReactNode) {
   return root
 }
 
+/** The dialog of a device's invitation to arc, whose links are those of
+ * `link`, as a window that knows `relay` for arc's draws it. */
+async function invited(
+  link: Omit<Link, "secret">,
+  relay: string | undefined,
+  own = false
+) {
+  const arc = machine([MAC], {
+    secret: "s".repeat(43),
+    host_key: "h".repeat(43),
+    id: "invited",
+    until: Date.now() + 5 * 60_000,
+    by: MAC.id,
+    ...link,
+  })
+  await shown(
+    <InviteDialog
+      at={{ engine: arc.engine, name: "arc" }}
+      others={[]}
+      relay={relay}
+      own={own}
+      onClose={() => {}}
+    />
+  )
+  await act(async () => {})
+  return [...document.querySelectorAll("[data-invite]")].at(-1)!
+}
+
 /** The code of `text` as it is drawn, by itself. */
 async function codeOf(text: string) {
   await shown(
@@ -414,24 +442,10 @@ test("an invitation whose first link is the door's, as its relay lacks its pass,
   const says =
     "The code and the link open only on a device that shares a tailnet with arc."
   for (const links of [[LINK, relayLink], [LINK]]) {
-    const arc = machine([MAC], {
-      secret: "s".repeat(43),
-      host_key: "h".repeat(43),
-      id: "door-first",
-      until: Date.now() + 5 * 60_000,
-      links,
-      by: MAC.id,
-    })
-    await shown(
-      <InviteDialog
-        at={{ engine: arc.engine, name: "arc" }}
-        others={[]}
-        relay={links.length > 1 ? relay : undefined}
-        onClose={() => {}}
-      />
+    const dialog = await invited(
+      { links },
+      links.length > 1 ? relay : undefined
     )
-    await act(async () => {})
-    const dialog = [...document.querySelectorAll("[data-invite]")].at(-1)!
     expect(dialog.textContent).toContain(LINK)
     expect(dialog.textContent).not.toContain(relayLink)
     expect(dialog.textContent?.includes(says)).toBe(links.length > 1)
@@ -447,29 +461,8 @@ test("a link the relay refuses, of a machine that serves no door, warns as it is
     links: string[],
     relay_refuses: boolean | undefined,
     own: boolean,
-    says: string | undefined = relay
-  ) => {
-    const arc = machine([MAC], {
-      secret: "s".repeat(43),
-      host_key: "h".repeat(43),
-      id: "refused",
-      until: Date.now() + 5 * 60_000,
-      links,
-      relay_refuses,
-      by: MAC.id,
-    })
-    await shown(
-      <InviteDialog
-        at={{ engine: arc.engine, name: "arc" }}
-        others={[]}
-        relay={says}
-        own={own}
-        onClose={() => {}}
-      />
-    )
-    await act(async () => {})
-    return [...document.querySelectorAll("[data-invite]")].at(-1)!.textContent
-  }
+    says = relay
+  ) => (await invited({ links, relay_refuses }, says, own)).textContent
   const cannot = "A new device cannot open this link over the internet."
   const any = "It reaches the machine from any network"
   const mine = await drawn([relayLink], true, false)
