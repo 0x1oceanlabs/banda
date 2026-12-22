@@ -1187,12 +1187,21 @@ impl Module for Browser {
     /// machine's tabs its Agent opened, and a tab no one used for the
     /// machine's minutes closes too.
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
+        // What its listener has to give from the run before is what came
+        // after its cursor: one at or before the head now, and not late,
+        // it acked.
+        // Unread, none is. Only the listener knows its cursor, and says no
+        // more of it than `late`.
+        let before = project.position_at(i64::MAX).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "the browser did not read its log's head");
+            0
+        });
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
         let (asks, write) = (self.machine.asks.clone(), self.machine.write.clone());
         let go = self.machine.go();
         let heard = heard.await?;
         asks.opened(&project);
-        tokio::spawn(asks.follow(heard, write, self.machine.setups(), go));
+        tokio::spawn(asks.follow(heard, before, write, self.machine.setups(), go));
         let ends = project.listen(machine::ENDS, project.hears(machine::ENDS)?);
         tokio::spawn(self.machine.clone().follow_ends(ends.await?));
         let panes = project.listen(machine::PANES, project.hears(machine::PANES)?);
