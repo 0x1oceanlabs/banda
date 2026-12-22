@@ -318,32 +318,71 @@ test("the first message waits for a new Account while the same Task stays open (
 })
 
 test("the phone's own Send follows Close and Reopen without changing the open Task (#3425)", async () => {
-  const told = said()
-  const { tell, sent, root } = await drawn(
+  const place = said()
+  const told = { ...place, writes: { ...place.writes, tabs: "front" as const } }
+  const { tell, sent, root, asked } = await drawn(
     told,
     THREAD,
     Promise.resolve({
       at: 1,
       starts: { id: "fake", default: "fake", fallback: false },
     }),
-    (method) =>
-      method === "agents.tasks"
-        ? ({
-            at: 1,
-            tasks: [
-              {
-                id: "t1",
-                agent: "a",
-                harness: "fake",
-                title: "Work",
-                updated_at: 1,
-                asking: [],
-              },
-            ],
-          } satisfies ThreadList)
-        : undefined
+    (method) => {
+      if (method === "agents.task")
+        return {
+          // Read while closed, before the list sees it open at 1.
+          at: 0,
+          task: { id: "t1", title: "Work", harness: "fake" },
+          items: [
+            {
+              id: "m",
+              turn: "u",
+              at: 0,
+              author: { kind: "person", id: "anna" },
+              body: { kind: "message", text: "hello", images: [] },
+            },
+          ],
+          turns: [
+            {
+              id: "u",
+              message: "m",
+              state: "done",
+              by_person: true,
+              can: { fork: true, rewind: false },
+            },
+          ],
+          now: "starts",
+          settings: { mode: "supervised", plan: false, options: {} },
+          offer: {
+            options: [],
+            plans: false,
+            slash_commands: [],
+            skills: [],
+            no_images: false,
+          },
+          held: false,
+        }
+      if (method === "agents.tasks")
+        return {
+          at: 1,
+          tasks: [
+            {
+              id: "t1",
+              agent: "a",
+              harness: "fake",
+              title: "Work",
+              updated_at: 1,
+              asking: [],
+            },
+          ],
+        } satisfies ThreadList
+    }
   )
   const [send] = told.writes.takes.mock.calls[0]!
+  // No Close or Reopen fact will come for the gap between the reads.
+  const edit = () =>
+    document.querySelector<HTMLButtonElement>('[aria-label="Edit from here"]')
+  expect(edit()?.disabled).toBe(false)
   const close: Event = {
     id: "e2",
     seq: 2,
@@ -356,10 +395,15 @@ test("the phone's own Send follows Close and Reopen without changing the open Ta
     payload: { thread: "t1", by: "anna" },
   }
   await act(async () => tell(close))
+  expect(edit()).toBeNull()
   expect(told.writes.asking).toHaveBeenLastCalledWith(true)
   expect(await send("keep me")).toEqual({
     unsent: "Reopen this Task to write in it.",
   })
+  expect(await send("/side keep it")).toEqual({
+    unsent: "Reopen this Task to write in it.",
+  })
+  expect(asked).not.toContain("agents.side_chat")
   expect(sent).not.toHaveBeenCalled()
   await act(async () =>
     tell({
@@ -372,6 +416,7 @@ test("the phone's own Send follows Close and Reopen without changing the open Ta
     })
   )
   expect(told.writes.asking).toHaveBeenLastCalledWith(false)
+  expect(edit()?.disabled).toBe(false)
   expect(told.writes.takes).toHaveBeenCalledTimes(1)
   await act(async () => void send("keep me"))
   expect(sent).toHaveBeenCalledExactlyOnceWith(

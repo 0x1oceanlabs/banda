@@ -329,8 +329,9 @@ export function apply(state: ThreadState, event: Event): ThreadState {
  * before says no `now`. A turn whose `can` stays the same stays the same
  * object.
  */
-function withCan(state: ThreadState): ThreadState {
-  const counted = state.turns.filter((turn) => turn.state !== "withdrawn")
+export function withCan(state: ThreadState): ThreadState {
+  const opening = state.turns.find((turn) => turn.state !== "withdrawn")
+  const seen = new Set<string>()
   const works = state.turns.some((turn) => turn.state === "running")
   const anyWaits = state.turns.some((turn) => turn.state === "queued")
   // Fork and rewind wait for any sub-agent or Crew at work (ADR 0103).
@@ -338,20 +339,21 @@ function withCan(state: ThreadState): ThreadState {
     state.subagents.some(atWork) ||
     state.crews.some((crew) => crew.state === "working")
   const turns = state.turns.map((turn) => {
-    const its = counted.filter((t) => t.message === turn.message)
+    const first = !seen.has(turn.message)
+    if (turn.state !== "withdrawn") seen.add(turn.message)
     const waits = turn.state === "queued"
     const free = !works && !lanes && !waits && turn.state !== "withdrawn"
     // Its Agent goes back to nothing it does not remember (#4733), but to
     // before the Task's first message, where a session starts anew.
     const fork = free && !turn.forgotten
-    const back = free && (!turn.forgotten || counted[0]?.id === turn.id)
+    const back = free && (!turn.forgotten || opening?.id === turn.id)
     // Whether a Person opened it, as the engine says (#2285); where an
     // engine from before says none, whether a Person wrote its message.
     const byPerson =
       turn.by_person ??
       state.items.find((item) => item.id === turn.message)?.author.kind ===
         "person"
-    const rewind = back && !anyWaits && byPerson && its[0]?.id === turn.id
+    const rewind = back && !anyWaits && byPerson && first
     // An engine from before says no `now` and never says `can` again:
     // nothing of the queue is offered there, where it would go stale.
     const said = state.now === undefined ? NOTHING : turn.can

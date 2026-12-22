@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import {
   decodeFact,
@@ -7,8 +7,8 @@ import {
   type ThreadList,
   withOwn,
 } from "@banda/contract/agents"
-import { type Source, useLive } from "@banda/ui/hooks/use-live"
-import { type Listing } from "./state"
+import { type Live, type Source, useLive } from "@banda/ui/hooks/use-live"
+import { type Listing, type ThreadState, withCan } from "./state"
 import { applyThreads, placed, threadsSource } from "../list/list"
 
 /** The list as `useWriters` follows it. Who writes stays as a rewind
@@ -60,39 +60,47 @@ export function useWriters(
   engine: Engine,
   project: ProjectId,
   thread: string | null,
-  sideOf: string | undefined,
-  onReopen: () => void
+  chat: Live<ThreadState>
 ): Listing {
   // A side chat has no row. Its Task's Close and Reopen govern both
   // chats, but the Task's writer and Later are still its own.
-  const task = sideOf ?? thread
+  const task = chat.state === "ready" ? (chat.view.sideOf ?? thread) : thread
   const source = useMemo(
     () => (task === null ? null : writersSource(engine, project, task)),
     [engine, project, task]
   )
   const live = useLive(engine, project, source)
   const threads = live.state === "ready" ? live.view.tasks : undefined
-  const writers = useMemo(() => {
+  const { writers, open } = useMemo(() => {
     const others = new Map<string, ListedThread>()
     const listing: Listing = { threads: others }
+    let open = false
     for (const one of threads ?? []) {
-      if (one.id === task && one.archived?.by !== undefined)
-        listing.closed = one
+      if (one.id === task) {
+        if (one.archived?.by !== undefined) listing.closed = one
+        else open = true
+      }
       if (one.id === thread) {
         listing.self = one.agent
         listing.own = one
       } else others.set(one.agent, one)
     }
-    return listing
+    return { writers: listing, open }
   }, [threads, thread, task])
 
-  // A chat read while closed has no Edit from here. Rewind is left out
-  // of thread.can, so on Reopen read the chat again, keeping its pages.
-  const closed = useRef<typeof source>(null)
+  // Rewind is left out of thread.can. Work it out on Reopen and on
+  // each fresh read of an open chat: Reopen may have fallen between
+  // reading the chat (closed) and its Task's row (already open).
+  const change = chat.state === "ready" ? chat.change : undefined
   useEffect(() => {
-    if (!threads || !source) return
-    if (closed.current === source && !writers.closed) onReopen()
-    closed.current = writers.closed ? source : null
-  }, [threads, source, writers.closed, onReopen])
+    if (!open) return
+    change?.((state) =>
+      // An older engine has no Close. One rewindable message also
+      // means the chat was already open when its turns were read.
+      state.now === undefined || state.turns.some((turn) => turn.can.rewind)
+        ? state
+        : withCan(state)
+    )
+  }, [open, change])
   return writers
 }

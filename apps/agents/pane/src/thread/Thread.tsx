@@ -184,7 +184,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     whenBackActions,
     newArc,
   } = session
-  const writers = useWriters(engine, project, thread, state?.sideOf, live.again)
+  const writers = useWriters(engine, project, thread, live)
   const closed = writers.closed !== undefined
   // On this machine too, while its own engine is out of reach (ADR 0124);
   // and a new Arc's, till it has a Project to hear.
