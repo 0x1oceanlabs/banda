@@ -29,7 +29,12 @@ const host = (key: string, name: string) =>
   ({ name: key, named: { ...cloud, name }, state: { ssh: key } }) as Shown
 
 /** Connect may find the machine long before its first welcome. */
-function adding(first: Status, here: Named = cloud, hosts: Shown[] = []) {
+function adding(
+  first: Status,
+  here: Named = cloud,
+  hosts: Shown[] = [],
+  renewed?: boolean
+) {
   const stop = vi.fn()
   const command = vi.fn(async () => ({}))
   let hear: (status: Status) => void = () => {}
@@ -44,7 +49,7 @@ function adding(first: Status, here: Named = cloud, hosts: Shown[] = []) {
   const get = vi.fn(() => hosts)
   const hereNow = vi.fn(() => here)
   const kept = { get, hereNamed: { get: hereNow } } as unknown as KeptHosts
-  const result = settleAdded(engine, "arc", kept)
+  const result = settleAdded(engine, "arc", kept, renewed)
   return { result, hear, stop, command, get, hereNow }
 }
 
@@ -71,6 +76,12 @@ test("a late welcome settles beside the current machines, without counting itsel
     ],
   ])
   expect(add.stop).toHaveBeenCalledTimes(1)
+})
+
+test("a listed machine whose pairing an invitation renewed keeps its name and icon (#5166)", async () => {
+  const add = adding(welcome, cloud, [host("box", "Cloud")], true)
+  expect(await add.result).toEqual({ settled: { named: cloud } })
+  expect(add.command).not.toHaveBeenCalled()
 })
 
 test("a machine removed after Connect stops occupying its name and icon", async () => {

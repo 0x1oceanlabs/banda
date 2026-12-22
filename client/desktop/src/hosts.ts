@@ -29,6 +29,7 @@ import {
   doorWords,
   type EngineAt,
   type HostEntry,
+  type Joined,
   type HostState,
   type HostTest,
 } from "@banda/core"
@@ -70,19 +71,26 @@ import {
 import { OwnEngine } from "./engine"
 import { Program, versionOf } from "./program"
 import {
+  hostKeyOf,
+  isAnothersDoor,
+  provedAlong,
+  provedBy,
+  provedIn,
+  provedKept,
+  provedLast,
+  unproved,
+  whereOf,
+} from "./proved"
+import {
   type Door,
   keep,
   type Link,
   type Listed,
   ownOf,
-  provedBy,
-  provedKept,
-  unproved,
   type Run,
   type Tell,
   type Times,
   TIMES,
-  whereOf,
 } from "./routes"
 import {
   addedAs,
@@ -173,8 +181,6 @@ type Kept = {
   readonly relay?: string
   readonly link: Link
   readonly address?: EngineAt
-  /** The machine that proved it removed this device on this go. */
-  readonly revokedBy?: string
   readonly go: number
   readonly next?: Deferred.Deferred<void>
 }
@@ -276,7 +282,7 @@ export class Hosts extends Context.Service<
     readonly join: (
       machine: { door: string; hostKey: string; device: string; name: string },
       handed: Effect.Effect<void, Refused>
-    ) => Effect.Effect<HostEntry, Refused>
+    ) => Effect.Effect<Joined, Refused>
     /** Takes the machines this device's own machine says it was handed
      * (`network.machines`; ADR 0152, decision 6; handed.ts), as a browser
      * does, and checks each as another machine's word: each reached at
@@ -379,7 +385,7 @@ export class Hosts extends Context.Service<
           proved,
           provedHere: {},
           // One handed claims no key (`provedBy`): the file's alone.
-          reached: Effect.sync(() => fileHosts.map(whereOf)),
+          reached: Effect.sync(() => fileHosts),
           dial: engine.dial,
           bring: engine.bring,
           hold: engine.hold,
@@ -417,6 +423,9 @@ export class Hosts extends Context.Service<
         /** What host `name` was handed by, where its machine's engine
          * hands it: a row of the file or none. */
         const handedOf = (name: string) => handedAs.get(name)
+        /** Whether host `name` is one of `hosts.toml`'s. */
+        const inFile = (name: string) =>
+          fileHosts.some((one) => one.name === name)
         /** The names the machines handed were given (`joinedOf`). */
         const named: Named = new Map()
         /** The hosts to reach (`joinedOf`), and what each handed was
@@ -435,37 +444,28 @@ export class Hosts extends Context.Service<
             list.find((one) => one.name === name)
           )
 
-        /** Refuse a duplicate before dialling or spending an invitation.
-         * Only a link from the machine that removed this device can
-         * renew its pairing in the same row. */
-        const adding = (
-          door: string,
-          hostKey: string,
-          invited: boolean,
-          answer?: { was?: string; device: string }
-        ) =>
+        /** The host that is the machine at `door`, or of `hostKey`, as it
+         * is kept and handed now; none where none is. */
+        const listed = (door: string, hostKey: string) =>
           Effect.gen(function* () {
-            const already =
-              addedAs(fileHosts, door, hostKey, run) ??
+            const name =
+              addedAs(fileHosts, door, hostKey, provedKept(run))?.name ??
               [...handedAs].find(
                 ([, at]) => at.door === door || at.hostKey === hostKey
               )?.[0]
-            if (already === undefined) return
-            const row = yield* keptOf(already)
-            const at = handedAs.get(already)
-            if (invited && row && (!at || at.hostKey === hostKey)) {
-              // The list can carry the new pairing before the page
-              // returns it. Only that very ID can finish this join.
-              if (answer && at?.device !== answer.was) {
-                if (at?.device === answer.device) return row
-              } else if (row.revokedBy === hostKey) return row
+            if (name === undefined) return
+            const row = yield* keptOf(name)
+            const at = handedOf(name)
+            return {
+              name,
+              row,
+              at,
+              hostKey: row ? hostKeyOf(row, at, provedKept(run)) : at?.hostKey,
+              filed: inFile(name),
             }
-            return yield* new Refused({
-              message: `That machine is added already: it is ${already}.`,
-            })
           })
 
-        const joining = invitations(run, adding)
+        const joining = invitations(run, listed)
 
         /** Keeps `host` reached, until the layer's scope closes or it goes
          * from `hosts.toml`; `stopped`, it first waits for the page to start
@@ -477,8 +477,8 @@ export class Hosts extends Context.Service<
                 list.map((one) => (one.name === host.name ? to(one) : one))
               )
             const tell: Tell = {
-              set: (link, address, revokedBy) =>
-                change((one) => ({ ...one, link, address, revokedBy })),
+              set: (link, address) =>
+                change((one) => ({ ...one, link, address })),
               begin: (next, link = { state: "connecting" }) =>
                 change((one) => ({
                   name: one.name,
@@ -596,17 +596,20 @@ export class Hosts extends Context.Service<
         )
 
         /** Changes `hosts.toml` as `edit` makes its text (`rewrite`), its
-         * mode kept, then reads it as any change; gives what `edit` says
-         * of it. */
+         * mode kept, then reads it as any change, once `first` is done with
+         * what `edit` says of it; gives that. */
         const change = <A>(
-          edit: (text: string) => { text: string; value: A } | { why: string }
+          edit: (text: string) => { text: string; value: A } | { why: string },
+          first: (made: A) => Effect.Effect<void> = () => Effect.void
         ) =>
           lock.withPermit(
             Effect.suspend(() => {
               const done = rewrite(file, edit)
               return "why" in done
                 ? Effect.fail(new Refused({ message: done.why }))
-                : Effect.as(reread, done.value)
+                : first(done.value).pipe(
+                    Effect.andThen(Effect.as(reread, done.value))
+                  )
             })
           )
 
@@ -630,9 +633,6 @@ export class Hosts extends Context.Service<
           return Effect.asVoid(rejoin)
         }
 
-        /** Whether host `name` is one of `hosts.toml`'s. */
-        const inFile = (name: string) =>
-          fileHosts.some((one) => one.name === name)
         /** As `handedOf`, where host `name` has no row in the file. */
         const handedOnly = (name: string) =>
           inFile(name) ? undefined : handedOf(name)
@@ -647,6 +647,19 @@ export class Hosts extends Context.Service<
             Stream.runHead,
             Effect.timeoutOption(times.answer),
             Effect.map(Option.flatten)
+          )
+        /** `handedNow`, or why there is none. */
+        const listedNow = (hostKey: string) =>
+          Effect.flatMap(
+            handedNow(hostKey),
+            Option.match({
+              onSome: (one) => Effect.succeed(one),
+              onNone: () =>
+                new Refused({
+                  message:
+                    "This machine's engine kept it, but this window has not heard so yet. It shows once it does.",
+                }),
+            })
           )
         /** Writes `row`, the machine of `hostKey`, to `hosts.toml` once
          * `first` is done: refused before anything where the file would
@@ -683,10 +696,7 @@ export class Hosts extends Context.Service<
         )
 
         const seen = (list: readonly Kept[]): HostState[] => {
-          // The host key each proved, by what it goes by.
-          const proved = Object.fromEntries(
-            Object.entries(provedKept(run)).map(([key, at]) => [at, key])
-          )
+          const proved = provedLast(provedKept(run))
           return list.map((kept) => {
             const { name, ssh, door, banda, relay, link } = kept
             const by = handedOf(name)
@@ -801,26 +811,34 @@ export class Hosts extends Context.Service<
             ),
           join: ({ door, hostKey, device, name }, handAtDoor) =>
             Effect.gen(function* () {
-              const { row, relayed } = yield* joining.take(
+              const { renews, relayed } = yield* joining.take(
                 door,
                 hostKey,
                 device
               )
-              if (row) {
+              if (renews) {
                 // A new pairing of the same machine. Keep its other
                 // road, name and ssh settings, and retry this hold.
-                const by = handedOf(row.name)
+                const { row, was: by } = renews
+                // One written by hand is found by its door alone, which
+                // this may change: by its key from now on.
+                if (inFile(row.name)) yield* provedIn(row, hostKey, run)
+                const at = isAnothersDoor(row.door, hostKey, handed)
+                  ? undefined
+                  : row.door
                 yield* run.hand({
                   name: row.name,
                   host_key: hostKey,
                   device,
-                  door: relayed ? (by?.door ?? row.door) : door,
+                  door: relayed ? (by?.door ?? at) : door,
                   relay: relayed ? door : (by?.relay ?? row.relay),
                 })
                 // An older engine can say live before the new list.
                 // Keep the ID it just took for this hand alone. A list
                 // received meanwhile can have other roads or a newer ID.
-                if (by?.hostKey === hostKey && by.device !== device)
+                // A row by ssh goes by the ID ssh heard until the door
+                // says it removed (#5166): the engine's list tells then.
+                if (row.ssh === undefined && by && by.device !== device)
                   yield* heard(
                     handed.map((one) =>
                       one.handed?.hostKey === hostKey &&
@@ -830,8 +848,20 @@ export class Hosts extends Context.Service<
                     )
                   )
                 yield* run.again(hostKey)
-                const { name, ssh, door: direct, relay, banda } = row
-                return { name, ssh, door: direct, relay, banda }
+                // By the name it has now, where the list gave its own to
+                // another machine or to none meanwhile.
+                const now = handedOf(row.name)
+                const same = now ? now.hostKey === hostKey : inFile(row.name)
+                const named = same ? row : yield* listedNow(hostKey)
+                const { ssh, door: direct, relay, banda } = row
+                return {
+                  name: named.name,
+                  ssh,
+                  door: direct,
+                  relay,
+                  banda,
+                  renewed: true as const,
+                }
               }
               if (relayed) {
                 // This machine's engine keeps its pairing, and its row its
@@ -856,22 +886,21 @@ export class Hosts extends Context.Service<
                 )
               }
               // Heard first, so its coming is not missed.
-              const listed = yield* Effect.forkScoped(handedNow(hostKey))
+              const listing = yield* Effect.forkScoped(listedNow(hostKey))
               yield* handAtDoor
-              const one = yield* Fiber.join(listed)
-              if (Option.isNone(one))
-                return yield* new Refused({
-                  message:
-                    "This machine's engine kept it, but this window has not heard so yet. It shows once it does.",
-                })
-              return { name: one.value.name, door }
+              return { name: (yield* Fiber.join(listing)).name, door }
             }).pipe(Effect.scoped),
           hand: (machines) => Effect.suspend(() => heard(handedFrom(machines))),
           set: (name, to) =>
             Effect.suspend(() => {
               const at = handedOnly(name)
-              if (at === undefined)
-                return change((text) => setOf(text, name, to))
+              if (at === undefined) {
+                const was = fileHosts.find((one) => one.name === name)
+                return change(
+                  (text) => setOf(text, name, to),
+                  (made) => provedAlong(was, made, handed, run)
+                )
+              }
               const { door } = at
               if (door === undefined)
                 return Effect.fail(

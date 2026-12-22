@@ -12,15 +12,8 @@ import { dirname, join } from "node:path"
 import type { Machine, Was } from "@banda/contract/network"
 import { type Refused, writeWhole } from "@banda/desktop-kit"
 import { Console, Effect, Option } from "effect"
-import {
-  DEVICE,
-  type Door,
-  HOST_KEY,
-  type Listed,
-  provedBy,
-  type Run,
-  whereOf,
-} from "./routes"
+import { provedBy, provedKept, whereOf, wheresOf } from "./proved"
+import { DEVICE, type Door, HOST_KEY, type Listed, type Run } from "./routes"
 
 /** What a build before #3045's 4c-2b kept of a machine in
  * `host-doors.json`, under what its row goes by. */
@@ -88,9 +81,9 @@ const doorsWas = (
  * by, under its door, as it was joined there before it got an ssh
  * address, or under its name, as joined through its relay. */
 const pairingOf = (kept: Record<string, DoorWas>, row: Listed) =>
-  kept[whereOf(row)] ??
-  (row.door === undefined ? undefined : kept[row.door]) ??
-  (row.relay === undefined ? undefined : kept[row.name])
+  wheresOf(row)
+    .map((at) => kept[at])
+    .find((was) => was !== undefined)
 
 /** What this device is at `host`'s machine, for this machine's engine to
  * bring it by ssh as: what the engine handed it, or until the move is
@@ -164,7 +157,9 @@ export const moved = (
       const door = was.door ?? row.door
       const relay = row.relay ?? was.relay
       if (door === undefined && relay === undefined) continue
-      if (!(yield* provedBy(row, was.hostKey, run))) continue
+      // What was kept of it before proves nothing anew.
+      const kept = provedKept(run)[was.hostKey] === whereOf(row)
+      if (!kept && !(yield* provedBy(row, was.hostKey, run))) continue
       const machine: Machine = {
         name: row.name,
         host_key: was.hostKey,

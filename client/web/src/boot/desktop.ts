@@ -25,6 +25,7 @@ import {
   HERE,
   type HereDevice,
   type HostEntry,
+  type Joined,
   type HostState,
   type HostTest,
   type PoppedAsk,
@@ -265,7 +266,7 @@ export const device = {
       door: string
       hostKey: string
       device: string
-    }): Promise<HostEntry> => desktop()?.hostJoin(machine) ?? elsewhere(),
+    }): Promise<Joined> => desktop()?.hostJoin(machine) ?? elsewhere(),
     /** Takes the machines this device's own machine says it was handed,
      * in a browser: it keeps them for its next start, and one with a door
      * the page was not served for is reached once it is served again. The

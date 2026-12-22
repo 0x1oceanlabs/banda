@@ -14,6 +14,7 @@ export {
   type HostEntry,
   type HostState,
   type HostTest,
+  type Joined,
   type NotLetIn,
   type PoppedAsk,
   follow,

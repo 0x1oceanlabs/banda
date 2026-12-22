@@ -640,6 +640,27 @@ impl Paired {
         Ok(())
     }
 
+    /// The door of `now` let the window of `key` in as this device: the
+    /// rows that brought it go by this one from now on, no more by one
+    /// ssh heard before a new pairing, in this run also where it cannot
+    /// be written (#5166).
+    pub(crate) fn brought_anew(&self, key: &str, now: &Machine) -> Result<(), Refusal> {
+        let other = |one: &Brought| {
+            one.key == key && one.host_key == now.host_key && one.device != now.device
+        };
+        if !self.0.brought.lock().unwrap().iter().any(other) {
+            return Ok(());
+        }
+        let _changing = self.0.changing.lock().unwrap();
+        let mut brought = self.0.brought.lock().unwrap().clone();
+        for one in brought.iter_mut().filter(|one| other(one)) {
+            one.device = now.device;
+        }
+        *self.0.brought.lock().unwrap() = brought.clone();
+        self.0.kept.send_modify(|kept| *kept += 1);
+        keep_json(&self.0.brought_file, &brought).map_err(internal)
+    }
+
     /// Keeps `was`, which a window from before kept of row `name`, where
     /// nothing is kept of that row yet.
     fn adopts(&self, name: &str, seed: &Seed, was: Was) -> Result<(), Refusal> {

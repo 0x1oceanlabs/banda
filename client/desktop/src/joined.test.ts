@@ -39,3 +39,52 @@ test("a second machine handed by its relay alone under one name is numbered by t
   )
   expect(hosts.map(({ name }) => name)).toEqual(["away", "away-2"])
 })
+
+test("a row is reached by what the machine its address proved last was handed, whichever was handed last (#5166)", () => {
+  const [old, now] = ["a", "b"].map((one) => one.repeat(43)) as [string, string]
+  const run = {
+    proved: undefined,
+    provedHere: { [old]: "devbox", [now]: "devbox" },
+  } as unknown as Run
+  const handed = handedFrom([
+    machine("devbox", "a", { relay }),
+    machine("devbox", "b", { relay }),
+  ])
+  const file = [{ name: "devbox", ssh: "devbox" }]
+  for (const list of [handed, handed.toReversed()]) {
+    const { hosts, handedAs } = joinedOf(file, list, run)
+    expect(hosts.map(({ name }) => name)).toEqual(["devbox"])
+    expect(handedAs.get("devbox")?.hostKey).toBe(now)
+  }
+  // A door alone proves nothing anew: the last handed is there.
+  const door = "https://devbox.example.ts.net"
+  const at = handedFrom([
+    machine("devbox", "a", { door }),
+    machine("devbox", "b", { door }),
+  ])
+  const proved = { provedHere: { [old]: door } } as unknown as Run
+  const { handedAs } = joinedOf([{ name: "devbox", door }], at, proved)
+  expect(handedAs.get("devbox")?.hostKey).toBe(now)
+})
+
+test("a key proved at an ssh address is that row's, not the one's by that name (#5194)", () => {
+  const run = {
+    proved: undefined,
+    provedHere: { ["a".repeat(43)]: "arc" },
+  } as unknown as Run
+  const named = { name: "arc", ssh: "box", relay }
+  const handed = handedFrom([machine("arc", "a", { relay })])
+  const { handedAs } = joinedOf(
+    [named, { name: "far", ssh: "arc" }],
+    handed,
+    run
+  )
+  expect([...handedAs.keys()]).toEqual(["far"])
+  // With no such row it is the one joined through its relay, given an ssh
+  // address since.
+  expect([...joinedOf([named], handed, run).handedAs.keys()]).toEqual(["arc"])
+  // Another machine answers at that address: this one is a host of its own.
+  run.provedHere["b".repeat(43)] = "box"
+  const { hosts } = joinedOf([named], handed, run)
+  expect(hosts.map(({ name }) => name)).toEqual(["arc", "arc-2"])
+})

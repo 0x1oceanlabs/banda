@@ -371,13 +371,11 @@ impl Goes {
 /// paired first, after which its network vouches for it (ADR 0177,
 /// decision 6). One that `goes` apart from its own network may be a
 /// member's device there, which no engine here knows (ADR 0179, decision
-/// 15; #4970). It is told to remove the machine only once an admin has
-/// seen it is not paired: on a guess, that would give up a pairing that
-/// still works. An invitation is refused as one that is not there, with
-/// no key to put in a list: only its machine's owner's own has a pass
-/// (`Paired::vouches`), so the words say what to do by whose the machine
-/// is (#5168). Where iroh-relay's own list refused it, the key is put in
-/// that list by hand.
+/// 15; #4970). A new invitation pairs it again, in its row (#5166). An
+/// invitation is refused as one that is not there, with no key to put in
+/// a list: only its machine's owner's own has a pass (`Paired::vouches`),
+/// so the words say what to do by whose the machine is (#5168). Where
+/// iroh-relay's own list refused it, the key is put in that list by hand.
 fn refused(relay: &RelayUrl, reason: &str, goes: Goes) -> Refusal {
     let at = relay.host_str().unwrap_or("The relay");
     if crate::vouched::unknown(relay, reason) {
@@ -391,7 +389,7 @@ fn refused(relay: &RelayUrl, reason: &str, goes: Goes) -> Refusal {
                 "That machine does not let this device in through the internet yet. If this \
                  device is still paired there, it comes in over a tailnet the two share. An \
                  admin of that machine sees in its Settings → Devices whether it is; if it is \
-                 not, remove the machine here and ask for a new invitation.",
+                 not, ask for a new invitation.",
             ),
             Goes::Invited => Refusal::not_found(
                 "That machine does not take this invitation through the internet. If the machine \
@@ -1265,7 +1263,7 @@ pub(crate) mod tests {
             device: DeviceId::new(),
         };
         let seed = Seed([9; 32]);
-        let (reach, _) = here
+        let ((reach, _), _) = here
             .go_as(
                 &Revokes,
                 &machine,
@@ -1660,7 +1658,7 @@ pub(crate) mod tests {
             relay: Some(url.to_string()),
             device: DeviceId::new(),
         };
-        let (reach, _) = here
+        let ((reach, _), _) = here
             .go_as(
                 &Revokes,
                 &machine,

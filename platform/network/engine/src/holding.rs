@@ -35,7 +35,7 @@
 
 use crate::by_row::{ByRow, Came, Wanted};
 use crate::dialled::{DialledTeam, Seed, TeamAt};
-use crate::going::{At, Attempt, Gone, HELD_LONG, Hello, Pinged, Reach, Welcomed, reach_of};
+use crate::going::{At, Gone, HELD_LONG, Hello, Left, Pinged, Reach, Welcomed, reach_of};
 use crate::handed::Said;
 use crate::road::Road;
 use crate::ssh::Line;
@@ -304,7 +304,7 @@ struct Holding {
 /// What a go of a hold came to: its one go's end, or ssh's session, where
 /// that was there first.
 enum Went {
-    Go(Result<(Reach, Option<Box<dyn Welcomed>>), Refusal>),
+    Go(Result<Left, Refusal>),
     Ssh(Came),
 }
 
@@ -378,7 +378,7 @@ impl Holding {
                 self.left = None;
                 return self.live_by_ssh(record, line, session, &machine, why).await;
             }
-            Went::Ssh(Came::Revoked { asked, why }) => {
+            Went::Ssh(Came::Revoked { device, asked, why }) => {
                 self.left = None;
                 // The concurrent go was dropped before we got here.
                 // Publish the same refusal to the window and to a
@@ -386,8 +386,17 @@ impl Holding {
                 let dialler = &self.paired.0.dialler;
                 let reach = dialler.reaches.revoked_by_ssh(self.at, asked, why)?;
                 dialler.refused(&self.at).await;
-                self.say(Held::of(reach.clone()));
-                return self.wait(record, Some(&machine), Some(&reach)).await;
+                // The go dropped may have been the one by a new pairing:
+                // on from the ID ssh heard refused, not from where it was.
+                machine.device = device;
+                let (doors, seed) = (self.doors.as_ref(), &self.seed);
+                let on = (self.paired).goes_on(doors, &self.at, &mut machine, seed, true);
+                let Some(went) = on.await.transpose() else {
+                    self.say(Held::of(reach.clone()));
+                    return self.wait(record, Some(&machine), Some(&reach)).await;
+                };
+                self.by_row.goes_on(&went);
+                went
             }
         };
         // What the last road left is kept for this go's road where it went
@@ -439,12 +448,10 @@ impl Holding {
     /// a window brings the machine so: the first that comes to something.
     async fn goes(&mut self, machine: &mut Machine) -> Went {
         let anew = std::mem::take(&mut self.anew);
-        let attempt = self.paired.attempt(&self.at, machine, anew);
-        let door = attempt == Attempt::Rejoin
-            || machine.relay.is_none()
-            || self.door_after.is_none_or(|at| at <= Instant::now());
+        let door = machine.relay.is_none() || self.door_after.is_none_or(|at| at <= Instant::now());
         let (paired, doors, seed) = (self.paired.clone(), self.doors.clone(), self.seed.clone());
-        let go = paired.go_as(doors.as_ref(), machine, &seed, door, attempt);
+        let at = self.at;
+        let go = paired.goes_there(doors.as_ref(), &at, machine, &seed, door, anew);
         tokio::pin!(go);
         loop {
             tokio::select! {
@@ -988,7 +995,7 @@ fn socket(door: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::PairedDevice;
-    use crate::going::{Coming, WAITS_FIRST};
+    use crate::going::{Attempt, Coming, WAITS_FIRST};
     use async_trait::async_trait;
     use banda_kernel::Code;
     use banda_kernel::devices::Pipe;
@@ -1009,12 +1016,13 @@ mod tests {
     }
 
     /// A session that answers its pings as set, then answers each;
-    /// `network.shown` as set, else nothing; and any other ask by its name.
-    struct Session(VecDeque<Pong>, Option<Value>, bool);
+    /// `network.shown` and `network.log` as set, else nothing; and any
+    /// other ask by its name.
+    struct Session(VecDeque<Pong>, Option<Value>, bool, Option<Value>);
 
     impl Session {
         fn of(pongs: impl IntoIterator<Item = Pong>) -> Box<dyn Welcomed> {
-            Box::new(Session(pongs.into_iter().collect(), None, false))
+            Box::new(Session(pongs.into_iter().collect(), None, false, None))
         }
     }
 
@@ -1023,6 +1031,7 @@ mod tests {
         async fn ask(&mut self, method: &str, _: Value) -> Result<Value, Option<Refusal>> {
             match method {
                 "network.shown" => self.1.clone().ok_or(None),
+                "network.log" => self.3.clone().ok_or(None),
                 "revoked" => {
                     self.2 = true;
                     Err(None)
@@ -1065,6 +1074,10 @@ mod tests {
         comers: Mutex<Vec<DeviceId>>,
         /// What each session there answers `network.shown`.
         shown: Mutex<Option<Value>>,
+        /// What it answers `network.log`.
+        log: Mutex<Option<Value>>,
+        /// What a window hands the device here as the first hello is said.
+        hands: Mutex<Option<(Paired, DeviceId, Machine)>>,
     }
 
     #[async_trait]
@@ -1087,6 +1100,10 @@ mod tests {
                 "a device comes as the page"
             );
             self.comers.lock().unwrap().push(coming.device);
+            if let Some((paired, window, now)) = self.hands.lock().unwrap().take() {
+                let owner = crate::invited::Owner::machine();
+                paired.hand(owner, window, vec![now]).unwrap();
+            }
             self.hellos.lock().unwrap().pop_front().unwrap_or(Ok(()))?;
             let pongs = self.sessions.lock().unwrap().pop_front();
             let shown = self.shown.lock().unwrap().clone();
@@ -1094,6 +1111,7 @@ mod tests {
                 pongs.unwrap_or_default().into(),
                 shown,
                 false,
+                self.log.lock().unwrap().clone(),
             )))
         }
     }
@@ -1697,10 +1715,88 @@ mod tests {
         ));
     }
 
+    /// ssh says the old ID removed first, and drops the go that was on its
+    /// way to the new pairing: the hold still goes by it (#5166).
+    #[tokio::test(start_paused = true)]
+    async fn a_removal_on_the_ssh_forward_hides_no_pairing_handed_since() {
+        for known in [false, true] {
+            let (_dir, paired, seed, window) = crate::bringing::tests::at_arc();
+            let old = paired.brought("arc", &seed).unwrap().machine();
+            let new = Machine {
+                door: Some(DOOR.to_owned()),
+                device: DeviceId::new(),
+                ..old.clone()
+            };
+            let owner = crate::invited::Owner::machine();
+            paired.hand(owner, window, vec![new.clone()]).unwrap();
+            if known {
+                // It was let in as the new one while ssh said the old.
+                paired.brought_anew(&seed.public_text(), &new).unwrap();
+            }
+            let roads = Arc::new(Roads::default());
+            paired.goes_by(roads.clone());
+            let (doors, wants) = (paired.doors().unwrap(), watch::channel(Wanted::default()).1);
+            let there = (seed.secret().public(), at().1);
+            let by_row = ByRow::new(paired.clone(), doors, host(), seed, wants);
+            let (said, mut hears) = watch::channel(Held::of(Reach::Connecting));
+            let mut hold = Holding::new(there, by_row, said, mpsc::channel(1).1);
+            let came = Came::Revoked {
+                device: old.device,
+                asked: Instant::now(),
+                why: "removed".to_owned(),
+            };
+            tokio::spawn(async move { hold.once(&mut None, Some(came)).await });
+            let live = heard(&mut hears, |held| held.address.is_some()).await;
+            assert_eq!(live.device, Some(new.device));
+            assert_eq!(*roads.comers.lock().unwrap(), [new.device]);
+        }
+    }
+
+    /// The new pairing's roads drop: ssh, whose go ended with the removal,
+    /// is tried again beside them.
+    #[tokio::test(start_paused = true)]
+    async fn ssh_goes_again_where_the_pairing_handed_since_is_away() {
+        let roads = Arc::new(Roads::default());
+        *roads.hellos.lock().unwrap() = (0..20).map(|_| Err(None)).collect();
+        let (_dir, paired, window, old) = here(roads, None);
+        let new = Machine {
+            device: DeviceId::new(),
+            ..old.clone()
+        };
+        let owner = crate::invited::Owner::machine();
+        paired.hand(owner, window, vec![new]).unwrap();
+        let (doors, wants) = (
+            paired.doors().unwrap(),
+            watch::channel(Wanted::of("arc", false, None)).1,
+        );
+        let mut by_row = ByRow::new(paired.clone(), doors, host(), Seed([1; 32]), wants);
+        by_row.comes(Came::Revoked {
+            device: old.device,
+            asked: Instant::now(),
+            why: "removed".to_owned(),
+        });
+        let came = by_row.next().await;
+        assert!(matches!(came, Some(Came::Revoked { .. })));
+        let (said, mut hears) = watch::channel(Held::of(Reach::Connecting));
+        let mut hold = Holding::new(at(), by_row, said, mpsc::channel(1).1);
+        tokio::spawn(async move {
+            let mut came = came;
+            loop {
+                came = hold.once(&mut None, came).await;
+            }
+        });
+        // Until then the row says why it is away, for the Person to retry.
+        let away = |held: &Held| matches!(held.reach, Reach::Away { .. });
+        let first = heard(&mut hears, away).await;
+        assert!(!format!("{first:?}").contains("starts no ssh"));
+        let ssh = |held: &Held| matches!(&held.reach, Reach::Away { why } if why.contains("starts no ssh"));
+        heard(&mut hears, ssh).await;
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_removal_on_the_ssh_forward_stops_all_roads_until_a_retry() {
         let roads = Arc::new(Roads::default());
-        let (_dir, paired, _, _) = here(roads.clone(), None);
+        let (_dir, paired, _, machine) = here(roads.clone(), None);
         let (said, mut hears) = watch::channel(Held::of(Reach::Connecting));
         let mut hold = holding(&paired, said, mpsc::channel(1).1);
         let reaches = &paired.0.dialler.reaches;
@@ -1712,6 +1808,7 @@ mod tests {
         );
         let asked = Instant::now();
         let came = Came::Revoked {
+            device: machine.device,
             asked,
             why: "removed".to_owned(),
         };
@@ -1758,6 +1855,216 @@ mod tests {
         assert_eq!(retried.reach, Some(Reach::Live { road: Road::Door }));
         let held = heard(&mut hears, |held| held.address.is_some()).await;
         assert_eq!(held.reach, Reach::Live { road: Road::Door });
+    }
+
+    /// A relay's refusal says no removal, so a new pairing can be handed
+    /// by the same roads while the row is only away (#5166): the go that
+    /// hears the removal of the old ID goes in by the new, whether the
+    /// Person asked for it or its wait ended.
+    #[tokio::test(start_paused = true)]
+    async fn from_away_it_goes_by_the_new_pairing_once_the_old_is_said_removed() {
+        use crate::joining::tests::{machine, pair};
+
+        enum Log {
+            Proves,
+            Before,
+            Lost,
+        }
+        for (asked, log) in [
+            (true, Log::Proves),
+            (false, Log::Proves),
+            (false, Log::Before),
+            (false, Log::Lost),
+        ] {
+            let ((_state, here), (_far, there)) = (machine(), machine());
+            let owner = crate::invited::Owner::machine();
+            let host = there.host_key_text();
+            let key = URL_SAFE_NO_PAD.encode(at().0.as_bytes());
+            pair(&here, &there);
+            there.served_at(vec![DOOR.to_owned()]);
+            there.say_doors().unwrap();
+            let window = || crate::tests::add(&key, "window");
+            let added = there.add_as(window(), None, there.0.owner);
+            let old = added.unwrap().id;
+            here.take(owner, there.entries()).unwrap();
+            let before = json!(there.entries());
+            there.remove(owner, old, None).unwrap();
+            let again = there.add_as(crate::tests::back(window()), None, there.0.owner);
+            let new = again.unwrap().id;
+            let says = match log {
+                Log::Proves => Some(json!(there.entries())),
+                Log::Before => Some(before),
+                Log::Lost => None,
+            };
+            let removed = Refusal::new(Code::Revoked, "Removed here.");
+            let door = Arc::new(Roads {
+                up: Mutex::new([false].into()),
+                hellos: Mutex::new([Err(Some(removed))].into()),
+                log: Mutex::new(says),
+                ..Roads::default()
+            });
+            here.goes_by(door.clone());
+            let go = |retry| here.go(None, host.clone(), Seed([1; 32]), retry);
+            let away = go(true).await.unwrap().reach;
+            assert!(matches!(away, Some(Reach::Away { .. })), "{away:?}");
+            let mut handed = here.going_as(None, &host, &Seed([1; 32])).unwrap();
+            assert_eq!((handed.device, handed.door.as_deref()), (old, Some(DOOR)));
+            handed.device = new;
+            here.hand(owner, old, vec![handed]).unwrap();
+            tokio::time::sleep(WAITS_LONG).await;
+            let live = go(asked).await.unwrap().reach;
+            assert_eq!(*door.comers.lock().unwrap(), [old, new]);
+            if !matches!(log, Log::Proves) {
+                // The member's log does not say the new one is this key's;
+                // or it did not come, and a wait asks for it again.
+                let refused = matches!(live, Some(Reach::Refused { .. }));
+                assert_eq!(refused, matches!(log, Log::Before), "{live:?}");
+                // The removal in between does not start the waits anew.
+                let there = (at().0, crate::dialled::host_of(&host).unwrap());
+                let waits = here.0.dialler.reaches.waits_until(&there);
+                let second = waits.is_some_and(|at| at > Instant::now() + WAITS_FIRST);
+                assert_eq!(second, matches!(log, Log::Lost), "{waits:?}");
+                assert_eq!(here.paired_as(&key, None), Some(old));
+                continue;
+            }
+            assert_eq!(live, Some(Reach::Live { road: Road::Door }));
+            assert_eq!(here.paired_as(&key, None), Some(new));
+        }
+    }
+
+    /// The window's own retry meets the go on its way and is not heard:
+    /// that go takes the pairing handed meanwhile, also where ssh had
+    /// said the old one (#5166).
+    #[tokio::test(start_paused = true)]
+    async fn a_pairing_handed_while_a_go_hears_the_old_removed_is_gone_by_at_once() {
+        for (ssh, drops, stranger) in [
+            (false, false, false),
+            (true, false, false),
+            (false, true, false),
+            (true, true, false),
+            (true, false, true),
+            (false, false, true),
+        ] {
+            let (_dir, paired, window, old, seed) = if ssh {
+                let (dir, paired, seed, window) = crate::bringing::tests::at_arc();
+                let old = Machine {
+                    door: Some(DOOR.to_owned()),
+                    ..paired.brought("arc", &seed).unwrap().machine()
+                };
+                (dir, paired, window, old, seed)
+            } else {
+                let (dir, paired, window, old) = here(Arc::new(Roads::default()), None);
+                (dir, paired, window, old, Seed([1; 32]))
+            };
+            let new = Machine {
+                device: DeviceId::new(),
+                ..old.clone()
+            };
+            // A stranger's ID there is one it does not know, not one removed;
+            // and the road drops as the new one says hello.
+            let no = match stranger {
+                true => Refusal::forbidden("Not paired here."),
+                false => Refusal::new(Code::Revoked, "Removed here."),
+            };
+            let then = if drops { Err(None) } else { Ok(()) };
+            let door = Roads {
+                hellos: Mutex::new([Err(Some(no)), then].into()),
+                hands: Mutex::new(Some((paired.clone(), window, new.clone()))),
+                ..Roads::default()
+            };
+            let there = (seed.secret().public(), at().1);
+            let mut goes = old.clone();
+            let mut list = paired.machines_of(Some(window));
+            list.recv().await.unwrap();
+            let went = paired
+                .goes_there(&door, &there, &mut goes, &seed, true, false)
+                .await
+                .unwrap();
+            assert_eq!(*door.comers.lock().unwrap(), [old.device, new.device]);
+            if drops {
+                // Its waits dial the new one again: no removal is said of it.
+                assert!(matches!(went.0, Reach::Away { .. }), "{:?}", went.0);
+                continue;
+            }
+            assert_eq!(went.0, Reach::Live { road: Road::Door });
+            assert_eq!(goes.device, new.device, "the hold goes on as the new");
+            // The next go starts as the new one, and so does ssh's.
+            let next = paired.going_as(None, &host(), &seed).unwrap();
+            assert_eq!(next.device, new.device);
+            let row = paired.brought("arc", &seed).map(|one| one.device);
+            assert_eq!(row, ssh.then_some(new.device));
+            let mut said = Value::Null;
+            while let Ok(Some(one)) = tokio::time::timeout(PINGS_EVERY, list.recv()).await {
+                said = one;
+            }
+            assert_eq!(said[0]["device"], json!(new.device), "the window's list");
+        }
+    }
+
+    /// Another ID it was handed, which the machine does not take either,
+    /// leaves what the first go came to: a signed removal, with no dial
+    /// until the Person asks, or an away, dialled again after its wait.
+    #[tokio::test(start_paused = true)]
+    async fn another_hand_that_does_not_get_in_changes_nothing() {
+        let removed = Refusal::new(Code::Revoked, "This device was removed from this machine.");
+        let stranger = Refusal::forbidden("Not paired here.");
+        for (first, second, dials) in [
+            (removed.clone(), stranger.clone(), 2),
+            (stranger, removed, 3),
+        ] {
+            let (_dir, paired, seed, window) = crate::bringing::tests::at_arc();
+            let row = paired.brought("arc", &seed).unwrap().machine();
+            let other = Machine {
+                device: DeviceId::new(),
+                door: Some(DOOR.to_owned()),
+                ..row.clone()
+            };
+            let owner = crate::invited::Owner::machine();
+            paired.hand(owner, window, vec![other.clone()]).unwrap();
+            let roads = Arc::new(Roads::default());
+            let gone = first.code == Code::Revoked;
+            *roads.hellos.lock().unwrap() = [Err(Some(first)), Err(Some(second))].into();
+            paired.goes_by(roads.clone());
+            let go = || paired.go(None, host(), seed.clone(), false);
+            let went = go().await.unwrap().reach;
+            assert_eq!(matches!(went, Some(Reach::Refused { .. })), gone);
+            assert_eq!(paired.brought("arc", &seed).unwrap().device, row.device);
+            // One go is one away: its wait is the first.
+            let there = (seed.secret().public(), at().1);
+            let waits = paired.0.dialler.reaches.waits_until(&there);
+            let first = Instant::now() + WAITS_FIRST;
+            assert_eq!(waits.is_some_and(|until| until <= first), !gone);
+            tokio::time::sleep(WAITS_LONG).await;
+            go().await.unwrap();
+            let comers = roads.comers.lock().unwrap().clone();
+            assert_eq!(comers.len(), dials);
+            assert_eq!(comers[..2], [row.device, other.device]);
+        }
+    }
+
+    /// An ID handed there before the one refused was paired may be the one
+    /// the machine takes; a road that drops as it goes does not hide the
+    /// signed removal.
+    #[tokio::test(start_paused = true)]
+    async fn an_older_hand_whose_road_drops_leaves_the_removal() {
+        let older = DeviceId::new();
+        let (_dir, paired, seed, window) = crate::bringing::tests::at_arc();
+        let row = paired.brought("arc", &seed).unwrap().machine();
+        assert!(older < row.device);
+        let handed = Machine {
+            device: older,
+            door: Some(DOOR.to_owned()),
+            ..row.clone()
+        };
+        let owner = crate::invited::Owner::machine();
+        paired.hand(owner, window, vec![handed]).unwrap();
+        let removed = Refusal::new(Code::Revoked, "This device was removed from this machine.");
+        let roads = Arc::new(Roads::default());
+        *roads.hellos.lock().unwrap() = [Err(Some(removed)), Err(None)].into();
+        paired.goes_by(roads.clone());
+        let went = paired.go(None, host(), seed, false).await.unwrap().reach;
+        assert!(matches!(went, Some(Reach::Refused { .. })), "{went:?}");
+        assert_eq!(*roads.comers.lock().unwrap(), [row.device, older]);
     }
 
     /// A go to a machine a hold is live at answers the hold's state, and
