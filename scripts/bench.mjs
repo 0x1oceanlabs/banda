@@ -2,7 +2,7 @@
 // Measures how the window of a trial draws long Tasks, at rest and while
 // their Agents work, so a change to the window's speed says its numbers
 // before and after (#2448). It writes the Tasks with the fake agent's
-// `toil`, opens them in the trial's window, shows the first Task's card
+// `toil`, opens them in the trial's window, shows one Task's card
 // and runs `scripts/drive.mjs profile` twice.
 //
 //   scripts/try.sh --hidden --detach
@@ -164,14 +164,22 @@ drive(
     return Boolean(button)
   })()`
 )
-// A hidden Thread has messages too. Measure only the one in front (#5098).
+// The workspace in front may be empty after closing its last Pane.
+const index = call("workspaces.list").workspaces.findIndex((workspace) =>
+  workspace.columns.some((column) =>
+    column.panes.some((pane) => pane.id === panes[0])
+  )
+)
+if (index < 0) fail("the first Task's Pane is missing")
 execFileSync(join(trial, "banda"), [
   "act",
-  "pane.pick",
+  "workspace.go",
   "--args",
-  JSON.stringify({ entry: panes[0] }),
+  JSON.stringify({ index }),
 ])
-const shown = `[data-next-card] [data-tile="${panes[0]}"][data-focused=true]`
+// A hidden Thread has messages too. Measure only the one in front (#5098).
+const opened = panes.map((id) => `[data-tile="${id}"]`).join(",")
+const shown = `[data-next-card] :is(${opened})[data-focused=true]`
 drive("wait", `${shown} [data-slot=message-scroller-item]`)
 await pause(3000)
 
