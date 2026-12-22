@@ -35,9 +35,11 @@ async fn open_with(
     let text = format!(
         "[usage]\nread = false\n\n[limits]\nread = false\n\n\
          [[harness]]\nid = \"codex\"\ncommand = {:?}\n\
+         env = {{ CODEX_HOME = {:?} }}\n\
          cli = {{ program = {:?}, variable = \"CODEX_PATH\" }}\n\n\
          [[harness]]\nid = \"fake\"\nname = \"Fake\"\ncommand = \"acp\"\n",
         root.join("no-adapter").display().to_string(),
+        root.join("profile").display().to_string(),
         root.join("codex").display().to_string()
     );
     std::fs::write(&path, text).unwrap();
@@ -218,7 +220,7 @@ fn adapter(root: &Path, report: &str) {
 IFS= read -r request
 id=$(printf '%s' "$request" | sed -En 's/.*"id":("[^"]+"|[0-9]+).*/\1/p')
 [ -n "$id" ] || exit 1
-printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentCapabilities":{"_meta":{"authStatus":{}}}}}\n' "$id"
+printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"authMethods":[{"id":"chat-gpt","name":"Browser"}],"agentCapabilities":{"_meta":{"authStatus":{}}}}}\n' "$id"
 if [ -n 'REPORT' ]; then
   printf '%s\n' '{"jsonrpc":"2.0","method":"_auth/status_update","params":{"authStatus":{"kind":"REPORT","label":"Test"}}}'
 fi
@@ -320,6 +322,19 @@ async fn a_member_reads_where_a_setup_stands_and_not_what_its_step_printed() {
     common::let_go(root.path()).await;
     let kernel = open(root.path(), owner, line).await;
     common::stands(&kernel, owner, first, "member").await;
+    let member =
+        banda_kernel::Caller::from(Participant::Person(first)).on(banda_kernel::DeviceId::new());
+    let refused = kernel
+        .call(
+            member,
+            "harnesses.setup_start",
+            None,
+            None,
+            json!({"harness":"codex"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, banda_kernel::Code::Forbidden);
 
     ask(&kernel, owner, "harnesses.setup_start", "codex")
         .await
@@ -357,4 +372,80 @@ async fn a_member_reads_where_a_setup_stands_and_not_what_its_step_printed() {
     let who = Participant::Person(first);
     let refused = kernel.stream(who, "harnesses.setup_watch", None, of).await;
     assert_eq!(refused.unwrap_err().code, banda_kernel::Code::Forbidden);
+}
+
+/// A fresh installation on the Project's machine. Its adapter offers
+/// only browser login. The CLI itself supplies the device flow.
+#[tokio::test]
+async fn setup_from_another_device_uses_the_account_pages_device_code_and_can_stop() {
+    use banda_kernel::{Caller, DeviceId};
+
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let device = DeviceId::new();
+    let other = || Caller::from(Participant::Person(owner)).on(device);
+    adapter(root.path(), "none");
+    let cli = root.path().join("codex");
+    let line = format!(
+        r#"cat > {0:?} <<'END'
+#!/bin/sh
+if [ "$1" = "--version" ]; then echo codex-cli 0.166.0; exit 0; fi
+[ "$*" = "login --device-auth" ] || exit 1
+echo waiting-for-device
+read -r reply
+END
+chmod +x {0:?}"#,
+        cli.display().to_string()
+    );
+    let kernel = open(root.path(), owner, &line).await;
+    let of = json!({"harness":"codex"});
+    let mut watch = kernel
+        .stream(other(), "harnesses.setup_watch", None, of.clone())
+        .await
+        .unwrap();
+    let first = watch.recv().await.unwrap();
+    assert_eq!(states(&first), ["done", "waiting", "waiting"]);
+    kernel
+        .call(other(), "harnesses.setup_start", None, None, of.clone())
+        .await
+        .unwrap();
+    let waiting = async {
+        loop {
+            let now = watch.recv().await.unwrap();
+            if now["running"] == false
+                || now["output"]
+                    .as_str()
+                    .unwrap()
+                    .contains("waiting-for-device")
+            {
+                break now;
+            }
+        }
+    };
+    let now = tokio::time::timeout(Duration::from_secs(15), waiting)
+        .await
+        .unwrap();
+    assert_eq!(now["running"], true, "{now}");
+    assert!(now["login"].is_string());
+    let status = kernel
+        .call(other(), "harnesses.account_status", None, None, of.clone())
+        .await
+        .unwrap();
+    assert_eq!(status["login"]["login"], now["login"]);
+    assert_eq!(status["login"]["way"], "device-code");
+    assert_eq!(status["ways"][0]["anywhere"], true);
+    assert_eq!(status["ways"][1]["anywhere"], false);
+    let stale = json!({"harness":"codex","way":"chat-gpt"});
+    let refusal = kernel
+        .call(other(), "harnesses.login_account", None, None, stale)
+        .await
+        .unwrap_err();
+    assert_eq!(refusal.code, banda_kernel::Code::Invalid);
+    kernel
+        .call(other(), "harnesses.setup_cancel", None, None, of)
+        .await
+        .unwrap();
+    let stopped = ended(&kernel, owner).await;
+    assert!(stopped["login"].is_null());
+    assert_eq!(stopped["ready"], false);
 }

@@ -177,8 +177,13 @@ PR.
   is the Person's: an Agent's pass starts no setup. The install is its vendor's own
   installer, a line of `kinds.rs`'s row for this system, run on pipes for
   at most 30 minutes and watched as a sign-in is; the sign-in is the one
-  above, with the way its row names for the account's kind (`own_way` for
-  the Person's own plan), wherever its adapter lists it, and no other. Its CLI is then found in its vendor's folder, which no PATH may
+  above. Setup and `account_status` use the same choices for the
+  account's kind. The paired window on the machine uses the plan's
+  `own_way`. A different device can use only a way marked `anywhere`.
+  For a Codex subscription this is the CLI's device code, even when the
+  adapter lists only its browser login. A missing way never switches
+  the account from API billing to a plan. The CLI is found in its
+  vendor's folder, which no PATH may
   name yet (`cli.rs`). A step is done when the
   engine finds it so: a `git` found, the CLI found, someone signed in. Git
   is the machine's and the one step that may ask the system for a right
