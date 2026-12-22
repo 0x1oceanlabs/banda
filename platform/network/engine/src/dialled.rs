@@ -391,31 +391,30 @@ impl Goes {
 /// paired first, after which its network vouches for it (ADR 0177,
 /// decision 6). One that `goes` apart from its own network may be a
 /// member's device there, which no engine here knows (ADR 0179, decision
-/// 15; #4970). A new invitation pairs it again, in its row (#5166). An
-/// invitation is refused as one that is not there, with no key to put in
-/// a list: only its machine's owner's own has a pass (`Paired::vouches`),
-/// so the words say what to do by whose the machine is (#5168). Where
+/// 15): its machine names it while it is paired there (#5168), so it was
+/// removed, or that machine cannot name it: its Banda is from before it
+/// did, or it has no place left. A new invitation pairs it again, in its
+/// row (#5166). An invitation is refused as one that is not there, with no
+/// key to put in a list. A tailnet is the way that is left for both. Where
 /// iroh-relay's own list refused it, the key is put in that list by hand.
 fn refused(relay: &RelayUrl, reason: &str, goes: Goes) -> Refusal {
     let at = relay.host_str().unwrap_or("The relay");
     if crate::vouched::unknown(relay, reason) {
         return match goes {
             Goes::New => Refusal::forbidden(
-                "That machine does not let this device in through the internet yet. If this \
-                 device is new, pair it by a new invitation from that machine, or over your \
-                 tailnet.",
+                "That machine does not let this device in over the internet yet. If this device \
+                 is new, pair it by a new invitation from that machine, or over your tailnet.",
             ),
             Goes::Apart => Refusal::forbidden(
-                "That machine does not let this device in through the internet yet. If this \
-                 device is still paired there, it comes in over a tailnet the two share. An \
-                 admin of that machine sees in its Settings → Devices whether it is; if it is \
-                 not, ask for a new invitation.",
+                "That machine does not let this device in over the internet. It may have been \
+                 removed there: an admin of that machine sees in its Settings → Devices whether \
+                 it is still paired. If it is not, ask for a new invitation. If it is, come in \
+                 over a tailnet the two share.",
             ),
             Goes::Invited => Refusal::not_found(
-                "That machine does not take this invitation through the internet. If the machine \
-                 is yours, the invitation may be used already or out of time: make a new one on \
-                 it. If it is a team's machine, ask its admin for a link to open over a tailnet \
-                 you share with it.",
+                "That machine does not take this invitation over the internet. It may be used \
+                 already or out of time: ask for a new one, or make one if the machine is yours. \
+                 If a new one is refused too, open it over a tailnet you share with that machine.",
             ),
         };
     }
@@ -1791,10 +1790,7 @@ pub(crate) mod tests {
         let Reach::Away { why } = reach else {
             panic!("{reach:?}");
         };
-        assert!(
-            why.contains("If this device is still paired there"),
-            "{why}"
-        );
+        assert!(why.contains("whether it is still paired"), "{why}");
         assert!(!why.contains("If this device is new"), "{why}");
     }
 
@@ -1824,9 +1820,7 @@ pub(crate) mod tests {
             .unwrap_err();
         assert_eq!(refused.code, banda_kernel::Code::Forbidden, "{refused:?}");
         assert!(
-            refused
-                .message
-                .contains("If this device is still paired there"),
+            refused.message.contains("whether it is still paired"),
             "{refused:?}"
         );
         assert!(
@@ -1837,7 +1831,7 @@ pub(crate) mod tests {
 
     /// A device Banda's relay does not know is told what to do in plain
     /// words: to pair where it may be new, and what one paired apart from
-    /// its network can do (#4970); another relay's refusal keeps its own.
+    /// its network can do (#5168); another relay's refusal keeps its own.
     #[test]
     fn a_device_not_paired_is_told_to_pair_where_its_machine_is() {
         let url: RelayUrl = "https://relay.banda.so".parse().unwrap();
@@ -1848,13 +1842,12 @@ pub(crate) mod tests {
             "{unknown}"
         );
         let apart = refused(&url, crate::vouched::UNKNOWN, Goes::Apart).message;
-        assert!(
-            apart.contains("If this device is still paired there"),
-            "{apart}"
-        );
+        assert!(apart.contains("whether it is still paired"), "{apart}");
         assert!(!apart.contains("If this device is new"), "{apart}");
         let invited = refused(&url, crate::vouched::UNKNOWN, Goes::Invited).message;
         for said in [&unknown, &apart, &invited] {
+            assert!(said.contains(" over the internet"), "{said}");
+            assert!(said.contains(" tailnet"), "the way that is left: {said}");
             assert!(!said.contains("relay") && !said.contains("key"), "{said}");
         }
         let theirs: RelayUrl = "https://relay.team.example".parse().unwrap();

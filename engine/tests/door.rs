@@ -2152,6 +2152,38 @@ async fn a_member_comes_in(engine: &Engine, phone: &Ed25519KeyPair) -> (Value, V
     (ann, device, session)
 }
 
+/// #5168: the relay lets a member's device dial the network's other
+/// machines, so their doors are what refuses it: a `hello` by its own key,
+/// true as it is, proves no device there, and that machine lists none.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_members_device_is_refused_at_the_networks_other_machines() {
+    let (arc, mac) = (Engine::start_served(), Engine::start_served());
+    let call = |engine: &Engine, method: &str, params: Value| {
+        engine.banda(&["call", method, "--params", &params.to_string()])["ok"].clone()
+    };
+    let admit = json!({ "host_key": mac.host_key(), "name": "m1pro" });
+    let entries = call(&arc, "network.admit", admit);
+    let joined = call(&mac, "network.join", json!({ "entries": entries }));
+    call(
+        &arc,
+        "network.take",
+        json!({ "entries": joined["entries"] }),
+    );
+
+    let phone = key();
+    let (_, device, _session) = a_member_comes_in(&arc, &phone).await;
+    // The Mac has all arc says since.
+    let entries = call(&arc, "network.log", json!({}));
+    call(&mac, "network.take", json!({ "entries": entries }));
+    let (_, goodbye) = come_in_from(mac.door(), &device, &phone, Some(BROWSER)).await;
+    assert_eq!(goodbye["type"], "goodbye", "{goodbye}");
+    assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
+    let listed = |engine: &Engine| call(engine, "network.list", json!({}))["devices"].to_string();
+    assert!(listed(&arc).contains(&public(&phone)));
+    assert!(!listed(&mac).contains(&public(&phone)));
+}
+
 /// #2771: a member's device that brings its own Banda's network comes in
 /// as the Person she is there, once her own machine says of this very
 /// connection that the device is hers now, at a door that asks. Her log alone, or a word her

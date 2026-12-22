@@ -285,18 +285,16 @@ impl Paired {
     }
 
     /// Holds for the device of `key` the invitation that `proof` proves
-    /// on the connection the door gave `nonce`: its ID, its terms, and by
-    /// when its answer goes, a dial's time before the relay forgets the
-    /// pass it goes back by. Refused where it proves none that waits, or
-    /// one another device used, where the owner's own device would use it
-    /// first too late for that answer, or while a device may bring its
-    /// network by it.
+    /// on the connection the door gave `nonce`: its ID and its terms.
+    /// Refused where it proves none that waits, or one another device used,
+    /// where a device would use it first too late for the answer to come
+    /// back, or while a device may bring its network by it.
     pub(super) fn invited(
         &self,
         proof: &str,
         nonce: &str,
         key: &str,
-    ) -> Result<(String, Holds, i64), Refusal> {
+    ) -> Result<(String, Holds), Refusal> {
         let proof = URL_SAFE_NO_PAD.decode(proof).map_err(|_| used_up())?;
         let message = devices::invited_message(nonce, key);
         let proves = |one: &Invited| {
@@ -309,8 +307,7 @@ impl Paired {
         let one = (invitations.iter_mut()).find(|one| one.until > now && proves(one));
         let one = one.ok_or_else(used_up)?;
         let first = one.used_by.is_none();
-        let answer_by = one.until - crate::relayed::DIALS_WITHIN.as_millis() as i64;
-        if first && one.holds.owners(self.0.owner) && answer_by <= now {
+        if first && one.answer_by() <= now {
             return Err(used_up());
         }
         // Whoever asks is told to come again, and holds nothing.
@@ -321,13 +318,24 @@ impl Paired {
             return Err(used_up());
         }
         one.used_by = Some(key.to_owned());
-        Ok((one.id.clone(), one.holds.clone(), answer_by))
+        Ok((one.id.clone(), one.holds.clone()))
     }
 
     /// What the invitation told by `id` says, while the machine keeps it.
     pub(super) fn holds(&self, id: &str) -> Option<Holds> {
         let invitations = self.0.invitations.lock().unwrap();
         (invitations.iter().find(|one| one.id == id)).map(|one| one.holds.clone())
+    }
+
+    /// The invitation that let `device` in, while the machine keeps it, the
+    /// last where it used more: the key it came by, and by when its answer
+    /// goes.
+    pub(crate) fn came_by(&self, device: DeviceId) -> Option<([u8; 32], i64)> {
+        let invitations = self.0.invitations.lock().unwrap();
+        let one = (invitations.iter())
+            .filter(|one| one.device == Some(device))
+            .max_by_key(|one| one.until)?;
+        Some((key_bytes(one.used_by.as_deref()?)?, one.answer_by()))
     }
 
     /// The invitations of this machine that let a device in, each while
@@ -350,13 +358,13 @@ impl Paired {
 
     /// Pairs the device of `key` that `proof` says holds an invitation,
     /// as asked on the connection the door gave `nonce`, by `add`'s name,
-    /// kind and origin, and answers `answer` once its record is written
-    /// and the relay is told it, or has had its time to be (#4960). The
-    /// Person allowed it as they made the invitation, so nobody is asked.
-    /// With a role it brings a Person, by the ID the network the device
-    /// brings says, where it brings one the door takes, or by one made now
-    /// (#2771): where the door is to send that network is said back. With
-    /// no role it is its maker's, the owner's in the network's log.
+    /// kind and origin, and answers `answer` once its record is written.
+    /// The Person allowed it as they made the invitation, so nobody is
+    /// asked. With a role it brings a Person, by the ID the network the
+    /// device brings says, where it brings one the door takes, or by one
+    /// made now (#2771): where the door is to send that network is said
+    /// back. With no role it is its maker's, the owner's in the network's
+    /// log.
     pub(super) fn ask_invited(
         &self,
         proof: &str,
@@ -365,9 +373,7 @@ impl Paired {
         answer: oneshot::Sender<Result<Came, Refusal>>,
     ) -> Result<Option<oneshot::Sender<Option<Value>>>, Refusal> {
         let key = add.key.clone();
-        let (id, holds, answer_by) = self.invited(proof, nonce, &key)?;
-        // The owner's own device is told to the relay, a member's not yet.
-        let told = holds.owners(self.0.owner);
+        let (id, holds) = self.invited(proof, nonce, &key)?;
         let brings = holds.role.is_some() && crate::vouching::asked_for();
         if brings {
             self.brings_network(&id)?;
@@ -399,13 +405,10 @@ impl Paired {
                 device
             });
             let device = (device.await).unwrap_or_else(|error| Err(internal(error)));
-            if device.is_ok() && told {
-                paired.relay_knows(&key, answer_by).await;
-            }
-            // Its device went before it heard: a member's is taken back.
-            // An owner's stays, and its pass with it until its time is
-            // out, so the device that asks again by it then hears who it
-            // is here.
+            // Its device went before the door took this answer: a member's
+            // is taken back. An owner's stays, and its pass with it until
+            // its time is out, so the device that asks again by it then
+            // hears who it is here.
             if let Err(Ok(came)) = answer.send(device) {
                 let _ = tokio::task::spawn_blocking(move || paired.unpaired(came.device)).await;
             }
@@ -1214,12 +1217,56 @@ mod tests {
         let (_, secret, _) = paired.invite(None, owner, None, None).unwrap();
         (paired.0.invitations.lock().unwrap().last_mut().unwrap()).until = now_ms() - 1;
         assert!(!told().contains(&pass_of(&secret)), "out of its time");
-        // A member's device is told to no relay yet (#4970): nor its pass.
+    }
+
+    /// #5168: an invitation for a member, and a member's for a further
+    /// device of theirs, name a pass as the owner's does; the devices they
+    /// let in are named while they are paired, and never in the log.
+    #[tokio::test]
+    async fn a_member_s_invitations_and_devices_are_named_to_the_relay() {
+        use crate::tests::{asking, bare, holding};
+        let (_at, paired) = crate::joining::tests::machine();
+        let owner = paired.0.owner;
+        let mut vouching = paired.vouching();
         let role = Some(Role::Member);
         let (_, secret, _) = paired
             .invite(None, owner, role, Some("Ann".into()))
             .unwrap();
-        assert!(!told().contains(&pass_of(&secret)), "a member's");
+        assert_eq!(paired.vouches().pass_keys(), [pass_of(&secret)]);
+        let phone = holding(asking(1, "Ann's phone", "AAAA-0001"), &secret);
+        let phone = bare(paired.ask(phone)).await.unwrap().unwrap();
+        let ann = phone.member.expect("a new member").person;
+        assert_eq!(paired.vouches().devices, [[1; 32]]);
+        paired.members_now(&BTreeSet::from([owner, ann])).unwrap();
+        assert_eq!(paired.used()[0].device, phone.device);
+        paired.heard_in(&URL_SAFE_NO_PAD.encode([1; 32]));
+        assert!(paired.vouches().passes.is_empty(), "heard by its own key");
+
+        let (_, secret, _) = paired.invite(Some(phone.device), ann, None, None).unwrap();
+        assert_eq!(paired.vouches().pass_keys(), [pass_of(&secret)]);
+        let laptop = holding(asking(2, "Ann's laptop", "AAAA-0002"), &secret);
+        let laptop = bare(paired.ask(laptop)).await.unwrap().unwrap();
+        assert_eq!(paired.vouches().devices, [[1; 32], [2; 32]]);
+        assert!(paired.listed().is_empty(), "none is in the network's log");
+
+        // The relay is told anew as each goes.
+        let within = std::time::Duration::from_secs(5);
+        for goes in ["one removed", "their Person"] {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            vouching.borrow_and_update();
+            match goes {
+                "one removed" => {
+                    paired.remove_apart(laptop.device, None).unwrap();
+                    assert_eq!(paired.vouches().devices, [[1; 32]], "{goes}");
+                }
+                _ => {
+                    paired.members_now(&BTreeSet::from([owner])).unwrap();
+                    assert!(paired.vouches().devices.is_empty(), "{goes}");
+                }
+            }
+            let changed = tokio::time::timeout(within, vouching.changed());
+            changed.await.expect(goes).unwrap();
+        }
     }
 
     /// A pass is told until its device comes in by its own key: not as
@@ -1282,12 +1329,18 @@ mod tests {
         assert!(paired.ask(phone()).is_err());
         // A second past a dial's time: it waits for the relay that second.
         ends_in(16_000);
-        let asked = paired.ask(phone()).unwrap();
-        let heard = tokio::time::timeout(std::time::Duration::from_secs(3), asked.answer).await;
-        heard
-            .expect("the answer goes while the pass works")
-            .unwrap()
-            .unwrap();
+        let came = paired.ask(phone()).unwrap().answer.await.unwrap().unwrap();
+        let known = paired.relay_knows(came.device);
+        let known = tokio::time::timeout(std::time::Duration::from_secs(3), known).await;
+        known.expect("the answer goes while the pass works");
+        // Let in by a later one as well, it has the later one's time.
+        let (_, later, _) = paired.invite(None, paired.0.owner, None, None).unwrap();
+        let again = holding(asking(1, "Phone", "AAAA-0002"), &later);
+        let again = paired.ask(again).unwrap().answer.await.unwrap().unwrap();
+        assert_eq!(again.device, came.device);
+        let (key, answer_by) = paired.came_by(came.device).unwrap();
+        assert_eq!(key, [1; 32]);
+        assert!(answer_by > now_ms() + 60_000);
     }
 
     /// A device an invitation let in hears so once the relay this machine
@@ -1295,7 +1348,7 @@ mod tests {
     /// past a dial's time it hears all the same.
     #[tokio::test]
     async fn an_invited_device_hears_it_is_in_once_the_relay_names_it() {
-        use crate::tests::{asking, holding};
+        use crate::tests::{asking, bare, holding};
         let state = tempfile::tempdir().unwrap();
         let owner = PersonId::new();
         let paired = Paired::open(state.path(), owner).unwrap();
@@ -1305,43 +1358,36 @@ mod tests {
             "https://relay.banda.so".into(),
             paired.vouches(),
         ));
-        let in_list = |key: [u8; 32]| {
-            let paired = paired.clone();
-            async move {
-                while !paired.vouches().devices.contains(&key) {
-                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-                }
-            }
-        };
-        let ask = |key: u8, code: &str| {
-            let (_, secret, _) = paired.invite(None, owner, None, None).unwrap();
-            let asking = holding(asking(key, "Phone", code), &secret);
-            paired.ask(asking).unwrap().answer
+        // As the door: the port's answer, then until the device hears it.
+        let comes = async |key: u8, role: Option<Role>| {
+            let name = role.map(|_| "Ann".to_owned());
+            let (_, secret, _) = paired.invite(None, owner, role, name).unwrap();
+            let asking = holding(asking(key, "Phone", &format!("AAAA-000{key}")), &secret);
+            bare(paired.ask(asking)).await.unwrap().unwrap().device
         };
 
-        let mut answer = ask(1, "AAAA-0001");
-        in_list([1; 32]).await;
-        let soon = tokio::time::timeout(std::time::Duration::from_millis(300), &mut answer);
-        assert!(soon.await.is_err(), "not before the relay names it");
-        told.send_replace(vouched::Latest::Taken(
-            "https://relay.banda.so".into(),
-            paired.vouches(),
-        ));
-        let heard = tokio::time::timeout(std::time::Duration::from_secs(5), answer);
-        heard
-            .await
-            .expect("heard once the relay names it")
-            .unwrap()
-            .unwrap();
+        for (key, role) in [(1, None), (2, Some(Role::Member))] {
+            let device = comes(key, role).await;
+            assert!(paired.vouches().devices.contains(&[key; 32]));
+            let mut hears = std::pin::pin!(paired.relay_knows(device));
+            let soon = tokio::time::timeout(std::time::Duration::from_millis(300), &mut hears);
+            assert!(soon.await.is_err(), "not before the relay names it");
+            told.send_replace(vouched::Latest::Taken(
+                "https://relay.banda.so".into(),
+                paired.vouches(),
+            ));
+            let heard = tokio::time::timeout(std::time::Duration::from_secs(5), hears);
+            heard.await.expect("heard once the relay names it");
+        }
 
-        let mut answer = ask(2, "AAAA-0002");
-        in_list([2; 32]).await;
-        let soon = tokio::time::timeout(std::time::Duration::from_millis(300), &mut answer);
-        assert!(soon.await.is_err());
+        let device = comes(3, None).await;
         tokio::time::pause();
         let started = tokio::time::Instant::now();
-        answer.await.unwrap().unwrap();
-        assert!(started.elapsed() <= crate::relayed::DIALS_WITHIN);
+        paired.relay_knows(device).await;
+        assert!(started.elapsed() > std::time::Duration::from_millis(300));
+        // The timer rounds up to its next tick.
+        let most = crate::relayed::DIALS_WITHIN + std::time::Duration::from_millis(100);
+        assert!(started.elapsed() <= most);
     }
 }
 

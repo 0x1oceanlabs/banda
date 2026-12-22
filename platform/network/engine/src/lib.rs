@@ -89,6 +89,7 @@ pub mod ssh;
 mod trying;
 mod vouched;
 pub mod vouching;
+mod waiting;
 mod went;
 
 pub use address::door_at;
@@ -131,6 +132,7 @@ use banda_kernel::{
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use futures::FutureExt as _;
+use futures::future::BoxFuture;
 use ring::hmac;
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -809,67 +811,6 @@ impl Paired {
         self.0.kept.subscribe()
     }
 
-    /// Lets go of each asking whose time is out, or whose device went
-    /// from the door, and says what is left to who hears them.
-    fn tidy(&self) {
-        let now = now_ms();
-        let mut waiting = self.0.waiting.lock().unwrap();
-        waiting.retain(|one| one.ask.until > now && !one.answer.is_closed());
-        let left: Vec<Ask> = waiting.iter().map(|one| one.ask.clone()).collect();
-        self.0.asking.send_if_modified(|said| {
-            let changed = *said != left;
-            if changed {
-                *said = left;
-            }
-            changed
-        });
-    }
-
-    /// Takes the asking with `code` out, as the Person answers it; none
-    /// with that code waits, as when its time ran out.
-    fn answered(&self, code: &str) -> Result<Waiting, Refusal> {
-        self.tidy();
-        let code = typed(code);
-        let mut waiting = self.0.waiting.lock().unwrap();
-        let at = (waiting.iter().position(|one| one.ask.code == code)).ok_or_else(|| {
-            Refusal::not_found("No device asks with this code now: its time may be out.")
-        })?;
-        Ok(waiting.remove(at))
-    }
-
-    /// Pairs the device that asks with `code`, by `by`'s session, and
-    /// tells it at the door.
-    fn allow(
-        &self,
-        code: &str,
-        by: Option<DeviceId>,
-        person: PersonId,
-    ) -> Result<PairedDevice, Refusal> {
-        let Waiting { ask, key, answer } = self.answered(code)?;
-        let add = Add {
-            key,
-            name: ask.name,
-            kind: ask.kind,
-            origin: ask.origin,
-            here: false,
-            // The Person allows it: one removed here comes back.
-            again: true,
-        };
-        let paired = self.add_as(add, by, person);
-        // Told either way: a device that was not paired asks again.
-        let _ = answer.send(paired.clone().map(|device| device.id.into()));
-        self.tidy();
-        paired
-    }
-
-    /// Sends the device that asks with `code` away.
-    fn refuse(&self, code: &str) -> Result<(), Refusal> {
-        let refused = Refusal::forbidden("This device was not allowed to join this machine.");
-        let _ = self.answered(code)?.answer.send(Err(refused));
-        self.tidy();
-        Ok(())
-    }
-
     /// Writes an entry `does` in the network's log, by `by`'s gesture,
     /// and only then has the door read the devices so: a change that was
     /// not kept is not made.
@@ -1369,37 +1310,15 @@ impl Devices for Paired {
                 network,
             });
         }
-        {
-            let mut waiting = self.0.waiting.lock().unwrap();
-            // One device asks once: asked again, as from a page opened
-            // anew, its older asking goes.
-            waiting.retain(|one| one.key != key);
-            if waiting.len() >= ASKING_MOST {
-                return Err(Refusal::conflict(
-                    "Too many devices ask to join this machine now. Try again in a few minutes.",
-                ));
-            }
-            // A code names one asking: another key that came to the same
-            // one asks again, on a new connection, for another.
-            if waiting.iter().any(|one| one.ask.code == asking.code) {
-                return Err(Refusal::conflict(
-                    "Another device asks under this code now. Ask again.",
-                ));
-            }
-            waiting.push(Waiting {
-                ask: Ask {
-                    code: asking.code,
-                    name: asking.name,
-                    kind,
-                    origin: asking.origin,
-                    asked_at: now,
-                    until,
-                },
-                key,
-                answer,
-            });
-        }
-        self.tidy();
+        let ask = Ask {
+            code: asking.code,
+            name: asking.name,
+            kind,
+            origin: asking.origin,
+            asked_at: now,
+            until,
+        };
+        self.waits(Waiting { ask, key, answer })?;
         Ok(Asked {
             until,
             answer: heard,
@@ -1410,6 +1329,11 @@ impl Devices for Paired {
     fn left(&self, _code: &str) {
         // Its answer is let go of: it goes with the rest that went.
         self.tidy();
+    }
+
+    fn reaches(&self, device: DeviceId) -> BoxFuture<'static, ()> {
+        let paired = self.clone();
+        Box::pin(async move { paired.relay_knows(device).await })
     }
 
     fn unpaired(&self, device: DeviceId) {

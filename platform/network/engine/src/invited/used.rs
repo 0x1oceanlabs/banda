@@ -5,6 +5,12 @@
 use super::*;
 
 impl Invited {
+    /// By when the answer to its device goes: a dial's time before the relay
+    /// forgets the pass that carries it.
+    pub(super) fn answer_by(&self) -> i64 {
+        self.until - crate::relayed::DIALS_WITHIN.as_millis() as i64
+    }
+
     /// The device of `key` that held it was not paired by it: it waits
     /// for a device again, unless one came in by it.
     pub(super) fn reopen(&mut self, key: &str) {

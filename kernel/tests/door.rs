@@ -64,6 +64,8 @@ struct Paired {
     /// Where the network of a desktop that asks comes, by its code: the
     /// port takes the network of each (#2771).
     networks: Arc<Mutex<HashMap<String, Network>>>,
+    /// Whether the roads let in who came by an invitation.
+    roads: Arc<tokio::sync::watch::Sender<bool>>,
 }
 
 /// Hears the network a device brings, as it sent it, or none.
@@ -191,6 +193,13 @@ impl Devices for Paired {
 
     fn left(&self, code: &str) {
         self.left.lock().unwrap().push(code.to_owned());
+    }
+
+    fn reaches(&self, _: DeviceId) -> futures::future::BoxFuture<'static, ()> {
+        let mut roads = self.roads.subscribe();
+        Box::pin(async move {
+            let _ = roads.wait_for(|let_in| *let_in).await;
+        })
     }
 }
 
@@ -419,6 +428,7 @@ async fn world() -> World {
         moved: Default::default(),
         refused: Default::default(),
         networks: Default::default(),
+        roads: Arc::new(tokio::sync::watch::channel(true).0),
     };
     let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
         .machine(root.path().join(".machine"))
@@ -1376,6 +1386,31 @@ async fn a_guest_is_let_in_until_its_time_is_out_or_this_machine_expects_it_no_m
     let (mut again, challenge) = knock(world.address, None).await;
     say(&mut again, hello(guest, &devbox, &challenge, "")).await;
     assert_eq!(next(&mut again).await["reason"]["code"], "forbidden");
+}
+
+/// #5168: a device an invitation let in hears it is paired once the roads
+/// let it in by its key; the Person it brings is a member before that, so
+/// nothing of theirs hangs on the wait.
+#[tokio::test]
+async fn a_device_let_in_hears_so_once_the_roads_let_it_in() {
+    let world = world().await;
+    let (ann, phone) = (PersonId::new(), key());
+    world.paired.roads.send_replace(false);
+    let member = NewMember {
+        person: ann,
+        role: banda_kernel::access::Role::Member,
+        by: world.owner,
+        name: Some("Ann".into()),
+        root: None,
+    };
+    let mut hears = std::pin::pin!(invited(&world, &phone, member));
+    let soon = tokio::time::timeout(Duration::from_millis(300), &mut hears);
+    assert!(soon.await.is_err(), "not before the roads do");
+    let listed = members(&world).await;
+    let mut all = listed.as_array().unwrap().iter();
+    assert!(all.any(|one| one["person"] == json!(ann)), "{listed}");
+    world.paired.roads.send_replace(true);
+    assert_eq!(hears.await.1["type"], "paired");
 }
 
 /// The members as `world`'s owner lists them: each Person with their role.
