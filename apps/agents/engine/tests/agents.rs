@@ -25380,11 +25380,11 @@ async fn a_question_of_a_task_that_carries_an_arcs_conversation_is_not_shown_acr
     assert_eq!(pointed, refused);
 }
 
-/// A Task that carries an Arc's conversation, an Arc's or a fork of it, is
-/// in no card another Project's Agent is shown (#3418); its Person is
-/// shown each of theirs there still.
+/// A copy of an Arc's conversation, as a fork of its Task, is in no card
+/// another Project's Agent is shown (#3418); the Arc's own card stays,
+/// for that Agent to `send` to it, and its Person is shown each.
 #[tokio::test]
-async fn a_task_that_carries_an_arcs_conversation_is_in_no_other_projects_cards() {
+async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
     let root = tempfile::tempdir().unwrap();
     let work = World::new(root.path()).await;
     let (home, _) = work.beside("Home").await;
@@ -25406,7 +25406,9 @@ async fn a_task_that_carries_an_arcs_conversation_is_in_no_other_projects_cards(
             .collect::<Vec<_>>()
     };
 
-    assert_eq!(cards(agent_of(&va)).await, std::slice::from_ref(&plain));
+    let theirs_shown = cards(agent_of(&va)).await;
+    assert_eq!(theirs_shown.len(), 2, "{theirs_shown:?}");
+    assert!(theirs_shown.contains(&plain) && theirs_shown.contains(&theirs));
     let shown = cards(work.person()).await;
     for one in [&plain, &theirs, &forked] {
         assert!(shown.contains(one), "{shown:?}");

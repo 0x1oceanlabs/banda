@@ -1636,9 +1636,9 @@ impl Agents {
         let doing = self.live.doings().now(call.project().id());
         let (_, by) = marks::caller(&call);
         let (reader, rings) = (Reader::of(&call).await, self.rings());
-        // An Agent of another Project is shown no Task that carries an
-        // Arc's conversation, as `at_turn` tells it of none; its Person is
-        // shown each of theirs.
+        // An Agent of another Project is shown no copy of an Arc's
+        // conversation, a fork or a side chat (`arc_talk::leave_out`): the
+        // Arc's own card stays, to be sent to. Its Person is shown each.
         let here = call.project().id();
         let across =
             elsewhere::from_elsewhere(&call, None).is_ok() && call.delivered_from() != Some(here);
