@@ -1,7 +1,7 @@
 import type { TurnView } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import { settledTurn } from "./marks"
-import { NOTHING } from "../thread/state"
+import { NOTHING } from "../thread/turns"
 
 test("the turn a Person sees settled is the latest that began and ended", () => {
   const turn = (id: string, state: TurnView["state"]): TurnView => ({

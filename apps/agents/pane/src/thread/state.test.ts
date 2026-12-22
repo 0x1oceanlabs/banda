@@ -16,7 +16,6 @@ import {
   fromView,
   withPage,
   withWhole,
-  NOTHING,
   planOf,
   proposedPlan,
   choose,
@@ -31,6 +30,7 @@ import {
 } from "./state"
 import { steerable, waiting, waitingWord, whyWaits } from "./queued"
 import { timeline } from "./timeline"
+import { NOTHING } from "./turns"
 
 function play(...events: Event[]) {
   return events.reduce(apply, EMPTY)

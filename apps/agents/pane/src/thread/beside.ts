@@ -17,7 +17,7 @@ import type { SatelliteState } from "@banda/ui/lib/satellite"
 import { duration } from "@banda/ui/lib/words"
 import { type LaneState, turnStateOf } from "./live-lane"
 import type { Followed } from "./live-thread"
-import { NOTHING } from "./state"
+import { NOTHING } from "./turns"
 import { askerOf, labelOf, lookOf, siblingsOf, stateWord } from "./subagents"
 
 /** The window's action that opens a sub-agent beside its Thread. Its
