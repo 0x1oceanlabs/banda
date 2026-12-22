@@ -52,10 +52,18 @@ function triggers(name: string): Map<string, string[]> {
   return found
 }
 
+const workflows = readdirSync(resolve(root, ".github/workflows")).filter(
+  (name) => /\.ya?ml$/.test(name)
+)
+
+/** The text of each job of `workflow`, a workflow's text. */
+const jobsOf = (workflow: string) =>
+  workflow
+    .slice(workflow.indexOf("\njobs:\n"))
+    .split(/^ {2}(?=[\w-]+:\n)/m)
+    .slice(1)
+
 test("no workflow starts on a tag", () => {
-  const workflows = readdirSync(resolve(root, ".github/workflows")).filter(
-    (name) => /\.ya?ml$/.test(name)
-  )
   expect(workflows).toContain("release.yml")
   for (const name of workflows) {
     const on = triggers(name)
@@ -82,18 +90,9 @@ test("the release workflow publishes only a Dev, which Banda Dev's pack alone ma
   expect(workflow).toContain("name: banda-linux-dev-${{ github.run_number }}\n")
   // The packs run the packed commit's own scripts, a PR's too, so only
   // the publish jobs may write (#348).
-  const jobs = workflow
-    .slice(workflow.indexOf("\njobs:\n"))
-    .split(/^ {2}(?=[\w-]+:\n)/m)
-    .slice(1)
+  const jobs = jobsOf(workflow)
   for (const job of jobs.filter((job) => /scripts\/release\.mjs/.test(job))) {
     expect(job).toMatch(/^[\w-]+-publish:/)
-    // Every file is attested before it is published (ADR 0092, step 5d).
-    const [files] = /(?<=^ {10}path: ).+$/m.exec(job) ?? []
-    const attested = job.indexOf("uses: actions/attest@")
-    expect(job.indexOf(`${files}/*\n`, attested)).toBeGreaterThan(attested)
-    expect(attested).toBeGreaterThan(-1)
-    expect(attested).toBeLessThan(job.indexOf("node scripts/release.mjs"))
   }
   for (const job of jobs.filter((job) => /^ {6}[\w-]+: write/m.test(job))) {
     expect(job).toMatch(/^[\w-]+-publish:/)
@@ -103,16 +102,27 @@ test("the release workflow publishes only a Dev, which Banda Dev's pack alone ma
   )
 })
 
-test("only the release workflow may attest a file", () => {
-  // What it signed on main is Banda's (#5193): another workflow there that
-  // signs would make the same claim.
-  const attest = readdirSync(resolve(root, ".github/workflows")).filter(
-    (name) =>
+test("each job that publishes attests its files first, and no other workflow may attest one (ADR 0092, step 5d)", () => {
+  const publishing = jobsOf(text(".github/workflows/release.yml")).filter(
+    (job) => job.includes("node scripts/release.mjs")
+  )
+  expect(publishing).toHaveLength(4)
+  for (const job of publishing) {
+    const [files] = /(?<=^ {10}path: ).+$/m.exec(job) ?? []
+    const attest = job.slice(
+      job.indexOf("uses: actions/attest@"),
+      job.indexOf("node scripts/release.mjs")
+    )
+    expect(attest).toContain(`${files}/*\n`)
+  }
+  // What another workflow signed on main would read as Banda's too (#5193).
+  expect(
+    workflows.filter((name) =>
       /(id-token|attestations): write|write-all/.test(
         text(`.github/workflows/${name}`)
       )
-  )
-  expect(attest).toEqual(["release.yml"])
+    )
+  ).toEqual(["release.yml"])
 })
 
 test("devbox fails a tag's jobs, and still runs a branch's", () => {
