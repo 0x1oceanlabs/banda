@@ -136,6 +136,14 @@ test("a new tile on arc's Project offers what opens on arc and dims the rest, no
     launcher.getByText("Not on arc yet", { exact: true })
   ).toBeVisible()
   await shot(page, "new-pane-arc")
+  // Its start stands once arc said the Agent it starts on is ready: past
+  // its first second unanswered, what sets an Agent up stands in its
+  // place, "or open" with it (ADR 0140, decision 6), and stays while arc
+  // is away and cannot answer (#5094).
+  await page.waitForTimeout(1_500)
+  await expect(
+    launcher.getByRole("region", { name: "Connect an Agent" })
+  ).toHaveCount(0, { timeout: 60_000 })
 
   // arc away: the Frame's pill says so, and nothing is picked.
   arc!.blackhole(true)
