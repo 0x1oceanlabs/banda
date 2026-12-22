@@ -336,6 +336,7 @@ test("Edit from here puts a Copy's files back as they were before the message, w
 
   // The line counts what goes back, and the box is off until ticked.
   const edit = thread.getByRole("button", { name: "Edit from here" }).last()
+  await expect(edit).toBeEnabled()
   await edit.focus()
   await edit.press("Enter")
   const asking = page.getByRole("dialog", { name: "Edit from here?" })
