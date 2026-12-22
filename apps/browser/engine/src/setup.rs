@@ -90,9 +90,7 @@ type Ended = Result<(), Option<(String, String)>>;
 /// What a step that was stopped says, as the harnesses' setup does.
 const STOPPED: &str = "It was stopped.";
 
-/// What Allow says where no password window could show. polkit says the
-/// same of a machine with no screen session and of a desktop that runs no
-/// program to show its window, and so does a machine with no `pkexec`.
+/// What Allow says on `NotAllowed::NoDialog`, true of each of its causes.
 const NO_DIALOG: &str = "Ubuntu showed no password window: this computer has no screen \
                          session, or nothing on its screen can show that window.";
 
