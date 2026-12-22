@@ -21,12 +21,12 @@ use crate::calling::Heard;
 use crate::status::Lists;
 use banda_agents::HeardDoings;
 use banda_calls::{Inbox, Reader};
+use banda_kernel::{Event, Kernel, Participant, PersonId, ProjectId, Stream, now_ms};
 use banda_terminal::HeardCalls;
-use banda_kernel::{Kernel, ProjectId, Stream, now_ms};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use tokio::sync::mpsc;
+use tokio::sync::{broadcast, mpsc};
 use tokio::task::AbortHandle;
 
 /// How many pieces wait for a window that does not read them: one further
@@ -88,7 +88,19 @@ async fn follow(
     let mut heard = Heard::new(kernel.clone(), reader.person);
     // What a terminal calls for is what a program printed: for one who
     // may run programs here, as `terminal.calls` asks.
-    let modules: &[&'static str] = if reader.runs { &[AGENTS, TERMINAL] } else { &[AGENTS] };
+    let modules: &[&'static str] = if reader.runs {
+        &[AGENTS, TERMINAL]
+    } else {
+        &[AGENTS]
+    };
+    let mut roles = match kernel.machine() {
+        Some(machine) => (kernel
+            .follow(Participant::Person(reader.person), machine)
+            .await)
+            .ok(),
+        None => None,
+    }
+    .map(|machine| machine.subscribe());
     let mut said: HashMap<ProjectId, Said> = HashMap::new();
     let mut doing: HashMap<(ProjectId, &'static str), AbortHandle> = HashMap::new();
     let mut whole = false;
@@ -139,7 +151,9 @@ async fn follow(
             });
         }
         for mut piece in pieces {
-            if let Inbox::Listed { takes: first, .. } | Inbox::Whole { takes: first, .. } = &mut piece {
+            if let Inbox::Listed { takes: first, .. } | Inbox::Whole { takes: first, .. } =
+                &mut piece
+            {
                 *first = first.take().or_else(|| takes.take());
             }
             if says.send(json!(piece)).await.is_err() {
@@ -150,7 +164,10 @@ async fn follow(
         // after its list, which it goes with, and heard again where it
         // ended. Only a Project whose list this Person read: what they may
         // read.
-        for (&project, &module) in said.keys().flat_map(|it| modules.iter().map(move |module| (it, module))) {
+        for (&project, &module) in said
+            .keys()
+            .flat_map(|it| modules.iter().map(move |module| (it, module)))
+        {
             if doing
                 .get(&(project, module))
                 .is_some_and(|hears| !hears.is_finished())
@@ -167,6 +184,7 @@ async fn follow(
             moved = heard.moved() => Some(moved),
             () = lists.looks_next(ms) => None,
             () = says.closed() => return stop(doing),
+            () = changes(&mut roles, reader.person) => return stop(doing),
         };
         if let Some(moved) = moved {
             heard.gather(moved, &mut lists).await;
@@ -178,6 +196,29 @@ async fn follow(
 /// for.
 fn stop(doing: HashMap<(ProjectId, &'static str), AbortHandle>) {
     doing.into_values().for_each(|doing| doing.abort());
+}
+
+/// Returns as `person`'s role on this machine changes, or as what tells it
+/// falls behind: the stream ends, and the right it is read by is decided
+/// anew as the window opens it again.
+async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: PersonId) {
+    let Some(facts) = roles else {
+        return std::future::pending().await;
+    };
+    let person = person.to_string();
+    loop {
+        match facts.recv().await {
+            Ok(fact)
+                if fact.module == "members"
+                    && fact.kind == "changed"
+                    && fact.subject.as_deref() == Some(&person) =>
+            {
+                return;
+            }
+            Ok(_) => {}
+            Err(_) => return,
+        }
+    }
 }
 
 /// Says each piece `project`'s App says, as `framed` makes it a frame,

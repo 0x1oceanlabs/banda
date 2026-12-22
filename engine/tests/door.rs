@@ -3420,7 +3420,7 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     let secret = secret_of(&engine, &engine.banda(&["devices", "invite"]));
     let device = invited_in(&engine, &secret, &phone, "Roma's phone").await;
     let (mut owner, _) = come_in_from(engine.door(), &device, &phone, Some(BROWSER)).await;
-    let (_, _, mut ann) = a_member_comes_in(&engine, &key()).await;
+    let (her, _, mut ann) = a_member_comes_in(&engine, &key()).await;
     let inbox = json!({ "type": "stream", "id": 7, "method": "calls.inbox" });
     let piece = |frame: &Value| frame["data"].clone();
     let is = |kind: &'static str| move |frame: &Value| frame["data"]["type"] == kind;
@@ -3437,9 +3437,17 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
         // carries, then that they are all, then what its Tasks do and its
         // terminals call for now.
         let first = heard_until(session, is("whole")).await;
-        assert_eq!(piece(&first[0])["takes"], json!(["agents", "terminal"]), "{first:?}");
+        assert_eq!(
+            piece(&first[0])["takes"],
+            json!(["agents", "terminal"]),
+            "{first:?}"
+        );
         let later = |frame: &&Value| frame["data"].get("takes").is_some();
-        assert_eq!(first.iter().filter(later).count(), 1, "said once: {first:?}");
+        assert_eq!(
+            first.iter().filter(later).count(),
+            1,
+            "said once: {first:?}"
+        );
         let (whole, lists) = first.split_last().unwrap();
         assert!(
             (lists.iter()).all(|frame| is("listed")(frame) || beside(frame)),
@@ -3577,7 +3585,8 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     assert!(opened.get("error").is_none(), "{opened}");
     for session in [&mut owner, &mut ann] {
         let rang = |frame: &Value| {
-            calls_of(frame).is_some_and(|calls| calls["terminals"][0]["called"]["words"] == "rang the bell")
+            calls_of(frame)
+                .is_some_and(|calls| calls["terminals"][0]["called"]["words"] == "rang the bell")
         };
         heard_until(session, rang).await;
     }
@@ -3591,6 +3600,33 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     };
     let quiet = tokio::time::timeout(Duration::from_secs(2), calling).await;
     assert!(quiet.is_err(), "a viewer hears no terminal: {quiet:?}");
+
+    // Ann, made a viewer while her stream is open, has it end: opened
+    // again, it says her no terminal.
+    let viewer = json!({ "person": her, "role": "viewer" }).to_string();
+    engine.banda(&["call", "members.role", "--params", &viewer]);
+    heard_until(&mut ann, |frame| {
+        frame["type"] == "ended" && frame["stream"] == 7
+    })
+    .await;
+    say(&mut ann, inbox.clone()).await;
+    heard_until(&mut ann, |frame| frame["id"] == 7).await;
+    let first = heard_until(&mut ann, is("whole")).await;
+    let terminals = |frame: &Value| frame["data"]["module"] == "terminal";
+    assert!(!first.iter().any(terminals), "{first:?}");
+    let calling = async {
+        loop {
+            let frame = next(&mut ann).await;
+            if terminals(&frame) {
+                break frame;
+            }
+        }
+    };
+    let quiet = tokio::time::timeout(Duration::from_secs(2), calling).await;
+    assert!(
+        quiet.is_err(),
+        "made a viewer, Ann hears no terminal: {quiet:?}"
+    );
 
     // An Agent hears none: its pass keeps it in its Project, and the
     // stream sends one that came through to `tasks`.
