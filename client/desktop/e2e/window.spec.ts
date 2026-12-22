@@ -5206,8 +5206,8 @@ test("a reply forks its Thread, as in T3 Code: the fork opens in its Pane and na
   const fork = thread
     .getByRole("button", { name: "Fork from this response" })
     .first()
-  await fork.focus()
   await expect(fork).toBeEnabled()
+  await fork.focus()
   await page.screenshot({ path: "test-results/fork-button.png" })
   await fork.click()
   const forked = page.getByRole("region", { name: "remember apples fork" })
