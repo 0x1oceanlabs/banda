@@ -18,11 +18,11 @@ import type { Held, Installing, Machine } from "@banda/contract/network"
 import { Deferred, Effect, Fiber, Layer, Option, Queue, Stream } from "effect"
 import { afterEach, beforeEach, vi } from "vitest"
 import { Refused } from "@banda/desktop-kit"
-import { nameFrom } from "./joined"
+import { diffOf, nameFrom } from "./joined"
 import { doorHosts } from "./hosts"
 import { type DialBy, OwnEngine } from "./engine"
 import type { BySsh, ToBring } from "./by-ssh"
-import { addOf, diffOf, Hosts, onBack, suggestionsOf } from "./hosts"
+import { addOf, Hosts, onBack, suggestionsOf } from "./hosts"
 import {
   addedTo,
   hostsOf,
@@ -237,6 +237,19 @@ it("a change of hosts.toml is read by name: the hosts that come, that go, and th
     removed: ["devbox", "m1pro"],
     changed: [],
   })
+})
+
+it("a hold follows a new id at the same host key, a change to the key or to the pairing for ssh starts another", () => {
+  const name = "studio"
+  const first = { hostKey: "a".repeat(43), device: "first" }
+  const next = { ...first, device: "next" }
+  const host = { name, handed: first }
+  const change = (handed: typeof first, ssh?: string) =>
+    diffOf([{ ...host, ssh }], [{ name, handed, ssh }]).changed
+  expect(change(next)).toEqual([])
+  expect(change({ ...first, hostKey: "b".repeat(43) })).toEqual([name])
+  expect(change(next, "studio")).toEqual([name])
+  expect(diffOf([host], [{ name }]).changed).toEqual([name])
 })
 
 /** A hosts.toml the Person wrote, with comments of their own. */
@@ -2285,6 +2298,11 @@ it.live(
         const again = yield* Effect.flip(hosts.door(relay, invitedBy(key)))
         expect(again.message).toContain("is added already")
         expect(dials).toBe(dialled)
+        // A hold from before Held.device gives no id. The next live
+        // address uses the latest hand for this key, even on a retry.
+        yield* hosts.hand([
+          { name: "Arc", host_key: key, relay, device: "device-new" },
+        ])
         // The engine learns its door on the tailnet there, as its hold
         // hears that machine say it (#3045 PR 5), and the next go goes by
         // it first; hosts.toml stays as it was.
@@ -2300,6 +2318,10 @@ it.live(
           relay,
         })
         expect(near.door).toBeUndefined()
+        expect(yield* hosts.addressNow("arc")).toMatchObject({
+          door: { device: "device-new", hostKey: key },
+        })
+        expect(dials).toBe(dialled)
         // Its tailnet silent, the go goes back to its relay, dialled anew,
         // and the machine is away at no time (#2774).
         const seen = yield* watched
@@ -2309,6 +2331,9 @@ it.live(
           (host) => host.state === "live" && host.route === "relay"
         )
         expect(dials).toBe(before + 1)
+        expect(yield* hosts.addressNow("arc")).toMatchObject({
+          door: { device: "device-new", hostKey: key },
+        })
         expect(seen.map((host) => host.state)).not.toContain("away")
       }).pipe(
         Effect.scoped,
@@ -2326,7 +2351,8 @@ it.live(
       const door = yield* doorOf(key)
       const { port } = door.address() as AddressInfo
       const relay = yield* relayOf
-      const dial = () => Effect.succeed({ port })
+      let dials = 0
+      const dial = () => Effect.sync(() => (dials++, { port }))
       // Of this machine's network, as an engine from before joined it:
       // it keeps no road there of its own, and is handed the relay main
       // keeps (#3045).
@@ -2367,6 +2393,16 @@ it.live(
         expect(yield* hosts.address("arc")).toMatchObject({
           door: { device: "device-here", hostKey: key },
         })
+        // A join can change the id on either side of the hold saying
+        // which device it came as. Neither list update starts it again.
+        const first = dials
+        for (const device of ["device-here", "device-next"]) {
+          yield* hosts.hand([{ name: "Arc", host_key: key, relay, device }])
+          expect(yield* hosts.addressNow("arc")).toMatchObject({
+            door: { device: "device-here", hostKey: key },
+          })
+          expect(dials).toBe(first)
+        }
         yield* hosts.pair("arc")
         expect(logged).toContain(
           "banda: pairing window machine=arc device=device-here attempt"

@@ -170,6 +170,9 @@ export type Run = {
   readonly provedHere: Record<string, string>
   /** The addresses of the machines of `hosts.toml` now. */
   readonly reached: Effect.Effect<readonly string[]>
+  /** The device handed most recently at this same host key, for a
+   * hold from before Held.device. A join can change it (#3358). */
+  readonly deviceAt: (name: string, hostKey: string) => string | undefined
   /** A host of `hosts.toml` proved `hostKey` anew: a handed machine
    * that is the same goes. */
   readonly claimed: (hostKey: string) => Effect.Effect<void>
@@ -260,7 +263,8 @@ export const keep = (
           const hostKey =
             said.host_key ?? ("hostKey" in kept ? kept.hostKey : undefined)
           const device =
-            said.device ?? ("hostKey" in kept ? kept.device : undefined)
+            said.device ??
+            (hostKey ? run.deviceAt(host.name, hostKey) : undefined)
           // Claimed as soon as it is said: the engine hands the machine to
           // this device before it is live, and it is this row, no other.
           // Nothing of it is kept, and it is not reached, where another

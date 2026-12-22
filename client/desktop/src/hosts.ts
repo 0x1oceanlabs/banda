@@ -92,6 +92,7 @@ import {
 } from "./routes"
 import {
   addedAs,
+  diffOf,
   handedFrom,
   joinedOf,
   machineOf,
@@ -127,39 +128,6 @@ export function addOf(
   if (why) return { why }
   const added = addedTo(text, entry)
   return "why" in added ? added : { text: added.text, value: entry }
-}
-
-/** Whether `one` is reached as this machine's engine holds it and by no
- * ssh: that hold moves to a road the machine says anew by itself. */
-const heldAlone = (one: Listed) =>
-  one.handed !== undefined && one.ssh === undefined
-
-/** What changes from hosts `before` to hosts `after`, by name: the hosts
- * that come, those that go, and those whose `ssh`, `door` or `banda`
- * changed, which are reached again: a road alone, of one its engine holds
- * (`heldAlone`), changes nothing here. */
-export function diffOf(before: readonly Listed[], after: readonly Listed[]) {
-  const was = new Map(before.map((one) => [one.name, one]))
-  const now = new Set(after.map(({ name }) => name))
-  const names = (list: readonly Listed[]) => list.map(({ name }) => name)
-  return {
-    added: names(after.filter(({ name }) => !was.has(name))),
-    removed: names(before.filter(({ name }) => !now.has(name))),
-    changed: names(
-      after.filter((one) => {
-        const old = was.get(one.name)
-        return (
-          old &&
-          (old.ssh !== one.ssh ||
-            old.banda !== one.banda ||
-            (!heldAlone(one) &&
-              (old.door !== one.door || old.relay !== one.relay)) ||
-            old.handed?.hostKey !== one.handed?.hostKey ||
-            old.handed?.device !== one.handed?.device)
-        )
-      })
-    ),
-  }
 }
 
 /** The Hosts of an ssh config's `text` to suggest for Add, in their
@@ -426,6 +394,10 @@ export class Hosts extends Context.Service<
           hold: engine.hold,
           again: engine.again,
           hand: engine.hand,
+          deviceAt: (name, hostKey) => {
+            const at = handedOf(name)
+            return at?.hostKey === hostKey ? at.device : undefined
+          },
           was: (host) => wasOf(host, run),
           // Not waited for: the go that proved it goes on meanwhile.
           claimed: (hostKey) =>
@@ -451,6 +423,9 @@ export class Hosts extends Context.Service<
          * name, as `joined` last made them: one of the file's too, as the
          * engine hands it whatever the file says. */
         let handedAs = new Map<string, Door>()
+        /** What host `name` was handed by, where its machine's engine
+         * hands it: a row of the file or none. */
+        const handedOf = (name: string) => handedAs.get(name)
         /** The names the machines handed were given (`joinedOf`). */
         const named: Named = new Map()
         /** Refuses the machine at `door`, or of `hostKey`, where a host is
@@ -644,9 +619,6 @@ export class Hosts extends Context.Service<
         /** Whether host `name` is one of `hosts.toml`'s. */
         const inFile = (name: string) =>
           fileHosts.some((one) => one.name === name)
-        /** What host `name` was handed by, where its machine's engine
-         * hands it: a row of the file or none. */
-        const handedOf = (name: string) => handedAs.get(name)
         /** As `handedOf`, where host `name` has no row in the file. */
         const handedOnly = (name: string) =>
           inFile(name) ? undefined : handedOf(name)
