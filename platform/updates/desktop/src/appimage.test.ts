@@ -156,12 +156,12 @@ it("installing is one rename: the new file under its own name, listed, and the o
 })
 
 /** What a Banda started with `args` gives the AppImage it starts next,
- * where `unshare -Ur true` ended with `unshare` as it started. */
-async function given(args: string[], unshare: number) {
+ * where the system, as it started, `refused` it user namespaces. */
+async function given(args: string[], { refused }: { refused: boolean }) {
   const { argv } = process
   process.argv = ["/tmp/.mount_banda-a/banda-dev", ...args]
   vi.stubEnv("APPIMAGE", join(apps, OLD))
-  spawned.unshare = unshare
+  spawned.unshare = refused ? 1 : 0
   vi.resetModules()
   try {
     const after = await import("./after")
@@ -177,17 +177,21 @@ async function given(args: string[], unshare: number) {
 }
 
 it("what starts next asks the system for Chromium's sandbox anew, where the system refused it", async () => {
-  expect(await given(["--no-sandbox", "--hidden", "a b"], 1)).toEqual([
+  expect(
+    await given(["--no-sandbox", "--hidden", "a b"], { refused: true })
+  ).toEqual([
     [join(apps, OLD), "--hidden", "a b"],
     [join(apps, NEW), join(apps, OLD), "--hidden", "a b"],
   ])
 })
 
 it("a --no-sandbox the Person gave goes on to what starts next", async () => {
-  expect(await given(["--no-sandbox", "--hidden"], 0)).toEqual([
-    [join(apps, OLD), "--no-sandbox", "--hidden"],
-    [join(apps, NEW), join(apps, OLD), "--no-sandbox", "--hidden"],
-  ])
+  expect(await given(["--no-sandbox", "--hidden"], { refused: false })).toEqual(
+    [
+      [join(apps, OLD), "--no-sandbox", "--hidden"],
+      [join(apps, NEW), join(apps, OLD), "--no-sandbox", "--hidden"],
+    ]
+  )
 })
 
 it("what starts next gets no folder of this AppImage, nor of those before it", () => {
