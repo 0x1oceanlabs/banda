@@ -13,6 +13,28 @@ import {
 } from "lucide-react"
 import { keyFor, steers } from "./enter-key"
 
+/** Stop is also available on its own while a closed Task's side chat
+ * still runs. Only the composer has the key (ADR 0071). */
+export function StopButton({
+  title = "Stop",
+  onStop,
+}: {
+  title?: string
+  onStop: () => void
+}) {
+  return (
+    <Button
+      size="icon-sm"
+      className="ml-1 rounded-full"
+      aria-label="Stop"
+      title={title}
+      onClick={onStop}
+    >
+      <SquareIcon className="size-2.5 fill-current" />
+    </Button>
+  )
+}
+
 /**
  * The composer's primary button: Stop while the Agent works and nothing is
  * written; else Send, which steers or queues while a turn runs, as Enter
@@ -65,15 +87,10 @@ export function SendButton({
 }) {
   if (working && !written)
     return (
-      <Button
-        size="icon-sm"
-        className="ml-1 rounded-full"
-        aria-label="Stop"
+      <StopButton
         title={plain ? keyed("Stop", plain.stop) : stopTitle}
-        onClick={() => onStop(working)}
-      >
-        <SquareIcon className="size-2.5 fill-current" />
-      </Button>
+        onStop={() => onStop(working)}
+      />
     )
   if (whenBack !== undefined)
     return (

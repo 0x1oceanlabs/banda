@@ -999,26 +999,27 @@ test("Archive is personal in a shared Task, Close is for everyone and only Reope
       .filter({ hasText: /Closed(?: \d+)? for everyone/ })
       .getByRole("button", { name: "Undo" })
   await close(await menu(anna)).click()
-  // Close put her card away. Reload folded the Archive again.
-  await leaveSidebar(anna)
-  await placeOf(sidebarOf(anna), "Archive").first().click()
-  await lineOf(anna, title).click()
+  // Keep the toast while the other Window takes its turn. After
+  // reload, a background tab may take a second for each frame.
   await undo(anna).hover()
-  await expect(nextCard(anna).getByText(/Closed by you/)).toBeVisible()
   await expect(closed).toContainText("Closed by Anna")
   await closed.getByRole("button", { name: "Reopen" }).click()
-  await expect(box).toBeVisible()
+  await expect(lineOf(anna, title)).toBeVisible()
   await close(await menu(page)).click()
   await undo(page).hover()
-  const second = nextCard(anna).getByRole("group", {
-    name: "Closed",
-    exact: true,
-  })
-  await expect(second).toBeVisible()
+  await expect(lineOf(anna, title)).toHaveCount(0)
   await undo(anna).click()
   await expect(
     toastsOf(anna).getByText("This Task has changed since you closed it.")
   ).toBeVisible()
+  // The Archive folded on reload. Her stale Undo left the second
+  // Close there, and she can still open the card to read it.
+  await placeOf(sidebarOf(anna), "Archive").first().click()
+  await lineOf(anna, title).click()
+  const second = nextCard(anna).getByRole("group", {
+    name: "Closed",
+    exact: true,
+  })
   await expect(second).toBeVisible()
   await undo(page).click()
   await expect(composer).toBeVisible()
@@ -1101,6 +1102,24 @@ test("Close covers an open side chat and holds Try again and Continue until Reop
   await expect(side.getByText("You said: a flaky one")).toBeVisible()
   await resume.click()
   await expect(main.getByText("You said: when ready")).toBeVisible()
+
+  // Close takes no new messages. Work already running in a side
+  // chat keeps its Stop, even though its composer is gone.
+  await box(side).fill("wait here")
+  await box(side).press("Enter")
+  await expect(side.getByText("Waiting.")).toBeVisible()
+  await leaveSidebar(anna)
+  await lineOf(anna, title).click({ button: "right" })
+  await anna.getByRole("menuitem", { name: "Close for everyone" }).click()
+  await expect(closed(side)).toContainText("Closed by Anna")
+  await expect(box(side)).toHaveCount(0)
+  const stop = closed(side).getByRole("button", { name: "Stop", exact: true })
+  await expect(stop).toBeVisible()
+  await stop.click()
+  await expect(side.getByText("Stopped.", { exact: true })).toBeVisible()
+  await expect(stop).toHaveCount(0)
+  await expect(closed(main)).toContainText("Closed by Anna")
+  await expect(closed(side)).toContainText("Closed by Anna")
 })
 
 test("a member sees their own devices, invites one and removes it, a viewer sees theirs alone (#4060)", async () => {

@@ -307,7 +307,6 @@ function Items({ at, acts }: { at: MenuAt; acts: ThreadActs }) {
           )}
           {!acts.closed && (
             <>
-              {" "}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={item(() => acts.attach(file.file))}>
                 <AtSignIcon />

@@ -8,17 +8,24 @@ import { useRead } from "@banda/ui/hooks/use-read"
 import { cn } from "@banda/ui/lib/utils"
 import { ago } from "@banda/ui/lib/words"
 import { CircleSlashIcon, RotateCcwIcon } from "lucide-react"
+import { StopButton } from "../composer/SendButton"
 import { Docked } from "../entries/parts/Card"
 import { mark, useSending } from "../list/sent"
 import { CHAT } from "./chat-layout"
 
-type Task = { engine: Engine; project: ProjectId; listed: ListedThread }
+type Task = {
+  engine: Engine
+  project: ProjectId
+  listed: ListedThread
+  onStop?: () => void
+}
 
 export function MessageDock({
   ref,
   engine,
   project,
   closed,
+  onStop,
   covered,
   children,
 }: Omit<Task, "listed"> & {
@@ -36,7 +43,12 @@ export function MessageDock({
       className={cn(CHAT.composer, covered && "invisible")}
     >
       {closed ? (
-        <Closed engine={engine} project={project} listed={closed} />
+        <Closed
+          engine={engine}
+          project={project}
+          listed={closed}
+          onStop={onStop}
+        />
       ) : (
         children
       )}
@@ -46,7 +58,7 @@ export function MessageDock({
 
 /** A member may have left since closing it. The Task stays closed even
  * when its host no longer has the name to show. */
-function Closed({ engine, project, listed }: Task) {
+function Closed({ engine, project, listed, onStop }: Task) {
   const members = useRead(
     useCallback(() => engine.call("members.list", {}), [engine])
   )
@@ -90,6 +102,7 @@ function Closed({ engine, project, listed }: Task) {
           Reopen
         </Button>
       )}
+      {onStop && <StopButton onStop={onStop} />}
     </Docked>
   )
 }
