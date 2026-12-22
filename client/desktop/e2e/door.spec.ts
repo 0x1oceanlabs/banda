@@ -20,8 +20,15 @@ import {
 } from "@playwright/test"
 import { shot } from "./arc"
 import {
+  call as callWork,
   cardTask,
   doorOf,
+  leaveSidebar,
+  lineOf,
+  nextCard,
+  placeOf,
+  sidebarOf,
+  toastsOf,
   projectId,
   send,
   startWindow,
@@ -810,8 +817,8 @@ test("a browser let in for the first time tells of no Task that was done already
   expect(old.flatMap(told)).toEqual([])
 })
 
-test("a member sees their own devices, invites one and removes it, a viewer sees theirs alone (#4060)", async () => {
-  test.setTimeout(180_000)
+/** An engine that can invite another Person, each in a browser of their own. */
+async function invitingWindow() {
   // A `tailscale` of the test's own, which says it serves this door.
   const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
   mkdirSync(join(dir, "bin"))
@@ -857,6 +864,247 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
     })
     return tab
   }
+  return { call, opens }
+}
+
+/** Anna writes too, from her own Window, so the Task can be closed. */
+async function share(
+  host: Awaited<ReturnType<typeof invitingWindow>>,
+  title: string
+) {
+  const { call, opens } = host
+  const { id } = call("network.invite", { role: "member", name: "Anna" }) as {
+    id: string
+  }
+  const { links } = call("network.invitation", { id }) as { links: string[] }
+  const anna = await opens(links[0]!, "anna")
+  await lineOf(anna, title).click()
+  await leaveSidebar(anna)
+  const box = nextCard(anna).getByRole("textbox", {
+    name: "Message to Fake AI",
+  })
+  await box.fill("also here")
+  await box.press("Enter")
+  await expect(
+    nextCard(window.page).getByText("You said: also here")
+  ).toBeVisible()
+  return { anna, box }
+}
+
+test("Archive is personal in a shared Task, Close is for everyone and only Reopen restores the composer (#3425)", async () => {
+  test.setTimeout(180_000)
+  const host = await invitingWindow()
+  const { page } = window
+  const title = "shared notes"
+  const { card, composer } = await cardTask(window, title)
+  await expect(card.getByText("You said: shared notes")).toBeVisible()
+  const menu = async (on: Page) => {
+    await lineOf(on, title).click({ button: "right" })
+    const showing = on.getByRole("menu", { name: "Task menu" })
+    await expect(showing).toBeVisible()
+    return showing
+  }
+  const close = (list: Locator) =>
+    list.getByRole("menuitem", { name: "Close for everyone" })
+  await expect(close(await menu(page))).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await leaveSidebar(page)
+
+  const { anna, box } = await share(host, title)
+  const mine = await menu(page)
+  await expect(close(mine)).toBeVisible()
+  await shot(page, "3425-shared-menu")
+  await mine.getByRole("menuitem", { name: /^Archive/ }).click()
+  const toast = toastsOf(page)
+    .getByRole("listitem")
+    .filter({ hasText: "Archived for you" })
+  await expect(toast).toBeVisible()
+  await expect(lineOf(page, title)).toHaveCount(0)
+  await expect(lineOf(anna, title)).toBeVisible()
+  await toast.getByRole("button", { name: "Undo" }).click()
+  await expect(composer).toBeVisible()
+
+  // She closes it while we have a draft. It stays there to read,
+  // with no way to rewind a message into a missing composer.
+  const edit = card.getByRole("button", { name: "Edit from here" })
+  await expect(edit.first()).toBeEnabled()
+  await composer.fill("unfinished thought")
+  await close(await menu(anna)).click()
+  await expect(toastsOf(anna).getByText("Closed for everyone")).toBeVisible()
+  const closed = card.getByRole("group", { name: "Closed", exact: true })
+  await expect(closed).toContainText("Closed by Anna")
+  await expect(edit).toHaveCount(0)
+  await expect(composer).toHaveCount(0)
+  await expect(lineOf(page, title)).toHaveCount(0)
+  await shot(page, "3425-closed")
+  // Selecting a reply in a closed Task still lets us copy it, with
+  // no Quote button that would send it to a missing composer.
+  const reply = card.getByText("You said: also here")
+  await reply.evaluate(async (line) => {
+    const selection = document.getSelection()!
+    selection.selectAllChildren(line)
+    // Quote checks the selection in the next frame.
+    await new Promise<void>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done()))
+    )
+  })
+  await expect(
+    card.getByRole("button", { name: "Quote", exact: true })
+  ).toHaveCount(0)
+  await page.keyboard.press("Alt+KeyZ")
+  await expect(
+    page.getByRole("textbox", { name: "When it comes back" })
+  ).toHaveCount(0)
+
+  // Anna sees the same Task in the Archive. S cannot reopen it.
+  await leaveSidebar(anna)
+  await placeOf(sidebarOf(anna), "Archive").first().click()
+  const archived = await menu(anna)
+  await expect(
+    archived.getByRole("menuitem", { name: /^Unarchive/ })
+  ).toHaveCount(0)
+  await anna.keyboard.press("Escape")
+  await lineOf(anna, title).click()
+  await leaveSidebar(anna)
+  await expect(
+    nextCard(anna).getByText("Closed by you", { exact: false })
+  ).toBeVisible()
+  await expect(box).toHaveCount(0)
+  await anna.keyboard.press("Alt+KeyS")
+  await expect(
+    nextCard(anna).getByRole("group", { name: "Closed", exact: true })
+  ).toBeVisible()
+  // Anna reads the Task while closed, with no turn to edit. Reopen
+  // restores Edit from here in her Window and our draft in ours.
+  await anna.reload()
+  const hers = nextCard(anna)
+  await expect(hers.getByText(/Closed by you/)).toBeVisible()
+  await closed.getByRole("button", { name: "Reopen" }).click()
+  await expect(composer).toBeVisible()
+  await expect(box).toBeVisible()
+  await expect(
+    hers.getByRole("button", { name: "Edit from here" }).first()
+  ).toBeEnabled()
+  await expect(composer).toHaveText("unfinished thought")
+  await expect(edit.first()).toBeEnabled()
+  await composer.fill("again")
+  await composer.press("Enter")
+  await expect(nextCard(anna).getByText("You said: again")).toBeVisible()
+
+  // One window can keep its toast while the other reopens and closes
+  // the Task again. Only the second Undo can take the new Close back.
+  const undo = (on: Page) =>
+    toastsOf(on)
+      .getByRole("listitem")
+      .filter({ hasText: /Closed(?: \d+)? for everyone/ })
+      .getByRole("button", { name: "Undo" })
+  await close(await menu(anna)).click()
+  // Close put her card away. She can still read it in the open Archive.
+  await leaveSidebar(anna)
+  await lineOf(anna, title).click()
+  await undo(anna).hover()
+  await expect(nextCard(anna).getByText(/Closed by you/)).toBeVisible()
+  await expect(closed).toContainText("Closed by Anna")
+  await closed.getByRole("button", { name: "Reopen" }).click()
+  await expect(box).toBeVisible()
+  await close(await menu(page)).click()
+  await undo(page).hover()
+  const second = nextCard(anna).getByRole("group", {
+    name: "Closed",
+    exact: true,
+  })
+  await expect(second).toBeVisible()
+  await undo(anna).click()
+  await expect(
+    toastsOf(anna).getByText("This Task has changed since you closed it.")
+  ).toBeVisible()
+  await expect(second).toBeVisible()
+  await undo(page).click()
+  await expect(composer).toBeVisible()
+  await expect(box).toBeVisible()
+
+  // The Task in front can be in Later too. Putting its reminder back
+  // after Close must neither close the card again nor offer a new Undo.
+  const thread = threadNamed(window, title)!.id
+  callWork(window, "agents.later", { thread, someday: true })
+  await leaveSidebar(page)
+  await placeOf(sidebarOf(page), "Later").first().click()
+  await close(await menu(page)).click()
+  await expect(second).toBeVisible()
+  await expect(composer).toHaveCount(0)
+  await undo(page).click()
+  await expect
+    .poll(() => {
+      const later = threadNamed(window, title)?.later
+      return later?.someday && !later.woke
+    })
+    .toBe(true)
+  await expect(composer).toBeVisible()
+  await expect(box).toBeVisible()
+  await expect(toastsOf(page).getByText("Later, someday")).toHaveCount(0)
+})
+
+test("Close covers an open side chat and holds Try again and Continue until Reopen (#3425)", async () => {
+  test.setTimeout(180_000)
+  const host = await invitingWindow()
+  const { page } = window
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const title = "shared notes"
+  const { card } = await cardTask(window, title)
+  await expect(card.getByText("You said: shared notes")).toBeVisible()
+  const { anna } = await share(host, title)
+
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Side chat" }).click()
+  const tiles = card.locator("[data-tile]")
+  const main = tiles.filter({ hasText: "You said: shared notes" })
+  const side = tiles.filter({ hasText: "Knows the Task up to here." })
+  const box = (tile: Locator) =>
+    tile.getByRole("textbox", { name: "Message to Fake AI" })
+  await box(side).fill("a flaky one")
+  await box(side).press("Enter")
+  const retry = side.getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await box(side).fill("side draft")
+
+  await box(main).fill("wait here")
+  await box(main).press("Enter")
+  await expect(main.getByText("Waiting.")).toBeVisible()
+  await box(main).fill("when ready")
+  await box(main).press("Control+Enter")
+  const pending = main.getByRole("list", { name: "Waiting messages" })
+  await expect(pending).toContainText("when ready")
+  await main.getByRole("button", { name: "Stop", exact: true }).click()
+  const resume = main.getByRole("button", { name: "Continue" })
+  await expect(resume).toBeVisible()
+
+  await lineOf(anna, title).click({ button: "right" })
+  await anna.getByRole("menuitem", { name: "Close for everyone" }).click()
+  const closed = (tile: Locator) =>
+    tile.getByRole("group", { name: "Closed", exact: true })
+  await expect(closed(main)).toContainText("Closed by Anna")
+  await expect(resume).toHaveCount(0)
+  await expect(pending).toContainText("when ready")
+  await expect(retry).toHaveCount(0)
+  await expect(closed(side)).toContainText("Closed by Anna")
+  await expect(box(side)).toHaveCount(0)
+
+  // After a reload the side chat too was read with Retry withheld.
+  await page.reload()
+  await expect(closed(side)).toContainText("Closed by Anna")
+  await expect(closed(main)).toContainText("Closed by Anna")
+  await closed(side).getByRole("button", { name: "Reopen" }).click()
+  await expect(box(side)).toHaveText("side draft")
+  await expect(resume).toBeVisible()
+  await retry.click()
+  await expect(side.getByText("You said: a flaky one")).toBeVisible()
+  await resume.click()
+  await expect(main.getByText("You said: when ready")).toBeVisible()
+})
+
+test("a member sees their own devices, invites one and removes it, a viewer sees theirs alone (#4060)", async () => {
+  test.setTimeout(180_000)
+  const { call, opens } = await invitingWindow()
   /** `tab`'s Settings, at Devices. */
   const devices = async (tab: Page) => {
     await expect(tab.locator("html[data-phone]")).toHaveCount(0)
@@ -924,50 +1172,12 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
 
 test("a tab changes what its engine lets it of the machine's settings: the owner's the machine's, a member's nothing, in the engine's words, and neither the machine's own window's (#4198)", async () => {
   test.setTimeout(180_000)
-  // A `tailscale` of the test's own, which says it serves this door.
-  const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
-  mkdirSync(join(dir, "bin"))
-  writeFileSync(
-    join(dir, "bin/tailscale"),
-    `#!/bin/sh
-port=$(sed -n 's/.*"door": *\\([0-9]*\\).*/\\1/p' "$BANDA_STATE/engine.json")
-printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:%s"}}}}}' "$port"
-`
-  )
-  chmodSync(join(dir, "bin/tailscale"), 0o755)
-  window = await startWindow({
-    dir,
-    env: { PATH: `${join(dir, "bin")}:${process.env.PATH}` },
-  })
-  const call = (method: string, params = {}) =>
-    (
-      JSON.parse(window.banda("call", method, JSON.stringify(params))) as {
-        ok: never
-      }
-    ).ok as unknown
+  const { call, opens } = await invitingWindow()
   /** A browser of its own, let in by invitation `params`, at Settings. */
   const comesIn = async (params: object, who: string) => {
     const { id } = call("network.invite", params) as { id: string }
     const { links } = call("network.invitation", { id }) as { links: string[] }
-    const door = new URL(await doorAt(window))
-    const at = `${door.origin}/${new URL(links[0]!).hash}`
-    const [tab] = await Promise.all([
-      window.app.waitForEvent("window"),
-      window.app.evaluate(
-        ({ BrowserWindow }, { at, who }) => {
-          const browser = new BrowserWindow({
-            show: false,
-            webPreferences: { partition: who },
-          })
-          void browser.loadURL(at)
-        },
-        { at, who }
-      ),
-    ])
-    await tab.setViewportSize({ width: 1280, height: 800 })
-    await expect(tab.locator("[data-pairing]")).toHaveCount(0, {
-      timeout: 30_000,
-    })
+    const tab = await opens(links[0]!, who)
     await expect(tab.locator("html[data-phone]")).toHaveCount(0)
     // Its first card's composer takes the keys as it comes in, and closes
     // the Settings opened before it (#4575): they wait for it.

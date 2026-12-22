@@ -1,3 +1,4 @@
+import { newId } from "@banda/contract"
 import { useEngineOf, useRun } from "@banda/core/react"
 import type { ItemAction } from "@banda/ui/module"
 import { type Act } from "../model/acts"
@@ -5,7 +6,7 @@ import type { Row } from "../model/rows"
 import { itemActionOf } from "../../window/items"
 import { pickLater } from "./LaterPicker"
 import { archivedOf, toldArchived } from "../model/undo"
-import { useInFront } from "../sources"
+import { useInFront, useItemNow } from "../sources"
 
 /** What an act on a card is told besides: the card's element, where the
  * Later picker opens; by a key, what to do as it takes the card out of
@@ -38,15 +39,21 @@ export function useDoing(): (
  * back. The Window that does not reach a card's host has its App refuse
  * at once, in its toast: the pick stays.
  */
-export function useActs(): (row: Row, act: Act | "unread", on: ActOn) => void {
+export function useActs(): (
+  row: Row,
+  act: Act | "unread" | "close",
+  on: ActOn
+) => void {
   const run = useRun()
   const doing = useDoing()
   const away = useAway()
   const front = useFront()
+  const itemNow = useItemNow()
   return (row, act, { card, gone, done: untilDone }) => {
     const { listed } = row
     const project = row.project.id
-    const wasFront = act === "archive" && front(row)
+    const archiving = act === "archive" || act === "close"
+    const wasFront = archiving && front(row)
     // The card goes, unless its App refuses.
     const done = () => {
       const reached = away(row) === undefined
@@ -67,11 +74,20 @@ export function useActs(): (row: Row, act: Act | "unread", on: ActOn) => void {
       return
     }
     const reached = done()
+    const closeId = act === "close" ? newId() : undefined
     if (act === "wake" || act === "unread") doing(row, act)
-    else doing(row, "archive", { archived: act === "archive" })
+    else
+      doing(row, "archive", {
+        archived: archiving,
+        ...(closeId && { scope: "everyone", closeId }),
+      })
     // Its Undo puts back the Thread as it stood before.
-    if (act === "archive" && reached)
-      toldArchived(run, [archivedOf(project, listed, Date.now(), wasFront)])
+    if (archiving && reached)
+      toldArchived(
+        run,
+        [archivedOf(project, listed, Date.now(), wasFront, closeId)],
+        itemNow
+      )
   }
 }
 

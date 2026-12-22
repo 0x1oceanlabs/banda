@@ -29,7 +29,14 @@ export {
   unreached,
 } from "./hosts"
 export { MachinesContext, useMachines } from "./machines"
-export { type Runs, RunContext, RunsContext, useRun, useRuns } from "./run"
+export {
+  type Runs,
+  type RunHere,
+  RunContext,
+  RunsContext,
+  useRun,
+  useRuns,
+} from "./run"
 export { useSelected, useStore } from "./store"
 export {
   useQueue,

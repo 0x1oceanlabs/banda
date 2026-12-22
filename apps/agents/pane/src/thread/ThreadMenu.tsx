@@ -153,6 +153,8 @@ export function menuAt(
 
 /** What the Thread does for its menu. */
 export type ThreadActs = {
+  /** A closed Task has no composer for a quote or a file. */
+  closed?: boolean
   quote: (text: string) => void
   find: (words: string) => void
   /** Searches the web in Banda's browser; none where no window does. */
@@ -217,16 +219,18 @@ function Items({ at, acts }: { at: MenuAt; acts: ThreadActs }) {
             Copy
             <DropdownMenuShortcut>{MOD}C</DropdownMenuShortcut>
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => {
-              // Read now: a reply still written may change under it.
-              const quote = at.quote()
-              later(() => acts.quote(quote))
-            }}
-          >
-            <QuoteIcon />
-            Quote in reply
-          </DropdownMenuItem>
+          {!acts.closed && (
+            <DropdownMenuItem
+              onClick={() => {
+                // Read now: a reply still written may change under it.
+                const quote = at.quote()
+                later(() => acts.quote(quote))
+              }}
+            >
+              <QuoteIcon />
+              Quote in reply
+            </DropdownMenuItem>
+          )}
           {phrase && (
             <>
               <DropdownMenuSeparator />
@@ -301,11 +305,16 @@ function Items({ at, acts }: { at: MenuAt; acts: ThreadActs }) {
               Copy relative path
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={item(() => acts.attach(file.file))}>
-            <AtSignIcon />
-            Add to message
-          </DropdownMenuItem>
+          {!acts.closed && (
+            <>
+              {" "}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={item(() => acts.attach(file.file))}>
+                <AtSignIcon />
+                Add to message
+              </DropdownMenuItem>
+            </>
+          )}
         </>
       )
     }
@@ -415,10 +424,12 @@ function Items({ at, acts }: { at: MenuAt; acts: ThreadActs }) {
             <TextIcon />
             Copy as plain text
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={item(() => acts.quote(menu.text))}>
-            <QuoteIcon />
-            Quote reply
-          </DropdownMenuItem>
+          {!acts.closed && (
+            <DropdownMenuItem onClick={item(() => acts.quote(menu.text))}>
+              <QuoteIcon />
+              Quote reply
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           {menu.fork !== undefined && (
             <DropdownMenuItem

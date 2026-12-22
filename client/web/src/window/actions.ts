@@ -84,7 +84,12 @@ export type Shell = Omit<WindowApi, "open" | "peek" | "run"> & {
   ) => void
   /** As `WindowApi.run`; with `from`, as a click in that tile asks it
    * (`clickedIn`). */
-  run: (action: string, args?: Args, from?: string) => void
+  run: (
+    action: string,
+    args?: Args,
+    from?: string,
+    onResult?: (accepted: boolean) => void
+  ) => void
   /** What the Top layer was asked to show of an App's (`WindowApi.top`),
    * which `TopPart` draws. */
   tops: Store<TopAsked>
@@ -376,7 +381,7 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     unlisted: true,
     run: (shell, args) => {
       const at = itemOf(shell, args)
-      pickLater(at && { thread: at })
+      if (at?.listed.archived !== "closed") pickLater(at && { thread: at })
     },
   },
   {
@@ -948,7 +953,8 @@ export function runAction(
   shell: Shell,
   action: string | Action<Shell>,
   args?: Args,
-  from?: string
+  from?: string,
+  onResult?: (accepted: boolean) => void
 ): Promise<Route> {
   const as = askedFrom(shell, from)
   const known = typeof action === "string" ? named(action) : action
@@ -958,9 +964,20 @@ export function runAction(
         ? `Nothing here answers ${String(action)}`
         : `Banda has no action ${String(action)}`
     )
-  return actAs(
+  let write: Promise<boolean> | undefined
+  const route = actAs(
     as.hosts,
     () => routeAct(as.hosts, actOf(known), fromHere(as), args),
-    (routed) => known.run(as, routed)
+    (routed) => {
+      if (!onResult) return known.run(as, routed)
+      known.run(as, routed, (sent) => {
+        write = sent
+      })
+    }
   )
+  // Even a refused route or an action that sent nothing must settle
+  // its place in a batch of Undo, so the other cards can open (#5081).
+  if (onResult)
+    void route.then(() => write ?? false).then(onResult, () => onResult(false))
+  return route
 }

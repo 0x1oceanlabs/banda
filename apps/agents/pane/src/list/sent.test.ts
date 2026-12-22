@@ -218,7 +218,7 @@ test("a mark shows until the list heard its command, whether the answer or the f
   const second = mark(engine, PROJECT, "t1", { archived: true })
   const archived = list(20, thread({ archived: { at: 5 } }))
   settle(engine, archived)
-  expect(sendingTo(engine).t1?.archived?.to).toBe(true)
+  expect(sendingTo(engine).t1?.archived?.to.archived).toBe(true)
   asked[1]!.answer(20)
   await second
   settle(engine, archived)
@@ -371,7 +371,7 @@ test("a refusal takes back its own mark alone, and says why; a quiet one says no
   asked[0]!.refuse(new Error("at work"))
   expect(await first).toBe(false)
   expect(said.errors).toEqual(["Something went wrong. Try again."])
-  expect(sendingTo(engine).t1?.archived?.to).toBe(false)
+  expect(sendingTo(engine).t1?.archived?.to.archived).toBe(false)
   asked[1]!.refuse(new Error("no"))
   expect(await second).toBe(false)
   expect(sendingTo(engine)).toEqual({})
@@ -511,4 +511,70 @@ test("a mark on its way draws the Task ahead of its engine's word (ADR 0169, dec
   const unread = shownOf(engine, list(1, seen))
   expect(unread).not.toHaveProperty("seen")
   expect(unread.stands).toEqual({ stand: "turn", calls: "done" })
+})
+
+test("the immediate picture of Undo of my archive leaves another Person's Close alone (#3425)", () => {
+  const { engine } = engineIn()
+  void mark(engine, PROJECT, "t1", { archived: true, scope: "mine" })
+  const mine = shownOf(engine, list(1, thread()))
+  expect(mine.hidden).toEqual({ at: 5 })
+  expect(mine.archived).toBeUndefined()
+  const closed = { at: 6, by: "anna" }
+  void mark(engine, PROJECT, "t1", { archived: false, scope: "mine" })
+  const shown = shownOf(engine, list(2, { ...mine, archived: closed }))
+  expect(shown.hidden).toBeUndefined()
+  expect(shown.archived).toEqual(closed)
+})
+
+test("a slow host leaves neither a pending Close nor a Reopen open to the Archive key (#3425)", () => {
+  const { engine } = engineIn()
+  const shared = thread({
+    can: { archive: true, pin: true, delete: false, close: true },
+  })
+  void mark(engine, PROJECT, "t1", { archived: true, scope: "everyone" })
+  const closing = shownOf(engine, list(1, shared))
+  expect(listedOf(closing, "").archived).toBe("closed")
+  expect(closing.archived?.by).toBeUndefined()
+  const closed = {
+    ...shared,
+    archived: { at: 6, by: "anna" },
+    can: { ...shared.can!, close: false, reopen: true },
+  }
+  void mark(engine, PROJECT, "t1", { archived: false, scope: "everyone" })
+  expect(listedOf(shownOf(engine, list(2, closed)), "").archived).toBe("closed")
+  expect(
+    listedOf(shownOf(engine, list(3, shared)), "").archived
+  ).toBeUndefined()
+})
+
+test("the toast knows the ID of Close, even before its fact; Undo sends a fresh command for just that Close (#5081)", () => {
+  const { engine, asked } = engineIn()
+  const scope = "everyone"
+  const closeId = "first"
+  void mark(engine, PROJECT, "t1", { archived: true, scope, closeId })
+  expect(asked[0].command).toBe(closeId)
+  const pending = shownOf(engine, list(1, thread()))
+  expect(listedOf(pending, "").closeId).toBe(closeId)
+  // A concurrent Close already in the list has priority over ours.
+  const other = thread({
+    archived: { at: 9, by: "someone", close_id: "second" },
+  })
+  expect(listedOf(shownOf(engine, list(2, other)), "").closeId).toBe("second")
+  void mark(engine, PROJECT, "t1", { archived: false, scope, closeId })
+  expect(asked[1].command).not.toBe(closeId)
+  expect(asked[1].params).toEqual({ thread: "t1", undo_close: closeId })
+})
+
+test("a standalone Task can Reopen again after another Close, without a list to settle it (#3425)", async () => {
+  const { engine, asked } = engineIn()
+  for (const index of [0, 1]) {
+    const back = mark(engine, PROJECT, "t1", {
+      archived: false,
+      scope: "everyone",
+    })
+    expect(sendingTo(engine).t1?.archived).toBeDefined()
+    asked[index]!.answer(index + 1)
+    expect(await back).toBe(true)
+    expect(sendingTo(engine).t1?.archived).toBeUndefined()
+  }
 })

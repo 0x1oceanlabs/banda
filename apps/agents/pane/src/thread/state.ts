@@ -786,6 +786,9 @@ export type Listing = {
   self?: string
   /** This Thread, as the list has it: its Later, for one (ADR 0074). */
   own?: ListedThread
+  /** The Task that holds this chat closed, also for a side chat that
+   * has no row of its own (#3425). */
+  closed?: ListedThread
 }
 
 /**

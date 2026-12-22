@@ -74,7 +74,8 @@ export function factsOf(
     live: item === live,
     writer: writerOf(writers, item),
     forks: forkAt(turns, item),
-    edits: editAt(firsts, item),
+    // A closed Task has no composer to take a message after a rewind.
+    edits: writers.closed ? undefined : editAt(firsts, item),
     quotes:
       item.body.kind === "message" && item.body.replies
         ? quoted(item.body.replies)

@@ -30,6 +30,7 @@ import {
   type PaneState,
 } from "@banda/ui/pane"
 import { archiveHolds, archivedAt, tells } from "./list"
+import type { Shown } from "./sent"
 import { headline } from "../asking/asking"
 import { threadPane } from "../ThreadPane"
 import { workWords } from "../thread/subagents"
@@ -102,7 +103,7 @@ function choicesOf(choices: readonly Choice[]): Choice[] {
 }
 
 export function listedOf(
-  thread: ListedThread,
+  thread: Shown,
   harness: string,
   project?: ProjectId
 ): Listed {
@@ -158,8 +159,17 @@ export function listedOf(
       : undefined
   // Archived while it may be and nothing happened in it since, both by
   // its host's times (ADR 0096, decision 4); the Archive counts from it.
-  const archived =
-    archiveHolds(thread) && atRest({ mark }) ? archivedAt(thread) : undefined
+  // A held message from an untrusted Project can call while the Task
+  // is closed. It does not undo the Close or take away its Undo.
+  const closed =
+    thread.closing !== undefined || thread.archived?.by !== undefined
+  const archived = closed || (archiveHolds(thread) && atRest({ mark }))
+  const closeId = thread.archived?.close_id ?? thread.closing
+  const scope = closed
+    ? "closed"
+    : thread.hidden && !thread.archived
+      ? "mine"
+      : true
   return {
     id: thread.id,
     title: thread.title || "New Task",
@@ -206,9 +216,8 @@ export function listedOf(
     ...(thread.parent ? { parent: thread.parent } : {}),
     ...(thread.was !== undefined ? { was: thread.was } : {}),
     ...(seenNow !== undefined ? { seen: seenNow } : {}),
-    ...(archived === undefined
-      ? {}
-      : { archived: true as const, archivedAt: archived }),
+    ...(archived && { archived: scope, archivedAt: archivedAt(thread) }),
+    ...(archived && closeId && { closeId }),
     pane: threadPaneOf(thread),
     ...(thread.later ? { later: laterOf(thread.later) } : {}),
     ...(thread.pinned === undefined ? {} : { pinned: thread.pinned }),
@@ -248,6 +257,7 @@ export function crewWords({ title, phase, done, of }: CrewBrief): string {
 function laterOf({
   at,
   until,
+  resume,
   someday,
   by,
   woke,
@@ -256,6 +266,7 @@ function laterOf({
   return {
     at,
     ...(until === undefined ? {} : { until }),
+    ...(resume && { resume }),
     ...(someday ? { someday: true } : {}),
     ...(by.kind === "agent" ? { byAgent: true } : {}),
     ...(woke ? { woke } : {}),

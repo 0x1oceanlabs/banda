@@ -458,18 +458,24 @@ test("a key's act on a Project this machine added since its list was read runs, 
     here: { get: () => ({ project: "a" as ProjectId }) },
   })
   // An App's act, with what the run does in the test's hands.
+  const accepted = vi.fn()
   const act: Action<Shell> = {
     ...ACTIONS.find((one) => one.id === "task.new")!,
-    run: (_, args) => ran(args),
+    run: (_, args, report) => {
+      ran(args)
+      report?.(Promise.resolve(true))
+    },
   }
   toasted.mockClear()
-  runAction(shell, act, { project: added })
+  runAction(shell, act, { project: added }, undefined, accepted)
   expect(ran).not.toHaveBeenCalled()
   await vi.waitFor(() => expect(ran).toHaveBeenCalledWith({ project: added }))
   expect(toasted).not.toHaveBeenCalled()
 
+  await vi.waitFor(() => expect(accepted).toHaveBeenCalledWith(true))
   ran.mockClear()
-  runAction(shell, act, { project: "x" as ProjectId })
+  accepted.mockClear()
+  runAction(shell, act, { project: "x" as ProjectId }, undefined, accepted)
   await vi.waitFor(() =>
     expect(toasted).toHaveBeenCalledWith(
       "This window does not reach that machine",
@@ -477,6 +483,17 @@ test("a key's act on a Project this machine added since its list was read runs, 
     )
   )
   expect(ran).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(accepted).toHaveBeenCalledWith(false))
+  accepted.mockClear()
+  // The route ran, but the action did not send a write.
+  await runAction(
+    shell,
+    { ...act, run: () => undefined },
+    { project: added },
+    undefined,
+    accepted
+  )
+  await vi.waitFor(() => expect(accepted).toHaveBeenCalledWith(false))
 })
 
 test("a key in a Pane acts on the machine Here says, an old arrangement's host where the directory knows nothing of its Project, and none where nothing says one (ADR 0106, decision 1)", async () => {
@@ -703,6 +720,16 @@ test("what a click in a tile runs opens as that click asks, and so does an actio
   await runAction(shell, act, undefined, "e1")
   expect(open).toHaveBeenCalledWith(pane, "a", { from: "e1", via: "click" })
   expect(run).toHaveBeenCalledWith("files.open", undefined, "e1")
+  // Only a call that gave a confirmation callback forwards one (#3425).
+  const accepted = vi.fn()
+  await runAction(
+    shell,
+    { ...act, run: (as) => as.run("agents.archive", {}, undefined, accepted) },
+    undefined,
+    "e1"
+  )
+  expect(run).toHaveBeenCalledWith("agents.archive", {}, "e1", accepted)
+  expect(accepted).not.toHaveBeenCalled()
   // From a key, as it asked.
   open.mockClear()
   run.mockClear()

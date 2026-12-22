@@ -244,8 +244,8 @@ export function useParts({
         runAction(parts, verb, thread)
       )(fingerprint),
     checkUpdates: () => openUpdates(updates, { check: true }),
-    run: (action, args, from) =>
-      void runAction(parts, byHand(action), args, from),
+    run: (action, args, from, onResult) =>
+      void runAction(parts, byHand(action), args, from, onResult),
     engine,
     hosts: kept,
     ...useTops(kept),

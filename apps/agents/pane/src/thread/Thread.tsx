@@ -9,7 +9,7 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from "@banda/ui/components/context-menu"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Spinner } from "@banda/ui/components/spinner"
 import { ZoomBadge } from "@banda/ui/components/zoom-badge"
 import { zoomHandlers } from "@banda/ui/hooks/use-zoom"
@@ -19,22 +19,20 @@ import { toast } from "@banda/ui/components/sonner"
 import { problem as wordsOfProblem } from "@banda/ui/lib/words"
 import { carries, droppedFiles } from "@banda/ui/lib/file-drag"
 import { copyAsMarkdown } from "@banda/ui/lib/markdown-copy"
-import { fromFolder } from "@banda/ui/lib/paths"
-import type { Chip } from "@banda/ui/module"
 import { paneOf, type PaneProps } from "@banda/ui/pane"
 import { useOffered } from "../composer/slash"
-import { type Comment, isComment } from "../composer/comments"
 import { Composer, type ComposerHandle } from "../composer/Composer"
 import { whileWaiting } from "../composer/placeholder"
 import { QuoteSelection } from "./Quote"
 import { type MenuAt, menuAt, ThreadMenu } from "./ThreadMenu"
 import { useThreadFiles } from "./ThreadFiles"
-import { useWorkFolder } from "./folder"
+import { useAttachments, useWorkFolder } from "./folder"
 import { pressOf } from "../asking/Questions"
 import { AsksInChat } from "../asking/InChat"
 import { useThreadAsks } from "../asking/useThreadAsks"
 import { byLabel } from "./subagents"
 import { useTakeAskedAbout } from "./ask-about"
+import { editWith } from "./rewind"
 import { useWrittenThere } from "./placed"
 import { NO_SCREENS, opensOf, type Screens, subagentOpening } from "./screens"
 import { byApp, byOther } from "./asks"
@@ -99,6 +97,7 @@ import { Centered } from "./Centered"
 import { stepToOwn, UNSEEN } from "./ScrollPlace"
 import { WaitsAlone, WaitsFor } from "./WhenBack"
 import { useWriters } from "./writers"
+import { MessageDock } from "./MessageDock"
 import { ThreadAroundProvider, type ThreadActs } from "./context"
 
 const COMPOSER_SCOPE = `[data-scope="${COMPOSER}"]`
@@ -185,13 +184,19 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     whenBackActions,
     newArc,
   } = session
+  const writers = useWriters(engine, project, thread, state?.sideOf, live.again)
+  const closed = writers.closed !== undefined
   // On this machine too, while its own engine is out of reach (ADR 0124);
   // and a new Arc's, till it has a Project to hear.
   const held =
     (at && heldWords(at.key, at.shown, status, seenNamed)) ??
     (newArc && !newArc.hears && !args.first ? ARC_HELD : undefined)
   // What holds Send, its composer's and its place's, but "Send when back".
-  const holds = whenBack === undefined ? held : undefined
+  const holds = closed
+    ? "Reopen this Task to write in it."
+    : whenBack === undefined
+      ? held
+      : undefined
   // Who it writes to and how (ADR 0114), in one place.
   const choice = useChoice({
     engine,
@@ -235,10 +240,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     () => new Set(byLabel(subagents ?? []).keys()),
     [subagents]
   )
-  const takesDraft = !!state && place?.tabs !== "behind"
+  const takesDraft = !closed && !!state && place?.tabs !== "behind"
   useTakeAskedAbout(project, thread, takesDraft, composer)
   const dock = useRef<HTMLDivElement>(null)
-  const writers = useWriters(engine, project, thread)
   // The Questions that wait, in the chat; Esc and Enter answer
   // one from anywhere in the Pane that leaves them free.
   const { claimed, claim } = useClaims()
@@ -277,7 +281,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const ofArc = own?.kind === "arc"
   const replies = useReplying(thread, state, send, composer)
   const fromBox = side.writing(replies.send)
-  useWrittenThere(composer, place, fromBox, holds, session, asks.open)
+  const occupied = asks.open || closed
+  useWrittenThere(composer, place, fromBox, holds, session, occupied)
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
   // gives one, which then says whether it shows (`useDetailsSwitch`).
@@ -285,32 +290,12 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // Ctrl or ⌘ with + − 0 sizes its words, kept till the window starts
   // again (ADR 0063, decision 5).
   const zoom = useThreadZoom(zoomKey(thread), area)
-  // Files an App attaches, and Files' rows dropped here, are named in the
-  // message as `@` names one: from the folder it works in when inside it,
-  // its Copy's or its Project's (ADR 0073, decision 14; ADR 0145).
-  // A comment on lines waits above the text, its path named the same way
-  // (ADR 0034, decision 9).
   const folder = useWorkFolder(engine, project, state?.copy)
-  const take = useCallback(
-    (chips: readonly Chip[]) => {
-      const commented: Comment[] = []
-      for (const chip of chips) {
-        const path = fromFolder(chip.path, folder)
-        if (!isComment(chip)) composer.current?.point(path)
-        else commented.push({ ...chip, path, id: crypto.randomUUID() })
-      }
-      if (commented.length > 0) composer.current?.comment(commented)
-    },
-    [folder]
+  const take = useAttachments(
+    composer,
+    folder,
+    place || closed ? undefined : says
   )
-  const point = useCallback(
-    (paths: readonly string[]) => take(paths.map((path) => ({ path }))),
-    [take]
-  )
-  useEffect(() => {
-    says?.(place ? null : take)
-    return () => says?.(null)
-  }, [says, take, place])
   const details = useDetailsSwitch(
     wide,
     args.details !== false,
@@ -445,20 +430,18 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     openVisual: visualOpener(open, run, project),
     ...taskDoors(project, run, open),
     fork,
-    rewind: (turn, message, files) =>
-      void rewind(turn, message, files).then((back) => {
-        if (back && message.body.kind === "message")
-          composer.current?.putBack(message.body.text, message.body.images)
-      }),
+    rewind: (...args) =>
+      void editWith(closed ? null : thread, composer, rewind, ...args),
     ...rewinding,
     retry,
     retryOn,
     readEarlier: live.readEarlier,
     readWhole: live.readWhole,
     putOff:
-      run &&
-      ((until, resume) =>
-        run("task.later", { project, item: thread, until, resume })),
+      run && !closed
+        ? (until, resume) =>
+            run("task.later", { project, item: thread, until, resume })
+        : undefined,
     accounts: run && (() => run("settings.open", { link: "agents" })),
     signIn: (turn) => (
       <SignIn
@@ -502,8 +485,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         : undefined,
     // A ready message, for the Person to send or change (ADR 0103,
     // decision 26).
-    draft: (text) => composer.current?.putBack(text, []),
-    reply: replies.reply,
+    draft: closed ? undefined : (text) => composer.current?.putBack(text, []),
+    reply: closed ? undefined : replies.reply,
   }
   // The Thread's files for the Markdown inside: its replies', and its
   // Question's, which docks apart from them.
@@ -547,7 +530,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       }}
       onDragOver={(event) => {
         // Under a screen, or with no composer, nothing is taken.
-        if (covered || place) return
+        if (covered || place || closed) return
         const data = event.dataTransfer
         if (!data.types.includes("Files") && !carries(data)) return
         event.preventDefault()
@@ -562,7 +545,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       // Thread takes no path of this machine's.
       onDropCapture={(event) => {
         const dropped = droppedFiles(event.dataTransfer)
-        if (!dropped) return
+        if (!dropped || closed) return
         event.preventDefault()
         event.stopPropagation()
         setDropping(false)
@@ -570,7 +553,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           .map((file) => props.device?.across(file, project))
           .find((words) => words !== undefined)
         if (why) toast.warning(why, { id: `across ${why}` })
-        else point(dropped.map((file) => file.path))
+        else take(dropped.map(({ path }) => ({ path })))
       }}
       onDrop={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return
@@ -611,10 +594,12 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           onCopy={copyAsMarkdown}
         >
           <ZoomBadge zoom={zoom.shown} />
-          <QuoteSelection
-            area={area}
-            onQuote={(quote) => composer.current?.quote(quote)}
-          />
+          {!closed && (
+            <QuoteSelection
+              area={area}
+              onQuote={(quote) => composer.current?.quote(quote)}
+            />
+          )}
           {!unplaced && (
             <ThreadDetails
               // In its Copy, its card reads the Copy (ADR 0145).
@@ -758,6 +743,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         <ThreadMenu
           at={menu}
           acts={{
+            closed,
             quote: (text) => composer.current?.quote(text),
             find: find.open,
             search:
@@ -773,12 +759,12 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           }}
         />
       </ContextMenu>
-      <div
+      <MessageDock
         ref={dock}
-        data-chat
-        data-dock="tile"
-        inert={covered}
-        className={cn(CHAT.composer, covered && "invisible")}
+        engine={engine}
+        project={project}
+        closed={writers.closed}
+        covered={covered}
       >
         {thread && state?.sideOf && (
           <Outcome
@@ -948,7 +934,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             )}
           </Composer>
         )}
-      </div>
+      </MessageDock>
       {/* After the dock: as they go, the row they went from takes the
           focus after its composer did. */}
       {thread !== null && (

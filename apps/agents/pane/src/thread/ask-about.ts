@@ -70,9 +70,10 @@ export function useTakeAskedAbout(
 ) {
   const askedAbout = useAskedAbout(project, thread)
   useEffect(() => {
-    if (askedAbout === undefined || thread === null || !ready) return
-    if ("about" in askedAbout) composer.current?.about(askedAbout.about)
-    else composer.current?.putBack(askedAbout.draft, [])
+    const box = composer.current
+    if (askedAbout === undefined || thread === null || !ready || !box) return
+    if ("about" in askedAbout) box.about(askedAbout.about)
+    else box.putBack(askedAbout.draft, [])
     tookAsk(project, thread, askedAbout)
   }, [askedAbout, project, thread, ready, composer])
 }

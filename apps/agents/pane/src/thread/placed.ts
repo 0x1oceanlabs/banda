@@ -57,18 +57,17 @@ export function useWrittenThere(
   send: Send,
   held: string | undefined,
   session: { steering: boolean; waitingForAccount: boolean },
-  /** Whether a Question stands open whose form the Thread draws: the
-   * place gives it its box's room, until the Thread goes. */
-  asking: boolean
+  /** A Question's form or a closed Task's Reopen replaces the box. */
+  occupied: boolean
 ) {
   const { steering, waitingForAccount } = session
   // The page keeps a first message until the machine names an Account.
   // A known reason to refuse it can go back to the place at once.
   const place = waitingForAccount && held === undefined ? undefined : writes
   useLayoutEffect(() => {
-    // On returning, the last Question may have been answered elsewhere.
-    place?.asking(asking)
-  }, [place, asking])
+    // On return a Question may have been answered or a Task reopened.
+    place?.asking(occupied)
+  }, [place, occupied])
   const now = useRef({ send, held, steering })
   // One message at a time, as the composer's Send waits for the last.
   const going = useRef(false)

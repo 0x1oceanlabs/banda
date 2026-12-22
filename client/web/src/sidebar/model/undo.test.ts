@@ -24,6 +24,8 @@ const thread = (more: Partial<Listed> = {}): Listed => ({
   ...more,
 })
 
+const gone = () => undefined
+
 /** What takes back the archive of `listed`, its steps alone. */
 const stepsOf = (listed: Listed) => archivedOf(S1, listed, NOW).steps
 
@@ -39,16 +41,20 @@ test("an archive of a Thread that slept puts it back to sleep as it slept, as ar
     stepsOf(thread({ mark: "idle", later }))
   expect(asleep({ at: NOW - HOUR, until })).toEqual([
     { does: "archive", args: { archived: false } },
-    { does: "later", args: { until } },
+    { does: "later", args: { until, restore: true } },
+  ])
+  expect(asleep({ at: NOW - HOUR, until, resume: "u1" })).toEqual([
+    { does: "archive", args: { archived: false } },
+    { does: "later", args: { until, resumeTurn: "u1", restore: true } },
   ])
   expect(asleep({ at: NOW - HOUR, someday: true })).toEqual([
     { does: "archive", args: { archived: false } },
-    { does: "later", args: { someday: true } },
+    { does: "later", args: { someday: true, restore: true } },
   ])
   // Till its turn's end: a Later with no time.
   expect(asleep({ at: NOW - HOUR })).toEqual([
     { does: "archive", args: { archived: false } },
-    { does: "later", args: { done: true } },
+    { does: "later", args: { done: true, restore: true } },
   ])
   // One that woke already sleeps no more: it is only brought back.
   expect(
@@ -80,7 +86,7 @@ const lastId = () => shown.mock.results.at(-1)?.value
 beforeEach(() => {
   let next = 1
   shown.mockClear()
-  shown.mockImplementation((_title, { id }) => id ?? next++)
+  shown.mockImplementation((_title, options) => options?.id ?? next++)
 })
 afterEach(() => {
   // The toast goes: it tells of none any more.
@@ -89,15 +95,15 @@ afterEach(() => {
 
 test("an archive is told in the one toast, which more archives add to; its Undo takes them all back (spec §2.6)", () => {
   const run = vi.fn()
-  toldArchived(run, [archived("t1")])
+  toldArchived(run, [archived("t1")], gone)
   const first = lastId()
   expect(shown).toHaveBeenLastCalledWith(
     "Archived",
     expect.objectContaining({ duration: 6000 })
   )
   expect(lastToast().action.label).toBe("Undo")
-  toldArchived(run, [archived("t2")])
-  toldArchived(run, [archived("t3")])
+  toldArchived(run, [archived("t2")], gone)
+  toldArchived(run, [archived("t3")], gone)
   expect(shown).toHaveBeenLastCalledWith(
     "Archived 3",
     expect.objectContaining({ id: first })
@@ -110,18 +116,18 @@ test("an archive is told in the one toast, which more archives add to; its Undo 
     ])
   )
   // Taken back, the next archive starts a toast of its own.
-  toldArchived(run, [archived("t4")])
+  toldArchived(run, [archived("t4")], gone)
   expect(shown).toHaveBeenLastCalledWith("Archived", expect.anything())
   expect(lastId()).not.toBe(first)
 })
 
 test("the first Undo and its delayed dismissal leave the next archive alone (#5111)", () => {
   const run = vi.fn()
-  toldArchived(run, [archived("a")])
+  toldArchived(run, [archived("a")], gone)
   const first = lastToast()
   first.action.onClick()
   run.mockClear()
-  toldArchived(run, [archived("b")])
+  toldArchived(run, [archived("b")], gone)
   first.action.onClick()
   first.onDismiss()
   expect(run).not.toHaveBeenCalled()
@@ -133,27 +139,31 @@ test("the first Undo and its delayed dismissal leave the next archive alone (#51
 
 test("a toast that went tells of no archive: the next one starts again at one", () => {
   const run = vi.fn()
-  toldArchived(run, [archived("t1")])
-  toldArchived(run, [archived("t2")])
+  toldArchived(run, [archived("t1")], gone)
+  toldArchived(run, [archived("t2")], gone)
   lastToast().onAutoClose()
-  toldArchived(run, [archived("t3")])
+  toldArchived(run, [archived("t3")], gone)
   expect(shown).toHaveBeenLastCalledWith("Archived", expect.anything())
 })
 
 test("in the new window the Undo of the Task whose card was in front opens its card again, with its Group, after its marks, as its row's click does (#4281, #4312)", () => {
   const run = vi.fn()
-  toldArchived(run, [
-    archivedOf(S1, thread({ id: "t1" }), NOW),
-    archivedOf(
-      S1,
-      thread({
-        id: "t2",
-        pane: { kind: "agents.task", args: { thread: "t2" } },
-      }),
-      NOW,
-      true
-    ),
-  ])
+  toldArchived(
+    run,
+    [
+      archivedOf(S1, thread({ id: "t1" }), NOW),
+      archivedOf(
+        S1,
+        thread({
+          id: "t2",
+          pane: { kind: "agents.task", args: { thread: "t2" } },
+        }),
+        NOW,
+        true
+      ),
+    ],
+    gone
+  )
   lastToast().action.onClick()
   expect(run.mock.calls).toEqual([
     ["agents.archive", { project: S1, item: "t1", archived: false }],
@@ -171,10 +181,138 @@ test("in the new window the Undo of the Task whose card was in front opens its c
 
 test("an archive that was not in front opens no Pane on its Undo", () => {
   const run = vi.fn()
-  toldArchived(run, [archived("t1"), archived("t2")])
+  toldArchived(run, [archived("t1"), archived("t2")], gone)
   lastToast().action.onClick()
   expect(run.mock.calls.map(([action]) => action)).toEqual([
     "agents.archive",
     "agents.archive",
   ])
+})
+
+test("one Undo names each kind and remembers whose archive to take back (#3425)", () => {
+  const can = { archive: true, pin: true, delete: false, close: true }
+  const run = vi.fn()
+  toldArchived(run, [archivedOf(S1, thread({ id: "a", can }), NOW)], gone)
+  expect(shown.mock.lastCall?.[0]).toBe("Archived for you")
+  toldArchived(
+    run,
+    [archivedOf(S1, thread({ id: "b", can }), NOW, false, "close")],
+    (_, item) =>
+      item === "b"
+        ? thread({ archived: "closed", closeId: "close" })
+        : undefined
+  )
+  expect(shown.mock.lastCall?.[0]).toBe(
+    "Archived for you · Closed for everyone"
+  )
+  lastToast().action.onClick()
+  expect(run.mock.calls).toEqual([
+    [
+      "agents.archive",
+      { project: S1, item: "a", archived: false, scope: "mine" },
+    ],
+    [
+      "agents.archive",
+      {
+        project: S1,
+        item: "b",
+        archived: false,
+        scope: "everyone",
+        closeId: "close",
+      },
+      expect.any(Function),
+    ],
+  ])
+})
+
+test("a later Close invalidates the first Undo, including its pin, Later and card, while other archives still come back (#5081)", () => {
+  const run = vi.fn()
+  const before = thread({ pinned: 1, later: { at: NOW - HOUR, someday: true } })
+  const close = archivedOf(S1, before, NOW, true, "one")
+  const latest = thread({ archived: "closed", closeId: "two" })
+  toldArchived(run, [close, archived("other")], (_, item) =>
+    item === before.id ? latest : undefined
+  )
+  lastToast().action.onClick()
+  expect(run.mock.calls).toEqual([
+    ["agents.archive", { project: S1, item: "other", archived: false }],
+  ])
+  expect(shown).toHaveBeenLastCalledWith(
+    "This Task has changed since you closed it."
+  )
+})
+
+test("after somebody else closes a Task, Undo of a personal archive only clears the personal mark (#3425)", () => {
+  const run = vi.fn()
+  const can = { archive: true, pin: true, delete: false, close: true }
+  const mine = archivedOf(S1, thread({ can, pinned: 1 }), NOW, true)
+  toldArchived(run, [mine], () => thread({ archived: "closed" }))
+  lastToast().action.onClick()
+  expect(run.mock.calls).toEqual([
+    [
+      "agents.archive",
+      { project: S1, item: "t1", archived: false, scope: "mine" },
+    ],
+  ])
+})
+
+test("an Undo still valid in this window waits for the host before it restores the card, Later or pin (#5081)", () => {
+  const run = vi.fn()
+  const before = thread({ pinned: 1, later: { at: NOW - HOUR, someday: true } })
+  const close = archivedOf(S1, before, NOW, true, "one")
+  toldArchived(run, [close], () =>
+    thread({ archived: "closed", closeId: "one" })
+  )
+  lastToast().action.onClick()
+  expect(run.mock.calls.map(([id]) => id)).toEqual(["agents.archive"])
+  // The host alone confirms it. Nothing else runs on refusal.
+  run.mock.calls[0]![2](true)
+  expect(run.mock.calls[1]![1]).toMatchObject({ someday: true, restore: true })
+  expect(run.mock.calls.map(([id]) => id)).toEqual([
+    "agents.archive",
+    "agents.later",
+    "agents.pin",
+    "pane.pick",
+  ])
+})
+
+test("an Undo puts the first card back in front across delayed and refused Closes (#3425)", () => {
+  const run = vi.fn()
+  const front = (id: string, closeId?: string) =>
+    archivedOf(
+      S1,
+      thread({ id, pane: { kind: "agents.task", args: { thread: id } } }),
+      NOW,
+      true,
+      closeId
+    )
+  const opens = () =>
+    run.mock.calls
+      .filter(([id]) => id === "pane.pick")
+      .map(([, args]) => args.pane.args.thread)
+  const now = (_project: ProjectId, item: string) =>
+    item === "first"
+      ? undefined
+      : thread({ id: item, archived: "closed", closeId: item })
+  toldArchived(run, [front("first")], gone)
+  toldArchived(
+    run,
+    [
+      front("second", "second"),
+      front("third", "third"),
+      front("fourth", "fourth"),
+    ],
+    now
+  )
+  lastToast().action.onClick()
+  const replies = new Map(
+    run.mock.calls
+      .filter(([id]) => id === "agents.archive")
+      .map(([, args, reply]) => [args.item, reply])
+  )
+  replies.get("second")(true)
+  replies.get("fourth")(false)
+  expect(opens()).toEqual([])
+  replies.get("third")(true)
+  expect(opens()).toEqual(["third", "second", "first"])
 })

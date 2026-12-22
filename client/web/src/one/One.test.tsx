@@ -11,6 +11,7 @@ import type {
   ProjectId,
   Status,
 } from "@banda/contract"
+import type { ThreadList } from "@banda/contract/agents"
 import type { StartsOnNow } from "@banda/contract/harnesses"
 import { FORGETTING, type HostsDevice, KeptHosts } from "@banda/core"
 import { HostsContext } from "@banda/core/react"
@@ -58,6 +59,7 @@ function quiet(starts?: Promise<StartsOnNow>, answer?: Answer) {
   const asked: string[] = []
   const sent = vi.fn()
   let changed: ((event: Event) => void) | undefined
+  let listed: ((event: Event) => void) | undefined
   const pending = () => new Promise<never>(() => undefined)
   const engine = new Proxy(
     {},
@@ -84,7 +86,13 @@ function quiet(starts?: Promise<StartsOnNow>, answer?: Answer) {
               filter.kinds?.includes("account_changed")
             )
               changed = hear
+            if (
+              filter?.module === "agents" &&
+              filter.kinds?.includes("thread.archived")
+            )
+              listed = hear
             return () => {
+              if (listed === hear) listed = undefined
               if (changed === hear) changed = undefined
             }
           }
@@ -116,7 +124,13 @@ function quiet(starts?: Promise<StartsOnNow>, answer?: Answer) {
     starts = next
     changed!({ seq: 2, kind: "account_changed" } as Event)
   }
-  return { engine, asked, sent, changeAccount }
+  return {
+    engine,
+    asked,
+    sent,
+    changeAccount,
+    tell: (event: Event) => listed!(event),
+  }
 }
 
 const NO_HOSTS: HostsDevice = {
@@ -299,6 +313,69 @@ test("the first message waits for a new Account while the same Task stays open (
   await act(async () => void send("hello"))
   expect(sent).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ harness: "B", text: "hello" })
+  )
+  act(() => root.unmount())
+})
+
+test("the phone's own Send follows Close and Reopen without changing the open Task (#3425)", async () => {
+  const told = said()
+  const { tell, sent, root } = await drawn(
+    told,
+    THREAD,
+    Promise.resolve({
+      at: 1,
+      starts: { id: "fake", default: "fake", fallback: false },
+    }),
+    (method) =>
+      method === "agents.tasks"
+        ? ({
+            at: 1,
+            tasks: [
+              {
+                id: "t1",
+                agent: "a",
+                harness: "fake",
+                title: "Work",
+                updated_at: 1,
+                asking: [],
+              },
+            ],
+          } satisfies ThreadList)
+        : undefined
+  )
+  const [send] = told.writes.takes.mock.calls[0]!
+  const close: Event = {
+    id: "e2",
+    seq: 2,
+    at: 2,
+    version: 1,
+    module: "agents",
+    kind: "thread.archived",
+    subject: "t1",
+    author: { kind: "person", id: "anna" },
+    payload: { thread: "t1", by: "anna" },
+  }
+  await act(async () => tell(close))
+  expect(told.writes.asking).toHaveBeenLastCalledWith(true)
+  expect(await send("keep me")).toEqual({
+    unsent: "Reopen this Task to write in it.",
+  })
+  expect(sent).not.toHaveBeenCalled()
+  await act(async () =>
+    tell({
+      ...close,
+      id: "e3",
+      seq: 3,
+      at: 3,
+      kind: "thread.unarchived",
+      payload: { thread: "t1" },
+    })
+  )
+  expect(told.writes.asking).toHaveBeenLastCalledWith(false)
+  expect(told.writes.takes).toHaveBeenCalledTimes(1)
+  await act(async () => void send("keep me"))
+  expect(sent).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ thread: "t1", text: "keep me" })
   )
   act(() => root.unmount())
 })

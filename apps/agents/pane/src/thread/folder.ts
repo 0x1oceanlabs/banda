@@ -5,11 +5,15 @@
  * the files it changed by their whole paths under it, and the Thread
  * names them from here (#2368), as `@` names a file it is handed.
  */
-import { useCallback } from "react"
+import { type RefObject, useCallback, useLayoutEffect } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import { useRead } from "@banda/ui/hooks/use-read"
-import { isWhole } from "@banda/ui/lib/paths"
+import { fromFolder, isWhole } from "@banda/ui/lib/paths"
+import type { Chip } from "@banda/ui/module"
+import type { PaneProps } from "@banda/ui/pane"
+import type { ComposerHandle } from "../composer/Composer"
+import { type Comment, isComment } from "../composer/comments"
 
 /** `path` whole: as it is, or from `folder` (none while it is not
  * known). */
@@ -46,4 +50,35 @@ export function useWorkFolder(
   return listed.state === "ready"
     ? listed.value.find((one) => one.id === project)?.folder
     : undefined
+}
+
+/** Files an App attaches, and Files' rows dropped here, are named from
+ * the Thread's folder (ADR 0073, decision 14). A comment on lines waits
+ * above the text (ADR 0034, decision 9). Only a Pane with a composer
+ * registers to receive them, so a closed Task never consumes them. */
+export function useAttachments(
+  composerRef: RefObject<ComposerHandle | null>,
+  folder: string | undefined,
+  register: PaneProps<unknown>["composer"]
+) {
+  const take = useCallback(
+    (chips: readonly Chip[]) => {
+      const field = composerRef.current
+      if (!field) return
+      const commented: Comment[] = []
+      for (const chip of chips) {
+        const path = fromFolder(chip.path, folder)
+        if (!isComment(chip)) field.point(path)
+        else commented.push({ ...chip, path, id: crypto.randomUUID() })
+      }
+      if (commented.length > 0) field.comment(commented)
+    },
+    [composerRef, folder]
+  )
+  useLayoutEffect(() => {
+    if (!register) return
+    register(take)
+    return () => register(null)
+  }, [register, take])
+  return take
 }

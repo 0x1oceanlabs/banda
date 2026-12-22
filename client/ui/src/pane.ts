@@ -591,10 +591,12 @@ export type Listed = {
    * calls them, true once seen, which "Mark as unread" takes back (ADR
    * 0077, decision 6). None while it has nothing finished to see. */
   seen?: boolean
-  /** The Person archived it, as its host keeps the mark (ADR 0096): it
-   * neither works nor asks, and nothing happened in it since. Archive's
-   * shelf holds it. */
-  archived?: true
+  /** In Archive (ADR 0096). `mine` is only the reader's, `closed` is
+   * closed for everyone until Reopen (#3425). A plain archive, as on
+   * an older engine, is true. */
+  archived?: true | "mine" | "closed"
+  /** The command of this Close, for an Undo of this one alone (#5081). */
+  closeId?: string
   /** When its Person archived it, by its host's clock as `changed` is:
    * the Archive counts from it (ADR 0098, decision 5). */
   archivedAt?: number
@@ -673,6 +675,8 @@ export type ListedLater = {
   /** When it wakes; none: when its turn ends, or never by itself with
    * `someday`. */
   until?: number
+  /** The failed turn to try again then. Undo can restore only this one. */
+  resume?: string
   /** Put off with no time: it sleeps until something wakes it (ADR 0098, decision 12). */
   someday?: true
   /** Its own Agent put it off, not its Person. */

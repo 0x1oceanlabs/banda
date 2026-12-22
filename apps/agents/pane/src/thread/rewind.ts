@@ -4,11 +4,32 @@
  * the Thread itself, and what is said and done where an answer was lost on
  * the way (#3868).
  */
-import { useEffect, useRef, useState } from "react"
+import { type RefObject, useEffect, useRef, useState } from "react"
 import { notDone, type Engine, type ProjectId } from "@banda/contract"
 import type { ThreadId, TurnId } from "@banda/contract/agents"
 import { toast } from "@banda/ui/components/sonner"
+import type { ComposerHandle } from "../composer/Composer"
+import { putBack } from "../composer/drafts"
+import type { ThreadActs } from "./context"
 import type { ThreadState } from "./state"
+
+type Edit = ThreadActs["rewind"]
+
+/** Edit needs a composer. If another Person closes the Task or the Pane
+ * goes while the host rewinds it, keep the message in its own draft,
+ * just as when the command's answer is lost (#3425, #3868). */
+export async function editWith(
+  thread: ThreadId | null,
+  composer: RefObject<Pick<ComposerHandle, "putBack"> | null>,
+  rewind: (...args: Parameters<Edit>) => Promise<boolean | undefined>,
+  ...[turn, message, files]: Parameters<Edit>
+): Promise<void> {
+  const { body } = message
+  if (thread === null || !composer.current || body.kind !== "message") return
+  if (!(await rewind(turn, message, files))) return
+  if (composer.current) composer.current.putBack(body.text, body.images)
+  else putBack(thread, body.text, body.images)
+}
 
 /** Said when a Copy's files went back and its Thread then did not. */
 const FILES_ONLY =

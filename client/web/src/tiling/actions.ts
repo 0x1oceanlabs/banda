@@ -773,7 +773,7 @@ const operations: readonly Action<Tiling>[] = [
     section: "Panes",
     title: "Go to a Pane where a workspace shows it, or open it",
     unlisted: true,
-    run: pick,
+    run: (tiling, args) => pick(tiling, args),
   },
   {
     // A Task a chat names, followed (#4264): it opens as `pane.pick`

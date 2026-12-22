@@ -837,6 +837,10 @@
             "type": "boolean",
             "description": "with until, its failed turn goes again then"
           },
+          "resumeTurn": {
+            "type": "string",
+            "description": "with until, try only this failed turn again"
+          },
           "done": {
             "type": "boolean",
             "description": "it sleeps until its turn ends"
@@ -844,10 +848,19 @@
           "someday": {
             "type": "boolean",
             "description": "it sleeps with no time, until something wakes it"
+          },
+          "restore": {
+            "type": "boolean",
+            "description": "on Undo, restore Later and keep the card open"
           }
         },
         "additionalProperties": false
-      }
+      },
+      "runsAsPerson": [
+        "resume",
+        "resumeTurn",
+        "restore"
+      ]
     },
     {
       "id": "task.wake",
@@ -909,13 +922,24 @@
           "archived": {
             "type": "boolean",
             "description": "true archives it, false brings it back"
+          },
+          "scope": {
+            "type": "string",
+            "description": "mine for a personal archive, everyone for Close or Reopen"
+          },
+          "closeId": {
+            "type": "string",
+            "description": "the command ID of this Close or the Close to undo"
           }
         },
         "additionalProperties": false,
         "required": [
           "archived"
         ]
-      }
+      },
+      "runsAsPerson": [
+        "scope"
+      ]
     },
     {
       "id": "agents.pin-task",

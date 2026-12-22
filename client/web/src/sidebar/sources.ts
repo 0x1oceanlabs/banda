@@ -23,7 +23,12 @@ import { useHere } from "@banda/core/react"
 import type { MarkState } from "@banda/ui/lib/mark-state"
 import type { PaneState } from "@banda/ui/pane"
 import { useCallback, useContext, useDeferredValue, useMemo } from "react"
-import { useArcs, useLaterClock, useLists } from "../calls/stores"
+import {
+  StoresContext,
+  useArcs,
+  useLaterClock,
+  useLists,
+} from "../calls/stores"
 import {
   type Named,
   type Naming,
@@ -52,6 +57,14 @@ export function useSources() {
 export const useProjectsMark = (
   projects: readonly ProjectSummary[]
 ): MarkState => projectsMark(projectCallsOf(projects))
+
+/** What an item says at the moment of Undo, even if its card left
+ * the list or its menu closed since the toast appeared. */
+export function useItemNow() {
+  const { items } = useContext(StoresContext)
+  return (project: ProjectId, item: string) =>
+    items.get()[project]?.find((listed) => listed.id === item)
+}
 
 /** Each workspace's columns, top down. */
 const columnsOf = (workspaces: Workspaces): readonly (readonly Column[])[] =>

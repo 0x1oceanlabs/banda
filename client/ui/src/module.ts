@@ -296,7 +296,13 @@ export type Action<Context = WindowApi> = {
    * main never takes it from a page for the window (ADR 0071, decision
    * 4), so `when` leaves it to a page too. */
   pageKeeps?: true
-  run: (context: Context, args?: Args) => void
+  /** An action with a dependent step reports its write as it sends it.
+   * The Window waits for the host's reply before that step (#5081). */
+  run: (
+    context: Context,
+    args?: Args,
+    report?: (write: Promise<boolean>) => void
+  ) => void
 }
 
 /**
