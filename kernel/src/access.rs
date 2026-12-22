@@ -317,11 +317,17 @@ impl Members {
         trusted: bool,
     ) -> Result<(), Refusal> {
         let role = self.role_by(participant);
-        let machine = || match &self.named {
+        decide(participant, right, Standing { role, trusted }, &|| {
+            self.called()
+        })
+    }
+
+    /// What this machine is called, as a refusal names it.
+    fn called(&self) -> String {
+        match &self.named {
             Some(named) => named.borrow().name.clone(),
             None => "this machine".to_owned(),
-        };
-        decide(participant, right, Standing { role, trusted }, &machine)
+        }
     }
 
     /// The role `participant` stands by now; none where no member is
@@ -552,6 +558,16 @@ impl Members {
         self.roles.send_modify(|_| ());
     }
 
+    /// The name the network knows the owner by ([`Members::also_named`]),
+    /// or their own ID on a machine in no network.
+    fn owner_as_named(&self) -> PersonId {
+        let names = self.names.read();
+        let names = names.unwrap_or_else(|poisoned| poisoned.into_inner());
+        (names.iter())
+            .find_map(|(name, to)| (*to == self.owner).then_some(*name))
+            .unwrap_or(self.owner)
+    }
+
     /// Every member, with their role.
     pub(crate) fn every(&self) -> Vec<(PersonId, Role)> {
         self.read()
@@ -653,7 +669,7 @@ impl Stands {
 /// it comes from and the Agent that wrote it, or none when the machine
 /// says it in its own name (ADR 0182, decision 1). The machine is not
 /// said: it is the one whose key opened the session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct Carried {
     pub from: ProjectId,
@@ -662,6 +678,17 @@ pub struct Carried {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub author: Option<AgentId>,
+    /// The Persons the Agent's Task is for, where it is not the owner's
+    /// own (ADR 0166, decision 6, amended 2026-12-22): first who began it,
+    /// then each other who wrote in it, by the names the network knows
+    /// them by. The receiver judges them by its own members
+    /// ([`Members::judge`]), so it goes only to a machine that speaks
+    /// [`NAMES_PERSONS`](crate::devices::NAMES_PERSONS). None for the
+    /// owner's own, for news, and from an engine from before it: the
+    /// receiver reads that Agent as one whose Person it does not know.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<PersonId>>", optional)]
+    pub(crate) persons: Vec<PersonId>,
 }
 
 impl Carried {
@@ -670,6 +697,15 @@ impl Carried {
     pub(crate) fn said_by(&self, machine: DeviceId) -> Participant {
         self.author
             .map_or(Participant::Machine(machine), Participant::Agent)
+    }
+
+    /// The oldest protocol a machine must speak to take it: one that
+    /// names Persons goes only to one that judges them.
+    pub(crate) fn speaks(&self) -> u32 {
+        match self.persons.is_empty() {
+            true => crate::devices::PROTOCOLS.min,
+            false => crate::devices::NAMES_PERSONS,
+        }
     }
 }
 
@@ -1452,5 +1488,97 @@ mod tests {
     fn the_owner_has_no_wall() {
         assert_eq!(within(None, Some(ProjectId::new())), Ok(()));
         assert_eq!(within(None, None), Ok(()));
+    }
+
+    #[test]
+    fn a_task_not_the_owner_s_own_names_its_persons_as_each_machine_knows_them() {
+        let (owner, ann, network) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let members = Members::of(owner);
+        members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
+        members.also_named(Some(network));
+        // Who began it first, then who else wrote, once each; the owner by
+        // the network's name, which each of its machines reads as theirs.
+        let shared = AgentId::new();
+        members.acts_for(shared, Some(ann), &[owner, ann], false);
+        assert_eq!(members.persons_of(shared), Some(vec![ann, network]));
+        // One whose beginner is not known names none.
+        let nameless = AgentId::new();
+        members.acts_for(nameless, None, &[ann], false);
+        assert_eq!(members.persons_of(nameless), None);
+        assert_eq!(members.persons_of(AgentId::new()), None);
+    }
+
+    #[test]
+    fn an_agent_of_another_machine_stands_no_higher_than_the_persons_named_nor_one_not_known() {
+        let (owner, ann, bo, network) = (
+            PersonId::new(),
+            PersonId::new(),
+            PersonId::new(),
+            PersonId::new(),
+        );
+        let may = |members: &Members, agent, right| {
+            members.allows(&Participant::Agent(agent), right, true)
+        };
+        // One member: one not known stands as the owner, and so does one
+        // named the owner. One for a Person who is no member is refused.
+        let alone = Members::of(owner);
+        let owners = AgentId::new();
+        assert_eq!(alone.judge(owners, &[owner]), Ok(()));
+        assert_eq!(may(&alone, owners, Right::Administer), Ok(()));
+        let anns = AgentId::new();
+        let refused = alone.judge(anns, &[ann]).unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden);
+        assert_eq!(
+            refused.message,
+            "This Agent works for a Person who is no member of this machine."
+        );
+        // The limit: a list emptied by the machine that named it is not
+        // seen, and stands as one not known, here the owner.
+        let emptied = AgentId::new();
+        assert_eq!(alone.judge(emptied, &[]), Ok(()));
+        assert_eq!(may(&alone, emptied, Right::Administer), Ok(()));
+
+        // More members: one not known stands as a member.
+        let team = Members::of(owner);
+        let roles = [
+            (owner, Role::Admin),
+            (ann, Role::Member),
+            (bo, Role::Viewer),
+        ];
+        team.read_as(BTreeMap::from(roles));
+        let unnamed = AgentId::new();
+        assert!(may(&team, unnamed, Right::Administer).is_err());
+        assert_eq!(may(&team, unnamed, Right::Write), Ok(()));
+        // The owner named: no higher than that. Its own, to read, is the
+        // owner's; to change, nobody's.
+        let owners = AgentId::new();
+        assert_eq!(team.judge(owners, &[owner]), Ok(()));
+        assert!(may(&team, owners, Right::Administer).is_err());
+        assert_eq!(may(&team, owners, Right::Write), Ok(()));
+        let own = |agent, right| team.own_to(&Participant::Agent(agent), right, true);
+        assert_eq!(own(owners, Right::Read), Ok(owner));
+        assert!(own(owners, Right::Write).is_err());
+        // Ann on both machines stands as she does here.
+        let anns = AgentId::new();
+        assert_eq!(team.judge(anns, &[ann]), Ok(()));
+        assert_eq!(may(&team, anns, Right::Write), Ok(()));
+        assert_eq!(own(anns, Right::Read), Ok(ann));
+        // Bo, a viewer, among them: it reads, and changes nothing.
+        let shared = AgentId::new();
+        assert_eq!(team.judge(shared, &[owner, bo]), Ok(()));
+        assert_eq!(may(&team, shared, Right::Read), Ok(()));
+        assert!(may(&team, shared, Right::Write).is_err());
+        // The limit: Bo left out stands as one not known, and no lower.
+        let shortened = AgentId::new();
+        assert_eq!(team.judge(shortened, &[owner]), Ok(()));
+        assert_eq!(may(&team, shortened, Right::Write), Ok(()));
+        // One no member among them is refused, whoever else is.
+        let strangers = AgentId::new();
+        assert!(team.judge(strangers, &[owner, PersonId::new()]).is_err());
+        // The network's name of the owner names the owner here.
+        team.also_named(Some(network));
+        let by_network = AgentId::new();
+        assert_eq!(team.judge(by_network, &[network]), Ok(()));
+        assert_eq!(team.own(&Participant::Agent(by_network)), Ok(owner));
     }
 }

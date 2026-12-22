@@ -377,7 +377,11 @@ struct Road {
 
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
-    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::NotBrought> {
+    async fn bring(
+        &self,
+        bring: banda_kernel::Bring,
+        _: u32,
+    ) -> Result<Value, banda_kernel::NotBrought> {
         if self.away.load(Ordering::SeqCst) {
             return Err(banda_kernel::machine_away().into());
         }
@@ -399,7 +403,7 @@ impl banda_kernel::Machines for Road {
         answer.await.map(|answer| answer.value).map_err(Into::into)
     }
 
-    async fn gather(&self, _: banda_kernel::Gather) -> Vec<banda_kernel::Gathered> {
+    async fn gather(&self, _: banda_kernel::Gather, _: u32) -> Vec<banda_kernel::Gathered> {
         Vec::new()
     }
 }

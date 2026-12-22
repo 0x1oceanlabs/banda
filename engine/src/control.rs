@@ -337,13 +337,12 @@ async fn moved_on(places: &Places, running: &Running) -> Option<Client> {
 }
 
 /// Whether `now` is the engine `before` was, reached as the window knows
-/// it: what `start --with-parent` printed of it but its version, build
-/// and start, which a move changes.
+/// it: what `start --with-parent` printed of it but its version, build,
+/// start and newest protocol, which a move changes.
 fn same_road(before: &Running, now: &Running) -> bool {
     before.pid.is_some()
         && before.pid == now.pid
         && before.pid_ns == now.pid_ns
-        && before.protocol == now.protocol
         && before.port == now.port
         && before.secret == now.secret
         && before.door == now.door

@@ -343,7 +343,11 @@ struct Road {
 
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
-    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::NotBrought> {
+    async fn bring(
+        &self,
+        bring: banda_kernel::Bring,
+        _: u32,
+    ) -> Result<Value, banda_kernel::NotBrought> {
         let caller = Caller {
             carried: Some(bring.carried),
             ..Caller::from(Participant::Person(self.owner))
@@ -362,7 +366,7 @@ impl banda_kernel::Machines for Road {
         answer.await.map(|answer| answer.value).map_err(Into::into)
     }
 
-    async fn gather(&self, _: banda_kernel::Gather) -> Vec<banda_kernel::Gathered> {
+    async fn gather(&self, _: banda_kernel::Gather, _: u32) -> Vec<banda_kernel::Gathered> {
         Vec::new()
     }
 }
@@ -400,9 +404,10 @@ async fn an_agent_brings_a_file_of_a_project_of_another_machine_by_the_road() {
     assert!(!folder.join("secret.txt").exists());
 }
 
-/// An Agent of a Task another member of its machine began brings none:
-/// the owner's other machines are not its Person's (ADR 0179, decision
-/// 10).
+/// An Agent of a Task another member of its machine began brings no
+/// file of another machine of the owner's where that member is no member:
+/// that machine judges the Persons its Task is for (ADR 0179, decision 10;
+/// ADR 0166, decision 6, amended 2026-12-22).
 #[tokio::test]
 async fn an_agent_of_another_members_task_brings_no_file_of_another_machine() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -422,9 +427,6 @@ async fn an_agent_of_another_members_task_brings_no_file_of_another_machine() {
     let ask = json!({ "project": there, "path": "plan.txt", "into": "" });
     let refused = on_arc.bring(on_arc.agent(here), ask).await.unwrap_err();
     assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
-    assert!(
-        refused.message.contains("cannot reach other machines"),
-        "{refused:?}"
-    );
+    assert!(refused.message.contains("is no member of"), "{refused:?}");
     assert!(!folder.join("plan.txt").exists());
 }

@@ -97,8 +97,15 @@ use standing::{Changes, stands};
 /// it speaks, and the door picks the newest both do.
 pub const PROTOCOLS: Protocols = Protocols {
     min: PROTOCOL,
-    max: PROTOCOL,
+    max: NAMES_PERSONS,
 };
+
+/// The protocol from which a word one machine carries to another names
+/// the Persons its Agent's Task is for, and the receiver judges them
+/// (ADR 0166, decision 6, amended 2026-12-22): an older one would read
+/// such an Agent as one whose Person it does not know (ADR 0183,
+/// decision 6).
+pub(crate) const NAMES_PERSONS: u32 = 2;
 
 /// A device as this machine keeps it since it was paired.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -987,11 +994,13 @@ mod tests {
     #[test]
     fn the_door_picks_the_newest_protocol_both_speak_or_says_which_it_speaks() {
         let range = |min, max| Protocols { min, max };
+        let (oldest, newest) = (PROTOCOLS.min, PROTOCOLS.max);
+        assert_eq!(pick(range(0, newest + 5), None).unwrap(), newest);
+        // An end from before the Persons were carried speaks 1 alone.
         assert_eq!(pick(range(PROTOCOL, PROTOCOL), None).unwrap(), PROTOCOL);
-        assert_eq!(pick(range(0, PROTOCOL + 5), None).unwrap(), PROTOCOL);
         let mine = format!("update Banda {}.", crate::version());
         // Newer, the other end: this one is the one to update.
-        let newer = pick(range(PROTOCOL + 1, PROTOCOL + 2), Some("9.9.0")).unwrap_err();
+        let newer = pick(range(newest + 1, newest + 2), Some("9.9.0")).unwrap_err();
         assert_eq!(newer.code, Code::Protocol);
         assert!(
             newer.message.contains("the other is Banda 9.9.0"),
@@ -999,14 +1008,14 @@ mod tests {
         );
         assert!(newer.message.ends_with(&mine), "{newer:?}");
         // Older: that one is, named by its version, or as another build.
-        let older = pick(range(PROTOCOL - 1, PROTOCOL - 1), Some("0.1.0")).unwrap_err();
+        let older = pick(range(oldest - 1, oldest - 1), Some("0.1.0")).unwrap_err();
         assert!(older.message.ends_with("update Banda 0.1.0."), "{older:?}");
-        let unnamed = pick(range(PROTOCOL - 1, PROTOCOL - 1), None).unwrap_err();
+        let unnamed = pick(range(oldest - 1, oldest - 1), None).unwrap_err();
         assert!(
             unnamed.message.ends_with("update the other end."),
             "{unnamed:?}"
         );
         // A range upside down is none.
-        assert!(pick(range(PROTOCOL, PROTOCOL - 1), None).is_err());
+        assert!(pick(range(newest, oldest), None).is_err());
     }
 }

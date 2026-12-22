@@ -1310,21 +1310,19 @@ impl ModuleProject {
             read_here(&projects, peers, Some(self.id()), read).await
         };
         let elsewhere = async {
-            let Participant::Agent(agent) = author else {
+            let Participant::Agent(_) = author else {
                 return Ok(Vec::new());
             };
-            let Some(road) = self.road_for(method, author).await? else {
+            let Some((road, carried)) = self.road_for(method, author).await? else {
                 return Ok(Vec::new());
             };
+            let speaks = carried.speaks();
             let gather = crate::peers::Gather {
                 method: format!("{}.{method}", self.module),
-                carried: crate::Carried {
-                    from: self.id(),
-                    author: Some(agent),
-                },
+                carried,
                 params: params.clone(),
             };
-            Ok(road.gather(gather).await)
+            Ok(road.gather(gather, speaks).await)
         };
         let ((here, unanswered), elsewhere) = futures::join!(here, elsewhere);
         ReadEverywhere {

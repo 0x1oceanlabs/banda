@@ -149,11 +149,18 @@ pub struct Gathered {
 /// take, its Banda older than this one's, is [`NotBrought::Older`].
 #[async_trait::async_trait]
 pub trait Machines: Send + Sync + 'static {
-    async fn bring(&self, bring: Bring) -> Result<Value, NotBrought>;
+    /// `speaks` is the oldest protocol a machine must speak to be brought
+    /// it, as what it carries says ([`Carried::speaks`]): one that speaks
+    /// less is not asked. Where no machine asked has the Project, and one
+    /// was passed over so, it is refused with words that name that
+    /// machine and say to update it (ADR 0183, decision 3).
+    async fn bring(&self, bring: Bring, speaks: u32) -> Result<Value, NotBrought>;
 
     /// Reads at every other machine: what each of its Projects answered,
     /// by machine. A machine away, or one that refuses, says it gave none.
-    async fn gather(&self, gather: Gather) -> Vec<Gathered>;
+    /// One that speaks less than `speaks`, as [`Machines::bring`] says, is
+    /// not asked, and gave none.
+    async fn gather(&self, gather: Gather, speaks: u32) -> Vec<Gathered>;
 
     /// Whether the network has another machine at all: with none, there
     /// is no road, and nothing is kept from it.
@@ -228,58 +235,91 @@ impl ModuleProject {
         author: Participant,
         params: Value,
     ) -> Result<Value, Undelivered> {
-        let Some(road) = self.road_for(method, author).await? else {
+        let Some((road, carried)) = self.road_for(method, author).await? else {
             return Err(crate::no_project().into());
         };
+        let speaks = carried.speaks();
         let bring = Bring {
             to,
             method: format!("{}.{method}", self.module),
             command,
-            carried: Carried {
-                from: self.id(),
-                author: author.agent(),
-            },
+            carried,
             params,
         };
-        Ok(road.bring(bring).await?)
+        Ok(road.bring(bring, speaks).await?)
     }
 
     /// The road to the Person's other machines for `method`, which this
-    /// Project says as `author`: the one place what leaves this machine
-    /// goes by. None where there is none, for a call that stands as a
-    /// member at most, which the road would not carry so, and for a
-    /// Person's word, which never goes between machines. Refused to an
-    /// Agent whose Task is not the owner's own ([`Members::crosses`]), but
-    /// for news ([`Arrives::NewsFromProjects`]); as `busy`, to be tried
-    /// again, where that could not be read. It is read here at each use,
-    /// as an effect goes with no call of its Agent's before it.
+    /// Project says as `author`, and what goes by it: the one place what
+    /// leaves this machine goes by. None where there is none, for a call
+    /// that stands as a member at most, which the road would not carry
+    /// so, and for a Person's word, which never goes between machines.
+    ///
+    /// An Agent's word goes as the owner's where its Task is the owner's
+    /// own ([`Members::crosses`]). Any other names the Persons its Task
+    /// is for ([`Members::persons_of`]), for the machine it reaches to
+    /// judge them (ADR 0166, decision 6, amended 2026-12-22), and is
+    /// refused where who began it is not known; as `busy`, to be tried
+    /// again, where whom it is for could not be read. News the module
+    /// sends of its own ([`Arrives::NewsFromProjects`]), an answer, an
+    /// end, a wake or a read of whom to wake, goes whoever its Task is
+    /// for, naming none, as it did before: so to a Banda that judges no
+    /// Persons too. It is read
+    /// here at each use, as an effect goes with no call of its Agent's
+    /// before it.
     ///
     /// [`Members::crosses`]: crate::access::Members::crosses
+    /// [`Members::persons_of`]: crate::access::Members::persons_of
     pub(crate) async fn road_for(
         &self,
         method: &str,
         author: Participant,
-    ) -> Result<Option<Arc<dyn Machines>>, Refusal> {
+    ) -> Result<Option<(Arc<dyn Machines>, Carried)>, Refusal> {
         let road = (self.road()).filter(|road| !self.at_most_member && road.leads());
         let Some(road) = road else {
             return Ok(None);
         };
-        let news = |module: Arc<dyn Module>| module.arrives(method) == Arrives::NewsFromProjects;
+        let from = self.id();
+        let carried = |author, persons| {
+            Ok(Some((
+                road,
+                Carried {
+                    from,
+                    author,
+                    persons,
+                },
+            )))
+        };
         let agent = match author {
             Participant::Person(_) => return Ok(None),
-            Participant::Agent(agent) if !self.itself().is_ok_and(news) => agent,
-            _ => return Ok(Some(road)),
+            Participant::Machine(_) => return carried(None, Vec::new()),
+            Participant::Agent(agent) => agent,
         };
-        let members = self.project.members();
-        if let Some(starters) = self.starters() {
-            let asked = self.project.module(starters.module());
-            // With one member too, as this Agent's may be one no more.
-            if !crate::members::learned(members, &*starters, &asked, agent, None).await {
-                return Err(crate::access::unread());
-            }
+        // An answer, an end, a wake and a read of whom to wake go as they
+        // are, naming none, and ask nothing.
+        let news = |module: Arc<dyn Module>| module.arrives(method) == Arrives::NewsFromProjects;
+        if self.itself().is_ok_and(news) {
+            return carried(Some(agent), Vec::new());
         }
-        members.crosses(agent)?;
-        Ok(Some(road))
+        let members = self.project.members();
+        let learned = match self.starters() {
+            Some(starters) => {
+                let asked = self.project.module(starters.module());
+                // With one member too, as this Agent's may be one no more.
+                crate::members::learned(members, &*starters, &asked, agent, None).await
+            }
+            None => true,
+        };
+        if !learned {
+            return Err(crate::access::unread());
+        }
+        let Err(refused) = members.crosses(agent) else {
+            return carried(Some(agent), Vec::new());
+        };
+        match members.persons_of(agent) {
+            Some(persons) => carried(Some(agent), persons),
+            None => Err(refused),
+        }
     }
 
     /// Asks `method`, a call of this module named without its prefix, of
