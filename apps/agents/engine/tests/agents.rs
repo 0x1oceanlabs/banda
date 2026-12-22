@@ -24569,7 +24569,7 @@ async fn a_machine_refuses_another_version_or_a_side_chat_with_the_wrong_owner()
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let here = World::new(a.path()).await;
     let there = World::new(b.path()).await;
-    let (task, _) = here.finish(None, "remember apples").await;
+    let (task, parent) = here.finish(None, "remember apples").await;
     let side = here.side_chat(&task).await.unwrap();
     let packed = here
         .call(here.person(), "agents.pack_task", json!({"thread":task}))
@@ -24586,6 +24586,28 @@ async fn a_machine_refuses_another_version_or_a_side_chat_with_the_wrong_owner()
     let first = tar.entries().unwrap().next().unwrap().unwrap();
     assert_eq!(first.path().unwrap(), Path::new("thread.json"));
     let whole: Value = serde_json::from_reader(first).unwrap();
+    // A row of who asked belongs to its own tab's turn, not even
+    // another member's. Only the tab's times go with it.
+    let with_row = |table: &str, row: Value| {
+        let mut carried = whole.clone();
+        let data = carried["tabs"][1]["rows"].as_array_mut().unwrap();
+        let found = data.iter_mut().find(|t| t["table"] == table).unwrap();
+        assert_eq!(
+            found["columns"].as_array().unwrap().len(),
+            row.as_array().unwrap().len()
+        );
+        found["rows"] = json!([row]);
+        carried
+    };
+    let other_turn = with_row(
+        "agents_askers",
+        json!([{"text":parent.turns[0].id}, {"text":"{}"}, "null"]),
+    );
+    let other_wait = with_row(
+        "agents_waits",
+        json!([{"text":side}, {"text":"agents"}, {"text":task}, {"integer":0},
+               "null", "null", "null", "null"]),
+    );
     let mut old = whole.clone();
     old["version"] = json!(3);
     let mut duplicate = whole.clone();
@@ -24595,7 +24617,7 @@ async fn a_machine_refuses_another_version_or_a_side_chat_with_the_wrong_owner()
         .push(whole["tabs"][1].clone());
     let mut wrong = whole;
     wrong["tabs"].as_array_mut().unwrap().swap(0, 1);
-    for one in [old, duplicate, wrong] {
+    for one in [old, duplicate, wrong, other_turn, other_wait] {
         let said = serde_json::to_vec(&one).unwrap();
         let mut tar = tar::Builder::new(Vec::new());
         let mut header = tar::Header::new_gnu();
@@ -24900,44 +24922,66 @@ async fn a_machine_checks_the_session_owner_after_an_account_switch_before_the_m
 #[cfg(unix)]
 #[tokio::test]
 async fn a_machine_checks_the_pending_history_after_two_moves_before_a_message() {
-    let (a, b, bin) = (
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
-    );
-    let cli = fake_cli(bin.path());
-    let here = World::new_on(a.path(), claude_accounts(&cli, &["claude-a"]), "claude-a").await;
-    let there = World::new_on(b.path(), claude_accounts(&cli, &["claude-b"]), "claude-b").await;
-    let (task, _) = here.finish(None, "remember apples").await;
-    let side = here.side_chat(&task).await.unwrap();
-    here.finish(Some(&side), "remember pears").await;
-    move_across(&here, &there, &task).await.unwrap();
-    assert_eq!(there.listed(&task).await.thread.harness, "claude-b");
-    // The first acknowledgement on the way back is lost. A retry
-    // must compare the same pending history it installed on arrival.
-    let first = carry(&there, &here, &task).await;
-    let ask = json!({"move":first["move"],"sha256":first["sha256"],"from":"devbox","on":"m1pro"});
-    here.call(here.person(), "agents.unpack_task", ask)
-        .await
-        .unwrap();
-    move_across_named(&there, &here, &task, ["devbox", "m1pro"])
-        .await
-        .unwrap();
-    assert_eq!(here.listed(&task).await.thread.harness, "claude-a");
-    assert_eq!(here.side_chat(&task).await.unwrap(), side);
-    let (_, main) = ask_read(&here, &task).await;
-    assert!(main.contains("ran on claude-a until now"), "{main}");
-    assert_eq!(
-        main.matches("[Person] remember apples").count(),
-        1,
-        "{main}"
-    );
-    assert!(!main.contains("pears"), "{main}");
-    let (_, tab) = ask_read(&here, &side).await;
-    assert!(tab.contains("[Person] remember apples"), "{tab}");
-    assert!(tab.contains("[Side chat] [Person] remember pears"), "{tab}");
-    let (_, next) = ask_read(&here, &task).await;
-    assert_eq!(next, "what did you read");
+    // The middle machine can switch to a different account before the
+    // first prompt. The last machine may or may not have that account.
+    for (switch, last) in [(false, "claude-a"), (true, "claude-a"), (true, "claude-c")] {
+        let (a, b, bin) = (
+            tempfile::tempdir().unwrap(),
+            tempfile::tempdir().unwrap(),
+            tempfile::tempdir().unwrap(),
+        );
+        let cli = fake_cli(bin.path());
+        let accounts: &[&str] = if last == "claude-c" {
+            &["claude-a", "claude-c"]
+        } else {
+            &["claude-a"]
+        };
+        let here = World::new_on(a.path(), claude_accounts(&cli, accounts), "claude-a").await;
+        let there = World::new_on(
+            b.path(),
+            claude_accounts(&cli, &["claude-b", "claude-c"]),
+            "claude-b",
+        )
+        .await;
+        let (task, _) = here.finish(None, "remember apples").await;
+        let side = here.side_chat(&task).await.unwrap();
+        here.finish(Some(&side), "remember pears").await;
+        move_across(&here, &there, &task).await.unwrap();
+        assert_eq!(there.listed(&task).await.thread.harness, "claude-b");
+        if switch {
+            let pick = json!({"thread":task,"harness":"claude-c"});
+            there
+                .call(there.person(), "agents.switch", pick)
+                .await
+                .unwrap();
+        }
+        // The first acknowledgement on the way back is lost. A retry
+        // must compare the same pending history it installed on arrival.
+        let first = carry(&there, &here, &task).await;
+        let ask =
+            json!({"move":first["move"],"sha256":first["sha256"],"from":"devbox","on":"m1pro"});
+        here.call(here.person(), "agents.unpack_task", ask)
+            .await
+            .unwrap();
+        move_across_named(&there, &here, &task, ["devbox", "m1pro"])
+            .await
+            .unwrap();
+        assert_eq!(here.listed(&task).await.thread.harness, last);
+        assert_eq!(here.side_chat(&task).await.unwrap(), side);
+        let (_, main) = ask_read(&here, &task).await;
+        assert!(main.contains("ran on claude-a until now"), "{main}");
+        assert_eq!(
+            main.matches("[Person] remember apples").count(),
+            1,
+            "{main}"
+        );
+        assert!(!main.contains("pears"), "{main}");
+        let (_, tab) = ask_read(&here, &side).await;
+        assert!(tab.contains("[Person] remember apples"), "{tab}");
+        assert!(tab.contains("[Side chat] [Person] remember pears"), "{tab}");
+        let (_, next) = ask_read(&here, &task).await;
+        assert_eq!(next, "what did you read");
+    }
 }
 
 // Its CLI is a `sh` script that runs by its exec bit.

@@ -34,6 +34,12 @@ impl TableRows {
     fn at(&self, name: &str) -> Option<usize> {
         self.columns.iter().position(|named| named == name)
     }
+
+    /// Every row must name this value in the given column.
+    fn only(&self, column: &str, value: &rusqlite::types::Value) -> bool {
+        self.at(column)
+            .is_some_and(|at| self.rows.iter().all(|row| &row[at] == value))
+    }
 }
 
 /// A Thread's rows as another machine's engine reads them (ADR 0116,
@@ -248,10 +254,42 @@ impl ThreadRows {
                     return table.at("id").is_some_and(|at| own[at] == id)
                         && table.at("side_of").is_some_and(|at| own[at] == parent);
                 }
-                table
-                    .at("thread")
-                    .is_none_or(|at| table.rows.iter().all(|row| row[at] == id))
+                // Mirror THREAD_TABLES. A turn alone identifies each
+                // asker, and only the tab's times travel with it.
+                if table.table == "agents_askers" {
+                    return self.owns_askers(table);
+                }
+                table.only("thread", &id)
+                    && (table.table != "agents_waits"
+                        || table.only("source", &Value::Text(crate::waits::TIME.to_owned())))
             })
+    }
+
+    /// An asker may only name a turn in this very tab.
+    fn owns_askers(&self, askers: &TableRows) -> bool {
+        use rusqlite::types::Value;
+        if askers.rows.is_empty() {
+            return true;
+        }
+        let Some(turns) = self.0.iter().find(|table| table.table == "agents_turns") else {
+            return false;
+        };
+        let (Some(id), Some(at)) = (turns.at("id"), askers.at("turn")) else {
+            return false;
+        };
+        let mut asked = std::collections::HashSet::new();
+        for row in &askers.rows {
+            let Value::Text(turn) = &row[at] else {
+                return false;
+            };
+            asked.insert(turn);
+        }
+        for row in &turns.rows {
+            if let Value::Text(turn) = &row[id] {
+                asked.remove(turn);
+            }
+        }
+        asked.is_empty()
     }
 
     /// Writes the rows in another Project's store, in the order they were
@@ -322,15 +360,17 @@ impl ThreadRows {
     /// These rows, each path they name in one of `kept`, folders of kept
     /// files beneath `from`, the Project's they leave, named beneath `to`
     /// instead, the one's they move to.
-    pub fn kept_moved(&self, from: &Path, to: &Path, kept: &[String]) -> ThreadRows {
+    pub fn kept_moved(mut self, from: &Path, to: &Path, kept: &[String]) -> ThreadRows {
+        if kept.is_empty() {
+            return self;
+        }
         let ways: Vec<(String, String)> = (beneath(from).into_iter().zip(beneath(to)))
             .flat_map(|(from, to)| {
                 let named = |name: &String| (format!("{from}{name}"), format!("{to}{name}"));
                 kept.iter().map(named).collect::<Vec<_>>()
             })
             .collect();
-        let mut moved = self.clone();
-        let values = moved.0.iter_mut().flat_map(|table| &mut table.rows);
+        let values = self.0.iter_mut().flat_map(|table| &mut table.rows);
         for value in values.flatten() {
             if let rusqlite::types::Value::Text(text) = value {
                 for (from, to) in &ways {
@@ -340,7 +380,7 @@ impl ThreadRows {
                 }
             }
         }
-        moved
+        self
     }
 
     /// These rows, the Thread's own row's `column` `text` instead.
