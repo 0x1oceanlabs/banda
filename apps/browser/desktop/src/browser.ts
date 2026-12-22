@@ -107,8 +107,8 @@ export class Browser extends Context.Service<
           !tabs.lentTo(page) &&
           !tabs.byHands(page.id)
       )
-      // What Agents' tabs in the window left before slice 4, apart from
-      // the start.
+      // The profiles Agents' tabs left before slice 4 go, without holding
+      // up the start.
       yield* Effect.forkScoped(forgetAgents(app.getPath("userData")))
       // The blocker follows browser.toml, a change at a time, in order.
       yield* Effect.forkScoped(
