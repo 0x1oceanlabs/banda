@@ -24,7 +24,7 @@ import {
 } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { bindPath, KEYS_FILE, type Move, movesOf } from "../actions/actions"
-import { useLookKeys } from "../look"
+import { useLookKeys } from "../window/keys"
 import { onThisDevice } from "./write"
 import { withRefused } from "./machine-settings"
 import { usuals } from "../registry"
@@ -192,7 +192,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
                   <span className="text-muted-foreground">→</span>
                   <Kbd>{keyLabel(to)}</Kbd>
                   <span className="font-mono text-muted-foreground">
-                    {action ?? "goes to the Pane"}
+                    {action ?? "Line ignored"}
                   </span>
                 </>
               ) : (

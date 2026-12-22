@@ -16,7 +16,7 @@ import { useWrite } from "@banda/ui/hooks/use-write"
 import { keyLabel, keyText, keyToBind } from "@banda/ui/lib/keys"
 import { KeyboardIcon } from "lucide-react"
 import { bindPath, KEYS_FILE, RESET_KEY, runs } from "../actions/actions"
-import { useLookKeys } from "../look"
+import { useLookKeys } from "../window/keys"
 import { ModCard } from "./Mod"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { device } from "../boot"
@@ -122,7 +122,7 @@ function Line({
           </span>
         ) : (
           <span className="font-normal text-muted-foreground">
-            goes to the Pane
+            {bind.action ? "Line ignored" : "goes to the Pane"}
           </span>
         )
       }

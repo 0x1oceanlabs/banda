@@ -18,10 +18,8 @@ import {
   DEFAULT_OVERVIEW,
   DEFAULT_GROUPS,
   DEFAULT_COLUMNS,
-  DEFAULT_KEYS,
   DEFAULT_MOTION,
   fileOf,
-  type Keys,
   type Listed,
   type Look,
   type Motion,
@@ -36,7 +34,6 @@ import { DEFAULT_SIDEBAR, type Sidebar } from "@banda/contract/sidebar"
 import { TILING_FILE } from "@banda/contract/workspaces"
 import { currentLook, takeLook, useLook } from "@banda/ui/lib/look"
 import { DEFAULT_SOUND, type SoundSettings } from "@banda/ui/sound"
-import { cardKeys } from "./tiling/shortcuts"
 import { themesHere } from "./settings/write"
 import { DEFAULT_NOTIFY } from "./calls/settings"
 import type { Device } from "@banda/core"
@@ -204,12 +201,6 @@ export function useLookTold(): { notify: Notify; sound: SoundSettings } {
  * own till then. */
 export function useLookSidebar(): Sidebar {
   return useLook((look) => look.sidebar, DEFAULT_SIDEBAR)
-}
-
-/** The keys the Person bound in `keys.toml`; none till the look comes. */
-export function useLookKeys(): Keys {
-  const keys = useLook((look) => look.keys, DEFAULT_KEYS)
-  return useMemo(() => ({ ...keys, actions: cardKeys(keys.actions) }), [keys])
 }
 
 /** The folder the settings files are in; none till the look comes. */
