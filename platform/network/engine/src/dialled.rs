@@ -19,6 +19,9 @@
 //! (#2773). A stream that gets no answer in time still closes it: a road
 //! that died is not waited out until QUIC's idle timeout.
 //!
+//! An invitation gets its own port until pairing ends, including when
+//! the relay admits the device's key alone (see [`invitation`]).
+//!
 //! The seed is held in memory alone, for the engine's run: never written,
 //! never logged, and [`Seed`] prints nothing of itself.
 //!
@@ -29,6 +32,8 @@
 //! door on the tailnet (`network.team_door`, [`TeamAt`]): the same record,
 //! by the same writer, with that door beside its relay. Only those main
 //! said in this run are.
+
+mod invitation;
 
 use crate::going::{Reach, Reaches};
 use crate::key_bytes;
@@ -256,11 +261,9 @@ struct Passes {
     /// Each line, with when it goes: as long as pairing takes after its
     /// last dial, by when its invitation is used or out of time. Its
     /// endpoint and port go then.
-    lines: HashMap<Line, tokio::time::Instant>,
+    lines: HashMap<Line, invitation::Waiting>,
     /// Every key dialled by as a pass this run.
     keys: std::collections::HashSet<PublicKey>,
-    /// The carrier of each line's port, stopped as the line is let go.
-    carriers: HashMap<Line, tokio::task::AbortHandle>,
 }
 
 impl Passes {
@@ -298,9 +301,26 @@ pub type Signer = Box<dyn Fn(&[u8]) -> Vec<u8> + Send + Sync>;
 /// while it tries again.
 type Word = Option<Result<(), String>>;
 
-/// The slot owns one reference to the connection. Each stream takes
-/// another under the same lock, from opening until the pipe drops.
-type Slot = Arc<Mutex<Option<Arc<Connection>>>>;
+type Slot = Arc<Mutex<Connections>>;
+
+#[derive(Default)]
+struct Connections {
+    /// Each stream takes another reference under the lock, from
+    /// opening until the pipe drops. Only an idle one can be replaced.
+    kept: Option<Arc<Connection>>,
+    /// A relay that only lists the device can carry an invitation
+    /// when the ordinary port is refused. Only those streams hold it.
+    invited: std::sync::Weak<Connection>,
+}
+
+impl Connections {
+    fn live(&self) -> Option<Arc<Connection>> {
+        self.kept
+            .as_ref()
+            .filter(|one| one.close_reason().is_none())
+            .cloned()
+    }
+}
 
 /// An endpoint kept, the last word its relay said of it, and the refusal
 /// its relay said of the one it was made anew for: it stands until this
@@ -468,102 +488,26 @@ impl Dialler {
 
     /// The port of `line`, dialled by `seed`'s key, which `goes` so.
     async fn port_of(self: &Arc<Self>, seed: Seed, line: Line, goes: Goes) -> Result<u16, Refusal> {
+        self.start_dial(&seed, &line, goes).await?;
+        self.bind(seed, line).await
+    }
+
+    async fn start_dial(&self, seed: &Seed, line: &Line, goes: Goes) -> Result<(), Refusal> {
         // Asked at each dial: one it refused after the last dial answered
         // is told now, and where it refused the key, it is asked again by
         // an endpoint made anew, as a key its list took in since is let in.
-        let (_, word, before) =
-            (self.endpoint(&seed, &line, true).await).map_err(crate::internal)?;
+        let (_, word, before) = (self.endpoint(seed, line, true).await).map_err(crate::internal)?;
         // A port it has answers at once, unless the relay refused since;
         // a new one, or a relay asked again, waits a moment for its word.
-        let within = if before.is_none() && self.ports.lock().await.contains_key(&line) {
+        let within = if before.is_none() && self.ports.lock().await.contains_key(line) {
             Duration::ZERO
         } else {
             self.status_within.unwrap_or(STATUS_WITHIN)
         };
-        self.relay_word(&line, word, before, within, goes).await?;
+        self.relay_word(line, word, before, within, goes).await?;
         // A dial may be another caller's while the window is still live.
-        self.forget(&line, b"dialled again", true).await;
-        self.bind(seed, line).await
-    }
-
-    /// [`Dialler::port`], dialled by the key `pass` makes, for a device
-    /// not paired there yet (#4960). Refused there, by the device's `own`
-    /// key, as a relay that keeps its own list may hold that one, and the
-    /// relay's word is that dial's. iroh-relay says a refusal at its
-    /// handshake; a relay that says nothing in time is taken at its
-    /// silence, as [`Dialler::port`] takes it, and nothing more is tried.
-    /// Banda's relay, which knows neither key, is a refusal of the
-    /// invitation ([`Goes::Invited`]).
-    pub(crate) async fn port_by_pass(
-        self: &Arc<Self>,
-        pass: &Pass,
-        own: Seed,
-        host_key: &str,
-        relay: &str,
-    ) -> Result<u16, Refusal> {
-        let seed = pass.seed();
-        let line = line(&seed, host_key, relay)?;
-        let by_pass = {
-            let _turn = self.pass_turn.lock().await;
-            let goes = tokio::time::Instant::now() + crate::PAIRING_TAKES;
-            let new = {
-                let mut passes = self.passes.lock().unwrap();
-                passes.keys.insert(line.0);
-                passes.lines.insert(line.clone(), goes).is_none()
-            };
-            if new {
-                let (dialler, line) = (self.clone(), line.clone());
-                tokio::spawn(async move { dialler.let_pass_go(line).await });
-            }
-            self.port_of(seed, line, Goes::Invited).await
-        };
-        match by_pass {
-            Err(Refusal {
-                code: Code::Forbidden | Code::NotFound,
-                ..
-            }) => {
-                let line = self::line(&own, host_key, relay)?;
-                self.port_of(own, line, Goes::Invited).await
-            }
-            port => port,
-        }
-    }
-
-    /// Lets go of the pass `line` once its time is out, dialled again or
-    /// not since: its port carries nothing more, and its endpoint closes
-    /// where no other line goes by it.
-    async fn let_pass_go(&self, line: Line) {
-        let (key, _, relay) = &line;
-        // Looked at and let go under one lock: a dial by it after makes
-        // its line anew, with a time of its own.
-        let (used, carrier, _turn) = loop {
-            let turn = self.pass_turn.lock().await;
-            let goes = {
-                let mut passes = self.passes.lock().unwrap();
-                match passes.lines.get(&line).copied() {
-                    Some(goes) if goes > tokio::time::Instant::now() => goes,
-                    _ => {
-                        passes.lines.remove(&line);
-                        let carrier = passes.carriers.remove(&line);
-                        break (passes.go_by(key, relay), carrier, turn);
-                    }
-                }
-            };
-            drop(turn);
-            tokio::time::sleep_until(goes).await;
-        };
-        self.ports.lock().await.remove(&line);
-        if let Some(carrier) = carrier {
-            carrier.abort();
-        }
-        self.forget(&line, b"its pass is let go", false).await;
-        self.connections.lock().await.remove(&line);
-        if !used {
-            let kept = self.endpoints.lock().await.remove(&(*key, relay.clone()));
-            if let Some((endpoint, _, _)) = kept {
-                endpoint.close().await;
-            }
-        }
+        self.forget(line, b"dialled again", true).await;
+        Ok(())
     }
 
     /// The loopback port of the machine of `host_key` at `relay`, dialled
@@ -608,8 +552,8 @@ impl Dialler {
         let carrier = tokio::spawn(self.clone().carry(listener, seed, line.clone()));
         {
             let mut passes = self.passes.lock().unwrap();
-            if passes.lines.contains_key(&line) {
-                passes.carriers.insert(line, carrier.abort_handle());
+            if let Some(waiting) = passes.lines.get_mut(&line) {
+                waiting.carrier = Some(carrier.abort_handle());
             }
         }
         Ok(port)
@@ -854,21 +798,25 @@ impl Dialler {
     async fn stream(&self, seed: &Seed, line: &Line) -> Result<impl Pipe, String> {
         let connection = {
             let slot = self.slot(line).await;
-            let mut kept = slot.lock().await;
+            let mut connections = slot.lock().await;
             // The door may have refused a live session on another
             // road. Even a cached connection is then no way in.
             if let Some(Reach::Refused { why, .. }) = self.reaches.of(&(line.0, line.1)) {
                 return Err(why);
             }
-            match kept.as_ref().filter(|one| one.close_reason().is_none()) {
-                Some(live) => live.clone(),
+            match connections.live() {
+                Some(live) => live,
                 None => {
                     let made = Arc::new(self.connect(seed, line).await?);
-                    *kept = Some(made.clone());
+                    connections.kept = Some(made.clone());
                     made
                 }
             }
         };
+        Self::stream_on(connection).await
+    }
+
+    async fn stream_on(connection: Arc<Connection>) -> Result<impl Pipe, String> {
         let (send, recv) = connection
             .open_bi()
             .await
@@ -885,8 +833,10 @@ impl Dialler {
     async fn forget(&self, line: &Line, why: &[u8], only_idle: bool) {
         let slot = self.connections.lock().await.get(line).cloned();
         if let Some(slot) = slot
-            && let Ok(mut kept) = slot.try_lock()
-            && let Some(old) = kept.take_if(|one| !only_idle || Arc::get_mut(one).is_some())
+            && let Ok(mut connections) = slot.try_lock()
+            && let Some(old) = connections
+                .kept
+                .take_if(|one| !only_idle || Arc::get_mut(one).is_some())
         {
             old.close(AGAIN, why);
         }
@@ -903,7 +853,7 @@ impl Dialler {
             .map(|(_, slot)| slot.clone())
             .collect();
         for slot in slots {
-            if let Some(old) = slot.lock().await.take() {
+            if let Some(old) = slot.lock().await.kept.take() {
                 old.close(AGAIN, b"refused");
             }
         }
@@ -952,15 +902,20 @@ impl Dialler {
         Ok((made, word, before))
     }
 
-    /// A connection to `line`'s machine, from the endpoint of `seed`'s key
-    /// at its relay.
-    async fn connect(&self, seed: &Seed, line: &Line) -> Result<Connection, String> {
-        let host = &line.1;
+    /// One connection from the device's endpoint, with no change to
+    /// the device's reach or to a team's count of connections.
+    async fn open_connection(&self, seed: &Seed, line: &Line) -> Result<Connection, String> {
         let (endpoint, _, _) = self.endpoint(seed, line, false).await?;
-        let connection = endpoint
+        endpoint
             .connect(self.at(line), ALPN)
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| error.to_string())
+    }
+
+    /// The connection kept for ordinary streams to the machine.
+    async fn connect(&self, seed: &Seed, line: &Line) -> Result<Connection, String> {
+        let host = &line.1;
+        let connection = self.open_connection(seed, line).await?;
         let machine = host.fmt_short();
         tracing::info!(%machine, "a connection to a machine by its host key is open");
         self.reaches.opened(&(line.0, line.1));
@@ -1003,15 +958,16 @@ pub(crate) mod tests {
 
     /// What the door says to a GET through the dial's `port`.
     pub(crate) async fn get(port: u16) -> String {
-        let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
-            .await
-            .unwrap();
+        read_port(port).await.unwrap()
+    }
+
+    async fn read_port(port: u16) -> std::io::Result<String> {
+        let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await?;
         tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
-            .await
-            .unwrap();
+            .await?;
         let mut answer = String::new();
-        tcp.read_to_string(&mut answer).await.unwrap();
-        answer
+        tcp.read_to_string(&mut answer).await?;
+        Ok(answer)
     }
 
     #[test]
@@ -1084,7 +1040,7 @@ pub(crate) mod tests {
         let slots: Vec<Slot> = dialler.connections.lock().await.values().cloned().collect();
         let mut open = 0;
         for slot in slots {
-            open += usize::from(slot.lock().await.is_some());
+            open += usize::from(slot.lock().await.kept.is_some());
         }
         open
     }
@@ -1175,16 +1131,16 @@ pub(crate) mod tests {
         assert!(at.await.is_err(), "nothing listens there");
     }
 
-    /// A relay that lets in one key alone, as one that keeps its own list.
+    /// A relay that admits only the keys on its own list.
     #[derive(Debug)]
-    struct Lists(PublicKey);
+    struct Lists(Vec<PublicKey>);
 
     impl iroh_relay::server::AccessControl for Lists {
         async fn on_connect(
             &self,
             request: &iroh_relay::server::ClientRequest,
         ) -> iroh_relay::server::Access {
-            match request.endpoint_id() == self.0 {
+            match self.0.contains(&request.endpoint_id()) {
                 true => iroh_relay::server::Access::Allow,
                 false => iroh_relay::server::Access::Deny {
                     reason: Some(NOT_AUTHORIZED.to_owned()),
@@ -1201,7 +1157,7 @@ pub(crate) mod tests {
         let own = Seed([4; 32]);
         let (_, url, _relay) = iroh::test_utils::run_relay_server_with_access(
             false,
-            Arc::new(Lists(own.secret().public())),
+            Arc::new(Lists(vec![own.secret().public()])),
         )
         .await
         .unwrap();
@@ -1235,15 +1191,179 @@ pub(crate) mod tests {
         .await
         .unwrap();
         let dialler = Arc::new(Dialler::default());
-        let refused =
-            (dialler.port_by_pass(&Pass([5; 32]), Seed([4; 32]), &a_host_key(), url.as_str()))
+        let host = a_host_key();
+        let own = Seed([4; 32]);
+        let at = (own.secret().public(), host_of(&host).unwrap());
+        for removed in [false, true] {
+            if removed {
+                dialler.reaches.set(at, removed_here());
+            }
+            let refused = dialler
+                .port_by_pass(&Pass([5; 32]), own.clone(), &host, url.as_str())
                 .await
                 .unwrap_err();
-        assert_eq!(refused.code, Code::NotFound, "{refused:?}");
-        assert!(
-            refused.message.contains("does not take this invitation"),
-            "{refused:?}"
-        );
+            assert_eq!(refused.code, Code::NotFound, "{refused:?}");
+            assert!(
+                refused.message.contains("does not take this invitation"),
+                "{refused:?}"
+            );
+            assert_eq!(dialler.reaches.of(&at), removed.then(removed_here));
+        }
+    }
+
+    fn removed_here() -> Reach {
+        Reach::Refused {
+            code: Code::Revoked,
+            why: "This device was removed from this machine.".to_owned(),
+        }
+    }
+
+    /// One byte proves the stream is open. Leave it open for another GET.
+    async fn reading(port: u16) -> TcpStream {
+        let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .unwrap();
+        tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\n\r\n")
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(10), tcp.read_u8())
+            .await
+            .unwrap()
+            .unwrap();
+        tcp
+    }
+
+    async fn read_again(mut busy: TcpStream) {
+        busy.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut both = String::new();
+        tokio::time::timeout(Duration::from_secs(10), busy.read_to_string(&mut both))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(both.matches("the door").count(), 2);
+    }
+
+    /// The machine decides who takes the link. A second device dialing
+    /// the same link must not take down the first one's open stream.
+    #[tokio::test]
+    async fn two_listed_devices_can_present_the_same_invitation() {
+        let (_dir, _machine, near, host) = a_door_near().await;
+        let (one, two) = (Seed([4; 32]), Seed([6; 32]));
+        let pass = Pass([5; 32]);
+        let listed = Lists(vec![one.secret().public(), two.secret().public()]);
+        let (_, url, _relay) =
+            iroh::test_utils::run_relay_server_with_access(false, Arc::new(listed))
+                .await
+                .unwrap();
+        let dialler = Arc::new(Dialler::default());
+        *dialler.near.lock().unwrap() = near.near.lock().unwrap().clone();
+        let dial = |seed| dialler.port_by_pass(&pass, seed, &host, url.as_str());
+        let first = dial(one).await.unwrap();
+        let busy = reading(first).await;
+        let second = dial(two).await.unwrap();
+        assert_ne!(first, second);
+        assert!(get(second).await.ends_with("the door"));
+        read_again(busy).await;
+    }
+
+    /// A relay may list the device itself or admit the invitation.
+    /// Both can carry the invitation to the door. Only the door can pair it.
+    #[tokio::test]
+    async fn a_second_invitation_reaches_the_door_but_the_old_port_stays_refused() {
+        use tokio::time::timeout;
+
+        const WAIT: Duration = Duration::from_secs(10);
+        async fn answers(port: u16) {
+            let got = timeout(WAIT, get(port)).await.expect("a reply in time");
+            assert!(got.ends_with("the door"), "no answer on port {port}");
+        }
+
+        for lists_own in [false, true] {
+            let (_dir, _machine, near, host) = a_door_near().await;
+            let own = Seed([4; 32]);
+            let pass = Pass([5; 32]);
+            let allowed = if lists_own {
+                own.secret().public()
+            } else {
+                pass.seed().secret().public()
+            };
+            let (_, url, _relay) = iroh::test_utils::run_relay_server_with_access(
+                false,
+                Arc::new(Lists(vec![allowed])),
+            )
+            .await
+            .unwrap();
+            let dialler = Arc::new(Dialler::default());
+            *dialler.near.lock().unwrap() = near.near.lock().unwrap().clone();
+            let line = line(&own, &host, url.as_str()).unwrap();
+            let at = (line.0, line.1);
+            let retry = || dialler.port_by_pass(&pass, own.clone(), &host, url.as_str());
+            let first = dialler
+                .port_kept(own.clone(), &host, url.as_str(), None)
+                .await
+                .unwrap();
+            if lists_own {
+                // A busy connection is also the only one this key can
+                // open at the door. An invitation leaves it in use.
+                let busy = reading(first).await;
+                let other = dialler
+                    .port_by_pass(&Pass([7; 32]), own.clone(), &host, url.as_str())
+                    .await
+                    .unwrap();
+                answers(other).await;
+                read_again(busy).await;
+            }
+            dialler.reaches.set(at, removed_here());
+            dialler.refused(&at).await;
+            // The window can take an invitation while a retry is
+            // connecting. Cancelling it restores the prior refusal.
+            let going = dialler
+                .reaches
+                .going(at, crate::going::Attempt::Retry)
+                .unwrap();
+            if lists_own {
+                answers(first).await;
+            }
+            let port = retry().await.unwrap();
+            drop(going);
+            // The window can still hold the GET for the machine's name
+            // when it opens a second stream to ask to join.
+            let mut first_get = reading(port).await;
+            answers(port).await;
+            if lists_own {
+                // A cancelled link can leave the GET open when the
+                // Person pastes a new link to the same machine.
+                let next = dialler
+                    .port_by_pass(&Pass([6; 32]), own.clone(), &host, url.as_str())
+                    .await
+                    .unwrap();
+                assert_ne!(next, first);
+                assert_ne!(next, port);
+                answers(next).await;
+            }
+            assert_ne!(first, port, "the old port must stay closed to streams");
+            let old = timeout(WAIT, read_port(first)).await.unwrap();
+            assert!(old.unwrap_or_default().is_empty(), "the old port answered");
+            assert_eq!(retry().await.unwrap(), port);
+            answers(port).await;
+            assert_eq!(dialler.reaches.of(&at), Some(removed_here()));
+            assert!(dialler.stream(&own, &line).await.is_err());
+            tokio::time::pause();
+            tokio::time::sleep(crate::PAIRING_TAKES + Duration::from_secs(1)).await;
+            assert!(
+                TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+                    .await
+                    .is_err(),
+                "the invitation still listens"
+            );
+            let mut rest = String::new();
+            let closed = timeout(WAIT, first_get.read_to_string(&mut rest)).await;
+            assert!(closed.is_ok(), "an open stream outlived its invitation");
+            assert_eq!(dialler.ports.lock().await.get(&line), Some(&first));
+            tokio::time::resume();
+        }
     }
 
     /// #3234: a go its door refuses through the relay keeps no connection
@@ -1379,7 +1499,7 @@ pub(crate) mod tests {
         let slot = dialler.slot(&line).await;
         let kept = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                if let Some(idle) = slot.lock().await.as_mut().and_then(Arc::get_mut) {
+                if let Some(idle) = slot.lock().await.kept.as_mut().and_then(Arc::get_mut) {
                     break idle.clone();
                 }
                 tokio::task::yield_now().await;
@@ -1417,7 +1537,7 @@ pub(crate) mod tests {
             held.push(tcp);
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
-        let kept = dialler.slot(&line).await.lock().await.clone();
+        let kept = dialler.slot(&line).await.lock().await.kept.clone();
         let kept = kept.expect("a connection is kept for the machine");
         let unanswered = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
             .await
@@ -1450,7 +1570,7 @@ pub(crate) mod tests {
         // The cached connection is no exception while it is being closed.
         still_refused().await;
         dialler.refused(&at).await;
-        assert!(dialler.slot(&line).await.lock().await.is_none());
+        assert!(dialler.slot(&line).await.lock().await.kept.is_none());
         still_refused().await;
     }
 

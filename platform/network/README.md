@@ -339,8 +339,9 @@ A list with passes gives each pass the time its invitation has left,
 so the relay needs no clock of the machine's. The relay keeps them in
 memory alone and forgets them by then even where the inviting machine
 is down. Where an older relay cannot read that list, the machine goes
-on telling it the machines and devices alone, including removals, and
-no invitation reaches a door through it: the relay is upgraded first.
+on telling it the machines and devices alone, including removals. Only
+a device already on that relay's list can take an invitation through
+it (ADR 0214, decision 5).
 
 The door takes no first ask in the last fifteen seconds of an
 invitation for the owner's own device. It waits up to fifteen seconds
@@ -434,10 +435,18 @@ says nothing in five seconds still refuses. A device not paired there
 yet hands the invitation's secret as `pass`, and is dialled by the pass
 key it makes in place of its own (`Pass`); that endpoint and its port go
 as long as pairing takes after the last dial by it, by when its
-invitation is used or out of time. A pass the relay refuses, it is
-dialled by its own key, as a relay that keeps its own list may hold
-that one, and the relay's word is that dial's. The seed is
-held in memory alone, and prints nothing of itself (`Seed`), nor does
+invitation is used or out of time. If the relay refuses the pass, the
+device tries its own key, which a relay with a list of its own may hold.
+
+An invitation through a listed device key also gets a loopback port
+of its own for as long as the pass lasts (#5112). A refusal on the
+ordinary port after removal stays in force. The window reads the
+machine's name and asks to pair on separate streams of the one
+connection the door allows a stranger. They can share a busy connection.
+A connection opened for the invitation closes with its last stream.
+The door still checks the invitation.
+
+The seed is held in memory alone, and prints nothing of itself (`Seed`), nor does
 the secret. Only a
 program on the machine dials: its line is marked `here`
 (`Call::asked_here`);
