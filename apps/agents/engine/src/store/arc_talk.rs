@@ -20,6 +20,12 @@ use std::collections::HashSet;
 /// SQL: an Arc's Task does by its kind still, whatever its mark says.
 pub(crate) const CARRIES: &str = "(arc_talk OR kind = 'arc')";
 
+/// Whether a row is a copy of an Arc's conversation, in SQL: one that
+/// carries it and is not, nor was, an Arc (its `arc_since` stays as it is
+/// turned back), as a fork or a side chat. Its card and ID go to no other
+/// Project, where the Arc's own go.
+const COPY: &str = "(arc_talk AND kind != 'arc' AND arc_since IS NULL)";
+
 /// What an Agent of another Project is told of such a Task, whatever it
 /// asked: the same words each time.
 pub(crate) const ACROSS: &str = "An Arc's Task, or one forked from it or beside it, is not read \
@@ -34,16 +40,12 @@ pub(crate) fn not_across(sql: &Connection, thread: ThreadId) -> Result<(), Error
     }
 }
 
-/// Leaves out of `threads` the copies of an Arc's conversation, its forks
-/// and side chats, and the parent each other names among them. A Task
-/// that is or was an Arc (its `arc_since` stays as it is turned back)
-/// keeps its card: that is how another Project's Agent finds it to `send`
-/// to it, as [`ACROSS`] says.
+/// Leaves out of `threads` the copies of an Arc's conversation ([`COPY`]),
+/// and the parent each other names among them. A Task that is or was an
+/// Arc keeps its card: that is how another Project's Agent finds it to
+/// `send` to it, as [`ACROSS`] says.
 pub(crate) fn leave_out(sql: &Connection, threads: &mut Vec<ListedThread>) -> Result<(), Error> {
-    let copies = format!(
-        "SELECT id FROM agents_threads WHERE {CARRIES} AND kind != 'arc' AND arc_since IS NULL"
-    );
-    let mut carried = sql.prepare(&copies)?;
+    let mut carried = sql.prepare(&format!("SELECT id FROM agents_threads WHERE {COPY}"))?;
     let carried = (carried.query_map([], |row| row.get::<_, ThreadId>(0))?)
         .collect::<Result<HashSet<_>, _>>()?;
     threads.retain(|task| !carried.contains(&task.thread.id));
@@ -51,6 +53,13 @@ pub(crate) fn leave_out(sql: &Connection, threads: &mut Vec<ListedThread>) -> Re
         task.parent = task.parent.filter(|parent| !carried.contains(parent));
     }
     Ok(())
+}
+
+/// Whether `thread` is a copy of an Arc's conversation ([`COPY`]).
+pub(crate) fn copy(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    let copy = format!("SELECT {COPY} FROM agents_threads WHERE id = ?1");
+    let copy = sql.query_row(&copy, params![thread], |row| row.get(0));
+    Ok(copy.optional()?.unwrap_or(false))
 }
 
 /// Whether `thread` carries an Arc's conversation: an Arc's Task does by

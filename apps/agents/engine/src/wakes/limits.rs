@@ -185,10 +185,11 @@ pub(super) async fn carry(
         task: near.task,
         warned: near.warned.clone(),
     };
-    // The Task it names, if it carries an Arc's conversation, is named to
-    // this Project's Arcs alone (#3418).
+    // The Task it names, if a copy of an Arc's conversation, is named to
+    // this Project's Arcs alone (#3418): an Arc's own goes to all, as its
+    // card does.
     let task = near.task;
-    let home = project.read(move |sql| store::arc_talk::carries(sql, task));
+    let home = project.read(move |sql| store::arc_talk::copy(sql, task));
     let home = match home.await {
         Ok(home) => home,
         Err(error) => return Outcome::Retry(error.to_string()),
