@@ -2,14 +2,14 @@ import type { ProjectId } from "@banda/contract"
 import { HOUR } from "@banda/ui/lib/words"
 import type { Listed } from "@banda/ui/pane"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { archivedOf, toldArchived } from "./undo"
+import { archivedOf, archiveReply, toldArchived } from "./undo"
 
 // Each step runs its Thread's App's item action, found by what it does.
 vi.mock("../../window/items", () => ({
   itemActionOf: (_listed: Listed, does: string) => ({ id: `agents.${does}` }),
 }))
 
-const shown = vi.hoisted(() => vi.fn())
+const shown = vi.hoisted(() => Object.assign(vi.fn(), { dismiss: vi.fn() }))
 vi.mock("@banda/ui/components/sonner", () => ({ toast: shown }))
 
 const NOW = 1_000_000_000
@@ -86,6 +86,7 @@ const lastId = () => shown.mock.results.at(-1)?.value
 beforeEach(() => {
   let next = 1
   shown.mockClear()
+  shown.dismiss.mockClear()
   shown.mockImplementation((_title, options) => options?.id ?? next++)
 })
 afterEach(() => {
@@ -120,6 +121,103 @@ test("an archive is told in the one toast, which more archives add to; its Undo 
   toldArchived(run, [archived("t4")], gone)
   expect(shown).toHaveBeenLastCalledWith("Archived", expect.anything())
   expect(lastId()).not.toBe(first)
+})
+
+test("archiving one Task again replaces its earlier Undo and keeps another Project's Task (#5159)", () => {
+  const run = vi.fn()
+  const other = "s2" as ProjectId
+  const listed = thread()
+  archiveReply(run, S1, { ...listed, pinned: 1 }, true, gone)!(true)
+  archiveReply(run, other, listed, false, gone)!(true)
+  archiveReply(run, S1, listed, false, gone)!(true)
+  expect(shown).toHaveBeenLastCalledWith("Archived 2", expect.anything())
+  lastToast().action.onClick()
+  expect(run.mock.calls.map(([, { project }]) => project)).toEqual([other, S1])
+  for (const [, , reply] of [...run.mock.calls]) reply(true)
+  expect(run).toHaveBeenCalledTimes(2)
+})
+
+test("a refused archive or one undone from the list before its reply offers nothing (#5159)", () => {
+  const run = vi.fn()
+  const ask = () => archiveReply(run, S1, thread(), true, gone)!
+  ask()(false)
+  const second = ask()
+  expect(
+    archiveReply(run, S1, thread({ archived: true }), false, gone)
+  ).toBeUndefined()
+  second(true)
+  expect(shown).not.toHaveBeenCalled()
+})
+
+test.each([true, false])(
+  "a late Archive answer leaves a newer Close alone (dismissed %s, #5159)",
+  (dismissed) => {
+    const run = vi.fn()
+    const listed = thread()
+    const current = () => thread({ archived: "closed", closeId: "last" })
+    const answer = archiveReply(run, S1, listed, true, current)!
+    archiveReply(run, S1, listed, true, current, "last")!(true)
+    if (dismissed) lastToast().onDismiss()
+    answer(true)
+    expect(shown).toHaveBeenCalledExactlyOnceWith(
+      "Closed for everyone",
+      expect.anything()
+    )
+    if (dismissed) return
+    lastToast().action.onClick()
+    expect(run.mock.calls[0]?.[1]).toMatchObject({
+      scope: "everyone",
+      closeId: "last",
+    })
+  }
+)
+
+test("returning a Task retires the first Undo while a new archive is on its way (#5159)", () => {
+  const run = vi.fn()
+  archiveReply(run, S1, thread({ pinned: 1 }), true, gone)!(true)
+  const first = lastToast()
+  const id = lastId()
+  archiveReply(run, S1, thread({ archived: true }), false, gone)
+  const next = archiveReply(run, S1, thread(), false, gone)!
+  first.action.onClick()
+  expect(run).not.toHaveBeenCalled()
+  expect(shown.dismiss).toHaveBeenCalledWith(id)
+  next(true)
+  first.onDismiss()
+  lastToast().action.onClick()
+  expect(run).toHaveBeenCalledTimes(1)
+  run.mock.calls[0]![2](true)
+  expect(run).toHaveBeenCalledTimes(1)
+})
+
+test("a manual Unarchive leaves the other Task in the toast and its Undo (#5159)", () => {
+  const run = vi.fn()
+  toldArchived(run, [archived("one"), archived("two")], gone)
+  const toast = lastToast()
+  const id = lastId()
+  archiveReply(run, S1, thread({ id: "one", archived: true }), false, gone)
+  expect(shown).toHaveBeenLastCalledWith(
+    "Archived",
+    expect.objectContaining({ id })
+  )
+  toast.action.onClick()
+  expect(run.mock.calls.map(([, args]) => args.item)).toEqual(["two"])
+})
+
+test("Undo keeps the order of the gestures when the archives answer in reverse (#5159)", () => {
+  const run = vi.fn()
+  const at = (id: string) =>
+    thread({ id, pane: { kind: "agents.task", args: { thread: id } } })
+  const answer = archiveReply(run, S1, at("a"), true, gone)!
+  archiveReply(run, S1, at("b"), true, gone)!(true)
+  answer(true)
+  lastToast().action.onClick()
+  for (const [, , reply] of [...run.mock.calls]) reply(true)
+  expect(
+    run.mock.calls
+      .filter(([id]) => id === "pane.pick")
+      .map(([, args]) => args.pane.args.thread)
+  ).toEqual(["b", "a"])
 })
 
 test("the first Undo and its delayed dismissal leave the next archive alone (#5111)", () => {

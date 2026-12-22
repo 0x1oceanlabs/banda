@@ -5,7 +5,7 @@ import { type Act } from "../model/acts"
 import type { Row } from "../model/rows"
 import { itemActionOf } from "../../window/items"
 import { pickLater } from "./LaterPicker"
-import { archivedOf, toldArchived } from "../model/undo"
+import { archiveReply } from "../model/undo"
 import { useInFront, useItemNow } from "../sources"
 
 /** What an act on a card is told besides: the card's element, where the
@@ -19,13 +19,14 @@ export type ActOn = { card: Element; gone?: () => void; done?: true }
 export function useDoing(): (
   row: Row,
   what: NonNullable<ItemAction["does"]>,
-  more?: object
+  more?: object,
+  reply?: (accepted: boolean) => void
 ) => void {
   const run = useRun()
-  return ({ project, listed }, what, more) => {
+  return ({ project, listed }, what, more, reply) => {
     const action = itemActionOf(listed, what)
-    if (action)
-      run(action.id, { project: project.id, item: listed.id, ...more })
+    if (!action) return reply?.(false)
+    run(action.id, { project: project.id, item: listed.id, ...more }, reply)
   }
 }
 
@@ -35,8 +36,8 @@ export function useDoing(): (
  * Thread's App's, by its item actions (ADR 0087, decision 12). Later
  * opens the picker at the card, and tells `gone` once a time is picked,
  * or puts it off until its turn ends at once, as the card's menu asks;
- * Archive acts at once, and is told in the toast, whose Undo takes it
- * back. The Window that does not reach a card's host has its App refuse
+ * Archive acts at once. Only a change confirmed by the host offers
+ * Undo. The Window that does not reach a card's host has its App refuse
  * at once, in its toast: the pick stays.
  */
 export function useActs(): (
@@ -74,20 +75,20 @@ export function useActs(): (
       return
     }
     const reached = done()
+    if (act === "wake" || act === "unread") return doing(row, act)
     const closeId = act === "close" ? newId() : undefined
-    if (act === "wake" || act === "unread") doing(row, act)
-    else
-      doing(row, "archive", {
+    const reply = reached
+      ? archiveReply(run, project, listed, wasFront, itemNow, closeId)
+      : undefined
+    doing(
+      row,
+      "archive",
+      {
         archived: archiving,
         ...(closeId && { scope: "everyone", closeId }),
-      })
-    // Its Undo puts back the Thread as it stood before.
-    if (archiving && reached)
-      toldArchived(
-        run,
-        [archivedOf(project, listed, Date.now(), wasFront, closeId)],
-        itemNow
-      )
+      },
+      reply
+    )
   }
 }
 
