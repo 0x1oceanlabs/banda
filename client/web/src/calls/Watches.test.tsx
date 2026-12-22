@@ -23,27 +23,35 @@ vi.mock("../registry", () => {
       },
     },
   })
-  // The agents' lists come from the machine's inbox where it has one: the
-  // list is what the inbox said of a Project last.
-  const inbox = {
+  // The agents' and the terminals' lists come from the machine's inbox
+  // where it carries them: the list is what it said of a Project last.
+  // Every inbox carries the agents'.
+  const inboxOf = (id: string, always?: true) => ({
+    always,
     take: (_: unknown, piece: { type: string; list?: unknown }) =>
       piece.type === "listed" ? piece.list : undefined,
     Watch: ({ project, report, view }: WatchProps & { view: unknown }) => {
-      fromInbox.push(project)
+      fromInbox.push(`${id} ${project}`)
       says.set(`inbox ${project}`, report)
       report({ listed: view as Listed[] })
       return null
     },
-  }
+  })
   return {
     runs: () => true,
     moduleOf: (kind: string) => kind.split(".")[0],
     watches: [app("agents"), app("terminal")],
-    inboxed: [{ module: { id: "agents", engine: true }, inbox }],
+    inboxed: [
+      {
+        module: { id: "agents", engine: true },
+        inbox: inboxOf("agents", true),
+      },
+      { module: { id: "terminal", engine: true }, inbox: inboxOf("terminal") },
+    ],
   }
 })
 
-/** The Projects the inbox's agents list was drawn for, each time. */
+/** The App and Project of each list drawn from the inbox, each time. */
 const fromInbox: string[] = []
 
 const { Watches } = await import("./Watches")
@@ -218,13 +226,13 @@ test("an engine with an inbox has the agents' lists of all its Projects in one s
   expect(before.opened).toEqual([])
   await act(() => old.root.unmount())
 
-  // With an inbox: one stream, the terminal's Watches as before, and no
-  // agents' Watch of its own.
+  // With an inbox that says no more than the agents' lists, as the first
+  // ones: one stream, and the terminals' Watches once it said so.
   heard.length = 0
   const after = counting()
   const now = await twenty(after.engine, ["agents", "terminal", "calls"])
   expect(after.opened).toEqual(["calls.inbox"])
-  expect(heard.length).toBe(20)
+  expect(heard.length).toBe(0)
   expect(fromInbox).toEqual([])
   // A Project's list is drawn as the inbox says it, and its rows flow.
   await after.say({
@@ -233,7 +241,8 @@ test("an engine with an inbox has the agents' lists of all its Projects in one s
     module: "agents",
     list: [task("a")],
   })
-  expect(new Set(fromInbox)).toEqual(new Set(["p3"]))
+  expect(new Set(fromInbox)).toEqual(new Set(["agents p3"]))
+  expect(heard.length).toBe(20)
   // Once it said all, a Project it did not name goes.
   await after.say({ type: "whole", projects: ["p3"] })
   expect(
@@ -241,6 +250,28 @@ test("an engine with an inbox has the agents' lists of all its Projects in one s
       .flat()
       .map((one) => one.id)
   ).toEqual(["a"])
+  await act(() => now.root.unmount())
+})
+
+test("an inbox that says it carries the terminals' calls too leaves no Watch reading each Project", async () => {
+  const after = counting()
+  const now = await twenty(after.engine, ["agents", "terminal", "calls"])
+  // Before its first frame, no terminal list is read either way.
+  expect(heard.length).toBe(0)
+  await after.say({
+    type: "whole",
+    projects: ["p3"],
+    takes: ["agents", "terminal"],
+  })
+  await after.say({
+    type: "listed",
+    project: "p3",
+    module: "terminal",
+    list: [task("t")],
+  })
+  expect(after.opened).toEqual(["calls.inbox"])
+  expect(heard.length).toBe(0)
+  expect(new Set(fromInbox)).toEqual(new Set(["terminal p3"]))
   await act(() => now.root.unmount())
 })
 

@@ -73,6 +73,8 @@ function ThreadsWatch({ engine, project, host, report }: WatchProps) {
  */
 export const threadsInbox: Inboxed<InboxView> = {
   take: takeInbox,
+  // Every inbox says the agents' lists, as it said them first (b1).
+  always: true,
   Watch: function ThreadsInbox({
     engine,
     project,

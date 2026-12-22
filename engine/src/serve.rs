@@ -362,6 +362,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let windows = banda_notifications::Windows::default();
     let inboxes = banda_calls::Inboxes::default();
     let doings = banda_agents::HeardDoings::default();
+    let calls = banda_terminal::HeardCalls::default();
     let host = HostContext {
         places: &places,
         harnesses: &harnesses,
@@ -377,6 +378,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         windows: &windows,
         inboxes: &inboxes,
         doings: &doings,
+        calls: &calls,
         node: node.as_ref(),
         lays: &banda_agents::laying::LaysOut::new(),
         carries: &carries,
@@ -491,7 +493,8 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // that asks (P4-5b).
     {
         let kernel = kernel.clone();
-        inboxes.open_with(move |person| crate::inbox::open(kernel.clone(), doings.clone(), person));
+        let handed = crate::inbox::Handed { doings, calls };
+        inboxes.open_with(move |person| crate::inbox::open(kernel.clone(), handed.clone(), person));
     }
     let keeping = to_keep.map(|app| tokio::spawn(app::keep_open(app::Mac::of(&places), app)));
     let keeps = keeping.as_ref().map(tokio::task::JoinHandle::abort_handle);

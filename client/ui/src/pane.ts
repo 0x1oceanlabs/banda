@@ -800,6 +800,10 @@ export type Inboxed<View = unknown> = {
    * as a change before its list. */
   take: (view: View | undefined, piece: InboxPiece) => View | undefined
   Watch: ComponentType<WatchProps & { view: View }>
+  /** Said by every engine with an inbox, one from before it said which
+   * Apps' lists it carries (`takes`) too: another module is drawn from
+   * its Watches there. */
+  always?: true
 }
 
 /** How far a Task's Plan is (ADR 0163): how many of its steps are done,

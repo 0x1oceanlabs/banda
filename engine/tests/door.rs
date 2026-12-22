@@ -3407,9 +3407,10 @@ async fn a_persons_marks_of_a_task_are_told_to_no_one_else() {
 /// What waits for each Person comes to their window in one stream,
 /// `calls.inbox` (P4-5b, #4967), as they read it themselves: Ann's marks of
 /// a Task say the owner's stream nothing at all, not even its row again,
-/// and a turn of it says its row to each, with their own marks alone. What
-/// a Project's Tasks do comes only after its list. An Agent is sent to
-/// `tasks`.
+/// and a turn of it says its row to each, with their own marks alone. It
+/// says first which Apps' lists it carries. What a Project's Tasks do and
+/// what its terminals call for come only after its list. An Agent is sent
+/// to `tasks`.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
@@ -3423,16 +3424,29 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     let inbox = json!({ "type": "stream", "id": 7, "method": "calls.inbox" });
     let piece = |frame: &Value| frame["data"].clone();
     let is = |kind: &'static str| move |frame: &Value| frame["data"]["type"] == kind;
+    // What the Apps say beside the lists, as they say it.
+    let beside = |frame: &Value| is("doing")(frame) || frame["data"]["module"] == "terminal";
+    let calls_of = |frame: &Value| {
+        let terminal = is("listed")(frame) && frame["data"]["module"] == "terminal";
+        (terminal && frame["data"]["project"] == json!(work)).then(|| piece(frame)["list"].clone())
+    };
     for session in [&mut owner, &mut ann] {
         let opened = called(session, inbox.clone()).await;
         assert_eq!(opened["ok"]["stream"], 7, "{opened}");
-        // Each Project's list, then that they are all, then what its Tasks
-        // do now.
+        // Each Project's list, the first saying which Apps' lists it
+        // carries, then that they are all, then what its Tasks do and its
+        // terminals call for now.
         let first = heard_until(session, is("whole")).await;
+        assert_eq!(piece(&first[0])["takes"], json!(["agents", "terminal"]), "{first:?}");
+        let later = |frame: &&Value| frame["data"].get("takes").is_some();
+        assert_eq!(first.iter().filter(later).count(), 1, "said once: {first:?}");
         let (whole, lists) = first.split_last().unwrap();
-        assert!(lists.iter().all(is("listed")), "{first:?}");
+        assert!(
+            (lists.iter()).all(|frame| is("listed")(frame) || beside(frame)),
+            "{first:?}"
+        );
         let listed = (lists.iter().map(piece))
-            .find(|listed| listed["project"] == json!(work))
+            .find(|listed| listed["project"] == json!(work) && listed["module"] == "agents")
             .unwrap_or_else(|| panic!("{first:?}"));
         assert!(
             (listed["list"]["tasks"].as_array().unwrap().iter()).any(|row| row["id"] == task),
@@ -3444,7 +3458,13 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
             "{projects}"
         );
         let works = |frame: &Value| is("doing")(frame) && frame["data"]["project"] == json!(work);
-        heard_until(session, works).await;
+        let (mut worked, mut calls) = (lists.iter().any(works), lists.iter().find_map(calls_of));
+        while !worked || calls.is_none() {
+            let frame = next(session).await;
+            worked |= works(&frame);
+            calls = calls.or_else(|| calls_of(&frame));
+        }
+        assert_eq!(calls, Some(json!({ "terminals": [] })), "none calls yet");
     }
 
     // Ann pins the Task and puts it off, for herself: her stream says her
@@ -3485,7 +3505,7 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     let listing = async {
         loop {
             let frame = next(&mut owner).await;
-            if !is("doing")(&frame) {
+            if !beside(&frame) {
                 break frame;
             }
         }
@@ -3534,6 +3554,27 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     }
     for pair in rows.windows(2) {
         assert_ne!(pair[0], pair[1], "a row is said again only as it changed");
+    }
+
+    // A terminal of the Project that rings the bell calls each Person who
+    // reads it, as `terminal.calls` would say it.
+    let terminal = "01a25600-0000-7000-8000-000000004967";
+    let open = json!({ "terminal": terminal, "program": "sh",
+        "args": ["-c", "printf 'done\\a'; sleep 30"], "size": { "cols": 80, "rows": 24 } });
+    let opened = engine.banda(&[
+        "call",
+        "terminal.open",
+        "--params",
+        &open.to_string(),
+        "--project",
+        &work,
+    ]);
+    assert!(opened.get("error").is_none(), "{opened}");
+    for session in [&mut owner, &mut ann] {
+        let rang = |frame: &Value| {
+            calls_of(frame).is_some_and(|calls| calls["terminals"][0]["called"]["words"] == "rang the bell")
+        };
+        heard_until(session, rang).await;
     }
 
     // An Agent hears none: its pass keeps it in its Project, and the

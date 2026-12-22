@@ -16,7 +16,13 @@ export type Viewed = { module: string; project: ProjectId; view: unknown }
 /** What each module keeps of each Project, by `module:project`. */
 export type Views = Readonly<Record<string, Viewed>>
 
+/** What an engine's inbox says: which modules' lists it carries, none
+ * before it said anything, and what each keeps of each Project. */
+export type Heard = { takes?: ReadonlySet<string>; views: Views }
+
 const NONE: Views = {}
+
+const NOTHING: Heard = { views: NONE }
 
 /** How long an inbox its engine ended waits before it is asked again. */
 const AGAIN_MS = 2_000
@@ -62,35 +68,63 @@ function kept(views: Views, keeps: (viewed: Viewed) => boolean): Views {
     : Object.fromEntries(left)
 }
 
+/** Which of `modules` an inbox carries after `piece`, as its first frame
+ * says: where that said none, it is one from before that said so, and
+ * carries those every inbox says. */
+function takesAfter(
+  takes: ReadonlySet<string> | undefined,
+  piece: Inbox,
+  modules: ReadonlyMap<string, Inboxed>
+): ReadonlySet<string> {
+  // Said again as the client hears it anew on a reconnect, as the engine
+  // may be another.
+  if ("takes" in piece && piece.takes) return new Set(piece.takes)
+  if (takes) return takes
+  return new Set([...modules].filter(([, it]) => it.always).map(([id]) => id))
+}
+
 /**
- * What `engine`'s inbox says, while a module takes it: none before it says anything,
- * and then each module's of each Project as it changes. Heard again after
- * a reconnect, each list replaces the one kept, and a Project the engine no
- * longer lists goes once it said them all (`whole`), so nothing shown
- * blinks in between.
+ * What `engine`'s inbox says, while a module may take it: none before it
+ * says anything, then which modules it carries, and each one's of each
+ * Project as it changes. Heard again after a reconnect, each list
+ * replaces the one kept, and a Project the engine no longer lists goes
+ * once it said them all (`whole`), so nothing shown blinks in between.
  */
 export function useInbox(
   engine: Engine,
   modules: ReadonlyMap<string, Inboxed>
-): Views {
+): Heard {
   const hears = modules.size > 0
-  const [heard, setHeard] = useState<{ engine: Engine; views: Views }>()
+  const [heard, setHeard] = useState<{ engine: Engine } & Heard>()
   // Opened again as the engine ends it, as one that starts its inbox
   // after the window came.
   const [opens, setOpens] = useState(0)
   useEffect(() => {
     if (!hears) return
     let again: ReturnType<typeof setTimeout> | undefined
+    // What it carries is what this stream says first, as an engine that
+    // restarted may be another.
+    let first = true
     const stop = engine.stream(
       undefined,
       "calls.inbox",
       {},
-      (piece) =>
+      (piece) => {
+        const fresh = first
+        first = false
         setHeard((was) => {
-          const views = was?.engine === engine ? was.views : NONE
-          const now = taken(views, piece, modules)
-          return now === was?.views ? was : { engine, views: now }
-        }),
+          const before = was?.engine === engine ? was : undefined
+          const views = taken(before?.views ?? NONE, piece, modules)
+          const takes = takesAfter(
+            fresh ? undefined : before?.takes,
+            piece,
+            modules
+          )
+          return before && views === before.views && takes === before.takes
+            ? before
+            : { engine, views, takes }
+        })
+      },
       // What it said stands, as last heard, until it says again.
       () => {
         again = setTimeout(() => setOpens((opens) => opens + 1), AGAIN_MS)
@@ -101,5 +135,5 @@ export function useInbox(
       stop()
     }
   }, [engine, hears, modules, opens])
-  return hears && heard?.engine === engine ? heard.views : NONE
+  return hears && heard?.engine === engine ? heard : NOTHING
 }

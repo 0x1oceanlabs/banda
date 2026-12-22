@@ -1,12 +1,13 @@
 import { sameData } from "@banda/core/react"
 import type { Calls } from "@banda/contract/terminal"
 import {
+  type Inboxed,
   type Listed,
   paneOf,
   type Watch,
   type WatchProps,
 } from "@banda/ui/pane"
-import { useEffect } from "react"
+import { useEffect, useMemo } from "react"
 import { followCalls, lookedAt } from "./calling"
 import { terminalPane } from "./TerminalPane"
 
@@ -44,16 +45,40 @@ export const listedOf = ({ terminals }: Calls): Listed[] =>
       : []
   )
 
+/** `report`, told of `calls` only as what it lists changed: what only
+ * says how far a program is changes no list. */
+function reporting(report: WatchProps["report"]) {
+  let last: Listed[] | undefined
+  return (calls: Calls) => {
+    const listed = listedOf(calls)
+    if (last && sameData(last, listed)) return
+    last = listed
+    report({ listed })
+  }
+}
+
 function TerminalWatch({ engine, project, report }: WatchProps) {
-  useEffect(() => {
-    let last: Listed[] | undefined
-    return followCalls(engine, project, (calls) => {
-      const listed = listedOf(calls)
-      // What only says how far a program is changes no list.
-      if (last && sameData(last, listed)) return
-      last = listed
-      report({ listed })
-    })
-  }, [engine, project, report])
+  useEffect(
+    () => followCalls(engine, project, reporting(report)),
+    [engine, project, report]
+  )
   return null
+}
+
+/**
+ * What a Project's terminals call for, as its machine's inbox says it
+ * (`calls.inbox`, P4-5b): each change its calls whole, as `terminal.calls`
+ * says them, and nothing read of each Project here.
+ */
+export const terminalInbox: Inboxed<Calls> = {
+  take: (view, piece) =>
+    piece.type === "listed" ? (piece.list as unknown as Calls) : view,
+  Watch: function TerminalInbox({
+    report,
+    view,
+  }: WatchProps & { view: Calls }) {
+    const told = useMemo(() => reporting(report), [report])
+    useEffect(() => told(view), [told, view])
+    return null
+  },
 }

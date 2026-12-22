@@ -10,7 +10,7 @@ import { ServersWidget } from "./Servers"
 import { TERMINAL } from "./scopes"
 import { NEW_TERMINAL, terminalPane } from "./TerminalPane"
 import { terminalHeader } from "./header"
-import { terminalWatch } from "./TerminalWatch"
+import { terminalInbox, terminalWatch } from "./TerminalWatch"
 
 export { terminalPane }
 export type { Done, TerminalArgs } from "./TerminalPane"
@@ -20,6 +20,7 @@ export const terminal = defineModule({
   engine: true,
   panes: [terminalPane],
   watches: [terminalWatch],
+  inbox: terminalInbox,
   slots: [terminalHeader],
   actions: [
     {
