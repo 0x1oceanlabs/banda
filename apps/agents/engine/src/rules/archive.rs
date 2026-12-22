@@ -175,7 +175,7 @@ mod tests {
 
     #[test]
     fn a_thread_in_archive_is_never_pinned() {
-        let archived = Some(Archived { at: AT, by: None });
+        let archived = Some(Archived::plain(AT));
         assert!(may_pin(None, AT, false, false).is_ok());
         assert!(
             may_pin(archived, AT + 1, false, false).is_ok(),
@@ -203,7 +203,7 @@ mod tests {
             words(may_archive(false, true, true)).contains("answer it"),
             "it asks first"
         );
-        let archived = Some(Archived { at: AT, by: None });
+        let archived = Some(Archived::plain(AT));
         assert!(holds(archived, AT, false, false));
         assert!(!holds(archived, AT, true, false), "at work");
         assert!(!holds(archived, AT, false, true), "it asks");
@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn only_an_idle_thread_in_archive_is_deleted() {
-        let archived = Some(Archived { at: AT, by: None });
+        let archived = Some(Archived::plain(AT));
         assert!(may_delete(false, archived, AT, false, false).is_ok());
         let words = |refused: Result<(), Refusal>| refused.unwrap_err().message;
         assert_eq!(
@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn anything_new_after_the_archive_brings_it_back() {
-        let archived = Some(Archived { at: AT, by: None });
+        let archived = Some(Archived::plain(AT));
         assert!(holds(archived, AT - 1, false, false));
         assert!(holds(archived, AT, false, false), "in the same moment");
         assert!(!holds(archived, AT + 1, false, false));
@@ -244,6 +244,7 @@ mod tests {
         let closed_by = Some(Archived {
             at: AT,
             by: Some(banda_kernel::PersonId::new()),
+            close_id: None,
         });
         assert!(
             holds(closed_by, AT + 1, false, false),
@@ -251,7 +252,7 @@ mod tests {
         );
         assert!(!holds(closed_by, AT + 1, true, false), "what works shows");
         assert_eq!(open(closed(closed_by)).unwrap_err().message, CLOSED);
-        assert!(!closed(Some(Archived { at: AT, by: None })) && !closed(None));
+        assert!(!closed(Some(Archived::plain(AT))) && !closed(None));
         assert!(open(false).is_ok());
     }
 }

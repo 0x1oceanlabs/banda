@@ -13,7 +13,7 @@
 use crate::marks::{ArchiveAsk, Caller};
 use crate::model::{ListedThread, Ring, ThreadId};
 use crate::{starters, store};
-use banda_kernel::{Error, Participant, PersonId, Tx};
+use banda_kernel::{CommandId, Error, Participant, PersonId, Tx};
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -118,9 +118,14 @@ pub fn closes_shared(sql: &Connection, listed: &ListedThread) -> Result<bool, Er
 
 /// Archives a Task as [`crate::marks::archive`] does, which a close asks
 /// whether two Persons wrote in it (#3425).
-pub fn archive(tx: &mut Tx<'_>, caller: Caller, ask: ArchiveAsk) -> Result<(), Error> {
+pub fn archive(
+    tx: &mut Tx<'_>,
+    caller: Caller,
+    ask: ArchiveAsk,
+    command: CommandId,
+) -> Result<(), Error> {
     let shared = ask.close && shared(tx.sql(), ask.thread)?;
-    crate::marks::archive(tx, caller, ask, shared)
+    crate::marks::archive(tx, caller, ask, shared, command)
 }
 
 /// Of `threads`, those [`closes_shared`] says, as a list says what its

@@ -4384,6 +4384,96 @@ async fn a_task_closed_for_everyone_stays_closed_until_reopened() {
     assert!(wrote["error"].is_null(), "{wrote}");
 }
 
+/// Undo names a particular Close. Two windows may close a Task at
+/// once, or reopen it and close it again before the toast goes (#5081).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_takes_back_only_the_close_that_wrote_the_mark() {
+    let engine = start_with_an_agent();
+    let (work, task, mut ann, _) = a_task_and_ann(&engine).await;
+    let owner = |method: &str, params: Value| {
+        engine.banda(&[
+            "call",
+            method,
+            "--params",
+            &params.to_string(),
+            "--project",
+            &work,
+        ])
+    };
+    let row = || listed(&owner("agents.tasks", json!({})), &task);
+    let wrote = commanded(
+        &mut ann,
+        "agents.send",
+        Some(&work),
+        json!({ "task": task, "text": "also here" }),
+    )
+    .await;
+    assert!(wrote["error"].is_null(), "{wrote}");
+    common::wait_for(Duration::from_secs(30), || {
+        (row()["can"]["close"] == true).then_some(())
+    })
+    .expect("shared and idle");
+
+    let close = |command: banda_kernel::CommandId| {
+        json!({
+            "type": "call", "id": 1, "project": work, "method": "agents.archive",
+            "params": { "thread": task, "close": true }, "command": command,
+        })
+    };
+    let first = banda_kernel::CommandId::new();
+    let second = banda_kernel::CommandId::new();
+    for command in [first, second] {
+        let reply = called(&mut ann, close(command)).await;
+        assert!(reply["error"].is_null(), "{reply}");
+    }
+    let undo = |command: banda_kernel::CommandId| json!({ "thread": task, "undo_close": command });
+    for (method, params) in [
+        ("agents.archive", undo(first)),
+        (
+            "agents.unarchive",
+            json!({ "thread": task, "mine": true, "undo_close": first }),
+        ),
+        (
+            "agents.unarchive",
+            json!({ "thread": task, "close": true, "undo_close": first }),
+        ),
+    ] {
+        let reply = commanded(&mut ann, method, Some(&work), params).await;
+        assert_eq!(reply["error"]["code"], "invalid", "{reply}");
+    }
+    // The second command wrote nothing. Its Undo leaves the first in place.
+    let refused = commanded(&mut ann, "agents.unarchive", Some(&work), undo(second)).await;
+    assert_eq!(refused["error"]["code"], "conflict", "{refused}");
+    assert_eq!(row()["archived"]["close_id"], json!(first));
+
+    // The owner reopens it and closes it again while Ann can still click Undo.
+    owner("agents.unarchive", json!({ "thread": task }));
+    let mine = json!({ "thread": task, "mine": true });
+    let hid = commanded(&mut ann, "agents.archive", Some(&work), mine).await;
+    assert!(hid["error"].is_null(), "{hid}");
+    owner("agents.archive", json!({ "thread": task, "close": true }));
+    let latest = row()["archived"]["close_id"].clone();
+    assert!(latest.is_string() && latest != json!(first));
+    // A caller copying an absent close_id must never turn a conditional
+    // Undo into an unconditional Reopen by sending null.
+    let missing = json!({ "thread": task, "undo_close": null });
+    let bad = commanded(&mut ann, "agents.unarchive", Some(&work), missing).await;
+    assert_eq!(bad["error"]["code"], "invalid", "{bad}");
+    let refused = commanded(&mut ann, "agents.unarchive", Some(&work), undo(first)).await;
+    assert_eq!(refused["error"]["code"], "conflict", "{refused}");
+    assert_eq!(row()["archived"]["close_id"], latest);
+    let hers = commanded(&mut ann, "agents.tasks", Some(&work), json!({})).await;
+    assert!(listed(&hers, &task)["hidden"].is_object(), "{hers}");
+
+    let back = owner(
+        "agents.unarchive",
+        json!({ "thread": task, "undo_close": latest }),
+    );
+    assert!(back["error"].is_null(), "{back}");
+    assert!(row().get("archived").is_none());
+}
+
 /// #3425: an Agent's Later is kept as the Person its Task acts for keeps
 /// theirs, and whoever writes to it wakes it, as before.
 #[cfg(unix)]

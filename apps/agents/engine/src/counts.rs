@@ -492,7 +492,7 @@ mod tests {
             turn(thread("Earlier work", 60), TurnState::Running, 5),
             // Archived, with nothing new since.
             ListedThread {
-                archived: Some(Archived { at: 100, by: None }),
+                archived: Some(Archived::plain(100)),
                 ..turn(thread("Archived", 90), TurnState::Done, 80)
             },
         ];

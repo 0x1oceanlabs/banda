@@ -1385,6 +1385,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `agents.unarchive`, which takes `Manage`: its Person's, or a trusted
   Agent's (ADR 0162); what waited then starts (`writer::reopened`).
   `TaskCan.close` says it may be closed, `TaskCan.reopen` that it is.
+  A Close keeps its command ID (`archived.close_id`). Undo asks
+  `agents.unarchive` for that Close alone (`undo_close`, #5081).
+  In the same transaction, before either mark changes, it refuses a
+  Close that no longer holds or never wrote. Reopen without
+  `undo_close` works as before.
   A deleted Task's rows go with it
   (`store::delete_thread`).
   The mark facts (`thread.seen`, `unseen`, `pinned`, `later`, `woke`,

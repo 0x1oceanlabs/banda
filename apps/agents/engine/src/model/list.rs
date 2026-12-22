@@ -5,7 +5,7 @@
 //! apart from `model.rs` for its size; the model's, as the rest.
 
 use super::{Scope, ThreadId};
-use banda_kernel::{PersonId, ProjectId};
+use banda_kernel::{CommandId, PersonId, ProjectId};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -415,4 +415,18 @@ pub struct Archived {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<PersonId>,
+    /// The command that closed it. Undo applies only to that Close (#5081).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_id: Option<CommandId>,
+}
+
+impl Archived {
+    pub(crate) fn plain(at: i64) -> Self {
+        Self {
+            at,
+            by: None,
+            close_id: None,
+        }
+    }
 }

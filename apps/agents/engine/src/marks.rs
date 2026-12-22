@@ -18,7 +18,7 @@ use crate::rules::archive::{closed, holds, latest, may_archive, may_close, may_p
 use crate::rules::later::{asleep, may_end};
 use crate::starters::{By, acts_for_each, whose};
 use crate::{OneThread, emit, emit_in_project, laters, store};
-use banda_kernel::{Call, Error, Participant, PersonId, Refusal, Tx};
+use banda_kernel::{Call, CommandId, Error, Participant, PersonId, Refusal, Tx};
 use rusqlite::types::ToSql;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -315,6 +315,12 @@ pub struct ArchiveAsk {
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
     pub close: bool,
+    /// On `agents.unarchive`, take back just the Close this command
+    /// made. Refused if it no longer holds or never did (#5081).
+    #[serde(default, deserialize_with = "banda_kernel::present")]
+    #[schemars(with = "CommandId")]
+    #[ts(optional)]
+    pub undo_close: Option<CommandId>,
 }
 
 /// Archives `thread` for everyone in it, now, or with `mine` for the
@@ -335,9 +341,14 @@ pub fn archive(
         thread,
         mine,
         close,
+        undo_close,
     }: ArchiveAsk,
     shared: bool,
+    command: CommandId,
 ) -> Result<(), Error> {
+    if undo_close.is_some() {
+        return Err(Refusal::invalid("Only agents.unarchive takes `undo_close`.").into());
+    }
     if mine && close {
         let both = "A Task is closed for everyone: close it without `mine`.";
         return Err(Refusal::invalid(both).into());
@@ -365,6 +376,7 @@ pub fn archive(
     let archived = Archived {
         at: tx.now(),
         by: closer,
+        close_id: close.then_some(command),
     };
     put_away(tx, author, (thread, person), archived)?;
     let archived = Fact::ThreadArchived {
@@ -473,10 +485,26 @@ fn set_pinned(
 pub fn unarchive(
     tx: &mut Tx<'_>,
     (author, by): Caller,
-    ArchiveAsk { thread, mine, .. }: ArchiveAsk,
+    ArchiveAsk {
+        thread,
+        mine,
+        close,
+        undo_close,
+    }: ArchiveAsk,
 ) -> Result<(), Error> {
     store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
     let person = whose(tx.sql(), by, thread)?;
+    // Before changing either mark, in the same transaction. Another
+    // window may have reopened and closed it since the toast appeared.
+    if let Some(id) = undo_close {
+        if mine || close {
+            return Err(Refusal::invalid("Undo a Close without `mine` or `close`.").into());
+        }
+        let current = store::archived(tx.sql(), thread)?;
+        if !closed(current) || current.and_then(|m| m.close_id) != Some(id) {
+            return Err(Refusal::conflict("This Task has changed since you closed it.").into());
+        }
+    }
     let own = unarchived(tx, author, (thread, Some(person)))?;
     let everyone = !mine && unarchived(tx, author, (thread, None))?;
     if own || everyone {
@@ -606,7 +634,7 @@ fn import(
     }
     for thread in archived {
         if takes(tx.sql(), thread, at)? {
-            put_away(tx, author, (thread, None), Archived { at, by: None })?;
+            put_away(tx, author, (thread, None), Archived::plain(at))?;
             count += 1;
         }
     }
@@ -638,7 +666,7 @@ fn takes(sql: &Connection, thread: ThreadId, at: i64) -> Result<bool, Error> {
     }
     let (works, asks) = state(sql, thread)?;
     Ok(holds(
-        Some(Archived { at, by: None }),
+        Some(Archived::plain(at)),
         summary.updated_at,
         works,
         asks,
