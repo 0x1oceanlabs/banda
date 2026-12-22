@@ -10,7 +10,7 @@
 //! window's teller and the phone's push, which read the owner's line,
 //! follow it.
 
-use crate::model::{Ring, ThreadId};
+use crate::model::{ListedThread, Ring, ThreadId};
 use crate::{starters, store};
 use banda_kernel::{Error, Participant, PersonId};
 use rusqlite::{Connection, params};
@@ -107,6 +107,21 @@ const TOLD: &str = "SELECT max(at) FROM agents_items \
 /// everyone apart from archived (#3425), whoever reads it.
 pub fn shared(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     Ok(writers(sql, thread)?.len() > 1)
+}
+
+/// Of `threads`, those two Persons wrote in, asked only of one that may be
+/// closed (#3425), as a list says what its reader may do.
+pub fn shared_of(
+    sql: &Connection,
+    threads: &[ListedThread],
+) -> Result<std::collections::HashSet<ThreadId>, Error> {
+    let mut found = std::collections::HashSet::new();
+    for thread in threads.iter().filter(|thread| thread.closable()) {
+        if shared(sql, thread.thread.id)? {
+            found.insert(thread.thread.id);
+        }
+    }
+    Ok(found)
 }
 
 /// The Persons who wrote in `thread`, each once, by when they last wrote:
