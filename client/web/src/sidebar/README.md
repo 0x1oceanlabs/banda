@@ -113,9 +113,10 @@ off grouping by Git origin. With it on, a shared source key from the
 engine groups rows across machines. A shared header has no single
 Project's menu. Each Task keeps its own Project and machine.
 
-Card lines offers one or two throughout. Three and the old section
-default give two. The first line holds the Mark, Project Sign, title and
-time. Under a Project header its Sign is already there. Line two starts
+Card lines offers one or two lines in both the sidebar and the small
+inbox. The default `"section"` and a saved `3` give two lines in the
+sidebar and three in the small inbox. The first line holds the Mark,
+Project Sign, title and time. Under a Project header its Sign is already there. Line two starts
 just past the Mark (ADRs 0098, 0206 and 0211). Working uses
 Open's title and time contrast. The Mark stays blue, and Tasks waiting
 on a fact stay dimmer. Line two gives

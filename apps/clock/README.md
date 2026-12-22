@@ -1,11 +1,10 @@
 # Clock
 
-`apps/clock`, an App. The day and the time on the bar, by this device's
-clock and language, for when the system's own bar is hidden, as in full
-screen; a click shows the month, with its weeks' numbers. In the new
-window it waits in Edit bar's tray, where the Person takes it onto the
-Bar: Banda's `[bar]` `off` names it (#2742, row 57). The old window, which
-has no tray, shows it where Banda's `right` lists it.
+`apps/clock`, an App. The Bar can show the day and time using this
+device's clock and language. Click the clock for a calendar with week
+numbers. The clock starts in the Edit bar tray (#2742, row 57). Drag it
+onto the Bar to show it. A saved position for `clock.now` still works
+unless the same file also lists it in `[bar]` `off`.
 
 ## Where things are
 

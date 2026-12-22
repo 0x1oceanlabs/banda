@@ -90,10 +90,10 @@
 
 # [bar]
 # height = 36
-# left = ["workspaces.list", "window.flow"]  # widgets after the Mark, by id, in order; Alt and drag moves one
+# left = ["workspaces.list", "window.flow"]  # Edit bar arranges widgets. The Window skips these two legacy IDs
 # center = ["sidebar.counts"]        # widgets in the middle; [] leaves it empty
 # right = ["workspaces.aside", "terminal.ports", "harnesses.limits", "machines.awake", "notifications.recent", "clock.now", "window.update", "window.problems", "window.connection"]  # widgets on the right; the update, problems and connection stand last when left out
-# off = ["clock.now"]                # what the new window keeps in Edit bar's tray though a list names it: the clock, and Banda's own taken off its Bar ("window.update", "window.problems", "window.connection"); the old window reads none of it
+# off = ["clock.now"]                # Edit bar tray. An explicit position for update, problems or connection wins
 
 # A Task that drops from the top over the workspace, on Alt+`.
 # [drawer]

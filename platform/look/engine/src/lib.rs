@@ -148,11 +148,9 @@ pub struct Bar {
     pub left: Vec<String>,
     pub center: Vec<String>,
     pub right: Vec<String>,
-    /// What the new window keeps in Edit bar's tray, off its Bar, though
-    /// a part lists it ([`settings::off_of`]): Banda's own the Person took
-    /// off it, which then stands last on the right by itself no more (ADR
-    /// 0064, decision 3), and by default the clock (#2742, row 57), which
-    /// the lists keep for the old window. None is said where none is.
+    /// Widget IDs for the Edit bar tray ([`settings::off_of`]). Explicit
+    /// positions for update, problems and connection take precedence.
+    /// The clock starts in the tray. Omitted when empty.
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub off: Option<Vec<String>>,

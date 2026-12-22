@@ -4,20 +4,20 @@
 # banda settings check
 
 # group = "none"                     # "none" (one list) or "project" (each Project under its header)
-# card = "section"                   # a card's lines: "section" (by where it stands), or 3, 2 or 1 everywhere
+# card = "section"                   # 1 or 2 lines in both lists. "section" and 3 give 2 in the sidebar and 3 in the small inbox
 
 # [inbox]
 # order = "oldest"                   # Your turn: "oldest" or "newest" first
-# open = true                        # Open: Tasks seen, with no turn running
-# working = true                     # the Working shelf
+# open = true                        # for older clients. The sidebar folds Open at its heading
+# working = true                     # for older clients. The sidebar folds Working at its heading
 
 # [sort]
-# by = "attention"                   # "attention", "changed" or "title"
+# by = "attention"                   # kept for older clients. The Window ignores this order
 
 # [projects]
 # origin = true                      # group Projects by Git origin across machines
-# order = "changed"                  # "changed" or "name"
-# rollup = true                      # a Project shows its loudest mark and count
+# order = "changed"                  # kept for older clients. The Window ignores this order
+# rollup = true                      # show counts and Marks on folded Project headings
 
 # [later]
 # presets = ["1h", "3h", "18:00", "tomorrow 9:00", "mon 9:00"]  # the picker's, up to eight
@@ -30,7 +30,7 @@
 # empty = "mark"                     # nothing to count: the calm square ("mark"), or nothing ("hide")
 
 # [machines]                         # once hosts.toml has another machine
-# rows = "named"                     # another machine on its rows: "named" (its icon and name), "icon" or "off"
+# rows = "named"                     # "named" (icon and name where space allows), "icon" or "off"
 # this-too = false                   # name this machine too, as the others are
 
 # [arcs]
