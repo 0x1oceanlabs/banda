@@ -2,17 +2,24 @@
   "expo": {
     "name": "Banda",
     "slug": "banda",
+    "icon": "./assets/icon.png",
     "version": "0.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "android": {
       "package": "so.banda.phone",
+      "adaptiveIcon": {
+        "backgroundImage": "./assets/background.png",
+        "foregroundImage": "./assets/tiles.png",
+        "monochromeImage": "./assets/monochrome.png"
+      },
       "allowBackup": false,
       "edgeToEdgeEnabled": true
     },
     "ios": {
       "bundleIdentifier": "so.banda.phone",
+      "icon": "./assets/Banda.icon",
       "supportsTablet": false,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Banda reaches your machines on this network."
