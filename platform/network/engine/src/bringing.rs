@@ -24,7 +24,7 @@ use crate::files::{keep_json, read_or_none};
 use crate::going::{At, Hello, Reach};
 use crate::holding::Held;
 use crate::ssh::{ANSWER, Here, Listed, Ran, Row, Signs};
-use crate::{Add, DeviceKind, Machine, Paired, Seed, internal, tell_changed};
+use crate::{Machine, Paired, Seed, internal, tell_changed};
 use banda_kernel::devices::{PROTOCOLS, Protocols, pick};
 use banda_kernel::{Call, Code, DeviceId, Refusal, Stream, watching_as};
 use schemars::JsonSchema;
@@ -697,23 +697,6 @@ impl Paired {
         Ok(watching_as(hears, |held| serde_json::to_value(held).ok()))
     }
 
-    /// [`Paired::bring`] for the window of `ask`'s key, paired here first:
-    /// for a program that holds no machine's record, as `banda by-ssh`.
-    pub fn bring_for(&self, ask: Bring) -> Result<Stream, Refusal> {
-        if self.window_device(&ask.seed).is_none() {
-            let window = Add {
-                key: ask.seed.public_text(),
-                name: "window".to_owned(),
-                kind: DeviceKind::Desktop,
-                origin: Some(banda_kernel::api::APP_ORIGIN.to_owned()),
-                here: true,
-                again: false,
-            };
-            self.add_as(window, None, self.0.owner)?;
-        }
-        self.bring(ask)
-    }
-
     async fn bringing(&self, doors: &Arc<dyn Hello>, ask: &Bring, said: &watch::Sender<Held>) {
         let (mut start, mut waits) = (ask.start, Waits::default());
         // The door's port there, as a first go just heard it.
@@ -810,6 +793,7 @@ impl crate::NetworkModule {
 pub(crate) mod tests {
     use super::*;
     use crate::invited::Owner;
+    use crate::{Add, DeviceKind};
     use serde_json::json;
 
     /// The host key of seed `[seed; 32]`.
@@ -821,8 +805,8 @@ pub(crate) mod tests {
     const DEVBOX: &str = "[[hosts]]\nname = \"devbox\"\nssh = \"devbox\"\n";
 
     /// This machine, `hosts` its `hosts.toml`, with a window of seed
-    /// `[7; 32]`, and whether it goes to relays.
-    pub(crate) fn here(hosts: &str, relays: bool) -> (tempfile::TempDir, Paired, Seed) {
+    /// `[7; 32]`.
+    pub(crate) fn here(hosts: &str) -> (tempfile::TempDir, Paired, Seed) {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("hosts.toml"), hosts).unwrap();
         let paired = Paired::open(dir.path(), banda_kernel::PersonId::new()).unwrap();
@@ -836,7 +820,6 @@ pub(crate) mod tests {
             every: &[],
             agent: || None,
             name: "here".to_owned(),
-            relays,
             install: None,
         });
         (dir, paired, Seed([7; 32]))
@@ -885,7 +868,7 @@ pub(crate) mod tests {
     /// reach the method (`engine/tests`).
     #[test]
     fn the_window_and_the_person_s_cli_bring_a_row_and_no_other_device_does() {
-        let (_dir, paired, window) = here(ARC, true);
+        let (_dir, paired, window) = here(ARC);
         let pair = |seed: u8, kind: &str, origin: Option<&str>, here: bool| {
             let add = json!({
                 "key": key(seed), "name": "it", "kind": kind, "origin": origin, "here": here,
@@ -935,8 +918,8 @@ pub(crate) mod tests {
     }
 
     /// The window of this machine paired at arc by ssh.
-    pub(crate) fn at_arc(relays: bool) -> (tempfile::TempDir, Paired, Seed, DeviceId) {
-        let (dir, paired, seed) = here(ARC, relays);
+    pub(crate) fn at_arc() -> (tempfile::TempDir, Paired, Seed, DeviceId) {
+        let (dir, paired, seed) = here(ARC);
         let window = Add {
             kind: DeviceKind::Desktop,
             origin: Some(banda_kernel::api::APP_ORIGIN.to_owned()),
@@ -950,7 +933,7 @@ pub(crate) mod tests {
     #[test]
     fn a_row_uses_what_its_machine_says_for_its_device_alone_while_it_goes_there() {
         use crate::handed::Said;
-        let (dir, paired, seed, window) = at_arc(true);
+        let (dir, paired, seed, window) = at_arc();
         let row = paired.brought("arc", &seed).unwrap();
         let other = crate::tests::add(&key(3), "other");
         let other = paired.add_as(other, None, paired.0.owner).unwrap().id;
@@ -1028,7 +1011,7 @@ pub(crate) mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn removing_a_row_tells_whoever_hears_its_machines_even_with_no_hand() {
-        let (dir, paired, _, device) = at_arc(true);
+        let (dir, paired, _, device) = at_arc();
         let said = crate::handed::Said {
             door: Some("https://arc.example.ts.net".to_owned()),
             relay: None,
@@ -1043,10 +1026,10 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_row_never_restores_a_member_s_roads_or_a_relay_this_engine_cannot_use() {
+    fn a_row_never_restores_a_member_s_roads() {
         use crate::handed::Said;
         use crate::joining::tests::{machine, pair};
-        let (_dir, paired, seed) = here(ARC, false);
+        let (_dir, paired, seed) = here(ARC);
         let (_other, arc) = machine();
         let cli = Add {
             kind: DeviceKind::Cli,
@@ -1072,10 +1055,12 @@ pub(crate) mod tests {
                 .unwrap()
         };
         let reached = || paired.reached(Some(id));
+        let relay = Some("https://relay.example.net");
         say(None);
-        assert!(reached().is_empty());
+        assert_eq!(reached()[0].relay.as_deref(), relay);
         say(Some("https://arc.example.ts.net".to_owned()));
-        assert_eq!(reached()[0].relay, None);
+        assert_eq!(reached()[0].relay.as_deref(), relay);
+        // Membership supersedes both roads, even after removal.
         pair(&paired, &arc);
         assert!(reached().is_empty());
         paired
@@ -1086,7 +1071,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_a_window_kept_of_a_row_is_taken_once_and_never_another_machine_s_key() {
-        let (dir, paired, seed) = here(&format!("{ARC}{DEVBOX}"), true);
+        let (dir, paired, seed) = here(&format!("{ARC}{DEVBOX}"));
         let host = |name: &str| paired.brought(name, &seed).map(|one| one.host_key);
         paired.adopts("arc", &seed, was(1)).unwrap();
         assert_eq!(host("arc"), Some(key(1)));
@@ -1116,7 +1101,7 @@ pub(crate) mod tests {
     #[test]
     fn a_key_is_another_s_while_hosts_toml_has_the_row_that_proved_it() {
         let door = "[[hosts]]\nname = \"harbor\"\ndoor = \"https://harbor.tail1.ts.net\"\n";
-        let (dir, paired, seed) = here(&format!("{ARC}{DEVBOX}{door}"), true);
+        let (dir, paired, seed) = here(&format!("{ARC}{DEVBOX}{door}"));
         let here = paired.0.here.get().unwrap();
         let another =
             |name: &str, host: u8| (paired.proved_by_another(here, name, &key(host))).unwrap();
@@ -1143,7 +1128,7 @@ pub(crate) mod tests {
     /// let go of, none is another's, and it is read again soon.
     #[test]
     fn a_hosts_toml_that_does_not_read_lets_go_of_no_machine() {
-        let (dir, paired, seed) = here(&format!("{ARC}{DEVBOX}"), true);
+        let (dir, paired, seed) = here(&format!("{ARC}{DEVBOX}"));
         let here = paired.0.here.get().unwrap();
         paired.adopts("arc", &seed, was(1)).unwrap();
         paired.adopts("devbox", &seed, was(2)).unwrap();

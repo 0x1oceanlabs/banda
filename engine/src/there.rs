@@ -125,7 +125,6 @@ pub fn here(places: &Places) -> Here {
         every: &BANDAS,
         agent: crate::service::agent,
         name: sysinfo::System::host_name().unwrap_or_default(),
-        relays: true,
     }
 }
 

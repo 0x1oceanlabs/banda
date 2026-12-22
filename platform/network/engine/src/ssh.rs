@@ -595,10 +595,6 @@ pub struct Here {
     pub agent: fn() -> Option<String>,
     /// What this device is called at another machine.
     pub name: String,
-    /// Whether this process goes to a machine's relay too: not where an
-    /// engine beside it goes there by the same window's key, as a relay
-    /// carries for the newest client of a key alone.
-    pub relays: bool,
     /// What Install puts on another machine, and by what; none where this
     /// Banda installs none, as on Windows.
     pub install: Option<Install>,

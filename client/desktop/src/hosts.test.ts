@@ -609,8 +609,6 @@ function fakeBrings(plays?: Held[][]) {
           (asked) => Effect.sync(() => (asked.heard = false))
         )
       ),
-    /** It is from before that method. */
-    older: false,
   }
 }
 
@@ -747,7 +745,6 @@ const ownEngine = (
         ? Stream.map(hold(at), (held) => ({ ...held, host_key: at }))
         : brings.bring(ask)
     },
-    brings: Effect.sync(() => !brings.older),
     bySsh: brings.bySsh.bySsh,
   } as unknown as OwnEngine["Service"])
 }
@@ -1681,28 +1678,6 @@ it.live(
         yield* reaches((host) => host.state === "away")
         expect(yield* hosts.addressNow("devbox")).toBeUndefined()
         expect(yield* hosts.addressNow("nowhere")).toBeUndefined()
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
-    }),
-  20_000
-)
-
-it.live(
-  "no machine is added by ssh while this machine's engine is from before it brings one: it would not make the two one network, and says when to add it",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeHosts()
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        fake.engine.older = true
-        const no = yield* Effect.flip(hosts.add({ ssh: "box2" }))
-        expect(no.message).toBe(
-          "Banda on this machine has yet to restart into its update: add the machine once it has."
-        )
-        expect(yield* names).toEqual(["devbox"])
-        // One there already is reached as it was.
-        yield* hosts.address("devbox")
-        fake.engine.older = false
-        expect((yield* hosts.add({ ssh: "box2" })).name).toBe("box2")
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
     }),
   20_000

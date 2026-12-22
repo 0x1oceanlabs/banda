@@ -781,15 +781,7 @@ export class Hosts extends Context.Service<
                 yield* again(name, ["away", "connecting"])
             })
           ),
-          add: (machine) =>
-            Effect.flatMap(engine.brings, (brings) =>
-              brings
-                ? change((text) => addOf(text, machine))
-                : new Refused({
-                    message:
-                      "Banda on this machine has yet to restart into its update: add the machine once it has.",
-                  })
-            ),
+          add: (machine) => change((text) => addOf(text, machine)),
           door: (door, invited) =>
             Effect.gen(function* () {
               const refuse = (message: string) => new Refused({ message })

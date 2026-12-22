@@ -425,9 +425,8 @@ impl crate::Paired {
             .filter(|one| one.named_relay && one.relay.is_none())
             .map(|one| &one.key)
             .collect();
-        let off = self.0.here.get().is_some_and(|here| !here.relays);
         machines.retain_mut(|machine| {
-            if off || withdrawn.contains(&machine.host_key) {
+            if withdrawn.contains(&machine.host_key) {
                 machine.relay = None;
             }
             machine.has_road()

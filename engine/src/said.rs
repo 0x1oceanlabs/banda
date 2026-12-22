@@ -30,12 +30,6 @@ pub fn text(result: impl Display) {
     write(format_args!("{result}"));
 }
 
-/// Prints one line of a result, for a command that holds what it must let
-/// go of before it ends: an error where its reader went away.
-pub fn told(result: impl Display) -> std::io::Result<()> {
-    put(format_args!("{result}\n"))
-}
-
 fn put(said: std::fmt::Arguments<'_>) -> std::io::Result<()> {
     let mut out = std::io::stdout().lock();
     out.write_fmt(said).and_then(|()| out.flush())

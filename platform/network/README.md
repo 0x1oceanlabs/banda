@@ -572,13 +572,6 @@ and `network.open_port` has a port of a row's machine open on this
 machine's loopback while it is heard, the same port where it is free. It
 waits for no sign-in, and its ssh ends after some 15 s of silence.
 
-`banda by-ssh` is the same code as a child of the window's main, for a
-window beside an engine older than these methods, until that engine
-restarts (`engine/src/by_ssh.rs` of the program): a line of JSON for each
-ask and each word, its record in a folder that goes with it. Only that
-engine makes two networks one, and it has no road to a machine the child
-brings, so the window adds none by ssh until it restarted, and says so.
-
 A machine says where its door is served in the network's log, an entry
 `doors` it signs (ADR 0164, decision 8): asked of Tailscale as the
 serving settles, written only where the log says otherwise, and said

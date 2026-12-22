@@ -491,7 +491,7 @@ same PR.
   `banda start`, `status`, `stop` and `devices` end as they always did,
   the refusal on stdout with exit 1 and 2 for no engine: another
   machine's engine runs them over ssh as it brings this one for its window
-  or its CLI, and reads the line and the code
-  (`platform/network/engine/src/ssh.rs`), and may be of an older build. 69 is for an engine that does not run or
-  answer here; one that could not be started, and another machine out of
-  reach, are 2.
+  or its CLI with `network.bring`. It reads the line and the code
+  (`platform/network/engine/src/ssh.rs`) and may be of an older build.
+  69 is for an engine that does not run or answer here. A command that
+  could not start it, or reach another machine, exits 2.
