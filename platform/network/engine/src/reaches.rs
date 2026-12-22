@@ -124,13 +124,14 @@ impl Reaches {
     }
 
     /// A connection to `at` was closed with `GONE`: away, for `why`,
-    /// unless the door refused this device, at hello or on a live session.
+    /// unless the door refused this device or a new go has started.
+    /// That go alone says how it ended, or puts the old state back.
     pub(crate) fn gone(&self, at: At, why: &str) {
         // Only where a go keeps a state: a dial no go made waits on none.
         let held = self.0.held.lock().unwrap();
         if held
             .get(&at)
-            .is_some_and(|one| !matches!(one.reach, Reach::Refused { .. }))
+            .is_some_and(|one| matches!(one.reach, Reach::Live { .. } | Reach::Away { .. }))
         {
             self.keep(
                 held,
@@ -145,9 +146,21 @@ impl Reaches {
     /// A road live on `at` ended so, `reach`. The door's signed refusal
     /// stands even where its connection was already reported gone. A
     /// newer go or a refusal of its own still stands.
-    pub(crate) fn ended(&self, at: At, reach: Reach) -> Reach {
-        let held = self.0.held.lock().unwrap();
+    ///
+    /// Where the hold goes again at once (`anew`), a replacement hold
+    /// for the same key can get there first. It inherits neither the
+    /// old road nor a wait for it, even where it just said GONE.
+    pub(crate) fn ended(&self, at: At, reach: Reach, anew: bool) -> Reach {
+        let mut held = self.0.held.lock().unwrap();
         match held.get(&at).map(|one| &one.reach) {
+            Some(Reach::Live { .. } | Reach::Away { .. })
+                if anew && matches!(reach, Reach::Away { .. }) =>
+            {
+                held.remove(&at);
+                drop(held);
+                self.0.changed.send_modify(|count| *count += 1);
+                reach
+            }
             Some(Reach::Live { .. }) => self.keep(held, at, reach),
             Some(Reach::Away { .. }) if matches!(reach, Reach::Refused { .. }) => {
                 self.keep(held, at, reach)
