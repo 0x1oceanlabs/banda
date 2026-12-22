@@ -1372,8 +1372,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   stay its own. Their turns offer no Retry, Edit nor steer
   (`queue::answer`): the turn rules know them closed (`TurnFacts::closed`)
   and refuse them in the doors' words, and a close or a reopen says the
-  Task's turns and its side chats' again (`queue::closed`); an ordinary
-  Archive leaves that to the message that brings the Task back (#5150). Its
+  Task's turns and its side chats' again (`queue::say_with_sides`); an
+  ordinary Archive leaves that to the message that brings the Task back
+  (#5150). Its
   session goes as it is closed (`agents.archive`), and with it what its
   Harness would go on with by itself; its queue is held (`writer::known`):
   an answer, or what an Agent told it, waits there, and its Agent opens no
