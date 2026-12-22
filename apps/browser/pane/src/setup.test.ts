@@ -24,7 +24,7 @@ const setup = (steps: SetupStep[], more: Partial<Setup> = {}): Setup => ({
 })
 
 const NO_DIALOG =
-  "Ubuntu showed no password window: this computer has no screen session."
+  "Ubuntu showed no password window: this computer has no screen session, or nothing on its screen can show that window."
 
 test("the row says where the setup is, and has one button or none", () => {
   const fresh = setup([step("allow", "waiting"), step("download", "waiting")])

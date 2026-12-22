@@ -81,8 +81,8 @@ const SHELL: &str = "/bin/sh";
 /// Why the system's dialog did not allow the sandbox.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum NotAllowed {
-    /// No dialog could show: the machine has no `pkexec`, or no session
-    /// with a screen to show it on.
+    /// No dialog could show: the machine has no `pkexec`, or polkit found
+    /// no program to show it, as where there is no screen session.
     NoDialog,
     /// The Person closed it.
     Closed,
