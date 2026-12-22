@@ -53,14 +53,18 @@ const TOO_LONG = "Your message is too long to send: shorten it."
  * where the turn takes it (`steering`, #4422). */
 export function useWrittenThere(
   composerRef: RefObject<ComposerHandle | null>,
-  place: WritesThere | undefined,
+  writes: WritesThere | undefined,
   send: Send,
   held: string | undefined,
-  steering: boolean,
+  session: { steering: boolean; waitingForAccount: boolean },
   /** Whether a Question stands open whose form the Thread draws: the
    * place gives it its box's room, until the Thread goes. */
   asking: boolean
 ) {
+  const { steering, waitingForAccount } = session
+  // The page keeps a first message until the machine names an Account.
+  // A known reason to refuse it can go back to the place at once.
+  const place = waitingForAccount && held === undefined ? undefined : writes
   useLayoutEffect(() => {
     // On returning, the last Question may have been answered elsewhere.
     place?.asking(asking)
