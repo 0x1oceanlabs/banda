@@ -68,12 +68,13 @@ type Offer = { role: Role; name: string }
 
 /** What a link the relay refuses says as it is made, by whom it is for:
  * `person`, a member, or a device of one's own, whose maker may be no
- * admin of `machine` (`own`), as the switch is an admin's to turn. */
+ * admin of `machine` (`own`), as the switch is an admin's to turn. It may
+ * be on, with no door served: its row says why. */
 function refusedWords(machine: string, person?: string, own?: boolean) {
   const device = person === undefined ? "A new device" : `${person}'s device`
   const turn = own
-    ? `Ask an admin of ${machine} to turn on “${SERVE_DOOR}” there`
-    : `Turn on “${SERVE_DOOR}” for ${machine} in Settings → Machines`
+    ? `Ask an admin of ${machine} to check that “${SERVE_DOOR}” is on there`
+    : `Check that “${SERVE_DOOR}” is on for ${machine} in Settings → Machines`
   const opens =
     person === undefined
       ? `on a device that shares a tailnet with ${machine}`
@@ -235,7 +236,10 @@ export function InviteDialog({
   // on the device takes it.
   const atRelay = (one: string) =>
     relay !== undefined && one.startsWith(`${relay}/`)
-  const relayed = link !== undefined && atRelay(link)
+  // The relay lets no new device in by its link, and no door is served to
+  // go by instead: said as it is made (#5174).
+  const refused = made?.invitation.relay_refuses && links.length === 1
+  const relayed = refused || (link !== undefined && atRelay(link))
   // Until a browser reaches a machine through its relay (slice 5, #2569),
   // the code a phone opens carries the door on the tailnet where it
   // serves one: the same secret, another road.
@@ -248,9 +252,6 @@ export function InviteDialog({
       : scanned !== link
         ? "The code is for a phone on your tailnet."
         : undefined
-  // With no door to go by instead, the link lets no new device in: said
-  // as it is made, with the switch that serves a door (#5174).
-  const refused = made?.invitation.relay_refuses && links.every(atRelay)
   const called = person.trim()
   const yourName = yours.trim()
   const ready = called !== "" && (!nameYourself || yourName !== "")
