@@ -300,7 +300,7 @@ mod tests {
         (here
             .0
             .dialler
-            .port(seed, &host_key, "http://127.0.0.1:9", Some(team)))
+            .port(seed, &host_key, "http://127.0.0.1:9", Some((team, false))))
         .await
         .unwrap();
         let door = here.0.dialler.team_doors().borrow()[0].clone();

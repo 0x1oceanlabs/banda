@@ -325,7 +325,15 @@ invitation expires, whichever comes first. Devices have priority. A
 waiting invitation needs room for its pass and for the device it lets
 in. The log says once when passes are left out. A device they are for
 pairs on the machine's network or tailnet, as one with a role does.
-The relay hears of no member's device yet (#4970).
+The relay hears of no member's device yet (#4970). Refused there, a
+device that goes to a machine outside its own network (handed, or
+brought over ssh), or dials a team's, is not told to pair as a new one,
+as it has an id there already. It is told to remove the machine and ask
+for a new invitation only where an admin there sees it is not paired:
+the window takes none for a machine it lists (#5166). The device cannot
+tell from here whether it is a member's device there. A dial through a
+relay with no team keeps the words for a new device: it may be one, come
+to join.
 
 A Project's file is sealed here (ADR 0184, decision 5;
 `engine/src/sealed.rs`): `Paired` is the kernel's `Sealer`, and seals with
