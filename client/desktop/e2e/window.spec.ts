@@ -4310,6 +4310,21 @@ test("from a far host, a mark shows at once and never flips back as its fact com
   await working.click()
   await thread.getByRole("button", { name: "Stop", exact: true }).click()
   await expect.poll(() => its().latest.state).toBe("stopped")
+
+  // Another window beats the open menu to Archive. The host accepts
+  // our request but writes nothing. Its archive is not ours to undo.
+  await expect(working).toBeHidden()
+  await row.click({ button: "right" })
+  const archive = page.getByRole("menuitem", { name: /^Archive/ })
+  await expect(archive).toBeVisible()
+  call(window, "agents.archive", { thread: its().id })
+  await archive.click()
+  await expect(thread).toBeHidden(soon)
+  await heard()
+  expect(its().archived).toBeDefined()
+  expect(
+    await toastsOf(page).getByRole("button", { name: "Undo" }).count()
+  ).toBe(0)
 })
 
 test("the marks this window kept move to its host once, and its first list shows them moved (ADR 0096)", async () => {

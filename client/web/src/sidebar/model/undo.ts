@@ -1,5 +1,5 @@
 /**
- * Undo of an archive from the sidebar (ADR 0098, decision 10, as
+ * Undo of an archive from a card (ADR 0098, decision 10, as
  * amended): told in the one toast as "Archived · Undo",
  * and more while it shows add to it, "Archived 3", its time starting
  * again; its Undo takes all of them back. That button is the one Undo: no
@@ -25,6 +25,7 @@ type Step = { does: "archive" | "later" | "pin"; args: Args }
 /** What takes back one archive: the Thread it was on, its steps, and
  * whether its card was the one in front, which opens again. */
 export type Archived = {
+  order: number
   project: ProjectId
   listed: Listed
   steps: readonly Step[]
@@ -32,6 +33,10 @@ export type Archived = {
   scope?: "mine" | "everyone"
   closeId?: string
 }
+
+// Number the gestures, even two in the same millisecond. Their hosts
+// can answer in the other order.
+let order = 0
 
 /** How `listed` sleeps at `now`, as the Later that puts it back to sleep
  * takes it: till a time, its turn's end or Someday; none awake. */
@@ -64,6 +69,7 @@ export function archivedOf(
   // even when a different mark appears while the action is routed.
   const undo = scope ?? (listed.can?.close === undefined ? undefined : "plain")
   return {
+    order: ++order,
     project,
     listed,
     ...(front && { front: true as const }),
@@ -111,15 +117,67 @@ function summary(all: readonly Archived[]): string {
     .join(" · ")
 }
 
+type ItemNow = (project: ProjectId, item: string) => Listed | undefined
+
+const keyOf = (project: ProjectId, item: string) => `${project}:${item}`
+
+// Only while Archive or Close awaits a reply. A newer act on this Task
+// cancels the offer, even after its own toast has gone (#5159).
+const waiting = new Map<string, Archived>()
+
+function cancelArchiveOffer(project: ProjectId, item: string): void {
+  waiting.delete(keyOf(project, item))
+  if (!shown) return
+  const rest = shown.all.filter(
+    (one) => one.project !== project || one.listed.id !== item
+  )
+  if (rest.length === shown.all.length) return
+  if (rest.length) {
+    // Keep this toast and its button, which reads the remaining cards
+    // at the click. A manual Unarchive has already brought one back.
+    shown.all = rest
+    toast(summary(rest), { id: shown.id })
+  } else {
+    toast.dismiss(shown.id)
+    shown = undefined
+  }
+}
+
+/** Take the card as it stands before Archive or Close. Offer Undo
+ * only if this command wrote the mark. Unarchive cancels the offer. */
+export function archiveReply(
+  run: RunHere,
+  project: ProjectId,
+  listed: Listed,
+  front: boolean,
+  itemNow: ItemNow,
+  closeId?: string
+) {
+  // The earlier Undo of this Task must not apply to a new archive
+  // while it waits for its own answer.
+  cancelArchiveOffer(project, listed.id)
+  if (listed.archived) return
+  const one = archivedOf(project, listed, Date.now(), front, closeId)
+  const key = keyOf(project, listed.id)
+  waiting.set(key, one)
+  return (accepted: boolean) => {
+    if (waiting.get(key) !== one) return
+    waiting.delete(key)
+    if (accepted) toldArchived(run, [one], itemNow)
+  }
+}
+
 /** Tells of archives in the toast, whose Undo then takes them back with
  * the others it tells of, by their Threads' Apps' item actions. */
 export function toldArchived(
   run: RunHere,
   done: readonly Archived[],
-  itemNow: (project: ProjectId, item: string) => Listed | undefined
+  itemNow: ItemNow
 ): void {
   if (done.length === 0) return
-  const told = [...(shown?.all ?? []), ...done]
+  const told = [...(shown?.all ?? []), ...done].sort(
+    (a, b) => a.order - b.order
+  )
   const forget = () => {
     if (shown?.id === id) shown = undefined
   }
