@@ -3,7 +3,7 @@ import { HostsContext, useHostsBy } from "@banda/core/react"
 import type { WidgetMachine } from "@banda/ui/module"
 import { useContext, useMemo } from "react"
 
-/** One set of other machines for Sheets and the bar (ADR 0212).
+/** One set of other machines for Sheets and the bar (ADR 0213).
  * The directory gives a machine ID only to the first host for that
  * machine, and keeps it while away. A change to a Project or a battery
  * reading leaves the same sessions in place. */

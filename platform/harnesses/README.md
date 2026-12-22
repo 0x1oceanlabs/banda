@@ -254,7 +254,7 @@ PR.
   history keeps the previous calculation until it ages out.
   Repeated records and entries sharing a folder count once. The store
   retains counters and session identifiers, never conversation text.
-  Usage opens on **All machines** (ADR 0212). “Usage for” picks one
+  Usage opens on **All machines** (ADR 0213). “Usage for” picks one
   machine for all three tabs. Limits with the same Harness and address
   appear once. Without an address they stay separate. Each source keeps
   its machine in Tokens and Cost. Unreachable or refused sources leave a

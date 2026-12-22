@@ -210,7 +210,7 @@ export type Label = {
 export type PaneProps<A> = {
   engine: Engine
   /** Other sessions for an across-machines Sheet in its combined view.
-   * In the view of one machine only its own engine is given (ADR 0212). */
+   * In the view of one machine only its own engine is given (ADR 0213). */
   machines?: readonly WidgetMachine[]
   project: ProjectId
   args: A
@@ -356,7 +356,7 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
   /** It comes as the Sheet, in the centre over the tiles, not as a tile,
    * as Settings and Usage do (ADR 0102, decision 5). */
   sheet?: true
-  /** This Sheet opens on all machines, with one selectable (ADR 0212). */
+  /** This Sheet opens on all machines, with one selectable (ADR 0213). */
   across?: true
   /**
    * False when the Pane draws its own header, as the browser's row of tabs

@@ -280,7 +280,7 @@ function allMachines(pane: PaneState): PaneState {
 /**
  * Whose the Sheet's Pane is, where its kind says `elsewhere` (ADR 0120,
  * decision 5): the machine its args name, `machine`, by its Host scope's
- * ID. Without one it shows all for a kind that says `across` (ADR 0212),
+ * ID. Without one it shows all for a kind that says `across` (ADR 0213),
  * else the machine of the Project the Person opened it in. `there` is
  * that machine where it is another; `under` the switch
  * between this machine and the others whose ID the Window knows, the
