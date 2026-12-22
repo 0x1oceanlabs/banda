@@ -33,7 +33,11 @@ sign_in_unknown?: boolean,
  */
 output: string, 
 /**
- * The sign-in the step that asks waits for: `login_input` sends it
- * the code its page shows.
+ * The CLI displays a code to enter on the provider's page.
+ * No reply to the terminal is needed.
+ */
+device_login?: boolean, 
+/**
+ * The running sign-in. Only an interactive prompt takes `login_input`.
  */
 login?: string, };

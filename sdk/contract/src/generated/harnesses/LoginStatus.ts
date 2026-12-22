@@ -6,7 +6,13 @@ export type LoginStatus = { login: string, harness: string,
  */
 way?: string, 
 /**
- * The last 64 KiB of terminal output. No credential files are read.
+ * The CLI displays a code to enter on the provider's page.
+ * No reply to the terminal is needed.
+ */
+device_login?: boolean, 
+/**
+ * The last 64 KiB of terminal output. A device sign-in discards
+ * its prompt on completion. No credential files are read.
  */
 output: string, 
 /**

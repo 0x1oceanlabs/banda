@@ -131,3 +131,14 @@ test("an unconfirmed sign-in offers a check, never a new login or installation",
   expect(rowOf({ ...unknown, running: true }).button).toBe("Show")
   expect(rowOf({ ...unknown, sign_in_unknown: false }).button).toBe("Sign in")
 })
+
+test("only a device login asks the Person to enter the code on the page", () => {
+  const active = setup(["done", "done", "asks"], {
+    running: true,
+    login: "login",
+  })
+  expect(headOf({ ...active, device_login: true }).says).toContain(
+    "enter the code on the sign-in page"
+  )
+  expect(headOf(active).says).toContain("opens in your browser")
+})

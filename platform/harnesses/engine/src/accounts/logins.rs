@@ -55,7 +55,7 @@ impl Logins {
     pub fn reserve(
         &self,
         harness: &str,
-        way: Option<&str>,
+        way: Option<&crate::model::SignInWay>,
         kept: Option<banda_kernel::PersonId>,
     ) -> Result<(LoginStatus, tokio::sync::oneshot::Receiver<()>), Refusal> {
         let mut all = self.0.lock().unwrap();
@@ -79,7 +79,10 @@ impl Logins {
         let status = LoginStatus {
             login: login.clone(),
             harness: harness.into(),
-            way: way.map(str::to_owned),
+            way: way.map(|way| way.id.clone()),
+            device_login: way
+                .and_then(|way| way.terminal.as_ref())
+                .is_some_and(|program| program.args == super::DEVICE_ARGS),
             output: String::new(),
             written: 0,
             done: false,
@@ -315,6 +318,9 @@ async fn end(
 ) {
     finish.await;
     state.send_modify(|state| {
+        if state.device_login {
+            state.output.clear();
+        }
         state.done = true;
         state.succeeded = Some(result.is_ok());
         if let Err(Some(why)) = &result {
@@ -341,11 +347,21 @@ fn append(state: &mut LoginStatus, text: &str) {
 mod tests {
     use super::*;
 
+    fn web() -> crate::model::SignInWay {
+        crate::model::SignInWay {
+            id: "web".into(),
+            name: "Browser".into(),
+            description: None,
+            terminal: None,
+            elsewhere: false,
+        }
+    }
+
     #[tokio::test]
     async fn sign_ins_are_exclusive_bounded_and_cancellable() {
         let logins = Logins::default();
-        let (first, cancel) = logins.reserve("claude-work", Some("web"), None).unwrap();
-        assert!(logins.reserve("claude-work", Some("web"), None).is_err());
+        let (first, cancel) = logins.reserve("claude-work", Some(&web()), None).unwrap();
+        assert!(logins.reserve("claude-work", Some(&web()), None).is_err());
         assert_eq!(
             logins.running("claude-work", None).unwrap().login,
             first.login
@@ -375,25 +391,31 @@ mod tests {
         assert!(logins.status(&first.login).is_err());
         for i in 0..8 {
             logins
-                .reserve(&format!("claude-{i}"), Some("web"), None)
+                .reserve(&format!("claude-{i}"), Some(&web()), None)
                 .unwrap();
         }
-        assert!(logins.reserve("claude-nine", Some("web"), None).is_err());
+        assert!(logins.reserve("claude-nine", Some(&web()), None).is_err());
         let (ann, bob) = (banda_kernel::PersonId::new(), banda_kernel::PersonId::new());
-        let (anns, _) = logins.reserve("anns", Some("web"), Some(ann)).unwrap();
-        logins.reserve("anns-work", Some("web"), Some(ann)).unwrap();
+        let (anns, _) = logins.reserve("anns", Some(&web()), Some(ann)).unwrap();
+        logins
+            .reserve("anns-work", Some(&web()), Some(ann))
+            .unwrap();
         assert!(
-            logins.reserve("anns-more", Some("web"), Some(ann)).is_err(),
+            logins
+                .reserve("anns-more", Some(&web()), Some(ann))
+                .is_err(),
             "a Person's own sign-ins have a bound of their own"
         );
-        logins.reserve("bobs", Some("web"), Some(bob)).unwrap();
+        logins.reserve("bobs", Some(&web()), Some(bob)).unwrap();
         let ended = |id: &str| {
             logins.0.lock().unwrap()[id]
                 .status
                 .send_modify(|it| it.done = true)
         };
         ended(&anns.login);
-        logins.reserve("anns-more", Some("web"), Some(ann)).unwrap();
+        logins
+            .reserve("anns-more", Some(&web()), Some(ann))
+            .unwrap();
         assert!(
             logins.status(&anns.login).is_err(),
             "what ended of theirs goes"
@@ -405,7 +427,7 @@ mod tests {
     async fn terminal_sign_in_keeps_output_accepts_input_and_stops() {
         use banda_kernel::{Environment, Program, PtySize};
         let logins = Logins::default();
-        let (first, cancel) = logins.reserve("claude-work", Some("web"), None).unwrap();
+        let (first, cancel) = logins.reserve("claude-work", Some(&web()), None).unwrap();
         let program = Program::terminal(
             "sh",
             vec![
@@ -453,7 +475,7 @@ mod tests {
     async fn a_sign_in_on_pipes_keeps_output_and_accepts_input() {
         use banda_kernel::{Environment, Input, Program};
         let logins = Logins::default();
-        let (first, cancel) = logins.reserve("claude-work", Some("web"), None).unwrap();
+        let (first, cancel) = logins.reserve("claude-work", Some(&web()), None).unwrap();
         #[cfg(unix)]
         let (shell, line) = (
             "sh",
@@ -488,6 +510,16 @@ mod tests {
         assert_eq!(done.succeeded, Some(true), "{}", done.output);
         assert!(done.output.contains("Enter code: "), "{}", done.output);
         assert!(done.output.contains("Signed in"), "{}", done.output);
+    }
+
+    #[tokio::test]
+    async fn a_finished_device_login_leaves_no_code_in_status() {
+        let (mut job, _) = Logins::default().reserve("c", None, None).unwrap();
+        job.device_login = true;
+        append(&mut job, "Device code: TEST-1234");
+        let (state, _) = watch::channel(job);
+        end(&state, async {}, Err(Some("Expired".into()))).await;
+        assert_eq!(state.borrow().output, "Expired");
     }
 
     #[test]

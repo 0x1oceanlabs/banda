@@ -34,8 +34,12 @@ pub struct Setup {
     /// The last of what the step that runs, or the one that failed,
     /// printed: an installer's lines, a sign-in's link.
     pub output: String,
-    /// The sign-in the step that asks waits for: `login_input` sends it
-    /// the code its page shows.
+    /// The CLI displays a code to enter on the provider's page.
+    /// No reply to the terminal is needed.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub device_login: bool,
+    /// The running sign-in. Only an interactive prompt takes `login_input`.
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub login: Option<String>,
@@ -170,12 +174,28 @@ impl Setup {
         self.ready = self.steps.is_empty() || (done(INSTALL) && done(SIGN_IN));
     }
 
+    /// Without a prompt to answer, a sign-in goes on by itself for
+    /// this reader, including while its result is being checked.
+    fn dismiss_login(&mut self) {
+        self.login = None;
+        if self.device_login {
+            self.device_login = false;
+            self.output.clear();
+        }
+        if let Some(step) = self.steps.get_mut(SIGN_IN)
+            && step.state == StepState::Asks
+        {
+            step.state = StepState::Running;
+        }
+    }
+
     /// The setup as the caller of `call` reads it: what a step printed,
     /// as a sign-in's link, why one failed, which may quote it, and the
     /// sign-in itself are for the machine's admin, who alone runs one.
     pub(crate) fn told_to(mut self, call: &Call) -> Setup {
         if !call.reaches_whole() {
-            (self.output, self.login) = (String::new(), None);
+            self.dismiss_login();
+            self.output.clear();
             let failed = |step: &&mut SetupStep| step.state == StepState::Failed;
             for step in self.steps.iter_mut().filter(failed) {
                 step.note = None;
@@ -580,17 +600,21 @@ impl Going {
         drop(project);
         let job = job.map_err(|refused| Some(refused.message))?;
         self.state.send_modify(|now| {
+            now.output.clear();
+            now.device_login = job.device_login;
             now.login = Some(job.login.clone());
             if let Some(step) = now.steps.get_mut(SIGN_IN) {
                 step.state = StepState::Asks;
             }
         });
-        self.follow(job).await?;
+        let ended = self.follow(job).await;
+        // A stopped or expired code must not survive in Details or a retry.
+        self.state.send_modify(Setup::dismiss_login);
+        ended?;
         let status = signed_in(&self.accounts, &self.project()?, &self.harness).await;
         if !self.checked(status)? {
             return Err(Some(format!("No one is signed in to {name} yet.")));
         }
-        self.state.send_modify(|now| now.login = None);
         self.set(SIGN_IN, StepState::Done);
         Ok(())
     }

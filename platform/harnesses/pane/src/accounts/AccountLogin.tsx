@@ -4,7 +4,8 @@ import type { Engine } from "@banda/contract"
 import type { AccountWay, LoginStatus } from "@banda/contract/harnesses"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
-import { loginOutput } from "./login-output"
+import { DeviceLogin } from "./DeviceLogin"
+import { loginOutput, deviceInstructions, devicePrompt } from "./login-output"
 import { Input } from "@banda/ui/components/input"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useRead } from "@banda/ui/hooks/use-read"
@@ -138,47 +139,65 @@ export function AccountLogin({
       {(login || !!ways?.length) && <ReadBy engine={engine} what="sign-in" />}
       {login ? (
         <>
-          <p className="text-ui text-muted-foreground">
-            Complete the provider’s sign-in below. You can open its verification
-            link on another computer.
-          </p>
-          <pre
-            aria-label="Sign-in output"
-            className="max-h-48 overflow-auto rounded-control border p-3 text-meta [overflow-wrap:anywhere] whitespace-pre-wrap select-text"
-          >
-            {output.text || "Waiting for the sign-in instructions…"}
-          </pre>
-          {output.links.map((link) => (
-            <div key={link} className="flex items-center gap-2 text-ui">
-              <span>Sign-in link · {new URL(link).hostname}</span>
-              <CopyButton text={link} label="Copy sign-in link" />
-            </div>
-          ))}
-          <form
-            className="flex gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (!reply || busy) return
-              void act(async () => {
-                await engine.call("harnesses.login_input", {
-                  login,
-                  text: `${reply}\n`,
-                })
-                setReply("")
-              })
-            }}
-          >
-            <Input
-              aria-label="Reply to sign-in"
-              placeholder="Confirmation code or reply"
-              value={reply}
-              autoComplete="off"
-              onChange={(event) => setReply(event.target.value)}
-            />
-            <Button type="submit" disabled={busy || !reply}>
-              Send
-            </Button>
-          </form>
+          {job?.device_login ? (
+            <>
+              <p className="text-ui text-muted-foreground">
+                {deviceInstructions}
+              </p>
+              <DeviceLogin
+                key={login}
+                output={output}
+                prompt={devicePrompt(output)}
+                machine={on}
+              />
+            </>
+          ) : !job ? (
+            <p role="status">Waiting for the sign-in instructions…</p>
+          ) : (
+            <>
+              <p className="text-ui text-muted-foreground">
+                Complete the provider’s sign-in below. You can open its
+                verification link on another computer.
+              </p>
+              <pre
+                aria-label="Sign-in output"
+                className="max-h-48 overflow-auto rounded-control border p-3 text-meta [overflow-wrap:anywhere] whitespace-pre-wrap select-text"
+              >
+                {output.text || "Waiting for the sign-in instructions…"}
+              </pre>
+              {output.links.map((link) => (
+                <div key={link} className="flex items-center gap-2 text-ui">
+                  <span>Sign-in link · {new URL(link).hostname}</span>
+                  <CopyButton text={link} label="Copy sign-in link" />
+                </div>
+              ))}
+              <form
+                className="flex gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (!reply || busy) return
+                  void act(async () => {
+                    await engine.call("harnesses.login_input", {
+                      login,
+                      text: `${reply}\n`,
+                    })
+                    setReply("")
+                  })
+                }}
+              >
+                <Input
+                  aria-label="Reply to sign-in"
+                  placeholder="Confirmation code or reply"
+                  value={reply}
+                  autoComplete="off"
+                  onChange={(event) => setReply(event.target.value)}
+                />
+                <Button type="submit" disabled={busy || !reply}>
+                  Send
+                </Button>
+              </form>
+            </>
+          )}
           <Button
             variant="outline"
             disabled={busy}

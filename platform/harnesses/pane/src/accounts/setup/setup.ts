@@ -6,6 +6,7 @@
  */
 import type { Setup, SetupStep } from "@banda/contract/harnesses"
 import { stepsLeft, stoppedAt, type Tone } from "@banda/ui/lib/setup"
+import { deviceInstructions } from "../login-output"
 
 export type RowWords = {
   line: string
@@ -67,7 +68,9 @@ export function headOf(setup: Setup): { title: string; says: string } {
     if (setup.login)
       return {
         title: `Sign in to ${name}`,
-        says: "Its sign-in page opens in your browser. Sign in there, then come back.",
+        says: setup.device_login
+          ? deviceInstructions
+          : "Its sign-in page opens in your browser. Sign in there, then come back.",
       }
     if (at(setup, "asks") >= 0)
       return {

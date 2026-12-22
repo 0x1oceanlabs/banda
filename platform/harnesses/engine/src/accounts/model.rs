@@ -200,7 +200,13 @@ pub struct LoginStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub way: Option<String>,
-    /// The last 64 KiB of terminal output. No credential files are read.
+    /// The CLI displays a code to enter on the provider's page.
+    /// No reply to the terminal is needed.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub device_login: bool,
+    /// The last 64 KiB of terminal output. A device sign-in discards
+    /// its prompt on completion. No credential files are read.
     pub output: String,
     /// How many bytes of output there were in all, the cut ones too: a
     /// watcher that saw `seen` of them prints the last `written - seen`.

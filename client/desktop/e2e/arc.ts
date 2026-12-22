@@ -488,7 +488,7 @@ export function newArc({
 [ "$1" = --version ] && echo "codex-cli 9.9.9" && exit 0
 [ "$1" = login ] || exit 1
 if [ "$2" = --device-auth ]; then
-  printf 'Open https://example.invalid/device and enter FAKE-CODE\\r\\n'
+  printf '1. Visit https://example.invalid/device\\n2. Enter this one-time code\\n   FAKE-CODE\\r\\n'
 else
   printf 'Starting local login server on http://localhost:1455.\\r\\n'
 fi
