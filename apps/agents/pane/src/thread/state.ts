@@ -7,7 +7,6 @@ import {
   decodeFact,
   knownItem,
   type Body,
-  type Can,
   type Crew,
   type CrewAgent,
   type Fact,
@@ -30,9 +29,9 @@ import {
 } from "@banda/contract/agents"
 import { settledTurn } from "../list/marks"
 import { waiting } from "./queued"
+import { lanesAtWork, NOTHING, withCan } from "./turns"
 import {
   askedByLane,
-  atWork,
   changedBy,
   changeOne,
   entryOf,
@@ -317,66 +316,6 @@ export function apply(state: ThreadState, event: Event): ThreadState {
     next.crews === state.crews
     ? next
     : withCan(next)
-}
-
-/**
- * What a Person may do with each turn. The engine says it by a fact
- * (`thread.can`, ADR 0170), but whether a turn forks or is gone back to
- * (ADR 0027), which turn for every turn at once as the Task's work starts
- * and ends: the Pane works those two out, as the engine's rules say
- * (`rules::can`), and the checkpoints keep the two equal. The rest is
- * the engine's alone (decision 3), and nothing where an engine from
- * before says no `now`. A turn whose `can` stays the same stays the same
- * object.
- */
-export function withCan(state: ThreadState): ThreadState {
-  const opening = state.turns.find((turn) => turn.state !== "withdrawn")
-  const seen = new Set<string>()
-  const works = state.turns.some((turn) => turn.state === "running")
-  const anyWaits = state.turns.some((turn) => turn.state === "queued")
-  // Fork and rewind wait for any sub-agent or Crew at work (ADR 0103).
-  const lanes =
-    state.subagents.some(atWork) ||
-    state.crews.some((crew) => crew.state === "working")
-  const turns = state.turns.map((turn) => {
-    const first = !seen.has(turn.message)
-    if (turn.state !== "withdrawn") seen.add(turn.message)
-    const waits = turn.state === "queued"
-    const free = !works && !lanes && !waits && turn.state !== "withdrawn"
-    // Its Agent goes back to nothing it does not remember (#4733), but to
-    // before the Task's first message, where a session starts anew.
-    const fork = free && !turn.forgotten
-    const back = free && (!turn.forgotten || opening?.id === turn.id)
-    // Whether a Person opened it, as the engine says (#2285); where an
-    // engine from before says none, whether a Person wrote its message.
-    const byPerson =
-      turn.by_person ??
-      state.items.find((item) => item.id === turn.message)?.author.kind ===
-        "person"
-    const rewind = back && !anyWaits && byPerson && first
-    // An engine from before says no `now` and never says `can` again:
-    // nothing of the queue is offered there, where it would go stale.
-    const said = state.now === undefined ? NOTHING : turn.can
-    const can: Can = { ...said, fork, rewind }
-    const same = (Object.keys(can) as (keyof Can)[]).every(
-      (key) => turn.can[key] === can[key]
-    )
-    return same ? turn : { ...turn, can }
-  })
-  return turns.every((turn, i) => turn === state.turns[i])
-    ? state
-    : { ...state, turns }
-}
-
-/** What a Person may do with a turn before its `can` is worked out. */
-export const NOTHING: Can = {
-  stop: false,
-  retry: false,
-  edit: false,
-  withdraw: false,
-  steer: false,
-  fork: false,
-  rewind: false,
 }
 
 function project(state: ThreadState, event: Event): ThreadState {
@@ -869,10 +808,7 @@ export function proposedPlan(state: ThreadState): Said | undefined {
  * none while any works.
  */
 export function endedTurn(state: ThreadState): TurnId | undefined {
-  const lanes =
-    state.subagents.some(atWork) ||
-    state.crews.some((crew) => crew.state === "working")
-  return lanes ? undefined : settledTurn(state.turns)
+  return lanesAtWork(state) ? undefined : settledTurn(state.turns)
 }
 
 /** The turn the Agent works on, if any: the latest, as the engine says. */

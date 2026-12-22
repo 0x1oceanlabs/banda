@@ -8,7 +8,8 @@ import {
   withOwn,
 } from "@banda/contract/agents"
 import { type Live, type Source, useLive } from "@banda/ui/hooks/use-live"
-import { type Listing, type ThreadState, withCan } from "./state"
+import type { Listing, ThreadState } from "./state"
+import { withCan } from "./turns"
 import { applyThreads, placed, threadsSource } from "../list/list"
 
 /** The list as `useWriters` follows it. Who writes stays as a rewind
