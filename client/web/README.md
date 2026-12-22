@@ -503,7 +503,8 @@ PR.
     (`Module.settings`), and groups each section's rows from its files'
     schemas: a key marked a Person's (`x-person`) is a row, the rest is
     found by the search and counted in the foot (`More.tsx`).
-  - `Settings.tsx` draws the list, the search and a section's page:
+  - `Settings.tsx` draws the list, the search and a section's page.
+    The search shows its slash with the kit's plain `Kbd` (#5062).
     `SettingRow` draws a row and finds its own problems, a section's
     `Body` draws what the schema cannot (Appearance's theme cards, the
     Settings files' list), and `FileLine.tsx` says whose copy a file is.

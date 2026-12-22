@@ -72,3 +72,15 @@ test("a chip is a Badge, with no corner, fill and type of its own (#4361)", () =
   const own = drawn().filter((path) => tags(code(path)).some(drawsChip))
   expect(own.map((path) => relative(ROOT, path)).sort()).toEqual(ALLOWED)
 })
+
+// A key is excluded from the chip check above. Only Kbd draws one,
+// whether as a cap or as a plain hint in a field.
+test("every keyboard hint comes from Banda UI (#5062)", () => {
+  const owners = drawn().filter((path) => {
+    const source = code(path)
+    return (
+      source.includes("kbd") && openingTags(source, /^<\s*kbd\b/).length > 0
+    )
+  })
+  expect(owners).toEqual([join(ROOT, "client/ui/src/components/kbd.tsx")])
+})

@@ -2,12 +2,21 @@
 import type * as React from "react"
 import { cn } from "../lib/utils"
 
-function Kbd({ className, ...props }: React.ComponentProps<"kbd">) {
+function Kbd({
+  plain,
+  className,
+  ...props
+}: React.ComponentProps<"kbd"> & {
+  /** An inline hint in a field that already frames it (#5062). */
+  plain?: boolean
+}) {
   return (
     <kbd
-      data-slot="kbd"
+      data-slot={plain ? undefined : "kbd"}
       className={cn(
-        "pointer-events-none inline-flex h-5 min-w-5 items-center justify-center gap-1 rounded-small border bg-muted px-1 font-sans text-small font-medium text-muted-foreground select-none [&_svg:not([class*='size-'])]:size-3",
+        plain
+          ? "text-small"
+          : "pointer-events-none inline-flex h-5 min-w-5 items-center justify-center gap-1 rounded-small border bg-muted px-1 font-sans text-small font-medium text-muted-foreground select-none [&_svg:not([class*='size-'])]:size-3",
         className
       )}
       {...props}
