@@ -13,6 +13,8 @@ The build makes no requests to an agent or a release server.
 - Keep guidance in the page markup. Use `data-no-md` on a simulated UI
   whose example text would distract an agent reading the guide.
   `src/lib/prompts.ts` feeds the dialog, the evaluation guide and `/ask.md`.
+  Check both prompts in all three places. Each asks for the strongest
+  objection first, then three everyday examples the agent can verify.
 - Check the desktop and server requirements against the same Stable tag
   before updating `stable` in `src/lib/site.ts` and the date on
   `/for-agents/`. Downloads follow Latest independently.
