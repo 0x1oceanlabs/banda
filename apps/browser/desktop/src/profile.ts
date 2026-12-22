@@ -10,6 +10,7 @@
  */
 import { randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
+import { readdir, rm } from "node:fs/promises"
 import { join, parse } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
@@ -20,6 +21,7 @@ import {
   PARTITION,
 } from "@banda/browser-pane/desktop"
 import { type Ask, tellPage } from "@banda/desktop-kit"
+import { Effect } from "effect"
 import {
   app,
   type DownloadItem,
@@ -73,6 +75,40 @@ export function attaching(
   prefs.transparent = false
   return true
 }
+
+/**
+ * The folder of a Project's Agents' profile, which the window kept before
+ * an Agent's tabs were the machine's (ADR 0132, slice 4): Electron's for
+ * `persist:agents-<project>`, the Project's id as the engine writes it.
+ */
+const OLD_AGENTS =
+  /^agents-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/**
+ * Removes the Agents' profiles this window kept in its own `userData`
+ * before slice 4 (#2068). No page attaches in one now and nothing makes
+ * one, so each found is old. Only a folder of that exact name right in
+ * `Partitions` goes, never a link; one that cannot go is said and left.
+ */
+export const forgetAgents = (userData: string): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const partitions = join(userData, "Partitions")
+    const found = yield* Effect.promise(() =>
+      readdir(partitions, { withFileTypes: true }).catch(() => [])
+    )
+    for (const each of found) {
+      if (!each.isDirectory() || !OLD_AGENTS.test(each.name)) continue
+      const folder = join(partitions, each.name)
+      yield* Effect.tryPromise(() => rm(folder, { recursive: true })).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(
+            `Banda did not remove an old profile of Agents at ${folder}`,
+            error
+          )
+        )
+      )
+    }
+  })
 
 /**
  * Sets up `profile`, the browser's: what sites may do, and where

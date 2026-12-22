@@ -20,6 +20,7 @@ import { BROWSER_FILE, type Tabs as Where } from "@banda/contract/browser"
 import { fileOf } from "@banda/contract/look"
 import { Context, Effect, FiberSet, Layer, Schema, Stream } from "effect"
 import {
+  app,
   BrowserWindow,
   clipboard,
   Menu,
@@ -46,7 +47,7 @@ import { Drive } from "./drive"
 import { BoxArg, Extensions } from "./extensions"
 import { keepInForce, keys } from "./keys"
 import { swipes } from "./swipes"
-import { attaching, downloads, keepProfile } from "./profile"
+import { attaching, downloads, forgetAgents, keepProfile } from "./profile"
 import { Tabs } from "./tabs"
 
 /** Changes `browser.toml`; refused when the value is not one it takes. */
@@ -106,6 +107,9 @@ export class Browser extends Context.Service<
           !tabs.lentTo(page) &&
           !tabs.byHands(page.id)
       )
+      // What Agents' tabs in the window left before slice 4, apart from
+      // the start.
+      yield* Effect.forkScoped(forgetAgents(app.getPath("userData")))
       // The blocker follows browser.toml, a change at a time, in order.
       yield* Effect.forkScoped(
         look.changes.pipe(
