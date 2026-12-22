@@ -1,5 +1,5 @@
 /**
- * Undo of an archive from a card (ADR 0098, decision 10, as
+ * Undo of an archive from a card, the menu or Alt+S (ADR 0098, decision 10, as
  * amended): told in the one toast as "Archived · Undo",
  * and more while it shows add to it, "Archived 3", its time starting
  * again; its Undo takes all of them back. That button is the one Undo: no

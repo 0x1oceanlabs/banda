@@ -210,7 +210,7 @@ export function useTiled(drawn: () => Workspaces): Readable<Workspaces> {
 /** How the Window names its Panes where they are listed (`Naming`): what
  * a Pane says it shows now, else what the engine keeps of what it said,
  * else its kind's name, with its kind's icon. */
-const namingOf = (stores: Stores): Naming => ({
+export const namingOf = (stores: Stores): Naming => ({
   shows: showsOf,
   draft: draftOf,
   tasks: (columns) => groupTasks(stores.items.get(), columns, showsOf),

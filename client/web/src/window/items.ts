@@ -58,8 +58,12 @@ export const archiving: ItemAction<Shell> = {
     const archived = toggled(shell.items.get(), project, listed.id)
     if (archived === undefined) return
     const owner = itemActionOf(listed, "archive")
-    if (owner && owner !== archiving)
-      shell.run(owner.id, { project, item: listed.id, archived })
+    if (!owner || owner === archiving) return
+    const target = { project, item: listed.id, archived }
+    // Remember the card before it goes. Only an accepted archive
+    // offers Undo. Bringing it back cancels a late offer (#5159).
+    const reply = shell.rememberArchive(project, listed)
+    shell.run(owner.id, target, undefined, reply)
   },
 }
 

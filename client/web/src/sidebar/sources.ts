@@ -127,15 +127,22 @@ export function useOpenPanes(): Opened {
  * once, as an archive whose Undo opens the Task again where it was in
  * front (#4281). It draws nothing again as the focus or a list changes. */
 export function useInFront(): (project: ProjectId, thing: string) => boolean {
-  const { shows, draft, tasks } = useContext(NamingContext)
+  const names = useContext(NamingContext)
   const read = useTiledNow()
-  return (project, thing) => {
-    const workspaces = read()
-    const listed = (of: ProjectId, one: string) =>
-      of === project && one === thing
-    const all = openOf(columnsOf(workspaces), listed, { shows, draft, tasks })
-    return taskIn(all, focusOf(workspaces)) === `${project}:${thing}`
-  }
+  return (project, thing) => inFrontOf(read(), names, project, thing)
+}
+
+/** The front card for an archive, including from the Banda menu with
+ * focus in one of the Task's other Panes (#5159). */
+export function inFrontOf(
+  workspaces: Workspaces,
+  names: Naming,
+  project: ProjectId,
+  thing: string
+): boolean {
+  const listed = (of: ProjectId, one: string) => of === project && one === thing
+  const all = openOf(columnsOf(workspaces), listed, names)
+  return taskIn(all, focusOf(workspaces)) === `${project}:${thing}`
 }
 
 /** Each open Pane, with the Task it shows where an App lists it, as

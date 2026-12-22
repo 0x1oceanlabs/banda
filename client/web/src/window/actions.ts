@@ -37,7 +37,7 @@ import {
   type WindowApi,
 } from "@banda/ui/module"
 import { INTENTS, VERB, type Verb } from "@banda/ui/intents"
-import { IN_PROGRAM, type PaneState } from "@banda/ui/pane"
+import { IN_PROGRAM, type Listed, type PaneState } from "@banda/ui/pane"
 import { RESET_KEY } from "../actions/actions"
 import { askedFrom } from "./asked-from"
 import { chipOf } from "./attach"
@@ -93,6 +93,12 @@ export type Shell = Omit<WindowApi, "open" | "peek" | "run"> & {
   /** What the Top layer was asked to show of an App's (`WindowApi.top`),
    * which `TopPart` draws. */
   tops: Store<TopAsked>
+  /** Remember the card before it goes. The returned function offers
+   * Undo when its host accepts the archive (#5159). */
+  rememberArchive: (
+    project: ProjectId,
+    listed: Listed
+  ) => ((accepted: boolean) => void) | undefined
   toggleSidebar: () => void
   /** Starts Edit bar, with the card of the widget named open
    * (`next/bar/Bar.tsx`), or says why it may not (`next/bar/edit.ts`). */
