@@ -945,6 +945,9 @@ mod tests {
         };
         let said = "devbox.example.ts.net is no door's address";
         assert!(why.contains(said), "{why}");
-        assert!(why.contains("names no relay"), "no relay was asked: {why}");
+        assert!(
+            why.contains("has no relay set"),
+            "no relay was asked: {why}"
+        );
     }
 }

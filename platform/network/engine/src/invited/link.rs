@@ -32,9 +32,21 @@ impl NetworkModule {
         let secret = self.paired.secret(id, maker)?;
         let host_key = self.paired.host_key_text();
         let link = |door: String| format!("{door}/#{host_key}.{secret}");
-        let links = relay.into_iter().chain(doors).map(link).collect();
+        let links = handed(relay, doors).into_iter().map(link).collect();
         Ok(Link { secret, links })
     }
+}
+
+/// Where an invitation's links go, the first the one a Person is handed:
+/// the relay, but the door on the tailnet where the relay is known to lack
+/// this invitation's pass (`Paired::relay_for_link`, #5168).
+fn handed(relay: Option<(String, bool)>, mut doors: Vec<String>) -> Vec<String> {
+    match relay {
+        Some((relay, true)) => doors.push(relay),
+        Some((relay, false)) => doors.insert(0, relay),
+        None => {}
+    }
+    doors
 }
 
 impl Paired {
@@ -218,25 +230,31 @@ mod tests {
         let (role, _, _) = paired
             .invite(None, owner, Some(Role::Member), Some("Sam".into()))
             .unwrap();
-        let role = network.link(&role, owner);
-        let another = network.link(&theirs, guest);
         let wrong = network.link(&id, guest);
-        timeout(soon, role).await.unwrap().unwrap();
-        timeout(soon, another).await.unwrap().unwrap();
         assert!(timeout(soon, wrong).await.unwrap().is_err());
 
-        let read = network.link(&id, owner);
-        tokio::pin!(read);
-        assert!(
-            timeout(soon, &mut read).await.is_err(),
-            "first list pending"
-        );
+        // Each waits for the relay's word, one with no pass too: whether
+        // the relay lacks it says which link comes first (#5168).
         let link_by = Duration::from_secs(4);
-        assert_eq!(
-            timeout(link_by, read).await.unwrap().unwrap().secret,
-            secret
-        );
+        for (id, maker) in [(&id, owner), (&role, owner), (&theirs, guest)] {
+            let read = network.link(id, maker);
+            tokio::pin!(read);
+            assert!(
+                timeout(soon, &mut read).await.is_err(),
+                "first list pending"
+            );
+            timeout(link_by, read).await.unwrap().unwrap();
+        }
         let told = &paired.0.invitations.told;
+        // One with no pass waits for no list to name it.
+        told.send_replace(vouched::Latest::Taken(
+            "https://relay.banda.so".into(),
+            paired.vouches(),
+        ));
+        timeout(soon, network.link(&role, owner))
+            .await
+            .unwrap()
+            .unwrap();
         told.send_replace(vouched::Latest::NoList("https://relay.banda.so".into()));
         assert_eq!(link().await.unwrap().unwrap().secret, secret, "stock");
         told.send_replace(vouched::Latest::Devices(
@@ -244,5 +262,65 @@ mod tests {
             paired.vouches().told_as(true),
         ));
         assert_eq!(link().await.unwrap().unwrap().secret, secret, "older relay");
+    }
+
+    /// #5168: the door's link is handed first only where Banda's relay is
+    /// known to lack the invitation's pass: one with a role, or for a
+    /// member's own second device. The owner's own keeps the relay's, as
+    /// does any at a relay that keeps its own list or takes none.
+    #[tokio::test(start_paused = true)]
+    async fn the_doors_link_comes_first_where_the_relay_lacks_the_pass() {
+        let (_at, paired) = crate::joining::tests::machine();
+        let owner = paired.0.owner;
+        let (own, banda) = ("https://relay.example.net", "https://relay.banda.so");
+        let door = "https://arc.t.ts.net";
+        let (set, relay) = watch::channel(Some(banda.to_owned()));
+        paired.0.relay.set(relay).unwrap();
+        let guest = PersonId::new();
+        let (mine, _, _) = paired.invite(None, owner, None, None).unwrap();
+        let (theirs, _, _) = paired.invite(None, guest, None, None).unwrap();
+        let (role, _, _) = paired
+            .invite(None, owner, Some(Role::Member), Some("Sam".into()))
+            .unwrap();
+        let told = &paired.0.invitations.told;
+        let first = async |id: &str, maker: PersonId| {
+            let pass = (paired.read_open(id, maker, |one| {
+                one.holds.owners(owner).then_some((one.pass, one.until))
+            }))
+            .unwrap();
+            let now = tokio::time::Instant::now();
+            let relay = paired.relay_for_link(pass, now).await;
+            handed(relay, vec![door.to_owned()]).remove(0)
+        };
+        let all = async |at: &str, why: &str| {
+            for (id, maker) in [(&mine, owner), (&theirs, guest), (&role, owner)] {
+                assert_eq!(first(id, maker).await, at, "{why}");
+            }
+        };
+        told.send_replace(vouched::Latest::Taken(banda.into(), paired.vouches()));
+        assert_eq!(first(&mine, owner).await, banda, "the owner's own");
+        assert_eq!(first(&theirs, guest).await, door, "a member's own device");
+        assert_eq!(first(&role, owner).await, door, "with a role");
+        // A relay from before passes, which said so and is told the
+        // devices alone next.
+        told.send_replace(vouched::Latest::NoPasses(banda.into()));
+        assert_eq!(first(&mine, owner).await, door, "it takes no passes");
+        told.send_replace(vouched::Latest::Devices(
+            banda.into(),
+            paired.vouches().told_as(true),
+        ));
+        assert_eq!(first(&mine, owner).await, door, "a relay with no passes");
+        // It said nothing in time: only the owner's own has a pass it may
+        // take yet.
+        told.send_replace(vouched::Latest::Pending);
+        assert_eq!(first(&mine, owner).await, banda, "no word yet");
+        assert_eq!(first(&theirs, guest).await, door, "no word yet");
+        assert_eq!(first(&role, owner).await, door, "no word yet");
+        // The stock relay, whose list is kept by hand.
+        told.send_replace(vouched::Latest::NoList(banda.into()));
+        all(banda, "takes no list").await;
+        set.send_replace(Some(own.to_owned()));
+        all(own, "keeps its own list").await;
+        assert_eq!(handed(None, vec![door.to_owned()]), [door], "no relay");
     }
 }

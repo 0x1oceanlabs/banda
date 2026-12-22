@@ -192,6 +192,11 @@ and its links by that id with `network.invitation`, a `call`, while it
 waits to be used, from memory (#3115).
 Where machine.toml names a relay, the invitation's first link is at
 that relay (ADR 0177, decision 5), and `network.list` says the relay.
+Where that relay is known to lack the invitation's pass (one with a
+role, a member's own device's, one there was no room for), the door's
+link on the tailnet comes first, as the first is the one handed over
+(#5168). The relay's word is waited for four seconds; with none, the
+door's comes first where the invitation has no pass.
 An invitation with no role is for a device of whoever makes it, which
 any member may, and no viewer (#3418): the method's right is `Read`,
 and it asks `Write` of its caller. One with a role, `admin` or `member`
@@ -324,7 +329,7 @@ stops naming the pass when the device comes in by its own key or its
 invitation expires, whichever comes first. Devices have priority. A
 waiting invitation needs room for its pass and for the device it lets
 in. The log says once when passes are left out. A device they are for
-pairs on the machine's network or tailnet, as one with a role does.
+pairs over the machine's tailnet, as one with a role does.
 The relay hears of no member's device yet (#4970). Refused there, a
 device that goes to a machine outside its own network (handed, or
 brought over ssh), or dials a team's, is not told to pair as a new one,
@@ -333,7 +338,10 @@ for a new invitation only where an admin there sees it is not paired:
 the window takes none for a machine it lists (#5166). The device cannot
 tell from here whether it is a member's device there. A dial through a
 relay with no team keeps the words for a new device: it may be one, come
-to join.
+to join. A dial by an invitation is refused as `not_found`, not
+`forbidden`: only the machine's owner's own invitation has a pass, and
+its link does not say whose it is, so the words go by whose the machine
+is, and the window shows no key to put in a list (#5168).
 
 A Project's file is sealed here (ADR 0184, decision 5;
 `engine/src/sealed.rs`): `Paired` is the kernel's `Sealer`, and seals with

@@ -746,7 +746,7 @@ mod tests {
         assert_eq!(unmet[0].host_key, mac.host_key_text());
         let why = &unmet[0].why;
         assert!(
-            why.starts_with("m1pro serves no door that answers; this machine names no relay"),
+            why.starts_with("m1pro serves no door that answers; this machine has no relay set"),
             "{why}"
         );
         let since = unmet[0].since;

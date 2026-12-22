@@ -42,8 +42,26 @@ pub(crate) enum Latest {
     #[default]
     Pending,
     NoList(String),
+    /// It takes the network's list and no passes, and has not taken the
+    /// list without them yet.
+    NoPasses(String),
     Devices(String, Keys),
     Taken(String, Keys),
+}
+
+impl Latest {
+    /// Whether the relay at `at` is known to lack `pass`, or with none one
+    /// it is never told: it said it lets in by the network's list, and has
+    /// not taken that pass. Not known before its word.
+    fn lacks(&self, at: &str, pass: Option<&PassKey>) -> bool {
+        match self {
+            Latest::Pending | Latest::NoList(_) => false,
+            Latest::NoPasses(of) | Latest::Devices(of, _) => of == at,
+            Latest::Taken(of, keys) => {
+                of == at && !pass.is_some_and(|pass| keys.passes.contains(pass))
+            }
+        }
+    }
 }
 
 /// The keys a network tells its relay: of its machines that sign, this
@@ -186,8 +204,8 @@ impl Keys {
         first.then(|| {
             format!(
                 "{left} open invitations are not told to the relay: there is no room for a pass \
-                 and its device among {DEVICES_MOST}, so a device they are for comes in on the \
-                 same network as this machine, or over its tailnet"
+                 and its device among {DEVICES_MOST}, so a device they are for comes in over this \
+                 machine's tailnet"
             )
         })
     }
@@ -293,14 +311,16 @@ impl Paired {
     /// the doors are looked up. Allow four seconds in all, so losing the
     /// relay cannot take the tailnet away. Only the current relay's word
     /// counts, even when the Person names another as we wait.
+    ///
+    /// With it, whether it lacks this invitation's pass: one that takes the
+    /// network's list, and was not told the pass or takes none. One that
+    /// says nothing in time is taken to lack a pass it is never told. A
+    /// link there may yet let in a device whose own key it knows.
     pub(crate) async fn relay_for_link(
         &self,
         pass: Option<PassKey>,
         started: tokio::time::Instant,
-    ) -> Option<String> {
-        let Some(pass) = pass else {
-            return self.relay();
-        };
+    ) -> Option<(String, bool)> {
         let mut named = self.0.relay.get()?.clone();
         let mut told = self.0.invitations.told.subscribe();
         let mut invitations = self.0.invitations.changed.subscribe();
@@ -313,26 +333,38 @@ impl Paired {
                 .and_then(crate::log::relay_said)?;
             let url = reqwest::Url::parse(&at).ok()?;
             if !may_tell(&url) {
-                return Some(at);
+                return Some((at, false));
             }
+            // One dropped, or left out for room, is on no list to wait for.
             let now = self.vouches();
-            if now.too_large().is_some() || !now.passes.contains(&pass) {
-                return Some(at);
+            let left_out = pass.is_some_and(|pass| !now.passes.contains(&pass));
+            if now.too_large().is_some() || left_out {
+                let no_list = matches!(&*told.borrow(), Latest::NoList(of) if *of == at);
+                return Some((at, !no_list));
             }
             let ready = told.wait_for(|last| match last {
                 Latest::Pending => false,
-                Latest::NoList(origin) | Latest::Devices(origin, _) => origin == &at,
-                Latest::Taken(origin, keys) => origin == &at && keys.passes.contains(&pass),
+                Latest::NoList(origin) | Latest::NoPasses(origin) | Latest::Devices(origin, _) => {
+                    origin == &at
+                }
+                Latest::Taken(origin, keys) => {
+                    origin == &at && pass.is_none_or(|pass| keys.passes.contains(&pass))
+                }
             });
             tokio::select! {
                 biased;
-                _ = tokio::time::sleep_until(by) => return self.relay(),
-                changed = named.changed() => if changed.is_err() { return self.relay() },
+                _ = tokio::time::sleep_until(by) => return Some((at, pass.is_none())),
+                changed = named.changed() => if changed.is_err() {
+                    return Some((at, pass.is_none()));
+                },
                 // A dropped pass, or one crowded out by another device,
                 // may never appear on any list.
                 _ = invitations.changed() => continue,
                 _ = devices.changed() => continue,
-                _ = ready => return Some(at),
+                last = ready => {
+                    let lacks = last.is_ok_and(|last| last.lacks(&at, pass.as_ref()));
+                    return Some((at, lacks));
+                }
             }
         }
     }
@@ -347,7 +379,7 @@ impl Paired {
         let Some(key) = key_bytes(key) else { return };
         let mut told = self.0.invitations.told.subscribe();
         let names = |last: &Latest| match last {
-            Latest::Pending | Latest::NoList(_) => true,
+            Latest::Pending | Latest::NoList(_) | Latest::NoPasses(_) => true,
             Latest::Devices(_, keys) | Latest::Taken(_, keys) => keys.devices.contains(&key),
         };
         let left = std::time::Duration::from_millis((answer_by - now_ms()).max(0) as u64);
@@ -663,7 +695,8 @@ mod tests {
         // before the relay answers, so its maker need wait no longer.
         let (_set, relay) = watch::channel(Some("https://relay.banda.so".to_owned()));
         arc.0.relay.set(relay).unwrap();
-        let read = arc.relay_for_link(fits.passes.last().copied(), Instant::now());
+        let pass = fits.passes.last().copied();
+        let read = arc.relay_for_link(pass, Instant::now());
         tokio::pin!(read);
         let soon = Duration::from_millis(100);
         assert!(timeout(soon, &mut read).await.is_err());
@@ -671,6 +704,15 @@ mod tests {
         arc.add_as(crate::tests::add(&key, "Phone"), None, arc.0.owner)
             .unwrap();
         assert_eq!(arc.vouches().passes_left, 1);
-        assert_eq!(timeout(soon, read).await.unwrap(), arc.relay());
+        // A relay that goes by the list lacks it, and one with no list
+        // lets in any key.
+        let at = arc.relay().unwrap();
+        let told = &arc.0.invitations.told;
+        told.send_replace(Latest::Taken(at.clone(), arc.vouches()));
+        let lacks = timeout(soon, read).await.unwrap();
+        assert_eq!(lacks, Some((at.clone(), true)));
+        told.send_replace(Latest::NoList(at.clone()));
+        let read = arc.relay_for_link(pass, Instant::now());
+        assert_eq!(timeout(soon, read).await.unwrap(), Some((at, false)));
     }
 }

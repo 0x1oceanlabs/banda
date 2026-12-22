@@ -300,7 +300,7 @@ export function notPaired(
   return [
     "The machine did not answer",
     why ? ` (${why})` : "",
-    ". Check that it is on, and that this is the invitation's first link: ",
+    ". Check that it is on, and that this link is not one for a tailnet: ",
     "the phone reaches a machine through its relay only. Then try again.",
   ].join("")
 }

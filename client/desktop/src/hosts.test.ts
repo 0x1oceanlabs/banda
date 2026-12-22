@@ -2185,7 +2185,7 @@ it.live(
 )
 
 it.live(
-  "an invitation's link at a relay: this machine's engine dials the key it names there, the line at the port it answers is read, and a door of another key is refused and a relay's refusal is said with this device's key in hex (ADR 0177, decisions 5 and 6)",
+  "an invitation's link at a relay: this machine's engine dials the key it names there, the line at the port it answers is read, and a door of another key is refused and a relay's refusal is said with this device's key in hex, but no key where it is the invitation it does not know (ADR 0177, decisions 5 and 6; #5168)",
   () =>
     Effect.gen(function* () {
       const key = "r".repeat(43)
@@ -2194,10 +2194,13 @@ it.live(
       const { port } = server.address() as AddressInfo
       const relay = yield* relayOf
       const refusing = yield* relayOf
+      const unknowing = yield* relayOf
       const dialled: string[] = []
       const dial = (hostKey: string, relay: string, by?: DialBy) =>
         Effect.sync(() => {
           dialled.push(`${hostKey}@${relay}#${by?.pass}`)
+          if (relay === unknowing)
+            return { refused: "It takes no such invitation.", invitation: true }
           return relay === refusing
             ? { refused: "refuses.example refuses this device" }
             : { port }
@@ -2226,6 +2229,10 @@ it.live(
           refused: "refuses.example refuses this device",
           key: Buffer.from(KEY.public, "base64url").toString("hex"),
         })
+        const unknown = yield* Effect.flip(
+          hosts.door(unknowing, invitedBy(key))
+        )
+        expect(unknown.message).toBe("It takes no such invitation.")
         // With no invitation, a relay is no door; and an address where
         // neither a door nor a relay answers, as a door asleep, is
         // dialled as none.
@@ -2235,7 +2242,7 @@ it.live(
           hosts.door("http://127.0.0.1:9", invitedBy(key))
         )
         expect(asleep.message).toBe("Nothing answers at http://127.0.0.1:9.")
-        expect(dialled.length).toBe(3)
+        expect(dialled.length).toBe(4)
       }).pipe(
         Effect.scoped,
         Effect.provide(hostsOn(fake, {}, "", KEY, undefined, dial))
