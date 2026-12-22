@@ -136,6 +136,10 @@ export type HostEntry = {
   relay?: string
 }
 
+/** The entry of a machine joined; `renewed` where it was listed already
+ * and its invitation renewed the pairing in its row (#5166). */
+export type Joined = HostEntry & { renewed?: true }
+
 /** What answers at a door's address, before this device asks there
  * (ADR 0152): the machine's own name and the host key its door's line
  * says, and this device's key and name, to ask by. */
@@ -328,7 +332,7 @@ export interface Device extends Pick<PaneDevice, "has"> {
       door: string
       hostKey: string
       device: string
-    }) => Promise<HostEntry>
+    }) => Promise<Joined>
     /** Takes the machines this device's own machine says it was handed
      * (`network.machines`; ADR 0152, decision 6), as its hosts. A
      * browser's alone: the desktop's main reads them from its engine

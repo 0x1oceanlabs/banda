@@ -338,6 +338,7 @@ impl Paired {
             comes: self.comes_as(seed),
             told: None,
             apart: !self.is_other(&machine.host_key),
+            unknown: false,
         }
     }
 
@@ -374,7 +375,8 @@ impl Paired {
     /// The go, by `seed`'s key, to `machine` as the device it knows there
     /// (`Machine::device`), by the roads its record gives, but its door on
     /// the tailnet where `door` is false: where it left the device, and the
-    /// session its hello made.
+    /// session its hello made; and whether a door refused that very ID and
+    /// none let it in.
     pub(crate) async fn go_as(
         &self,
         doors: &dyn Hello,
@@ -382,18 +384,19 @@ impl Paired {
         seed: &Seed,
         door: bool,
         attempt: Attempt,
-    ) -> Result<(Reach, Option<Box<dyn Welcomed>>), Refusal> {
+    ) -> Result<(Left, bool), Refusal> {
         let dialler = &self.0.dialler;
         let mut there = Where::of(machine);
         there.door = there.door.filter(|_| door);
         let mut by = self.as_device(doors, machine, seed);
         by.catching_up = (attempt == Attempt::Rejoin || self.awaiting_log(machine)).then_some(self);
-        let went = self::go(by, &dialler.reaches, there, seed, attempt).await?;
+        let went = self::go(&mut by, &dialler.reaches, there, seed, attempt).await?;
         if let Reach::Refused { .. } = went.0 {
             let host = crate::dialled::host_of(&machine.host_key)?;
             dialler.refused(&(seed.secret().public(), host)).await;
         }
-        Ok(went)
+        let unknown = went.1.is_none() && by.unknown;
+        Ok((went, unknown))
     }
 
     /// A session at `machine`'s door on the tailnet, as the device it
@@ -464,8 +467,7 @@ impl Paired {
             None => {
                 let doors = self.doors()?;
                 // The session its hello made is no one's here: it closes.
-                let attempt = self.attempt(&at, &mut machine, retry);
-                let go = self.go_as(doors.as_ref(), &machine, &seed, true, attempt);
+                let go = self.goes_there(doors.as_ref(), &at, &mut machine, &seed, true, retry);
                 (go.await?.0, false)
             }
         };
@@ -594,9 +596,9 @@ impl<'a> Where<'a> {
 /// The device of `seed`'s key goes to the machine `there` by `ways`, and
 /// its state there is kept in `reaches`; the state kept is answered with
 /// no dial where it is refused, or away and waiting, unless the Person
-/// asks again (`retry`).
+/// asks again, or it goes on by another pairing (`attempt`).
 pub(crate) async fn go<W: Ways>(
-    mut ways: W,
+    ways: &mut W,
     reaches: &Reaches,
     there: Where<'_>,
     seed: &Seed,
@@ -610,12 +612,15 @@ pub(crate) async fn go<W: Ways>(
         Ok(going) => going,
         Err(kept) => return Ok((kept, None)),
     };
-    let (went, welcome) = match first_road(&there.roads(), &mut ways).await {
+    let (went, welcome) = match first_road(&there.roads(), ways).await {
         Ok((road, welcome)) => (Ok(road), Some(welcome)),
         Err(gone) => (Err(gone), None),
     };
-    Ok((going.end(reach_of(went)), welcome))
+    Ok((going.end(reach_of(went), ways.unknown()), welcome))
 }
+
+/// Where a go left the device that went, and the session its hello made.
+pub(crate) type Left = (Reach, Option<Box<dyn Welcomed>>);
 
 /// Where a go that ended so leaves the one that went.
 pub(crate) fn reach_of(went: Result<Road, Gone>) -> Reach {
@@ -670,6 +675,12 @@ pub(crate) trait Ways: Send {
     /// proved the machine's host key, or none where no such answer came.
     async fn hello(&mut self, pipe: Box<dyn Pipe>) -> Result<Self::Welcome, Option<Refusal>>;
 
+    /// Whether a door refused the very ID that went, or a member's log,
+    /// read, did not say it is this key's.
+    fn unknown(&self) -> bool {
+        false
+    }
+
     /// Hears each step of the go as it happens; a go nobody watches says
     /// them to no one.
     fn said(&mut self, _step: impl FnOnce() -> Step) {}
@@ -695,6 +706,9 @@ struct AsDevice<'a> {
     /// apart from it: its relay refuses in words of a device not new there
     /// (`dialled::refused`, #4970).
     apart: bool,
+    /// Whether a door refused `device`, as removed or as none it knows,
+    /// or a member's log, read, did not say it is this key's.
+    unknown: bool,
 }
 
 /// Where a go says its steps, as a ping streams them.
@@ -745,17 +759,42 @@ impl Ways for AsDevice<'_> {
             sign: self.seed.signer(),
             comes: self.comes,
         };
-        let mut session = self.doors.hello(pipe, self.host_key, coming).await?;
-        if let Some(here) = self.catching_up {
-            let key = self.seed.secret().public();
-            here.confirmed_pairing(session.as_mut(), self.host_key, self.device, key)
-                .await?;
-        }
-        Ok(session)
+        let hello = self.proven(pipe, coming).await;
+        self.unknown |= matches!(
+            &hello,
+            Err(Some(no)) if matches!(no.code, Code::Revoked | Code::Forbidden)
+        );
+        hello
+    }
+
+    fn unknown(&self) -> bool {
+        self.unknown
     }
 
     fn said(&mut self, step: impl FnOnce() -> Step) {
         tell(self.told.as_ref(), step);
+    }
+}
+
+impl AsDevice<'_> {
+    /// The hello, let in only as a device the member's log says is this
+    /// key's, where the go is to catch up on it.
+    async fn proven(
+        &mut self,
+        pipe: Box<dyn Pipe>,
+        coming: Coming,
+    ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
+        let mut session = self.doors.hello(pipe, self.host_key, coming).await?;
+        let Some(here) = self.catching_up else {
+            return Ok(session);
+        };
+        let key = self.seed.secret().public();
+        let confirmed = here.confirmed_pairing(session.as_mut(), self.host_key, self.device, key);
+        if confirmed.await? {
+            return Ok(session);
+        }
+        self.unknown = true;
+        Err(None)
     }
 }
 
@@ -926,13 +965,13 @@ mod tests {
 
     /// A go's end, its session let go.
     async fn go<W: Ways>(
-        ways: W,
+        mut ways: W,
         reaches: &Reaches,
         there: Where<'_>,
         seed: &Seed,
         retry: bool,
     ) -> Result<Reach, Refusal> {
-        let went = super::go(ways, reaches, there, seed, Attempt::of(retry)).await;
+        let went = super::go(&mut ways, reaches, there, seed, Attempt::of(retry)).await;
         went.map(|(reach, _)| reach)
     }
 
@@ -1296,7 +1335,10 @@ mod tests {
         // A go from a road that held a minute counts anew.
         reaches.set(at, Reach::Live { road: Road::Relay });
         tokio::time::advance(HELD_LONG).await;
-        reaches.going(at, Attempt::Normal).unwrap().end(away());
+        reaches
+            .going(at, Attempt::Normal)
+            .unwrap()
+            .end(away(), false);
         assert_eq!(reaches.waits_until(&at), waits(1));
         // A refusal said meanwhile stands over a road's end.
         reaches.set(at, door);
@@ -1586,33 +1628,40 @@ mod tests {
                 .is_err()
         );
         assert!(
-            here.confirmed_pairing(&mut said(), &host, remote, wrong)
+            !here
+                .confirmed_pairing(&mut said(), &host, remote, wrong)
                 .await
-                .is_err()
+                .unwrap()
         );
         assert!(
-            here.confirmed_pairing(&mut said(), &host, DeviceId::new(), key)
+            !here
+                .confirmed_pairing(&mut said(), &host, DeviceId::new(), key)
                 .await
-                .is_err()
+                .unwrap()
         );
-        here.confirmed_pairing(&mut said(), &host, remote, key)
-            .await
-            .unwrap();
+        assert!(
+            here.confirmed_pairing(&mut said(), &host, remote, key)
+                .await
+                .unwrap()
+        );
         assert_eq!(here.entries(), entries, "no entry imported before join");
         assert_eq!(here.paired_as(&text, None), Some(local));
         let joined = there.join(owner, entries, None).unwrap();
         // A cut after network.join loses the answer. The next hello
         // still says the ID there, now an alias of the ID here.
         let mut current = Entries(Some(serde_json::json!(&joined.entries)));
-        here.confirmed_pairing(&mut current, &host, remote, key)
-            .await
-            .unwrap();
+        assert!(
+            here.confirmed_pairing(&mut current, &host, remote, key)
+                .await
+                .unwrap()
+        );
         assert!(!here.awaiting_log(&handed));
         // The old answer cannot confirm another ID after they have joined.
         assert!(
-            here.confirmed_pairing(&mut said(), &host, remote, key)
+            !here
+                .confirmed_pairing(&mut said(), &host, remote, key)
                 .await
-                .is_err()
+                .unwrap()
         );
     }
 
@@ -1794,11 +1843,18 @@ mod tests {
             if ssh {
                 assert!(line().await.is_ok());
             } else {
+                // A row brought by ssh goes by the new one too from now on.
+                let row = serde_json::json!({
+                    "name": "studio", "ssh": "studio",
+                    "key": key, "host_key": host, "device": old,
+                });
+                (active.0.brought.lock().unwrap()).push(serde_json::from_value(row).unwrap());
                 let tried = active
                     .go(None, host.clone(), seed.clone(), true)
                     .await
                     .unwrap();
                 assert_eq!(tried.reach, Some(Reach::Live { road: Road::Door }));
+                assert_eq!(active.brought_as(&host, &key).unwrap().device, new);
             }
             assert_eq!(active.paired_as(&key, None), Some(new));
             assert_eq!(doors.came.lock().unwrap().last(), Some(&new));

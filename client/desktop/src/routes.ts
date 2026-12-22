@@ -26,9 +26,8 @@
  * Stop Banda stopped, whether the host was live then or not. The engine
  * there runs on as Banda quits here, as that machine's service.
  */
-import { readFileSync } from "node:fs"
 import type { Held, Machine, Was } from "@banda/contract/network"
-import { Refused, writeWhole } from "@banda/desktop-kit"
+import { Refused } from "@banda/desktop-kit"
 import {
   doorParts,
   type EngineAt,
@@ -39,6 +38,7 @@ import type { ToBring } from "./by-ssh"
 import type { DialAnswer, DialBy } from "./engine"
 import { Console, Deferred, Effect, Stream } from "effect"
 import { SAID } from "./program"
+import { provedBy, provedKept, whereOf } from "./proved"
 
 /** One host of `hosts.toml` that ssh reaches: this device's key for it,
  * where ssh goes, and the `banda` it runs there, or none to find this
@@ -52,11 +52,6 @@ export type Entry = HostEntry & { ssh: string }
  * `handed` once this machine's engine handed it to this device: what
  * this device is there, the engine's record and no file's. */
 export type Listed = HostEntry & { readonly handed?: Door }
-
-/** What a host's proved host key is kept by (`host-keys.json`): its ssh
- * address, its door where it has none, or its name where it has neither,
- * as one joined through its relay. */
-export const whereOf = (host: Listed) => host.ssh ?? host.door ?? host.name
 
 /** A relay's address, as `hosts.toml` names it: http or https, a host
  * and a port, no path. */
@@ -149,11 +144,7 @@ export const TIMES: Times = {
  * `next` ends the wait before, as `link` (connecting, or stopped for the
  * wait before the first go). */
 export type Tell = {
-  readonly set: (
-    link: Link,
-    address?: EngineAt,
-    revokedBy?: string
-  ) => Effect.Effect<void>
+  readonly set: (link: Link, address?: EngineAt) => Effect.Effect<void>
   readonly begin: (
     next: Deferred.Deferred<void>,
     link?: Link
@@ -172,8 +163,8 @@ export type Run = {
   /** The host keys machines said over ssh, by key, each with the address
    * of the machine that said it, for a run with no file (`proved`). */
   readonly provedHere: Record<string, string>
-  /** The addresses of the machines of `hosts.toml` now. */
-  readonly reached: Effect.Effect<readonly string[]>
+  /** The machines of `hosts.toml` now. */
+  readonly reached: Effect.Effect<readonly Listed[]>
   /** The device handed most recently at this same host key, for a
    * hold from before Held.device. A join can change it (#3358). */
   readonly deviceAt: (name: string, hostKey: string) => string | undefined
@@ -303,13 +294,7 @@ export const keep = (
               : reach.state === "away" || reach.state === "refused"
                 ? { state: reach.state, why: reach.why }
                 : { state: "connecting" }
-          const revokedBy =
-            reach.state === "refused" &&
-            reach.code === "revoked" &&
-            link.state === "refused"
-              ? hostKey
-              : undefined
-          yield* set(link, undefined, revokedBy)
+          yield* set(link)
           if (link.state === "stopped" && before.state !== "stopped")
             yield* Console.error(stoppedWords(host))
           if (reach.state === "refused" && link.state === "refused")
@@ -387,82 +372,6 @@ export type Door = {
 export const HOST_KEY = /^[\w-]{43}$/
 /** A device's id at a machine, as its engine says it. */
 export const DEVICE = /^[\w-]{1,64}$/
-
-/**
- * Whether `host` may be held to `hostKey`, which its engine said over
- * ssh: no other machine of `hosts.toml` said it first. A machine is
- * believed about its own key, as ssh reached it; but this device has one
- * key at every door, so a machine that named another's host key could
- * carry the page's hello on to that door, and be let in there as this
- * device. Each key is kept with the address that said it, in a file, as
- * ssh keeps `known_hosts`, so a machine cannot take another's between
- * runs; one taken out of `hosts.toml` frees its key. A machine refused
- * here is not reached, and the log says so. A machine this device was
- * handed claims no key: its own machine's record says it, and a host of
- * `hosts.toml` that proves the same is that machine (`run.claimed`).
- */
-export const provedBy = (host: Listed, hostKey: string, run: Run) =>
-  Effect.gen(function* () {
-    if (host.handed?.hostKey === hostKey) return true
-    const kept = provedKept(run)
-    const by = kept[hostKey]
-    if (by === whereOf(host)) return true
-    if (by !== undefined && (yield* run.reached).includes(by)) {
-      yield* Console.error(
-        `banda: ${host.name} says the host key that ${by} proved; it is not held to it, and is not reached`
-      )
-      return false
-    }
-    kept[hostKey] = whereOf(host)
-    yield* keepProved(run, kept)
-    yield* run.claimed(hostKey)
-    return true
-  }).pipe(Effect.orElseSucceed(() => false))
-
-/** Takes back what `provedBy` kept of `hostKey` for `host`, as what it
- * was kept for was not done. */
-export const unproved = (host: Listed, hostKey: string, run: Run) =>
-  Effect.suspend(() => {
-    const kept = provedKept(run)
-    if (kept[hostKey] !== whereOf(host)) return Effect.void
-    delete kept[hostKey]
-    return keepProved(run, kept)
-  })
-
-/** Writes the host keys `kept` to `host-keys.json`, whole; with no file,
- * they are this run's own already (`provedKept`). One not written is
- * said, and the run goes on: a go proves it again. */
-const keepProved = (run: Run, kept: Record<string, string>) =>
-  run.proved === undefined
-    ? Effect.void
-    : Effect.try(() =>
-        writeWhole(run.proved!, `${JSON.stringify(kept, null, 2)}\n`, 0o600)
-      ).pipe(
-        Effect.catch((error) =>
-          Console.error(
-            `banda: ${run.proved} cannot be written: ${String(error)}`
-          )
-        )
-      )
-
-/** The host keys kept, each with the address of the machine that said
- * it: `host-keys.json`, or this run's own with no file. One that does not
- * read is none. */
-export const provedKept = (run: Run): Record<string, string> => {
-  if (run.proved === undefined) return run.provedHere
-  try {
-    const kept: unknown = JSON.parse(readFileSync(run.proved, "utf8"))
-    return typeof kept === "object" && kept !== null
-      ? Object.fromEntries(
-          Object.entries(kept).filter(
-            (one): one is [string, string] => typeof one[1] === "string"
-          )
-        )
-      : {}
-  } catch {
-    return {}
-  }
-}
 
 /** The one line a door says of itself at `door`, to a program that asks
  * for no page (`door_says` in the engine), or what answers at its `path`;

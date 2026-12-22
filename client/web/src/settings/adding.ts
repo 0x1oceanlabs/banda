@@ -39,11 +39,13 @@ export function preview(
  * Wait for the first welcome, then write only what clashes with the
  * other machines shown then (ADR 0095, decision 3). Return what was
  * written or why it failed. An older engine may give no name or icon.
+ * A machine listed before (`renewed`) keeps its own: nothing is written.
  */
 export async function settleAdded(
   engine: Engine,
   key: string,
-  kept: KeptHosts
+  kept: KeptHosts,
+  renewed = false
 ): Promise<{ settled: Settled; failed?: string } | undefined> {
   const said = await new Promise<unknown>((done) => {
     let heard = false
@@ -59,7 +61,9 @@ export async function settleAdded(
   })
   if (!said) return undefined
   // This machine and the others can change even after Settings closes.
-  const others = shownBeside(kept.hereNamed.get(), kept.get(), key)
+  const others = renewed
+    ? []
+    : shownBeside(kept.hereNamed.get(), kept.get(), key)
   const settled = settle(said, key, others)
   let pending = settled
   try {

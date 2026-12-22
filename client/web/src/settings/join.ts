@@ -6,7 +6,7 @@
  * the `ask` and keeps what the door let in (`device.hosts`).
  */
 import { askAtDoor, type Door } from "@banda/contract"
-import { doorSocket, type HostEntry } from "@banda/core"
+import { doorSocket, type Joined } from "@banda/core"
 import { device } from "../boot"
 import { Told } from "./machines"
 
@@ -47,7 +47,7 @@ export type Joining = {
 export function join(
   { door, invited }: Door,
   said: (joining: Joining) => void
-): { done: Promise<{ entry: HostEntry; name: string }>; stop: () => void } {
+): { done: Promise<{ entry: Joined; name: string }>; stop: () => void } {
   let stop = () => {}
   let stopped = false
   const done = (async () => {

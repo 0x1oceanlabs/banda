@@ -559,6 +559,11 @@ carries it), which a receipt would replay stale.
   and a first join. The machine joining still knows this device by
   its own ID then. The engine checks that pairing in the machine's
   own signed log and keeps the two networks separate until the join.
+  A relay's refusal says no removal, so an invitation can renew a row
+  that is only away (#5166). The go, or ssh, that then hears the door
+  refuse the old ID goes once more at once, by the ID handed since. For
+  a row brought by ssh that ID replaces the one ssh heard, only once
+  the door let it in.
 - **Away.** A relay's refusal, a connection closed with `GONE`, or no
   answer is `away`. A go dials it again only after a wait that doubles
   from one second to ten; a connection the page or the Quiet asks
@@ -603,7 +608,7 @@ that knows the window no more, or by another id since the two became one
 network (#3352), pairs it once more by the login. A host key another row
 proved is refused: the window has one key at every door. If the door
 confirms a removal and ssh also refuses, the window keeps the signed
-removal so it can take a fresh invitation. The door can sign the same
+removal, which a fresh invitation ends in the same row. The door can sign the same
 answer over the ssh forward. A pairing conflict from the login alone
 cannot confirm a removal (#5056). Its word is
 `Held`'s, with Tailscale's sign-in link while ssh waits for it

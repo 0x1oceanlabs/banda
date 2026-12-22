@@ -19,7 +19,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { CheckIcon } from "lucide-react"
 import {
   doorWords,
-  type HostEntry,
+  type Joined,
   HostsContext,
   type HostTest,
   type Shown,
@@ -202,14 +202,15 @@ export function AddMachine({
    * own: once it answers, its name and icon are settled beside the others
    * (`settleAdded`), and the Person's devices let in there and its own on
    * the others (`bringIn`), whether Settings is open then or not; what
-   * was done, or why not, shows while it is.
+   * was done, or why not, shows while it is. One listed before, its
+   * pairing `renewed`, keeps its name and icon (#5166).
    */
-  const followAdded = (entry: HostEntry, name: string) => {
+  const followAdded = (entry: Joined, name: string) => {
     setAddress("")
     setAdded({ name })
     const there = kept.engine(entry.name)
     void (async () => {
-      const done = await settleAdded(there, entry.name, kept)
+      const done = await settleAdded(there, entry.name, kept, entry.renewed)
       if (!done) return
       setAdded({ name, ...done })
       const { settled, failed } = done

@@ -925,7 +925,7 @@ impl PairedDevice {
 }
 
 /// Whether `one` is paired now by `key`.
-fn paired_by(one: &PairedDevice, key: &str) -> bool {
+pub(crate) fn paired_by(one: &PairedDevice, key: &str) -> bool {
     one.removed_at.is_none() && one.key == key
 }
 

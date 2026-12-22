@@ -20,6 +20,7 @@ import type {
   DoorFound,
   RelayRefused,
   HostEntry,
+  Joined,
   HostState,
   HostTest,
   PoppedAsk,
@@ -135,7 +136,7 @@ export const BRIDGE = bridge({
    * another host is. */
   hostJoin: invoke<
     [machine: { name: string; door: string; hostKey: string; device: string }],
-    HostEntry
+    Joined
   >(),
   /** This machine's look, as the desktop hears it from its engine. */
   look: {

@@ -7,16 +7,15 @@
  * handed: this machine's engine keeps every pairing (#3045, 4c-2b).
  */
 import type { Machine } from "@banda/contract/network"
+import { isKeptBy, provedKept, provedLast, whereOf } from "./proved"
 import {
   DEVICE,
   type Door,
   HOST_KEY,
   type Listed,
   isDoor,
-  provedKept,
   RELAY,
   type Run,
-  whereOf,
 } from "./routes"
 
 /** The letters a host's name takes. */
@@ -84,21 +83,22 @@ export function handedFrom(machines: readonly Machine[]): Listed[] {
 }
 
 /** The host of `file` that is the machine at `door`, or the one that
- * proved `hostKey`, by its name; none where none is. One machine is one
+ * proved `hostKey`; none where none is. One machine is one
  * host: a key another host proved is that machine, by another address,
  * and one joined through its relay proved it by its name. */
 export function addedAs(
   file: readonly Listed[],
   door: string,
   hostKey: string,
-  run: Run,
-  proved = provedKept(run)
-): string | undefined {
-  const holder = proved[hostKey]
-  return file.find(
-    (one) =>
-      one.door === door || (holder !== undefined && whereOf(one) === holder)
-  )?.name
+  proved: Record<string, string>,
+  last = provedLast(proved)
+): Listed | undefined {
+  const by = proved[hostKey]
+  // What a row goes by first: its name can be another's ssh address.
+  return (
+    file.find((one) => one.door === door || (by && whereOf(one) === by)) ??
+    file.find((one) => by && isKeptBy(one, by, last))
+  )
 }
 
 /** The name each machine handed was given, by its host key, with the name
@@ -122,12 +122,17 @@ export function joinedOf(
   for (const key of named.keys()) if (!now.has(key)) named.delete(key)
   if (handed.length === 0) return { hosts: [...file], handedAs }
   const proved = provedKept(run)
+  const last = provedLast(proved)
   const taken: { name?: unknown }[] = [...file]
   const more = handed.flatMap((one) => {
     const { name, door, handed: at } = one
-    const row = addedAs(file, door ?? "", at?.hostKey ?? "", run, proved)
-    if (row !== undefined) {
-      if (at) handedAs.set(row, at)
+    const row = addedAs(file, door ?? "", at?.hostKey ?? "", proved, last)
+    if (row) {
+      // Of two that proved its ssh address, the one that did so last is
+      // there. A door proves none anew: the last handed is.
+      const its = handedAs.get(row.name)?.hostKey
+      if (at && !(row.ssh && its && last[row.ssh] === its))
+        handedAs.set(row.name, at)
       return []
     }
     const free = (one: string) => !taken.some((other) => other.name === one)

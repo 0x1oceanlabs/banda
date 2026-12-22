@@ -1,7 +1,7 @@
 /**
  * A machine joins where the window asked first (ADR 0152, decision 1).
  * Keep that answer until the page returns the device ID it received.
- * Hosts owns the list and checks it before a dial, before asking at the
+ * Hosts owns the list, and it is checked before a dial, before asking at the
  * door and as the page returns the pairing (#5056).
  */
 import { hostname } from "node:os"
@@ -17,31 +17,87 @@ import { Effect } from "effect"
 import {
   cleaned,
   DEVICE,
+  type Door,
   HOST_KEY,
   isDoor,
   lineAt,
+  type Link,
   RELAY,
   type Run,
 } from "./routes"
 
+type Row = HostEntry & { link: Pick<Link, "state"> }
+
 export function invitations(
   run: Run,
-  adding: (
+  /** The host that is the machine at a door or of a host key, as it is
+   * kept and as it is handed now. */
+  listed: (
     door: string,
-    hostKey: string,
-    invited: boolean,
-    answer?: { was?: string; device: string }
-  ) => Effect.Effect<HostEntry | undefined, Refused>
+    hostKey: string
+  ) => Effect.Effect<
+    | {
+        name: string
+        row?: Row
+        at?: Door
+        /** The key its ssh address proved last, or it was handed with. */
+        hostKey?: string
+        /** Whether it is a row of `hosts.toml`, not only handed. */
+        filed: boolean
+      }
+    | undefined
+  >
 ) {
   const { key, times } = run
   // A door answers for one machine, a relay for many. Each key
-  // found there can join once. A second invitation also remembers
-  // the row it renews and the ID that was removed there.
-  type Renewal = { name: string; device?: string }
+  // found there can join once. One asked by an invitation can renew
+  // a row: it remembers which, and how that was handed then.
+  type Renewal = { row: Row; was?: Door; filed: boolean }
+  type Asked = { invited: boolean; again?: Renewal }
   const found = new Map<
     string,
-    { relayed: boolean; keys: Map<string, Renewal | undefined> }
+    { relayed: boolean; keys: Map<string, Asked> }
   >()
+
+  /** Refuse a duplicate before dialling or spending an invitation.
+   * A link from the machine of a row that is not reached renews its
+   * pairing in that row (#5166): the relay does not say whether that
+   * machine removed this device, and one it still has is answered with
+   * the ID it has. The row is that machine's by its key, never by its
+   * address. With the `device` it got, `asked` is answered. */
+  const adding = (
+    door: string,
+    hostKey: string,
+    asked: Asked,
+    device?: string
+  ): Effect.Effect<Renewal | undefined, Refused> =>
+    Effect.gen(function* () {
+      const host = yield* listed(door, hostKey)
+      if (!host) return
+      const { name, filed } = host
+      // What another machine was handed is none of this one's.
+      const at = host.at?.hostKey === hostKey ? host.at : undefined
+      // The row this very asking renews is known since the door was
+      // asked: the list may say less of it as it changes.
+      const again = asked.again?.row.name === name ? asked.again : undefined
+      const row = host.row ?? again?.row
+      // Known by no key for a moment, it is the one it was then.
+      const its = host.hostKey ? host.hostKey === hostKey : again !== undefined
+      // The list can carry the new pairing before the page returns it:
+      // only that very ID can finish this join. A row live by now, or
+      // not handed for a moment as this machine's engine starts, takes
+      // it too: the invitation is used.
+      const was = asked.again?.was
+      const takes =
+        device === undefined
+          ? row && NOT_THERE.has(row.link.state)
+          : !at || !was || at.device === was.device || at.device === device
+      if (asked.invited && row && its && takes)
+        return { row, was: at ?? was, filed }
+      return yield* new Refused({
+        message: `That machine is added already: it is ${name}.`,
+      })
+    })
 
   return {
     doors: () =>
@@ -80,7 +136,7 @@ export function invitations(
         if (relayed && linked !== undefined) {
           // Asked before the dial, which starts that machine's
           // connection anew, as a go would.
-          yield* adding(door, linked, true)
+          yield* adding(door, linked, { invited: true })
           // By the pass its secret makes, which this device is
           // let in by before it is paired there (#4960).
           const dialled = yield* run.dial(linked, door, {
@@ -123,19 +179,14 @@ export function invitations(
         // Said before this device asks there: an asking allowed, or
         // an invitation used, for a machine that is added already
         // would be spent on nothing.
-        const again = yield* adding(door, hostKey, linked !== undefined)
+        const asked = { invited: linked !== undefined }
+        const again = yield* adding(door, hostKey, asked)
         let seen = found.get(door)
         if (!relayed || !seen?.relayed) {
           seen = { relayed, keys: new Map() }
           found.set(door, seen)
         }
-        seen.keys.set(
-          hostKey,
-          again && {
-            name: again.name,
-            device: run.deviceAt(again.name, hostKey),
-          }
-        )
+        seen.keys.set(hostKey, { ...asked, again })
         return {
           name,
           hostKey,
@@ -145,6 +196,8 @@ export function invitations(
         }
       }),
 
+    /** Ends what `door` asked: what it renews, none for a new machine,
+     * and whether that went through a relay. */
     take: (door: string, hostKey: string, device: string) =>
       Effect.gen(function* () {
         const refuse = (message: string) => new Refused({ message })
@@ -152,29 +205,37 @@ export function invitations(
           return yield* refuse("That is no door and host key of Banda's.")
         if (!DEVICE.test(device))
           return yield* refuse("That is no device of a machine's.")
-        const again = found.get(door)?.keys.get(hostKey)
-        const row = yield* adding(
+        const asked = found.get(door)?.keys.get(hostKey)
+        const now = yield* adding(
           door,
           hostKey,
-          again !== undefined,
-          again && { was: again.device, device }
+          asked ?? { invited: false },
+          device
         )
         const at = found.get(door)
-        if (
-          !at ||
-          !at.keys.has(hostKey) ||
-          at.keys.get(hostKey) !== again ||
-          again?.name !== row?.name
-        )
+        if (!at || !asked || at.keys.get(hostKey) !== asked)
           return yield* refuse(
             `Banda joins a machine where it asked first: ask at ${door} again.`
           )
         at.keys.delete(hostKey)
         if (at.keys.size === 0) found.delete(door)
-        return { row, relayed: at.relayed }
+        // A row of the file removed meanwhile stays removed. A machine only
+        // handed has none while this machine's engine starts: the one it
+        // had as it was asked is renewed.
+        const then = asked.again?.filed ? undefined : asked.again
+        return { renews: now ?? then, relayed: at.relayed }
       }),
   }
 }
+
+/** The states of a row an invitation renews: its machine does not let
+ * this device in, or is not reached. One stopped waits for Start. */
+const NOT_THERE = new Set<Link["state"]>([
+  "away",
+  "refused",
+  "connecting",
+  "signin",
+])
 
 /** How long the first answer through a relay may take: the engine dials
  * the machine first. */

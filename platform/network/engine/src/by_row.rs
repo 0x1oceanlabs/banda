@@ -3,11 +3,11 @@
 //! roads (`holding.rs`), and what a go of it comes to.
 
 use crate::bringing::{Not, SSH_FIRST, Waits, row_of};
-use crate::going::{Gone, HELD_LONG, Hello, Reach, Welcomed};
+use crate::going::{Gone, HELD_LONG, Hello, Left, Reach, Welcomed};
 use crate::holding::Held;
 use crate::ssh::{Line, Signs};
 use crate::{Paired, Seed};
-use banda_kernel::Code;
+use banda_kernel::{Code, DeviceId, Refusal};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
@@ -60,6 +60,8 @@ pub(crate) enum Came {
         session: Box<dyn Welcomed>,
     },
     Revoked {
+        /// The device ssh's row said hello as, and when.
+        device: DeviceId,
         asked: Instant,
         why: String,
     },
@@ -148,7 +150,7 @@ impl ByRow {
 
     /// What the window hears when no road is live. A door's refusal
     /// stands if ssh could not reach the machine. Where both refuse,
-    /// keep the signed removal a new invitation needs (#5056).
+    /// keep the signed removal, which a new invitation ends (#5056).
     pub(crate) fn says(&self, held: Held) -> Held {
         // After the forward confirmed a removal there is no ssh in
         // progress. A later change of record still says the refusal.
@@ -220,6 +222,22 @@ impl ByRow {
         self.due = Some(Instant::now() + wait);
     }
 
+    /// Its go ended with a removal, and the hold went on by a pairing
+    /// handed since, to `went`. Where that is neither live nor refused, ssh
+    /// goes again too: after its wait, or at once as the Person asked
+    /// meanwhile; and what it came to is said until then.
+    pub(crate) fn goes_on(&mut self, went: &Result<Left, Refusal>) {
+        let reach = match went {
+            Ok((Reach::Live { .. } | Reach::Refused { .. }, _)) => return,
+            Ok((reach, _)) => reach.clone(),
+            Err(no) => Reach::Away {
+                why: no.message.clone(),
+            },
+        };
+        self.word = Some(Held::of(reach));
+        self.due = Some(Instant::now() + self.waits.next());
+    }
+
     /// Lets go of a go on its way: another road is live.
     pub(crate) fn rests(&mut self) {
         (self.going, self.line) = (None, None);
@@ -231,6 +249,16 @@ impl ByRow {
     pub(crate) fn pends(&mut self) {
         let task = tokio::spawn(std::future::pending());
         let link = watch::channel(Some("https://login.tailscale.com/a/1".to_owned())).1;
+        self.others_first = false;
+        self.going = Some(Going { task, link });
+    }
+
+    /// A go by ssh that comes to `came`, for a test of what the hold does
+    /// after it.
+    #[cfg(test)]
+    pub(crate) fn comes(&mut self, came: Came) {
+        let task = tokio::spawn(std::future::ready(Ok(came)));
+        let link = watch::channel(None).1;
         self.others_first = false;
         self.going = Some(Going { task, link });
     }
@@ -416,6 +444,7 @@ impl Go {
                     // removal, never a conflict from devices add.
                     Err(not) if matches!(gone, Gone::Refused(_)) => {
                         return Ok(Came::Revoked {
+                            device: machine.device,
                             asked,
                             why: not.why(),
                         });
@@ -427,6 +456,7 @@ impl Go {
             match gone {
                 Gone::Refused(refusal) => {
                     return Ok(Came::Revoked {
+                        device: machine.device,
                         asked,
                         why: refusal.message,
                     });
@@ -450,7 +480,6 @@ impl Go {
 mod tests {
     use super::*;
     use crate::bringing::REFUSED_WAITS;
-    use banda_kernel::Refusal;
 
     /// The last road of a hold, for which row `arc` was asked `starts`
     /// times to be started; no ssh runs here, as this engine starts none.
@@ -614,6 +643,7 @@ mod tests {
         row.others_first = false;
         let why = "removed".to_owned();
         let answer = Came::Revoked {
+            device: DeviceId::new(),
             asked: Instant::now(),
             why: why.clone(),
         };

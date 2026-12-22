@@ -231,6 +231,10 @@ relay's words, with this device's key in the hex the relay's list
 takes, to copy: once it is on the list, a new invitation is asked for.
 Banda's relay keeps no such list by hand: refused there, the window says
 what to do and shows no key.
+An invitation of a machine that is listed already renews its pairing in
+its row, which keeps its name, its roads and its ssh settings, where the
+machine is away or refuses this device; that of one live, or stopped
+from here, is refused, and is not used (#5166).
 The machine is then handed to this device on this machine's engine,
 which keeps its pairing, and written with that `relay` alone, by the
 name its door says, and reached through it. Once it is in, the engine

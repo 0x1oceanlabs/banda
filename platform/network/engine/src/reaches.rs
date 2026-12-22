@@ -31,6 +31,12 @@ pub(crate) enum Attempt {
     Normal,
     Retry,
     Rejoin,
+    /// The same go once more, by another pairing handed, as the door
+    /// refused the last one (`Paired::goes_on`). That machine makes the
+    /// IDs by its clock: whether this one is `newer`.
+    Renewed {
+        newer: bool,
+    },
 }
 
 impl Attempt {
@@ -122,7 +128,8 @@ impl Reaches {
                 let since = same.and_then(|was| was.live_since);
                 (aways, None, since.or_else(|| Some(Instant::now())))
             }
-            _ => (0, None, None),
+            // A go on by another pairing takes up its count of aways.
+            _ => (aways_after(was.as_ref()), None, None),
         };
         let now = State {
             reach: reach.clone(),
@@ -247,23 +254,27 @@ impl Reaches {
     /// before, put back where the go is let go of before it ends. Else the
     /// state that holds the go back, with no dial: another go on its way
     /// there, a refusal, or an away still waiting. The Person asking
-    /// again (`retry`) passes the last two, and the wait starts anew.
+    /// again (`Retry`, `Rejoin`) and a go on by another pairing (`Renewed`)
+    /// pass the last two; only the Person's starts the wait anew.
     pub(crate) fn going(&self, at: At, attempt: Attempt) -> Result<Going<'_>, Reach> {
-        let retry = attempt != Attempt::Normal;
+        let passes = attempt != Attempt::Normal;
         let mut held = self.0.held.lock().unwrap();
         let was = held.get(&at).cloned();
         if let Some(was) = &was {
             let waits = was.until.is_some_and(|until| until > Instant::now());
             match was.reach {
                 Reach::Connecting => return Err(Reach::Connecting),
-                Reach::Refused { .. } if !retry => return Err(was.reach.clone()),
-                Reach::Away { .. } if !retry && waits => return Err(was.reach.clone()),
+                Reach::Refused { .. } if !passes => return Err(was.reach.clone()),
+                Reach::Away { .. } if !passes && waits => return Err(was.reach.clone()),
                 _ => {}
             }
         }
         let connecting = State {
             reach: Reach::Connecting,
-            aways: if retry { 0 } else { aways_after(was.as_ref()) },
+            aways: match attempt {
+                Attempt::Retry | Attempt::Rejoin => 0,
+                Attempt::Normal | Attempt::Renewed { .. } => aways_after(was.as_ref()),
+            },
             until: None,
             live_since: None,
         };
@@ -291,8 +302,19 @@ pub(crate) struct Going<'a> {
 }
 
 impl Going<'_> {
-    /// An unconfirmed new pairing cannot undo the door's refusal.
-    pub(crate) fn end(mut self, reach: Reach) -> Reach {
+    /// An unconfirmed new pairing cannot undo the door's refusal. Another
+    /// ID handed there, which the door does not take either (`unknown`),
+    /// or an older one that did not get in, leaves what the last go came
+    /// to, and its wait.
+    pub(crate) fn end(mut self, reach: Reach, unknown: bool) -> Reach {
+        if let Attempt::Renewed { newer } = self.attempt
+            && (unknown || !newer)
+            && !matches!(reach, Reach::Live { .. })
+            && let Some(was) = &self.was
+        {
+            // Put back as this go is let go of.
+            return was.reach.clone();
+        }
         self.ended = true;
         let before = self.was.take().map(|one| one.reach);
         let reach = match (self.attempt, before, reach) {

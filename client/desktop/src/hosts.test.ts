@@ -31,7 +31,14 @@ import {
   setIn,
   setOf,
 } from "./hosts-file"
-import { type Listed, NOT_FOUND_YET, ownOf, type Times } from "./routes"
+import { provedAlong, provedBy, provedLast } from "./proved"
+import {
+  type Listed,
+  NOT_FOUND_YET,
+  ownOf,
+  type Run,
+  type Times,
+} from "./routes"
 import { terminalArgs } from "./ssh"
 import type { DeviceKey } from "./key"
 import { Program } from "./program"
@@ -1247,35 +1254,48 @@ it.live(
   "a machine brought that says the host key another row proved here is refused, though this machine's engine does not know that row yet, and nothing of it is kept",
   () =>
     Effect.gen(function* () {
-      const fake = fakeHosts()
-      const proved = join(fake.dir, "host-keys.json")
-      const doors = join(fake.dir, "host-doors.json")
-      writeFileSync(proved, JSON.stringify({ [HOST_KEY]: "arc" }))
-      const rows = `${DEVBOX_TOML}\n[[hosts]]\nname = "arc"\nssh = "arc"\n`
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        yield* until(() =>
-          fake.engine.asks.some((one) => one.name === "devbox")
-        )
-        yield* reaches((host) => host.state === "refused")
-        const [devbox] = yield* hosts.current
-        expect(devbox).toMatchObject({
-          name: "devbox",
-          state: "refused",
-          why: ANOTHERS,
-        })
-        expect(yield* hosts.addressNow("devbox")).toBeUndefined()
-        expect(existsSync(doors) && readFileSync(doors, "utf8")).not.toContain(
-          "devbox"
-        )
-        // Let go of meanwhile, and asked again, as the other row may go.
-        const asks = () =>
-          fake.engine.asks.filter((one) => one.name === "devbox").length
-        yield* until(() => asks() > 1)
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(hostsOn(fake, { refused: 50 }, rows, KEY, proved))
+      const door = "https://arc.example"
+      // Kept by its door too, as before it was given that ssh address.
+      const relayed = DEVBOX_TOML.replace(
+        `ssh = "devbox"`,
+        `ssh = "box"\nrelay = "https://relay.example.net"`
       )
+      for (const [by, row, says] of [
+        ["arc", `ssh = "arc"`, DEVBOX_TOML],
+        [door, `ssh = "nowhere"\ndoor = "${door}"`, DEVBOX_TOML],
+        // By its address, which is the name of the one that says it.
+        ["devbox", `ssh = "devbox"`, relayed],
+      ] as const) {
+        const fake = fakeHosts()
+        const proved = join(fake.dir, "host-keys.json")
+        const doors = join(fake.dir, "host-doors.json")
+        writeFileSync(proved, JSON.stringify({ [HOST_KEY]: by }))
+        const rows = `${says}\n[[hosts]]\nname = "arc"\n${row}\n`
+        yield* Effect.gen(function* () {
+          const hosts = yield* Hosts
+          yield* until(() =>
+            fake.engine.asks.some((one) => one.name === "devbox")
+          )
+          yield* reaches((host) => host.state === "refused")
+          const [devbox] = yield* hosts.current
+          expect(devbox).toMatchObject({
+            name: "devbox",
+            state: "refused",
+            why: ANOTHERS,
+          })
+          expect(yield* hosts.addressNow("devbox")).toBeUndefined()
+          expect(
+            existsSync(doors) && readFileSync(doors, "utf8")
+          ).not.toContain("devbox")
+          // Let go of meanwhile, and asked again, as the other row may go.
+          const asks = () =>
+            fake.engine.asks.filter((one) => one.name === "devbox").length
+          yield* until(() => asks() > 1)
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(hostsOn(fake, { refused: 50 }, rows, KEY, proved))
+        )
+      }
     }),
   20_000
 )
@@ -2252,7 +2272,7 @@ it.live(
 )
 
 it.live(
-  "a second invitation can pair a removed window again in the same row, only for the machine whose door revoked it",
+  "a second invitation pairs a window again in the same row, whether its machine's door revoked it or only the relay refused it",
   () =>
     Effect.gen(function* () {
       const door = yield* doorOf(HOST_KEY)
@@ -2295,11 +2315,10 @@ relay = "${relay}"
           const link = invitedBy(HOST_KEY)
           const bare = yield* Effect.flip(hosts.door(direct))
           expect(bare.message).toContain("added already")
-          if (!removed) {
-            const no = yield* Effect.flip(hosts.door(at, link))
-            expect(no.message).toContain("added already")
-            return
-          }
+          const others = yield* Effect.flip(
+            hosts.door(relay, invitedBy("b".repeat(43)))
+          )
+          expect(others.message).not.toContain("added already")
           yield* hosts.door(at, link)
           const machine = {
             name: "New name",
@@ -2342,7 +2361,7 @@ relay = "${relay}"
             ])
           }
           const row = yield* hosts.join(machine, Effect.die("a new row"))
-          expect(row.name).toBe("arc")
+          expect(row).toMatchObject({ name: "arc", renewed: true })
           expect(roads.get(HOST_KEY)?.handedDevice).toBe("second")
           yield* Deferred.succeed(answer, undefined)
           yield* reaches((host) => host.state === "live")
@@ -2359,6 +2378,597 @@ relay = "${relay}"
         }).pipe(
           Effect.scoped,
           Effect.provide(hostsOn(fake, {}, toml, KEY, proved, dial, roads))
+        )
+      }
+    }).pipe(Effect.scoped),
+  20000
+)
+
+it.live(
+  "an invitation of a machine that is away renews its row, and is not wasted where the row comes back live or is first handed meanwhile; a row another machine's door took the address of is not that machine's (#5166)",
+  () =>
+    Effect.gen(function* () {
+      const door = yield* doorOf(HOST_KEY)
+      const direct = `http://127.0.0.1:${(door.address() as AddressInfo).port}`
+      const relay = yield* relayOf
+      const roads: Roads = new Map([[HOST_KEY, { relay }]])
+      let there = false
+      const dial = (_key: string, _relay: string, by?: DialBy) =>
+        Effect.succeed(
+          there || by?.pass
+            ? { port: Number(new URL(direct).port) }
+            : { refused: "away" }
+        )
+      const fake = fakeHosts()
+      const proved = join(fake.dir, "host-keys.json")
+      writeFileSync(proved, JSON.stringify({ [HOST_KEY]: "arc" }))
+      const toml = `[[hosts]]
+name = "arc"
+relay = "${relay}"
+`
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        const said = [
+          { name: "arc", host_key: HOST_KEY, device: "first", relay },
+        ]
+        yield* hosts.hand(said)
+        yield* reaches((host) => host.state === "refused")
+        yield* hosts.door(relay, invitedBy(HOST_KEY))
+        there = true
+        yield* hosts.start("arc")
+        yield* reaches((host) => host.state === "live")
+        // The machine had this device still, and says the ID it has.
+        const row = yield* hosts.join(
+          { name: "arc", hostKey: HOST_KEY, device: "first", door: relay },
+          Effect.die("a new row")
+        )
+        expect(row.name).toBe("arc")
+        expect(roads.get(HOST_KEY)?.handedDevice).toBe("first")
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, toml, KEY, proved, dial, roads))
+      )
+      // Pasted as Banda starts, before its engine said what it was handed.
+      there = false
+      const early = fakeHosts()
+      const known = join(early.dir, "host-keys.json")
+      writeFileSync(known, JSON.stringify({ [HOST_KEY]: "arc" }))
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* hosts.door(relay, invitedBy(HOST_KEY))
+        yield* hosts.hand([
+          { name: "arc", host_key: HOST_KEY, device: "first", relay },
+        ])
+        const row = yield* hosts.join(
+          { name: "arc", hostKey: HOST_KEY, device: "second", door: relay },
+          Effect.die("a new row")
+        )
+        expect(row.name).toBe("arc")
+        expect(roads.get(HOST_KEY)?.handedDevice).toBe("second")
+        // And the reverse: its engine starts again as the page asks there.
+        yield* hosts.hand([])
+        yield* hosts.hand([
+          { name: "arc", host_key: HOST_KEY, device: "second", relay },
+        ])
+        yield* reaches((host) => host.state !== "live")
+        yield* hosts.door(relay, invitedBy(HOST_KEY))
+        yield* hosts.hand([])
+        yield* hosts.join(
+          { name: "arc", hostKey: HOST_KEY, device: "third", door: relay },
+          Effect.die("a new row")
+        )
+        expect(roads.get(HOST_KEY)?.handedDevice).toBe("third")
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(early, {}, toml, KEY, known, dial, roads))
+      )
+      // The row at this address is of a machine that proved another key.
+      const other = fakeHosts()
+      const keys = join(other.dir, "host-keys.json")
+      // Nor is it where its address was this machine's before the other's.
+      for (const before of [{}, { [HOST_KEY]: direct }]) {
+        writeFileSync(
+          keys,
+          JSON.stringify({ ...before, ["b".repeat(43)]: direct })
+        )
+        yield* Effect.gen(function* () {
+          const hosts = yield* Hosts
+          const no = yield* Effect.flip(hosts.door(direct, invitedBy(HOST_KEY)))
+          expect(no.message).toContain("added already")
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            hostsOn(
+              other,
+              {},
+              `[[hosts]]\nname = "old"\ndoor = "${direct}"\n`,
+              KEY,
+              keys
+            )
+          )
+        )
+      }
+    }).pipe(Effect.scoped),
+  20000
+)
+
+it.live(
+  "a row reached through its relay that is given an ssh address stays that machine's one row, and is renewed there (#5194, #5166)",
+  () =>
+    Effect.gen(function* () {
+      const relay = yield* relayOf
+      const door = yield* doorOf(HOST_KEY)
+      const { port } = door.address() as AddressInfo
+      let there = true
+      const dial = (_key: string, _relay: string, by?: DialBy) =>
+        Effect.sync(() =>
+          there || by?.pass ? { port } : { refused: "not let in" }
+        )
+      const roads: Roads = new Map([[HOST_KEY, { relay }]])
+      const fake = fakeHosts({ brings: [[awayBy("ssh could not reach it")]] })
+      const file = join(fake.dir, "hosts.toml")
+      const proved = join(fake.dir, "host-keys.json")
+      // Another machine was at that address before.
+      const before = { [HOST_KEY]: "arc", ["b".repeat(43)]: "nowhere" }
+      writeFileSync(proved, JSON.stringify(before))
+      const toml = `[[hosts]]\nname = "arc"\nrelay = "${relay}"\n`
+      const handed = { name: "Arc", host_key: HOST_KEY, relay, device: "first" }
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* hosts.hand([handed])
+        yield* reaches((host) => host.state === "live")
+        there = false
+        yield* hosts.set("arc", { ssh: "nowhere" })
+        const row = yield* reaches((host) => host.state === "refused")
+        const its = { name: "arc", ssh: "nowhere", hostKey: HOST_KEY }
+        expect(row).toMatchObject({ ...its, handed: true })
+        expect((yield* hosts.current).map(({ name }) => name)).toEqual(["arc"])
+        // That address proved nothing yet.
+        const kept: unknown = JSON.parse(readFileSync(proved, "utf8"))
+        expect(kept).toEqual({ [HOST_KEY]: "arc" })
+        const text = readFileSync(file, "utf8")
+        yield* hosts.door(relay, invitedBy(HOST_KEY))
+        const join = { name: "Arc", hostKey: HOST_KEY, device: "second" }
+        const entry = yield* hosts.join(
+          { ...join, door: relay },
+          Effect.die("a new row")
+        )
+        expect(entry).toEqual({
+          name: "arc",
+          ssh: "nowhere",
+          relay,
+          renewed: true,
+        })
+        expect(roads.get(HOST_KEY)?.handedDevice).toBe("second")
+        yield* hosts.hand([{ ...handed, device: "second" }])
+        expect(yield* hosts.current).toMatchObject([its])
+        expect(readFileSync(file, "utf8")).toBe(text)
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, toml, KEY, proved, dial, roads))
+      )
+    }).pipe(Effect.scoped),
+  20000
+)
+
+it.live(
+  "a row whose ssh reaches another machine now is that one's to renew, and not the one's still handed there (#5166)",
+  () =>
+    Effect.gen(function* () {
+      const NOW = "b".repeat(43)
+      const relay = yield* relayOf
+      const ports = new Map<string, number>()
+      for (const key of [HOST_KEY, NOW])
+        ports.set(key, ((yield* doorOf(key)).address() as AddressInfo).port)
+      const dials: string[] = []
+      const dial = (key: string, _relay: string, by?: DialBy) =>
+        Effect.sync(() => {
+          if (by?.pass) dials.push(key)
+          return by?.pass ? { port: ports.get(key)! } : { refused: "away" }
+        })
+      const roads: Roads = new Map([[NOW, {}]])
+      const fake = fakeHosts({ brings: [[awayBy("ssh could not reach it")]] })
+      const proved = join(fake.dir, "host-keys.json")
+      writeFileSync(
+        proved,
+        JSON.stringify({ [HOST_KEY]: "devbox", [NOW]: "devbox" })
+      )
+      const door = "https://before.example"
+      const toml = `${DEVBOX_TOML}door = "${door}"\n`
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        const other = {
+          name: "devbox",
+          host_key: HOST_KEY,
+          device: "first",
+          door,
+        }
+        yield* hosts.hand([other])
+        yield* reaches((host) => host.state !== "live")
+        const no = yield* Effect.flip(hosts.door(relay, invitedBy(HOST_KEY)))
+        expect(no.message).toContain("added already")
+        expect(dials).toEqual([])
+        yield* hosts.door(relay, invitedBy(NOW))
+        const joining = yield* Effect.forkScoped(
+          hosts.join(
+            { name: "Devbox", hostKey: NOW, device: "second", door: relay },
+            Effect.die("a new row")
+          )
+        )
+        yield* until(() => roads.get(NOW)?.handedDevice === "second")
+        const now = { name: "devbox", host_key: NOW, device: "second", relay }
+        yield* hosts.hand([now, other])
+        expect(yield* Fiber.join(joining)).toMatchObject({
+          name: "devbox",
+          ssh: "devbox",
+        })
+        // By its own roads, none of the other's, though the row has one.
+        expect(roads.get(NOW)).toMatchObject({ handedDevice: "second", relay })
+        expect(roads.get(NOW)?.door).toBeUndefined()
+        // The row shown is the one removed, whichever it was handed as.
+        yield* hosts.hand([other])
+        const [shown] = yield* hosts.current
+        yield* hosts.remove("devbox", () => Effect.void, shown!.hostKey)
+        const text = readFileSync(join(fake.dir, "hosts.toml"), "utf8")
+        expect(text).not.toContain("devbox")
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, toml, KEY, proved, dial, roads))
+      )
+    }).pipe(Effect.scoped),
+  20000
+)
+
+it.live(
+  "a row whose ssh address is taken off takes the key proved there along, but where its door is another machine's (#5194)",
+  () =>
+    Effect.gen(function* () {
+      const NOW = "b".repeat(43)
+      const door = "https://devbox.example"
+      const toml = `[[hosts]]\nname = "devbox"\nssh = "ssh"\ndoor = "${door}"\n`
+      const other = {
+        name: "Devbox",
+        host_key: HOST_KEY,
+        device: "first",
+        door,
+      }
+      for (const [handed, before, after] of [
+        [[], { [NOW]: "ssh" }, { [NOW]: door }],
+        [[{ ...other, host_key: NOW }], { [NOW]: "ssh" }, { [NOW]: door }],
+        // Its door is another machine's: the ssh address was a mistake.
+        [[other], { [NOW]: "ssh" }, { [NOW]: "ssh" }],
+        [
+          [],
+          { [HOST_KEY]: door, [NOW]: "ssh" },
+          { [HOST_KEY]: door, [NOW]: "ssh" },
+        ],
+      ] as const) {
+        const fake = fakeHosts({ brings: [[awayBy("ssh is away")]] })
+        const proved = join(fake.dir, "host-keys.json")
+        writeFileSync(proved, JSON.stringify(before))
+        yield* Effect.gen(function* () {
+          const hosts = yield* Hosts
+          yield* hosts.hand([...handed])
+          yield* hosts.set("devbox", { ssh: "" })
+          const kept: unknown = JSON.parse(readFileSync(proved, "utf8"))
+          expect(kept).toEqual(after)
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(hostsOn(fake, {}, toml, KEY, proved))
+        )
+      }
+    }).pipe(Effect.scoped),
+  20000
+)
+
+it.live(
+  "a row written by hand stays its machine's one row where an invitation renews it at another door (#5166)",
+  () =>
+    Effect.gen(function* () {
+      const answers = yield* doorOf(HOST_KEY)
+      const door = `http://127.0.0.1:${(answers.address() as AddressInfo).port}`
+      const before = "https://before.example"
+      const toml = `[[hosts]]\nname = "arc"\ndoor = "${before}"\n`
+      const at = { name: "Arc", host_key: HOST_KEY }
+      const fake = fakeHosts()
+      const proved = join(fake.dir, "host-keys.json")
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* hosts.hand([{ ...at, door: before, device: "first" }])
+        yield* hosts.door(door, invitedBy(HOST_KEY))
+        const entry = yield* hosts.join(
+          { name: "Arc", hostKey: HOST_KEY, device: "second", door },
+          Effect.die("a new row")
+        )
+        expect(entry.name).toBe("arc")
+        yield* hosts.hand([{ ...at, door, device: "second" }])
+        const rows = (yield* hosts.current).map(({ name, handed }) => ({
+          name,
+          handed,
+        }))
+        expect(rows).toEqual([{ name: "arc", handed: true }])
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, toml, KEY, proved))
+      )
+    }).pipe(Effect.scoped),
+  20000
+)
+
+it.effect(
+  "an address is of the machine that proved its key there last, one that came back too (#5166)",
+  () =>
+    Effect.gen(function* () {
+      const row = { name: "devbox", ssh: "devbox" }
+      const run = {
+        provedHere: {},
+        reached: Effect.succeed([row]),
+        claimed: () => Effect.void,
+      } as unknown as Run
+      for (const key of ["first", "second", "first"]) {
+        expect(yield* provedBy(row, key, run)).toBe(true)
+        expect(provedLast(run.provedHere)["devbox"]).toBe(key)
+      }
+      // One this device was handed too.
+      const handed = { hostKey: "second", device: "here" }
+      expect(yield* provedBy({ ...row, handed }, "second", run)).toBe(true)
+      expect(provedLast(run.provedHere)["devbox"]).toBe("second")
+      const third = { ...handed, hostKey: "third" }
+      const as = { ...row, handed: third }
+      expect(yield* provedBy(as, "third", run)).toBe(true)
+      expect(provedLast(run.provedHere)["devbox"]).toBe("third")
+    })
+)
+
+it.effect(
+  "a key kept by a row's name is free once that row's ssh address proved another (#5194)",
+  () =>
+    Effect.gen(function* () {
+      const relay = "https://relay.example.net"
+      const arc = { name: "arc", ssh: "box", relay }
+      const real = { name: "arc-2", ssh: "real" }
+      const run = {
+        provedHere: { first: "arc" },
+        reached: Effect.succeed([arc, real]),
+        claimed: () => Effect.void,
+      } as unknown as Run
+      expect(yield* provedBy(real, "first", run)).toBe(false)
+      expect(yield* provedBy(arc, "second", run)).toBe(true)
+      expect(yield* provedBy(real, "first", run)).toBe(true)
+      expect(provedLast(run.provedHere)).toEqual({
+        box: "second",
+        real: "first",
+      })
+    })
+)
+
+it.effect(
+  "an address given to a row forgets what was proved there, but not the key of a row by that name (#5194)",
+  () =>
+    Effect.gen(function* () {
+      const relay = "https://relay.example.net"
+      const arc = { name: "arc", relay }
+      const far = { name: "far", ssh: "far" }
+      for (const [was, ssh, after] of [
+        [arc, "box", { own: "arc", fars: "far" }],
+        // The usual alias: the row's own name.
+        [arc, "arc", { old: "box", own: "arc", fars: "far" }],
+        [far, "arc", { old: "box", own: "arc", fars: "far" }],
+      ] as const) {
+        const run = {
+          provedHere: { old: "box", own: "arc", fars: "far" },
+          reached: Effect.succeed([arc, far]),
+        } as unknown as Run
+        yield* provedAlong(was, { ...was, ssh }, [], run)
+        expect(run.provedHere).toEqual(after)
+      }
+    })
+)
+
+it.live(
+  "only the machine of a row renews it, by its key and while the row is not live: another's key is refused at its address, and by the same name it is a machine of its own (#5166)",
+  () =>
+    Effect.gen(function* () {
+      const OTHER = "b".repeat(43)
+      const ports = new Map<string, number>()
+      for (const key of [HOST_KEY, OTHER])
+        ports.set(key, ((yield* doorOf(key)).address() as AddressInfo).port)
+      const relay = yield* relayOf
+      const mine = `http://127.0.0.1:${ports.get(HOST_KEY)}`
+      const others = `http://127.0.0.1:${ports.get(OTHER)}`
+      let there = false
+      const dials: string[] = []
+      const dial = (key: string, _relay: string, by?: DialBy) =>
+        Effect.sync(() => {
+          if (by?.pass) dials.push(key)
+          return there || by?.pass
+            ? { port: ports.get(key)! }
+            : { refused: "away" }
+        })
+      const roads: Roads = new Map([[HOST_KEY, { relay }]])
+      // The row's address now answers with the other machine's key.
+      const toml = `[[hosts]]
+name = "arc"
+door = "${others}"
+relay = "${relay}"
+`
+      const fake = fakeHosts()
+      const file = join(fake.dir, "hosts.toml")
+      const proved = join(fake.dir, "host-keys.json")
+      writeFileSync(proved, JSON.stringify({ [HOST_KEY]: others }))
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* hosts.hand([
+          { name: "arc", host_key: HOST_KEY, device: "first", relay },
+        ])
+        yield* reaches((host) => host.state === "refused")
+        const before = yield* hosts.current
+        const kept = { ...roads.get(HOST_KEY) }
+        // Another key at the row's address: refused, nothing changed.
+        const no = yield* Effect.flip(hosts.door(others, invitedBy(OTHER)))
+        expect(no.message).toContain("added already: it is arc")
+        // One that says the row's key, where another answers.
+        const lies = yield* Effect.flip(hosts.door(others, invitedBy(HOST_KEY)))
+        expect(lies.message).toContain("not the machine that made")
+        // Another machine of the same name renews no row of this one.
+        yield* hosts.door(relay, invitedBy(OTHER))
+        expect(yield* hosts.current).toEqual(before)
+        expect(roads.get(HOST_KEY)).toEqual(kept)
+        const joining = yield* Effect.forkScoped(
+          hosts.join(
+            { name: "arc", hostKey: OTHER, device: "theirs", door: relay },
+            Effect.die("a relay's is handed by the window")
+          )
+        )
+        yield* until(() => roads.get(OTHER)?.handedDevice === "theirs")
+        yield* hosts.hand([
+          { name: "arc", host_key: HOST_KEY, device: "first", relay },
+          { name: "arc-2", host_key: OTHER, device: "theirs", relay },
+        ])
+        expect(yield* Fiber.join(joining)).toEqual({ name: "arc-2", relay })
+        expect(roads.get(HOST_KEY)).toEqual(kept)
+        expect(readFileSync(file, "utf8")).toContain(toml)
+        // The machine's own key renews the row.
+        yield* hosts.door(relay, invitedBy(HOST_KEY))
+        expect(dials).toEqual([OTHER, HOST_KEY])
+        const row = yield* hosts.join(
+          { name: "arc", hostKey: HOST_KEY, device: "second", door: relay },
+          Effect.die("a new row")
+        )
+        expect(row).toMatchObject({ name: "arc", door: others, renewed: true })
+        expect(roads.get(HOST_KEY)?.handedDevice).toBe("second")
+        // Live by one road, it takes none by any, and none is used.
+        there = true
+        yield* hosts.start("arc")
+        yield* reaches((host) => host.name === "arc" && host.state === "live")
+        for (const at of [relay, mine]) {
+          const live = yield* Effect.flip(hosts.door(at, invitedBy(HOST_KEY)))
+          expect(live.message).toContain("added already: it is arc")
+        }
+        expect(dials).toEqual([OTHER, HOST_KEY])
+        expect(roads.get(HOST_KEY)?.handedDevice).toBe("second")
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, toml, KEY, proved, dial, roads))
+      )
+    }).pipe(Effect.scoped),
+  20000
+)
+
+it.live(
+  "a row of hosts.toml removed while its invitation is asked does not come back with its settings (#5166)",
+  () =>
+    Effect.gen(function* () {
+      const relay = yield* relayOf
+      const door = yield* doorOf(HOST_KEY)
+      const { port } = door.address() as AddressInfo
+      const roads: Roads = new Map([[HOST_KEY, {}]])
+      const dial = (_key: string, _relay: string, by?: DialBy) =>
+        Effect.succeed(by?.pass ? { port } : { refused: "away" })
+      const fake = fakeHosts()
+      const proved = join(fake.dir, "host-keys.json")
+      writeFileSync(proved, JSON.stringify({ [HOST_KEY]: "arc" }))
+      const toml = `[[hosts]]\nname = "arc"\nrelay = "${relay}"\nbanda = "/opt/banda"\n`
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* hosts.door(relay, invitedBy(HOST_KEY))
+        yield* hosts.remove("arc", () => Effect.void)
+        const joining = yield* Effect.forkScoped(
+          hosts.join(
+            { name: "Arc", hostKey: HOST_KEY, device: "second", door: relay },
+            Effect.die("a relay's is handed by the window")
+          )
+        )
+        yield* until(() => roads.get(HOST_KEY)?.handedDevice === "second")
+        yield* hosts.hand([
+          { name: "arc", host_key: HOST_KEY, device: "second", relay },
+        ])
+        expect(yield* Fiber.join(joining)).toEqual({ name: "arc", relay })
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, toml, KEY, proved, dial, roads))
+      )
+    }).pipe(Effect.scoped),
+  20000
+)
+
+it.live(
+  "an invitation of a machine only handed is not wasted where this machine's engine starts meanwhile (#5166)",
+  () =>
+    Effect.gen(function* () {
+      const relay = yield* relayOf
+      const door = yield* doorOf(HOST_KEY)
+      const { port } = door.address() as AddressInfo
+      const dial = (_key: string, _relay: string, by?: DialBy) =>
+        Effect.succeed(by?.pass ? { port } : { refused: "away" })
+      const at = { host_key: HOST_KEY, door: "https://arc.example" }
+      const said = [{ ...at, name: "arc", device: "first", relay }]
+      for (const [before, after] of [
+        [said, []],
+        [[], said],
+      ]) {
+        const roads: Roads = new Map([[HOST_KEY, {}]])
+        yield* Effect.gen(function* () {
+          const hosts = yield* Hosts
+          yield* hosts.hand(before!)
+          yield* hosts.door(relay, invitedBy(HOST_KEY))
+          yield* hosts.hand(after!)
+          const joining = yield* Effect.forkScoped(
+            hosts.join(
+              { name: "Arc", hostKey: HOST_KEY, device: "second", door: relay },
+              Effect.die("a new row")
+            )
+          )
+          yield* until(() => roads.get(HOST_KEY)?.handedDevice === "second")
+          // That engine is up, and says its list.
+          yield* hosts.hand([{ ...said[0]!, device: "second" }])
+          expect((yield* Fiber.join(joining)).name).toBe("arc")
+          // The road its engine knew stays.
+          expect(roads.get(HOST_KEY)).toMatchObject({
+            handedDevice: "second",
+            door: at.door,
+            relay,
+          })
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            hostsOn(fakeHosts(), {}, "", KEY, undefined, dial, roads)
+          )
+        )
+      }
+    }).pipe(Effect.scoped),
+  20000
+)
+
+it.live(
+  "an invitation renews a row whose ssh waits for a sign-in, and none stopped from here (#5166)",
+  () =>
+    Effect.gen(function* () {
+      const door = yield* doorOf(HOST_KEY)
+      const at = `http://127.0.0.1:${(door.address() as AddressInfo).port}`
+      const connecting: Held = { reach: { state: "connecting" } }
+      for (const said of ["signin", "stopped"] as const) {
+        const fake = fakeHosts({
+          brings: [
+            [
+              said === "stopped"
+                ? STOPPED
+                : { ...connecting, sign_in: "https://login.tailscale.com/a/1" },
+            ],
+          ],
+        })
+        const proved = join(fake.dir, "host-keys.json")
+        writeFileSync(proved, JSON.stringify({ [HOST_KEY]: "devbox" }))
+        yield* Effect.gen(function* () {
+          const hosts = yield* Hosts
+          yield* reaches((host) => host.state === said)
+          const found = yield* Effect.result(
+            hosts.door(at, invitedBy(HOST_KEY))
+          )
+          expect(found._tag).toBe(said === "signin" ? "Success" : "Failure")
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(hostsOn(fake, {}, undefined, KEY, proved))
         )
       }
     }).pipe(Effect.scoped),
