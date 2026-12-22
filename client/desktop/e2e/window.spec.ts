@@ -5248,8 +5248,10 @@ test("Edit from here takes the Thread back to before a message, as in T3 Code, a
 
   // The pencil shows by Copy on hover or focus, and asks first.
   const edit = thread.getByRole("button", { name: "Edit from here" }).last()
-  await edit.focus()
+  // Enabled once its turn ended, then focused: a disabled one takes no
+  // focus, and the click finds it hidden (#5133).
   await expect(edit).toBeEnabled()
+  await edit.focus()
   await page.screenshot({ path: "test-results/edit-from-here.png" })
   await edit.click()
   const asking = page.getByRole("dialog", { name: "Edit from here?" })
@@ -5326,8 +5328,8 @@ test("an Edit whose answer is lost puts the message back in the composer once th
   await expect(pears).toBeVisible()
   const edit = async () => {
     const pencil = thread.getByRole("button", { name: "Edit from here" }).last()
-    await pencil.focus()
     await expect(pencil).toBeEnabled()
+    await pencil.focus()
     await pencil.click()
     await page
       .getByRole("dialog", { name: "Edit from here?" })
