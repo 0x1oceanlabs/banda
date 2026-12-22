@@ -25508,7 +25508,8 @@ async fn a_machine_with_no_such_harness_takes_no_thread_and_it_stays_where_it_wa
 #[cfg(unix)]
 #[tokio::test]
 async fn a_side_chat_forks_the_session_that_arrived_on_another_account() {
-    let (a, b, bin) = (
+    let (a, b, c, bin) = (
+        tempfile::tempdir().unwrap(),
         tempfile::tempdir().unwrap(),
         tempfile::tempdir().unwrap(),
         tempfile::tempdir().unwrap(),
@@ -25516,7 +25517,7 @@ async fn a_side_chat_forks_the_session_that_arrived_on_another_account() {
     let cli = fake_cli(bin.path());
     let account = |id: &str| {
         let mut entries = claude_entries(&cli, &[id], None);
-        // Both fake processes read the named replies of the session that moved.
+        // The fake processes share the named replies of the session that moved.
         entries[0].env.insert(
             "FAKE_AGENT_SESSIONS".into(),
             cli.with_extension("sessions").to_str().unwrap().into(),
@@ -25524,15 +25525,28 @@ async fn a_side_chat_forks_the_session_that_arrived_on_another_account() {
         Agents::new(Harnesses::new(entries))
     };
     let from = World::new_on(a.path(), account("claude-a"), "claude-a").await;
-    let to = World::new_on(b.path(), account("claude-b"), "claude-b").await;
+    let middle = World::new_on(b.path(), account("claude-b"), "claude-b").await;
+    let last = World::new_on(c.path(), account("claude-c"), "claude-c").await;
     let opened = from.kernel.project(from.project).await.unwrap();
     let sessions = opened.data().join("sessions/claude");
     std::fs::create_dir_all(&sessions).unwrap();
-    for running in [false, true] {
+    for (to, onward, running) in [
+        (&middle, None, false),
+        (&middle, None, true),
+        (&last, Some("arc"), false),
+        (&last, Some("arc"), true),
+        (&from, Some("m1pro"), true),
+    ] {
         let (task, (session, _)) = ask_session(&from, None).await;
         from.finish(Some(&task), "remember apples").await;
         std::fs::write(sessions.join(format!("{session}.jsonl")), "{}\n").unwrap();
-        move_across(&from, &to, &task).await.unwrap();
+        move_across(&from, &middle, &task).await.unwrap();
+        if let Some(machine) = onward {
+            // No turn ran on the middle account, so the reply still belongs to A.
+            move_across_named(&middle, to, &task, ["devbox", machine])
+                .await
+                .unwrap();
+        }
         if running {
             to.send(Some(&task), "please ask first").await;
             to.until(&task, asking).await;
@@ -25541,7 +25555,20 @@ async fn a_side_chat_forks_the_session_that_arrived_on_another_account() {
         let (_, reply) = to.finish(Some(&side), "what do you remember").await;
         assert_eq!(last_reply(&reply), "message: I remember: apples.");
         if running {
-            let item = open(&to.thread(&task).await).unwrap().0;
+            let view = to.thread(&task).await;
+            let item = open(&view).unwrap().0;
+            let moved: Vec<_> = texts(&view)
+                .into_iter()
+                .filter(|text| text.starts_with("moved: "))
+                .collect();
+            if to.project == from.project {
+                assert!(moved.is_empty(), "{moved:?}");
+            } else {
+                assert_eq!(
+                    moved,
+                    [format!("moved: claude-a → {} Same", view.thread.harness)]
+                );
+            }
             to.answer(item, "reject").await;
             to.until(&task, settled(3)).await;
         }
