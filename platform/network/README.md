@@ -294,11 +294,12 @@ the same key and dials by it. The pass reaches each machine of that
 network through the relay as a stranger alone. At the door the device
 asks by its own key. The pass is never paired.
 
-A list with passes gives each pass the deadline of its invitation.
-The relay keeps them in memory alone and forgets them by then even
-where the inviting machine is down. Where an older relay cannot read
-that list, the machine goes on telling it the machines and devices
-alone, including removals.
+A list with passes gives each pass the time its invitation has left,
+so the relay needs no clock of the machine's. The relay keeps them in
+memory alone and forgets them by then even where the inviting machine
+is down. Where an older relay cannot read that list, the machine goes
+on telling it the machines and devices alone, including removals, and
+no invitation reaches a door through it: the relay is upgraded first.
 
 The machine waits up to fifteen seconds for its relay to take the
 device's key before it answers the ask, leaving the last fifteen
