@@ -35,7 +35,9 @@ share one list. A Task opens as the page of its machine under a native bar.
 
 The client is the window's: the same `Engine` of `@banda/contract` and the
 same `@banda/core`, read where they lie in the repository. A retry, a lost
-answer and a subscription's return are theirs, written once.
+answer and a subscription's return are theirs, written once. The Inbox
+shows each machine's connection and skips the window's `machine.power`
+subscription because it shows no batteries.
 
 The device's key is an Ed25519 seed. On Android it lies in the app's folder
 sealed by an AES-GCM key of the Keystore; on iOS it is an item of the

@@ -178,6 +178,7 @@ test("KeptHosts dials both doors over the phone link without a local engine", as
   const made = link(native)
   const restore = runsOn(made.runs)
   const port = hosts(native, made, paired, () => () => {})
+  const stream = vi.spyOn(Engine.prototype, "stream")
   let now: Listed | undefined
   // Hermes on the Pixel has no toSorted. The first list goes through
   // the core's Project picker even before it has any Projects (#4532).
@@ -197,6 +198,10 @@ test("KeptHosts dials both doors over the phone link without a local engine", as
       [...native.opened.values()].map(({ address }) => address).sort()
     ).toEqual([paired.address, port.at(arcKey)!.address].sort())
     expect(now?.machines.map(({ key }) => key)).toEqual([FIRST, arcKey])
+    // The phone shows the link to each machine, but no battery.
+    const methods = stream.mock.calls.map(([, method]) => method)
+    expect(methods).toContain("network.machines")
+    expect(methods).not.toContain("machine.power")
     port.hand([])
     expect(now?.machines.map(({ key }) => key)).toEqual([FIRST])
     expect(
@@ -205,6 +210,7 @@ test("KeptHosts dials both doors over the phone link without a local engine", as
     ).toBe(true)
   } finally {
     sorted.mockRestore()
+    stream.mockRestore()
     stop?.()
     restore()
   }
