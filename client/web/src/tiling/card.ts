@@ -160,8 +160,9 @@ export function cardOf(
   const panel = columnOf(panes[front]) ?? (beside && first)
   const two = agent !== undefined && panel !== undefined && agent !== panel
   // The panel's two tiles are one side: whichever has the focus.
+  const left = !on && at === agent
   const whole = run.some(
-    (column) => column.whole && (column === agent) === (at === agent)
+    (column) => column.whole && (column === agent) === left
   )
   return {
     thread,
@@ -190,6 +191,13 @@ export function cardOf(
  * it shows, the Thread beside that Group, and whether the focus is on it. */
 export type Shown = { workspace: Workspace; beside?: Entry; on?: boolean }
 
+/** A Thread shown as a tab has the focus in its own Group, but the
+ * card and its two sides belong to its host (#4919). */
+function hostedIn(state: Workspaces, now: Entry | undefined) {
+  const pair = state.beside?.find((one) => one.thread === now?.id)
+  return pair && find(state, pair.host)
+}
+
 /**
  * The Group the card shows and the Thread beside it (row 96; #3426):
  * the Group the focus is in, or, with the focus on a Thread beside
@@ -202,16 +210,14 @@ export function besideIn(
   leads: (entry: Entry) => boolean
 ): Shown {
   const workspace = current(workspaces)
-  const pairs = workspaces.beside ?? []
   const now = focused(workspaces)
-  const hosted = pairs.find((pair) => pair.thread === now?.id)
-  const spot = hosted && find(workspaces, hosted.host)
+  const spot = hostedIn(workspaces, now)
   if (now && spot) {
     const host = workspaces.list[spot.workspace]
     return { workspace: { ...host, focus: spot.column }, beside: now, on: true }
   }
   const lead = hostOf(workspace, leads)
-  const pair = pairs.find((one) => one.host === lead?.id)
+  const pair = workspaces.beside?.find((one) => one.host === lead?.id)
   const beside = pair && entries(workspaces).find((e) => e.id === pair.thread)
   return beside ? { workspace, beside } : { workspace }
 }
@@ -404,22 +410,28 @@ export function tabMoved(
 }
 
 /**
- * Gives the focused column its Group's card whole, or takes it back (ADR
+ * Gives the side in focus its Group's card whole, or takes it back (ADR
  * 0188): the view's alone, kept while the focus stays there (`look`). A
  * side is the Group's first column, or those after it, the panel's tiles.
  * Where the card draws no two `sides` (#3315), it is only given back.
  */
 export function sideWhole(state: Workspaces, sides = true): Workspaces {
-  const { workspace, c, column } = focusedColumn(state)
-  const { start, end } = runOf(workspace.columns, c)
-  if (column?.group === undefined || end - start < 2) return state
+  const host = hostedIn(state, focused(state))
+  const w = host?.workspace ?? state.current
+  const workspace = state.list[w]
+  const at = host?.column ?? workspace.focus
+  if (workspace.columns[at]?.group === undefined) return state
+  const { start, end } = runOf(workspace.columns, at)
+  if (end - start < 2) return state
+  // The tab belongs to the upper tile. Leave the actual focus on it.
+  const c = host ? start + 1 : at
   const here = (at: number) => (c === start ? at === c : at > start && at < end)
   const given = workspace.columns.some((one, at) => here(at) && one.whole)
   if (!given && !sides) return state
   const columns = workspace.columns.map<Column>((one, at) =>
     here(at) ? { ...one, whole: given || at !== c ? undefined : true } : one
   )
-  const list = state.list.with(state.current, { ...workspace, columns })
+  const list = state.list.with(w, { ...workspace, columns })
   return { ...state, list }
 }
 
@@ -428,16 +440,15 @@ export function sideWhole(state: Workspaces, sides = true): Workspaces {
  * shows, where the old window let a Pane stand before it (#3879): the
  * view's two sides are the Group's first column and the rest (`whole_in`
  * of `platform/tiling/src/view.rs`), so a side is given the card only once
- * they are the card's own. None where it is first, no Thread leads, or
- * the focus is on a Thread beside, whose own Group the card does not show.
+ * they are the card's own. None where it is first or no Thread leads.
  */
 export function threadFirst(
   state: Workspaces,
   leads: (entry: Entry) => boolean
 ): Plan | undefined {
-  const { workspace, on } = besideIn(state, leads)
+  const { workspace } = besideIn(state, leads)
   const lead = hostOf(workspace, leads)
-  if (!lead || on) return undefined
+  if (!lead) return undefined
   const { start } = runOf(workspace.columns, workspace.focus)
   const at = workspace.columns.findIndex((one) => one.entries.includes(lead))
   if (at === start) return undefined

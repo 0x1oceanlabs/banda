@@ -528,7 +528,7 @@ test("a Pane the old window let stand before the Thread goes after it once, so t
   // A Pane in no Group has no Thread to put first.
   const alone = { ...mixed, list: [{ ...mixed.list[0], focus: 0 }] }
   expect(threadFirst(alone, isThread)).toBeUndefined()
-  // Nor does a Thread beside another's, in front on that one's card.
+  // The host's Group alone matters, never the tab's own (#4919).
   const host = { ...workspace, id: "h", columns: [column("ch", [entry("h")])] }
   const beside = {
     ...mixed,
@@ -536,6 +536,17 @@ test("a Pane the old window let stand before the Thread goes after it once, so t
     beside: [{ host: "h", thread: "t" }],
   }
   expect(threadFirst(beside, isThread)).toBeUndefined()
+  const guest = column("guest", [entry("u", "agents.thread")], { group: "U" })
+  expect(
+    threadFirst(
+      {
+        list: [mixed.list[0], { ...host, columns: [guest], focus: 0 }],
+        current: 1,
+        beside: [{ host: "t", thread: "u" }],
+      },
+      isThread
+    )
+  ).toEqual(threadFirst(mixed, isThread))
 })
 
 test("the panel whole is whole with the focus in either tile, and Alt+F there gives it back", () => {
@@ -607,6 +618,43 @@ const drawn = (state: Workspaces) => {
   const at = besideIn(state, isThread)
   return said(cardOf(at.workspace, isThread, false, at))
 }
+
+test.each([
+  { across: false, panel: false },
+  { across: false, panel: true },
+  { across: true, panel: false },
+  { across: true, panel: true },
+])(
+  "B as a tab fills A's panel and gives it back, across workspaces: $across, B has a panel: $panel (#4919)",
+  ({ across, panel }) => {
+    const { columns } = twoTasks().list[0]
+    const host = columns.slice(0, 2)
+    const other = columns.slice(2)
+    if (panel) other.push(column("bf", [entry("bfiles")], { group: "B" }))
+    const state = putBeside(
+      across
+        ? {
+            list: [workspace(host), { ...workspace(other), id: "v" }],
+            current: 1,
+          }
+        : { list: [workspace([...host, ...other], 2)], current: 0 },
+      "ta",
+      "tb"
+    )
+    const shown = (s: Workspaces) => {
+      const at = besideIn(s, isThread)
+      return cardOf(at.workspace, isThread, false, at)
+    }
+    expect(sideWhole(state, false)).toBe(state)
+    const full = sideWhole(state)
+    expect(shown(full)).toMatchObject({ whole: "panel", focus: "tb" })
+    expect(full.list[0].columns[1].whole).toBe(true)
+    expect(full.list[full.current].columns.slice(-other.length)).toEqual(other)
+    const back = sideWhole(full)
+    expect(shown(back)?.whole).toBeUndefined()
+    expect(focused(back)?.id).toBe("tb")
+  }
+)
 
 test("a Thread put beside another's is that card's last tab; the focus on it keeps the card, it in front", () => {
   const state = putBeside(twoTasks(), "ta", "tb")

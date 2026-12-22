@@ -650,12 +650,32 @@ test("a Task a chat names opens as its own card, with the way back in its head u
   await expect(title).toHaveText("Lead by hand")
   await expect(back).toHaveCount(0)
 
+  // Give the card a panel before opening the other Task in it (#4919).
+  await card.getByText("You said: Lead by hand").click()
+  await page.keyboard.press("Alt+KeyE")
+  await expect(card.getByRole("tab", { name: "Work" })).toBeVisible()
   // What its Agent asked is of its work: a tab of its card.
   await card.getByRole("button", { name: /Answered by Read the docs$/ }).click()
   await expect(title).toHaveText("Lead by hand")
-  await expect(
-    card.getByRole("tab", { name: /^Read the docs/ })
-  ).toHaveAttribute("aria-selected", "true")
+  const tab = card.getByRole("tab", { name: /^Read the docs/ })
+  await expect(tab).toHaveAttribute("aria-selected", "true")
+
+  // Give the visible panel the card, keep it across a reload and give it
+  // back by the button, the other Task still in focus.
+  await page.keyboard.press("Alt+KeyF")
+  const restore = card.getByRole("button", { name: "Back beside the Agent" })
+  await expect(restore).toBeVisible()
+  await expect(title).toBeHidden()
+  await page.reload()
+  await expect(restore).toBeVisible()
+  await expect(tab).toHaveAttribute("aria-selected", "true")
+  await restore.click()
+  await expect(title).toBeVisible()
+  await expect(tab).toHaveAttribute("aria-selected", "true")
+  await expect(card.locator("[data-tabs='0']")).toHaveAttribute(
+    "data-focused",
+    "true"
+  )
 })
 
 test("the Undo of an archive opens the card it closed again where it was in front, with its Files, and no card of one that was not (#4281, #4312)", async () => {

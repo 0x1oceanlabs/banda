@@ -102,8 +102,9 @@ Group, and for the Project a Task left as its Group follows it.
   A side is the Group's first column, or all the columns after it (the
   side panel's one or two tiles; #2742, row 39): a side whole stays so as
   the focus goes between its columns and as one of them closes, and the
-  focus on the other side gives it back. Every window runs the rule
-  (`whole_in`), but only the new one sets a side whole and draws it.
+  focus on the other side gives it back. For this rule (`whole_in`),
+  a Thread shown as a tab counts as focus on its host's panel. Only
+  the focus on screen can give a side back (#4919).
   The upper tile's column keeps the share of the panel's height the
   Person gave it (`Column.height`, by `tile_height`; #4201): halves with
   none, and the old window, which draws a column the screen's height,
