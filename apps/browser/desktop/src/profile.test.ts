@@ -8,11 +8,29 @@ vi.mock("electron", async () => {
   return { app, ipcMain: new EventEmitter() }
 })
 import { EventEmitter } from "node:events"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { type BrowserNews, PARTITION } from "@banda/browser-pane/desktop"
 import type { Ask } from "@banda/desktop-kit"
 import type { DownloadItem, Session, WebPreferences } from "electron"
+import { Effect } from "effect"
 import { afterEach, expect, it } from "vitest"
-import { attaching, downloads as listed, keepProfile } from "./profile"
+import {
+  attaching,
+  forgetAgents,
+  downloads as listed,
+  keepProfile,
+} from "./profile"
 
 type Answer = (granted: boolean) => void
 type Request = (
@@ -347,5 +365,85 @@ it("a page attaches only in the browser's profile, at what it loads, kept apart 
     const refused = attach(partition, src)
     expect(refused.attached, `${partition} ${src}`).toBe(false)
     expect(refused.prefs).toEqual({ nodeIntegration: true })
+  }
+})
+
+/** A window's `userData` with the folders `names` in its `Partitions`,
+ * each with a file in it. */
+function userData(...names: string[]) {
+  const root = mkdtempSync(join(tmpdir(), "banda-partitions-"))
+  for (const name of names) {
+    mkdirSync(join(root, "Partitions", name), { recursive: true })
+    writeFileSync(join(root, "Partitions", name, "Cookies"), "")
+  }
+  return root
+}
+
+const OLD = "agents-0199a3c4-0000-7000-8000-000000000001"
+
+it("the Agents' old profiles go at the start, and nothing beside them", async () => {
+  const root = userData(
+    "browser",
+    OLD,
+    "agents-work",
+    "agents-0199A3C4-0000-7000-8000-000000000001",
+    "agents-0199a3c4-0000-7000-8000-000000000001-x"
+  )
+  // A link of that name to a folder outside, and a file of that name.
+  const outside = userData("kept")
+  const linked = "agents-0199a3c4-0000-7000-8000-000000000002"
+  symlinkSync(
+    join(outside, "Partitions", "kept"),
+    join(root, "Partitions", linked)
+  )
+  writeFileSync(
+    join(root, "Partitions", "agents-0199a3c4-0000-7000-8000-000000000003"),
+    ""
+  )
+  try {
+    await Effect.runPromise(forgetAgents(root))
+    expect(readdirSync(join(root, "Partitions")).sort()).toEqual(
+      [
+        "agents-0199A3C4-0000-7000-8000-000000000001",
+        "agents-0199a3c4-0000-7000-8000-000000000001-x",
+        linked,
+        "agents-0199a3c4-0000-7000-8000-000000000003",
+        "agents-work",
+        "browser",
+      ].sort()
+    )
+    // The Person's profile is whole, and so is what the link names.
+    expect(existsSync(join(root, "Partitions", "browser", "Cookies"))).toBe(
+      true
+    )
+    expect(existsSync(join(outside, "Partitions", "kept", "Cookies"))).toBe(
+      true
+    )
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+    rmSync(outside, { recursive: true, force: true })
+  }
+})
+
+it("with no Partitions folder the start goes on, and one that cannot go stays", async () => {
+  const bare = mkdtempSync(join(tmpdir(), "banda-partitions-"))
+  await Effect.runPromise(forgetAgents(bare))
+  rmSync(bare, { recursive: true })
+
+  // Root removes what it likes: only another account is held so.
+  if (process.getuid?.() === 0) return
+  const other = "agents-0199a3c4-0000-7000-8000-000000000004"
+  const root = userData(OLD, other)
+  const held = join(root, "Partitions", OLD, "Local Storage")
+  mkdirSync(held)
+  writeFileSync(join(held, "leveldb"), "")
+  chmodSync(held, 0o500)
+  try {
+    await Effect.runPromise(forgetAgents(root))
+    expect(existsSync(join(held, "leveldb"))).toBe(true)
+    expect(existsSync(join(root, "Partitions", other))).toBe(false)
+  } finally {
+    chmodSync(held, 0o700)
+    rmSync(root, { recursive: true, force: true })
   }
 })
