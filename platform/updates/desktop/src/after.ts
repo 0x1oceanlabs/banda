@@ -92,9 +92,7 @@ export const startOrScript = (startsIn = STARTS_IN): string =>
  * Starts the AppImage at `image`, with this Banda's arguments, once this
  * Banda is gone, so the new one gets the window and its lock; and the one
  * at `old` if that does not start. Not `app.relaunch`: its helper runs
- * from this AppImage, unmounted as Banda exits. An AppImage keeps the
- * APPIMAGE and APPDIR it is given, so the new one gets none, and sets its
- * own.
+ * from this AppImage, unmounted as Banda exits.
  */
 export function startAfterOr(image: string, old: string): void {
   onceGone(startOrScript(), [image, old, ...imageArgs()], imageEnv())
@@ -109,10 +107,10 @@ export function startImageAgain(image: string): void {
 
 const NO_SANDBOX = "--no-sandbox"
 
-/** Whether this AppImage's AppRun added `--no-sandbox`, as it does where
- * `unshare -Ur true` fails; else the Person gave it. Asked as Banda
- * starts, as AppRun just did: the system may answer otherwise later. */
-const added =
+/** Whether `--no-sandbox` is AppRun's, which adds it where `unshare -Ur
+ * true` fails, and not the Person's. Asked as Banda starts, as AppRun
+ * just did: the system may answer otherwise later. */
+const appRunRefused =
   !!process.env.APPIMAGE &&
   process.argv.includes(NO_SANDBOX) &&
   spawnSync("unshare", ["-Ur", "true"], { stdio: "ignore" }).status !== 0
@@ -121,7 +119,7 @@ const added =
  * asks the system anew whether Chromium's sandbox can run there. */
 function imageArgs(): string[] {
   const args = process.argv.slice(1)
-  return added ? args.filter((one) => one !== NO_SANDBOX) : args
+  return appRunRefused ? args.filter((one) => one !== NO_SANDBOX) : args
 }
 
 /** The lists of folders AppRun puts its AppImage's own in front of. */
@@ -137,7 +135,8 @@ const IMAGE_LISTS = [
 const IN_IMAGE = /\/(\.mount_|appimage_extracted_)/
 
 /** This process's environment without what its AppImage set, or one it
- * was updated from: the AppImage started sets its own. */
+ * was updated from: an AppImage keeps the APPIMAGE and APPDIR it is
+ * given, and sets its own only where there are none. */
 function imageEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env }
   for (const name of ["APPIMAGE", "APPDIR", "ARGV0", "OWD"]) delete env[name]
