@@ -42,8 +42,10 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
     let mut turns = store::turns(sql, thread)?;
     let openers = store::openers(sql, thread)?;
     let held = store::held(sql, thread)?;
-    // Closed, or a side chat of a Task that is, it takes nothing: no
-    // message reaches it, and its turns are not run again nor cut back.
+    // Its queue is held while it is closed, as the writer holds it
+    // (`writer::known`). Closed, or a side chat of a Task that is, it takes
+    // nothing new: its turns are not run again, reached nor cut back.
+    let holds = held || crate::marks::is_closed(sql, thread)?;
     let shut = crate::marks::shut(sql, thread)?;
     let lanes = store::lanes_at_work(sql, thread)?;
     let now = match store::running(sql, thread)? {
@@ -54,7 +56,7 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
             let known = rules::known(
                 &turns,
                 &openers,
-                held || shut,
+                holds,
                 lanes,
                 running.id,
                 running.opener,
@@ -69,7 +71,7 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
         Now::Joins if clearing::waits(sql, thread, queued(&turns))? => Now::Stopping,
         now => restarts(sql, now)?,
     };
-    rules::can(&mut turns, &openers, (held, shut), lanes, now);
+    rules::can(&mut turns, &openers, (holds, shut), lanes, now);
     Ok(Answer { turns, now, held })
 }
 

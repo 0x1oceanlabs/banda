@@ -108,10 +108,9 @@ pub fn tell(
 
 /// What the rules know of `turn` among its Thread's turns now.
 pub fn known(sql: &Connection, turn: &store::Turn) -> Result<TurnFacts, Error> {
-    // A closed Task's queue is held as a stopped one's, and so is a side
-    // chat's of it, whatever came into it, an answer or what an Agent told
-    // it, until it is reopened (#3425).
-    let held = store::held(sql, turn.thread)? || marks::shut(sql, turn.thread)?;
+    // A closed Task's queue is held as a stopped one's, whatever came into
+    // it, an answer or what an Agent told it, until it is reopened (#3425).
+    let held = store::held(sql, turn.thread)? || marks::is_closed(sql, turn.thread)?;
     let turns = store::turns(sql, turn.thread)?;
     let openers = store::openers(sql, turn.thread)?;
     let lanes = store::lanes_at_work(sql, turn.thread)?;
@@ -312,7 +311,7 @@ pub fn rest(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<()
 /// writes on, the end of a turn or a move that lands, and its Person's
 /// Go on is refused at its door.
 pub fn resume(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
-    if !held_to(tx, author, thread, false)? || marks::shut(tx.sql(), thread)? {
+    if !held_to(tx, author, thread, false)? || marks::is_closed(tx.sql(), thread)? {
         return Ok(());
     }
     for waiting in store::queued(tx.sql(), thread)? {
@@ -321,16 +320,14 @@ pub fn resume(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<
     Ok(())
 }
 
-/// `thread`, reopened (#3425): what waited in it and its side chats while
-/// it was closed starts, where a queue is not held for its own reason.
+/// `thread`, reopened (#3425): what waited in it while it was closed
+/// starts, unless its queue is held for its own reason.
 pub fn reopened(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
-    for member in std::iter::once(thread).chain(store::sides::beside(tx.sql(), thread)?) {
-        if store::held(tx.sql(), member)? || marks::shut(tx.sql(), member)? {
-            continue;
-        }
-        for waiting in store::queued(tx.sql(), member)? {
-            start_later(tx, member, waiting.id)?;
-        }
+    if store::held(tx.sql(), thread)? {
+        return Ok(());
+    }
+    for waiting in store::queued(tx.sql(), thread)? {
+        start_later(tx, thread, waiting.id)?;
     }
     Ok(())
 }

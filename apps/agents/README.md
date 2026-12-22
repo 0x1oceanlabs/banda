@@ -1367,19 +1367,19 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   door, `sending::send`, but an answer to what its Agent asked; so are a
   Later, a retry, its Person's Go on, a move, a side chat and an Edit
   (`agents.may_rewind`, before its files go back): `marks::open`, which
-  refuses a side chat of it too, as that would run its session; a side
-  chat of it takes nothing either (`marks::shut`), its queue held as the
-  Task's, while a fork stays its own. Their turns offer no Retry, Edit
-  nor steer (`queue::answer`): the turn rules know them closed
-  (`TurnFacts::closed`) and refuse them in the doors' words, and a close
-  or a reopen says the Task's turns and its side chats' again. Its
+  refuses a side chat of it too, as that would run its session
+  (`marks::shut`); what a side chat already runs or holds, and a fork,
+  stay its own. Their turns offer no Retry, Edit nor steer
+  (`queue::answer`): the turn rules know them closed (`TurnFacts::closed`)
+  and refuse them in the doors' words, and a close or a reopen says the
+  Task's turns and its side chats' again. Its
   session goes as it is closed (`agents.archive`), and with it what its
   Harness would go on with by itself; its queue is held (`writer::known`):
   an answer, or what an Agent told it, waits there, and its Agent opens no
   turn of its own (`between::open`). What a wait brings is a line its
   Agent reads once it is reopened, no turn. It is reopened by
   `agents.unarchive`, which takes `Manage`: its Person's, or a trusted
-  Agent's (ADR 0162); what waited then starts, in it and its side chats
+  Agent's (ADR 0162); what waited then starts
   (`writer::reopened`).
   `TaskCan.close` says it may be closed, `TaskCan.reopen` that it is.
   A deleted Task's rows go with it
