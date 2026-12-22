@@ -130,6 +130,12 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
    as a command with no ID, and the caller says that machine's Banda is
    too old (ADR 0183). The first is `files.piece`, which `files.bring`
    asks for each piece of a file (ADR 0162, decision 7).
+   _Amended 2026-12-22 (Roma's call, «A. Передавать, для кого Задача»,
+   "carry whom the Task is for", on whether the Agent of a team member
+   on two machines may go between them):_ what is carried names the
+   Persons its Task is for. The receiver judges them by its own members,
+   and refuses it where one of them is none. An answer, the end of a wait
+   and a wake go as now.
 
 7. **A message from an Agent is never the Person's word** (ADR 0083). It
    answers no Question, trusts nothing, changes no access, and runs with
