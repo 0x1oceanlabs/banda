@@ -2,7 +2,7 @@
 import type { Engine, ProjectId } from "@banda/contract"
 import { project } from "@banda/core/testing"
 import type { Listed, Report, WatchProps } from "@banda/ui/pane"
-import { act } from "react"
+import { act, useEffect } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
 
@@ -11,6 +11,9 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 /** What each Watch drawn last says with, by its App and its Project. */
 const says = new Map<string, WatchProps["report"]>()
 const heard: (string | undefined)[] = []
+/** Each Watch of an App's own that is drawn now, by its App and Project. */
+const live = new Set<string>()
+const terminals = () => [...live].filter((it) => it.startsWith("terminal "))
 
 vi.mock("../registry", () => {
   const app = (id: string) => ({
@@ -19,6 +22,10 @@ vi.mock("../registry", () => {
       Watch: ({ host, project, report }: WatchProps) => {
         heard.push(host)
         says.set(`${id} ${project}`, report)
+        useEffect(() => {
+          live.add(`${id} ${project}`)
+          return () => void live.delete(`${id} ${project}`)
+        }, [project])
         return null
       },
     },
@@ -69,6 +76,7 @@ const task = (id: string): Listed => ({
 
 beforeEach(() => {
   says.clear()
+  live.clear()
   heard.length = 0
   fromInbox.length = 0
 })
@@ -239,7 +247,7 @@ test("an engine with an inbox has the agents' lists of all its Projects in one s
   const after = counting()
   const now = await twenty(after.engine, ["agents", "terminal", "calls"])
   expect(after.opened).toEqual(["calls.inbox"])
-  expect(heard.length).toBe(20)
+  expect(terminals().length).toBe(20)
   expect(fromInbox).toEqual([])
   // A Project's list is drawn as the inbox says it, and its rows flow.
   await after.say({
@@ -249,7 +257,7 @@ test("an engine with an inbox has the agents' lists of all its Projects in one s
     list: [task("a")],
   })
   expect(new Set(fromInbox)).toEqual(new Set(["agents p3"]))
-  expect(heard.length).toBe(20)
+  expect(terminals().length).toBe(20)
   // Once it said all, a Project it did not name goes.
   await after.say({ type: "whole", projects: ["p3"] })
   expect(
@@ -260,28 +268,24 @@ test("an engine with an inbox has the agents' lists of all its Projects in one s
   await act(() => now.root.unmount())
 })
 
-test("an inbox that says it carries the terminals' calls too leaves no Watch reading each Project", async () => {
+test("an inbox that says it carries the terminals' calls too leaves no Watch reading a Project it said them of", async () => {
   const after = counting()
   const now = await twenty(after.engine, ["agents", "terminal", "calls"])
   // Until it says so, the terminals' Watches read them, as from one that
-  // says the agents' lists alone.
-  expect(heard.length).toBe(20)
-  await after.say({
-    type: "whole",
-    projects: ["p3"],
-    takes: ["agents", "terminal"],
-  })
-  heard.length = 0
-  await after.say({
-    type: "listed",
-    project: "p3",
-    module: "terminal",
-    list: [task("t")],
-    takes: ["agents", "terminal"],
-  })
-  expect(after.opened).toEqual(["calls.inbox"])
-  expect(heard.length).toBe(0)
+  // says the agents' lists alone, and each until it said that Project's.
+  expect(terminals().length).toBe(20)
+  const takes = ["agents", "terminal"]
+  await after.say({ type: "whole", projects: now.projects, takes })
+  expect(terminals().length).toBe(20)
+  const calls = (project: string, list: Listed[]) =>
+    after.say({ type: "listed", project, module: "terminal", list, takes })
+  await calls("p3", [task("t")])
+  expect(terminals()).not.toContain("terminal p3")
+  expect(terminals().length).toBe(19)
   expect(new Set(fromInbox)).toEqual(new Set(["terminal p3"]))
+  for (const project of now.projects) await calls(project, [])
+  expect(terminals()).toEqual([])
+  expect(after.opened).toEqual(["calls.inbox"])
   // Heard anew from an engine from before, as one put back on its place:
   // its lists say nothing of the terminals', whose Watches read them.
   await after.say({
@@ -290,7 +294,38 @@ test("an inbox that says it carries the terminals' calls too leaves no Watch rea
     module: "agents",
     list: [task("a")],
   })
-  expect(heard.length).toBe(20)
+  expect(terminals().length).toBe(20)
+  await act(() => now.root.unmount())
+})
+
+test("a terminal's call its Watch listed stands as the inbox takes its Project over", async () => {
+  const after = counting()
+  const now = await twenty(after.engine, ["agents", "terminal", "calls"])
+  const rows = () =>
+    Object.values(now.stores.items.get())
+      .flat()
+      .map((one) => one.id)
+  await act(() => says.get("terminal p3")!({ listed: [task("t")] }))
+  expect(rows()).toEqual(["t"])
+  const takes = ["agents", "terminal"]
+  await after.say({
+    type: "listed",
+    project: "p3",
+    module: "agents",
+    list: [],
+    takes,
+  })
+  expect(rows()).toEqual(["t"])
+  const list = [task("t")]
+  await after.say({
+    type: "listed",
+    project: "p3",
+    module: "terminal",
+    list,
+    takes,
+  })
+  expect(terminals()).not.toContain("terminal p3")
+  expect(rows()).toEqual(["t"])
   await act(() => now.root.unmount())
 })
 
@@ -316,7 +351,6 @@ test("an inbox opened again for one who may no longer hear the terminals' calls 
       takes: ["agents", "terminal"],
     })
     expect(rows()).toEqual(["t"])
-    heard.length = 0
     // Made a viewer: the engine ends it, and opened again it says no
     // terminal calls them, and no Watch reads one.
     await after.end()
@@ -329,7 +363,7 @@ test("an inbox opened again for one who may no longer hear the terminals' calls 
       list: [],
       takes: ["agents", "terminal"],
     })
-    expect(heard.length).toBe(0)
+    expect(terminals()).not.toContain("terminal p3")
     expect(rows()).toEqual([])
     await act(() => now.root.unmount())
   } finally {

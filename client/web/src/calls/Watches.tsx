@@ -158,29 +158,46 @@ export const Watches = memo(function Watches({
     () => new Map([...mayTake].filter(([module]) => takes.has(module))),
     [mayTake, takes]
   )
+  // A module every inbox says is drawn with what it said of a Project;
+  // another reads its own Watch until it did, so what it lists stands as
+  // the one hands it to the other.
+  const drawnFromInbox = useCallback(
+    (module: string, project: ProjectId) => {
+      const inbox = fromInbox.get(module)
+      return (
+        inbox !== undefined &&
+        (inbox.always === true || views[viewKey(module, project)] !== undefined)
+      )
+    },
+    [fromInbox, views]
+  )
   const asked = useMemo(
     () => [
       ...watches
-        .filter(({ module }) => ran(module) && !fromInbox.has(module.id))
+        .filter(({ module }) => ran(module))
         .flatMap(({ watch, module }) =>
-          projects.map(({ id }) => ({
-            key: viewKey(module.id, id),
-            watch: watch.Watch,
-            project: id,
-            inboxed: false,
-          }))
+          projects
+            .filter(({ id }) => !drawnFromInbox(module.id, id))
+            .map(({ id }) => ({
+              key: viewKey(module.id, id),
+              watch: watch.Watch,
+              project: id,
+              inboxed: false,
+            }))
         ),
       ...[...fromInbox].flatMap(([module, inbox]) =>
-        projects.map(({ id }) => ({
-          key: viewKey(module, id),
-          // Drawn only with what the inbox said of it.
-          watch: inbox.Watch as Drawn,
-          project: id,
-          inboxed: true,
-        }))
+        projects
+          .filter(({ id }) => drawnFromInbox(module, id))
+          .map(({ id }) => ({
+            key: viewKey(module, id),
+            // Drawn only with what the inbox said of it.
+            watch: inbox.Watch as Drawn,
+            project: id,
+            inboxed: true,
+          }))
       ),
     ],
-    [ran, fromInbox, projects]
+    [ran, fromInbox, drawnFromInbox, projects]
   )
   useEffect(() => {
     if (!says) return
