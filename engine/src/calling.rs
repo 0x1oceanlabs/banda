@@ -45,7 +45,13 @@ pub(crate) async fn follow(
                     .or_default()
                     .extend(called(thread));
             }
-            teller.take(read, heard.at..ms, lists.away(), machine.as_deref());
+            teller.take(
+                read,
+                heard.at..ms,
+                lists.away(),
+                lists.refused(),
+                machine.as_deref(),
+            );
         }
         let moved = tokio::select! {
             moved = heard.moved() => Some(moved),
