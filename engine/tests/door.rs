@@ -4154,12 +4154,11 @@ async fn each_person_keeps_their_own_read_later_and_pin_and_the_archive_is_the_t
     assert!(wrote["error"].is_null(), "{wrote}");
     let mine = listed(&owner("agents.tasks", json!({})), &task);
     assert!(mine["later"]["woke"].is_null(), "{mine}");
-    // Her message started a turn, and a Task at work is not archived: the
-    // archive below waits for its end (#3692).
+    // While her message is queued, latest still names the previous turn.
+    // Wait for her own turn to end before archiving (#3692, #4903).
     let ended = || {
         let latest = &listed(&owner("agents.tasks", json!({})), &task)["latest"];
-        let state = latest["state"].as_str().unwrap_or_default();
-        (!["queued", "running"].contains(&state)).then_some(())
+        (latest["turn"] == wrote["ok"]["turn"] && latest["state"] == "done").then_some(())
     };
     common::wait_for(Duration::from_secs(30), ended).expect("her turn ends");
 
@@ -4246,10 +4245,13 @@ async fn a_person_archives_a_task_for_themselves_alone() {
     assert!(wrote["error"].is_null(), "{wrote}");
     let done = || {
         let theirs = listed(&owner("agents.tasks", json!({})), &task);
-        let back = theirs["stands"]["stand"] == "turn" && theirs["stands"]["quiet"] == true;
-        back.then_some(theirs)
+        // The previous turn can already be quiet while hers is queued (#4903).
+        let latest = &theirs["latest"];
+        (latest["turn"] == wrote["ok"]["turn"] && latest["state"] == "done").then_some(theirs)
     };
-    let theirs = common::wait_for(Duration::from_secs(30), done).expect("it comes back");
+    let theirs = common::wait_for(Duration::from_secs(30), done).expect("her turn ends");
+    assert_eq!(theirs["stands"]["stand"], "turn", "{theirs}");
+    assert_eq!(theirs["stands"]["quiet"], true, "{theirs}");
     assert!(theirs.get("hidden").is_none(), "{theirs}");
 
     // Archived for everyone, then brought back by the owner for themselves
