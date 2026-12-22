@@ -13,7 +13,7 @@ cp $P/ca/mitmproxy-ca-cert.pem /usr/local/share/ca-certificates/probe.crt; updat
 sudo -u person mkdir -p /home/person/.pki/nssdb /home/person/.config/environment.d
 sudo -u person certutil -d sql:/home/person/.pki/nssdb -N --empty-password
 sudo -u person certutil -d sql:/home/person/.pki/nssdb -A -t C,, -n probe -i /usr/local/share/ca-certificates/probe.crt
-echo NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/probe.crt | sudo -u person tee /home/person/.config/environment.d/ca.conf >/dev/null
+printf 'NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/probe.crt\nANTHROPIC_API_KEY=made-up-key\n' | sudo -u person tee /home/person/.config/environment.d/ca.conf >/dev/null
 up=$(sed -n 's/^nameserver //p' /run/systemd/resolve/resolv.conf | head -1)
 (setsid dnsmasq -k -p 5353 --listen-address=127.0.0.1 --bind-interfaces --no-resolv --server=${up:-1.1.1.1} --log-queries --log-facility=$P/dns.log > /dev/null 2>&1 < /dev/null &)
 me="-m owner --uid-owner $U"

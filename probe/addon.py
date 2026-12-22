@@ -1,7 +1,7 @@
 """What each program of the test's user asks of the network (#5224): one
 JSON line for each connection, request and refused handshake, with the
-program that opened it, in flows.jsonl. PostHog is answered here and
-nothing is sent to it: the run's data is made up."""
+program that opened it, in flows.jsonl. The AI providers' APIs and the
+places reports go to are answered here: the run's data is made up."""
 import json, os, subprocess, time
 from mitmproxy import http
 
@@ -41,9 +41,48 @@ def put(kind, client, **more):
 
 def text(message):
     try:
-        return (message.get_text(strict=False) or "")[:20000]
+        return (message.get_text(strict=False) or "")[:400000]
     except ValueError:
         return f"<{len(message.raw_content or b'')} bytes>"
+
+def sse(events):
+    body = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
+    return http.Response.make(200, body.encode(), {"content-type": "text/event-stream"})
+
+SAID = "Done, by the stand-in."
+
+def anthropic(r):
+    if not r.path.startswith("/v1/messages") or "count_tokens" in r.path:
+        return http.Response.make(200 if "count_tokens" in r.path else 404, b'{"input_tokens": 10}', {"content-type": "application/json"})
+    asked = json.loads(r.get_text() or "{}")
+    message = {"id": "msg_probe", "type": "message", "role": "assistant", "model": asked.get("model", "claude"),
+               "stop_sequence": None, "usage": {"input_tokens": 10, "output_tokens": 5}}
+    if not asked.get("stream"):
+        return http.Response.make(200, json.dumps({**message, "stop_reason": "end_turn", "content": [{"type": "text", "text": SAID}]}).encode(), {"content-type": "application/json"})
+    return sse([{"type": "message_start", "message": {**message, "content": [], "stop_reason": None}},
+                {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+                {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": SAID}},
+                {"type": "content_block_stop", "index": 0},
+                {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 5}},
+                {"type": "message_stop"}])
+
+def openai(r):
+    if not r.path.startswith("/v1/responses") or r.method != "POST":
+        return http.Response.make(404, b"{}", {"content-type": "application/json"})
+    item = {"type": "message", "id": "msg_probe", "role": "assistant", "status": "completed",
+            "content": [{"type": "output_text", "text": SAID, "annotations": []}]}
+    answer = {"id": "resp_probe", "object": "response", "status": "completed", "output": [item],
+              "usage": {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15,
+                        "input_tokens_details": {"cached_tokens": 0}, "output_tokens_details": {"reasoning_tokens": 0}}}
+    return sse([{"type": "response.created", "response": {**answer, "status": "in_progress", "output": []}},
+                {"type": "response.output_item.added", "output_index": 0, "item": {**item, "content": [], "status": "in_progress"}},
+                {"type": "response.output_text.delta", "item_id": "msg_probe", "output_index": 0, "content_index": 0, "delta": SAID},
+                {"type": "response.output_item.done", "output_index": 0, "item": item},
+                {"type": "response.completed", "response": answer}])
+
+# Answered here, so no made-up data and no made-up key reaches anyone.
+HERE = {"api.anthropic.com": anthropic, "api.openai.com": openai}
+QUIET = ("posthog.com", "statsig", "sentry.io", "datadoghq.com", "ab.chatgpt.com")
 
 class Leaves:
     def client_connected(self, client):
@@ -59,9 +98,11 @@ class Leaves:
         put("untrusted", data.conn, sni=data.conn.sni, why=str(data.conn.error))
 
     def request(self, flow):
-        if "posthog.com" in flow.request.pretty_host:
+        host = flow.request.pretty_host
+        if host in HERE:
+            flow.response = HERE[host](flow.request)
+        elif any(one in host for one in QUIET):
             flow.response = http.Response.make(200, b'{"status":1}', {"content-type": "application/json"})
-            self.response(flow)
 
     def response(self, flow):
         r = flow.request
