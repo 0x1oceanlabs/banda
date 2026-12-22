@@ -25388,6 +25388,11 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
     let root = tempfile::tempdir().unwrap();
     let work = World::new(root.path()).await;
     let (home, _) = work.beside("Home").await;
+    // The main Arc, never turned back, is another Project's.
+    let (other, _) = work.beside("Other").await;
+    let (main, _) = other.finish(None, "all of it").await;
+    make_arc(&other, &main, None).await;
+    other.until(&main, |v| v.thread.main).await;
     let (_, va) = work.finish(None, "hello").await;
     let (plain, _) = home.finish(None, "good day").await;
     let (theirs, first) = home.finish(None, "remember secrets").await;
@@ -25396,12 +25401,14 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
     let forked = home.call(home.person(), "agents.fork", fork).await.unwrap();
     let forked = forked["thread"].clone();
     let work = &work;
+    // Home's cards, as another Project is shown them.
+    let of_home = &json!(home.project);
     let cards = move |who| async move {
         let scope = json!({ "scope": "person" });
         let listed = work.call(who, "agents.tasks", scope).await.unwrap();
         let cards = listed["elsewhere"].as_array().cloned().unwrap_or_default();
-        cards
-            .into_iter()
+        (cards.into_iter())
+            .filter(|card| card["project"] == *of_home)
             .map(|card| card["task"].clone())
             .collect::<Vec<_>>()
     };
