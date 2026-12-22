@@ -228,6 +228,19 @@ PR.
     Project of that machine's: one with none shows no row, and the same
     command sets it up there (#5145). A
     Banda that carries no driver refuses `browser_open` in words.
+  - Where the window was started without Chromium's sandbox, which its
+    own pages then miss, it says so. Main reads it from how it was started
+    (`sandbox.ts` in `desktop/`) and tells it with the browser's news: a
+    quiet line over the Person's page, until they dismiss it on that
+    device, and a row in Settings → Browser (`ProtectionLine.tsx`, its
+    words in `protection.ts`). The pages open as ever. The step that
+    brings the sandbox back on Ubuntu is the engine crate's (`window.rs`):
+    `banda browser setup --window <AppImage>`, which main asks with
+    `--check` how it stands. It holds for the versions an update puts
+    beside that file; one moved or renamed is asked for again. Where
+    the system refuses no sandbox, whoever started the window turned it
+    off, and there is no step. While an engine older than the window runs,
+    whose terminals may not know the step, the row says to open Banda again.
   - A Person's Pane watches a machine's tab through `browser.watch`
     (ADR 0132, slice 2): a stream of the page's address and title, and
     whether its history goes back and forward from there, by which the

@@ -938,6 +938,56 @@ test("a browser page is kept apart from Banda", async () => {
   expect(await inPages(app, "location.href")).toEqual([`${address}/`])
 })
 
+test("a window whose pages miss their sandbox says so in a line over the page, which leads to its row in Settings and stays away once dismissed", async () => {
+  const address = await serve({ "/": "<title>One</title><h1>One</h1>" })
+  window = await startWindow()
+  const { app, page } = window
+  await cardTask(window, "start")
+  const says = (step: unknown) =>
+    app.evaluate(({ BrowserWindow }, step) => {
+      for (const each of BrowserWindow.getAllWindows())
+        each.webContents.send("browser.listen", { kind: "unsandboxed", step })
+    }, step)
+  const bar = await openBrowser(page)
+  await bar.fill(address)
+  await bar.press("Enter")
+  const slot = page.locator("[data-holds]")
+  await liesOver(slot)
+  // This window has its own: it says nothing.
+  const line = page.getByRole("group", { name: "Protection" })
+  await expect(line).toHaveCount(0)
+
+  const step = "banda browser setup --window '/home/person/banda.AppImage'"
+  await says({ state: "needed", line: step })
+  await expect(line).toContainText("This browser is missing a protection.")
+  // The page gives the line its room, and goes on.
+  await liesOver(slot)
+  expect(await inPages(app, "document.title")).toEqual(["One"])
+  await line.getByRole("button", { name: "Show how" }).click()
+  const row = page.locator('[data-key="protection"]')
+  await expect(row).toContainText(step)
+  await expect(row.getByRole("button", { name: "Run" })).toBeVisible()
+  await says({ state: "taken", line: step, at: 1 })
+  await expect(row).toContainText("quit Banda and open it again")
+  await expect(row.getByRole("button")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(row).toHaveCount(0)
+  await expect(line.getByRole("button", { name: "Show how" })).toHaveCount(0)
+  // Its words are others, on as many rows as they need.
+  await liesOver(slot)
+
+  await line.getByRole("button", { name: "Dismiss" }).click()
+  await expect(line).toHaveCount(0)
+  await liesOver(slot)
+  // Put away as it asked for the restart, it still asks for the step.
+  await says({ state: "needed", line: step })
+  await line.getByRole("button", { name: "Dismiss" }).click()
+  await expect(line).toHaveCount(0)
+  await says({ state: "taken", line: step, at: 1 })
+  await says({ state: "needed", line: step })
+  await expect(line).toHaveCount(0)
+})
+
 test("tabs open, show and close as Chrome's, in a row, on the left or on top", async () => {
   const address = await serve({
     "/": '<title>Alpha</title><a id="beta" href="/beta" target="_blank">Beta</a><a id="file" href="/notes.bin">Notes</a><a id="linked" href="/linked.bin" target="_blank">Linked</a>',

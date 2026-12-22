@@ -12,7 +12,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@banda/ui/components/collapsible"
-import { CopyButton } from "@banda/ui/components/copy-button"
+import { Copyable } from "@banda/ui/components/copyable"
 import {
   Item,
   ItemActions,
@@ -278,19 +278,6 @@ function Details({ words }: { words: string }) {
         <Copyable text={words} label="Copy the details" />
       </CollapsibleContent>
     </Collapsible>
-  )
-}
-
-/** Text to take as it is, with its copy button: a command to run, or
- * what the engine found. */
-export function Copyable({ text, label }: { text: string; label: string }) {
-  return (
-    <div className="flex items-start gap-1.5">
-      <code className="min-w-0 flex-1 rounded-control bg-muted px-2 py-1 font-mono text-meta break-all whitespace-pre-wrap select-text">
-        {text}
-      </code>
-      <CopyButton text={text} label={label} />
-    </div>
   )
 }
 

@@ -19,7 +19,8 @@
 //! Thread. A tab stays where it opened.
 //!
 //! The machine's Chromium is set up in steps the engine runs (`setup.rs`),
-//! which the Person starts in Settings or from a Task that asks them.
+//! which the Person starts in Settings or from a Task that asks them. The
+//! same step for the window's own is `window.rs`.
 //!
 //! The Person's Pane watches a machine's tab as a stream of its frames
 //! (`watching.rs`), and acts in it (`acting.rs`). It follows its Project's
@@ -39,6 +40,7 @@ pub mod settings;
 pub mod setup;
 mod site;
 mod watching;
+pub mod window;
 
 pub use acting::{Acts, Button, Handed, Input, KeyDid, PointerDid, Question, TouchDid, TouchPoint};
 use banda_kernel::{

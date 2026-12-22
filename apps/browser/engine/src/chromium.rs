@@ -70,12 +70,50 @@ impl Default for AppArmor {
     }
 }
 
-/// All that runs as root once the Person gave their password to the
-/// system's dialog: the profile's text, `$1`, written to its file, `$2`,
-/// and loaded with the parser, `$3`. It reads no file an Agent or the
-/// Person's account could change meanwhile: the three come as arguments,
-/// and the shell and the parser are named by their whole paths.
-const WRITES: &str = r#"umask 022 && printf '%s' "$1" > "$2" && exec "$3" -r "$2""#;
+impl AppArmor {
+    /// Whether this system keeps user namespaces from programs it has no
+    /// profile for: only a Linux does, Ubuntu's.
+    pub(crate) fn restricts(&self) -> bool {
+        cfg!(target_os = "linux")
+            && std::fs::read_to_string(&self.restricts).is_ok_and(|said| said.trim() == "1")
+    }
+
+    /// The profile `name`, which lets the program at `at`, a path or a
+    /// glob, use user namespaces: its file and its text, headed by
+    /// `about`, a comment.
+    pub(crate) fn profile(&self, name: &str, at: &str, about: &str) -> (PathBuf, String) {
+        let text = format!(
+            "{about}\nabi <abi/4.0>,\ninclude <tunables/global>\n\n\
+             profile {name} \"{at}\" flags=(unconfined) {{\n  userns,\n\n  \
+             include if exists <local/{name}>\n}}\n"
+        );
+        (self.profiles.join(name), text)
+    }
+
+    /// When the profile `name` was put there, naming `at`; none where it
+    /// was not.
+    pub(crate) fn put(&self, name: &str, at: &str) -> Option<SystemTime> {
+        let file = self.profiles.join(name);
+        let text = std::fs::read_to_string(&file).ok()?;
+        let written = || file.metadata().ok()?.modified().ok();
+        text.contains(at).then(written)?
+    }
+}
+
+/// Whether an AppArmor profile can name `path` between quotes, as it is:
+/// one that would need more than that is refused, not quoted cleverly.
+pub(crate) fn nameable(path: &Path) -> bool {
+    let plain = |c: char| c.is_alphanumeric() || "/._-+ ".contains(c);
+    path.to_str().is_some_and(|at| at.chars().all(plain))
+}
+
+/// All that runs as root once the Person gave their password, to the
+/// system's dialog or to `sudo`: the profile's text, `$1`, written to its
+/// file, `$2`, and loaded with the parser, `$3`; one the system does not
+/// take is not left there. It reads no file an Agent or the Person's
+/// account could change meanwhile: the three come as arguments, and the
+/// shell and the parser are named by their whole paths.
+const WRITES: &str = r#"umask 022 && printf '%s' "$1" > "$2" && chmod 0644 "$2" && "$3" -r "$2" || { rm -f "$2"; exit 1; }"#;
 const SHELL: &str = "/bin/sh";
 
 /// Why the system's dialog did not allow the sandbox.
@@ -321,7 +359,7 @@ impl Chromium {
         }
         let (system, file) = self.file()?;
         Ok(Stands {
-            allowed: self.restricted().then(|| self.profile().is_none()),
+            allowed: self.apparmor.restricts().then(|| self.profile().is_none()),
             fetched: self.program(system).is_file(),
             size: file.size,
             version,
@@ -416,36 +454,17 @@ impl Chromium {
     /// its file and its text. None where the system restricts nothing, or
     /// the profile is there.
     fn profile(&self) -> Option<(PathBuf, String)> {
-        if !self.restricted() {
+        if !self.apparmor.restricts() {
             return None;
         }
         let folder = self.real_folder();
-        let name = profile_name(&folder);
         let at = format!("{}/*/{NAME}-*/{NAME}", folder.display());
-        let file = self.apparmor.profiles.join(&name);
-        if std::fs::read_to_string(&file).is_ok_and(|text| text.contains(&at)) {
-            return None;
-        }
-        Some((
-            file,
-            format!(
-                "# Lets Banda's browser for Agents use user namespaces, which Chromium's\n\
-                 # sandbox needs and this system keeps from programs it has no profile\n\
-                 # for. Written by `banda browser setup`. Nothing else is changed.\n\n\
-                 abi <abi/4.0>,\n\
-                 include <tunables/global>\n\n\
-                 profile {name} \"{at}\" flags=(unconfined) {{\n  userns,\n\n  \
-                 include if exists <local/{name}>\n}}\n"
-            ),
-        ))
-    }
-
-    /// Whether this system keeps user namespaces from programs it has no
-    /// profile for: only a Linux does, Ubuntu's.
-    fn restricted(&self) -> bool {
-        cfg!(target_os = "linux")
-            && std::fs::read_to_string(&self.apparmor.restricts)
-                .is_ok_and(|said| said.trim() == "1")
+        let about = "# Lets Banda's browser for Agents use user namespaces, which Chromium's\n\
+                     # sandbox needs and this system keeps from programs it has no profile\n\
+                     # for. Written by `banda browser setup`. Nothing else is changed.\n";
+        let name = profile_name(&folder);
+        let lacks = self.apparmor.put(&name, &at).is_none();
+        lacks.then(|| self.apparmor.profile(&name, &at, about))
     }
 
     /// The browser folder as AppArmor knows the program in it, which the
@@ -461,14 +480,12 @@ impl Chromium {
             .unwrap_or_else(|| self.folder.clone())
     }
 
-    /// Refuses the browser folder where an AppArmor profile cannot name it:
-    /// the profile names it between quotes, as it is, so one that would
-    /// need more than that is refused, not quoted cleverly. Both ways to
-    /// write the profile ask, the dialog's and the terminal's (#1956).
+    /// Refuses the browser folder where an AppArmor profile cannot name it
+    /// ([`nameable`]). Both ways to write the profile ask, the dialog's and
+    /// the terminal's (#1956).
     fn nameable(&self) -> Result<(), String> {
-        let plain = |c: char| c.is_alphanumeric() || "/._-+ ".contains(c);
         let folder = self.real_folder();
-        if folder.to_str().is_some_and(|at| at.chars().all(plain)) {
+        if nameable(&folder) {
             return Ok(());
         }
         Err(format!(
@@ -537,7 +554,7 @@ impl Chromium {
                  Banda writes one for its browser, {}, with sudo.",
                 file.display()
             ));
-            allow(&file, &text)?;
+            allow(&self.apparmor, &file, &text)?;
         }
         let size = self.file()?.1.size;
         let mut told = 0;
@@ -659,34 +676,24 @@ fn unpack(from: &Path, into: &Path) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", into.display()))
 }
 
-/// Puts the profile `text` at `file` and loads it, with `sudo`, which asks
-/// for the password on the terminal.
-fn allow(file: &Path, text: &str) -> Result<(), String> {
-    let by_hand = || {
+/// Puts the profile `text` at `file` and loads it, with the system's own
+/// `sudo`, which asks for the password on the terminal.
+pub(crate) fn allow(apparmor: &AppArmor, file: &Path, text: &str) -> Result<(), String> {
+    let writes = |sudo: PathBuf| {
+        std::process::Command::new(sudo)
+            .args([SHELL, "-c", WRITES, "banda-browser", text])
+            .args([file, apparmor.parser.as_path()])
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    let done = banda_system::host::system("sudo").is_some_and(writes);
+    done.then_some(()).ok_or_else(|| {
         format!(
             "Banda could not write it. As root, put this in {} and run `apparmor_parser -r {}`:\n\n{text}",
             file.display(),
             file.display()
         )
-    };
-    let draft = std::env::temp_dir().join(format!("banda-browser-{}", std::process::id()));
-    std::fs::write(&draft, text).map_err(|e| format!("{}: {e}", draft.display()))?;
-    let sudo = |program: &str, args: &[&std::ffi::OsStr]| {
-        (std::process::Command::new("sudo").arg(program).args(args))
-            .status()
-            .is_ok_and(|status| status.success())
-    };
-    let done = sudo(
-        "install",
-        &[
-            "-m".as_ref(),
-            "0644".as_ref(),
-            draft.as_ref(),
-            file.as_ref(),
-        ],
-    ) && sudo("apparmor_parser", &["-r".as_ref(), file.as_ref()]);
-    let _ = std::fs::remove_file(&draft);
-    done.then_some(()).ok_or_else(by_hand)
+    })
 }
 
 /// A profile's name for the browser `folder`: its Banda's, as
@@ -698,11 +705,13 @@ fn profile_name(folder: &Path) -> String {
         Some(name) if name.starts_with("banda") && !name.contains(['*', ' ']) => {
             format!("{name}-browser")
         }
-        _ => {
-            let hash = Sha256::digest(data.as_os_str().as_encoded_bytes());
-            format!("banda-browser-{}", &format!("{hash:x}")[..8])
-        }
+        _ => hashed("banda-browser", data.as_os_str().as_encoded_bytes()),
     }
+}
+
+/// A profile's name for the path `at`, by its hash.
+pub(crate) fn hashed(prefix: &str, at: &[u8]) -> String {
+    format!("{prefix}-{}", &format!("{:x}", Sha256::digest(at))[..8])
 }
 
 #[cfg(test)]
@@ -981,6 +990,25 @@ pub(crate) mod tests {
         fetching.abort();
         let _ = fetching.await;
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+    }
+
+    /// What runs as root leaves a profile only once the system took it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_profile_the_system_does_not_take_is_not_left_there() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("banda-browser");
+        let runs = |parser: &str| {
+            (std::process::Command::new(SHELL).args(["-c", WRITES, "banda-browser", "text"]))
+                .args([file.as_path(), Path::new(parser)])
+                .status()
+                .unwrap()
+                .success()
+        };
+        assert!(!runs("/bin/false"));
+        assert!(!file.exists());
+        assert!(runs("/bin/true"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "text");
     }
 
     /// The terminal's way, with `sudo`, refuses a folder a profile cannot

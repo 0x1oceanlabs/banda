@@ -48,6 +48,7 @@ export function usePersonPage({
   focused,
   dimmed,
   tabsAt,
+  lined,
   onOpen,
   onStore,
   onThread,
@@ -66,6 +67,9 @@ export function usePersonPage({
   dimmed: boolean
   /** Where the tabs are, which sizes the slot. */
   tabsAt: string | undefined
+  /** What the line over the slot says, as its words size the slot too;
+   * none where there is no line. */
+  lined: string | undefined
   onOpen: (url: string) => void
   onStore: () => void
   /** Goes to the Thread of the Agent that drives the page. */
@@ -138,11 +142,11 @@ export function usePersonPage({
     void browserHost()?.lend(contents, to)
   }
 
-  // The tabs moving size the slot inside the Tile, which no Configure
-  // says: the page follows before the frame shows.
+  // The tabs moving and the line over it size the slot inside the Tile,
+  // which no Configure says: the page follows before the frame shows.
   useLayoutEffect(() => {
     page?.relaid()
-  }, [tabsAt, page])
+  }, [tabsAt, lined, page])
 
   const pages = tabs.flatMap((each) => pageAt(each.id) ?? [])
   return {

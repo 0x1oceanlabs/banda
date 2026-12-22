@@ -62,6 +62,8 @@ import { Downloads } from "./Downloads"
 import { LentMark } from "./Lend"
 import { useMachineTab } from "./MachineTab"
 import { said } from "./MachineView"
+import { ProtectionLine, useProtectionLine } from "./ProtectionLine"
+import { PROTECTION_LINK } from "./protection"
 import { stopIn, usePersonPage } from "./PersonPage"
 import { NewTab } from "./MachineTabs"
 import { allowSite, handBack, isOpen, threadOf, useLentTo } from "./threads"
@@ -354,6 +356,9 @@ function BrowserPane({
       onSite={(contents, agent, site, answer) =>
         void allowSite(engine, contents, agent, site, answer)
       }
+      onProtection={
+        run && (() => run("settings.open", { link: PROTECTION_LINK }))
+      }
       close={close}
     />
   )
@@ -453,6 +458,7 @@ function Browser({
   onThread,
   onHandBack,
   onSite,
+  onProtection,
   close,
 }: {
   /** The session of the Project's machine, which a machine's tab is
@@ -488,6 +494,8 @@ function Browser({
     site: string,
     answer: SiteAnswer
   ) => void
+  /** Opens Settings at the protection this window's pages miss. */
+  onProtection?: () => void
   close: () => void
 }) {
   const root = useRef<HTMLDivElement>(null)
@@ -502,6 +510,9 @@ function Browser({
   const tabsAt = phone ? undefined : knownPlace(settings.tabs)
   const left = tabsAt === "left"
   const under = tabsAt === "row"
+  // A machine's tab runs in the Agents' Chromium, which has its own.
+  const line = useProtectionLine()
+  const missing = device && tab.machine === undefined ? line : undefined
   // Whether the Pane holds tabs of this device: in Banda's desktop window,
   // for a Project of this machine. Where it holds none, as for a Project
   // of another machine, a new tab is the machine's; where it holds them,
@@ -518,6 +529,7 @@ function Browser({
     focused,
     dimmed,
     tabsAt,
+    lined: missing?.state,
     onOpen,
     onStore,
     onThread,
@@ -692,6 +704,7 @@ function Browser({
           <TabStrip {...marked} side="top" />
         </div>
       )}
+      {missing && <ProtectionLine step={missing} onShow={onProtection} />}
       <div className="flex min-h-0 flex-1">
         {left && <LeftTabs {...marked} />}
         <div

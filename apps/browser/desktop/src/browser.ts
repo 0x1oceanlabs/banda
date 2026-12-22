@@ -47,6 +47,7 @@ import { Drive } from "./drive"
 import { BoxArg, Extensions } from "./extensions"
 import { keepInForce, keys } from "./keys"
 import { swipes } from "./swipes"
+import { keepSandbox, sandboxNews } from "./sandbox"
 import { attaching, downloads, forgetAgents, keepProfile } from "./profile"
 import { Tabs } from "./tabs"
 
@@ -85,11 +86,13 @@ export class Browser extends Context.Service<
       const run = yield* FiberSet.makeRuntimePromise()
       /** Banda's page in each window that shows it. */
       const hosts = new Set<WebContents>()
+      const tellAll = (news: BrowserNews) => {
+        for (const each of hosts) tellPage(each, BROWSER_BRIDGE.listen, news)
+      }
+      yield* Effect.forkScoped(keepSandbox(tellAll))
       keepProfile(
         session.fromPartition(PARTITION),
-        (news) => {
-          for (const each of hosts) tellPage(each, BROWSER_BRIDGE.listen, news)
-        },
+        tellAll,
         // Over the window the page is in: Banda's, a Pane's own, or a
         // popup the page opened.
         (asked, page) => {
@@ -341,10 +344,12 @@ export const browserAnswers: Answers<
       }),
     ]),
     // Each browser Pane says them as it starts: its window hears then of
-    // the downloads from before it.
+    // the downloads from before it, and of the sandbox its pages miss.
     ([keys], event) =>
       Effect.sync(() => {
         keepInForce(keys)
+        const missing = sandboxNews()
+        if (missing) tellPage(event.sender, BROWSER_BRIDGE.listen, missing)
         tellPage(event.sender, BROWSER_BRIDGE.listen, {
           kind: "downloads",
           downloads: downloads(),

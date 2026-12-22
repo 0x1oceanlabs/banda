@@ -209,7 +209,7 @@ export class Page {
   }
 
   /** Its slot took another size inside its Tile, as its Pane laid its own
-   * parts out again (its tabs moved): no Configure says
+   * parts out again (its tabs moved, a line came or went): no Configure says
    * so, and the page takes it before the frame shows it. */
   relaid(): void {
     if (this.slot) resized()
@@ -900,11 +900,11 @@ browserHost()?.swipe(({ page, ...swiped }) =>
 // the tabs extensions open, show and close.
 hearNews((news) => {
   if (news.kind === "create") return create(news.request, news.url)
-  if (news.kind === "downloads") return
-  hear(news)
+  // Any other is the window's (`host.ts`).
+  if ("from" in news) hear(news)
 })
 
-type PageNews = Exclude<BrowserNews, { kind: "create" | "downloads" }>
+type PageNews = Extract<BrowserNews, { from: number }>
 
 /** News of a page the desktop knows before this window does: the page
  * hears it once it attached. */
