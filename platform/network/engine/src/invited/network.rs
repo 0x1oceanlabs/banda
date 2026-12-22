@@ -80,7 +80,8 @@ impl Paired {
                 one.reopen(key);
             }
         }
-        invitations.retain(|one| one.refused < REFUSED_MOST);
+        drop(invitations);
+        self.drop_invitations(|one| one.refused >= REFUSED_MOST);
         who
     }
 
