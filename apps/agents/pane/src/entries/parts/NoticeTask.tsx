@@ -4,9 +4,9 @@
  * 7), and the window reads its title as its Person does, by `tasks` across
  * their Projects. That read stays on its machine: a Task it does not find
  * has the title another machine lists it by in this window
- * (`useTitleElsewhere`, #4729), and opens nothing, as a Pane opens no other
- * machine's Project (ADR 0106, law 3). One no other machine lists either,
- * as one gone or archived, shows nothing. Muted, it gives way to the
+ * (`useTitleElsewhere`, #4729), and opens nothing, as that title says no
+ * Project to open it in. One no other machine lists either, as one gone or
+ * archived, shows nothing. Muted, it gives way to the
  * line: the title is cut, never the line's words. It opens the Task as a
  * Task's link does. A line stays shown while its Task goes: clicked, it
  * reads it again, and one gone since opens nothing and leaves the line
@@ -52,18 +52,16 @@ export function NoticeTask({ thread }: { thread: string }) {
       onOpen={
         opens &&
         (() =>
-          void read().then(
-            // Where it is now, should it have moved. None of another
-            // machine may be only out of this engine's reach: its Pane
-            // says so.
-            (now) =>
-              now
-                ? acts.openFrom(fromCard(now))
-                : card.machine
-                  ? opens()
-                  : setGone(true),
-            () => opens()
-          ))
+          void read()
+            .catch(() => card)
+            .then((now) => {
+              // Where it is now, should it have moved. None of another
+              // machine may be only out of this engine's reach: its Pane
+              // says so.
+              const at = now ?? (card.machine ? card : undefined)
+              if (at) acts.openFrom(fromCard(at))
+              else setGone(true)
+            }))
       }
     />
   )

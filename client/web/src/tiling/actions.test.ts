@@ -69,7 +69,8 @@ vi.mock("@banda/ui/components/sonner", async (actual) => {
 
 /** A Tiling of `parts`, as the Window hands one in: what an action
  * under test takes, and no more. */
-const tilingOf = (parts: Partial<Tiling>) => parts as Tiling
+const tilingOf = (parts: Partial<Tiling>) =>
+  ({ paneOn: (_, pane) => pane, ...parts }) as Tiling
 
 /** Runs the Tiling's action `id` in `tiling`, as its key would. */
 const run = (tiling: Tiling, id: string, args?: Args) =>

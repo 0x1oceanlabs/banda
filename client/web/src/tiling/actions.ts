@@ -52,7 +52,7 @@ import { filling, grouping, regrouping, shiftingInside } from "./groups"
 import {
   closing,
   closingShown,
-  namesOf,
+  nameAlone,
   picking,
   pickOf,
   placed,
@@ -106,7 +106,8 @@ export type Tiling = {
   /** The workspaces as they are drawn now. */
   drawn: () => Workspaces
   /** A Pane of a Project as it opens on the machine that Project is on,
-   * which only the Window knows (ADR 0081). */
+   * which only the Window knows (ADR 0081): one that came by its name
+   * alone as that Project lists it. */
   paneOn: (project: ProjectId, pane: PaneState) => PaneState
   /** Takes away what lies over the Panes in their place, as the Sheet,
    * while it shows (ADR 0102, decision 5); false when nothing does. */
@@ -784,7 +785,7 @@ const operations: readonly Action<Tiling>[] = [
     section: "Panes",
     title: "Go to a Task a chat names, with the way back",
     unlisted: true,
-    names: namesOf,
+    names: nameAlone,
     run: (tiling, args) => pick(tiling, args, true),
   },
   {
@@ -796,14 +797,15 @@ const operations: readonly Action<Tiling>[] = [
     section: "Panes",
     title: "Bring a Pane beside the one in focus",
     unlisted: true,
-    names: namesOf,
+    names: nameAlone,
     // A Task brought beside another joins its card as a tab (row 96).
     run: (tiling, args) => {
       const picked = pickOf(args)
       if (!picked) return
       tiling.uncover()
       tiling.hideList()
-      const { project, pane } = picked
+      const { project } = picked
+      const pane = tiling.paneOn(project, picked.pane)
       tiling.change((w) => besiding(w, project, pane, tiling.placing(), leads))
     },
   },

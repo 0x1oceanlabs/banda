@@ -6,7 +6,7 @@ import { expect, test } from "vitest"
 import { followCalls, listedIn, newStores, takeLists } from "../calls/stores"
 import type { Column, Entry } from "../tiling/model"
 import { groupsIn, ownedIn, shownIn } from "../tiling/shows"
-import { tilingShows } from "./shows"
+import { asListed, tilingShows } from "./shows"
 
 /** What a Pane shows, as the registry's `showsOf` says it of a Thread's
  * Pane; a terminal shows nothing listed. */
@@ -67,6 +67,31 @@ function agentsBefore(
   }
   return agents
 }
+
+test("a Pane that came by its name alone opens as its App lists it, title and all; any other as it is (#4904)", () => {
+  const args = { thread: "x", harness: "codex", title: "Told" }
+  const lists = { [q]: [thread("x", { pane: { kind: "agents.task", args } })] }
+  const namedOf = ({ kind, args }: PaneState): PaneState => ({
+    kind,
+    args: { thread: args.thread, title: "" },
+  })
+  const as = (kind: string, args: PaneState["args"], project = q) =>
+    asListed(
+      lists,
+      project,
+      { kind, args },
+      (one) => one.args.thread as string,
+      namedOf
+    )
+  expect(as("agents.task", { thread: "x", title: "" }).args).toBe(args)
+  // One that says more keeps it; one not listed, or of another kind that
+  // shows the same Thread, is not that Item's Pane.
+  const more = { thread: "x", title: "", at: "m1" }
+  expect(as("agents.task", more).args).toBe(more)
+  const alone = { thread: "x", title: "" }
+  expect(as("agents.task", alone, p).args).toBe(alone)
+  expect(as("agents.side", alone).args).toBe(alone)
+})
 
 test("each Group's owner gives its state and name, as its Agent's Thread did before T-a", () => {
   const stores = newStores()

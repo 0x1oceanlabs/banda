@@ -8,6 +8,7 @@
  * and the Tiling stays as it is (ADR 0087).
  */
 import type { ProjectId } from "@banda/contract"
+import { sameData } from "@banda/core"
 import { groupState } from "@banda/ui/components/banda-mark"
 import type { Listed, Lists, PaneState } from "@banda/ui/pane"
 import { listedIn, type Stores } from "../calls/stores"
@@ -42,6 +43,25 @@ export function tilingShows(
     // The calls follow every change of the items, so it hears them alone.
     subscribe: stores.calls.subscribe,
   }
+}
+
+/**
+ * `pane` of `project` as its App lists it in `lists`, where it came by its
+ * name alone (`namedOf`), as from a chat of another machine: so it has its
+ * title before its machine is read, or while that is away (#4904). Any
+ * other stays, as does one whose Item opens another kind of Pane.
+ */
+export function asListed(
+  lists: Lists,
+  project: ProjectId,
+  pane: PaneState,
+  showsOf: (pane: PaneState) => string | null,
+  namedOf: (pane: PaneState) => PaneState | undefined
+): PaneState {
+  const listed = listedIn(lists, { project, pane }, showsOf)?.pane
+  return listed?.kind === pane.kind && sameData(pane, namedOf(pane))
+    ? listed
+    : pane
 }
 
 /** Each owner's Item in `lists`, by the owner it names: one for each
