@@ -25498,6 +25498,12 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
     let theirs_shown = cards(agent_of(&va)).await;
     assert_eq!(theirs_shown.len(), 2, "{theirs_shown:?}");
     assert!(theirs_shown.contains(&plain) && theirs_shown.contains(&theirs));
+    // Turned back, it keeps its card, and its fork stays out.
+    let back = json!({ "task": theirs, "arc": false });
+    arc_asked(&home, home.person(), home.project, back)
+        .await
+        .unwrap();
+    assert_eq!(cards(agent_of(&va)).await, theirs_shown);
     let shown = cards(work.person()).await;
     for one in [&plain, &theirs, &forked] {
         assert!(shown.contains(one), "{shown:?}");
