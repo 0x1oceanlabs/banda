@@ -32,8 +32,13 @@ impl NetworkModule {
         let secret = self.paired.secret(id, maker)?;
         let host_key = self.paired.host_key_text();
         let link = |door: String| format!("{door}/#{host_key}.{secret}");
+        let relay_refuses = matches!(relay, Some((_, true)));
         let links = handed(relay, doors).into_iter().map(link).collect();
-        Ok(Link { secret, links })
+        Ok(Link {
+            secret,
+            links,
+            relay_refuses,
+        })
     }
 }
 
@@ -251,17 +256,24 @@ mod tests {
             "https://relay.banda.so".into(),
             paired.vouches(),
         ));
-        timeout(soon, network.link(&role, owner))
-            .await
-            .unwrap()
-            .unwrap();
+        // The answer says where the relay's link lets no new device in,
+        // for a machine that serves no door to hand instead (#5174).
+        let refuses = async |id: &str, maker: PersonId| {
+            let read = timeout(soon, network.link(id, maker)).await.unwrap();
+            read.unwrap().relay_refuses
+        };
+        assert!(refuses(&role, owner).await, "with a role");
+        assert!(refuses(&theirs, guest).await, "a member's own device");
+        assert!(!refuses(&id, owner).await, "the owner's own");
         told.send_replace(vouched::Latest::NoList("https://relay.banda.so".into()));
         assert_eq!(link().await.unwrap().unwrap().secret, secret, "stock");
+        assert!(!refuses(&role, owner).await, "a list kept by hand");
         told.send_replace(vouched::Latest::Devices(
             "https://relay.banda.so".into(),
             paired.vouches().told_as(true),
         ));
         assert_eq!(link().await.unwrap().unwrap().secret, secret, "older relay");
+        assert!(refuses(&id, owner).await, "a relay that takes no passes");
     }
 
     /// #5168: the door's link is handed first only where Banda's relay is

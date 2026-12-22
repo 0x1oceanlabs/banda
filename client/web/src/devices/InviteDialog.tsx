@@ -34,7 +34,7 @@ import { useNow } from "@banda/ui/hooks/use-now"
 import { problem } from "@banda/ui/lib/words"
 import { clock } from "@banda/core/react"
 import { TriangleAlertIcon } from "lucide-react"
-import { failedWords } from "../settings/machines"
+import { failedWords, SERVE_DOOR } from "../settings/machines"
 import {
   INVITED_AS,
   roleAbout,
@@ -65,6 +65,21 @@ type Stands =
 /** What an invitation for a member offers: their role, and the name the
  * others will see them by. */
 type Offer = { role: Role; name: string }
+
+/** What a link the relay refuses says as it is made, by whom it is for:
+ * `person`, a member, or a device of one's own, whose maker may be no
+ * admin of `machine` (`own`), as the switch is an admin's to turn. */
+function refusedWords(machine: string, person?: string, own?: boolean) {
+  const device = person === undefined ? "A new device" : `${person}'s device`
+  const turn = own
+    ? `Ask an admin of ${machine} to turn on “${SERVE_DOOR}” there`
+    : `Turn on “${SERVE_DOOR}” for ${machine} in Settings → Machines`
+  const opens =
+    person === undefined
+      ? `on a device that shares a tailnet with ${machine}`
+      : "over a tailnet you share"
+  return `${device} cannot open this link over the internet. ${turn}, then make a new link: that one opens ${opens}.`
+}
 
 export function InviteDialog({
   at,
@@ -233,6 +248,9 @@ export function InviteDialog({
       : scanned !== link
         ? "The code is for a phone on your tailnet."
         : undefined
+  // With no door to go by instead, the link lets no new device in: said
+  // as it is made, with the switch that serves a door (#5174).
+  const refused = made?.invitation.relay_refuses && links.every(atRelay)
   const called = person.trim()
   const yourName = yours.trim()
   const ready = called !== "" && (!nameYourself || yourName !== "")
@@ -292,7 +310,7 @@ export function InviteDialog({
                   ? "Give the link to the Person, for Banda on their device: Settings → Machines → Add a machine. It lets one device in, with no one asked, as a Person new here."
                   : "The Person points their device's camera at the code, or opens the link on it. It lets one device in, with no one asked, as a Person new here."
                 : relayed
-                  ? "Paste the link in Banda on the device: Settings → Machines → Add a machine. It reaches the machine from any network, and lets one device in, with no one asked. It gets all you can do there."
+                  ? `Paste the link in Banda on the device: Settings → Machines → Add a machine. It ${refused ? "" : "reaches the machine from any network, and "}lets one device in, with no one asked. It gets all you can do there.`
                   : "Point the device's camera at the code, or open the link on it. It lets one device in, with no one asked. It gets all you can do there."}
           </DialogDescription>
         </DialogHeader>
@@ -377,6 +395,11 @@ export function InviteDialog({
               )}
             </div>
           </div>
+        )}
+        {refused && stands.state === "made" && (
+          <p className="text-meta text-warning">
+            {refusedWords(at.name, offer?.name, own)}
+          </p>
         )}
         {stands.state === "joined" && offer && (
           <p role="status" className="text-ui">
