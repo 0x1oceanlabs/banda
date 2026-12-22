@@ -16,8 +16,8 @@
 //! What each Project's Tasks do and what its terminals call for are what
 //! those Apps say of it in `agents.doing` and `terminal.calls`, heard as
 //! they hand it in (`Handed`): the first for the Projects whose list the
-//! Person read, the second for each the engine lists for them, while they
-//! may run programs here.
+//! Person read, the second for each the engine lists for them, as none
+//! while they may not run programs here.
 
 use crate::calling::Heard;
 use crate::status::Lists;
@@ -94,38 +94,25 @@ async fn follow(
 ) {
     let mut lists = Lists::open(kernel.machine());
     let mut heard = Heard::new(kernel.clone(), reader.person);
-    // Heard before what they may is asked, so no change of their role
-    // falls between. Where it cannot be heard now, a change of it could
-    // not end the stream: it ends, and the window opens it again.
+    // What a terminal calls for is what a program printed: each piece is
+    // said as it is to one who may run programs here as it goes, as
+    // `terminal.calls` asks, and as none to one who may not.
+    let reader = Arc::new(reader);
+    // As their role changes, the stream ends, and what it said is said
+    // anew as the window opens it again.
     let mut roles = match kernel.machine() {
-        Some(machine) => match kernel
+        Some(machine) => (kernel
             .follow(Participant::Person(reader.person), machine)
-            .await
-        {
-            Ok(machine) => Some(machine.subscribe()),
-            Err(_) => return,
-        },
+            .await)
+            .ok()
+            .map(|machine| machine.subscribe()),
         None => None,
     };
-    // What a terminal calls for is what a program printed: heard for one
-    // who may run programs here, as `terminal.calls` asks. One who may not
-    // is told none, once for each Project. It is asked once their
-    // lists were first read, long after a role a fact said before it heard
-    // them became the kernel's.
-    let mut asked = None;
-    let none = serde_json::to_value(banda_terminal::model::Calls {
-        terminals: Vec::new(),
-    });
     let mut said: HashMap<ProjectId, Said> = HashMap::new();
-    let mut nones = BTreeSet::new();
     let mut doing: HashMap<(ProjectId, &'static str), JoinHandle<()>> = HashMap::new();
     let mut whole = false;
     loop {
         heard.catch_up(&mut lists).await;
-        let runs = match asked {
-            Some(runs) => runs,
-            None => *asked.insert(reader.runs().await),
-        };
         let listed: BTreeMap<ProjectId, Value> = (lists.lists())
             .filter_map(|(project, list)| Some((project, serde_json::to_value(list).ok()?)))
             .collect();
@@ -135,12 +122,10 @@ async fn follow(
         // said of it, so nothing shown blinks.
         let gone: BTreeSet<ProjectId> = (said.keys())
             .chain(doing.keys().map(|(project, _)| project))
-            .chain(&nones)
             .filter(|project| !lists.listed().contains(project))
             .copied()
             .collect();
         said.retain(|project, _| !gone.contains(project));
-        nones.retain(|project| !gone.contains(project));
         // What hears a Project that went has ended before it is said gone,
         // so nothing it heard comes after.
         let (ended, stay) = doing
@@ -166,21 +151,6 @@ async fn follow(
                 }
             }
         }
-        // One who may not run programs is told no terminal calls them, of
-        // each Project the engine lists for them, after its list where
-        // there is one.
-        if let (false, Ok(none)) = (runs, &none) {
-            let told = lists
-                .listed()
-                .iter()
-                .filter(|&&project| nones.insert(project));
-            pieces.extend(told.map(|&project| Inbox::Listed {
-                project,
-                module: TERMINAL.to_owned(),
-                list: none.clone(),
-                takes: takes(),
-            }));
-        }
         if !whole && lists.whole() && lists.listed().iter().all(|it| said.contains_key(it)) {
             whole = true;
             let projects = said.keys().copied().collect();
@@ -199,9 +169,8 @@ async fn follow(
         // this Person read, what they may read. What its terminals call for
         // is heard for each Project the engine lists for them, as a window
         // would ask `terminal.calls` of each, its Tasks read or not.
-        let terminals = lists.listed().iter().filter(|_| runs);
         let hears: Vec<(ProjectId, &'static str)> = (said.keys().map(|&project| (project, AGENTS)))
-            .chain(terminals.map(|&project| (project, TERMINAL)))
+            .chain(lists.listed().iter().map(|&project| (project, TERMINAL)))
             .collect();
         for (project, module) in hears {
             if doing
@@ -211,7 +180,8 @@ async fn follow(
                 continue;
             }
             if let Some((pieces, framed)) = apps.hear(module, project) {
-                let hears = hear(pieces, project, framed, says.clone());
+                let asks = (module == TERMINAL).then(|| reader.clone());
+                let hears = hear(pieces, project, framed, asks, says.clone());
                 doing.insert((project, module), tokio::spawn(hears));
             }
         }
@@ -237,9 +207,7 @@ fn stop(doing: HashMap<(ProjectId, &'static str), JoinHandle<()>>) {
 }
 
 /// Returns as `person`'s role on this machine may have changed: as a fact
-/// of theirs comes, which is said before the kernel takes it, so their
-/// right is asked only on a stream opened after; or as what tells it falls
-/// behind or ends.
+/// of theirs comes, or as what tells it falls behind or ends.
 async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: PersonId) {
     let Some(facts) = roles else {
         return std::future::pending().await;
@@ -257,14 +225,23 @@ async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: Pe
 }
 
 /// Says each piece `project`'s App says, as `framed` makes it a frame,
-/// until it ends or `says` closes.
+/// until it ends or `says` closes. Where it `asks` whether its reader may
+/// run programs here, it says none to one who may not, as it goes.
 async fn hear(
     mut pieces: Stream,
     project: ProjectId,
     framed: Framed,
+    asks: Option<Arc<Reader>>,
     says: mpsc::Sender<serde_json::Value>,
 ) {
-    while let Some(piece) = pieces.recv().await {
+    while let Some(mut piece) = pieces.recv().await {
+        if let Some(reader) = &asks
+            && !reader.runs().await
+        {
+            piece = json!(banda_terminal::model::Calls {
+                terminals: Vec::new()
+            });
+        }
         if says.send(json!(framed(project, piece))).await.is_err() {
             return;
         }
