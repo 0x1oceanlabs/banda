@@ -234,12 +234,12 @@ test("an engine with an inbox has the agents' lists of all its Projects in one s
   await act(() => old.root.unmount())
 
   // With an inbox that says no more than the agents' lists, as the first
-  // ones: one stream, and the terminals' Watches once it said so.
+  // ones: one stream, and the terminals' Watches.
   heard.length = 0
   const after = counting()
   const now = await twenty(after.engine, ["agents", "terminal", "calls"])
   expect(after.opened).toEqual(["calls.inbox"])
-  expect(heard.length).toBe(0)
+  expect(heard.length).toBe(20)
   expect(fromInbox).toEqual([])
   // A Project's list is drawn as the inbox says it, and its rows flow.
   await after.say({
@@ -263,22 +263,34 @@ test("an engine with an inbox has the agents' lists of all its Projects in one s
 test("an inbox that says it carries the terminals' calls too leaves no Watch reading each Project", async () => {
   const after = counting()
   const now = await twenty(after.engine, ["agents", "terminal", "calls"])
-  // Before its first frame, no terminal list is read either way.
-  expect(heard.length).toBe(0)
+  // Until it says so, the terminals' Watches read them, as from one that
+  // says the agents' lists alone.
+  expect(heard.length).toBe(20)
   await after.say({
     type: "whole",
     projects: ["p3"],
     takes: ["agents", "terminal"],
   })
+  heard.length = 0
   await after.say({
     type: "listed",
     project: "p3",
     module: "terminal",
     list: [task("t")],
+    takes: ["agents", "terminal"],
   })
   expect(after.opened).toEqual(["calls.inbox"])
   expect(heard.length).toBe(0)
   expect(new Set(fromInbox)).toEqual(new Set(["terminal p3"]))
+  // Heard anew from an engine from before, as one put back on its place:
+  // its lists say nothing of the terminals', whose Watches read them.
+  await after.say({
+    type: "listed",
+    project: "p3",
+    module: "agents",
+    list: [task("a")],
+  })
+  expect(heard.length).toBe(20)
   await act(() => now.root.unmount())
 })
 
@@ -301,8 +313,10 @@ test("an inbox opened again for one who may no longer hear the terminals' calls 
       project: "p3",
       module: "terminal",
       list: [task("t")],
+      takes: ["agents", "terminal"],
     })
     expect(rows()).toEqual(["t"])
+    heard.length = 0
     // Made a viewer: the engine ends it, and opened again it says no
     // terminal calls them, and no Watch reads one.
     await after.end()
