@@ -18,6 +18,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@banda/ui/components/input-group"
+import { Kbd } from "@banda/ui/components/kbd"
 import { PaneHeader } from "@banda/ui/components/pane-header"
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { cn } from "@banda/ui/lib/utils"
@@ -303,7 +304,7 @@ export function Settings({
               aria-label="Search settings"
             />
             <InputGroupAddon align="inline-end">
-              <kbd className="text-small">/</kbd>
+              <Kbd plain>/</Kbd>
             </InputGroupAddon>
           </InputGroup>
           <div className="flex min-h-0 flex-1 gap-0.5 overflow-x-auto @3xl:flex-col @3xl:overflow-x-visible">
