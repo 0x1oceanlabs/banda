@@ -321,6 +321,11 @@ pub struct ArchiveAsk {
     #[schemars(with = "CommandId")]
     #[ts(optional)]
     pub undo_close: Option<CommandId>,
+    /// On `agents.unarchive`, require an ordinary archive of the Task.
+    /// A delayed Unarchive must never reopen a later Close (#5081).
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub only_plain: bool,
 }
 
 /// Archives `thread` for everyone in it, now, or with `mine` for the
@@ -342,12 +347,14 @@ pub fn archive(
         mine,
         close,
         undo_close,
+        only_plain,
     }: ArchiveAsk,
     shared: bool,
     command: CommandId,
 ) -> Result<(), Error> {
-    if undo_close.is_some() {
-        return Err(Refusal::invalid("Only agents.unarchive takes `undo_close`.").into());
+    if undo_close.is_some() || only_plain {
+        let why = "Only agents.unarchive takes `undo_close` or `only_plain`.";
+        return Err(Refusal::invalid(why).into());
     }
     if mine && close {
         let both = "A Task is closed for everyone: close it without `mine`.";
@@ -490,19 +497,30 @@ pub fn unarchive(
         mine,
         close,
         undo_close,
+        only_plain,
     }: ArchiveAsk,
 ) -> Result<(), Error> {
-    store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
+    let summary = store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
     let person = whose(tx.sql(), by, thread)?;
     // Before changing either mark, in the same transaction. Another
     // window may have reopened and closed it since the toast appeared.
-    if let Some(id) = undo_close {
-        if mine || close {
-            return Err(Refusal::invalid("Undo a Close without `mine` or `close`.").into());
+    if undo_close.is_some() || only_plain {
+        if mine || close || (only_plain && undo_close.is_some()) {
+            let why = "Use `undo_close` or `only_plain` alone, without `mine` or `close`.";
+            return Err(Refusal::invalid(why).into());
         }
         let current = store::archived(tx.sql(), thread)?;
-        if !closed(current) || current.and_then(|m| m.close_id) != Some(id) {
-            return Err(Refusal::conflict("This Task has changed since you closed it.").into());
+        if let Some(id) = undo_close {
+            if !closed(current) || current.and_then(|m| m.close_id) != Some(id) {
+                return Err(Refusal::conflict("This Task has changed since you closed it.").into());
+            }
+        } else {
+            let (works, asks) = state(tx.sql(), thread)?;
+            if closed(current) || !holds(current, summary.updated_at, works, asks) {
+                return Err(
+                    Refusal::conflict("This Task has changed since it was archived.").into(),
+                );
+            }
         }
     }
     let own = unarchived(tx, author, (thread, Some(person)))?;

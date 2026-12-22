@@ -28,4 +28,9 @@ close?: boolean,
  * On `agents.unarchive`, take back just the Close this command
  * made. Refused if it no longer holds or never did (#5081).
  */
-undo_close?: CommandId, };
+undo_close?: CommandId, 
+/**
+ * On `agents.unarchive`, require an ordinary archive of the Task.
+ * A delayed Unarchive must never reopen a later Close (#5081).
+ */
+only_plain?: boolean, };
