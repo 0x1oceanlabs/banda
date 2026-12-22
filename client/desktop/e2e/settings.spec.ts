@@ -438,18 +438,16 @@ test("General, the sidebar's card lines, and hearing a sound", async () => {
   // Two lines by default.
   const card = settings.getByRole("radiogroup", { name: "Card lines" })
   await expect(card.getByRole("radio")).toHaveText(["1", "2"])
-  await expect(card.getByRole("radio", { name: "2" })).toHaveAttribute(
-    "aria-checked",
-    "true"
-  )
-  await card.getByRole("radio", { name: "1" }).click()
-  await expect
-    .poll(() => textOf(join(dir, "config/sidebar.toml")))
-    .toMatch(/^card = 1$/m)
-  await card.getByRole("radio", { name: "2" }).click()
-  await expect
-    .poll(() => textOf(join(dir, "config/sidebar.toml")))
-    .toMatch(/^card = 2$/m)
+  const one = card.getByRole("radio", { name: "1" })
+  const two = card.getByRole("radio", { name: "2" })
+  await expect(two).toHaveAttribute("aria-checked", "true")
+  const saved = () => textOf(join(dir, "config/sidebar.toml"))
+  await one.click()
+  await expect(one).toHaveAttribute("aria-checked", "true")
+  await expect.poll(saved).toMatch(/^card = 1$/m)
+  await two.click()
+  await expect(two).toHaveAttribute("aria-checked", "true")
+  await expect.poll(saved).toMatch(/^card = 2$/m)
 
   await toSection(settings, "Notifications")
   await settings.getByRole("button", { name: "Play the sounds" }).click()
