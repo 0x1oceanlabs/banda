@@ -67,8 +67,11 @@ the first one with Projects ready. The Agent label also picks a machine.
 Machines with the same name carry a number that stays with them through
 a reorder. Changing machines changes the Projects offered and keeps
 the text. If the chosen Project disappears, the draft waits for another
-choice. While the first message is on its way, the box waits too. Once
-a Task exists, its draft belongs to that Task on that machine alone.
+choice. If New reopens with text but no live choice, such as after a restart
+or a machine leaving, Send waits for the Person to choose a Project even
+when the only choice is No Project. While the first message is on its
+way, the box waits too. Once a Task exists, its draft belongs to that
+Task on that machine alone.
 
 ## The page in the frame
 

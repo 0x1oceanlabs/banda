@@ -77,10 +77,14 @@ test("a Task waits for its Person when the engine says it calls them", () => {
 test("archiving the chosen Project does not move a draft to the only one left", () => {
   const site = { id: P, name: "Site" }
   const none = { id: Q, name: "No Project", none: true } as const
-  expect(projectOf([site, none], P)).toEqual({ named: site, canPick: true })
-  expect(projectOf([none], P)).toEqual({ named: undefined, canPick: true })
-  expect(projectOf([none], Q)).toEqual({ named: none, canPick: false })
-  expect(projectOf([], P)).toEqual({ named: undefined, canPick: false })
+  const start = { machine: M, starts: P }
+  expect(projectOf([site, none], start)).toEqual({ named: site, canPick: true })
+  expect(projectOf([none], start)).toEqual({ named: undefined, canPick: true })
+  expect(projectOf([none], { machine: M, starts: Q })).toEqual({
+    named: none,
+    canPick: false,
+  })
+  expect(projectOf([], start)).toEqual({ named: undefined, canPick: false })
 })
 
 test("the count beside back leaves the open Task out", () => {
@@ -203,6 +207,38 @@ test("a new Task starts on the machine and in the Project of the Task beside it,
   expect(
     startsIn([{ key: M, status, projects: [] }, two[1]!], held(row("a", {}, Q)))
   ).toEqual(at(R, "devbox"))
+})
+
+test("New never gives an orphaned draft to another admission, even with the same Project ID", () => {
+  const projects = [{ id: P, name: "Site" }]
+  const admitted = {
+    key: "arc.old",
+    status: { state: "open" } as Status,
+    projects,
+  }
+  const other = { ...admitted, key: "arc.new" }
+  const old = { machine: admitted.key, starts: P }
+  const refused: Status = {
+    state: "refused",
+    refusal: { code: "revoked", message: "Removed" },
+  }
+  for (const seen of [[other], [{ ...admitted, status: refused }, other]]) {
+    const chosen = missing(seen, old) ? undefined : old
+    const reopened = startsIn(seen, second([], chosen), true)
+    expect(reopened).toEqual({ machine: other.key, starts: P, choose: true })
+    expect(projectOf(projects, reopened)).toEqual({
+      named: undefined,
+      canPick: true,
+    })
+    expect(startsIn(seen, reopened, true)).toEqual(reopened)
+  }
+  // Only an explicit choice addresses those words. A fresh, empty box
+  // still gets a default, and Back alone retains a live choice.
+  const selected = { machine: other.key, starts: P }
+  expect(projectOf(projects, selected).named).toEqual(projects[0])
+  expect(startsIn([other], undefined, false)).toEqual(selected)
+  expect(startsIn([admitted], old, true)).toEqual(old)
+  expect(startsIn([other], held(row("b")), true)?.choose).toBe(true)
 })
 
 test("losing the link keeps a Task in view, losing its machine returns to the list", () => {

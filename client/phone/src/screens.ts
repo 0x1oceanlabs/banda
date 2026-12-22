@@ -12,8 +12,9 @@ import { FIRST } from "./hosts"
 import type { MARKS } from "./marks"
 import type { Named, Reached, Row } from "./tasks"
 
-/** A new Task is addressed to one Project on one machine. */
-export type Start = { machine: string; starts: ProjectId }
+/** A new Task opens a Project's page. A draft restored without its
+ * destination must wait for a choice before it can use that page. */
+export type Start = { machine: string; starts: ProjectId; choose?: true }
 
 /** What the second screen holds: a Task, by its machine, its Project and
  * its ID, with its row where the list has it; or one not started yet, of
@@ -140,13 +141,15 @@ export const asListed = (
 
 /** Keep unavailable machines in the picker, but never start work on
  * one whose link is down or whose Projects are still unknown. */
-const canStart = (machine: Pick<Reached, "projects" | "status">) =>
+export const canStart = (machine: Pick<Reached, "projects" | "status">) =>
   machine.status.state === "open" && machine.projects.length > 0
 
 /** When the chosen Project disappears, the draft stays unaddressed
  * until the Person picks again, even if only No Project remains. */
-export function projectOf(projects: readonly Named[], chosen?: ProjectId) {
-  const named = projects.find(({ id }) => id === chosen)
+export function projectOf(projects: readonly Named[], start?: Start) {
+  const named = start?.choose
+    ? undefined
+    : projects.find(({ id }) => id === start?.starts)
   return { named, canPick: projects.length > (named ? 1 : 0) }
 }
 
@@ -155,23 +158,23 @@ export function projectOf(projects: readonly Named[], chosen?: ProjectId) {
  * the choice the Person made, even if they must now pick again. */
 export const startsIn = (
   machines: readonly Pick<Reached, "key" | "status" | "projects">[],
-  beside: Second | undefined
+  beside: Second | undefined,
+  hasDraft = false
 ): Start | undefined => {
   const has = machines.filter(canStart)
   const on = has.find(({ key }) => key === beside?.machine) ?? has[0]
   if (!on) return undefined
-  if (
-    beside &&
-    "starts" in beside &&
-    machines.some(({ key }) => key === beside.machine)
-  )
-    return beside
+  const current = beside && "starts" in beside ? beside : undefined
+  if (current && !missing(machines, current)) return current
   const of =
     beside?.machine === on.key && "project" in beside
       ? beside.project
       : undefined
   const starts = (on.projects.find(({ id }) => id === of) ?? on.projects[0]!).id
-  return { machine: on.key, starts }
+  // The text survives a restart, a removed machine or a change of
+  // admission. The default destination only applies to an empty box.
+  const choose = hasDraft || current?.choose
+  return { machine: on.key, starts, ...(choose && { choose: true }) }
 }
 
 /** The kind of a Task's Thread as a Pane, the Agents module's. */
