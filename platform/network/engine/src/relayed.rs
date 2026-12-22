@@ -16,13 +16,12 @@
 //! the relay: a machine with no door is met so (#2828).
 //!
 //! The relay's list does not bound who dials: a direct path reaches the
-//! endpoint as well. So the door holds a bounded number of connections,
-//! by whose key dials (#2710): a device this machine has paired, or
-//! another machine of the network while it is one, from a pool of its own, so strangers who make keys at no cost cannot lock it
-//! out; any other key, as one that comes to ask or with an invitation,
-//! from a small pool, one connection a key, for no longer than pairing
-//! takes, unless it pairs on it. Handshakes not finished are held apart,
-//! and a key the machine removes loses its connections at once.
+//! endpoint as well. So the door holds a bounded number of connections, by
+//! whose key dials (#2710): each [`Whose`] has a room of its own
+//! ([`Bounds`]), so strangers who make keys at no cost lock out no device
+//! and no one invited. A key not paired keeps its connection no longer than
+//! pairing takes, unless it pairs on it. Handshakes not finished are held
+//! apart, and a key the machine removes loses its connections at once.
 //!
 //! The endpoint tells its relay the keys of its network as it comes to it
 //! and as they change ([`tells`]), so Banda's relay lets in whoever the
@@ -34,7 +33,7 @@ use crate::{Paired, key_bytes};
 use banda_kernel::devices::Pipe;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use iroh::endpoint::{Connection, Incoming, RecvStream, SendStream, VarInt};
+use iroh::endpoint::{Connection, Incoming, IncomingAddr, RecvStream, SendStream, VarInt};
 use iroh::{Endpoint, PublicKey, RelayUrl, Watcher as _};
 use iroh_relay::client::{ClientBuilder, ConnectError};
 use iroh_relay::protos::handshake;
@@ -63,35 +62,82 @@ pub(crate) struct Door {
 /// How much the door by the host key holds at once (#2710).
 #[derive(Clone, Copy)]
 pub(crate) struct Bounds {
-    /// Connections of the devices paired, in all and of each key: a
-    /// team's machine, a few dozen people of two or three devices each.
-    pub(crate) paired_most: usize,
+    /// Connections of the devices paired, in all and of each key: of the
+    /// owner's network, its machines with them, and apart from them of this
+    /// machine's members, a few dozen people of two or three devices each.
+    /// Neither takes the other's room.
+    pub(crate) network_most: usize,
+    pub(crate) members_most: usize,
     pub(crate) paired_each: usize,
-    /// Connections of the keys not paired, in all and of each key.
+    /// Connections of the keys not paired, in all and of each key: of the
+    /// passes of this machine's own invitations, and apart from them of any
+    /// other, so no stranger keeps out a device that was invited.
+    pub(crate) invited_most: usize,
     pub(crate) strangers_most: usize,
     pub(crate) stranger_each: usize,
     /// How long a key not paired holds its connection: as long as an
     /// asking waits for its answer, or an invitation lasts, and a little
     /// more, so the door says its own end first.
     pub(crate) stranger_for: Duration,
-    /// Connections in their handshake, whose key is not known yet: held
-    /// apart from both pools, so those that never finish take no room of
-    /// the devices'.
+    /// How long a pass keeps its connection once its invitation is gone:
+    /// the door's last word on it goes first.
+    pub(crate) uninvited_for: Duration,
+    /// Connections in their handshake, whose key is not proved yet: held
+    /// apart from the pools, so those that never finish take no room of
+    /// the devices'; in all of each `Whose` the relay's word makes them,
+    /// and of each key the relay names, so through it no other's keep a
+    /// device of the owner's out. An address says nobody: those that come
+    /// straight share the strangers' room, and wait where it is full.
     pub(crate) opening_most: usize,
+    pub(crate) opening_each: usize,
     /// How long a connection may take to open.
     pub(crate) handshake_within: Duration,
 }
 
 impl Bounds {
     pub(crate) const DOOR: Bounds = Bounds {
-        paired_most: 256,
+        network_most: 256,
+        members_most: 256,
         paired_each: 4,
+        invited_most: 16,
         strangers_most: 16,
         stranger_each: 1,
         stranger_for: crate::PAIRING_TAKES.saturating_add(Duration::from_secs(30)),
+        uninvited_for: DIALS_WITHIN,
         opening_most: 64,
+        opening_each: 8,
         handshake_within: Duration::from_secs(5),
     };
+
+    /// How many connections the keys that are `whose` have, in all and of
+    /// each.
+    fn room(&self, whose: Whose) -> (usize, usize) {
+        match whose {
+            Whose::Network => (self.network_most, self.paired_each),
+            Whose::Member => (self.members_most, self.paired_each),
+            Whose::Invited => (self.invited_most, self.stranger_each),
+            Whose::Stranger => (self.strangers_most, self.stranger_each),
+        }
+    }
+}
+
+/// Whose a key that dials the door is, which says what room it has there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Whose {
+    /// A device of the owner's network, or another machine of it.
+    Network,
+    /// A device of another member of this machine.
+    Member,
+    /// None's yet: the pass of an invitation of this machine, still open.
+    Invited,
+    Stranger,
+}
+
+impl Whose {
+    /// Whether the door takes the key for a device's.
+    fn device(self) -> bool {
+        matches!(self, Whose::Network | Whose::Member)
+    }
 }
 
 /// Streams a device may open on one connection at once: main's dialler
@@ -335,7 +381,22 @@ impl Paired {
     /// one paired, or another machine of the network, which comes by its
     /// host key to share the log and carry what a Task asks there.
     pub(crate) fn comes(&self, key: &[u8; 32]) -> bool {
-        self.pairs(key) || self.is_other(&URL_SAFE_NO_PAD.encode(key))
+        self.dials_as(key).device()
+    }
+
+    /// Whose the key `key` that dials the door is.
+    fn dials_as(&self, key: &[u8; 32]) -> Whose {
+        let text = URL_SAFE_NO_PAD.encode(key);
+        if self.is_other(&text) {
+            return Whose::Network;
+        }
+        match self.paired_by(&text) {
+            // A member's, paired here apart from the owner's network.
+            Some(one) if one.person.is_some() => Whose::Member,
+            Some(_) => Whose::Network,
+            None if self.invites(key) => Whose::Invited,
+            None => Whose::Stranger,
+        }
     }
 
     /// Whether `host_key` is another machine's of the network.
@@ -351,6 +412,22 @@ impl Paired {
     pub fn relay_to(&self, host_key: &str) -> Option<String> {
         let told = || self.0.telling.lock().unwrap().contains(host_key);
         (self.0.relay.get()?.borrow().clone()).filter(|_| self.is_other(host_key) || told())
+    }
+
+    /// Where a connection that comes `from` there counts before its key is
+    /// proved: a relay names the key, which it saw proved; an address says
+    /// nobody.
+    fn opens(&self, from: &IncomingAddr) -> Counted {
+        let key = match from {
+            IncomingAddr::Relay { endpoint_id, .. } => Some(*endpoint_id),
+            _ => None,
+        };
+        let whose = key.map_or(Whose::Stranger, |key| self.dials_as(key.as_bytes()));
+        Counted {
+            opening: true,
+            whose,
+            key,
+        }
     }
 
     /// This machine's endpoint by its key, as it binds and closes.
@@ -409,11 +486,17 @@ async fn answer(endpoint: &Endpoint, door: &Door) {
     let held = Arc::new(Mutex::new(Held::default()));
     while let Some(incoming) = endpoint.accept().await {
         let bounds = door.bounds;
-        // Before the handshake no key is known: those opening are held
+        // Before the handshake no key is proved: those opening are held
         // apart from the pools.
-        let Some(opening) = Holding::open(&held, bounds.opening_most) else {
-            tracing::debug!("a connection by the host key was refused: too many are opening");
-            incoming.refuse();
+        let peer = door.paired.opens(&incoming.remote_addr());
+        let Some(mut holding) = Holding::open(&held, peer, &bounds) else {
+            tracing::debug!("a connection by the host key was not taken: too many are opening");
+            // One that came straight says nobody, and may be a device's
+            // that dials by its relay too: refused, it would give up both.
+            match peer.key {
+                Some(_) => incoming.refuse(),
+                None => incoming.ignore(),
+            }
             continue;
         };
         let (pipes, paired) = (door.pipes.clone(), door.paired.clone());
@@ -422,12 +505,13 @@ async fn answer(endpoint: &Endpoint, door: &Door) {
                 return;
             };
             let key = connection.remote_id();
-            let device = paired.comes(key.as_bytes());
-            let Some(mut holding) = opening.of(key, device, &bounds) else {
+            let whose = paired.dials_as(key.as_bytes());
+            let device = whose.device();
+            if !holding.moves(whose, key, &bounds) {
                 tracing::info!(from = %key.fmt_short(), device, "a connection by the host key was closed: its pool is full");
                 connection.close(FULL, b"the door holds its most of these");
                 return;
-            };
+            }
             tracing::info!(from = %key.fmt_short(), device, "a connection by the host key is open");
             let _ended = Ended(connection.clone(), std::time::Instant::now());
             let as_device =
@@ -441,15 +525,25 @@ async fn answer(endpoint: &Endpoint, door: &Door) {
             tokio::pin!(streams);
             let mut changes = paired.changes();
             if !device {
+                let gone = async {
+                    paired.uninvites(key.as_bytes()).await;
+                    tokio::time::sleep(bounds.uninvited_for).await;
+                };
                 tokio::select! {
                     () = &mut streams => return,
+                    // Its invitation went: it hears so, and keeps no
+                    // other's place.
+                    () = gone, if whose == Whose::Invited => {
+                        connection.close(GONE, b"its invitation was dropped, or its time is out");
+                        return;
+                    }
                     () = tokio::time::sleep(bounds.stranger_for) => {
                         connection.close(GONE, b"a device not paired: dial again once paired");
                         return;
                     }
                     // It paired on this connection: a device's now.
                     () = turns(&paired, &mut changes, key, false) => {
-                        if !holding.paired(&bounds) {
+                        if !holding.moves(paired.dials_as(key.as_bytes()), key, &bounds) {
                             connection.close(FULL, b"the door holds its most of these");
                             return;
                         }
@@ -540,44 +634,39 @@ async fn turns(paired: &Paired, changes: &mut watch::Receiver<u64>, key: PublicK
     }
 }
 
-/// The connections the door holds now: opening, of each device, and of
-/// each key not paired.
-#[derive(Default)]
-struct Held {
-    opening: usize,
-    devices: HashMap<PublicKey, usize>,
-    strangers: HashMap<PublicKey, usize>,
+/// Where a connection counts: opening or open, whose, and of which key;
+/// of none where it opens straight from an address.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Counted {
+    opening: bool,
+    whose: Whose,
+    key: Option<PublicKey>,
 }
 
+/// How many connections the door holds now, by where each counts.
+#[derive(Default)]
+struct Held(HashMap<Counted, usize>);
+
 impl Held {
-    fn pool(&mut self, device: bool) -> &mut HashMap<PublicKey, usize> {
-        match device {
-            true => &mut self.devices,
-            false => &mut self.strangers,
+    /// Counts one more at `at`, unless its pool has `most`, or its key
+    /// `each` there.
+    fn takes(&mut self, at: Counted, (most, each): (usize, usize)) -> bool {
+        let pool = |one: &Counted| (one.opening, one.whose) == (at.opening, at.whose);
+        let theirs = self.0.iter().filter(|(one, _)| pool(one));
+        let all: usize = theirs.map(|(_, has)| has).sum();
+        let room = all < most && self.0.get(&at).copied().unwrap_or(0) < each;
+        if room {
+            *self.0.entry(at).or_default() += 1;
         }
+        room
     }
 
-    /// Counts one more of `key`'s in its pool, unless the pool or the key
-    /// holds its most.
-    fn take(&mut self, key: PublicKey, device: bool, bounds: &Bounds) -> bool {
-        let (most, each) = match device {
-            true => (bounds.paired_most, bounds.paired_each),
-            false => (bounds.strangers_most, bounds.stranger_each),
-        };
-        let pool = self.pool(device);
-        if pool.get(&key).copied().unwrap_or(0) >= each || pool.values().sum::<usize>() >= most {
-            return false;
-        }
-        *pool.entry(key).or_default() += 1;
-        true
-    }
-
-    fn give_back(&mut self, key: PublicKey, device: bool) {
-        let pool = self.pool(device);
-        if let Some(has) = pool.get_mut(&key) {
+    /// Counts one at `at` no more.
+    fn gives_back(&mut self, at: Counted) {
+        if let Some(has) = self.0.get_mut(&at) {
             *has -= 1;
             if *has == 0 {
-                pool.remove(&key);
+                self.0.remove(&at);
             }
         }
     }
@@ -587,60 +676,44 @@ impl Held {
 /// its key's pool; it counts no more once dropped.
 struct Holding {
     held: Arc<Mutex<Held>>,
-    of: Option<(PublicKey, bool)>,
+    at: Counted,
 }
 
 impl Holding {
-    /// Counts one more connection opening, unless `most` are.
-    fn open(held: &Arc<Mutex<Held>>, most: usize) -> Option<Holding> {
-        let mut now = held.lock().unwrap();
-        if now.opening >= most {
-            return None;
-        }
-        now.opening += 1;
-        Some(Holding {
+    /// Counts one more connection opening at `at` ([`Paired::opens`]),
+    /// unless theirs or that key's have their most.
+    fn open(held: &Arc<Mutex<Held>>, at: Counted, bounds: &Bounds) -> Option<Holding> {
+        let most = bounds.opening_most;
+        let each = at.key.map_or(most, |_| bounds.opening_each);
+        let taken = held.lock().unwrap().takes(at, (most, each));
+        taken.then(|| Holding {
             held: held.clone(),
-            of: None,
+            at,
         })
     }
 
-    /// Counts it, opened, as `key`'s, a device's or not, unless its pool
-    /// or its key holds its most.
-    fn of(mut self, key: PublicKey, device: bool, bounds: &Bounds) -> Option<Holding> {
-        let mut now = self.held.lock().unwrap();
-        // One refused counts as opening until it drops.
-        if !now.take(key, device, bounds) {
-            return None;
-        }
-        now.opening -= 1;
-        drop(now);
-        self.of = Some((key, device));
-        Some(self)
-    }
-
-    /// Moves a stranger's connection, whose key is paired now, to the
-    /// devices' pool, where it has room; false where it has none.
-    fn paired(&mut self, bounds: &Bounds) -> bool {
-        let Some((key, false)) = self.of else {
-            return true;
+    /// Counts it in the pool of `whose`, whose `key` is, as it opened or
+    /// was paired since: false where that pool or the key has its most, and
+    /// it counts where it did until it drops.
+    fn moves(&mut self, whose: Whose, key: PublicKey, bounds: &Bounds) -> bool {
+        let to = Counted {
+            opening: false,
+            whose,
+            key: Some(key),
         };
         let mut now = self.held.lock().unwrap();
-        if !now.take(key, true, bounds) {
-            return false;
+        let taken = now.takes(to, bounds.room(whose));
+        if taken {
+            now.gives_back(std::mem::replace(&mut self.at, to));
         }
-        now.give_back(key, false);
-        self.of = Some((key, true));
-        true
+        taken
     }
 }
 
 impl Drop for Holding {
     fn drop(&mut self) {
         let mut now = self.held.lock().unwrap_or_else(|held| held.into_inner());
-        match self.of {
-            Some((key, device)) => now.give_back(key, device),
-            None => now.opening -= 1,
-        }
+        now.gives_back(self.at);
     }
 }
 
@@ -1069,12 +1142,16 @@ mod tests {
 
     /// Bounds small enough to fill in a test.
     const SMALL: Bounds = Bounds {
-        paired_most: 2,
+        network_most: 2,
+        members_most: 2,
         paired_each: 1,
+        invited_most: 1,
         strangers_most: 2,
         stranger_each: 1,
         stranger_for: Duration::from_secs(30),
+        uninvited_for: Duration::from_millis(500),
         opening_most: 4,
+        opening_each: 4,
         handshake_within: Duration::from_secs(5),
     };
 
@@ -1172,7 +1249,7 @@ mod tests {
     #[tokio::test]
     async fn strangers_that_fill_their_pool_lock_no_paired_device_out() {
         let bounds = Bounds {
-            paired_most: 3,
+            network_most: 3,
             ..SMALL
         };
         let (_dir, paired, at) = door(bounds).await;
@@ -1236,7 +1313,7 @@ mod tests {
     #[tokio::test]
     async fn two_devices_on_one_invitation_hold_one_strangers_connection() {
         let (_dir, paired, at) = door(SMALL).await;
-        let (_, secret, _) = paired.invite(None, paired.0.owner, None, None).unwrap();
+        let (id, secret, _) = paired.invite(None, paired.0.owner, None, None).unwrap();
         let secret = key_bytes(&secret).unwrap();
         let pass = crate::dialled::Seed(crate::vouched::pass_seed(&secret)).secret();
         assert!(
@@ -1256,6 +1333,11 @@ mod tests {
         }
         assert!(asks(&dialled[0].1).await.ends_with("the door"));
         assert_eq!(closed_with(&dialled[1].1).await, FULL);
+        // Dropped, it still hears the door's word, then gives its place
+        // back to the next one's.
+        paired.uninvite(&id).unwrap();
+        assert!(asks(&dialled[0].1).await.ends_with("the door"));
+        assert_eq!(closed_with(&dialled[0].1).await, GONE);
     }
 
     /// A stranger's connection ends once pairing would have.
@@ -1302,23 +1384,99 @@ mod tests {
     /// are held apart, and refused past their own most.
     #[tokio::test]
     async fn handshakes_are_held_apart_from_the_pools() {
+        let bounds = Bounds {
+            opening_each: 2,
+            ..SMALL
+        };
         let held = Arc::new(Mutex::new(Held::default()));
-        let opening: Vec<_> = (0..SMALL.opening_most)
-            .map(|_| Holding::open(&held, SMALL.opening_most).unwrap())
-            .collect();
-        assert!(Holding::open(&held, SMALL.opening_most).is_none());
-        let mac = SecretKey::from_bytes(&[1; 32]).public();
-        let mut opening = opening.into_iter();
-        let one = opening.next().unwrap().of(mac, true, &SMALL);
-        assert!(one.is_some(), "an opened device is counted in its pool");
+        let key = |n: u8| SecretKey::from_bytes(&[n; 32]).public();
+        let opens = |whose: Whose, key: Option<PublicKey>| {
+            let at = Counted {
+                opening: true,
+                whose,
+                key,
+            };
+            Holding::open(&held, at, &bounds)
+        };
+        let open = |whose: Whose, n: u8| opens(whose, Some(key(n)));
+        let has = |opening: bool| {
+            let held = held.lock().unwrap();
+            held.0.keys().filter(|at| at.opening == opening).count()
+        };
+        let mut opening = Vec::new();
+        for n in [1, 2] {
+            opening.extend([open(Whose::Stranger, n), open(Whose::Stranger, n)]);
+            assert!(open(Whose::Stranger, n).is_none(), "one peer has its most");
+        }
+        assert!(opening.iter().all(Option::is_some));
+        assert!(open(Whose::Stranger, 3).is_none(), "all of them have");
+        assert!(opens(Whose::Stranger, None).is_none());
+        // What others open takes no room of a device's of the owner's.
+        let mut mac = open(Whose::Network, 4).expect("a device still opens");
+        assert!(mac.moves(Whose::Network, key(4), &bounds));
         assert!(
-            Holding::open(&held, SMALL.opening_most).is_some(),
-            "and opening no more"
+            open(Whose::Invited, 5).is_some(),
+            "and one by an invitation"
         );
+        assert_eq!((has(true), has(false)), (2, 1), "it opens no more");
         drop(opening);
-        assert_eq!(held.lock().unwrap().opening, 0);
-        drop(one);
-        assert!(held.lock().unwrap().devices.is_empty());
+        assert_eq!((has(true), has(false)), (0, 1));
+        drop(mac);
+        assert_eq!((has(true), has(false)), (0, 0));
+    }
+
+    /// Whose a key is says what room it has: members' devices that fill
+    /// theirs keep none of the owner's out, nor strangers a device that
+    /// comes by an invitation; and one paired since counts as what it is.
+    #[tokio::test]
+    async fn members_and_strangers_take_no_room_of_the_owners_nor_of_an_invitation() {
+        let (_dir, paired, _) = door(SMALL).await;
+        let held = Arc::new(Mutex::new(Held::default()));
+        let key = |n: u8| SecretKey::from_bytes(&[n; 32]).public();
+        let comes = |key: PublicKey| {
+            let relay = "http://127.0.0.1:9".parse().unwrap();
+            let from = IncomingAddr::Relay {
+                url: relay,
+                endpoint_id: key,
+            };
+            let mut one = Holding::open(&held, paired.opens(&from), &SMALL)?;
+            one.moves(paired.dials_as(key.as_bytes()), key, &SMALL)
+                .then_some(one)
+        };
+        let pair = |n: u8, person: PersonId| {
+            let key = URL_SAFE_NO_PAD.encode(key(n).as_bytes());
+            paired
+                .add_as(crate::tests::add(&key, "Phone"), None, person)
+                .unwrap();
+        };
+        let ann = PersonId::new();
+        for n in [1, 2, 3] {
+            pair(n, ann);
+        }
+        pair(4, paired.0.owner);
+        let (_, secret, _) = paired.invite(None, paired.0.owner, None, None).unwrap();
+        let pass = crate::vouched::pass_key(&key_bytes(&secret).unwrap());
+        let pass = PublicKey::from_bytes(&pass).unwrap();
+
+        let mut all = vec![comes(key(1)), comes(key(2)), comes(key(10)), comes(key(11))];
+        assert!(all.iter().all(Option::is_some));
+        assert!(comes(key(3)).is_none(), "the members' room is full");
+        assert!(comes(key(12)).is_none(), "the strangers' too");
+        all.push(comes(key(4)));
+        assert!(all[4].is_some(), "the owner's device comes in");
+        all.push(comes(pass));
+        assert!(all[5].is_some(), "and one by an invitation");
+
+        // A stranger the owner paired since gives its place back.
+        pair(10, paired.0.owner);
+        let since = all[2].as_mut().unwrap();
+        assert!(since.moves(paired.dials_as(key(10).as_bytes()), key(10), &SMALL));
+        assert!(comes(key(12)).is_some());
+        // A member's device the owner's network has too is the owner's.
+        let mut as_owners = paired.0.members_devices.lock().unwrap()[0].clone();
+        as_owners.person = None;
+        paired.0.known.lock().unwrap().push(as_owners);
+        assert_eq!(paired.dials_as(key(1).as_bytes()), Whose::Network);
     }
 
     /// A device the machine removes loses its connection at once.

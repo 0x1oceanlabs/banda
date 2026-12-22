@@ -289,16 +289,22 @@ Each stream a device opens on it goes to the door as one
 more pipe, through the kernel's port (`devices::pipes`), so the door does
 not know it came this way (`engine/src/relayed.rs`). Its relay's list does not bound
 who dials it, as a direct path reaches it too, so it holds a bounded
-number of connections, told apart by the key that dials (#2710): a
-device paired here comes from a pool of its own, 256 in all and 4 a
-key, so strangers who make keys at no cost do not lock it out; any other
-key from a pool of 16, one a key, for no longer than pairing takes
+number of connections, told apart by whose the key that dials is
+(#2710), and none takes another's room. The owner's devices, with the
+other machines of the network, have 256, members' devices 256 of their
+own, each 4 a key. The passes of this machine's open invitations have 16
+and any other key 16, each one a key, for no longer than pairing takes
 (five minutes, and half a minute more), unless it pairs on it. Those in
-their handshake, whose key is not known yet, are held apart: 64 at
-once, 5 s each. A connection carries 16 streams at once, a device's 128 once its key is known, and no others,
-one whose other side is gone ends after 30 s, and a device the machine
-removes loses its connections at once. This crate is the
-one that names iroh, which `kernel/tests/architecture.rs` holds.
+their handshake, whose key is not proved yet, are held apart: 64 at once
+of each of the four, as the relay names the key, and 8 of one key. One
+that comes straight, from an address, counts with the strangers, and
+where their room is full it is left unanswered, not refused, so a device
+that dials by its relay too still comes in by that. Each has 5 s to
+open. A connection carries 16 streams at once, a device's 128 once its
+key is known, and no others, one whose other side is gone ends after 30
+s, and a device the machine removes loses its connections at once. This
+crate is the one that names iroh, which `kernel/tests/architecture.rs`
+holds.
 
 The relay lets in whoever its network vouches for (ADR 0177, decision 6,
 as amended 2026-12-21): each machine tells its relay the host keys of the

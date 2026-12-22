@@ -4041,7 +4041,7 @@ mod tests {
         paired.remove_apart(laptop.device, None).unwrap();
         assert!(removals.has_changed().unwrap());
         assert!(paired.device(laptop.device).unwrap().removed);
-        assert!(!paired.pairs(&[2u8; 32]));
+        assert!(!paired.comes(&[2u8; 32]));
 
         // Kept: an engine that starts again has them as they were.
         drop(paired);
@@ -4091,7 +4091,7 @@ mod tests {
         assert!(paired.device(came.device).is_some_and(|one| !one.removed));
         paired.unpaired(came.device);
         assert!(paired.device(came.device).is_none());
-        assert!(!paired.pairs(&[8u8; 32]));
+        assert!(!paired.comes(&[8u8; 32]));
         let answer = bare(paired.ask(holding(carol, &secret)));
         assert!(answer.await.unwrap().unwrap().member.is_some());
     }

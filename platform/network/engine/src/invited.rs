@@ -413,10 +413,22 @@ impl Paired {
         Ok(network)
     }
 
-    /// Whether `key` is a device's this machine has paired now.
-    pub(crate) fn pairs(&self, key: &[u8; 32]) -> bool {
-        let key = URL_SAFE_NO_PAD.encode(key);
-        self.paired_as(&key, None).is_some()
+    /// Whether `key` is the pass of an invitation of this machine whose
+    /// time is not out.
+    pub(crate) fn invites(&self, key: &[u8; 32]) -> bool {
+        let now = now_ms();
+        let invitations = self.0.invitations.lock().unwrap();
+        (invitations.iter()).any(|one| one.until > now && one.pass == *key)
+    }
+
+    /// Ends once `key` is the pass of no open invitation of this machine.
+    pub(crate) async fn uninvites(&self, key: &[u8; 32]) {
+        let mut changed = self.0.invitations.changed.subscribe();
+        while self.invites(key) {
+            if changed.changed().await.is_err() {
+                return;
+            }
+        }
     }
 
     /// The device of `seed`'s key where it is a window's: paired now
@@ -445,6 +457,11 @@ impl Paired {
             paired_by(one, key) && origin.is_none_or(|origin| one.origin == *origin)
         };
         self.find(it).map(|one| one.id)
+    }
+
+    /// The device paired now by `key`, the network's or a member's.
+    pub(crate) fn paired_by(&self, key: &str) -> Option<PairedDevice> {
+        self.find(|one| paired_by(one, key))
     }
 
     /// The key of the network's device `id`, paired here now: what it stays
@@ -1042,8 +1059,10 @@ mod tests {
         unread(comes(4, &secret, Some(Some(not_hers))).await);
         // Her log alone, with no machine's word for the device.
         let (alone, _) = her_network(ann, 5, &paired);
+        let changed = paired.0.invitations.changed.subscribe();
         unread(comes(5, &secret, Some(Some(alone["entries"].clone()))).await);
         assert!(!open(&id), "spent");
+        assert!(changed.has_changed().unwrap(), "and said to have gone");
         assert!(
             paired
                 .ask(holding(asking(6, "Laptop", "AAAA-0006"), &secret))
