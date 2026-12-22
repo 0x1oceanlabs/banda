@@ -352,11 +352,7 @@ fn count(open: &HashMap<TerminalId, Arc<Terminal>>, project: ProjectId) -> Runni
 
 /// What `project`'s terminals call for, as `terminal.calls` says it: now,
 /// then again each time it changes.
-fn calls_of(
-    open: Opened,
-    fronts: watch::Receiver<()>,
-    project: ProjectId,
-) -> Stream {
+fn calls_of(open: Opened, fronts: watch::Receiver<()>, project: ProjectId) -> Stream {
     follow(fronts, move |()| calling(&open.lock().unwrap(), project))
 }
 
@@ -600,7 +596,11 @@ impl Terminals {
 
     async fn calls(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
         let project = call.project().id();
-        Ok(calls_of(self.open.clone(), self.fronts.subscribe(), project))
+        Ok(calls_of(
+            self.open.clone(),
+            self.fronts.subscribe(),
+            project,
+        ))
     }
 
     async fn seen(&self, call: Call, One { terminal }: One) -> Result<(), Refusal> {
