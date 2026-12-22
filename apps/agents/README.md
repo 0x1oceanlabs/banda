@@ -1685,7 +1685,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   were): the Pane says "Asked by … in <Project>" and opens it there, and
   `read` gives an Agent the same. One of another machine says that
   machine too, as its asker or answerer named it (`from.machine`): "in
-  <Project> on <machine>", and it opens nothing here.
+  <Project> on <machine>", and opens there, where the window reaches that
+  machine (`Act.names`, #4904).
 - **What was sent, in the sender's Task** (ADR 0166, decision 11,
   `sent.rs`): an Agent's `send` or `tell` to another Task puts Banda's
   entry (`Body::Sent`) in its own turn: to whom (`SentTo`: the Task's

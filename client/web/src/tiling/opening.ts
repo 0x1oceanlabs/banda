@@ -23,7 +23,14 @@ import type { Flow, Via } from "@banda/contract/workspaces"
 import { toast } from "@banda/ui/components/sonner"
 import type { Args } from "@banda/ui/module"
 import type { PaneState, Place } from "@banda/ui/pane"
-import { groupedOf, homeOf, identityOf, leads, showsOf } from "../registry"
+import {
+  groupedOf,
+  homeOf,
+  identityOf,
+  leads,
+  namedOf,
+  showsOf,
+} from "../registry"
 import {
   asking,
   moved,
@@ -492,6 +499,15 @@ export function pickOf(
   const { kind, args: shown } = pane
   if (typeof kind !== "string" || !isArgs(shown)) return undefined
   return { project: project as ProjectId, pane: { kind, args: shown } }
+}
+
+/** What of `args` ({@link pickOf}) goes from a Pane to another machine's
+ * Project: that Project, and the Pane by the ID of what it shows
+ * (`namedOf`). None for a Pane that is not named so. */
+export function namesOf(args: Args): Args | undefined {
+  const picked = pickOf(args)
+  const pane = picked && namedOf(picked.pane)
+  return pane && { project: picked.project, pane }
 }
 
 /** Whether `value` is an object of JSON values, as a Pane's args are. */

@@ -295,6 +295,16 @@ export function showsOf(pane: PaneState): string | null {
   return told(() => kindOf(pane.kind)?.shows?.(pane.args) ?? null, null)
 }
 
+/** `pane` made anew by the ID of what it shows and nothing else of its
+ * args (`PaneKind.named`): none where it shows no thing, or its kind is
+ * not named so, as a terminal, whose args may hold a line to run. */
+export function namedOf({ kind, args }: PaneState): PaneState | undefined {
+  const shows = showsOf({ kind, args })
+  if (typeof shows !== "string") return undefined
+  const named = told(() => kindOf(kind)?.named?.(shows), undefined)
+  return named && { kind, args: named }
+}
+
 /** What a Pane is a draft of, as its kind names it (`PaneKind.draft`). */
 export function draftOf(pane: PaneState): Draft | null {
   return told(() => kindOf(pane.kind)?.draft?.(pane.args) ?? null, null)

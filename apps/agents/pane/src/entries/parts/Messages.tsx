@@ -47,7 +47,7 @@ import type { Known } from "@banda/ui/lib/prompt"
 import { Satellite } from "@banda/ui/components/satellite"
 import { cn } from "@banda/ui/lib/utils"
 import { fullDate, problem } from "@banda/ui/lib/words"
-import { clock } from "@banda/core/react"
+import { clock, useMachineOf } from "@banda/core/react"
 import { useThreadAround } from "../../thread/context"
 import { EntryTables } from "../../table/look"
 import { type ImageReader, MessageImages } from "./MessageImages"
@@ -485,13 +485,16 @@ export type Writers = {
   onOpenThread: (thread: ListedThread) => void
 }
 
-/** How `task`, a Task of another Project, opens: there, by `openFrom`;
- * one of another machine opens on that machine, not here. */
-export function openElsewhere(
-  openFrom: (from: FromTask) => void,
-  task?: FromTask
-) {
-  return task && !task.machine ? () => openFrom(task) : undefined
+/** What opens `task`, a Task of another Project, there, on its machine; none
+ * for one of a machine this window does not know, asked again as it does.
+ * One of the chat's own machine always opens: its Project may be so new
+ * that the window reads it only as the click asks. */
+export function useOpenFrom(task: FromTask | undefined) {
+  const { acts, project } = useThreadAround()
+  const known = useMachineOf(task?.project ?? project, undefined)
+  return task && (known || !task.machine)
+    ? () => acts.openFrom(task)
+    : undefined
 }
 
 /**
@@ -500,8 +503,7 @@ export function openElsewhere(
  * 0019). One the Project's list lacks is a Task of another Project where
  * the message says so, `from`: named by its title and its Project as they
  * were, it opens there (ADR 0166); one of another machine says that
- * machine too, and opens nothing here. Any other is "another Task", and
- * opens nothing.
+ * machine too. Any other is "another Task", and opens nothing.
  */
 export function Writer({
   thread,
@@ -524,7 +526,6 @@ export function Writer({
   from?: FromTask
   onOpen: (thread: ListedThread) => void
 }) {
-  const { acts } = useThreadAround()
   const inBubble = align === "start" && !says
   const locationClass = inBubble
     ? "max-w-full whitespace-normal wrap-anywhere"
@@ -536,9 +537,8 @@ export function Writer({
       ? elsewhere.title
       : "another Task"
     : thread.title
-  const opens = gone
-    ? openElsewhere(acts.openFrom, elsewhere)
-    : () => onOpen(thread)
+  const there = useOpenFrom(elsewhere)
+  const opens = gone ? there : () => onOpen(thread)
   return (
     <Button
       variant="ghost"
