@@ -306,14 +306,12 @@ pub fn rest(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<()
 }
 
 /// Lets a held queue go on: its waiting turns start in the order they were
-/// sent, after any turn that was queued before. In a closed Task they wait
-/// until it is reopened (#3425), and what lets them go writes on: the end
-/// of a turn, a move that lands. Its Person's Go on is refused at its door.
+/// sent, after any turn that was queued before. In a closed Task the hold
+/// goes, and they wait until it is reopened (#3425): what lets them go
+/// writes on, the end of a turn or a move that lands, and its Person's
+/// Go on is refused at its door.
 pub fn resume(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
-    if marks::is_closed(tx.sql(), thread)? {
-        return Ok(());
-    }
-    if !held_to(tx, author, thread, false)? {
+    if !held_to(tx, author, thread, false)? || marks::is_closed(tx.sql(), thread)? {
         return Ok(());
     }
     for waiting in store::queued(tx.sql(), thread)? {

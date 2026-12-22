@@ -486,6 +486,8 @@ pub fn withdraw(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<()
 /// stopped, it waits its turn, and a held queue goes on.
 pub fn send_now(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
     let found = waiting(tx, turn)?;
+    // Nor does a closed Task's, until it is reopened (#3425).
+    crate::marks::open(tx.sql(), found.thread)?;
     let message = Message::read(tx.sql(), found.message)?
         .ok_or_else(|| Refusal::invalid("Only a message can be sent."))?;
     let Some(running) = joined(tx.sql(), found.thread, &message)? else {

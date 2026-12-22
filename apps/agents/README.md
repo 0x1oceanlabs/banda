@@ -1366,9 +1366,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   (`holds`, `marks::back`). A message sent into it is refused at the one
   door, `sending::send`, but an answer to what its Agent asked; so are a
   Later, a retry, its Person's Go on, a move, a side chat and an Edit
-  (`agents.may_rewind`, before its files go back): `marks::open`. A side
-  chat of it is closed as it is. Its queue is held (`writer::known`): an
-  answer, or what an Agent told it, waits there, and its Agent opens no
+  (`agents.may_rewind`, before its files go back): `marks::open`, which
+  refuses a side chat of it too, as that would run its session. Its
+  session goes as it is closed (`agents.archive`), and with it what its
+  Harness would go on with by itself; its queue is held (`writer::known`):
+  an answer, or what an Agent told it, waits there, and its Agent opens no
   turn of its own (`between::open`). What a wait brings is a line its
   Agent reads once it is reopened, no turn. It is reopened by
   `agents.unarchive`, which takes `Manage`: its Person's, or a trusted
