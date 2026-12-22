@@ -15,6 +15,7 @@
 //! (`wakes::picked`, `wakes::at_turn`).
 
 use crate::model::{ListedThread, ThreadId};
+use crate::waits::{ELSEWHERE, TASK};
 use banda_kernel::{Error, Refusal};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashSet;
@@ -43,8 +44,8 @@ pub(crate) fn not_across(sql: &Connection, thread: ThreadId) -> Result<(), Error
 }
 
 /// Makes of `threads` what another Project's Agent is shown: without the
-/// copies of an Arc's conversation ([`COPY`]), and the parent each other
-/// names among them. A Task that is or was an Arc stays, to be found and
+/// copies of an Arc's conversation ([`COPY`]), the parent each other
+/// names among them, and the title of one it waits on. A Task that is or was an Arc stays, to be found and
 /// sent to, as [`ACROSS`] says. Answers the Project's Tasks of that kind,
 /// whose cards say only what finds them (`Cards::only_to_find`).
 pub(crate) fn as_across(
@@ -63,6 +64,11 @@ pub(crate) fn as_across(
     threads.retain(|task| !copies.contains(&task.thread.id));
     for task in threads {
         task.parent = task.parent.filter(|parent| !copies.contains(parent));
+        for on in task.waits.iter_mut().filter(|on| on.source == TASK) {
+            if copies.iter().any(|copy| copy.to_string() == on.subject) {
+                on.label = ELSEWHERE.to_owned();
+            }
+        }
     }
     Ok(arcs)
 }
