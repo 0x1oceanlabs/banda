@@ -61,13 +61,17 @@ export async function settleAdded(
   // This machine and the others can change even after Settings closes.
   const others = shownBeside(kept.hereNamed.get(), kept.get(), key)
   const settled = settle(said, key, others)
+  let pending = settled
   try {
-    if (settled.sameName !== undefined)
+    if (settled.sameName !== undefined) {
       await writeMachine(engine, "name", settled.named.name)
+      // This name stands even if writing the icon fails.
+      pending = { named: settled.named, sameIcon: settled.sameIcon }
+    }
     if (settled.sameIcon !== undefined)
       await writeMachine(engine, "icon", settled.named.icon)
     return { settled }
   } catch (error) {
-    return unwritten(settled, error)
+    return unwritten(pending, error)
   }
 }

@@ -187,7 +187,9 @@ export function AddMachine({
   const nearby = useCallback(() => engine.call("network.nearby", {}), [engine])
   const near = useRead(nearby)
   const [address, setAddress] = useState("")
-  const [found, setFound] = useState<{ address: string; test: HostTest }>()
+  const [answer, setAnswer] = useState<{ address: string; test: HostTest }>()
+  // A slow Connect may answer after the Person typed another address.
+  const found = answer?.address === address.trim() ? answer : undefined
   const [added, setAdded] = useState<{
     name: string
     settled?: Settled
@@ -235,7 +237,7 @@ export function AddMachine({
   useEffect(() => () => asked.current?.(), [])
   const joinAt = (at: Door) =>
     void ask(async () => {
-      setFound(undefined)
+      setAnswer(undefined)
       const asking = join(at, (said) =>
         setJoining({ ...said, stop: asking.stop })
       )
@@ -270,8 +272,8 @@ export function AddMachine({
       )
     if (at) return joinAt(at)
     void ask(async () => {
-      setFound(undefined)
-      setFound({ address: ssh, test: await device.hosts.test(ssh, null) })
+      setAnswer(undefined)
+      setAnswer({ address: ssh, test: await device.hosts.test(ssh, null) })
     }, `Looking at ${ssh}…`)
   }
   const words = found && testWords(found.test, found.address)
@@ -279,7 +281,7 @@ export function AddMachine({
   // By the name Connect found, until it answers with its own.
   const addAt = async (ssh: string, name: string | undefined) => {
     const entry = await device.hosts.add({ ssh })
-    setFound(undefined)
+    setAnswer(undefined)
     followAdded(entry, name ?? entry.name)
   }
   const add = () => {
@@ -311,7 +313,7 @@ export function AddMachine({
           )
         )
         const test = await device.hosts.test(ssh, null)
-        setFound({ address: ssh, test })
+        setAnswer({ address: ssh, test })
         if (test.state === "found") {
           const name = foundNamed(test, ssh)?.name
           await addAt(ssh, name)
@@ -381,7 +383,7 @@ export function AddMachine({
           onChange={(event) => {
             // What Connect found is of the address it looked at.
             setAddress(event.target.value)
-            setFound(undefined)
+            setAnswer(undefined)
           }}
         />
         <Button
@@ -458,7 +460,7 @@ export function AddMachine({
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => setFound(undefined)}
+                  onClick={() => setAnswer(undefined)}
                 >
                   Cancel
                 </Button>
