@@ -1388,8 +1388,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   A Close keeps its command ID (`archived.close_id`). Undo asks
   `agents.unarchive` for that Close alone (`undo_close`, #5081).
   In the same transaction, before either mark changes, it refuses a
-  Close that no longer holds or never wrote. Reopen without
-  `undo_close` works as before.
+  Close that no longer holds or never wrote. An ordinary Unarchive
+  uses `only_plain` to require a current archive without a closer.
+  This protects a later Close even when the Window last saw one writer.
+  Reopen without either condition works as before.
   A deleted Task's rows go with it
   (`store::delete_thread`).
   The mark facts (`thread.seen`, `unseen`, `pinned`, `later`, `woke`,

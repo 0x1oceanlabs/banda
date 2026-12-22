@@ -4402,6 +4402,16 @@ async fn undo_takes_back_only_the_close_that_wrote_the_mark() {
         ])
     };
     let row = || listed(&owner("agents.tasks", json!({})), &task);
+    // Alone in the Task, the owner can undo an ordinary Archive.
+    // The next one is still on their screen when Ann starts writing.
+    let plain = json!({ "thread": task, "only_plain": true });
+    assert_eq!(row()["can"]["close"], false);
+    owner("agents.archive", json!({ "thread": task }));
+    owner("agents.unarchive", plain.clone());
+    assert!(row().get("archived").is_none());
+    let missing = commanded(&mut ann, "agents.unarchive", Some(&work), plain.clone()).await;
+    assert_eq!(missing["error"]["code"], "conflict", "{missing}");
+    owner("agents.archive", json!({ "thread": task }));
     let wrote = commanded(
         &mut ann,
         "agents.send",
@@ -4430,6 +4440,19 @@ async fn undo_takes_back_only_the_close_that_wrote_the_mark() {
     let undo = |command: banda_kernel::CommandId| json!({ "thread": task, "undo_close": command });
     for (method, params) in [
         ("agents.archive", undo(first)),
+        ("agents.archive", plain.clone()),
+        (
+            "agents.unarchive",
+            json!({ "thread": task, "mine": true, "only_plain": true }),
+        ),
+        (
+            "agents.unarchive",
+            json!({ "thread": task, "close": true, "only_plain": true }),
+        ),
+        (
+            "agents.unarchive",
+            json!({ "thread": task, "undo_close": first, "only_plain": true }),
+        ),
         (
             "agents.unarchive",
             json!({ "thread": task, "mine": true, "undo_close": first }),
@@ -4442,6 +4465,18 @@ async fn undo_takes_back_only_the_close_that_wrote_the_mark() {
         let reply = commanded(&mut ann, method, Some(&work), params).await;
         assert_eq!(reply["error"]["code"], "invalid", "{reply}");
     }
+    // The owner's Undo of that ordinary Archive cannot reopen Ann's Close.
+    let stale = engine.refused(&[
+        "call",
+        "agents.unarchive",
+        "--params",
+        &plain.to_string(),
+        "--project",
+        &work,
+    ]);
+    assert_eq!(stale["error"]["code"], "conflict", "{stale}");
+    assert_eq!(row()["archived"]["close_id"], json!(first));
+
     // The second command wrote nothing. Its Undo leaves the first in place.
     let refused = commanded(&mut ann, "agents.unarchive", Some(&work), undo(second)).await;
     assert_eq!(refused["error"]["code"], "conflict", "{refused}");
