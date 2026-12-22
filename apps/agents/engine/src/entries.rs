@@ -386,7 +386,11 @@ pub async fn across<T: DeserializeOwned>(
     ask: impl Serialize,
 ) -> Result<T, Refusal> {
     elsewhere::reaches(call, to, ONLY_AN_ARC).await?;
-    let params = serde_json::to_value(ask).map_err(|_| Refusal::internal())?;
+    let mut params = serde_json::to_value(ask).map_err(|_| Refusal::internal())?;
+    // `to` answers of its own Tasks: the Project it was asked for is not sent on.
+    if let Some(ask) = params.as_object_mut() {
+        ask.remove("project");
+    }
     let read = (call.project())
         .ask(to, method, call.participant(), params)
         .await;
