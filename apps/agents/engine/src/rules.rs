@@ -307,7 +307,7 @@ pub fn can(
     lanes: Lanes,
     now: Now,
 ) {
-    let reaches = matches!(now, Now::Joins | Now::TakesOver);
+    let reaches = !closed && matches!(now, Now::Joins | Now::TakesOver);
     let can: Vec<Can> = facts(turns, openers, held, lanes)
         .map(|(_, facts)| {
             let facts = TurnFacts { closed, ..facts };
@@ -317,7 +317,7 @@ pub fn can(
                 retry: takes(Event::Retry),
                 edit: takes(Event::Change),
                 withdraw: takes(Event::Withdraw),
-                steer: reaches && facts.state == TurnState::Running && !closed,
+                steer: reaches && facts.state == TurnState::Running,
                 fork: takes(Event::Fork),
                 rewind: takes(Event::Rewind),
             }

@@ -1366,8 +1366,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   turn of its own (`between::open`). What a wait brings is a line its
   Agent reads once it is reopened, no turn. It is reopened by
   `agents.unarchive`, which takes `Manage`: its Person's, or a trusted
-  Agent's (ADR 0162); what waited then starts
-  (`writer::reopened`).
+  Agent's (ADR 0162); what waited then starts (`writer::reopened`).
   `TaskCan.close` says it may be closed, `TaskCan.reopen` that it is.
   A deleted Task's rows go with it
   (`store::delete_thread`).

@@ -106,11 +106,16 @@ pub fn tell(
     apply(tx, author, turn, event).map(drop)
 }
 
+/// Whether `thread`'s queue is held for the rules: held, or its Task closed,
+/// as a stopped one's, whatever came into it, an answer or what an Agent
+/// told it, until it is reopened (#3425).
+pub fn holds(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    Ok(store::held(sql, thread)? || marks::is_closed(sql, thread)?)
+}
+
 /// What the rules know of `turn` among its Thread's turns now.
 pub fn known(sql: &Connection, turn: &store::Turn) -> Result<TurnFacts, Error> {
-    // A closed Task's queue is held as a stopped one's, whatever came into
-    // it, an answer or what an Agent told it, until it is reopened (#3425).
-    let held = store::held(sql, turn.thread)? || marks::is_closed(sql, turn.thread)?;
+    let held = holds(sql, turn.thread)?;
     let turns = store::turns(sql, turn.thread)?;
     let openers = store::openers(sql, turn.thread)?;
     let lanes = store::lanes_at_work(sql, turn.thread)?;
