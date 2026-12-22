@@ -59,6 +59,8 @@ export type HostsDevice = {
   /** A host's key identifies a single admission. A new device on the
    * same machine has a new key. In a browser the key is just its name. */
   byAdmission?: true
+  /** Skip machine.power on devices that show no host batteries. */
+  power?: false
   /** This machine's own engine as the desktop says it (#3583), first
    * of the hosts it tells; none in a browser, whose page only its
    * connection tells. */
@@ -1093,6 +1095,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * its host is live again.
    */
   #hearPowers(): void {
+    if (this.#device.power === false) return
     const now = new Set(liveIn(this.get()))
     for (const [name, heard] of this.#powers) {
       if (now.has(name) && this.#engines.get(name) === heard.engine) continue

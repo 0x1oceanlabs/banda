@@ -230,6 +230,7 @@ export function hosts(
     },
     alone: true,
     byAdmission: true,
+    power: false,
     shown,
     follow: (take) => {
       following.add(take)
