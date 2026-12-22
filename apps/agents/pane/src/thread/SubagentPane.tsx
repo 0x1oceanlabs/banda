@@ -525,7 +525,7 @@ function SubagentHead({
       {!named && (
         <h2
           className={cn(
-            "min-w-0 shrink-0 font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground",
+            "min-w-0 shrink-0 font-medium text-muted-foreground tile-selected:text-foreground",
             "max-w-[50%]",
             FADES
           )}

@@ -30,7 +30,6 @@ import { useHoldsMod, useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
 import { noArcYet } from "@banda/ui/status"
 import {
-  type CSSProperties,
   memo,
   useCallback,
   useContext,
@@ -69,7 +68,7 @@ import { useCarry } from "../card/carry"
 import { Asks } from "../window/Asks"
 import { Back } from "./Back"
 import { type Before, nextBefore } from "./before"
-import { AGENT_WIDTH, Border, rowsOf, SPLIT_ROWS, widthOf } from "./Border"
+import { Border, rowsOf, widthOf } from "./Border"
 import { Opens } from "../card/Opens"
 import { Doors, Side, Whole } from "./Panel"
 import { CardTabs } from "../card/Tabs"
@@ -78,7 +77,6 @@ import { CardTabs } from "../card/Tabs"
  * padding and borders, 1.5 rem at the most. */
 const TWO_SIDES = AGENT_LEAST + PANEL_LEAST + 1.5
 /** A share of the card as the Agent's column is drawn at it. */
-const drawAt = (share: number) => widthOf(share, AGENT_LEAST, PANEL_LEAST)
 
 const asIs = (workspaces: Workspaces) => workspaces
 
@@ -459,21 +457,23 @@ export const Card = memo(function Card({
           covered === "across" && "invisible",
           "absolute inset-x-2 top-0 bottom-2 grid overflow-hidden",
           SURFACE,
-          lower
-            ? "grid-rows-[auto_var(--split-drag,var(--split-rows))]"
-            : "grid-rows-[auto_minmax(0,1fr)]",
+          !lower && "grid-rows-[auto_minmax(0,1fr)]",
           // The place holds a row the Thread drew: the details' tab reads
           // it (`Tabs.tsx`).
           beside
-            ? "grid-cols-[var(--agent-drag,var(--agent-width))_minmax(0,1fr)] has-[[data-aside]_section:not(:empty)]:[--details-tab:flex]"
+            ? "has-[[data-aside]_section:not(:empty)]:[--details-tab:flex]"
             : "grid-cols-1"
         )}
-        style={
-          {
-            ...(width !== undefined && { [AGENT_WIDTH]: drawAt(width) }),
-            ...(lower && { [SPLIT_ROWS]: rowsOf(height ?? 0.5) }),
-          } as CSSProperties
-        }
+        // A saved size belongs to this grid. Changing an inherited custom
+        // property here restyles both Panes down to the last message (#5092).
+        style={{
+          gridTemplateColumns: beside
+            ? `var(--agent-drag, ${width === undefined ? "var(--agent-width)" : widthOf(width)}) minmax(0,1fr)`
+            : undefined,
+          gridTemplateRows: lower
+            ? `auto var(--split-drag, ${rowsOf(height ?? 0.5)})`
+            : undefined,
+        }}
       >
         {shown === undefined && <Nothing />}
         {asked && !lost && <Asks asked={asked} closing={closing} />}
@@ -484,7 +484,6 @@ export const Card = memo(function Card({
             sizes="agent"
             card={card}
             share={width}
-            draw={drawAt}
             onWidth={size}
           />
         )}
@@ -547,7 +546,6 @@ export const Card = memo(function Card({
             sizes="tiles"
             card={card}
             share={height}
-            draw={rowsOf}
             onWidth={sizeTiles}
             className={cn("row-start-3", side ? "col-start-2" : "col-start-1")}
           />

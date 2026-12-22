@@ -33,7 +33,7 @@ type Reason = string | undefined
 /** A title's colour in a Pane's header: quiet, bright where its tile is
  * selected, and bright in a card's head, which names its Task. */
 const TITLE_TONE =
-  "text-muted-foreground group-data-[selected=true]/tile:text-foreground in-data-[form=lead]:text-foreground"
+  "text-muted-foreground tile-selected:text-foreground in-data-[form=lead]:text-foreground"
 
 /** The plain title's classes: this one's, and a Pane's frame's where its
  * Pane shows no Item. */
@@ -107,7 +107,7 @@ export function Title({
       <h2
         ref={anchor}
         className={cn(
-          "-ml-1 flex h-6 min-w-0 shrink items-center rounded-control pr-0.5 pl-1 font-medium transition-colors group-data-[focused=true]/tile:hover:bg-foreground/6 data-open:bg-foreground/6",
+          "-ml-1 flex h-6 min-w-0 shrink items-center rounded-control pr-0.5 pl-1 font-medium transition-colors data-open:bg-foreground/6 tile-focused:hover:bg-foreground/6",
           TITLE_TONE
         )}
         data-open={open || undefined}
@@ -148,7 +148,7 @@ export function Title({
           <ChevronDownIcon
             aria-hidden
             className={cn(
-              "size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-data-[focused=true]/tile:group-hover/title:opacity-100",
+              "size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity tile-focused:group-hover/title:opacity-100",
               open && "opacity-100"
             )}
           />

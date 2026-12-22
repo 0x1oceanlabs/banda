@@ -107,7 +107,7 @@ export function Address({
         setEditing(event.target.value)
       }}
       onKeyDown={onKey}
-      className="h-full min-w-0 flex-1 bg-transparent px-2 text-ui text-muted-foreground outline-none group-data-[selected=true]/tile:text-foreground placeholder:text-muted-foreground/70 focus:text-foreground"
+      className="h-full min-w-0 flex-1 bg-transparent px-2 text-ui text-muted-foreground outline-none placeholder:text-muted-foreground/70 focus:text-foreground tile-selected:text-foreground"
     />
   )
 }

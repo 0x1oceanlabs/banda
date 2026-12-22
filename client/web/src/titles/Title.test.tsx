@@ -43,7 +43,7 @@ function drawn(thing: string, lists: Parameters<typeof takeLists>[1] = {}) {
 /** The plain title a Pane's frame draws in its header, where its Pane
  * shows no Item. */
 const PLAIN =
-  "min-w-0 truncate font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground in-data-[form=lead]:text-foreground"
+  "min-w-0 truncate font-medium text-muted-foreground tile-selected:text-foreground in-data-[form=lead]:text-foreground"
 
 test("a title whose Item no App lists, or whose App cannot rename it, is the plain title a Pane's frame draws", () => {
   const plain = `<h2 class="${PLAIN}">Hello</h2>`
