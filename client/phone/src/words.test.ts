@@ -1,5 +1,6 @@
 import type { Status } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
+import { keyNamed } from "@banda/core"
 import { expect, test } from "vitest"
 
 import { invitation } from "./pairing"
@@ -19,9 +20,9 @@ const task = (over: object) =>
 
 test("a number given to a machine never hides one with that actual name", () => {
   const labels = machineLabels([
-    { name: "first", named: { name: "arc" } },
-    { name: "second", named: { name: "arc" } },
-    { name: "third", named: { name: "arc (1)" } },
+    { name: "first", named: keyNamed("arc") },
+    { name: "second", named: keyNamed("arc") },
+    { name: "third", named: keyNamed("arc (1)") },
   ])
   expect([...labels]).toEqual([
     ["first", "arc (2)"],

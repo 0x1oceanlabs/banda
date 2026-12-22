@@ -1,5 +1,6 @@
 import type { Engine, Event, ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
+import { keyNamed } from "@banda/core"
 import { expect, test, vi } from "vitest"
 
 import {
@@ -399,7 +400,7 @@ test("the machines' Tasks are one list, each row on its machine, as machines com
       Object.assign(engine, { close: () => closed.push(name) }),
     ])
   )
-  let shown = [{ name: "first", named: { name: "arc" } }]
+  let shown = [{ name: "first", named: keyNamed("arc") }]
   const listeners = new Set<() => void>()
   let now: Listed | undefined
   const stop = followMachines(
@@ -419,7 +420,7 @@ test("the machines' Tasks are one list, each row on its machine, as machines com
   await settled()
   expect(ids(now?.rows)).toEqual(["b1", "a1"])
 
-  shown = [...shown, { name: "devbox", named: { name: "devbox" } }]
+  shown = [...shown, { name: "devbox", named: keyNamed("devbox") }]
   listeners.forEach((listener) => listener())
   await settled()
   expect(now?.rows?.map(({ machine, task }) => [machine, task.id])).toEqual([
@@ -436,7 +437,7 @@ test("the machines' Tasks are one list, each row on its machine, as machines com
   )
   // A rename can take place without a change of Tasks. The labels
   // stay with their machines if the list then comes in another order.
-  shown = shown.map((one) => ({ ...one, named: { name: "arc" } }))
+  shown = shown.map((one) => ({ ...one, named: keyNamed("arc") }))
   listeners.forEach((listener) => listener())
   const labels = () => now?.machines.map(({ name }) => name)
   expect(labels()).toEqual(["arc (2)", "arc (1)"])
@@ -480,7 +481,7 @@ test("when a host replaces its engine the old listener and rows go with it", asy
   let rows: Row[] | undefined
   const stop = followMachines(
     {
-      get: () => [{ name: "first", named: { name: "arc" } }],
+      get: () => [{ name: "first", named: keyNamed("arc") }],
       subscribe: (hear) => {
         take = hear
         return () => {}

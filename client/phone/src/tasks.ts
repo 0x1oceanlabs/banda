@@ -21,7 +21,12 @@ import {
   type ListedThread,
   type ThreadList,
 } from "@banda/contract/agents"
-import { sameEach } from "@banda/core"
+import {
+  type KeptHosts,
+  type Readable,
+  sameEach,
+  type Shown,
+} from "@banda/core"
 
 import { machineLabels, startSaid } from "./words"
 
@@ -294,16 +299,9 @@ export type Reached = {
  * order. */
 export type Listed = { rows?: Row[]; machines: Reached[] }
 
-/** The hosts as the list follows them (`KeptHosts` of `client/core`). */
-export type Followed = {
-  get: () => readonly {
-    name: string
-    named: { name: string }
-    asOf?: number
-  }[]
-  subscribe: (listener: () => void) => () => void
-  engine: (name: string) => Engine
-}
+/** The hosts as the list follows them. */
+export type ListHost = Pick<Shown, "name" | "named" | "asOf">
+type Followed = Readable<readonly ListHost[]> & Pick<KeptHosts, "engine">
 
 /**
  * Follows the Tasks of every machine among `hosts`, each on its own
