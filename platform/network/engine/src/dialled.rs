@@ -14,10 +14,10 @@
 //! for each device key and relay, made at the first dial, with the last
 //! word its relay said of it: a dial is refused where the relay refuses
 //! that key, and made anew at the next, so a key its list took in since
-//! is let in at once. One QUIC connection is kept for each machine, made again
-//! once it ends, and anew at each dial, as the window dials at each go
-//! once the last one ended, and once a stream on it is not answered in
-//! time: a road that died is not waited out until QUIC's idle timeout.
+//! is let in at once. One QUIC connection is kept for each machine. A
+//! dial replaces an idle connection, leaving one carrying streams alone
+//! (#2773). A stream that gets no answer in time still closes it: a road
+//! that died is not waited out until QUIC's idle timeout.
 //!
 //! The seed is held in memory alone, for the engine's run: never written,
 //! never logged, and [`Seed`] prints nothing of itself.
@@ -298,8 +298,9 @@ pub type Signer = Box<dyn Fn(&[u8]) -> Vec<u8> + Send + Sync>;
 /// while it tries again.
 type Word = Option<Result<(), String>>;
 
-/// A machine's connection, none before the first stream or once taken.
-type Slot = Arc<Mutex<Option<Connection>>>;
+/// The slot owns one reference to the connection. Each stream takes
+/// another under the same lock, from opening until the pipe drops.
+type Slot = Arc<Mutex<Option<Arc<Connection>>>>;
 
 /// An endpoint kept, the last word its relay said of it, and the refusal
 /// its relay said of the one it was made anew for: it stands until this
@@ -427,11 +428,8 @@ impl Dialler {
             self.status_within.unwrap_or(STATUS_WITHIN)
         };
         self.relay_word(&line, word, before, within).await?;
-        // A dial is the window's next go at the machine, made once the
-        // last one ended: the connection kept for it, which may carry
-        // nothing more yet not have closed (a road that died, until QUIC's
-        // idle timeout), is closed, and the next stream dials anew.
-        self.forget(&line, b"dialled again").await;
+        // A dial may be another caller's while the window is still live.
+        self.forget(&line, b"dialled again", true).await;
         self.bind(seed, line).await
     }
 
@@ -499,7 +497,7 @@ impl Dialler {
         if let Some(carrier) = carrier {
             carrier.abort();
         }
-        self.forget(&line, b"its pass is let go").await;
+        self.forget(&line, b"its pass is let go", false).await;
         self.connections.lock().await.remove(&line);
         if !used {
             let kept = self.endpoints.lock().await.remove(&(*key, relay.clone()));
@@ -531,7 +529,7 @@ impl Dialler {
     /// nothing more may not have closed yet, until QUIC's idle timeout.
     pub(crate) async fn forget_kept(&self, seed: &Seed, host_key: &str, relay: &str) {
         if let Ok(line) = line(seed, host_key, relay) {
-            self.forget(&line, b"held no more").await;
+            self.forget(&line, b"held no more", false).await;
         }
     }
 
@@ -586,8 +584,7 @@ impl Dialler {
         let (_, word, before) = self.endpoint(seed, &line, true).await?;
         let within = self.status_within.unwrap_or(STATUS_WITHIN);
         (self.relay_word(&line, word, before, within).await).map_err(|refusal| refusal.message)?;
-        let (send, recv) = self.answered(self.stream(seed, &line)).await?;
-        Ok(Box::new(piped(send, recv)))
+        Ok(Box::new(self.answered(self.stream(seed, &line)).await?))
     }
 
     /// What `opened` gives within the time a stream waits for the machine;
@@ -682,16 +679,15 @@ impl Dialler {
                     .await
                     .unwrap_or_else(|_| Err("not in time".to_owned()))
                 {
-                    Ok((send, recv)) => {
+                    Ok(mut pipe) => {
                         let mut tcp = tcp;
-                        let _ =
-                            tokio::io::copy_bidirectional(&mut tcp, &mut piped(send, recv)).await;
+                        let _ = tokio::io::copy_bidirectional(&mut tcp, &mut pipe).await;
                     }
                     Err(error) => {
                         tracing::info!(%error, machine = %line.1.fmt_short(), "a machine dialled by its host key did not answer");
                         // One that carried no stream may carry nothing more
                         // yet not have closed: the next stream dials anew.
-                        dialler.forget(&line, b"did not answer").await;
+                        dialler.forget(&line, b"did not answer", false).await;
                     }
                 }
             });
@@ -783,17 +779,12 @@ impl Dialler {
         let line = line?;
         let within = self.answers_within.unwrap_or(ANSWERS_WITHIN);
         let stream = tokio::time::timeout(within, self.stream(&seed, &line));
-        let (send, recv) = stream.await.ok()?.ok()?;
-        Some(Box::new(piped(send, recv)))
+        Some(Box::new(stream.await.ok()?.ok()?))
     }
 
     /// A new stream to `line`'s machine, on its connection, made where
     /// there is none or it ended.
-    async fn stream(
-        &self,
-        seed: &Seed,
-        line: &Line,
-    ) -> Result<(iroh::endpoint::SendStream, iroh::endpoint::RecvStream), String> {
+    async fn stream(&self, seed: &Seed, line: &Line) -> Result<impl Pipe, String> {
         let connection = {
             let slot = self.slot(line).await;
             let mut kept = slot.lock().await;
@@ -805,26 +796,30 @@ impl Dialler {
             match kept.as_ref().filter(|one| one.close_reason().is_none()) {
                 Some(live) => live.clone(),
                 None => {
-                    let made = self.connect(seed, line).await?;
+                    let made = Arc::new(self.connect(seed, line).await?);
                     *kept = Some(made.clone());
                     made
                 }
             }
         };
-        connection
+        let (send, recv) = connection
             .open_bi()
             .await
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        Ok(Owned {
+            _by: connection,
+            stream: piped(send, recv),
+        })
     }
 
     /// Closes the connection kept for `line`'s machine, for `why`, so the
     /// next stream dials anew. One being made is new already, and is left
     /// to be made.
-    async fn forget(&self, line: &Line, why: &[u8]) {
+    async fn forget(&self, line: &Line, why: &[u8], only_idle: bool) {
         let slot = self.connections.lock().await.get(line).cloned();
         if let Some(slot) = slot
             && let Ok(mut kept) = slot.try_lock()
-            && let Some(old) = kept.take()
+            && let Some(old) = kept.take_if(|one| !only_idle || Arc::get_mut(one).is_some())
         {
             old.close(AGAIN, why);
         }
@@ -1198,6 +1193,43 @@ pub(crate) mod tests {
         assert!(answered.ends_with("the door"), "{answered}");
     }
 
+    /// #2773: asking for a port again leaves the page's connection
+    /// and the engine's own session on it alone.
+    #[tokio::test]
+    async fn another_dial_leaves_the_streams_in_use_alone() {
+        let (_dir, _paired, dialler, host) = a_door_near().await;
+        let relay = "http://127.0.0.1:9";
+        let seed = Seed([9; 32]);
+        let dial = || dialler.port(seed.clone(), &host, relay, None);
+        let port = dial().await.unwrap();
+        let across_a_dial = async |mut pipe: Box<dyn Pipe>| {
+            // One byte of a reply proves the stream is open. Leave it
+            // open for another request across the second dial.
+            pipe.write_all(b"GET / HTTP/1.1\r\nHost: door\r\n\r\n")
+                .await
+                .unwrap();
+            pipe.read_u8().await.unwrap();
+            assert_eq!(dial().await.unwrap(), port);
+            pipe.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+            let mut answers = String::new();
+            pipe.read_to_string(&mut answers).await.unwrap();
+            assert_eq!(answers.matches("the door").count(), 2, "{answers}");
+        };
+        let within = Duration::from_secs(20);
+        let page = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .unwrap();
+        tokio::time::timeout(within, across_a_dial(Box::new(page)))
+            .await
+            .expect("the page still reads");
+        let held = dialler.relay_pipe(&seed, &host, relay).await.unwrap();
+        tokio::time::timeout(within, across_a_dial(held))
+            .await
+            .expect("the hold still reads");
+    }
+
     #[tokio::test]
     async fn a_dial_carries_a_connection_to_the_door() {
         let (_dir, paired, dialler, host_key) = a_door_near().await;
@@ -1244,8 +1276,18 @@ pub(crate) mod tests {
             PublicKey::from_bytes(&paired.host_key()).unwrap(),
             relay.parse::<RelayUrl>().unwrap(),
         );
-        let kept = dialler.slot(&line).await.lock().await.clone();
-        let kept = kept.expect("a connection is kept for the machine");
+        // The client has seen EOF. Let the carrier see its end too.
+        let slot = dialler.slot(&line).await;
+        let kept = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if let Some(idle) = slot.lock().await.as_mut().and_then(Arc::get_mut) {
+                    break idle.clone();
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the connection is idle");
         assert_eq!(
             dialler
                 .port(Seed([9; 32]), &host_key, relay, None)
@@ -1300,13 +1342,17 @@ pub(crate) mod tests {
         };
         let at = (line.0, line.1);
         dialler.reaches.set(at, refused);
+        let still_refused = async || {
+            let Err(why) = dialler.stream(&Seed([9; 32]), &line).await else {
+                panic!("a new stream after removal")
+            };
+            assert!(why.contains("removed"), "{why}");
+        };
         // The cached connection is no exception while it is being closed.
-        let not = dialler.stream(&Seed([9; 32]), &line).await.unwrap_err();
-        assert!(not.contains("removed"), "{not}");
+        still_refused().await;
         dialler.refused(&at).await;
         assert!(dialler.slot(&line).await.lock().await.is_none());
-        let not = dialler.stream(&Seed([9; 32]), &line).await.unwrap_err();
-        assert!(not.contains("removed"), "{not}");
+        still_refused().await;
     }
 
     /// #2867: a machine dialled as a team's is a team door, which this

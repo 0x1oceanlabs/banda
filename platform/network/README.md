@@ -347,7 +347,10 @@ The other way, `network.dial` dials another machine by its host key for
 this machine's window, which speaks no iroh (ADR 0177, decision 4): it
 answers a port of the loopback, one for each machine for the engine's
 run, and carries each TCP connection made there as one stream to that
-machine's door (`engine/src/dialled.rs`). It dials by the device key
+machine's door (`engine/src/dialled.rs`). Asking for the port again
+leaves the connection in use by the page, the hold or the Quiet alone.
+Once idle, it is closed on the next dial so a stale connection cannot
+delay the next go (#2773). It dials by the device key
 main hands it the seed of, never the host key, from one endpoint for
 each device key and relay, made at the first dial, whose relay's last
 word is kept: a dial waits up to five seconds for it, and is refused
