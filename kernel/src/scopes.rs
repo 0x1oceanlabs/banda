@@ -271,6 +271,7 @@ impl KernelBuilder {
             ))),
             projects,
             adding: Default::default(),
+            going: Default::default(),
             moving: Default::default(),
             arriving: Default::default(),
             opened: watch::Sender::new(()),

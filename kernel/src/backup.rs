@@ -468,6 +468,7 @@ impl Kernel {
         let stays = self.stays()?;
         let into = folder.clone();
         let (here, by_whom) = (sealer.host_key(), landing.by);
+        let going = self.going.clone();
         let moved = matches!(by, Opening::Machine);
         // Read in the task that asks: no blocking thread sees the call's.
         let source = crate::events::current();
@@ -488,6 +489,10 @@ impl Kernel {
                 } else if let Some((id, there)) = held.iter().find(|(id, _)| *id == manifest.id) {
                     meets = Some((*id, there.clone()));
                     manifest.id = ProjectId::new();
+                } else if !going.ended(manifest.id) {
+                    return Err(Refusal::conflict(
+                        "This Project is still being removed: try again in a moment.",
+                    ));
                 }
                 manifest.folder = into;
                 // Trusted here only as the Person says here (ADR 0083,

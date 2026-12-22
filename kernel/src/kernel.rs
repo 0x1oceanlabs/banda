@@ -46,6 +46,7 @@ pub struct Kernel {
     pub(crate) sources: watch::Sender<()>,
     /// Held while a Project is added, so one folder never becomes two.
     pub(crate) adding: tokio::sync::Mutex<()>,
+    pub(crate) going: crate::projects::Going,
     /// Held while a Project moves from here, so two moves never cross.
     pub(crate) moving: tokio::sync::Mutex<()>,
     /// Held while a move's file lands here, and while `projects.landed`

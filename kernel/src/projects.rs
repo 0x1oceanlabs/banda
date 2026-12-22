@@ -18,8 +18,10 @@ use crate::{CommandId, Error, Participant, ProjectId, Refusal};
 use folders::subfolders;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
+use std::time::Duration;
 use ts_rs::TS;
 
 crate::methods! {
@@ -1401,8 +1403,13 @@ impl Kernel {
     pub(crate) async fn closed_goes(&self, project: ProjectId, data: &Path) {
         self.forget_places(project).await;
         self.passes.revoke_project(project);
+        let hold = self.going.holds(project);
         let away = put_away(data, self.projects_data.join(format!("{project}{GONE}")));
-        tokio::task::spawn_blocking(move || crate::host::remove_all(&away));
+        let hold = (away == data).then_some(hold);
+        tokio::task::spawn_blocking(move || {
+            let _hold = hold;
+            crate::host::remove_all(&away)
+        });
     }
 
     /// Lets go of the places `project`'s modules kept in the machine's log.
@@ -1425,6 +1432,8 @@ impl Kernel {
 
     /// [`Kernel::forget`], once [`Kernel::may_go`] let it.
     pub(crate) async fn goes(&self, project: ProjectId) {
+        // Till its modules closed, which know it by its ID alone.
+        let hold = self.going.holds(project);
         // Taken first, so no list waits for what follows.
         let entry = self.projects.write().await.remove(&project);
         let project = match entry {
@@ -1437,13 +1446,54 @@ impl Kernel {
         // A call that reaches it from another Project lands what it brings
         // first, and finds it removed after.
         let reached = project.reached.write().await;
-        project.delete_when_closed(put_away(project.data(), gone));
+        let away = put_away(project.data(), gone);
+        let in_place = away == project.data();
+        project.delete_when_closed(away, in_place.then(|| hold.clone()));
         drop(reached);
         // What acts for it stops reaching Banda.
         self.passes.revoke_project(project.id());
         for module in project.modules().iter() {
             module.closing(project.module(module.name())).await;
         }
+    }
+}
+
+/// The Projects being removed, each till no hold of it is left: its modules
+/// closed, and its data is out of its place. Windows moves no folder while
+/// a file in it is open, so there it goes only as the Project closes. One
+/// lands under the same ID only then (#5205).
+#[derive(Clone, Default)]
+pub(crate) struct Going(Arc<std::sync::Mutex<HashMap<ProjectId, Weak<()>>>>);
+
+impl Going {
+    /// A hold of `project`'s removal, the one there is or a new one.
+    fn holds(&self, project: ProjectId) -> Arc<()> {
+        let mut going = self.0.lock().unwrap();
+        going.retain(|_, hold| hold.strong_count() > 0);
+        if let Some(hold) = going.get(&project).and_then(Weak::upgrade) {
+            return hold;
+        }
+        let hold = Arc::new(());
+        going.insert(project, Arc::downgrade(&hold));
+        hold
+    }
+
+    /// Whether `project`'s removal ended, or none runs: waits a few seconds
+    /// for it, on a blocking thread.
+    pub(crate) fn ended(&self, project: ProjectId) -> bool {
+        let runs = || {
+            let going = self.0.lock().unwrap();
+            going
+                .get(&project)
+                .is_some_and(|hold| hold.strong_count() > 0)
+        };
+        for _ in 0..250 {
+            if !runs() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        !runs()
     }
 }
 
