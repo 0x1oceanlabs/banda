@@ -95,19 +95,21 @@ async fn follow(
     let mut lists = Lists::open(kernel.machine());
     let mut heard = Heard::new(kernel.clone(), reader.person);
     // Heard before what they may is asked, so no change of their role
-    // falls between.
+    // falls between. Where it cannot be heard now, a change of it could
+    // not end the stream: it ends, and the window opens it again.
     let mut roles = match kernel.machine() {
-        Some(machine) => kernel
+        Some(machine) => match kernel
             .follow(Participant::Person(reader.person), machine)
             .await
-            .ok(),
+        {
+            Ok(machine) => Some(machine.subscribe()),
+            Err(_) => return,
+        },
         None => None,
-    }
-    .map(|machine| machine.subscribe());
-    let hears_roles = roles.is_some() || kernel.machine().is_none();
+    };
     // What a terminal calls for is what a program printed: heard for one
     // who may run programs here, as `terminal.calls` asks. One who may not
-    // is told none, once with each Project's list. It is asked once their
+    // is told none, once for each Project. It is asked once their
     // lists were first read, long after a role a fact said before it heard
     // them became the kernel's.
     let mut asked = None;
@@ -115,15 +117,14 @@ async fn follow(
         terminals: Vec::new(),
     });
     let mut said: HashMap<ProjectId, Said> = HashMap::new();
+    let mut nones = BTreeSet::new();
     let mut doing: HashMap<(ProjectId, &'static str), AbortHandle> = HashMap::new();
     let mut whole = false;
     loop {
         heard.catch_up(&mut lists).await;
-        // Where their role cannot be heard, a change of it could not end
-        // the stream: none is heard.
         let runs = match asked {
             Some(runs) => runs,
-            None => *asked.insert(hears_roles && reader.runs().await),
+            None => *asked.insert(reader.runs().await),
         };
         let listed: BTreeMap<ProjectId, Value> = (lists.lists())
             .filter_map(|(project, list)| Some((project, serde_json::to_value(list).ok()?)))
@@ -134,11 +135,13 @@ async fn follow(
         // said of it, so nothing shown blinks.
         let gone: BTreeSet<ProjectId> = (said.keys())
             .chain(doing.keys().map(|(project, _)| project))
+            .chain(&nones)
             .filter(|project| !lists.listed().contains(project))
             .copied()
             .collect();
         pieces.extend(gone.iter().map(|&project| Inbox::Gone { project }));
         said.retain(|project, _| !gone.contains(project));
+        nones.retain(|project| !gone.contains(project));
         doing.retain(|(project, _), hears| {
             let stays = !gone.contains(project);
             if !stays {
@@ -157,16 +160,23 @@ async fn follow(
                         list,
                         takes: takes(),
                     });
-                    if let (false, Ok(none)) = (runs, &none) {
-                        pieces.push(Inbox::Listed {
-                            project,
-                            module: TERMINAL.to_owned(),
-                            list: none.clone(),
-                            takes: takes(),
-                        });
-                    }
                 }
             }
+        }
+        // One who may not run programs is told no terminal calls them, of
+        // each Project the engine lists for them, after its list where
+        // there is one.
+        if let (false, Ok(none)) = (runs, &none) {
+            let told = lists
+                .listed()
+                .iter()
+                .filter(|&&project| nones.insert(project));
+            pieces.extend(told.map(|&project| Inbox::Listed {
+                project,
+                module: TERMINAL.to_owned(),
+                list: none.clone(),
+                takes: takes(),
+            }));
         }
         if !whole && lists.whole() && lists.listed().iter().all(|it| said.contains_key(it)) {
             whole = true;
