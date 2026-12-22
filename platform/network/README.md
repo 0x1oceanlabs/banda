@@ -224,15 +224,26 @@ phrase, `makes_recovery`, the owner alone (#4210). Only
 the owner writes the network's log: another admin's `network.add` and
 `allow` pair a device of their own, kept apart so, and the rest that
 writes it (`admit`, `join`, `take`, `remove_machine`, `hand`, `unhand`,
-removing one of the owner's devices) is refused them. For
-a new member the module makes their ID, as no device proves one it
-names, and the kernel takes them in as a member before the device hears
-it is paired (`engine/src/invited.rs`); one the kernel does not take in,
-as their inviter is no admin by then, leaves no record, and the
-invitation waits again. The door tells the module who the members are
-as it starts and as they change (`Devices::members`): a Person who is
-none loses their devices here and the invitations they made, unless the
-kernel is taking them in now; a restart catches up by itself. Only the
+removing one of the owner's devices) is refused them. A
+member's device that brings its own Banda's network comes in as the
+Person that network is (#2771, `engine/src/invited/network.rs`): the
+door asks it for its log once the invitation's proof holds
+(`Asked::network`), and the module reads it with its one reader of a log
+(`Log::brought`): the network's Person is the member's ID, and the host
+key that signed its first entry their root. This machine must know that
+ID by no other root, a member's now or before (`Devices::members`).
+However a network is refused, the device hears one sentence that names
+no one, and the third refused spends the invitation. A device that
+brings none, a browser or a phone, comes in as a Person new here, by an
+ID the module makes, as before. No engine asks for a network until the
+rest of #2771 is in (`ASKED_FOR`). The kernel takes them in as a member
+before the device hears it is paired (`engine/src/invited.rs`); one the
+kernel does not take in, as their inviter is no admin by then, leaves no
+record, and the invitation waits again. The door tells the module who
+the members are, by every name, as it starts and as they change
+(`Devices::members`): a Person who is none loses their devices here and
+the invitations they made, unless the kernel is taking them in now; a
+restart catches up by itself. Only the
 owner's proof (`Owner`) writes the network's log. The log's first entry
 names the network's Person (`begun`), the same on every machine of it;
 the module says it to the kernel (`Devices::whose_network`), as a

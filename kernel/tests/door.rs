@@ -61,7 +61,13 @@ struct Paired {
     left: Arc<Mutex<Vec<String>>>,
     /// Each id a device had before, with the one that stands for it now.
     moved: Arc<Mutex<HashMap<DeviceId, DeviceId>>>,
+    /// Where the network of a desktop that asks comes, by its code: the
+    /// port takes the network of each (#2771).
+    networks: Arc<Mutex<HashMap<String, Network>>>,
 }
+
+/// Hears the network a device brings: its entries, or none.
+type Network = tokio::sync::oneshot::Receiver<Option<Vec<Value>>>;
 
 type Proof = (DeviceId, [u8; 32]);
 
@@ -170,10 +176,16 @@ impl Devices for Paired {
             return Err(Refusal::conflict("Too many devices ask."));
         }
         let (answer, heard) = tokio::sync::oneshot::channel();
+        let network = (asking.kind == "desktop").then(|| {
+            let (sent, brought) = tokio::sync::oneshot::channel();
+            (self.networks.lock().unwrap()).insert(asking.code.clone(), brought);
+            sent
+        });
         self.asking.lock().unwrap().push((asking, answer));
         Ok(Asked {
             until: banda_kernel::now_ms() + 60_000,
             answer: heard,
+            network,
         })
     }
 
@@ -406,6 +418,7 @@ async fn world() -> World {
         left: Default::default(),
         moved: Default::default(),
         refused: Default::default(),
+        networks: Default::default(),
     };
     let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
         .machine(root.path().join(".machine"))
@@ -1408,6 +1421,8 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
         role: Role::Member,
         by: world.owner,
         name: Some("Ann".into()),
+        // Her own Banda's network brought her ID (#2771).
+        root: Some("her network's root".into()),
     };
     let (device, paired) = invited(&world, &phone, member).await;
     assert_eq!(paired["type"], "paired", "{paired}");
@@ -1435,11 +1450,11 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     let first = facts
         .iter()
         .find(|fact| fact.payload["person"] == json!(ann));
-    assert_eq!(
-        theirs["since"],
-        json!(first.expect("her fact").at),
-        "{listed}"
-    );
+    let first = first.expect("her fact");
+    assert_eq!(theirs["since"], json!(first.at), "{listed}");
+    // Her fact keeps the root, which no list shows.
+    assert_eq!(first.payload["root"], "her network's root");
+    assert!(theirs.get("root").is_none(), "{listed}");
     assert!(theirs.get("owner").is_none() && theirs.get("you").is_none());
     // The owner's entry says they are the owner, and the owner asked:
     // it is theirs. Nobody invited them, and no invitation named them.
@@ -1493,6 +1508,7 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
         role: Role::Viewer,
         by: ann,
         name: Some("Bo".into()),
+        root: None,
     };
     let (_, refused) = invited(&world, &other, brought).await;
     assert_eq!(refused["type"], "goodbye", "{refused}");
@@ -1538,6 +1554,23 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
     let words = goodbye["reason"]["message"].as_str().unwrap();
     assert!(words.contains("no member of this machine"), "{words}");
+
+    // Her ID stays her network's: another's brings no one in by it, in
+    // words that say nothing of her, and her own brings her back (#2771).
+    let by_root = |root: Option<&str>| NewMember {
+        person: ann,
+        role: Role::Member,
+        by: world.owner,
+        name: Some("Ann".into()),
+        root: root.map(str::to_owned),
+    };
+    for root in [Some("another network's root"), None] {
+        let (_, refused) = invited(&world, &key(), by_root(root)).await;
+        assert_eq!(refused["reason"]["code"], "forbidden", "{refused}");
+        assert!(!refused.to_string().contains("member"), "{refused}");
+    }
+    let (_, paired) = invited(&world, &key(), by_root(Some("her network's root"))).await;
+    assert_eq!(paired["type"], "paired", "{paired}");
 }
 
 #[tokio::test]
@@ -1754,6 +1787,7 @@ async fn member(world: &World, name: &str, role: banda_kernel::access::Role) -> 
         role,
         by: world.owner,
         name: Some(name.into()),
+        root: None,
     };
     let (device, _) = invited(world, &phone, member).await;
     let (mut socket, challenge) = knock(world.address, Some(BROWSER)).await;
@@ -1939,6 +1973,7 @@ async fn a_machine_a_member_expected_is_expected_no_more_once_they_are_taken_out
             role: Role::Member,
             by: world.owner,
             name: Some(name.into()),
+            root: None,
         };
         assert_eq!(invited(&world, &key(), member).await.1["type"], "paired");
     }
@@ -2262,6 +2297,75 @@ fn frame_head(length: u64) -> Vec<u8> {
     head.extend(length.to_be_bytes());
     head.extend([1, 2, 3, 4]);
     head
+}
+
+/// #2771: a device that says it brings its own network is asked for it
+/// where the port takes one, and only then: it may send it past what an
+/// ask may, up to its own bound, and within the time of a first frame.
+/// What does not come whole and in time reaches the port as none, which
+/// it counts as a refused network; a device that brings none, or a port
+/// that takes none, sends nothing, and the port hears it brings none.
+#[tokio::test]
+async fn a_device_brings_its_network_once_asked_whole_and_in_time() {
+    use futures::SinkExt;
+    use tokio_tungstenite::tungstenite::Message;
+    let world = world().await;
+    let address = world.address;
+    // It asks, saying whether it brings a network; the door's `asked`.
+    let asks = |kind: &'static str, brings: bool| async move {
+        let (mut socket, challenge) = knock(address, Some(BROWSER)).await;
+        let mut asked = ask(&key(), "Ann's laptop", kind, &challenge, BROWSER);
+        if brings {
+            asked["network"] = json!(true);
+        }
+        say(&mut socket, asked).await;
+        let asked = next(&mut socket).await;
+        (socket, asked)
+    };
+    let network_of = |asked: &Value| {
+        let code = asked["code"].as_str().unwrap();
+        (world.paired.networks.lock().unwrap()).remove(code)
+    };
+    let entry = |pad: usize| json!({ "body": "x".repeat(pad), "signature": "s" });
+
+    // Asked for it, it sends more than an ask may, under its bound.
+    let (mut socket, asked) = asks("desktop", true).await;
+    assert_eq!(asked["network"], true, "{asked}");
+    let entries = vec![entry(10), entry(900 << 10)];
+    say(
+        &mut socket,
+        json!({ "type": "network", "entries": entries }),
+    )
+    .await;
+    let brought = network_of(&asked).unwrap().await.unwrap();
+    assert_eq!(brought, Some(entries));
+
+    // Past its bound: the connection ends, and the port hears it did not come.
+    let (mut socket, asked) = asks("desktop", true).await;
+    let past = json!({ "type": "network", "entries": [entry(1100 << 10)] });
+    let _ = socket.send(Message::text(past.to_string())).await;
+    let heard = tokio::time::timeout(Duration::from_secs(5), network_of(&asked).unwrap());
+    assert!(heard.await.unwrap().is_err());
+
+    // Nothing within the time of a first frame: the same, and its asking
+    // waits on, for the port's answer.
+    let (_socket, asked) = asks("desktop", true).await;
+    let started = std::time::Instant::now();
+    let heard = tokio::time::timeout(Duration::from_secs(15), network_of(&asked).unwrap());
+    assert!(heard.await.unwrap().is_err());
+    assert!(
+        started.elapsed() >= Duration::from_secs(9),
+        "{:?}",
+        started.elapsed()
+    );
+
+    // It brings none: not asked, and the port hears so.
+    let (_socket, asked) = asks("desktop", false).await;
+    assert!(asked.get("network").is_none(), "{asked}");
+    assert_eq!(network_of(&asked).unwrap().await, Ok(None));
+    // The port takes none: not asked.
+    let (_socket, asked) = asks("browser", true).await;
+    assert!(asked.get("network").is_none(), "{asked}");
 }
 
 /// #3376, #3190: from its WebSocket upgrade until `admit` welcomes it, a

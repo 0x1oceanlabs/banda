@@ -136,7 +136,7 @@ use ring::signature::{Ed25519KeyPair, KeyPair};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::{broadcast, oneshot, watch};
@@ -458,6 +458,9 @@ struct Kept {
     /// them, removed ones too.
     members_devices: Mutex<Vec<PairedDevice>>,
     members_devices_file: PathBuf,
+    /// Whom the machine knows, as the door last said: what a device's
+    /// network is held against (#2771).
+    persons: Mutex<Persons>,
     /// Their recovery phrases, kept apart too.
     apart: sealed::Apart,
     /// Held by one change at a time, across its write.
@@ -566,6 +569,7 @@ impl Paired {
             guests_file,
             members_devices: Mutex::new(members_devices),
             members_devices_file,
+            persons: Mutex::default(),
             apart: sealed::Apart::open(state)?,
             changing: Mutex::new(()),
             removals: watch::channel(0).0,
@@ -1343,6 +1347,7 @@ impl Devices for Paired {
             return Ok(Asked {
                 until,
                 answer: heard,
+                network: None,
             });
         }
         // The Person allowed it as they made the invitation (invited.rs).
@@ -1356,10 +1361,11 @@ impl Devices for Paired {
                 // The Person's invitation lets it in, removed before or not.
                 again: true,
             };
-            self.ask_invited(proof, &asking.nonce, add, answer)?;
+            let network = self.ask_invited(proof, &asking.nonce, add, answer)?;
             return Ok(Asked {
                 until,
                 answer: heard,
+                network,
             });
         }
         {
@@ -1396,6 +1402,7 @@ impl Devices for Paired {
         Ok(Asked {
             until,
             answer: heard,
+            network: None,
         })
     }
 
@@ -1408,7 +1415,11 @@ impl Devices for Paired {
         Paired::unpaired(self, device);
     }
 
-    fn members(&self, members: &BTreeSet<PersonId>) {
+    fn members(&self, members: &BTreeSet<PersonId>, roots: &BTreeMap<PersonId, Option<String>>) {
+        *self.0.persons.lock().unwrap() = Persons {
+            members: members.clone(),
+            roots: roots.clone(),
+        };
         if let Err(refusal) = self.members_now(members) {
             tracing::warn!(
                 ?refusal,
@@ -2197,8 +2208,16 @@ impl NetworkModule {
     }
 }
 
-/// Runs a change that writes the devices' file where a wait for the disk
-/// holds up no other call.
+/// The members by every name, and every ID the machine knows a Person by,
+/// with the root of the network that brought them.
+#[derive(Default)]
+struct Persons {
+    members: BTreeSet<PersonId>,
+    roots: BTreeMap<PersonId, Option<String>>,
+}
+
+/// Runs a change that writes the devices' file, or a read as long, where
+/// the wait for it holds up no other call.
 async fn written<T: Send + 'static>(
     change: impl FnOnce() -> Result<T, Refusal> + Send + 'static,
 ) -> Result<T, Refusal> {
@@ -2286,6 +2305,17 @@ mod tests {
         }
     }
 
+    /// Hears the answer to a device that asked and brings no network.
+    pub(crate) fn bare(asked: Result<Asked, Refusal>) -> oneshot::Receiver<Result<Came, Refusal>> {
+        let Asked {
+            answer, network, ..
+        } = asked.unwrap();
+        if let Some(network) = network {
+            network.send(None).unwrap();
+        }
+        answer
+    }
+
     /// `add` as the Person adds it, a removed one back too (#4646).
     pub(crate) fn back(add: Add) -> Add {
         Add { again: true, ..add }
@@ -2319,7 +2349,9 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let paired = Paired::open(state.path(), PersonId::new()).unwrap();
         let heard = paired.0.asking.subscribe();
-        let Asked { until, mut answer } = paired.ask(asking(1, "Safari", "4F7K-92QD")).unwrap();
+        let Asked {
+            until, mut answer, ..
+        } = paired.ask(asking(1, "Safari", "4F7K-92QD")).unwrap();
         assert!(until > now_ms());
         // Every window that is the Person here hears it, with its code.
         let said = heard.borrow().clone();
@@ -2409,6 +2441,7 @@ mod tests {
         // One a device used is refused: that device is in.
         let (id, _, _) = paired.invite(None, PersonId::new(), None, None).unwrap();
         (paired.0.invitations.lock().unwrap())[0].used_by = Some("key".into());
+        (paired.0.invitations.lock().unwrap())[0].device = Some(DeviceId::new());
         let refused = paired.uninvite(&id).unwrap_err();
         assert_eq!(refused.code, banda_kernel::Code::Conflict);
     }
@@ -3925,8 +3958,8 @@ mod tests {
         let owner = PersonId::new();
         let paired = Paired::open(state.path(), owner).unwrap();
         let came = |asking: Asking| {
-            let asked = paired.ask(asking).unwrap();
-            async move { asked.answer.await.unwrap().unwrap() }
+            let answer = bare(paired.ask(asking));
+            async move { answer.await.unwrap().unwrap() }
         };
         let in_log = |paired: &Paired, device: DeviceId| {
             let log = paired.0.log.lock().unwrap();
@@ -4042,16 +4075,16 @@ mod tests {
             .invite(None, owner, Some(Role::Member), Some("Ann".into()))
             .unwrap();
         let carol = asking(8, "Carol's phone", "AAAA-0008");
-        let came = paired.ask(holding(carol.clone(), &secret)).unwrap();
-        let came = came.answer.await.unwrap().unwrap();
+        let answer = bare(paired.ask(holding(carol.clone(), &secret)));
+        let came = answer.await.unwrap().unwrap();
         // Told the members before the kernel took her in, her device stays.
         paired.members_now(&BTreeSet::from([owner])).unwrap();
         assert!(paired.device(came.device).is_some_and(|one| !one.removed));
         paired.unpaired(came.device);
         assert!(paired.device(came.device).is_none());
         assert!(!paired.pairs(&[8u8; 32]));
-        let again = paired.ask(holding(carol, &secret)).unwrap();
-        assert!(again.answer.await.unwrap().unwrap().member.is_some());
+        let answer = bare(paired.ask(holding(carol, &secret)));
+        assert!(answer.await.unwrap().unwrap().member.is_some());
     }
 
     /// ADR 0179, decisions 8 and 19: a machine that joins keeps the
@@ -4086,8 +4119,8 @@ mod tests {
         let (_, secret, _) = arc
             .invite(None, on_arc, Some(Role::Member), Some("Ann".into()))
             .unwrap();
-        let asked = arc.ask(holding(asking(8, "Ann's phone", "AAAA-0008"), &secret));
-        let came = asked.unwrap().answer.await.unwrap().unwrap();
+        let answer = bare(arc.ask(holding(asking(8, "Ann's phone", "AAAA-0008"), &secret)));
+        let came = answer.await.unwrap().unwrap();
         let ann = came.member.unwrap().person;
         assert_ne!(ann, on_arc);
         assert_eq!(arc.device(came.device).unwrap().person, ann);
