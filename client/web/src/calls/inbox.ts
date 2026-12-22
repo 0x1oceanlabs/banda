@@ -122,8 +122,17 @@ export function useInbox(
             ? before
             : { engine, views, takes }
         }),
-      // What it said stands, as last heard, until it says again.
+      // What it said stands, as last heard, until it says again: but a
+      // module not every inbox says, which its own Watches read meanwhile,
+      // as one it may not reach again.
       () => {
+        setHeard((was) => {
+          if (was?.engine !== engine) return was
+          const views = kept(was.views, (viewed) =>
+            always.includes(viewed.module)
+          )
+          return views === was.views ? was : { ...was, views }
+        })
         again = setTimeout(() => setOpens((opens) => opens + 1), AGAIN_MS)
       }
     )

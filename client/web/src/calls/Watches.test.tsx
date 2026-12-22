@@ -354,6 +354,9 @@ test("an inbox opened again for one who may no longer hear the terminals' calls 
     // Made a viewer: the engine ends it, and opened again it says no
     // terminal calls them, and no Watch reads one.
     await after.end()
+    // Until it says again, the terminals' own Watch reads them, as one
+    // that may not reach it again would.
+    expect(terminals()).toContain("terminal p3")
     await act(() => vi.advanceTimersByTime(2_000))
     expect(after.opened).toEqual(["calls.inbox", "calls.inbox"])
     await after.say({
