@@ -3,6 +3,7 @@ import {
   useContext,
   useId,
   useImperativeHandle,
+  useMemo,
   useState,
 } from "react"
 import type {
@@ -46,6 +47,7 @@ import {
   filled,
   problem,
   ready,
+  takesDraft,
   type Values,
   writeOwn,
 } from "./form"
@@ -93,7 +95,7 @@ export function QuestionForm({
   useHold(draft !== untouched)
   const [page, setPage] = useState(0)
   const set = (changes: Draft) => setDraft((now) => ({ ...now, ...changes }))
-  const shown = asked(form)
+  const shown = useMemo(() => asked(form), [form])
   const values = filled(form, draft)
   const complete = ready(form, draft)
   const pages = shown.length
@@ -139,12 +141,19 @@ export function QuestionForm({
     if (picked) submit(next)
     else if (!last && !looks) setPage(page + 1)
   }
-  useAnswerDraft(
-    discussion,
-    answering || !field?.other
-      ? undefined
-      : (text) => setDraft((now) => writeOwn(now, field, text, true))
-  )
+  const writer = useMemo(() => {
+    const target = shown[page]
+    if (answering || !takesDraft(form, target)) return undefined
+    return {
+      field:
+        shown.length > 1
+          ? `field ${page + 1} (${JSON.stringify(target.title)})`
+          : undefined,
+      append: (text: string) =>
+        setDraft((now) => writeOwn(now, target, text, true)),
+    }
+  }, [answering, form, shown, page])
+  useAnswerDraft(discussion, writer)
   // The key after the choices goes to the own words, which the
   // Questionnaire gives no key; Enter in a field of text moves on, as in a
   // form, or in the own words sends them. Its choices take theirs.

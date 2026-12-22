@@ -30,10 +30,14 @@ Roma chose on 2026-12-21, each by a Question:
 ## Decision
 
 1. **A side chat is a fork of its Task's session** (ADR 0027) at the last
-   turn that may fork. It knows all the Task knew there. The conversation
-   stays in the side chat. None of the Task's entries is copied, so nothing
-   is found twice and no Question stands twice. The digest of ADR 0034 is
-   not made: the session itself carries what the Task knows.
+   ended turn, even while the next runs. During the first turn or just
+   after a clear it starts with an empty session. The Person can discuss
+   a live Question in either case. It reads the card's words without
+   defaults, secret fields or answers. Only the Person can decide a permission.
+   The conversation stays in the side chat. None of the Task's entries is
+   copied, so nothing is found twice and no Question stands twice. The
+   digest of ADR 0034 is not made: the session itself carries what the
+   Task knows.
 
    When the Harness cannot fork, or there is no session or named reply to
    fork at, the side chat opens a new session (#5006). It takes the same

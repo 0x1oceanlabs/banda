@@ -8,6 +8,17 @@ import type { Field, FieldValue } from "@banda/contract/agents"
  * An empty string is a field left alone, a toggle among them. */
 export type Draft = Record<string, string | boolean | string[]>
 
+/** Only a field for plain words takes a draft. A choice can name a
+ * separate field for them. Do not write to credentials or typed inputs. */
+export function takesDraft(form: Field[], field: Field | undefined): boolean {
+  if (!field || field.secret) return false
+  const to =
+    field.other === undefined
+      ? field
+      : form.find(({ id }) => id === field.other)
+  return !!to && !to.secret && to.input.kind === "text" && !to.input.format
+}
+
 /** Typing replaces the answer. A side chat appends to the latest draft,
  * even if the Person edited it while waiting. Own words replace a single
  * pick and accompany multiple picks. */
@@ -17,7 +28,7 @@ export function writeOwn(
   text: string,
   append = false
 ): Draft {
-  const { other } = field
+  const other = field.input.kind === "text" ? field.id : field.other
   if (other === undefined) return draft
   const before = draft[other]
   const words =

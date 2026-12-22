@@ -803,6 +803,29 @@ test("a late open from the previous Project leaves the moved tab and its current
   ])
 })
 
+test("a message supplied with Talk it over keeps its explicit Question even if it closes while opening", async () => {
+  const { followDiscussions } = await import("../thread/Outcome")
+  const { window, sent } = fake(listed())
+  const stop = followDiscussions("s1", "t1", { items: [] })
+  try {
+    action("agents.side.open").run(window, {
+      project: "s1",
+      item: "t1",
+      question: "q",
+      ask: "Why?",
+    })
+    // Let the engine refuse the stale selection. Never send without it.
+    await vi.waitFor(() =>
+      expect(sent).toEqual([
+        ["agents.side_chat", { thread: "t1" }],
+        ["agents.send", { thread: "t3", text: "Why?", discusses: "q" }],
+      ])
+    )
+  } finally {
+    stop()
+  }
+})
+
 test("a refused side message still opens the tab and puts the words there", async () => {
   const { window, opened } = fake(listed(), new Error("offline"))
   const drafts = vi.spyOn(await import("../thread/ask-about"), "draftIn")

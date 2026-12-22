@@ -43,7 +43,7 @@ import { placeholder as says } from "./placeholder"
 import { SendButton } from "./SendButton"
 import { toast } from "@banda/ui/components/sonner"
 import { knownOf, ownCommand, sideWords, type Suggested } from "./slash"
-import { useStray } from "./stray"
+import { tookFocus, useStray } from "./stray"
 import { useSuggestions } from "./suggestions"
 
 /**
@@ -191,7 +191,7 @@ export function Composer({
   const under = useRef<HTMLSpanElement>(null)
   const folds = useWiderThan(under, 1)
   useEffect(() => {
-    if (focused) field.current?.focus()
+    if (focused && !tookFocus(form.current)) field.current?.focus()
   }, [focused])
 
   const intake = useIntake({ field, images, keep, text })

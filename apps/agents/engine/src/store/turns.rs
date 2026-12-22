@@ -4,8 +4,8 @@
 //! holds no more (#4733). A new session reads the ended turns only (#5006).
 
 use super::{ITEM, TURN, Turn, read_item, read_turn, unended, word};
-use crate::model::{Item, ItemId, Opener, ThreadId, TurnId, TurnState};
-use banda_kernel::{AgentId, Error};
+use crate::model::{Body, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
+use banda_kernel::{AgentId, Error, Participant};
 use rusqlite::{Connection, OptionalExtension, params};
 
 impl Turn {
@@ -164,4 +164,20 @@ pub(crate) fn before_prompt(
     let mut items = ended_items(sql, thread, None)?;
     items.retain(|item| item.id != message);
     Ok(items)
+}
+
+/// A Person's own message, for actions that only their words can ask
+/// for. Edits leave the original author on the message (#4733, #4995).
+pub fn person_message(sql: &Connection, message: ItemId) -> Result<Option<Body>, Error> {
+    let Some((_, item)) = super::item(sql, message)? else {
+        return Ok(None);
+    };
+    let person = |by: &Participant| matches!(by, Participant::Person(_));
+    if person(&item.author)
+        && let Body::Message { edited_by, .. } = &item.body
+        && edited_by.iter().all(person)
+    {
+        return Ok(Some(item.body));
+    }
+    Ok(None)
 }

@@ -1,5 +1,11 @@
 import { expect, test } from "vitest"
-import { destinationOf, discussing, openedSide } from "./Outcome"
+import {
+  destinationOf,
+  discussing,
+  followDiscussions,
+  openedSide,
+} from "./Outcome"
+import type { Item } from "@banda/contract/agents"
 
 test("reopening the same Question keeps an in-flight draft, changing the target invalidates it", () => {
   const target = () => destinationOf("work", "side")
@@ -33,4 +39,30 @@ test("a travelling tab never reuses a Question from the Project it left", () => 
   openedSide("work", "moving", "task")
   expect(destinationOf("work", "moving")).not.toBe(old)
   expect(discussing("work", "moving", "task")).toEqual({})
+})
+
+test("the Task releases a closed selection without redirecting the draft or changing a queued message", () => {
+  const card = (state: "open" | "closed" | "answered") =>
+    ({ id: "q", body: { kind: "question", state } }) as Item
+  const send = () => discussing("p", "s", "t")
+  openedSide("p", "s", "t", "q")
+  const queued = send()
+  followDiscussions("p", "t", { items: [], earlier: "earlier" })()
+  followDiscussions("p", "t", { items: [card("open")] })()
+  followDiscussions("other", "t", { items: [] })()
+  followDiscussions("p", "other", { items: [] })()
+  expect(send()).toEqual({ discusses: "q" })
+  for (const items of [[card("closed")], [card("answered")], []]) {
+    openedSide("p", "s", "t", "q")
+    const stop = followDiscussions("p", "t", { items })
+    expect(destinationOf("p", "s")).toBeUndefined()
+    expect(send()).toEqual({})
+    // agents.side_chat can also finish after the Question has gone.
+    openedSide("p", "s", "t", "q")
+    expect(send()).toEqual({})
+    stop()
+    openedSide("p", "s", "t", "q")
+    expect(send()).toEqual({ discusses: "q" })
+  }
+  expect(queued).toEqual({ discusses: "q" })
 })

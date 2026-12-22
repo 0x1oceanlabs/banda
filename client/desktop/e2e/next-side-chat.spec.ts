@@ -8,6 +8,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import {
+  addWork,
   call,
   pictures,
   threadNamed,
@@ -282,8 +283,56 @@ test("a draft that arrives under a sub-agent screen leaves it in front", async (
   )
 })
 
+/** Hold real replies while the Task or its side chat changes. */
+async function delayReplies(window: Window) {
+  await addWork(window)
+  const { page } = window
+  type Method = "agents.tasks" | "agents.send" | "agents.side_chat"
+  let delay: Method | undefined
+  let hideAnswer = false
+  const replies: (() => void)[] = []
+  const release = () => {
+    delay = undefined
+    for (const send of replies.splice(0)) send()
+  }
+  await page.routeWebSocket(/.*/, (socket) => {
+    const engine = socket.connectToServer()
+    const held = new Set<number>()
+    socket.onMessage((message) => {
+      const frame = JSON.parse(String(message))
+      if (delay && frame.method === delay) held.add(frame.id)
+      engine.send(message)
+    })
+    engine.onMessage((message) => {
+      const frame = JSON.parse(String(message))
+      // Keep the card visible after another window answers.
+      if (
+        hideAnswer &&
+        frame.type === "event" &&
+        frame.event.kind.startsWith("question.")
+      )
+        return
+      if (frame.type === "result" && held.delete(frame.id))
+        replies.push(() => socket.send(message))
+      else socket.send(message)
+    })
+  })
+  await page.reload()
+  return {
+    replies,
+    hold: (method: Method) => {
+      delay = method
+    },
+    answered: () => {
+      hideAnswer = true
+    },
+    release,
+  }
+}
+
 test("an open side tab follows its Task to another Project with its own conversation", async () => {
   window = await startWindow()
+  const { replies, hold, release } = await delayReplies(window)
   const { card, composer } = await cardTask(window, "remember apples")
   await expect(card.getByText("I will remember apples.")).toBeVisible()
   const task = threadNamed(window, "remember apples")!.id
@@ -300,10 +349,24 @@ test("an open side tab follows its Task to another Project with its own conversa
   await expect(
     side.getByRole("button", { name: "Put in my message" })
   ).toBeEnabled()
+  // A second open at Work completes only after Home restored the tab.
+  hold("agents.side_chat")
+  await composer.first().click()
+  await window.page.keyboard.type("/side late question")
+  await window.page.keyboard.press("Enter")
+  await expect.poll(() => replies.length).toBeGreaterThan(0)
   call(window, "agents.move_task", { thread: task, project })
   await expect(side).toContainText("Moved here from “Work”.")
   await expect(card.getByText(/Moved here from “Work”/)).toHaveCount(2)
   await expect(side.getByText("I remember: apples.")).toBeVisible()
+  release()
+  await expect(
+    window.page.getByText("The Task moved or closed. Your message wasn’t sent.")
+  ).toBeVisible()
+  await expect(
+    side.getByRole("button", { name: "Put in my message" })
+  ).toBeEnabled()
+  await expect(side.getByText("late question")).toHaveCount(0)
   await box.fill("remember pears")
   await box.press("Enter")
   await expect(side.getByText("I will remember pears.")).toBeVisible()
@@ -323,4 +386,155 @@ test("an open side tab follows its Task to another Project with its own conversa
       .getByText(/Keep both layouts/)
   ).toHaveCount(0)
   await pictures(window, "side-project")
+})
+
+test("Talk it over explains a live permission and leaves the decision on its card", async () => {
+  window = await startWindow()
+  const { card, composer } = await cardTask(window, "remember apples")
+  await expect(card.getByText("I will remember apples.")).toBeVisible()
+  await composer.fill("please ask first")
+  await composer.press("Enter")
+  const question = card.getByRole("group", { name: "Run a check", exact: true })
+  await question.getByRole("button", { name: "Talk it over" }).click()
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("what do you remember")
+  await box.press("Enter")
+  await expect(side.getByText("I remember: apples.")).toBeVisible()
+  await expect(side.getByRole("button", { name: /Put in my/ })).toHaveCount(0)
+  const reject = question.getByRole("button", { name: /Reject/ })
+  await expect(reject).toBeEnabled()
+  await pictures(window, "side-live")
+  await window.page.setViewportSize({ width: 1440, height: 900 })
+  await box.fill("what did you read")
+  await box.press("Enter")
+  await expect(side.getByText(/Run a check.*Reject/)).toBeVisible()
+  await reject.click()
+  await expect(question).toHaveCount(0)
+})
+
+test("a first-turn Harness form takes the side chat's words and still waits for the Person", async () => {
+  window = await startWindow()
+  const { card } = await cardTask(window, "choose")
+  const question = card.getByRole("group", {
+    name: "Which colour?",
+    exact: true,
+  })
+  await question.getByRole("button", { name: "Talk it over" }).click()
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("what did you read")
+  await box.press("Enter")
+  await expect(side.getByText(/Which colour.*Like the sea/)).toBeVisible()
+  await side.getByRole("button", { name: "Put in my answer" }).click()
+  const field = question.getByLabel("In your own words")
+  await expect(field).toHaveValue(/Keep both layouts/)
+  await field.fill("Blue, please")
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue("Blue, please")
+  await window.page.keyboard.press("Enter")
+  await expect(question).toHaveCount(0)
+  await expect(card.getByText("You chose Blue, please.")).toBeVisible()
+  // The original tab still takes messages after its Question is answered.
+  await box.fill("remember oceans")
+  await box.press("Enter")
+  await expect(side.getByText("I will remember oceans.")).toBeVisible()
+  await expect(side.getByRole("button", { name: /Put in my/ })).toHaveCount(0)
+})
+
+test("rewinding a pending draft allows another, and a draft for a Question answered elsewhere stays in Side chat", async () => {
+  window = await startWindow()
+  const { replies, hold, release, answered } = await delayReplies(window)
+  const { card } = await cardTask(window, "choose")
+  const question = card.getByRole("group", {
+    name: "Which colour?",
+    exact: true,
+  })
+  await question.getByRole("button", { name: "Talk it over" }).click()
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("remember blue")
+  await box.press("Enter")
+  const draft = side.getByRole("button", { name: "Put in my answer" })
+  await expect(draft).toBeEnabled()
+  const task = threadNamed(window, "choose")!
+  const { thread } = call(window, "agents.side_chat", { thread: task.id })
+  const reply = side.getByText(/Keep both layouts/)
+  // Rewind both before the Send receipt and during the final check.
+  for (const method of ["agents.send", "agents.tasks"] as const) {
+    hold(method)
+    await draft.click()
+    await expect(reply).toBeVisible()
+    await expect.poll(() => replies.length).toBeGreaterThan(0)
+    const last = () => call(window, "agents.task", { thread }).turns.at(-1)
+    await expect.poll(() => last().state).toBe("done")
+    call(window, "agents.rewind", { turn: last().id })
+    await expect(reply).toHaveCount(0)
+    release()
+    await expect(draft).toBeEnabled()
+    await expect(question.getByLabel("In your own words")).toHaveValue("")
+  }
+
+  // This time, the draft is ready while the window has yet to hear
+  // both the receipt of its request and the answer from elsewhere.
+  hold("agents.send")
+  await draft.click()
+  await expect(reply).toBeVisible()
+  await expect.poll(() => replies.length).toBeGreaterThan(0)
+  answered()
+  call(window, "agents.answer", {
+    item: task.asking![0]!.item,
+    choice: "accept",
+    values: { question_0: "Blue" },
+  })
+  release()
+  await expect(
+    side.getByRole("button", { name: /Put in my|Drafting/ })
+  ).toHaveCount(0)
+  await expect(question.getByLabel("In your own words")).toHaveValue("")
+  await expect(reply).toBeVisible()
+  await box.fill("remember oceans")
+  await box.press("Enter")
+  await expect(side.getByText("I will remember oceans.")).toBeVisible()
+})
+
+test("a draft stays with the page that asked for it, even when the Person moves on immediately", async () => {
+  window = await startWindow()
+  const { card } = await cardTask(window, "choose with drinks")
+  const question = card.getByRole("group", {
+    name: "Which colour?",
+    exact: true,
+  })
+  await question.getByRole("button", { name: "Talk it over" }).click()
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("hello")
+  await box.press("Enter")
+  const draft = side.getByRole("button", { name: "Put in my answer" })
+  await expect(draft).toBeEnabled()
+  const drinks = question.getByRole("button", { name: /Drinks/ })
+  // Both gestures in one tick so even a fast reply cannot win the race.
+  await draft.evaluate(
+    (button, next) => {
+      if (!(
+        button instanceof HTMLButtonElement && next instanceof HTMLButtonElement
+      ))
+        throw new Error("Missing draft or page button")
+      button.click()
+      next.click()
+    },
+    await drinks.elementHandle()
+  )
+  await expect(drinks).toHaveAttribute("aria-current", "step")
+  await expect(side.getByText(/field 1 .*Colour/)).toBeVisible()
+  await expect(side.getByText(/Keep both layouts/)).toBeVisible()
+  const fields = question.getByLabel("In your own words")
+  await expect(fields.last()).toHaveValue("")
+  await draft.click()
+  await expect(side.getByText(/field 2 .*Drinks/)).toBeVisible()
+  await expect(fields.last()).toHaveValue(
+    "Keep both layouts until the migration is complete."
+  )
+  await question.getByRole("button", { name: /Colour/ }).click()
+  await expect(fields.first()).toHaveValue("")
 })

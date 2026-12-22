@@ -279,7 +279,7 @@ export function QuestionCard({
             Needs you
           </span>
         )}
-        {discussion && form && (
+        {discussion && (
           <Button
             type="button"
             className="ml-auto"

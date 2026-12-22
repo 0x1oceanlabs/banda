@@ -7,6 +7,7 @@ import {
   problem,
   ready,
   summary,
+  takesDraft,
   writeOwn,
 } from "./form"
 
@@ -186,4 +187,21 @@ test("a side chat appends to the current answer and clears only an exclusive pic
     note: "blue",
   })
   expect(writeOwn(draft, FORM[0], "ignore", true)).toBe(draft)
+})
+
+test("a draft goes only to plain words, including a choice's paired field", () => {
+  const [choice, note, number] = FORM
+  const paired = { ...choice, other: note.id }
+  expect(takesDraft(FORM, note)).toBe(true)
+  expect(writeOwn({ note: "Keep" }, note, "this", true)).toEqual({
+    note: "Keep this",
+  })
+  expect(takesDraft(FORM, paired)).toBe(true)
+  for (const field of [undefined, choice, number, { ...note, secret: true }])
+    expect(takesDraft(FORM, field)).toBe(false)
+  expect(takesDraft([{ ...note, secret: true }], paired)).toBe(false)
+  expect(takesDraft([], paired)).toBe(false)
+  expect(
+    takesDraft(FORM, { ...note, input: { kind: "text", format: "email" } })
+  ).toBe(false)
 })

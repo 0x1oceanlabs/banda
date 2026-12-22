@@ -54,21 +54,12 @@ pub fn clears(
     message: ItemId,
     by_person: bool,
 ) -> Result<bool, Error> {
-    let agents = |by: &Participant| matches!(by, Participant::Agent(_));
-    let found = store::item(sql, message)?;
-    let Some((_, item)) = found.filter(|(_, item)| by_person && !agents(&item.author)) else {
-        return Ok(false);
-    };
-    let Body::Message {
-        text,
-        images,
-        edited_by,
-        ..
-    } = item.body
-    else {
-        return Ok(false);
-    };
-    Ok(!edited_by.iter().any(agents) && asks(sql, thread, &Message { text, images })?)
+    if by_person
+        && let Some(Body::Message { text, images, .. }) = store::person_message(sql, message)?
+    {
+        return asks(sql, thread, &Message { text, images });
+    }
+    Ok(false)
 }
 
 /// Whether one of `thread`'s turns that wait, each its message and whether

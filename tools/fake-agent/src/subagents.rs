@@ -371,6 +371,11 @@ impl Parent {
     /// The parent replies `words`, as a message `id` of its own when the
     /// turn has more than one.
     fn says_itself(&self, words: &str, id: Option<String>) -> Result<(), Error> {
+        // A named background reply is a fork point too, including while
+        // the sub-agent still works (ADR 0209).
+        if let Some(id) = &id {
+            self.fake.keep_reply(&self.session, words, id);
+        }
         let reply = text(words).message_id(id.map(MessageId::new));
         self.says(&self.session, SessionUpdate::AgentMessageChunk(reply))
     }

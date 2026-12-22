@@ -50,8 +50,8 @@ pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
 pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use turns::{
-    any_ongoing, every_thread, forget_turns, goes_on, last_failed, ongoing_threads, queued,
-    queued_word, told_since,
+    any_ongoing, every_thread, forget_turns, goes_on, last_failed, ongoing_threads, person_message,
+    queued, queued_word, told_since,
 };
 pub(crate) use turns::{appended_message, before_prompt, ended_items};
 use views::marks_at;

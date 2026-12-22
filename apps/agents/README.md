@@ -39,9 +39,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
 
 - **A Task has a side chat** (ADR 0209): `agents.side_chat` answers the
   Thread to open, the latest while the Task went no further, else a new
-  one whose session is a fork of the Task's (`rewinding::forked`). Without
-  a named reply, session evidence or Harness support for a fork, `effects`
-  opens an independent session. Its first successful ordinary prompt reads
+  one whose session starts at its last ended turn (`rewinding::forked`).
+  A running turn, a queued message and a sub-agent still at work never
+  enter that snapshot. During the first turn the session starts empty.
+  Without a named reply, session evidence or Harness support for a fork,
+  `effects` opens an independent session. Its first successful ordinary prompt reads
   `handoff::beside` from the Task's ended turns through `side_at`. A bounded
   selection stays in `side_history` when a fork is unavailable or before
   a rewind removes those turns. Rewinding the side chat starts a fresh
@@ -57,14 +59,20 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   row again as a side chat's facts move it. Each message to it goes with
   `side_prompt` before it (`effects/prompting.rs`). When a Person opens it
   from a Question, `agents.send.discusses` names that entry on each message.
-  Only its ID is kept (`agents_items.side_question`). The store checks
-  that the Question belongs to this Task. The Agent reads the open card's
-  words as a quote, without the draft or an answer. A side chat is deleted
-  with its Task. A move to another Project or machine takes every side
-  chat with it. `to_project::group` collects the Task first. A departure
-  or a give-back checks all the original rows and the set of tabs, then
-  takes the Task out last. Links between members stay local. The final
-  acknowledgement releases only the queues the move held (`writer::arrived`).
+  Only its ID is kept (`agents_items.side_question`). The store accepts
+  only an open Question of this Task. If it closes while the message
+  waits, the words go without a quote. The Agent reads the open card's
+  words as a quote, without defaults, secret fields, the draft or an answer.
+  Without a selection the latest tab can read a lone open Harness Question.
+  Both paths require the Person's own message, including any edits, as
+  `/clear` does (`store::person_message`). Rewinding the Task retires the
+  first turn's empty snapshot before another Question can use that tab.
+  A side chat is deleted with its Task. A move to another Project or
+  machine takes every side chat with it. `to_project::group` collects the
+  Task first. A departure or a give-back checks all the original rows and
+  the set of tabs, then takes the Task out last. Links between members
+  stay local. The final acknowledgement releases only the queues the move
+  held (`writer::arrived`).
   Between machines, `to_machine/protocol.rs` defines version 4 of the
   move and exchanges pieces of the archive. `to_machine.rs` stages and
   checks one archive for the group. Each tab keeps its own attachments,
