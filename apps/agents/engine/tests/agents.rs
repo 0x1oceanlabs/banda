@@ -13968,8 +13968,7 @@ async fn a_side_chat_reads_the_waiting_permission_without_answering_it() {
     let before = world.until(&task, asking).await;
     let item = open(&before).unwrap().0;
     assert_eq!(world.side_chat(&task).await.unwrap(), side);
-    let (_, view) = world.finish(Some(&side), "what did you read").await;
-    let read = last_reply(&view);
+    let (_, read) = ask_read(&world, &side).await;
     assert!(
         read.contains("Run a check") && read.contains("Reject"),
         "{read}"
@@ -13983,8 +13982,7 @@ async fn a_side_chat_reads_the_waiting_permission_without_answering_it() {
     world.until(&task, settled(2)).await;
     world.send(Some(&task), "choose").await;
     let next = world.until(&task, asking).await;
-    let (_, view) = world.finish(Some(&side), "what did you read").await;
-    let read = last_reply(&view);
+    let (_, read) = ask_read(&world, &side).await;
     assert!(!read.contains("Run a check"), "{read}");
     assert!(!read.contains("Which colour?"), "an older tab: {read}");
     world.answer(open(&next).unwrap().0, "decline").await;
@@ -14002,15 +14000,13 @@ async fn a_side_chat_does_not_choose_between_two_harness_questions() {
     assert_eq!(world.listed(task).await.asking.len(), 2);
 
     let side = world.side_chat(task).await.unwrap();
-    let (_, view) = world.finish(Some(&side), "what did you read").await;
-    let read = last_reply(&view);
+    let (_, read) = ask_read(&world, &side).await;
     assert!(!read.contains("pnpm vitest"), "{read}");
     assert!(!read.contains("Which colour?"), "{read}");
     assert_eq!(world.listed(task).await.asking.len(), 2);
 
     world.answer(permission, "allow-once").await;
-    let (_, view) = world.finish(Some(&side), "what did you read").await;
-    let read = last_reply(&view);
+    let (_, read) = ask_read(&world, &side).await;
     assert!(read.contains("Which colour?"), "{read}");
     let question = open(&world.thread(task).await).unwrap().0;
     world.answer(question, "decline").await;
@@ -14144,8 +14140,7 @@ async fn a_side_chat_never_forks_a_live_session_at_another_harnesses_reply() {
     let before = world.until(&task, asking).await;
     let item = open(&before).unwrap().0;
     let side = world.side_chat(&task).await.unwrap();
-    let (_, view) = world.finish(Some(&side), "what did you read").await;
-    let read = last_reply(&view);
+    let (_, read) = ask_read(&world, &side).await;
     assert!(read.contains("Run a check"), "{read}");
     assert!(read.contains("remember apples"), "{read}");
     assert_eq!(open(&world.thread(&task).await).unwrap().0, item);
