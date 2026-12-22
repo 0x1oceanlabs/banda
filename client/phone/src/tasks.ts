@@ -346,7 +346,9 @@ export function followMachines(
       ordered = read.length > 1 ? read.flat().sort(latest) : read[0]
     }
     told({
-      complete: [...at.values()].every((one) => one.complete),
+      complete: [...at.values()].every(
+        (one) => one.complete && one.engine.status.state !== "refused"
+      ),
       ...(ordered && { rows: ordered }),
       machines: hosts.get().flatMap(({ name, named, asOf }) => {
         const one = at.get(name)
