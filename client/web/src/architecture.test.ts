@@ -3222,10 +3222,10 @@ test("a check that reads every drawing file says how long it may take, as READS_
  * a Watch, where the machine's inbox says no list of theirs (`calls.inbox`,
  * P4-5b, #4967). A module whose lists the inbox says declares `inbox`, and
  * its Watch is drawn only for an engine from before (#4968). The list only
- * falls: terminal's goes with b2.
+ * falls.
  */
 // list: web-inbox-watches
-const INBOX_WATCHES = ["browser", "pulls", "terminal"]
+const INBOX_WATCHES = ["browser", "pulls"]
 
 test("only the listed modules read each Project themselves, beside the machine's inbox", () => {
   const reading = modules

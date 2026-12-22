@@ -72,6 +72,12 @@ pub enum Inbox {
         project: ProjectId,
         module: String,
         list: Value,
+        /// Said on the stream's first frame alone: the Apps whose lists it
+        /// says. A reader takes the others' from their own Watches, and
+        /// from an inbox whose first frame does not say this, agents' alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        takes: Option<Vec<String>>,
     },
     /// What changed in a Project's list since the stream said it last,
     /// each part only where it changed: its rows whole, by their `id`;
@@ -103,7 +109,15 @@ pub enum Inbox {
     /// Every Project's list was said once, each by a [`Inbox::Listed`]:
     /// these are all there are. Said once, after them: a list a reader
     /// kept of another Project, from before the stream began, goes then.
-    Whole { projects: Vec<ProjectId> },
+    Whole {
+        projects: Vec<ProjectId>,
+        /// Said on the stream's first frame alone: the Apps whose lists it
+        /// says. A reader takes the others' from their own Watches, and
+        /// from an inbox whose first frame does not say this, agents' alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        takes: Option<Vec<String>>,
+    },
 }
 
 banda_kernel::methods! {

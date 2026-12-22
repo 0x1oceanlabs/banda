@@ -6,4 +6,16 @@ import type { JsonValue } from "../serde_json/JsonValue";
  * One piece of what waits for a Person, in one of this machine's
  * Projects, in the words of the App whose list it is (`module`).
  */
-export type Inbox = { "type": "listed", project: ProjectId, module: string, list: JsonValue, } | { "type": "moved", project: ProjectId, module: string, rows?: Array<JsonValue>, gone?: Array<string>, head?: { [key in string]: JsonValue }, } | { "type": "doing", project: ProjectId, module: string, piece: JsonValue, } | { "type": "gone", project: ProjectId, } | { "type": "whole", projects: Array<ProjectId>, };
+export type Inbox = { "type": "listed", project: ProjectId, module: string, list: JsonValue, 
+/**
+ * Said on the stream's first frame alone: the Apps whose lists it
+ * says. A reader takes the others' from their own Watches, and
+ * from an inbox whose first frame does not say this, agents' alone.
+ */
+takes?: Array<string>, } | { "type": "moved", project: ProjectId, module: string, rows?: Array<JsonValue>, gone?: Array<string>, head?: { [key in string]: JsonValue }, } | { "type": "doing", project: ProjectId, module: string, piece: JsonValue, } | { "type": "gone", project: ProjectId, } | { "type": "whole", projects: Array<ProjectId>, 
+/**
+ * Said on the stream's first frame alone: the Apps whose lists it
+ * says. A reader takes the others' from their own Watches, and
+ * from an inbox whose first frame does not say this, agents' alone.
+ */
+takes?: Array<string>, };

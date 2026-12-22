@@ -140,8 +140,10 @@ export const Watches = memo(function Watches({
   // An engine with an inbox says the lists of the modules that take it in
   // one stream (P4-5b); one from before has their Watches read each
   // Project, until no peer is from before (#4968).
+  // Which it carries it says first: until then, a module it may carry
+  // waits, and one it does not is drawn from its Watches.
   const inbox = modules.includes("calls")
-  const fromInbox = useMemo(
+  const mayTake = useMemo(
     () =>
       new Map(
         inbox
@@ -152,11 +154,21 @@ export const Watches = memo(function Watches({
       ),
     [inbox, ran]
   )
-  const views = useInbox(engine, fromInbox)
+  const { views, takes } = useInbox(engine, mayTake)
+  const fromInbox = useMemo(
+    () =>
+      new Map([...mayTake].filter(([module]) => takes?.has(module) ?? false)),
+    [mayTake, takes]
+  )
   const asked = useMemo(
     () => [
       ...watches
-        .filter(({ module }) => ran(module) && !fromInbox.has(module.id))
+        .filter(
+          ({ module }) =>
+            ran(module) &&
+            !fromInbox.has(module.id) &&
+            (takes !== undefined || !mayTake.has(module.id))
+        )
         .flatMap(({ watch, module }) =>
           projects.map(({ id }) => ({
             key: viewKey(module.id, id),
@@ -175,7 +187,7 @@ export const Watches = memo(function Watches({
         }))
       ),
     ],
-    [ran, fromInbox, projects]
+    [ran, fromInbox, mayTake, takes, projects]
   )
   useEffect(() => {
     if (!says) return

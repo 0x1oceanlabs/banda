@@ -104,6 +104,9 @@ pub struct HostContext<'a> {
     /// What the agents part's Tasks do now, which it says as it is built
     /// and each Person's inbox hears (P4-5b).
     pub doings: &'a banda_agents::HeardDoings,
+    /// What the terminal part's terminals call for, which it says as it is
+    /// built and each Person's inbox hears (P4-5b).
+    pub calls: &'a banda_terminal::HeardCalls,
     /// The Node this host runs what Banda carries on, when it has one:
     /// the adapters, an App's worker and the browser's driver.
     pub node: Option<&'a banda_system::host::Node>,
@@ -359,10 +362,12 @@ mod build {
         let terminals = Terminals::new();
         #[cfg(unix)]
         let terminals = terminals.handed_by(host.handover.clone());
-        terminals
+        let terminals = terminals
             .held_in(host.hands.clone())
             .config_in(host.places.config.clone())
-            .shells_in(host.places.state.join("shell"))
+            .shells_in(host.places.state.join("shell"));
+        host.calls.by(&terminals);
+        terminals
     }
 
     /// The bytes module shares its tokens with the routes beside the API,
@@ -561,6 +566,7 @@ pub(crate) fn on_a_test_host<R>(with: impl FnOnce(&HostContext<'_>) -> R) -> R {
         windows: &banda_notifications::Windows::default(),
         inboxes: &banda_calls::Inboxes::default(),
         doings: &banda_agents::HeardDoings::default(),
+        calls: &banda_terminal::HeardCalls::default(),
         node: None,
         lays: &banda_agents::laying::LaysOut::new(),
         carries: &banda_agents::moving::Carries::new(),

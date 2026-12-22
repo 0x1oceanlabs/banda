@@ -52,7 +52,7 @@ use servers::Scanner;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 #[cfg(unix)]
 use terminal::Terminal;
 use tokio::sync::{mpsc, watch};
@@ -90,7 +90,7 @@ const AT_ONCE: usize = 64 * 1024;
 pub struct Terminals {
     /// Every Project's open terminals: each Project's `running` counts
     /// its own.
-    open: Arc<Mutex<HashMap<TerminalId, Arc<Terminal>>>>,
+    open: Opened,
     /// The terminals a line was typed into, each once while the engine
     /// runs: a window that still holds the line, as another device's that
     /// shows the Pane later, types it into no second shell (ADR 0151).
@@ -350,6 +350,39 @@ fn count(open: &HashMap<TerminalId, Arc<Terminal>>, project: ProjectId) -> Runni
     }
 }
 
+/// What `project`'s terminals call for, as `terminal.calls` says it: now,
+/// then again each time it changes.
+fn calls_of(
+    open: Opened,
+    fronts: watch::Receiver<()>,
+    project: ProjectId,
+) -> Stream {
+    follow(fronts, move |()| calling(&open.lock().unwrap(), project))
+}
+
+/// What each Project's terminals call for, as `terminal.calls` says it,
+/// for each Person's inbox in the engine's own process (P4-5b): the
+/// terminal part says where it keeps them as it is built.
+#[derive(Clone, Default)]
+pub struct HeardCalls(Arc<OnceLock<(Opened, watch::Receiver<()>)>>);
+
+/// Every Project's open terminals, by their IDs.
+type Opened = Arc<Mutex<HashMap<TerminalId, Arc<Terminal>>>>;
+
+impl HeardCalls {
+    /// Hears what `terminals` keeps. The first holds: an engine builds one.
+    pub fn by(&self, terminals: &Terminals) {
+        let _ = (self.0).set((terminals.open.clone(), terminals.fronts.subscribe()));
+    }
+
+    /// What `project`'s terminals call for, as [`Terminals`] says it in
+    /// `terminal.calls`; none before the part is built.
+    pub fn hear(&self, project: ProjectId) -> Option<Stream> {
+        let (open, fronts) = self.0.get()?;
+        Some(calls_of(open.clone(), fronts.clone(), project))
+    }
+}
+
 /// `project`'s terminals that call, work or run a command, in the order
 /// of their IDs.
 fn calling(open: &HashMap<TerminalId, Arc<Terminal>>, project: ProjectId) -> Calls {
@@ -567,11 +600,7 @@ impl Terminals {
 
     async fn calls(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
         let project = call.project().id();
-        let open = self.open.clone();
-        let fronts = self.fronts.subscribe();
-        Ok(follow(fronts, move |()| {
-            calling(&open.lock().unwrap(), project)
-        }))
+        Ok(calls_of(self.open.clone(), self.fronts.subscribe(), project))
     }
 
     async fn seen(&self, call: Call, One { terminal }: One) -> Result<(), Refusal> {

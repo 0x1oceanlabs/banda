@@ -12,11 +12,16 @@
 //! is not the whole row it said last, so another Person's mark, which the
 //! kernel tells them alone, never shows in it, not even as a row said
 //! again (#4967).
+//!
+//! What each Project's Tasks do and what its terminals call for are what
+//! those Apps say of it in `agents.doing` and `terminal.calls`, heard as
+//! they hand it in (`Handed`), for the Projects whose list the Person read.
 
 use crate::calling::Heard;
 use crate::status::Lists;
 use banda_agents::HeardDoings;
 use banda_calls::Inbox;
+use banda_terminal::HeardCalls;
 use banda_kernel::{Kernel, PersonId, ProjectId, Stream, now_ms};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -31,25 +36,62 @@ const WAIT: usize = 64;
 /// The App whose lists it says.
 const AGENTS: &str = "agents";
 
+/// The App whose terminals' calls it says, each Project's whole.
+const TERMINAL: &str = "terminal";
+
+/// What the Apps hand in for each Project, as they are built.
+#[derive(Clone)]
+pub(crate) struct Handed {
+    pub(crate) doings: HeardDoings,
+    pub(crate) calls: HeardCalls,
+}
+
+impl Handed {
+    /// What `module` says of `project` as it changes, each piece as a
+    /// frame of the stream; none before its part is built.
+    fn hear(&self, module: &'static str, project: ProjectId) -> Option<(Stream, Framed)> {
+        match module {
+            AGENTS => Some((self.doings.hear(project)?, |project, piece| Inbox::Doing {
+                project,
+                module: AGENTS.to_owned(),
+                piece,
+            })),
+            TERMINAL => Some((self.calls.hear(project)?, |project, list| Inbox::Listed {
+                project,
+                module: TERMINAL.to_owned(),
+                list,
+                takes: None,
+            })),
+            _ => None,
+        }
+    }
+}
+
+/// How a piece an App says of a Project becomes a frame.
+type Framed = fn(ProjectId, Value) -> Inbox;
+
 /// `person`'s stream, which ends as they let go of it.
-pub(crate) fn open(kernel: Arc<Kernel>, doings: HeardDoings, person: PersonId) -> Stream {
-    let (says, heard) = mpsc::channel(WAIT);
-    tokio::spawn(follow(kernel, doings, person, says));
-    heard
+pub(crate) fn open(kernel: Arc<Kernel>, handed: Handed, person: PersonId) -> Stream {
+    let (says, stream) = mpsc::channel(WAIT);
+    tokio::spawn(follow(kernel, handed, person, says));
+    stream
 }
 
 /// Says what waits for `person` on `says`, until it closes.
 async fn follow(
     kernel: Arc<Kernel>,
-    doings: HeardDoings,
+    apps: Handed,
     person: PersonId,
     says: mpsc::Sender<serde_json::Value>,
 ) {
     let mut lists = Lists::open(kernel.machine());
     let mut heard = Heard::new(kernel.clone(), person);
     let mut said: HashMap<ProjectId, Said> = HashMap::new();
-    let mut doing: HashMap<ProjectId, AbortHandle> = HashMap::new();
+    let mut doing: HashMap<(ProjectId, &'static str), AbortHandle> = HashMap::new();
     let mut whole = false;
+    // Its first frame says which Apps' lists it carries: a window takes
+    // the others' from their own Watches.
+    let mut takes = Some(vec![AGENTS.to_owned(), TERMINAL.to_owned()]);
     loop {
         heard.catch_up(&mut lists).await;
         let listed: BTreeMap<ProjectId, Value> = (lists.lists())
@@ -63,8 +105,10 @@ async fn follow(
             let stays = lists.listed().contains(project);
             if !stays {
                 pieces.push(Inbox::Gone { project: *project });
-                if let Some(doing) = doing.remove(project) {
-                    doing.abort();
+                for module in [AGENTS, TERMINAL] {
+                    if let Some(doing) = doing.remove(&(*project, module)) {
+                        doing.abort();
+                    }
                 }
             }
             stays
@@ -78,6 +122,7 @@ async fn follow(
                         project,
                         module: AGENTS.to_owned(),
                         list,
+                        takes: None,
                     });
                 }
             }
@@ -85,26 +130,33 @@ async fn follow(
         if !whole && lists.whole() && lists.listed().iter().all(|it| said.contains_key(it)) {
             whole = true;
             let projects = said.keys().copied().collect();
-            pieces.push(Inbox::Whole { projects });
+            pieces.push(Inbox::Whole {
+                projects,
+                takes: None,
+            });
         }
-        for piece in pieces {
+        for mut piece in pieces {
+            if let Inbox::Listed { takes: first, .. } | Inbox::Whole { takes: first, .. } = &mut piece {
+                *first = first.take().or_else(|| takes.take());
+            }
             if says.send(json!(piece)).await.is_err() {
                 return stop(doing);
             }
         }
-        // What a Project's work does is said after its list, which it
-        // goes with, and heard again where it ended.
-        // Only a Project whose list this Person read: what they may read.
-        for &project in said.keys() {
+        // What a Project's work does and its terminals call for is said
+        // after its list, which it goes with, and heard again where it
+        // ended. Only a Project whose list this Person read: what they may
+        // read.
+        for (&project, module) in said.keys().flat_map(|it| [(it, AGENTS), (it, TERMINAL)]) {
             if doing
-                .get(&project)
+                .get(&(project, module))
                 .is_some_and(|hears| !hears.is_finished())
             {
                 continue;
             }
-            if let Some(pieces) = doings.hear(project) {
-                let hears = hear_doing(pieces, project, says.clone());
-                doing.insert(project, tokio::spawn(hears).abort_handle());
+            if let Some((pieces, framed)) = apps.hear(module, project) {
+                let hears = hear(pieces, project, framed, says.clone());
+                doing.insert((project, module), tokio::spawn(hears).abort_handle());
             }
         }
         let ms = now_ms();
@@ -119,21 +171,22 @@ async fn follow(
     }
 }
 
-/// Ends what tells what each Project's work does.
-fn stop(doing: HashMap<ProjectId, AbortHandle>) {
+/// Ends what tells what each Project's work does and its terminals call
+/// for.
+fn stop(doing: HashMap<(ProjectId, &'static str), AbortHandle>) {
     doing.into_values().for_each(|doing| doing.abort());
 }
 
-/// Says each piece of what `project`'s Tasks at work do, as `agents.doing`
-/// says it, until it ends or `says` closes.
-async fn hear_doing(mut pieces: Stream, project: ProjectId, says: mpsc::Sender<serde_json::Value>) {
+/// Says each piece `project`'s App says, as `framed` makes it a frame,
+/// until it ends or `says` closes.
+async fn hear(
+    mut pieces: Stream,
+    project: ProjectId,
+    framed: Framed,
+    says: mpsc::Sender<serde_json::Value>,
+) {
     while let Some(piece) = pieces.recv().await {
-        let piece = Inbox::Doing {
-            project,
-            module: AGENTS.to_owned(),
-            piece,
-        };
-        if says.send(json!(piece)).await.is_err() {
+        if says.send(json!(framed(project, piece))).await.is_err() {
             return;
         }
     }
