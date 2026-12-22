@@ -90,13 +90,15 @@ export function invitations(
             return yield* refuse(
               `This machine's engine did not dial through ${door}.`
             )
-          // Its words, and this device's key as the relay's list
-          // takes it, which the Person sends to whoever keeps it.
-          if ("refused" in dialled)
+          if ("refused" in dialled) {
+            if (dialled.invitation) return yield* refuse(dialled.refused)
+            // Its words, and this device's key as the relay's list
+            // takes it, which the Person sends to whoever keeps it.
             return {
               refused: dialled.refused,
               key: Buffer.from(key, "base64url").toString("hex"),
             }
+          }
           at = `http://127.0.0.1:${dialled.port}`
           said = yield* lineAt(at, RELAY_WAIT)
         }

@@ -225,6 +225,14 @@ export function InviteDialog({
   // the code a phone opens carries the door on the tailnet where it
   // serves one: the same secret, another road.
   const scanned = (relayed && links.find((one) => !atRelay(one))) || link
+  // The engine puts the door's link first where the relay lacks the
+  // invitation's pass (#5168).
+  const note =
+    !relayed && links.some(atRelay)
+      ? `The code and the link open only on a device that shares a tailnet with ${at.name}.`
+      : scanned !== link
+        ? "The code is for a phone on your tailnet."
+        : undefined
   const called = person.trim()
   const yourName = yours.trim()
   const ready = called !== "" && (!nameYourself || yourName !== "")
@@ -364,10 +372,8 @@ export function InviteDialog({
                 {link}
               </span>
               <CopyButton text={link} label="Copy link" />
-              {scanned !== link && (
-                <span className="text-meta text-muted-foreground">
-                  The code is for a phone on your tailnet.
-                </span>
+              {note && (
+                <span className="text-meta text-muted-foreground">{note}</span>
               )}
             </div>
           </div>

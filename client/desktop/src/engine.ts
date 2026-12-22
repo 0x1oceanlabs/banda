@@ -281,8 +281,11 @@ export const deviceOf = (joined: OwnEngine["Service"]["joined"]) =>
 export type DialBy = Pick<Params<"network.dial">, "team" | "pass">
 
 /** What a dial by host key answers: the engine's, with its port, or the
- * relay's refusal of this device. */
-export type DialAnswer = { port: number } | { refused: string }
+ * relay's refusal of this device; `invitation` where it is the
+ * invitation the relay does not know, so no list takes this device's key
+ * (#5168). */
+export type DialAnswer =
+  { port: number } | { refused: string; invitation?: boolean }
 
 /** The engine's first line was not what `start --with-parent` prints. */
 class Unexpected extends Data.TaggedError("Unexpected")<{
@@ -723,8 +726,12 @@ export const engineLayer = (
               }).pipe(
                 Effect.catch((error) =>
                   error instanceof EngineRefused &&
-                  error.refusal.code === "forbidden"
-                    ? Effect.succeed({ refused: error.message })
+                  (error.refusal.code === "forbidden" ||
+                    error.refusal.code === "not_found")
+                    ? Effect.succeed({
+                        refused: error.message,
+                        invitation: error.refusal.code === "not_found",
+                      })
                     : Console.error(
                         `banda: this machine's engine did not dial by host key: ${error instanceof Error ? error.message : String(error)}`
                       ).pipe(Effect.as(undefined))

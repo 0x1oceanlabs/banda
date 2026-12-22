@@ -176,7 +176,8 @@ pub struct Link {
     /// one through it, `https://<relay>/#<host key>.<secret>` (ADR 0177,
     /// decision 5), which reaches this machine from any network; then one
     /// for each place its door is served beyond loopback,
-    /// `https://<door>/#<host key>.<secret>`.
+    /// `https://<door>/#<host key>.<secret>`. The relay's is the last where
+    /// the relay is known to lack the invitation's pass (#5168).
     pub links: Vec<String>,
 }
 
@@ -840,8 +841,9 @@ impl NetworkModule {
         if self.paired.relay().is_none() && self.doors().await.is_empty() {
             return Err(Refusal::conflict(
                 "Nothing serves this machine's door beyond the machine itself, so no other \
-                 device could use an invitation. Serve its door on your tailnet, or name a \
-                 relay in machine.toml.",
+                 device could use an invitation. Turn on \"Reach this machine from your other \
+                 devices\" in Settings → Machines. A relay set for this machine does too (`banda \
+                 settings`).",
             ));
         }
         let by = call.device();

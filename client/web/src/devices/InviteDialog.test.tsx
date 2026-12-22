@@ -407,6 +407,38 @@ test("an invitation through a relay of a machine that serves a door on the tailn
   expect(await codeOf(LINK)).toBe(drawn)
 })
 
+test("an invitation whose first link is the door's, as its relay lacks its pass, says it needs a shared tailnet, and one of a machine with no relay says nothing of it (#5168)", async () => {
+  const relay = "https://relay.banda.so"
+  const relayLink = `${relay}/#${"h".repeat(43)}.${"s".repeat(43)}`
+  const says =
+    "The code and the link open only on a device that shares a tailnet with arc."
+  for (const links of [[LINK, relayLink], [LINK]]) {
+    const arc = machine([MAC], {
+      secret: "s".repeat(43),
+      host_key: "h".repeat(43),
+      id: "door-first",
+      until: Date.now() + 5 * 60_000,
+      links,
+      by: MAC.id,
+    })
+    await shown(
+      <InviteDialog
+        at={{ engine: arc.engine, name: "arc" }}
+        others={[]}
+        relay={links.length > 1 ? relay : undefined}
+        onClose={() => {}}
+      />
+    )
+    await act(async () => {})
+    const dialog = [...document.querySelectorAll("[data-invite]")].at(-1)!
+    expect(dialog.textContent).toContain(LINK)
+    expect(dialog.textContent).not.toContain(relayLink)
+    expect(dialog.textContent?.includes(says)).toBe(links.length > 1)
+    const drawn = dialog.querySelector("svg path")!.getAttribute("d")
+    expect(await codeOf(LINK)).toBe(drawn)
+  }
+})
+
 test("an invitation for a member asks their role and name first, draws the tailnet's code beside a relay's link, watches every invitation it made, and keeps one it could not cancel (ADR 0179, decision 15)", async () => {
   vi.useFakeTimers({
     toFake: [

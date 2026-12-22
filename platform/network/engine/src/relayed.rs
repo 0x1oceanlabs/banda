@@ -287,8 +287,22 @@ impl Paired {
     /// Another relay of that machine's is said as a guess beside sleep: what
     /// the network's log says of it may be old.
     pub(crate) fn no_pipe_by_key(&self, host_key: &str) -> String {
+        // Settings has no row for a relay: the step is the switch it has.
+        let check = || {
+            let name = (self.0.members.borrow().iter())
+                .find(|one| one.host_key == host_key)
+                .and_then(|one| crate::machine_name(one.name.clone(), &one.doors))
+                .unwrap_or_else(|| "that machine".to_owned());
+            format!(
+                "Check on {name} that it is awake, and that Settings → Machines → \"Reach this \
+                 machine from your other devices\" is on"
+            )
+        };
         let Some(relay) = self.0.relay.get().and_then(|relay| relay.borrow().clone()) else {
-            return "this machine names no relay to reach it by its key: name the same one in both machines' machine.toml".to_owned();
+            return format!(
+                "this machine has no relay set to reach it by instead. {}",
+                check()
+            );
         };
         if !self.is_other(host_key) {
             return "no relay goes to it, as it is no machine of this one's network".to_owned();
@@ -312,7 +326,8 @@ impl Paired {
             return format!("{at} does not let this machine's host key in ({reason}): {does}");
         }
         format!(
-            "it does not answer by its key at {at}: it is asleep, or at another relay than this machine, where both are to name the same one in machine.toml"
+            "it does not answer through {at} either: it may be asleep, or set to another relay. {}",
+            check()
         )
     }
 
@@ -771,7 +786,7 @@ async fn tells(
                         // inside that second go in the same next list.
                         wait = pace.again;
                     } else if ordinary_only {
-                        told.send_replace(Latest::NoList(origin.clone()));
+                        told.send_replace(Latest::NoPasses(origin.clone()));
                     } else {
                         told.send_replace(Latest::Pending);
                     }
@@ -1003,7 +1018,7 @@ mod tests {
         // Were the Mac not met, arc would say where it asked (#2831).
         let why = arc.unreached(&arc.others()[0]);
         assert!(
-            why.starts_with("m1pro serves no door that answers; it does not answer by its key at "),
+            why.starts_with("m1pro serves no door that answers; it does not answer through "),
             "{why}"
         );
 

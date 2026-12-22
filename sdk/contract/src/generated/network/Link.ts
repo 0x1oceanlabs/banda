@@ -16,6 +16,7 @@ secret: string,
  * one through it, `https://<relay>/#<host key>.<secret>` (ADR 0177,
  * decision 5), which reaches this machine from any network; then one
  * for each place its door is served beyond loopback,
- * `https://<door>/#<host key>.<secret>`.
+ * `https://<door>/#<host key>.<secret>`. The relay's is the last where
+ * the relay is known to lack the invitation's pass (#5168).
  */
 links: Array<string>, };

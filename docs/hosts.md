@@ -218,7 +218,9 @@ link at that relay before those at its doors on the tailnet,
 the Invite dialog shows it alone and says to paste it in Add a machine,
 as a browser opens nothing there yet. Until it does (slice 5), its QR
 carries the machine's door on the tailnet where it serves one, for a
-phone there; with no such door, the relay's link. Pasted there, this
+phone there; with no such door, the relay's link. Where the relay lacks
+the invitation's pass, as a member's, the door's link comes first and is
+the one shown (#5168). The relay's pasted there, this
 machine's engine dials the key the link names at that relay
 (`network.dial`), Banda reads the door's line through the port it
 answers, and this window asks there as at any door: the relay carries
@@ -227,6 +229,8 @@ reads none of it. A door that says another key than the link's is
 refused, and so is a link the relay refuses this device for, in the
 relay's words, with this device's key in the hex the relay's list
 takes, to copy: once it is on the list, a new invitation is asked for.
+Banda's relay keeps no such list by hand: refused there, the window says
+what to do and shows no key.
 The machine is then handed to this device on this machine's engine,
 which keeps its pairing, and written with that `relay` alone, by the
 name its door says, and reached through it. Once it is in, the engine

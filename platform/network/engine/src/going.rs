@@ -1885,7 +1885,7 @@ mod tests {
         };
         assert_eq!(
             why,
-            "Not a member here.; this machine names no relay to reach it by its key: name the same one in both machines' machine.toml"
+            "Not a member here.; this machine has no relay set to reach it by instead. Check on that machine that it is awake, and that Settings → Machines → \"Reach this machine from your other devices\" is on"
         );
         let last = last.map(|last| last.message);
         assert_eq!(
