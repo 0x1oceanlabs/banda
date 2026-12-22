@@ -3409,8 +3409,7 @@ async fn a_persons_marks_of_a_task_are_told_to_no_one_else() {
 /// a Task say the owner's stream nothing at all, not even its row again,
 /// and a turn of it says its row to each, with their own marks alone.
 /// Each list says which Apps' lists it carries. What a Project's Tasks do
-/// and what its terminals call for come only after its list. An Agent is
-/// sent to `tasks`.
+/// comes only after its list. An Agent is sent to `tasks`.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {

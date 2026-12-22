@@ -26,7 +26,7 @@ use banda_calls::{Inbox, Reader};
 use banda_kernel::{Event, Kernel, Participant, PersonId, ProjectId, Stream, now_ms};
 use banda_terminal::HeardCalls;
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc};
 use tokio::task::AbortHandle;
@@ -104,6 +104,7 @@ async fn follow(
         None => None,
     }
     .map(|machine| machine.subscribe());
+    let hears_roles = roles.is_some() || kernel.machine().is_none();
     // What a terminal calls for is what a program printed: heard for one
     // who may run programs here, as `terminal.calls` asks. One who may not
     // is told none, once with each Project's list. It is asked once their
@@ -118,9 +119,11 @@ async fn follow(
     let mut whole = false;
     loop {
         heard.catch_up(&mut lists).await;
+        // Where their role cannot be heard, a change of it could not end
+        // the stream: none is heard.
         let runs = match asked {
             Some(runs) => runs,
-            None => *asked.insert(reader.runs().await),
+            None => *asked.insert(hears_roles && reader.runs().await),
         };
         let listed: BTreeMap<ProjectId, Value> = (lists.lists())
             .filter_map(|(project, list)| Some((project, serde_json::to_value(list).ok()?)))
@@ -129,15 +132,15 @@ async fn follow(
         // A Project goes only as the engine lists it no more: one whose
         // Tasks were not read this time, as its App starts, keeps what was
         // said of it, so nothing shown blinks.
-        said.retain(|project, _| {
-            let stays = lists.listed().contains(project);
-            if !stays {
-                pieces.push(Inbox::Gone { project: *project });
-            }
-            stays
-        });
+        let gone: BTreeSet<ProjectId> = (said.keys())
+            .chain(doing.keys().map(|(project, _)| project))
+            .filter(|project| !lists.listed().contains(project))
+            .copied()
+            .collect();
+        pieces.extend(gone.iter().map(|&project| Inbox::Gone { project }));
+        said.retain(|project, _| !gone.contains(project));
         doing.retain(|(project, _), hears| {
-            let stays = lists.listed().contains(project);
+            let stays = !gone.contains(project);
             if !stays {
                 hears.abort();
             }
@@ -227,8 +230,8 @@ fn stop(doing: HashMap<(ProjectId, &'static str), AbortHandle>) {
     doing.into_values().for_each(|doing| doing.abort());
 }
 
-/// Returns as `person`'s role on this machine changed, true, or may
-/// have: as what tells it falls behind or ends.
+/// Returns as `person`'s role on this machine changed, or what tells it
+/// ended, true, or may have: as it falls behind.
 async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: PersonId) -> bool {
     let Some(facts) = roles else {
         return std::future::pending().await;
@@ -245,10 +248,9 @@ async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: Pe
             }
             Ok(_) => {}
             Err(broadcast::error::RecvError::Lagged(_)) => return false,
-            Err(broadcast::error::RecvError::Closed) => {
-                *roles = None;
-                return false;
-            }
+            // As the machine's log opens anew: the window opens it again
+            // on the log there is.
+            Err(broadcast::error::RecvError::Closed) => return true,
         }
     }
 }
