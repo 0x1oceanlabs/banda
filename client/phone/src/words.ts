@@ -69,6 +69,8 @@ export const settingsSaid = {
   title: "Settings",
   done: "Done",
   machines: "Machines",
+  tell: "Tell me",
+  notifications: "Notification settings",
   phone: "This phone",
   key: "Public device key",
   select: "Touch and hold to copy this key for the person who runs your relay.",
@@ -202,6 +204,19 @@ export const boxSaid = {
   }),
   /** Beside what did not go, or may not have. */
   again: "Try again",
+}
+
+/** The screen a phone just paired shows once, where it can take pushes
+ * (#4462): the system asks the Person only from its button. */
+export const joinedSaid = {
+  title: "This phone is in",
+  sees: (machine: string | undefined) =>
+    `It sees the work on ${machine ?? "your machine"}.`,
+  /** Beside the machine's name: whether the link to it is open. */
+  link: (open: boolean) => (open ? "on" : "connecting"),
+  asks: "Let it tell you when an Agent needs you, finishes work or runs into a problem.",
+  on: "Turn on notifications",
+  later: "Not now",
 }
 
 /** The list's own way to try the link at once, while it is lost. */

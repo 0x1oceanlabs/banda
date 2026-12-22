@@ -28,6 +28,7 @@ share one list. A Task opens as the page of its machine under a native bar.
 | `src/task.tsx` | The second screen opens on a tap or as a swipe begins. Tasks on the same machine share one page by changing its route. Choosing another machine replaces the page. A Question or `/side` opens a side chat over that Task. Back or a successful insertion returns to the Task. Each tab keeps its draft on its own machine. Returning to the list changes the visit number so a late reply cannot reopen a tab (#5039) |
 | `src/message.tsx`, `src/box.ts` | The message box and its rule: what is written, what is on its way, what did not go. The box starts taking drafts and receipts as soon as its tab is shown. The page sends the message (`Bridge.written`). A test holds that the frame asks the machine to send nothing |
 | `src/losses.ts`, `src/drafts.ts` | Behind, the phone has no link (ADR 0202, decision 7): the app's state pauses the link, which then closes each socket asked of it, the frame's and the page's alike, and in front the frame's session dials at once. What is written and not sent is kept by Task in a file of the app's own, so it outlives the app; the phone sends none of it later by itself (#4457) |
+| `src/push.ts` | Pushes (#4462): how they stand on this phone, the address Banda's gateway gives for the system's token and the device's push key, and the same `Subscription` a browser says to each machine (`network.push_to`). Who is told and the words are the machine's |
 | `src/page.ts` | The app's side of the bridge to the page (`@banda/contract/phone`): its place, its hello's signature, its sockets on the link, and what the Person wrote, told to the page |
 | `modules/banda-link` | The native module over `platform/link/ffi`: one call of the crate each, and where the device's seed is kept |
 | `modules/banda-page` | The page's native view: a WebView of the app's own, which serves the page's files from the app and hears its main document alone |
@@ -74,6 +75,43 @@ or a machine leaving, Send waits for the Person to choose a Project even
 when the only choice is No Project. While the first message is on its
 way, the box waits too. Once a Task exists, its draft belongs to that
 Task on that machine alone.
+
+## Pushes
+
+A machine pushes to a phone as it does to a browser: a body sealed to keys
+the device made (RFC 8291), signed with the device's push key, to an
+address the device named. A browser has that address from its own push
+service. A phone has the system's (FCM on Android), which takes messages
+only from who holds its project's key: Banda's gateway, a push service as
+RFC 8030 has one, which carries the sealed bytes and cannot open them
+(ADR 0081, decision 6; its code is Banda Cloud's, ADR 0180).
+
+- **The keys** are made and read by the link alone (`platform/link`,
+  `push`), and kept as the seed is: on Android a text in the app's folder
+  sealed by a key of the Keystore (`PushKeys.kt`). The frame has only
+  what a machine is told of them.
+- **A push is opened where it lands,** with the app not running: on
+  Android in the handler of a data message (`Pushes.kt`), by the link's
+  one function. It shows in the machine's own words, under the push's
+  tag, and takes back what the same Task shows that calls no more, as
+  the page's worker does in a browser. One that does not open shows as
+  "A Task needs you".
+- **The tap** goes to the push's Task, on the second screen (`tapped`).
+- **The Person is asked once** on the first live connection. Only a
+  tap asks for system permission. The list opens without waiting for
+  Firebase or the gateway. On return to the foreground or on reconnect,
+  the phone checks its token and permission. It renews its address on
+  launch, when the token changes and after a day. If permission was
+  withdrawn it gives the address back to the gateway with a signed
+  DELETE and removes its subscription on each machine it reaches.
+  A gateway failure leaves the address for another try.
+
+A build takes pushes only where it is given both: `BANDA_PUSH_GATEWAY`,
+the gateway's origin, and `BANDA_GOOGLE_SERVICES`, the path of the
+Firebase project's `google-services.json`. That file is never in the
+repository: a path inside it fails the build. With either unset the app
+builds all the same, takes no pushes, asks the Person nothing, and says
+so in its log alone. iOS takes none yet.
 
 ## The page in the frame
 
@@ -161,6 +199,6 @@ native module's `prebuilt/`, then writes the native project from `app.json`
 ## Not here yet
 
 The third screen, a Task's tabs (#3573), the Agent's picker of a new
-Task, what the frame does when the system takes its sockets away, notifications, a
+Task, notifications on iOS, a
 scanned invitation (it is pasted), a release's version said at the door:
 the slices of #2993.

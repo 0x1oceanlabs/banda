@@ -1,2 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- A push is shown as a notice (#4462): Android 13 asks the Person. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <application>
+    <!-- Only the Person's opt-in asks Firebase for a token. -->
+    <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+    <service android:name=".Pushes" android:exported="false">
+      <intent-filter>
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+  </application>
 </manifest>

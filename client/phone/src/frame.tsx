@@ -22,6 +22,9 @@ import {
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
+  type Permission,
+  PermissionsAndroid,
   Platform,
   Pressable,
   ScrollView,
@@ -45,6 +48,17 @@ import { Inbox } from "./inbox"
 import { dim, sheet, size, type, useLook, weight } from "./look"
 import { kept, owner, pair, type Paired } from "./pairing"
 import { PublicKey, Settings } from "./settings"
+import {
+  hearTaps,
+  notifyMachines,
+  rowForTap,
+  type Tap,
+  type Ports,
+  type Pushes,
+  pushes,
+  type PushNative,
+  type Stand,
+} from "./push"
 import { start } from "./start"
 import {
   type Chose,
@@ -60,6 +74,7 @@ import { type Shown, Task } from "./task"
 import { type Listed, type Row } from "./tasks"
 import {
   linksSaid,
+  joinedSaid,
   notAsked,
   notPaired,
   listSaid,
@@ -72,7 +87,27 @@ import {
 /** What the machine shows this phone by until the Person names it. */
 const NAME = Platform.OS === "ios" ? "iPhone" : "Android phone"
 
-export function Frame({ native, shown }: { native: Native; shown: Shown }) {
+/** The system's leave to show a notice. Android asks for it by name from
+ * its version 13 on, and before that an app has it; on an iPhone this
+ * build has no push service to show one for. */
+const NOTICES = "android.permission.POST_NOTIFICATIONS" as Permission
+const asked = Platform.OS === "android" && Number(Platform.Version) >= 33
+const permission = (native: PushNative): Ports["leave"] => {
+  const has = async () => native.pushAllowed?.() === true
+  return {
+    has,
+    ask: async () => {
+      if (asked && (await PermissionsAndroid.request(NOTICES)) !== "granted")
+        return false
+      return has()
+    },
+  }
+}
+
+/** The link's native module, with what it has for pushes. */
+type Phone = Native & PushNative
+
+export function Frame({ native, shown }: { native: Phone; shown: Shown }) {
   // Once a process: the link, and the client on its ports. One that did
   // not start is said, and started when the Person asks again.
   const [started, setStarted] = useState(() => start(native))
@@ -98,7 +133,15 @@ export function Frame({ native, shown }: { native: Native; shown: Shown }) {
 
 /** The screen that greets: Banda's Mark and name, and what the phone is
  * for, over what the Person is to do. */
-function Hello({ children }: { children: ReactNode }) {
+function Hello({
+  children,
+  title = pairSaid.title,
+  what = pairSaid.what,
+}: {
+  children: ReactNode
+  title?: string
+  what?: string
+}) {
   const styles = useStyles()
   const look = useLook()
   const insets = useSafeAreaInsets()
@@ -118,8 +161,8 @@ function Hello({ children }: { children: ReactNode }) {
         keyboardShouldPersistTaps="handled"
       >
         <Mark shows="open" color={look.foreground} at={size.face} />
-        <Text style={styles.name}>{pairSaid.title}</Text>
-        <Text style={styles.what}>{pairSaid.what}</Text>
+        <Text style={styles.name}>{title}</Text>
+        <Text style={styles.what}>{what}</Text>
         {children}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -159,10 +202,14 @@ function Linked({
   link,
   shown,
 }: {
-  native: Native
+  native: Phone
   link: Link
   shown: Shown
 }) {
+  const told = useMemo(
+    () => pushes({ native, leave: permission(native) }),
+    [native]
+  )
   const [session, setSession] = useState(() => {
     const paired = kept(native)
     if (!paired) return undefined
@@ -173,6 +220,7 @@ function Linked({
   return session && !again ? (
     <Tasks
       native={native}
+      pushes={told}
       link={link}
       paired={session.paired}
       shown={shown}
@@ -303,13 +351,15 @@ function Pair({
 
 function Tasks({
   native,
+  pushes,
   link,
   paired,
   shown,
   drafts,
   onPair,
 }: {
-  native: Native
+  native: Phone
+  pushes: Pushes
   link: Link
   paired: Paired
   shown: Shown
@@ -328,6 +378,7 @@ function Tasks({
     })
     return { machines, fronts }
   }, [native, link, paired])
+  const notices = useMemo(() => notifyMachines(pushes), [pushes])
   const [listed, setListed] = useState<Listed>({ machines: [] })
   const { rows } = listed
   /** The time the rows' times are said from: when the list was read, and
@@ -342,11 +393,15 @@ function Tasks({
 
   useEffect(
     () =>
-      followNetwork(machines, (now) => {
-        setListed(now)
-        setRead(Date.now())
-      }),
-    [machines]
+      followNetwork(
+        machines,
+        (now) => {
+          setListed(now)
+          setRead(Date.now())
+        },
+        notices.follow
+      ),
+    [machines, notices]
   )
 
   // Behind, the phone has no link (ADR 0202, decision 7): the link
@@ -383,6 +438,42 @@ function Tasks({
 
   const reached = listed.machines
   const said = linksSaid(reached, link.why())
+  const [stand, setStand] = useState<Stand>()
+  const [asking, setAsking] = useState(false)
+  const turnOn = () => {
+    if (asking) return
+    if (stand === "denied" || stand === "on") {
+      void Linking.openSettings().catch(() => undefined)
+      return
+    }
+    setAsking(true)
+    void pushes
+      .turnOn()
+      .then(setStand)
+      .catch(() => setStand("later"))
+      .finally(() => setAsking(false))
+  }
+  useEffect(() => {
+    let over = false
+    const refresh = () => {
+      void pushes
+        .stand()
+        .then((next) => {
+          if (!over) setStand(next)
+        })
+        .catch(() => {})
+      notices.refresh()
+    }
+    refresh()
+    fronts.add(refresh)
+    return () => {
+      over = true
+      fronts.delete(refresh)
+    }
+  }, [fronts, notices, pushes])
+  useEffect(() => {
+    if (stand === "on" || stand === "denied") notices.refresh()
+  }, [stand, notices])
   // What the Person chose for the second screen, and which screen is in
   // front: the list, or the one beside it.
   const [chose, setChose] = useState<Chose>()
@@ -416,7 +507,10 @@ function Tasks({
   // One that started here is a Task as any other once the list has it:
   // gone from the list later, it gives its place to the next.
   if (asListed(chose, beside) !== chose) setChose(asListed(chose, beside))
+  const [tap, setTap] = useState<Tap>()
+  useEffect(() => hearTaps(native, setTap), [native])
   const open = useCallback(({ machine, project, task }: Row) => {
+    setTap(undefined)
     setChose({ machine, project, task: task.id })
     setFront(1)
   }, [])
@@ -427,6 +521,18 @@ function Tasks({
   // ends clear of it.
   const [foot, setFoot] = useState(0)
   const [settings, setSettings] = useState(false)
+  // A tap names a Project and a Task. Wait for the list to supply
+  // their machine rather than opening the first machine by default.
+  const tapped = tap && rowForTap(rows, tap)
+  if (tapped) {
+    setSettings(false)
+    open(tapped)
+  }
+  useEffect(() => {
+    if (!tap) return
+    const giveUp = setTimeout(() => setTap(undefined), 30_000)
+    return () => clearTimeout(giveUp)
+  }, [tap])
   const back = useCallback(() => setFront(0), [])
   // An old page's reply cannot open its Task on the new machine.
   const started = useCallback(
@@ -442,6 +548,33 @@ function Tasks({
   // must not redirect that message or its retry to another Project.
   const [sending, setSending] = useState(false)
   const canOpen = !sending && reached.some(canStart)
+  const connected = reached.find(({ status }) => status.state === "open")
+  if (stand === "ask" && (connected || asking))
+    return (
+      <Hello title={joinedSaid.title} what={joinedSaid.sees(connected?.name)}>
+        {connected?.name ? (
+          <View style={styles.joined}>
+            <Text style={styles.joinedName}>{connected.name}</Text>
+            <Text style={styles.noticeText}>{joinedSaid.link(true)}</Text>
+          </View>
+        ) : null}
+        <Text style={styles.how}>{joinedSaid.asks}</Text>
+        <Main off={asking} onPress={turnOn}>
+          {joinedSaid.on}
+        </Main>
+        <Pressable
+          accessibilityRole="button"
+          disabled={asking}
+          onPress={() => {
+            setStand("later")
+            pushes.later()
+          }}
+          style={({ pressed }) => [styles.quiet, pressed && styles.pressed]}
+        >
+          <Text style={styles.quietText}>{joinedSaid.later}</Text>
+        </Pressable>
+      </Hello>
+    )
   return (
     // The screens side by side, paged by the system's own scroll: a swipe
     // left anywhere goes to the next, as the window's columns lie.
@@ -506,7 +639,10 @@ function Tasks({
             <Pressable
               accessibilityLabel={settingsSaid.title}
               accessibilityRole="button"
-              onPress={() => setSettings(true)}
+              onPress={() => {
+                setTap(undefined)
+                setSettings(true)
+              }}
             >
               <Glass pressed style={styles.settings}>
                 <Icon name="settings" color={look.foreground} at={size.glyph} />
@@ -524,6 +660,7 @@ function Tasks({
                   // Read after the old box has closed and saved its text.
                   const into = startsIn(reached, beside, !!drafts.of(NEW))
                   if (!into) return
+                  setTap(undefined)
                   setChose(into)
                   setFront(1)
                 }}
@@ -542,6 +679,11 @@ function Tasks({
                 open: status.state === "open",
               }))}
               publicKey={link.key}
+              notices={
+                stand && stand !== "none"
+                  ? { stand, turnOn, asking }
+                  : undefined
+              }
               onPair={onPair}
               onClose={() => setSettings(false)}
             />
@@ -621,9 +763,36 @@ const useStyles = sheet((look) => ({
     color: look.background,
     fontWeight: weight.medium,
   },
+  joined: {
+    alignItems: "center",
+    alignSelf: "stretch",
+    backgroundColor: look.block,
+    borderRadius: size.control,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    minHeight: size.capsule,
+    paddingHorizontal: size.s4,
+  },
+  quiet: {
+    alignItems: "center",
+    alignSelf: "stretch",
+    justifyContent: "center",
+    minHeight: size.touch,
+  },
+  quietText: {
+    ...type.ui,
+    color: look.muted,
+    fontWeight: weight.medium,
+  },
   off: { opacity: dim.off },
   pressed: { opacity: dim.pressed },
   calm: { ...type.ui, color: look.muted, textAlign: "center" },
+  joinedName: {
+    ...type.prose,
+    color: look.foreground,
+    flex: 1,
+    fontWeight: weight.medium,
+  },
   // What floats over the list.
   foot: {
     gap: size.s2,

@@ -38,9 +38,6 @@ const PUSH: &str = "push.json";
 /// seconds: a call an hour old is read in the list, not in a push.
 const KEPT_FOR: u32 = 60 * 60;
 
-/// How long the signature of one request holds, in seconds.
-const SIGNED_FOR: i64 = 12 * 60 * 60;
-
 /// How long a push service has to answer, over a slow link too: a call is
 /// pushed once, and the Person who tries one waits for its answer.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(30);
@@ -269,24 +266,7 @@ impl Pushes {
 /// seconds: a token the device's push key signed (RFC 8292).
 fn signed(subscription: &Subscription, signs: &EcdsaKeyPair, now: i64) -> Result<String, String> {
     let audience = origin(&subscription.endpoint).ok_or("the endpoint has no origin")?;
-    let part = |json: serde_json::Value| URL_SAFE_NO_PAD.encode(json.to_string());
-    let token = format!(
-        "{}.{}",
-        part(serde_json::json!({ "typ": "JWT", "alg": "ES256" })),
-        part(serde_json::json!({
-            "aud": audience,
-            "exp": now + SIGNED_FOR,
-            // Whom the push service may write to about this sender.
-            "sub": "https://banda.so",
-        })),
-    );
-    let signature =
-        (signs.sign(&SystemRandom::new(), token.as_bytes())).map_err(|error| error.to_string())?;
-    Ok(format!(
-        "vapid t={token}.{}, k={}",
-        URL_SAFE_NO_PAD.encode(signature.as_ref()),
-        subscription.key.trim_end_matches('=')
-    ))
+    banda_link::vapid(signs, audience, now)
 }
 
 /// The scheme and host of `endpoint`, an `https://` address.
@@ -598,7 +578,7 @@ pub(crate) mod tests {
         let claims: serde_json::Value =
             serde_json::from_slice(&bytes(said.split_once('.').unwrap().1)).unwrap();
         assert_eq!(claims["aud"], "https://web.push.apple.com");
-        assert_eq!(claims["exp"], 1_000 + SIGNED_FOR);
+        assert_eq!(claims["exp"], 1_000 + 12 * 60 * 60);
     }
 
     #[test]
