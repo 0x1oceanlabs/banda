@@ -46,6 +46,10 @@ same PR.
   key, `host_key`. The door serves a file's bytes and a page as the API's
   port does, and answers a plain `GET /` with one line, this machine's
   name and its host key, for a person who checks a pipe with `curl`.
+  A device holding a session checks the door's signature over its
+  hello even after welcome (`src/client/door.rs`). A goodbye revoking
+  that session can arrive during a call or between pings (#3036, #5035).
+  A machine's own call to leave can still answer after its goodbye.
   To a browser it serves the window's page (`src/page.rs`), one build
   for every Banda, as its own: a file is looked for first in the build's
   `channels/<this Banda's folder>/`, which holds the first file with the

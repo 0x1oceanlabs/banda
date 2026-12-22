@@ -797,15 +797,14 @@ impl Dialler {
         let connection = {
             let slot = self.slot(line).await;
             let mut kept = slot.lock().await;
+            // The door may have refused a live session on another
+            // road. Even a cached connection is then no way in.
+            if let Some(Reach::Refused { why, .. }) = self.reaches.of(&(line.0, line.1)) {
+                return Err(why);
+            }
             match kept.as_ref().filter(|one| one.close_reason().is_none()) {
                 Some(live) => live.clone(),
                 None => {
-                    // A door that refused this device is not dialled. One
-                    // away is: a go waits out its wait, a connection the
-                    // page or the Quiet asks for does not.
-                    if let Some(Reach::Refused { why, .. }) = self.reaches.of(&(line.0, line.1)) {
-                        return Err(why);
-                    }
                     let made = self.connect(seed, line).await?;
                     *kept = Some(made.clone());
                     made
@@ -1299,8 +1298,13 @@ pub(crate) mod tests {
             code: banda_kernel::Code::Revoked,
             why: "This device was removed from this machine.".to_owned(),
         };
-        dialler.reaches.set((line.0, line.1), refused);
-        dialler.forget(&line, b"refused").await;
+        let at = (line.0, line.1);
+        dialler.reaches.set(at, refused);
+        // The cached connection is no exception while it is being closed.
+        let not = dialler.stream(&Seed([9; 32]), &line).await.unwrap_err();
+        assert!(not.contains("removed"), "{not}");
+        dialler.refused(&at).await;
+        assert!(dialler.slot(&line).await.lock().await.is_none());
         let not = dialler.stream(&Seed([9; 32]), &line).await.unwrap_err();
         assert!(not.contains("removed"), "{not}");
     }

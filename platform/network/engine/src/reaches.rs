@@ -5,7 +5,7 @@
 use crate::going::PublicKey;
 use crate::going::Reach;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -88,7 +88,11 @@ impl Reaches {
     /// waits longer than the last, unless a road held [`HELD_LONG`]
     /// between them; a welcome or a refusal ends the wait.
     pub(crate) fn set(&self, at: At, reach: Reach) -> Reach {
-        let mut held = self.0.held.lock().unwrap();
+        self.keep(self.0.held.lock().unwrap(), at, reach)
+    }
+
+    /// The guard covers both checking the last word and replacing it.
+    fn keep(&self, mut held: MutexGuard<'_, HashMap<At, State>>, at: At, reach: Reach) -> Reach {
         let was = held.get(&at).cloned();
         let (aways, until, live_since) = match reach {
             Reach::Away { .. } => {
@@ -120,12 +124,16 @@ impl Reaches {
     }
 
     /// A connection to `at` was closed with `GONE`: away, for `why`,
-    /// unless its door refused it already. Only a go's hello says refused.
+    /// unless the door refused this device, at hello or on a live session.
     pub(crate) fn gone(&self, at: At, why: &str) {
         // Only where a go keeps a state: a dial no go made waits on none.
-        let kept = self.of(&at);
-        if kept.is_some_and(|kept| !matches!(kept, Reach::Refused { .. })) {
-            self.set(
+        let held = self.0.held.lock().unwrap();
+        if held
+            .get(&at)
+            .is_some_and(|one| !matches!(one.reach, Reach::Refused { .. }))
+        {
+            self.keep(
+                held,
                 at,
                 Reach::Away {
                     why: why.to_owned(),
@@ -134,13 +142,18 @@ impl Reaches {
         }
     }
 
-    /// A road live on `at` ended so, `reach`: kept only while it is still
-    /// live there, as another go, a refusal or a connection closed as
-    /// gone may have said more since. What `at` holds now.
+    /// A road live on `at` ended so, `reach`. The door's signed refusal
+    /// stands even where its connection was already reported gone. A
+    /// newer go or a refusal of its own still stands.
     pub(crate) fn ended(&self, at: At, reach: Reach) -> Reach {
-        match self.of(&at) {
-            Some(Reach::Live { .. }) => self.set(at, reach),
-            now => now.unwrap_or(reach),
+        let held = self.0.held.lock().unwrap();
+        match held.get(&at).map(|one| &one.reach) {
+            Some(Reach::Live { .. }) => self.keep(held, at, reach),
+            Some(Reach::Away { .. }) if matches!(reach, Reach::Refused { .. }) => {
+                self.keep(held, at, reach)
+            }
+            Some(now) => now.clone(),
+            None => reach,
         }
     }
 

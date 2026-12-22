@@ -461,9 +461,11 @@ carries it), which a receipt would replay stale.
   starts that state anew nor says away over it (#3274).
 - **Refused.** Only the door's own goodbye `revoked`, signed by its host
   key over the hello it answers, is `refused`; another refusal of its
-  waits as an away does. A refused device is
-  dialled there no more, by a go, the page's port or the Quiet, until
-  a go says `retry` for a Person's gesture.
+  waits as an away does. The same signed removal ends a live hold as
+  refused (#3036). A go and the device's relay connections wait for a
+  Person's `retry`. A carry of the Quiet that hears the door revoke
+  the session stops there, even during the call (#5035). A row with an
+  ssh login can still pair it anew as below.
 - **Away.** A relay's refusal, a connection closed with `GONE`, or no
   answer is `away`. A go dials it again only after a wait that doubles
   from one second to ten; a connection the page or the Quiet asks
