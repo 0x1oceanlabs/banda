@@ -334,7 +334,7 @@ pub struct Arrived {
 /// `sent`, what `thread` of `here` did with a message, as `asked` answers
 /// it, with that Task named, `on` this machine: its title only once it is
 /// let in, as a Project its Person did not trust learns no more of the
-/// Task than its ID before their yes.
+/// Task than its ID, and whether it takes a message, before their yes.
 pub fn arrived(
     tx: &mut Tx<'_>,
     sent: Sent,

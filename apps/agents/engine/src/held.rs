@@ -139,6 +139,10 @@ pub(crate) fn hold(
     }
     let from = &asked.asker;
     let answers = from.answers.is_some();
+    // Asking its Person takes a closed Task out of Archive, which only an
+    // answer to its Agent may, not even a quiet word (#5077). The sender
+    // hears so at once, as it hears below that a Task had no turn yet.
+    crate::sending::may_take(tx.sql(), thread, answers)?;
     let Some(turn) = crate::asks::turn_of(tx.sql(), thread)? else {
         return Err(Refusal::conflict(match answers {
             true => "Your Task has no turn to ask your Person in: it holds no word for their yes.",

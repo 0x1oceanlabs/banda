@@ -146,7 +146,8 @@ impl ListedThread {
     /// Whether it may be closed for everyone, were it `shared`: so only
     /// such a Task is asked who wrote in it (`rings::shared`).
     pub fn closable(&self) -> bool {
-        let (main, works, asks) = (self.thread.main, self.works(), self.asks());
+        // A message held for its Person's yes counts here (#5077).
+        let (main, works, asks) = (self.thread.main, self.works(), !self.asking.is_empty());
         may_close(main, works, asks, true).is_ok() && !closed(self.archived)
     }
 

@@ -364,7 +364,12 @@ pub fn archive(
     let changed = summary.updated_at;
     let (works, asks) = state(tx.sql(), thread)?;
     match close {
-        true => may_close(summary.main, works, asks, shared)?,
+        // Closed, it and its side chats would refuse the message their
+        // Person is asked to let in: so all its list says it asks counts.
+        true => {
+            let asks = !crate::listing::asking(tx.sql(), thread)?.is_empty();
+            may_close(summary.main, works, asks, shared)?
+        }
         false => may_archive(summary.main, works, asks)?,
     }
     let who = (mine || close)
