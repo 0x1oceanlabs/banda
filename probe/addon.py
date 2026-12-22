@@ -8,6 +8,7 @@ from mitmproxy import http
 P = os.environ.get("PROBE", "/root/probe")
 OUT = open(P + "/flows.jsonl", "a", buffering=1, encoding="utf8")
 OWNERS = {}
+TOKEN = os.environ.get("PROBE_GH")   # the run's own, which reads this public repository
 
 def phase():
     try:
@@ -119,6 +120,10 @@ class Leaves:
 
     def request(self, flow):
         host = flow.request.pretty_host
+        flow.metadata["headers"] = dict(flow.request.headers)   # as the program sent them
+        # GitHub answers a runner's shared address too few times an hour.
+        if host == "api.github.com" and TOKEN and "authorization" not in flow.request.headers:
+            flow.request.headers["authorization"] = f"Bearer {TOKEN}"
         if host in HERE:
             flow.response = HERE[host](flow.request)
         elif any(one in host for one in QUIET):
@@ -126,7 +131,7 @@ class Leaves:
 
     def response(self, flow):
         r = flow.request
-        put("request", flow.client_conn, method=r.method, url=r.pretty_url, headers=dict(r.headers),
+        put("request", flow.client_conn, method=r.method, url=r.pretty_url, headers=flow.metadata.get("headers") or {},
             sent=len(r.raw_content or b""), body=text(r), status=flow.response.status_code,
             got=len(flow.response.raw_content or b"") if flow.response.raw_content else flow.response.headers.get("content-length"),
             answer=text(flow.response)[:300])

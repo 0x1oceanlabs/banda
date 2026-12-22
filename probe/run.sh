@@ -23,8 +23,8 @@ for _ in $(seq 90); do curl -s -o /dev/null http://127.0.0.1:9222/json/version &
 sleep 25; drive shot=1-first
 phase 2-idle
 if [ "$S" = long ]; then sleep 4200; drive shot=2-idle; phase end; exit 0; fi
-if [ "$S" = older ]; then sleep 420; drive shot=2-idle; call updates.state '{}' >/dev/null; ls -la /home/person/.config/Banda* /home/person/.config/banda* > $P/kept.txt 2>&1; phase end; exit 0; fi   # one release behind: the update found and taken
-if [ "$S" = switches ]; then sleep 150; drive shot=2-idle; call updates.state '{}' >/dev/null; call keys.settings '{}' >/dev/null; phase end; exit 0; fi
+if [ "$S" = older ]; then sleep 420; drive shot=2-idle; ls -la /home/person/.config/Banda* /home/person/.config/banda* > $P/kept.txt 2>&1; phase end; exit 0; fi   # one release behind: the update found and taken
+if [ "$S" = switches ]; then sleep 150; drive shot=2-idle; phase end; exit 0; fi
 sleep 80
 
 phase 3-project
