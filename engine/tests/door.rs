@@ -3564,8 +3564,10 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     let mut vic = comes_in_as(&engine, "viewer", "Vic").await;
     let opened = called(&mut vic, inbox.clone()).await;
     assert_eq!(opened["ok"]["stream"], 7, "{opened}");
-    heard_until(&mut vic, is("whole")).await;
-    heard_until(&mut vic, told_none).await;
+    let first = heard_until(&mut vic, is("whole")).await;
+    if !first.iter().any(told_none) {
+        heard_until(&mut vic, told_none).await;
+    }
     let terminal = "01a25600-0000-7000-8000-000000004967";
     let open = json!({ "terminal": terminal, "program": "sh",
         "args": ["-c", "printf 'done\\a'; sleep 30"], "size": { "cols": 80, "rows": 24 } });
@@ -3598,8 +3600,10 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     .await;
     say(&mut ann, inbox.clone()).await;
     heard_until(&mut ann, |frame| frame["id"] == 7).await;
-    heard_until(&mut ann, is("whole")).await;
-    heard_until(&mut ann, told_none).await;
+    let first = heard_until(&mut ann, is("whole")).await;
+    if !first.iter().any(told_none) {
+        heard_until(&mut ann, told_none).await;
+    }
     let calling = hears_a_terminal_call(&mut ann).await;
     assert!(
         calling.is_err(),

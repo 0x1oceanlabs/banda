@@ -108,6 +108,7 @@ async fn follow(
             .map(|machine| machine.subscribe()),
         None => None,
     };
+    let ran = reader.runs().await;
     let mut said: HashMap<ProjectId, Said> = HashMap::new();
     let mut doing: HashMap<(ProjectId, &'static str), JoinHandle<()>> = HashMap::new();
     let mut whole = false;
@@ -190,9 +191,15 @@ async fn follow(
             moved = heard.moved() => Some(moved),
             () = lists.looks_next(ms) => None,
             () = says.closed() => return stop(doing),
-            // The stream ends, and what they may is decided anew as the
-            // window opens it again.
-            () = changes(&mut roles, reader.person) => return stop(doing),
+            // The stream ends, and what it said is said anew as the window
+            // opens it again. Where it fell behind, only if their right
+            // moved: what a terminal calls for asks it itself.
+            behind = changes(&mut roles, reader.person) => {
+                if !behind || reader.runs().await != ran {
+                    return stop(doing);
+                }
+                None
+            }
         };
         if let Some(moved) = moved {
             heard.gather(moved, &mut lists).await;
@@ -206,10 +213,10 @@ fn stop(doing: HashMap<(ProjectId, &'static str), JoinHandle<()>>) {
     doing.into_values().for_each(|doing| doing.abort());
 }
 
-/// Returns as a fact of `person`'s role on this machine comes. What
-/// falls behind is let go: what a terminal calls for asks their right
-/// itself, so a change missed only leaves the stream saying what it did.
-async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: PersonId) {
+/// Returns as a fact of `person`'s role on this machine comes, false, or
+/// as what tells it falls behind, true: one it let go of may have been
+/// theirs.
+async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: PersonId) -> bool {
     let person = person.to_string();
     while let Some(facts) = roles {
         match facts.recv().await {
@@ -218,9 +225,10 @@ async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: Pe
                     && fact.kind == "changed"
                     && fact.subject.as_deref() == Some(&person) =>
             {
-                return;
+                return false;
             }
-            Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+            Ok(_) => {}
+            Err(broadcast::error::RecvError::Lagged(_)) => return true,
             Err(broadcast::error::RecvError::Closed) => *roles = None,
         }
     }

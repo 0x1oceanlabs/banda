@@ -19,7 +19,9 @@ use ts_rs::TS;
 type Opens = Box<dyn Fn(Reader) -> Stream + Send + Sync>;
 
 /// Whose stream it is, and what they may hear in it beside their lists, as
-/// the kernel decides it for the call they opened it by.
+/// the kernel decides it for the call they opened it by. That call is the
+/// machine's, as this module is, so what it holds the kernel holds while
+/// it runs.
 pub struct Reader {
     pub person: PersonId,
     call: Call,
