@@ -281,6 +281,24 @@ export function lacks(release, version, feeds) {
   return lacking
 }
 
+/** The files of `release` that no attestation of its update files names, by
+ * name and by the sha256 GitHub counts for each: none when a build of main
+ * made them all (ADR 0092, step 5d). `said` holds, for each update file,
+ * its `text` and the `files` its attestations name (scripts/promote.mjs
+ * asks gh). An update file of another version, so of another release,
+ * attests nothing here. */
+export function unattested(release, version, said) {
+  const named = new Set(
+    said
+      .filter(({ text }) => feedIn(text).version === version)
+      .flatMap(({ files }) => files)
+      .map(({ name, digest }) => `${name} sha256:${digest.sha256}`)
+  )
+  return release.assets
+    .filter(({ name, digest }) => !named.has(`${name} ${digest}`))
+    .map(({ name }) => name)
+}
+
 /** What `workflow` said on main at `commit`, its `sha` and its `date`,
  * in words, with the run's address. Where its run there was cancelled by
  * a newer push, the first that finished on a later commit, within a day

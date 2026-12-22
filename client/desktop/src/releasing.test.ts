@@ -295,6 +295,55 @@ test("a Dev is promoted only when it holds every file of Banda's", async () => {
   ])
 })
 
+test("a Dev is promoted only when a build of main attested every file it holds (ADR 0092, step 5d)", async () => {
+  const { unattested } = (await import(
+    resolve(root, "scripts/releases.mjs")
+  )) as {
+    unattested: (release: unknown, version: string, said: unknown) => string[]
+  }
+  const asset = (name: string, sum: string) => ({
+    name,
+    digest: `sha256:${sum}`,
+  })
+  const release = {
+    assets: [
+      asset("latest.yml", "a1"),
+      asset("banda-0.5779.0-x64.exe", "b2"),
+      asset("install.sh", "c3"),
+    ],
+  }
+  const file = (name: string, sum: string) => ({
+    name,
+    digest: { sha256: sum },
+  })
+  const said = (version: string, files: unknown[]) => ({
+    text: `version: ${version}\nfiles:\n`,
+    files,
+  })
+  const feed = file("latest.yml", "a1")
+  const exe = file("banda-0.5779.0-x64.exe", "b2")
+  const script = file("install.sh", "c3")
+  // Each file by an attestation of one of its update files.
+  expect(
+    unattested(release, "0.5779.0", [
+      said("0.5779.0", [feed, exe]),
+      said("0.5779.0", [script]),
+    ])
+  ).toEqual([])
+  // One changed after it was attested, and one no attestation names.
+  expect(
+    unattested(release, "0.5779.0", [
+      said("0.5779.0", [feed, { ...exe, digest: { sha256: "ff" } }]),
+    ])
+  ).toEqual(["banda-0.5779.0-x64.exe", "install.sh"])
+  // What an older release's update file names, truly attested, is not this
+  // one's.
+  expect(
+    unattested(release, "0.5779.0", [said("0.5768.0", [feed, exe, script])])
+  ).toHaveLength(3)
+  expect(unattested(release, "0.5779.0", [])).toHaveLength(3)
+})
+
 test("a call GitHub answers 5xx or the network drops goes once more, and a release made though it answered 5xx is not made twice (#2915)", async () => {
   const { githubWith } = (await import(
     resolve(root, "scripts/releases.mjs")
