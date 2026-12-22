@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { ProjectId } from "@banda/contract"
 import { useMachines, useRun } from "@banda/core/react"
-import { ArcOrb } from "@banda/ui/components/arc-orb"
+import { ArcOrb } from "@banda/ui/components/banda-mark"
 import { buttonVariants } from "@banda/ui/components/button"
 import {
   DropdownMenuGroup,

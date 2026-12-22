@@ -14,7 +14,7 @@
 import { useMemo, useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
-import { ArcOrb } from "@banda/ui/components/arc-orb"
+import { ArcOrb } from "@banda/ui/components/banda-mark"
 import { Emblem } from "@banda/ui/components/emblem"
 import {
   Popover,

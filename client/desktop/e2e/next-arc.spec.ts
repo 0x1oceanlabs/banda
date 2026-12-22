@@ -63,6 +63,14 @@ test("an Arc's chat has its messages in bubbles beside its orb, what it did one 
   await expect(orbs).toHaveCount(1)
   // So is its head, by its name.
   await expect(card.locator("header [data-slot=arc-orb]")).toBeVisible()
+  await expect(
+    card
+      .getByRole("region", { name: "banda arc", exact: true })
+      .locator("header > [data-slot=banda-mark]")
+  ).toHaveCount(1)
+  const face = sidebar.locator("[data-arc] > [data-slot=banda-mark]")
+  await expect(face.locator("[data-slot=arc-orb]")).toBeVisible()
+  await expect(face).toHaveAttribute("data-calm", "")
   await expect(box).toHaveAttribute(
     "aria-placeholder",
     "Write to banda arc. It can start Tasks and lead them"
@@ -76,6 +84,13 @@ test("an Arc's chat has its messages in bubbles beside its orb, what it did one 
   const worked = card.getByRole("button", { name: /^Worked/ }).last()
   await expect(worked).toHaveAccessibleName(/edited/, { timeout: 30_000 })
   await expect(orbs).toHaveCount(2)
+  await expect(
+    card.locator("[data-chat] [data-slot=banda-mark] [data-slot=arc-orb]")
+  ).toHaveCount(1)
+  await expect(orbs.last().locator("..")).toHaveAttribute(
+    "data-slot",
+    "banda-mark"
+  )
   const long = bubbles.last()
   const wide = await sides(long)
   const did = await sides(worked)

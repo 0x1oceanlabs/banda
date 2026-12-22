@@ -445,6 +445,9 @@ PR.
   thing it shows, so the window knows when the Person looks at it (its
   Pane has the focus and the window is in front), sees it on screen, or
   is elsewhere.
+  - An Arc's line shows its own `ThreadMark` as an arch (#5230). It takes
+    its look and activity from `lookOf` and follows the pointer like a Task
+    card. The separate Mark by the count opens the led Task that calls.
   - An Arc's unread messages are its engine's count (ADR 0187, decision
     8): a card carries its own (`Listed.arc`), and each list its
     Project's sum (`Report.arcs`). The stores add the sums of the lists

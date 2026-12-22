@@ -9,16 +9,14 @@
  * Slot gives the Pane alone: Threads finds the Thread its Pane shows in
  * what it lists itself (#943).
  */
-import { ArcOrb } from "@banda/ui/components/arc-orb"
 import { ThreadMark, works } from "@banda/ui/components/banda-mark"
-import { useNamedByTab } from "@banda/ui/components/pane-header"
 import { useItem } from "@banda/ui/hooks/use-item"
 import { useMinute, useNow } from "@banda/ui/hooks/use-now"
 import type { Listed, PaneState } from "@banda/ui/pane"
 import type { Filler, HeaderProps } from "@banda/ui/slots"
 import { headOf } from "@banda/ui/lib/stand-words"
 import { short } from "@banda/ui/lib/words"
-import { headerLookOf } from "@banda/ui/status"
+import { headerLookOf, lookOf } from "@banda/ui/status"
 import type { ThreadArgs } from "../thread/session"
 import { LedButton } from "../thread/LedPane"
 import { threadPane } from "../ThreadPane"
@@ -47,28 +45,20 @@ function ThreadHeader(props: HeaderProps) {
     (later?.until !== undefined && !later.woke) ||
       (thread !== undefined && works(thread.mark))
   )
-  // As a tab beside another Task its head has no such words (`end`).
-  const tab = useNamedByTab()
   if (!thread) return null
-  const look = headerLookOf(thread, now)
-  const rests = look.look === "rest"
-  // In the new window an Arc is known by its orb, as in the sidebar
-  // (#2742, row 67), its Mark beside it only while it says what the
-  // head's words do not: at work, put off, waiting, archived.
+  // An Arc's Mark is also its face. It keeps its eyes while idle.
   const arc = thread.arc !== undefined
+  const look = arc ? lookOf(thread, now) : headerLookOf(thread, now)
+  const rests = look.look === "rest"
   switch (props.at) {
     case "start":
       return (
-        <>
-          {arc && <ArcOrb dim={Boolean(thread.away)} />}
-          {(!arc || tab || works(thread.mark) || !headOf(thread, now)) && (
-            <ThreadMark
-              listed={thread}
-              {...look}
-              className={rests ? "opacity-40" : undefined}
-            />
-          )}
-        </>
+        <ThreadMark
+          listed={thread}
+          {...look}
+          current={arc}
+          className={rests || (arc && thread.away) ? "opacity-40" : undefined}
+        />
       )
     case "overview":
       if (!props.calling && rests) return null
