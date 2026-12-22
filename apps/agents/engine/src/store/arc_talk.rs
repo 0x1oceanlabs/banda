@@ -7,8 +7,9 @@
 //! of it is the same memory: no Agent of another Project reads such a
 //! Task (`entries::for_arc`), waits on it for its reply (`elsewhere::watched`,
 //! `elsewhere::carry_end`), is shown its Questions (`points::pointed`,
-//! `pointer_watch`) or its card (`agents.cards`), and no other Project's
-//! Arc is woken for it (`wakes::picked`, `wakes::at_turn`).
+//! `pointer_watch`), or the card of a copy (`agents.cards`: the Arc's own
+//! stays, to be sent to), and no other Project's Arc is woken for it
+//! (`wakes::picked`, `wakes::at_turn`).
 
 use crate::model::{ListedThread, ThreadId};
 use banda_kernel::{Error, Refusal};
@@ -33,10 +34,13 @@ pub(crate) fn not_across(sql: &Connection, thread: ThreadId) -> Result<(), Error
     }
 }
 
-/// Leaves out of `threads` those that carry an Arc's conversation, and
-/// the parent each other names among them.
+/// Leaves out of `threads` the copies of an Arc's conversation, its forks
+/// and side chats and one turned back, and the parent each other names
+/// among them. The Arc's own Task stays: its card is how another
+/// Project's Agent finds it to `send` to it, as [`ACROSS`] says.
 pub(crate) fn leave_out(sql: &Connection, threads: &mut Vec<ListedThread>) -> Result<(), Error> {
-    let mut carried = sql.prepare(&format!("SELECT id FROM agents_threads WHERE {CARRIES}"))?;
+    let copies = format!("SELECT id FROM agents_threads WHERE {CARRIES} AND kind != 'arc'");
+    let mut carried = sql.prepare(&copies)?;
     let carried = (carried.query_map([], |row| row.get::<_, ThreadId>(0))?)
         .collect::<Result<HashSet<_>, _>>()?;
     threads.retain(|task| !carried.contains(&task.thread.id));
