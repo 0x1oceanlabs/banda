@@ -126,6 +126,16 @@ test("a side tab follows only when its own Thread travelled to the same Project"
   expect(projects([moved])).toEqual([WORK, THERE, WORK])
   expect(projects([{ ...side, to: OTHER }, moved])).toEqual([WORK, THERE, WORK])
   expect(projects([side, moved])).toEqual([THERE, THERE, WORK])
+  // The Task has already followed THERE → OTHER → WORK. Its hidden
+  // tab still has both records when they return to THERE together.
+  expect(
+    projects([
+      { ...side, from: THERE, to: OTHER },
+      { ...side, from: OTHER, to: WORK },
+      side,
+      moved,
+    ])
+  ).toEqual([THERE, THERE, WORK])
   expect(
     projects([{ ...side, to: OTHER }, { ...side, from: OTHER }, moved])
   ).toEqual([THERE, THERE, WORK])

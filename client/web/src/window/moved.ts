@@ -149,7 +149,9 @@ export function following(
       (one) =>
         one.item === item &&
         one.from === moved.from &&
-        wentOn(left, one) === moved.to
+        // A hidden tab's earlier moves may still be waiting for a row.
+        // On a return trip a direct match ends here, before those moves.
+        (one.to === moved.to || wentOn(left, one) === moved.to)
     )
   const panes = columns
     .slice(start, end)
