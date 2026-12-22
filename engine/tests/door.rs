@@ -3566,11 +3566,20 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
 
     // A terminal of the Project that rings the bell calls each Person who
     // may run programs there, as `terminal.calls` would say it, and a
-    // viewer, whom it refuses, hears nothing of it.
+    // viewer, whom it refuses, is told none with the Project's list, and
+    // nothing of it.
+    let terminals = |frame: &Value| frame["data"]["module"] == "terminal";
+    let told_none = |first: &[Value]| {
+        let told: Vec<_> = first.iter().filter(|frame| terminals(frame)).collect();
+        assert!(!told.is_empty(), "{first:?}");
+        for frame in told {
+            assert_eq!(piece(frame)["list"], json!({ "terminals": [] }), "{frame}");
+        }
+    };
     let mut vic = comes_in_as(&engine, "viewer", "Vic").await;
     let opened = called(&mut vic, inbox.clone()).await;
     assert_eq!(opened["ok"]["stream"], 7, "{opened}");
-    heard_until(&mut vic, is("whole")).await;
+    told_none(&heard_until(&mut vic, is("whole")).await);
     let terminal = "01a25600-0000-7000-8000-000000004967";
     let open = json!({ "terminal": terminal, "program": "sh",
         "args": ["-c", "printf 'done\\a'; sleep 30"], "size": { "cols": 80, "rows": 24 } });
@@ -3593,7 +3602,7 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     let calling = async {
         loop {
             let frame = next(&mut vic).await;
-            if frame["data"]["module"] == "terminal" {
+            if terminals(&frame) {
                 break frame;
             }
         }
@@ -3602,7 +3611,7 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     assert!(quiet.is_err(), "a viewer hears no terminal: {quiet:?}");
 
     // Ann, made a viewer while her stream is open, has it end: opened
-    // again, it says her no terminal.
+    // again, it tells her none, and nothing of the one that rang.
     let viewer = json!({ "person": her, "role": "viewer" }).to_string();
     engine.banda(&["call", "members.role", "--params", &viewer]);
     heard_until(&mut ann, |frame| {
@@ -3611,9 +3620,7 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     .await;
     say(&mut ann, inbox.clone()).await;
     heard_until(&mut ann, |frame| frame["id"] == 7).await;
-    let first = heard_until(&mut ann, is("whole")).await;
-    let terminals = |frame: &Value| frame["data"]["module"] == "terminal";
-    assert!(!first.iter().any(terminals), "{first:?}");
+    told_none(&heard_until(&mut ann, is("whole")).await);
     let calling = async {
         loop {
             let frame = next(&mut ann).await;
