@@ -1,8 +1,9 @@
 import { expect, test, vi } from "vitest"
-import type { Engine, Status } from "@banda/contract"
+import { type Engine, Refused, type Status } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import type { HostTest, KeptHosts, Shown } from "@banda/core"
 import { preview, settleAdded } from "./adding"
+import { addedWords } from "./machines"
 
 const cloud = { name: "Cloud", icon: "server" } as const
 const build = { build: "abc", version: "0.1.0-dev.421" }
@@ -104,4 +105,34 @@ test("Connect and the first welcome leave an unknown icon alone, even when deskt
   expect(await add.result).toEqual({ settled })
   expect(add.stop).toHaveBeenCalledTimes(1)
   expect(add.command).not.toHaveBeenCalled()
+})
+
+test("an icon refusal after a rename leaves the new name in use (#5063)", async () => {
+  for (const code of ["forbidden", "invalid"] as const) {
+    const add = adding(welcome)
+    add.command
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Refused({ code, message: "Not here." }))
+    const result = await add.result
+    expect(add.command).toHaveBeenCalledTimes(2)
+    expect(result?.settled.sameName).toBeUndefined()
+    expect(result?.settled.named.name).toBe("Cloud 2")
+    expect(addedWords("Cloud", result?.settled, result?.failed)).toBe(
+      code === "forbidden"
+        ? "Added Cloud 2."
+        : "Added Cloud 2, but Banda could not write the anchor icon on it: Not here."
+    )
+  }
+})
+
+test("a refused rename does not try the icon or claim the new name", async () => {
+  const add = adding(welcome)
+  add.command.mockRejectedValueOnce(
+    new Refused({ code: "forbidden", message: "Not here." })
+  )
+  const result = await add.result
+  expect(add.command).toHaveBeenCalledTimes(1)
+  expect(addedWords("Cloud", result?.settled, result?.failed)).toBe(
+    "Added Cloud, but Banda could not write the name Cloud 2 on it: Not here."
+  )
 })

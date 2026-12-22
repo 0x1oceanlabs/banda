@@ -3195,6 +3195,34 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
         })
     )
   })
+  // An answer to the previous address cannot offer to Add it (#5063).
+  await addAddress.fill("devbox")
+  await addAddress.press("Enter")
+  await expect(settings).toContainText("Looking at devbox…")
+  await addAddress.fill("pi5")
+  await expect
+    .poll(() =>
+      app.evaluate(() => typeof (globalThis as { tested?: unknown }).tested)
+    )
+    .toBe("function")
+  await app.evaluate(() => {
+    const build = { build: "abc", version: "0.1.0-dev.421" }
+    ;(globalThis as { tested?: (test: unknown) => void }).tested?.({
+      state: "found",
+      system: "Linux",
+      named: { name: "devbox", icon: "server" },
+      banda: build,
+      own: build,
+      engine: null,
+    })
+  })
+  await expect(
+    settings.getByRole("button", { name: "Connect", exact: true })
+  ).toBeEnabled()
+  await expect(addAddress).toHaveValue("pi5")
+  await expect(found).toHaveCount(0)
+  await addAddress.clear()
+
   const testing = row.getByRole("button", { name: "Test connection" })
   await testing.click()
   await expect(row).toContainText("Testing Cloud 2…")

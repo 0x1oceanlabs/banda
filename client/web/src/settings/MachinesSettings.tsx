@@ -18,7 +18,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import { type Engine } from "@banda/contract"
+import type { Engine } from "@banda/contract"
 import type { Serving } from "@banda/contract/network"
 import type { MachineIcon as Icon, Named } from "@banda/contract/machines"
 import { tomlOf } from "@banda/contract/settings"
