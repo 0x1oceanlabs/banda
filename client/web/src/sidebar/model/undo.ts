@@ -1,6 +1,6 @@
 /**
  * Undo of an archive from the sidebar (ADR 0098, decision 10, as
- * amended): told in the one toast, `sidebar-undo`, as "Archived · Undo",
+ * amended): told in the one toast as "Archived · Undo",
  * and more while it shows add to it, "Archived 3", its time starting
  * again; its Undo takes all of them back. That button is the one Undo: no
  * key takes an act back.
@@ -65,33 +65,31 @@ export function archivedOf(
   }
 }
 
-/** The toast's one id, so each archive adds to the one that shows. */
-export const UNDO_TOAST = "sidebar-undo"
-
 /** How long the toast stays, in ms; Sonner holds it while the pointer is
  * on it. */
 const LASTS = 6000
 
-/** The archives the toast that shows tells of, the first first. */
-let told: readonly Archived[] = []
-
-const forget = () => {
-  told = []
-}
+/** Archives share a toast only while it shows. After Undo, Sonner can
+ * still dismiss its ID while the next group is already on screen. */
+let shown: { id: string | number; all: readonly Archived[] } | undefined
 
 /** Tells of archives in the toast, whose Undo then takes them back with
  * the others it tells of, by their Threads' Apps' item actions. */
 export function toldArchived(run: Run, done: readonly Archived[]): void {
-  told = [...told, ...done]
-  if (told.length === 0) return
+  if (done.length === 0) return
+  const told = [...(shown?.all ?? []), ...done]
   const count = told.length > 1 ? ` ${told.length}` : ""
-  toast(`Archived${count}`, {
-    id: UNDO_TOAST,
+  const forget = () => {
+    if (shown?.id === id) shown = undefined
+  }
+  const id = toast(`Archived${count}`, {
+    id: shown?.id,
     duration: LASTS,
     action: {
       label: "Undo",
       onClick: () => {
-        const all = told
+        if (shown?.id !== id) return
+        const all = shown.all
         forget()
         for (const { project, listed, steps } of all)
           for (const { does, args } of steps) {
@@ -110,4 +108,5 @@ export function toldArchived(run: Run, done: readonly Archived[]): void {
     onDismiss: forget,
     onAutoClose: forget,
   })
+  shown = { id, all: told }
 }
