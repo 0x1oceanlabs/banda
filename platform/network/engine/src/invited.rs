@@ -357,19 +357,19 @@ impl Paired {
         nonce: &str,
         add: Add,
         answer: oneshot::Sender<Result<Came, Refusal>>,
-    ) -> Result<Option<oneshot::Sender<Option<Vec<Value>>>>, Refusal> {
+    ) -> Result<Option<oneshot::Sender<Option<Value>>>, Refusal> {
         let key = add.key.clone();
         let (id, holds, answer_by) = self.invited(proof, nonce, &key)?;
         // The owner's own device is told to the relay, a member's not yet.
         let told = holds.owners(self.0.owner);
-        let brings = network::ASKED_FOR && holds.role.is_some();
+        let brings = holds.role.is_some() && crate::vouching::asked_for();
         if brings {
             self.brings_network(&id)?;
         }
         let (network, brought) = brings.then(oneshot::channel).unzip();
-        let paired = self.clone();
+        let (paired, nonce) = (self.clone(), nonce.to_owned());
         tokio::spawn(async move {
-            let who = match paired.who_comes(brought, &id, &key).await {
+            let who = match paired.who_comes(brought, &nonce, &id, &key).await {
                 Ok(who) => who,
                 Err(refused) => {
                     let _ = answer.send(Err(refused));
@@ -953,24 +953,21 @@ mod tests {
     }
 
     /// A network of `person`'s own, begun by a machine of theirs, with the
-    /// device of `byte`'s key in it: its log's entries as they are handed
-    /// on, and its root.
-    fn her_network(person: PersonId, byte: u8) -> (Vec<Value>, String) {
-        let state = tempfile::tempdir().unwrap();
-        let hers = Paired::open(state.path(), person).unwrap();
-        let key = URL_SAFE_NO_PAD.encode([byte; 32]);
-        let laptop = crate::tests::add(&key, "Ann's laptop");
-        hers.pair(Owner::machine(), laptop, None, false).unwrap();
-        let entries = hers.entries().into_iter().map(|one| serde_json::json!(one));
-        (entries.collect(), hers.host_key_text())
+    /// device of `byte`'s key in it, as that machine vouches for it at the
+    /// door of `door` on the connection `asking` names; and its root.
+    fn her_network(person: PersonId, byte: u8, door: &Paired) -> (Value, String) {
+        use crate::vouching::tests::{NONCE, brought, her_machine, nonce};
+        let (hers, laptop) = her_machine(person, byte);
+        let brought = brought(&hers, laptop, &nonce(NONCE), &door.host_key_text());
+        (brought, hers.host_key_text())
     }
 
     /// #2771: a member's device that brings its own network comes in as
     /// the Person it is, with its root. One that brings none comes in as a
-    /// Person new here. A network that does not read, does not hold the
-    /// device, names more entries than a log holds, did not come, or names
-    /// a member here by another root, is refused in one sentence, and the
-    /// invitation waits again; the third spends it.
+    /// Person new here. A network that did not come, that does not hold the
+    /// device, that no machine of it vouches for, or that names a member
+    /// here by another root, is refused in one sentence, and the invitation
+    /// waits again; the third spends it.
     #[tokio::test]
     async fn a_member_comes_in_as_her_own_network_says_and_three_refused_spend_it() {
         use crate::tests::{asking, holding};
@@ -987,7 +984,7 @@ mod tests {
         let open = |id: &str| paired.holds(id).is_some();
         // The device of `byte` asks by `secret`, and brings `network`; none
         // where it says it brings one and it does not come.
-        let comes = async |byte: u8, secret: &str, network: Option<Option<Vec<Value>>>| {
+        let comes = async |byte: u8, secret: &str, network: Option<Option<Value>>| {
             let code = format!("AAAA-{byte:04}");
             let asked = paired.ask(holding(asking(byte, "Laptop", &code), secret));
             let Asked {
@@ -1012,7 +1009,7 @@ mod tests {
 
         // Her own network: she is its Person, by its root.
         let (id, secret) = invite();
-        let (entries, root) = her_network(ann, 1);
+        let (entries, root) = her_network(ann, 1, &paired);
         let came = comes(1, &secret, Some(Some(entries.clone())))
             .await
             .unwrap();
@@ -1035,9 +1032,11 @@ mod tests {
         };
         unread(comes(3, &secret, None).await);
         assert!(open(&id), "it waits again");
-        let (not_hers, _) = her_network(ann, 9);
+        let (not_hers, _) = her_network(ann, 9, &paired);
         unread(comes(4, &secret, Some(Some(not_hers))).await);
-        unread(comes(5, &secret, Some(Some(vec![entries[0].clone(); 4097]))).await);
+        // Her log alone, with no machine's word for the device.
+        let (alone, _) = her_network(ann, 5, &paired);
+        unread(comes(5, &secret, Some(Some(alone["entries"].clone()))).await);
         assert!(!open(&id), "spent");
         assert!(
             paired
@@ -1048,12 +1047,12 @@ mod tests {
         // An ID known here, a member's now or before, by another root or by
         // none: the same words; by the same root, she is that Person.
         let (_, secret) = invite();
-        let (entries, root) = her_network(ann, 7);
+        let (entries, root) = her_network(ann, 7, &paired);
         knows(false, None);
         unread(comes(7, &secret, Some(Some(entries.clone()))).await);
         let other = Some("another network's".to_owned());
         knows(false, other);
-        unread(comes(8, &secret, Some(Some(entries.clone()))).await);
+        unread(comes(7, &secret, Some(Some(entries.clone()))).await);
         knows(false, Some(root));
         let (_, secret) = invite();
         assert_eq!(
@@ -1068,7 +1067,7 @@ mod tests {
 
         // A member now is told so, and nothing is kept under her ID.
         let (_, secret) = invite();
-        let (entries, root) = her_network(ann, 10);
+        let (entries, root) = her_network(ann, 10, &paired);
         knows(true, Some(root));
         let kept = paired.0.members_devices.lock().unwrap().len();
         let refused = comes(10, &secret, Some(Some(entries))).await.unwrap_err();
@@ -1097,7 +1096,7 @@ mod tests {
             let asked = paired.ask(holding(asking(byte, "Laptop", &code), secret));
             asked.map(|asked| (asked.network.unwrap(), asked.answer))
         };
-        let (entries, _) = her_network(PersonId::new(), 4);
+        let (entries, _) = her_network(PersonId::new(), 4, &paired);
 
         // While one connection may bring a network, no other does; once a
         // device is in, none.
@@ -1105,7 +1104,7 @@ mod tests {
         let (sent, first) = asks(1, &secret).unwrap();
         for key in [1, 2] {
             let busy = asks(key, &secret).err().unwrap();
-            assert_eq!(busy.code, banda_kernel::Code::Conflict);
+            assert_eq!(busy.code, banda_kernel::Code::Busy);
         }
         sent.send(None).unwrap();
         let device = first.await.unwrap().unwrap().device;

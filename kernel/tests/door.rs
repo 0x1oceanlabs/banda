@@ -66,8 +66,8 @@ struct Paired {
     networks: Arc<Mutex<HashMap<String, Network>>>,
 }
 
-/// Hears the network a device brings: its entries, or none.
-type Network = tokio::sync::oneshot::Receiver<Option<Vec<Value>>>;
+/// Hears the network a device brings, as it sent it, or none.
+type Network = tokio::sync::oneshot::Receiver<Option<Value>>;
 
 type Proof = (DeviceId, [u8; 32]);
 
@@ -2328,21 +2328,23 @@ async fn a_device_brings_its_network_once_asked_whole_and_in_time() {
     };
     let entry = |pad: usize| json!({ "body": "x".repeat(pad), "signature": "s" });
 
-    // Asked for it, it sends more than an ask may, under its bound.
+    // Asked for it, it sends more than an ask may: as much as a machine
+    // of its network vouches for at most (`VOUCHED_MOST` in the network
+    // module).
     let (mut socket, asked) = asks("desktop", true).await;
     assert_eq!(asked["network"], true, "{asked}");
-    let entries = vec![entry(10), entry(900 << 10)];
-    say(
-        &mut socket,
-        json!({ "type": "network", "entries": entries }),
-    )
-    .await;
+    let sent = json!({ "entries": [entry(10), entry((1 << 20) - 200)], "by": "its machine" });
+    assert!(
+        (1 << 20) - sent.to_string().len() < 200,
+        "all but its bound"
+    );
+    say(&mut socket, json!({ "type": "network", "brought": sent })).await;
     let brought = network_of(&asked).unwrap().await.unwrap();
-    assert_eq!(brought, Some(entries));
+    assert_eq!(brought, Some(sent));
 
     // Past its bound: the connection ends, and the port hears it did not come.
     let (mut socket, asked) = asks("desktop", true).await;
-    let past = json!({ "type": "network", "entries": [entry(1100 << 10)] });
+    let past = json!({ "type": "network", "brought": [entry(1100 << 10)] });
     let _ = socket.send(Message::text(past.to_string())).await;
     let heard = tokio::time::timeout(Duration::from_secs(5), network_of(&asked).unwrap());
     assert!(heard.await.unwrap().is_err());

@@ -32,12 +32,12 @@ sig: string,
  */
 invited?: string, 
 /**
- * It brings its own Banda's network, the entries its log has,
- * once the door asks for it (`asked`'s `network`), to come in as
- * the Person that network is (#2771). Said only to a door that
- * speaks [`ROOTS`]; a door from before reads past it.
+ * It brings its own Banda's network once the door asks for it
+ * (`asked`'s `network`), to come in as the Person that network
+ * is (#2771). Said only to a door that speaks 4: one from before
+ * never asks for it.
  */
-network?: boolean, } | { "type": "network", entries: Array<JsonValue>, } | { "type": "hello", 
+network?: boolean, } | { "type": "network", brought: JsonValue, } | { "type": "hello", 
 /**
  * The protocols the client speaks; the door picks one.
  */

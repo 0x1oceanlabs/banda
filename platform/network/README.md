@@ -232,16 +232,27 @@ writes it (`admit`, `join`, `take`, `remove_machine`, `hand`, `unhand`,
 removing one of the owner's devices) is refused them. A
 member's device that brings its own Banda's network comes in as the
 Person that network is (#2771, `engine/src/invited/network.rs`): the
-door asks it for its log once the invitation's proof holds
-(`Asked::network`), and the module reads it with its one reader of a log
-(`Log::brought`): the network's Person is the member's ID, and the host
-key that signed its first entry their root. This machine must know that
-ID by no other root, a member's now or before (`Devices::members`).
+door asks it for that network once the invitation's proof holds
+(`Asked::network`). A log cannot say it is the newest, so the device
+brings it with its own machine's word that it is of that network now
+(`network.vouch`, `engine/src/vouching.rs`): that machine's signature
+over the nonce this door gave on this connection, this door's host key,
+the device's key and that very log, so it opens nothing else, and no
+clock is read. That machine says it by what it knows of its network now
+(#5198). It gives it only to the device whose session asks, where it is
+one of its owner's network, keeps nothing of it, and refuses a network
+over 1 MiB, more than the door takes. The module checks the word, reads
+the log with its one reader (`Log::brought`), and takes neither without
+the other (`vouching::said`): the network's Person is the member's ID,
+and the host key that signed its first entry their root. This machine
+must know that ID by no other root, a member's now or before
+(`Devices::members`).
 However a network is refused, the device hears one sentence that names
 no one, and the third refused spends the invitation. A device that
 brings none, a browser or a phone, comes in as a Person new here, by an
-ID the module makes, as before. No engine asks for a network until the
-rest of #2771 is in (`ASKED_FOR`). The kernel takes them in as a member
+ID the module makes, as before. **That reading is built and off**: a door
+asks for a network from protocol 4 (`vouching::asked_for`), and every
+engine says 3 until the rest of #2771 is in. The kernel takes them in as a member
 before the device hears it is paired (`engine/src/invited.rs`); one the
 kernel does not take in, as their inviter is no admin by then, leaves no
 record, and the invitation waits again. The door tells the module who

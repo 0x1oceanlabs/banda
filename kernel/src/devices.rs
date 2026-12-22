@@ -97,7 +97,10 @@ pub use bounds::{Knock, Pipes, pipes};
 use standing::{Changes, stands};
 
 /// The protocols this engine speaks at its door. A client says the range
-/// it speaks, and the door picks the newest both do.
+/// it speaks, and the door picks the newest both do. At 4 the door asks a
+/// member's device for its own network (#2771): the port reads this range
+/// and asks for none below it, so both are turned on here, at once. 4 is
+/// kept for that, and waits until an ID can be freed (#5175).
 pub const PROTOCOLS: Protocols = Protocols {
     min: PROTOCOL,
     max: ROOTS,
@@ -260,11 +263,11 @@ pub struct Asked {
     pub answer: oneshot::Receiver<Result<Came, Refusal>>,
     /// Where the device's own network goes, where the port takes one: it
     /// proved an invitation that brings a member (#2771). The door asks
-    /// for it only of a device that said it brings one, and sends its
-    /// entries, or none for a device that brings none. Let go of unsent,
-    /// they did not come whole and in time (`bounds::NETWORK_MOST`, the
-    /// time of a first frame).
-    pub network: Option<oneshot::Sender<Option<Vec<serde_json::Value>>>>,
+    /// for it only of a device that said it brings one, and sends what
+    /// that one sent, unread, or none for a device that brings none. Let
+    /// go of unsent, it did not come whole and in time
+    /// (`bounds::NETWORK_MOST`, the time of a first frame).
+    pub network: Option<oneshot::Sender<Option<serde_json::Value>>>,
 }
 
 /// A device let in at the door: what it is here, and the member it
@@ -394,17 +397,18 @@ pub enum DeviceFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         invited: Option<String>,
-        /// It brings its own Banda's network, the entries its log has,
-        /// once the door asks for it (`asked`'s `network`), to come in as
-        /// the Person that network is (#2771). Said only to a door that
-        /// speaks [`ROOTS`]; a door from before reads past it.
+        /// It brings its own Banda's network once the door asks for it
+        /// (`asked`'s `network`), to come in as the Person that network
+        /// is (#2771). Said only to a door that speaks 4: one from before
+        /// never asks for it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[ts(optional, as = "Option<bool>")]
         network: bool,
     },
-    /// The network an asking device brings, as the door asked for it:
-    /// its log's entries, as that network's machines hand them on.
-    Network { entries: Vec<serde_json::Value> },
+    /// The network an asking device brings, as the door asked for it: what
+    /// a machine of that network answered it (`network.vouch`), whole. The
+    /// door reads none of it; its port does.
+    Network { brought: serde_json::Value },
     Hello {
         /// The protocols the client speaks; the door picks one.
         protocol: Protocols,

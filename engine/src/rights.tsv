@@ -280,6 +280,7 @@ network.unhand	administer	act	command	-	-	-	-
 network.uninvite	read	act	command	-	-	-	-
 network.unite	administer	act	command	-	-	-	-
 network.unmet	write	read	stream	-	-	-	-
+network.vouch	administer	read	call	-	-	-	-
 notifications.pushes	read	read	call	-	-	-	-
 notifications.tells	read	read	stream	-	-	-	-
 problems.find_issues	write	read	call	find_issues	-	-	-

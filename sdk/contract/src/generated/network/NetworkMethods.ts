@@ -57,6 +57,8 @@ import type { Unhand } from "./Unhand";
 import type { Unite } from "./Unite";
 import type { United } from "./United";
 import type { Unmet } from "./Unmet";
+import type { Vouch } from "./Vouch";
+import type { Vouched } from "./Vouched";
 
 export type NetworkMethods = { 
 /**
@@ -83,6 +85,12 @@ remove: CommandMethod<Remove, null>,
  * `network.take`.
  */
 log: CallMethod<Nothing, Array<Entry>>, 
+/**
+ * This network's log and this machine's word that the device that
+ * asks is of it now, for that device to come in by at the door of
+ * another Person's machine, on one connection (#2771).
+ */
+vouch: CallMethod<Vouch, Vouched>, 
 /**
  * Admits another of the Person's machines to this machine's
  * network, by its host key: it signs for the network from here

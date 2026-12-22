@@ -107,6 +107,8 @@ async function door() {
         device,
         sig: await host.sign(pairedMessage(nonce, heard.ask!.key!, device)),
       }),
+    refuse: (code: string) =>
+      say!({ type: "goodbye", reason: { code, message: "Not now." } }),
   }
 }
 
@@ -503,6 +505,37 @@ test("a browser opened by an invitation's link asks with its proof", async () =>
   })
   // Its proof of the secret, made over the door's nonce and its key.
   expect(at.heard.ask!.invited).toMatch(/^[\w-]{43}$/)
+})
+
+test("an invitation the door says is being used right now is kept to ask by again, and one refused for good is not (#2771)", async () => {
+  const at = await door()
+  const secret = base64url(crypto.getRandomValues(new Uint8Array(32)))
+  // The page's link is read once: what it held is the device's to keep.
+  let link: { hostKey: string; secret: string } | undefined = {
+    hostKey: at.host.key,
+    secret,
+  }
+  const device = browserDevice(
+    kept(),
+    () => "ws://door/ws",
+    () => {
+      const held = link
+      link = undefined
+      return held
+    }
+  )
+  /** Asks, is refused by `code`, and says whether it held a proof. */
+  const refused = (code: string) =>
+    new Promise<boolean>((done) => {
+      device.pair({ name: "Chrome on iPhone", kind: "phone" }, (asking) => {
+        if (asking.state === "asked") at.refuse(code)
+        if (asking.state === "refused")
+          done(at.heard.ask!.invited !== undefined)
+      })
+    })
+  expect(await refused("busy")).toBe(true)
+  expect(await refused("forbidden")).toBe(true)
+  expect(await refused("forbidden")).toBe(false)
 })
 
 test("an invitation of another machine than the one paired at this address asks anew, and forgets the old one only once paired", async () => {

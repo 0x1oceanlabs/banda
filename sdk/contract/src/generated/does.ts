@@ -304,6 +304,8 @@ export const DOES = {
   "devices.remove": "act",
   "network.log": "read",
   "devices.log": "read",
+  "network.vouch": "read",
+  "devices.vouch": "read",
   "network.admit": "act",
   "devices.admit": "act",
   "network.join": "act",
