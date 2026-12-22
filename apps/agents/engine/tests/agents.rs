@@ -14339,14 +14339,13 @@ async fn a_task_is_deleted_with_its_side_chats_once_they_rest() {
     let person = world.person();
     let (task, _) = world.finish(None, "remember apples").await;
     let side = world.side_chat(&task).await.unwrap();
-    let sent = world.send(Some(&side), "wait").await;
-    world.until(&side, |v| ongoing(v, &sent["turn"])).await;
+    // Delete can withdraw a queued message. Wait until Fake has taken it.
+    let sent = world.waiting(Some(&side)).await;
     world.archive(person, &task, true).await.unwrap();
     let refused = world.delete(person, &task).await.unwrap_err();
     assert_eq!(refused.code, Code::Conflict, "its side chat works");
-    let stop = json!({ "turn": sent["turn"] });
-    (world.call(person, "agents.stop", stop).await).unwrap();
-    world.until(&side, |v| !ongoing(v, &sent["turn"])).await;
+    world.on_turn("agents.stop", &sent["turn"]).await.unwrap();
+    world.ended(&sent).await;
     world.delete(person, &task).await.unwrap();
     let gone = json!({ "thread": side });
     let gone = world.call(person, "agents.task", gone).await.unwrap_err();
@@ -14426,24 +14425,22 @@ async fn a_task_stays_when_one_of_its_side_chats_asks_or_works() {
     let person = work.person();
     let (task, _) = work.finish(None, "remember apples").await;
     let side = work.side_chat(&task).await.unwrap();
-    for words in ["wait", "please ask first"] {
-        let sent = work.send(Some(&side), words).await;
-        work.until(&side, |view| {
-            if words == "wait" {
-                ongoing(view, &sent["turn"])
-            } else {
-                asking(view)
-            }
-        })
-        .await;
+    // A queued turn can move. Both refusals must precede arrival (#5143).
+    for asks in [false, true] {
+        let sent = if asks {
+            let sent = work.send(Some(&side), "please ask first").await;
+            work.until(&side, asking).await;
+            sent
+        } else {
+            work.waiting(Some(&side)).await
+        };
         let refused = work.move_to(person, &task, home.project).await.unwrap_err();
         assert_eq!(refused.code, Code::Conflict);
         assert_eq!(work.all_listed().await, std::slice::from_ref(&task));
         assert_eq!(work.side_chat(&task).await.unwrap(), side);
         assert!(home.facts("thread.arrived").await.is_empty());
         assert!(work.facts("thread.left").await.is_empty());
-        let stop = json!({ "turn": sent["turn"] });
-        work.call(person, "agents.stop", stop).await.unwrap();
+        work.on_turn("agents.stop", &sent["turn"]).await.unwrap();
         work.ended(&sent).await;
     }
     work.move_to(person, &task, home.project).await.unwrap();
@@ -14458,13 +14455,9 @@ async fn a_move_does_not_release_the_persons_hold_on_a_side_chat() {
     let person = work.person();
     let (task, _) = work.finish(None, "remember apples").await;
     let side = work.side_chat(&task).await.unwrap();
-    let first = work.send(Some(&side), "wait").await;
-    work.until(&side, |view| ongoing(view, &first["turn"]))
-        .await;
+    let first = work.waiting(Some(&side)).await;
     let waits = work.send(Some(&side), "and then this").await;
-    work.call(person, "agents.stop", json!({ "turn": first["turn"] }))
-        .await
-        .unwrap();
+    work.on_turn("agents.stop", &first["turn"]).await.unwrap();
     assert!(work.ended(&first).await.held);
     work.move_to(person, &task, home.project).await.unwrap();
     let view = home.thread(&side).await;
