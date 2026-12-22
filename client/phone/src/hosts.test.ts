@@ -248,6 +248,7 @@ test.each([
   ["revoked", "new", 0],
   ["forbidden", "saved", 0],
   ["forbidden", "unsigned", 0],
+  ["forbidden", "another", 0],
   ["forbidden", "answered", 0],
   ["forbidden", "removed", 0],
 ] as const)(
@@ -297,6 +298,7 @@ test.each([
       const refused: Status = {
         state: "refused",
         ...(caseOf !== "unsigned" && { signed: true }),
+        ...(caseOf === "another" && { another: true }),
         refusal: { code, message: "no" },
       }
       say(first, refused)

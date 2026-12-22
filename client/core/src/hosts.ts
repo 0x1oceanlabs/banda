@@ -24,7 +24,6 @@ import {
   PING,
   type ProjectId,
   type ProjectSummary,
-  type Refusal,
   type Status,
   Unreachable,
 } from "@banda/contract"
@@ -39,6 +38,7 @@ import { inMemory, Waiting, type WaitingStorage } from "./queue"
 import { RemovedProjects } from "./removed"
 import { type Readable, sameData, sameEach, Store } from "./store"
 import { cleanPower, hearPower } from "./power"
+import { canConfirmAdmission, pairingLog } from "./refusal"
 
 /** How the Window reaches the desktop's hosts: `device.hosts`. */
 export type HostsDevice = {
@@ -124,31 +124,6 @@ const RESTARTING = "Banda is restarting on this machine"
  * 9). The device says it in these words where it refuses the engine's
  * address, and the page knows it by them. */
 export const STOPPED_HERE = "Banda is stopped on this machine"
-
-// A successful retry can otherwise leave no trace of the refusal that
-// led to it. Keep only the device ID of the latest address request. An
-// older one can finish later, after the machine has come back.
-const pairingLog = (machine: string, address: () => Promise<Address>) => {
-  let latest = 0
-  let device: string | undefined
-  return {
-    address: async () => {
-      const request = ++latest
-      const at = await address()
-      if (request === latest) device = "door" in at ? at.door.device : undefined
-      return at
-    },
-    refused: ({ code, message: words }: Refusal) => {
-      // The words may be another machine's. Keep them to one bounded line.
-      const message = typeof words === "string" ? words.slice(0, 512) : ""
-      const why =
-        typeof code === "string" && /^[a-z_]{1,64}$/.test(code)
-          ? code
-          : "unknown"
-      return `machine=${JSON.stringify(machine)} device=${device ?? "unknown"} code=${why} words=${JSON.stringify(message)}`
-    },
-  }
-}
 
 /**
  * This machine's engine, as a window makes it (ADR 0124): where `address`
@@ -866,14 +841,10 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * device since its first answer. Never replace another session, or
    * one refused by anyone but the paired machine itself. */
   confirm(name: string, engine: Engine): void {
-    const status = engine.status
     if (
       !this.#device.byAdmission ||
       this.#engines.get(name) !== engine ||
-      status.state !== "refused" ||
-      !status.signed ||
-      status.another ||
-      status.refusal.code !== "forbidden" ||
+      !canConfirmAdmission(engine.status) ||
       !this.#told.some((host) => host.name === name && host.state === "live")
     )
       return
