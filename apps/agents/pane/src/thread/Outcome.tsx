@@ -4,6 +4,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -11,9 +12,11 @@ import {
 import type { Engine, ProjectId } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { toast } from "@banda/ui/components/sonner"
+import { useRead } from "@banda/ui/hooks/use-read"
 import { problem } from "@banda/ui/lib/words"
 import { ArrowLeftIcon } from "lucide-react"
 import { draftIn } from "./ask-about"
+import { isOpenAsk } from "./asks"
 import { isReply, type ThreadState, working } from "./state"
 
 type Destination = { task: string; question?: string }
@@ -21,6 +24,9 @@ type Destination = { task: string; question?: string }
 // cannot move while open. Scope the destination to the current Project.
 const targets = new Map<string, { project: string; to: Destination }>()
 const listeners = new Set<() => void>()
+function tell() {
+  for (const listener of listeners) listener()
+}
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => void listeners.delete(listener)
@@ -42,7 +48,31 @@ export function openedSide(
   const current = destinationOf(project, side)
   if (current?.task === task && current.question === question) return
   targets.set(side, { project, to: { task, question } })
-  for (const listener of listeners) listener()
+  tell()
+}
+
+/** A new message in an old tab must not keep referring to a Question
+ * the Task has answered, closed or rewound away. Check a tab that opens
+ * after the Question closed too. A page not yet read says nothing. */
+export function followDiscussions(
+  project: string,
+  task: string,
+  { items, earlier }: Pick<ThreadState, "items" | "earlier">
+) {
+  const forgetClosed = () => {
+    let changed = false
+    for (const [id, { project: at, to: target }] of targets) {
+      if (at !== project || target.task !== task || !target.question) continue
+      const item = items.findLast((one) => one.id === target.question)
+      if (item ? isOpenAsk(item) : earlier !== undefined) continue
+      // Discard the destination. Never redirect a pending draft to the Task.
+      targets.delete(id)
+      changed = true
+    }
+    if (changed) tell()
+  }
+  forgetClosed()
+  return subscribe(forgetClosed)
 }
 
 /** Capture the selected card at Send. A later change of tab or Question
@@ -58,8 +88,8 @@ export function discussing(
     : {}
 }
 
-type Writer = (text: string) => void
-const cards = new Map<string, React.RefObject<Writer | null>>()
+type Writer = { field?: string; append: (text: string) => void }
+const cards = new Map<string, Writer>()
 
 export type Discussion = {
   project: string
@@ -68,27 +98,29 @@ export type Discussion = {
 }
 export function useAnswerDraft(
   discussion: Discussion | undefined,
-  append?: (text: string) => void
+  writer: Writer | undefined
 ) {
   const id =
     discussion && key(discussion.project, discussion.task, discussion.question)
-  const writer = useRef<Writer | null>(null)
+  // Each page gets its own writer. Changing fields or closing the
+  // Question invalidates a request still in flight.
   useLayoutEffect(() => {
-    writer.current = discussion && append ? append : null
-  })
-  useLayoutEffect(() => {
-    if (!id) return
+    if (!id || !writer) return
     cards.set(id, writer)
+    tell()
     return () => {
-      if (cards.get(id) === writer) cards.delete(id)
+      if (cards.get(id) !== writer) return
+      cards.delete(id)
+      tell()
     }
-  }, [id])
+  }, [id, writer])
 }
 
 type Request = {
   target: Destination
   turn?: string
-  writer?: React.RefObject<Writer | null>
+  at?: number | null
+  writer?: Writer
 }
 
 export function Outcome({
@@ -114,18 +146,54 @@ export function Outcome({
   const target = useSyncExternalStore(subscribe, () =>
     destinationOf(project, thread)
   )
+  const writer = useSyncExternalStore(subscribe, () =>
+    target?.question
+      ? cards.get(key(project, target.task, target.question))
+      : undefined
+  )
   const [request, setRequest] = useState<Request>()
   const turn =
     request?.turn && state.turns.find((one) => one.id === request.turn)
+  // Another window can answer before this one hears the event. Read
+  // the Task's row once per completed draft, even for the same card.
+  const done = !!turn && turn.state === "done"
+  const check = useMemo(() => {
+    if (!done || !target?.question || request?.target !== target) return null
+    const { task, question } = target
+    return () =>
+      engine.call("agents.tasks", { task }, { project, once: true }).then(
+        ({ tasks }) =>
+          tasks.some(
+            (row) =>
+              row.id === task && row.asking.some((ask) => ask.item === question)
+          ),
+        // A failed read says nothing about whether the card closed.
+        () => undefined
+      )
+  }, [done, engine, project, request, target])
+  const waiting = useRead(check)
+  const open = waiting.state === "ready" ? waiting.value : undefined
+  // The receipt can arrive before the turn, or after a rewind already
+  // removed it. Only wait until the chat catches up to the receipt.
   const pending =
-    !!request && (!turn || turn.state === "running" || turn.state === "queued")
+    !!request &&
+    (!turn
+      ? request.at == null || state.at < request.at
+      : turn.state === "running" ||
+        turn.state === "queued" ||
+        (check !== null && waiting.state === "loading"))
   const delivered = useRef<string>(undefined)
   useEffect(() => {
-    if (!request || !turn || pending || delivered.current === turn.id) return
-    delivered.current = turn.id
-    // A later rewind can remove this turn. It has already settled.
+    if (!request?.turn || pending || delivered.current === request.turn) return
+    delivered.current = request.turn
     setRequest(undefined)
-    if (target !== request.target || target.task !== state.sideOf) return
+    if (
+      !turn ||
+      target !== request.target ||
+      target.task !== state.sideOf ||
+      target !== destinationOf(project, thread)
+    )
+      return
     const reply = state.items
       .filter((item) => item.turn === turn.id)
       .findLast(isReply)
@@ -135,30 +203,38 @@ export function Outcome({
       return
     }
     if (!target.question) draftIn(project, target.task, text)
+    // Check again after layout. The card can change pages in the same
+    // render as the turn ends.
     else if (
-      request.writer?.current &&
+      open &&
+      request.writer &&
       cards.get(key(project, target.task, target.question)) === request.writer
     )
-      request.writer.current(text)
+      request.writer.append(text)
     else {
-      toast("The question is no longer open. The draft is in Side chat.")
+      // The answer event may never reach this window. Later messages
+      // must not carry a reference the engine already told us is stale.
+      if (open === false) {
+        targets.delete(thread)
+        tell()
+      }
+      toast("Couldn’t add the draft to your answer. It’s in Side chat.")
       return
     }
     afterDraft?.()
-  }, [request, turn, pending, state, project, target, afterDraft])
+  }, [request, turn, pending, state, project, thread, target, afterDraft, open])
 
-  if (!target || target.task !== state.sideOf || !state.items.some(isReply))
+  if (
+    !target ||
+    target.task !== state.sideOf ||
+    (target.question && !writer) ||
+    !state.items.some(isReply)
+  )
     return null
   const ask = async () => {
-    const writer = target.question
-      ? cards.get(key(project, target.task, target.question))
-      : undefined
-    if (target.question && !writer?.current) {
-      toast("Open the question and choose Talk it over again")
-      return
-    }
     const purpose = target.question
-      ? "my answer to the quoted question"
+      ? "my answer to the quoted question" +
+        (writer?.field ? " for " + writer.field : "")
       : "my next message to the main Task"
     const text =
       "From our discussion, draft " +
@@ -166,13 +242,17 @@ export function Outcome({
       ". Return only one short sentence in my language. Do not use tools, act, or send anything."
     setRequest({ target, writer })
     try {
-      const sent = await engine.command(
+      const { answer, at } = await engine.commandAt(
         "agents.send",
-        { thread, text, ...discussing(project, thread, state.sideOf) },
+        {
+          thread,
+          text,
+          ...(target.question && { discusses: target.question }),
+        },
         project
       )
-      if (!sent.turn) throw new Error("No draft started")
-      setRequest({ target, writer, turn: sent.turn })
+      if (!answer.turn) throw new Error("No draft started")
+      setRequest({ target, writer, turn: answer.turn, at })
     } catch (error) {
       setRequest(undefined)
       toast.error(problem(error, "Draft"))

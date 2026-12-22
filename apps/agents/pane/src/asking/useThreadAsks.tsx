@@ -3,12 +3,13 @@
  * The Thread hands its keys to one Question, including one in another
  * Task that an entry points at (#4099).
  */
-import { useMemo, useRef } from "react"
+import { useLayoutEffect, useMemo, useRef } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Asking, Item, ThreadId } from "@banda/contract/agents"
-import { type Asked, byHarness, byOther } from "../thread/asks"
+import { type Asked, byApp, byHarness, byOther } from "../thread/asks"
 import { crewAsker } from "../thread/crew"
 import { kept } from "../thread/kept"
+import { followDiscussions } from "../thread/Outcome"
 import type { Followed } from "../thread/live-thread"
 import { askerOf } from "../thread/subagents"
 import { AskBar } from "./AskBar"
@@ -58,6 +59,11 @@ export function useThreadAsks({
 }) {
   const early = usePointedEarly(engine, project, thread, state?.earlier)
   const asks = useAsksInChat(state, claimed, listed, readEarlier)
+  const { sideOf, items, earlier } = state ?? {}
+  useLayoutEffect(() => {
+    if (thread && items && !sideOf)
+      return followDiscussions(project, thread, { items, earlier })
+  }, [project, thread, sideOf, items, earlier])
   const { open, keyed, stands, says } = asks
   // Those pointed at before the first page held come first (#4102).
   const pointed = useMemo(
@@ -94,12 +100,7 @@ export function useThreadAsks({
       project={project}
       item={ask}
       discussion={
-        thread &&
-        onSide &&
-        !running &&
-        kept(ask.body) &&
-        !byOther(ask.body) &&
-        state?.turns.some((turn) => turn.can.fork)
+        thread && onSide && (!byApp(ask.body) || kept(ask.body))
           ? { task: thread, open: () => onSide("", ask.id) }
           : undefined
       }

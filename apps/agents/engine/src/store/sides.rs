@@ -1,6 +1,7 @@
 //! The link from a side chat to its Task and the turn it knows (ADR 0209).
 
-use super::json;
+use super::questions::{OPEN_QUESTION, open_word};
+use super::{ITEM, json, read_item};
 use crate::handoff::SideHistory;
 use crate::model::{Body, ItemId, QuestionState, ThreadId, TurnId};
 use banda_kernel::{Error, Refusal};
@@ -18,6 +19,23 @@ pub(crate) fn of(sql: &Connection, thread: ThreadId) -> Result<Option<ThreadId>,
         .flatten())
 }
 
+/// At Send and again at delivery, only a waiting Harness Question or
+/// one asked through Banda's `ask` in this very Task can be quoted.
+fn open_card(sql: &Connection, task: ThreadId, question: ItemId) -> Result<Option<Body>, Error> {
+    if let Some((owner, item)) = super::item(sql, question)?
+        && owner == task
+        && let Body::Question {
+            state: QuestionState::Open,
+            app,
+            ..
+        } = &item.body
+        && (app.is_none() || app.as_deref() == Some(crate::own_asks::APP))
+    {
+        return Ok(Some(item.body));
+    }
+    Ok(None)
+}
+
 /// Keep the reference on the message itself. Another window may be
 /// discussing another Question in this same tab, or a turn may wait.
 pub(crate) fn discuss(
@@ -26,13 +44,8 @@ pub(crate) fn discuss(
     message: ItemId,
     question: ItemId,
 ) -> Result<(), Error> {
-    // The parent may have moved or rewound past this entry since the
-    // window sent the message. Keep the Person's words without a quote.
-    let Some((owner, item)) = super::item(sql, question)? else {
-        return Ok(());
-    };
-    if of(sql, side)? == Some(owner)
-        && matches!(item.body, Body::Question { app, .. } if app.as_deref() == Some(crate::own_asks::APP))
+    if let Some(task) = of(sql, side)?
+        && open_card(sql, task, question)?.is_some()
     {
         sql.execute(
             "UPDATE agents_items SET side_question = ?2 WHERE id = ?1",
@@ -40,35 +53,50 @@ pub(crate) fn discuss(
         )?;
         return Ok(());
     }
-    Err(Refusal::invalid("Discuss a Question of the side chat's own Task.").into())
+    let why = "Choose an open Question in this Task, or reopen Side chat without one.";
+    Err(Refusal::invalid(why).into())
 }
 
-/// Read the live card, never a copy or the Person's answer. A Question
-/// closed while a message waited no longer goes before it.
+/// Read the selected card at the time the message goes. A closed
+/// Question, its answer and the contents of its fields stay there.
 pub(crate) fn discussed(
     sql: &Connection,
     task: ThreadId,
+    side: ThreadId,
     message: ItemId,
 ) -> Result<Option<Body>, Error> {
+    // Only the Person discusses a Question. An incoming request may
+    // return this prompt's reply to a different Task. Notices and a
+    // retry of another Agent's message are not the Person's words either.
+    if super::person_message(sql, message)?.is_none() {
+        return Ok(None);
+    }
     let question: Option<ItemId> = sql.query_row(
-        "SELECT side_question FROM agents_items WHERE id = ?1",
-        params![message],
+        "SELECT side_question FROM agents_items WHERE id = ?1 AND thread = ?2",
+        params![message, side],
         |row| row.get(0),
     )?;
-    if let Some(id) = question
-        && let Some((owner, item)) = super::item(sql, id)?
-        && task == owner
-        && matches!(
-            item.body,
-            Body::Question {
-                state: QuestionState::Open,
-                ..
-            }
-        )
-    {
-        return Ok(Some(item.body));
+    if let Some(id) = question {
+        // A message already accepted keeps its words if the Question
+        // closes in the queue. Never substitute a different card.
+        return open_card(sql, task, id);
     }
-    Ok(None)
+    // A plain /side can explain a single waiting Harness Question
+    // (including a lane's). Do not guess between cards or give a tab
+    // from an earlier turn news of a later one.
+    if latest(sql, task, super::latest_ended(sql, task)?)? != Some(side) {
+        return Ok(None);
+    }
+    let mut read = sql.prepare_cached(&format!(
+        "{ITEM} WHERE thread = ?1 AND {OPEN_QUESTION}
+         AND json_extract(body, '$.app') IS NULL LIMIT 2"
+    ))?;
+    let mut rows = read.query_map(params![task, open_word()?], read_item)?;
+    let first = rows.next().transpose()?;
+    if rows.next().transpose()?.is_some() {
+        return Ok(None);
+    }
+    Ok(first.map(|item| item.body))
 }
 
 /// The source of a side chat, before or after a snapshot was needed.
@@ -81,7 +109,7 @@ pub(crate) fn source(sql: &Connection, side: ThreadId) -> Result<Option<Source>,
     let source = sql
         .query_row(
             "SELECT side_of, side_at, side_history FROM agents_threads
-             WHERE id = ?1 AND side_of IS NOT NULL AND side_at IS NOT NULL",
+             WHERE id = ?1 AND side_of IS NOT NULL",
             params![side],
             |row| Ok((row.get(0)?, row.get(1)?, row.get::<_, Option<String>>(2)?)),
         )
@@ -89,7 +117,10 @@ pub(crate) fn source(sql: &Connection, side: ThreadId) -> Result<Option<Source>,
     match source {
         None => Ok(None),
         Some((_, _, Some(text))) => Ok(Some(Source::Saved(serde_json::from_str(&text)?))),
-        Some((task, at, None)) => Ok(Some(Source::Through(task, at))),
+        Some((task, Some(at), None)) => Ok(Some(Source::Through(task, at))),
+        // Before the Task's first reply only the side chat has entries.
+        // On rewind the surviving ones still belong in the new session.
+        Some((_, None, None)) => Ok(Some(Source::Saved(SideHistory::of(&[])))),
     }
 }
 
@@ -126,15 +157,32 @@ pub(crate) fn beside(sql: &Connection, task: ThreadId) -> Result<Vec<ThreadId>, 
     Ok(sides.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The latest side chat that knows this turn of the Task.
+/// The turn still in the Task's session, and the Harness it ran on if
+/// known. Older copies made by Fork have none.
+pub(crate) fn retained(
+    sql: &Connection,
+    task: ThreadId,
+    turn: Option<TurnId>,
+) -> Result<Option<(TurnId, Option<String>)>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT id, harness FROM agents_turns WHERE thread = ?1 AND id = ?2 AND forgotten = 0",
+            params![task, turn],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
+}
+
+/// The latest side chat that knows this turn of the Task, or none yet
+/// while its first turn runs. SQL `IS` also matches that NULL snapshot.
 pub(crate) fn latest(
     sql: &Connection,
     task: ThreadId,
-    turn: TurnId,
+    turn: Option<TurnId>,
 ) -> Result<Option<ThreadId>, Error> {
     Ok(sql
         .query_row(
-            "SELECT id FROM agents_threads WHERE side_of = ?1 AND side_at = ?2
+            "SELECT id FROM agents_threads WHERE side_of = ?1 AND side_at IS ?2
              ORDER BY created_at DESC, id DESC LIMIT 1",
             params![task, turn],
             |row| row.get(0),
@@ -142,12 +190,23 @@ pub(crate) fn latest(
         .optional()?)
 }
 
-/// Marks a fresh fork as a side chat.
+/// Before the first reply there is no cutoff to distinguish a new start
+/// from the old one. Once rewound, tie that empty snapshot to the removed
+/// turn. It can never match again or supply entries from the new start.
+pub(crate) fn rewound(sql: &Connection, task: ThreadId, removed: TurnId) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_threads SET side_at = ?2 WHERE side_of = ?1 AND side_at IS NULL",
+        params![task, removed],
+    )?;
+    Ok(())
+}
+
+/// Marks a new Thread as a side chat.
 pub(crate) fn link(
     sql: &Connection,
     made: ThreadId,
     task: ThreadId,
-    turn: TurnId,
+    turn: Option<TurnId>,
 ) -> Result<(), Error> {
     sql.execute(
         "UPDATE agents_threads SET side_of = ?2, side_at = ?3 WHERE id = ?1",

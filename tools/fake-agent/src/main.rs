@@ -335,6 +335,17 @@ fn select(values: &[(&str, &str)]) -> Vec<SessionConfigSelectOption> {
 }
 
 impl Fake {
+    /// Keep a named reply as a fork point, even when the next session
+    /// opens in a different process after a move.
+    fn keep_reply(&self, session: &SessionId, word: &str, id: &str) {
+        let mut kept = self.kept.lock().unwrap();
+        let replies = kept
+            .entry(session.clone())
+            .or_insert_with(|| remembered(session));
+        replies.push((word.to_owned(), id.to_owned()));
+        remember(session, replies);
+    }
+
     /// Once `path` is there: false where `session`'s turn was cancelled
     /// first.
     async fn until_there(&self, session: &SessionId, path: &std::path::Path) -> bool {
@@ -1150,12 +1161,7 @@ async fn turn(
             std::process::id(),
             fake.sessions.fetch_add(1, Ordering::Relaxed)
         );
-        let mut kept = fake.kept.lock().unwrap();
-        let session_kept = kept
-            .entry(session.clone())
-            .or_insert_with(|| remembered(&session));
-        session_kept.push((word.to_owned(), id.clone()));
-        remember(&session, session_kept);
+        fake.keep_reply(&session, word, &id);
         let chunk = text(&format!("I will remember {word}.")).message_id(MessageId::new(id));
         say(&cx, &session, SessionUpdate::AgentMessageChunk(chunk))?;
         return Ok(StopReason::EndTurn);

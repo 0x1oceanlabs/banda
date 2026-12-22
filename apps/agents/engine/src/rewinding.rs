@@ -91,6 +91,7 @@ pub(crate) fn rewind(
         }
     }
     store::rewind(tx.sql(), thread, turn, tx.now())?;
+    store::sides::rewound(tx.sql(), thread, turn)?;
     // A held message whose Question went with those entries is refused.
     held::left(tx, thread, true)?;
     emit(tx, author, thread, &Fact::ThreadRewound { thread, turn })?;
@@ -104,10 +105,14 @@ pub(crate) fn rewind(
 pub(crate) fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Forked, Error> {
     let found = turn_of(tx, turn)?;
     let from = found.thread;
+    let turns = store::turns(tx.sql(), from)?;
+    let openers = store::openers(tx.sql(), from)?;
+    let lanes = store::lanes_at_work(tx.sql(), from)?;
+    rules::may_go_from(Event::Fork, turn, &turns, &openers, lanes)?;
     let source = store::thread(tx.sql(), from)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
     let title = format!("{} fork", source.title);
-    let (thread, agent) = forked(tx, author, (source, turn), &title, None)?;
+    let (thread, agent) = forked(tx, author, (source, Some(turn)), &title, None)?;
     store::set_forked_from(tx.sql(), thread, from)?;
     store::copy_turns(tx.sql(), (from, found.agent), turn, (thread, agent))?;
     Ok(Forked { thread, title })
@@ -118,26 +123,15 @@ pub(crate) fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result
 /// settings, in the same place: nothing said there is copied into it. With
 /// `side_of`, the side chat of that Task (`store/sides.rs`), which can
 /// instead take the history from the log when the reply is unnamed.
+/// Before the first turn ends the new session starts empty.
 fn forked(
     tx: &mut Tx<'_>,
     author: Participant,
-    (source, turn): (ThreadSummary, TurnId),
+    (source, turn): (ThreadSummary, Option<TurnId>),
     title: &str,
     side_of: Option<ThreadId>,
 ) -> Result<(ThreadId, AgentId), Error> {
     let from = source.id;
-    let turns = store::turns(tx.sql(), from)?;
-    let openers = store::openers(tx.sql(), from)?;
-    let lanes = store::lanes_at_work(tx.sql(), from)?;
-    rules::may_go_from(Event::Fork, turn, &turns, &openers, lanes)?;
-    let at = store::last_named_reply(tx.sql(), from, turn)?
-        .zip(store::evidence::<acp::Evidence>(tx.sql(), from)?)
-        .filter(|(_, evidence)| side_of.is_none() || !evidence.no_fork());
-    if at.is_none() && side_of.is_none() {
-        return Err(
-            Refusal::conflict("Its Agent named no reply of this turn to fork from.").into(),
-        );
-    }
     let settings = store::settings(tx.sql(), from)?;
     // As its Thread's mode was chosen, so is the fork's.
     let chosen = store::full_access(tx.sql(), from)?;
@@ -154,9 +148,19 @@ fn forked(
     let (thread, agent) = start_thread(tx, author, of, &settings, chosen)?;
     store::arc_talk::take(tx.sql(), thread, from)?;
     store::set_offer(tx.sql(), thread, &store::offer(tx.sql(), from)?)?;
-    // Take the bounded context now. The Person can rewind the Task or
-    // ask another Question before writing in the side chat (ADR 0209).
+    let Some(turn) = turn else {
+        return Ok((thread, agent));
+    };
+    let at = store::last_named_reply(tx.sql(), from, turn)?
+        .zip(store::evidence::<acp::Evidence>(tx.sql(), from)?)
+        .filter(|(_, evidence)| side_of.is_none() || !evidence.no_fork());
     let Some((message, evidence)) = at else {
+        if side_of.is_none() {
+            let why = "Its Agent named no reply of this turn to fork from.";
+            return Err(Refusal::conflict(why).into());
+        }
+        // Take the bounded context now. The Person can rewind the Task
+        // before writing in the side chat (ADR 0209).
         let history = snapshot(tx.sql(), from, turn)?;
         store::sides::keep(tx.sql(), thread, &history)?;
         return Ok((thread, agent));
@@ -172,8 +176,9 @@ fn forked(
 }
 
 /// The side chat of `task` its Person opens: the latest, while the Task
-/// went no further than that one knows, else a new one at the Task's last
-/// turn that may fork.
+/// went no further than that one knows, else a new one at its last ended
+/// turn. Unlike Fork, this copies no entries or lanes and need not wait for
+/// them. Never use a reply from a turn still running.
 pub(crate) fn side_chat(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -184,21 +189,25 @@ pub(crate) fn side_chat(
     if store::sides::of(tx.sql(), task)?.is_some() {
         return Err(Refusal::conflict("A side chat has none of its own.").into());
     }
-    let turns = crate::queue::answer(tx.sql(), task)?.turns;
-    // With none that may, the latest says why.
-    let turn = (turns.iter().rfind(|turn| turn.can.fork))
-        .or(turns.last())
-        .map(|turn| turn.id)
-        .ok_or_else(|| Refusal::conflict("Its Agent has not replied yet."))?;
+    let turn = store::latest_ended(tx.sql(), task)?;
+    if turn.is_none() && store::running(tx.sql(), task)?.is_none() {
+        return Err(Refusal::conflict("Its Agent has not replied yet.").into());
+    }
     let latest = store::sides::latest(tx.sql(), task, turn)?;
     let thread = match latest {
         Some(latest) => latest,
         None => {
-            if store::running(tx.sql(), task)?.is_some() {
-                let works = "A side chat opens once the Task's turn ends.";
-                return Err(Refusal::conflict(works).into());
-            }
-            let (made, _) = forked(tx, author, (source, turn), store::sides::TITLE, Some(task))?;
+            // The first turn on a different Harness may already have
+            // opened a session that knows nothing of the last reply.
+            // A Task just forked has only its pending fork as evidence.
+            let at = match store::sides::retained(tx.sql(), task, turn)? {
+                Some((id, Some(ran))) => (ran == source.harness).then_some(id),
+                Some((id, None)) => store::evidence::<acp::Evidence>(tx.sql(), task)?
+                    .filter(|e| e.forks() && e.harness() == source.harness)
+                    .map(|_| id),
+                None => None,
+            };
+            let (made, _) = forked(tx, author, (source, at), store::sides::TITLE, Some(task))?;
             store::sides::link(tx.sql(), made, task, turn)?;
             made
         }

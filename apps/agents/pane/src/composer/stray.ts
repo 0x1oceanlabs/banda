@@ -52,6 +52,13 @@ export function stray(event: Event, box: Element): boolean {
 /** A Pane, as the window frames it. */
 const PANE = "[data-focused]"
 
+/** A field or a control may have brought the focus to this Pane, as
+ * when editing a Question after asking the side chat. Keep it there. */
+export function tookFocus(box: Element | null): boolean {
+  const active = document.activeElement
+  return !!(active?.closest(OWN_KEYS) && box?.closest(PANE)?.contains(active))
+}
+
 /** The text a stray key types: one character, with no modifier but Shift. */
 export function typed(event: KeyboardEvent, box: Element): string | undefined {
   if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey)
