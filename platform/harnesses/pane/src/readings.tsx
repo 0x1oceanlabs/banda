@@ -11,6 +11,7 @@ import {
   type Source,
 } from "@banda/ui/hooks/use-live"
 import { useLimitsLive } from "@banda/ui/hooks/use-starts-on"
+import { sameOrder } from "@banda/ui/lib/order"
 import { MINUTE } from "@banda/ui/lib/words"
 import type { WidgetMachine } from "@banda/ui/module"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -134,6 +135,17 @@ export function limitsAcross(seen: Seen[]) {
   return { list, live, origins, warnings, missing }
 }
 
+// A journal can change hands on one machine. Never apply the latest
+// account chips to a total that used another set of journal sources.
+function sourcesOf(seen: Seen[]) {
+  return seen.flatMap(({ machine, reading }) => {
+    const journal = reading?.journal
+    if (machine.away || journal?.state !== "ready" || !journal.view.reading)
+      return []
+    return journal.view.reads.map((r) => idOn(machine, r.harness))
+  })
+}
+
 function useCombined(
   seen: Seen[],
   others: readonly WidgetMachine[],
@@ -145,6 +157,7 @@ function useCombined(
     period: Period
     here: Machine
     others: readonly WidgetMachine[]
+    sources: string[]
     answer: Awaited<ReturnType<typeof combine>>
   }>()
   useEffect(() => {
@@ -164,7 +177,8 @@ function useCombined(
     }
     let stopped = false
     void combine(journals, missing).then((answer) => {
-      if (!stopped) set({ period, here, others, answer })
+      if (!stopped)
+        set({ period, here, others, sources: sourcesOf(seen), answer })
     })
     return () => {
       stopped = true
@@ -173,7 +187,13 @@ function useCombined(
   // The Window keeps the same sessions while picking a single machine.
   // Show the last complete count on return while the new read runs,
   // only within this minute and for exactly the same live machines.
-  if (!period || last?.period !== period || last.others !== others) return
+  if (
+    !period ||
+    last?.period !== period ||
+    last.others !== others ||
+    !sameOrder(last.sources, sourcesOf(seen))
+  )
+    return
   if (
     last.here !== here &&
     (last.here.engine !== here.engine ||
