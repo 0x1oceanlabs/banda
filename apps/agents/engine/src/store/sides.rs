@@ -157,20 +157,18 @@ pub(crate) fn beside(sql: &Connection, task: ThreadId) -> Result<Vec<ThreadId>, 
     Ok(sides.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The turn still in the Task's session, and the Harness it ran on if
-/// known. Older copies made by Fork have none.
+/// Whether the Task's session still holds this turn, and the Harness
+/// it ran on if known. Older copies made by Fork have none.
 pub(crate) fn retained(
     sql: &Connection,
     task: ThreadId,
-    turn: Option<TurnId>,
-) -> Result<Option<(TurnId, Option<String>)>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT id, harness FROM agents_turns WHERE thread = ?1 AND id = ?2 AND forgotten = 0",
-            params![task, turn],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?)
+    turn: TurnId,
+) -> Result<(bool, Option<String>), Error> {
+    Ok(sql.query_row(
+        "SELECT forgotten = 0, harness FROM agents_turns WHERE thread = ?1 AND id = ?2",
+        params![task, turn],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?)
 }
 
 /// The latest side chat that knows this turn of the Task, or none yet

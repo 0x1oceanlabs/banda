@@ -151,8 +151,12 @@ fn forked(
     let Some(turn) = turn else {
         return Ok((thread, agent));
     };
+    let evidence = store::evidence::<acp::Evidence>(tx.sql(), from)?;
+    if side_of.is_some() && !side_can_fork(tx.sql(), &source, turn, evidence.as_ref())? {
+        return Ok((thread, agent));
+    }
     let at = store::last_named_reply(tx.sql(), from, turn)?
-        .zip(store::evidence::<acp::Evidence>(tx.sql(), from)?)
+        .zip(evidence)
         .filter(|(_, evidence)| side_of.is_none() || !evidence.no_fork());
     let Some((message, evidence)) = at else {
         if side_of.is_none() {
@@ -178,31 +182,30 @@ fn forked(
 /// The last ended turn can name a reply in a different session if the
 /// first turn on a new Harness is running. A move can also keep the
 /// session under a new account. Check both ends of that move.
-fn side_fork_point(
+fn side_can_fork(
     sql: &Connection,
     source: &ThreadSummary,
-    turn: Option<TurnId>,
-) -> Result<Option<TurnId>, Error> {
-    let Some((id, ran)) = store::sides::retained(sql, source.id, turn)? else {
-        return Ok(None);
-    };
-    if ran.as_deref() == Some(source.harness.as_str()) {
-        return Ok(Some(id));
+    turn: TurnId,
+    session: Option<&acp::Evidence>,
+) -> Result<bool, Error> {
+    let (retained, ran) = store::sides::retained(sql, source.id, turn)?;
+    if !retained {
+        return Ok(false);
     }
-    let Some(session) =
-        store::evidence::<acp::Evidence>(sql, source.id)?.filter(|e| e.harness() == source.harness)
-    else {
-        return Ok(None);
+    if ran.as_deref() == Some(source.harness.as_str()) {
+        return Ok(true);
+    }
+    let Some(session) = session.filter(|e| e.harness() == source.harness) else {
+        return Ok(false);
     };
-    let same = match ran {
+    Ok(match ran {
         // Older copies made by Fork have no account on their turns.
         None => session.forks(),
         Some(ran) => store::arrival::<effects::Arrived>(sql, source.id)?.is_some_and(|arrival| {
             let (from, to, how) = arrival.divider;
             from == ran && to == source.harness && how == Moved::Same
         }),
-    };
-    Ok(same.then_some(id))
+    })
 }
 
 /// The side chat of `task` its Person opens: the latest, while the Task
@@ -227,8 +230,7 @@ pub(crate) fn side_chat(
     let thread = match latest {
         Some(latest) => latest,
         None => {
-            let at = side_fork_point(tx.sql(), &source, turn)?;
-            let (made, _) = forked(tx, author, (source, at), store::sides::TITLE, Some(task))?;
+            let (made, _) = forked(tx, author, (source, turn), store::sides::TITLE, Some(task))?;
             store::sides::link(tx.sql(), made, task, turn)?;
             made
         }

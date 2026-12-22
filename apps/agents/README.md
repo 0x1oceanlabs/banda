@@ -42,7 +42,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   one whose session starts at its last ended turn (`rewinding::forked`).
   A running turn, a queued message and a sub-agent still at work never
   enter that snapshot. During the first turn the session starts empty.
-  If the last reply came from another account, `rewinding::side_fork_point`
+  If the last reply came from another account, `rewinding::side_can_fork`
   checks that the same session arrived on the current account (`Moved::Same`)
   before using that reply as its fork point. When the session travels
   again before the next turn, `to_machine::arrival` keeps the account that

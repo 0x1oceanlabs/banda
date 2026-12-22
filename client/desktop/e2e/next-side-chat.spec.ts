@@ -413,9 +413,9 @@ test("Talk it over explains a live permission and leaves the decision on its car
   await expect(question).toHaveCount(0)
 })
 
-test("a first-turn Harness form takes the side chat's words and still waits for the Person", async () => {
-  window = await startWindow()
-  const { card } = await cardTask(window, "choose")
+/** Open the live Harness form in the first turn and discuss its Question. */
+async function discussColour(window: Window, words = "choose") {
+  const { card } = await cardTask(window, words)
   const question = card.getByRole("group", {
     name: "Which colour?",
     exact: true,
@@ -423,6 +423,12 @@ test("a first-turn Harness form takes the side chat's words and still waits for 
   await question.getByRole("button", { name: "Talk it over" }).click()
   const side = card.getByRole("region", { name: "Side chat", exact: true })
   const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  return { card, question, side, box }
+}
+
+test("a first-turn Harness form takes the side chat's words and still waits for the Person", async () => {
+  window = await startWindow()
+  const { card, question, side, box } = await discussColour(window)
   await box.fill("what did you read")
   await box.press("Enter")
   await expect(side.getByText(/Which colour.*Like the sea/)).toBeVisible()
@@ -445,14 +451,7 @@ test("a first-turn Harness form takes the side chat's words and still waits for 
 test("rewinding a pending draft allows another, and a draft for a Question answered elsewhere stays in Side chat", async () => {
   window = await startWindow()
   const { replies, hold, release, answered } = await delayReplies(window)
-  const { card } = await cardTask(window, "choose")
-  const question = card.getByRole("group", {
-    name: "Which colour?",
-    exact: true,
-  })
-  await question.getByRole("button", { name: "Talk it over" }).click()
-  const side = card.getByRole("region", { name: "Side chat", exact: true })
-  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  const { question, side, box } = await discussColour(window)
   await box.fill("remember blue")
   await box.press("Enter")
   const draft = side.getByRole("button", { name: "Put in my answer" })
@@ -500,14 +499,10 @@ test("rewinding a pending draft allows another, and a draft for a Question answe
 
 test("a draft stays with the page that asked for it, even when the Person moves on immediately", async () => {
   window = await startWindow()
-  const { card } = await cardTask(window, "choose with drinks")
-  const question = card.getByRole("group", {
-    name: "Which colour?",
-    exact: true,
-  })
-  await question.getByRole("button", { name: "Talk it over" }).click()
-  const side = card.getByRole("region", { name: "Side chat", exact: true })
-  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  const { question, side, box } = await discussColour(
+    window,
+    "choose with drinks"
+  )
   await box.fill("hello")
   await box.press("Enter")
   const draft = side.getByRole("button", { name: "Put in my answer" })
