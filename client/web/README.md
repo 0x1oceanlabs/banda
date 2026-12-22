@@ -239,7 +239,11 @@ PR.
   Left wider and narrower to the ends (#4222; `agentStep` of
   `tiling/card.ts`). Dots and
   a tag show them meanwhile (the kit's `WidthMarks`), as they do for the
-  sidebar's own three on its edge. The line between the split panel's two
+  sidebar's own three on its edge. The three borders use the kit's
+  `useBorderDrag` for capture and cancellation (#5054). Each previews
+  its own size and saves on release. Losing capture, Esc and removal
+  of the handle all restore the previous size.
+  The line between the split panel's two
   tiles is the same border down the card (#4201): the upper tile's column
   keeps its share of the panel (`workspaces.tile_height`; halves with
   none), held at `tiling.toml`'s `heights`, and Ctrl+Alt+Up and Down step

@@ -159,7 +159,21 @@ test("the new window's sidebar holds at 220, 284 and 340 px, shows them while it
   const says = marks.locator("span").last()
   await expect.poll(width).toBe(256)
 
+  // Narrowing the window removes the handle under the hand. Its
+  // preview and the drag mark must go with it (#5054).
   let to = await hold(edge)
+  await to(20)
+  await expect(says).toHaveText("284 px")
+  await expect(page.locator("html")).toHaveAttribute("data-drag", "width")
+  await page.setViewportSize({ width: 490, height: 760 })
+  await expect(edge).toHaveCount(0)
+  await expect(page.locator("html")).not.toHaveAttribute("data-drag")
+  await page.mouse.up()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(edge).toBeVisible()
+  await expect.poll(width).toBe(256)
+
+  to = await hold(edge)
   await to(20)
   await expect(says).toHaveText("284 px")
   await expect(marks.locator("[data-held]")).toHaveCount(1)

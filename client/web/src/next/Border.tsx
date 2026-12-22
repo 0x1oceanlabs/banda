@@ -21,7 +21,7 @@ import {
 } from "react"
 import type { Columns } from "@banda/contract/look"
 import { type Marks, WidthMarks } from "@banda/ui/components/width-marks"
-import { THRESHOLD } from "@banda/ui/lib/borders"
+import { useBorderDrag } from "@banda/ui/hooks/use-border-drag"
 import { cn } from "@banda/ui/lib/utils"
 import { columnsOf } from "../look"
 import { type CardRoom, pulledBy, setWidths, TILE_LEAST } from "../tiling/card"
@@ -162,42 +162,24 @@ export function Border({
     const timer = setTimeout(() => setFlash(undefined), FLASH)
     return () => clearTimeout(timer)
   }, [share, axis])
-  // A drag ends with the border: one side whole, or a window grown
-  // narrow, takes the border away under the pointer.
-  const stop = useRef<() => void>(undefined)
-  useEffect(() => () => stop.current?.(), [])
+  const start = useBorderDrag()
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const element = card.current
     const room = axis.room()
-    if (event.button !== 0 || !element || !room) return
-    event.preventDefault()
-    const handle = event.currentTarget
-    handle.setPointerCapture(event.pointerId)
-    const root = document.documentElement
-    root.dataset.drag = axis.across ? "width" : "height"
-    const from = axis.across ? event.clientX : event.clientY
+    if (!element || !room) return
     const look = columnsOf()
     const steps = axis.steps(look)
     let width: Width | undefined
 
     // A move comes once a frame, and draws the card straight: the line
     // goes as far as the pointer went, from where it was.
-    // A click's shake moves nothing: the magnet would take it far.
-    const move = (to: PointerEvent) => {
-      const by = (axis.across ? to.clientX : to.clientY) - from
-      if (width === undefined && Math.abs(by) < THRESHOLD) return
+    const move = (by: number) => {
       width = pulledBy(room, by, steps, look.snap)
       element.style.setProperty(axis.drag, draw(shareOf(width) ?? room.share))
       setMarks(marksOf(axis, width, room))
     }
     const finish = (keep: boolean) => {
-      stop.current = undefined
-      handle.removeEventListener("pointermove", move)
-      handle.removeEventListener("pointerup", up)
-      handle.removeEventListener("lostpointercapture", lost)
-      window.removeEventListener("keydown", onKey, true)
-      delete root.dataset.drag
       setDragging(false)
       setMarks(undefined)
       // The card draws what the engine keeps, so the drag's drawing goes
@@ -209,20 +191,8 @@ export function Border({
       if (kept !== share) dragged.current = kept
       onWidth(width)
     }
-    const up = () => finish(true)
-    const lost = () => finish(false)
-    const onKey = (key: KeyboardEvent) => {
-      if (key.key !== "Escape") return
-      key.preventDefault()
-      key.stopPropagation()
-      finish(false)
-    }
-    handle.addEventListener("pointermove", move)
-    handle.addEventListener("pointerup", up)
-    handle.addEventListener("lostpointercapture", lost)
-    window.addEventListener("keydown", onKey, true)
-    stop.current = () => finish(false)
-    setDragging(true)
+    if (start(event, axis.across ? "width" : "height", move, finish))
+      setDragging(true)
   }
 
   const onKeyDown = (event: ReactKeyboardEvent) => {

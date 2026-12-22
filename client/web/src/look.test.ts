@@ -235,13 +235,7 @@ const LISTED: Listed[] = [
     ],
   },
 
-  // Layers (design.12, decision 5): the Top layer's took their names with
-  // ADR 0110 step 3; the rest move in step 5.
-  {
-    rule: "design.12",
-    why: "Step 5: the rest of the Window's own takes its layer's name: the sidebar and its edge with the sidebar's steps, a carried Pane's place with the Tiling's. The Top layer's are named (ADR 0110, step 3).",
-    cases: ["client/web/src/sidebar/list/Edge.tsx: z-30"],
-  },
+  // Layers (design.12, decision 5): the remaining ones are inside Panes.
   {
     rule: "design.12",
     why: "Step 5: inside a Pane or a component, `z-raised` above its siblings or `z-float` for its floating bar and sticky head, once each Tile isolates its stacking.",
