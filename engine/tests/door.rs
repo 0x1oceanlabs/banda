@@ -3559,20 +3559,13 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
 
     // A terminal of the Project that rings the bell calls each Person who
     // may run programs there, as `terminal.calls` would say it, and a
-    // viewer, whom it refuses, is told none with the Project's list, and
-    // nothing of it.
-    let terminals = |frame: &Value| frame["data"]["module"] == "terminal";
-    let told_none = |first: &[Value]| {
-        let told: Vec<_> = first.iter().filter(|frame| terminals(frame)).collect();
-        assert!(!told.is_empty(), "{first:?}");
-        for frame in told {
-            assert_eq!(piece(frame)["list"], json!({ "terminals": [] }), "{frame}");
-        }
-    };
+    // viewer, whom it refuses, is told none calls them, and nothing of it.
+    let told_none = |frame: &Value| calls_of(frame) == Some(json!({ "terminals": [] }));
     let mut vic = comes_in_as(&engine, "viewer", "Vic").await;
     let opened = called(&mut vic, inbox.clone()).await;
     assert_eq!(opened["ok"]["stream"], 7, "{opened}");
-    told_none(&heard_until(&mut vic, is("whole")).await);
+    heard_until(&mut vic, is("whole")).await;
+    heard_until(&mut vic, told_none).await;
     let terminal = "01a25600-0000-7000-8000-000000004967";
     let open = json!({ "terminal": terminal, "program": "sh",
         "args": ["-c", "printf 'done\\a'; sleep 30"], "size": { "cols": 80, "rows": 24 } });
@@ -3592,16 +3585,8 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
         };
         heard_until(session, rang).await;
     }
-    let calling = async {
-        loop {
-            let frame = next(&mut vic).await;
-            if terminals(&frame) {
-                break frame;
-            }
-        }
-    };
-    let quiet = tokio::time::timeout(Duration::from_secs(2), calling).await;
-    assert!(quiet.is_err(), "a viewer hears no terminal: {quiet:?}");
+    let calling = hears_a_terminal_call(&mut vic).await;
+    assert!(calling.is_err(), "a viewer hears no terminal: {calling:?}");
 
     // Ann, made a viewer while her stream is open, has it end: opened
     // again, it tells her none, and nothing of the one that rang.
@@ -3613,19 +3598,12 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     .await;
     say(&mut ann, inbox.clone()).await;
     heard_until(&mut ann, |frame| frame["id"] == 7).await;
-    told_none(&heard_until(&mut ann, is("whole")).await);
-    let calling = async {
-        loop {
-            let frame = next(&mut ann).await;
-            if terminals(&frame) {
-                break frame;
-            }
-        }
-    };
-    let quiet = tokio::time::timeout(Duration::from_secs(2), calling).await;
+    heard_until(&mut ann, is("whole")).await;
+    heard_until(&mut ann, told_none).await;
+    let calling = hears_a_terminal_call(&mut ann).await;
     assert!(
-        quiet.is_err(),
-        "made a viewer, Ann hears no terminal: {quiet:?}"
+        calling.is_err(),
+        "made a viewer, Ann hears no terminal: {calling:?}"
     );
 
     // An Agent hears none: its pass keeps it in its Project, and the
@@ -3633,6 +3611,22 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     let refused = its_agent(&engine)(&["call", "calls.inbox"]);
     let said = String::from_utf8_lossy(&refused.stdout) + String::from_utf8_lossy(&refused.stderr);
     assert!(said.contains(r#""code":"forbidden""#), "{said}");
+}
+
+/// The first terminal list `session` hears in two seconds that a terminal
+/// calls in: none, where each it hears says none does.
+#[cfg(unix)]
+async fn hears_a_terminal_call(session: &mut Socket) -> Result<Value, tokio::time::error::Elapsed> {
+    let calling = async {
+        loop {
+            let frame = next(session).await;
+            let terminals = &frame["data"]["list"]["terminals"];
+            if frame["data"]["module"] == "terminal" && terminals != &json!([]) {
+                break frame;
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(2), calling).await
 }
 
 /// A gateway account's key is the machine admin's to read, and its own
