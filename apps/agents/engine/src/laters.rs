@@ -182,11 +182,14 @@ fn resumed(
     let failed = store::last_failed(tx.sql(), thread)?;
     let failed =
         failed.ok_or_else(|| Refusal::conflict("No turn of this Task failed to go on with."))?;
+    if requested.is_some_and(|id| id != failed.id) {
+        return Err(Refusal::conflict("Another turn has failed since then.").into());
+    }
     // One its Harness refused would be refused the same (#4733).
     let turns = store::turns(tx.sql(), thread)?;
     let retry = rules::retry(&turns, failed.id, failed.opener.by_notice())?;
-    if requested.is_some_and(|id| id != failed.id || !retry) {
-        return Err(Refusal::conflict("That turn is no longer waiting for a retry.").into());
+    if requested.is_some() && !retry {
+        return Err(Refusal::conflict("That turn was already tried again.").into());
     }
     Ok(failed.id)
 }

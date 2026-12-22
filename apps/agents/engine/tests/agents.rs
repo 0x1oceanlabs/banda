@@ -15654,14 +15654,15 @@ async fn undo_of_archive_restores_a_retry_of_that_turn_alone() {
 
     // While Undo was there, another turn failed. Never schedule that
     // one in its place or change a Later chosen since.
-    let next = world.send(Some(thread), "fail now too").await;
+    let next = world.send(Some(thread), "/clear and go on").await;
     world
         .until(thread, |v| {
             state(v, &next["turn"]) == Some(TurnState::Failed)
         })
         .await;
+    let agent = Participant::Agent(world.listed(thread).await.agent);
     let refused = world
-        .call(agent_of(&view), "agents.later", restore.clone())
+        .call(agent, "agents.later", restore.clone())
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Forbidden);
@@ -15677,6 +15678,31 @@ async fn undo_of_archive_restores_a_retry_of_that_turn_alone() {
     let kept = world.later_of(thread).await.unwrap();
     assert_eq!(kept.until, Some(until + 1_000));
     assert_eq!(kept.resume, None);
+}
+
+#[tokio::test]
+async fn undo_of_archive_cannot_put_a_turn_that_went_again_back_on_later() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (sent, _) = failing(&world, "flaky please").await;
+    let thread = &sent["task"];
+    let turn = &sent["turn"];
+    world.on_turn("agents.retry", turn).await.unwrap();
+    world
+        .until(thread, |v| {
+            v.turns.len() == 2 && v.turns[1].state == TurnState::Done
+        })
+        .await;
+    let person = world.person();
+    world.archive(person, thread, true).await.unwrap();
+    let restore = json!({ "thread": thread, "until": in_an_hour(), "resume_turn": turn });
+    let refused = world
+        .call(person, "agents.later", restore)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, Code::Conflict);
+    assert!(world.listed(thread).await.is_archived());
+    assert!(world.later_of(thread).await.is_none());
 }
 
 /// The next piece `heard` says, in time.
