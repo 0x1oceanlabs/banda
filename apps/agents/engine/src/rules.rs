@@ -372,10 +372,22 @@ mod tests {
             turn(ItemId::new(), TurnState::Withdrawn),
         ];
         let none = HashMap::new();
-        can(&mut turns, &none, true, Lanes::default(), Now::Stopping);
+        can(
+            &mut turns,
+            &none,
+            (true, false),
+            Lanes::default(),
+            Now::Stopping,
+        );
         assert!(turns[0].can.retry, "nothing began after it");
         turns.push(turn(asked, TurnState::Queued));
-        can(&mut turns, &none, true, Lanes::default(), Now::Stopping);
+        can(
+            &mut turns,
+            &none,
+            (true, false),
+            Lanes::default(),
+            Now::Stopping,
+        );
         assert!(!turns[0].can.retry, "its message goes again already");
     }
 
@@ -389,7 +401,13 @@ mod tests {
             turn(ItemId::new(), TurnState::Running),
         ];
         let own = HashMap::from([(turns[3].id, Opener::ByItself)]);
-        can(&mut turns, &own, false, Lanes::default(), Now::TakesOver);
+        can(
+            &mut turns,
+            &own,
+            (false, false),
+            Lanes::default(),
+            Now::TakesOver,
+        );
         let [failed, done, retried, by_itself] = [0, 1, 2, 3].map(|i| turns[i].can);
         assert!(!failed.retry, "a turn began after it");
         assert!(!done.stop && !done.retry);
@@ -401,7 +419,13 @@ mod tests {
             by_itself.stop && by_itself.steer && !by_itself.retry,
             "the Agent went on by itself: a message sent now takes it over"
         );
-        can(&mut turns, &own, false, Lanes::default(), Now::Asks);
+        can(
+            &mut turns,
+            &own,
+            (false, false),
+            Lanes::default(),
+            Now::Asks,
+        );
         assert!(!turns[3].can.steer, "it asks its Person first");
     }
 
@@ -412,7 +436,7 @@ mod tests {
             ..turn(ItemId::new(), TurnState::Done)
         });
         let (openers, lanes) = (HashMap::new(), Lanes::default());
-        can(&mut turns, &openers, false, lanes, Now::Starts);
+        can(&mut turns, &openers, (false, false), lanes, Now::Starts);
         for (at, turn) in turns.iter().enumerate() {
             let held = !turn.forgotten;
             let back = held || at == 0;
@@ -431,13 +455,19 @@ mod tests {
             turn(ItemId::new(), TurnState::Stopped),
         ];
         let openers = HashMap::new();
-        can(&mut turns, &openers, false, Lanes::default(), Now::Starts);
+        can(
+            &mut turns,
+            &openers,
+            (false, false),
+            Lanes::default(),
+            Now::Starts,
+        );
         assert!(turns.iter().all(|turn| turn.can.fork && turn.can.rewind));
         let at_work = Lanes {
             work: true,
             direct: false,
         };
-        can(&mut turns, &openers, false, at_work, Now::Starts);
+        can(&mut turns, &openers, (false, false), at_work, Now::Starts);
         for turn in &turns {
             assert!(!turn.can.fork && !turn.can.rewind, "{:?}", turn.state);
             assert!(!turn.can.stop, "Stop is not this step's");
