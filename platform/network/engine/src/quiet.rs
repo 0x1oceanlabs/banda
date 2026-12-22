@@ -592,7 +592,7 @@ mod tests {
         // reads of it ends.
         arc.say_their_quiet(ann, None, None).unwrap();
         let hers = arc.their_quieted(ann);
-        banda_kernel::devices::Devices::members(&arc, &BTreeSet::from([owner]));
+        banda_kernel::devices::Devices::members(&arc, &BTreeSet::from([owner]), &BTreeMap::new());
         assert!(hers.has_changed().is_err());
         let kept: BTreeMap<PersonId, Quiet> = crate::read_or_none(&state.path().join(THEIRS));
         assert!(kept.is_empty(), "{kept:?}");

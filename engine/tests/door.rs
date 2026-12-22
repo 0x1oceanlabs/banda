@@ -525,6 +525,8 @@ async fn ask_invited(
     });
     if let Some(invited) = invited {
         asks["invited"] = json!(invited(challenge["nonce"].as_str().unwrap()));
+        // It would bring its own network, were it asked for it (#2771).
+        asks["network"] = json!(true);
     }
     say(&mut socket, asks).await;
     let answer = next(&mut socket).await;
@@ -2068,6 +2070,8 @@ async fn invited_in(engine: &Engine, secret: &str, key: &Ed25519KeyPair, name: &
     let holds = |nonce: &str| proof(secret, nonce, key);
     let (mut socket, _, asked) = ask_invited(engine.door(), key, name, Some(&holds)).await;
     assert_eq!(asked["type"], "asked", "{asked}");
+    // No engine asks for it yet (`invited/network.rs`, `ASKED_FOR`).
+    assert!(asked.get("network").is_none(), "{asked}");
     let paired = next(&mut socket).await;
     assert_eq!(paired["type"], "paired", "{paired}");
     paired["device"].clone()

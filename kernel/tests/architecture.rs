@@ -1539,7 +1539,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/backup", 29),
     ("kernel/src/copies", 32),
     ("kernel/src/cursors", 8),
-    ("kernel/src/devices", 55),
+    ("kernel/src/devices", 57),
     ("kernel/src/environment", 25),
     ("kernel/src/error", 4),
     ("kernel/src/events", 17),

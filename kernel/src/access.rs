@@ -542,6 +542,22 @@ impl Members {
             .collect()
     }
 
+    /// Every ID this machine knows a Person by, a member now or before,
+    /// each with the root of the network that brought them: none for one
+    /// it made, and for the owner's by any name (#2771).
+    pub(crate) fn roots(&self) -> BTreeMap<PersonId, Option<String>> {
+        let named: Vec<PersonId> = {
+            let names = self.names.read();
+            let names = names.unwrap_or_else(|poisoned| poisoned.into_inner());
+            names.keys().copied().collect()
+        };
+        let about = self.about.read();
+        let about = about.unwrap_or_else(|poisoned| poisoned.into_inner());
+        (named.into_iter().map(|name| (name, None)))
+            .chain((about.iter()).map(|(person, about)| (*person, about.root.clone())))
+            .collect()
+    }
+
     /// Takes `network`, the Person of the network this machine is in, as
     /// the log it keeps itself says it, as the owner's second name (ADR
     /// 0179, decisions 8 and 19); none, for a machine in no network,

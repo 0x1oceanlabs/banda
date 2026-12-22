@@ -94,6 +94,13 @@ impl Knock {
     pub(super) fn knocked(&self) {
         self.left.store(FIRST_MOST, Relaxed);
     }
+
+    /// It proved an invitation that brings a member, and brings its own
+    /// network: it may send [`NETWORK_MOST`] more (#2771).
+    pub(super) fn brings_network(&self) {
+        let raised = |left: u64| Some(left.saturating_add(NETWORK_MOST));
+        let _ = self.left.try_update(Relaxed, Relaxed, raised);
+    }
 }
 
 impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, Pipes>> for Knock {
@@ -110,6 +117,12 @@ impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, Pipe
 /// before, by that server's buffer; and the door's
 /// other routes, a page's files and an upload, by nothing of the door's.
 const FIRST_MOST: u64 = 64 << 10;
+
+/// How much more a device that proved an invitation may send as it
+/// brings its own network (#2771): ten times the log of a Person with ten
+/// machines and thirty devices, which is some 100 KB. Its entries are
+/// bounded after by the network's own reader, before any is checked.
+const NETWORK_MOST: u64 = 1 << 20;
 
 /// A connection's bytes as the door reads them, cut where they pass what
 /// its [`Knock`] says is left.
@@ -221,6 +234,13 @@ pub(super) struct Place {
 }
 
 impl Place {
+    /// Its session asks to be paired, which the engine bounds: it is given
+    /// back, and what the connection may send stays bounded, as its
+    /// [`Knock`] says.
+    pub(super) fn asking(self) -> Option<Knock> {
+        self.knock.clone()
+    }
+
     /// `admit` welcomed its session: it is given back, and what the
     /// connection sends is bounded no more here.
     pub(super) fn welcomed(self) {

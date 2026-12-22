@@ -296,13 +296,12 @@ The kernel holds only what every module needs, and it names no module.
   machine's alone: its subject the Person's ID, its payload the Person and
   their role, or none once out, the name an invitation gave, and the root
   of the network that brought them where their own Banda's did: the host
-  key that signed its first entry, which binds their ID, as their first
-  fact says it (`MemberChanged`, #2771; a fact from before names neither,
-  and an engine from before reads one that does as the member it was),
-  its author who changed it. The kernel reads them through as it opens
-  the machine's scope; a
-  log that says none has the owner as its one member, an admin, and says
-  so first. An engine before this one passes over facts it does not know.
+  key that signed its first entry (`NewMember::root`, #2771). No one
+  comes in by that ID with another root, once they are out too. A fact
+  from before names neither, and an engine from before reads one that does
+  as the member it was. Its author is who changed it. The kernel reads
+  them through as it opens the machine's scope; a log that says none has
+  the owner as its one member, an admin, and says so first. An engine before this one passes over facts it does not know.
   A machine that joined the Person's network keeps the PersonId it
   minted, its owner, and `Members` keeps decision 8's table of names:
   the network's Person, as the log this machine keeps itself says it
@@ -534,6 +533,11 @@ The kernel holds only what every module needs, and it names no module.
   - **Bytes.** From its WebSocket upgrade until `admit` welcomes it, a
     connection may send 64 KiB (`FIRST_MOST`): its `hello` or `ask`, and
     the pings that keep an asking connection alive. Past that it ends.
+    One the port asks for its own network, as it proved an invitation
+    that brings a member and said it brings one, may send 1 MiB more
+    (`NETWORK_MOST`), in one `network` frame within the time of a first
+    frame; what does not come so reaches the port as none (#2771,
+    `kernel/src/devices/asking.rs`).
     The upgrade's own head is bounded by the HTTP server's buffer, and
     the door's other routes, a page's files and an upload, by nothing of
     the door's. Once welcomed, the session's own bounds hold, and a frame

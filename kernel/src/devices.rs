@@ -66,6 +66,7 @@
 //! signed is text: a line that names the message, then its fields, each on
 //! a line of its own, as they are sent.
 
+mod asking;
 mod bounds;
 mod standing;
 
@@ -84,11 +85,13 @@ use futures::{SinkExt, StreamExt};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{oneshot, watch};
 use ts_rs::TS;
 
+use asking::asked;
 use bounds::Unproved;
 pub use bounds::{Knock, Pipes, pipes};
 use standing::{Changes, stands};
@@ -200,10 +203,14 @@ pub trait Devices: Send + Sync + 'static {
     /// after all: the member it brings was not taken in. What the port
     /// kept for it goes, and the invitation it used waits again.
     fn unpaired(&self, _device: DeviceId) {}
-    /// This machine's members now, as the door starts and each time they
-    /// change: the devices the port keeps as anyone else's are removed,
-    /// and the invitations they made let in no one.
-    fn members(&self, _members: &std::collections::BTreeSet<PersonId>) {}
+    /// This machine's members now, by every name that names one, as the
+    /// door starts and each time they change: the devices the port keeps
+    /// as anyone else's are removed, and the invitations they made let in
+    /// no one. With them every ID this machine knows a Person by, a
+    /// member's now or before, and the root of the network that brought
+    /// them, none where none did: a network a device brings that names one
+    /// by another root is refused (#2771).
+    fn members(&self, _members: &BTreeSet<PersonId>, _roots: &BTreeMap<PersonId, Option<String>>) {}
     /// The Person of the network this machine is in, as the log it keeps
     /// itself says it, now and as a join changes it (ADR 0179, decisions
     /// 8 and 19): the kernel takes it as a second name of this machine's
@@ -251,6 +258,13 @@ pub struct Asked {
     /// as where the Person refused it. Let go of unanswered, the asking
     /// is forgotten.
     pub answer: oneshot::Receiver<Result<Came, Refusal>>,
+    /// Where the device's own network goes, where the port takes one: it
+    /// proved an invitation that brings a member (#2771). The door asks
+    /// for it only of a device that said it brings one, and sends its
+    /// entries, or none for a device that brings none. Let go of unsent,
+    /// they did not come whole and in time (`bounds::NETWORK_MOST`, the
+    /// time of a first frame).
+    pub network: Option<oneshot::Sender<Option<Vec<serde_json::Value>>>>,
 }
 
 /// A device let in at the door: what it is here, and the member it
@@ -271,9 +285,10 @@ impl From<DeviceId> for Came {
 }
 
 /// A Person an invitation with a role brought (ADR 0179, decision 15):
-/// the engine made their ID, as no device proves one it names. The kernel
-/// takes them in as a member, by the admin who invited them, before the
-/// device hears `paired`.
+/// by the ID their own Banda's network has, with that network's `root`,
+/// where the device brought it (#2771), else by one the engine made. The
+/// kernel takes them in as a member, by the admin who invited them,
+/// before the device hears `paired`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewMember {
     pub person: PersonId,
@@ -283,6 +298,9 @@ pub struct NewMember {
     /// The name the others see them by, as the admin gave it; none from
     /// an invitation that gave none.
     pub name: Option<String>,
+    /// The host key that signed the first entry of the network that names
+    /// their ID; none for an ID the engine made.
+    pub root: Option<String>,
 }
 
 /// The letters of a code: digits and capitals, none that reads as
@@ -320,6 +338,13 @@ pub enum DoorFrame {
         code: String,
         #[ts(type = "number")]
         until: i64,
+        /// The door takes the device's own network now: it proved an
+        /// invitation that brings a member, and said it brings one. Its
+        /// `network` frame follows within the time of a first frame
+        /// (#2771). A door from before says none.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        network: bool,
     },
     /// The Person allowed the device that asked: what it is here from now
     /// on. It comes in again, with `hello`.
@@ -369,7 +394,17 @@ pub enum DeviceFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         invited: Option<String>,
+        /// It brings its own Banda's network, the entries its log has,
+        /// once the door asks for it (`asked`'s `network`), to come in as
+        /// the Person that network is (#2771). Said only to a door that
+        /// speaks [`ROOTS`]; a door from before reads past it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        network: bool,
     },
+    /// The network an asking device brings, as the door asked for it:
+    /// its log's entries, as that network's machines hand them on.
+    Network { entries: Vec<serde_json::Value> },
     Hello {
         /// The protocols the client speaks; the door picks one.
         protocol: Protocols,
@@ -550,10 +585,12 @@ pub fn router(kernel: Arc<Kernel>, devices: impl Devices, engine: impl Into<Stri
 }
 
 /// Tells the door's devices who the members are, by every name that
-/// names one. The port's files are written off the async workers.
+/// names one, and the roots their IDs are known by. The port's files are
+/// written off the async workers.
 async fn tell_members(door: Arc<Door>) {
     let members = door.kernel.members.every_name();
-    let _ = tokio::task::spawn_blocking(move || door.devices.members(&members)).await;
+    let roots = door.kernel.members.roots();
+    let _ = tokio::task::spawn_blocking(move || door.devices.members(&members, &roots)).await;
 }
 
 /// Does `each` after each change `watched` says, while the door stands: a
@@ -629,8 +666,8 @@ async fn serve(door: Arc<Door>, origin: Option<String>, knock: Option<Knock>, so
         // Its asking is bounded by the engine's own, which it waits in:
         // it holds no place a device that proved its key needs.
         Some(asks @ DeviceFrame::Ask { .. }) => {
-            drop(unproved);
-            return asked(&door, &nonce, origin, asks, sink, stream).await;
+            let knock = unproved.asking();
+            return asked(&door, &nonce, origin, asks, knock, sink, stream).await;
         }
         hello => hello,
     };
@@ -665,177 +702,6 @@ async fn serve(door: Arc<Door>, origin: Option<String>, knock: Option<Knock>, so
 /// How long is left until `until`, in ms since the epoch.
 fn left(until: i64) -> std::time::Duration {
     std::time::Duration::from_millis((until - now_ms()).max(0).unsigned_abs())
-}
-
-/// How long a name a device asks by may be, in characters.
-const NAME_MOST: usize = 64;
-
-/// A device's `ask` on a connection the door gave `door_nonce`, from a
-/// page of `origin`: the asking the engine is to keep, with its code; or
-/// why not, as where it does not prove the key it names.
-fn asking(
-    door: &Door,
-    door_nonce: &str,
-    origin: Option<String>,
-    asks: DeviceFrame,
-) -> Result<(Asking, String), Refusal> {
-    let invalid = || {
-        Refusal::invalid(
-            "A device asks by its Ed25519 key, a name of 1 to 64 characters on one line, \
-             and its kind in one word.",
-        )
-    };
-    let DeviceFrame::Ask {
-        key: said,
-        name,
-        kind,
-        sig,
-        invited,
-    } = asks
-    else {
-        return Err(invalid());
-    };
-    // As it was sent and signed: no space around it, and nothing that
-    // draws as something else beside the Person's Allow.
-    let named = !name.is_empty()
-        && name == name.trim()
-        && name.chars().count() <= NAME_MOST
-        && !name.chars().any(hidden);
-    // An origin is a scheme and a host: one longer than a name is none.
-    if origin.as_deref().is_some_and(|origin| !fits(origin)) {
-        return Err(invalid());
-    }
-    let key: [u8; 32] = (URL_SAFE_NO_PAD.decode(&said).ok())
-        .and_then(|key| key.try_into().ok())
-        .ok_or_else(invalid)?;
-    // What kinds there are is the engine's to say ([`Devices::ask`]).
-    if !named || !fits(&kind) {
-        return Err(invalid());
-    }
-    // It holds the key it names, here and now: none asks in another's.
-    let message = ask_message(
-        door_nonce,
-        &door.host_key,
-        origin.as_deref().unwrap_or_default(),
-        &said,
-        &kind,
-        &name,
-    );
-    let sig = URL_SAFE_NO_PAD.decode(sig).map_err(|_| invalid())?;
-    UnparsedPublicKey::new(&ED25519, key)
-        .verify(message.as_bytes(), &sig)
-        .map_err(|_| invalid())?;
-    let code = code(&key, door_nonce);
-    let asking = Asking {
-        key,
-        name,
-        kind,
-        origin,
-        code,
-        nonce: door_nonce.to_owned(),
-        invited,
-    };
-    Ok((asking, said))
-}
-
-/// Whether `letter` does not show as itself in a name: a control, a mark
-/// that turns the text's direction, or one of no width.
-fn hidden(letter: char) -> bool {
-    letter.is_control()
-        || matches!(
-            letter,
-            '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'..='\u{2069}'
-                | '\u{FEFF}'
-        )
-}
-
-/// Answers a device's `ask`: `asked` with its code, then the Person's
-/// word as it comes, `paired` or `goodbye`; `goodbye` too as its time is
-/// out. A device that goes meanwhile is forgotten.
-async fn asked(
-    door: &Arc<Door>,
-    door_nonce: &str,
-    origin: Option<String>,
-    asks: DeviceFrame,
-    mut sink: futures::stream::SplitSink<WebSocket, axum::extract::ws::Message>,
-    mut stream: futures::stream::SplitStream<WebSocket>,
-) {
-    let refuse = |reason| api::Farewell { reason, sig: None };
-    let kept = asking(door, door_nonce, origin, asks)
-        .and_then(|(asking, key)| Ok((asking.code.clone(), key, door.devices.ask(asking)?)));
-    let (code, key, Asked { until, answer }) = match kept {
-        Ok(kept) => kept,
-        Err(reason) => return api::refuse(sink, refuse(reason)).await,
-    };
-    let said = DoorFrame::Asked {
-        code: code.clone(),
-        until,
-    };
-    if sink.send(api::text(&said)).await.is_err() {
-        drop(answer);
-        return door.devices.left(&code);
-    }
-    let left = left(until);
-    // It says nothing more while it waits, but what keeps a connection
-    // alive: gone, or saying more, its asking goes with it.
-    let gone = async {
-        use axum::extract::ws::Message;
-        while let Some(Ok(Message::Ping(_) | Message::Pong(_))) = stream.next().await {}
-    };
-    let answered = tokio::select! {
-        // An answer that came as its time ran out counts.
-        biased;
-        answer = answer => match answer {
-            Ok(Ok(device)) => Ok(device),
-            Ok(Err(reason)) => Err(Some(reason)),
-            Err(_) => Err(Some(Refusal::new(Code::Expired,
-                "This device asks no more here: it asked again, or its time ran out.",
-            ))),
-        },
-        () = tokio::time::sleep(left) => {
-            Err(Some(Refusal::new(Code::Expired, "Nobody allowed this device in time. Ask again.")))
-        }
-        () = gone => Err(None),
-    };
-    // The member it brings is one before it hears it is paired: a member
-    // not kept lets no device in.
-    let answered = match answered {
-        Ok(Came {
-            device,
-            member: Some(member),
-        }) => match (door.kernel.members)
-            .admit(door.kernel.machine.as_deref(), member)
-            .await
-        {
-            Ok(()) => Ok(device),
-            Err(refused) => {
-                // Its files are written off the async workers.
-                let door = door.clone();
-                let _ = tokio::task::spawn_blocking(move || door.devices.unpaired(device)).await;
-                Err(Some(refused))
-            }
-        },
-        answered => answered.map(|came| came.device),
-    };
-    match answered {
-        Ok(device) => {
-            let said = paired_message(door_nonce, &key, device);
-            let sig = URL_SAFE_NO_PAD.encode(door.devices.sign(said.as_bytes()));
-            let _ = sink
-                .send(api::text(&DoorFrame::Paired { device, sig }))
-                .await;
-            let _ = sink.close().await;
-        }
-        Err(reason) => {
-            // Its answer is let go of by now: the engine forgets it.
-            door.devices.left(&code);
-            if let Some(reason) = reason {
-                api::refuse(sink, refuse(reason)).await;
-            }
-        }
-    }
 }
 
 impl Door {

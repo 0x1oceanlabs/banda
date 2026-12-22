@@ -324,6 +324,11 @@ impl Read {
         (self.machines.iter()).any(|one| one.key == host_key && one.removed_at.is_some())
     }
 
+    /// The network's root: the host key that signed its first entry.
+    pub fn root(&self) -> Option<&str> {
+        self.machines.first().map(|one| one.key.as_str())
+    }
+
     /// Whether the machine of `host_key` signs for the network.
     pub fn signs(&self, host_key: &str) -> bool {
         self.signing().any(|one| one.key == host_key)
@@ -384,6 +389,11 @@ fn short(entries: &[Entry]) -> std::io::Result<()> {
 }
 
 impl Member {
+    /// Whether it is the device of `key`, and counts on every machine.
+    pub fn stands(&self, key: &str) -> bool {
+        self.device.key == key && self.removed_at.is_none() && self.only_at.is_none()
+    }
+
     /// When it was removed, as the machine of `host_key` reads it: one
     /// that counts at another machine alone is removed here since it was
     /// added (ADR 0164, decision 5).
@@ -492,6 +502,14 @@ impl Log {
     pub fn joined(state: &Path, entries: Vec<Entry>) -> std::io::Result<Log> {
         short(&entries)?;
         Ok(Log::of(state.join(FILE), entries, 0))
+    }
+
+    /// Another network's log as a device that asks at the door brings it
+    /// (#2771), read through and kept nowhere: more than a log holds is
+    /// refused before any entry is checked.
+    pub fn brought(entries: Vec<Entry>) -> std::io::Result<Read> {
+        short(&entries)?;
+        Ok(read(&ordered(&entries)))
     }
 
     /// The entries, as the file has them.
@@ -925,9 +943,7 @@ fn read_but<'a>(
         if had || ended(parents, removals.get(&device.key), after) {
             continue;
         }
-        let stands = (read.devices.iter_mut()).find(|one| {
-            one.removed_at.is_none() && one.only_at.is_none() && one.device.key == device.key
-        });
+        let stands = (read.devices.iter_mut()).find(|one| one.stands(&device.key));
         if let Some(one) = stands {
             one.also.push(device.id);
         }
@@ -942,13 +958,12 @@ fn ended(
     removals: Option<&Vec<&str>>,
     after: &[String],
 ) -> bool {
-    (removals.into_iter().flatten()).any(|removal| !follows(parents, after, removal))
-}
-
-/// Whether the entries `after` names, or those they follow, take in the
-/// entry `target`.
-fn follows(parents: &HashMap<&str, &[String]>, after: &[String], target: &str) -> bool {
-    ancestors(parents, after).contains(target)
+    let Some(removals) = removals.filter(|all| !all.is_empty()) else {
+        return false;
+    };
+    // Walked once for them all: a log may hold thousands.
+    let seen = ancestors(parents, after);
+    removals.iter().any(|removal| !seen.contains(removal))
 }
 
 /// The entries `after` names and all those they follow.

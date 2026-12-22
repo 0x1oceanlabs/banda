@@ -6,7 +6,14 @@ import type { Protocols } from "./Protocols";
  * What the door says before a session: its `challenge`, first, and its
  * answers to a device that asks to be paired.
  */
-export type DoorFrame = { "type": "asked", code: string, until: number, } | { "type": "paired", device: DeviceId, 
+export type DoorFrame = { "type": "asked", code: string, until: number, 
+/**
+ * The door takes the device's own network now: it proved an
+ * invitation that brings a member, and said it brings one. Its
+ * `network` frame follows within the time of a first frame
+ * (#2771). A door from before says none.
+ */
+network?: boolean, } | { "type": "paired", device: DeviceId, 
 /**
  * The host key's signature over the door's nonce, the device's
  * key and `device` ([`paired_message`]).

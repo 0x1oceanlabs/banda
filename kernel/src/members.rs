@@ -154,16 +154,22 @@ pub(crate) struct About {
     pub(crate) name: Option<String>,
     pub(crate) by: Option<PersonId>,
     pub(crate) since: Option<i64>,
-    /// The root of the network that brought them, as their first fact
-    /// says it ([`MemberChanged`]).
+    /// The root of the network that brought them, as the first fact ever
+    /// says it ([`MemberChanged`]): what alone is kept of one no member
+    /// now, so none comes in by their ID with another root (#2771).
     pub(crate) root: Option<String>,
 }
 
 impl About {
     /// What the fact `changed` by `author` at `at` that made its Person a
     /// member says of them: who brought them, where it was another
-    /// Person, when, and the root it names, which no later fact changes.
-    fn first(changed: &MemberChanged, author: &Participant, at: i64) -> About {
+    /// Person, and when; with the `root` their ID has.
+    fn first(
+        changed: &MemberChanged,
+        author: &Participant,
+        at: i64,
+        root: Option<String>,
+    ) -> About {
         let by = match author {
             Participant::Person(by) if *by != changed.person => Some(*by),
             _ => None,
@@ -172,7 +178,7 @@ impl About {
             name: None,
             by,
             since: Some(at),
-            root: changed.root.clone(),
+            root,
         }
     }
 }
@@ -186,11 +192,23 @@ fn took(
     at: i64,
 ) {
     let person = changed.person;
+    // The first fact ever says it, for good.
+    let root = (about.get(&person)).map_or_else(|| changed.root.clone(), |kept| kept.root.clone());
     if changed.role.is_none() {
-        about.remove(&person);
+        about.insert(
+            person,
+            About {
+                root,
+                ..About::default()
+            },
+        );
         return;
     }
-    let kept = (about.entry(person)).or_insert_with(|| About::first(changed, author, at));
+    let kept = about.entry(person).or_default();
+    // One no member until now: `since` is none.
+    if kept.since.is_none() {
+        *kept = About::first(changed, author, at, root);
+    }
     if changed.name.is_some() {
         kept.name.clone_from(&changed.name);
     }
@@ -428,6 +446,15 @@ impl Members {
         let by = Participant::Person(member.by);
         self.allows(&by, crate::Right::Administer, false)?;
         let mut roles: BTreeMap<_, _> = self.every().into_iter().collect();
+        // The port refuses an ID known here by another root (`Devices::members`);
+        // this holds it where the members changed meanwhile, and says as
+        // little of whom this machine knows.
+        let known = self.about_of(self.named(member.person));
+        if known.is_some_and(|known| known.root != member.root) {
+            return Err(Refusal::forbidden(
+                "This device could not be taken in: ask for a new invitation.",
+            ));
+        }
         // By any name of theirs: the owner is not let in again by their
         // network's.
         if roles.contains_key(&self.named(member.person)) {
@@ -441,7 +468,7 @@ impl Members {
             person: member.person,
             role: Some(member.role),
             name: member.name,
-            root: None,
+            root: member.root,
         };
         self.keep(machine, by, changed, roles).await
     }
@@ -558,8 +585,8 @@ mod tests {
 
     /// A member's root is the one their first fact names, none or one: a
     /// later fact gives none and changes none, so what binds their ID
-    /// stays while they are a member (#2771). Once out and in again,
-    /// their new first fact says it.
+    /// stays (#2771), once out and in again too: their ID is that root's
+    /// for good.
     #[test]
     fn a_member_keeps_the_root_their_first_fact_names() {
         let (person, author) = (PersonId::new(), Participant::Person(PersonId::new()));
@@ -586,7 +613,9 @@ mod tests {
         let kept = [fact(member, Some("k")), fact(member, Some("j"))];
         assert_eq!(root_after(&kept).as_deref(), Some("k"));
         let again = [fact(member, None), fact(out, None), fact(member, Some("k"))];
-        assert_eq!(root_after(&again).as_deref(), Some("k"));
+        assert_eq!(root_after(&again), None);
+        let away = [fact(member, Some("k")), fact(out, None)];
+        assert_eq!(root_after(&away).as_deref(), Some("k"));
     }
 
     /// Its readers name its kind by [`MEMBER_CHANGED`]: the kind its
