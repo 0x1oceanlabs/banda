@@ -92,11 +92,69 @@ impl Welcomed for Door {
         let asked = self.0.ask(method, None, CommandId::new(), params);
         asked.await.map_err(|failure| match failure {
             Failure::Refused(refusal) => Some(refusal),
-            _ => None,
+            _ => self.0.interrupted(),
         })
     }
 
     async fn ping(&mut self, within: std::time::Duration) -> Pinged {
         self.0.ping(within).await
+    }
+
+    fn revoked(&self) -> Option<Refusal> {
+        self.0.revoked()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Comes, Door, Welcomed};
+    use crate::client::tests::session_by;
+    use banda_kernel::{Code, PersonId};
+    use serde_json::json;
+    use tokio::io::{AsyncReadExt, copy, copy_bidirectional, duplex};
+
+    /// A team machine can remove this device while a carry is on the
+    /// way. The call hears the door's refusal even without a later ping.
+    #[tokio::test]
+    async fn a_carry_hears_a_signed_removal_while_it_waits() {
+        for (removed, waiting) in [(true, true), (true, false), (false, true), (false, false)] {
+            let machine = crate::peers::tests::machine(PersonId::new()).await;
+            let (here, mut near) = duplex(1 << 16);
+            let (mut far, there) = duplex(1 << 16);
+            let session = session_by(&machine, Comes::Device { page: true }, (here, there));
+            let mut door = tokio::select! {
+                client = session => Door(client),
+                _ = copy_bidirectional(&mut near, &mut far) => panic!("no welcome"),
+            };
+            // End the session before the call writes or while it is
+            // waiting. Only a removal carries the door's goodbye.
+            let ask = door.ask("network.quiet", json!({}));
+            tokio::pin!(ask);
+            if waiting {
+                assert!(futures::poll!(&mut ask).is_pending());
+                near.read_u8().await.unwrap();
+            }
+            if removed {
+                let devices = machine.call("network.list", json!({})).await;
+                let device = &devices["devices"][0]["id"];
+                machine
+                    .call("network.remove", json!({ "device": device }))
+                    .await;
+                copy(&mut far, &mut near).await.unwrap();
+            }
+            let asked = if waiting && removed {
+                // A late result must not hide a proved removal. Keep
+                // the pipe open, as for a call still running there.
+                use futures::FutureExt;
+                ask.now_or_never().expect("waited past the signed goodbye")
+            } else {
+                drop(near);
+                ask.await
+            };
+            assert_eq!(
+                asked.unwrap_err().map(|one| one.code),
+                removed.then_some(Code::Revoked)
+            );
+        }
     }
 }

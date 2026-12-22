@@ -490,6 +490,9 @@ impl Holding {
             return None;
         }
         self.say(Held::of(reach.clone()));
+        if matches!(reach, Reach::Refused { .. }) {
+            self.paired.0.dialler.refused(&self.at).await;
+        }
         self.wait(record, Some(machine), Some(&reach)).await
     }
 
@@ -648,6 +651,11 @@ impl Holding {
         let door = machine.door.as_deref().and_then(socket);
         let mut missed = 0;
         let ended = loop {
+            // The ask for addresses or a call on this session may
+            // have heard its goodbye. Do not wait for another ping.
+            if let Some(why) = session.revoked() {
+                break reach_of(Err(Gone::Refused(why)));
+            }
             let door = (door.as_deref().filter(|_| road != Road::Door))
                 .map(|door| (door, self.door_not_before()));
             tokio::select! {
@@ -658,6 +666,9 @@ impl Holding {
                     match pinged.await {
                         Ok(Pinged::Answered) => missed = 0,
                         Ok(Pinged::Closed) => {
+                            if let Some(why) = session.revoked() {
+                                break reach_of(Err(Gone::Refused(why)));
+                            }
                             // Its ssh runs on: the window is there by
                             // another id maybe, as of one network now.
                             if let Some(line) = line.take() {
@@ -958,17 +969,18 @@ mod tests {
     #[derive(Clone, Copy)]
     enum Pong {
         Answers,
+        Revoked,
         Silent,
         Closed,
     }
 
     /// A session that answers its pings as set, then answers each;
     /// `network.shown` as set, else nothing; and any other ask by its name.
-    struct Session(VecDeque<Pong>, Option<Value>);
+    struct Session(VecDeque<Pong>, Option<Value>, bool);
 
     impl Session {
         fn of(pongs: impl IntoIterator<Item = Pong>) -> Box<dyn Welcomed> {
-            Box::new(Session(pongs.into_iter().collect(), None))
+            Box::new(Session(pongs.into_iter().collect(), None, false))
         }
     }
 
@@ -977,13 +989,25 @@ mod tests {
         async fn ask(&mut self, method: &str, _: Value) -> Result<Value, Option<Refusal>> {
             match method {
                 "network.shown" => self.1.clone().ok_or(None),
+                "revoked" => {
+                    self.2 = true;
+                    Err(None)
+                }
                 _ => Ok(json!({ "asked": method })),
             }
+        }
+
+        fn revoked(&self) -> Option<Refusal> {
+            self.2.then(|| Refusal::new(Code::Revoked, "Removed here."))
         }
 
         async fn ping(&mut self, within: Duration) -> Pinged {
             match self.0.pop_front().unwrap_or(Pong::Answers) {
                 Pong::Answers => Pinged::Answered,
+                Pong::Revoked => {
+                    self.2 = true;
+                    Pinged::Closed
+                }
                 Pong::Closed => Pinged::Closed,
                 Pong::Silent => {
                     tokio::time::sleep(within).await;
@@ -1032,7 +1056,11 @@ mod tests {
             self.hellos.lock().unwrap().pop_front().unwrap_or(Ok(()))?;
             let pongs = self.sessions.lock().unwrap().pop_front();
             let shown = self.shown.lock().unwrap().clone();
-            Ok(Box::new(Session(pongs.unwrap_or_default().into(), shown)))
+            Ok(Box::new(Session(
+                pongs.unwrap_or_default().into(),
+                shown,
+                false,
+            )))
         }
     }
 
@@ -1410,6 +1438,66 @@ mod tests {
         assert_eq!(roads.asked.lock().unwrap().len(), 2);
         let waited = started.elapsed();
         assert!(waited >= PINGS_EVERY + WAITS_FIRST, "{waited:?}");
+    }
+
+    /// The door said this session was revoked. Its relay may have
+    /// already forgotten the device and cannot say why.
+    #[tokio::test(start_paused = true)]
+    async fn a_signed_removal_while_live_is_refused_without_asking_the_relay() {
+        let roads = Arc::new(Roads::default());
+        roads
+            .sessions
+            .lock()
+            .unwrap()
+            .push_back(vec![Pong::Revoked]);
+        let (_dir, paired, _, _) = here(roads.clone(), Some("http://127.0.0.1:9"));
+        let mut hears = hears(&paired);
+        let live = heard(&mut hears, |held| held.address.is_some()).await;
+        assert_eq!(live.reach, Reach::Live { road: Road::Door });
+        let refused = heard(&mut hears, |held| held.address.is_none()).await;
+        assert_eq!(
+            refused.reach,
+            Reach::Refused {
+                code: Code::Revoked,
+                why: "Removed here.".to_owned()
+            }
+        );
+        tokio::time::sleep(WAITS_LONG).await;
+        assert_eq!(*roads.asked.lock().unwrap(), [DOOR]);
+        assert_eq!(paired.0.dialler.reaches.of(&at()), Some(refused.reach));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_call_that_hears_the_signed_goodbye_ends_the_hold_before_the_next_ping() {
+        let roads = Arc::new(Roads::default());
+        let (_dir, paired, device, _) = here(roads, None);
+        let mut hears = hears(&paired);
+        heard(&mut hears, |held| held.address.is_some()).await;
+        let started = Instant::now();
+        let (answer, answered) = oneshot::channel();
+        let asked = AskedThere {
+            method: "revoked",
+            params: json!({}),
+            answer,
+        };
+        paired
+            .asks(Some(device), at().1)
+            .unwrap()
+            .0
+            .send(asked)
+            .await
+            .ok()
+            .unwrap();
+        assert!(answered.await.unwrap().is_err());
+        let refused = heard(&mut hears, |held| held.address.is_none()).await;
+        assert!(matches!(
+            refused.reach,
+            Reach::Refused {
+                code: Code::Revoked,
+                ..
+            }
+        ));
+        assert!(started.elapsed() < PINGS_EVERY);
     }
 
     #[tokio::test(start_paused = true)]

@@ -176,6 +176,12 @@ pub trait Welcomed: std::any::Any + Send {
     /// `ping` within `within`. The ping is sent whole first, so one
     /// answered late leaves the session whole.
     async fn ping(&mut self, within: Duration) -> Pinged;
+
+    /// A goodbye signed by this door over the hello of this live
+    /// session. Either an ask or a ping can be reading when it comes.
+    fn revoked(&self) -> Option<Refusal> {
+        None
+    }
 }
 
 /// How a session answered a ping.
@@ -1331,6 +1337,14 @@ mod tests {
         };
         reaches.set(at, refused.clone());
         assert_eq!(reaches.ended(at, away()), refused);
+        // A transport closing may be heard on either side of the
+        // door's own signed goodbye. It never replaces that refusal.
+        reaches.gone(at, "closed");
+        assert_eq!(reaches.of(&at), Some(refused.clone()));
+        reaches.set(at, Reach::Live { road: Road::Relay });
+        reaches.gone(at, "closed");
+        assert_eq!(reaches.ended(at, refused.clone()), refused);
+        assert_eq!(reaches.waits_until(&at), None);
     }
 
     #[tokio::test(start_paused = true)]
