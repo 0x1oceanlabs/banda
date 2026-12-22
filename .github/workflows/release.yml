@@ -425,6 +425,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # To attest the files: a signature made for this job, kept by GitHub.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -443,17 +446,21 @@ jobs:
         with:
           name: banda-linux-dev-${{ github.run_number }}
           path: ${{ runner.temp }}/linux
-      # A Dev runs main's copy of this file on the commit whose `ci` passed,
-      # which may be older than it (v0.1.0-dev.689 had no install.sh yet):
-      # a file this copy names that the commit has not is left out, never
-      # failed on.
+      # GitHub signs that this workflow, on main, made these files (ADR
+      # 0092, step 5d; #5193). A file that is not attested is not
+      # published, so each publish job attests first.
+      - name: attest the files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/linux/*
+            scripts/install.sh
       - name: publish
         env:
           GITHUB_TOKEN: ${{ github.token }}
           DIST: ${{ runner.temp }}/linux
         run: |
-          files=("$DIST"/*.AppImage "$DIST"/*-engine-linux-*.tar.gz "$DIST"/*-linux.yml)
-          [[ -f scripts/install.sh ]] && files+=(scripts/install.sh)
+          files=("$DIST"/*.AppImage "$DIST"/*-engine-linux-*.tar.gz "$DIST"/*-linux.yml scripts/install.sh)
           node scripts/release.mjs "${{ needs.which.outputs.channel }}" \
             "${{ needs.which.outputs.version }}" "${{ needs.which.outputs.commit }}" "${files[@]}"
 
@@ -467,6 +474,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -481,6 +490,10 @@ jobs:
         with:
           name: banda-windows-dev-${{ github.run_number }}
           path: ${{ runner.temp }}/windows
+      - name: attest the files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/windows/*
       - name: add the installer to the release
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -498,6 +511,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -513,6 +528,10 @@ jobs:
           pattern: banda-*-stable-${{ github.run_number }}
           merge-multiple: true
           path: ${{ runner.temp }}/stable
+      - name: attest the files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/stable/*
       - name: add Banda's files to the release
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -530,6 +549,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -544,6 +565,10 @@ jobs:
         with:
           name: banda-mac-dev-${{ github.run_number }}
           path: ${{ runner.temp }}/mac
+      - name: attest the files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/mac/*
       - id: add
         name: add the Mac's zip to the release
         env:

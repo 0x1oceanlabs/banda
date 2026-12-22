@@ -88,13 +88,31 @@ test("the release workflow publishes only a Dev, which Banda Dev's pack alone ma
     .slice(1)
   for (const job of jobs.filter((job) => /scripts\/release\.mjs/.test(job))) {
     expect(job).toMatch(/^[\w-]+-publish:/)
+    // Every file is attested before it is published (ADR 0092, step 5d).
+    const [files] = /(?<=^ {10}path: ).+$/m.exec(job) ?? []
+    const attested = job.indexOf("uses: actions/attest@")
+    expect(job.indexOf(`${files}/*\n`, attested)).toBeGreaterThan(attested)
+    expect(attested).toBeGreaterThan(-1)
+    expect(attested).toBeLessThan(job.indexOf("node scripts/release.mjs"))
   }
-  for (const job of jobs.filter((job) => /contents: write/.test(job))) {
+  for (const job of jobs.filter((job) => /^ {6}[\w-]+: write/m.test(job))) {
     expect(job).toMatch(/^[\w-]+-publish:/)
   }
   expect(workflow).not.toMatch(
     /\bgit (tag|describe)\b|GITHUB_REF_NAME|github\.ref_name|refs\/tags|fetch-tags/
   )
+})
+
+test("only the release workflow may attest a file", () => {
+  // What it signed on main is Banda's (#5193): another workflow there that
+  // signs would make the same claim.
+  const attest = readdirSync(resolve(root, ".github/workflows")).filter(
+    (name) =>
+      /(id-token|attestations): write|write-all/.test(
+        text(`.github/workflows/${name}`)
+      )
+  )
+  expect(attest).toEqual(["release.yml"])
 })
 
 test("devbox fails a tag's jobs, and still runs a branch's", () => {
