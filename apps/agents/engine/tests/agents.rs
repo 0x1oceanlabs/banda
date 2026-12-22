@@ -13250,6 +13250,17 @@ async fn a_remote_wait_ends_once_when_only_the_side_chat_is_watched_as_both_move
     let root = tempfile::tempdir().unwrap();
     let work = World::new(root.path()).await;
     let (home, _) = work.beside("Home").await;
+    watch_side_while_moving(&work, &home, false).await;
+}
+
+#[tokio::test]
+async fn a_wait_on_the_side_chat_alone_ends_once_when_both_move_to_another_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (work, home, _) = two_machines(arc.path(), mac.path()).await;
+    watch_side_while_moving(&work, &home, true).await;
+}
+
+async fn watch_side_while_moving(work: &World, home: &World, across: bool) {
     let (reader, view) = home.finish(None, "watcher").await;
     let (task, _) = work.finish(None, "main task").await;
     let side = work.side_chat(&task).await.unwrap();
@@ -13262,14 +13273,21 @@ async fn a_remote_wait_ends_once_when_only_the_side_chat_is_watched_as_both_move
     }
 
     // The Task goes first and has no watchers. Its side chat still
-    // owes the waiting Project news of the move (#5015, #4875).
-    work.move_to(work.person(), &task, home.project)
-        .await
-        .unwrap();
+    // owes the waiting Project news of the move (#5015, #5026, #4875).
+    let moved = if across {
+        move_across(work, home, &task).await.unwrap();
+        "moved to another machine"
+    } else {
+        work.move_to(work.person(), &task, home.project)
+            .await
+            .unwrap();
+        "moved to the Project"
+    };
+    assert_eq!(json!(home.thread(&side).await.side_of), task);
     let told = home.until(&reader, settled(2)).await;
     let news = agent_reads(&told);
     assert_eq!(news.len(), 1);
-    assert!(news[0].contains("moved to the Project"), "{news:?}");
+    assert!(news[0].contains(moved), "{news:?}");
     assert!(news[0].contains("You meant to: new goal"), "{news:?}");
     assert!(!news[0].contains("old goal"), "{news:?}");
     assert!(home.listed(&reader).await.waits.is_empty());
