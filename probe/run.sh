@@ -67,7 +67,10 @@ call problems.list '{}' > /dev/null; call sharing.state '{}' > /dev/null
 phase 11-next-day
 timedatectl set-ntp false 2>/dev/null; date -s "tomorrow 00:02" >/dev/null; sleep 5
 call agents.send "{\"thread\":\"$task\",\"text\":\"MARKTHIRD: go on\"}" --project "$project" > /dev/null; sleep 40
-date -s "tomorrow 00:05" >/dev/null; person .local/bin/banda stop >> $P/calls.log 2>&1; sleep 5; pkill -u person -f remote-debugging; sleep 4
+date -s "tomorrow 00:05" >/dev/null; sleep 5
+# A Problem heard makes the running engine look at the day before (#5224).
+pkill -KILL -u person -f 'type=renderer'; sleep 45; call sharing.state '{}' > /dev/null
+phase 12-new-start; person .local/bin/banda stop >> $P/calls.log 2>&1; sleep 5; pkill -u person -f remote-debugging; sleep 4
 (person ./banda.AppImage --remote-debugging-port=9222 > $P/banda2.log 2>&1 < /dev/null &)
 sleep 100; drive shot=11-day
 call problems.list '{}' > /dev/null; call sharing.state '{}' > /dev/null
