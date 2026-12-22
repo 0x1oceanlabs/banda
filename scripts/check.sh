@@ -409,7 +409,7 @@ borders() {
   local skip=() test before
   while read -r test; do skip+=(--skip "$test"); done < <(quarantined rust)
   before=$(changed)
-  cargo test --quiet -p banda-kernel -p banda-agents -p banda-environments --test architecture -- "${skip[@]}"
+  cargo test --quiet -p banda-kernel -p banda-agents -p banda-environments -p banda-network --test architecture -- "${skip[@]}"
   cargo test --quiet -p banda-tiling --test leaf -- "${skip[@]}"
   cargo test --quiet -p banda-apps --test goldens -- "${skip[@]}"
   cargo test --quiet -p banda-settings --lib -- "${skip[@]}"

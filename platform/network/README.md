@@ -759,6 +759,16 @@ waits) are not written here: `engine/` reads them from the link,
 door with (ADR 0202, decisions 4 and 9), so a door and what dials it
 cannot differ. The link takes nothing of this module.
 
+## Checks
+
+`engine/tests/architecture.rs` holds the module's internal borders
+(`scripts/check.sh borders`): every file in `engine/src/` belongs to one
+bounded context (`core`, `membership`, `reach`, `provision`, or `push`),
+`network-core-files` and cross-context module edges
+(`network-context-edges`) only fall, the signed log (`log.rs`) names no
+other module of the crate, and `push.rs` stays isolated from the other
+contexts.
+
 ## Its decisions
 
 [The index](../../docs/adr/README.md) says which of them still bind.
