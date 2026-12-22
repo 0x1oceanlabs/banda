@@ -1,4 +1,4 @@
-/** Usage opens on all machines (ADR 0212). A pick in the Sheet keeps
+/** Usage opens on all machines (ADR 0213). A pick in the Sheet keeps
  * the three tabs on one machine until the Person picks another. */
 import { PaneHeader } from "@banda/ui/components/pane-header"
 import { Segment, Segments } from "@banda/ui/components/segments"
@@ -26,7 +26,7 @@ export type UsageArgs = {
   /** Each tab's chart: Cost an area, Tokens bars, by default. */
   cost: Form
   tokens: Form
-  /** The selected Host scope. None for all machines (ADR 0212). */
+  /** The selected Host scope. None for all machines (ADR 0213). */
   machine?: string
 }
 

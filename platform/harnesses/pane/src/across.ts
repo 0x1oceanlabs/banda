@@ -1,4 +1,4 @@
-/** One interval across machines (ADR 0212). Each engine prices its own
+/** One interval across machines (ADR 0213). Each engine prices its own
  * records. Ask for individual rows only where journals can overlap. */
 import type { Engine } from "@banda/contract"
 import type { UsageNow, UsageRow } from "@banda/contract/harnesses"

@@ -150,7 +150,7 @@ impl Sum {
     }
 }
 
-// These are equality keys only (ADR 0212). Neither a journal path nor
+// These are equality keys only (ADR 0213). Neither a journal path nor
 // an Account ID can identify a copy. Scope sessions by provider and
 // records by session. Keep 128 bits and send no raw journal IDs.
 fn opaque(scope: &str, value: &str) -> String {

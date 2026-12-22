@@ -547,7 +547,7 @@ PR.
     details. Agents combines their Account lists (ADR 0203).
   - A Sheet that declares `elsewhere` and `across` gets the same machine
     switch with **All machines** first. With that choice it receives
-    each machine's session. Usage combines the readings (ADR 0212).
+    each machine's session. Usage combines the readings (ADR 0213).
   - What of it the Person may change, the engine that writes it says
     (`useMay`, `settings.may`, #4198): a row it would refuse says the
     engine's words and how it stands, with no control; an engine from

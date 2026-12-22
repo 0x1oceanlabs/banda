@@ -539,7 +539,7 @@ async function openUsage(page: Page, composer: Locator) {
   return usage
 }
 
-test("Usage opened from arc defaults to all machines, can pick either and marks a partial view when arc goes away (ADR 0212)", async () => {
+test("Usage opened from arc defaults to all machines, can pick either and marks a partial view when arc goes away (ADR 0213)", async () => {
   test.setTimeout(180_000)
   // arc has a Codex account with limits; this machine has none.
   const { page, composer } = await onArc([TITLE], arcWithLimits)
@@ -655,7 +655,7 @@ test("Usage shares a journal filter between Tokens and Cost, never with the same
   await expect(shared).toHaveAttribute("aria-pressed", "true")
 })
 
-test("Usage counts a copied journal once and both continuations, with the same totals in the bar (ADR 0212)", async () => {
+test("Usage counts a copied journal once and both continuations, with the same totals in the bar (ADR 0213)", async () => {
   test.setTimeout(180_000)
   const timestamp = new Date(Date.now() - 15_000).toISOString()
   function answer(id: string, scale: number) {
