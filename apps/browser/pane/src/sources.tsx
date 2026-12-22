@@ -6,8 +6,7 @@ import { useRead } from "@banda/ui/hooks/use-read"
 import type { FindProps, MenuRow, Source } from "@banda/ui/module"
 import { paneOf } from "@banda/ui/pane"
 import { AppWindowIcon, GlobeIcon } from "lucide-react"
-import { isAddress, useAddressOf } from "./address"
-import { siteOf } from "./address"
+import { isAddress, siteOf, useAddressOf } from "./address"
 import { siteArgsOf, sitePane } from "./SitePane"
 
 export const webSource: Source = {

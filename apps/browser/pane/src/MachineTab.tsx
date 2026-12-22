@@ -7,9 +7,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { type Engine, type ProjectId, Refused } from "@banda/contract"
 import type { SeenTab } from "@banda/contract/browser"
-import type { ProjectFile } from "@banda/core/react"
+import type { ProjectFile, useMachineOf } from "@banda/core/react"
 import { MachineMark } from "@banda/ui/components/machine-icon"
-import type { At, Body, TabsProps } from "./BrowserPane"
+import type { Body, TabsProps } from "./BrowserPane"
 import { said, Watched } from "./MachineView"
 import { MachineSheet } from "./MachineTabs"
 import type { Tab } from "./tabs"
@@ -18,6 +18,10 @@ import { NotAWebAddress, webAddress } from "./Unopened"
 import { useWatch } from "./use-watch"
 import { YourFiles } from "./YourFiles"
 import { drives, leftFor, waits } from "./watching"
+
+/** A machine as the directory shows it: its name, and whether it is
+ * there. */
+type At = NonNullable<ReturnType<typeof useMachineOf>>["shown"]
 
 /** The shown tab as the Pane's body while it is a machine's; none while
  * it is the Person's. */
@@ -111,6 +115,8 @@ export function useMachineTab({
       told.driver) ||
     false
   const live = told.phase === "live"
+  const getting = told.phase === "getting"
+  const stop = () => there("browser.stop")
   // A phone's keyboard comes up only where the page takes text. A dialog
   // or a chooser over the page keeps the focus it took.
   const typing = () => {
@@ -149,7 +155,7 @@ export function useMachineTab({
     },
     step: go,
     loading: false,
-    icon: { state: undefined, getting: told.phase === "getting" },
+    icon: { state: undefined, getting },
     // Where a tab of the Person's has its lend: the machine this one is
     // open on, said once.
     mark: at && (
@@ -214,7 +220,7 @@ export function useMachineTab({
         onThread={onThread}
         onReload={() => go("reload")}
         onGone={() => tabs.onGone(tabs.args.shown)}
-        onStop={() => there("browser.stop")}
+        onStop={stop}
         onLet={() => there("browser.let_drive")}
         onSite={(question, answer) =>
           void said(answerSite(engine, project, question, answer))
@@ -231,9 +237,9 @@ export function useMachineTab({
       />
     ),
     watched: {
-      getting: told.phase === "getting",
+      getting,
       driven: driving !== false,
-      onStop: () => there("browser.stop"),
+      onStop: stop,
     },
     // It closes on its machine, as by its button, and not under an
     // Agent's hands.
