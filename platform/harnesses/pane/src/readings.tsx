@@ -11,6 +11,7 @@ import {
   type Source,
 } from "@banda/ui/hooks/use-live"
 import { useLimitsLive } from "@banda/ui/hooks/use-starts-on"
+import { MINUTE } from "@banda/ui/lib/words"
 import type { WidgetMachine } from "@banda/ui/module"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
@@ -133,12 +134,18 @@ export function limitsAcross(seen: Seen[]) {
   return { list, live, origins, warnings, missing }
 }
 
-function useCombined(seen: Seen[], period: Period | undefined, now: number) {
-  type Answer = Awaited<ReturnType<typeof combine>>
+function useCombined(
+  seen: Seen[],
+  others: readonly WidgetMachine[],
+  period: Period | undefined,
+  now: number
+) {
+  const here = seen[0]!.machine
   const [last, set] = useState<{
     period: Period
-    machines: Machine[]
-    answer: Answer
+    here: Machine
+    others: readonly WidgetMachine[]
+    answer: Awaited<ReturnType<typeof combine>>
   }>()
   useEffect(() => {
     if (!period || seen.length < 2) return
@@ -157,20 +164,29 @@ function useCombined(seen: Seen[], period: Period | undefined, now: number) {
     }
     let stopped = false
     void combine(journals, missing).then((answer) => {
-      if (!stopped)
-        set({ period, machines: seen.map((s) => s.machine), answer })
+      if (!stopped) set({ period, here, others, answer })
     })
     return () => {
       stopped = true
     }
-  }, [seen, period, now])
-  // A machine no longer in the Window, or a switch to one source, drops
-  // its answer immediately, even while the next read is outstanding.
+  }, [seen, here, others, period, now])
+  // The Window keeps the same sessions while picking a single machine.
+  // Show the last complete count on return while the new read runs,
+  // only within this minute and for exactly the same live machines.
+  if (!period || last?.period !== period || last.others !== others) return
   if (
-    !period ||
-    last?.period !== period ||
-    last.machines.length !== seen.length ||
-    last.machines.some((m, i) => m !== seen[i]!.machine)
+    last.here !== here &&
+    (last.here.engine !== here.engine ||
+      last.here.away !== here.away ||
+      !last.answer.usage ||
+      last.answer.missing.length ||
+      Math.abs(now - last.answer.usage.until) >= MINUTE ||
+      seen.some(
+        ({ reading }) =>
+          reading?.period !== period ||
+          reading.journal.state !== "ready" ||
+          !reading.journal.view.reading
+      ))
   )
     return
   return last.answer
@@ -225,7 +241,7 @@ export function useReadings(
       })),
     [targets, book]
   )
-  const joined = useCombined(seen, period, until)
+  const joined = useCombined(seen, machines, period, until)
   const observers = targets.map(
     (machine) =>
       !machine.away && (
