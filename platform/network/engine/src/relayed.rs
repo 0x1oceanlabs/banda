@@ -697,16 +697,9 @@ async fn tells(
         }
         let mut taken = None::<Keys>;
         let mut ordinary_only = false;
-        let current = |ordinary_only: bool| {
-            let mut now = keys();
-            if ordinary_only {
-                now.passes.clear();
-            }
-            now
-        };
         loop {
             changes.borrow_and_update();
-            let mut now = current(ordinary_only);
+            let mut now = keys().told_as(ordinary_only);
             if let Some(left) = now.passes_said(&mut passes_said) {
                 tracing::warn!("{left}");
             }
@@ -756,7 +749,7 @@ async fn tells(
                     // Try passes anew on the next connection.
                     if !now.passes.is_empty() && vouched::unread(&why) {
                         ordinary_only = true;
-                        now.passes.clear();
+                        now = now.told_as(true);
                         tracing::warn!("this relay does not take invitation passes yet");
                     }
                     // It may have kept it, or kept it late: what it holds is
@@ -785,7 +778,7 @@ async fn tells(
                         tokio::select! {
                             () = &mut again => break false,
                             changed = changes.changed() => {
-                                if changed.is_err() || current(ordinary_only) != now {
+                                if changed.is_err() || keys().told_as(ordinary_only) != now {
                                     break false;
                                 }
                             }

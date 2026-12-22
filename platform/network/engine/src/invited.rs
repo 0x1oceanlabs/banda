@@ -266,10 +266,10 @@ impl Paired {
 
     /// Holds for the device of `key` the invitation that `proof` proves
     /// on the connection the door gave `nonce`: its terms, whether this is
-    /// the first use, and its deadline. Refused where it proves none
-    /// that waits, or one another device used, or where the owner's own
-    /// device would use it first with less than a dial's time left: its
-    /// answer goes back by the pass, which the relay forgets on time.
+    /// the first use, and by when its answer goes, a dial's time before
+    /// the relay forgets the pass it goes back by. Refused where it proves
+    /// none that waits, or one another device used, or where the owner's
+    /// own device would use it first too late for that answer.
     pub(super) fn invited(
         &self,
         proof: &str,
@@ -294,15 +294,15 @@ impl Paired {
         let one = (invitations.iter_mut()).find(|one| one.until > now && proves(one));
         let one = one.ok_or_else(refused)?;
         let first = one.used_by.is_none();
-        let answer = crate::relayed::DIALS_WITHIN.as_millis() as i64;
-        if first && one.holds.owners(self.0.owner) && one.until <= now + answer {
+        let answer_by = one.until - crate::relayed::DIALS_WITHIN.as_millis() as i64;
+        if first && one.holds.owners(self.0.owner) && answer_by <= now {
             return Err(refused());
         }
         if one.used_by.as_deref().is_some_and(|used| used != key) {
             return Err(refused());
         }
         one.used_by = Some(key.to_owned());
-        Ok((one.holds.clone(), first, one.until))
+        Ok((one.holds.clone(), first, answer_by))
     }
 
     /// The secret of the invitation told by `id`, for `person`, who made
@@ -406,7 +406,7 @@ impl Paired {
         answer: oneshot::Sender<Result<Came, Refusal>>,
     ) -> Result<(), Refusal> {
         let key = add.key.clone();
-        let (holds, first, until) = self.invited(proof, nonce, &key)?;
+        let (holds, first, answer_by) = self.invited(proof, nonce, &key)?;
         // The owner's own device is told to the relay, a member's not yet.
         let told = holds.owners(self.0.owner);
         let paired = self.clone();
@@ -427,7 +427,7 @@ impl Paired {
             });
             let device = (device.await).unwrap_or_else(|error| Err(internal(error)));
             if device.is_ok() && told {
-                paired.relay_knows(&key, until).await;
+                paired.relay_knows(&key, answer_by).await;
             }
             // Its device went before it heard: a member's is taken back.
             // An owner's stays, and its pass with it until its time is
@@ -1047,14 +1047,7 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let owner = PersonId::new();
         let paired = Paired::open(state.path(), owner).unwrap();
-        let told = || {
-            paired
-                .vouches()
-                .passes
-                .into_iter()
-                .map(|(key, _)| key)
-                .collect::<Vec<_>>()
-        };
+        let told = || paired.vouches().pass_keys();
         let mut vouching = paired.vouching();
         let (_, secret, _) = paired.invite(None, owner, None, None).unwrap();
         vouching.changed().await.unwrap();
@@ -1106,14 +1099,7 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let owner = PersonId::new();
         let paired = Paired::open(state.path(), owner).unwrap();
-        let told = || {
-            paired
-                .vouches()
-                .passes
-                .into_iter()
-                .map(|(key, _)| key)
-                .collect::<Vec<_>>()
-        };
+        let told = || paired.vouches().pass_keys();
         let (_, secret, _) = paired.invite(None, owner, None, None).unwrap();
         let pass = pass_of(&secret);
         let phone = || holding(asking(1, "Phone", "AAAA-0001"), &secret);
