@@ -521,23 +521,20 @@ pub fn back(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<()
     Ok(())
 }
 
-/// Whether `thread` is closed for everyone, until it is reopened (#3425):
-/// a side chat as the Task it is of is, which runs that Task's session.
+/// Whether `thread` is closed for everyone, until it is reopened (#3425).
 pub fn is_closed(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    Ok(closed(archived_as_task(sql, thread)?))
+    Ok(closed(store::archived(sql, thread)?))
 }
 
-/// Whether `thread` takes a message, or is put off or run again: not
-/// one closed for everyone, nor a side chat of one, until it is reopened
-/// (#3425).
+/// Whether `thread` takes a message, or is put off or run again: not one
+/// closed for everyone, nor a side chat of one, which would run its
+/// session, until it is reopened (#3425).
 pub fn open(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    Ok(crate::rules::archive::open(archived_as_task(sql, thread)?)?)
-}
-
-/// How `thread` is archived for everyone, or the Task it is a side chat of.
-fn archived_as_task(sql: &Connection, thread: ThreadId) -> Result<Option<Archived>, Error> {
-    let task = store::sides::of(sql, thread)?.unwrap_or(thread);
-    store::archived(sql, task)
+    let task = store::sides::of(sql, thread)?;
+    for one in std::iter::once(thread).chain(task) {
+        crate::rules::archive::open(store::archived(sql, one)?)?;
+    }
+    Ok(())
 }
 
 /// When `thread` was archived for everyone in it, or for `person` alone.

@@ -2339,12 +2339,20 @@ impl Agents {
     async fn archive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {
         // The kernel lets an Agent through only in a trusted Project.
         let caller = marks::caller(&call);
+        let (project, thread, close) = (call.project().id(), ask.thread, ask.close);
         call.command(move |tx| {
             // Whether two Persons wrote in it, which a close asks (#3425).
             let shared = ask.close && rings::shared(tx.sql(), ask.thread)?;
             marks::archive(tx, caller, ask, shared)
         })
-        .await
+        .await?;
+        // Closed, its session goes, and what its Harness would go on with by
+        // itself with it; once it is reopened, its next message picks the
+        // session up again (#3425).
+        if close {
+            self.live.forget_thread(project, thread).await;
+        }
+        Ok(())
     }
 
     async fn unarchive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {
