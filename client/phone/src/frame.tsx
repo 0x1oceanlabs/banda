@@ -7,6 +7,7 @@
  * `tasks.ts` and `screens.ts` say and hold no rule of their own.
  */
 import type { ProjectId } from "@banda/contract"
+import { NEW } from "@banda/contract/one"
 import {
   type ComponentRef,
   type ReactNode,
@@ -48,6 +49,7 @@ import { start } from "./start"
 import {
   type Chose,
   asListed,
+  canStart,
   missing,
   onSwipe,
   second,
@@ -439,7 +441,7 @@ function Tasks({
   // Until the first message has an answer, even New in the Inbox
   // must not redirect that message or its retry to another Project.
   const [sending, setSending] = useState(false)
-  const into = sending ? undefined : startsIn(reached, beside)
+  const canOpen = !sending && reached.some(canStart)
   return (
     // The screens side by side, paged by the system's own scroll: a swipe
     // left anywhere goes to the next, as the window's columns lie.
@@ -512,12 +514,15 @@ function Tasks({
             </Pressable>
             {reached.some(({ projects }) => projects.length) ? (
               <Pressable
-                disabled={!into}
-                accessibilityState={{ disabled: !into }}
-                style={!into && styles.off}
+                disabled={!canOpen}
+                accessibilityState={{ disabled: !canOpen }}
+                style={!canOpen && styles.off}
                 accessibilityLabel={startSaid.title}
                 accessibilityRole="button"
                 onPress={() => {
+                  if (!canOpen) return
+                  // Read after the old box has closed and saved its text.
+                  const into = startsIn(reached, beside, !!drafts.of(NEW))
                   if (!into) return
                   setChose(into)
                   setFront(1)

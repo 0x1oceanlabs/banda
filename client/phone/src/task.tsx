@@ -267,7 +267,10 @@ export const Task = memo(function Task({
     : [row?.in, machine].filter(Boolean).join(" · ")
   /** The Project a Task being started is in, by its name. */
   const projects = its?.projects ?? []
-  const { named, canPick } = projectOf(projects, starts)
+  const { named, canPick } = projectOf(
+    projects,
+    "starts" in second ? second : undefined
+  )
 
   const styles = useStyles()
   const look = useLook()
@@ -448,7 +451,7 @@ export const Task = memo(function Task({
                         <View style={styles.apart} />
                       ) : null}
                       <PickerItem
-                        selected={id === starts}
+                        selected={id === named?.id}
                         label={name}
                         pick={() =>
                           pick({ machine: second.machine, starts: id })
