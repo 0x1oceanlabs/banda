@@ -44,7 +44,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   enter that snapshot. During the first turn the session starts empty.
   If the last reply came from another account, `rewinding::side_fork_point`
   checks that the same session arrived on the current account (`Moved::Same`)
-  before using that reply as its fork point.
+  before using that reply as its fork point. When the session travels
+  again before the next turn, `to_machine::arrival` keeps the account that
+  actually ran the turn.
   Without a named reply, session evidence or Harness support for a fork,
   `effects` opens an independent session. Its first successful ordinary
   prompt reads `handoff::beside` through the Task's last ended turn, `side_at`.

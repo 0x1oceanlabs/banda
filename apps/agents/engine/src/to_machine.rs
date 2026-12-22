@@ -572,8 +572,16 @@ fn arrival(
     if pending.hand.is_none()
         && let Some(owed) = rows.own("arrival")
     {
-        let owed: Arrived = serde_json::from_str(owed)?;
+        let mut owed: Arrived = serde_json::from_str(owed)?;
         if pending.from == pending.to && owed.divider.1 == pending.to {
+            return Ok(owed);
+        }
+        // A session can travel again before a turn runs. The last reply
+        // still belongs to the original account, including when a side
+        // chat forks it here. A round trip needs no account divider.
+        if !owed.shown && owed.divider.1 == pending.from && owed.divider.2 == Moved::Same {
+            owed.divider.1 = pending.to;
+            owed.shown = owed.divider.0 == owed.divider.1;
             return Ok(owed);
         }
         if owed.history.is_some() {
