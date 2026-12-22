@@ -4349,7 +4349,7 @@ async fn a_task_closed_for_everyone_stays_closed_until_reopened() {
     }
 
     // It takes no message, hers nor the owner's, in words that say it is
-    // reopened first; a Later and an Edit are refused it too.
+    // reopened first; a Later, an Edit and a side chat are refused it too.
     let refused = hers("agents.send", json!({ "task": task, "text": "still?" })).await;
     assert_eq!(
         refused["error"]["message"],
@@ -4361,6 +4361,9 @@ async fn a_task_closed_for_everyone_stays_closed_until_reopened() {
     let first = &owner("agents.task", json!({ "thread": task }))["ok"]["turns"][0]["id"];
     let edit = refuses("agents.may_rewind", json!({ "turn": first }));
     assert_eq!(edit["error"]["code"], "conflict", "{edit}");
+    // Nor does its session, by a side chat.
+    let side = refuses("agents.side_chat", json!({ "thread": task }));
+    assert_eq!(side["error"]["code"], "conflict", "{side}");
     // Closed again, nothing is written; a viewer is refused a Close.
     assert!(owner("agents.archive", closes.clone())["error"].is_null());
     let mut viewer = comes_in_as(&engine, "viewer", "Vic").await;
