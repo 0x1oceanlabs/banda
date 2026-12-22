@@ -253,7 +253,7 @@ pub(super) async fn turn(
             );
             parent.report(sub, &sub.launch, &receipt)?;
         }
-        let started = format!("started-{}", sub.n);
+        let started = format!("started-{}-{}", std::process::id(), sub.n);
         parent.says_itself("Started it in the background.", Some(started))?;
     }
     let mut said = Vec::new();
@@ -282,7 +282,8 @@ pub(super) async fn turn(
         parent.wait(&wait, true)?;
     }
     let reply = format!("The sub-agents said: {}.", said.join("; "));
-    parent.says_itself(&reply, background.map(|sub| format!("reply-{}", sub.n)))?;
+    let id = background.map(|sub| format!("reply-{}-{}", std::process::id(), sub.n));
+    parent.says_itself(&reply, id)?;
     if let Some(sub) = subs.iter().find(|sub| after(sub)).cloned() {
         let parent = parent.clone();
         *then = Some(Box::pin(async move {
