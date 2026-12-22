@@ -98,7 +98,8 @@ turn (ADR 0183, decision 9). A refused Undo restores nothing for
 that Task and leaves the other cards alone.
 
 A closed Task opens from Archive for reading. Only Reopen in its Thread
-brings it back, so its row offers no Unarchive.
+brings it back, so its row offers no Unarchive. Move to Project is
+available again after Reopen.
 
 The Arcs' folder stands above every place there (ADR 0187, decision 6;
 #2742, rows 78, 90 and 91): a line an Arc, an `arc` block each, the main
