@@ -1,0 +1,31 @@
+# Of a branch, never of main (#5224): what a published Banda asks of the
+# network, on a machine thrown away after, with made-up data.
+name: probe-desktop
+on:
+  push:
+    branches: ["probe/cloud-what-leaves"]
+    paths: ["probe/desktop.sh", ".github/workflows/probe-desktop.yml"]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: macos-15, as: mac }
+          - { on: windows-2025, as: win }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: bash probe/desktop.sh ${{ matrix.as }} "$HOME/probe-out"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sealed-${{ matrix.as }}
+          path: ~/probe-out/sealed
+          retention-days: 3

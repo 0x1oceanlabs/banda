@@ -5,12 +5,13 @@ places reports go to are answered here: the run's data is made up."""
 import json, os, subprocess, time
 from mitmproxy import http
 
-OUT = open("/root/probe/flows.jsonl", "a", buffering=1)
+P = os.environ.get("PROBE", "/root/probe")
+OUT = open(P + "/flows.jsonl", "a", buffering=1, encoding="utf8")
 OWNERS = {}
 
 def phase():
     try:
-        return open("/root/probe/phase").read().strip()
+        return open(P + "/phase").read().strip()
     except OSError:
         return "?"
 
@@ -28,7 +29,26 @@ def chain(pid):
         pid = parent
     return said
 
+def owner_by_psutil(port):
+    import psutil
+    for one in psutil.net_connections("tcp"):
+        if one.laddr and one.laddr.port == port and one.pid and one.pid != os.getpid():
+            said, who = [], psutil.Process(one.pid)
+            while who and len(said) < 8:
+                try:
+                    said.append(" ".join(who.cmdline())[:300] or who.name())
+                    who = who.parent()
+                except psutil.Error:
+                    break
+            return said
+    return []
+
 def owner(port):
+    if not os.path.isdir("/proc/self"):
+        try:
+            return owner_by_psutil(port)
+        except Exception as error:
+            return [f"unknown: {type(error).__name__}"]
     said = subprocess.run(["ss", "-Htnp", f"sport = :{port}"], capture_output=True, text=True).stdout
     for line in said.splitlines():
         if "pid=" in line:

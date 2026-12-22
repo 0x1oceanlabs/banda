@@ -4,10 +4,12 @@ name: probe
 on:
   push:
     branches: ["probe/cloud-what-leaves"]
+    paths: ["probe/run.sh", "probe/setup.sh", ".github/workflows/probe.yml"]
 permissions:
   contents: read
 jobs:
   linux:
+    if: ${{ !contains(github.event.head_commit.message, 'desktop only') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     strategy:

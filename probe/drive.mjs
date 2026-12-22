@@ -1,7 +1,7 @@
 // The window, driven as a Person does (#5224): node drive.mjs <step>...
 import { chromium } from "playwright-core"
 import { writeFileSync } from "node:fs"
-const out = "/root/probe"
+const out = process.env.PROBE ?? "/root/probe"
 const browser = await chromium.connectOverCDP("http://127.0.0.1:9222")
 const page = browser.contexts().flatMap((c) => c.pages()).find((p) => !/^(devtools|https?:..example)/.test(p.url()))
 const shot = async (name) => {
