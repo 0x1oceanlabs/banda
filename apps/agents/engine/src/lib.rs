@@ -1579,24 +1579,14 @@ impl Agents {
             };
             let asked = cards::asked(sql, &listing, author.agent())?;
             let unread = arcs::unread(sql, reader, queued::waiting_by(sql)?)?;
+            let arcs = (unread, reader.person());
             let arc = wakes::reading(sql, author.agent())?;
-            // Who wrote is asked only of a Task its reader may close, were
-            // two Persons in it (#3425).
-            let mut shared = std::collections::HashSet::new();
-            if manages == Some(true) && !short {
-                for thread in threads.iter().filter(|thread| thread.closable()) {
-                    if rings::shared(sql, thread.thread.id)? {
-                        shared.insert(thread.thread.id);
-                    }
-                }
-            }
-            Ok((
-                threads,
-                went,
-                (unread, reader.person()),
-                asked,
-                (arc, shared),
-            ))
+            // Who wrote is asked only where its reader may close (#3425).
+            let shared = match manages == Some(true) && !short {
+                true => rings::shared_of(sql, &threads)?,
+                false => Default::default(),
+            };
+            Ok((threads, went, arcs, asked, (arc, shared)))
         };
         let (at, (mut threads, went, arcs, asked, (arc, shared))) =
             call.project().view(listed).await?;
