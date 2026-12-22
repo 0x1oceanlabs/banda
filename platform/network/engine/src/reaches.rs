@@ -138,6 +138,28 @@ impl Reaches {
         reach
     }
 
+    /// The hold's own dial has been dropped. A signed removal heard
+    /// over its ssh forward also stops ordinary dials on the other
+    /// roads. A cancelled dial can restore a welcome from before the
+    /// hello. Leave another dial or a newer welcome alone.
+    pub(crate) fn revoked_by_ssh(&self, at: At, asked: Instant, why: String) -> Option<Reach> {
+        let held = self.0.held.lock().unwrap();
+        if held.get(&at).is_some_and(|state| {
+            matches!(state.reach, Reach::Connecting)
+                || state.live_since.is_some_and(|since| since >= asked)
+        }) {
+            return None;
+        }
+        Some(self.keep(
+            held,
+            at,
+            Reach::Refused {
+                code: banda_kernel::Code::Revoked,
+                why,
+            },
+        ))
+    }
+
     /// A connection to `at` was closed with `GONE`: away, for `why`,
     /// unless the door refused this device or a new go has started.
     /// That go alone says how it ended, or puts the old state back.

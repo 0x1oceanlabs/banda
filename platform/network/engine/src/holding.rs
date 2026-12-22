@@ -374,9 +374,20 @@ impl Holding {
         };
         let went = match went {
             Went::Go(went) => went,
-            Went::Ssh(came) => {
+            Went::Ssh(Came::Live { line, session }) => {
                 self.left = None;
-                return self.live_by_ssh(record, came, &machine, why).await;
+                return self.live_by_ssh(record, line, session, &machine, why).await;
+            }
+            Went::Ssh(Came::Revoked { asked, why }) => {
+                self.left = None;
+                // The concurrent go was dropped before we got here.
+                // Publish the same refusal to the window and to a
+                // retry with a new invitation at the same address.
+                let dialler = &self.paired.0.dialler;
+                let reach = dialler.reaches.revoked_by_ssh(self.at, asked, why)?;
+                dialler.refused(&self.at).await;
+                self.say(Held::of(reach.clone()));
+                return self.wait(record, Some(&machine), Some(&reach)).await;
             }
         };
         // What the last road left is kept for this go's road where it went
@@ -455,7 +466,8 @@ impl Holding {
     async fn live_by_ssh(
         &mut self,
         record: &mut Record,
-        Came { line, session }: Came,
+        line: Line,
+        session: Box<dyn Welcomed>,
         went: &Machine,
         why: &mut Option<String>,
     ) -> Option<Came> {
@@ -932,18 +944,11 @@ async fn ends(line: &mut Option<Line>) -> i32 {
 /// (`network.shown`).
 async fn says_there(session: &mut dyn Welcomed) -> Result<Said, String> {
     let asked = tokio::time::timeout(PINGS_EVERY, session.ask("network.shown", json!({})));
-    let shown: ShownRoads = match asked.await {
-        Ok(Ok(answer)) => serde_json::from_value(answer).map_err(|error| error.to_string())?,
-        Ok(Err(refusal)) => {
-            return Err(refusal.map_or_else(|| "no answer".to_owned(), |no| no.message));
-        }
-        Err(_) => return Err("no answer in time".to_owned()),
-    };
-    let here = shown.machines.into_iter().find(|one| one.here);
-    Ok(Said {
-        door: here.and_then(|here| here.doors.into_iter().next()),
-        relay: shown.relay,
-    })
+    match asked.await {
+        Ok(Ok(answer)) => Said::from_shown(answer).map_err(|error| error.to_string()),
+        Ok(Err(refusal)) => Err(refusal.map_or_else(|| "no answer".to_owned(), |no| no.message)),
+        Err(_) => Err("no answer in time".to_owned()),
+    }
 }
 
 /// This device's record here, watched: what it keeps, and its members.
@@ -964,25 +969,6 @@ impl Record {
         self.members.mark_unchanged();
         changed
     }
-}
-
-/// What a hold reads of `network.shown` there: the machine's own row's
-/// doors, and its relay. Nothing else, so a field or a kind a later
-/// Banda says there does not keep it from reading these.
-#[derive(Deserialize)]
-struct ShownRoads {
-    #[serde(default)]
-    machines: Vec<ShownRow>,
-    #[serde(default)]
-    relay: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct ShownRow {
-    #[serde(default)]
-    here: bool,
-    #[serde(default)]
-    doors: Vec<String>,
 }
 
 /// The team `machine` is reached as, by the device it is there.
@@ -1684,6 +1670,70 @@ mod tests {
             paired.0.holds.lock().unwrap().is_empty(),
             "nothing left held"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_ssh_removal_supersedes_the_old_welcome_restored_by_a_cancelled_dial() {
+        let reaches = crate::going::Reaches::default();
+        let live = Reach::Live { road: Road::Door };
+        reaches.set(at(), live.clone());
+        let pending = reaches.going(at(), Attempt::Normal).unwrap();
+        tokio::time::advance(Duration::from_secs(3)).await;
+        let asked = Instant::now();
+        assert!(
+            reaches
+                .revoked_by_ssh(at(), asked, "late".to_owned())
+                .is_none()
+        );
+        drop(pending);
+        assert_eq!(reaches.of(&at()), Some(live));
+        let heard = reaches.revoked_by_ssh(at(), asked, "removed".to_owned());
+        assert!(matches!(
+            heard,
+            Some(Reach::Refused {
+                code: Code::Revoked,
+                ..
+            })
+        ));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_removal_on_the_ssh_forward_stops_all_roads_until_a_retry() {
+        let roads = Arc::new(Roads::default());
+        let (_dir, paired, _, _) = here(roads.clone(), None);
+        let (said, mut hears) = watch::channel(Held::of(Reach::Connecting));
+        let mut hold = holding(&paired, said, mpsc::channel(1).1);
+        let reaches = &paired.0.dialler.reaches;
+        reaches.set(
+            at(),
+            Reach::Away {
+                why: "no relay".to_owned(),
+            },
+        );
+        let asked = Instant::now();
+        let came = Came::Revoked {
+            asked,
+            why: "removed".to_owned(),
+        };
+        let task = tokio::spawn(async move { hold.once(&mut None, Some(came)).await });
+        let refused = heard(&mut hears, |held| {
+            matches!(held.reach, Reach::Refused { .. })
+        })
+        .await;
+        assert_eq!(reaches.of(&at()), Some(refused.reach.clone()));
+        tokio::time::sleep(WAITS_LONG).await;
+        let go = |retry| paired.go(None, host(), Seed([1; 32]), retry);
+        assert_eq!(go(false).await.unwrap().reach, Some(refused.reach));
+        assert!(roads.asked.lock().unwrap().is_empty());
+        let live = Reach::Live { road: Road::Door };
+        assert_eq!(go(true).await.unwrap().reach, Some(live.clone()));
+        assert!(task.await.unwrap().is_none());
+        assert!(
+            reaches
+                .revoked_by_ssh(at(), asked, "late".to_owned())
+                .is_none()
+        );
+        assert_eq!(reaches.of(&at()), Some(live));
     }
 
     #[tokio::test(start_paused = true)]

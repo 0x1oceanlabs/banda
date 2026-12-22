@@ -1114,6 +1114,15 @@ async fn a_window_brings_a_machine_by_ssh_and_is_held_there_while_it_is_heard() 
         found.stdout.is_empty().then_some(())
     });
     assert!(gone.is_some(), "the line outlives its window");
+
+    // #5056. The door now says the window was removed. Its signed
+    // answer stands when the login cannot pair the window again.
+    arc.banda(&["devices", "remove", device["id"].as_str().unwrap()]);
+    let brings = Hearing::of(&here, "network.bring", &ask, Duration::from_secs(60));
+    let refused = brings.until("refused");
+    assert_eq!(refused["host_key"], arc.host_key(), "{refused}");
+    assert_eq!(paired_by_ssh(&here), 2);
+    assert_eq!(refused["reach"]["code"], "revoked", "{refused}");
 }
 
 /// #3352: a machine only ssh reaches is made one network with this one on

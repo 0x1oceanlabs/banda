@@ -510,6 +510,8 @@ impl Paired {
         port: u16,
     ) -> Result<Box<dyn Welcomed>, Gone> {
         let mut by = self.as_device(doors, machine, seed);
+        // A login can learn the new ID before this member has its log.
+        by.catching_up = self.awaiting_log(machine).then_some(self);
         let at = format!("127.0.0.1:{port}");
         let roads = [(Road::Ssh, at.as_str())];
         let went = first_road(&roads, &mut by);
@@ -1704,6 +1706,10 @@ mod tests {
 
         #[async_trait]
         impl super::Hello for Again {
+            async fn line(&self, _: &str) -> Option<Box<dyn Pipe>> {
+                Some(pipe())
+            }
+
             async fn tailnet(&self, by: &str) -> Option<Box<dyn Pipe>> {
                 // The door that answered the new invitation changed.
                 let at = if !self.restarted && self.came.lock().unwrap().is_empty() {
@@ -1725,7 +1731,13 @@ mod tests {
             }
         }
 
-        for (signed, reboot) in [(false, false), (true, false), (false, true), (true, true)] {
+        for (signed, reboot, ssh) in [
+            (false, false, false),
+            (true, false, false),
+            (false, true, false),
+            (true, true, false),
+            (true, false, true),
+        ] {
             let (state, here) = machine();
             let (_there, there) = machine();
             let owner = Owner::machine();
@@ -1844,12 +1856,23 @@ mod tests {
                 handed.relay = Some("https://relay.example".to_owned());
                 active.hand(owner, old, vec![handed.clone()]).unwrap();
             }
+            let line = || active.line_as(doors.as_ref(), &handed, &seed, 9);
+            if ssh {
+                // The SSH login knows the new ID. The stale log
+                // cannot yet confirm that it belongs to this key.
+                assert!(line().await.is_err());
+                assert_eq!(active.paired_as(&key, None), Some(old));
+            }
             *doors.log.lock().unwrap() = Some(serde_json::json!(there.entries()));
-            let tried = active
-                .go(None, host.clone(), seed.clone(), true)
-                .await
-                .unwrap();
-            assert_eq!(tried.reach, Some(Reach::Live { road: Road::Door }));
+            if ssh {
+                assert!(line().await.is_ok());
+            } else {
+                let tried = active
+                    .go(None, host.clone(), seed.clone(), true)
+                    .await
+                    .unwrap();
+                assert_eq!(tried.reach, Some(Reach::Live { road: Road::Door }));
+            }
             assert_eq!(active.paired_as(&key, None), Some(new));
             assert_eq!(doors.came.lock().unwrap().last(), Some(&new));
             // Only the hand naming the new id at a member comes back.

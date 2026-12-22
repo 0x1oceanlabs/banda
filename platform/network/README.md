@@ -563,7 +563,11 @@ Person's gesture (`start`), which stands until it was live; one that
 went otherwise is started. A door
 that knows the window no more, or by another id since the two became one
 network (#3352), pairs it once more by the login. A host key another row
-proved is refused: the window has one key at every door. Its word is
+proved is refused: the window has one key at every door. If the door
+confirms a removal and ssh also refuses, the window keeps the signed
+removal so it can take a fresh invitation. The door can sign the same
+answer over the ssh forward. A pairing conflict from the login alone
+cannot confirm a removal (#5056). Its word is
 `Held`'s, with Tailscale's sign-in link while ssh waits for it
 (`sign_in`) and `stopped`. Each ssh of `bring` waits ten minutes for that
 sign-in, the line's too: once it is live, the hold's own pings, not
