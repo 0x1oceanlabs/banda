@@ -60,14 +60,21 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Only its ID is kept (`agents_items.side_question`). The store checks
   that the Question belongs to this Task. The Agent reads the open card's
   words as a quote, without the draft or an answer. A side chat is deleted
-  with its Task. A move between Projects here takes every side chat with it
-  (`to_project::move_task`). The whole set must be at rest and unchanged
-  for departure or rollback. Links between members stay local. An unused
-  tab whose source session is gone takes the history up to its own cutoff
-  in a fresh session. The move's final word releases the queues
-  the move held (`writer::arrived`). A move to another machine still
-  leaves the chats as Tasks here (`to_project::leave_sides`). In the
-  window it is the Pane `agents.side` (`thread/SidePane.tsx`), the Task's
+  with its Task. A move to another Project or machine takes every side
+  chat with it. `to_project::group` collects the Task first. A departure
+  or a give-back checks all the original rows and the set of tabs, then
+  takes the Task out last. Links between members stay local. The final
+  acknowledgement releases only the queues the move held (`writer::arrived`).
+  Between machines, `to_machine/protocol.rs` defines version 4 of the
+  move and exchanges pieces of the archive. `to_machine.rs` stages and
+  checks one archive for the group. Each tab keeps its own attachments,
+  account and session. A pending fork can use the Task's journal if it
+  landed. Without its session the tab starts fresh with the same bounded
+  history as above.
+  Only the Task gets the Person's message for the move. A handoff reads
+  only ended turns. A retry compares the group already there, including
+  the last message by insertion order, without replacing files or journals.
+  In the window it is the Pane `agents.side` (`thread/SidePane.tsx`), the Task's
   own drawn under another kind, which the item action `agents.side.open`
   opens in the Task's Group: from the card's +, its menus and `/side`.
   When a side turn ends, `writer::end` posts one notice in its Task.

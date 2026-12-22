@@ -65,11 +65,16 @@ Roma chose on 2026-12-21, each by a Question:
    The notice starts no turn and answers no Question.
 
 5. **It goes with its Task.** A Task is deleted with its side chats, once
-   they rest. A move to another Project here takes all its side chats
-   together (#5015). If one changes during the move, all stay. A tab still
-   waiting to fork may go with the very session it will fork, since its
-   Task takes that session along. A move to another machine still leaves
-   them here as Tasks named after it until the machine move carries them.
+   they rest. All its side chats travel with it to another Project
+   (#5015) or machine (#5026). If a tab changes during the move, the
+   original group stays. A copy that has gone on also stays. A tab still
+   waiting to fork can go with the session its Task takes. When a session
+   cannot travel, the tab uses the history in decision 1.
+
+   Two machines must agree to carry the whole group before moving it
+   (ADR 0125). One move has one acknowledgement, one Copy where the Task
+   needs one, and one record of the landing for the whole group. Only the
+   Task receives the Person's words for the move.
 
 ## What it costs
 

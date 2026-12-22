@@ -53,7 +53,7 @@ pub use turns::{
     any_ongoing, every_thread, forget_turns, goes_on, last_failed, ongoing_threads, queued,
     queued_word, told_since,
 };
-pub(crate) use turns::{before_prompt, ended_items};
+pub(crate) use turns::{appended_message, before_prompt, ended_items};
 use views::marks_at;
 pub use views::{Marks, cleared, hidden, later, laters, marks_of, seen};
 pub use waits::{

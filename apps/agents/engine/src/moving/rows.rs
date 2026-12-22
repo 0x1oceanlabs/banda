@@ -131,12 +131,21 @@ impl<'de> Deserialize<'de> for ThreadRows {
 /// What gives the copy of a move back ([`super::came`]): the Project it is of, and its rows as they were
 /// written, to tell whether it went on since.
 #[derive(Serialize, Deserialize)]
-pub struct Came {
-    pub from: ProjectId,
-    pub rows: ThreadRows,
-    /// Whether its Person's words for the move landed with it (#4779).
-    #[serde(default)]
-    pub words: bool,
+#[serde(untagged)]
+pub enum Came {
+    /// Exactly as written, including the notice and any message which
+    /// the Person might edit before the move is given back.
+    Together {
+        from: ProjectId,
+        members: Vec<(ThreadId, ThreadRows)>,
+    },
+    /// A landing from before version 4, kept for up to one day.
+    Earlier {
+        from: ProjectId,
+        rows: ThreadRows,
+        #[serde(default)]
+        words: bool,
+    },
 }
 
 /// `table` as it is compared where its Person's `words` for a move
@@ -213,6 +222,36 @@ impl ThreadRows {
                 .with_own_or_none("stands", None)
                 .with_own_or_none("said", None)
         }))
+    }
+
+    /// The artefact names the Task and its side chats. Check those names
+    /// against the rows themselves before inserting them. The tables have
+    /// already been checked when reading the rows.
+    pub fn belongs_to(
+        &self,
+        id: ThreadId,
+        parent: Option<ThreadId>,
+        shape: &[(String, Vec<String>)],
+    ) -> bool {
+        use rusqlite::types::Value;
+        let id = Value::Text(id.to_string());
+        let parent = parent.map_or(Value::Null, |id| Value::Text(id.to_string()));
+        self.0.len() == shape.len()
+            && self.0.iter().zip(shape).all(|(table, (name, columns))| {
+                if table.table != name || &table.columns != columns {
+                    return false;
+                }
+                if table.table == "agents_threads" {
+                    let [own] = table.rows.as_slice() else {
+                        return false;
+                    };
+                    return table.at("id").is_some_and(|at| own[at] == id)
+                        && table.at("side_of").is_some_and(|at| own[at] == parent);
+                }
+                table
+                    .at("thread")
+                    .is_none_or(|at| table.rows.iter().all(|row| row[at] == id))
+            })
     }
 
     /// Writes the rows in another Project's store, in the order they were
@@ -456,6 +495,7 @@ impl ThreadRows {
         mut self,
         from: Option<&str>,
         here: Option<&str>,
+        moving: &[ThreadId],
     ) -> Result<ThreadRows, Error> {
         use rusqlite::types::Value;
         for table in &mut self.0 {
@@ -491,7 +531,9 @@ impl ThreadRows {
                 false => "from",
             };
             let named = body.get_mut(key).and_then(serde_json::Value::as_object_mut);
-            named.is_some_and(|named| named_anew(named, "machine", from, here))
+            named.is_some_and(|named| {
+                !travels(named, moving) && named_anew(named, "machine", from, here)
+            })
         });
         Ok(self)
     }
@@ -531,8 +573,7 @@ impl ThreadRows {
     /// `here`: a message the Task sent a Task of the Project it left names
     /// that Project, and one to a Task of this one names none, as one it
     /// sends now does ([`named_anew`], #3960). The keys are
-    /// [`crate::sent::SentTo`]'s. A local recipient travelling in the
-    /// same move is local there too.
+    /// [`crate::sent::SentTo`]'s.
     pub fn in_project(
         mut self,
         left: (ProjectId, &str),
@@ -550,13 +591,7 @@ impl ThreadRows {
             else {
                 return false;
             };
-            if !to.contains_key("project")
-                && let Some(id) = to.get("thread").and_then(serde_json::Value::as_str)
-                && id.parse::<ThreadId>().is_ok_and(|id| moving.contains(&id))
-            {
-                return false;
-            }
-            if !named_anew(to, "project", Some(&left_id), Some(&here)) {
+            if travels(to, moving) || !named_anew(to, "project", Some(&left_id), Some(&here)) {
                 return false;
             }
             match to.contains_key("project") {
@@ -769,6 +804,16 @@ pub fn keep_images(sql: &Connection, images: &[ImageRow]) -> Result<(), Error> {
         ])?;
     }
     Ok(())
+}
+
+/// A local recipient who goes with the sender needs no other address.
+fn travels(named: &serde_json::Map<String, serde_json::Value>, moving: &[ThreadId]) -> bool {
+    !named.contains_key("project")
+        && !named.contains_key("machine")
+        && named
+            .get("thread")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|id| id.parse::<ThreadId>().is_ok_and(|id| moving.contains(&id)))
 }
 
 /// Whether `named`, another Task a row of a moved Task names, names its

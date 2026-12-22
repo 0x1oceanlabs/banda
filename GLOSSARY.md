@@ -192,7 +192,7 @@ _Avoid_: prompt, approval request.
 A conversation in a tab beside a Task that stays out of the Task's chat.
 The Agent starts with a fork of the Task's session or, when it cannot
 fork, a selection of its history. A side chat has no Task of its own and
-is deleted with its Task (ADR 0209).
+moves with its Task and is deleted with it (ADR 0209).
 _Avoid_: fork (that is a Task of its own), sub-agent.
 
 **Sub-agent**:

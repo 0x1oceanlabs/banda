@@ -26,19 +26,26 @@ fn expire(tx: &Tx<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// Keeps that `thread` lands as move `id`, as `came`; with none, from
-/// another Project of this machine, it is given back no more. How it came
-/// by an earlier move goes: that one's give-back, come late, is not its.
-pub fn keep(tx: &mut Tx<'_>, id: Uuid, thread: ThreadId, came: Option<&Came>) -> Result<(), Error> {
-    let (sql, now, id) = (tx.sql(), tx.now(), id.to_string());
+/// A give-back can beat the landing to this machine. Check before
+/// installing files, then once more in the transaction that keeps it.
+pub fn may_land(sql: &Connection, id: Uuid) -> Result<(), Error> {
     let given_back = sql.query_row(
         "SELECT EXISTS (SELECT 1 FROM agents_landed WHERE id = ?1 AND thread IS NULL)",
-        params![id],
+        params![id.to_string()],
         |row| row.get::<_, bool>(0),
     )?;
     if given_back {
         return Err(Refusal::conflict("The Task stayed where it was.").into());
     }
+    Ok(())
+}
+
+/// Keeps that `thread` lands as move `id`, as `came`; with none, from
+/// another Project of this machine, it is given back no more. How it came
+/// by an earlier move goes: that one's give-back, come late, is not its.
+pub fn keep(tx: &mut Tx<'_>, id: Uuid, thread: ThreadId, came: Option<&Came>) -> Result<(), Error> {
+    may_land(tx.sql(), id)?;
+    let (sql, now, id) = (tx.sql(), tx.now(), id.to_string());
     expire(tx)?;
     sql.execute(
         "DELETE FROM agents_landed WHERE thread = ?1",

@@ -155,12 +155,3 @@ pub(crate) fn link(
     )?;
     Ok(())
 }
-
-/// Leaves the side chat as a Task of its own when its Task moves.
-pub(crate) fn detach(sql: &Connection, side: ThreadId, title: &str) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET side_of = NULL, side_at = NULL, side_history = NULL, title = ?2 WHERE id = ?1",
-        params![side, format!("{TITLE}: {title}")],
-    )?;
-    Ok(())
-}
