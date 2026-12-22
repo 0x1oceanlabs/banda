@@ -253,7 +253,10 @@ PR.
   none), held at `tiling.toml`'s `heights`, and Ctrl+Alt+Up and Down step
   the tile in focus (`tileStep`). Every Pane of every workspace stays
   mounted, so coming back to a Task reuses it. Only the Panes in
-  sight draw. With no room for two sides every Pane is a tab, the
+  sight draw. The card sizes its grid tracks directly. The `tile-focused`,
+  `tile-selected` and `tabs-focused` variants in Banda UI target only the
+  controls that change, so a key need not restyle the whole Thread (#5092).
+  With no room for two sides every Pane is a tab, the
   Thread first. Shift+Enter on a Task opens it in its own window on the
   desktop or in a browser tab (`pane.pop-out`, #4263). On a phone
   "Open beside" (`pane.beside`) adds its Thread to the current card
