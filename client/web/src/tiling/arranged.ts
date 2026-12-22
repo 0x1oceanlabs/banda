@@ -16,15 +16,13 @@ import { keptOf, type Plan } from "./arrange"
 import { apply } from "./engine"
 import { focused, type Workspaces } from "./model"
 
-/** The one toast an Arrange says itself in: the next one takes its place. */
-const ARRANGED = "workspaces.arranged"
-
 /** Where Ctrl+Z is the focus's own: a field, or a program, as in a
  * terminal. */
 const OWN_UNDO = `${FIELDS},${IN_PROGRAM}`
 
-/** What undoes the Arrange the toast shows, while it shows. */
-let shown: (() => void) | undefined
+/** Arrange updates the toast on screen. Once it leaves, Sonner can still
+ * dismiss its ID on a later frame, so the next toast needs a fresh ID. */
+let shown: { id: string | number; moved: boolean } | undefined
 
 /** The seed of a run that is only tried: what it makes is never kept, so
  * it takes no ID of its own (ADR 0088, decision 11). */
@@ -49,24 +47,24 @@ export function sayArranged(
   workspaces: Workspaces,
   plan: Plan
 ): Plan {
-  if (!moves(workspaces, plan)) {
-    shown = undefined
-    toast("Already arranged by Project", { id: ARRANGED, action: undefined })
-    return plan
-  }
+  const moved = moves(workspaces, plan)
   const undo = () => {
-    if (shown === undo) unarrange(tiling)
+    if (shown === current) unarrange(tiling)
   }
   const gone = () => {
-    if (shown === undo) shown = undefined
+    if (shown === current) shown = undefined
   }
-  shown = undo
-  toast("Arranged by Project", {
-    id: ARRANGED,
-    action: { label: "Undo", onClick: undo },
-    onDismiss: gone,
-    onAutoClose: gone,
-  })
+  const id = toast(
+    moved ? "Arranged by Project" : "Already arranged by Project",
+    {
+      id: shown?.id,
+      action: moved ? { label: "Undo", onClick: undo } : undefined,
+      onDismiss: gone,
+      onAutoClose: gone,
+    }
+  )
+  const current = { id, moved }
+  shown = current
   return plan
 }
 
@@ -74,8 +72,8 @@ export function sayArranged(
  * Project, the Pane in front still in front, as Arrange brings it along;
  * a refusal, as they changed since, shows the engine's words. */
 export function unarrange(tiling: Pick<Tiling, "change">): void {
+  if (shown) toast.dismiss(shown.id)
   shown = undefined
-  toast.dismiss(ARRANGED)
   tiling.change((workspaces) => ({
     command: { method: "workspaces.unarrange", params: {} },
     want: focused(workspaces)?.id,
@@ -89,5 +87,5 @@ export function unarrange(tiling: Pick<Tiling, "change">): void {
 export function undoesNow(): boolean {
   const at = document.activeElement
   const editing = at instanceof HTMLElement && at.isContentEditable
-  return shown !== undefined && !editing && !at?.closest(OWN_UNDO)
+  return shown?.moved === true && !editing && !at?.closest(OWN_UNDO)
 }

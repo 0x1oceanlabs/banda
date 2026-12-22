@@ -271,7 +271,10 @@ PR.
   commands with `formerKeys` still run by ID, outside the menu.
   The same three `keysTo` entries the look reads tell `window/keys.ts`
   how to take keys from a still running older engine. Undo keeps its
-  shortcut while the toast offers it. A retired ⌘ key stays free even
+  shortcut while the toast offers it. A second Arrange updates the same
+  toast while visible. After Undo, a fresh ID keeps the old toast's
+  delayed dismissal from taking the next Undo with it.
+  A retired ⌘ key stays free even
   where it would also run a Ctrl shortcut on a Mac. Settings identifies
   a binding by its scope and key, even within an inline table (#5050).
   The arrows go between Agent and panel and
