@@ -1,0 +1,83 @@
+---
+import Page from "@/layouts/Page.astro"
+import Heart from "@/components/Heart.astro"
+---
+
+<Page>
+  <section class="chapter">
+    <div class="wrap duo">
+      <div>
+        <div class="kicker">Agents　 /　 A clean break</div>
+        <h1 class="headline">
+          Switch agents.
+          <br /> Keep the thread.
+        </h1>
+        <p class="intro">
+          Ask Claude Code to build a page. Let Codex take the next turn. Your
+          files stay in the Project and Banda keeps the conversation.
+        </p>
+        <div class="acts">
+          <a class="pill" href="/#try">
+            Try switching <span aria-hidden="true">→</span>
+          </a>
+          <a class="goa" href="/docs/acp/">
+            Add an ACP agent <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+      <div class="illustration">
+        <Heart />
+      </div>
+    </div>
+  </section>
+  <div class="wrap reading">
+    <section>
+      <h2>What carries over?</h2>
+      <div>
+        <p>
+          The new agent starts its own session. Banda passes it a selection of
+          the conversation history. The original conversation stays in Banda.
+        </p>
+        <p>
+          Before switching, consider which part of the work you’re comfortable
+          sharing with a different provider.
+        </p>
+        <a class="goa" href="/data/">
+          See the data path <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </section>
+    <section>
+      <h2>Who can join?</h2>
+      <div>
+        <p>
+          Claude Code and Codex have built-in adapters. You can also use
+          Antigravity, Grok Build or another agent that speaks the Agent Client
+          Protocol (ACP). Install and sign in on the machine that runs the Task.
+        </p>
+        <a class="goa" href="/docs/acp/">
+          Connect an ACP agent <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </section>
+    <section>
+      <h2>Two at once?</h2>
+      <div>
+        <p>
+          Start a second Task. Keep a draft in one Pane and ask another agent to
+          review it in a second Pane. Give one agent the edits so the two don’t
+          overwrite each other.
+        </p>
+        <a class="goa" href="/workspace/">
+          See the workspace <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </section>
+  </div>
+  <div class="wrap onward">
+    <h2 class="headline">Pick a computer.</h2>
+    <a class="pill" href="/machines/">
+      Explore machines <span aria-hidden="true">→</span>
+    </a>
+  </div>
+</Page>

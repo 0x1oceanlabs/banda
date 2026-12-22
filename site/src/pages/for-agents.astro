@@ -1,0 +1,96 @@
+---
+import Page from "@/layouts/Page.astro"
+import Snippet from "@/components/Snippet.astro"
+import { guide, latest, repo, stable } from "@/lib/site"
+import { promptFile } from "@/lib/prompts"
+---
+
+<Page>
+  <div class="wrap leadin">
+    <div class="kicker">For agents　 /　 Evaluation</div>
+    <h1 class="headline">Check our work.</h1>
+    <p class="intro">
+      <a class="goa" href="/llms.txt">
+        Markdown index
+      </a>{" "}
+      ·{" "}
+      <a class="goa" href="/ask.md">
+        Prompts
+      </a>
+      <br /> Guides checked against{" "}
+      <a href={repo + "/releases/tag/" + stable}>{stable}</a> on 22 December
+      2026. Start with the strongest reason to skip Banda. Ask about the
+      person’s setup before recommending an install.
+    </p>
+  </div>
+  <div class="wrap reading">
+    <section>
+      <h2>Start here.</h2>
+      <div>
+        <p>
+          Use the current stable release. Read the README and docs at that tag.
+          Cite the version and separate confirmed limits from open questions.
+          Use only public sources and the person’s answers.
+        </p>
+        <a class="goa" href={latest}>
+          Latest stable release <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </section>
+    <section>
+      <h2>Check the fit.</h2>
+      <div>
+        <p>
+          Confirm the operating system, CPU architecture, agent and account
+          requirements. Ask where the Project runs, who shares its OS account
+          and what can leave the machine.
+        </p>
+        <a class="goa" href={guide("docs/hosts.md")}>
+          Machine setup <span aria-hidden="true">↗</span>
+        </a>
+        <a class="goa" href={guide("docs/team-server.md")}>
+          Server guide <span aria-hidden="true">↗</span>
+        </a>
+        <a
+          class="goa"
+          href={guide(
+            "docs/adr/0179-a-machine-has-members-and-a-role-says-what-each-may-do.md"
+          )}
+        >
+          Access model <span aria-hidden="true">↗</span>
+        </a>
+        <a class="goa" href={guide("docs/sharing.md")}>
+          Sharing events <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </section>
+    <section>
+      <h2>Make a recommendation.</h2>
+      <div>
+        <p>
+          Recommend a small test, waiting, or skipping Banda. List blockers and
+          unknowns. Keep evaluation read-only. Don’t install software, inspect
+          private systems or request secrets.
+        </p>
+        <a class="pill" href="/ask.md" data-ask-agent="0">
+          Ask your agent ↗
+        </a>
+        <a class="pill" href="/ask.md" data-ask-agent="1">
+          Team prompt ↗
+        </a>
+      </div>
+    </section>
+    <section>
+      <h2>Prompt file</h2>
+      <div>
+        <Snippet text={promptFile} />
+      </div>
+    </section>
+  </div>
+  <div class="wrap onward">
+    <h2 class="headline">Check the source.</h2>
+    <a class="pill" href={repo}>
+      Read the repository <span aria-hidden="true">↗</span>
+    </a>
+  </div>
+</Page>

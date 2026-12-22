@@ -1,0 +1,27 @@
+---
+import {
+  body,
+  legs,
+  extras,
+  eyeKind,
+  stillEyes,
+  eyeWhites,
+  pupils,
+  type GangState,
+} from "../lib/paint"
+interface Props {
+  state: GangState
+}
+const { state } = Astro.props
+const eyes = eyeKind(state)
+---
+
+<Fragment
+  set:html={legs(5) + body(state) + extras(state, true) + stillEyes(eyes)}
+/>
+{eyes === "open" && (
+  <>
+    <Fragment set:html={eyeWhites(4)} />
+    <g class="look" set:html={pupils()} />
+  </>
+)}

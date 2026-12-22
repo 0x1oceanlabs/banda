@@ -1,0 +1,134 @@
+---
+import Page from "@/layouts/Page.astro"
+import Snippet from "@/components/Snippet.astro"
+import { guide, latest, repo } from "@/lib/site"
+---
+
+<Page>
+  <div class="wrap leadin">
+    <div class="kicker">Install　 /　 Apache 2.0</div>
+    <h1 class="headline">
+      Get your gang
+      <br /> together.
+    </h1>
+    <p class="intro">
+      Pick the machine you’re on. Install an agent there too, and sign in if it
+      needs an account.
+    </p>
+  </div>
+  <div class="wrap installation">
+    <div class="filters" hidden role="group" aria-label="Operating system">
+      <button type="button" class="minibtn">
+        macOS
+      </button>
+      <button type="button" class="minibtn">
+        Linux
+      </button>
+      <button type="button" class="minibtn">
+        Windows
+      </button>
+      <button type="button" class="minibtn">
+        Team server
+      </button>
+    </div>
+    <div class="installbody">
+      <h2>Apple silicon · Homebrew</h2>
+      <Snippet text={"brew install --cask 0x1oceanlabs/banda/banda"} />
+      <p>
+        The build is signed ad hoc and isn’t notarized. The cask removes the
+        quarantine flag. Open Banda in Applications.
+      </p>
+    </div>
+    <div class="installbody">
+      <h2>Linux x64 · AppImage</h2>
+      <p>
+        Download the x86_64 AppImage from the latest release. You’ll need FUSE
+        3. In the download folder, run the following commands.
+      </p>
+      <Snippet
+        text={"chmod +x ./banda-*-x86_64.AppImage\n./banda-*-x86_64.AppImage"}
+      />
+      <a class="pill" href={latest} data-file="-x86_64.AppImage">
+        <span data-file-name>Linux x64 release</span>{" "}
+        <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+    <div class="installbody">
+      <h2>Windows x64 · Installer</h2>
+      <p>
+        Download the x64 .exe from the latest release and run it as your user.
+        The installer is unsigned. SmartScreen may warn and Smart App Control
+        can block it.
+      </p>
+      <a class="pill" href={latest} data-file="-x64.exe">
+        <span data-file-name>Windows x64 release</span>{" "}
+        <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+    <div class="installbody">
+      <h2>Linux with systemd · x86_64 or arm64</h2>
+      <p>
+        Review the shared account and access model before setting up the engine
+        on a headless server.
+      </p>
+      <a class="pill" href="/teams/">
+        Check the fit <span aria-hidden="true">→</span>
+      </a>
+      <a class="goa" href={guide("docs/team-server.md")}>
+        Server instructions <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+  </div>
+  <div class="wrap extras">
+    <a class="goa" href={repo + "/releases"}>
+      All releases <span aria-hidden="true">↗</span>
+    </a>
+    <a class="goa" href={guide("README.md#install-it")}>
+      Startup and updates <span aria-hidden="true">↗</span>
+    </a>
+  </div>
+  <div class="wrap onward">
+    <h2 class="headline">Got it open?</h2>
+    <a class="pill" href="/docs/first-task/">
+      Make your first Task <span aria-hidden="true">→</span>
+    </a>
+  </div>
+  <script>
+    import { selectPanel } from "../lib/panels"
+    // Each download goes to the file itself, once GitHub has said which
+    // files the Latest release holds: their names carry the version. Until
+    // then, and where GitHub does not answer, it goes to the release's page.
+    const downloads =
+      document.querySelectorAll<HTMLAnchorElement>("[data-file]")
+    fetch("https://api.github.com/repos/0x1oceanlabs/banda/releases/latest")
+      .then((answer) => (answer.ok ? answer.json() : undefined))
+      .then(
+        (
+          release:
+            | { assets?: { name: string; browser_download_url: string }[] }
+            | undefined
+        ) => {
+          for (const link of downloads) {
+            const end = link.dataset.file!
+            const file = release?.assets?.find(
+              (asset) =>
+                /^banda-\d/.test(asset.name) && asset.name.endsWith(end)
+            )
+            if (!file) continue
+            link.href = file.browser_download_url
+            link.querySelector("[data-file-name]")!.textContent = file.name
+          }
+        }
+      )
+      .catch(() => {})
+
+    selectPanel(
+      ".installbody",
+      /windows/i.test(navigator.userAgent)
+        ? 2
+        : /linux/i.test(navigator.userAgent)
+          ? 1
+          : 0
+    )
+  </script>
+</Page>

@@ -1,0 +1,77 @@
+---
+import Page from "@/layouts/Page.astro"
+import MiniSite from "@/components/MiniSite.astro"
+import Snippet from "@/components/Snippet.astro"
+---
+
+<Page>
+  <div class="wrap leadin">
+    <div class="kicker">Docs　 /　 First Task</div>
+    <h1 class="headline">Hello, Potato.</h1>
+    <p class="intro">
+      Make your computer a personal homepage. Keep it as a single file you can
+      open offline.
+    </p>
+  </div>
+  <div class="wrap splitguide">
+    <div>
+      <MiniSite />
+    </div>
+    <div>
+      <h2>Start small.</h2>
+      <p>
+        Use a new empty folder. Open it as a Project in Banda. Start a Task with
+        an agent you’ve installed and signed in to on that machine.
+      </p>
+      <a class="goa" href="/install/">
+        Installation guide <span aria-hidden="true">→</span>
+      </a>
+    </div>
+  </div>
+  <div class="wrap reading">
+    <section>
+      <h2>01　Give it a job.</h2>
+      <div>
+        <Snippet
+          text={
+            "Make a one-file personal homepage for a computer named Potato. Draw a smiling old monitor in SVG. Use no external resources. Save only index.html in this empty folder. Show me the file and explain how to open it. Do not publish it."
+          }
+        />
+      </div>
+    </section>
+    <section>
+      <h2>02　Open the result.</h2>
+      <div>
+        <p>
+          Inspect the new file. Open index.html in a browser. Disconnect from
+          the internet and reload it. The drawing should still be there.
+        </p>
+      </div>
+    </section>
+    <section>
+      <h2>03　Switch agents.</h2>
+      <div>
+        <p>
+          If you have another agent configured, select it in the same Task.
+          Check that you’re comfortable sharing the selected history with its
+          provider, then try this follow-up.
+        </p>
+        <Snippet
+          text={
+            "Keep the name and drawing. Add a night sky to the same file. Keep it self-contained."
+          }
+        />
+        <p>
+          Review the change and reopen the page. Yours will look different from
+          our example.
+        </p>
+      </div>
+    </section>
+  </div>
+  <div class="wrap onward">
+    <h2 class="headline">Try the example.</h2>
+    <a class="pill" href="/#try">
+      Open the demo <span aria-hidden="true">→</span>
+    </a>
+  </div>
+</Page>

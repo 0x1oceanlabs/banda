@@ -21,3 +21,10 @@ Explain who can connect, whose AI account runs each task and what could leave th
 Use only public sources and our answers. Don’t inspect systems, request secrets, install anything or change settings.`,
   },
 ]
+
+export const promptFile =
+  [
+    "# Ask your agent",
+    "Copy one prompt into the agent you use.",
+    ...prompts.map(({ label, text }) => "## " + label + "\n\n" + text),
+  ].join("\n\n") + "\n"

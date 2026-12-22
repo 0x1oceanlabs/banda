@@ -1,15 +1,52 @@
 ---
 import Analytics from "@vercel/analytics/astro"
 import "../styles/site.css"
-
-interface Props {
-  title: string
-  description: string
-  /** The body's class: the home page draws its own wall. */
-  bodyClass?: string
+import "../styles/gallery.css"
+import Header from "../components/Header.astro"
+import Footer from "../components/Footer.astro"
+import AskAgent from "../components/AskAgent.astro"
+import PaintBox from "../components/PaintBox.astro"
+import { pages } from "../lib/site"
+const path = Astro.url.pathname.replace(/\/?$/, "/")
+const { title, description } = pages[path as keyof typeof pages]
+const url = new URL(path, Astro.site)
+const image = new URL("/social.png", url)
+const docs = path.startsWith("/docs/")
+const schema =
+  path === "/"
+    ? {
+        "@type": "SoftwareApplication",
+        name: "Banda",
+        operatingSystem: "macOS, Linux, Windows",
+        applicationCategory: "DeveloperApplication",
+        downloadUrl: new URL("/install/", url),
+        license: "https://www.apache.org/licenses/LICENSE-2.0",
+      }
+    : { "@type": docs ? "TechArticle" : "WebPage", name: title }
+const crumbs = [
+  ["Banda", "/"],
+  ...(docs && path !== "/docs/" ? [["Docs", "/docs/"]] : []),
+  [title, path],
+]
+const graph = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { ...schema, url, description, image },
+    ...(path === "/"
+      ? []
+      : [
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: crumbs.map(([name, href], i) => ({
+              "@type": "ListItem",
+              position: i + 1,
+              name,
+              item: new URL(href!, url),
+            })),
+          },
+        ]),
+  ],
 }
-
-const { title, description, bodyClass } = Astro.props
 ---
 
 <!doctype html>
@@ -20,9 +57,22 @@ const { title, description, bodyClass } = Astro.props
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
-    <!-- Banda's dark theme is the `dark` class (theme.css): the site
-         follows the system's. Before the first paint, so it never flashes. -->
+    <link rel="canonical" href={url} />
+    <link
+      rel="alternate"
+      type="text/markdown"
+      href={new URL("index.md", url)}
+    />
+    <link rel="sitemap" href="/sitemap.xml" />
+    <meta property="og:type" content={docs ? "article" : "website"} />
+    <meta property="og:site_name" content="Banda" />
+    <meta property="og:url" content={url.href} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={image.href} />
+    <meta property="og:image:alt" content="Banda — Get your gang together." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json" set:html={JSON.stringify(graph)} />
     <script is:inline>
       const dark = matchMedia("(prefers-color-scheme: dark)")
       const follow = () =>
@@ -31,10 +81,14 @@ const { title, description, bodyClass } = Astro.props
       dark.addEventListener("change", follow)
     </script>
   </head>
-  <body class:list={["min-h-dvh antialiased", bodyClass]}>
-    <slot />
-    <!-- Vercel Web Analytics (ADR 0133): a visit counted with no cookie
-         and nothing that names the visitor. -->
+  <body class="min-h-dvh antialiased gallery">
+    <PaintBox />
+    <Header />
+    <main>
+      <slot />
+    </main>
+    <Footer />
+    {["/", "/teams/", "/data/", "/for-agents/"].includes(path) && <AskAgent />}
     <Analytics />
   </body>
 </html>

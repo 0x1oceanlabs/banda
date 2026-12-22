@@ -64,7 +64,7 @@
   /* A document's own page in the window's browser: white. */
   --paper: #ffffff;
 
-  --page-pad: clamp(16px, 4.4vw, 64px);
+  --page-pad: clamp(20px, 5vw, 68px);
   --page-max: 1312px;
 }
 
