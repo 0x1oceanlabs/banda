@@ -80,8 +80,10 @@ dismissal of the first group's toast leaves the next one alone (#5111).
 Where the Task's host offers `can.close`, Archive (S) takes the Task out
 of the reader's own list. Close for everyone is a separate menu item with
 no key (#3425). Undo remembers whose archive to take back, even for
-several cards at once. Undo of Close names its command ID. Only once
-the host confirms the same Close does the Window restore the card,
+several cards at once. Undo of Close names its command ID. On a
+host with Close, Undo of an ordinary archive asks for that kind even
+if the card has since gained a personal mark. For every kind, the
+Window waits for the host to accept Undo before restoring the card,
 its pin or its Later (#5081). After the hosts reply, the cards that
 were in front open in reverse order of removal. The first is in front
 again even if another machine answered last. Restoring Later keeps the
@@ -89,9 +91,8 @@ card open and offers no second Undo. A scheduled retry names only
 the failed turn the Person chose (#5101). A host without that parameter
 refuses the retry. The Window reports it and never retries a different
 turn (ADR 0183, decision 9). A refused Undo restores nothing for
-that Task and leaves the other cards alone. Even Undo of a plain
-Archive waits on a host that supports Close. Someone may have closed
-the Task since the Window last heard of it.
+that Task and leaves the other cards alone.
+
 A closed Task opens from Archive for reading. Only Reopen in its Thread
 brings it back, so its row offers no Unarchive.
 

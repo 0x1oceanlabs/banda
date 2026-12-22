@@ -509,7 +509,8 @@ const archive: ItemAction = {
   args: {
     ...itemArgs({
       archived: { flag: "true archives it, false brings it back" },
-      scope: "mine for a personal archive, everyone for Close or Reopen",
+      scope:
+        "mine for a personal archive, everyone for Close or Reopen, plain to undo an ordinary archive",
       closeId: "the command ID of this Close or the Close to undo",
     }),
     required: ["archived"],
@@ -531,7 +532,16 @@ const archive: ItemAction = {
       (scope !== "everyone" || typeof closeId !== "string")
     )
       return
-    if (scope !== undefined && scope !== "mine" && scope !== "everyone") return
+    if (scope === "plain") {
+      // A newer personal archive or Close is not what Undo meant.
+      if (
+        archived ||
+        listed.archived === "mine" ||
+        listed.archived === "closed"
+      )
+        return
+    } else if (scope !== undefined && scope !== "mine" && scope !== "everyone")
+      return
     if (
       scope === "everyone" &&
       archived &&

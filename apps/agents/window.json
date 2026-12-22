@@ -925,7 +925,7 @@
           },
           "scope": {
             "type": "string",
-            "description": "mine for a personal archive, everyone for Close or Reopen"
+            "description": "mine for a personal archive, everyone for Close or Reopen, plain to undo an ordinary archive"
           },
           "closeId": {
             "type": "string",

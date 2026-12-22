@@ -60,6 +60,9 @@ export function archivedOf(
   const slept = sleepOf(listed, now)
   // Remember whose archive it was. The row can change before Undo.
   const scope = closeId ? "everyone" : may(listed, "close") ? "mine" : undefined
+  // Only hosts with Close can check a plain archive (#5081). Name it
+  // even when a different mark appears while the action is routed.
+  const undo = scope ?? (listed.can?.close === undefined ? undefined : "plain")
   return {
     project,
     listed,
@@ -71,7 +74,7 @@ export function archivedOf(
         does: "archive",
         args: {
           archived: false,
-          ...(scope && { scope }),
+          ...(undo && { scope: undo }),
           ...(closeId && { closeId }),
         },
       },
@@ -175,17 +178,12 @@ export function toldArchived(
             if (reply) run(action.id, target, reply)
             else run(action.id, target)
           }
-          if (one.closeId || (!one.scope && listed.can?.close !== undefined)) {
-            // A stale row may still show our Archive or Close after
-            // another Person closed the Task. Wait for the host (#5081).
-            take(steps[0]!, (accepted) => {
-              if (accepted) for (const step of steps.slice(1)) take(step)
-              returned(one, accepted)
-            })
-          } else {
-            for (const step of steps) take(step)
-            returned(one, true)
-          }
+          // A refused restore must leave the pin, Later and card alone,
+          // including for a personal mark or an older host (#5081).
+          take(steps[0]!, (accepted) => {
+            if (accepted) for (const step of steps.slice(1)) take(step)
+            returned(one, accepted)
+          })
         }
       },
     },
