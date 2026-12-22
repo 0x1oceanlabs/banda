@@ -1307,14 +1307,14 @@ mod tests {
         );
         reaches.set(at, relay.clone());
         tokio::time::advance(Duration::from_secs(5)).await;
-        assert_eq!(reaches.ended(at, away()), away());
+        assert_eq!(reaches.ended(at, away(), false), away());
         assert_eq!(reaches.waits_until(&at), waits(1));
         // A connection made there ends the wait, and its count stands.
         reaches.opened(&at);
         assert_eq!(reaches.waits_until(&at), None);
         reaches.set(at, relay.clone());
         tokio::time::advance(Duration::from_secs(5)).await;
-        reaches.ended(at, away());
+        reaches.ended(at, away(), false);
         assert_eq!(reaches.waits_until(&at), waits(2), "held short twice");
         // A move to another road holds anew: the door that drops soon
         // after a relay that held a minute still counts on.
@@ -1322,7 +1322,7 @@ mod tests {
         tokio::time::advance(HELD_LONG).await;
         reaches.set(at, door.clone());
         tokio::time::advance(Duration::from_secs(5)).await;
-        reaches.ended(at, away());
+        reaches.ended(at, away(), false);
         assert_eq!(reaches.waits_until(&at), waits(4));
         // A go from a road that held a minute counts anew.
         reaches.set(at, Reach::Live { road: Road::Relay });
@@ -1336,14 +1336,23 @@ mod tests {
             why: "This device was removed from this machine.".to_owned(),
         };
         reaches.set(at, refused.clone());
-        assert_eq!(reaches.ended(at, away()), refused);
+        assert_eq!(reaches.ended(at, away(), false), refused);
+        assert_eq!(reaches.ended(at, away(), true), refused);
         // A transport closing may be heard on either side of the
         // door's own signed goodbye. It never replaces that refusal.
         reaches.gone(at, "closed");
         assert_eq!(reaches.of(&at), Some(refused.clone()));
+        // A late GONE from that connection cannot end another go,
+        // even one cancelled before it heard the door's answer.
+        let trial = reaches.going(at, true).unwrap();
+        reaches.gone(at, "closed");
+        assert_eq!(reaches.of(&at), Some(Reach::Connecting));
+        drop(trial);
+        assert_eq!(reaches.of(&at), Some(refused.clone()));
+        assert_eq!(reaches.waits_until(&at), None);
         reaches.set(at, Reach::Live { road: Road::Relay });
         reaches.gone(at, "closed");
-        assert_eq!(reaches.ended(at, refused.clone()), refused);
+        assert_eq!(reaches.ended(at, refused.clone(), false), refused);
         assert_eq!(reaches.waits_until(&at), None);
     }
 

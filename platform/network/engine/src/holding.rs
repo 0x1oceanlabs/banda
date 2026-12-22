@@ -480,10 +480,12 @@ impl Holding {
             *why = Some(dropped.clone());
         }
         let reaches = &self.paired.0.dialler.reaches;
-        let reach = reaches.ended(self.at, ended);
-        // Gone to again at once: its away is not said, and its why goes
-        // with the next go.
-        let anew = self.anew && matches!(reach, Reach::Away { .. });
+        // An immediate change ends this road without a wait. It
+        // does not ask to retry through a refusal that comes before
+        // the next go, as a Person's gesture does.
+        let anew = std::mem::take(&mut self.anew);
+        let reach = reaches.ended(self.at, ended, anew);
+        let anew = anew && matches!(reach, Reach::Away { .. });
         let word = (!anew).then(|| Held::of(reach.clone()));
         (self.by_row).lost(word, since.elapsed(), own);
         if anew {
@@ -1181,6 +1183,76 @@ mod tests {
             "{doors:?}"
         );
         live.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_hold_after_a_record_change_inherits_no_away_or_wait() {
+        for gone in [false, true] {
+            let (_dir, paired, _, machine) = here(Arc::default(), Some("http://127.0.0.1:9"));
+            let mut held = unheard(&paired);
+            let reaches = &paired.0.dialler.reaches;
+            reaches.set(at(), Reach::Live { road: Road::Relay });
+            let mut record = held.record();
+            // The relay can already have said the old road was gone.
+            if gone {
+                reaches.gone(at(), "closed");
+                assert!(reaches.waits_until(&at()).is_some());
+            }
+            let changes = reaches.changes();
+            let mut why = None;
+            let ended = held.changed();
+            let next = held.lost(
+                &mut record,
+                ended,
+                Instant::now(),
+                &machine,
+                &mut why,
+                false,
+            );
+            assert!(next.await.is_none());
+            assert_eq!(why.as_deref(), Some("its record here changed"));
+            assert!(changes.has_changed().unwrap(), "the old road ended");
+            // A join replaces the hold before the next go on the old one.
+            // The same key goes at once, with no explicit retry.
+            assert_eq!(reaches.waits_until(&at()), None);
+            drop(reaches.going(at(), false).expect("no failure to wait for"));
+            assert_eq!(reaches.of(&at()), None, "no live road left either");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_changed_record_does_not_retry_over_a_signed_refusal() {
+        for early in [true, false] {
+            let roads = Arc::new(Roads::default());
+            let (_dir, paired, _, machine) = here(roads.clone(), None);
+            let mut held = unheard(&paired);
+            let mut record = held.record();
+            let mut why = None;
+            let mut before = machine.clone();
+            before.name = "before".to_owned();
+            let ended = held.changed();
+            let refused = Reach::Refused {
+                code: Code::Revoked,
+                why: "removed".to_owned(),
+            };
+            // A go there may hear the removal on either side of the change.
+            let reaches = &paired.0.dialler.reaches;
+            reaches.set(at(), Reach::Live { road: Road::Door });
+            if early {
+                reaches.set(at(), refused.clone());
+            }
+            let next = held.lost(&mut record, ended, Instant::now(), &before, &mut why, false);
+            assert!(next.await.is_none());
+            if !early {
+                reaches.set(at(), refused.clone());
+            }
+            let went = held.goes(&machine).await;
+            assert!(
+                roads.asked.lock().unwrap().is_empty(),
+                "dialled after removal"
+            );
+            assert!(matches!(went, Went::Go(Ok((reach, None))) if reach == refused));
+        }
     }
 
     /// #3352: as a record changes, as Add's hand changes it, a relay it

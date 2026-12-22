@@ -431,9 +431,10 @@ welcome, and ends refused where it refuses the device. A door that ends
 where a relay is there, however long it held, goes to the relay at once,
 with no away said. A machine that
 refused it is asked no more until the Person asks again. A change of
-this device's record about that machine ends its road with no wait: the
-next go goes at once, as the Person asking again does. It keeps no
-machine awake: a ping goes only while a session is open. Its right is
+this device's record about that machine ends its road with no wait.
+If a join replaces the hold before the next go, the replacement
+inherits neither the old live road nor an away for that change (#5045).
+It keeps no machine awake: a ping goes only while a session is open. Its right is
 Administer, and only this machine's window asks it (`here`).
 
 `kernel/tests/architecture.rs` holds that the engine implements no other
