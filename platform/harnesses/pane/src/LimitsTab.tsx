@@ -146,7 +146,9 @@ function AccountRows({
           </span>
         )}
         {machines && (
-          <span className="min-w-0 wrap-anywhere">{machines.join(", ")}</span>
+          <span className="w-24 shrink-0 wrap-anywhere">
+            {machines.join(", ")}
+          </span>
         )}
         <span className="wrap-anywhere">{missing}</span>
       </p>

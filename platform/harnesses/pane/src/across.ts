@@ -14,13 +14,17 @@ export type Machine = {
   away: boolean
 }
 
-export function machinesOf(engine: Engine, others: readonly WidgetMachine[]) {
+export function machinesOf(
+  engine: Engine,
+  others: readonly WidgetMachine[],
+  away: boolean
+): Machine[] {
   return [
     {
       key: "",
       name: THIS_COMPUTER[0]!.toUpperCase() + THIS_COMPUTER.slice(1),
       engine,
-      away: false,
+      away,
     },
     ...others.map(({ name, named, engine, away }) => ({
       key: name,
@@ -29,6 +33,18 @@ export function machinesOf(engine: Engine, others: readonly WidgetMachine[]) {
       away,
     })),
   ]
+}
+
+/** The engine rejects an interval ending in its future. Give every
+ * journal the same cutoff, allowing for the slowest reachable clock and
+ * the uncertainty of its last round trip. */
+export function commonUntil(machines: readonly Machine[], now: number) {
+  let skew = 0
+  for (const { engine, away } of machines) {
+    if (!away && engine.offset !== undefined)
+      skew = Math.min(skew, engine.offset - (engine.roundTrip ?? 0) / 2)
+  }
+  return Math.floor(now + skew)
 }
 
 /** The local Account ID can be the same on two unrelated machines. */
@@ -42,6 +58,7 @@ function overlaps(journals: Journal[]) {
   const sources = new Map<string, string>()
   const repeated = new Set<string>()
   for (const { machine, usage } of journals) {
+    if (!usage.reading) continue
     for (const { session, harness } of usage.rows) {
       if (!session) continue
       const id = idOn(machine, harness)
@@ -51,6 +68,40 @@ function overlaps(journals: Journal[]) {
     }
   }
   return repeated
+}
+
+// Between the index and its detail read, a source may change hands
+// without changing one counter. Match the original groups, including the
+// account that owns each. Floating-point addition may change order.
+function matches(index: UsageRow[], detail: UsageRow[]) {
+  const key = (row: UsageRow) =>
+    JSON.stringify([row.session, row.harness, row.day, row.model])
+  const groups = new Map<string, UsageRow[]>()
+  for (const row of detail) {
+    const id = key(row)
+    const group = groups.get(id)
+    if (group) group.push(row)
+    else groups.set(id, [row])
+  }
+  if (groups.size !== index.length) return false
+  for (const row of index) {
+    const rows = groups.get(key(row))
+    if (!rows) return false
+    const a = row.total
+    const b = totalOf(rows)
+    if (
+      a.requests !== b.requests ||
+      a.prompts !== b.prompts ||
+      a.unpriced !== b.unpriced ||
+      a.tokens.input !== b.tokens.input ||
+      a.tokens.output !== b.tokens.output ||
+      a.tokens.cache_read !== b.tokens.cache_read ||
+      a.tokens.cache_write !== b.tokens.cache_write ||
+      Math.abs(a.cost_usd - b.cost_usd) > 1e-9 * Math.max(1, a.cost_usd)
+    )
+      return false
+  }
+  return true
 }
 
 /** Two machines can have a common prefix and then each continue it.
@@ -79,22 +130,10 @@ async function records({ machine, usage }: Journal, shared: Set<string>) {
   ) {
     return "Could not verify journal copies"
   }
-  const whole = usage.rows.filter((row) => !keys.has(row.session!))
-  const rows = [...whole, ...detail.rows]
-  // A scan or a change of sources between reads must not turn a missing
-  // session into zero or add new records to an older snapshot.
-  const counted = totalOf(rows)
-  if (
-    counted.requests !== usage.total.requests ||
-    counted.prompts !== usage.total.prompts ||
-    counted.unpriced !== usage.total.unpriced ||
-    counted.tokens.input !== usage.total.tokens.input ||
-    counted.tokens.output !== usage.total.tokens.output ||
-    counted.tokens.cache_read !== usage.total.tokens.cache_read ||
-    counted.tokens.cache_write !== usage.total.tokens.cache_write
-  )
+  const selected = (row: UsageRow) => keys.has(row.session!)
+  if (!matches(usage.rows.filter(selected), detail.rows))
     return "Journals changed during the read"
-  return rows
+  return [...usage.rows.filter((row) => !selected(row)), ...detail.rows]
 }
 
 async function together(journals: Journal[], absent: string[]) {
@@ -179,13 +218,16 @@ export async function combine(journals: Journal[], missing: string[]) {
 export async function lastDay(
   engine: Engine,
   others: readonly WidgetMachine[],
-  now: number
+  now: number,
+  hereAway = false
 ) {
-  if (!others.length) return engine.call("harnesses.usage", {})
-  const { since, until } = spanOf("24h", now)
+  if (!others.length)
+    return hereAway ? undefined : engine.call("harnesses.usage", {})
+  const machines = machinesOf(engine, others, hereAway)
+  const { since, until } = spanOf("24h", commonUntil(machines, now))
   const missing: string[] = []
   const sources = await Promise.all(
-    machinesOf(engine, others).map(async (machine) => {
+    machines.map(async (machine) => {
       if (!machine.away) {
         try {
           const usage = await machine.engine.call("harnesses.usage", {

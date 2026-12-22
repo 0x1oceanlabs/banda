@@ -17,10 +17,7 @@
  *                    account's Emblem (`useHarnesses`)
  *         writtenIn  the look as the file says it (`look.ts`): on a new
  *                    one, read again
- *         picked     why the file refused a look the menu picked
- *         Here       whether the new window is drawn: there the look is
- *                    picked in Edit bar, which the card's end leads to,
- *                    and it has no menu of its own (#3926)
+ *         picked     why the file refused a look picked in Edit bar
  *         Slot       `limits.account`: what the modules put beside a
  *                    spent account, as Threads' "Move all"
  *   draws nothing until a Harness has a window; else the share spent of
@@ -34,8 +31,7 @@
  *         machine's first, then each other machine's under its name and
  *         icon, dim "as of 14:02" while it is away; usage over the last 24 hours on
  *         all machines, when the limits were read, and Usage →
- *   runs  `harnesses.limits.look` from the right click's menu;
- *         `harnesses.usage` from Usage →, which opens the Usage Pane
+ *   runs  `harnesses.usage` from Usage →, which opens the Usage Pane
  */
 import type { Limits, LimitsLook } from "@banda/contract/harnesses"
 import {
@@ -51,7 +47,7 @@ import { type Counted, lastDayWords } from "./usage"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useHarnesses } from "@banda/ui/hooks/use-harnesses"
 import { Emblem, emblemOf, type EmblemOf } from "@banda/ui/components/emblem"
-import { clock, useRun } from "@banda/core/react"
+import { clock, useMachines, useRun } from "@banda/core/react"
 import { WidgetFoot } from "@banda/ui/components/widget-foot"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { cn } from "@banda/ui/lib/utils"
@@ -117,6 +113,8 @@ function Theirs({
  * So for each other machine the Window shows. */
 export function LimitsWidget({ engine, machines }: WidgetProps) {
   const run = useRun()
+  const hereAway =
+    useMachines()?.find((m) => m.host === undefined)?.state === "away"
   const [round, setRound] = useState(0)
   const now = useNow(MINUTE)
   const live = useLimitsLive(engine, now + round)
@@ -136,20 +134,30 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   )
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string>()
-  const [usage, setUsage] = useState<Counted>()
+  const [last, setLast] = useState<{
+    engine: Engine
+    machines: readonly WidgetMachine[]
+    hereAway: boolean
+    usage?: Counted
+  }>()
+  const usage =
+    last?.engine === engine &&
+    last.machines === machines &&
+    last.hereAway === hereAway
+      ? last.usage
+      : undefined
   useEffect(() => {
     if (!open) return
     let stopped = false
-    setUsage(undefined)
-    void lastDay(engine, machines, Date.now())
-      .then((day) => {
-        if (!stopped) setUsage(day)
-      })
+    void lastDay(engine, machines, Date.now(), hereAway)
       .catch(() => undefined)
+      .then((usage) => {
+        if (!stopped) setLast({ engine, machines, hereAway, usage })
+      })
     return () => {
       stopped = true
     }
-  }, [engine, machines, open, now])
+  }, [engine, machines, open, now, hereAway])
   // The look written in harnesses.toml, from wherever: the engine reads the
   // file as it answers, so read again.
   const written = useLook(writtenIn, undefined)
@@ -178,10 +186,13 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   const { warn, look } = live.view
   // This machine's accounts first, then each other machine's, an account
   // once: the bar counts them all (ADR 0120, decision 5).
-  const [own = [], ...others] = onceOf([
-    live.view.limits,
-    ...machines.map((machine) => theirs.get(machine.name) ?? []),
-  ])
+  const [own = [], ...others] = onceOf(
+    [
+      live.view.limits,
+      ...machines.map((machine) => theirs.get(machine.name) ?? []),
+    ],
+    { away: [hereAway, ...machines.map((m) => m.away)] }
+  )
   const limits = [own, ...others].flat()
   const share = shareOf(limits, now)
   if (!share) return <>{followed}</>
@@ -193,11 +204,13 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
       onOpenChange={(opening) => {
         setOpen(opening)
         if (!opening) return
+        setLast(undefined)
         setError(undefined)
-        void engine
-          .call("harnesses.limits", { read: true })
-          .then(() => setRound((round) => round + 1))
-          .catch((error) => setError(problem(error)))
+        if (!hereAway)
+          void engine
+            .call("harnesses.limits", { read: true })
+            .then(() => setRound((round) => round + 1))
+            .catch((error) => setError(problem(error)))
         // Each machine reads its own, and says so in its own log; one
         // that is away keeps what it said.
         for (const machine of machines)
@@ -235,14 +248,23 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
       </PopoverTrigger>
       <PopoverContent className="max-h-[min(36rem,80vh)] w-[min(340px,calc(100vw-2rem))] gap-0 overflow-y-auto p-0">
         <PopoverTitle className="sr-only">Usage limits</PopoverTitle>
-        <Accounts
-          engine={engine}
-          limits={own}
-          room={room}
-          now={now}
-          warn={warn}
-          spent
-        />
+        {own.length > 0 && (
+          <div className={hereAway ? "opacity-60" : undefined}>
+            {hereAway && (
+              <p className="px-4 pt-3 text-meta text-muted-foreground">
+                This machine is away
+              </p>
+            )}
+            <Accounts
+              engine={engine}
+              limits={own}
+              room={room}
+              now={now}
+              warn={warn}
+              spent={!hereAway}
+            />
+          </div>
+        )}
         {machines.map((machine, i) =>
           others[i]?.length ? (
             <section

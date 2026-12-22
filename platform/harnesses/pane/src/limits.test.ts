@@ -196,6 +196,19 @@ test("a fresher successful reading keeps the first machine's account and leaves 
   ])
 })
 
+test("a cached limit stays on its own machine and never replaces an online copy", () => {
+  const online = { ...personal, email: "work@example.com" }
+  const cached = { ...work, email: online.email, read_at: now }
+  expect(onceOf([[online], [cached, codex]], { away: [false, true] })).toEqual([
+    [online],
+    [codex],
+  ])
+  expect(onceOf([[cached, codex], [online]], { away: [true, false] })).toEqual([
+    [codex],
+    [online],
+  ])
+})
+
 test("the hover line names each account under its Harness", () => {
   expect(tooltipOf([personal, work, codex], now)).toBe(
     "Claude Code: Personal Weekly 74% · Work out, back in 1h 12m · Codex: Weekly 4%"

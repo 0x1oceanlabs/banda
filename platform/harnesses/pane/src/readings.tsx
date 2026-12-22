@@ -2,6 +2,7 @@
  * all-machines view namespaces the local Account IDs and asks for keys. */
 import type { Engine } from "@banda/contract"
 import type { AccountList, LimitsNow } from "@banda/contract/harnesses"
+import { useMachines } from "@banda/core/react"
 import { useAccounts } from "@banda/ui/hooks/use-harnesses"
 import {
   READ_AGAIN,
@@ -12,16 +13,38 @@ import {
 import { useLimitsLive } from "@banda/ui/hooks/use-starts-on"
 import type { WidgetMachine } from "@banda/ui/module"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { type Journal, type Machine, combine, idOn, machinesOf } from "./across"
+import {
+  type Journal,
+  type Machine,
+  combine,
+  commonUntil,
+  idOn,
+  machinesOf,
+} from "./across"
 import { harnessOf, onceOf } from "./limits"
 import { type Counted, type Period, accountsOf, counterFor } from "./usage"
 
-function useOne(
-  engine: Engine,
-  period: Period | undefined,
-  now: number,
+type Reading = {
+  list: AccountList | undefined
+  limits: Live<LimitsNow>
+  journal: Live<Counted>
+  period?: Period
+  split?: boolean
+}
+
+function Reader({
+  engine,
+  period,
+  now,
+  across,
+  say,
+}: {
+  engine: Engine
+  period?: Period
+  now: number
   across: boolean
-) {
+  say: (engine: Engine, reading: Reading) => void
+}) {
   const list = useAccounts(engine)
   const limits = useLimitsLive(engine, now)
   useEffect(() => {
@@ -53,29 +76,9 @@ function useOne(
     [count, period]
   )
   const journal = useMachineLive(engine, source, now)
-  return useMemo(
-    () => ({ list, limits, journal, period }),
-    [list, limits, journal, period]
-  )
-}
-
-type Reading = ReturnType<typeof useOne>
-type Say = (engine: Engine, reading?: Reading) => void
-
-function Other({
-  engine,
-  period,
-  now,
-  say,
-}: {
-  engine: Engine
-  period?: Period
-  now: number
-  say: Say
-}) {
-  const one = useOne(engine, period, now, true)
-  useEffect(() => say(engine, one), [engine, say, one])
-  useEffect(() => () => say(engine), [engine, say])
+  useEffect(() => {
+    say(engine, { list, limits, journal, period, split: across })
+  }, [say, engine, list, limits, journal, period, across])
   return null
 }
 
@@ -116,10 +119,12 @@ export function limitsAcross(seen: Seen[]) {
       return { ...l, kind: harnessOf(l), harness: key, also: l.also?.map(id) }
     })
   })
-  const limits = onceOf(byMachine, (owner, copy) => {
-    hidden.add(copy.harness)
-    for (const alias of copy.also ?? []) hidden.add(alias)
-    origins.get(owner.harness)!.push(...origins.get(copy.harness)!)
+  const limits = onceOf(byMachine, {
+    shared: (owner, copy) => {
+      hidden.add(copy.harness)
+      for (const alias of copy.also ?? []) hidden.add(alias)
+      origins.get(owner.harness)!.push(...origins.get(copy.harness)!)
+    },
   }).flat()
   list.accounts = list.accounts.filter((a) => !hidden.has(a.id))
   const live: Live<LimitsNow> = first
@@ -140,7 +145,10 @@ function useCombined(seen: Seen[], period: Period | undefined, now: number) {
     const journals: Journal[] = []
     const missing: string[] = []
     for (const { machine, reading } of seen) {
-      const live = reading?.period === period ? reading.journal : undefined
+      const live =
+        reading?.split && reading.period === period
+          ? reading.journal
+          : undefined
       const why = unavailable(machine, live)
       if (why) missing.push(why)
       else if (live?.state === "ready" && live.view.until === now)
@@ -173,52 +181,76 @@ export function useReadings(
   engine: Engine,
   machines: readonly WidgetMachine[] = NONE,
   period: Period | undefined,
-  now: number
+  now: number,
+  picked?: string
 ) {
   const across = machines.length > 0
+  const directory = useMachines()
+  const on = directory?.find((m) =>
+    across || !picked ? m.host === undefined : m.machine === picked
+  )
+  const away = on ? on.state === "away" : !!directory && !!picked && !across
   const targets = useMemo(
-    () => machinesOf(engine, machines),
-    [engine, machines]
+    () => machinesOf(engine, machines, away),
+    [engine, machines, away]
   )
-  const one = useOne(engine, period, now, across)
-  const [others, set] = useState(new Map<Engine, Reading>())
-  const say = useCallback<Say>(
-    (engine, reading) =>
-      set((was) => {
-        if (was.get(engine) === reading) return was
-        const next = new Map(was)
-        if (reading) next.set(engine, reading)
-        else next.delete(engine)
-        return next
-      }),
-    []
-  )
+  const until = useMemo(() => commonUntil(targets, now), [targets, now])
+  // Keep the last screen for a machine the Person can still pick while
+  // away. Only current targets participate, and only live ones in sums.
+  const [book, set] = useState(new Map<Engine, Reading>())
+  const say = useCallback((engine: Engine, reading: Reading) => {
+    set((was) => {
+      const last = was.get(engine)
+      if (!last) return new Map(was).set(engine, reading)
+      // A new subscription first reports loading. If the machine goes
+      // away during that read, keep what was already on screen. A refusal
+      // replaces it immediately.
+      const limits =
+        reading.limits.state === "loading" ? last.limits : reading.limits
+      const journal = reading.journal.state === "loading" ? last : reading
+      return new Map(was).set(engine, {
+        limits,
+        list: reading.list,
+        journal: journal.journal,
+        period: journal.period,
+        split: journal.split,
+      })
+    })
+  }, [])
   const seen = useMemo(
     () =>
       targets.map((machine) => ({
         machine,
-        reading: machine.engine === engine ? one : others.get(machine.engine),
+        reading: book.get(machine.engine),
       })),
-    [targets, engine, one, others]
+    [targets, book]
   )
-  const joined = useCombined(seen, period, now)
-  const observers = machines.map(
+  const joined = useCombined(seen, period, until)
+  const observers = targets.map(
     (machine) =>
       !machine.away && (
-        <Other
-          key={machine.name}
+        <Reader
+          key={machine.key || picked || ""}
           engine={machine.engine}
           period={period}
-          now={now}
+          now={until}
+          across={across}
           say={say}
         />
       )
   )
+  const one = book.get(engine)
   const limits = across
     ? limitsAcross(seen)
-    : { live: one.limits, list: one.list, missing: [] }
+    : {
+        live: one?.limits ?? { state: "loading" as const },
+        list: one?.list,
+        missing: [],
+      }
   const usage: Live<Counted> = !across
-    ? one.journal
+    ? ((one?.period === period ? one?.journal : undefined) ?? {
+        state: "loading",
+      })
     : joined?.usage
       ? { state: "ready", view: joined.usage }
       : { state: "loading" }
@@ -249,12 +281,20 @@ export function useReadings(
         machine: machine.name,
       }))
   })
+  const offline =
+    !across && away && (period ? usage : limits.live).state === "loading"
   return {
     observers,
     limits,
+    offline,
     usage,
     accounts,
     plans,
-    missing: period ? (joined?.missing ?? []) : limits.missing,
+    missing:
+      !across && away && !on?.host && on
+        ? [targets[0]!.name + " is away"]
+        : period
+          ? (joined?.missing ?? [])
+          : limits.missing,
   }
 }

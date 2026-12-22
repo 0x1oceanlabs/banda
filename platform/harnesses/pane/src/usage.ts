@@ -66,6 +66,16 @@ export function accountsOf(
     })
     place++
   }
+  // Disambiguate on this machine, before replacing the local ID by a
+  // combined key. Two Work entries can live on the same machine.
+  const seen = new Set<string>()
+  const repeated = new Set<string>()
+  for (const { name } of accounts) {
+    if (seen.has(name)) repeated.add(name)
+    seen.add(name)
+  }
+  for (const account of accounts)
+    if (repeated.has(account.name)) account.name += " · " + account.id
   return accounts
 }
 
