@@ -73,7 +73,7 @@ function overlaps(journals: Journal[]) {
 // Between the index and its detail read, a source may change hands
 // without changing one counter. Match the original groups, including the
 // account that owns each. Floating-point addition may change order.
-function matches(index: UsageRow[], detail: UsageRow[]) {
+function sameGroups(index: UsageRow[], detail: UsageRow[]) {
   const key = (row: UsageRow) =>
     JSON.stringify([row.session, row.harness, row.day, row.model])
   const groups = new Map<string, UsageRow[]>()
@@ -131,7 +131,7 @@ async function records({ machine, usage }: Journal, shared: Set<string>) {
     return "Could not verify journal copies"
   }
   const selected = (row: UsageRow) => keys.has(row.session!)
-  if (!matches(usage.rows.filter(selected), detail.rows))
+  if (!sameGroups(usage.rows.filter(selected), detail.rows))
     return "Journals changed during the read"
   return [...usage.rows.filter((row) => !selected(row)), ...detail.rows]
 }
