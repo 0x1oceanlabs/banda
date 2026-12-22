@@ -149,6 +149,8 @@ export const titleSaid = (task: ListedThread): string =>
 
 /** What the second screen says of a Task not started yet, and its bar. */
 export const startSaid = {
+  side: "Side chat",
+  toTask: "Back to the Task",
   title: "New Task",
   asks: "What should be done?",
   how: "Say it as you would to a colleague. The Agent asks you when something is unclear.",

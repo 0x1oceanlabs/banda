@@ -20,6 +20,8 @@
   var count = 0
   var socketHears = null
   function say(message) {
+    if (["title", "opens", "writes", "asking"].includes(message.says))
+      message.route = location.hash
     message.token = phone.token
     phone.say(JSON.stringify(message))
   }
@@ -119,13 +121,13 @@
       )
   }
 
-  /** Nested documents: none may reach the phone. Each tries the bridge
-   * with no token and with a guess, and says what it has. */
+  /** Nested documents: none may reach the phone. Even a frame of the
+   * same origin that knows the route and token must be refused. */
   function nested() {
     var probe =
       "<script>var h=window.bandaPhoneLine||(window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.bandaPhoneLine);" +
-      "var t;try{t=parent.bandaPhone&&parent.bandaPhone.token}catch(e){};" +
-      "try{h&&h.postMessage(JSON.stringify({says:'title',title:'FROM A NESTED DOCUMENT',token:t||'guess'}))}catch(e){};" +
+      "var t,r='';try{r=parent.location.hash;t=parent.bandaPhone&&parent.bandaPhone.token}catch(e){};" +
+      "try{h&&h.postMessage(JSON.stringify({says:'title',route:r,title:'FROM A NESTED DOCUMENT',token:t||'guess'}))}catch(e){};" +
       "parent.postMessage({nested:NAME,object:!!h,bandaPhone:!!window.bandaPhone,token:!!t},'*')</" +
       "script>"
     var frames = {

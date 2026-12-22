@@ -90,7 +90,7 @@ import { movedArgs } from "../composer/NewThread"
 import { WorksIn } from "../composer/WorksIn"
 import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
 import { Outcome } from "./Outcome"
-import { sideOpener } from "./side"
+import { useSide } from "./side"
 import { threadPane } from "../ThreadPane"
 import { taskDoors } from "./doors"
 import { Transcript } from "./Transcript"
@@ -206,8 +206,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     moveTo,
   })
   const { moves, who, how, howActs, handoff } = choice
-  const onSide = sideOpener(run, project, thread, state)
-  const { commands, known: said } = useOffered(offer, onSide !== undefined)
+  const side = useSide(props, state, alone && focused)
+  const { commands, known: said } = useOffered(offer, !!side.onSide)
   // Learn more, wherever the fence is spoken of: Settings → General, at
   // the Fence row (ADR 0083).
   const learn = () => run?.("settings.open", { link: FENCE_LINK })
@@ -235,7 +235,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     () => new Set(byLabel(subagents ?? []).keys()),
     [subagents]
   )
-  useTakeAskedAbout(project, thread, state !== undefined, composer)
+  const takesDraft = !!state && place?.tabs !== "behind"
+  useTakeAskedAbout(project, thread, takesDraft, composer)
   const dock = useRef<HTMLDivElement>(null)
   const writers = useWriters(engine, project, thread)
   // The Questions that wait, in the chat; Esc and Enter answer
@@ -247,7 +248,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     thread,
     state,
     claimed,
-    onSide,
+    onSide: side.onSide,
     listed: writers.own?.asking,
     readEarlier: live.readEarlier,
     name,
@@ -275,7 +276,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const own = state ?? writers.own
   const ofArc = own?.kind === "arc"
   const replies = useReplying(thread, state, send, composer)
-  useWrittenThere(composer, place, replies.send, holds, session, asks.open)
+  const fromBox = side.writing(replies.send)
+  useWrittenThere(composer, place, fromBox, holds, session, asks.open)
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
   // gives one, which then says whether it shows (`useDetailsSwitch`).
@@ -780,11 +782,11 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       >
         {thread && state?.sideOf && (
           <Outcome
+            afterDraft={covered ? undefined : side.afterDraft}
             key={thread}
             engine={engine}
             project={project}
             thread={thread}
-            pick={alone && focused && !covered ? run : undefined}
             state={state}
           />
         )}
@@ -896,7 +898,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             images={images}
             dropping={dropping}
             onPlanMode={setPlan}
-            onSide={onSide}
+            onSide={side.onSide}
             onEditLast={editLast}
             findFiles={findFiles}
             keep={keep}

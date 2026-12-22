@@ -784,6 +784,42 @@ test("Side chat opens the one its host gives in the Task's Group, and asks it th
   expect(said.errors).toEqual([])
 })
 
+test("a late open from the previous Project leaves the moved tab and its current Question alone", async () => {
+  const { openedSide, destinationOf } = await import("../thread/Outcome")
+  const { window, sent, ran, opened } = fake(listed())
+  action("agents.side.open").run(window, { ask: "Why?" })
+  // The Task has already moved by the time the reply from s1 arrives.
+  const s2 = "s2" as ProjectId
+  vi.spyOn(window.items, "get").mockReturnValue({ [s2]: [listed()] })
+  openedSide(s2, "t3", "t1", "q")
+  const current = destinationOf(s2, "t3")
+  await vi.waitFor(() => expect(said.errors).toHaveLength(1))
+  expect(destinationOf(s2, "t3")).toBe(current)
+  expect(opened).toEqual([])
+  expect(ran).toEqual([])
+  expect(sent).toEqual([["agents.side_chat", { thread: "t1" }]])
+  expect(said.errors).toEqual([
+    "The Task moved or closed. Your message wasn’t sent.",
+  ])
+})
+
+test("a refused side message still opens the tab and puts the words there", async () => {
+  const { window, opened } = fake(listed(), new Error("offline"))
+  const drafts = vi.spyOn(await import("../thread/ask-about"), "draftIn")
+  try {
+    action("agents.side.open").run(window, {
+      project: S1,
+      item: "t1",
+      ask: "why two plans?",
+    })
+    await vi.waitFor(() => expect(said.errors).toHaveLength(1))
+    expect(opened).toHaveLength(1)
+    expect(drafts).toHaveBeenCalledWith(S1, "t3", "why two plans?")
+  } finally {
+    drafts.mockRestore()
+  }
+})
+
 test("Copy as Markdown puts what was said in the Thread on the clipboard", async () => {
   const items = [
     {

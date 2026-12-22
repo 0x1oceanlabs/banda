@@ -26,12 +26,13 @@ export const sidePane = definePane<SideArgs>({
   identity: (args) => args.thread,
   // Follow the Group only when this Thread actually left with it.
   moved: (args, wentAlong) => (wentAlong?.(args.thread) ? args : undefined),
+  shows: (args) => args.thread,
+  named: (thread) => ({ thread }),
   Pane: SidePane,
 })
 
-const Chat = threadPane.Pane
-
 function SidePane({ args, open, ...props }: PaneProps<SideArgs>) {
+  const Chat = threadPane.Pane
   return (
     <Chat
       {...props}

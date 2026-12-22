@@ -15,6 +15,7 @@ import {
 import { DOES } from "../src/generated/does"
 import type { ProjectId } from "../src/generated/ProjectId"
 
+const ROUTE = "one/p/agents.task/t/writes"
 const TOKEN = "the-token"
 const line = (said: object) => JSON.stringify(said)
 
@@ -33,19 +34,26 @@ test("the phone reads a message of the page that carries its token, and gives it
     { token: TOKEN, says: "open", socket: 0, url: "banda://machine" },
     { token: TOKEN, says: "send", socket: 0, text: "{}" },
     { token: TOKEN, says: "close", socket: 0 },
-    { token: TOKEN, says: "title", title: "A Task" },
+    { token: TOKEN, says: "title", route: `#${ROUTE}`, title: "A Task" },
     {
       token: TOKEN,
       says: "opens",
+      route: `#${ROUTE}`,
       project: "p" as ProjectId,
       pane: { kind: "file", args: { path: "a" } },
     },
-    { token: TOKEN, says: "writes", text: "a line" },
-    { token: TOKEN, says: "writes", text: "a line", quote: true },
+    { token: TOKEN, says: "writes", route: `#${ROUTE}`, text: "a line" },
+    {
+      token: TOKEN,
+      says: "writes",
+      route: `#${ROUTE}`,
+      text: "a line",
+      quote: true,
+    },
     { token: TOKEN, says: "sent", id: 0 },
     { token: TOKEN, says: "unsent", id: 1, why: "The machine is away." },
-    { token: TOKEN, says: "asking", open: true },
-    { token: TOKEN, says: "asking", open: false },
+    { token: TOKEN, says: "asking", route: `#${ROUTE}`, open: true },
+    { token: TOKEN, says: "asking", route: `#${ROUTE}`, open: false },
   ]
   for (const { token, ...said } of says) {
     // With a key the message does not name, which is not given on.
@@ -71,23 +79,46 @@ test("the phone takes no line that does not read whole", () => {
     "[]",
     line({ token: TOKEN }),
     line({ token: TOKEN, says: "format" }),
+    line({ token: TOKEN, says: "title", title: "A late title" }),
+    line({ token: TOKEN, says: "writes", text: "A late draft" }),
+    line({ token: TOKEN, says: "asking", open: true }),
+    line({
+      token: TOKEN,
+      says: "opens",
+      project: "p",
+      pane: { kind: "k", args: {} },
+    }),
     line({ token: TOKEN, says: "sign", id: 1 }),
     line({ token: TOKEN, says: "sign", id: "1", message: "m" }),
     line({ token: TOKEN, says: "sign", id: -1, message: "m" }),
     line({ token: TOKEN, says: "place", id: 1.5 }),
     line({ token: TOKEN, says: "open", socket: 0 }),
     line({ token: TOKEN, says: "send", socket: 0, text: 1 }),
-    line({ token: TOKEN, says: "opens", project: "p", pane: null }),
-    line({ token: TOKEN, says: "opens", project: "p", pane: { kind: "k" } }),
     line({
       token: TOKEN,
       says: "opens",
+      route: `#${ROUTE}`,
+      project: "p",
+      pane: null,
+    }),
+    line({
+      token: TOKEN,
+      says: "opens",
+      route: `#${ROUTE}`,
+      project: "p",
+      pane: { kind: "k" },
+    }),
+    line({
+      token: TOKEN,
+      says: "opens",
+      route: `#${ROUTE}`,
       project: "",
       pane: { kind: "", args: [] },
     }),
     line({
       token: TOKEN,
       says: "opens",
+      route: `#${ROUTE}`,
       project: "p/q",
       pane: { kind: "k", args: {} },
     }),
@@ -95,12 +126,18 @@ test("the phone takes no line that does not read whole", () => {
     // What does not cross: `Runs`' `random` and `hmac`.
     line({ token: TOKEN, says: "random", id: 1, length: 32 }),
     line({ token: TOKEN, says: "hmac", id: 1, secret: "s", message: "m" }),
-    line({ token: TOKEN, says: "writes" }),
-    line({ token: TOKEN, says: "writes", text: "t", quote: false }),
+    line({ token: TOKEN, says: "writes", route: `#${ROUTE}` }),
+    line({
+      token: TOKEN,
+      says: "writes",
+      route: `#${ROUTE}`,
+      text: "t",
+      quote: false,
+    }),
     line({ token: TOKEN, says: "sent" }),
     line({ token: TOKEN, says: "unsent", id: 1 }),
-    line({ token: TOKEN, says: "asking" }),
-    line({ token: TOKEN, says: "asking", open: 1 }),
+    line({ token: TOKEN, says: "asking", route: `#${ROUTE}` }),
+    line({ token: TOKEN, says: "asking", route: `#${ROUTE}`, open: 1 }),
     line({ token: TOKEN, says: "under", top: 0, bottom: 0 }),
     // What only the phone says.
     line({
@@ -167,7 +204,7 @@ test("the page takes no line of the phone's that does not read whole", () => {
     line({ says: "under", top: 0.5, bottom: 0 }),
     // What only the page says.
     line({ says: "sent", id: 1 }),
-    line({ says: "asking", open: true }),
+    line({ says: "asking", route: `#${ROUTE}`, open: true }),
     line({ says: "sign", id: 1, message: "m" }),
   ]
   for (const text of not) expect(phoneSaid(text), text).toBeUndefined()

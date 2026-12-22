@@ -164,6 +164,9 @@ export const NOT_SENT = { unsent: "Your message was not sent." } as const
 /** The place that writes a Pane's messages (`PaneProps.writes`), both
  * ways: what the Pane hands it, and the Pane's own send it takes. */
 export type WritesThere = {
+  /** The place can show a tab over this Pane. The Pane behind a tab
+   * stays mounted for an open form but leaves the box to the front. */
+  tabs?: "front" | "behind"
   /** What the Pane would put in its composer: words put back, a quote. */
   put: (written: Written) => void
   /** Takes the Pane's send, which sends what the place wrote as the

@@ -53,8 +53,8 @@ import {
   Undo2Icon,
 } from "lucide-react"
 import { THREAD } from "../scopes"
-import { discussing, openedSide } from "../thread/Outcome"
-import { OPEN_SIDE } from "../thread/side"
+import { draftIn } from "../thread/ask-about"
+import { OPEN_SIDE, openSide } from "../thread/side"
 import { sidePane } from "../thread/SidePane"
 import { textOf } from "./answering"
 import { markdownOf } from "./copy"
@@ -780,26 +780,34 @@ const side: ItemAction = {
     if (!at) return
     const { project, listed } = at
     const engine = reached(window, at, "Side chat")
-    const asked = { thread: listed.id as ThreadId }
-    const opened = engine
-      ?.command("agents.side_chat", asked, project)
-      .then(({ thread }) => {
-        openedSide(project, thread, listed.id, textOf(args, "question"))
+    if (!engine) return
+    const opened = openSide(
+      engine,
+      project,
+      listed.id,
+      textOf(args, "question"),
+      (thread) => {
         window.run("pane.pick", { project, pane: listed.pane })
         window.open(
           paneOf(sidePane, { thread, harness: listed.harness ?? "" }),
           project,
           { again: false, ...(listed.agent && { beside: listed.agent }) }
         )
-        const text = textOf(args, "ask")
-        if (text)
-          return engine.command(
-            "agents.send",
-            { thread, text, ...discussing(project, thread, listed.id) },
-            project
-          )
+      },
+      { present: () => !!threadAt(window, { project, item: listed.id }) }
+    ).then((tab) => {
+      const text = textOf(args, "ask")
+      if (!text) return
+      if (!tab) {
+        toast.error("The Task moved or closed. Your message wasn’t sent.")
+        return
+      }
+      return tab.send(text).catch((error: unknown) => {
+        draftIn(project, tab.thread, text)
+        throw error
       })
-    opened?.catch((error: unknown) => toast.error(problem(error, "Side chat")))
+    })
+    opened.catch((error: unknown) => toast.error(problem(error, "Side chat")))
   },
 }
 

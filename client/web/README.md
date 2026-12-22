@@ -87,7 +87,11 @@ PR.
   Thread would put in its composer goes to the box (`writes`). One
   written under another route than the page shows goes nowhere. While
   the old Thread is still there or the new one awaits its first Account,
-  a message waits up to ten seconds for its own Thread (#5019). A new
+  a message waits up to ten seconds for its own Thread (#5019). The
+  phone can select a tab over the Task (#5039). `one/One.tsx` keeps the
+  Task mounted and inert behind the tab, so its live Question can take
+  a draft. Only the front Pane handles messages. The frame checks the
+  route on every title, navigation, Question and draft change. A new
   Task is the route's `new` (`NEW` of `@banda/contract/one`), only
   where the place writes: its first send makes it, and the page says it
   `opens` the made Task's Pane, whose route the app moves to (#4452).

@@ -49,6 +49,7 @@ import {
   type Second,
   type Start,
   startsIn,
+  tabOf,
   taskOf,
 } from "./screens"
 import type { Reached } from "./tasks"
@@ -117,7 +118,33 @@ export const Task = memo(function Task({
   /** The Person names another Project to start a Task in. */
   onStartsIn: (where: Start) => void
 }) {
-  const route = routeTo(second)
+  // Back leaves the page mounted. Retire this visit's route so a late
+  // reply cannot open a tab when the Person returns to the same Task.
+  const starts = "starts" in second ? second.starts : undefined
+  const [picks, setPicks] = useState<"project" | "machine">()
+  const [on, setOn] = useState({ starts, front, visit: 0 })
+  if (on.starts !== starts || on.front !== front) {
+    const visit = on.front && !front ? on.visit + 1 : on.visit
+    setOn({ starts, front, visit })
+    setPicks(undefined)
+  }
+  const owner = routeTo(second, undefined, on.visit)
+  const [tab, setTab] = useState<{
+    paired: Paired
+    owner: string
+    thread: string
+  }>()
+  const side =
+    front && tab?.paired === paired && tab.owner === owner
+      ? tab.thread
+      : undefined
+  if (tab && !side) setTab(undefined)
+  const route = side ? routeTo(second, side, on.visit) : owner
+  const name = boxOf(second, side)
+  const back = useCallback(() => {
+    if (side) setTab(undefined)
+    else onBack()
+  }, [side, onBack])
   // A route can occur on two machines. A title or a Question belongs
   // to the document that spoke, even if the route stays the same.
   const [said, setSaid] = useState<{
@@ -133,24 +160,16 @@ export const Task = memo(function Task({
     open: boolean
   }>()
   const showing = useRef(route)
-  const box = useRef(boxOf(second))
+  const box = useRef(name)
   const started = useRef(onStarted)
-  const starts = "starts" in second ? second.starts : undefined
   const starting = useRef(starts)
   // What the page's words are read against is what the screen shows now.
   useLayoutEffect(() => {
     showing.current = route
-    box.current = boxOf(second)
+    box.current = name
     started.current = onStarted
     starting.current = starts
   })
-  // The list of Projects is open only on the screen it was opened on.
-  const [picks, setPicks] = useState<"project" | "machine">()
-  const [on, setOn] = useState({ starts, front })
-  if (on.starts !== starts || on.front !== front) {
-    setOn({ starts, front })
-    setPicks(undefined)
-  }
   // The page's view, by its number: a new one loads the page anew.
   const [view, setView] = useState(0)
   const anew = () => setView((was) => was + 1)
@@ -175,13 +194,11 @@ export const Task = memo(function Task({
   useLayoutEffect(() => {
     const page = bridge(link, paired, {
       say: (token, line) => void at.current?.say(token, line),
-      // A Pane the page would open is taken where it is the Task a
-      // Thread just started as, while the screen still holds the one
-      // being started; any other has no screen yet (#3573).
+      // Only the visible route on this document can write or change tabs.
       told: (tells) => {
+        const route = showing.current
+        if (tells.route !== `#${route}`) return
         if (tells.says === "title") {
-          // A navigation can follow before React applies this update.
-          const route = showing.current
           setSaid((was) =>
             was?.paired === paired &&
             was.route === route &&
@@ -206,10 +223,13 @@ export const Task = memo(function Task({
               ).text
             )
         } else if (tells.says === "asking")
-          setAsked({ paired, route: showing.current, open: tells.open })
+          setAsked({ paired, route, open: tells.open })
         else {
           const task = starting.current && taskOf(tells.pane)
-          if (task) started.current(second.machine, tells.project, task)
+          if (task) return started.current(second.machine, tells.project, task)
+          const next = tabOf(route, tells)
+          if (next === null) setTab(undefined)
+          else if (next) setTab({ paired, owner: route, thread: next })
         }
       },
     })
@@ -229,7 +249,7 @@ export const Task = memo(function Task({
   }, [])
   const written = useCallback(
     (text: string) => {
-      if (current.current?.paired !== paired)
+      if (current.current?.paired !== paired || showing.current !== route)
         return Promise.resolve({ unsent: boxSaid.gone })
       const sent = current.current.page.written(text, route)
       if (!starts) return sent
@@ -239,32 +259,38 @@ export const Task = memo(function Task({
     [paired, route, starts, onSending]
   )
   const died = () => {
+    setTab(undefined)
     current.current?.page.gone()
     if (!life.died(Date.now())) setStopped(true)
     else if (AppState.currentState === "active") anew()
     else waits.current = true
   }
-  // The system's back goes to the list from the screen in front only.
+  // Back on a tab returns to its Task. From the Task it opens the list.
   useEffect(() => {
     if (!front) return
-    const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      onBack()
+    const presses = BackHandler.addEventListener("hardwareBackPress", () => {
+      back()
       return true
     })
-    return () => back.remove()
-  }, [front, onBack])
+    return () => presses.remove()
+  }, [front, back])
 
   const row = "row" in second ? second.row : undefined
-  const title = starts
-    ? startSaid.title
-    : (said?.paired === paired && said.route === route && said.title) ||
-      (row ? titleSaid(row.task) : startSaid.title)
+  const title = side
+    ? startSaid.side
+    : starts
+      ? startSaid.title
+      : (said?.paired === paired && said.route === route && said.title) ||
+        (row ? titleSaid(row.task) : startSaid.title)
   const its = machines.find(({ key }) => key === second.machine)
   const machine = its?.name || listSaid.yours
   const away = its && its.status.state !== "open" ? machine : undefined
-  const within = starts
-    ? undefined
-    : [row?.in, machine].filter(Boolean).join(" · ")
+  const within =
+    side && row
+      ? titleSaid(row.task)
+      : starts
+        ? undefined
+        : [row?.in, machine].filter(Boolean).join(" · ")
   /** The Project a Task being started is in, by its name. */
   const projects = its?.projects ?? []
   const { named, canPick } = projectOf(
@@ -305,13 +331,15 @@ export const Task = memo(function Task({
     >
       <View style={styles.side}>
         <Pressable
-          accessibilityLabel={startSaid.back(waiting)}
+          accessibilityLabel={side ? startSaid.toTask : startSaid.back(waiting)}
           accessibilityRole="button"
-          onPress={onBack}
+          onPress={back}
         >
           <Glass pressed style={styles.back}>
             <Icon name="chevron-left" color={look.foreground} at={size.glyph} />
-            {waiting > 0 ? <Text style={styles.count}>{waiting}</Text> : null}
+            {!side && waiting > 0 ? (
+              <Text style={styles.count}>{waiting}</Text>
+            ) : null}
           </Glass>
         </Pressable>
       </View>
@@ -518,8 +546,8 @@ export const Task = memo(function Task({
             <MessageBox
               // A Task's box is its own: what was written for one is not
               // another's.
-              key={boxOf(second)}
-              task={boxOf(second)}
+              key={name}
+              task={name}
               to={starts ? `${second.machine}:${starts}` : undefined}
               drafts={drafts}
               asks={starts ? startSaid.box : undefined}

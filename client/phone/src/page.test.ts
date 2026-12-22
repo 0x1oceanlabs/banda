@@ -79,7 +79,11 @@ test("a line with no token, another's, or before any load is answered with nothi
   page.loaded("t1")
   page.heard(JSON.stringify({ says: "place", id: 2 }))
   heard("guess", { says: "place", id: 3 })
-  heard("", { says: "title", title: "from a nested document" })
+  heard("", {
+    says: "title",
+    route: `#${ROUTE}`,
+    title: "from a nested document",
+  })
   heard("guess", { says: "open", socket: 1, url: "anything" })
   page.heard("not json")
   await later()
@@ -228,16 +232,18 @@ test("the checks a WebView cannot make are the link's, with bytes as base64url",
 test("what the page says of its Pane is told to the place that shows it", () => {
   const { page, heard, told } = shown()
   page.loaded("t1")
-  heard("t1", { says: "title", title: "Fix the door" })
+  heard("t1", { says: "title", route: `#${ROUTE}`, title: "Fix the door" })
   heard("t1", {
     says: "opens",
+    route: `#${ROUTE}`,
     project: "p1",
     pane: { kind: "files.file", args: { path: "a.md" } },
   })
   expect(told).toEqual([
-    { says: "title", title: "Fix the door" },
+    { says: "title", route: `#${ROUTE}`, title: "Fix the door" },
     {
       says: "opens",
+      route: `#${ROUTE}`,
       project: "p1",
       pane: { kind: "files.file", args: { path: "a.md" } },
     },
@@ -255,7 +261,7 @@ test("what the Person wrote is told to the document there now, and the page says
   // waits for its first word.
   const first = page.written("hello", ROUTE)
   expect(says()).toEqual([])
-  heard("t1", { says: "title", title: "A Task" })
+  heard("t1", { says: "title", route: `#${ROUTE}`, title: "A Task" })
   const second = page.written("again", ROUTE)
   expect(says()).toEqual([
     { says: "written", id: 1, text: "hello", route: `#${ROUTE}` },
@@ -269,10 +275,15 @@ test("what the Person wrote is told to the document there now, and the page says
   expect(await first).toEqual({ sent: true })
   expect(await second).toEqual({ unsent: "Not sent · The machine is away." })
   // What the page would write reaches the place, as its title does.
-  heard("t1", { says: "writes", text: "a line", quote: true })
+  heard("t1", {
+    says: "writes",
+    route: `#${ROUTE}`,
+    text: "a line",
+    quote: true,
+  })
   expect(told).toEqual([
-    { says: "title", title: "A Task" },
-    { says: "writes", text: "a line", quote: true },
+    { says: "title", route: `#${ROUTE}`, title: "A Task" },
+    { says: "writes", route: `#${ROUTE}`, text: "a line", quote: true },
   ])
 })
 
@@ -284,7 +295,7 @@ test("what waits for the page's word is unsent when the document goes, and a new
   // The page was not heard to say it went, nor that it did not.
   expect(await lost).toEqual({ unsent: expect.stringMatching(/^Not sure/) })
   // The old document's word of it is no word to the new one.
-  heard("t2", { says: "title", title: "A Task" })
+  heard("t2", { says: "title", route: `#${ROUTE}`, title: "A Task" })
   const anew = page.written("hello", ROUTE)
   heard("t1", { says: "sent", id: 1 })
   expect(said.at(-1)).toEqual({
@@ -305,7 +316,7 @@ test("a page that says nothing of what was written leaves it unsent in time", as
     // The document never spoke, so it was never told: it did not go.
     expect(await slow).toEqual({ unsent: expect.stringMatching(/^Not sent/) })
     // What the box has back is not told to a document that speaks only now.
-    heard("t1", { says: "title", title: "A Task" })
+    heard("t1", { says: "title", route: `#${ROUTE}`, title: "A Task" })
     expect(says()).toEqual([])
     // One it was told and says nothing of may have gone all the same.
     const told = page.written("again", ROUTE)
@@ -328,8 +339,8 @@ test("the page is told what lies under the place's controls: each document as it
   page.under(96.4, 118.5)
   expect(unders()).toEqual([])
   // Its first word: the latest, in whole pixels, once.
-  heard("t1", { says: "title", title: "A Task" })
-  heard("t1", { says: "title", title: "A Task" })
+  heard("t1", { says: "title", route: `#${ROUTE}`, title: "A Task" })
+  heard("t1", { says: "title", route: `#${ROUTE}`, title: "A Task" })
   expect(unders()).toEqual([
     { token: "t1", says: { says: "under", top: 96, bottom: 119 } },
   ])
@@ -353,11 +364,11 @@ test("the page is told what lies under the place's controls: each document as it
 test("whether a Question stands open reaches the place, as the Pane's title does", () => {
   const { page, heard, told } = shown()
   page.loaded("t1")
-  heard("t1", { says: "asking", open: true })
-  heard("t1", { says: "asking", open: false })
-  heard("t1", { says: "asking" })
+  heard("t1", { says: "asking", route: `#${ROUTE}`, open: true })
+  heard("t1", { says: "asking", route: `#${ROUTE}`, open: false })
+  heard("t1", { says: "asking", route: `#${ROUTE}` })
   expect(told).toEqual([
-    { says: "asking", open: true },
-    { says: "asking", open: false },
+    { says: "asking", route: `#${ROUTE}`, open: true },
+    { says: "asking", route: `#${ROUTE}`, open: false },
   ])
 })

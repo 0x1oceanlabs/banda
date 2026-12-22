@@ -224,9 +224,10 @@ test("what the one Pane says goes to the app", async () => {
   said.title("A Task")
   said.opens("p1" as never, { kind: "files.file", args: { path: "a" } })
   expect(app.said.map(bare)).toEqual([
-    { says: "title", title: "A Task" },
+    { says: "title", route: ROUTE, title: "A Task" },
     {
       says: "opens",
+      route: ROUTE,
       project: "p1",
       pane: { kind: "files.file", args: { path: "a" } },
     },
@@ -294,15 +295,15 @@ test("what the Person writes in the app's box goes by the Thread's send, and the
   writes.put({ text: "a quote", quote: true })
   writes.put({ text: "put back" })
   expect(app.said.filter((line) => line.says === "writes").map(bare)).toEqual([
-    { says: "writes", text: "a quote", quote: true },
-    { says: "writes", text: "put back" },
+    { says: "writes", route: ROUTE, text: "a quote", quote: true },
+    { says: "writes", route: ROUTE, text: "put back" },
   ])
   // Whether a Question stands open, so the app gives it its box's room.
   writes.asking(true)
   writes.asking(false)
   expect(app.said.filter((line) => line.says === "asking").map(bare)).toEqual([
-    { says: "asking", open: true },
-    { says: "asking", open: false },
+    { says: "asking", route: ROUTE, open: true },
+    { says: "asking", route: ROUTE, open: false },
   ])
 })
 
@@ -411,4 +412,32 @@ test("what lies under the app's controls is the page's to pad by, as it changes 
   // The keyboard up, then the box gone for a Question.
   tell(59, 336)
   expect(style.get("--under-bottom")).toBe("336px")
+})
+
+test("a message for a newly selected tab never reaches the box still mounted underneath it", async () => {
+  const { phoneSays } = await import("./phone")
+  const tab = ROUTE + "/agents.side/s1"
+  const task = vi.fn(async () => ({ sent: true as const }))
+  const side = vi.fn(async () => ({ sent: true as const }))
+  vi.stubGlobal("location", { hash: ROUTE })
+  const leave = phoneSays!(ROUTE).writes.takes(task)
+  const write = (route: string, id: number) =>
+    app.hears!(JSON.stringify({ says: "written", id, text: "private", route }))
+  vi.stubGlobal("location", { hash: tab })
+  write(tab, 1)
+  await settle()
+  expect(task).not.toHaveBeenCalled()
+  const back = phoneSays!(tab).writes.takes(side)
+  leave()
+  await vi.waitFor(() => expect(side.mock.calls).toEqual([["private"]]))
+  vi.stubGlobal("location", { hash: ROUTE })
+  write(tab, 2)
+  write(ROUTE, 3)
+  back()
+  phoneSays!(ROUTE).writes.takes(task)
+  await vi.waitFor(() => expect(task.mock.calls).toEqual([["private"]]))
+  expect(side).toHaveBeenCalledTimes(1)
+  expect(app.said.find((line) => line.says === "unsent")).toMatchObject({
+    id: 2,
+  })
 })

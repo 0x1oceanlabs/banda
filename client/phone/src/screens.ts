@@ -6,7 +6,8 @@
  */
 import type { ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
-import { NEW, oneRoute } from "@banda/contract/one"
+import { NEW, oneOf, oneRoute } from "@banda/contract/one"
+import type { PageTells } from "@banda/contract/phone"
 
 import { FIRST } from "./hosts"
 import type { MARKS } from "./marks"
@@ -179,28 +180,63 @@ export const startsIn = (
 
 /** The kind of a Task's Thread as a Pane, the Agents module's. */
 const TASK = "agents.task"
+const SIDE = "agents.side"
 
 /** The page's route to what the second screen holds, without its `#`:
  * a Task's Thread as its one Pane, or one not started, of a Project. The
  * place writes for the Pane, so the page draws no message box of its
  * own. */
-export const routeTo = (second: Second): string =>
-  oneRoute({
-    project: "starts" in second ? second.starts : second.project,
-    kind: TASK,
-    shows: "starts" in second ? NEW : second.task,
-    writes: true,
-  }).slice(1)
+export const routeTo = (second: Second, side?: string, visit = 0): string =>
+  oneRoute(
+    {
+      project: "starts" in second ? second.starts : second.project,
+      kind: TASK,
+      shows: "starts" in second ? NEW : second.task,
+      writes: true,
+      ...(side && "task" in second && { tab: { kind: SIDE, shows: side } }),
+    },
+    visit
+  ).slice(1)
 
 /** Existing drafts at the first machine keep their old names. Other
  * machines have their own drafts, even with matching Task IDs. One
  * draft follows a new Task across a choice of machine or Project. */
-export const boxOf = (second: Second): string =>
-  "starts" in second
-    ? NEW
-    : second.machine === FIRST
-      ? second.task
-      : `${second.machine}:${second.task}`
+export function boxOf(second: Second, side?: string): string {
+  if ("starts" in second) return NEW
+  const thread = side ?? second.task
+  return second.machine === FIRST ? thread : `${second.machine}:${thread}`
+}
+
+/** A tab opened from the Task in front, or a return to that Task after
+ * an insertion. Other Panes have no place in this screen (#3573). */
+export function tabOf(
+  route: string,
+  opens: Extract<PageTells, { says: "opens" }>
+): string | null | undefined {
+  if (opens.route !== `#${route}`) return undefined
+  const current = oneOf(opens.route)
+  if (
+    !current?.writes ||
+    current.kind !== TASK ||
+    current.project !== opens.project ||
+    current.shows === NEW
+  )
+    return undefined
+  const { kind, args } = opens.pane
+  if (current.tab?.kind === SIDE && taskOf(opens.pane) === current.shows)
+    return null
+  const id = args.thread
+  if (
+    !current.tab &&
+    kind === SIDE &&
+    typeof id === "string" &&
+    /^[\w-]{1,128}$/.test(id) &&
+    id !== NEW &&
+    id !== current.shows
+  )
+    return id
+  return undefined
+}
 
 /** The Task a Pane the page would open is, if it is one: what the page
  * tells once a Thread it started is a Task. */

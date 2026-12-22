@@ -16,6 +16,7 @@ import {
   asListed,
   startsIn,
   taskOf,
+  tabOf,
   waiting,
   waits,
 } from "./screens"
@@ -268,6 +269,11 @@ test("a Task chosen is the one on its machine", () => {
   const other = held(rows[1]!)
   expect(boxOf(first)).not.toBe(boxOf(other))
   expect(routeTo(first)).toBe(routeTo(other))
+  // Only local draft names contain the machine. Both engines read raw IDs.
+  expect(boxOf(first, "s")).toBe("s")
+  expect(boxOf(other, "s")).toBe("devbox:s")
+  expect(boxOf(other, "s")).not.toBe(boxOf(other))
+  expect(routeTo(other, "s")).toBe(routeTo(first, "s"))
   expect(boxOf({ machine: M, starts: P })).toBe(
     boxOf({ machine: "devbox", starts: Q })
   )
@@ -329,4 +335,70 @@ test("a Task's Mark shows what calls first, then where it stands", () => {
     expect(of({ stand })).toBe(stand)
   expect(of({ stand: "turn" })).toBe("open")
   expect(shows(row("a").task)).toBe("open")
+})
+
+test("the side chat of this Task has its own box and Back returns to this Task alone", () => {
+  const task = held(row("t"))
+  const route = routeTo(task)
+  const opens = {
+    says: "opens" as const,
+    route: "#" + route,
+    project: P,
+    pane: { kind: "agents.side", args: { thread: "s" } },
+  }
+  expect(tabOf(route, opens)).toBe("s")
+  expect(tabOf(route, { ...opens, project: Q })).toBeUndefined()
+  expect(tabOf(routeTo(held(row("other"))), opens)).toBeUndefined()
+  const side = routeTo(task, "s")
+  expect(boxOf(task)).toBe("t")
+  expect(boxOf(task, "s")).toBe("s")
+  expect(oneOf("#" + side)).toEqual({
+    project: P,
+    kind: "agents.task",
+    shows: "t",
+    writes: true,
+    tab: { kind: "agents.side", shows: "s" },
+  })
+  const back = {
+    ...opens,
+    route: "#" + side,
+    pane: { kind: "agents.task", args: { thread: "t" } },
+  }
+  expect(tabOf(side, back)).toBeNull()
+  expect(
+    tabOf(side, {
+      ...back,
+      pane: { kind: "agents.task", args: { thread: "another" } },
+    })
+  ).toBeUndefined()
+  expect(tabOf(side, { ...opens, route: "#" + side })).toBeUndefined()
+  for (const id of ["", "t", "new", "s/s"])
+    expect(
+      tabOf(route, {
+        ...opens,
+        pane: { kind: "agents.side", args: { thread: id } },
+      })
+    ).toBeUndefined()
+  const newTask = { machine: M, starts: P }
+  expect(routeTo(newTask, "s")).toBe(routeTo(newTask))
+  expect(boxOf(newTask, "s")).toBe(boxOf(newTask))
+})
+
+test("returning from the list keeps the Task and rejects a late tab from the last visit", () => {
+  const task = held(row("t"))
+  const before = routeTo(task)
+  const now = routeTo(task, undefined, 1)
+  const opened = {
+    says: "opens" as const,
+    route: "#" + before,
+    project: P,
+    pane: { kind: "agents.side", args: { thread: "s" } },
+  }
+  expect(tabOf(now, opened)).toBeUndefined()
+  expect(tabOf(now, { ...opened, route: "#" + now })).toBe("s")
+  expect(oneOf("#" + now)).toEqual(oneOf("#" + before))
+  const side = routeTo(task, "s", 1)
+  expect(oneOf("#" + side)).toEqual(oneOf("#" + routeTo(task, "s")))
+  const newTask = { machine: M, starts: P }
+  expect(routeTo(newTask, undefined, 1)).toBe(routeTo(newTask))
 })

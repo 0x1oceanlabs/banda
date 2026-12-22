@@ -58,9 +58,9 @@ export function ownCommand(
  * one opens: the words after it, none to only open it. */
 export function sideWords(
   text: string,
-  commands: Suggested[]
+  commands?: Suggested[]
 ): string | undefined {
-  if (!commands.some((command) => command.side)) return undefined
+  if (commands && !commands.some((command) => command.side)) return undefined
   const found = /^\/side(?:\s+([\s\S]*))?$/.exec(text.trim())
   return found ? (found[1] ?? "") : undefined
 }

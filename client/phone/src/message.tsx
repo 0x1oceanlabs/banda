@@ -3,7 +3,13 @@
  * page. What it holds is `box.ts`'s rule; what is sent goes to the page,
  * which sends it as its composer would (`Bridge.written`).
  */
-import { useCallback, useEffect, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import {
   AppState,
   Keyboard,
@@ -100,7 +106,9 @@ export function MessageBox({
     },
     [does, drafts, task]
   )
-  useEffect(() => {
+  // Change both receivers in the same commit as the page's route.
+  // A draft or a receipt can arrive as soon as the box reappears.
+  useLayoutEffect(() => {
     const way = onWay.get(task)
     if (way) way.hears = hears
     // Kept as the app goes behind, where the system ends an app with no
@@ -118,7 +126,7 @@ export function MessageBox({
       drafts.keep(task, now.current.text)
     }
   }, [task, drafts, hears, onWay])
-  useEffect(
+  useLayoutEffect(
     () =>
       takes(({ text, quote }) =>
         does({ does: "writes", text, ...(quote && { quote }) })
