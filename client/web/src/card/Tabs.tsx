@@ -35,7 +35,7 @@ import { type Carry, slidesOf } from "./carry"
 /** A tab's shell, and its button's: a Pane's and the pinned one's. At its
  * least it holds its icon, some letters and its ×. */
 const TAB =
-  "h-7 min-w-24 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted/60 data-[shown=true]:text-foreground group-data-[focused=true]/tabs:data-[shown=true]:bg-muted"
+  "h-7 min-w-24 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted/60 data-[shown=true]:text-foreground tabs-focused:data-[shown=true]:bg-muted"
 const TAB_BUTTON =
   "flex h-full min-w-0 grow items-center gap-1.5 pr-1 pl-2 outline-none last:pr-2 focus-visible:underline"
 

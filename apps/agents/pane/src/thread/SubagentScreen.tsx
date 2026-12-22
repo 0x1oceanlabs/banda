@@ -212,7 +212,7 @@ function ScreenHead({
       )}
       <h2
         className={cn(
-          "max-w-[50%] min-w-0 shrink-0 font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground",
+          "max-w-[50%] min-w-0 shrink-0 font-medium text-muted-foreground tile-selected:text-foreground",
           FADES
         )}
       >

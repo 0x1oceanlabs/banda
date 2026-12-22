@@ -197,7 +197,7 @@ function PaneHeader({
       {children}
       <div
         data-slot="pane-buttons"
-        className="relative ml-auto flex shrink-0 items-center gap-px text-muted-foreground/70 transition-colors group-hover/tile:text-muted-foreground group-data-[selected=true]/tile:text-muted-foreground"
+        className="relative ml-auto flex shrink-0 items-center gap-px text-muted-foreground/70 transition-colors group-hover/tile:text-muted-foreground tile-selected:text-muted-foreground"
       >
         {folded && own && <HeaderMore own={own} />}
         <span

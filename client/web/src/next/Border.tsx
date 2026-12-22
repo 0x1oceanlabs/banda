@@ -24,19 +24,21 @@ import { type Marks, WidthMarks } from "@banda/ui/components/width-marks"
 import { useBorderDrag } from "@banda/ui/hooks/use-border-drag"
 import { cn } from "@banda/ui/lib/utils"
 import { columnsOf } from "../look"
-import { type CardRoom, pulledBy, setWidths, TILE_LEAST } from "../tiling/card"
+import {
+  AGENT_LEAST,
+  type CardRoom,
+  PANEL_LEAST,
+  pulledBy,
+  setWidths,
+  TILE_LEAST,
+} from "../tiling/card"
 import { free, share as shareOf, type Width } from "../tiling/model"
 import { cardRoom, tileRoom } from "../tiling/tiles"
 
-/** The custom property the card's first column is as wide as. */
-export const AGENT_WIDTH = "--agent-width"
-/** The one the split panel's rows are, under the card's head. */
-export const SPLIT_ROWS = "--split-rows"
-
 /** The Agent's column `share` of the card wide, as the card draws it:
  * never under its own least, nor leaving the side panel under its. */
-export const widthOf = (share: number, least: number, beside: number) =>
-  `clamp(${least}rem, ${Math.round(share * 1000) / 10}%, calc(100% - ${beside}rem))`
+export const widthOf = (share: number) =>
+  `clamp(${AGENT_LEAST}rem, ${Math.round(share * 1000) / 10}%, calc(100% - ${PANEL_LEAST}rem))`
 
 /** The split panel's rows, its upper tile `share` of the two tiles'
  * bodies, the lower tile's tabs between them: neither body under its
@@ -51,38 +53,31 @@ type Axis = {
   /** Across the card, sideways; else down it. */
   across: boolean
   label: string
-  /** The custom property the card draws it by, and the one a drag draws
-   * it with, over that one, while it lasts: the card's own drawing is
-   * never written over. */
-  own: string
+  /** The drag overrides the grid track while the pointer holds it. */
+  draw: (share: number) => string
   drag: string
   room: () => CardRoom | undefined
   steps: (look: Columns) => readonly Width[]
   /** Where its handle stands in the card. */
   place: string
-  /** Where it stands as the card draws it, for its tag; else where its
-   * share is in its room. */
-  stands?: string
 }
 
 const AXES = {
   agent: {
     across: true,
     label: "The Agent's width",
-    own: AGENT_WIDTH,
+    draw: widthOf,
     drag: "--agent-drag",
     room: cardRoom,
     steps: (look) => look.presets,
-    stands: "var(--agent-drag, var(--agent-width))",
     // On the panel's side of the line: the Thread's scrollbar is at the
     // other, and stays the pointer's.
-    place:
-      "inset-y-0 left-[var(--agent-drag,var(--agent-width))] w-1.5 cursor-col-resize",
+    place: "inset-y-0 left-0 col-start-2 w-1.5 cursor-col-resize",
   },
   tiles: {
     across: false,
     label: "The upper tile's height",
-    own: SPLIT_ROWS,
+    draw: rowsOf,
     drag: "--split-drag",
     room: tileRoom,
     steps: (look) => look.heights,
@@ -119,7 +114,7 @@ function marksOf(
   })
   return {
     dots,
-    at: axis.stands ?? at(room, now),
+    at: axis.across ? axis.draw(now) : at(room, now),
     says: dots.find((dot) => dot.held)?.step ?? `${Math.round(now * 100)}%`,
   }
 }
@@ -128,7 +123,6 @@ export function Border({
   sizes,
   card,
   share,
-  draw,
   onWidth,
   className,
 }: {
@@ -137,8 +131,6 @@ export function Border({
   card: RefObject<HTMLDivElement | null>
   /** The share the engine keeps; none, the look's own. */
   share: number | undefined
-  /** A share as the card draws it (`widthOf`, `rowsOf`). */
-  draw: (share: number) => string
   /** The share to keep; none for the look's own. */
   onWidth: (width: Width | undefined) => void
   className?: string
@@ -176,7 +168,10 @@ export function Border({
     // goes as far as the pointer went, from where it was.
     const move = (by: number) => {
       width = pulledBy(room, by, steps, look.snap)
-      element.style.setProperty(axis.drag, draw(shareOf(width) ?? room.share))
+      element.style.setProperty(
+        axis.drag,
+        axis.draw(shareOf(width) ?? room.share)
+      )
       setMarks(marksOf(axis, width, room))
     }
     const finish = (keep: boolean) => {

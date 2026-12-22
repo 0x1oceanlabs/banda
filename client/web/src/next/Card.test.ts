@@ -13,10 +13,8 @@ test("the card's least for the Agent's column is the theme's, `--agent-width`'s"
 })
 
 test("a width the Person gave the Agent's column is drawn between the two sides' leasts", () => {
-  expect(widthOf(0.5, AGENT_LEAST, 20)).toBe(
-    `clamp(${AGENT_LEAST}rem, 50%, calc(100% - 20rem))`
-  )
-  expect(widthOf(0.4174, AGENT_LEAST, 20)).toContain(" 41.7%,")
+  expect(widthOf(0.5)).toBe(`clamp(${AGENT_LEAST}rem, 50%, calc(100% - 20rem))`)
+  expect(widthOf(0.4174)).toContain(" 41.7%,")
 })
 
 test("the Task details are in front only while they are asked for with the focus in the Agent beside the panel: the focus gone to a Pane shows that Pane (#2742, row 44)", () => {

@@ -11,6 +11,12 @@
    narrow window, it is a panel all the same (ADR 0025). */
 @custom-variant sidebar-desk (&:is([data-sidebar="desk"] *):not([data-sidebar-over] *));
 @custom-variant glass (&:is([data-glass] *));
+/* Keep the class on the right of each selector. The wildcard in a
+   group-data variant makes Chromium restyle the whole Thread and its
+   neighbour whenever the focus crosses between them (#5092). */
+@custom-variant tile-focused (:where(.group\/tile)[data-focused="true"] &);
+@custom-variant tile-selected (:where(.group\/tile)[data-selected="true"] &);
+@custom-variant tabs-focused (:where(.group\/tabs)[data-focused="true"] &);
 /* Where Banda draws the window's title bar, as on macOS (ADR 0030). */
 @custom-variant frame (&:is([data-frame] *));
 /* A button pressed or on (#4341): a toggle's `aria-pressed`, a popup's
