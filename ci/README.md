@@ -377,11 +377,7 @@ at the one version, in pack jobs side by side (ADR 0092, decision 8 and
 step 5b): six packs, each app in `client/desktop/dist/<channel>/`. Banda
 Dev's Linux files make the release, in `publish (Linux)`. Only the
 publish jobs may write: a pack runs the packed commit's own scripts, a
-PR's too, with a token that reads (#348). Each publish job first has
-GitHub attest its files (ADR 0092, step 5d), so a file nobody attested is
-not published. The attestation names the workflow, its run and main's head
-as the run began, which may be past the packed commit: that one is in the
-run's `which Banda`. Then `publish (Banda)` adds
+PR's too, with a token that reads (#348). Then `publish (Banda)` adds
 Banda's files of all three systems once every pack has passed. A release
 then holds `banda-dev-<version>-…` with `dev-linux.yml`, `dev-mac.yml`,
 `dev.yml` and `dev-engine-<os>.yml`, and `banda-<version>-…` with
@@ -390,6 +386,11 @@ then holds `banda-dev-<version>-…` with `dev-linux.yml`, `dev-mac.yml`,
 must name only its own files, and Banda takes no prerelease, so neither
 takes the other's. Banda's pack that fails reddens the run and leaves the
 release without Banda's files; the Dev's own files are out all the same.
+
+Each publish job first has GitHub attest its files (ADR 0092, step 5d),
+so a file that could not be attested is not published. The attestation
+names the workflow, its run and main's head as the run began, which may
+be past the packed commit: that one is in the run's `which Banda`.
 
 ## A Stable
 
