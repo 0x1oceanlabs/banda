@@ -273,6 +273,8 @@ The kernel holds only what every module needs, and it names no module.
   accounts and keys, its own files, its updates; ADR 0179, decisions 14
   and 21) only as an admin's Agent, in a Project they trust, and only
   through what its tools reach; who is a member, a Person alone changes.
+  A read can need `Administer` too. The refusal for an admin's Agent in a
+  Project the admin does not trust covers both reads and writes (#3235).
   The machine's own network, its machines and the owner's devices, is
   the owner's alone to change, as the network module holds it. A method that needs more for some of
   what it is given asks `Call::allowed`, as `settings.set` does for the
