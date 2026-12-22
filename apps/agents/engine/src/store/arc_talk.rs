@@ -10,7 +10,8 @@
 //! waits on it for its reply (`elsewhere::watched`,
 //! `elsewhere::carry_end`), is shown its Questions (`points::pointed`,
 //! `pointer_watch`), or the card of a copy (`agents.cards`: the Arc's own
-//! stays, to be sent to), and no other Project's Arc is woken for it
+//! stays, to be found and sent to, and says no more,
+//! `TaskCard::to_find`), and no other Project's Arc is woken for it
 //! (`wakes::picked`, `wakes::at_turn`).
 
 use crate::model::{ListedThread, ThreadId};
@@ -44,16 +45,26 @@ pub(crate) fn not_across(sql: &Connection, thread: ThreadId) -> Result<(), Error
 /// Leaves out of `threads` the copies of an Arc's conversation ([`COPY`]),
 /// and the parent each other names among them. A Task that is or was an
 /// Arc keeps its card: that is how another Project's Agent finds it to
-/// `send` to it, as [`ACROSS`] says.
-pub(crate) fn leave_out(sql: &Connection, threads: &mut Vec<ListedThread>) -> Result<(), Error> {
-    let mut copies = sql.prepare(&format!("SELECT id FROM agents_threads WHERE {COPY}"))?;
-    let copies = (copies.query_map([], |row| row.get::<_, ThreadId>(0))?)
-        .collect::<Result<HashSet<_>, _>>()?;
+/// `send` to it, as [`ACROSS`] says. Answers those, whose cards say no
+/// more than that (`TaskCard::to_find`).
+pub(crate) fn leave_out(
+    sql: &Connection,
+    threads: &mut Vec<ListedThread>,
+) -> Result<HashSet<ThreadId>, Error> {
+    let mut carry = sql.prepare(&format!(
+        "SELECT id, {COPY} FROM agents_threads WHERE {CARRIES}"
+    ))?;
+    let carry = carry.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let (mut copies, mut arcs) = (HashSet::new(), HashSet::new());
+    for one in carry {
+        let (task, copy): (ThreadId, bool) = one?;
+        if copy { &mut copies } else { &mut arcs }.insert(task);
+    }
     threads.retain(|task| !copies.contains(&task.thread.id));
     for task in threads {
         task.parent = task.parent.filter(|parent| !copies.contains(parent));
     }
-    Ok(())
+    Ok(arcs)
 }
 
 /// Whether `thread` is a copy of an Arc's conversation ([`COPY`]).

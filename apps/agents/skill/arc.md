@@ -50,9 +50,9 @@ it off stop it as they stop any Task.
 ## What it may do
 
 What any Agent of its Project may (ADR 0185, decision 5): in a trusted
-Project, read every card on every machine, tell and send to any Task,
-start Tasks in its own Project and lead them, rename, move and put them
-off.
+Project, read every card on every machine (another Project's Arc's says
+how it stands, and no Plan), tell and send to any Task, start Tasks in
+its own Project and lead them, rename, move and put them off.
 
 And one thing more (ADR 0207, decision 1): it reads a Task of another
 Project it hears, on any of its Person's machines, with `read` and that
