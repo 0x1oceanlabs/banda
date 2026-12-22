@@ -15,7 +15,9 @@
 //!
 //! What each Project's Tasks do and what its terminals call for are what
 //! those Apps say of it in `agents.doing` and `terminal.calls`, heard as
-//! they hand it in (`Handed`), for the Projects whose list the Person read.
+//! they hand it in (`Handed`): the first for the Projects whose list the
+//! Person read, the second for each the engine lists for them, while they
+//! may run programs here.
 
 use crate::calling::Heard;
 use crate::status::Lists;
@@ -104,21 +106,22 @@ async fn follow(
     .map(|machine| machine.subscribe());
     // What a terminal calls for is what a program printed: heard for one
     // who may run programs here, as `terminal.calls` asks. One who may not
-    // is told none, once with each Project's list.
-    let runs = reader.runs().await;
-    let (modules, none): (&[&'static str], _) = if runs {
-        (&[AGENTS, TERMINAL], None)
-    } else {
-        let none = banda_terminal::model::Calls {
-            terminals: Vec::new(),
-        };
-        (&[AGENTS], serde_json::to_value(none).ok())
-    };
+    // is told none, once with each Project's list. It is asked once their
+    // lists were first read, long after a role a fact said before it heard
+    // them became the kernel's.
+    let mut asked = None;
+    let none = serde_json::to_value(banda_terminal::model::Calls {
+        terminals: Vec::new(),
+    });
     let mut said: HashMap<ProjectId, Said> = HashMap::new();
     let mut doing: HashMap<(ProjectId, &'static str), AbortHandle> = HashMap::new();
     let mut whole = false;
     loop {
         heard.catch_up(&mut lists).await;
+        let runs = match asked {
+            Some(runs) => runs,
+            None => *asked.insert(reader.runs().await),
+        };
         let listed: BTreeMap<ProjectId, Value> = (lists.lists())
             .filter_map(|(project, list)| Some((project, serde_json::to_value(list).ok()?)))
             .collect();
@@ -130,11 +133,13 @@ async fn follow(
             let stays = lists.listed().contains(project);
             if !stays {
                 pieces.push(Inbox::Gone { project: *project });
-                for module in [AGENTS, TERMINAL] {
-                    if let Some(doing) = doing.remove(&(*project, module)) {
-                        doing.abort();
-                    }
-                }
+            }
+            stays
+        });
+        doing.retain(|(project, _), hears| {
+            let stays = lists.listed().contains(project);
+            if !stays {
+                hears.abort();
             }
             stays
         });
@@ -149,7 +154,7 @@ async fn follow(
                         list,
                         takes: takes(),
                     });
-                    if let Some(none) = &none {
+                    if let (false, Ok(none)) = (runs, &none) {
                         pieces.push(Inbox::Listed {
                             project,
                             module: TERMINAL.to_owned(),
@@ -173,14 +178,16 @@ async fn follow(
                 return stop(doing);
             }
         }
-        // What a Project's work does and its terminals call for is said
-        // after its list, which it goes with, and heard again where it
-        // ended. Only a Project whose list this Person read: what they may
-        // read.
-        for (&project, &module) in said
-            .keys()
-            .flat_map(|it| modules.iter().map(move |module| (it, module)))
-        {
+        // What a Project's work does is said after its list, which it goes
+        // with, and heard again where it ended: only a Project whose list
+        // this Person read, what they may read. What its terminals call for
+        // is heard for each Project the engine lists for them, as a window
+        // would ask `terminal.calls` of each, its Tasks read or not.
+        let terminals = lists.listed().iter().filter(|_| runs);
+        let hears: Vec<(ProjectId, &'static str)> = (said.keys().map(|&project| (project, AGENTS)))
+            .chain(terminals.map(|&project| (project, TERMINAL)))
+            .collect();
+        for (project, module) in hears {
             if doing
                 .get(&(project, module))
                 .is_some_and(|hears| !hears.is_finished())
