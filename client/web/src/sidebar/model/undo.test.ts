@@ -113,6 +113,7 @@ test("an archive is told in the one toast, which more archives add to; its Undo 
     ["t1", "t2", "t3"].map((item) => [
       "agents.archive",
       { project: S1, item, archived: false },
+      expect.any(Function),
     ])
   )
   // Taken back, the next archive starts a toast of its own.
@@ -133,7 +134,11 @@ test("the first Undo and its delayed dismissal leave the next archive alone (#51
   expect(run).not.toHaveBeenCalled()
   lastToast().action.onClick()
   expect(run.mock.calls).toEqual([
-    ["agents.archive", { project: S1, item: "b", archived: false }],
+    [
+      "agents.archive",
+      { project: S1, item: "b", archived: false },
+      expect.any(Function),
+    ],
   ])
 })
 
@@ -165,9 +170,20 @@ test("in the new window the Undo of the Task whose card was in front opens its c
     gone
   )
   lastToast().action.onClick()
+  expect(run).toHaveBeenCalledTimes(2)
+  run.mock.calls[0]![2](true)
+  run.mock.calls[1]![2](true)
   expect(run.mock.calls).toEqual([
-    ["agents.archive", { project: S1, item: "t1", archived: false }],
-    ["agents.archive", { project: S1, item: "t2", archived: false }],
+    [
+      "agents.archive",
+      { project: S1, item: "t1", archived: false },
+      expect.any(Function),
+    ],
+    [
+      "agents.archive",
+      { project: S1, item: "t2", archived: false },
+      expect.any(Function),
+    ],
     [
       "pane.pick",
       {
@@ -210,6 +226,7 @@ test("one Undo names each kind and remembers whose archive to take back (#3425)"
     [
       "agents.archive",
       { project: S1, item: "a", archived: false, scope: "mine" },
+      expect.any(Function),
     ],
     [
       "agents.archive",
@@ -235,7 +252,11 @@ test("a later Close invalidates the first Undo, including its pin, Later and car
   )
   lastToast().action.onClick()
   expect(run.mock.calls).toEqual([
-    ["agents.archive", { project: S1, item: "other", archived: false }],
+    [
+      "agents.archive",
+      { project: S1, item: "other", archived: false },
+      expect.any(Function),
+    ],
   ])
   expect(shown).toHaveBeenLastCalledWith(
     "This Task has changed since you closed it."
@@ -252,6 +273,7 @@ test("after somebody else closes a Task, Undo of a personal archive only clears 
     [
       "agents.archive",
       { project: S1, item: "t1", archived: false, scope: "mine" },
+      expect.any(Function),
     ],
   ])
 })
@@ -276,28 +298,34 @@ test("an Undo still valid in this window waits for the host before it restores t
   ])
 })
 
-test("an ordinary Archive that became a Close elsewhere restores nothing on refusal (#5081)", () => {
-  const run = vi.fn()
-  const before = thread({
-    can: { archive: true, pin: true, delete: false, close: false },
-    pinned: 1,
-    later: { at: NOW - HOUR, someday: true },
-  })
-  // No second writer yet, as far as this Window knows.
-  toldArchived(run, [archivedOf(S1, before, NOW, true)], () =>
-    thread({ ...before, archived: true })
-  )
-  lastToast().action.onClick()
-  expect(run.mock.calls).toEqual([
-    [
-      "agents.archive",
-      { project: S1, item: "t1", archived: false },
-      expect.any(Function),
-    ],
-  ])
-  run.mock.calls[0]![2](false)
-  expect(run).toHaveBeenCalledTimes(1)
-})
+test.each([
+  { close: false, scope: "plain" },
+  { close: true, scope: "mine" },
+  { close: undefined, scope: undefined },
+])(
+  "Undo of Archive (scope $scope) restores nothing on refusal (#5081)",
+  ({ close, scope }) => {
+    const run = vi.fn()
+    const before = thread({
+      can: { archive: true, pin: true, delete: false, close },
+      pinned: 1,
+      later: { at: NOW - HOUR, someday: true },
+    })
+    toldArchived(run, [archivedOf(S1, before, NOW, true)], () =>
+      thread({ ...before, archived: close ? "mine" : true })
+    )
+    lastToast().action.onClick()
+    expect(run.mock.calls).toEqual([
+      [
+        "agents.archive",
+        { project: S1, item: "t1", archived: false, ...(scope && { scope }) },
+        expect.any(Function),
+      ],
+    ])
+    run.mock.calls[0]![2](false)
+    expect(run).toHaveBeenCalledTimes(1)
+  }
+)
 
 test("an Undo puts the first card back in front across delayed and refused Closes (#3425)", () => {
   const run = vi.fn()
@@ -333,6 +361,7 @@ test("an Undo puts the first card back in front across delayed and refused Close
       .filter(([id]) => id === "agents.archive")
       .map(([, args, reply]) => [args.item, reply])
   )
+  replies.get("first")(true)
   replies.get("second")(true)
   replies.get("fourth")(false)
   expect(opens()).toEqual([])

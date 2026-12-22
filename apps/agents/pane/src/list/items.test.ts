@@ -976,6 +976,21 @@ test("a stale ordinary Archive never falls back to Reopen when the host refuses 
   expect(older.sent).toEqual([["agents.unarchive", { thread: "t1" }]])
 })
 
+test("Undo of an ordinary Archive cannot remove a newer personal mark, even after routing (#5081)", () => {
+  const can = { archive: true, pin: true, delete: false, close: false }
+  const actionOf = action("agents.archive-task")
+  const undo = { project: "s1", item: "t1", archived: false, scope: "plain" }
+  const original = fake(listed({ archived: true, can }))
+  actionOf.run(original.window, undo)
+  expect(original.sent).toEqual([
+    ["agents.unarchive", { thread: "t1", only_plain: true }],
+  ])
+  const changed = fake(listed({ archived: "mine", can }))
+  actionOf.run(changed.window, undo)
+  actionOf.run(changed.window, { ...undo, archived: true })
+  expect(changed.sent).toEqual([])
+})
+
 test("the archive action reports the reply to Undo, including a refused stale Close (#5081)", async () => {
   const item = listed({ archived: "closed", closeId: "first" })
   const undo = {
