@@ -197,6 +197,7 @@ const KINDS: ReadonlySet<string> = new Set(
     "thread.moved": true,
     "thread.configured": true,
     "thread.offered": true,
+    "harness.offered": true,
     "thread.used": true,
     "reply.grew": true,
     "thought.grew": true,

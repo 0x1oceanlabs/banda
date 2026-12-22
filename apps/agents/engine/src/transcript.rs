@@ -29,7 +29,7 @@ use crate::model::{
 use crate::touching::{Place, Toucher, Touches, diffed};
 use crate::{emit, lanes, plain, questions, store};
 use banda_kernel::{AgentId, Error, ModuleProject, Participant, Tx};
-pub use offer::offered;
+pub use offer::{offered, takes_models};
 pub(crate) use output::fit;
 use output::{Piece, Pieces, Text};
 use std::collections::HashMap;
@@ -151,7 +151,7 @@ pub(crate) fn runs(
     if let Some(text) = moved.notice.filter(|_| changed) {
         notice(tx, agent, thread, turn, text)?;
     }
-    offered(tx, agent, thread, now)
+    offered(tx, agent, thread, now).map(drop)
 }
 
 /// The Harness started or left its plan, or moved to another of its own

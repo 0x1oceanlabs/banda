@@ -48,3 +48,15 @@ pub(crate) fn options() -> Vec<SessionConfigSelectOption> {
         .map(|(mode, line)| mode.description(line.to_string()))
         .collect()
 }
+
+/// Whether it offers its small model: with `FAKE_AGENT_MINI` set, or where
+/// the CLI it runs, `FAKE_AGENT_CLI`, had the word `mini` in it at the first
+/// look, as an updated one brings a model and a process keeps those it had.
+pub(crate) fn mini() -> bool {
+    static MINI: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *MINI.get_or_init(|| {
+        let cli = std::env::var_os("FAKE_AGENT_CLI").map(std::fs::read_to_string);
+        std::env::var_os("FAKE_AGENT_MINI").is_some()
+            || cli.is_some_and(|text| text.is_ok_and(|text| text.contains("mini")))
+    })
+}

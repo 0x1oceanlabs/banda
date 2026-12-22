@@ -5,24 +5,44 @@
 //! its first turn, and shows them for what its `[start]` leaves out. They
 //! keep no commands or skills, which are a Project's.
 //!
+//! An entry's offer is of one version of its CLI. As a Task on it is read,
+//! or what a new one starts with, and another version is installed by then,
+//! Banda asks that one in a session with no prompt ([`now`]), once; so a
+//! new model shows in every Task, not only where one started since (#5162).
+//!
 //! Kept in the engine's state folder, so they outlast a restart. A file
 //! lost or unread only means a new Task waits for its first turn to
 //! offer them, as before.
 
-use crate::model::Offer;
-use std::collections::BTreeMap;
+use crate::live::Live;
+use crate::model::{Fact, Offer, ThreadId};
+use crate::{effects, emit_in_project, transcript};
+use banda_harnesses::Harnesses;
+use banda_kernel::{Error, ModuleProject, Participant, PersonId, ProjectId};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// Its file, in the engine's state folder.
 pub const FILE: &str = "offers.json";
+
+/// How long before a CLI that did not answer is asked again.
+const AGAIN: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Default)]
 pub struct Offers {
     /// Where they are kept; none in a test that gives none.
     file: Option<PathBuf>,
     known: Mutex<BTreeMap<String, Offer>>,
+    /// What came of asking each entry's updated CLI.
+    asked: Mutex<HashMap<String, Arc<tokio::sync::Mutex<Asked>>>>,
 }
+
+/// The CLI's version an entry was last asked at in each Project, and when:
+/// one that did not answer there is not asked again at each read. Held while
+/// it is asked, so who waits finds the answer.
+type Asked = HashMap<ProjectId, (String, Instant)>;
 
 impl Offers {
     /// The offers `file` keeps, read once.
@@ -31,6 +51,7 @@ impl Offers {
         Self {
             known: Mutex::new(serde_json::from_slice(&bytes).unwrap_or_default()),
             file: Some(file),
+            asked: Default::default(),
         }
     }
 
@@ -59,6 +80,111 @@ impl Offers {
             tracing::warn!(%error, "what a Harness offers could not be kept");
         }
     }
+}
+
+/// What entry `harness` offers with its CLI as installed now, for a read by
+/// `person`: as kept, or asked first where another version offered that.
+/// None for an entry that never ran here, which shows another's; for
+/// another Person's own; and where the CLI says no version or its Harness
+/// does not answer.
+async fn now(
+    live: &Live,
+    harnesses: &Harnesses,
+    project: &ModuleProject,
+    harness: &str,
+    person: Option<PersonId>,
+) -> Option<Offer> {
+    let offers = live.offers();
+    offers.of(harness)?;
+    let entry = harnesses.get(harness).ok()?;
+    if entry.person.is_some() && entry.person != person {
+        return None;
+    }
+    let version = banda_harnesses::cli::installed(&*project.environment(), &entry).await?;
+    let kept = || {
+        offers
+            .of(harness)
+            .filter(|o| o.cli.as_ref() == Some(&version))
+    };
+    if let Some(kept) = kept() {
+        return Some(kept);
+    }
+    let entrys = (offers.asked.lock().unwrap().entry(harness.to_owned()))
+        .or_default()
+        .clone();
+    let mut asked = entrys.lock().await;
+    if let Some(kept) = kept() {
+        return Some(kept);
+    }
+    let here = project.id();
+    if (asked.get(&here)).is_some_and(|(at, when)| *at == version && when.elapsed() < AGAIN) {
+        return None;
+    }
+    asked.insert(here, (version.clone(), Instant::now()));
+    let connection = match live
+        .connection(project, harnesses, &entry, None, None)
+        .await
+    {
+        Ok(connection) => connection,
+        Err(error) => {
+            tracing::info!(%error, harness, "an updated CLI was not asked what it offers");
+            return None;
+        }
+    };
+    let _held = connection.keep(None);
+    let session = match connection.aside(&project.outside_copy().folder()).await {
+        Ok(session) => session,
+        Err(ending) => {
+            let why = ending.reason;
+            tracing::info!(?why, harness, "an updated CLI did not say what it offers");
+            return None;
+        }
+    };
+    let offered = session.offered();
+    session.close().await;
+    offers.keep(harness, &offered?);
+    kept()
+}
+
+/// Looks, apart from the read that asks, whether entry `harness` offers
+/// something else since its CLI was updated: `project` hears it, for its new
+/// Tasks, and `thread`, which runs on the entry and offers what the version
+/// beside it did, offers its models too.
+pub(crate) fn look(
+    live: Arc<Live>,
+    harnesses: Harnesses,
+    project: ModuleProject,
+    harness: String,
+    person: Option<PersonId>,
+    thread: Option<(ThreadId, Option<String>)>,
+) {
+    // What the read answers, whichever Project's has the CLI asked.
+    let read = live.offers().of(&harness);
+    tokio::spawn(async move {
+        let Some(offer) = now(&live, &harnesses, &project, &harness, person).await else {
+            return;
+        };
+        let news = read.as_ref() != Some(&offer);
+        let thread = thread.filter(|(_, cli)| *cli != offer.cli);
+        if !news && thread.is_none() {
+            return;
+        }
+        let banda = Participant::Person(effects::banda(&project));
+        let written: Result<(), Error> = project
+            .write(move |tx| {
+                if let Some((thread, _)) = thread {
+                    transcript::takes_models(tx, thread, &harness, &offer)?;
+                }
+                if !news {
+                    return Ok(());
+                }
+                emit_in_project(tx, banda, &Fact::HarnessOffered { harness })
+            })
+            .await;
+        if let Err(error) = written {
+            tracing::warn!(%error, "what an updated CLI offers could not be written");
+        }
+    });
 }
 
 /// Writes `known` whole or not at all: beside the file first, then

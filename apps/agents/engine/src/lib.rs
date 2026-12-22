@@ -586,7 +586,7 @@ impl Agents {
     ) -> Result<Arc<Connection>, Refusal> {
         let harness = self.harness(id)?;
         let connection = (self.live)
-            .connection(project, &self.harnesses, &harness, person)
+            .connection(project, &self.harnesses, &harness, person, None)
             .await;
         connection.map_err(Refusal::from)
     }
@@ -1685,6 +1685,7 @@ impl Agents {
             ));
         }
         let thread = ask.thread;
+        let first = ask.entry.is_none() && ask.before.is_none();
         let (at, found) = call
             .project()
             .view(move |sql| {
@@ -1718,6 +1719,11 @@ impl Agents {
             })
             .await?;
         let view = found.ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+        // A page of what came before, or one entry, opens no Task.
+        if first {
+            let offers = (thread, view.offer.cli.clone());
+            self.look_at_offer(&call, view.thread.harness.clone(), Some(offers));
+        }
         Ok(ThreadView { at, ..view })
     }
 
@@ -1917,6 +1923,7 @@ impl Agents {
         OneHarness { harness }: OneHarness,
     ) -> Result<Defaults, Refusal> {
         let start = self.new_start(&harness)?;
+        self.look_at_offer(&call, harness.clone(), None);
         let fence = call.project().environment().fence();
         // What the composer shows is what the new Thread gets.
         let (at, (settings, offer)) = call
@@ -1928,6 +1935,19 @@ impl Agents {
             settings,
             offer,
         })
+    }
+
+    /// Looks whether `harness` offers other models since its CLI was updated,
+    /// for whoever `call` answers ([`offers::look`]).
+    fn look_at_offer(
+        &self,
+        call: &Call,
+        harness: String,
+        thread: Option<(ThreadId, Option<String>)>,
+    ) {
+        let (live, harnesses) = (self.live.clone(), self.harnesses.clone());
+        let project = call.project().clone();
+        offers::look(live, harnesses, project, harness, call.person(), thread);
     }
 
     async fn accounts(

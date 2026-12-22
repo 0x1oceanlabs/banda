@@ -13,13 +13,16 @@
 //!   listening, which would stop with it ([`Host::serving`], ADR 0083).
 //! - A host is let go when its account changes, and every host of a
 //!   Project when the Person's trust in it changes ([`Hosts::let_go`]).
+//!   One that was starting then is let go the next time it is asked for,
+//!   so letting go never waits on a start (ADR 0040, decision 4).
 //! - A host that started without the GitHub token its work gets, as `gh`
 //!   signed in later, or with one its Person replaced, goes the next time
 //!   it is asked for with nothing to do and nothing serving, so its next
 //!   start has it.
-//!   The same goes for a host that can resume after a CLI update.
-//!   One that was starting then is let go the next time it is asked for,
-//!   so letting go never waits on a start (ADR 0040, decision 4).
+//! - A host whose CLI was updated, and that can keep its sessions, is set
+//!   aside as it is next asked for: new work gets a new host, and what it
+//!   does or serves goes on in it until it ends (#5162). So an update
+//!   waits for no other Task, and cuts none off.
 //! - A host that holds a GitHub token its Person let go of is given to no
 //!   one from then ([`crate::Credentials::let_go`]), and goes once it has
 //!   nothing to do, also while something it started serves: that has the
@@ -103,6 +106,12 @@ impl Activity {
             .any(|held| whose.is_none() || held.as_deref() != whose)
     }
 
+    /// Whether someone holds the host busy for `whose` work.
+    pub fn held_for(&self, whose: &str) -> bool {
+        let holds = self.0.holds.lock().unwrap();
+        holds.keys().any(|held| held.as_deref() == Some(whose))
+    }
+
     /// Marks the host as just used.
     pub fn touch(&self) {
         *self.0.last.lock().unwrap() = Instant::now();
@@ -171,6 +180,9 @@ impl<H> Default for Entry<H> {
 
 struct Slot<H> {
     host: Option<Arc<H>>,
+    /// The hosts before it, set aside for a CLI update while they had work
+    /// or served: each goes once it has neither.
+    aside: Vec<Arc<H>>,
     /// The entry the host started from: a changed entry starts a new host.
     harness: Option<Harness>,
     started: Option<Instant>,
@@ -182,6 +194,7 @@ impl<H> Default for Slot<H> {
     fn default() -> Self {
         Slot {
             host: None,
+            aside: Vec::new(),
             harness: None,
             started: None,
             deaths: 0,
@@ -190,10 +203,48 @@ impl<H> Default for Slot<H> {
 }
 
 impl<H> Slot<H> {
-    /// Lets go of its host on purpose: no crash to count.
+    /// Lets go of its hosts on purpose: no crash to count.
     fn let_go(&mut self) {
+        self.replace();
+        self.aside.clear();
+    }
+
+    /// Lets go of its host alone, on purpose too.
+    fn replace(&mut self) {
         self.host = None;
         self.deaths = 0;
+    }
+
+    /// Its hosts that still answer, those set aside after its own.
+    fn live(&self) -> impl Iterator<Item = &Arc<H>>
+    where
+        H: Host,
+    {
+        (self.host.iter().chain(&self.aside)).filter(|host| host.alive())
+    }
+
+    /// Sets its host aside, as another takes its place, and lets go of it
+    /// at once if it has nothing to do.
+    fn set_aside(&mut self)
+    where
+        H: Host,
+    {
+        self.aside.extend(self.host.take());
+        self.deaths = 0;
+        self.release_aside(false);
+    }
+
+    /// Lets go of each host set aside that died, or that has nothing to do
+    /// and, unless its token is `forgotten`, serves nothing.
+    fn release_aside(&mut self, forgotten: bool)
+    where
+        H: Host,
+    {
+        // A caller may have got the host but not held its activity yet.
+        self.aside.retain(|host| {
+            let busy = Arc::strong_count(host) > 1 || host.idle_since().is_none();
+            host.alive() && (busy || (!forgotten && host.serving()))
+        });
     }
 
     fn died(&mut self) {
@@ -250,25 +301,22 @@ impl<H: Host> Hosts<H> {
         let mut slot = entry.slot.lock().await;
         // Taken before the start: a change during it marks it again.
         let stale = entry.stale.swap(false, Ordering::SeqCst);
+        let current = !stale && slot.harness.as_ref() == Some(harness);
+        if !current {
+            slot.aside.clear();
+        }
         if let Some(host) = &slot.host {
             let had = slot.harness.as_ref();
-            let current = had == Some(harness) && !stale;
             let late = had.is_some_and(|had| had.credentials.lacks_what(&harness.credentials));
-            // A caller may have got the host but not held its activity yet.
-            // Work may also have begun while the CLI answered.
-            let idle = || Arc::strong_count(host) == 1 && host.idle_since().is_some();
-            let updated = current
-                && !late
-                && host.alive()
-                && idle()
-                && host.cli_changed(harness).await
-                && idle();
-            let replace = (updated || (late && host.idle_since().is_some())) && !host.serving();
-            if host.alive() && current && !replace {
+            let replace = late && host.idle_since().is_some() && !host.serving();
+            let stays = host.alive() && current && !replace;
+            if stays && !host.cli_changed(harness).await {
                 return Ok(host.clone());
             }
-            if host.alive() {
-                slot.let_go();
+            if stays {
+                slot.set_aside();
+            } else if host.alive() {
+                slot.replace();
             } else {
                 slot.died();
             }
@@ -296,6 +344,26 @@ impl<H: Host> Hosts<H> {
                 Err(error)
             }
         }
+    }
+
+    /// The hosts that run of `harness` as it is, in `project` with the token
+    /// its `credentials` are, those set aside for a CLI update too: work may
+    /// go on in each.
+    pub async fn at_work_of(&self, project: ProjectId, harness: &Harness) -> Vec<Arc<H>> {
+        let key = (
+            project,
+            harness.id.clone(),
+            harness.credentials.kept.clone(),
+        );
+        let entry = self.slots.lock().unwrap().get(&key).cloned();
+        let Some(entry) = entry.filter(|_| !harness.credentials.let_go()) else {
+            return Vec::new();
+        };
+        let slot = entry.slot.lock().await;
+        if entry.stale.load(Ordering::SeqCst) || slot.harness.as_ref() != Some(harness) {
+            return Vec::new();
+        }
+        slot.live().cloned().collect()
     }
 
     /// Lets go of each host of the Harness entry `harness` in `project`, as
@@ -329,8 +397,10 @@ impl<H: Host> Hosts<H> {
             .collect();
         for entry in entries {
             let mut slot = entry.slot.lock().await;
-            if (slot.host.as_deref()).is_some_and(|host| host.alive() && test(host)) {
-                slot.let_go();
+            let goes = |host: &Arc<H>| host.alive() && test(host);
+            slot.aside.retain(|host| !goes(host));
+            if slot.host.as_ref().is_some_and(goes) {
+                slot.replace();
             }
         }
     }
@@ -345,9 +415,7 @@ impl<H: Host> Hosts<H> {
         let mut running = Vec::new();
         for (harness, entry) in entries {
             let slot = entry.slot.lock().await;
-            if let Some(host) = slot.host.as_ref().filter(|host| host.alive()) {
-                running.push((harness, host.clone()));
-            }
+            running.extend(slot.live().map(|host| (harness.clone(), host.clone())));
         }
         running
     }
@@ -361,13 +429,16 @@ impl<H: Host> Hosts<H> {
             .collect();
         let mut hosts = Vec::new();
         for entry in entries {
-            hosts.extend(entry.slot.lock().await.host.take());
+            let mut slot = entry.slot.lock().await;
+            hosts.extend(slot.host.take());
+            hosts.append(&mut slot.aside);
         }
         hosts
     }
 
-    /// Lets go of every host that has had nothing to do for `idle`, and of
-    /// each with nothing to do whose Person let go of the token it holds.
+    /// Lets go of every host that has had nothing to do for `idle`, of each
+    /// set aside with nothing to do, and of each with nothing to do whose
+    /// Person let go of the token it holds.
     fn release_idle(&self) {
         let entries: Vec<_> = (self.slots.lock().unwrap().iter())
             .map(|(key, entry)| (key.clone(), entry.clone()))
@@ -384,10 +455,11 @@ impl<H: Host> Hosts<H> {
                 })
             });
             if idle {
-                slot.let_go();
+                slot.replace();
             }
+            slot.release_aside(forgotten);
             // No one asks for it again: a token kept since is another's.
-            if forgotten && slot.host.is_none() {
+            if forgotten && slot.host.is_none() && slot.aside.is_empty() {
                 self.slots.lock().unwrap().remove(&key);
             }
         }
@@ -751,6 +823,84 @@ mod tests {
         assert_eq!(hosts.get(project, here(), &with).await.unwrap().0, anns);
         let other = own.with(ann, "u").await;
         assert!(hosts.get(project, here(), &other).await.unwrap().0 > anns);
+    }
+
+    /// A host at work while `busy`, whose CLI was updated once `old`.
+    struct Updated {
+        busy: AtomicBool,
+        old: AtomicBool,
+    }
+
+    impl Host for Updated {
+        async fn start(_: Arc<dyn Environment>, _: &Harness) -> Result<Arc<Self>, Failed> {
+            Ok(Arc::new(Updated {
+                busy: AtomicBool::new(true),
+                old: AtomicBool::new(false),
+            }))
+        }
+
+        fn alive(&self) -> bool {
+            true
+        }
+
+        fn idle_since(&self) -> Option<Instant> {
+            (!self.busy.load(Ordering::SeqCst)).then(Instant::now)
+        }
+
+        async fn cli_changed(&self, _: &Harness) -> bool {
+            self.old.load(Ordering::SeqCst)
+        }
+    }
+
+    /// An updated CLI's host at work is set aside for a new one, runs on
+    /// beside it, and goes once it has nothing to do; one with nothing to
+    /// do goes at once, and trust that changed lets go of them all (#5162).
+    #[tokio::test]
+    async fn an_updated_host_at_work_is_set_aside_until_it_is_quiet() {
+        let hosts = Hosts::<Updated>::new(Duration::from_secs(60));
+        let known = crate::Harnesses::known();
+        let (project, harness) = (ProjectId::new(), known.find(&known.views()[0].id).unwrap());
+        let get = async || hosts.get(project, here(), &harness).await.unwrap();
+        let first = get().await;
+        assert!(Arc::ptr_eq(&first, &get().await));
+        first.old.store(true, Ordering::SeqCst);
+        let second = get().await;
+        assert!(!Arc::ptr_eq(&first, &second));
+        assert!(Arc::ptr_eq(&second, &get().await), "one replacement");
+        assert_eq!(hosts.running(project).await.len(), 2);
+        let both = hosts.at_work_of(project, &harness).await;
+        assert!(both.len() == 2 && Arc::ptr_eq(&both[1], &first));
+        drop(both);
+        let mut edited = harness.clone();
+        edited.args.push("--other".to_owned());
+        assert!(hosts.at_work_of(project, &edited).await.is_empty());
+
+        let first = {
+            let weak = Arc::downgrade(&first);
+            drop(first);
+            weak
+        };
+        hosts.release_idle();
+        first
+            .upgrade()
+            .expect("at work")
+            .busy
+            .store(false, Ordering::SeqCst);
+        hosts.release_idle();
+        assert!(first.upgrade().is_none(), "it had nothing to do");
+
+        second.old.store(true, Ordering::SeqCst);
+        let third = get().await;
+        hosts.let_go(project, None);
+        assert!(hosts.running(project).await.is_empty());
+        third.busy.store(false, Ordering::SeqCst);
+        drop(third);
+        let quiet = get().await;
+        quiet.busy.store(false, Ordering::SeqCst);
+        quiet.old.store(true, Ordering::SeqCst);
+        drop(quiet);
+        get().await;
+        assert_eq!(hosts.running(project).await.len(), 1, "gone at once");
     }
 
     #[test]

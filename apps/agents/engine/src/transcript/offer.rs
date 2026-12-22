@@ -2,24 +2,80 @@
 //! among the rest, written only when it changed.
 
 use crate::acp::Running;
-use crate::model::{Fact, Offer, ThreadId};
+use crate::model::{Fact, HarnessOption, Offer, OptionValue, ThreadId};
 use crate::store;
 use crate::{clearing, emit};
 use banda_kernel::{Error, Participant, Tx};
 
+/// `offer` with the models `newer` offers and the version of the CLI that
+/// did; the one it runs stays among them. Whether its models changed.
+fn with_models(offer: &mut Offer, newer: &Offer) -> bool {
+    offer.cli.clone_from(&newer.cli);
+    let at = HarnessOption::model_among(&offer.options);
+    let models = HarnessOption::model_among(&newer.options);
+    let Some((at, models)) = at.zip(models) else {
+        return false;
+    };
+    let (own, models) = (&mut offer.options[at], &newer.options[models]);
+    let before = std::mem::replace(&mut own.choices, models.choices.clone());
+    if let OptionValue::Choice(runs) = &own.value
+        && !own.choices.iter().any(|choice| choice.value == *runs)
+    {
+        own.choices
+            .extend(before.iter().find(|choice| choice.value == *runs).cloned());
+    }
+    own.choices != before
+}
+
+/// Whether `offer` is of a newer CLI than `than`.
+fn is_newer(offer: &Offer, than: &Offer) -> bool {
+    (than.cli.as_ref().zip(offer.cli.as_ref()))
+        .is_some_and(|(than, version)| banda_harnesses::cli::older(than, version))
+}
+
+/// `thread`, still on entry `harness`, takes the models `now` offers there,
+/// where another version of the CLI offered its own (#5162). The rest stays
+/// as its last session said, the model it runs among the choices too.
+pub fn takes_models(
+    tx: &mut Tx<'_>,
+    thread: ThreadId,
+    harness: &str,
+    now: &Offer,
+) -> Result<(), Error> {
+    let on = store::thread(tx.sql(), thread)?;
+    if on.is_none_or(|on| on.harness != harness) {
+        return Ok(());
+    }
+    let mut offer = store::offer(tx.sql(), thread)?;
+    if offer.cli == now.cli {
+        return Ok(());
+    }
+    let changed = with_models(&mut offer, now);
+    store::set_offer(tx.sql(), thread, &offer)?;
+    if !changed {
+        return Ok(());
+    }
+    let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
+        return Ok(());
+    };
+    let agent = Participant::Agent(agent);
+    emit(tx, agent, thread, &Fact::ThreadOffered { thread, offer })
+}
+
 /// Writes what the Harness offers in the Thread, with Banda's own command,
 /// when that changed. A
 /// session that has not said its commands yet leaves the Thread's slash
-/// commands and skills.
+/// commands and skills. Answers whether its process is from before an update
+/// of the CLI: it knows none of the newer models, and the Thread keeps them.
 pub fn offered(
     tx: &mut Tx<'_>,
     agent: Participant,
     thread: ThreadId,
     running: &Running,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     let before = store::offer(tx.sql(), thread)?;
     let said = running.commands.as_ref();
-    let offer = Offer {
+    let mut offer = Offer {
         slash_commands: kept(
             &before.slash_commands,
             &clearing::offered(said.map_or(&before.slash_commands, |c| &c.slash_commands)),
@@ -27,8 +83,12 @@ pub fn offered(
         skills: kept(&before.skills, said.map_or(&before.skills, |c| &c.skills)),
         ..running.offer.clone()
     };
+    let from_before = is_newer(&before, &offer);
+    if from_before {
+        with_models(&mut offer, &before);
+    }
     if before == offer {
-        return Ok(());
+        return Ok(from_before);
     }
     if tracing::enabled!(tracing::Level::DEBUG) {
         let commands = told_apart(&before.slash_commands, &offer.slash_commands, |c| &c.name);
@@ -38,7 +98,8 @@ pub fn offered(
         }
     }
     store::set_offer(tx.sql(), thread, &offer)?;
-    emit(tx, agent, thread, &Fact::ThreadOffered { thread, offer })
+    emit(tx, agent, thread, &Fact::ThreadOffered { thread, offer })?;
+    Ok(from_before)
 }
 
 /// What the Harness `said`, or what was kept `before` when it holds the

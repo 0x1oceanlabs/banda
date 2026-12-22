@@ -937,7 +937,10 @@ function useDefaultsProject(
 }
 
 /** The facts that say a Harness offers something new. */
-const OFFERED = { module: "agents", kinds: ["thread.offered"] }
+const OFFERED = {
+  module: "agents",
+  kinds: ["thread.offered", "harness.offered"],
+}
 
 /**
  * What a new Thread on each of `harnesses` starts with: the mode the

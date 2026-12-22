@@ -185,6 +185,13 @@ pub struct HarnessOption {
 }
 
 impl HarnessOption {
+    /// Where among `options` the one that chooses the model is: by its
+    /// category, else by its ID.
+    pub fn model_among(options: &[HarnessOption]) -> Option<usize> {
+        let is = |one: &HarnessOption| one.category.as_deref() == Some("model");
+        (options.iter().position(is)).or_else(|| options.iter().position(|one| one.id == "model"))
+    }
+
     /// Whether `value` is one it takes: one of its choices, or on or off
     /// for one that has none.
     pub fn takes(&self, value: &OptionValue) -> bool {
@@ -231,6 +238,11 @@ pub struct Offer {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outdated: Option<String>,
+    /// The version of the Person's CLI that offered it, where the Harness
+    /// runs one: another installed since may offer other models (#5162).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cli: Option<String>,
 }
 
 /// What the Harness runs when a message starts with `/` and its name.
@@ -1729,6 +1741,10 @@ pub enum Fact in "agents/", version 1 {
     /// The Harness offers this in the Thread now.
     #[serde(rename = "thread.offered")]
     ThreadOffered { thread: ThreadId, offer: Offer },
+    /// What a new Thread on Harness entry `harness` is offered changed, as
+    /// its CLI was updated: its `agents.defaults` are read again.
+    #[serde(rename = "harness.offered")]
+    HarnessOffered { harness: String },
     /// More of the Agent's reply. The first piece of an item starts it.
     #[serde(rename = "reply.grew")]
     ReplyGrew {

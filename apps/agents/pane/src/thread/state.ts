@@ -732,6 +732,9 @@ function project(state: ThreadState, event: Event): ThreadState {
       return { ...next, settings: fact.payload.settings }
     case "thread.offered":
       return { ...next, offer: fact.payload.offer }
+    // A new Task's composer reads its defaults again; no Task's own.
+    case "harness.offered":
+      return next
     case "thread.started":
       return {
         ...next,

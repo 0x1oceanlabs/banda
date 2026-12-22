@@ -439,6 +439,7 @@ pub(super) fn running(known: &Known) -> Running {
             skills: Vec::new(),
             no_images: false,
             outdated: None,
+            cli: None,
         },
         commands: known.commands.clone(),
         model: lane_runs(&known.options).0,

@@ -224,7 +224,7 @@ machine?: string, } } | { "kind": "thread.arrived", "payload": { thread: ThreadI
  * The machine `from` is on, by its name, when it is another (ADR
  * 0116).
  */
-machine?: string, } } | { "kind": "thread.configured", "payload": { thread: ThreadId, settings: Settings, supervised?: WhySupervised, } } | { "kind": "thread.offered", "payload": { thread: ThreadId, offer: Offer, } } | { "kind": "reply.grew", "payload": { item: ItemId, turn: TurnId, text: string, 
+machine?: string, } } | { "kind": "thread.configured", "payload": { thread: ThreadId, settings: Settings, supervised?: WhySupervised, } } | { "kind": "thread.offered", "payload": { thread: ThreadId, offer: Offer, } } | { "kind": "harness.offered", "payload": { harness: string, } } | { "kind": "reply.grew", "payload": { item: ItemId, turn: TurnId, text: string, 
 /**
  * The sub-agent whose lane it is of, when it is not the Agent's
  * own; so for each fact below that names `sub`.

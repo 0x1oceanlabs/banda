@@ -37,18 +37,71 @@ const RECHECK: Duration = Duration::from_secs(60);
 /// checked again sees every Thread on it stop warning.
 static SAID: Mutex<BTreeMap<String, Option<String>>> = Mutex::new(BTreeMap::new());
 
+/// Each CLI as installed, by the program its entry names, at the latest look
+/// ([`installed`]).
+static INSTALLED: Mutex<BTreeMap<String, Installed>> = Mutex::new(BTreeMap::new());
+
+#[derive(Clone)]
+struct Installed {
+    /// Where it was found; none while it never was.
+    path: Option<String>,
+    /// The version last heard.
+    version: Option<String>,
+    at: Instant,
+    /// Its file then: none while an installer has it away.
+    file: Option<(SystemTime, u64)>,
+}
+
+/// The version of `harness`'s CLI as it is installed now, for one who asks
+/// often: asked of the CLI again on a changed file, or occasionally through
+/// an unchanged launcher. A look that fails leaves the version heard
+/// before. None for an entry with no CLI, or one that said no version yet.
+pub async fn installed(environment: &dyn Environment, harness: &Harness) -> Option<String> {
+    let cli = harness.cli.as_ref()?;
+    let before = INSTALLED.lock().unwrap().get(&cli.program).cloned();
+    let (path, version, was) = before.map_or((None, None, None), |one| {
+        (one.path, one.version, Some((one.at, one.file)))
+    });
+    let file = path.as_deref().and_then(stamp);
+    if was.is_some_and(|(at, was)| was == file && at.elapsed() < RECHECK) {
+        return version;
+    }
+    // An installer can briefly remove the old file. Give it time before
+    // considering another installation on PATH.
+    let away = file.is_none() && was.is_some_and(|(_, was)| was.is_some());
+    if !away && let Ok((path, Some(version))) = lookup(environment, harness, cli).await {
+        heard(&cli.program, path, version.clone());
+        return Some(version);
+    }
+    let now = Installed {
+        path,
+        version: version.clone(),
+        at: Instant::now(),
+        file,
+    };
+    INSTALLED.lock().unwrap().insert(cli.program.clone(), now);
+    version
+}
+
+/// Keeps that the CLI `program`, at `path`, said `version` now, for who asks
+/// what is installed and for the warnings of what runs.
+fn heard(program: &str, path: String, version: String) {
+    let now = Installed {
+        file: stamp(&path),
+        path: Some(path.clone()),
+        version: Some(version.clone()),
+        at: Instant::now(),
+    };
+    INSTALLED.lock().unwrap().insert(program.to_owned(), now);
+    SAID.lock().unwrap().insert(path, Some(version));
+}
+
 /// What the process started with. A later account check can change the
 /// warning in SAID without changing the version this process runs.
 pub struct Located {
     pub path: String,
     minimum: Option<String>,
     version: Option<String>,
-    checked: Mutex<Check>,
-}
-
-struct Check {
-    at: Instant,
-    file: Option<(SystemTime, u64)>,
 }
 
 fn stamp(path: &str) -> Option<(SystemTime, u64)> {
@@ -60,48 +113,20 @@ impl Located {
     pub(crate) fn new(cli: CliView, harness: &Harness) -> Self {
         let minimum = harness.cli.as_ref().and_then(|cli| cli.minimum.clone());
         Self {
-            checked: Mutex::new(Check {
-                at: Instant::now(),
-                file: stamp(&cli.path),
-            }),
             path: cli.path,
             version: cli.version,
             minimum,
         }
     }
 
-    /// Ask again on a changed file, or occasionally through an unchanged
-    /// launcher. Only a different reported version warrants a restart.
+    /// Whether another version than its process started with is installed.
     pub(crate) async fn changed(&self, environment: &dyn Environment, harness: &Harness) -> bool {
-        let (Some(started), Some(cli)) = (&self.version, &harness.cli) else {
-            return false;
-        };
-        let file = stamp(&self.path);
-        {
-            let mut checked = self.checked.lock().unwrap();
-            // An installer can briefly remove the old file. Give it time
-            // before considering another installation on PATH.
-            if checked.file.is_some() && file.is_none() {
-                *checked = Check {
-                    at: Instant::now(),
-                    file,
-                };
-                return false;
-            }
-            if checked.file == file && checked.at.elapsed() < RECHECK {
-                return false;
-            }
-        }
-        if let Ok((_, Some(version))) = lookup(environment, harness, cli).await
-            && version != *started
-        {
-            return true;
-        }
-        *self.checked.lock().unwrap() = Check {
-            at: Instant::now(),
-            file,
-        };
-        false
+        self.version.is_some() && installed(environment, harness).await != self.version
+    }
+
+    /// The version its process started with.
+    pub fn version(&self) -> Option<&str> {
+        self.version.as_deref()
     }
 
     /// The version it said at the latest look.
@@ -187,7 +212,10 @@ pub async fn find(
         return Ok((harness.clone(), None));
     };
     let (path, version) = lookup(environment, harness, cli).await?;
-    SAID.lock().unwrap().insert(path.clone(), version.clone());
+    match version.clone() {
+        Some(version) => heard(&cli.program, path.clone(), version),
+        None => drop(SAID.lock().unwrap().insert(path.clone(), None)),
+    }
     let outdated = version
         .as_deref()
         .and_then(|version| warning(&harness.name, &path, version, cli.minimum.as_deref()?));
@@ -367,7 +395,7 @@ fn version_in(said: &str) -> Option<String> {
 /// Whether `version` comes before `minimum`, number by number: 2.1.99
 /// before 2.1.312, 2.1 the same as 2.1.0. A leading `v` and what follows
 /// `-` or `+`, as in `0.165.0-alpha.3`, are not compared.
-fn older(version: &str, minimum: &str) -> bool {
+pub fn older(version: &str, minimum: &str) -> bool {
     let numbers = |version: &str| -> Vec<u64> {
         let version = version.trim_start_matches('v');
         let release = version.split(['-', '+']).next().unwrap_or_default();
@@ -407,27 +435,33 @@ mod tests {
         let env = &banda_environments::Local;
         std::fs::write(&release, "echo 1.0").unwrap();
         let (_, cli) = super::find(env, &harness).await.unwrap();
-        let mut started = super::Located::new(cli.unwrap(), &harness);
+        let started = super::Located::new(cli.unwrap(), &harness);
+        let program = launcher.display().to_string();
+        let a_minute_on = || {
+            let mut installed = super::INSTALLED.lock().unwrap();
+            installed.get_mut(&program).unwrap().at -= super::RECHECK;
+        };
         std::fs::write(&release, "echo 2.0\nexit 1").unwrap();
-        started.checked.get_mut().unwrap().at -= super::RECHECK;
+        a_minute_on();
         assert!(!started.changed(env, &harness).await, "failed probe");
         std::fs::write(&release, "echo 2.0").unwrap();
         assert!(
             !started.changed(env, &harness).await,
             "too soon to ask again"
         );
-        started.checked.get_mut().unwrap().at -= super::RECHECK;
+        a_minute_on();
         assert!(started.changed(env, &harness).await, "same launcher");
 
-        let moved = folder.path().join("new-launcher");
-        std::fs::rename(&launcher, &moved).unwrap();
-        harness.cli.as_mut().unwrap().program = moved.display().to_string();
-        assert!(
-            !started.changed(env, &harness).await,
-            "old path just vanished"
-        );
-        started.checked.get_mut().unwrap().at -= super::RECHECK;
-        assert!(started.changed(env, &harness).await);
+        let again = super::installed(env, &harness).await;
+        assert_eq!(again.as_deref(), Some("2.0"));
+        let away = folder.path().join("away");
+        std::fs::rename(&launcher, &away).unwrap();
+        let gone = super::installed(env, &harness).await;
+        assert_eq!(gone.as_deref(), Some("2.0"), "an installer has it away");
+        std::fs::write(&release, "echo 3.0").unwrap();
+        std::fs::rename(&away, &launcher).unwrap();
+        let back = super::installed(env, &harness).await;
+        assert_eq!(back.as_deref(), Some("3.0"), "asked once it is back");
     }
 
     /// A CLI as npm installs one on Windows, a `.cmd`, found by its name

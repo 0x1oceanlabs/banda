@@ -42,10 +42,7 @@ const SMALL: [&str; 6] = ["haiku", "mini", "flash", "lite", "small", "hydrogen"]
 /// [`SMALL`] words, as a word of its own, so Gemini is not mini. None when
 /// it offers none.
 pub fn small_model(options: &[HarnessOption]) -> Option<(String, String)> {
-    let model = options
-        .iter()
-        .find(|option| option.category.as_deref() == Some("model"))
-        .or_else(|| options.iter().find(|option| option.id == "model"))?;
+    let model = &options[HarnessOption::model_among(options)?];
     let small = |name: &str| {
         name.split(|c: char| !c.is_alphanumeric())
             .any(|word| SMALL.iter().any(|small| word.eq_ignore_ascii_case(small)))

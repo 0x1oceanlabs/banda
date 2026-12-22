@@ -617,6 +617,7 @@ pub(crate) fn fresh(
         Some(mut here) => {
             if let Some(own) = own {
                 here.options.clone_from(&own.options);
+                here.cli.clone_from(&own.cli);
             }
             Some(here)
         }

@@ -44,4 +44,9 @@ no_images: boolean,
  * In plain words, that the Person's CLI is older than the Harness
  * supports.
  */
-outdated?: string, };
+outdated?: string, 
+/**
+ * The version of the Person's CLI that offered it, where the Harness
+ * runs one: another installed since may offer other models (#5162).
+ */
+cli?: string, };

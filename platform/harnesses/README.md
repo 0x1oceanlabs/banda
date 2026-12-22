@@ -223,12 +223,14 @@ PR.
   as the latest look found it, by any process, and checked against its
   entry's `minimum` at each read: a Thread stops warning once the Person
   updated it and checked again.
-- **A Task can pick up a CLI update on its next turn.** Before reusing a
-  quiet process whose sessions can resume or load, the pool checks the CLI
+- **A Task picks up a CLI update on its next turn.** Before reusing a
+  process whose sessions can resume or load, the pool checks the CLI
   if its file changed in size or modification time, or a minute has passed
   since the last check (a launcher can stay the same). Only a different
-  reported version replaces it. A failed check, work in progress or a
-  listening server leaves it running. Nothing polls between turns.
+  reported version replaces it; a failed check leaves it. A process with
+  work in progress or a listening server is set aside, not stopped: new
+  work gets a new process, and the old one goes once it has neither
+  (#5162). Nothing polls between turns.
 
 - **Usage comes from local journals** (ADR 0043). `harnesses.usage`
   returns tokens and estimated USD API cost for a half-open interval of up
