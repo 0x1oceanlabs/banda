@@ -650,19 +650,20 @@ fn midnight(now: i64) -> i64 {
     began.unwrap_or(now - LASTS)
 }
 
-/// The moments of `thread`'s waits on a time came, each as `due` at
-/// first, `every` so long or once: its Agent is told, once for them all,
-/// that they came, and how late where the machine slept. One that comes
-/// again moves to its next moment after now, those missed skipped; one
-/// that came once ends. A moment that comes again while a turn Banda
-/// opened still waits is no news: that turn runs anyway, so it only
-/// moves on, and a short period opens no line on each moment; so too
-/// once Banda opened [`IN_A_ROW`], until its Person writes. A Task in
-/// Archive is told nothing: what comes again waits, and what came once
-/// ends. The turn it opens keeps the labels of what came as its news,
-/// as an App's does (#3307), so an Arc it wakes says which time, and
-/// their words, so the Person's Stop of it ends those ([`stopped`],
-/// #4153).
+/// The moments of `thread`'s waits on a time came, each as `due` at first,
+/// `every` so long or once: its Agent is told, once for them all, that
+/// they came, and how late where the machine slept. One that comes again
+/// moves to its next moment after now, those missed skipped; one that came
+/// once ends. A moment that comes again while a turn Banda opened still
+/// waits is no news: that turn runs anyway, so it only moves on, and a
+/// short period opens no line on each moment; so too once Banda opened
+/// [`IN_A_ROW`], until its Person writes. A Task in Archive is told
+/// nothing: what comes again waits, and what came once ends. In one closed
+/// for everyone, or a side chat of it, what came once is a line for its
+/// Agent to read once it is reopened ([`tell_both`]). The turn it opens
+/// keeps the labels of what came as its news, as an App's does (#3307), so
+/// an Arc it wakes says which time, and their words, so the Person's Stop
+/// of it ends those ([`stopped`], #4153).
 fn came(
     tx: &mut Tx<'_>,
     by: Participant,
@@ -674,8 +675,9 @@ fn came(
     }
     let now = tx.now();
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
-    let archived = store::archived(tx.sql(), thread)?.is_some();
-    let quiet = told_waits(&openers) || stays(&openers) || archived;
+    let shut = crate::marks::shut(tx.sql(), thread)?;
+    let archived = !shut && store::archived(tx.sql(), thread)?.is_some();
+    let quiet = told_waits(&openers) || stays(&openers) || archived || shut;
     let (mut lines, mut ended) = (Vec::new(), Vec::new());
     let mut was_late = None;
     for (on, every, due) in up {
@@ -788,10 +790,9 @@ fn tell_both(
     // one's message, so no one edits it or goes back to it.
     let by = Participant::Agent(agent);
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
-    // A closed Task runs nothing (#3425): its Agent reads the line once
-    // it is reopened.
-    let closed = crate::rules::archive::closed(store::archived(tx.sql(), thread)?);
-    if closed || told_waits(&openers) {
+    // A closed Task runs nothing (#3425), nor does a side chat of it
+    // (#5077): its Agent reads the line once it is reopened.
+    if crate::marks::shut(tx.sql(), thread)? || told_waits(&openers) {
         return put(tx, by, thread, says, reads, task);
     }
     if stays(&openers) {

@@ -11905,19 +11905,7 @@ async fn a_closed_task_holds_no_message_from_a_project_not_trusted() {
     let trust = json!({ "project": work.project, "trusted": false });
     let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
     untrusts.await.unwrap();
-    // Another Person wrote what it has, or it is no one's to close.
-    let store = root
-        .path()
-        .join(".data/projects")
-        .join(home.project.to_string())
-        .join("project.sqlite3");
-    let sql = rusqlite::Connection::open(store).unwrap();
-    let [ann, me] = [Participant::Person(PersonId::new()), home.person()]
-        .map(|person| serde_json::to_string(&person).unwrap());
-    let hers = "UPDATE agents_items SET author = ?1 WHERE thread = ?2 AND author = ?3";
-    let wrote = sql.execute(hers, [&ann, b.as_str().unwrap(), &me]);
-    assert_eq!(wrote.unwrap(), 1);
-    drop(sql);
+    home.another_wrote(root.path(), &b);
     let close = || {
         let close = json!({ "thread": b, "close": true });
         home.call(home.person(), "agents.archive", close)
@@ -11959,6 +11947,69 @@ async fn a_closed_task_holds_no_message_from_a_project_not_trusted() {
         answers.await.unwrap();
     }
     close().await.unwrap();
+}
+
+/// A side chat of a Task closed for everyone runs nothing new either
+/// (#5077): what it waited for is a line its Agent reads once the Task is
+/// reopened, as in the Task itself, and opens no turn; a time that comes
+/// again says nothing meanwhile.
+#[tokio::test]
+async fn what_a_side_chat_of_a_closed_task_waited_for_opens_no_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (task, _) = work.finish(None, "hello").await;
+    let (other, _) = work.finish(None, "elsewhere").await;
+    let side = work.side_chat(&task).await.unwrap();
+    let (_, view) = work.finish(Some(&side), "aside").await;
+    let news = json!({ "task": other, "to": "read it" });
+    let once = json!({ "after": "1h", "to": "check it" });
+    for wait in [news, once, json!({ "every": "1h" })] {
+        let waits = work.call(agent_of(&view), "agents.wait", wait);
+        waits.await.unwrap();
+    }
+    work.another_wrote(root.path(), &task);
+    let close = json!({ "thread": task, "close": true });
+    let closes = work.call(work.person(), "agents.archive", close);
+    closes.await.unwrap();
+
+    // Both hours come: the clock looks again as another Task is put off.
+    let (sql, _) = store_in(root.path(), work.project);
+    let due = banda_kernel::now_ms() - 60_000;
+    let aged = "UPDATE agents_waits SET until = ?1 WHERE source = 'agents.time'";
+    assert_eq!(sql.execute(aged, [due]).unwrap(), 2);
+    let (third, _) = work.finish(None, "good day").await;
+    let later = work.later(work.person(), &third, Some(in_an_hour()));
+    later.await.unwrap();
+    let next = || -> i64 {
+        let until = "SELECT until FROM agents_waits WHERE subject LIKE 'every %'";
+        sql.query_row(until, [], |row| row.get(0)).unwrap()
+    };
+    while next() == due {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    work.finish(Some(&other), "the news").await;
+    // By its facts, not its view: that says it takes no rewind while its
+    // Task is closed, which the Pane knows of the Task's row alone, so a
+    // checkpoint of it would not hold (#5183).
+    let mut said = Vec::new();
+    while said.len() < 2 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        said = work.events_of(&side, "notice.posted").await;
+    }
+
+    // Reopened, it has both lines and no turn of its own, and takes a
+    // message as ever.
+    work.archive(work.person(), &task, false).await.unwrap();
+    let told = work.thread(&side).await;
+    let reads = agent_reads(&told);
+    assert_eq!(reads.len(), 2, "{reads:?}");
+    assert!(reads[0].contains("You meant to: check it"), "{reads:?}");
+    assert!(!reads[0].contains("every 1 h"), "{reads:?}");
+    assert!(reads[1].contains("You meant to: read it"), "{reads:?}");
+    assert_eq!(told.turns.len(), 1, "no turn of its own");
+    let (_, view) = work.finish(Some(&side), "what came?").await;
+    assert_eq!(view.turns.len(), 2);
 }
 
 /// A message held for a day with no answer is let go (ADR 0166, decision
@@ -13823,6 +13874,17 @@ impl World {
         let asked = json!({ "thread": thread });
         let opened = self.call(self.person(), "agents.side_chat", asked).await?;
         Ok(opened["thread"].clone())
+    }
+
+    /// Makes what `task` has of its Person another Person's, in the store
+    /// under `root`, so two wrote in it and it may be closed for everyone.
+    fn another_wrote(&self, root: &Path, task: &Value) {
+        let (sql, _) = store_in(root, self.project);
+        let [ann, me] = [Participant::Person(PersonId::new()), self.person()]
+            .map(|person| serde_json::to_string(&person).unwrap());
+        let hers = "UPDATE agents_items SET author = ?1 WHERE thread = ?2 AND author = ?3";
+        let wrote = sql.execute(hers, [&ann, task.as_str().unwrap(), &me]);
+        assert_eq!(wrote.unwrap(), 1);
     }
 
     /// The ids of the Tasks the list has.

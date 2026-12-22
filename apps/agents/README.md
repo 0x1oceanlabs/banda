@@ -1386,18 +1386,20 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Later, a retry, its Person's Go on, a move, a side chat and an Edit
   (`agents.may_rewind`, before its files go back), and refuses a side chat
   of it too, as that would run its session
-  (`marks::shut`); what a side chat already runs or holds, and a fork,
-  stay its own. Their turns offer no Retry, Edit nor steer
-  (`queue::answer`): the turn rules know them closed (`TurnFacts::closed`)
-  and refuse them in the doors' words, and a close or a reopen says the
-  Task's turns and its side chats' again (`queue::say_with_sides`); an
-  ordinary Archive leaves that to the message that brings the Task back
-  (#5150). Its
-  session goes as it is closed (`agents.archive`), and with it what its
-  Harness would go on with by itself; its queue is held (`writer::known`):
-  an answer, or what an Agent told it, waits there, and its Agent opens no
-  turn of its own (`between::open`). What a wait brings is a line its
-  Agent reads once it is reopened, no turn. It is reopened by
+  (`marks::shut`); what a side chat already runs or holds, with what its
+  Harness goes on with by itself, and a fork, stay its own. Their turns
+  offer no Retry, Edit nor steer (`queue::answer`): the turn rules know
+  them closed (`TurnFacts::closed`) and refuse them in the doors' words,
+  and a close or a reopen says the Task's turns and its side chats'
+  again (`queue::say_with_sides`); an ordinary Archive leaves that to
+  the message that brings the Task back (#5150). Its session goes as it
+  is closed (`agents.archive`), and with it what its Harness would go on
+  with by itself; its queue is held (`writer::known`): an answer, or
+  what an Agent told it, waits there, and its Agent opens no turn of its
+  own (`between::open`). What a wait brings, its own or a side chat's,
+  is a line its Agent reads once it is reopened, no turn
+  (`waits::tell_both`); a time that comes again says nothing meanwhile
+  (`waits::came`). It is reopened by
   `agents.unarchive`, which takes `Manage`: its Person's, or a trusted
   Agent's (ADR 0162); what waited then starts (`writer::reopened`).
   `TaskCan.close` says it may be closed, `TaskCan.reopen` that it is.
