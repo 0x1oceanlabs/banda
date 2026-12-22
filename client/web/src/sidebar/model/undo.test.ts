@@ -2,17 +2,15 @@ import type { ProjectId } from "@banda/contract"
 import { HOUR } from "@banda/ui/lib/words"
 import type { Listed } from "@banda/ui/pane"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { archivedOf, toldArchived, UNDO_TOAST } from "./undo"
+import { archivedOf, toldArchived } from "./undo"
 
 // Each step runs its Thread's App's item action, found by what it does.
 vi.mock("../../window/items", () => ({
   itemActionOf: (_listed: Listed, does: string) => ({ id: `agents.${does}` }),
 }))
 
-const toasts = vi.hoisted(() => ({ shown: vi.fn(), dismiss: vi.fn() }))
-vi.mock("@banda/ui/components/sonner", () => ({
-  toast: Object.assign(toasts.shown, { dismiss: toasts.dismiss }),
-}))
+const shown = vi.hoisted(() => vi.fn())
+vi.mock("@banda/ui/components/sonner", () => ({ toast: shown }))
 
 const NOW = 1_000_000_000
 const S1 = "s1" as ProjectId
@@ -76,11 +74,13 @@ test("an archive of a pinned Thread pins it again, as archiving took its pin off
 const archived = (id: string) => archivedOf(S1, thread({ id }), NOW)
 
 /** The options of the toast shown last. */
-const lastToast = () => toasts.shown.mock.lastCall?.[1]
+const lastToast = () => shown.mock.lastCall?.[1]
+const lastId = () => shown.mock.results.at(-1)?.value
 
 beforeEach(() => {
-  toasts.shown.mockClear()
-  toasts.dismiss.mockClear()
+  let next = 1
+  shown.mockClear()
+  shown.mockImplementation((_title, { id }) => id ?? next++)
 })
 afterEach(() => {
   // The toast goes: it tells of none any more.
@@ -90,16 +90,17 @@ afterEach(() => {
 test("an archive is told in the one toast, which more archives add to; its Undo takes them all back (spec §2.6)", () => {
   const run = vi.fn()
   toldArchived(run, [archived("t1")])
-  expect(toasts.shown).toHaveBeenLastCalledWith(
+  const first = lastId()
+  expect(shown).toHaveBeenLastCalledWith(
     "Archived",
-    expect.objectContaining({ id: UNDO_TOAST, duration: 6000 })
+    expect.objectContaining({ duration: 6000 })
   )
   expect(lastToast().action.label).toBe("Undo")
   toldArchived(run, [archived("t2")])
   toldArchived(run, [archived("t3")])
-  expect(toasts.shown).toHaveBeenLastCalledWith(
+  expect(shown).toHaveBeenLastCalledWith(
     "Archived 3",
-    expect.objectContaining({ id: UNDO_TOAST })
+    expect.objectContaining({ id: first })
   )
   lastToast().action.onClick()
   expect(run.mock.calls).toEqual(
@@ -110,7 +111,24 @@ test("an archive is told in the one toast, which more archives add to; its Undo 
   )
   // Taken back, the next archive starts a toast of its own.
   toldArchived(run, [archived("t4")])
-  expect(toasts.shown).toHaveBeenLastCalledWith("Archived", expect.anything())
+  expect(shown).toHaveBeenLastCalledWith("Archived", expect.anything())
+  expect(lastId()).not.toBe(first)
+})
+
+test("the first Undo and its delayed dismissal leave the next archive alone (#5111)", () => {
+  const run = vi.fn()
+  toldArchived(run, [archived("a")])
+  const first = lastToast()
+  first.action.onClick()
+  run.mockClear()
+  toldArchived(run, [archived("b")])
+  first.action.onClick()
+  first.onDismiss()
+  expect(run).not.toHaveBeenCalled()
+  lastToast().action.onClick()
+  expect(run.mock.calls).toEqual([
+    ["agents.archive", { project: S1, item: "b", archived: false }],
+  ])
 })
 
 test("a toast that went tells of no archive: the next one starts again at one", () => {
@@ -119,7 +137,7 @@ test("a toast that went tells of no archive: the next one starts again at one", 
   toldArchived(run, [archived("t2")])
   lastToast().onAutoClose()
   toldArchived(run, [archived("t3")])
-  expect(toasts.shown).toHaveBeenLastCalledWith("Archived", expect.anything())
+  expect(shown).toHaveBeenLastCalledWith("Archived", expect.anything())
 })
 
 test("in the new window the Undo of the Task whose card was in front opens its card again, with its Group, after its marks, as its row's click does (#4281, #4312)", () => {

@@ -71,6 +71,10 @@ is archived, and Undo pins it again; Pin and Unpin are in a card's menu
 in this list alone. There another machine's card has the menu too, with
 what its host does.
 
+Archives made while Undo shows share one toast and one Undo. The next
+archive after Undo, dismissal or timeout starts a new group. A late
+dismissal of the first group's toast leaves the next one alone (#5111).
+
 The Arcs' folder stands above every place there (ADR 0187, decision 6;
 #2742, rows 78, 90 and 91): a line an Arc, an `arc` block each, the main
 one first and bold, with its orb, its name and its count of unread
