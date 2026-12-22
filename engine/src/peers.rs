@@ -60,16 +60,32 @@ enum Came {
     Old,
     /// It has the Project, and its Banda is older than the command, which
     /// it refused as one it does not take: it is held for it.
-    Older(Older),
+    Older(Box<Older>),
     /// A call its session lost, or that it did not answer in time: it
     /// ran nothing kept, and another machine may have the Project.
     Cut(Refusal),
+    /// It speaks a protocol older than the one this needs, and was not
+    /// asked: it may have the Project. By the name the network gives it.
+    Below(String),
 }
 
 impl Peers {
-    async fn at(&self, other: &Member, bring: &Bring) -> Came {
-        let Ok(mut client) = crate::meet::at_member(&self.paired, &self.kernel, other).await else {
-            return Came::Away;
+    /// A session with `other`, where one of its doors lets this machine
+    /// in and it speaks `speaks` at least.
+    async fn client(&self, other: &Member, speaks: u32) -> Result<crate::client::Client, Came> {
+        let Ok(client) = crate::meet::at_member(&self.paired, &self.kernel, other).await else {
+            return Err(Came::Away);
+        };
+        match client.protocol() < speaks {
+            true => Err(Came::Below(named(other))),
+            false => Ok(client),
+        }
+    }
+
+    async fn at(&self, other: &Member, bring: &Bring, speaks: u32) -> Came {
+        let mut client = match self.client(other, speaks).await {
+            Ok(client) => client,
+            Err(came) => return came,
         };
         let cut = || match bring.command {
             Some(_) => Refusal::may_have_run(
@@ -93,7 +109,7 @@ impl Peers {
             Ok(Err(Failure::Refused(refusal))) => match (refusal.unknown.as_ref())
                 .and_then(|_| client.older(&other.host_key, &refusal, &bring.method))
             {
-                Some(older) => Came::Older(older),
+                Some(older) => Came::Older(Box::new(older)),
                 None => Came::Answered(Err(refusal)),
             },
             Ok(Err(_)) | Err(_) if bring.command.is_none() => Came::Cut(cut()),
@@ -107,34 +123,59 @@ impl Peers {
         &self,
         others: &[Member],
         bring: &Bring,
+        speaks: u32,
     ) -> (Result<Value, NotBrought>, Option<String>) {
         let mut came: FuturesUnordered<_> = (others.iter())
-            .map(|one| async move { (self.at(one, bring).await, one.host_key.clone()) })
+            .map(|one| async move { (self.at(one, bring, speaks).await, one.host_key.clone()) })
             .collect();
-        let (mut away, mut old, mut lost) = (false, false, None);
+        let (mut away, mut old, mut lost, mut below) = (false, false, None, Vec::new());
         while let Some((one, host_key)) = came.next().await {
             match one {
                 Came::Answered(answer) => return (answer.map_err(Into::into), Some(host_key)),
                 Came::Older(older) => {
-                    return (Err(NotBrought::Older(Box::new(older))), Some(host_key));
+                    return (Err(NotBrought::Older(older)), Some(host_key));
                 }
                 Came::NotHere => {}
                 Came::Away => away = true,
                 Came::Old => old = true,
                 Came::Cut(refusal) => lost = Some(refusal),
+                Came::Below(machine) => below.push(machine),
             }
         }
-        let refused = match (lost, away, old) {
-            (Some(cut), _, _) => cut,
-            (None, true, _) => machine_away(),
-            (None, false, true) => Refusal::app_unavailable(
+        let refused = if let Some(cut) = lost {
+            cut
+        } else if away {
+            machine_away()
+        } else if !below.is_empty() {
+            cannot_judge(&below)
+        } else if old {
+            Refusal::app_unavailable(
                 "A machine of your Person's network runs a Banda too old to be asked this: \
                  update it.",
-            ),
-            (None, false, false) => no_project(),
+            )
+        } else {
+            no_project()
         };
         (Err(refused.into()), None)
     }
+}
+
+/// The name the network gives `other`, or its key's first letters.
+fn named(other: &Member) -> String {
+    (other.name.clone()).unwrap_or_else(|| other.host_key[..8].to_owned())
+}
+
+/// Why a word that names the Persons its Agent's Task is for was brought
+/// to no machine: those of `below`, which may have its Project, run a
+/// Banda that cannot judge them, as decision 3 of ADR 0183 says it. Final,
+/// so nothing waits for them: the Agent sends it again once they are
+/// updated.
+fn cannot_judge(below: &[String]) -> Refusal {
+    let machines = below.join(", ");
+    Refusal::forbidden(format!(
+        "Banda on {machines} is older, and cannot judge whom this Agent works for: update \
+         Banda on {machines}, then send again."
+    ))
 }
 
 /// What an engine asked a call of one Project says where it is a command
@@ -146,7 +187,7 @@ fn asks_an_id(refusal: &Refusal) -> bool {
 
 #[async_trait::async_trait]
 impl Machines for Peers {
-    async fn bring(&self, bring: Bring) -> Result<Value, NotBrought> {
+    async fn bring(&self, bring: Bring, speaks: u32) -> Result<Value, NotBrought> {
         let others = self.paired.others();
         // A call goes first to the machine that answered for its Project.
         let found = bring.command.is_none().then(|| {
@@ -157,35 +198,39 @@ impl Machines for Peers {
         });
         // Its answer is final, but that it has the Project no more.
         if let Some(Some(one)) = found {
-            match self.at(&one, &bring).await {
+            match self.at(&one, &bring, speaks).await {
                 Came::Answered(answer) => return answer.map_err(Into::into),
-                Came::Older(older) => return Err(NotBrought::Older(Box::new(older))),
+                Came::Older(older) => return Err(NotBrought::Older(older)),
                 Came::NotHere => drop(self.found.lock().unwrap().remove(&bring.to)),
-                Came::Away | Came::Old | Came::Cut(_) => {}
+                Came::Away | Came::Old | Came::Cut(_) | Came::Below(_) => {}
             }
         }
-        let (answer, from) = self.first(&others, &bring).await;
+        let (answer, from) = self.first(&others, &bring, speaks).await;
         if let (None, Some(host_key)) = (bring.command, from) {
             self.found.lock().unwrap().insert(bring.to, host_key);
         }
         answer
     }
 
-    async fn gather(&self, gather: Gather) -> Vec<Gathered> {
+    async fn gather(&self, gather: Gather, speaks: u32) -> Vec<Gathered> {
         let others = self.paired.others();
         let read = others.iter().map(|other| async {
+            // One that speaks less is not asked, and gave none, so no
+            // reader takes it for one with nothing there.
             let read = async {
-                let mut client = crate::meet::at_member(&self.paired, &self.kernel, other)
+                self.client(other, speaks)
                     .await
-                    .ok()?;
-                client.gather(&gather).await.ok()
+                    .ok()?
+                    .gather(&gather)
+                    .await
+                    .ok()
             };
             let read = match tokio::time::timeout(GATHERING, read).await {
                 Ok(Some(Value::Array(read))) => Some(read),
                 _ => None,
             };
             // One the network names not is told apart by its key.
-            let machine = (other.name.clone()).unwrap_or_else(|| other.host_key[..8].to_owned());
+            let machine = named(other);
             Gathered { machine, read }
         });
         futures::future::join_all(read).await
@@ -313,16 +358,17 @@ pub(crate) mod tests {
             to: ProjectId::new(),
             method: "agents.asked".to_owned(),
             command: None,
-            carried: Carried {
-                from: ProjectId::new(),
-                author: Some(banda_kernel::AgentId::new()),
-            },
+            carried: serde_json::from_value::<Carried>(json!({
+                "from": ProjectId::new(),
+                "author": banda_kernel::AgentId::new(),
+            }))
+            .unwrap(),
             params: json!({}),
         };
         // Not of one network yet: devbox's door lets arc's key in to
         // nothing, and no road is left after it.
         assert!(matches!(
-            peers.at(&devbox.member(), &bring).await,
+            peers.at(&devbox.member(), &bring, 1).await,
             Came::Away
         ));
 
@@ -330,7 +376,7 @@ pub(crate) mod tests {
         // One network: devbox proves its host key, lets arc in as the
         // machine it is, and says it has no such Project.
         assert!(matches!(
-            peers.at(&devbox.member(), &bring).await,
+            peers.at(&devbox.member(), &bring, 1).await,
             Came::NotHere
         ));
     }

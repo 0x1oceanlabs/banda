@@ -15,6 +15,7 @@ import {
   welcomeMessage,
   type Hello,
 } from "../src/door"
+import { PROTOCOL_RANGE } from "../src/generated/PROTOCOL_RANGE"
 import type { Refusal } from "../src/generated/Refusal"
 import {
   askAtDoor,
@@ -150,9 +151,10 @@ test("a device answers the door's challenge by its key, says what it follows wit
   socket.say(await door.challenge())
   await vi.waitFor(() => expect(socket.sent).toHaveLength(2))
   const [hello, subscribe] = socket.sent as [Frame, Frame]
+  // The client says every protocol it speaks; the door picks one.
   expect(hello).toMatchObject({
     type: "hello",
-    protocol: PROTOCOLS,
+    protocol: PROTOCOL_RANGE,
     device: DEVICE,
   })
   // Its key signed the door's nonce, that host key, no page's origin

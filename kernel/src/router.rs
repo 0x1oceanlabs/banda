@@ -411,7 +411,9 @@ impl Kernel {
     /// this machine reads them (ADR 0166, decision 4; [`ModuleProject::read_everywhere`]):
     /// by the way of [`Kernel::carried`], under no receipt. One that
     /// refuses, does not answer in time or is not open gives null; one
-    /// handed on, none. A name no module has is no method.
+    /// handed on, none. A name no module has is no method. An Agent whose
+    /// Task is for a Person who is no member here gets no answer at all,
+    /// as there is nothing here for it to read ([`Members::judge`]).
     ///
     /// [`ModuleProject::read_everywhere`]: crate::ModuleProject::read_everywhere
     async fn carried_read(
@@ -422,8 +424,18 @@ impl Kernel {
         params: Value,
     ) -> Result<Vec<Value>, Refusal> {
         self.method(method)?;
+        // An Agent whose Task is for one who is no member here may read
+        // nothing here: no Project answers it, and none is missed.
+        if let Some(agent) = carried.author
+            && self.members.judge(agent, &carried.persons).is_err()
+        {
+            return Ok(Vec::new());
+        }
+        // Not the Project it says it comes from, as a command is not.
+        let except = Some(carried.from);
         let read = |to| {
             let params = params.clone();
+            let carried = carried.clone();
             async move {
                 let from = (machine, carried);
                 let (arrival, rest) =
@@ -432,8 +444,6 @@ impl Kernel {
             }
         };
         let peers = self.machine.as_ref().and_then(|own| own.peers.as_deref());
-        // Not the Project it says it comes from, as a command is not.
-        let except = Some(carried.from);
         let (answers, _) = crate::project::read_here(&self.projects, peers, except, read).await;
         Ok(answers)
     }
@@ -498,6 +508,14 @@ impl Kernel {
             }
             _ => reached,
         };
+        let author = carried.said_by(machine);
+        // Its Agent stands as the Persons its Task is for, where that
+        // machine named them (ADR 0166, decision 6, amended 2026-12-22),
+        // before its rights there are read.
+        let judged = match author {
+            crate::Participant::Agent(agent) => self.members.judge(agent, &carried.persons),
+            _ => Ok(()),
+        };
         let coming = Coming {
             from: carried.from,
             machine: Some(machine),
@@ -505,11 +523,12 @@ impl Kernel {
             at_most_member: false,
             module: module.name(),
             method: rest,
-            author: carried.said_by(machine),
+            author,
             params,
             command,
         };
-        Ok((arrive(self.projects.clone(), reached, coming)?, rest))
+        let arrival = arrive(self.projects.clone(), reached, coming)?;
+        Ok((arrival.judged(judged), rest))
     }
 
     /// Answers as [`Kernel::answer`] does a call that may name a Copy of

@@ -406,15 +406,29 @@ The kernel holds only what every module needs, and it names no module.
   the Project answers that call alone. A Person's word goes
   to no other machine, and with no road there is no such Project.
   All three leave by one place, `ModuleProject::road_for`. The other
-  machines are the owner's, and take an Agent of this one for the
-  owner's, so it lets out only an Agent whose Task the owner began, and
-  no other member wrote in (`Members::crosses`; ADR 0179, decision 10).
-  Whom the Agent acts for it asks the port `Starters` itself, by the
-  Agent (`acts_for` with no subject), as an effect goes with no call
-  before it. Any other Agent is refused in words, or told in
-  `ReadEverywhere::elsewhere` that no other machine was asked. What a
-  module sends of its own as news of what one there asked for goes
-  whoever's Task it is (`Arrives::NewsFromProjects`)
+  machines are the owner's. An Agent whose Task the owner began, and no
+  other member wrote in, goes as the owner's (`Members::crosses`). Any
+  other names the Persons its Task is for, by the names the network
+  knows them by (`Carried::persons`, `Members::persons_of`; ADR 0166,
+  decision 6, amended 2026-12-22), and the machine it reaches judges
+  them by its own members (`Members::judge`, in `Kernel::carried_arrival`):
+  refused where one of them is no member there, it stands as the lowest
+  of them and never above an Agent whose Person is not known there
+  (ADR 0179, decision 10). The machine that names them is trusted for
+  whom it leaves out: its key speaks for the owner's own already. Such
+  a word needs protocol 2 (`devices::NAMES_PERSONS`): the port is told
+  so (`Carried::speaks`, the `speaks` of `Machines::bring` and
+  `gather`), asks no machine that speaks less, and refuses with words
+  that name it where no other has the Project; a read hears it gave
+  none. A command run before and brought again still gets its answer
+  (`Arrival::judged`). Whom the Agent acts for it asks the port
+  `Starters` itself, by the Agent (`acts_for` with no subject), as an
+  effect goes with no call before it. An Agent whose Task's beginner is
+  not known is refused in words, or told in `ReadEverywhere::elsewhere`
+  that no other machine was asked. What a module sends of its own as
+  news of what one there asked for goes whoever's Task it is
+  (`Arrives::NewsFromProjects`), a read of whom to wake too, naming
+  none, as before: so to a Banda that judges no Persons too
   (`tests/deliver.rs`).
 - **This machine** (ADR 0025, decision 1). A module whose data holds
   every Project's, as the workspaces do, is the machine's
@@ -783,7 +797,9 @@ The kernel holds only what every module needs, and it names no module.
   optional field moves nothing), and `min` only past the last Stable's
   `max`, which `ci` holds: `scripts/contract.mjs --stable` refuses a
   break of that Stable's contract until `min` rose past it (decisions 6
-  and 7).
+  and 7). It is `[1, 2]`: 2 since a carried word names the Persons its
+  Task is for (`devices::NAMES_PERSONS`), which a machine that speaks 1
+  would read as no one's.
 - **Streams.** A module can answer a window with live pieces that are not
   facts, such as what a terminal prints: the window asks for a stream
   (`stream`) and hears its pieces (`piece`) until it ends (`ended`) or the

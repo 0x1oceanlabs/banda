@@ -331,8 +331,10 @@ pub struct Found {
 /// gets none, as it is told of no turn of theirs
 /// ([`crate::elsewhere::watched`]), and `withheld` says so: it writes to a
 /// Task whose ID its Person gave it. `withheld` too where the kernel kept
-/// it from the other machines, as one whose Task is not the owner's own
-/// (`ReadEverywhere::elsewhere`): it gets this machine's. Between two Projects where either
+/// it from the other machines, as one whose Task's beginner it does not
+/// know (`ReadEverywhere::elsewhere`): it gets this machine's. Another
+/// machine gives one whose Task is for a Person who is no member there
+/// nothing. Between two Projects where either
 /// Person holds or refuses the other's words by name, no card goes
 /// ([`crate::elsewhere::named_out`]): the one asked refuses
 /// ([`crate::elsewhere::reads_cards`]), and so gave nothing, and none

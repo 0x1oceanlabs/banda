@@ -105,6 +105,8 @@ pub struct Client {
     /// Its Banda's version, as its welcome said; none from an engine that
     /// says none.
     version: Option<String>,
+    /// The protocol its welcome said both ends speak (ADR 0183, decision 1).
+    protocol: u32,
     /// It asked a door strictly, for what a hand wrote, where an engine
     /// from before ADR 0183 reads no call so: a call `NEEDS` names asks
     /// first whether it has what it needs.
@@ -218,6 +220,7 @@ impl Client {
             copy: None,
             here: None,
             version: None,
+            protocol: PROTOCOLS.min,
             door: false,
             goodbye: None,
             revoked: None,
@@ -239,6 +242,7 @@ impl Client {
         let client = self;
         match client.read::<EngineFrame>().await? {
             EngineFrame::Welcome {
+                protocol,
                 fence,
                 named,
                 machine,
@@ -247,6 +251,7 @@ impl Client {
                 version,
                 ..
             } => {
+                client.protocol = protocol;
                 client.fence = fence;
                 client.named = named;
                 client.machine = machine;
@@ -494,6 +499,11 @@ impl Client {
         self.version.as_deref()
     }
 
+    /// The protocol both ends speak, as its welcome said.
+    pub fn protocol(&self) -> u32 {
+        self.protocol
+    }
+
     /// Sends one call and waits for nothing: its answer comes as a
     /// [`Client::heard`] `result` of the ID this returns, beside those of
     /// the other calls sent so. The engine answers them as each ends, not
@@ -529,7 +539,7 @@ impl Client {
     pub async fn bring(&mut self, bring: &Bring) -> Result<Value, Failure> {
         let (to, command) = (Some(bring.to), bring.command);
         let params = bring.params.clone();
-        (self.carry(&bring.method, to, command, bring.carried, params)).await
+        (self.carry(&bring.method, to, command, bring.carried.clone(), params)).await
     }
 
     /// Reads at the engine it speaks to, as a Project of this machine
@@ -537,7 +547,7 @@ impl Client {
     /// answered.
     pub async fn gather(&mut self, gather: &Gather) -> Result<Value, Failure> {
         let params = gather.params.clone();
-        (self.carry(&gather.method, None, None, gather.carried, params)).await
+        (self.carry(&gather.method, None, None, gather.carried.clone(), params)).await
     }
 
     /// Sends `method` as carried from a Project of this machine, for the

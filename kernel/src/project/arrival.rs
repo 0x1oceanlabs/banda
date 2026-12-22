@@ -96,6 +96,17 @@ pub(crate) struct Arrival {
 }
 
 impl Arrival {
+    /// This, refused first where `judged` refuses: so the Persons another
+    /// machine named for its Agent judged it ([`Members::judge`]). A
+    /// command that ran before still gets its answer, as any refused at
+    /// the access rule does.
+    ///
+    /// [`Members::judge`]: crate::access::Members::judge
+    pub(crate) fn judged(mut self, judged: Result<(), Refusal>) -> Arrival {
+        self.allowed = judged.and(self.allowed);
+        self
+    }
+
     /// Answers the call `method`, named without its module's prefix, by
     /// the access rule, under no receipt.
     pub(crate) async fn read(self, method: &str, params: Value) -> Result<Value, Refusal> {

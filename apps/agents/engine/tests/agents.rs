@@ -10093,7 +10093,11 @@ impl Road {
 
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
-    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::NotBrought> {
+    async fn bring(
+        &self,
+        bring: banda_kernel::Bring,
+        _: u32,
+    ) -> Result<Value, banda_kernel::NotBrought> {
         if self.away.load(SeqCst) {
             return Err(banda_kernel::machine_away().into());
         }
@@ -10133,7 +10137,7 @@ impl banda_kernel::Machines for Road {
         }
     }
 
-    async fn gather(&self, gather: banda_kernel::Gather) -> Vec<banda_kernel::Gathered> {
+    async fn gather(&self, gather: banda_kernel::Gather, _: u32) -> Vec<banda_kernel::Gathered> {
         let machine = self.name.to_owned();
         if self.away.load(SeqCst) {
             return vec![banda_kernel::Gathered {
@@ -10288,8 +10292,10 @@ async fn an_agent_asks_a_task_on_another_machine_and_its_answer_comes_back() {
 
 /// The owner's other machines are open to the Agent of the owner's own
 /// Task, once it has an answer of another Project's too, and closed to
-/// that of another member's (ADR 0179, decision 10), whose answer still
-/// goes back to the Task there that asked.
+/// that of one who is no member there, which that machine judges (ADR
+/// 0179, decision 10; ADR 0166, decision 6, amended 2026-12-22): it gives
+/// it no card and takes no message. An answer still goes back to the Task
+/// there that asked.
 #[tokio::test]
 async fn only_the_owners_own_task_reads_and_asks_those_of_the_owners_other_machines() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -10319,17 +10325,17 @@ async fn only_the_owners_own_task_reads_and_asks_those_of_the_owners_other_machi
         on_arc.until(&a, settled(turns)).await;
     }
 
+    // The Mac was asked, and had nothing for her: no card, and it is
+    // neither away nor said to keep any.
     let read = on_arc.call(agent_of(&vc), "agents.tasks", everywhere());
     let read = read.await.unwrap();
     assert!(read.get("elsewhere").is_none(), "{read}");
-    assert_eq!(read["withheld"], true, "{read}");
+    assert!(read.get("withheld").is_none(), "{read}");
+    assert!(read.get("away").is_none(), "{read}");
     let refused = on_arc.call(agent_of(&vd), "agents.send", ask()).await;
     let refused = refused.unwrap_err();
     assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
-    assert!(
-        refused.message.contains("cannot reach other machines"),
-        "{refused:?}"
-    );
+    assert!(refused.message.contains("is no member of"), "{refused:?}");
     assert_eq!(on_mac.thread(&b).await.turns.len(), 3);
 
     let back = json!({ "thread": c, "project": on_arc.project, "text": "count" });
@@ -25420,10 +25426,9 @@ async fn an_arc_starts_a_task_on_its_persons_other_machine() {
     let Participant::Agent(author) = reads else {
         unreachable!("an Arc's Agent")
     };
-    let carried = banda_kernel::Carried {
-        from: on_arc.project,
-        author: Some(author),
-    };
+    // As another machine says it: an Agent of the owner's own Task.
+    let carried: banda_kernel::Carried =
+        serde_json::from_value(json!({ "from": on_arc.project, "author": author })).unwrap();
     let over = road.door(
         "agents.asked",
         Some(on_mac.project),
