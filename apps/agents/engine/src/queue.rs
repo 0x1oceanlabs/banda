@@ -69,7 +69,7 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
         Now::Joins if clearing::waits(sql, thread, queued(&turns))? => Now::Stopping,
         now => restarts(sql, now)?,
     };
-    rules::can(&mut turns, &openers, (held || shut, shut), lanes, now);
+    rules::can(&mut turns, &openers, (held, shut), lanes, now);
     Ok(Answer { turns, now, held })
 }
 
@@ -107,10 +107,7 @@ pub fn heard(
     }
     say(tx, author, thread)?;
     // Its side chats take nothing while it is closed (`marks::shut`).
-    if matches!(
-        fact,
-        Fact::ThreadArchived { .. } | Fact::ThreadUnarchived { .. }
-    ) {
+    if closes(fact) {
         for side in store::sides::beside(tx.sql(), thread)? {
             say(tx, author, side)?;
         }
@@ -197,9 +194,15 @@ fn moves(fact: &Fact) -> bool {
             | Fact::QuestionAsked { .. }
             | Fact::QuestionAnswered { .. }
             | Fact::QuestionClosed { .. }
-            // Closed for everyone or reopened, it is run again or not.
-            | Fact::ThreadArchived { by: Some(_), .. }
-            | Fact::ThreadUnarchived { person: None, .. }
+    ) || closes(fact)
+}
+
+/// Whether `fact` closes a Task for everyone or reopens it: it is run again
+/// or not, and so are its side chats (#3425).
+fn closes(fact: &Fact) -> bool {
+    matches!(
+        fact,
+        Fact::ThreadArchived { by: Some(_), .. } | Fact::ThreadUnarchived { person: None, .. }
     )
 }
 

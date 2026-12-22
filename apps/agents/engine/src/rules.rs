@@ -298,8 +298,8 @@ impl Works {
 /// What a Person may do with each of a Thread's turns now (ADR 0014,
 /// decision 2), its `lanes` as they are: what [`next`] accepts of a
 /// Person, and whether a message sent `now` reaches the Agent as the turn
-/// that runs works ([`now`]). A `closed` Task is not run again nor cut
-/// back, as [`crate::marks::shut`] says (#3425).
+/// that runs works ([`now`]). A `closed` Task, as [`crate::marks::shut`]
+/// says, is held, and not run again nor cut back (#3425).
 pub fn can(
     turns: &mut [TurnView],
     openers: &HashMap<TurnId, Opener>,
@@ -308,7 +308,7 @@ pub fn can(
     now: Now,
 ) {
     let reaches = matches!(now, Now::Joins | Now::TakesOver);
-    let can: Vec<Can> = facts(turns, openers, held, lanes)
+    let can: Vec<Can> = facts(turns, openers, held || closed, lanes)
         .map(|(_, facts)| {
             let facts = TurnFacts { closed, ..facts };
             let takes = |event| next(&facts, event).is_ok();
