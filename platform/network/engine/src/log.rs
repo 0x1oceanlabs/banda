@@ -244,6 +244,8 @@ pub(crate) struct Joined {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Member {
     pub device: Joined,
+    /// The machine that signed the add giving it this id.
+    pub paired_at: String,
     /// When it was added, in ms since the epoch.
     pub added_at: i64,
     /// The device whose gesture added it; none for the console.
@@ -495,6 +497,12 @@ impl Log {
     /// The entries, as the file has them.
     pub fn entries(&self) -> &[Entry] {
         &self.entries
+    }
+
+    /// Admission is signed by a machine already in. The one admitted
+    /// signs its own entries only after joining.
+    pub fn signed_by(&self, host_key: &str) -> bool {
+        self.ordered.iter().any(|(_, body)| body.signer == host_key)
     }
 
     /// The entries the removals of the machine of `key` follow, with
@@ -785,6 +793,7 @@ fn read_but<'a>(
                 }
                 read.devices.push(Member {
                     device,
+                    paired_at: body.signer.clone(),
                     added_at: body.at,
                     added_by: body.by,
                     removed_at: None,

@@ -1174,7 +1174,13 @@ pub(crate) mod tests {
         };
         let seed = Seed([9; 32]);
         let (reach, _) = here
-            .go_as(&Revokes, &machine, &seed, false, false)
+            .go_as(
+                &Revokes,
+                &machine,
+                &seed,
+                false,
+                crate::going::Attempt::Normal,
+            )
             .await
             .unwrap();
         assert!(matches!(reach, Reach::Refused { .. }), "{reach:?}");

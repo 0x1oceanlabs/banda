@@ -24,6 +24,21 @@ pub const HELD_LONG: Duration = Duration::from_secs(60);
 /// A device's key and a machine's host key: whose state, and where.
 pub(crate) type At = (PublicKey, PublicKey);
 
+/// Who asks for a go. Only a fresh pairing has to prove a new device
+/// in the network's log before it can replace an earlier refusal.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Attempt {
+    Normal,
+    Retry,
+    Rejoin,
+}
+
+impl Attempt {
+    pub(crate) fn of(retry: bool) -> Self {
+        if retry { Self::Retry } else { Self::Normal }
+    }
+}
+
 /// A state kept, and for one away, how many aways in a row and until
 /// when it is not dialled; for one live, since when.
 #[derive(Clone, Debug)]
@@ -211,7 +226,8 @@ impl Reaches {
     /// state that holds the go back, with no dial: another go on its way
     /// there, a refusal, or an away still waiting. The Person asking
     /// again (`retry`) passes the last two, and the wait starts anew.
-    pub(crate) fn going(&self, at: At, retry: bool) -> Result<Going<'_>, Reach> {
+    pub(crate) fn going(&self, at: At, attempt: Attempt) -> Result<Going<'_>, Reach> {
+        let retry = attempt != Attempt::Normal;
         let mut held = self.0.held.lock().unwrap();
         let was = held.get(&at).cloned();
         if let Some(was) = &was {
@@ -236,6 +252,7 @@ impl Reaches {
             reaches: self,
             at,
             was,
+            attempt,
             ended: false,
         })
     }
@@ -247,13 +264,19 @@ pub(crate) struct Going<'a> {
     reaches: &'a Reaches,
     at: At,
     was: Option<State>,
+    attempt: Attempt,
     ended: bool,
 }
 
 impl Going<'_> {
-    /// Ends the go with `reach`, kept.
+    /// An unconfirmed new pairing cannot undo the door's refusal.
     pub(crate) fn end(mut self, reach: Reach) -> Reach {
         self.ended = true;
+        let before = self.was.take().map(|one| one.reach);
+        let reach = match (self.attempt, before, reach) {
+            (Attempt::Rejoin, Some(kept @ Reach::Refused { .. }), Reach::Away { .. }) => kept,
+            (_, _, now) => now,
+        };
         self.reaches.set(self.at, reach)
     }
 }

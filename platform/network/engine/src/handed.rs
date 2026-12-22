@@ -186,6 +186,45 @@ pub(crate) fn rows(known: &[PairedDevice]) -> impl Iterator<Item = (DeviceId, &V
         .map(|one| (one.id, &one.machines))
 }
 
+/// What remains of each hand as the log changes device IDs. The same
+/// rule applies to the hands on disk at startup and those still in
+/// memory when two machines meet.
+pub(super) fn for_log<'a>(
+    read: &crate::log::Read,
+    host_key: &str,
+    machines: impl Fn(DeviceId) -> Option<&'a Vec<Machine>>,
+) -> impl Fn(&crate::log::Member) -> Vec<Machine> {
+    // A window can take a new invitation while this machine still
+    // has its old id. Carry only the hand that already names the new
+    // id at the machine that signed that add for this very key. All
+    // other hands end with the removal, even after a restart.
+    let mut again = HashMap::new();
+    for old in read
+        .devices
+        .iter()
+        .filter(|one| one.removed_for(host_key).is_some())
+    {
+        for machine in old.ids().filter_map(&machines).flatten() {
+            again.insert(
+                (&old.device.key, machine.device, &machine.host_key),
+                machine,
+            );
+        }
+    }
+    move |one| {
+        let device = &one.device;
+        let mut handed = one.ids().find_map(&machines).cloned().unwrap_or_default();
+        if handed.is_empty()
+            && one.paired_at != host_key
+            && let Some(machine) = again.get(&(&device.key, device.id, &one.paired_at))
+        {
+            handed.push((*machine).clone());
+        }
+        handed.retain(|machine| !crate::gone(read, machine));
+        handed
+    }
+}
+
 /// Keeps `handed` in `file`.
 pub(crate) fn keep<'a>(
     file: &Path,
