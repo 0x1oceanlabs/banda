@@ -491,6 +491,7 @@ export type Writers = {
  * that the window reads it only as the click asks. */
 export function useOpenFrom(task: FromTask | undefined) {
   const { acts, project } = useThreadAround()
+  // With no task the chat's own Project stands in, for the hook alone.
   const known = useMachineOf(task?.project ?? project, undefined)
   return task && (known || !task.machine)
     ? () => acts.openFrom(task)

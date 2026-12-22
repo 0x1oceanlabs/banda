@@ -24,7 +24,7 @@ import { elsewhere } from "../devices/elsewhere"
 import { telling } from "../devices/telling"
 import type { useLookDrawer } from "../look"
 import { lookingInto } from "../problems/look"
-import { showsOf } from "../registry"
+import { namedOf, showsOf } from "../registry"
 import { archiveReply, inFrontOf, useOrderNow } from "../sidebar"
 import type { PickFlow } from "../tiling/flow"
 import { focused, focusEntry, projectIn } from "../tiling/model"
@@ -43,6 +43,7 @@ import type { usePeek } from "./Peek"
 import { type usePlacing, writeFlow } from "./placing"
 import type { usePoppedOut } from "./popped-out"
 import type { useSheet } from "./Sheet"
+import { asListed } from "./shows"
 import { useSteady } from "./steady"
 import { closeTop, seeAgain, useTops } from "./top"
 import type { useZoom } from "./zoom"
@@ -165,7 +166,11 @@ export function useParts({
     calls: calling,
     sight: (thing) => sightNow(thing, drawnNow(), awayNow.current),
     drawn: drawnNow,
-    paneOn,
+    paneOn: (project, pane) =>
+      paneOn(
+        project,
+        asListed(stores.items.get(), project, pane, showsOf, namedOf)
+      ),
     // The Sheet, by the Top layer's one stack (ADR 0110, step 3); else
     // the list, where a narrow window shows it over the Panes.
     uncover: () => closeTop("sheet") || hideList(),

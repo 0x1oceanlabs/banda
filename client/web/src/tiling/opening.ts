@@ -504,7 +504,7 @@ export function pickOf(
 /** What of `args` ({@link pickOf}) goes from a Pane to another machine's
  * Project: that Project, and the Pane by the ID of what it shows
  * (`namedOf`). None for a Pane that is not named so. */
-export function namesOf(args: Args): Args | undefined {
+export function nameAlone(args: Args): Args | undefined {
   const picked = pickOf(args)
   const pane = picked && namedOf(picked.pane)
   return pane && { project: picked.project, pane }

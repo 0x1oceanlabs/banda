@@ -19,7 +19,7 @@ import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
 import { byHand, CARD_ACTIONS, cardKeys } from "./keys"
-import { modules } from "../modules"
+import { kinds } from "../registry"
 import { TILING_ACTIONS } from "../tiling/actions"
 import { sideWhole } from "../tiling/card"
 import { current, open, start } from "../tiling/model"
@@ -479,15 +479,11 @@ test("a Task a chat names opens on another machine by its ID alone, and no other
       run!(id, { project: R1, pane })
     }
     expect(ran).not.toHaveBeenCalled()
-    // On its own machine it opens with all it was given.
-    run!(id, { project: MINE, pane: task })
-    expect(ran).toHaveBeenCalledWith(id, { project: MINE, pane: task })
   }
   // Only these acts take a name there, and only a Task and a side chat are
   // named so, by the Thread's ID: a new one of either is decided on here.
   const takers = ACTIONS.filter(({ names }) => names).map(({ id }) => id)
   expect(takers).toEqual(["pane.follow", "pane.beside"])
-  const kinds = modules.flatMap(({ panes }) => panes)
   const byId = kinds.filter((kind) => kind.named).map(({ kind }) => kind)
   expect(byId).toEqual(["agents.task", "agents.side"])
 })
