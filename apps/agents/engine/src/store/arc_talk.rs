@@ -35,11 +35,14 @@ pub(crate) fn not_across(sql: &Connection, thread: ThreadId) -> Result<(), Error
 }
 
 /// Leaves out of `threads` the copies of an Arc's conversation, its forks
-/// and side chats and one turned back, and the parent each other names
-/// among them. The Arc's own Task stays: its card is how another
-/// Project's Agent finds it to `send` to it, as [`ACROSS`] says.
+/// and side chats, and the parent each other names among them. A Task
+/// that is or was an Arc (its `arc_since` stays as it is turned back)
+/// keeps its card: that is how another Project's Agent finds it to `send`
+/// to it, as [`ACROSS`] says.
 pub(crate) fn leave_out(sql: &Connection, threads: &mut Vec<ListedThread>) -> Result<(), Error> {
-    let copies = format!("SELECT id FROM agents_threads WHERE {CARRIES} AND kind != 'arc'");
+    let copies = format!(
+        "SELECT id FROM agents_threads WHERE {CARRIES} AND kind != 'arc' AND arc_since IS NULL"
+    );
     let mut carried = sql.prepare(&copies)?;
     let carried = (carried.query_map([], |row| row.get::<_, ThreadId>(0))?)
         .collect::<Result<HashSet<_>, _>>()?;
