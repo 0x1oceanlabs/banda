@@ -22,7 +22,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::rand::{SecureRandom as _, SystemRandom};
 use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
-use ring::{aead, agreement, hmac};
+use ring::{aead, agreement};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -402,28 +402,10 @@ fn sealed(
     ecdh_secret: &[u8],
     plain: &[u8],
 ) -> Result<Vec<u8>, String> {
-    let mac = |key: &[u8], parts: &[&[u8]]| {
-        let mut signing = hmac::Context::with_key(&hmac::Key::new(hmac::HMAC_SHA256, key));
-        parts.iter().for_each(|part| signing.update(part));
-        signing.sign()
-    };
-    let prk_key = mac(auth, &[ecdh_secret]);
-    let ikm = mac(
-        prk_key.as_ref(),
-        &[b"WebPush: info\0", ua_public, as_public, &[1]],
-    );
-    let prk = mac(salt, &[ikm.as_ref()]);
-    let cek = mac(prk.as_ref(), &[b"Content-Encoding: aes128gcm\0", &[1]]);
-    let nonce = mac(prk.as_ref(), &[b"Content-Encoding: nonce\0", &[1]]);
-
-    let key = aead::UnboundKey::new(&aead::AES_128_GCM, &cek.as_ref()[..16])
-        .map_err(|error| error.to_string())?;
-    let nonce = aead::Nonce::try_assume_unique_for_key(&nonce.as_ref()[..12])
-        .map_err(|error| error.to_string())?;
+    let (key, nonce) = banda_link::push_record(ua_public, auth, salt, as_public, ecdh_secret)?;
     // One record, the last: its delimiter is 2.
     let mut record = [plain, &[2]].concat();
-    aead::LessSafeKey::new(key)
-        .seal_in_place_append_tag(nonce, aead::Aad::empty(), &mut record)
+    key.seal_in_place_append_tag(nonce, aead::Aad::empty(), &mut record)
         .map_err(|error| error.to_string())?;
 
     let mut body = Vec::with_capacity(21 + as_public.len() + record.len());
@@ -483,6 +465,22 @@ pub(crate) mod tests {
         // delimiter and the tag.
         assert_eq!(one.len(), 16 + 4 + 1 + 65 + 5 + 1 + 16);
         assert_ne!(one, other);
+    }
+
+    #[test]
+    fn the_phone_opens_a_push_its_machine_seals_to_its_subscription() {
+        let keys = banda_link::push_keys().unwrap();
+        let mut said: serde_json::Value =
+            serde_json::from_str(&banda_link::push_says(&keys).unwrap()).unwrap();
+        said["endpoint"] = "https://push.example/p/test".into();
+        let subscription = serde_json::from_value(said).unwrap();
+        let device = read(&subscription).unwrap();
+        let message = r#"{"title":"Build · Studio","body":"Done","tag":"task"}"#;
+        let body = seal(&device.public, &device.auth, message.as_bytes()).unwrap();
+        assert_eq!(
+            banda_link::push_opened(&keys, &URL_SAFE_NO_PAD.encode(body)).unwrap(),
+            message
+        );
     }
 
     #[test]

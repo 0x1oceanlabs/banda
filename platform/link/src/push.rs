@@ -130,6 +130,37 @@ pub fn push_release(keys: &str, gateway: &str, now: i64) -> Result<String, LinkE
     vapid(&signs, gateway, now).map_err(failed)
 }
 
+/// The one record's key and nonce (RFC 8291, section 3.4). The
+/// sending machine and receiving phone have the same shared secret.
+/// The device's public key comes first on both sides.
+pub fn push_record(
+    ua_public: &[u8],
+    auth: &[u8],
+    salt: &[u8],
+    as_public: &[u8],
+    ecdh_secret: &[u8],
+) -> Result<(aead::LessSafeKey, aead::Nonce), String> {
+    let mac = |key: &[u8], parts: &[&[u8]]| {
+        let mut signing = hmac::Context::with_key(&hmac::Key::new(hmac::HMAC_SHA256, key));
+        parts.iter().for_each(|part| signing.update(part));
+        signing.sign()
+    };
+    let prk_key = mac(auth, &[ecdh_secret]);
+    let ikm = mac(
+        prk_key.as_ref(),
+        &[b"WebPush: info\0", ua_public, as_public, &[1]],
+    );
+    let prk = mac(salt, &[ikm.as_ref()]);
+    let cek = mac(prk.as_ref(), &[b"Content-Encoding: aes128gcm\0", &[1]]);
+    let nonce = mac(prk.as_ref(), &[b"Content-Encoding: nonce\0", &[1]]);
+
+    let key = aead::UnboundKey::new(&aead::AES_128_GCM, &cek.as_ref()[..16])
+        .map_err(|error| error.to_string())?;
+    let nonce = aead::Nonce::try_assume_unique_for_key(&nonce.as_ref()[..12])
+        .map_err(|error| error.to_string())?;
+    Ok((aead::LessSafeKey::new(key), nonce))
+}
+
 /// What a push says: `sealed`, its body in base64url, opened with `keys`
 /// (RFC 8291; RFC 8188, one record). One sealed to other keys, cut or
 /// changed opens to nothing.
@@ -150,25 +181,16 @@ pub fn push_opened(keys: &str, sealed: &str) -> Result<String, LinkError> {
     let shared = keys.private.diffie_hellman(&theirs);
     let ua_public = keys.private.public_key().to_sec1_bytes();
 
-    let mac = |key: &[u8], parts: &[&[u8]]| {
-        let mut signing = hmac::Context::with_key(&hmac::Key::new(hmac::HMAC_SHA256, key));
-        parts.iter().for_each(|part| signing.update(part));
-        signing.sign()
-    };
-    let prk_key = mac(&keys.secret, &[shared.raw_secret_bytes()]);
-    let ikm = mac(
-        prk_key.as_ref(),
-        &[b"WebPush: info\0", &ua_public, as_public, &[1]],
-    );
-    let prk = mac(salt, &[ikm.as_ref()]);
-    let cek = mac(prk.as_ref(), &[b"Content-Encoding: aes128gcm\0", &[1]]);
-    let nonce = mac(prk.as_ref(), &[b"Content-Encoding: nonce\0", &[1]]);
-
-    let key = aead::UnboundKey::new(&aead::AES_128_GCM, &cek.as_ref()[..16]).map_err(|_| none())?;
-    let nonce =
-        aead::Nonce::try_assume_unique_for_key(&nonce.as_ref()[..12]).map_err(|_| none())?;
+    let (key, nonce) = push_record(
+        &ua_public,
+        &keys.secret,
+        salt,
+        as_public,
+        shared.raw_secret_bytes(),
+    )
+    .map_err(failed)?;
     let mut record = record.to_vec();
-    let plain = aead::LessSafeKey::new(key)
+    let plain = key
         .open_in_place(nonce, aead::Aad::empty(), &mut record)
         .map_err(|_| none())?;
     // Its padding, then the delimiter of a last record, 2.

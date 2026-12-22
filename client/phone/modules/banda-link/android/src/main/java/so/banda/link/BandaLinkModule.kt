@@ -49,7 +49,10 @@ private inline fun <T> linked(call: () -> T): T =
  * goes (`Pushes`).
  */
 class BandaLinkModule : Module() {
-  private val pendingTap = AtomicReference<String?>(null)
+  private val pendingTap = AtomicReference<android.content.Intent?>(null)
+  // This module alone replaces the pairing. Machines waking together
+  // shouldn't each read and fingerprint the same file.
+  private var pairing: String? = null
 
   private fun files(): File =
     requireNotNull(appContext.reactContext) { "no React context" }.filesDir
@@ -128,7 +131,11 @@ class BandaLinkModule : Module() {
       NotificationManagerCompat.from(requireNotNull(appContext.reactContext)).areNotificationsEnabled()
     }
 
-    Function("pushScope") { -> PushKeys.scope(files()) }
+    Function("pushScope") { ->
+      synchronized(PushKeys) {
+        pairing ?: PushKeys.scope(files()).also { pairing = it }
+      }
+    }
 
     // Only the configured gateway can be the audience of a return.
     AsyncFunction("pushRelease") { scope: String ->
@@ -147,13 +154,13 @@ class BandaLinkModule : Module() {
 
     // Where the tap that brought the app up goes, once.
     Function("pushTapped") { ->
-      val launched = appContext.currentActivity?.intent?.let { Pushes.tapped(it, files()) }
-      pendingTap.getAndSet(null) ?: launched
+      val intent = pendingTap.getAndSet(null) ?: appContext.currentActivity?.intent
+      intent?.let { Pushes.tapped(it, files()) }
     }
 
     OnNewIntent { intent ->
-      Pushes.tapped(intent, files())?.let {
-        pendingTap.set(it)
+      if (Pushes.opens(intent)) {
+        pendingTap.set(intent)
         sendEvent("onPushTapped", emptyMap<String, Any>())
       }
     }
@@ -171,6 +178,7 @@ class BandaLinkModule : Module() {
       if (name != PushKeys.PAIRING) replace()
       else synchronized(PushKeys) {
         replace()
+        pairing = null
         pendingTap.set(null)
         // Only a successful replacement clears the old Person's notices.
         // A system service error after the rename cannot undo pairing.

@@ -156,12 +156,17 @@ export function pushes({
     text(value) &&
     value.startsWith(`${gateway}/p/`) &&
     /^[\w-]{1,256}$/.test(value.slice(gateway.length + 3))
-  const read = (): Kept => {
+  const read = (): Kept & { retired: Retired[] } => {
     try {
-      const read: unknown = JSON.parse(native.read(KEPT) ?? "null")
-      return read && typeof read === "object" ? (read as Kept) : {}
+      const value = JSON.parse(native.read(KEPT) ?? "{}") as Kept
+      const retired = Array.isArray(value.retired)
+        ? value.retired.filter(
+            (one) => typeof one?.scope === "string" && address(one.endpoint)
+          )
+        : []
+      return { ...value, retired }
     } catch {
-      return {}
+      return { retired: [] }
     }
   }
   const write = (value: Kept) => native.write(KEPT, JSON.stringify(value))
@@ -170,7 +175,7 @@ export function pushes({
     if (last.scope === scope) return last
     // Pair again can change the Person even on the same machine.
     // The new pairing inherits neither the choice nor the keys.
-    const retired = Array.isArray(last.retired) ? [...last.retired] : []
+    const { retired } = last
     if (address(last.endpoint))
       retired.push({ scope: last.scope ?? "", endpoint: last.endpoint })
     return { retired }
@@ -180,16 +185,15 @@ export function pushes({
   }
   const returning = new Set<string>()
   const giveBack = async (old: Retired) => {
-    if (!address(old?.endpoint) || returning.has(old.endpoint)) return
+    if (returning.has(old.endpoint)) return
     returning.add(old.endpoint)
     try {
       await remove(old.endpoint, await native.pushRelease!(old.scope))
       const last = read()
-      if (Array.isArray(last.retired))
-        write({
-          ...last,
-          retired: last.retired.filter((one) => one.endpoint !== old.endpoint),
-        })
+      write({
+        ...last,
+        retired: last.retired.filter((one) => one.endpoint !== old.endpoint),
+      })
     } catch {
       // Another wake tries again. Old keys can sign a return but cannot
       // open messages for the new pairing.
@@ -200,7 +204,7 @@ export function pushes({
   const retire = () => {
     if (!gateway || !active()) return
     const last = kept()
-    if (!Array.isArray(last.retired) || !last.retired.length) return
+    if (!last.retired?.length) return
     if (last.scope !== scope) keep(last)
     for (const old of last.retired) void giveBack(old)
   }
@@ -245,8 +249,8 @@ export function pushes({
       // The old request completed after Pair again. Its answer cannot
       // overwrite the new choice, even if the gateway is now offline.
       const last = read()
-      const old = { scope: scope, endpoint }
-      write({ ...last, retired: [...(last.retired ?? []), old] })
+      const old = { scope, endpoint }
+      write({ ...last, retired: [...last.retired, old] })
       void giveBack(old)
       return
     }
@@ -274,6 +278,7 @@ export function pushes({
   // A permission can change while a request is away. Recheck before
   // handing a new address to a machine, including after a failed POST.
   const sync = async (): Promise<Subscription | null | undefined> => {
+    retire()
     let state = await stand()
     if (state === "on" && releasing) {
       await releasing
@@ -289,8 +294,9 @@ export function pushes({
         if (state !== "denied") throw error
       }
     }
+    if (state !== "denied") return
     const had = kept()
-    if (state !== "denied" || !(had.subscribed || had.endpoint)) return
+    if (!(had.subscribed || had.endpoint)) return
     current = undefined
     if (address(had.endpoint)) releasing ??= release(had.endpoint)
     return null
@@ -300,8 +306,7 @@ export function pushes({
   let reading: ReturnType<typeof sync> | undefined
   const told = new WeakMap<Engine, Subscription | null>()
   const tell = async (engine?: Engine) => {
-    retire()
-    if (!engine && (await stand()) !== "denied") return
+    if (!engine && (await stand()) !== "denied") return retire()
     reading ??= sync().finally(() => {
       reading = undefined
     })
