@@ -9,7 +9,7 @@
 import type { ProjectId } from "@banda/contract"
 import type { FromTask } from "@banda/contract/agents"
 import type { Run } from "@banda/core/react"
-import { paneOf, type PaneProps } from "@banda/ui/pane"
+import { paneOf, type PaneProps, type PaneState } from "@banda/ui/pane"
 import { threadPaneOf } from "../list/rows"
 import { threadPane } from "../ThreadPane"
 import type { ThreadActs } from "./context"
@@ -19,19 +19,19 @@ export function taskDoors(
   run: Run | undefined,
   open: PaneProps<unknown>["open"]
 ): Pick<ThreadActs, "openThread" | "openAsked" | "openFrom"> {
-  const by = (action: string) => (other: Parameters<typeof threadPaneOf>[0]) =>
-    run
-      ? run(action, { project, pane: threadPaneOf(other) })
-      : open(threadPaneOf(other), "right")
+  // Where no window runs the act, as on a phone, its place opens it.
+  const door = (action: string, to: ProjectId, pane: PaneState) =>
+    run ? run(action, { project: to, pane }) : open(pane, "right", to)
   return {
-    openThread: by("pane.follow"),
-    openAsked: by("pane.beside"),
+    openThread: (other) => door("pane.follow", project, threadPaneOf(other)),
+    openAsked: (other) => door("pane.beside", project, threadPaneOf(other)),
     // Where the Window puts a Pane picked of its Project, as a toast's
     // click does. Its Harness the Task says itself, once it is read there.
-    openFrom: ({ project: to, thread: id, title }: FromTask) => {
-      const pane = paneOf(threadPane, { thread: id, harness: "", title })
-      if (run) run("pane.follow", { project: to, pane })
-      else open(pane, "right", to)
-    },
+    openFrom: ({ project: to, thread: id, title }: FromTask) =>
+      door(
+        "pane.follow",
+        to,
+        paneOf(threadPane, { thread: id, harness: "", title })
+      ),
   }
 }
