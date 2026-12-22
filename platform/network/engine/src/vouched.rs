@@ -27,6 +27,9 @@ pub(crate) const DEVICES_MOST: usize = 448;
 // most: a machine never has more invitations open, nor for longer.
 const _: () = assert!(crate::INVITED_MOST <= 8 && crate::INVITED_FOR <= 5 * 60 * 1000);
 
+/// A pass on the wire: its key, then the milliseconds it has left.
+const PASS_BYTES: usize = 32 + 8;
+
 /// An invitation's temporary public key and its deadline in Unix milliseconds.
 /// The relay is told the time it has left, so no two clocks need agree.
 pub(crate) type PassKey = ([u8; 32], i64);
@@ -69,7 +72,7 @@ impl Keys {
             return format!("keys1.{machines}.{devices}");
         }
         let now = now_ms();
-        let mut bytes = Vec::with_capacity(self.passes.len() * 40);
+        let mut bytes = Vec::with_capacity(self.passes.len() * PASS_BYTES);
         for (key, until) in &self.passes {
             bytes.extend_from_slice(key);
             bytes.extend_from_slice(&((until - now).max(0) as u64).to_be_bytes());
@@ -88,7 +91,7 @@ impl Keys {
                 let (normal, text) = rest.rsplit_once('.').unwrap();
                 let bytes = URL_SAFE_NO_PAD.decode(text).unwrap();
                 let passes = bytes
-                    .chunks(40)
+                    .chunks(PASS_BYTES)
                     .map(|record| {
                         let (key, left) = record.split_at(32);
                         let left = u64::from_be_bytes(left.try_into().unwrap());
@@ -112,6 +115,24 @@ impl Keys {
             passes,
             passes_left: 0,
         }
+    }
+
+    /// These keys as told to a relay that reads no passes, where
+    /// `ordinary_only`.
+    pub(crate) fn told_as(self, ordinary_only: bool) -> Keys {
+        match ordinary_only {
+            true => Keys {
+                passes: vec![],
+                ..self
+            },
+            false => self,
+        }
+    }
+
+    /// The keys of its passes.
+    #[cfg(test)]
+    pub(crate) fn pass_keys(&self) -> Vec<[u8; 32]> {
+        self.passes.iter().map(|(key, _)| *key).collect()
     }
 
     pub(crate) fn count(&self) -> usize {
@@ -258,18 +279,16 @@ impl Paired {
     /// Waits until the relay this machine tells has taken a list that
     /// names `key`, as the device of that key dials by it once it hears it
     /// is paired, and the relay lets in only the keys it was told. Not
-    /// past a dial's time: the device dials again in a while all the same,
+    /// past a dial's time, nor past `answer_by`, while the pass still
+    /// carries the answer: the device dials again in a while all the same,
     /// and the relay is told on. At once where no relay is told.
-    pub(crate) async fn relay_knows(&self, key: &str, until: i64) {
+    pub(crate) async fn relay_knows(&self, key: &str, answer_by: i64) {
         let Some(key) = key_bytes(key) else { return };
         let mut told = self.0.invitations.told.subscribe();
         let names =
             |keys: &Option<Keys>| (keys.as_ref()).is_none_or(|keys| keys.devices.contains(&key));
-        // Leave time for the answer where the relay itself is about
-        // to forget the pass. It forgets it on time even while we wait.
-        let left = std::time::Duration::from_millis((until - now_ms()).max(0) as u64);
-        let within =
-            crate::relayed::DIALS_WITHIN.min(left.saturating_sub(crate::relayed::DIALS_WITHIN));
+        let left = std::time::Duration::from_millis((answer_by - now_ms()).max(0) as u64);
+        let within = crate::relayed::DIALS_WITHIN.min(left);
         if within.is_zero() {
             return;
         }
@@ -525,8 +544,7 @@ mod tests {
         );
         let sent = Keys::read(&told.token());
         assert_eq!(sent.devices, told.devices);
-        let named = |keys: &Keys| keys.passes.iter().map(|(key, _)| *key).collect::<Vec<_>>();
-        assert_eq!(named(&sent), named(&told));
+        assert_eq!(sent.pass_keys(), told.pass_keys());
         for ((_, sent), (_, told)) in sent.passes.iter().zip(&told.passes) {
             assert!((told - 1_000..=told + 1_000).contains(sent), "by time left");
         }
