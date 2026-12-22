@@ -3557,7 +3557,12 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     }
 
     // A terminal of the Project that rings the bell calls each Person who
-    // reads it, as `terminal.calls` would say it.
+    // may run programs there, as `terminal.calls` would say it, and a
+    // viewer, whom it refuses, hears nothing of it.
+    let mut vic = comes_in_as(&engine, "viewer", "Vic").await;
+    let opened = called(&mut vic, inbox.clone()).await;
+    assert_eq!(opened["ok"]["stream"], 7, "{opened}");
+    heard_until(&mut vic, is("whole")).await;
     let terminal = "01a25600-0000-7000-8000-000000004967";
     let open = json!({ "terminal": terminal, "program": "sh",
         "args": ["-c", "printf 'done\\a'; sleep 30"], "size": { "cols": 80, "rows": 24 } });
@@ -3576,6 +3581,16 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
         };
         heard_until(session, rang).await;
     }
+    let calling = async {
+        loop {
+            let frame = next(&mut vic).await;
+            if frame["data"]["module"] == "terminal" {
+                break frame;
+            }
+        }
+    };
+    let quiet = tokio::time::timeout(Duration::from_secs(2), calling).await;
+    assert!(quiet.is_err(), "a viewer hears no terminal: {quiet:?}");
 
     // An Agent hears none: its pass keeps it in its Project, and the
     // stream sends one that came through to `tasks`.

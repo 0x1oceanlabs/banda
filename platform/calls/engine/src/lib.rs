@@ -16,7 +16,17 @@ use std::sync::{Arc, OnceLock};
 use ts_rs::TS;
 
 /// What opens a Person's stream: the engine says it once its kernel is open.
-type Opens = Box<dyn Fn(PersonId) -> Stream + Send + Sync>;
+type Opens = Box<dyn Fn(Reader) -> Stream + Send + Sync>;
+
+/// Whose stream it is, and what they may hear in it beside their lists, as
+/// the kernel decided it as they asked.
+#[derive(Clone, Copy, Debug)]
+pub struct Reader {
+    pub person: PersonId,
+    /// Whether they may run programs here (`Right::Run`), which what a
+    /// terminal calls for asks, as its words are what a program printed.
+    pub runs: bool,
+}
 
 /// The streams of what waits for each Person, which the engine opens as it
 /// reads their lists.
@@ -26,15 +36,15 @@ pub struct Inboxes(Arc<OnceLock<Opens>>);
 impl Inboxes {
     /// Says how a Person's stream is opened. Said once: one said after is
     /// let go.
-    pub fn open_with(&self, opens: impl Fn(PersonId) -> Stream + Send + Sync + 'static) {
+    pub fn open_with(&self, opens: impl Fn(Reader) -> Stream + Send + Sync + 'static) {
         let _ = self.0.set(Box::new(opens));
     }
 
-    fn open(&self, person: PersonId) -> Result<Stream, Refusal> {
+    fn open(&self, reader: Reader) -> Result<Stream, Refusal> {
         let opens = self.0.get().ok_or_else(|| {
             Refusal::app_unavailable("The engine is still starting: ask again in a moment.")
         })?;
-        Ok(opens(person))
+        Ok(opens(reader))
     }
 }
 
@@ -56,7 +66,10 @@ impl Calls {
         let person = call.person().ok_or_else(|| {
             Refusal::invalid("Only a Person's window or phone hears its inbox: an Agent reads its Tasks with `tasks`.")
         })?;
-        self.inboxes.open(person)
+        // A role is the machine's (#2567): one who may not run programs
+        // here, a viewer, hears nothing a program printed.
+        let runs = call.allowed(Right::Run).await.is_ok();
+        self.inboxes.open(Reader { person, runs })
     }
 }
 

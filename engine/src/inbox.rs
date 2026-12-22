@@ -20,9 +20,9 @@
 use crate::calling::Heard;
 use crate::status::Lists;
 use banda_agents::HeardDoings;
-use banda_calls::Inbox;
+use banda_calls::{Inbox, Reader};
 use banda_terminal::HeardCalls;
-use banda_kernel::{Kernel, PersonId, ProjectId, Stream, now_ms};
+use banda_kernel::{Kernel, ProjectId, Stream, now_ms};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -70,22 +70,25 @@ impl Handed {
 /// How a piece an App says of a Project becomes a frame.
 type Framed = fn(ProjectId, Value) -> Inbox;
 
-/// `person`'s stream, which ends as they let go of it.
-pub(crate) fn open(kernel: Arc<Kernel>, handed: Handed, person: PersonId) -> Stream {
+/// `reader`'s stream, which ends as they let go of it.
+pub(crate) fn open(kernel: Arc<Kernel>, handed: Handed, reader: Reader) -> Stream {
     let (says, stream) = mpsc::channel(WAIT);
-    tokio::spawn(follow(kernel, handed, person, says));
+    tokio::spawn(follow(kernel, handed, reader, says));
     stream
 }
 
-/// Says what waits for `person` on `says`, until it closes.
+/// Says what waits for `reader` on `says`, until it closes.
 async fn follow(
     kernel: Arc<Kernel>,
     apps: Handed,
-    person: PersonId,
+    reader: Reader,
     says: mpsc::Sender<serde_json::Value>,
 ) {
     let mut lists = Lists::open(kernel.machine());
-    let mut heard = Heard::new(kernel.clone(), person);
+    let mut heard = Heard::new(kernel.clone(), reader.person);
+    // What a terminal calls for is what a program printed: for one who
+    // may run programs here, as `terminal.calls` asks.
+    let modules: &[&'static str] = if reader.runs { &[AGENTS, TERMINAL] } else { &[AGENTS] };
     let mut said: HashMap<ProjectId, Said> = HashMap::new();
     let mut doing: HashMap<(ProjectId, &'static str), AbortHandle> = HashMap::new();
     let mut whole = false;
@@ -147,7 +150,7 @@ async fn follow(
         // after its list, which it goes with, and heard again where it
         // ended. Only a Project whose list this Person read: what they may
         // read.
-        for (&project, module) in said.keys().flat_map(|it| [(it, AGENTS), (it, TERMINAL)]) {
+        for (&project, &module) in said.keys().flat_map(|it| modules.iter().map(move |module| (it, module))) {
             if doing
                 .get(&(project, module))
                 .is_some_and(|hears| !hears.is_finished())

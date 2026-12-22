@@ -494,7 +494,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     {
         let kernel = kernel.clone();
         let handed = crate::inbox::Handed { doings, calls };
-        inboxes.open_with(move |person| crate::inbox::open(kernel.clone(), handed.clone(), person));
+        inboxes.open_with(move |reader| crate::inbox::open(kernel.clone(), handed.clone(), reader));
     }
     let keeping = to_keep.map(|app| tokio::spawn(app::keep_open(app::Mac::of(&places), app)));
     let keeps = keeping.as_ref().map(tokio::task::JoinHandle::abort_handle);
