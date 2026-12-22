@@ -27986,8 +27986,8 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
         let its = Participant::Agent(home.listed(task).await.agent);
         let steps = json!([
             { "text": "Build the engine", "state": "in_progress" },
-            { "text": "Open the PR", "state": "pending" },
             { "text": "Show it", "state": "waits", "needs": "Look at it" },
+            { "text": "Open the PR", "state": "pending" },
         ]);
         let plan = json!({ "steps": steps });
         home.call(its, "agents.plan", plan).await.unwrap();
