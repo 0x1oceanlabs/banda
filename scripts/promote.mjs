@@ -13,8 +13,8 @@
 //   the `banda` cask, as nothing goes back a version, one built before
 //   Banda told a Stable by its tag (`FIRST_STABLE`), one whose set of
 //   Banda's files is not whole (`lacks`), or whose Mac zip is not the one
-//   its update file names, and one with a file that release.yml on main
-//   did not attest (`unattested`);
+//   its update file names, and one with a file that no attestation of
+//   its update files by release.yml on main names (`unattested`);
 // - titles the release as a Person reads it, `Banda 1780 · 2 Dec`, takes
 //   its prerelease mark off and marks it Latest, which is how Banda finds
 //   it (`feed::Which::takes`), and writes into its notes the PRs main
@@ -39,7 +39,7 @@ import { execFile, execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { basename, join, resolve } from "node:path"
 import { promisify } from "node:util"
 
 import {
@@ -146,39 +146,53 @@ async function feedsOf(release) {
   return feeds
 }
 
-/** Each update file of `release`, both apps', its text and the files that
- * its attestations by release.yml on main name: none where gh finds no
- * such attestation, and says why. One attestation names every file its
- * job published, so no large file is read. */
+/** The files that `file`'s attestations by release.yml on main name: none
+ * where GitHub holds no attestation of it. gh is asked once more where it
+ * fails otherwise, and then its word stops the promotion: a GitHub that
+ * does not answer is not a file nobody attested. */
+async function namedBeside(file, again = true) {
+  try {
+    const { stdout } = await promisify(execFile)(
+      "gh",
+      [
+        ...["attestation", "verify", file, "--repo", repo],
+        "--cert-identity",
+        `https://github.com/${repo}/.github/workflows/release.yml@refs/heads/main`,
+        ...["--deny-self-hosted-runners", "--format", "json"],
+      ],
+      { env: { ...process.env, GH_TOKEN: token }, maxBuffer: 2 ** 26 }
+    )
+    return JSON.parse(stdout).flatMap(
+      (one) => one.verificationResult.statement.subject
+    )
+  } catch (error) {
+    const why = (error.stderr || error.message).trim()
+    if (why.includes("HTTP 404")) return []
+    if (!again) {
+      throw new Error(
+        `gh could not verify the attestation of ${basename(file)}: ${why}`
+      )
+    }
+    await new Promise((done) => setTimeout(done, 10_000))
+    return namedBeside(file, false)
+  }
+}
+
+/** Each update file of `release`, both apps', its text and the files its
+ * attestations name. One names every file its job published, so no large
+ * file is read. */
 async function attestedIn(release) {
   const dir = mkdtempSync(join(tmpdir(), "banda-attested-"))
-  const ask = async (asset) => {
-    const text = String(await bytesOf(token, repo, asset))
-    const file = join(dir, asset.name)
-    writeFileSync(file, text)
-    try {
-      const { stdout } = await promisify(execFile)(
-        "gh",
-        [
-          ...["attestation", "verify", file, "--repo", repo],
-          "--cert-identity",
-          `https://github.com/${repo}/.github/workflows/release.yml@refs/heads/main`,
-          ...["--deny-self-hosted-runners", "--format", "json"],
-        ],
-        { env: { ...process.env, GH_TOKEN: token }, maxBuffer: 2 ** 26 }
-      )
-      const files = JSON.parse(stdout).flatMap(
-        (one) => one.verificationResult.statement.subject
-      )
-      return { text, files }
-    } catch (error) {
-      console.error(`${asset.name}: ${(error.stderr || error.message).trim()}`)
-      return { text, files: [] }
-    }
-  }
   try {
     return await Promise.all(
-      release.assets.filter(({ name }) => name.endsWith(".yml")).map(ask)
+      release.assets
+        .filter(({ name }) => name.endsWith(".yml"))
+        .map(async (asset) => {
+          const text = String(await bytesOf(token, repo, asset))
+          const file = join(dir, asset.name)
+          writeFileSync(file, text)
+          return { text, files: await namedBeside(file) }
+        })
     )
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -250,10 +264,16 @@ if (lacking.length > 0) {
 }
 // A trial's files, in a scratch repository, no build of main made.
 const unknown =
-  repo === REPO ? unattested(release, version, await attestedIn(release)) : []
+  repo === REPO
+    ? unattested(
+        release,
+        version,
+        await attestedIn(release).catch((error) => refuse(error.message))
+      )
+    : []
 if (unknown.length > 0) {
   refuse(
-    `${tag} holds files that release.yml on main did not attest, so it is not promoted:\n${unknown.map((one) => `  ${one}`).join("\n")}`
+    `${tag} holds files that no attestation of its update files by release.yml on main names, so it is not promoted:\n${unknown.map((one) => `  ${one}`).join("\n")}`
   )
 }
 
