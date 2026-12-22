@@ -9,7 +9,7 @@ import { clock } from "@banda/core"
 
 import { PAUSED } from "./losses"
 import type { Asking } from "./pairing"
-import type { Followed } from "./tasks"
+import type { ListHost } from "./tasks"
 
 /** What a row says under a Task's title: the word of what calls, and
  * what it is about. A Question is said by its own title; else the first
@@ -82,7 +82,7 @@ export const settingsSaid = {
 /** Machines that share a name keep their numbers when the list is
  * reordered. Their keys stay off the screen. A real name like "arc (1)"
  * still belongs to the machine that chose it. */
-export function machineLabels(hosts: ReturnType<Followed["get"]>) {
+export function machineLabels(hosts: readonly ListHost[]) {
   const keys = new Map<string, string[]>()
   for (const { name: key, named } of hosts) {
     const name = named.name || listSaid.machine
