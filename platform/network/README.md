@@ -301,9 +301,10 @@ is down. Where an older relay cannot read that list, the machine goes
 on telling it the machines and devices alone, including removals, and
 no invitation reaches a door through it: the relay is upgraded first.
 
-The machine waits up to fifteen seconds for its relay to take the
-device's key before it answers the ask, leaving the last fifteen
-seconds for the answer to reach it. It stops naming the pass when the
+The door takes no ask in an invitation's last fifteen seconds. It
+waits up to fifteen seconds for its relay to take the device's key
+before it answers, and less near the end, so the answer reaches the
+device while its pass still works. It stops naming the pass when the
 device comes in by its own key or its invitation expires, whichever
 comes first. Devices have priority. A waiting invitation needs room
 for its pass and for the device it lets in. The log says once when
