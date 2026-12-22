@@ -81,7 +81,7 @@ impl By {
 }
 
 /// The Project `project` names when it is another than `call`'s.
-fn other(call: &Call, project: Option<ProjectId>) -> Option<ProjectId> {
+pub(crate) fn other(call: &Call, project: Option<ProjectId>) -> Option<ProjectId> {
     project.filter(|project| *project != call.project().id())
 }
 

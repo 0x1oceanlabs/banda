@@ -1729,17 +1729,8 @@ impl Agents {
     }
 
     async fn entries(&self, call: Call, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
-        match ask
-            .project
-            .filter(|project| *project != call.project().id())
-        {
-            Some(to) => {
-                let ask = EntriesAsk {
-                    project: None,
-                    ..ask
-                };
-                entries::across(&call, to, "entries_for", ask).await
-            }
+        match talk::other(&call, ask.project) {
+            Some(to) => entries::across(&call, to, "entries_for", ask).await,
             None => entries::read(call.project(), ask.task, ask.before, ask.entry).await,
         }
     }
@@ -1831,14 +1822,8 @@ impl Agents {
     }
 
     async fn search(&self, call: Call, ask: SearchAsk) -> Result<Vec<Found>, Refusal> {
-        match ask.project.filter(|to| *to != call.project().id()) {
-            Some(to) => {
-                let ask = SearchAsk {
-                    project: None,
-                    ..ask
-                };
-                entries::across(&call, to, "search_for", ask).await
-            }
+        match talk::other(&call, ask.project) {
+            Some(to) => entries::across(&call, to, "search_for", ask).await,
             None => search::here(&call, ask, true).await,
         }
     }

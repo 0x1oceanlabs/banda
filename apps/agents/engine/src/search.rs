@@ -19,10 +19,12 @@
 use crate::entries;
 use crate::model::{ItemId, ThreadId};
 use crate::store::SHOWN;
+use crate::store::arc_talk::CARRIES;
 use banda_kernel::{Call, Error, ProjectId, Refusal, WeakModuleProject};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
+use std::sync::LazyLock;
 use ts_rs::TS;
 
 // A window asks it with the words its Person typed, without the filters
@@ -134,7 +136,7 @@ fn write(sql: &Connection, which: &str, values: impl rusqlite::Params) -> Result
 /// that item's. Each message with its text, and its text as the index
 /// marks the words in it. With `?3` false, none of a Task that carries an
 /// Arc's conversation (`store::arc_talk`).
-fn searched() -> String {
+static SEARCHED: LazyLock<String> = LazyLock::new(|| {
     format!(
         "WITH best AS (
         SELECT rowid FROM (
@@ -143,7 +145,7 @@ fn searched() -> String {
             ) AS nth
             FROM agents_search s JOIN agents_items i ON i.rowid = s.rowid AND i.id = s.item
             WHERE agents_search MATCH ?1 AND (?3 OR i.thread NOT IN (
-                SELECT id FROM agents_threads WHERE {}
+                SELECT id FROM agents_threads WHERE {CARRIES}
             ))
         ) WHERE nth = 1 ORDER BY score, at DESC, rowid DESC LIMIT ?2
     )
@@ -151,10 +153,9 @@ fn searched() -> String {
         highlight(agents_search, 0, char(2), char(3))
     FROM agents_search s JOIN agents_items i ON i.rowid = s.rowid
     WHERE agents_search MATCH ?1 AND s.rowid IN best
-    ORDER BY s.rank, i.at DESC, i.rowid DESC",
-        crate::store::arc_talk::CARRIES
+    ORDER BY s.rank, i.at DESC, i.rowid DESC"
     )
-}
+});
 
 /// Writes the item's text into the index as the item reads now, if it is
 /// a message its Thread shows, in place of what the index kept of it.
@@ -242,7 +243,7 @@ pub fn search(
         return Ok(Vec::new());
     };
     let limit = limit.unwrap_or(LIMIT).clamp(1, MOST);
-    let mut found = sql.prepare(&searched())?;
+    let mut found = sql.prepare(&SEARCHED)?;
     let rows = found.query_map(params![query, limit, arcs], |row| {
         let (text, marked): (String, String) = (row.get(3)?, row.get(4)?);
         let (snippet, hits) = snippet(&text, &matched(&marked, text.chars().count()));

@@ -6,7 +6,8 @@
 //! side chat as it is detached, and an Arc turned back what it was told.
 //! A move carries it with the row. An Arc's memory stays home, and a copy
 //! of it is the same memory: no Agent of another Project reads such a
-//! Task (`entries::for_arc`), waits on it for its reply (`elsewhere::watched`,
+//! Task (`entries::for_arc`) or finds its messages (`search::for_arc`),
+//! waits on it for its reply (`elsewhere::watched`,
 //! `elsewhere::carry_end`), is shown its Questions (`points::pointed`,
 //! `pointer_watch`), or the card of a copy (`agents.cards`: the Arc's own
 //! stays, to be sent to), and no other Project's Arc is woken for it
