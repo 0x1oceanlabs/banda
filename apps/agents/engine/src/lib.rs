@@ -1583,7 +1583,7 @@ impl Agents {
             let arc = wakes::reading(sql, author.agent())?;
             // Who wrote is asked only where its reader may close (#3425).
             let closes = manages == Some(true) && !short;
-            let shared = rings::shared_of(sql, threads.iter().filter(|_| closes))?;
+            let shared = rings::shared_of(sql, if closes { &threads[..] } else { &[] })?;
             Ok((threads, went, arcs, asked, (arc, shared)))
         };
         let (at, (mut threads, went, arcs, asked, (arc, shared))) =

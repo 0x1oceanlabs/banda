@@ -125,9 +125,9 @@ pub fn archive(tx: &mut Tx<'_>, caller: Caller, ask: ArchiveAsk) -> Result<(), E
 
 /// Of `threads`, those [`closes_shared`] says, as a list says what its
 /// reader may do.
-pub fn shared_of<'a>(
+pub fn shared_of(
     sql: &Connection,
-    threads: impl IntoIterator<Item = &'a ListedThread>,
+    threads: &[ListedThread],
 ) -> Result<std::collections::HashSet<ThreadId>, Error> {
     let mut found = std::collections::HashSet::new();
     for thread in threads {

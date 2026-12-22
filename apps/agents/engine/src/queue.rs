@@ -42,6 +42,10 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
     let mut turns = store::turns(sql, thread)?;
     let openers = store::openers(sql, thread)?;
     let held = store::held(sql, thread)?;
+    // Its queue is held while it is closed, as the writer holds it
+    // (`writer::known`); and its turns are not run again nor cut back.
+    let closed = crate::marks::is_closed(sql, thread)?;
+    let shut = crate::marks::shut(sql, thread)?;
     let lanes = store::lanes_at_work(sql, thread)?;
     let now = match store::running(sql, thread)? {
         Some(running) => {
@@ -51,7 +55,7 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
             let known = rules::known(
                 &turns,
                 &openers,
-                held,
+                held || closed,
                 lanes,
                 running.id,
                 running.opener,
@@ -66,14 +70,7 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
         Now::Joins if clearing::waits(sql, thread, queued(&turns))? => Now::Stopping,
         now => restarts(sql, now)?,
     };
-    rules::can(&mut turns, &openers, held, lanes, now);
-    // A closed Task is not run again, reached nor cut back (#3425).
-    if crate::marks::is_closed(sql, thread)? {
-        for turn in &mut turns {
-            let can = &mut turn.can;
-            (can.retry, can.steer, can.rewind) = (false, false, false);
-        }
-    }
+    rules::can(&mut turns, &openers, (held || closed, shut), lanes, now);
     Ok(Answer { turns, now, held })
 }
 
