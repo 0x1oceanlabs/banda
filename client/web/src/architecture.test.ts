@@ -599,7 +599,7 @@ test("the Window gives its one stack and no control picks a fallback tile (#5043
   const taking = (name: RegExp) =>
     sources(web, { tests: false })
       .filter((file) => name.test(code(file)))
-      .map((file) => relative(web, file))
+      .map((file) => relative(web, file).split(sep).join("/"))
   expect(taking(/<KeysHeldContext\b|KeysHeldContext\.Provider/)).toEqual([
     "window/here.tsx",
   ])
