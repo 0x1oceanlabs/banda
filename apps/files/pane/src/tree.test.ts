@@ -82,16 +82,20 @@ test("an open folder is listed once the folder above it is", () => {
   )
 })
 
+test("listing the top again leaves its only folder folded (#3031)", () => {
+  expect(onlyFolder("", [folder("docs")], ALL)).toBeNull()
+})
+
 test("a folder of one folder opens with it, as it shows as one row", () => {
   expect(onlyFolder("a/", [folder("b")], ALL)).toBe("a/b/")
   expect(onlyFolder("a/", [folder("b"), file("x")], ALL)).toBeNull()
   // A dotfile that does not show leaves the one folder alone.
   expect(
-    onlyFolder("", [folder("b"), file(".x", { hidden: true })], {
+    onlyFolder("a/", [folder("b"), file(".x", { hidden: true })], {
       hidden: false,
       ignored: true,
     })
-  ).toBe("b/")
+  ).toBe("a/b/")
 })
 
 test("a filter shows the files it found under their folders, all open", () => {
