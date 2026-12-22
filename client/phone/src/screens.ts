@@ -103,9 +103,17 @@ export function second(
     }
   const listed =
     chose &&
-    rows.find(
-      ({ machine, task }) => task.id === chose.task && machine === chose.machine
-    )
+    (rows.find(
+      ({ machine, project, task }) =>
+        task.id === chose.task &&
+        machine === chose.machine &&
+        project === chose.project
+    ) ??
+      // A Task can move between Projects while open.
+      rows.find(
+        ({ machine, task }) =>
+          task.id === chose.task && machine === chose.machine
+      ))
   if (listed) return of(listed)
   if (chose?.started)
     return { machine: chose.machine, project: chose.project, task: chose.task }

@@ -87,21 +87,30 @@ RFC 8030 has one, which carries the sealed bytes and cannot open them
 (ADR 0081, decision 6; its code is Banda Cloud's, ADR 0180).
 
 - **The keys** are made and read by the link alone (`platform/link`,
-  `push`), and kept as the seed is: on Android a text in the app's folder
-  sealed by a key of the Keystore (`PushKeys.kt`). The frame has only
-  what a machine is told of them.
+  `push`). On Android the Keystore seals one set per pairing. A new
+  pairing replaces the old consent, clears the earlier notifications
+  and returns the previous address. Only the current pairing can open
+  incoming pushes. The frame gets what a machine needs to send a push.
 - **A push is opened where it lands,** with the app not running: on
   Android in the handler of a data message (`Pushes.kt`), by the link's
   one function. It shows in the machine's own words, under the push's
   tag, and takes back what the same Task shows that calls no more, as
   the page's worker does in a browser. One that does not open shows as
   "A Task needs you".
-- **The tap** goes to the push's Task, on the second screen (`tapped`).
+- **The tap** names a Project and a Task. The phone waits for the
+  machine list and each machine's Tasks. It only opens a unique match.
+  An incomplete list, two matches, or a later choice by the Person
+  leaves the current screen in place. The pending tap expires after
+  30 seconds.
+- **While the app is in front** the frame holds `network.front` on
+  every machine it reaches. The machine decides when to send a push
+  (ADR 0196). Moving to the background ends the hold immediately,
+  even when the link is finishing a send.
 - **The Person is asked once** on the first live connection. Only a
   tap asks for system permission. The list opens without waiting for
   Firebase or the gateway. On return to the foreground or on reconnect,
   the phone checks its token and permission. It renews its address on
-  launch, when the token changes and after a day. If permission was
+  launch, on a token change and at the first check after a day. If permission was
   withdrawn it gives the address back to the gateway with a signed
   DELETE and removes its subscription on each machine it reaches.
   A gateway failure leaves the address for another try.

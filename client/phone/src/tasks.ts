@@ -83,7 +83,7 @@ const AGAIN = 500
 export function followTasks(
   engine: Engine,
   on: string,
-  told: (rows: Row[], projects: Named[]) => void,
+  told: (rows: Row[], projects: Named[], complete: boolean) => void,
   failed: (why: string) => void
 ): () => void {
   let over = false
@@ -128,7 +128,8 @@ export function followTasks(
           ...(machine
             ? [{ id: machine, name: startSaid.none, none: true as const }]
             : []),
-        ]
+        ],
+        lists.size === names.size
       )
     })
   }
@@ -297,7 +298,13 @@ export type Reached = {
 /** The one list of every machine: the rows, the latest first, none
  * until a machine's list was read; and the machines, in the hosts'
  * order. */
-export type Listed = { rows?: Row[]; machines: Reached[] }
+export type Listed = {
+  rows?: Row[]
+  machines: Reached[]
+  /** A push names no machine. Its destination is unambiguous only
+   * after every machine has reported its Projects and their Tasks. */
+  complete?: boolean
+}
 
 /** The hosts as the list follows them. */
 export type ListHost = Pick<Shown, "name" | "named" | "asOf">
@@ -318,6 +325,7 @@ export function followMachines(
   type One = {
     engine: Engine
     rows?: Row[]
+    complete?: boolean
     projects: Named[]
     failed?: string
     stop: () => void
@@ -338,6 +346,7 @@ export function followMachines(
       ordered = read.length > 1 ? read.flat().sort(latest) : read[0]
     }
     told({
+      complete: [...at.values()].every((one) => one.complete),
       ...(ordered && { rows: ordered }),
       machines: hosts.get().flatMap(({ name, named, asOf }) => {
         const one = at.get(name)
@@ -387,9 +396,10 @@ export function followMachines(
       const stop = followTasks(
         engine,
         name,
-        (rows, projects) => {
+        (rows, projects, complete) => {
           one.rows = rows
           one.projects = projects
+          one.complete = complete
           delete one.failed
           tell()
         },

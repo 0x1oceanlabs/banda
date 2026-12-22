@@ -417,12 +417,16 @@ test("the machines' Tasks are one list, each row on its machine, as machines com
   // Before a list was read there are no rows, and the machine is there.
   expect(now).toMatchObject({ machines: [{ key: "first", name: "arc" }] })
   expect(now?.rows).toBeUndefined()
+  expect(now?.complete).toBe(false)
   await settled()
+  expect(now?.complete).toBe(true)
   expect(ids(now?.rows)).toEqual(["b1", "a1"])
 
   shown = [...shown, { name: "devbox", named: keyNamed("devbox") }]
   listeners.forEach((listener) => listener())
+  expect(now?.complete).toBe(false)
   await settled()
+  expect(now?.complete).toBe(true)
   expect(now?.rows?.map(({ machine, task }) => [machine, task.id])).toEqual([
     ["devbox", "d1"],
     ["first", "b1"],

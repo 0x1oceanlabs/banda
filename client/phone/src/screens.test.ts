@@ -113,6 +113,10 @@ test("the second screen holds the Task the Person chose, as the list has it now"
   expect(second(rows, { machine: M, project: P, task: "c" })).toEqual(
     held(rows[2]!)
   )
+  const same = row("c", {}, Q)
+  expect(
+    second([...rows, same], { machine: M, project: Q, task: "c" })
+  ).toEqual(held(same))
   const renamed = [row("a"), row("c", { title: "Renamed" })]
   expect(second(renamed, { machine: M, project: P, task: "c" })).toEqual(
     held(renamed[1]!)

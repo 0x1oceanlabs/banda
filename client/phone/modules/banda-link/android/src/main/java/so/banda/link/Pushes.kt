@@ -39,34 +39,44 @@ class Pushes : FirebaseMessagingService() {
 
   override fun onMessageReceived(message: RemoteMessage) {
     val sealed = message.data["push"] ?: return
+    val scope = PushKeys.scope(filesDir) ?: return
+    // A pairing is private to one Person. An old address might still
+    // receive a push while its return is waiting for the gateway.
+    val grant = runCatching { JSONObject(java.io.File(filesDir, "push.json").readText()) }.getOrNull()
+    if (grant?.optString("scope") != scope || grant.optString("said") != "on") return
     val said = try {
-      PushKeys.kept(filesDir)?.let { JSONObject(linkPushOpened(it, sealed)) }
+      PushKeys.kept(filesDir, scope)?.let { JSONObject(linkPushOpened(it, sealed)) }
     } catch (error: Throwable) {
       // Sealed to keys this phone has no more, or cut on its way.
       Log.w(TAG, "a push did not open: ${error.javaClass.simpleName}")
       null
     }
-    show(this, said ?: JSONObject())
+    synchronized(PushKeys) {
+      if (scope == PushKeys.scope(filesDir)) show(this, said ?: JSONObject(), scope)
+    }
   }
 
-  // The frame asks for the token as it starts and as its link opens, and
-  // says the new address to each machine then (`src/push.ts`).
-  override fun onNewToken(token: String) = Unit
+  // The token itself stays here. A frame asleep checks on its next wake.
+  override fun onNewToken(token: String) {
+    changed?.invoke()
+  }
 
   companion object {
+    @Volatile var changed: (() -> Unit)? = null
     private const val TAG = "Banda"
     private const val CHANNEL = "calls"
     /** What a push with no tag is shown under. */
     private const val ANY = "banda"
     /** The intent's extra that says where a tap goes: a push's `to`. */
     private const val TO = "so.banda.push.to"
+    private const val SCOPE = "so.banda.push.scope"
     private const val OPENS = "so.banda.push.OPENS"
     private const val BY = "so.banda.push.by"
     private const val AT = "so.banda.push.at"
 
     /** Only the notice's action carries a destination, and only once. */
-    fun tapped(intent: Intent): String? =
-      if (intent.action != OPENS) null
+    fun tapped(intent: Intent, files: java.io.File): String? =
+      if (intent.action != OPENS || intent.getStringExtra(SCOPE) != PushKeys.scope(files)) null
       else intent.getStringExtra(TO)?.also { intent.removeExtra(TO) }?.ifEmpty { null }
 
     /** Whether this build has a push service: its settings are in the
@@ -76,7 +86,7 @@ class Pushes : FirebaseMessagingService() {
     private fun texts(said: JSONObject, name: String): List<String>? =
       said.optJSONArray(name)?.let { all -> List(all.length()) { all.optString(it) } }
 
-    fun show(context: Context, said: JSONObject) {
+    fun show(context: Context, said: JSONObject, scope: String) {
       val shows = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       val tag = said.optString("tag").ifEmpty { ANY }
       val calls = texts(said, "calls")
@@ -103,6 +113,7 @@ class Pushes : FirebaseMessagingService() {
         .setPackage(context.packageName)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         .putExtra(TO, said.optString("to"))
+        .putExtra(SCOPE, scope)
       val tap = PendingIntent.getActivity(
         context,
         0,

@@ -1,5 +1,6 @@
 package so.banda.link
 
+import android.app.NotificationManager
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.messaging.FirebaseMessaging
@@ -56,7 +57,7 @@ class BandaLinkModule : Module() {
   /** A name with no folder in it: what is kept lies in the app's folder alone. */
   private fun kept(name: String): File {
     require(name.matches(Regex("[\\w.-]+")) && name != "device.seed" &&
-        name != "push.keys" && !name.endsWith(".next")) {
+        !name.endsWith(".keys") && !name.endsWith(".next")) {
       "no such name: $name"
     }
     return File(files(), name)
@@ -65,7 +66,12 @@ class BandaLinkModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("BandaLink")
 
-    Events("onLink", "onPushTapped")
+    Events("onLink", "onPushTapped", "onPushToken")
+
+    OnStartObserving("onPushToken") {
+      Pushes.changed = { sendEvent("onPushToken", emptyMap<String, Any>()) }
+    }
+    OnStopObserving("onPushToken") { Pushes.changed = null }
 
     // May be called again: a JavaScript reload makes a new module while the
     // native library stays loaded, and the link starts anew under it.
@@ -122,9 +128,11 @@ class BandaLinkModule : Module() {
       NotificationManagerCompat.from(requireNotNull(appContext.reactContext)).areNotificationsEnabled()
     }
 
+    Function("pushScope") { -> PushKeys.scope(files()) }
+
     // Only the configured gateway can be the audience of a return.
-    AsyncFunction("pushRelease") { ->
-      val keys = checkNotNull(PushKeys.kept(files()))
+    AsyncFunction("pushRelease") { scope: String ->
+      val keys = checkNotNull(PushKeys.kept(files(), scope))
       linked { linkPushRelease(keys, BuildConfig.PUSH_GATEWAY, System.currentTimeMillis() / 1000) }
     }
 
@@ -135,16 +143,16 @@ class BandaLinkModule : Module() {
       }
     }
 
-    AsyncFunction("pushSays") { -> linked { linkPushSays(PushKeys.of(files())) } }
+    AsyncFunction("pushSays") { scope: String -> linked { linkPushSays(PushKeys.of(files(), scope)) } }
 
     // Where the tap that brought the app up goes, once.
     Function("pushTapped") { ->
-      val launched = appContext.currentActivity?.intent?.let(Pushes::tapped)
+      val launched = appContext.currentActivity?.intent?.let { Pushes.tapped(it, files()) }
       pendingTap.getAndSet(null) ?: launched
     }
 
     OnNewIntent { intent ->
-      Pushes.tapped(intent)?.let {
+      Pushes.tapped(intent, files())?.let {
         pendingTap.set(it)
         sendEvent("onPushTapped", emptyMap<String, Any>())
       }
@@ -157,7 +165,18 @@ class BandaLinkModule : Module() {
       val file = kept(name)
       val next = File(files(), "$name.next")
       next.writeText(text)
-      if (!next.renameTo(file)) throw IllegalStateException("$name could not be kept")
+      fun replace() {
+        if (!next.renameTo(file)) throw IllegalStateException("$name could not be kept")
+      }
+      if (name != PushKeys.PAIRING) replace()
+      else synchronized(PushKeys) {
+        replace()
+        pendingTap.set(null)
+        // Only a successful replacement clears the old Person's notices.
+        // A system service error after the rename cannot undo pairing.
+        runCatching { appContext.reactContext?.getSystemService(NotificationManager::class.java)?.cancelAll() }
+        Unit
+      }
     }
   }
 }
