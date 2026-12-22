@@ -25,11 +25,11 @@ export type Known = "shown" | "off" | undefined
 /**
  * Each part's ids the bar draws, in order and each once, and a Problem at
  * the file's line for each id no module has, as `keys.toml`'s are. An id
- * whose module does not run is left out, and is no Problem. The window's
- * own (`OWN_RIGHT`) go where it says when no part
- * lists them, unless the Person took them off. An explicit position for
- * one of these wins. Other widgets in `off` stay in the tray even if
- * listed, as with the clock (#3920, #2742 row 57).
+ * whose module does not run is left out without a Problem. The Window's
+ * own widgets (`OWN_RIGHT`) stay in any part that lists them, even the
+ * default right. Otherwise they go on the right unless `off` names them.
+ * Other widgets in `off` stay in the tray even if listed, as with the clock
+ * (#3920, #2742 row 57).
  */
 export function placed(
   bar: Bar,

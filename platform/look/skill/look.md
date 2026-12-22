@@ -120,16 +120,19 @@ Every key, with its default:
   `float = 0.2` or `float = 0`, which dialogs, toasts, floating bars and
   a switch's thumb share; what is carried, a Pane being moved or a Peek:
   `lift`.
-- To rearrange the Bar, right-click it and choose **Edit bar**. A widget
-  can move between the three parts and the tray. Under `[bar]` a part's
-  list replaces the default for that part. Preserve the other IDs when
-  making a change. The clock starts in the tray. Listing `clock.now` in a
-  part shows it there unless the file also puts it in `off`. An explicit
-  `off` list, even `[]`, replaces the default tray. An explicit position for
-  `window.update`, `window.problems` or `window.connection` takes precedence
-  over `off`. The Window skips `workspaces.list` and
-  `window.flow`. With the sidebar hidden, `sidebar.counts` says whose
-  turn it is and who works. A click opens the small inbox.
+- Right-click the Bar to start **Edit bar**. Drag a widget between
+  parts or into the tray. Under `[bar]`, each list you set replaces
+  that part's defaults. Preserve the other IDs. The Window skips
+  `workspaces.list` and `window.flow`. With the sidebar hidden, click
+  `sidebar.counts` to open the small inbox.
+- The clock starts in the tray. Listing `clock.now` in a part shows it
+  there unless the file also puts it in `off`. Setting `off` replaces
+  the default list, even with `[]`. Keep `clock.now` in `off` if the
+  clock should stay in the tray.
+- `window.update`, `window.problems` and `window.connection` stay in
+  any part that lists them, including the default `right`. To hide one,
+  remove it from every part and add it to `off`. Edit bar does both
+  when you drag it to the tray.
 - "Less motion": `[motion]` `slowdown = 2`, or `off = true`.
 - "No sounds": `[sound]` `family = "off"`. Only when something fails:
   `done = false` and `asking = false`.

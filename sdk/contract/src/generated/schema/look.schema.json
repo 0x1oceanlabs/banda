@@ -427,7 +427,7 @@
           }
         },
         "off": {
-          "description": "Widgets in the Edit bar tray. Explicit positions for update,\nproblems and connection take precedence over this list.\nBy default the tray holds `\"clock.now\"` unless your own file places\nit on the Bar (ADR 0064, decision 3).",
+          "description": "Widget IDs for the Edit bar tray. Setting this list replaces the\ndefault, which holds `\"clock.now\"` unless your file places the\nclock on the Bar. To hide update, problems or connection, also\nremove it from every part, including the default right (ADR 0064).",
           "type": "array",
           "items": {
             "type": "string"
