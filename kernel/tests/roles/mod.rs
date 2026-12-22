@@ -9,6 +9,22 @@ use uuid::Uuid;
 /// hand in its log as an invitation will (S3), for the kernel to read as
 /// it opens; a `null` role takes theirs away.
 pub fn write_role(machine: &Path, by: PersonId, person: PersonId, role: Value) {
+    write_member(machine, by, person, role, None);
+}
+
+/// The same, and with `root`, the root of the network that brought them
+/// (#2771), as an invitation from their own Banda will write it.
+pub fn write_member(
+    machine: &Path,
+    by: PersonId,
+    person: PersonId,
+    role: Value,
+    root: Option<&str>,
+) {
+    let mut said = json!({ "person": person, "role": role });
+    if let Some(root) = root {
+        said["root"] = json!(root);
+    }
     let sql = rusqlite::Connection::open(machine.join("project.sqlite3")).unwrap();
     sql.execute(
         "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload)
@@ -18,7 +34,7 @@ pub fn write_role(machine: &Path, by: PersonId, person: PersonId, role: Value) {
             person.to_string(),
             by.to_string(),
             now_ms(),
-            json!({ "person": person, "role": role }).to_string()
+            said.to_string()
         ],
     )
     .unwrap();

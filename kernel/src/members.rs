@@ -85,7 +85,14 @@ const PAGE: usize = 1000;
 /// What the fact `changed` says: a Person, and their role now, or none
 /// once they are no member; and the name the others see them by, where
 /// the invitation that brought them gave one (ADR 0179, decision 1). A
-/// fact from before names none.
+/// fact from before names none. And the root of the network that brought
+/// them, where their own Banda's did (#2771): the host key that signed its
+/// first entry, which binds their ID, as a word another machine carries
+/// for them names it too ([`Members::judge`]). None for an ID this
+/// machine made, and in a fact from before: an engine from before passes
+/// over it, as it passes over any field it does not know.
+///
+/// [`Members::judge`]: crate::access::Members::judge
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct MemberChanged {
@@ -94,6 +101,9 @@ pub struct MemberChanged {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub(crate) root: Option<String>,
 }
 
 /// A member of this machine.
@@ -144,20 +154,25 @@ pub(crate) struct About {
     pub(crate) name: Option<String>,
     pub(crate) by: Option<PersonId>,
     pub(crate) since: Option<i64>,
+    /// The root of the network that brought them, as their first fact
+    /// says it ([`MemberChanged`]).
+    pub(crate) root: Option<String>,
 }
 
 impl About {
-    /// What the fact by `author` at `at` that made `person` a member says
-    /// of them: who brought them, where it was another Person, and when.
-    fn first(person: PersonId, author: &Participant, at: i64) -> About {
+    /// What the fact `changed` by `author` at `at` that made its Person a
+    /// member says of them: who brought them, where it was another
+    /// Person, when, and the root it names, which no later fact changes.
+    fn first(changed: &MemberChanged, author: &Participant, at: i64) -> About {
         let by = match author {
-            Participant::Person(by) if *by != person => Some(*by),
+            Participant::Person(by) if *by != changed.person => Some(*by),
             _ => None,
         };
         About {
             name: None,
             by,
             since: Some(at),
+            root: changed.root.clone(),
         }
     }
 }
@@ -175,7 +190,7 @@ fn took(
         about.remove(&person);
         return;
     }
-    let kept = (about.entry(person)).or_insert_with(|| About::first(person, author, at));
+    let kept = (about.entry(person)).or_insert_with(|| About::first(changed, author, at));
     if changed.name.is_some() {
         kept.name.clone_from(&changed.name);
     }
@@ -269,6 +284,7 @@ impl Members {
                 person,
                 role: Some(role),
                 name: None,
+                root: None,
             };
             let author = Participant::Person(person);
             let at = say(machine, author, first.clone()).await?;
@@ -315,6 +331,7 @@ impl Members {
             person,
             role: Some(role),
             name: Some(name.to_owned()),
+            root: None,
         };
         self.keep(ask.machine, ask.own.participant, changed, roles)
             .await?;
@@ -392,6 +409,7 @@ impl Members {
             person,
             role: to,
             name: None,
+            root: None,
         };
         self.keep(ask.machine, ask.own.participant, changed, roles)
             .await
@@ -423,6 +441,7 @@ impl Members {
             person: member.person,
             role: Some(member.role),
             name: member.name,
+            root: None,
         };
         self.keep(machine, by, changed, roles).await
     }
@@ -537,6 +556,39 @@ pub(crate) async fn learned(
 mod tests {
     use super::*;
 
+    /// A member's root is the one their first fact names, none or one: a
+    /// later fact gives none and changes none, so what binds their ID
+    /// stays while they are a member (#2771). Once out and in again,
+    /// their new first fact says it.
+    #[test]
+    fn a_member_keeps_the_root_their_first_fact_names() {
+        let (person, author) = (PersonId::new(), Participant::Person(PersonId::new()));
+        let fact = |role, root: Option<&str>| MemberChanged {
+            person,
+            role,
+            name: None,
+            root: root.map(str::to_owned),
+        };
+        let root_after = |facts: &[MemberChanged]| {
+            let mut about = BTreeMap::new();
+            for changed in facts {
+                took(&mut about, changed, &author, 0);
+            }
+            about
+                .get(&person)
+                .and_then(|about: &About| about.root.clone())
+        };
+        let (member, out) = (Some(Role::Member), None);
+        assert_eq!(
+            root_after(&[fact(member, None), fact(member, Some("k"))]),
+            None
+        );
+        let kept = [fact(member, Some("k")), fact(member, Some("j"))];
+        assert_eq!(root_after(&kept).as_deref(), Some("k"));
+        let again = [fact(member, None), fact(out, None), fact(member, Some("k"))];
+        assert_eq!(root_after(&again).as_deref(), Some("k"));
+    }
+
     /// Its readers name its kind by [`MEMBER_CHANGED`]: the kind its
     /// declaration writes.
     #[test]
@@ -545,29 +597,47 @@ mod tests {
             person: PersonId::new(),
             role: None,
             name: None,
+            root: None,
         });
         let said = serde_json::to_value(changed).unwrap();
         assert_eq!(said["kind"], MEMBER_CHANGED);
     }
 
-    /// A fact this engine writes, with a name, reads on an engine from
-    /// before names: its `MemberChanged` had a Person and a role alone, and
-    /// passes over the name, so the member keeps their role there (#2864).
+    /// A fact this engine writes, with a name and a root, reads on an
+    /// engine from before either as the member it was: its `MemberChanged`
+    /// passes over what it does not know, so the member keeps their role
+    /// there (#2864), and their name on one that knows names, as a newer
+    /// log does after a downgrade or a restore (#2771). Each `Before` is
+    /// that engine's, copied as it was.
     #[test]
-    fn an_older_engine_reads_a_member_with_a_name() {
+    fn an_older_engine_reads_a_member_with_a_name_and_a_root() {
         #[derive(Deserialize)]
-        struct Before {
+        struct BeforeNames {
             person: PersonId,
             role: Option<Role>,
         }
-        let person = PersonId::new();
+        #[derive(Debug, PartialEq, Deserialize)]
+        struct BeforeRoots {
+            person: PersonId,
+            role: Option<Role>,
+            #[serde(default)]
+            name: Option<String>,
+        }
+        let (person, role, name) = (PersonId::new(), Some(Role::Member), Some("Ann".to_owned()));
         let now = MemberChanged {
             person,
-            role: Some(Role::Member),
-            name: Some("Ann".into()),
+            role,
+            name: name.clone(),
+            root: Some("host key".into()),
         };
         let payload = serde_json::to_value(&now).unwrap();
-        let before: Before = serde_json::from_value(payload).unwrap();
-        assert_eq!((before.person, before.role), (person, Some(Role::Member)));
+        let names: BeforeNames = serde_json::from_value(payload.clone()).unwrap();
+        assert_eq!((names.person, names.role), (person, role));
+        let roots: BeforeRoots = serde_json::from_value(payload.clone()).unwrap();
+        assert_eq!(roots, BeforeRoots { person, role, name });
+        assert_eq!(
+            serde_json::from_value::<MemberChanged>(payload).unwrap(),
+            now
+        );
     }
 }

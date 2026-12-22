@@ -6,6 +6,13 @@ import type { Role } from "./Role";
  * What the fact `changed` says: a Person, and their role now, or none
  * once they are no member; and the name the others see them by, where
  * the invitation that brought them gave one (ADR 0179, decision 1). A
- * fact from before names none.
+ * fact from before names none. And the root of the network that brought
+ * them, where their own Banda's did (#2771): the host key that signed its
+ * first entry, which binds their ID, as a word another machine carries
+ * for them names it too ([`Members::judge`]). None for an ID this
+ * machine made, and in a fact from before: an engine from before passes
+ * over it, as it passes over any field it does not know.
+ *
+ * [`Members::judge`]: crate::access::Members::judge
  */
-export type MemberChanged = { person: PersonId, role: Role | null, name?: string, };
+export type MemberChanged = { person: PersonId, role: Role | null, name?: string, root?: string, };

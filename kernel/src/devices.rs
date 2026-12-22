@@ -97,7 +97,7 @@ use standing::{Changes, stands};
 /// it speaks, and the door picks the newest both do.
 pub const PROTOCOLS: Protocols = Protocols {
     min: PROTOCOL,
-    max: NAMES_PERSONS,
+    max: ROOTS,
 };
 
 /// The protocol from which a word one machine carries to another names
@@ -106,6 +106,12 @@ pub const PROTOCOLS: Protocols = Protocols {
 /// such an Agent as one whose Person it does not know (ADR 0183,
 /// decision 6).
 pub(crate) const NAMES_PERSONS: u32 = 2;
+
+/// The protocol from which such a word names, with a Person, the root of
+/// the network that brought them (#2771), and the receiver compares it
+/// with its own record of them: no machine that speaks less is brought
+/// such a word.
+pub(crate) const ROOTS: u32 = 3;
 
 /// A device as this machine keeps it since it was paired.
 #[derive(Clone, Debug, PartialEq, Eq)]
