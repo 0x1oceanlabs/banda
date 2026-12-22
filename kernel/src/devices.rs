@@ -81,8 +81,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use futures::StreamExt;
 use futures::future::BoxFuture;
-use futures::{SinkExt, StreamExt};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -93,8 +93,8 @@ use tokio::sync::{oneshot, watch};
 use ts_rs::TS;
 
 use asking::asked;
-use bounds::Unproved;
 pub use bounds::{Knock, Pipes, pipes};
+use bounds::{Place, Unproved};
 use standing::{Changes, stands};
 
 /// The protocols this engine speaks at its door. A client says the range
@@ -559,8 +559,8 @@ struct Door {
     /// The host key, as every frame says it.
     host_key: String,
     engine: String,
-    /// The sessions open now that have proved no key yet, by every road,
-    /// and of each stranger that brought some (#3376).
+    /// The sessions open now that have proved no key yet, by who brought
+    /// them (#3376).
     unproved: Arc<Unproved>,
 }
 
@@ -667,7 +667,7 @@ async fn serve(door: Arc<Door>, origin: Option<String>, knock: Option<Knock>, so
         protocol: PROTOCOLS,
         sig: URL_SAFE_NO_PAD.encode(door.devices.sign(said.as_bytes())),
     };
-    if sink.send(api::text(&challenge)).await.is_err() {
+    if !api::sent(&mut sink, api::text(&challenge)).await {
         return;
     }
     // Heard from before its record is read, so no removal is missed.
@@ -675,11 +675,8 @@ async fn serve(door: Arc<Door>, origin: Option<String>, knock: Option<Knock>, so
     // The API's `hello`, with the owner's secret or a pass, is none here.
     let hello = match api::first::<DeviceFrame>(&mut stream).await {
         // One this machine has not paired asks to be.
-        // Its asking is bounded by the engine's own, which it waits in:
-        // it holds no place a device that proved its key needs.
         Some(asks @ DeviceFrame::Ask { .. }) => {
-            let knock = unproved.asking();
-            return asked(&door, &nonce, origin, asks, knock, sink, stream).await;
+            return asked(&door, &nonce, origin, asks, unproved, sink, stream).await;
         }
         hello => hello,
     };

@@ -3,14 +3,14 @@
 //! time (#2771).
 
 use super::{
-    Asked, Asking, Came, DeviceFrame, Door, DoorFrame, Knock, ask_message, code, fits, left,
+    Asked, Asking, Came, DeviceFrame, Door, DoorFrame, Place, ask_message, code, fits, left,
     paired_message,
 };
 use crate::{Code, Refusal, api};
 use axum::extract::ws::WebSocket;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use futures::{SinkExt, StreamExt};
+use futures::StreamExt;
 use ring::signature::{ED25519, UnparsedPublicKey};
 use std::sync::Arc;
 
@@ -103,14 +103,14 @@ fn hidden(letter: char) -> bool {
 /// word as it comes, `paired` or `goodbye`; `goodbye` too as its time is
 /// out. A device that goes meanwhile is forgotten. One the port takes the
 /// network of, which it said it brings, is asked for it with `asked`, and
-/// may send it, under what its `knock` lets it, within the time of a first
+/// may send it, under what its `place` lets it, within the time of a first
 /// frame (#2771).
 pub(super) async fn asked(
     door: &Arc<Door>,
     door_nonce: &str,
     origin: Option<String>,
     asks: DeviceFrame,
-    knock: Option<Knock>,
+    place: Place,
     mut sink: futures::stream::SplitSink<WebSocket, axum::extract::ws::Message>,
     stream: futures::stream::SplitStream<WebSocket>,
 ) {
@@ -123,13 +123,14 @@ pub(super) async fn asked(
         key,
         Asked {
             until,
-            answer,
+            mut answer,
             network,
         },
     ) = match kept {
         Ok(kept) => kept,
         Err(reason) => return api::refuse(sink, refuse(reason)).await,
     };
+    let knock = place.asking();
     let network = match network {
         Some(network) if !brings => {
             let _ = network.send(None);
@@ -147,17 +148,18 @@ pub(super) async fn asked(
         until,
         network: network.is_some(),
     };
-    if sink.send(api::text(&said)).await.is_err() {
-        drop(answer);
-        return door.devices.left(&code);
-    }
+    let asked = api::sent(&mut sink, api::text(&said)).await;
     let left = left(until);
     // It says nothing more while it waits, but the network it was asked
-    // for and what keeps a connection alive: gone, or saying more, its
-    // asking goes with it. A network that did not come whole and in time
-    // is let go of unsent, and the port says why it lets no one in.
+    // for and what keeps a connection alive: gone, deaf to `asked`, or
+    // saying more, its asking goes with it. A network that did not come
+    // whole and in time is let go of unsent, and the port says why it lets
+    // no one in.
     let gone = async {
         use axum::extract::ws::Message;
+        if !asked {
+            return;
+        }
         let mut said = stream.filter(|next| {
             let alive = matches!(next, Ok(Message::Ping(_) | Message::Pong(_)));
             std::future::ready(!alive)
@@ -178,7 +180,7 @@ pub(super) async fn asked(
     let answered = tokio::select! {
         // An answer that came as its time ran out counts.
         biased;
-        answer = answer => match answer {
+        answer = &mut answer => match answer {
             Ok(Ok(device)) => Ok(device),
             Ok(Err(reason)) => Err(Some(reason)),
             Err(_) => Err(Some(Refusal::new(Code::Expired,
@@ -190,6 +192,13 @@ pub(super) async fn asked(
         }
         () = gone => Err(None),
     };
+    // Its asking ends here. One let in as it did is in, so the member it
+    // brings is taken in too: it comes back by its key.
+    answer.close();
+    let answered = answered.or_else(|reason| match answer.try_recv() {
+        Ok(Ok(came)) => Ok(came),
+        _ => Err(reason),
+    });
     // The member it brings is one before it hears it is paired: a member
     // not kept lets no device in.
     let answered = match answered {
@@ -215,10 +224,7 @@ pub(super) async fn asked(
             door.devices.reaches(device).await;
             let said = paired_message(door_nonce, &key, device);
             let sig = URL_SAFE_NO_PAD.encode(door.devices.sign(said.as_bytes()));
-            let _ = sink
-                .send(api::text(&DoorFrame::Paired { device, sig }))
-                .await;
-            let _ = sink.close().await;
+            api::last(sink, api::text(&DoorFrame::Paired { device, sig })).await;
         }
         Err(reason) => {
             // Its answer is let go of by now: the engine forgets it.

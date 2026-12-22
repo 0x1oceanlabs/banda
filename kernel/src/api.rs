@@ -464,10 +464,23 @@ impl From<Farewell> for EngineFrame {
     }
 }
 
+/// Sends `said` to a connection that has no session yet: whether it went.
+/// One that reads nothing is given up on as one that says nothing is.
+pub(crate) async fn sent(sink: &mut SplitSink<WebSocket, Message>, said: Message) -> bool {
+    let sent = tokio::time::timeout(HELLO_WITHIN, sink.send(said)).await;
+    matches!(sent, Ok(Ok(())))
+}
+
+/// Tells a connection that gets no session `said`, and ends it.
+pub(crate) async fn last(mut sink: SplitSink<WebSocket, Message>, said: Message) {
+    if sent(&mut sink, said).await {
+        let _ = tokio::time::timeout(HELLO_WITHIN, sink.close()).await;
+    }
+}
+
 /// Tells a connection that gets no session why, and ends it.
-pub(crate) async fn refuse(mut sink: SplitSink<WebSocket, Message>, farewell: Farewell) {
-    let _ = sink.send(text(&EngineFrame::from(farewell))).await;
-    let _ = sink.close().await;
+pub(crate) async fn refuse(sink: SplitSink<WebSocket, Message>, farewell: Farewell) {
+    last(sink, text(&EngineFrame::from(farewell))).await;
 }
 
 /// What a session's `welcome` says of how it began: the protocol picked,

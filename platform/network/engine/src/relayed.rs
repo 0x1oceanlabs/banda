@@ -30,6 +30,7 @@
 use crate::pipe::Owned;
 use crate::vouched::{self, Keys, Latest};
 use crate::{Paired, key_bytes};
+use banda_kernel::PersonId;
 use banda_kernel::devices::Pipe;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -47,9 +48,9 @@ use tokio::sync::{mpsc, watch};
 /// link's, which a phone dials with (ADR 0202, decision 9).
 pub(crate) use banda_link::ALPN;
 
-/// Where each stream goes to the door, with the key of the stranger that
-/// brought it, where one did (`devices::pipes`).
-pub(crate) type ToDoor = mpsc::Sender<(Box<dyn Pipe>, Option<[u8; 32]>)>;
+/// Where each stream goes to the door, with the key that brought it and
+/// the Person whose it is, none for a stranger's (`devices::pipes`).
+pub(crate) type ToDoor = mpsc::Sender<(Box<dyn Pipe>, Option<([u8; 32], Option<PersonId>)>)>;
 
 /// Where the endpoint hands each stream, whose devices it tells from
 /// strangers, and how much it holds.
@@ -143,7 +144,7 @@ impl Whose {
 
 /// Streams a device may open on one connection at once: main's dialler
 /// carries each TCP connection of a window as one, its terminals' and
-/// Panes' sockets with them.
+/// Panes' sockets with them. The door's `PAIRED_MOST` has room for them all.
 const STREAMS_MOST: u32 = 128;
 
 /// Keeps an endpoint of the host key `seed` bound while `relay` names a
@@ -385,16 +386,22 @@ impl Paired {
         self.dials_as(key).device()
     }
 
-    /// Whose the key `key` that dials the door is.
-    fn dials_as(&self, key: &[u8; 32]) -> Whose {
+    /// The Person whose device dials the door by `key`, or whose network
+    /// has it for a machine; none for a key not paired here.
+    fn person_of(&self, key: &[u8; 32]) -> Option<PersonId> {
         let text = URL_SAFE_NO_PAD.encode(key);
         if self.is_other(&text) {
-            return Whose::Network;
+            return Some(self.0.owner);
         }
-        match self.paired_by(&text) {
-            // A member's, paired here apart from the owner's network.
-            Some(one) if one.person.is_some() => Whose::Member,
-            Some(_) => Whose::Network,
+        // A member's is paired here apart from the owner's network.
+        (self.paired_by(&text)).map(|one| one.person.unwrap_or(self.0.owner))
+    }
+
+    /// Whose the key `key` that dials the door is.
+    fn dials_as(&self, key: &[u8; 32]) -> Whose {
+        match self.person_of(key) {
+            Some(person) if person == self.0.owner => Whose::Network,
+            Some(_) => Whose::Member,
             None if self.invites(key) => Whose::Invited,
             None => Whose::Stranger,
         }
@@ -614,11 +621,11 @@ async fn opened(incoming: Incoming, within: Duration) -> Option<Connection> {
 async fn streams(connection: &Connection, pipes: &ToDoor, paired: &Paired) {
     let key = connection.remote_id();
     while let Ok((send, recv)) = connection.accept_bi().await {
-        // Brought by a key not paired here: the door holds few of its
-        // sessions before one proves a key (#3376).
-        let stranger = (!paired.comes(key.as_bytes())).then(|| *key.as_bytes());
+        // The door bounds the sessions that prove no key yet by whose key
+        // brought them (#3376).
+        let brought = (*key.as_bytes(), paired.person_of(key.as_bytes()));
         if pipes
-            .send((Box::new(piped(send, recv)), stranger))
+            .send((Box::new(piped(send, recv)), Some(brought)))
             .await
             .is_err()
         {
@@ -959,7 +966,6 @@ mod tests {
     use crate::DeviceKind;
     use crate::host;
     use crate::{Add, HOST_KEY};
-    use banda_kernel::PersonId;
     use banda_kernel::devices;
     use banda_kernel::devices::Devices;
     use base64::Engine;
@@ -1584,6 +1590,13 @@ mod tests {
         assert!(all.iter().all(Option::is_some));
         assert!(comes(key(3)).is_none(), "the members' room is full");
         assert!(comes(key(12)).is_none(), "the strangers' too");
+        // The door is told whose each is.
+        let whose = |key: PublicKey| paired.person_of(key.as_bytes());
+        assert_eq!(
+            (whose(key(1)), whose(key(4))),
+            (Some(ann), Some(paired.0.owner))
+        );
+        assert_eq!((whose(key(10)), whose(pass)), (None, None));
         all.push(comes(key(4)));
         assert!(all[4].is_some(), "the owner's device comes in");
         all.push(comes(pass));
