@@ -23,6 +23,9 @@ use tokio::sync::watch;
 /// takes them.
 const MACHINES_MOST: usize = 64;
 pub(crate) const DEVICES_MOST: usize = 448;
+// Banda's relay reads at most eight passes, each for five minutes at
+// most: a machine never has more invitations open, nor for longer.
+const _: () = assert!(crate::INVITED_MOST <= 8 && crate::INVITED_FOR <= 5 * 60 * 1000);
 
 /// An invitation's temporary public key and its deadline in Unix milliseconds.
 pub(crate) type PassKey = ([u8; 32], i64);
