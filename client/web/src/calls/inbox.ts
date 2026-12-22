@@ -16,9 +16,14 @@ export type Viewed = { module: string; project: ProjectId; view: unknown }
 /** What each module keeps of each Project, by `module:project`. */
 export type Views = Readonly<Record<string, Viewed>>
 
-/** What an engine's inbox says: which modules' lists it carries, and
- * what each keeps of each Project. */
-export type Heard = { takes: ReadonlySet<string>; views: Views }
+/** What an engine's inbox says: which modules' lists it carries, what
+ * each keeps of each Project, and by which keys (`said`), the same set
+ * while it said the same lists. */
+export type Heard = {
+  takes: ReadonlySet<string>
+  views: Views
+  said: ReadonlySet<string>
+}
 
 const NONE: Views = {}
 
@@ -82,10 +87,19 @@ function takesAfter(
     : new Set(said)
 }
 
+/** The keys of `views`, the same set while they are the same ones: what
+ * a list says draws its Watch again, not the set of them. */
+function saidOf(said: ReadonlySet<string>, views: Views): ReadonlySet<string> {
+  const keys = Object.keys(views)
+  return keys.length === said.size && keys.every((key) => said.has(key))
+    ? said
+    : new Set(keys)
+}
+
 /**
  * What `engine`'s inbox says, while a module may take it: which modules
- * it carries, until it says them those every inbox does, and each one's
- * of each Project as it changes. Heard again after a reconnect, each list
+ * it carries (those every inbox does, until it says which), and each
+ * one's of each Project as it changes. Heard again after a reconnect, each list
  * replaces the one kept, and a Project the engine no longer lists goes
  * once it said them all (`whole`), so nothing shown blinks in between.
  */
@@ -100,7 +114,7 @@ export function useInbox(
   )
   // Before it says anything: those every inbox says, and no list.
   const unsaid = useMemo<Heard>(
-    () => ({ takes: new Set(always), views: NONE }),
+    () => ({ takes: new Set(always), views: NONE, said: new Set() }),
     [always]
   )
   const [heard, setHeard] = useState<{ engine: Engine } & Heard>()
@@ -123,7 +137,7 @@ export function useInbox(
             views === before.views &&
             takes === before.takes
             ? was
-            : { engine, views, takes }
+            : { engine, views, takes, said: saidOf(before.said, views) }
         }),
       // What it said stands, as last heard, until it says again: but a
       // module not every inbox says, which its own Watches read meanwhile,
@@ -134,7 +148,9 @@ export function useInbox(
           const views = kept(was.views, (viewed) =>
             always.includes(viewed.module)
           )
-          return views === was.views ? was : { ...was, views }
+          return views === was.views
+            ? was
+            : { ...was, views, said: saidOf(was.said, views) }
         })
         again = setTimeout(() => setOpens((opens) => opens + 1), AGAIN_MS)
       }

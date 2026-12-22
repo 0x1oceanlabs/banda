@@ -153,7 +153,7 @@ export const Watches = memo(function Watches({
       ),
     [inbox, ran]
   )
-  const { views, takes } = useInbox(engine, mayTake)
+  const { views, takes, said } = useInbox(engine, mayTake)
   const fromInbox = useMemo(
     () => new Map([...mayTake].filter(([module]) => takes.has(module))),
     [mayTake, takes]
@@ -161,19 +161,15 @@ export const Watches = memo(function Watches({
   // A module every inbox says is drawn with what it said of a Project;
   // another reads its own Watch until it did, so what it lists stands as
   // the one hands it to the other.
-  // Which lists it said, the same while it said the same ones: what it
-  // says in them draws each Watch again, not the list of them.
-  const said = Object.keys(views).join(" ")
-  const saidOf = useMemo(() => new Set(said.split(" ")), [said])
   const drawnFromInbox = useCallback(
     (module: string, project: ProjectId) => {
       const inbox = fromInbox.get(module)
       return (
         inbox !== undefined &&
-        (inbox.always === true || saidOf.has(viewKey(module, project)))
+        (inbox.always === true || said.has(viewKey(module, project)))
       )
     },
-    [fromInbox, saidOf]
+    [fromInbox, said]
   )
   const asked = useMemo(
     () => [

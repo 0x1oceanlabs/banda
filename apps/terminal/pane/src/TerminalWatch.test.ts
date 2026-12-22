@@ -25,6 +25,13 @@ test("the inbox says a Project's terminal calls whole each time, and nothing els
   expect(view).toEqual(calls)
   const doing = { type: "doing", project, module: "terminal", piece: {} }
   expect(terminalInbox.take(view, doing as InboxPiece)).toBe(view)
+  // How far a program is, said again, draws nothing again.
+  const works = { progress: 40 }
+  const further = {
+    ...listed,
+    list: { terminals: [{ ...calls.terminals[0], works }] },
+  }
+  expect(terminalInbox.take(view, further as InboxPiece)).toBe(view)
   const none = { ...listed, list: { terminals: [] } }
   expect(terminalInbox.take(view, none as InboxPiece)).toEqual({
     terminals: [],

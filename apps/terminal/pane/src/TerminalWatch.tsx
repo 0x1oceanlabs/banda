@@ -65,14 +65,22 @@ function TerminalWatch({ engine, project, report }: WatchProps) {
   return null
 }
 
+/** What `calls` calls for, without how far each program is. */
+const callsOf = ({ terminals }: Calls) =>
+  terminals.map(({ terminal, called }) => [terminal, called])
+
 /**
  * What a Project's terminals call for, as its machine's inbox says it
  * (`calls.inbox`, P4-5b): each change its calls whole, as `terminal.calls`
- * says them, and nothing read of each Project here.
+ * says them, and nothing read of each Project here. The same view while
+ * they call for the same, so how far a program is draws nothing again.
  */
 export const terminalInbox: Inboxed<Calls> = {
-  take: (view, piece) =>
-    piece.type === "listed" ? (piece.list as unknown as Calls) : view,
+  take: (view, piece) => {
+    if (piece.type !== "listed") return view
+    const calls = piece.list as unknown as Calls
+    return view && sameData(callsOf(view), callsOf(calls)) ? view : calls
+  },
   Watch: function TerminalInbox({
     report,
     view,
