@@ -12,11 +12,12 @@
 //! the Person the Task acts for ([`whose`]). The archive is the Task's, shared
 //! by everyone in it, or one Person's own, `hidden` in their row (#3425).
 
+use crate::laters::SeeWokeAsk;
 use crate::model::{Archived, Fact, Later, ThreadId, TurnId, Wake};
 use crate::rules::archive::{holds, latest, may_archive, may_pin};
 use crate::rules::later::{asleep, may_end};
 use crate::starters::{By, acts_for_each, whose};
-use crate::{emit, emit_in_project, laters, store};
+use crate::{OneThread, emit, emit_in_project, laters, store};
 use banda_kernel::{Call, Error, Participant, PersonId, Refusal, Tx};
 use rusqlite::types::ToSql;
 use rusqlite::{Connection, params};
@@ -79,10 +80,43 @@ pub fn caller(call: &Call) -> Caller {
     (call.participant(), by)
 }
 
+/// Only a Person marks what they saw. Keep these four commands together
+/// with the check they share (ADR 0096, decision 5).
+impl crate::Agents {
+    pub(crate) async fn see_woke(&self, call: Call, ask: SeeWokeAsk) -> Result<(), Refusal> {
+        let caller = person(&call)?;
+        call.command(move |tx| laters::see_woke(tx, caller, ask))
+            .await
+    }
+
+    pub(crate) async fn read(&self, call: Call, ask: ReadAsk) -> Result<(), Refusal> {
+        let caller = person(&call)?;
+        call.command(move |tx| read(tx, caller, ask)).await
+    }
+
+    pub(crate) async fn unread(
+        &self,
+        call: Call,
+        OneThread { thread }: OneThread,
+    ) -> Result<(), Refusal> {
+        let caller = person(&call)?;
+        call.command(move |tx| unread(tx, caller, thread)).await
+    }
+
+    pub(crate) async fn import_marks(
+        &self,
+        call: Call,
+        ask: ImportMarks,
+    ) -> Result<Imported, Refusal> {
+        let caller = person(&call)?;
+        call.command(move |tx| import(tx, caller, ask)).await
+    }
+}
+
 /// Who calls, or the refusal of an Agent: only a Person marks what they
 /// saw (ADR 0096, decision 5), checked before any write, as `switch`
 /// checks.
-pub fn person(call: &Call) -> Result<Caller, Refusal> {
+fn person(call: &Call) -> Result<Caller, Refusal> {
     match call.participant().agent() {
         Some(_) => Err(Refusal::forbidden(
             "Only a Person marks what they saw of a Task.",
@@ -193,7 +227,7 @@ pub fn rewound(thread: ThreadId, sql: &Connection) -> Result<(), Error> {
 /// another Thread, one that has not ended, or one older than the mark
 /// changes nothing, and the mark it holds writes nothing (ADR 0096,
 /// decision 2).
-pub fn read(
+fn read(
     tx: &mut Tx<'_>,
     (author, by): Caller,
     ReadAsk { thread, turn }: ReadAsk,
@@ -225,7 +259,7 @@ pub fn read(
 /// Takes back what `by`'s Person saw of `thread`, so its latest turn calls
 /// them again. One with nothing seen stays as it is, and nothing is
 /// written.
-pub fn unread(tx: &mut Tx<'_>, (author, by): Caller, thread: ThreadId) -> Result<(), Error> {
+fn unread(tx: &mut Tx<'_>, (author, by): Caller, thread: ThreadId) -> Result<(), Error> {
     store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
     let person = whose(tx.sql(), by, thread)?;
     // Unread already, and by hand: nothing moves. One unread with no mark
@@ -486,7 +520,7 @@ fn set_archive(
 /// moves its marks again undoes nothing they chose (#853). One fact says
 /// marks moved, not one for each: a list reads itself again, as after a
 /// rewind.
-pub fn import(
+fn import(
     tx: &mut Tx<'_>,
     (author, by): Caller,
     ImportMarks { seen, archived }: ImportMarks,
