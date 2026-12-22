@@ -255,8 +255,8 @@ pub(crate) mod tests {
     use serde_json::json;
     use tokio::sync::mpsc;
 
-    /// Where a pipe goes to a door, with no stranger that brought it.
-    type ToDoor = mpsc::Sender<(Box<dyn Pipe>, Option<[u8; 32]>)>;
+    /// Where a pipe goes to a door, with none said to have brought it.
+    type ToDoor = mpsc::Sender<(Box<dyn Pipe>, Option<([u8; 32], Option<PersonId>)>)>;
 
     /// A machine of the test's own: its kernel, its network, and its
     /// door served on the pipes handed to it.

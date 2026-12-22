@@ -2211,7 +2211,7 @@ async fn let_in<S>(
 }
 
 /// #3376, #3190: the door holds 128 sessions at most that proved no key
-/// yet, by every road. One more is told `busy`, and a place comes back
+/// yet, of those that come to its port. One more is told `busy`, and a place comes back
 /// however a session leaves it: hung up, or welcomed.
 #[tokio::test]
 async fn the_door_holds_few_unproved_sessions_and_a_place_comes_back_however_one_ends() {
@@ -2249,44 +2249,66 @@ async fn the_door_holds_few_unproved_sessions_and_a_place_comes_back_however_one
     let_in(async || knocked(world.address, Some(WINDOW)).await).await;
 }
 
+/// Whose key brought a pipe, as its road says: none is a stranger's.
+type Brought = ([u8; 32], Option<PersonId>);
+type ToDoor = tokio::sync::mpsc::Sender<(Box<dyn devices::Pipe>, Option<Brought>)>;
+
+/// The door of `world` on the pipes a road hands it.
+fn piped_door(world: &World) -> ToDoor {
+    let (to_door, pipes) = devices::pipes();
+    let door = devices::router(world.kernel.clone(), world.paired.clone(), "test");
+    let door = door.into_make_service_with_connect_info::<devices::Knock>();
+    tokio::spawn(async move { axum::serve(pipes, door).await });
+    to_door
+}
+
+type Piped = tokio_tungstenite::WebSocketStream<tokio::io::DuplexStream>;
+
+/// A pipe `brought` hands `to_door`, which carries on `most` bytes no one
+/// has read yet.
+async fn knocks(to_door: &ToDoor, brought: Option<Brought>, most: usize) -> Piped {
+    let (ours, theirs) = tokio::io::duplex(most);
+    to_door.send((Box::new(theirs), brought)).await.unwrap();
+    let mut request = "ws://door/ws".into_client_request().unwrap();
+    (request.headers_mut()).insert("origin", WINDOW.parse().unwrap());
+    tokio_tungstenite::client_async(request, ours)
+        .await
+        .unwrap()
+        .0
+}
+
+/// A pipe `brought` hands `to_door`, and the first word it hears there.
+async fn came(to_door: &ToDoor, brought: Option<Brought>) -> (Piped, Value) {
+    let mut socket = knocks(to_door, brought, 64 << 10).await;
+    let first = heard(&mut socket).await;
+    (socket, first)
+}
+
 /// #3376: a stranger the road names holds 2 unproved sessions at most,
 /// and pairs at that bound; its third is told `busy`, while a member of
 /// the Person's network comes in beside it, as another stranger does.
 #[tokio::test]
 async fn a_stranger_holds_two_unproved_sessions_at_most() {
     let world = world().await;
-    let (to_door, pipes) = devices::pipes();
-    let door = devices::router(world.kernel.clone(), world.paired.clone(), "test");
-    let door = door.into_make_service_with_connect_info::<devices::Knock>();
-    tokio::spawn(async move { axum::serve(pipes, door).await });
-    let came = async |stranger: Option<[u8; 32]>| {
-        let (ours, theirs) = tokio::io::duplex(64 << 10);
-        to_door.send((Box::new(theirs), stranger)).await.unwrap();
-        let mut request = "ws://door/ws".into_client_request().unwrap();
-        (request.headers_mut()).insert("origin", WINDOW.parse().unwrap());
-        let (mut socket, _) = tokio_tungstenite::client_async(request, ours)
-            .await
-            .unwrap();
-        let first = heard(&mut socket).await;
-        (socket, first)
-    };
+    let to_door = piped_door(&world);
+    let stranger = async |key: u8| came(&to_door, Some(([key; 32], None))).await;
     let said = async |socket: &mut tokio_tungstenite::WebSocketStream<_>, frame: Value| {
         use futures::SinkExt;
         socket.send(Message::text(frame.to_string())).await.unwrap();
         heard(socket).await
     };
-    let one = came(Some([1; 32])).await;
+    let one = stranger(1).await;
     assert_eq!(one.1["type"], "challenge");
     // Each held open while the next comes.
-    let (mut two, asked_by) = came(Some([1; 32])).await;
+    let (mut two, asked_by) = stranger(1).await;
     assert_eq!(asked_by["type"], "challenge");
-    let (_, three) = came(Some([1; 32])).await;
+    let (_, three) = stranger(1).await;
     assert!(busy(&three), "{three}");
-    assert_eq!(came(Some([2; 32])).await.1["type"], "challenge");
+    assert_eq!(stranger(2).await.1["type"], "challenge");
 
     // A member's device, which its road brought by a key it paired, comes
     // in: no stranger holds its place.
-    let (mut member, challenge) = came(None).await;
+    let (mut member, challenge) = came(&to_door, Some(([3; 32], Some(world.owner)))).await;
     let welcome = said(
         &mut member,
         hello(world.device, &world.key, &challenge, WINDOW),
@@ -2300,7 +2322,108 @@ async fn a_stranger_holds_two_unproved_sessions_at_most() {
 
     // Its place comes back as one of its own hangs up.
     drop(one);
-    let_in(async || came(Some([1; 32])).await).await;
+    let_in(async || stranger(1).await).await;
+}
+
+/// #3376: each Person's devices have places of their own for sessions that
+/// prove no key yet, 256 by all their keys: a member who fills theirs keeps
+/// out no other Person, no stranger, and none whose road names no key.
+#[tokio::test]
+async fn one_who_fills_their_unproved_places_keeps_out_no_one_else() {
+    let world = world().await;
+    let to_door = piped_door(&world);
+    let (ann, bob, owner) = (PersonId::new(), PersonId::new(), PersonId::new());
+    let theirs = async |key: u8| came(&to_door, Some(([key; 32], Some(ann)))).await;
+    let mut held = Vec::new();
+    // One key holds half of them, so another device of theirs comes in.
+    for key in [1, 2] {
+        for n in 0..128 {
+            let (socket, first) = theirs(key).await;
+            assert_eq!(first["type"], "challenge", "{key}, {n}: {first}");
+            held.push(socket);
+        }
+        let (_, one_more) = theirs(key).await;
+        assert!(busy(&one_more), "{one_more}");
+    }
+    let (_, one_more) = theirs(9).await;
+    assert!(busy(&one_more), "{one_more}");
+    for other in [
+        Some(([10; 32], Some(owner))),
+        Some(([11; 32], Some(bob))),
+        Some(([12; 32], None)),
+        None,
+    ] {
+        let (_, first) = came(&to_door, other).await;
+        assert_eq!(first["type"], "challenge", "{other:?}: {first}");
+    }
+    drop(held.pop());
+    let_in(async || theirs(9).await).await;
+}
+
+/// #3376: a session whose client reads nothing the door says gives its
+/// place back in the time a `hello` has: at the challenge, and at the
+/// `goodbye` its first frame got it.
+#[tokio::test]
+async fn a_session_that_reads_nothing_gives_its_unproved_place_back() {
+    use futures::SinkExt;
+    let world = world().await;
+    let to_door = piped_door(&world);
+    let stranger = Some(([1; 32], None));
+    let narrow = async || knocks(&to_door, stranger, 64).await;
+    let _mute = narrow().await;
+    let mut refused = narrow().await;
+    assert_eq!(heard(&mut refused).await["type"], "challenge");
+    refused.send(Message::text("no hello")).await.unwrap();
+    let (_, third) = came(&to_door, stranger).await;
+    assert!(busy(&third), "{third}");
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    let one = let_in(async || came(&to_door, stranger).await).await;
+    let two = let_in(async || came(&to_door, stranger).await).await;
+    drop((one, two));
+}
+
+/// #5168: a device let in as its client went, before it heard it was
+/// asking, is in: the Person it brings is a member, as it comes back by its
+/// key.
+#[tokio::test]
+async fn one_let_in_as_they_went_unheard_is_a_member() {
+    use futures::SinkExt;
+    let world = world().await;
+    let to_door = piped_door(&world);
+    let mut phone = knocks(&to_door, Some(([1; 32], None)), 16).await;
+    let challenge = heard(&mut phone).await;
+    let asks = ask(&key(), "a phone", "phone", &challenge, WINDOW);
+    phone.send(Message::text(asks.to_string())).await.unwrap();
+    // It reads nothing more: what the door says of its asking waits.
+    let answer = loop {
+        if let Some((_, answer)) = world.paired.asking.lock().unwrap().pop() {
+            break answer;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+    let ann = PersonId::new();
+    let member = NewMember {
+        person: ann,
+        role: banda_kernel::access::Role::Member,
+        by: world.owner,
+        name: Some("Ann".into()),
+        root: None,
+    };
+    let came = Came {
+        device: DeviceId::new(),
+        member: Some(member),
+    };
+    assert!(answer.send(Ok(came)).is_ok());
+    drop(phone);
+    for _ in 0..100 {
+        let listed = members(&world).await;
+        let mut all = listed.as_array().unwrap().iter();
+        if all.any(|one| one["person"] == json!(ann)) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("no member");
 }
 
 /// What the door at `address` says to `sent`, to its end, where it ends

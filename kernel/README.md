@@ -548,18 +548,20 @@ The kernel holds only what every module needs, and it names no module.
     the door's other routes, a page's files and an upload, by nothing of
     the door's. Once welcomed, the session's own bounds hold, and a frame
     takes up to 32 MiB for a window before P4-2.
-  - **Count.** At most 128 sessions wait unproved at once (`UNPROVED_MOST`),
-    and 2 of one stranger, where its road says a key this machine has not
-    paired brought them (`STRANGER_MOST`). The relay lets in 16 strangers,
-    so they hold 32 places at most, and the rest wait for the Person's
-    own devices. The TCP door has no stranger to name: it listens on
-    loopback, reached only through `tailscale serve`.
+  - **Count.** The sessions that wait unproved have rooms, and a full one
+    keeps out none of another's. A road says which key brought a pipe and
+    the Person whose device that is: each Person has a room of their own,
+    256 places (`PERSON_MOST`), 128 a key (`PAIRED_MOST`). Keys this
+    machine has not paired share one of 128 (`UNPROVED_MOST`), 2 a key
+    (`STRANGER_MOST`). The TCP door names no key, so what comes there
+    shares one more of 128: it listens on loopback, for this machine's own
+    window and what `tailscale serve` brings.
   - One more gets a `goodbye` `busy`, "try again in a moment". A place is
-    given back however its session ends: welcomed, refused, out of
-    time, hung up; and as it asks to be paired, as it then waits in the
-    engine's asking, which has bounds of its own. A client takes a `busy`
-    before the challenge, signed by no key, as a connection lost, and
-    comes again.
+    given back however its session ends: welcomed, refused, out of time to
+    say its `hello` or to read what the door says, hung up; and as the
+    engine takes its asking, as it then waits there, which has bounds of
+    its own. A client takes a `busy` before the challenge, signed by no
+    key, as a connection lost, and comes again.
 
   A device's session acts as the Person who paired it, and a module reads
   the device as `Call::device`. Removing a device ends its sessions at

@@ -1,10 +1,12 @@
 //! The door's bounds before a key is proved (#3376): what a connection
 //! may send it until `admit` welcomes it, and how many sessions may wait
-//! there unproved at once, in all and of one stranger. Each road comes to
-//! the door through [`Pipes`], which says what it knows of a connection
-//! as its connect info ([`Knock`]).
+//! there unproved at once, each Person's in a room of their own. Each
+//! road comes to the door through [`Pipes`], which says what it knows of
+//! a connection as its connect info ([`Knock`]).
 
 use super::Pipe;
+use crate::PersonId;
+use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -20,19 +22,23 @@ use tokio::sync::mpsc;
 /// not loopback, as one of the tailnet is not.
 pub struct Pipes(Listening);
 
-/// A pipe handed to the door, with the key of the stranger that brought
-/// it, where its road knows one did.
-type Handed = (Box<dyn Pipe>, Option<[u8; 32]>);
+/// Who brought a pipe, as its road says: the key that did, and the Person
+/// whose device it is; none for a stranger, whose key this machine has not
+/// paired.
+type Brought = ([u8; 32], Option<PersonId>);
+
+/// A pipe handed to the door, and who brought it, where its road knows.
+type Handed = (Box<dyn Pipe>, Option<Brought>);
 
 enum Listening {
     Handed(mpsc::Receiver<Handed>),
     Port(tokio::net::TcpListener),
 }
 
-/// A way to hand the door pipes, each with the key of the stranger that
-/// brought it, where the road knows it brought by a key this machine has
-/// not paired; and the listener the door is served on. Once every sender
-/// is gone, the listener waits for none.
+/// A way to hand the door pipes, each with the key that brought it and the
+/// Person whose device that is, none for a stranger's, where its road knows
+/// the key; and the listener the door is served on. Once every sender is
+/// gone, the listener waits for none.
 pub fn pipes() -> (mpsc::Sender<Handed>, Pipes) {
     let (to, from) = mpsc::channel(16);
     (to, Pipes(Listening::Handed(from)))
@@ -51,7 +57,7 @@ impl axum::serve::Listener for Pipes {
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
         match &mut self.0 {
             Listening::Handed(handed) => match handed.recv().await {
-                Some((pipe, stranger)) => Budgeted::served(pipe, stranger),
+                Some((pipe, brought)) => Budgeted::served(pipe, brought),
                 None => std::future::pending().await,
             },
             // axum's own listener passes over a connection that failed as
@@ -68,13 +74,12 @@ impl axum::serve::Listener for Pipes {
     }
 }
 
-/// What the door knows of one connection [`Pipes`] took (#3376): the key
-/// of the stranger that brought it, where the road says so, and how much
-/// more it may send the door. The door reads it as the connection's
-/// connect info.
+/// What the door knows of one connection [`Pipes`] took (#3376): who
+/// brought it, where the road says so, and how much more it may send the
+/// door. The door reads it as the connection's connect info.
 #[derive(Clone, Debug)]
 pub struct Knock {
-    stranger: Option<[u8; 32]>,
+    brought: Option<Brought>,
     /// Bytes it may send yet; [`UNBOUNDED`] where nothing bounds it.
     left: Arc<AtomicU64>,
 }
@@ -84,9 +89,9 @@ pub struct Knock {
 const UNBOUNDED: u64 = u64::MAX;
 
 impl Knock {
-    fn new(stranger: Option<[u8; 32]>) -> Self {
+    fn new(brought: Option<Brought>) -> Self {
         let left = Arc::new(AtomicU64::new(UNBOUNDED));
-        Knock { stranger, left }
+        Knock { brought, left }
     }
 
     /// It asked for the door's session: from its upgrade on, it may send
@@ -132,10 +137,10 @@ struct Budgeted<T> {
 }
 
 impl<T: Pipe + 'static> Budgeted<T> {
-    /// `io`, which `stranger` brought where its road says so, as the door
-    /// serves it, and what the door knows of it.
-    fn served(io: T, stranger: Option<[u8; 32]>) -> (Box<dyn Pipe>, Knock) {
-        let knock = Knock::new(stranger);
+    /// `io`, which `brought` says who brought, as the door serves it, and
+    /// what the door knows of it.
+    fn served(io: T, brought: Option<Brought>) -> (Box<dyn Pipe>, Knock) {
+        let knock = Knock::new(brought);
         let left = knock.left.clone();
         (Box::new(Budgeted { io, left }), knock)
     }
@@ -184,40 +189,70 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for Budgeted<T> {
     }
 }
 
-/// How many sessions may be open at the door at once with no key proved
-/// yet, by every road (#3376).
+/// How many sessions with no key proved yet may be open at the door at
+/// once by keys not paired here, and by no key it knows (#3376).
 const UNPROVED_MOST: usize = 128;
-/// How many of those one stranger may hold, where its road says who
-/// brought them: pairing needs one.
+/// How many one paired key may hold: a device comes back with all it has
+/// open at once, as many as the network's `STREAMS_MOST` lets it open on
+/// a connection.
+const PAIRED_MOST: usize = 128;
+/// How many a Person may hold by all their keys, so one leaves room for
+/// the others.
+const PERSON_MOST: usize = 2 * PAIRED_MOST;
+/// How many of the strangers' one key may hold: pairing needs one.
 const STRANGER_MOST: usize = 2;
+
+/// Where a session that proved no key yet counts, by who its road says
+/// brought it: a full one keeps out none of another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Room {
+    /// A Person's, by any device of theirs.
+    Of(PersonId),
+    /// The strangers', by all their keys.
+    Strangers,
+    /// One key's, of its Person's or of the strangers'.
+    By([u8; 32]),
+    /// Those no road names: of the door's own port.
+    Unnamed,
+}
+
+impl Room {
+    /// The rooms a session that `knock` brought counts in, and the most
+    /// each holds.
+    fn all(knock: Option<&Knock>) -> Vec<(Room, usize)> {
+        match knock.and_then(|knock| knock.brought) {
+            Some((key, Some(person))) => vec![
+                (Room::Of(person), PERSON_MOST),
+                (Room::By(key), PAIRED_MOST),
+            ],
+            Some((key, None)) => vec![
+                (Room::Strangers, UNPROVED_MOST),
+                (Room::By(key), STRANGER_MOST),
+            ],
+            None => vec![(Room::Unnamed, UNPROVED_MOST)],
+        }
+    }
+}
 
 /// The door's places for sessions that proved no key yet.
 #[derive(Default)]
-pub(super) struct Unproved(std::sync::Mutex<Held>);
-
-#[derive(Default)]
-struct Held {
-    all: usize,
-    strangers: std::collections::HashMap<[u8; 32], usize>,
-}
+pub(super) struct Unproved(std::sync::Mutex<HashMap<Room, usize>>);
 
 impl Unproved {
-    fn held(&self) -> std::sync::MutexGuard<'_, Held> {
+    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<Room, usize>> {
         self.0.lock().unwrap_or_else(|held| held.into_inner())
     }
 
-    /// A place for the session `knock` brought, while one is free, for it
-    /// and for the stranger that brought it.
+    /// A place for the session `knock` brought, while each room it counts
+    /// in has one free.
     pub(super) fn take(self: &Arc<Self>, knock: Option<Knock>) -> Option<Place> {
-        let stranger = knock.as_ref().and_then(|knock| knock.stranger);
+        let rooms = Room::all(knock.as_ref());
         let mut held = self.held();
-        let theirs = stranger.map_or(0, |key| held.strangers.get(&key).copied().unwrap_or(0));
-        if held.all >= UNPROVED_MOST || theirs >= STRANGER_MOST {
+        if (rooms.iter()).any(|(room, most)| held.get(room).is_some_and(|has| has >= most)) {
             return None;
         }
-        held.all += 1;
-        if let Some(key) = stranger {
-            *held.strangers.entry(key).or_default() += 1;
+        for (room, _) in rooms {
+            *held.entry(room).or_default() += 1;
         }
         Some(Place {
             unproved: self.clone(),
@@ -234,7 +269,7 @@ pub(super) struct Place {
 }
 
 impl Place {
-    /// Its session asks to be paired, which the engine bounds: it is given
+    /// The engine took its session's asking, which it bounds: it is given
     /// back, and what the connection may send stays bounded, as its
     /// [`Knock`] says.
     pub(super) fn asking(self) -> Option<Knock> {
@@ -253,13 +288,12 @@ impl Place {
 impl Drop for Place {
     fn drop(&mut self) {
         let mut held = self.unproved.held();
-        held.all -= 1;
-        if let Some(key) = self.knock.as_ref().and_then(|knock| knock.stranger)
-            && let Some(theirs) = held.strangers.get_mut(&key)
-        {
-            *theirs -= 1;
-            if *theirs == 0 {
-                held.strangers.remove(&key);
+        for (room, _) in Room::all(self.knock.as_ref()) {
+            if let Some(has) = held.get_mut(&room) {
+                *has -= 1;
+                if *has == 0 {
+                    held.remove(&room);
+                }
             }
         }
     }
