@@ -35,6 +35,8 @@ person bash -c 'curl -fsSL https://claude.ai/install.sh | bash' > $P/claude-inst
 person bash -c 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' > $P/codex-install.log 2>&1
 person bash -c 'echo made-up-key | codex login --with-api-key' > $P/codex-login.log 2>&1
 person bash -c 'claude --version; codex --version' > $P/agents.txt 2>&1
+# Claude Code takes the made-up key by its own setting.
+person mkdir -p .claude; echo '{"apiKeyHelper":"echo made-up-key"}' | person tee .claude/settings.json >/dev/null
 phase 5-agents-found; sleep 45; call harnesses.list '{}' > /dev/null; drive shot=5-found
 
 phase 6-task-claude
@@ -60,13 +62,14 @@ sleep 60; drive shot=8-after press=Escape
 phase 9-browser
 person .local/bin/banda act browser.open --args '{"address":"https://example.com/MARKPAGE"}' 2>&1 | tee -a $P/calls.log >/dev/null; sleep 15; drive shot=9-browser; sleep 20
 phase 10-crash
-pkill -SEGV -u person -f -- 'type=renderer' | head -1; sleep 45; drive shot=10-crash
+pkill -KILL -u person -f 'type=renderer'; sleep 45; drive shot=10-crash
 call problems.list '{}' > /dev/null; call sharing.state '{}' > /dev/null
 phase 11-next-day
 timedatectl set-ntp false 2>/dev/null; date -s "tomorrow 00:02" >/dev/null; sleep 5
 call agents.send "{\"thread\":\"$task\",\"text\":\"MARKTHIRD: go on\"}" --project "$project" > /dev/null; sleep 40
-date -s "tomorrow 00:05" >/dev/null; pkill -SEGV -u person -f -- 'type=renderer'; sleep 20
-call agents.send "{\"thread\":\"$task\",\"text\":\"MARKFOURTH: go on\"}" --project "$project" > /dev/null; sleep 70; drive shot=11-day
-call sharing.state '{}' > /dev/null
+date -s "tomorrow 00:05" >/dev/null; person .local/bin/banda stop >> $P/calls.log 2>&1; sleep 5; pkill -u person -f remote-debugging; sleep 4
+(person ./banda.AppImage --remote-debugging-port=9222 > $P/banda2.log 2>&1 < /dev/null &)
+sleep 100; drive shot=11-day
+call problems.list '{}' > /dev/null; call sharing.state '{}' > /dev/null
 ps -u person -o pid,ppid,args --width 260 > $P/ps.txt; cp -r /home/person/.config/banda $P/config 2>/dev/null
 phase end
