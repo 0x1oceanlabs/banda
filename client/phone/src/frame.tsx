@@ -521,11 +521,18 @@ function Tasks({
   if (asListed(chose, beside) !== chose) setChose(asListed(chose, beside))
   const [tap, setTap] = useState<Tap>()
   useEffect(() => hearTaps(native, setTap), [native])
-  const open = useCallback(({ machine, project, task }: Row) => {
+  // Each choice, including another Project in New, supersedes a
+  // notification that is still waiting for a machine to answer.
+  const choose = useCallback((next: Chose) => {
     setTap(undefined)
-    setChose({ machine, project, task: task.id })
+    setChose(next)
     setFront(1)
   }, [])
+  const open = useCallback(
+    ({ machine, project, task }: Row) =>
+      choose({ machine, project, task: task.id }),
+    [choose]
+  )
   const styles = useStyles()
   const look = useLook()
   const insets = useSafeAreaInsets()
@@ -563,6 +570,10 @@ function Tasks({
   // Until the first message has an answer, even New in the Inbox
   // must not redirect that message or its retry to another Project.
   const [sending, setSending] = useState(false)
+  const sendingChanged = useCallback((pending: boolean) => {
+    if (pending) setTap(undefined)
+    setSending(pending)
+  }, [])
   const canOpen = !sending && reached.some(canStart)
   const connected = reached.find(({ status }) => status.state === "open")
   if (stand === "ask" && (connected || asking))
@@ -676,10 +687,7 @@ function Tasks({
                   if (!canOpen) return
                   // Read after the old box has closed and saved its text.
                   const into = startsIn(reached, beside, !!drafts.of(NEW))
-                  if (!into) return
-                  setTap(undefined)
-                  setChose(into)
-                  setFront(1)
+                  if (into) choose(into)
                 }}
               >
                 <Glass pressed style={styles.new}>
@@ -708,7 +716,10 @@ function Tasks({
                   : undefined
               }
               onPair={onPair}
-              onClose={() => setSettings(false)}
+              onClose={() => {
+                setTap(undefined)
+                setSettings(false)
+              }}
             />
           ) : null}
         </View>
@@ -731,8 +742,8 @@ function Tasks({
               onBack={back}
               onStarted={started}
               sending={sending}
-              onSending={setSending}
-              onStartsIn={setChose}
+              onSending={sendingChanged}
+              onStartsIn={choose}
             />
           ) : null}
         </View>
