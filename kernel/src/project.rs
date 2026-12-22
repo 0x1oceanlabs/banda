@@ -291,17 +291,9 @@ impl Aside {
         manifest: &Manifest,
         fill: impl FnOnce(&Path) -> std::io::Result<()>,
     ) -> Result<Aside, Error> {
-        // Said now, not once all of it is written. No Project of the list
-        // is there: one that did not open as the engine started may be, and
-        // it is the Person's.
-        let place = projects.join(manifest.id.to_string());
-        if place.exists() {
-            return Err(Refusal::conflict(format!(
-                "Banda has older data of this Project, which its list does not show: \
-                 move {} away, then try again.",
-                place.display()
-            ))
-            .into());
+        // Said now, not once all of it is written.
+        if projects.join(manifest.id.to_string()).exists() {
+            return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists).into());
         }
         let aside = Aside(projects.join(format!("{}{UNFINISHED}", manifest.id)));
         if aside.path().exists() {
@@ -977,11 +969,8 @@ impl Drop for Project {
         let (lock, removed) = (self.lock.take(), self.removed.get_mut().unwrap().take());
         self.store.close(move || {
             drop(lock);
-            let Some((data, hold)) = removed else {
-                return;
-            };
+            let Some((data, hold)) = removed else { return };
             let delete = move || {
-                // Let go of once it is deleted.
                 let _hold = hold;
                 if let Err(error) = crate::host::remove_all(&data) {
                     let data = data.display();

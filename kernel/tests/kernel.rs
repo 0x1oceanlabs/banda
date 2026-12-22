@@ -1012,13 +1012,9 @@ async fn a_project_removed_and_restored_at_once_lands_once_its_old_data_went() {
     let person = Participant::Person(owner);
     let project = create(&kernel, owner, "Research").await;
     add(&kernel, person, &project, "first").await.unwrap();
-    let call = |method: &'static str, ask: Value| {
-        let command = Some(CommandId::new());
-        kernel.call(person, method, None, command, ask)
-    };
     let file = here.path().join("research.banda");
     let ask = json!({ "project": project.id, "to": file });
-    call("projects.backup", ask).await.unwrap();
+    projects(&kernel, owner, "backup", ask).await.unwrap();
 
     let still_open = kernel.project(project.id).await.unwrap();
     // No folder moves over one with a file in it, on any system.
@@ -1026,20 +1022,24 @@ async fn a_project_removed_and_restored_at_once_lands_once_its_old_data_went() {
     let gone = data.with_extension("gone");
     std::fs::create_dir_all(&gone).unwrap();
     std::fs::write(gone.join("in the way"), "").unwrap();
-    let folder = here.path().join("Restored");
     let ask = json!({ "project": project.id });
-    call("projects.remove", ask).await.unwrap();
+    projects(&kernel, owner, "remove", ask).await.unwrap();
     assert!(data.exists(), "it could not be moved");
 
-    let ask = json!({ "from": file, "phrase": RIGHT, "folder": folder });
+    let restore = async |kernel: &Kernel, root: &Path| {
+        let ask = json!({ "from": file, "phrase": RIGHT, "folder": root.join("Restored") });
+        projects(kernel, owner, "restore", ask).await
+    };
     let closes = async {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         drop(still_open);
     };
-    let (restored, ()) = tokio::join!(call("projects.restore", ask), closes);
+    let (restored, ()) = tokio::join!(restore(&kernel, here.path()), closes);
     restored.unwrap();
-    let listed = kernel.call(person, "notes.list", Some(project.id), None, Value::Null);
-    assert_eq!(listed.await.unwrap()["items"], json!(["first"]));
+    assert_eq!(
+        notes_of(&kernel, person, project.id).await,
+        json!(["first"])
+    );
 
     // Data of no Project in the list is the Person's, and never written over.
     let other = tempfile::tempdir().unwrap();
@@ -1048,11 +1048,7 @@ async fn a_project_removed_and_restored_at_once_lands_once_its_old_data_went() {
     let beside = kernel.project(made.id).await.unwrap().data().to_owned();
     let stray = beside.with_file_name(project.id.to_string());
     std::fs::create_dir_all(&stray).unwrap();
-    let folder = other.path().join("Restored");
-    let ask = json!({ "from": file, "phrase": RIGHT, "folder": folder });
-    let command = Some(CommandId::new());
-    let refused = kernel.call(person, "projects.restore", None, command, ask);
-    let refused = refused.await.unwrap_err();
+    let refused = restore(&kernel, other.path()).await.unwrap_err();
     assert_eq!(refused.code, Code::Conflict, "{refused:?}");
     let named = refused.message.contains(&stray.display().to_string());
     assert!(named && stray.exists(), "{refused:?}");
