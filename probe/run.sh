@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# One run: probe/run.sh off|on|long|switches|older. off and on walk the same way with
+# One run: probe/run.sh off|on|long|switches|older|fixed. off and on walk the same way with
 # Sharing off and on; long leaves Banda alone past an hourly look.
 set -uo pipefail
-P=/root/probe; S=$1; V=0.5693.0; [ "$S" = older ] && V=0.5449.0; here=$(cd "$(dirname "$0")" && pwd)
+P=/root/probe; S=$1; V=0.5693.0; case $S in older|fixed) V=0.5449.0;; esac; here=$(cd "$(dirname "$0")" && pwd)
 phase() { echo "$1" > $P/phase; echo "[$(date +%T)] $1"; }
 person() { bash $here/person.sh "$@"; }
 drive() { node $here/drive.mjs "$@" >> $P/drive.log 2>&1 || echo "a step of the window failed: $1"; }
@@ -18,12 +18,17 @@ if [ "$S" = switches ]; then   # the fetches turned off before the first start
   person mkdir -p .config/banda; echo 'updates = "off"' | person tee .config/banda/machine.toml >/dev/null; echo 'blocker = false' | person tee .config/banda/browser.toml >/dev/null
 fi
 phase 1-first-launch
-(person ./banda.AppImage --remote-debugging-port=9222 > $P/banda.log 2>&1 < /dev/null &)
+app=./banda.AppImage
+if [ "$S" = fixed ]; then   # the same Stable, its window with this fix put in
+  bash $here/patch-app.sh /home/person/banda.AppImage /home/person/fixed > $P/patch.log 2>&1; tail -3 $P/patch.log; chown -R person: /home/person/fixed
+  app="env APPIMAGE=/home/person/banda.AppImage /home/person/fixed/squashfs-root/AppRun"
+fi
+(person $app --remote-debugging-port=9222 > $P/banda.log 2>&1 < /dev/null &)
 for _ in $(seq 90); do curl -s -o /dev/null http://127.0.0.1:9222/json/version && break; sleep 1; done
 sleep 25; drive shot=1-first
 phase 2-idle
 if [ "$S" = long ]; then sleep 4200; drive shot=2-idle; phase end; exit 0; fi
-if [ "$S" = older ]; then sleep 420; drive shot=2-idle; ls -la /home/person/.config/Banda* /home/person/.config/banda* > $P/kept.txt 2>&1; phase end; exit 0; fi   # one release behind: the update found and taken
+if [ "$S" = older ] || [ "$S" = fixed ]; then sleep 420; drive shot=2-idle; ls -la /home/person/.config/Banda* /home/person/.config/banda* > $P/kept.txt 2>&1; phase end; exit 0; fi   # one release behind: the update found and taken
 if [ "$S" = switches ]; then sleep 150; drive shot=2-idle; phase end; exit 0; fi
 sleep 80
 
