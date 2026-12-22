@@ -450,9 +450,15 @@ has its connection closed, so the next go dials anew. Where a relay is
 there, the door on the tailnet is asked again after 10 s, doubling to 5
 minutes, and after one that held less than a minute, by the one go's
 door road (`Paired::door_as`): the hold moves there once it says
-welcome, and ends refused where it refuses the device. A door that ends
-where a relay is there, however long it held, goes to the relay at once,
-with no away said. A machine that
+welcome, and ends refused where it refuses the device. If the machine
+had no door when it was joined, the hold uses the same wait to ask
+`network.shown` on its live relay session (#2768). For a network member,
+an address there prompts a read of `network.log` on that session. Only
+the signed log gives the member a new address. An unanswered check
+leaves the relay up. A hold with no door drops the wait for any door
+since withdrawn. The next go tries a newly learned door first.
+A door that ends where a relay is there, however long it held, goes
+to the relay at once, with no away said. A machine that
 refused it is asked no more until the Person asks again. A change of
 this device's record about that machine ends its road with no wait.
 If a join replaces the hold before the next go, the replacement

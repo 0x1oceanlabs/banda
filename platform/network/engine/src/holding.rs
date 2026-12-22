@@ -11,8 +11,9 @@
 //! [`PINGS_EVERY`], ends the road, as a road may die and say nothing. At
 //! rest that is two small frames each way a ping, on the session there
 //! is: no connection, handshake or stream more. Live at a machine handed,
-//! it asks there once the roads that machine says it has, which the
-//! device reaches it by from then (`Paired::says_roads`, #3045 PR 5).
+//! it learns that machine's own roads on the same session. A hold
+//! through the relay with no door yet asks again on the door's wait
+//! (#2768). Only the signed log gives a member its roads.
 //!
 //! The roads move by the hold alone, each move said with its why. A road
 //! that ends is an away there, and the next go waits as `Reaches` waits:
@@ -188,6 +189,22 @@ impl Paired {
             .and_then(|said| self.says_roads(host_key, said).map_err(|no| no.message));
         if let Err(why) = said {
             tracing::debug!(machine = %host_key, %why, "a machine held says no roads of its own here");
+        }
+    }
+
+    /// A relay session can be the only way to learn a late door. For a
+    /// network member the address it shows is just a reason to fetch
+    /// its signed log. The hold never writes a member's roads itself.
+    async fn missing_door(&self, session: &mut dyn Welcomed, host_key: &str) {
+        if !self.is_other(host_key) {
+            self.learn_roads(session, host_key).await;
+            return;
+        }
+        if says_there(session)
+            .await
+            .is_ok_and(|said| said.door.is_some())
+        {
+            let _ = self.learn_log(session).await;
         }
     }
 
@@ -628,6 +645,11 @@ impl Holding {
         if let Some(mut left) = self.left.take() {
             left.relay = None;
         }
+        // A door withdrawn takes its failed dials with it. An address
+        // learned while this go was on its way is tried at once too.
+        if machine.door.is_none() {
+            self.clear_door_wait();
+        }
         // The record changed while it went: a road it no longer has is
         // not said.
         let now = self.machine();
@@ -649,8 +671,11 @@ impl Holding {
                 .learn_roads(session.as_mut(), &self.host_key)
                 .await;
         }
-        // A door with no address the page opens is not asked again.
         let door = machine.door.as_deref().and_then(socket);
+        // Asking for a missing address belongs to this session. Its
+        // wait must never put off a dial of a newly learned door.
+        let mut ask_in = DOOR_FIRST;
+        let mut ask_at = Instant::now() + ask_in;
         let mut missed = 0;
         let ended = loop {
             // The ask for addresses or a call on this session may
@@ -658,8 +683,11 @@ impl Holding {
             if let Some(why) = session.revoked() {
                 break reach_of(Err(Gone::Refused(why)));
             }
-            let door = (door.as_deref().filter(|_| road != Road::Door))
-                .map(|door| (door, self.door_not_before()));
+            let check = match road {
+                Road::Relay if machine.door.is_none() => Some(ask_at),
+                Road::Relay | Road::Ssh if door.is_some() => Some(self.door_not_before()),
+                _ => None,
+            };
             tokio::select! {
                 _ = pings.tick() => {
                     // A ping whose frame is not even sent in time: its
@@ -709,23 +737,28 @@ impl Holding {
                         break self.changed();
                     }
                 },
-                () = sleep_until(door.map_or_else(Instant::now, |(_, at)| at)), if door.is_some() => {
+                () = sleep_until(check.unwrap_or_else(Instant::now)), if check.is_some() => {
+                    let Some(address) = door.as_ref() else {
+                        self.paired.missing_door(session.as_mut(), &self.host_key).await;
+                        ask_at = later(&mut ask_in);
+                        continue;
+                    };
                     let again = (self.paired)
                         .door_as(self.doors.as_ref(), machine, &self.seed)
                         .await;
-                    match (again, door) {
-                        (Ok(welcomed), Some((address, _))) => {
+                    match again {
+                        Ok(welcomed) => {
                             carried.release().await;
                             line = None;
                             (road, session, since, missed) = (Road::Door, welcomed, Instant::now(), 0);
-                            (self.door_wait, self.door_after) = (DOOR_FIRST, None);
+                            self.clear_door_wait();
                             pings.reset();
                             self.paired.0.dialler.reaches.set(self.at, Reach::Live { road });
                             let why = "its door on the tailnet answers again".to_owned();
                             self.held_at(road, address.to_owned(), Some(why), machine);
                         }
                         // Removed there: the relay says no more than its door.
-                        (Err(refused @ Gone::Refused(_)), _) => break reach_of(Err(refused)),
+                        Err(refused @ Gone::Refused(_)) => break reach_of(Err(refused)),
                         _ => self.door_later(),
                     }
                 }
@@ -800,7 +833,7 @@ impl Holding {
             Road::Door => {
                 match since.elapsed() < HELD_LONG {
                     true => self.door_later(),
-                    false => (self.door_wait, self.door_after) = (DOOR_FIRST, None),
+                    false => self.clear_door_wait(),
                 }
                 format!("its door on the tailnet stopped answering: {why}")
             }
@@ -826,9 +859,19 @@ impl Holding {
     /// The door on the tailnet waits twice as long as the last time, to
     /// [`DOOR_MOST`], before it is asked again.
     fn door_later(&mut self) {
-        self.door_wait = (self.door_wait * 2).min(DOOR_MOST);
-        self.door_after = Some(Instant::now() + self.door_wait);
+        self.door_after = Some(later(&mut self.door_wait));
     }
+
+    fn clear_door_wait(&mut self) {
+        self.door_wait = DOOR_FIRST;
+        self.door_after = None;
+    }
+}
+
+/// The same backoff for learning a door and trying one.
+fn later(wait: &mut Duration) -> Instant {
+    *wait = (*wait * 2).min(DOOR_MOST);
+    Instant::now() + *wait
 }
 
 /// The relay's connection a road held keeps, closed as the road ends,
@@ -1131,6 +1174,199 @@ mod tests {
     async fn heard(hears: &mut watch::Receiver<Held>, said: impl FnMut(&Held) -> bool) -> Held {
         let heard = tokio::time::timeout(WAITS_LONG, hears.wait_for(said));
         heard.await.expect("said in time").unwrap().clone()
+    }
+
+    /// A member's own word on an open session gives no address.
+    /// Only the entries this network takes can give it one.
+    #[tokio::test]
+    async fn a_members_late_door_comes_only_from_its_signed_log() {
+        use crate::joining::tests::{machine, pair};
+
+        struct Answer(Value);
+        #[async_trait]
+        impl Welcomed for Answer {
+            async fn ask(&mut self, method: &str, _: Value) -> Result<Value, Option<Refusal>> {
+                match method {
+                    "network.shown" => Ok(
+                        json!({ "machines": [{ "here": true, "doors": ["https://wrong.example"] }] }),
+                    ),
+                    "network.log" => Ok(self.0.clone()),
+                    _ => panic!("unexpected {method}"),
+                }
+            }
+
+            async fn ping(&mut self, _: Duration) -> Pinged {
+                Pinged::Answered
+            }
+        }
+
+        let (_base, paired) = machine();
+        let (_there, remote) = machine();
+        let (_elsewhere, unrelated) = machine();
+        pair(&paired, &remote);
+        let host = remote.host_key_text();
+        remote.served_at(vec![DOOR.into()]);
+        remote.say_doors().unwrap();
+        let before = paired.entries();
+        let doors = || {
+            paired
+                .machines()
+                .into_iter()
+                .find(|m| m.host_key == host)
+                .unwrap()
+                .doors
+        };
+        assert!(doors().is_empty());
+        paired
+            .missing_door(&mut Answer(json!(unrelated.entries())), &host)
+            .await;
+        assert_eq!(paired.entries(), before);
+        assert!(doors().is_empty());
+        paired
+            .missing_door(&mut Answer(json!(remote.entries())), &host)
+            .await;
+        assert_eq!(doors(), [DOOR]);
+        assert_eq!(paired.entries(), remote.entries());
+    }
+
+    /// The machine first served no door, then missed a read.
+    /// The existing relay session stays up between both checks.
+    #[tokio::test(start_paused = true)]
+    async fn a_door_first_served_after_connect_is_learned_on_the_live_relay() {
+        struct Late(usize);
+        #[async_trait]
+        impl Welcomed for Late {
+            async fn ask(&mut self, method: &str, _: Value) -> Result<Value, Option<Refusal>> {
+                assert_eq!(method, "network.shown");
+                self.0 += 1;
+                match self.0 {
+                    1 => Ok(json!({ "machines": [{ "here": true, "doors": [] }] })),
+                    2 => Err(None),
+                    _ => Ok(json!({ "machines": [{ "here": true, "doors": [DOOR] }] })),
+                }
+            }
+
+            async fn ping(&mut self, _: Duration) -> Pinged {
+                Pinged::Answered
+            }
+        }
+
+        let (_dir, paired, device, mut machine) = here(Arc::default(), Some("http://127.0.0.1:9"));
+        machine.door = None;
+        paired
+            .hand(
+                crate::invited::Owner::machine(),
+                device,
+                vec![machine.clone()],
+            )
+            .unwrap();
+        let (said, hears) = watch::channel(Held::of(Reach::Connecting));
+        let mut held = holding(&paired, said, mpsc::channel(1).1);
+        let mut record = held.record();
+        let began = Instant::now();
+        // A door since withdrawn had stopped answering.
+        held.door_wait = DOOR_MOST;
+        held.door_after = Some(began + DOOR_MOST);
+        let live = held.live(
+            &mut record,
+            (Road::Relay, None),
+            Box::new(Late(0)),
+            "ws://127.0.0.1:9/ws".to_owned(),
+            &machine,
+            None,
+        );
+        let ended = tokio::time::timeout(DOOR_FIRST * 4, live)
+            .await
+            .expect("never asked again");
+        assert!(
+            matches!(ended, Reach::Away { .. }) && held.anew,
+            "go again at once"
+        );
+        assert_eq!(hears.borrow().reach, Reach::Live { road: Road::Relay });
+        assert!(began.elapsed() >= DOOR_FIRST * 3);
+        assert_eq!(held.machine().unwrap().door.as_deref(), Some(DOOR));
+        assert_eq!(held.door_after, None, "try the new door on the next go");
+        assert_eq!(held.door_wait, DOOR_FIRST);
+    }
+
+    #[tokio::test]
+    async fn a_door_said_before_or_during_a_join_is_no_member_address() {
+        use crate::invited::Owner;
+        use crate::joining::tests::{machine, pair};
+
+        struct Joins(Paired, Paired);
+        #[async_trait]
+        impl Welcomed for Joins {
+            async fn ask(&mut self, method: &str, _: Value) -> Result<Value, Option<Refusal>> {
+                assert_eq!(method, "network.shown");
+                pair(&self.0, &self.1);
+                Ok(json!({ "machines": [{ "here": true, "doors": [DOOR] }] }))
+            }
+
+            async fn ping(&mut self, _: Duration) -> Pinged {
+                Pinged::Answered
+            }
+        }
+
+        for during in [true, false] {
+            let ((_here, here), (_there, there)) = (machine(), machine());
+            let host = there.host_key_text();
+            let add = crate::tests::add(&URL_SAFE_NO_PAD.encode([7; 32]), "phone");
+            let phone = here.add_as(add, None, here.0.owner).unwrap().id;
+            let handed = Machine {
+                name: "arc".to_owned(),
+                host_key: host.clone(),
+                door: None,
+                relay: Some("https://relay.example".to_owned()),
+                device: DeviceId::new(),
+            };
+            here.hand(Owner::machine(), phone, vec![handed.clone()])
+                .unwrap();
+            if during {
+                here.missing_door(&mut Joins(here.clone(), there.clone()), &host)
+                    .await;
+                assert!(!here.0.says.lock().unwrap().contains_key(&host));
+            } else {
+                let said = Said {
+                    door: Some(DOOR.to_owned()),
+                    relay: None,
+                };
+                assert!(here.says_roads(&host, said).unwrap());
+                assert_eq!(here.other_doors(), ["arc.example.ts.net"]);
+                pair(&here, &there);
+            }
+            assert!(here.is_other(&host));
+            assert_eq!(here.reached(Some(phone)), [handed]);
+            assert!(here.other_doors().is_empty());
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_door_learned_after_a_relay_closes_is_tried_on_the_next_go() {
+        let roads = Arc::new(Roads::default());
+        let (_dir, paired, device, machine) = here(roads.clone(), Some("http://127.0.0.1:9"));
+        let missing = Machine {
+            door: None,
+            ..machine.clone()
+        };
+        let owner = crate::invited::Owner::machine();
+        paired.hand(owner, device, vec![missing.clone()]).unwrap();
+        let mut held = unheard(&paired);
+        let mut record = held.record();
+        let live = held.live(
+            &mut record,
+            (Road::Relay, None),
+            Session::of([Pong::Answers, Pong::Answers, Pong::Closed]),
+            "ws://127.0.0.1:9/ws".to_owned(),
+            &missing,
+            None,
+        );
+        assert!(matches!(live.await, Reach::Away { .. }));
+        // A missed address check on the relay was no failed door dial.
+        paired.hand(owner, device, vec![machine.clone()]).unwrap();
+        assert_eq!(held.door_after, None, "new door left waiting");
+        held.goes(&machine).await;
+        assert_eq!(*roads.asked.lock().unwrap(), [DOOR]);
     }
 
     #[tokio::test(start_paused = true)]
