@@ -129,7 +129,15 @@ export function followNetwork(
   // Only a machine newly handed to us may still be hearing of us.
   // Those already on disk had their chance on the earlier launch.
   const known = new Set(kept.get().map(({ name }) => name))
-  const stop = followMachines(kept, told, (name, engine) => {
+  // The first Task list can arrive before the machine names its peers.
+  // Display it at once, but don't route a tap on that partial answer.
+  let named = false
+  let last: Listed | undefined
+  const tell = (now: Listed) => {
+    last = now
+    told(named ? now : { ...now, complete: false })
+  }
+  const stop = followMachines(kept, tell, (name, engine) => {
     const detach = each?.(engine)
     if (name !== FIRST) {
       if (known.has(name)) return detach
@@ -148,14 +156,24 @@ export function followNetwork(
         detach?.()
       }
     }
+    named = false
+    const ready = () => {
+      if (named) return
+      named = true
+      if (last?.complete) told(last)
+    }
     const end = engine.stream(
       undefined,
       "network.machines",
       {},
       (all) => {
         for (const key of port.hand(all)) redial(key)
+        ready()
       },
-      () => {}
+      // Older engines don't offer the stream.
+      (refusal) => {
+        if (refusal) ready()
+      }
     )
     return () => {
       end()

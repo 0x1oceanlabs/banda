@@ -54,7 +54,6 @@ import {
   rowForTap,
   type Tap,
   type Ports,
-  type Pushes,
   pushes,
   type PushNative,
   type Stand,
@@ -206,10 +205,6 @@ function Linked({
   link: Link
   shown: Shown
 }) {
-  const told = useMemo(
-    () => pushes({ native, leave: permission(native) }),
-    [native]
-  )
   const [session, setSession] = useState(() => {
     const paired = kept(native)
     if (!paired) return undefined
@@ -220,7 +215,6 @@ function Linked({
   return session && !again ? (
     <Tasks
       native={native}
-      pushes={told}
       link={link}
       paired={session.paired}
       shown={shown}
@@ -351,7 +345,6 @@ function Pair({
 
 function Tasks({
   native,
-  pushes,
   link,
   paired,
   shown,
@@ -359,7 +352,6 @@ function Tasks({
   onPair,
 }: {
   native: Phone
-  pushes: Pushes
   link: Link
   paired: Paired
   shown: Shown
@@ -378,7 +370,13 @@ function Tasks({
     })
     return { machines, fronts }
   }, [native, link, paired])
-  const notices = useMemo(() => notifyMachines(pushes), [pushes])
+  const { notices, delivery } = useMemo(() => {
+    const delivery = pushes({ native, leave: permission(native) })
+    return {
+      delivery,
+      notices: notifyMachines(delivery, AppState.currentState !== "background"),
+    }
+  }, [native])
   const [listed, setListed] = useState<Listed>({ machines: [] })
   const { rows } = listed
   /** The time the rows' times are said from: when the list was read, and
@@ -416,6 +414,7 @@ function Tasks({
     const heard = (now: string) => {
       const is = behind(now)
       if (is === undefined) return
+      notices.front(!is)
       const mine = ++turn
       if (is)
         void settled().then(() => {
@@ -434,7 +433,7 @@ function Tasks({
       ++turn
       state.remove()
     }
-  }, [fronts, link])
+  }, [fronts, link, notices])
 
   const reached = listed.machines
   const said = linksSaid(reached, link.why())
@@ -447,7 +446,7 @@ function Tasks({
       return
     }
     setAsking(true)
-    void pushes
+    void delivery
       .turnOn()
       .then(setStand)
       .catch(() => setStand("later"))
@@ -456,7 +455,7 @@ function Tasks({
   useEffect(() => {
     let over = false
     const refresh = () => {
-      void pushes
+      void delivery
         .stand()
         .then((next) => {
           if (!over) setStand(next)
@@ -466,11 +465,15 @@ function Tasks({
     }
     refresh()
     fronts.add(refresh)
+    const tokens = native.pushToken
+      ? native.addListener("onPushToken", notices.refresh)
+      : undefined
     return () => {
       over = true
+      tokens?.remove()
       fronts.delete(refresh)
     }
-  }, [fronts, notices, pushes])
+  }, [fronts, native, notices, delivery])
   useEffect(() => {
     if (stand === "on" || stand === "denied") notices.refresh()
   }, [stand, notices])
@@ -523,7 +526,7 @@ function Tasks({
   const [settings, setSettings] = useState(false)
   // A tap names a Project and a Task. Wait for the list to supply
   // their machine rather than opening the first machine by default.
-  const tapped = tap && rowForTap(rows, tap)
+  const tapped = tap && rowForTap(listed, tap)
   if (tapped) {
     setSettings(false)
     open(tapped)
@@ -533,7 +536,10 @@ function Tasks({
     const giveUp = setTimeout(() => setTap(undefined), 30_000)
     return () => clearTimeout(giveUp)
   }, [tap])
-  const back = useCallback(() => setFront(0), [])
+  const back = useCallback(() => {
+    setTap(undefined)
+    setFront(0)
+  }, [])
   // An old page's reply cannot open its Task on the new machine.
   const started = useCallback(
     (machine: string, project: ProjectId, task: string) =>
@@ -567,7 +573,7 @@ function Tasks({
           disabled={asking}
           onPress={() => {
             setStand("later")
-            pushes.later()
+            delivery.later()
           }}
           style={({ pressed }) => [styles.quiet, pressed && styles.pressed]}
         >
@@ -589,6 +595,7 @@ function Tasks({
       scrollEnabled={there}
       showsHorizontalScrollIndicator={false}
       onScrollBeginDrag={() => {
+        setTap(undefined)
         if (opening !== chose) setChose(opening)
       }}
       onMomentumScrollEnd={({ nativeEvent }) =>

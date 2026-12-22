@@ -20,7 +20,7 @@ import { isProject, NEW } from "@banda/contract/one"
 
 import type { Native } from "./link"
 import { taskOf } from "./screens"
-import type { Row } from "./tasks"
+import type { Listed } from "./tasks"
 
 /**
  * How pushes stand on this phone: this build takes `none`; the Person was
@@ -36,19 +36,25 @@ export type PushNative = Pick<Native, "read" | "write"> & {
   /** The gateway's origin, `https://…`; none where this build has no
    * push service or names no gateway. */
   pushGateway?: () => string | null
+  /** Opaque identity of the installed pairing. Android also checks it
+   * while the frame is asleep and a notification arrives. */
+  pushScope?: () => string | null
   /** Android's system settings include the app's own switch. */
   pushAllowed?: () => boolean
   /** VAPID header for handing the endpoint back to this gateway only. */
-  pushRelease?: () => Promise<string>
+  pushRelease?: (scope: string) => Promise<string>
   /** This phone's token at the system's push service. */
   pushToken?: () => Promise<string>
   /** What a machine is told of the device's keys for pushes, as JSON: a
    * `Subscription` but for its endpoint. The keys are made on first use. */
-  pushSays?: () => Promise<string>
+  pushSays?: (scope: string) => Promise<string>
   /** Where the tap that brought the app up goes, once: a push's `to`. */
   pushTapped?: () => string | null
   addListener: Native["addListener"] &
-    ((event: "onPushTapped", listener: () => void) => { remove: () => void })
+    ((
+      event: "onPushTapped" | "onPushToken",
+      listener: () => void
+    ) => { remove: () => void })
 }
 
 /** What pushes take from where they run. */
@@ -65,12 +71,16 @@ export type Ports = {
 /** What the phone keeps of its pushes: what the Person said, and the
  * address the gateway gave for a token and a push key. No secret. */
 type Kept = {
+  scope?: string
+  /** Addresses of replaced pairings, until their return succeeds. */
+  retired?: Retired[]
   said?: "on" | "later"
   endpoint?: string
   /** A machine may still have the subscription even after the endpoint
    * went back. An absent field is a phone that never subscribed. */
   subscribed?: true
 }
+type Retired = { scope: string; endpoint: string }
 
 const KEPT = "push.json"
 /** Recheck on launch and once a day in a long-lived app. A service
@@ -130,8 +140,11 @@ export function pushes({
   // The build names a single HTTPS origin. A subscription, including
   // one kept by a previous build, belongs to that gateway alone.
   const at = native.pushGateway?.()?.replace(/\/+$/, "")
+  const scope = (at && native.pushScope?.()) ?? ""
+  const active = () => !!scope && native.pushScope?.() === scope
   const gateway =
     at &&
+    scope &&
     /^https:\/\/[a-zA-Z0-9.-]+(?::[0-9]{1,5})?$/.test(at) &&
     native.pushToken &&
     native.pushRelease &&
@@ -143,7 +156,7 @@ export function pushes({
     text(value) &&
     value.startsWith(`${gateway}/p/`) &&
     /^[\w-]{1,256}$/.test(value.slice(gateway.length + 3))
-  const kept = (): Kept => {
+  const read = (): Kept => {
     try {
       const read: unknown = JSON.parse(native.read(KEPT) ?? "null")
       return read && typeof read === "object" ? (read as Kept) : {}
@@ -151,10 +164,49 @@ export function pushes({
       return {}
     }
   }
-  const keep = (next: Kept) => native.write(KEPT, JSON.stringify(next))
+  const write = (value: Kept) => native.write(KEPT, JSON.stringify(value))
+  const kept = (): Kept => {
+    const last = read()
+    if (last.scope === scope) return last
+    // Pair again can change the Person even on the same machine.
+    // The new pairing inherits neither the choice nor the keys.
+    const retired = Array.isArray(last.retired) ? [...last.retired] : []
+    if (address(last.endpoint))
+      retired.push({ scope: last.scope ?? "", endpoint: last.endpoint })
+    return { retired }
+  }
+  const keep = (next: Kept) => {
+    if (active()) write({ retired: kept().retired, ...next, scope })
+  }
+  const returning = new Set<string>()
+  const giveBack = async (old: Retired) => {
+    if (!address(old?.endpoint) || returning.has(old.endpoint)) return
+    returning.add(old.endpoint)
+    try {
+      await remove(old.endpoint, await native.pushRelease!(old.scope))
+      const last = read()
+      if (Array.isArray(last.retired))
+        write({
+          ...last,
+          retired: last.retired.filter((one) => one.endpoint !== old.endpoint),
+        })
+    } catch {
+      // Another wake tries again. Old keys can sign a return but cannot
+      // open messages for the new pairing.
+    } finally {
+      returning.delete(old.endpoint)
+    }
+  }
+  const retire = () => {
+    if (!gateway || !active()) return
+    const last = kept()
+    if (!Array.isArray(last.retired) || !last.retired.length) return
+    if (last.scope !== scope) keep(last)
+    for (const old of last.retired) void giveBack(old)
+  }
 
   const stand = async (): Promise<Stand> => {
-    if (!gateway) return "none"
+    if (!gateway || !active()) return "none"
     const { said } = kept()
     if (said === "later") return "later"
     if (said !== "on") return "ask"
@@ -173,7 +225,7 @@ export function pushes({
     )
       return current.sub
     const { p256dh, auth, key, signs } = JSON.parse(
-      await native.pushSays!()
+      await native.pushSays!(scope)
     ) as Partial<Subscription>
     if (
       !text(token) ||
@@ -189,6 +241,15 @@ export function pushes({
     const given = await post(`${gateway}/subscriptions`, { token, key })
     const endpoint = (given as { endpoint?: unknown } | null)?.endpoint
     if (!address(endpoint)) throw new Error("the gateway gave no address")
+    if (!active()) {
+      // The old request completed after Pair again. Its answer cannot
+      // overwrite the new choice, even if the gateway is now offline.
+      const last = read()
+      const old = { scope: scope, endpoint }
+      write({ ...last, retired: [...(last.retired ?? []), old] })
+      void giveBack(old)
+      return
+    }
     keep({ said: kept().said, endpoint, subscribed: true })
     const sub = { endpoint, p256dh, auth, key, signs }
     current = { token, at: Date.now(), sub }
@@ -201,7 +262,7 @@ export function pushes({
   let releasing: Promise<void> | undefined
   const release = async (endpoint: string) => {
     try {
-      await remove(endpoint, await native.pushRelease!())
+      await remove(endpoint, await native.pushRelease!(scope))
       keep({ said: kept().said, subscribed: true })
     } catch {
       // The address stays on disk for the next wake.
@@ -239,13 +300,17 @@ export function pushes({
   let reading: ReturnType<typeof sync> | undefined
   const told = new WeakMap<Engine, Subscription | null>()
   const tell = async (engine?: Engine) => {
+    retire()
     if (!engine && (await stand()) !== "denied") return
     reading ??= sync().finally(() => {
       reading = undefined
     })
     const subscription = await reading
-    if (subscription === undefined) return
+    if (subscription === undefined || !active()) return
     if (engine && told.get(engine) !== subscription) {
+      // The machine may act even when its reply is lost. No earlier
+      // confirmation can then stand in for the next command.
+      told.delete(engine)
       await engine.command(
         "network.push_to",
         subscription ? { subscription } : {}
@@ -263,7 +328,7 @@ export function pushes({
   return {
     stand,
     turnOn: async () => {
-      if (!gateway) return "none"
+      if (!gateway || !active()) return "none"
       const granted = await leave.ask()
       keep({ ...kept(), said: "on" })
       return granted ? "on" : "denied"
@@ -306,36 +371,70 @@ export function pushes({
 /** Link a granted permission to every machine, including one which
  * answers after the others. The gateway also needs to hear a withdrawal
  * when no machine is open. */
-export function notifyMachines(pushes: Pick<Pushes, "keep">) {
+export function notifyMachines(pushes: Pick<Pushes, "keep">, visible = true) {
   const open = new Set<Engine>()
   const keep = (engine?: Engine) =>
     void pushes.keep(engine).catch(() => undefined)
+  // The frame sees every machine in the Inbox. The single Pane shown
+  // inside it does not hold the window's network.front (ADR 0196).
+  const held = new Map<Engine, () => void>()
+  const show = (engine: Engine) => {
+    if (visible && !held.has(engine))
+      held.set(
+        engine,
+        engine.stream(
+          undefined,
+          "network.front",
+          {},
+          () => {},
+          () => {}
+        )
+      )
+  }
+  const hide = (engine: Engine) => {
+    held.get(engine)?.()
+    held.delete(engine)
+  }
+  // Even a single reconnect can discover a new token. All machines
+  // need its address, including the ones that stayed connected.
+  const refresh = () => {
+    if (!open.size) keep()
+    else for (const engine of open) keep(engine)
+  }
   return {
     follow(engine: Engine) {
       const stop = engine.watch(({ state }) => {
         if (state !== "open") {
+          hide(engine)
           open.delete(engine)
         } else if (!open.has(engine)) {
           open.add(engine)
-          keep(engine)
+          show(engine)
+          refresh()
         }
       })
       return () => {
         stop()
+        hide(engine)
         open.delete(engine)
       }
     },
-    refresh() {
-      if (!open.size) keep()
-      else for (const engine of open) keep(engine)
+    front(now: boolean) {
+      visible = now
+      for (const engine of open) (visible ? show : hide)(engine)
     },
+    refresh,
   }
 }
 
 export type Tap = { project: ProjectId; task: string }
 
 /** A tap never crosses to a different Project or an ambiguous machine. */
-export function rowForTap(rows: readonly Row[] | undefined, tap: Tap) {
+export function rowForTap(
+  { rows, complete }: Pick<Listed, "rows" | "complete">,
+  tap: Tap
+) {
+  if (!complete) return
   const matches = rows?.filter(
     ({ project, task }) => project === tap.project && task.id === tap.task
   )
