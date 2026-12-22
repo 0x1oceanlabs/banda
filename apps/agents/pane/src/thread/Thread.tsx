@@ -134,6 +134,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const { state: status } = useStatus(engine)
   // What its waiting messages say they wait for.
   const waited = at && waitedName(at.key, on ?? at.key)
+  const session = useThreadSession(props)
   const {
     live,
     works,
@@ -151,13 +152,11 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     configure,
     startOn,
     startsOn,
-    waitingForAccount,
     plan,
     setPlan,
     modeShown,
     draft,
     history,
-    steering,
     takesOver,
     images,
     findFiles,
@@ -185,7 +184,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     waitsHere,
     whenBackActions,
     newArc,
-  } = useThreadSession(props)
+  } = session
   // On this machine too, while its own engine is out of reach (ADR 0124);
   // and a new Arc's, till it has a Project to hear.
   const held =
@@ -276,9 +275,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const own = state ?? writers.own
   const ofArc = own?.kind === "arc"
   const replies = useReplying(thread, state, send, composer)
-  // The page keeps the first message until Send has an Account or a refusal.
-  const takes = waitingForAccount && !holds ? undefined : place
-  useWrittenThere(composer, takes, replies.send, holds, steering, asks.open)
+  useWrittenThere(composer, place, replies.send, holds, session, asks.open)
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
   // gives one, which then says whether it shows (`useDetailsSwitch`).
@@ -890,7 +887,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             focused={focused && !covered}
             busy={sending}
             working={turn}
-            steering={steering}
+            steering={session.steering}
             takesOver={takesOver}
             usage={state?.usage}
             commands={commands}
