@@ -7,7 +7,8 @@ import type { Chime, Said } from "@banda/contract/notifications"
 import type { Call } from "@banda/ui/pane"
 
 /** How long a word waits for its call, in ms: past that the call went
- * before the window listed it, and nothing is told. */
+ * before the window listed it, and nothing is told. Longer than the engine
+ * waits to try a refused Project again (`REFUSED_AGAIN`). */
 export const WAITS = 10_000
 
 /** Each word by what it is about (`idOf`). */

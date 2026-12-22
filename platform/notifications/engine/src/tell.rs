@@ -185,17 +185,19 @@ impl Teller {
     /// that came since the last time hears instead what calls them now:
     /// before that it does not leave it to this machine. The reading began
     /// and ended at `times`, in ms since the epoch. `away` are their
-    /// Projects in the archive, or whose folder is missing; one that could
-    /// not be read this time is in neither.
+    /// Projects in the archive, or whose folder is missing; `refused` those
+    /// that could not be read, and are read again later: what begins to
+    /// call there meanwhile is news then. One in none of these is gone.
     pub fn take(
         &mut self,
         read: Read,
         times: Range<i64>,
         away: &[ProjectId],
+        refused: impl IntoIterator<Item = ProjectId>,
         machine: Option<&str>,
     ) {
         let calling = read.values().flatten().map(Called::tell).collect();
-        let began = self.news.began(&read, times, away, machine);
+        let began = self.news.began(&read, times, away, refused, machine);
         let (tells, pushes): (Vec<_>, Vec<_>) = began.into_iter().unzip();
         let goes = |device| tells_on(&self.paired, self.person, device);
         self.changes.mark_unchanged();
@@ -301,6 +303,7 @@ impl News {
             end: now,
         }: Range<i64>,
         away: &[ProjectId],
+        refused: impl IntoIterator<Item = ProjectId>,
         machine: Option<&str>,
     ) -> Vec<(Tell, Pushed)> {
         let first = self.0.is_none();
@@ -318,7 +321,13 @@ impl News {
             (last.calls_in).take_if(|project| read.contains_key(project) || away.contains(project));
         }
         known.at = at;
-        (known.read).extend(read.keys().chain(away).map(|&project| (project, at)));
+        // One refused is known as it was read before, and one never read as
+        // calling nothing yet: not as of the later readings of others. One
+        // that is gone is known no more.
+        let refused = (refused.into_iter())
+            .map(|project| (project, known.read.get(&project).copied().unwrap_or(at)));
+        let seen = read.keys().chain(away).map(|&project| (project, at));
+        known.read = refused.chain(seen).collect();
         let mut calling: HashMap<String, Last> = HashMap::new();
         for (&project, calls) in read {
             for call in calls {
@@ -447,6 +456,17 @@ mod tests {
 
     /// What `news` finds in `read`, a reading at `at`: each Task told of.
     fn told(news: &mut News, at: i64, read: &Calls<'_>, away: &[ProjectId]) -> Vec<String> {
+        told_past(news, at, read, away, [])
+    }
+
+    /// As [`told`], where it could not read `refused`.
+    fn told_past(
+        news: &mut News,
+        at: i64,
+        read: &Calls<'_>,
+        away: &[ProjectId],
+        refused: impl IntoIterator<Item = ProjectId>,
+    ) -> Vec<String> {
         let read = (read.iter())
             .map(|(project, calls)| {
                 let calls =
@@ -454,7 +474,7 @@ mod tests {
                 (*project, calls.collect())
             })
             .collect();
-        (news.began(&read, at..at, away, None).into_iter())
+        (news.began(&read, at..at, away, refused, None).into_iter())
             .map(|(tell, pushed)| {
                 assert_eq!(tell.task, pushed.tag);
                 format!("{}: {}", tell.task, pushed.body)
@@ -493,6 +513,37 @@ mod tests {
         assert_eq!(told(3 * MINUTE + 50, &[asks, late]), ["late: Done"]);
     }
 
+    /// A Project refused, since the engine began or since it was read, and
+    /// read long after, tells of what began to call meanwhile, though
+    /// others were read and it was refused again; not of what called before
+    /// (#5030).
+    #[test]
+    fn a_call_in_a_project_refused_a_while_is_news_as_it_is_read() {
+        let [docs, code, site] = [(); 3].map(|()| ProjectId::new());
+        let mut news = News(None);
+        let none: &Calls<'_> = &[(docs, &[]), (site, &[])];
+        assert_eq!(told(&mut news, MINUTE, none, &[]), NONE);
+        for at in [MINUTE, 3 * MINUTE, 4 * MINUTE] {
+            let read: &Calls<'_> = &[(docs, &[])];
+            assert_eq!(told_past(&mut news, at, read, &[], [code, site]), NONE);
+        }
+        let old = ("old", 10, "Asks");
+        let read: &Calls<'_> = &[
+            (code, &[old, ("one", 2 * MINUTE, "Asks")]),
+            (site, &[("two", 2 * MINUTE, "Asks")]),
+        ];
+        let mut tells = told(&mut news, 5 * MINUTE, read, &[]);
+        tells.sort();
+        assert_eq!(tells, ["one: Asks", "two: Asks"]);
+        // One refused, and gone since, tells no old call as it comes back.
+        let (docs_only, gone): (&Calls<'_>, _) = (&[(docs, &[])], ProjectId::new());
+        let tells = told_past(&mut news, 6 * MINUTE, docs_only, &[], [gone]);
+        assert_eq!(tells, NONE);
+        assert_eq!(told(&mut news, 9 * MINUTE, docs_only, &[]), NONE);
+        let read: &Calls<'_> = &[(gone, &[("three", 7 * MINUTE, "Asks")])];
+        assert_eq!(told(&mut news, 9 * MINUTE + 10, read, &[]), NONE);
+    }
+
     /// Out of the archive, or marked unread, a Task calls as it did: not
     /// anew (#3715).
     #[test]
@@ -522,7 +573,7 @@ mod tests {
                 ..call("one", since, "Asks", Some(&format!("{since}?")))
             });
             let read = HashMap::from([(docs, calls.collect())]);
-            (news.began(&read, at..at, &[], None).into_iter())
+            (news.began(&read, at..at, &[], [], None).into_iter())
                 .map(|(tell, pushed)| {
                     assert_eq!(tell.task, "one");
                     assert!(pushed.body.contains(&tell.by.unwrap()));
@@ -575,7 +626,7 @@ mod tests {
                 ..call("one", since, "Done", None)
             });
             let read = HashMap::from([(docs, calls.into_iter().collect())]);
-            news.began(&read, at..at, &[], None).len()
+            news.began(&read, at..at, &[], [], None).len()
         };
         assert_eq!(told(MINUTE, None), 0);
         assert_eq!(told(MINUTE + 20, Some(MINUTE + 10)), 1);
@@ -592,7 +643,7 @@ mod tests {
         let (mut news, docs) = (News(None), ProjectId::new());
         let mut told = |times, calls| {
             let read = HashMap::from([(docs, calls)]);
-            news.began(&read, times, &[], None).len()
+            news.began(&read, times, &[], [], None).len()
         };
         assert_eq!(told(0..10, Vec::new()), 0);
         let done = vec![call("one", MINUTE, "Done", None)];
@@ -626,7 +677,14 @@ mod tests {
     fn a_project_that_comes_back_tells_its_old_calls_no_more() {
         let (docs, site) = (ProjectId::new(), ProjectId::new());
         let mut news = News(None);
-        let mut told = |at, read: &Calls<'_>, away: &[ProjectId]| told(&mut news, at, read, away);
+        // Of these two, one not said is refused.
+        let mut told = |at, read: &Calls<'_>, away: &[ProjectId]| {
+            let said = |project: &ProjectId| {
+                away.contains(project) || read.iter().any(|(one, _)| one == project)
+            };
+            let refused = [docs, site].into_iter().filter(|one| !said(one));
+            told_past(&mut news, at, read, away, refused)
+        };
         let old = ("old", 10, "Done");
         let was = ("was", 20, "Done");
         assert_eq!(told(MINUTE, &[(docs, &[old])], &[site]), NONE);

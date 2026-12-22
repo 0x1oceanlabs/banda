@@ -165,7 +165,10 @@ same PR.
   it reads a Project's list again on each fact that may change it, the
   Projects on the kernel's `changed` in this machine's log (ADR 0127),
   and counts again as a Later's time comes. At rest it asks the engine
-  nothing; what the engine refused it tries again 2 s later. It runs
+  nothing; what the engine refused it tries again 2 s later, and a
+  Project whose Tasks stay refused, or its App off past a minute, each
+  4 s and on a `changed` of the Projects, as what ends a refusal (an App
+  turned on, a role) says no fact it follows (#5030). It runs
   until its reader goes, or with `--with-parent` until its stdin closes,
   as the window's children do:
   a bar that starts it so keeps stdin open (Quickshell's `Process`:
