@@ -128,9 +128,7 @@ describe("the bar's widgets", () => {
     )
     expect(moved.parts.left).toEqual(["window.connection"])
     expect(moved.parts.right).toEqual(["window.update", "window.problems"])
-    // In the new window one no part lists stands where it does in the
-    // old, unless `off` says the Person took it off (#3920): a right of
-    // their own, written before, keeps all three.
+    // A saved right that omits one still gets it unless `off` names it (#3920).
     const own = {
       ...DEFAULT_BAR,
       right: ["harnesses.limits", "window.problems"],
@@ -156,8 +154,19 @@ describe("the bar's widgets", () => {
   })
 })
 
-describe("what the new window keeps in the tray (#2742, row 57)", () => {
+describe("what the Bar keeps in the tray (#2742, row 57)", () => {
   const clock = known({ "clock.now": "shown", "harnesses.limits": "shown" })
+
+  it("keeps Update on the Bar until it leaves the default right and joins off (#5124)", () => {
+    const bar = { ...DEFAULT_BAR, off: ["window.update"] }
+    const right = placed(bar, clock).parts.right
+    expect(right).toContain("clock.now")
+    expect(right).toContain("window.update")
+    const without = bar.right.filter((id) => id !== "window.update")
+    expect(placed({ ...bar, right: without }, clock).parts.right).not.toContain(
+      "window.update"
+    )
+  })
 
   it("keeps the clock in the tray even if the right lists it", () => {
     expect(DEFAULT_BAR.off).toEqual(["clock.now"])

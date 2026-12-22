@@ -432,7 +432,9 @@ test("General, the sidebar's card lines, and hearing a sound", async () => {
     .poll(() => textOf(join(dir, "config/sidebar.toml")))
     .toMatch(/^origin = false$/m)
   // Each key says what it does.
-  await expect(settings).toContainText("How many lines a card has")
+  await expect(settings.locator('[data-key="card"]')).toContainText(
+    "How many lines a card has in the sidebar. A change also applies to the small inbox."
+  )
   // Two lines by default.
   const card = settings.getByRole("radiogroup", { name: "Card lines" })
   await expect(card.getByRole("radio")).toHaveText(["1", "2"])
@@ -444,6 +446,10 @@ test("General, the sidebar's card lines, and hearing a sound", async () => {
   await expect
     .poll(() => textOf(join(dir, "config/sidebar.toml")))
     .toMatch(/^card = 1$/m)
+  await card.getByRole("radio", { name: "2" }).click()
+  await expect
+    .poll(() => textOf(join(dir, "config/sidebar.toml")))
+    .toMatch(/^card = 2$/m)
 
   await toSection(settings, "Notifications")
   await settings.getByRole("button", { name: "Play the sounds" }).click()

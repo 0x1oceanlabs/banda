@@ -97,7 +97,7 @@ impl JsonSchema for Card {
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         schemars::json_schema!({
-            "description": "Choose one or two lines per card in the sidebar and the small inbox.",
+            "description": "How many lines a card has in the sidebar. A change also applies to the small inbox.",
             "oneOf": [
                 {
                     "const": "section",
@@ -220,7 +220,7 @@ pub struct SidebarSettings {
     /// header.
     #[schemars(title = "Group by", extend("x-person" = true))]
     pub group: Option<GroupBy>,
-    /// Choose one or two lines per card in the sidebar and the small inbox.
+    /// How many lines a card has in the sidebar. A change also applies to the small inbox.
     #[schemars(title = "Card lines", extend("x-person" = true))]
     pub card: Option<Card>,
     /// What the Inbox shows, and in what order.

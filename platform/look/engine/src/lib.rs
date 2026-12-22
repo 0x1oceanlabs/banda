@@ -148,9 +148,9 @@ pub struct Bar {
     pub left: Vec<String>,
     pub center: Vec<String>,
     pub right: Vec<String>,
-    /// Widget IDs for the Edit bar tray ([`settings::off_of`]). Explicit
-    /// positions for update, problems and connection take precedence.
-    /// The clock starts in the tray. Omitted when empty.
+    /// Widget IDs for the Edit bar tray ([`settings::off_of`]). The clock
+    /// starts there. Update, problems and connection stay in any part
+    /// that lists them, including the default right. Omitted when empty.
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub off: Option<Vec<String>>,

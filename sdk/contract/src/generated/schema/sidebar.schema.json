@@ -13,7 +13,7 @@
     },
     "card": {
       "title": "Card lines",
-      "description": "Choose one or two lines per card in the sidebar and the small inbox.",
+      "description": "How many lines a card has in the sidebar. A change also applies to the small inbox.",
       "x-person": true,
       "$ref": "#/$defs/Card",
       "x-class": "shared"
@@ -75,7 +75,7 @@
       ]
     },
     "Card": {
-      "description": "Choose one or two lines per card in the sidebar and the small inbox.",
+      "description": "How many lines a card has in the sidebar. A change also applies to the small inbox.",
       "oneOf": [
         {
           "title": "Default",

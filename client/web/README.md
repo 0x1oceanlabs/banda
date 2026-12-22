@@ -146,17 +146,17 @@ PR.
   `next/bar/Bar.tsx`. A right-click or dragging a widget starts Edit bar
   (#3920, ADR 0064, decision 1). The tray holds widgets left off the Bar
   or named in `[bar]` `off`. The clock starts there (#2742, row 57).
-  Update, problems and connection go on the right when no part or tray
-  lists them. Explicit positions for those three take precedence over
-  `off`. If the engine cannot change `[bar]`, as in a tab at a door,
-  Edit bar gives the same reason as Settings (`next/bar/edit.ts`, #4642).
+  Update, problems and connection stay in any part that lists them,
+  including the default `right`. When no part lists them, they go on
+  the right unless `off` names them. If the engine cannot change `[bar]`,
+  as in a tab at a door, Edit bar gives the same reason as Settings
+  (`next/bar/edit.ts`, #4642).
   Clicking a widget while editing opens its card (`next/bar/WidgetCard.tsx`,
   #3926). The card shows the widget's position and the controls for its
   `Widget.settings` keys, drawn as in Settings. A widget with settings
   links to these controls from its own card (`WidgetFoot` in `@banda/ui`).
-  The position of a dragged widget comes from
-  `next/bar/zones.ts`, and what carries it, as it does a tab of the side
-  panel, `card/lifted.ts`. Its sidebar is the sidebar's own
+  `next/bar/zones.ts` locates a dragged widget. The widget and side panel
+  tabs share the drag logic in `card/lifted.ts`. The sidebar draws the
   list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
   Search and over the view and the gear, each an action there is.
   Hidden by the logo, it slides out over the card while the pointer rests on the logo, or is
@@ -392,11 +392,11 @@ PR.
   each tab's count, the bar's counts and the one order Alt+U walks; its
   input and output are the contract the engine fills in SE7. The window
   keeps of its own only the order under the pointer (`still.ts`).
-  `banda look` resolves the keys from `sidebar.toml`
-  (`platform/look/engine/src/sidebar.rs`; a file that still names a preset,
-  `card = "auto"` or `group = "machine"` reads as one list of three-line
-  cards, and is told so), and the view menu writes them into the file, keeping the Person's other keys and
-  comments. The open Panes that are no Task's close the Inbox, in a
+  `banda look` resolves `sidebar.toml` (`platform/look/engine/src/sidebar.rs`).
+  It reports retired settings such as `preset`, `card = "auto"` and
+  `group = "machine"` and applies the remaining keys. The View menu writes
+  one key at a time and keeps the Person's other keys and comments.
+  The open Panes that are no Task's close the Inbox, in a
   section "Panes" (ADR 0143, decision 3). Its parts and its border are in
   [`src/sidebar/README.md`](src/sidebar/README.md). The sidebar
   knows nothing of Threads: each module's Watch reports a `Listed` per

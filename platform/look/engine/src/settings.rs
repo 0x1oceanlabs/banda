@@ -314,10 +314,10 @@ pub struct Bar {
     /// Widget IDs in order on the right. Update, problems and connection
     /// appear last unless listed elsewhere or kept in the tray.
     pub right: Option<Vec<String>>,
-    /// Widgets in the Edit bar tray. Explicit positions for update,
-    /// problems and connection take precedence over this list.
-    /// By default the tray holds `"clock.now"` unless your own file places
-    /// it on the Bar (ADR 0064, decision 3).
+    /// Widget IDs for the Edit bar tray. Setting this list replaces the
+    /// default, which holds `"clock.now"` unless your file places the
+    /// clock on the Bar. To hide update, problems or connection, also
+    /// remove it from every part, including the default right (ADR 0064).
     pub off: Option<Vec<String>>,
 }
 

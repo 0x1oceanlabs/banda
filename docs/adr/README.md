@@ -297,7 +297,7 @@ Themes, glass, tokens, Banda UI, and motion.
 | [0023](0023-a-glass-desk-that-banda-draws-and-tiles-that-float-over-it.md) | A glass desk that Banda draws, and tiles that float over it | done | glass source changed by 0030; tile opacity and gaps by 0075 |
 | [0030](0030-the-glass-is-the-systems-on-macos-and-windows-and-banda-draws-it-on-linux.md) | The glass is the system's on macOS and Windows, and Banda draws it on Linux | **standing** | decision 1 extended by 0111 (density measured over the wallpaper) |
 | [0036](0036-shadcn-on-glass-is-the-texts-own-colour-thinned.md) | shadcn on glass is the text's own colour, thinned | done | values are now the defaults of 0080's glass tokens |
-| [0052](0052-the-overview-takes-the-desk-s-material-and-theme.md) | The overview takes the desk's material and theme | done | The overview retired under 0188 (#5010) |
+| [0052](0052-the-overview-takes-the-desk-s-material-and-theme.md) | The overview takes the desk's material and theme | done | The Strip overview retired under 0188 (#5010) |
 | [0075](0075-three-themes-macos-omarchy-and-banda-each-bring-their-shape.md) | Three themes, macOS, Omarchy and Banda, each bring their shape | done | decisions 2, 6, 7 changed by 0080, itself amended by 0100 |
 | [0080](0080-a-theme-extends-another-and-says-little-and-every-client-draws-the-same-tokens.md) | A theme extends another and says little, and every client draws the same tokens | **standing** | 1, 4, 8, 9, 10, steps amended by 0100; 1 by 0101; 6, 7 by 0113 |
 | [0088](0088-motion-runs-on-the-compositor-and-content-takes-its-size-once.md) | Motion runs on the compositor, and content takes its size once | **standing** | 1, 2 amended and 9 replaced by 0117; 11 amended by 0101; later steps not built |
