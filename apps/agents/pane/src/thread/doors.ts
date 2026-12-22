@@ -28,10 +28,10 @@ export function taskDoors(
     openAsked: by("pane.beside"),
     // Where the Window puts a Pane picked of its Project, as a toast's
     // click does. Its Harness the Task says itself, once it is read there.
-    openFrom: ({ project: to, thread: id, title }: FromTask) =>
-      run?.("pane.follow", {
-        project: to,
-        pane: paneOf(threadPane, { thread: id, harness: "", title }),
-      }),
+    openFrom: ({ project: to, thread: id, title }: FromTask) => {
+      const pane = paneOf(threadPane, { thread: id, harness: "", title })
+      if (run) run("pane.follow", { project: to, pane })
+      else open(pane, "right", to)
+    },
   }
 }
