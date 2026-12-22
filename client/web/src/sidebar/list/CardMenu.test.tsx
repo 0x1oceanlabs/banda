@@ -250,6 +250,7 @@ test("Close gets a group of its own only when offered, and there is no Unarchive
   ).flat()
   expect(closed).not.toContain("unarchive")
   expect(closed).not.toContain("close")
+  expect(closed).not.toContain("move")
   // Held on a closed Task: the call can be read but the Task stays closed.
   const held = entriesOf(
     "turn",
@@ -257,7 +258,15 @@ test("Close gets a group of its own only when offered, and there is no Unarchive
     { ...MOVES, pins: true }
   ).flat()
   expect(held).toContain("open")
-  for (const act of ["unarchive", "close", "archive", "later", "side", "pin"])
+  for (const act of [
+    "unarchive",
+    "close",
+    "archive",
+    "later",
+    "side",
+    "pin",
+    "move",
+  ])
     expect(held).not.toContain(act)
   // Undo must not take a previous personal archive off.
   expect(

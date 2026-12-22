@@ -131,8 +131,9 @@ export type Entry =
  * when done and Stop. One that asks has no Mark as unread, as `U` leaves a
  * question until it is answered, and one at work or that asks does not
  * fork, which its host refuses then; it moves, once its turn ends (ADR
- * 0125). Move to Project only where `moves`, another Project to go to,
- * on this machine or another (ADR 0116, decision 1); one in No Project (`scratch`)
+ * 0125). Move to Project needs another Project on this machine or another
+ * (ADR 0116, decision 1). A closed Task must reopen first (#3425).
+ * One in No Project (`scratch`)
  * has Make a Project from it… (ADR 0046), whatever it does. Under it,
  * Make this Arc…, where the menu offers it (`arc`, #2742, row 74). An
  * Arc's line in the Arcs' folder has those that fit a chat the folder
@@ -197,7 +198,7 @@ export function entriesOf(
   const naming: Entry[] = [
     "rename",
     ...(atRest(listed) ? ["fork" as const] : []),
-    ...(moves ? ["move" as const] : []),
+    ...(moves && !closed ? ["move" as const] : []),
     ...(scratch ? ["make" as const] : []),
     ...(arc ? ["arc" as const] : []),
   ]
