@@ -3,7 +3,7 @@
 use super::questions::{OPEN_QUESTION, open_word};
 use super::{ITEM, json, read_item};
 use crate::handoff::SideHistory;
-use crate::model::{Body, ItemId, QuestionState, ThreadId, TurnId};
+use crate::model::{Body, ItemId, QuestionState, SideDraft, ThreadId, TurnId};
 use banda_kernel::{Error, Refusal};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -36,25 +36,27 @@ fn open_card(sql: &Connection, task: ThreadId, question: ItemId) -> Result<Optio
     Ok(None)
 }
 
-/// Keep the reference on the message itself. Another window may be
-/// discussing another Question in this same tab, or a turn may wait.
+/// Check that this is a side chat and keep the selected Question, if
+/// any, on this message. Return the card for the caller to check the
+/// field. Another window may be discussing a different Question.
 pub(crate) fn discuss(
     sql: &Connection,
     side: ThreadId,
     message: ItemId,
-    question: ItemId,
-) -> Result<(), Error> {
-    if let Some(task) = of(sql, side)?
-        && open_card(sql, task, question)?.is_some()
-    {
-        sql.execute(
-            "UPDATE agents_items SET side_question = ?2 WHERE id = ?1",
-            params![message, question],
-        )?;
-        return Ok(());
-    }
+    question: Option<ItemId>,
+) -> Result<Option<Body>, Error> {
     let why = "Choose an open Question in this Task, or reopen Side chat without one.";
-    Err(Refusal::invalid(why).into())
+    let task = of(sql, side)?.ok_or_else(|| Refusal::invalid("Open a side chat first."))?;
+    let Some(question) = question else {
+        // A draft message needs only the Task.
+        return Ok(None);
+    };
+    let card = open_card(sql, task, question)?.ok_or_else(|| Refusal::invalid(why))?;
+    sql.execute(
+        "UPDATE agents_items SET side_question = ?2 WHERE id = ?1",
+        params![message, question],
+    )?;
+    Ok(Some(card))
 }
 
 /// Read the selected card at the time the message goes. A closed
@@ -64,23 +66,29 @@ pub(crate) fn discussed(
     task: ThreadId,
     side: ThreadId,
     message: ItemId,
-) -> Result<Option<Body>, Error> {
+) -> Result<(Option<Body>, Option<SideDraft>), Error> {
     // Only the Person discusses a Question. An incoming request may
     // return this prompt's reply to a different Task. Notices and a
     // retry of another Agent's message are not the Person's words either.
-    if super::person_message(sql, message)?.is_none() {
-        return Ok(None);
-    }
+    let Some(Body::Message { draft, .. }) = super::person_message(sql, message)? else {
+        return Ok((None, None));
+    };
     let question: Option<ItemId> = sql.query_row(
         "SELECT side_question FROM agents_items WHERE id = ?1 AND thread = ?2",
         params![message, side],
         |row| row.get(0),
     )?;
-    if let Some(id) = question {
-        // A message already accepted keeps its words if the Question
-        // closes in the queue. Never substitute a different card.
-        return open_card(sql, task, id);
-    }
+    // A closed card is never replaced by another. A request to draft
+    // a message to the Task has no card either.
+    let card = match question {
+        Some(id) => open_card(sql, task, id)?,
+        None if draft.is_some() => None,
+        None => waiting_card(sql, task, side)?,
+    };
+    Ok((card, draft))
+}
+
+fn waiting_card(sql: &Connection, task: ThreadId, side: ThreadId) -> Result<Option<Body>, Error> {
     // A plain /side can explain a single waiting Harness Question
     // (including a lane's). Do not guess between cards or give a tab
     // from an earlier turn news of a later one.

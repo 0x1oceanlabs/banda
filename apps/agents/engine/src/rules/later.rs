@@ -182,6 +182,7 @@ mod tests {
             from: None,
             question: None,
             replies: None,
+            draft: None,
             by_person: true,
         }
     }

@@ -620,6 +620,11 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         replies: Option<ItemId>,
+        /// A request for a draft in a side chat. Its text says what
+        /// the Person did and a change of text clears the request.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        draft: Option<SideDraft>,
         /// The reactions set on it, each by whom (#2742, rows 68 and 81).
         /// A Person it names is named anew as a Task moves, as `edited_by`.
         #[ts(as = "Option<Vec<Reaction>>", optional)]
@@ -1399,6 +1404,11 @@ pub enum Fact in "agents/", version 1 {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         replies: Option<ItemId>,
+        /// A request for a draft in a side chat. Its text says what
+        /// the Person did and a change of text clears the request.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        draft: Option<SideDraft>,
         /// Its turn is a Person's, as [`TurnView::by_person`] says.
         #[ts(as = "Option<bool>", optional)]
         #[serde(default)]

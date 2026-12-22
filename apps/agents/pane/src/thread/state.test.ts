@@ -22,6 +22,7 @@ import {
   chosen,
   rows,
   running,
+  sent,
   type ThreadState,
   working,
   threadOf,
@@ -655,6 +656,51 @@ test("a message sent into a running turn reads where it was sent", () => {
   expect(ids(state)).toEqual(["m1", "r1", "s", "r2"])
   expect(state.items.find((i) => i.id === "s")?.turn).toBe("u1")
   expect(state.turns).toHaveLength(1)
+})
+
+test("editing a waiting draft request turns it into the editor's message", () => {
+  const draft = { kind: "answer", field: 2 } as const
+  const queued = aTurnRuns(() => [
+    event(
+      "message.posted",
+      {
+        item: "m2",
+        turn: "u2",
+        text: "You asked for a draft answer",
+        draft,
+      },
+      { author: person }
+    ),
+  ])
+  expect(queued.items.at(-1)?.body).toMatchObject({ draft })
+  expect(sent(queued)).toEqual(["wait"])
+  const edited = apply(
+    queued,
+    event(
+      "message.edited",
+      {
+        item: "m2",
+        text: "Explain the second choice",
+      },
+      { author: person }
+    )
+  )
+  expect(edited.items.at(-1)?.body).toEqual({
+    kind: "message",
+    text: "Explain the second choice",
+  })
+  expect(sent(edited)).toEqual(["wait", "Explain the second choice"])
+  // The Person can type the label too.
+  const text = "You asked for a draft answer"
+  const literal = apply(
+    edited,
+    event(
+      "message.posted",
+      { item: "m3", turn: "u3", text },
+      { author: person }
+    )
+  )
+  expect(sent(literal).at(-1)).toBe(text)
 })
 
 test("a waiting message shows after the Thread until its turn starts", () => {

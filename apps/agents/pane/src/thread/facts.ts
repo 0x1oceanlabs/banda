@@ -256,11 +256,12 @@ function changedBody(body: Body, fact: Fact, event: Event): Body {
     case "message.edited": {
       if (body.kind !== "message") return body
       const { text, edited_by } = fact.payload
-      // No longer the engine's words for an answer (#3439).
+      // The editor's words replace the answer or draft request.
       return {
         ...body,
         text,
         question: undefined,
+        draft: undefined,
         ...(edited_by && { edited_by }),
       }
     }

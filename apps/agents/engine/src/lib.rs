@@ -1991,7 +1991,8 @@ impl Agents {
         elsewhere::answered(call, answered, self.machine_named()).await
     }
 
-    async fn send(&self, call: Call, params: Send) -> Result<Sent, Refusal> {
+    async fn send(&self, call: Call, mut params: Send) -> Result<Sent, Refusal> {
+        params.prepare(call.participant())?;
         let Send {
             thread,
             project: elsewhere,
@@ -2005,15 +2006,8 @@ impl Agents {
             arc,
             replies,
             discusses,
+            draft,
         } = params;
-        rules::message::may_send(&text, &images)?;
-        if discusses.is_some()
-            && (thread.is_none() || !matches!(call.participant(), Participant::Person(_)))
-        {
-            return Err(Refusal::invalid(
-                "A Person discusses a Question in a side chat.",
-            ));
-        }
         if let Some(arc) = &arc {
             arcs::may_start(&call, thread, arc).await?;
         }
@@ -2069,11 +2063,14 @@ impl Agents {
                     Participant::Agent(agent) => Some(talk::By::of(tx, agent, Opener::Asked)?),
                     Participant::Person(_) | Participant::Machine(_) => None,
                 };
-                let how = (settings, steer, replies);
+                let links = queue::Links {
+                    replies,
+                    discusses,
+                    draft,
+                    ..Default::default()
+                };
+                let how = (settings, steer, links);
                 let sent = send(tx, author, target, message, how, by, &fence)?;
-                if let (Some(item), Some(question)) = (sent.item, discusses) {
-                    store::sides::discuss(tx.sql(), sent.thread, item, question)?;
-                }
                 if let (Some(item), Some(written)) = (sent.item, &written) {
                     store::keep_written_from(tx.sql(), item, written)?;
                 }

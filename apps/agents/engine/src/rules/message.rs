@@ -1,9 +1,32 @@
 //! What a message may hold: its text, its images, the files it carries
 //! and the settings it is sent with, and the Thread's title it gives.
 
-use crate::model::{Image, ImageId, ThreadId, WrittenFrom};
+use crate::model::{Body, Field, Image, ImageId, Input, ThreadId, WrittenFrom};
 use banda_kernel::{Participant, Refusal, clean_name};
 use std::collections::HashSet;
+
+/// The visible field on page `page`, if it accepts plain words. Each
+/// choice shares a page with the field for the Person's own answer.
+/// Never take a title, an answer or a default from the caller.
+pub(crate) fn draft_field(card: &Body, page: u32) -> Option<&Field> {
+    let Body::Question {
+        form: Some(form), ..
+    } = card
+    else {
+        return None;
+    };
+    let others: HashSet<_> = form.iter().filter_map(|f| f.other.as_deref()).collect();
+    let field = form
+        .iter()
+        .filter(|f| !others.contains(f.id.as_str()))
+        .nth(page.checked_sub(1)? as usize)?;
+    let own = match &field.other {
+        Some(id) => form.iter().find(|f| f.id == *id)?,
+        None => field,
+    };
+    (!field.secret && !own.secret && matches!(own.input, Input::Text { format: None, .. }))
+        .then_some(field)
+}
 
 /// How freely an Agent acts is a Person's choice: an Agent sends a message
 /// with the settings its Thread has, and changes none.
@@ -232,6 +255,24 @@ pub fn own_thread(thread: Option<ThreadId>) -> Result<ThreadId, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_draft_never_names_a_secret_or_a_typed_field() {
+        let card: Body = serde_json::from_value(serde_json::json!({
+            "kind": "question", "state": "open", "title": "Fill in", "choices": [],
+            "form": [
+                {"id": "password", "title": "Password", "secret": true, "input": {"kind": "text"}},
+                {"id": "email", "title": "Address", "input": {"kind": "text", "format": "email"}},
+                {"id": "choice", "title": "Pick", "other": "own", "input": {"kind": "choice", "choices": []}},
+                {"id": "own", "title": "Other", "secret": true, "input": {"kind": "text"}},
+                {"id": "note", "title": "Note", "input": {"kind": "text"}}
+            ]
+        })).unwrap();
+        for page in [1, 2, 3, 5] {
+            assert!(draft_field(&card, page).is_none());
+        }
+        assert_eq!(draft_field(&card, 4).unwrap().title, "Note");
+    }
 
     #[test]
     fn only_a_command_that_clears_does() {

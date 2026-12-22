@@ -110,7 +110,7 @@ pub async fn write(
             author,
             Target::Thread(thread),
             message,
-            (None, false, None),
+            Default::default(),
             Some(by),
             &fence,
         )
@@ -360,7 +360,7 @@ pub(crate) fn answer_here(
         author,
         Target::Thread(asking),
         message,
-        (None, false, None),
+        Default::default(),
         Some(By::here(Opener::Answered, answers)),
         &Fence::not_built(),
     )?;
