@@ -1,4 +1,4 @@
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import type { ProjectId } from "@banda/contract"
 import type { Args } from "@banda/ui/module"
 import type { Listed, Lists } from "@banda/ui/pane"
@@ -27,15 +27,17 @@ const thread = (more: Partial<Listed> = {}): Listed => ({
 function fake(item: Listed) {
   const ran: [string, Args | undefined][] = []
   const lists: Lists = { [S1]: [item] }
+  const offer = vi.fn()
   const shell = {
     here: {
       get: () => ({ pane: { id: "e1", project: S1, subject: item.id } }),
       subscribe: () => () => undefined,
     },
     items: { get: () => lists, subscribe: () => () => undefined },
-    run: (action: string, args?: Args) => void ran.push([action, args]),
+    rememberArchive: vi.fn(() => offer),
+    run: vi.fn((action: string, args?: Args) => void ran.push([action, args])),
   } as unknown as Shell
-  return { shell, ran }
+  return { shell, ran, offer }
 }
 
 test("a Thread's item actions are Threads', then the sidebar list's Archive", () => {
@@ -133,6 +135,20 @@ test("Archive asks the Item's App to archive it on its host, in one command; an 
     ["agents.archive-task", { ...item, archived: false }],
   ])
 })
+
+test.each([true, false])(
+  "Alt+S reports the host’s answer to Undo (accepted %s, #5159)",
+  (accepted) => {
+    const item = thread()
+    const { shell, offer } = fake(item)
+    archiving.run(shell)
+    expect(offer).not.toHaveBeenCalled()
+    const reply = vi.mocked(shell.run).mock.calls[0]![3]!
+    reply(accepted)
+    expect(shell.rememberArchive).toHaveBeenCalledWith(S1, item)
+    expect(offer).toHaveBeenCalledWith(accepted)
+  }
+)
 
 test("a Thread at work is not archived", () => {
   const working = thread({ id: "t2", mark: "working" })

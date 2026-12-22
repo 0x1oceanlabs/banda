@@ -678,6 +678,42 @@ test("a Task a chat names opens as its own card, with the way back in its head u
   )
 })
 
+test("Alt+S and the Banda menu both offer Undo, including when Files has focus (#5159)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card } = await cardTask(window)
+  const hello = card.getByText("You said: hello")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const undo = page
+    .getByRole("listitem")
+    .filter({ hasText: "Archived" })
+    .getByRole("button", { name: "Undo" })
+  await hello.click()
+  await page.keyboard.press("Alt+KeyS")
+  await expect(hello).toBeHidden()
+  await undo.click()
+  await expect(hello).toBeVisible()
+  await expect(undo).toHaveCount(0)
+
+  // The group belongs to the Task, although focus is in Files.
+  await hello.click()
+  await page.keyboard.press("Alt+KeyE")
+  const upper = card.locator("[data-tabs='0']")
+  const files = upper.getByRole("tab", { name: "Work", exact: true })
+  await files.click()
+  await expect(upper).toHaveAttribute("data-focused", "true")
+  const menu = await bandaMenu(page)
+  await menu.getByRole("combobox", { name: "Search" }).fill("hello")
+  await expect(menu.getByRole("option").first()).toContainText("hello")
+  await page.keyboard.press("Tab")
+  await menu.getByText("Archive thread", { exact: true }).click()
+  await expect(files).toBeHidden()
+  await expect(hello).toBeHidden()
+  await undo.click()
+  await expect(hello).toBeVisible()
+  await expect(files).toBeVisible()
+})
+
 test("the Undo of an archive opens the card it closed again where it was in front, with its Files, and no card of one that was not (#4281, #4312)", async () => {
   window = await startWindow()
   const { page } = window

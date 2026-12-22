@@ -25,7 +25,7 @@ import { telling } from "../devices/telling"
 import type { useLookDrawer } from "../look"
 import { lookingInto } from "../problems/look"
 import { showsOf } from "../registry"
-import { useOrderNow } from "../sidebar"
+import { archiveReply, inFrontOf, useOrderNow } from "../sidebar"
 import type { PickFlow } from "../tiling/flow"
 import { focused, focusEntry, projectIn } from "../tiling/model"
 import type { useTiling } from "../tiling/useTiling"
@@ -34,7 +34,7 @@ import { attachChips } from "./attach"
 import type { Closing } from "./closing"
 import type { useDocked } from "./docked"
 import type { useDrawer } from "./Drawer"
-import { type useKeptHere, useTiled } from "./here"
+import { namingOf, type useKeptHere, useTiled } from "./here"
 import { openUpdates, useKeptUpdates } from "../bar/update/heard"
 import { byHand } from "./keys"
 import type { useMenuOpening } from "./menu"
@@ -153,6 +153,15 @@ export function useParts({
     },
     tiled,
     items,
+    rememberArchive: (project, listed) =>
+      archiveReply(
+        (action, args, reply) => parts.run(action, args, undefined, reply),
+        project,
+        listed,
+        !listed.archived &&
+          inFrontOf(drawnNow(), namingOf(stores), project, listed.id),
+        (project, item) => items.get()[project]?.find((row) => row.id === item)
+      ),
     calls: calling,
     sight: (thing) => sightNow(thing, drawnNow(), awayNow.current),
     drawn: drawnNow,

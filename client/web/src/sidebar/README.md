@@ -73,11 +73,11 @@ is archived, and Undo pins it again; Pin and Unpin are in a card's menu
 in this list alone. There another machine's card has the menu too, with
 what its host does.
 
-An archive offers Undo once the host confirms it wrote a mark. A second
-window making the same request gets no Undo. Archives made while Undo
-shows share one toast. A Task brought back manually leaves the toast.
-The order follows the Person's actions, even when hosts reply out of
-order (#5159). The next
+Archive from a card, Alt+S or the Banda menu offers the same Undo once
+the host confirms it wrote a mark. A second window making the same
+request gets no Undo. Archives made while Undo shows share one toast.
+A Task brought back manually leaves the toast. The order follows the
+Person's actions, even when hosts reply out of order (#5159). An
 archive after Undo, dismissal or timeout starts a new group. A late
 dismissal of the first group's toast leaves the next one alone (#5111).
 

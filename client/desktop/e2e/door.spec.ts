@@ -911,17 +911,27 @@ test("Archive is personal in a shared Task, Close is for everyone and only Reope
   await leaveSidebar(page)
 
   const { anna, box } = await share(host, title)
+  // Alt+S archives for the reader, with the same Undo as the menu (#5159).
+  const personal = toastsOf(page)
+    .getByRole("listitem")
+    .filter({ hasText: "Archived for you" })
+  await composer.click()
+  await page.keyboard.press("Alt+KeyS")
+  await expect(personal).toBeVisible()
+  await expect(lineOf(page, title)).toHaveCount(0)
+  await expect(lineOf(anna, title)).toBeVisible()
+  await personal.getByRole("button", { name: "Undo" }).click()
+  await expect(composer).toBeVisible()
+  await expect(personal).toHaveCount(0)
+
   const mine = await menu(page)
   await expect(close(mine)).toBeVisible()
   await shot(page, "3425-shared-menu")
   await mine.getByRole("menuitem", { name: /^Archive/ }).click()
-  const toast = toastsOf(page)
-    .getByRole("listitem")
-    .filter({ hasText: "Archived for you" })
-  await expect(toast).toBeVisible()
+  await expect(personal).toBeVisible()
   await expect(lineOf(page, title)).toHaveCount(0)
   await expect(lineOf(anna, title)).toBeVisible()
-  await toast.getByRole("button", { name: "Undo" }).click()
+  await personal.getByRole("button", { name: "Undo" }).click()
   await expect(composer).toBeVisible()
 
   // She closes it while we have a draft. It stays there to read,

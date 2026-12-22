@@ -127,6 +127,44 @@ test("a Task pinned from its menu, or by P on its card, stands in Pinned, above 
   await expect(cardOf(pinned, "read one")).toHaveCount(0)
 })
 
+test("after Unarchive by Alt+S, a new Undo cannot restore the first archive’s pin (#5159)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card } = await cardTask(window)
+  const hello = card.getByText("You said: hello")
+  await expect(hello).toBeVisible()
+  const sidebar = sidebarOf(page)
+  const pinned = cardOf(placeOf(sidebar, "Pinned"), "hello")
+  const archive = placeOf(sidebar, "Archive")
+  const undo = page.getByRole("button", { name: "Undo", exact: true })
+  call(window, "agents.pin", {
+    thread: threadNamed(window, "hello")!.id,
+    pinned: true,
+  })
+  await pinned.click({ button: "right" })
+  await page.getByRole("menuitem", { name: /^Archive/ }).click()
+  await expect(hello).toBeHidden()
+  await expect(undo).toBeVisible()
+
+  // Bring the Task back by hand while the first Undo still shows.
+  await leaveSidebar(page)
+  await archive.first().click()
+  await cardOf(archive, "hello").click()
+  await hello.click()
+  await page.keyboard.press("Alt+KeyS")
+  await expect(archive).toHaveCount(0)
+  await expect(pinned).toHaveCount(0)
+  await expect(undo).toHaveCount(0)
+
+  // Undo belongs to the second archive, when this Task had no pin.
+  await page.keyboard.press("Alt+KeyS")
+  await expect(hello).toBeHidden()
+  await undo.click()
+  await expect(hello).toBeVisible()
+  await expect(cardOf(placeOf(sidebar, "Open"), "hello")).toBeVisible()
+  await expect(pinned).toHaveCount(0)
+})
+
 test("the open Task and its Panes are one block: a click on its card goes to its Agent, the next folds its Panes, the next shows them; another Task opened takes the block (#3782)", async () => {
   window = await startWindow()
   const { page } = window
