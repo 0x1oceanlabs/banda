@@ -1091,11 +1091,11 @@ function PluggedIn({
 }
 
 /**
- * `SERVE_DOOR` (ADR 0152, decision 4),
- * for this machine or in another machine's `row`: how its door on the
- * tailnet stands, as its engine streams it (`network.serving`), turned
- * through `onTurn`, which writes `serve-door` there. While the machine is
- * not live, or has not said, it takes no click.
+ * `SERVE_DOOR` (ADR 0152, decision 4), for this machine or in another
+ * machine's `row`: how its door on the tailnet stands, as its engine
+ * streams it (`network.serving`), turned through `onTurn`, which writes
+ * `serve-door` there. While the machine is not live, or has not said, it
+ * takes no click.
  */
 function ServeDoor({
   engine,
@@ -1141,32 +1141,31 @@ function ServeDoor({
   }, [engine, live, name])
   const ready = live && serving !== undefined
   const on = serving?.wanted ?? false
-  const title = SERVE_DOOR
   // A member is refused the stream too, in the same words: said once.
   const about = refused
     ? withRefused(serving && servedWords(name, live, serving), refused)
     : (live && ended) || servedWords(name, live, serving)
   if (row)
     return (
-      <RowFrame dataKey={dataKey} title={title} about={about}>
+      <RowFrame dataKey={dataKey} title={SERVE_DOOR} about={about}>
         {refused ? (
           <Stands on={on} />
         ) : ready ? (
           <BusySwitch
-            label={`${title}: ${name}`}
+            label={`${SERVE_DOOR}: ${name}`}
             on={on}
             busy={busy}
             onChange={onTurn}
           />
         ) : (
-          <Switch label={`${title}: ${name}`} on={on} disabled />
+          <Switch label={`${SERVE_DOOR}: ${name}`} on={on} disabled />
         )}
       </RowFrame>
     )
   return (
     <SwitchRow
       dataKey={dataKey}
-      title={title}
+      title={SERVE_DOOR}
       about={about}
       on={on}
       busy={busy || !ready}

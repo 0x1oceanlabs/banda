@@ -3,6 +3,7 @@
 //! to take the pass without keeping the link in a command's receipt.
 
 use super::*;
+use vouched::LetsIn;
 
 impl NetworkModule {
     /// The secret of an invitation the caller made, and its links to the
@@ -32,7 +33,7 @@ impl NetworkModule {
         let secret = self.paired.secret(id, maker)?;
         let host_key = self.paired.host_key_text();
         let link = |door: String| format!("{door}/#{host_key}.{secret}");
-        let relay_refuses = relay.as_ref().is_some_and(|relay| relay.refuses);
+        let relay_refuses = matches!(relay, Some((_, LetsIn::No)));
         let links = handed(relay, doors).into_iter().map(link).collect();
         Ok(Link {
             secret,
@@ -44,11 +45,12 @@ impl NetworkModule {
 
 /// Where an invitation's links go, the first the one a Person is handed:
 /// the relay, but the door on the tailnet where the relay lacks this
-/// invitation's pass (`Paired::relay_for_link`, #5168).
-fn handed(relay: Option<vouched::ForLink>, mut doors: Vec<String>) -> Vec<String> {
-    if let Some(relay) = relay {
-        let first = if relay.after_doors { doors.len() } else { 0 };
-        doors.insert(first, relay.at);
+/// invitation's pass, or most likely does (`Paired::relay_for_link`, #5168).
+fn handed(relay: Option<(String, LetsIn)>, mut doors: Vec<String>) -> Vec<String> {
+    match relay {
+        Some((relay, LetsIn::Yes)) => doors.insert(0, relay),
+        Some((relay, LetsIn::Unlikely | LetsIn::No)) => doors.push(relay),
+        None => {}
     }
     doors
 }
