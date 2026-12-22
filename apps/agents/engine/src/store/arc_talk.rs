@@ -1,6 +1,7 @@
 //! Whether a Task carries an Arc's conversation (#3418): it was an Arc's
 //! Task, or was forked from or opened beside one that does. The store
-//! keeps it on the Task's row (`arc_talk`), set as it is made so and
+//! keeps it on the Task's row (`arc_talk`: 2 for a Task that is or was an
+//! Arc, 1 for a copy, a fork or a side chat), set as it is made so and
 //! never cleared: a fork keeps it with its source deleted or moved, a
 //! side chat as it is detached, and an Arc turned back what it was told.
 //! A move carries it with the row. An Arc's memory stays home, and a copy
@@ -20,11 +21,10 @@ use std::collections::HashSet;
 /// SQL: an Arc's Task does by its kind still, whatever its mark says.
 pub(crate) const CARRIES: &str = "(arc_talk OR kind = 'arc')";
 
-/// Whether a row is a copy of an Arc's conversation, in SQL: one that
-/// carries it and is not, nor was, an Arc (its `arc_since` stays as it is
-/// turned back), as a fork or a side chat. Its card and ID go to no other
-/// Project, where the Arc's own go.
-const COPY: &str = "(arc_talk AND kind != 'arc' AND arc_since IS NULL)";
+/// Whether a row is a copy of an Arc's conversation, in SQL: a fork or a
+/// side chat, not a Task that is or was an Arc. Its card and ID go to no
+/// other Project, where the Arc's own go.
+pub(crate) const COPY: &str = "(arc_talk = 1 AND kind != 'arc')";
 
 /// What an Agent of another Project is told of such a Task, whatever it
 /// asked: the same words each time.
@@ -84,8 +84,8 @@ pub(crate) fn take(sql: &Connection, thread: ThreadId, from: ThreadId) -> Result
     Ok(())
 }
 
-/// Marks `thread`, made an Arc, and the forks and side chats it has from
-/// before, and theirs.
+/// Marks `thread`, made an Arc, as one (2), and the forks and side chats
+/// it has from before, and theirs, as copies (1) where none was an Arc.
 pub(super) fn mark(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
     sql.execute(
         "WITH RECURSIVE talk(id) AS (
@@ -93,7 +93,8 @@ pub(super) fn mark(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
              UNION SELECT t.id FROM agents_threads t JOIN talk
                  ON t.forked_from = talk.id OR t.side_of = talk.id
          )
-         UPDATE agents_threads SET arc_talk = 1 WHERE id IN (SELECT id FROM talk)",
+         UPDATE agents_threads SET arc_talk = CASE WHEN id = ?1 THEN 2 ELSE max(arc_talk, 1) END
+         WHERE id IN (SELECT id FROM talk)",
         params![thread],
     )?;
     Ok(())

@@ -610,9 +610,9 @@ CREATE INDEX agents_pointer_watches_answered ON agents_pointer_watches (thread)
     // when it cannot fork, kept through rewinds of either chat (#5006).
     "ALTER TABLE agents_threads ADD COLUMN side_history TEXT;",
     // Whether a Task carries an Arc's conversation (#3418;
-    // `store/arc_talk.rs`): an Arc's Task, one that was (its
-    // `arc_since` stays), and each forked from or opened beside one that
-    // does, as the rows say it now.
+    // `store/arc_talk.rs`): 2 for an Arc's Task and one that was (its
+    // `arc_since` stays), 1 for each forked from or opened beside one
+    // that does, as the rows say it now.
     r#"
 ALTER TABLE agents_threads ADD COLUMN arc_talk INTEGER NOT NULL DEFAULT 0;
 WITH RECURSIVE talk(id) AS (
@@ -620,6 +620,8 @@ WITH RECURSIVE talk(id) AS (
     UNION SELECT t.id FROM agents_threads t JOIN talk
         ON t.forked_from = talk.id OR t.side_of = talk.id
 )
-UPDATE agents_threads SET arc_talk = 1 WHERE id IN (SELECT id FROM talk);
+UPDATE agents_threads
+    SET arc_talk = CASE WHEN kind = 'arc' OR arc_since IS NOT NULL THEN 2 ELSE 1 END
+    WHERE id IN (SELECT id FROM talk);
 "#,
 ];
