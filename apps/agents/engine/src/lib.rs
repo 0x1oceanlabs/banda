@@ -1640,8 +1640,8 @@ impl Agents {
         // Arc's conversation, as `at_turn` tells it of none; its Person is
         // shown each of theirs.
         let here = call.project().id();
-        let across = call.participant().agent().is_some()
-            && call.delivered_from().is_some_and(|from| from != here);
+        let across =
+            elsewhere::from_elsewhere(&call, None).is_ok() && call.delivered_from() != Some(here);
         // One Task named is read alone.
         let listed = move |sql: &_| {
             let mut threads = listing::listed(sql, &doing, (of.task, None), (by, reader, rings))?;

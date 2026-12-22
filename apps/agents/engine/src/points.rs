@@ -83,8 +83,8 @@ struct Asker {
 /// the tool answers.
 pub async fn point(call: &Call, point: Point) -> Result<String, Refusal> {
     let (author, here) = (call.participant(), call.project().id());
-    let asker = match (point.project.filter(|to| *to != here), author.agent()) {
-        (Some(project), Some(agent)) => {
+    let asker = match (point.project.filter(|to| *to != here), author) {
+        (Some(project), Participant::Agent(agent)) => {
             let (task, item) = (point.task, point.entry);
             let pointer = Pointer {
                 project,
