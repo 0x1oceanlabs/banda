@@ -13,6 +13,7 @@ mod profiles;
 pub mod secrets;
 mod sign_ins;
 mod starts;
+mod ways;
 
 use crate::acp::Process;
 use crate::hosts::{Activity, Held, Host, Hosts};
@@ -43,6 +44,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ts_rs::TS;
+use ways::{fits, has_device_code};
 
 /// What an Agent is told that would change an Account in a settings file:
 /// its commands are the one door to it (ADR 0108, decision 1).
@@ -700,37 +702,8 @@ impl Accounts {
         runs: bool,
     ) -> Result<AccountStatus, Refusal> {
         let account = self.account(call, harness.clone()).await?;
-        let mut ways: Vec<_> = account
-            .account
-            .ways
-            .into_iter()
-            .map(|way| AccountWay {
-                id: way.id,
-                name: way.name,
-                anywhere: false,
-            })
-            .collect();
-        let entry = self.harnesses.find(&harness);
-        let device_code = entry
-            .as_ref()
-            .and_then(Harness::row)
-            .is_some_and(|row| row.device_code);
-        if account.account.cli.is_some() && device_code {
-            ways.insert(
-                0,
-                AccountWay {
-                    id: DEVICE_CODE.into(),
-                    name: "ChatGPT (device code on another computer)".into(),
-                    anywhere: false,
-                },
-            );
-        }
-        if let Some(entry) = &entry {
-            ways.retain(|way| fits(entry, &way.id));
-            for way in &mut ways {
-                way.anywhere = entry.row().is_some_and(|row| row.takes_far(&way.id));
-            }
-        }
+        let entry = self.harnesses.get(&harness).map_err(Refusal::invalid)?;
+        let ways = account.account.ways_for(&entry);
         Ok(AccountStatus {
             login: runs
                 .then(|| self.logins.running(&harness, None))
@@ -747,12 +720,23 @@ impl Accounts {
         })
     }
 
+    /// The local window also comes through the door. Only a different
+    /// device needs a sign-in that works away from the CLI's computer.
+    pub(crate) fn remote(&self, call: &Call) -> bool {
+        call.device().is_some_and(|id| {
+            !self
+                .network
+                .as_ref()
+                .is_some_and(|network| network.here(id))
+        })
+    }
+
     pub(crate) async fn login_account(
         &self,
         call: Call,
         args: LoginAccount,
     ) -> Result<LoginStatus, Refusal> {
-        self.login_in(call.project(), call.participant(), args)
+        self.login_in(call.project(), call.participant(), self.remote(&call), args)
             .await
     }
 
@@ -762,6 +746,7 @@ impl Accounts {
         &self,
         project: &ModuleProject,
         by: Participant,
+        remote: bool,
         args: LoginAccount,
     ) -> Result<LoginStatus, Refusal> {
         let selected = self
@@ -775,6 +760,7 @@ impl Accounts {
                 "Managed sign-in supports Claude Code and Codex Accounts."
             }));
         }
+        args.check_way(&selected, remote)?;
         // One that runs already, by the way asked, is the one: wherever
         // the Person started it, a Task, Settings or the CLI, each shows it
         // (ADR 0186, decision 1). An Agent is not handed the Person's.
@@ -801,9 +787,7 @@ impl Accounts {
         }
         let (harness, asker, held) = self.asker(project, &args.harness).await?;
         let ways = asker.process.ways();
-        let codes = harness.row().is_some_and(|row| row.device_code)
-            && harness.kind == AccountKind::Subscription;
-        let way = if args.way.as_deref() == Some(DEVICE_CODE) && codes {
+        let way = if args.way.as_deref() == Some(DEVICE_CODE) && has_device_code(&harness) {
             let (_, cli) = crate::cli::find(&*project.environment(), &harness).await?;
             let cli = cli.ok_or_else(|| Refusal::conflict("This Account names no Codex CLI."))?;
             device_code(&harness, &cli.path)
@@ -814,6 +798,7 @@ impl Accounts {
                 None if ways.len() == 1 => ways.first(),
                 _ => None,
             }
+            .filter(|way| fits(&harness, &way.id))
             .ok_or_else(|| Refusal::invalid("Choose a sign-in way from account_status.ways."))?
             .clone()
         };
@@ -1129,17 +1114,6 @@ async fn heard(project: &ModuleProject, harness: &str) {
     }
 }
 
-/// Whether the way `way` signs in an account of `harness`'s kind (ADR
-/// 0078, decision 1): an API key account of Claude Code signs in to
-/// Anthropic Console, and one of Codex takes its key (`api_key`), with no
-/// way of its Harness's; any other account every way.
-fn fits(harness: &Harness, way: &str) -> bool {
-    match harness.kind {
-        AccountKind::Api => harness.row().and_then(|row| row.api_way) == Some(way),
-        AccountKind::Subscription | AccountKind::Gateway => true,
-    }
-}
-
 /// The way that signs in with a code shown on another computer.
 pub(crate) const DEVICE_CODE: &str = "device-code";
 
@@ -1174,8 +1148,7 @@ pub(crate) fn device_login(harness: &Harness, cli: &str) -> banda_kernel::Progra
 /// machine's (ADR 0120, decision 3; ADR 0186, decision 1). None for a
 /// Harness whose CLI has none, or an account that is no subscription.
 fn device_code(harness: &Harness, cli: &str) -> Option<crate::model::SignInWay> {
-    let codes = harness.row().is_some_and(|row| row.device_code);
-    if !codes || harness.kind != AccountKind::Subscription {
+    if !has_device_code(harness) {
         return None;
     }
     Some(crate::model::SignInWay {

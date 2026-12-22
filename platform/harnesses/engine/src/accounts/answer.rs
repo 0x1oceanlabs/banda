@@ -290,6 +290,26 @@ mod tests {
     }
 
     #[test]
+    fn only_a_harness_with_separate_homes_offers_more_profiles() {
+        let accounts =
+            ["claude", "codex", "antigravity", "grok"].map(|id| entry(id, id, id, true, 0));
+        let said = answer(
+            0,
+            accounts.into(),
+            str::to_owned,
+            start(None, None),
+            BTreeMap::new(),
+        );
+        for harness in said.harnesses {
+            assert!(harness.signs_in);
+            assert_eq!(
+                harness.profiles,
+                matches!(harness.id.as_str(), "claude" | "codex")
+            );
+        }
+    }
+
+    #[test]
     fn each_harness_has_its_title_and_its_next_account() {
         let said = answer(0, list(), str::to_owned, start(None, None), BTreeMap::new());
         let of = |id: &str| said.harnesses.iter().find(|h| h.id == id).unwrap();

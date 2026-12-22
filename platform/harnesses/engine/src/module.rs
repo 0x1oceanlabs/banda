@@ -674,9 +674,8 @@ impl HarnessesModule {
         call: Call,
         OneHarness { harness }: OneHarness,
     ) -> Result<Setup, Refusal> {
-        let (accounts, by) = (self.accounts.clone(), call.participant());
-        (self.setups)
-            .start(accounts, &self.harnesses, call.project(), by, &harness)
+        self.setups
+            .start(self.accounts.clone(), &self.harnesses, &call, &harness)
             .await
     }
     async fn setup_watch(
