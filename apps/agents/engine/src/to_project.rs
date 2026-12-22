@@ -42,7 +42,7 @@
 use crate::acp::Evidence;
 use crate::images::{Images, blocking};
 use crate::kept;
-use crate::live::{Hold, Live};
+use crate::live::{Hold, Holding, Live};
 use crate::memory;
 use crate::model::{Fact, ImageId, ThreadId, VisualId};
 use crate::moving::rows::{self, ImageRow, ThreadRows};
@@ -101,7 +101,6 @@ pub async fn move_task(
     let there = call.other(project).await?;
     may_go_to(there.scratch())?;
     let members = here.read(move |sql| group(sql, thread, false)).await?;
-    let mut held = Vec::new();
     let mut originals = Vec::new();
     let mut arriving = Vec::new();
     let mut files = Vec::new();
@@ -111,14 +110,12 @@ pub async fn move_task(
     let words = message.is_some();
     let (home, id) = (here.id(), Uuid::new_v4());
     let gone: Vec<_> = members.iter().map(|(member, _)| *member).collect();
+    let _sides = hold(live, gone.iter().skip(1)).map_err(Hold::refused)?;
     // Each tab takes its own rows, queue, attachments and sessions.
     // The move has just one landing and one last word for all of them.
     for (member, mut one) in members {
-        if member != thread {
-            held.push(live.hold(member, Hold::Moving).map_err(Hold::refused)?);
-        }
         one.files.kept = one.rows.kept_in(&ours);
-        let mut came = one.rows.kept_moved(&ours, &theirs, &one.files.kept);
+        let mut came = one.rows.clone().kept_moved(&ours, &theirs, &one.files.kept);
         if let Some(earlier) = one.earlier {
             came = came.with_own("sessions", earlier);
         }
@@ -184,7 +181,7 @@ pub async fn move_task(
             let how = format!("moved to the Project {project}");
             crate::waits::tasks_gone(tx, author, &gone, &how)?;
             crate::moving::left(tx, thread, project, id, waits, words)?;
-            leave_together(tx, author, thread, &originals, (project, None))
+            leave_together(tx, author, thread, originals, (project, None))
         })
         .await;
     match &left {
@@ -214,6 +211,18 @@ pub(crate) fn group(
     Ok(group)
 }
 
+/// Keep every member in place for one step. A hold is released on return
+/// even if a later member was busy.
+pub(crate) fn hold<'a, 'b>(
+    live: &'a Live,
+    members: impl IntoIterator<Item = &'b ThreadId>,
+) -> Result<Vec<Holding<'a>>, Hold> {
+    members
+        .into_iter()
+        .map(|&id| live.hold(id, Hold::Moving))
+        .collect()
+}
+
 /// A new or missing tab since the snapshot invalidates the whole move.
 pub(crate) fn same_sides(
     sql: &Connection,
@@ -231,12 +240,12 @@ pub(crate) fn leave_together(
     tx: &mut Tx<'_>,
     author: Participant,
     task: ThreadId,
-    members: &[(ThreadId, ThreadRows)],
+    members: Vec<(ThreadId, ThreadRows)>,
     to: (ProjectId, Option<String>),
 ) -> Result<(), Error> {
     same_sides(tx.sql(), task, members.iter().skip(1).map(|(id, _)| *id))?;
-    for (member, rows) in members.iter().rev() {
-        leave(tx, author, *member, rows, to.clone())?;
+    for (member, rows) in members.into_iter().rev() {
+        leave(tx, author, member, rows, to.clone())?;
     }
     Ok(())
 }
@@ -519,14 +528,14 @@ fn leave(
     tx: &mut Tx<'_>,
     author: Participant,
     thread: ThreadId,
-    rows: &ThreadRows,
+    rows: ThreadRows,
     (to, machine): (ProjectId, Option<String>),
 ) -> Result<(), Error> {
     // But for what its Person saw of it: a window that shows it marks
     // its latest turn seen while it is carried, as the turn a move
     // waited for ends, and that is no reason for it to stay. It arrives
     // as it was packed, to be seen there.
-    if ThreadRows::read(tx.sql(), thread)?.map(ThreadRows::unseen) != Some(rows.clone().unseen()) {
+    if ThreadRows::read(tx.sql(), thread)?.map(ThreadRows::unseen) != Some(rows.unseen()) {
         let changed = "The Task changed as it moved, and stays here: move it again.";
         return Err(Refusal::conflict(changed).into());
     }
@@ -567,7 +576,7 @@ async fn take_back(
         return;
     }
     let taken = there
-        .write(move |tx| leave_together(tx, author, thread, &arrived, (home, None)))
+        .write(move |tx| leave_together(tx, author, thread, arrived, (home, None)))
         .await;
     if let Err(error) = taken {
         tracing::warn!(%error, "a Task that did not move is in both Projects");

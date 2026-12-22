@@ -31,7 +31,7 @@ use crate::effects::Arrived;
 use crate::handoff;
 use crate::images::blocking;
 use crate::kept;
-use crate::live::{Hold, Holding, Live};
+use crate::live::{Hold, Live};
 use crate::memory;
 use crate::model::{Moved, ThreadId};
 use crate::moving::came;
@@ -39,7 +39,7 @@ use crate::moving::rows::{Came, ImageRow, ThreadRows};
 use crate::notices::NOTICE;
 use crate::rules::to_project::{may_go_to, notice, notice_across};
 use crate::store;
-use crate::to_project::{self, Files, Leaving};
+use crate::to_project::{self, Files, Leaving, hold};
 use banda_harnesses::{Harness, Harnesses, claude_sessions};
 use banda_kernel::{Call, Code, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
 use banda_system::host::pieces;
@@ -140,15 +140,6 @@ impl Carried {
     }
 }
 
-/// Keep every member in place for one step. A hold is released on return
-/// even if a later member was busy.
-fn hold<'a>(live: &'a Live, members: &[ThreadId]) -> Result<Vec<Holding<'a>>, Hold> {
-    members
-        .iter()
-        .map(|&id| live.hold(id, Hold::Moving))
-        .collect()
-}
-
 /// The Project a Thread comes from, as its machine has it.
 #[derive(Clone, Serialize, Deserialize)]
 struct From {
@@ -185,8 +176,8 @@ pub async fn pack(
             ))
         })
         .await?;
-    let ids: Vec<_> = members.iter().skip(1).map(|(id, _)| *id).collect();
-    let _sides = hold(live, &ids).map_err(Hold::refused)?;
+    let ids = members.iter().skip(1).map(|(id, _)| id);
+    let _sides = hold(live, ids).map_err(Hold::refused)?;
     let mut tabs = Vec::new();
     for (member, leaving) in members {
         tabs.push(packing(harnesses, here.data(), member, leaving).await);
@@ -559,11 +550,12 @@ fn settled(
         });
         rows = rows.with_own("sessions", Value::Object(came.collect()).to_string());
     }
-    let pending = (hand || entry.id != ran.entry).then(|| Pending {
-        from: ran.entry.clone(),
-        to: entry.id.clone(),
-        hand: hand.then(|| ran.name.clone()),
-    });
+    let pending =
+        (hand || entry.id != ran.entry || rows.own("arrival").is_some()).then(|| Pending {
+            from: ran.entry.clone(),
+            to: entry.id.clone(),
+            hand: hand.then(|| ran.name.clone()),
+        });
     (rows, pending)
 }
 
@@ -575,13 +567,16 @@ fn arrival(
     rows: &ThreadRows,
     pending: Pending,
 ) -> Result<Arrived, Error> {
-    // The first move can still owe the next prompt its history. A
-    // different account on the second machine changes only the divider.
+    // A switch before the first prompt changes the selected account,
+    // but leaves the handoff addressed to the previous one.
     if pending.hand.is_none()
         && let Some(owed) = rows.own("arrival")
     {
         let owed: Arrived = serde_json::from_str(owed)?;
-        if owed.divider.1 == pending.from && owed.history.is_some() {
+        if pending.from == pending.to && owed.divider.1 == pending.to {
+            return Ok(owed);
+        }
+        if owed.history.is_some() {
             return Ok(Arrived {
                 shown: false,
                 history: owed.history,
@@ -674,18 +669,19 @@ pub async fn unpack(
         retry,
         landed: previous.unwrap_or_default(),
     };
-    let accounts = tabs
-        .iter()
+    let matched = tabs
+        .into_iter()
         .map(|tab| {
             tab.ran
                 .as_ref()
                 .filter(|_| elsewhere)
                 .map(|ran| ran.account(harnesses, on.as_deref(), tab.thread == thread))
                 .transpose()
+                .map(|account| (tab, account))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut arriving = Vec::new();
-    for (tab, account) in tabs.into_iter().zip(accounts) {
+    for (tab, account) in matched {
         let note = words && tab.thread == thread;
         arriving.push(landing.prepare(tab, account, note).await?);
     }
@@ -782,7 +778,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
         .command(move |tx| {
             crate::waits::tasks_gone(tx, author, &gone, "moved to another machine")?;
             crate::moving::left(tx, thread, project, id, false, words)?;
-            to_project::leave_together(tx, author, thread, &originals, to)?;
+            to_project::leave_together(tx, author, thread, originals, to)?;
             unowned(tx.sql(), copy)
         })
         .await?;
@@ -877,7 +873,7 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
             }
             let copy = original[0].1.own("copy").map(str::to_owned);
             crate::waits::tasks_gone(tx, author, &gone, "left this Project")?;
-            to_project::leave_together(tx, author, thread, &original, (from, None))?;
+            to_project::leave_together(tx, author, thread, original, (from, None))?;
             Ok(Some(unowned(tx.sql(), copy)?))
         })
         .await?;
