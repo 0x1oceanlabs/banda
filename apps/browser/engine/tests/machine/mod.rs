@@ -1227,8 +1227,8 @@ async fn a_setup_that_stopped_or_not_now_tells_the_agent_and_its_task_is_not_ask
     assert_eq!(
         heard.payload["says"],
         "Banda's browser was not set up: Ubuntu showed no password window: this computer has no \
-         screen session (in a terminal on this machine, `banda browser setup` does it). Carry on \
-         without it, or ask your Person."
+         screen session, or nothing on its screen can show that window (in a terminal on this \
+         machine, `banda browser setup` does it). Carry on without it, or ask your Person."
     );
     let setup = machine.setup("browser.setup").await;
     assert_eq!(setup["steps"][0]["state"], "failed");

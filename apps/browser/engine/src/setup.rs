@@ -90,6 +90,12 @@ type Ended = Result<(), Option<(String, String)>>;
 /// What a step that was stopped says, as the harnesses' setup does.
 const STOPPED: &str = "It was stopped.";
 
+/// What Allow says where no password window could show. polkit says the
+/// same of a machine with no screen session and of a desktop that runs no
+/// program to show its window, and so does a machine with no `pkexec`.
+const NO_DIALOG: &str = "Ubuntu showed no password window: this computer has no screen \
+                         session, or nothing on its screen can show that window.";
+
 /// This machine's one setup of its browser for Agents.
 pub(crate) struct Setups {
     chromium: Arc<Chromium>,
@@ -271,11 +277,7 @@ impl Setups {
             };
             (self.chromium.allow_asked().await).map_err(|why| {
                 Some(match why {
-                    NotAllowed::NoDialog => (
-                        "Ubuntu showed no password window: this computer has no screen session."
-                            .to_owned(),
-                        in_a_terminal(),
-                    ),
+                    NotAllowed::NoDialog => (NO_DIALOG.to_owned(), in_a_terminal()),
                     NotAllowed::Closed => {
                         ("You closed the password window.".to_owned(), String::new())
                     }
@@ -496,10 +498,7 @@ mod tests {
                     ("download", StepState::Waiting, None)
                 ]
             );
-            assert_eq!(
-                ended.steps[0].note.as_deref(),
-                Some("Ubuntu showed no password window: this computer has no screen session.")
-            );
+            assert_eq!(ended.steps[0].note.as_deref(), Some(NO_DIALOG));
             assert_eq!(
                 ended.output,
                 "Run this in a terminal on this machine, then try again:\nbanda browser setup"
