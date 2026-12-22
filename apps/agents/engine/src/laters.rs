@@ -45,6 +45,12 @@ pub struct LaterAsk {
     #[ts(as = "Option<bool>", optional)]
     #[schemars(skip)]
     pub resume: bool,
+    /// Go on as with `resume`, but only with this failed turn. Undo
+    /// names the one its Person asked to try again (#5101).
+    #[serde(default, deserialize_with = "banda_kernel::present")]
+    #[ts(optional)]
+    #[schemars(skip)]
+    pub resume_turn: Option<TurnId>,
 }
 
 /// What `agents.see_woke` is asked: a Thread, and whether its Person
@@ -82,10 +88,11 @@ pub fn later(tx: &mut Tx<'_>, (author, by): Caller, ask: LaterAsk) -> Result<(),
     let ends = until_of(at, &ask)?;
     let works = store::running(tx.sql(), thread)?.is_some();
     let asks = store::asks(tx.sql(), thread)?;
-    may_put_off(author, asks, works, ask.resume, ends, at)?;
-    let resume = match ask.resume {
+    let resumes = ask.resume || ask.resume_turn.is_some();
+    may_put_off(author, asks, works, resumes, ends, at)?;
+    let resume = match resumes {
         false => None,
-        true => Some(resumed(tx, thread, ends)?),
+        true => Some(resumed(tx, thread, ends, ask.resume_turn)?),
     };
     // Put off, an archived Thread leaves Archive, whoever put it off (ADR
     // 0074, decision 4), and its Person's own (#3425).
@@ -163,7 +170,12 @@ fn until_of(now: i64, ask: &LaterAsk) -> Result<Until, Refusal> {
 /// The turn of `thread` that goes on by itself as `until` comes: the one
 /// that failed last, now. A Later goes on at a time alone (decisions 8 and
 /// 10).
-fn resumed(tx: &Tx<'_>, thread: ThreadId, until: Until) -> Result<TurnId, Error> {
+fn resumed(
+    tx: &Tx<'_>,
+    thread: ThreadId,
+    until: Until,
+    requested: Option<TurnId>,
+) -> Result<TurnId, Error> {
     if !matches!(until, Until::At(_)) {
         return Err(Refusal::invalid("A turn goes on by itself at a time: give `until`.").into());
     }
@@ -172,7 +184,10 @@ fn resumed(tx: &Tx<'_>, thread: ThreadId, until: Until) -> Result<TurnId, Error>
         failed.ok_or_else(|| Refusal::conflict("No turn of this Task failed to go on with."))?;
     // One its Harness refused would be refused the same (#4733).
     let turns = store::turns(tx.sql(), thread)?;
-    rules::retry(&turns, failed.id, failed.opener.by_notice())?;
+    let retry = rules::retry(&turns, failed.id, failed.opener.by_notice())?;
+    if requested.is_some_and(|id| id != failed.id || !retry) {
+        return Err(Refusal::conflict("That turn is no longer waiting for a retry.").into());
+    }
     Ok(failed.id)
 }
 
@@ -348,7 +363,14 @@ mod tests {
             until,
             someday,
             resume: false,
+            resume_turn: None,
         }
+    }
+
+    #[test]
+    fn a_null_turn_does_not_make_a_specific_retry_an_open_one() {
+        let ask = r#"{"resume": true, "resume_turn": null, "until": 7000}"#;
+        assert!(serde_json::from_str::<LaterAsk>(ask).is_err());
     }
 
     #[test]

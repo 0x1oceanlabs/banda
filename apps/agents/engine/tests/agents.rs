@@ -15630,6 +15630,55 @@ async fn a_later_that_goes_on_tries_its_failed_turn_again_as_its_time_comes() {
     assert!(refused.is_err(), "no failed turn to go on with");
 }
 
+#[tokio::test]
+async fn undo_of_archive_restores_a_retry_of_that_turn_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (sent, view) = failing(&world, "fail now").await;
+    let thread = &sent["task"];
+    let until = in_an_hour();
+    let person = world.person();
+    let restore = json!({ "thread": thread, "until": until, "resume_turn": sent["turn"] });
+    let later = json!({ "thread": thread, "until": until, "resume": true });
+    world.call(person, "agents.later", later).await.unwrap();
+    world.archive(person, thread, true).await.unwrap();
+    world.archive(person, thread, false).await.unwrap();
+    world
+        .call(person, "agents.later", restore.clone())
+        .await
+        .unwrap();
+    let kept = world.later_of(thread).await.unwrap();
+    assert_eq!(kept.resume, Some(view.turns[0].id));
+    assert_eq!(kept.until, Some(until));
+    assert_eq!(kept.woke, None);
+
+    // While Undo was there, another turn failed. Never schedule that
+    // one in its place or change a Later chosen since.
+    let next = world.send(Some(thread), "fail now too").await;
+    world
+        .until(thread, |v| {
+            state(v, &next["turn"]) == Some(TurnState::Failed)
+        })
+        .await;
+    let refused = world
+        .call(agent_of(&view), "agents.later", restore.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
+    world
+        .later(person, thread, Some(until + 1_000))
+        .await
+        .unwrap();
+    let refused = world
+        .call(person, "agents.later", restore)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, Code::Conflict);
+    let kept = world.later_of(thread).await.unwrap();
+    assert_eq!(kept.until, Some(until + 1_000));
+    assert_eq!(kept.resume, None);
+}
+
 /// The next piece `heard` says, in time.
 async fn next_piece(heard: &mut banda_kernel::Stream) -> Value {
     tokio::time::timeout(Duration::from_secs(30), heard.recv())

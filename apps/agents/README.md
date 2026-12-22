@@ -1346,6 +1346,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   move, in the engine's first write as it opens a Project
   (`marks::moved_in`), to the row of the Person each Task acts for, else
   the owner's, and the old columns are emptied.
+  When Undo restores a Later that was to try a failed turn again,
+  `agents.later` takes that turn's ID in `resume_turn` (#5101). Only
+  the Person can ask, as with `resume`. If a different turn failed
+  since or this one went again, the call leaves the marks alone.
 - **Whom a Task calls** (#3425, slice 2). One module says it,
   `rings.rs`: `rung` gives each Person who wrote in a Task (its
   messages, answers and edits, by their indexes, an edit at its message's
