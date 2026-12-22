@@ -27984,7 +27984,6 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
     assert_eq!(shown[&plain]["waits_on"], json!(["#7", on_fork]));
     // An Agent of its own Project reads it whole too.
     let one = json!({ "short": true, "task": theirs });
-    let its = Participant::Agent(home.listed(&plain).await.agent);
     let listed = home.call(its, "agents.tasks", one).await.unwrap();
     assert!(whole(&listed["cards"][0]), "{listed}");
 }

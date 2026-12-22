@@ -1629,10 +1629,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   (`store/arc_talk.rs`), is not waited on, nor its Questions shown, to
   another Project's Agent either, nor the card of a fork or side chat of
   it, nor its title where another Task waits on it, and its news wakes
-  only its own Project's Arcs. The Arc's own card
-  stays there, to be sent to, and says only what finds it, no line of its
-  Plan (`Cards::only_to_find`, #5083). An engine from before
-  refuses `entries_for`, and the road says that machine's Banda is older.
+  only its own Project's Arcs. The Arc's own card stays there, to be sent
+  to, and says only what finds it, no line of its Plan
+  (`Cards::only_to_find`, #5083). An engine from before refuses
+  `entries_for`, and the road says that machine's Banda is older.
   Its `search` with `project` goes the same road (#4898): `search::across`
   asks `agents.search_for`, which `search::for_arc` answers by the same
   rule (`entries::may_read`), with no hit in an Arc's Task.
