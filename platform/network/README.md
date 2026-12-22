@@ -278,21 +278,29 @@ tells nothing, and its log says the network is too large for its relay.
 A relay with no check of Banda's, which lets the telling in, is told once
 each time this machine comes to it.
 
-An invitation of the owner's own device names its pass with the devices
-while it is open (#4960; `engine/src/invited.rs`): an Ed25519 key that
-HKDF-SHA256 makes of its secret, with no salt and the info
-`banda-relay-pass/1` (`vouched::pass_seed`, whose test pins a value a
-device's own test pins alike). A device that holds the link makes the
-same key and dials by it through the relay, where it is a stranger at the
-door and asks by its own key; the pass is never paired and never
-written. The machine answers that ask once its relay took a list that
-names the device, or after a dial's fifteen seconds, and tells the pass
-no more once the device comes in by its own key, so it heard; else as
-long as the invitation is kept, five minutes past its time once used. The network's own devices come first under the bound: the passes
-left out are said once in the log, and a device they are for pairs on
-the machine's network or tailnet, as one with a role does, a member's
-device being told to no relay yet (#4970). While an invitation is open,
-its pass reaches the door of each machine of the network, as a stranger.
+An invitation for the owner's own device names its pass separately
+from the devices while it is open (#4960, `engine/src/invited.rs`).
+HKDF-SHA256 makes the Ed25519 key from the secret, with no salt and
+the info `banda-relay-pass/1` (`vouched::pass_seed`). The device makes
+the same key and dials by it. The pass reaches each machine of that
+network through the relay as a stranger alone. At the door the device
+asks by its own key. The pass is never paired.
+
+A list with passes gives each pass the deadline of its invitation.
+The relay keeps them in memory alone and forgets them by then even
+where the inviting machine is down. Where an older relay cannot read
+that list, the machine goes on telling it the machines and devices
+alone, including removals.
+
+The machine waits up to fifteen seconds for its relay to take the
+device's key before it answers the ask, leaving the last fifteen
+seconds for the answer to reach it. It stops naming the pass when the
+device comes in by its own key or its invitation expires, whichever
+comes first. Devices have priority. A waiting invitation needs room
+for its pass and for the device it lets in. The log says once when
+passes are left out. A device they are for
+pairs on the machine's network or tailnet, as one with a role does.
+The relay hears of no member's device yet (#4970).
 
 A Project's file is sealed here (ADR 0184, decision 5;
 `engine/src/sealed.rs`): `Paired` is the kernel's `Sealer`, and seals with

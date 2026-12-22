@@ -12,7 +12,6 @@
 //! door, where the device asks by its own key; it is never paired, never
 //! written, and is told no more once the invitation is used or gone.
 
-use crate::invited::Invited;
 use crate::{Paired, key_bytes, now_ms};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -25,6 +24,9 @@ use tokio::sync::watch;
 const MACHINES_MOST: usize = 64;
 pub(crate) const DEVICES_MOST: usize = 448;
 
+/// An invitation's temporary public key and its deadline in Unix milliseconds.
+pub(crate) type PassKey = ([u8; 32], i64);
+
 /// The keys a network tells its relay: of its machines that sign, this
 /// one's with them, and of its devices not removed and not among its
 /// machines, as a key named as both is a machine. A device of another
@@ -33,6 +35,9 @@ pub(crate) const DEVICES_MOST: usize = 448;
 pub(crate) struct Keys {
     pub(crate) machines: Vec<[u8; 32]>,
     pub(crate) devices: Vec<[u8; 32]>,
+    /// A pass and when it runs out, in Unix milliseconds. A relay must
+    /// be able to drop it while the machine that told it is offline.
+    pub(crate) passes: Vec<PassKey>,
     /// The passes of open invitations left out, as the devices fill the
     /// relay's bound.
     pub(crate) passes_left: usize,
@@ -47,21 +52,45 @@ impl Keys {
         keys
     }
 
-    /// The connection's token: `keys1.<machines>.<devices>`, each the keys'
-    /// bytes one after another, in base64url.
+    /// The ordinary list is kept across restarts. An invitation is
+    /// never on that list, even where an older relay takes no passes.
     pub(crate) fn token(&self) -> String {
-        let said = |keys: &[[u8; 32]]| URL_SAFE_NO_PAD.encode(keys.concat());
-        format!("keys1.{}.{}", said(&self.machines), said(&self.devices))
+        let machines = URL_SAFE_NO_PAD.encode(self.machines.concat());
+        let devices = URL_SAFE_NO_PAD.encode(self.devices.concat());
+        if self.passes.is_empty() {
+            return format!("keys1.{machines}.{devices}");
+        }
+        let mut bytes = Vec::with_capacity(self.passes.len() * 40);
+        for (key, until) in &self.passes {
+            bytes.extend_from_slice(key);
+            bytes.extend_from_slice(&until.to_be_bytes());
+        }
+        let passes = URL_SAFE_NO_PAD.encode(bytes);
+        format!("keys2.{machines}.{devices}.{passes}")
     }
 
     /// The keys a token names, as the relay reads them.
     #[cfg(test)]
     pub(crate) fn read(token: &str) -> Keys {
-        let (machines, devices) = token
-            .strip_prefix("keys1.")
-            .unwrap()
-            .split_once('.')
-            .unwrap();
+        let (normal, passes) = match token.strip_prefix("keys2.") {
+            None => (token.strip_prefix("keys1.").unwrap(), Vec::new()),
+            Some(rest) => {
+                let (normal, text) = rest.rsplit_once('.').unwrap();
+                let bytes = URL_SAFE_NO_PAD.decode(text).unwrap();
+                let passes = bytes
+                    .chunks(40)
+                    .map(|record| {
+                        let (key, until) = record.split_at(32);
+                        (
+                            key.try_into().unwrap(),
+                            i64::from_be_bytes(until.try_into().unwrap()),
+                        )
+                    })
+                    .collect();
+                (normal, passes)
+            }
+        };
+        let (machines, devices) = normal.split_once('.').unwrap();
         let keys = |text: &str| {
             let bytes = URL_SAFE_NO_PAD.decode(text).unwrap();
             bytes
@@ -72,12 +101,25 @@ impl Keys {
         Keys {
             machines: keys(machines),
             devices: keys(devices),
+            passes,
             passes_left: 0,
         }
     }
 
     pub(crate) fn count(&self) -> usize {
-        self.machines.len() + self.devices.len()
+        self.machines.len() + self.devices.len() + self.passes.len()
+    }
+
+    /// The relay takes the whole ordinary list or refuses. Only a
+    /// pass that expired on the way can be missing from the count.
+    pub(crate) fn taken(&self, reason: &str) -> bool {
+        let Some(count) = reason
+            .strip_prefix("keys1 taken ")
+            .and_then(|n| n.parse::<usize>().ok())
+        else {
+            return false;
+        };
+        (self.devices.len() + self.machines.len()..=self.count()).contains(&count)
     }
 
     /// Why the relay would not take it whole, in words for the log: a part
@@ -102,8 +144,8 @@ impl Keys {
         *said &= left > 0;
         first.then(|| {
             format!(
-                "{left} open invitations are not told to the relay: the network's own devices \
-                 fill its bound of {DEVICES_MOST}, so a device they are for comes in on the \
+                "{left} open invitations are not told to the relay: there is no room for a pass \
+                 and its device among {DEVICES_MOST}, so a device they are for comes in on the \
                  same network as this machine, or over its tailnet"
             )
         })
@@ -158,28 +200,36 @@ impl Paired {
         said
     }
 
-    /// The pass keys of the invitations open now: in their time, and the
-    /// device that used one not answered yet, which come first.
-    pub(crate) fn passes(&self) -> Vec<[u8; 32]> {
+    /// Used passes whose device has been added need one place until
+    /// that device comes in. Each fresh pass needs two, one for the
+    /// device it lets in. Reserve both so the answer can reach it.
+    fn passes(&self, devices: &[[u8; 32]]) -> (Vec<PassKey>, usize) {
         let now = now_ms();
         let invitations = self.0.invitations.lock().unwrap();
-        // Of the owner's own devices alone: a member's is told to no
-        // relay yet (#4970), and would be paired, yet kept out of it.
-        let owners = |one: &&Invited| one.holds.owners(self.0.owner);
-        let mut open: Vec<&Invited> = (invitations.iter())
-            // One a device asks by now is kept past its time, until it heard.
-            .filter(|one| (one.until > now || one.used_by.is_some()) && one.kept(now))
-            .filter(|one| !one.answered)
-            .filter(owners)
+        let open = invitations
+            .iter()
+            .filter(|one| one.until > now && !one.answered && one.holds.owners(self.0.owner));
+        let (paired, waiting): (Vec<_>, Vec<_>) = open.partition(|one| {
+            one.used_by
+                .as_deref()
+                .and_then(key_bytes)
+                .is_some_and(|key| devices.binary_search(&key).is_ok())
+        });
+        let room = DEVICES_MOST.saturating_sub(devices.len());
+        let shown = paired.len().min(room) + room.saturating_sub(paired.len()) / 2;
+        let left = (paired.len() + waiting.len()).saturating_sub(shown);
+        let passes = paired
+            .into_iter()
+            .chain(waiting)
+            .take(shown)
+            .map(|one| (one.pass, one.until))
             .collect();
-        // Those a device asks by now first, as the bound leaves room.
-        open.sort_by_key(|one| one.used_by.is_none());
-        open.into_iter().map(|one| one.pass).collect()
+        (passes, left)
     }
 
     /// The device of `key` comes in by its own key, so it heard it is
     /// paired: the pass of the invitation it used is told no more. Until
-    /// then the pass stays as long as the invitation is kept, as the door's
+    /// then the pass stays until the invitation expires, as the door's
     /// answer may not have reached it.
     pub(crate) fn heard_in(&self, key: &str) {
         let mut invitations = self.0.invitations.lock().unwrap();
@@ -200,12 +250,19 @@ impl Paired {
     /// is paired, and the relay lets in only the keys it was told. Not
     /// past a dial's time: the device dials again in a while all the same,
     /// and the relay is told on. At once where no relay is told.
-    pub(crate) async fn relay_knows(&self, key: &str) {
+    pub(crate) async fn relay_knows(&self, key: &str, until: i64) {
         let Some(key) = key_bytes(key) else { return };
         let mut told = self.0.invitations.told.subscribe();
         let names =
             |keys: &Option<Keys>| (keys.as_ref()).is_none_or(|keys| keys.devices.contains(&key));
-        let within = crate::relayed::DIALS_WITHIN;
+        // Leave time for the answer where the relay itself is about
+        // to forget the pass. It forgets it on time even while we wait.
+        let left = std::time::Duration::from_millis((until - now_ms()).max(0) as u64);
+        let within =
+            crate::relayed::DIALS_WITHIN.min(left.saturating_sub(crate::relayed::DIALS_WITHIN));
+        if within.is_zero() {
+            return;
+        }
         if tokio::time::timeout(within, told.wait_for(names))
             .await
             .is_err()
@@ -232,17 +289,11 @@ impl Paired {
         // A key named as both is a machine, as the relay takes it.
         devices.retain(|key| machines.binary_search(key).is_err());
         drop(known);
-        // The passes of open invitations, as the bound leaves room for
-        // them: the network's own devices come first.
-        let passes = self.passes();
-        let room = DEVICES_MOST.saturating_sub(devices.len());
-        let passes_left = passes.len().saturating_sub(room);
-        devices.extend(passes.into_iter().take(room));
-        devices.sort_unstable();
-        devices.dedup();
+        let (passes, passes_left) = self.passes(&devices);
         Keys {
             machines,
             devices,
+            passes,
             passes_left,
         }
     }
@@ -278,6 +329,11 @@ pub(crate) fn unknown(url: &reqwest::Url, reason: &str) -> bool {
     may_tell(url) && reason == "this relay does not know this key"
 }
 
+/// A relay that takes ordinary lists but predates invitation passes.
+pub(crate) fn unread(reason: &str) -> bool {
+    reason == "not a word this relay reads"
+}
+
 /// Whether Banda's relay refused a telling for `reason` as it takes the
 /// one that told for a device, as a machine the network removed: until a
 /// machine's list names it a machine, it refuses it so again.
@@ -289,12 +345,6 @@ pub(crate) fn not_a_machine(reason: &str) -> bool {
 /// this machine less than a second before: the list it took stands.
 pub(crate) fn too_soon(reason: &str) -> bool {
     reason == "told again too soon"
-}
-
-/// The keys Banda's relay says it took, from the reason it refused a
-/// telling with: `keys1 taken <n>`.
-pub(crate) fn taken(reason: &str) -> Option<usize> {
-    reason.strip_prefix("keys1 taken ")?.parse().ok()
 }
 
 #[cfg(test)]
@@ -329,10 +379,29 @@ mod tests {
     }
 
     #[test]
+    fn only_a_pass_may_be_missing_from_the_relays_answer() {
+        let mut keys = Keys {
+            machines: vec![[1; 32]],
+            devices: vec![[2; 32]],
+            passes: vec![([3; 32], 1)],
+            passes_left: 0,
+        };
+        assert!(keys.taken("keys1 taken 3"));
+        assert!(keys.taken("keys1 taken 2"));
+        assert!(!keys.taken("keys1 taken 1"));
+        assert!(!keys.taken("keys1 taken 4"));
+        assert!(!keys.taken("keys1 taken x"));
+        keys.passes.clear();
+        assert!(!keys.taken("keys1 taken 3"));
+        assert!(keys.taken("keys1 taken 2"));
+    }
+
+    #[test]
     fn a_list_past_the_relays_bounds_is_not_told_in_part() {
         let keys = |machines: usize, devices: usize| Keys {
             machines: vec![[1; 32]; machines],
             devices: vec![[2; 32]; devices],
+            passes: vec![],
             passes_left: 0,
         };
         assert!(keys(MACHINES_MOST, DEVICES_MOST).too_large().is_none());
@@ -387,13 +456,47 @@ mod tests {
     const PASS_SEED_OF_SEVENS: &str = "HmHoNHmr1sksUgmGuAzokbwGOYEP9CBAvoHzJY90Qq4";
     const PASS_KEY_OF_SEVENS: &str = "-axrhc76lrLy7RSWxQsSB-wRbIT2wIhWKRnGKhIPB8I";
 
+    /// One last place cannot carry a pass and the paired device
+    /// side by side. Keep the pass while its answer is travelling.
+    #[tokio::test]
+    async fn the_last_pairing_does_not_evict_its_own_pass() {
+        use crate::tests::{asking, holding};
+        use banda_kernel::devices::Devices;
+        let (_at, arc) = crate::joining::tests::machine();
+        for n in 0..DEVICES_MOST - 2 {
+            let key = URL_SAFE_NO_PAD.encode([n.to_le_bytes(), [0; 8], [0; 8], [1; 8]].concat());
+            arc.add_as(crate::tests::add(&key, "Phone"), None, arc.0.owner)
+                .unwrap();
+        }
+        let invite = || arc.invite(None, arc.0.owner, None, None).unwrap().1;
+        let secret = invite();
+        let first = arc.vouches();
+        assert_eq!(first.passes.len(), 1);
+        let asking = holding(asking(9, "Phone", "AAAA-0009"), &secret);
+        arc.ask(asking).unwrap().answer.await.unwrap().unwrap();
+        let sent = arc.vouches();
+        assert_eq!(sent.devices.len(), DEVICES_MOST - 1);
+        assert!(sent.devices.contains(&[9; 32]));
+        assert_eq!(sent.passes, first.passes);
+        arc.heard_in(&URL_SAFE_NO_PAD.encode([9; 32]));
+        assert!(arc.vouches().passes.is_empty());
+        invite();
+        let last = arc.vouches();
+        assert!(last.passes.is_empty());
+        assert_eq!(last.passes_left, 1);
+        let key = URL_SAFE_NO_PAD.encode([10; 32]);
+        arc.add_as(crate::tests::add(&key, "Phone"), None, arc.0.owner)
+            .unwrap();
+        assert_eq!(arc.vouches().devices.len(), DEVICES_MOST);
+    }
+
     /// Open invitations' passes fill what the network's devices leave of
     /// the relay's bound, those left out said once until they fit.
     #[test]
     fn passes_fill_what_the_devices_leave_of_the_bound() {
         use crate::joining::tests::machine;
         let (_at, arc) = machine();
-        for n in 0..DEVICES_MOST - 2 {
+        for n in 0..DEVICES_MOST - 4 {
             let key = URL_SAFE_NO_PAD.encode([n.to_le_bytes(), [0; 8], [0; 8], [1; 8]].concat());
             let add = crate::tests::add(&key, "Phone");
             arc.add_as(add, None, arc.0.owner).unwrap();
@@ -401,8 +504,18 @@ mod tests {
         let invite = || arc.invite(None, arc.0.owner, None, None).unwrap().0;
         let (first, _second, _third) = (invite(), invite(), invite());
         let told = arc.vouches();
-        assert_eq!((told.devices.len(), told.passes_left), (DEVICES_MOST, 1));
+        assert_eq!(
+            (told.devices.len() + told.passes.len(), told.passes_left),
+            (DEVICES_MOST - 2, 1)
+        );
         assert!(told.too_large().is_none());
+        assert_eq!(
+            (told.devices.len(), told.passes.len()),
+            (DEVICES_MOST - 4, 2)
+        );
+        let sent = Keys::read(&told.token());
+        assert_eq!(sent.devices, told.devices);
+        assert_eq!(sent.passes, told.passes);
         let mut said = false;
         let left = told.passes_said(&mut said).unwrap();
         assert!(
@@ -412,7 +525,10 @@ mod tests {
         assert_eq!(told.passes_said(&mut said), None, "said once");
         arc.uninvite(&first).unwrap();
         let fits = arc.vouches();
-        assert_eq!((fits.devices.len(), fits.passes_left), (DEVICES_MOST, 0));
+        assert_eq!(
+            (fits.devices.len() + fits.passes.len(), fits.passes_left),
+            (DEVICES_MOST - 2, 0)
+        );
         assert_eq!(fits.passes_said(&mut said), None);
         assert!(
             told.passes_said(&mut said).is_some(),
