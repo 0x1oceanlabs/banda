@@ -580,11 +580,20 @@ test("Usage opened from arc defaults to all machines, can pick either and marks 
   await arcs.click()
   await expect(weekly).toHaveAttribute("aria-valuenow", "85")
 
-  // arc away: its pill says so under the switch, over what it showed.
+  // A period we have seen is still available after trying one we
+  // have not seen while the machine is away.
+  await usage.getByRole("tab", { name: "Tokens" }).click()
+  const empty = usage.getByText(/^No (requests counted|local journals)/)
+  await expect(empty).toBeVisible()
   arc!.blackhole(true)
   await expect(
     usage.locator("[data-machine-pill=arc]").getByText("arc is away")
   ).toBeVisible({ timeout: 60_000 })
+  await usage.getByRole("radio", { name: "30d" }).click()
+  await expect(usage.getByText(/^No reading for this view/)).toBeVisible()
+  await usage.getByRole("radio", { name: "7d" }).click()
+  await expect(empty).toBeVisible()
+  await usage.getByRole("tab", { name: "Limits" }).click()
   await expect(weekly).toHaveAttribute("aria-valuenow", "85")
   await shot(page, "usage-for-arc-away")
   await all.click()
@@ -599,6 +608,23 @@ test("Usage opened from arc defaults to all machines, can pick either and marks 
     timeout: 60_000,
   })
   await expect(usage.getByText("Partial · arc is away")).toHaveCount(0)
+
+  if (!atDoor()) {
+    // Removing the last ssh host drops the switch. The remaining
+    // machine still hears a newly added account.
+    await arcs.click()
+    writeFileSync(join(window!.dir, "config/hosts.toml"), "")
+    await expect(whose).toHaveCount(0)
+    await expect(weekly).toHaveCount(0)
+    const file = join(window!.dir, "config/harnesses.toml")
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8") +
+        codexEntry(window!.dir, "local@example.com", 35)
+    )
+    window!.banda("call", "harnesses.limits", "--params", '{"read":true}')
+    await expect(weekly).toHaveAttribute("aria-valuenow", "35")
+  }
 })
 
 test("Usage shares a journal filter between Tokens and Cost, never with the same account IDs on another machine", async () => {
@@ -683,6 +709,11 @@ test("Usage counts a copied journal once and both continuations, with the same t
   await expect(
     usage.getByText("1 repeated request counted once.")
   ).toBeVisible()
+  await usage.getByRole("radio", { name: "24h" }).click()
+  await expect(usage.getByTitle(/^Codex · arc: /)).toBeAttached()
+  await expect(usage.getByTitle(/^Codex · This .*: /)).toBeAttached()
+  await usage.getByRole("radio", { name: "7d" }).click()
+  await expect(total).toHaveText("220k")
   await shot(page, "usage-all-tokens")
   if (SHOTS) await pictures(window!, "usage-all-tokens", [1440, 728, 390])
   if (!atDoor()) {

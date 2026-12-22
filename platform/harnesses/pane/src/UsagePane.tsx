@@ -97,6 +97,9 @@ function UsagePane({
       ? filter.off
       : new Set()
   )
+  const away = (
+    <Quiet>No reading for this view while the machine is away.</Quiet>
+  )
   return (
     <Tabs
       value={tab}
@@ -138,14 +141,16 @@ function UsagePane({
             {missing.join(" · ")}
           </p>
         )}
-        {offline ? (
-          <Quiet>No reading for this view while the machine is away.</Quiet>
-        ) : tab === "limits" ? (
-          <LimitsTab {...limits} now={now} />
+        {tab === "limits" ? (
+          offline ? (
+            away
+          ) : (
+            <LimitsTab {...limits} now={now} />
+          )
         ) : (
           <>
             <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-              {accounts.length > 1 && (
+              {!offline && accounts.length > 1 && (
                 <div
                   role="group"
                   aria-label="Accounts"
@@ -181,7 +186,9 @@ function UsagePane({
                 ))}
               </Segments>
             </div>
-            {usage.state === "loading" ? (
+            {offline ? (
+              away
+            ) : usage.state === "loading" ? (
               !missing.length && <Quiet>Counting usage…</Quiet>
             ) : usage.state === "refused" ? (
               <Quiet>{usage.refusal.message}</Quiet>
