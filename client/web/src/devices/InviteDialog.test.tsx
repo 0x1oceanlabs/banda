@@ -446,7 +446,8 @@ test("a link the relay refuses, of a machine that serves no door, warns as it is
   const drawn = async (
     links: string[],
     relay_refuses: boolean | undefined,
-    own: boolean
+    own: boolean,
+    says: string | undefined = relay
   ) => {
     const arc = machine([MAC], {
       secret: "s".repeat(43),
@@ -461,7 +462,7 @@ test("a link the relay refuses, of a machine that serves no door, warns as it is
       <InviteDialog
         at={{ engine: arc.engine, name: "arc" }}
         others={[]}
-        relay={relay}
+        relay={says}
         own={own}
         onClose={() => {}}
       />
@@ -473,12 +474,16 @@ test("a link the relay refuses, of a machine that serves no door, warns as it is
   const any = "It reaches the machine from any network"
   const mine = await drawn([relayLink], true, false)
   expect(mine).toContain(
-    `${cannot} Turn on “Reach this machine from your other devices” for arc in Settings → Machines, then make a new link: that one opens on a device that shares a tailnet with arc.`
+    `${cannot} Check that “Reach this machine from your other devices” is on for arc in Settings → Machines, then make a new link: that one opens on a device that shares a tailnet with arc.`
   )
   expect(mine).not.toContain(any)
   expect(await drawn([relayLink], true, true)).toContain(
-    `${cannot} Ask an admin of arc to turn on “Reach this machine from your other devices” there, then make a new link:`
+    `${cannot} Ask an admin of arc to check that “Reach this machine from your other devices” is on there, then make a new link:`
   )
+  // The engine's word holds where the window's of the relay is an old one.
+  const moved = await drawn([relayLink], true, false, "https://old.example")
+  expect(moved).toContain(cannot)
+  expect(moved).toContain("Paste the link in Banda on the device")
   // The door's link is there to hand, and says what it needs.
   expect(await drawn([LINK, relayLink], true, false)).not.toContain(cannot)
   // The relay takes it, or the engine is from before it says.
@@ -578,7 +583,7 @@ test("an invitation for a member asks their role and name first, draws the tailn
   await tick(0)
   expect(dialog.textContent).toContain("Invite Lena as member")
   expect(dialog.textContent).toContain(
-    "Lena's device cannot open this link over the internet. Turn on “Reach this machine from your other devices” for team in Settings → Machines, then make a new link: that one opens over a tailnet you share."
+    "Lena's device cannot open this link over the internet. Check that “Reach this machine from your other devices” is on for team in Settings → Machines, then make a new link: that one opens over a tailnet you share."
   )
   // Cancelling fails: the invitation stays, with why, to cancel again.
   await act(async () => button("Cancel the invitation").click())

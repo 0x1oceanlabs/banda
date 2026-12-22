@@ -32,7 +32,7 @@ impl NetworkModule {
         let secret = self.paired.secret(id, maker)?;
         let host_key = self.paired.host_key_text();
         let link = |door: String| format!("{door}/#{host_key}.{secret}");
-        let relay_refuses = matches!(relay, Some((_, true)));
+        let relay_refuses = relay.as_ref().is_some_and(|relay| relay.refuses);
         let links = handed(relay, doors).into_iter().map(link).collect();
         Ok(Link {
             secret,
@@ -43,13 +43,12 @@ impl NetworkModule {
 }
 
 /// Where an invitation's links go, the first the one a Person is handed:
-/// the relay, but the door on the tailnet where the relay is known to lack
-/// this invitation's pass (`Paired::relay_for_link`, #5168).
-fn handed(relay: Option<(String, bool)>, mut doors: Vec<String>) -> Vec<String> {
-    match relay {
-        Some((relay, true)) => doors.push(relay),
-        Some((relay, false)) => doors.insert(0, relay),
-        None => {}
+/// the relay, but the door on the tailnet where the relay lacks this
+/// invitation's pass (`Paired::relay_for_link`, #5168).
+fn handed(relay: Option<vouched::ForLink>, mut doors: Vec<String>) -> Vec<String> {
+    if let Some(relay) = relay {
+        let first = if relay.after_doors { doors.len() } else { 0 };
+        doors.insert(first, relay.at);
     }
     doors
 }
@@ -248,7 +247,8 @@ mod tests {
                 timeout(soon, &mut read).await.is_err(),
                 "first list pending"
             );
-            timeout(link_by, read).await.unwrap().unwrap();
+            let link = timeout(link_by, read).await.unwrap().unwrap();
+            assert!(!link.relay_refuses, "it has not said");
         }
         let told = &paired.0.invitations.told;
         // One with no pass waits for no list to name it.
