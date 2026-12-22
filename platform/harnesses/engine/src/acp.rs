@@ -214,6 +214,11 @@ impl Process {
         self.cli.as_ref()?.older_than()
     }
 
+    /// The version of its CLI it started with, if it runs one that said it.
+    pub fn cli_version(&self) -> Option<&str> {
+        self.cli.as_ref()?.version()
+    }
+
     /// Whether a fresh start would pick up a different CLI version.
     pub async fn cli_changed(&self, harness: &Harness) -> bool {
         match &self.cli {

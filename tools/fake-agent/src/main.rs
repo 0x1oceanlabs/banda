@@ -310,12 +310,9 @@ impl Default for Setup {
 
 const MODELS: [(&str, &str); 3] = [("fast", "Fast"), ("smart", "Smart"), ("mini", "Mini")];
 
-/// Its models: the small one only with `FAKE_AGENT_MINI` set.
+/// Its models: the small one only where it has one ([`modes::mini`]).
 fn models() -> &'static [(&'static str, &'static str)] {
-    match std::env::var_os("FAKE_AGENT_MINI") {
-        Some(_) => &MODELS,
-        None => &MODELS[..2],
-    }
+    &MODELS[..if modes::mini() { 3 } else { 2 }]
 }
 const EFFORTS: [(&str, &str); 7] = [
     ("low", "Low"),

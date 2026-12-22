@@ -9,6 +9,7 @@
 //! it, until its root session closes or the Harness is gone.
 
 use super::*;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What a session says while none of the engine's turns runs in it.
 pub enum Between {
@@ -17,6 +18,12 @@ pub enum Between {
     Said(Said),
     /// A turn's prompt went to the session: what it says now is the turn's.
     Prompted,
+}
+
+/// Whether any of `tasks` is a Thread's work, not Claude's own housekeeping
+/// (ADR 0103, decision 11).
+fn at_work(tasks: &[Background]) -> bool {
+    tasks.iter().any(|task| !task.ambient)
 }
 
 /// Each session's listeners, by the session.
@@ -39,6 +46,9 @@ pub(super) struct Routes {
     /// What goes on in the background of each Thread's session, as Claude
     /// last listed it.
     background: Arc<Mutex<HashMap<acp::SessionId, Vec<Background>>>>,
+    /// Whether the Harness sends raw frames, as Claude does, which list what
+    /// goes on in the background.
+    lists: Arc<AtomicBool>,
     /// What Claude's raw frames tie each sub-agent to, by its root session
     /// and the tool use that launched it.
     ties: Arc<Mutex<HashMap<(acp::SessionId, String), Tie>>>,
@@ -188,9 +198,23 @@ impl Routes {
             return true;
         }
         let background = self.background.lock().unwrap();
-        (background.iter().filter(|(on, _)| other(on)))
-            .flat_map(|(_, tasks)| tasks)
-            .any(|task| !task.ambient)
+        (background.iter()).any(|(on, tasks)| other(on) && at_work(tasks))
+    }
+
+    pub(super) fn set_lists(&self) {
+        self.lists.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the Harness lists what goes on in the background.
+    pub(super) fn lists(&self) -> bool {
+        self.lists.load(Ordering::Relaxed)
+    }
+
+    /// Whether `session`'s own prompt runs, or its work goes on in the
+    /// background, counted as [`Routes::busy_besides`] counts the others'.
+    pub(super) fn busy(&self, session: &acp::SessionId) -> bool {
+        self.prompting(session)
+            || (self.background.lock().unwrap().get(session)).is_some_and(|tasks| at_work(tasks))
     }
 
     /// Whether a command of `session`'s goes on in the background. No

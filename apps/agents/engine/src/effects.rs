@@ -539,7 +539,7 @@ async fn work(
     // The Agent has no name of its own: its Harness's is the one to show.
     let name = harness.name.clone();
     let connection = live
-        .connection(project, harnesses, &harness, turn.token_of)
+        .connection(project, harnesses, &harness, turn.token_of, Some(thread))
         .await
         .map_err(|failed| Ending::failed(failed.to_string(), Some(Failure::HarnessStopped)))?;
     // The process is not let go as idle while the turn opens its session
@@ -715,8 +715,9 @@ async fn work(
                 store::set_arrival(tx.sql(), thread, Some(&arrived))?;
             }
             crate::divider::at_start(tx, agent, thread, id, runs, missing, divider)?;
-            offered(tx, agent, thread, &now)?;
-            if let Some(model) = model {
+            let from_before = offered(tx, agent, thread, &now)?;
+            // A newer model than this process knows is the next one's to run.
+            if let Some(model) = model.filter(|_| !from_before) {
                 keep_model(tx, agent, thread, &ran, model)?;
             }
             if let Some(usage) = usage {

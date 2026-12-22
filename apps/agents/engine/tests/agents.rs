@@ -4244,9 +4244,22 @@ fn install_program(path: &Path, script: &str) {
     std::fs::rename(next, path).unwrap();
 }
 
+/// The CLI at 9.10.0, which brings the fake agent its model `mini`.
+#[cfg(unix)]
+const UPDATED: &str = "#!/bin/sh\n# mini\necho '9.10.0 (Fake CLI)'\n";
+
+/// The models `view`'s Task offers.
+#[cfg(unix)]
+fn models(view: &ThreadView) -> Vec<String> {
+    let model = view.offer.options.iter().find(|o| o.id == "model").unwrap();
+    model.choices.iter().map(|c| c.value.clone()).collect()
+}
+
+/// An updated CLI is taken up by a Task's next turn, in the same session,
+/// while another Task works on in the process from before (#5162).
 #[cfg(unix)]
 #[tokio::test]
-async fn an_updated_cli_waits_for_other_tasks_then_resumes_the_same_session() {
+async fn an_updated_cli_is_taken_up_while_another_task_works_on() {
     let root = tempfile::tempdir().unwrap();
     let cli = fake_cli(root.path());
     let world = World::new_with(root.path(), with_cli(cli.to_str().unwrap())).await;
@@ -4256,8 +4269,12 @@ async fn an_updated_cli_waits_for_other_tasks_then_resumes_the_same_session() {
     let (question, _) = open(&view).unwrap();
 
     install_cli(&cli, "9.10.0");
-    let (_, (_, busy)) = ask_session(&world, Some(&thread)).await;
-    assert_eq!(process, busy, "the other Task still waits for an answer");
+    let (_, (again, fresh)) = ask_session(&world, Some(&thread)).await;
+    assert_ne!(process, fresh, "the other Task holds up nothing");
+    assert_eq!(session, again);
+    let (_, (_, kept)) = ask_session(&world, Some(&thread)).await;
+    assert_eq!(fresh, kept, "one replacement");
+
     world
         .call(
             world.person(),
@@ -4271,12 +4288,73 @@ async fn an_updated_cli_waits_for_other_tasks_then_resumes_the_same_session() {
             state(v, &other["turn"]) == Some(TurnState::Done)
         })
         .await;
+    let (_, (_, on)) = ask_session(&world, Some(&other["task"])).await;
+    assert_eq!(on, fresh, "it follows once its turn ended");
+}
 
-    let (_, (again, fresh)) = ask_session(&world, Some(&thread)).await;
-    assert_ne!(process, fresh);
-    assert_eq!(session, again);
-    let (_, (_, kept)) = ask_session(&world, Some(&thread)).await;
-    assert_eq!(fresh, kept, "one replacement");
+/// A Task whose sub-agent works on after its turn stays in the process
+/// that runs it: an updated CLI cuts nothing off (#5162).
+#[cfg(unix)]
+#[tokio::test]
+async fn an_updated_cli_leaves_a_tasks_own_work_where_it_runs() {
+    let root = tempfile::tempdir().unwrap();
+    let cli = fake_cli(root.path());
+    let world = World::new_with(root.path(), with_cli(cli.to_str().unwrap())).await;
+    let (thread, (_, process)) = ask_session(&world, None).await;
+    let sent = world.send(Some(&thread), "sub-agents asks outlive").await;
+    world
+        .until(&thread, |v| {
+            state(v, &sent["turn"]) == Some(TurnState::Done) && asking(v)
+        })
+        .await;
+    install_program(&cli, UPDATED);
+    // Its own turn is the first to meet the update.
+    let (_, (_, stays)) = ask_session(&world, Some(&thread)).await;
+    assert_eq!(process, stays);
+    let (_, (_, fresh)) = ask_session(&world, None).await;
+    assert_ne!(process, fresh, "a new Task is on the updated one");
+
+    // The new model shows, and one picked waits for the new process.
+    let view = world.until(&thread, |v| models(v).len() == 3).await;
+    let mut settings = serde_json::to_value(&view.settings).unwrap();
+    settings["options"] = json!({ "model": "mini" });
+    world.configure(&thread, settings).await;
+    let (_, (_, stays)) = ask_session(&world, Some(&thread)).await;
+    assert_eq!(process, stays);
+    let view = world.thread(&thread).await;
+    assert!(asking(&view), "its sub-agent still asks");
+    assert_eq!(models(&view).len(), 3, "the turn's end takes none away");
+    let picked = view.settings.options.get("model");
+    assert_eq!(picked, Some(&OptionValue::Choice("mini".into())));
+}
+
+/// An old Task offers the models of the CLI installed now as it is read,
+/// with no turn; so does a new one, whose composer is told (#5162).
+#[cfg(unix)]
+#[tokio::test]
+async fn an_old_task_offers_an_updated_clis_models_with_no_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let cli = fake_cli(root.path());
+    let world = World::new_with(root.path(), with_cli(cli.to_str().unwrap())).await;
+    let (thread, view) = world.finish(None, "hello").await;
+    assert_eq!(models(&view), ["fast", "smart"]);
+    assert_eq!(view.offer.cli.as_deref(), Some("9.9.9"));
+
+    install_program(&cli, UPDATED);
+    let view = world.until(&thread, |v| models(v).len() == 3).await;
+    assert_eq!(models(&view), ["fast", "smart", "mini"]);
+    assert_eq!(view.offer.cli.as_deref(), Some("9.10.0"));
+    assert_eq!(view.turns.len(), 1, "with no turn");
+    let defaults = world.defaults().await;
+    let choices = &defaults["offer"]["options"][0]["choices"];
+    assert_eq!(choices.as_array().unwrap().len(), 3, "{defaults}");
+
+    let mut settings = serde_json::to_value(&view.settings).unwrap();
+    settings["options"] = json!({ "model": "mini" });
+    world.configure(&thread, settings).await;
+    let (_, view) = world.finish(Some(&thread), "which settings").await;
+    let model = view.settings.options.get("model");
+    assert_eq!(model, Some(&OptionValue::Choice("mini".into())), "it runs");
 }
 
 // Its CLI is a `sh` script that runs by its exec bit.

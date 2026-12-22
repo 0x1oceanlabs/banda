@@ -226,6 +226,18 @@ impl Connection {
             || (self.activity).held_besides(session.map(|session| &*session.0))
     }
 
+    /// Whether `thread`'s own work goes on here: a prompt, or a sub-agent
+    /// or a command in the background. Where the Harness does not list
+    /// those, as Codex, what serves here may be any of its Threads'.
+    pub async fn works_for(&self, thread: ThreadId) -> bool {
+        let sessions = self.sessions.lock().await;
+        (sessions.get(&thread)).is_some_and(|(session, _)| {
+            self.routes.busy(session)
+                || self.activity.held_for(&session.0)
+                || (!self.routes.lists() && self.process.serving())
+        })
+    }
+
     /// Marks the host as just used, so it is not let go as idle.
     pub fn touch(&self) {
         self.activity.touch();
@@ -237,6 +249,7 @@ impl Connection {
         let mut running = running(known);
         running.offer.no_images = !self.agreed.images;
         running.offer.outdated = self.process.outdated();
+        running.offer.cli = self.process.cli_version().map(str::to_owned);
         running
     }
 
@@ -267,6 +280,7 @@ fn handlers(
         .builder()
         .on_receive_notification(
             async move |frame: SdkMessage, _cx: ConnectionTo<Agent>| {
+                raw.set_lists();
                 if let Some(said) = sdk::read(&frame.message) {
                     raw_frame(&raw, &frame.session_id, said);
                 }

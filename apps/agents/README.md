@@ -647,7 +647,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   and lets it go after 30 minutes with nothing to do. It runs in its own
   process group and dies with the engine. A Harness that can resume or
   load sessions also picks up [CLI updates](../../platform/harnesses/README.md)
-  when the pool next needs its quiet process.
+  as the pool next needs its process, beside the old one while that still
+  works; a Task whose own sub-agent or command goes on there stays with it
+  until that ended (`Live::connection`).
 - **A turn holds the GitHub token of the Person who wrote its message**
   (ADR 0179, decision 18; #2950; `starters.rs`): the one they keep of
   their own, else the machine's, as `harnesses::github` answers. An
@@ -996,6 +998,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   had when it was sent, and its turn sets them on the session when it
   starts. The options come from the Harness, as it last offered them in
   the Thread (`thread.offered`); Banda keeps no model list of its own.
+  An offer names the version of the CLI that made it (`Offer.cli`). As a
+  Task is read, or a new one's defaults are, and another version is
+  installed by then, the engine asks that one once, in a session with no
+  prompt, and the Task takes its models (`offers::look`, #5162);
+  `harness.offered` has a new Task's composer read its defaults again.
   A Harness may rename a model's word between versions, as Claude Code
   has Fable 5.2 as `claude-fable-5-2` and as `fable`: a kept model the
   session offers under another word is set under that word, and the

@@ -423,12 +423,17 @@ impl Live {
     /// roots there (ADR 0083, decision 1), and in the Project's folder once
     /// the Person trusts it: a trusted folder that is gone is said so
     /// before a process starts in it.
+    ///
+    /// Work of `thread`'s that goes on in a process keeps it there, though
+    /// its CLI was updated since: its session is let go only once that
+    /// ended.
     pub async fn connection(
         &self,
         project: &ModuleProject,
         harnesses: &Harnesses,
         harness: &Harness,
         person: Option<PersonId>,
+        thread: Option<ThreadId>,
     ) -> Result<Arc<Connection>, Failed> {
         // The process is the whole Project's, whichever Copy its caller
         // is seen in: its folder, and the pass its shells share.
@@ -470,6 +475,14 @@ impl Live {
             said,
             credentials,
         });
+        if let Some(thread) = thread {
+            for connection in self.hosts.at_work_of(project.id(), &started).await {
+                if connection.works_for(thread).await {
+                    connection.touch();
+                    return Ok(connection);
+                }
+            }
+        }
         let connection = (self.hosts)
             .get(project.id(), project.environment(), &started)
             .await?;
