@@ -8,6 +8,22 @@ use crate::model::{Body, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use banda_kernel::{AgentId, Error, Participant};
 use rusqlite::{Connection, OptionalExtension, params};
 
+/// Count the Agent's successful calls and report how far into this run
+/// the latest began, in milliseconds. Each start replaces started_at.
+/// An item's time stays the time it was posted as its status changes.
+pub(crate) fn completed_calls(sql: &Connection, turn: TurnId) -> Result<(i64, i64), Error> {
+    Ok(sql.query_row(
+        "SELECT count(*), coalesce(max(i.at - t.started_at), 0)
+         FROM agents_turns t JOIN agents_items i ON i.turn = t.id
+         WHERE t.id = ?1 AND i.at >= t.started_at
+           AND i.sub IS NULL AND i.crew IS NULL
+           AND json_extract(i.body, '$.kind') = 'tool'
+           AND json_extract(i.body, '$.status') = 'done'",
+        params![turn],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?)
+}
+
 impl Turn {
     /// A new turn of `agent` in `thread`, for `message`, that waits to run.
     pub fn queued(thread: ThreadId, agent: AgentId, message: ItemId, opener: Opener) -> Turn {

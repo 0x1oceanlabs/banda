@@ -53,7 +53,7 @@ pub use turns::{
     any_ongoing, every_thread, forget_turns, goes_on, last_failed, ongoing_threads, person_message,
     queued, queued_word, told_since,
 };
-pub(crate) use turns::{appended_message, before_prompt, ended_items};
+pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items};
 use views::marks_at;
 pub use views::{Marks, cleared, hidden, later, laters, marks_of, seen};
 pub use waits::{
@@ -266,7 +266,7 @@ pub fn latest_offer(sql: &Connection, harness: &str) -> Result<Option<Offer>, Er
     Ok(text.map(|text| serde_json::from_str(&text)).transpose()?)
 }
 
-/// Marks `turn` as one a restart cut, which Banda goes on with once.
+/// Marks `turn` as one a restart cut, which Banda goes on with.
 pub fn set_restarted(sql: &Connection, turn: TurnId) -> Result<(), Error> {
     sql.execute(
         "UPDATE agents_turns SET restarted = 1 WHERE id = ?1",
@@ -3092,6 +3092,42 @@ mod tests {
             output: None,
             more: false,
         }
+    }
+
+    #[test]
+    fn completed_calls_belong_to_the_latest_run_and_its_agent() {
+        let kept = kept();
+        let (turn, _) = kept.turn("work");
+        let start = |at| set_turn(&kept.sql, turn, TurnState::Running, None, None, at).unwrap();
+        let calls = || completed_calls(&kept.sql, turn).unwrap();
+        let put = |at, status, sub| {
+            let mut body = call(crate::model::ToolKind::Read);
+            if let Body::Tool { status: s, .. } = &mut body {
+                *s = status;
+            }
+            let item = Item {
+                id: ItemId::new(),
+                turn: Some(turn),
+                author: Participant::Agent(kept.agent),
+                at,
+                body,
+            };
+            insert_item(&kept.sql, kept.thread, &item, sub).unwrap();
+            item.id
+        };
+        start(100);
+        put(99, ToolStatus::Done, None);
+        put(100, ToolStatus::Done, None);
+        put(300_100, ToolStatus::Failed, None);
+        put(300_100, ToolStatus::Running, None);
+        put(300_100, ToolStatus::Done, Some(SubagentId::new()));
+        let crew_call = put(300_100, ToolStatus::Done, None);
+        set_item_crew(&kept.sql, crew_call, crate::model::CrewId::new()).unwrap();
+        assert_eq!(calls(), (1, 0));
+        put(300_100, ToolStatus::Done, None);
+        assert_eq!(calls(), (2, 300_000));
+        start(300_101);
+        assert_eq!(calls(), (0, 0));
     }
 
     fn question(title: &str, sub: Option<SubagentId>) -> Body {

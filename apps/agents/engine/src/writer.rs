@@ -85,7 +85,11 @@ pub fn apply(
     turn: &store::Turn,
     event: Event,
 ) -> Result<Result<Step, Refusal>, Error> {
-    let known = known(tx.sql(), turn)?;
+    let mut known = known(tx.sql(), turn)?;
+    if known.restarted && matches!(event, Event::CutShort) {
+        known.closed = marks::is_closed(tx.sql(), turn.thread)?;
+        known.completed_calls = store::completed_calls(tx.sql(), turn.id)?;
+    }
     let step = match rules::next(&known, event) {
         Ok(step) => step,
         Err(refused) => return Ok(Err(refused)),
@@ -216,7 +220,7 @@ fn write(
 /// What Banda tells an Agent whose turn a restart cut.
 pub const RESTARTED: &str = "A restart of Banda cut your turn short: go on where you left off.";
 
-/// Goes on with `turn`, which a restart cut: once, as it is marked; with
+/// Goes on with `turn`, which a restart cut: marking it as such; with
 /// Banda's line in the Task; first, as its queue is held until it ended
 /// (ADR 0018, decision 4, amended).
 fn go_on(tx: &mut Tx<'_>, author: Participant, turn: &store::Turn) -> Result<(), Error> {

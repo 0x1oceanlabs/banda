@@ -6456,6 +6456,92 @@ fn a_restart_goes_on_once_with_the_turn_it_cut_and_the_queue_after_it() {
     );
 }
 
+/// #5257. A second cut after progress resumes the same turn ahead of
+/// the held queue. Seed the prior recovery while the engine is down.
+#[test]
+fn a_restart_after_progress_resumes_before_the_queue() {
+    let root = tempfile::tempdir().unwrap();
+    across_a_restart_with(
+        root.path(),
+        || Agents::new(harnesses()),
+        async |world| {
+            let wait = world.send(None, "wait here").await;
+            // Take the first checkpoint only after seeding the store.
+            tokio::time::timeout(Duration::from_secs(60), async {
+                loop {
+                    let view = world
+                        .kernel
+                        .call(
+                            world.person(),
+                            "agents.task",
+                            Some(world.project),
+                            None,
+                            json!({"thread": wait["task"]}),
+                        )
+                        .await
+                        .unwrap();
+                    let view: ThreadView = serde_json::from_value(view).unwrap();
+                    if texts(&view).contains(&"message: Waiting.".to_owned()) {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let second = world.send(Some(&wait["task"]), "second").await;
+            (wait, second)
+        },
+        |_, project, (wait, _)| {
+            let (sql, _) = store_in(root.path(), project);
+            let turn = wait["turn"].as_str().unwrap();
+            sql.execute(
+                "UPDATE agents_threads SET held = 1 WHERE id = ?1",
+                [wait["task"].as_str().unwrap()],
+            )
+            .unwrap();
+            sql.execute(
+                "UPDATE agents_turns SET restarted = 1,
+                 started_at = started_at - 300000 WHERE id = ?1",
+                [turn],
+            )
+            .unwrap();
+            let tool = Body::Tool {
+                title: "Read".into(),
+                about: None,
+                tool: ToolKind::Read,
+                status: ToolStatus::Done,
+                content: vec![],
+                output: None,
+                more: false,
+            };
+            for offset in [0, 300_000] {
+                sql.execute(
+                    "INSERT INTO agents_items (id, thread, turn, author, at, body)
+                     SELECT ?1, t.thread, t.id, i.author, t.started_at + ?2, ?3
+                     FROM agents_turns t JOIN agents_items i ON i.turn = t.id
+                     WHERE t.id = ?4 AND json_extract(i.author, '$.kind') = 'agent' LIMIT 1",
+                    rusqlite::params![
+                        ItemId::new(),
+                        offset,
+                        serde_json::to_string(&tool).unwrap(),
+                        turn
+                    ],
+                )
+                .unwrap();
+            }
+        },
+        async |world, (wait, second)| {
+            let view = world.ended(&second).await;
+            assert_eq!(state(&view, &wait["turn"]), Some(TurnState::Done));
+            assert_eq!(state(&view, &second["turn"]), Some(TurnState::Done));
+            assert_eq!(view.turns.len(), 2);
+            assert!(view.turns[0].ended <= view.turns[1].started);
+            assert!(!view.held);
+        },
+    );
+}
+
 /// A turn a restart cut counts as at work while its Harness goes on with
 /// it, as any turn does, so no update moves the engine onto a copy under
 /// it. It holds what held in every try of #4441; the one move it saw while

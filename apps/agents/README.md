@@ -544,13 +544,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   stop and a Harness that stopped, whoever opened its turn, hold the
   queue (`thread.held`) until the Person continues (`agents.resume`),
   sends another message or tries the failed turn again, which goes first.
-  A turn a restart cut, whoever opened it, Banda goes on with once, in
-  the same turn: it waits again, its queue held behind it until it ended,
-  its Agent is told to go on, and the Task says so in a line. Cut again
-  so, or with its queue held, as by a Person's stop, it ends cut and
-  holds the queue; one Banda was stopping for a message ends cut and the
-  message goes next (ADR 0018, decision 4; `rules::next` holds the table,
-  a test a row).
+  When a restart interrupts a turn, Banda resumes it ahead of its queue
+  and tells the Agent and the Task. Another interruption holds the queue
+  for the Person unless the Agent made progress since resuming (#5257).
+  It must have completed at least two of its own tool calls successfully,
+  one started five minutes or more into that run. Time offline alone
+  cannot earn another attempt. A Person's stop still holds the queue.
+  If Banda was stopping the turn for a message, the message goes next
+  (ADR 0018, decision 4, tested in `rules::next`).
   A Project restored from a file is at rest (ADR 0184, decision 6;
   `between::restored`): a turn that ran as the file was made ends
   stopped, and calls no one and wakes no Arc; every Task's queue is held, as
@@ -2010,8 +2011,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the
   window shows only what it allows.
-- **A restart cuts a turn once:** Banda goes on with it, closes its open
-  Questions and says so in the Task. Cut again so, it ends interrupted,
+- **Recovery after a restart.** Banda closes the open Questions and says
+  in the Task that it went on. Cut again before sustained work, it ends
+  interrupted,
   "A restart cut this turn twice in a row.", with Try again, and the
   queue is held. A message sent into a turn that never got it waits for
   a turn of its own.
