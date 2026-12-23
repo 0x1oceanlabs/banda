@@ -62,8 +62,8 @@ pub use threads::{
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
     any_ongoing, ended_since, every_thread, forget_turns, goes_on, last_failed, on_its_way,
-    ongoing_threads, person_message, queued, queued_word, ran_since, stopped_word, told_since,
-    turn_cleared,
+    ongoing_threads, person_message, queued, queued_word, ran_since, starts_last, stopped_word,
+    told_since, turn_cleared,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 pub use views::{cleared, hidden, later, laters, marks_of, seen};
@@ -306,7 +306,8 @@ pub fn set_stopping(sql: &Connection, turn: TurnId) -> Result<(), Error> {
 /// Person took back never ran it.
 pub fn turns_of(sql: &Connection, message: ItemId) -> Result<Vec<Turn>, Error> {
     let mut statement = sql.prepare(&format!(
-        "{TURN} WHERE message = ?1 AND state != ?2 ORDER BY created_at, id"
+        "{TURN} WHERE thread = (SELECT thread FROM agents_items WHERE id = ?1) \
+         AND message = ?1 AND state != ?2 ORDER BY created_at, id"
     ))?;
     let withdrawn = word(TurnState::Withdrawn);
     let rows = statement.query_map(params![message, withdrawn], read_turn)?;
@@ -3258,6 +3259,38 @@ mod tests {
         // An entry the Task has no more has no page before it.
         let gone = read(&kept.sql, &ask(Some(10), Some(ItemId::new()))).unwrap();
         assert!(gone.items.is_empty() && gone.earlier.is_none());
+    }
+
+    /// A message that waits, queued before turns that ran since, ends the
+    /// last page, however far back it came, and no page ends before it: it
+    /// goes to the Task's end as its turn starts.
+    #[test]
+    fn a_message_that_waits_ends_the_last_page_and_begins_none() {
+        use crate::pages::{TaskAsk, read};
+        let kept = kept();
+        let sql = &kept.sql;
+        let (_, asked) = kept.asked("First");
+        let (waits, queued) = kept.asked("Waits");
+        set_turn(sql, waits, TurnState::Queued, None, None, 2).unwrap();
+        let (second, later) = kept.asked("Second");
+        let said = kept.put(Some(second), reply("Done"), None);
+        let ask = |before| TaskAsk {
+            thread: kept.thread,
+            latest: Some(1),
+            before,
+            entry: None,
+        };
+        let ids = |page: &crate::pages::Paged| page.items.iter().map(|i| i.id).collect::<Vec<_>>();
+        let last = read(sql, &ask(None)).unwrap();
+        assert_eq!(ids(&last), [later, said, queued]);
+        assert_eq!(last.earlier, Some(later));
+        let page = read(sql, &ask(last.earlier)).unwrap();
+        assert_eq!((ids(&page), page.earlier), (vec![asked], None));
+
+        // One tried again waits where it ran.
+        let again = Turn::queued(kept.thread, kept.agent, asked, Opener::Person);
+        assert!(!starts_last(sql, &again).unwrap());
+        assert!(starts_last(sql, &turn(sql, waits).unwrap().unwrap()).unwrap());
     }
 
     /// A page comes with its sub-agents' edits of its own turns alone.

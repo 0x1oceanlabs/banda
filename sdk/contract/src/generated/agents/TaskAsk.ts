@@ -13,15 +13,18 @@ thread: ThreadId,
 /**
  * Its last entries: this many, and back to the message that asked
  * for the oldest one's turn, each turn whole; the turns before the
- * newest only as they fit in 4 MiB. None for the whole Task.
+ * newest only as they fit in 1 MiB; then the messages that wait for
+ * theirs. None for the whole Task.
  */
 latest?: number, 
 /**
- * With `latest`, the page before this entry, as `earlier` named it.
+ * With `latest`, the page before this entry, as `earlier` named it:
+ * its entries and edits, with no `turns`, `now`, `subagents` or
+ * `crews`, which the Task's latest page said.
  */
 before?: ItemId, 
 /**
- * This one entry, whole, as a page that cut it said with `more`; with
- * no `latest` or `before`.
+ * This one entry, whole, as a page that cut it said with `more`, and
+ * none of those lists; with no `latest` or `before`.
  */
 entry?: ItemId, };

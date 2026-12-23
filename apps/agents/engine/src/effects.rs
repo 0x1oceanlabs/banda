@@ -236,10 +236,7 @@ pub async fn start(
             let goes_on = store::going_on(tx.sql(), turn.thread)? == Some(turn.id);
             // A message reads where its turn starts, after what came while
             // it waited; a message tried again stays where it was.
-            let first = store::turns_of(tx.sql(), turn.message)?
-                .first()
-                .map(|t| t.id);
-            if first == Some(turn.id) && !goes_on {
+            if store::starts_last(tx.sql(), &turn)? {
                 store::move_last(tx.sql(), turn.message)?;
             }
             if clears {

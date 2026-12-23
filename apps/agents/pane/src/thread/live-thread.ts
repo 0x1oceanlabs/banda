@@ -122,19 +122,21 @@ export async function readThread(
   thread: ThreadId,
   held: Held = { first: undefined, pages: 0 }
 ): Promise<Followed> {
-  let state = fromView(await pageOf(engine, project, thread))
+  // As it is asked: the view drawn meanwhile may say another first entry.
   const { first, pages } = held
-  if (first === undefined) return state
-  // Read again, it reads back to the first entry it held, as far back as
-  // the pages it read before, or all in one read when it held all: what
-  // its Person scrolled up to stays.
+  let state = fromView(await pageOf(engine, project, thread))
+  if (first === undefined || pages === 0) return state
+  // Read again, it reads back to the first entry it held, or all in one
+  // read when it held all: what its Person scrolled up to stays. At most a
+  // page more than it read before, as what came since moved each page on.
   const all = pages === Infinity
-  for (let read = 0; read < pages; read++) {
+  for (let read = 0; read <= pages; read++) {
     const before = state.earlier
     if (before === undefined) break
     if (state.items.some((item) => item.id === first)) break
     const page = await pageOf(engine, project, thread, before, all)
     state = withPage(state, page, before)
+    if (read === pages) held.pages = pages + 1
   }
   return state
 }

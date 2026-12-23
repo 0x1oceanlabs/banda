@@ -1410,12 +1410,22 @@ test("a sub-agent's plan is not the Agent's plan of its turn", () => {
   expect(planOf(own.turns[0], own.items)?.id).toBe("q2")
 })
 
-test("the entry the Agent may still write is its last, a sub-agent's anchor too, but not a sub-agent's Question", () => {
+test("the entry the Agent may still write is its last, a sub-agent's anchor too, but not a sub-agent's Question nor a message that waits", () => {
   const replied = play(
     ...begun(),
     event("reply.grew", { item: "r", turn: "u", text: "I'll split it." })
   )
   expect(writing(replied)?.id).toBe("r")
+  const queued = apply(
+    replied,
+    event("message.posted", { item: "m2", text: "Then this" })
+  )
+  const waits = apply(
+    queued,
+    event("turn.queued", { turn: "u2", message: "m2" })
+  )
+  expect(waits.items.at(-1)?.id).toBe("m2")
+  expect(writing(waits)?.id).toBe("r")
   // Its reply ends as it starts sub-agents: their anchors are its own.
   const started = apply(
     replied,
@@ -1541,6 +1551,15 @@ test("a Thread read in pages has the page before put ahead while it still begins
   const whole = withPage(one, pageOf(["a", "b", "c"]), "c")
   expect(ids(whole)).toEqual(["a", "b", "c", "d", "e", "f"])
   expect(whole.earlier).toBeUndefined()
+
+  // A message that waits is held last: the page it came in has it again.
+  const waits = { ...latest, items: [...latest.items, said("d")] }
+  expect(ids(withPage(waits, pageOf(["c", "d"], "c"), "e"))).toEqual([
+    "c",
+    "e",
+    "f",
+    "d",
+  ])
 
   // Read again since, it begins elsewhere: the page goes nowhere.
   const again = { ...latest, items: [said("h")], earlier: "h" }

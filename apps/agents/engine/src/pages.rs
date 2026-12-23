@@ -3,7 +3,9 @@
 //! long Task opens at once on a weak link. Asked for none, `agents.task`
 //! answers the whole Task, as an older window asks.
 
-use crate::model::{Body, Item, ItemId, ThreadId, ToolContent, ToolStatus};
+use crate::full_access::Chosen;
+use crate::model::{Body, Item, ItemId, Mode, ThreadId, ThreadView, ToolContent, ToolStatus};
+use crate::queue;
 use crate::store::{self, ITEM, LANE_EDIT, read_item};
 use crate::transcript::fit;
 use banda_kernel::Error;
@@ -12,9 +14,11 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
 
-/// The most a page's entries weigh, as the window gets them: well under
-/// the largest message a session takes (P2-4).
-const MOST_BYTES: usize = 4 * 1024 * 1024;
+/// The most a page's entries weigh, as the window gets them, so a slow
+/// machine's page is not so long on its way that its window takes it for a
+/// silent one (#5307). Its sub-agents' edits come on top, and what the
+/// latest page says of the whole Task, as its turns and sub-agents.
+const MOST_BYTES: usize = 1024 * 1024;
 
 /// The most of an ended tool's output, or of one of its texts, a page
 /// carries: the rest only once the Person opens it (P4-1a-2).
@@ -30,19 +34,70 @@ pub(crate) struct TaskAsk {
     pub thread: ThreadId,
     /// Its last entries: this many, and back to the message that asked
     /// for the oldest one's turn, each turn whole; the turns before the
-    /// newest only as they fit in 4 MiB. None for the whole Task.
+    /// newest only as they fit in 1 MiB; then the messages that wait for
+    /// theirs. None for the whole Task.
     #[serde(default)]
     #[ts(optional)]
     pub latest: Option<u32>,
-    /// With `latest`, the page before this entry, as `earlier` named it.
+    /// With `latest`, the page before this entry, as `earlier` named it:
+    /// its entries and edits, with no `turns`, `now`, `subagents` or
+    /// `crews`, which the Task's latest page said.
     #[serde(default)]
     #[ts(optional)]
     pub before: Option<ItemId>,
-    /// This one entry, whole, as a page that cut it said with `more`; with
-    /// no `latest` or `before`.
+    /// This one entry, whole, as a page that cut it said with `more`, and
+    /// none of those lists; with no `latest` or `before`.
     #[serde(default)]
     #[ts(optional)]
     pub entry: Option<ItemId>,
+}
+
+impl TaskAsk {
+    /// Whether it opens the Task, asked whole or its latest page: what came
+    /// before, or one entry, does not.
+    pub fn opens(&self) -> bool {
+        self.entry.is_none() && (self.latest.is_none() || self.before.is_none())
+    }
+}
+
+/// The Task as `ask` asks for it; none where there is no such Task. Its `at`
+/// is the caller's to say.
+pub(crate) fn view(sql: &Connection, ask: &TaskAsk) -> Result<Option<ThreadView>, Error> {
+    let thread = ask.thread;
+    let Some(summary) = store::thread(sql, thread)? else {
+        return Ok(None);
+    };
+    let paged = read(sql, ask)?;
+    // What opened the Task said its lists already (#5307).
+    let (turns, now, subagents, crews) = if ask.opens() {
+        let queue::Answer { turns, now } = queue::answer(sql, thread)?;
+        let crews = store::crews(sql, thread)?;
+        (turns, Some(now), store::subagents(sql, thread)?, crews)
+    } else {
+        Default::default()
+    };
+    let settings = store::settings(sql, thread)?;
+    let unfenced = settings.mode == Mode::FullAccess
+        && store::full_access(sql, thread)? == Some(Chosen::Unfenced);
+    Ok(Some(ThreadView {
+        at: 0,
+        items: paged.items,
+        earlier: paged.earlier,
+        turns,
+        settings,
+        offer: store::offer(sql, thread)?,
+        usage: store::usage(sql, thread)?,
+        held: store::held(sql, thread)?,
+        now,
+        forked_from: store::forked_from(sql, thread)?,
+        side_of: store::sides::of(sql, thread)?,
+        unfenced,
+        subagents,
+        crews,
+        edits: paged.edits,
+        told: store::told(sql, thread)?,
+        thread: summary,
+    }))
 }
 
 /// A Task's entries as `agents.task` was asked for them, and the edits of
@@ -93,52 +148,68 @@ pub(crate) fn read(sql: &Connection, ask: &TaskAsk) -> Result<Paged, Error> {
 /// At most `most` of `thread`'s own entries before `before`, or its last,
 /// in the order they came: from the first entry of the turn the oldest is
 /// in, so no turn is read in part, and at most [`MOST_BYTES`] but one
-/// turn, which comes whole however large it is.
+/// turn, which comes whole however large it is. A message that waits for
+/// its turn has no place among them yet: the last page ends with all that
+/// do, as the queue shows them, and none is one a page ends before.
 fn page(
     sql: &Connection,
     thread: ThreadId,
     before: Option<ItemId>,
     most: u32,
 ) -> Result<(Vec<Item>, Option<ItemId>), Error> {
-    let own = "thread = ?1 AND sub IS NULL";
+    let mut waiting = Vec::new();
+    for turn in store::queued(sql, thread)? {
+        if store::starts_last(sql, &turn)? {
+            waiting.push(turn.message);
+        }
+    }
+    let waits = serde_json::to_string(&waiting)?;
+    let own = "thread = ?1 AND sub IS NULL AND id NOT IN (SELECT value FROM json_each(?3))";
     // Before `?2`, or before none when it is null: an entry the Task has
     // no more, as a rewind took it, has none before it.
     let below = "(?2 IS NULL OR rowid < (SELECT rowid FROM agents_items WHERE id = ?2))";
     let mut newest = sql.prepare(&format!(
-        "{ITEM} WHERE {own} AND {below} ORDER BY rowid DESC LIMIT ?3"
+        "{ITEM} WHERE {own} AND {below} ORDER BY rowid DESC LIMIT ?4"
     ))?;
-    let rows = newest.query_map(params![thread, before, most], read_item)?;
+    let rows = newest.query_map(params![thread, before, waits, most], read_item)?;
     let mut items = rows.collect::<rusqlite::Result<Vec<_>>>()?;
     // Back to the first entry of the oldest turn read, the message that
     // asked for it (kept with no turn), with all that came since, a
-    // message queued or a notice between its entries too: its turn whole,
-    // and nothing left between this page and the one before.
+    // notice between its entries too: its turn whole, and nothing left
+    // between this page and the one before.
     let oldest_turn = items.iter().rev().find_map(|item| item.turn);
     if let (Some(oldest), Some(turn)) = (items.last(), oldest_turn) {
         let mut rest = sql.prepare(&format!(
             "{ITEM} WHERE {own} AND {below} AND rowid >= \
-             (SELECT MIN(rowid) FROM agents_items WHERE {own} AND (turn = ?3 OR \
-             id = (SELECT message FROM agents_turns WHERE id = ?3))) ORDER BY rowid DESC"
+             (SELECT MIN(rowid) FROM agents_items WHERE {own} AND (turn = ?4 OR \
+             id = (SELECT message FROM agents_turns WHERE id = ?4))) ORDER BY rowid DESC"
         ))?;
-        let asked = params![thread, oldest.id, turn];
+        let asked = params![thread, oldest.id, waits, turn];
         let rows = rest.query_map(asked, read_item)?;
         items.extend(rows.collect::<rusqlite::Result<Vec<_>>>()?);
     }
     // Weighed as it goes out: cut first.
     items.iter_mut().for_each(by_reference);
-    within_bytes(&mut items);
+    let mut last = Vec::new();
+    if before.is_none() {
+        for message in waiting {
+            last.extend(store::item(sql, message)?.map(|(_, item)| item));
+        }
+    }
+    within_bytes(&mut items, last.iter().map(weight).sum());
     items.reverse();
     let earlier = match items.first() {
         Some(first) => {
             let before = sql.query_row(
                 &format!("SELECT EXISTS ({ITEM} WHERE {own} AND {below})"),
-                params![thread, first.id],
+                params![thread, first.id, waits],
                 |row| row.get::<_, bool>(0),
             )?;
             before.then_some(first.id)
         }
         None => None,
     };
+    items.extend(last);
     Ok((items, earlier))
 }
 
@@ -170,35 +241,42 @@ fn by_reference(item: &mut Item) {
     }
 }
 
-/// Keeps of `newest`, newest first, the turns that fit in [`MOST_BYTES`],
-/// each whole; the newest turn whatever it weighs. An entry of no turn,
-/// as a notice, goes with the turn it came in.
-fn within_bytes(newest: &mut Vec<Item>) {
-    let mut bytes = 0;
-    let mut kept = 0;
+/// How many bytes `item` is on its way to the window.
+fn weight(item: &Item) -> usize {
+    serde_json::to_vec(item).map_or(0, |json| json.len())
+}
+
+/// Keeps of `newest`, newest first, the turns that fit in [`MOST_BYTES`]
+/// beside the `bytes` that go with them, each whole; the newest turn
+/// whatever it weighs. An entry of no turn, as a notice, goes with the
+/// turn it came in, and so does a Question of a sub-agent or a Crew, which
+/// may come in a later turn than the one that started them.
+fn within_bytes(newest: &mut Vec<Item>, mut bytes: usize) {
     let mut turn_starts = 0;
     let mut turn = None;
     for (at, item) in newest.iter().enumerate() {
-        if item.turn.is_some() && item.turn != turn {
+        let own = !matches!(
+            item.body,
+            Body::Question { sub: Some(_), .. } | Body::Question { crew: Some(_), .. }
+        );
+        if own && item.turn.is_some() && item.turn != turn {
             if turn.is_some() {
                 turn_starts = at;
             }
             turn = item.turn;
         }
-        bytes += serde_json::to_vec(item).map_or(0, |json| json.len());
+        bytes += weight(item);
         if bytes > MOST_BYTES && turn_starts > 0 {
-            kept = turn_starts;
-            break;
+            newest.truncate(turn_starts);
+            return;
         }
-        kept = at + 1;
     }
-    newest.truncate(kept);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Body, TurnId};
+    use crate::model::{Body, SubagentId, TurnId};
     use banda_kernel::{AgentId, Participant};
 
     fn said(turn: TurnId, bytes: usize) -> Item {
@@ -213,21 +291,52 @@ mod tests {
         }
     }
 
-    /// Past 4 MiB the page ends at a turn's start; the newest turn comes
+    /// Past 1 MiB the page ends at a turn's start; the newest turn comes
     /// whole however large it is.
     #[test]
     fn a_page_keeps_the_turns_that_fit_and_the_newest_whatever_it_weighs() {
         let (newest, middle, oldest) = (TurnId::new(), TurnId::new(), TurnId::new());
-        let mb = 1024 * 1024;
+        let quarter = MOST_BYTES / 4;
         let mut notice = said(newest, 10);
         notice.turn = None;
-        let mut items = vec![said(newest, mb), notice, said(newest, mb), said(middle, mb)];
-        items.extend([said(middle, mb), said(oldest, 10)]);
-        within_bytes(&mut items);
-        assert_eq!(items.len(), 3, "the middle turn would pass 4 MiB");
+        let of = |turn| said(turn, quarter);
+        let mut items = vec![of(newest), notice, of(newest), of(middle), of(middle)];
+        items.push(said(oldest, 10));
+        let mut beside = items.clone();
+        within_bytes(&mut items, 0);
+        assert_eq!(items.len(), 3, "the middle turn would pass 1 MiB");
+        beside.truncate(4);
+        within_bytes(&mut beside, 0);
+        assert_eq!(beside.len(), 4, "one of its entries fits");
+        within_bytes(&mut beside, quarter);
+        assert_eq!(beside.len(), 3, "not beside a message that waits");
 
-        let mut large = vec![said(newest, 3 * mb), said(newest, 3 * mb), said(oldest, 10)];
-        within_bytes(&mut large);
+        let mut large = vec![said(newest, 3 * quarter), said(newest, 3 * quarter)];
+        large.push(said(oldest, 10));
+        within_bytes(&mut large, 0);
         assert_eq!(large.len(), 2, "the newest turn, whole");
+    }
+
+    /// A sub-agent's Question names the turn that started it, and cuts no
+    /// later turn it came in.
+    #[test]
+    fn a_page_is_not_cut_at_a_sub_agents_question() {
+        let (newest, oldest) = (TurnId::new(), TurnId::new());
+        let mut asks = said(oldest, 0);
+        asks.body = serde_json::from_value(serde_json::json!({
+            "kind": "question", "title": "Run it?", "choices": [], "state": "open",
+            "sub": SubagentId::new(),
+        }))
+        .unwrap();
+        let half = MOST_BYTES / 2;
+        let mut items = vec![
+            said(newest, half),
+            asks,
+            said(newest, half),
+            said(newest, 10),
+        ];
+        items.push(said(oldest, 10));
+        within_bytes(&mut items, 0);
+        assert_eq!(items.len(), 4, "the newest turn, whole, and no older one");
     }
 }

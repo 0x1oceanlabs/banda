@@ -34,15 +34,12 @@ pub struct Answer {
     pub turns: Vec<TurnView>,
     /// What a message sent now does.
     pub now: Now,
-    /// Its queue waits for a Person.
-    pub held: bool,
 }
 
 /// What a Person may do in `thread` now, in one read.
 pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
     let mut turns = store::turns(sql, thread)?;
     let openers = store::openers(sql, thread)?;
-    let held = store::held(sql, thread)?;
     let holds = crate::writer::holds(sql, thread)?;
     // Closed, or a side chat of a Task that is, it takes nothing new: its
     // turns are not run again, reached nor cut back.
@@ -72,7 +69,7 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
         now => restarts(sql, now)?,
     };
     rules::can(&mut turns, &openers, (holds, shut), lanes, now);
-    Ok(Answer { turns, now, held })
+    Ok(Answer { turns, now })
 }
 
 /// What was last said of a Thread, as its row keeps it: of its turns,
@@ -131,7 +128,7 @@ pub fn say(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(),
     let Some(before) = said(tx.sql(), thread)? else {
         return Ok(());
     };
-    let Answer { turns, now, .. } = answer(tx.sql(), thread)?;
+    let Answer { turns, now } = answer(tx.sql(), thread)?;
     let gone = turns.iter().filter(|turn| turn.forgotten);
     let forgotten: Vec<TurnId> = gone.map(|turn| turn.id).collect();
     let nothing = Can::default();
