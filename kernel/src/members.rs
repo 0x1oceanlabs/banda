@@ -433,17 +433,25 @@ impl Members {
             .await
     }
 
-    /// Takes in `member`, whom an admin's invitation with a role brought
-    /// (ADR 0179, decision 15), as the device it came on is let in at the
-    /// door: said in the machine's log by that admin, then taken here.
-    /// Refused where they are no admin now, or the log keeps nothing.
+    /// Holds the invitation of `by` that let a device in at the door to what
+    /// they may do now: with no `member`, to bring in a device of their own,
+    /// which no viewer may (#3418). Takes in `member`, whom an admin's
+    /// invitation with a role brought (ADR 0179, decision 15): said in the
+    /// machine's log by that admin, then taken here. Refused where they are
+    /// no admin now, or the log keeps nothing.
     pub(crate) async fn admit(
         &self,
         machine: Option<&Project>,
-        member: NewMember,
+        by: PersonId,
+        member: Option<NewMember>,
     ) -> Result<(), Refusal> {
+        let not_taken_in =
+            || Refusal::forbidden("This device could not be taken in: ask for a new invitation.");
         let _one = self.changing.lock().await;
-        let by = Participant::Person(member.by);
+        let by = Participant::Person(by);
+        let Some(member) = member else {
+            return (self.allows(&by, crate::Right::Write, false)).map_err(|_| not_taken_in());
+        };
         self.allows(&by, crate::Right::Administer, false)?;
         let mut roles: BTreeMap<_, _> = self.every().into_iter().collect();
         // The port refuses an ID known here by another root (`Devices::members`);
@@ -451,9 +459,7 @@ impl Members {
         // little of whom this machine knows.
         let known = self.about_of(self.named(member.person));
         if known.is_some_and(|known| known.root != member.root) {
-            return Err(Refusal::forbidden(
-                "This device could not be taken in: ask for a new invitation.",
-            ));
+            return Err(not_taken_in());
         }
         // By any name of theirs: the owner is not let in again by their
         // network's.

@@ -3943,8 +3943,8 @@ mod tests {
         let phone = came(holding(asking(1, "Ann's phone", "AAAA-0001"), &secret)).await;
         let ann = phone.member.expect("a new member");
         assert_eq!(
-            (ann.role, ann.by, ann.name.as_deref()),
-            (Role::Member, owner, Some("Ann"))
+            (ann.role, phone.by, ann.name.as_deref()),
+            (Role::Member, Some(owner), Some("Ann"))
         );
         assert_ne!(ann.person, owner);
         assert_eq!(paired.device(phone.device).unwrap().person, ann.person);
@@ -3954,12 +3954,12 @@ mod tests {
         // Her own invitation, with no role, lets in a device of hers.
         let (_, secret, _) = (paired.invite(Some(phone.device), ann.person, None, None)).unwrap();
         let laptop = came(holding(asking(2, "Ann's laptop", "AAAA-0002"), &secret)).await;
-        assert_eq!(laptop.member, None);
+        assert_eq!((laptop.by, laptop.member), (Some(ann.person), None));
         assert_eq!(paired.device(laptop.device).unwrap().person, ann.person);
         assert!(!in_log(&paired, laptop.device));
         // Asked again with no invitation, it is told who it is here.
         let again = came(asking(2, "Ann's laptop", "AAAA-0003")).await;
-        assert_eq!(again.device, laptop.device);
+        assert_eq!((again.device, again.by), (laptop.device, None));
 
         // The owner's own, with no role, is the network's, as before.
         let (_, secret, _) = paired.invite(None, owner, None, None).unwrap();
