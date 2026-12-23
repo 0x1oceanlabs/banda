@@ -665,9 +665,8 @@ test("the git button commits every change with the message the Thread's Harness 
   writeFileSync(join(folder, "app.ts"), "export const a = 2\n")
 
   // A started Thread's Harness writes the message.
-  await composer.fill("hello")
-  await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
+  await composer.click()
   await page.keyboard.press("Control+Shift+KeyB")
   const card = page.getByRole("dialog", { name: "Task details" })
   const button = card.getByRole("button", { name: "Commit & push" })
@@ -781,9 +780,8 @@ test("Stop while the Thread's Harness writes the message stops it, and nothing i
   // The fake agent waits, till it is stopped, for a prompt that says so.
   writeFileSync(join(folder, "app.ts"), "export const wait = 2\n")
 
-  await composer.fill("hello")
-  await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
+  await composer.click()
   await page.keyboard.press("Control+Shift+KeyB")
   const card = page.getByRole("dialog", { name: "Task details" })
   await card.getByRole("button", { name: "Commit", exact: true }).click()
@@ -824,9 +822,8 @@ test("the branch picker makes and switches branches, and ▾ commits chosen file
   writeFileSync(join(folder, "a.ts"), "export const a = 2\n")
   writeFileSync(join(folder, "b.ts"), "export const b = 2\n")
 
-  await composer.fill("hello")
-  await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
+  await composer.click()
   await page.keyboard.press("Control+Shift+KeyB")
   const card = page.getByRole("dialog", { name: "Task details" })
 
