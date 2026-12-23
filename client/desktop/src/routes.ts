@@ -164,8 +164,8 @@ export type Run = {
   /** The host keys machines said over ssh, by key, each with the address
    * of the machine that said it, for a run with no file (`proved`). */
   readonly provedHere: Record<string, string>
-  /** The names the machines handed were given, for a run with no file:
-   * else they are in `host-names.json` beside it (`joinedOf`). */
+  /** The names the machines handed were given (`joinedOf`), kept in
+   * `host-names.json` beside `proved`, where there is one. */
   readonly namedHere: Named
   /** The machines of `hosts.toml` now. */
   readonly reached: Effect.Effect<readonly Listed[]>

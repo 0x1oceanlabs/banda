@@ -98,6 +98,7 @@ import {
   handedFrom,
   joinedOf,
   machineOf,
+  namedBy,
   nameFrom,
 } from "./joined"
 
@@ -383,7 +384,7 @@ export class Hosts extends Context.Service<
           key: key?.public,
           proved,
           provedHere: {},
-          namedHere: new Map(),
+          namedHere: namedBy(proved),
           // One handed claims no key (`provedBy`): the file's alone.
           reached: Effect.sync(() => fileHosts),
           dial: engine.dial,

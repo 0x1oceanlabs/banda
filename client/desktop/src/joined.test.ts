@@ -1,9 +1,15 @@
 import type { Machine } from "@banda/contract/network"
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs"
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { expect, test } from "vitest"
-import { handedFrom, joinedOf } from "./joined"
+import { expect, test, vi } from "vitest"
+import { handedFrom, joinedOf, namedBy } from "./joined"
 import type { Listed, Run } from "./routes"
 
 const device = "01a26a4b-74ef-7520-9d2e-9398a04c3468"
@@ -108,13 +114,14 @@ test("machines of one name keep the names they were given, in whatever order the
   const [a, b, c] = ["a", "b", "c"].map((one) =>
     machine("arc", one, { relay })
   ) as [Machine, Machine, Machine]
-  /** Which machine has which name: main keeps none but in the file, so
-   * each is as after a start. */
-  const names = (list: Machine[], rows: Listed[] = []) =>
+  const started = () => ({ proved, namedHere: namedBy(proved) }) as Run
+  /** Which machine has which name, as main starts or in one `run`. */
+  const names = (list: Machine[], rows: Listed[] = [], run = started()) =>
     Object.fromEntries(
-      joinedOf(rows, handedFrom(list), { proved } as Run).hosts.map(
-        ({ name, handed }) => [handed?.hostKey[0] ?? "", name]
-      )
+      joinedOf(rows, handedFrom(list), run).hosts.map(({ name, handed }) => [
+        handed?.hostKey[0] ?? "",
+        name,
+      ])
     )
   try {
     expect(names([a, b])).toEqual({ a: "arc", b: "arc-2" })
@@ -152,6 +159,15 @@ test("machines of one name keep the names they were given, in whatever order the
       writeFileSync(file, text)
       expect(names([b, a])).toEqual({ b: "arc", a: "arc-2" })
     }
+    // One that is not written holds them for the run all the same.
+    rmSync(file)
+    mkdirSync(join(file, "not a file"), { recursive: true })
+    const said = vi.spyOn(console, "error").mockReturnValue()
+    const run = started()
+    expect(names([a, b], [], run)).toEqual({ a: "arc", b: "arc-2" })
+    expect(names([b, a], [], run)).toEqual({ a: "arc", b: "arc-2" })
+    expect(said).toHaveBeenCalled()
+    said.mockRestore()
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
