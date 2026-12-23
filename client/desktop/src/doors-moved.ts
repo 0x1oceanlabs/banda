@@ -87,9 +87,9 @@ const pairingOf = (kept: Record<string, DoorWas>, row: Listed) =>
     .find((was) => was !== undefined)
 
 /** What this device is at `host`'s machine, for this machine's engine to
- * bring it by ssh as: what the engine handed it, or until the move is
- * done what a build before 4c-2b kept, which an engine from before
- * brought it as. */
+ * bring it by ssh as: the ID handed it now, as its hold goes on through a
+ * new one (`diffOf`), or until the move is done what a build before 4c-2b
+ * kept, which an engine from before brought it as. */
 export const wasOf = (
   host: Listed,
   run: Run
@@ -97,7 +97,8 @@ export const wasOf = (
   host.handed
     ? Effect.succeed({
         host_key: host.handed.hostKey,
-        device: host.handed.device,
+        device:
+          run.deviceAt(host.name, host.handed.hostKey) ?? host.handed.device,
       })
     : Effect.map(doorsWas(run), (read) => {
         const was = read && pairingOf(read.kept, host)
