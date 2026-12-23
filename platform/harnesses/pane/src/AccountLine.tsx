@@ -29,8 +29,8 @@ const when = (at: number) => `${monthDay(at)}, ${hourOf(at)}`
 
 export function AccountLine({
   entry,
-  /** Said above the lines already, so not on each. */
-  common,
+  /** Its Harness's lines have these above them, where they are the same. */
+  group,
   machines = [],
   /** Another account beside it has its name: its machine tells them apart. */
   twice = false,
@@ -41,7 +41,7 @@ export function AccountLine({
   more,
 }: {
   entry: Entry
-  common?: string
+  group: { window?: string; plan?: string }
   machines?: readonly string[]
   twice?: boolean
   away?: boolean
@@ -56,7 +56,7 @@ export function AccountLine({
   const window = limits && fullestWindow(limits, now)
   const out = !!window && fullestOf(limits, now) >= 100
   const under = [
-    window && window.label !== common && window.label,
+    window && window.label !== group.window && window.label,
     twice && machines[0],
   ].filter(Boolean)
   const says = limits
@@ -135,7 +135,7 @@ export function AccountLine({
         {aliases.length > 0 && (
           <Fact name="Shared with">{aliases.join(", ")}</Fact>
         )}
-        {limits?.plan && <Fact name="Plan">{limits.plan}</Fact>}
+        {limits?.plan && !group.plan && <Fact name="Plan">{limits.plan}</Fact>}
         {limits?.email && <Fact name="Signed in as">{limits.email}</Fact>}
         {limits?.read_at !== undefined && (
           <Fact name="Checked" title={fullDate(limits.read_at)}>

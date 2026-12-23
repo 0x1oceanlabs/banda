@@ -551,10 +551,6 @@ test("Usage opened from arc defaults to all machines, can pick either and marks 
   const arcs = whose.getByRole("radio", { name: "arc" })
   const all = whose.getByRole("radio", { name: "All machines" })
   await expect(all).toHaveAttribute("aria-checked", "true")
-  await expect(usage.getByRole("tab", { name: "Limits" })).toHaveAttribute(
-    "aria-selected",
-    "true"
-  )
   const weekly = usage.getByRole("meter", { name: "Weekly used" })
   await expect(weekly).toHaveAttribute("aria-valuenow", "85")
   await arcs.click()
@@ -563,7 +559,7 @@ test("Usage opened from arc defaults to all machines, can pick either and marks 
   await shot(page, "usage-for-arc")
 
   // This machine's own: no account here has limits. The pick stays as
-  // the tab changes.
+  // the page turns to tokens.
   await arcs.press("ArrowLeft")
   const here = whose.getByRole("radio", { name: /^This / })
   await expect(here).toHaveAttribute("aria-checked", "true")
@@ -574,16 +570,14 @@ test("Usage opened from arc defaults to all machines, can pick either and marks 
   ).toBeVisible()
   await expect(weekly).toHaveCount(0)
   await expect(here).toBeFocused()
-  await usage.getByRole("tab", { name: "Cost" }).click()
+  await usage.getByRole("radio", { name: "Tokens" }).click()
   await expect(here).toHaveAttribute("aria-checked", "true")
-  await usage.getByRole("tab", { name: "Limits" }).click()
   await arcs.click()
   await expect(weekly).toHaveAttribute("aria-valuenow", "85")
 
   // A period we have seen is still available after trying one we
   // have not seen while the machine is away.
-  await usage.getByRole("tab", { name: "Tokens" }).click()
-  const empty = usage.getByText(/^No (requests counted|local journals)/)
+  const empty = usage.getByText(/^No requests counted/)
   await expect(empty).toBeVisible()
   arc!.blackhole(true)
   await expect(
@@ -593,7 +587,6 @@ test("Usage opened from arc defaults to all machines, can pick either and marks 
   await expect(usage.getByText(/^No reading for this view/)).toBeVisible()
   await usage.getByRole("radio", { name: "7d" }).click()
   await expect(empty).toBeVisible()
-  await usage.getByRole("tab", { name: "Limits" }).click()
   await expect(weekly).toHaveAttribute("aria-valuenow", "85")
   await shot(page, "usage-for-arc-away")
   await all.click()
@@ -625,34 +618,6 @@ test("Usage opened from arc defaults to all machines, can pick either and marks 
     window!.banda("call", "harnesses.limits", "--params", '{"read":true}')
     await expect(weekly).toHaveAttribute("aria-valuenow", "35")
   }
-})
-
-test("Usage shares a journal filter between Tokens and Cost, never with the same account IDs on another machine", async () => {
-  test.setTimeout(180_000)
-  function twoAccounts({ dir }: { dir: string }) {
-    const list = join(dir, "config/harnesses.toml")
-    writeFileSync(
-      list,
-      readFileSync(list, "utf8") +
-        codexEntry(dir, "one@example.com", 10) +
-        codexEntry(dir, "two@example.com", 20, sharedAccount)
-    )
-  }
-  const { page, composer } = await onArc([TITLE], twoAccounts)
-  twoAccounts(window!)
-  const usage = await openUsage(page, composer)
-  const whose = usage.getByRole("radiogroup", { name: "Usage for" })
-  await whose.getByRole("radio", { name: "arc" }).click()
-  await usage.getByRole("tab", { name: "Tokens" }).click()
-  const week = usage.getByRole("radio", { name: "7d" })
-  await expect(week).toHaveAttribute("aria-checked", "true")
-  const shared = usage.getByRole("button", { name: "Shared", exact: true })
-  await shared.click()
-  await usage.getByRole("tab", { name: "Cost" }).click()
-  await expect(shared).toHaveAttribute("aria-pressed", "false")
-
-  await whose.getByRole("radio", { name: /^This / }).click()
-  await expect(shared).toHaveAttribute("aria-pressed", "true")
 })
 
 test("Usage counts a copied journal once and both continuations, with the same totals in the bar (ADR 0213)", async () => {
@@ -700,20 +665,23 @@ test("Usage counts a copied journal once and both continuations, with the same t
   // Keep the page behind the engines even after advancing its clock.
   await page.clock.install({ time: Date.now() - 3 * 60_000 })
   const usage = await openUsage(page, composer)
-  await expect(usage.getByText("2 machines", { exact: true })).toBeVisible()
+  // One login on both machines is one line, which says where it is used.
   await expect(usage.getByRole("meter", { name: "Weekly used" })).toHaveCount(1)
-  await shot(page, "usage-all-limits")
-  const tokens = usage.getByRole("tab", { name: "Tokens" })
-  await tokens.click()
+  const codex = usage.getByRole("region", { name: "Codex" })
+  await codex.locator("summary").click()
+  await expect(codex.getByText(/^This .*, arc$/)).toBeVisible()
+  await usage.getByRole("radio", { name: "Tokens" }).click()
   const total = usage.locator(".text-figure")
   // 110k here + 165k there, with 55k in common.
   await expect(total).toHaveText("220k")
-  await expect(
-    usage.getByText("1 repeated request counted once.")
-  ).toBeVisible()
+  await expect(codex.getByText("220k", { exact: true })).toHaveCount(2)
+  // No Task of Banda's ran them. The copy counts on one machine.
+  const where = usage.getByRole("region", { name: "Where it went" })
+  await expect(where.getByText("Outside Banda")).toBeVisible()
+  await where.getByRole("radio", { name: "Machine" }).click()
+  await expect(where.getByText("arc", { exact: true })).toBeVisible()
   await usage.getByRole("radio", { name: "24h" }).click()
-  await expect(usage.getByTitle(/^Codex · arc: /)).toBeAttached()
-  await expect(usage.getByTitle(/^Codex · This .*: /)).toBeAttached()
+  await expect(total).toHaveText("220k")
   await usage.getByRole("radio", { name: "7d" }).click()
   await expect(total).toHaveText("220k")
   // Returning to the same selection shows the current minute's total
@@ -745,21 +713,15 @@ test("Usage counts a copied journal once and both continuations, with the same t
     }
     await expect(total).toHaveText("220k", { timeout: 30_000 })
   }
-  await usage.getByRole("tab", { name: "Cost" }).click()
+  await usage.getByRole("radio", { name: "Cost" }).click()
   await expect(total).toHaveText("$1.55")
   await shot(page, "usage-all-cost")
-  const local = usage.getByRole("button", { name: /Codex This / })
-  await local.click()
-  await expect(total).toHaveText("$1.16")
-  await tokens.click()
-  await expect(total).toHaveText("165k")
-  await local.click()
-  await expect(total).toHaveText("220k")
+  await usage.getByRole("radio", { name: "Tokens" }).click()
   await whose.getByRole("radio", { name: "arc" }).click()
   await expect(total).toHaveText("165k")
 
   // The same folder can change ownership while the Person looks at
-  // one machine. Never filter the old total with the new Account IDs.
+  // one machine. Never give the old total to the new Account IDs.
   await whose.getByRole("radio", { name: /^This / }).click()
   await expect(total).toHaveText("110k")
   const file = join(window!.dir, "config/harnesses.toml")
@@ -784,18 +746,16 @@ test("Usage counts a copied journal once and both continuations, with the same t
     arc!.blackhole(false)
   }
   await expect(total).toHaveText("220k")
-  await expect(
-    usage.getByRole("button", { name: /Local work This / })
-  ).toBeVisible()
 
-  // The same machines stay selected on Limits, but after a minute
-  // the old count no longer belongs on screen while the next one loads.
-  await usage.getByRole("tab", { name: "Limits" }).click()
+  // After a minute on one machine, the old count of all no longer belongs
+  // on screen while the next one loads.
+  await whose.getByRole("radio", { name: /^This / }).click()
+  await expect(total).toHaveText("110k")
   await page.clock.fastForward("02:00")
   arc!.blackhole(true)
   try {
     await expect.poll(() => arc!.applies()?.hole).toBe(true)
-    await tokens.click()
+    await whose.getByRole("radio", { name: "All machines" }).click()
     await expect(usage.getByText("Counting usage…")).toBeVisible({
       timeout: 5_000,
     })
@@ -809,7 +769,7 @@ test("Usage counts a copied journal once and both continuations, with the same t
   await expect(page.getByText(/Last 24h · 220k tokens · \$1\.55/)).toBeVisible()
 })
 
-test("the bar's Limits count arc's accounts too: listed under arc, dim as of when arc is away, and an account on both machines once (ADR 0120, decision 5)", async () => {
+test("the bar's Limits count arc's accounts too: a line each under its Harness, dim as of when arc is away, and an account on both machines once (ADR 0120, decision 5)", async () => {
   test.setTimeout(180_000)
   // arc has a Codex account, 85% of its week spent; this machine none.
   const { page } = await onArc([TITLE], arcWithLimits)
@@ -818,10 +778,8 @@ test("the bar's Limits count arc's accounts too: listed under arc, dim as of whe
   await expect(widget).toHaveAttribute("title", "Codex: Weekly 85%")
   await widget.click()
   const popup = page.getByRole("dialog", { name: "Usage limits" })
-  const arcs = popup.getByRole("region", { name: "arc", exact: true })
-  await expect(
-    arcs.getByRole("meter", { name: "Weekly used" })
-  ).toHaveAttribute("aria-valuenow", "85")
+  const meters = popup.getByRole("meter", { name: "Weekly used" })
+  await expect(meters).toHaveAttribute("aria-valuenow", "85")
   await page.keyboard.press("Escape")
 
   // Another account here, with more room: the bar says the best of the
@@ -836,10 +794,14 @@ test("the bar's Limits count arc's accounts too: listed under arc, dim as of whe
     "Codex: Weekly 40% · Weekly 85%"
   )
   await widget.click()
-  const meters = popup.getByRole("meter", { name: "Weekly used" })
   await expect(meters).toHaveCount(2)
   await expect(meters.first()).toHaveAttribute("aria-valuenow", "40")
-  await expect(popup.getByText("most room")).toHaveCount(1)
+  // Two of one name: each says its machine.
+  const arcs = popup.locator("details", {
+    has: page.locator("summary", { hasText: "arc" }),
+  })
+  await expect(arcs).toHaveCount(1)
+  await arcs.locator("summary").click()
   await shot(page, "limits-with-arc")
 
   // arc away: what it said stands, dim, as of when it was last heard.
@@ -866,5 +828,6 @@ test("the bar's Limits count arc's accounts too: listed under arc, dim as of whe
   )
   await widget.click()
   await expect(meters).toHaveCount(2)
+  await expect(popup.getByText("Shared", { exact: true })).toBeVisible()
   await expect(arcs).toHaveCount(0)
 })
