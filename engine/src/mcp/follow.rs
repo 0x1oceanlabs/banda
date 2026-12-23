@@ -95,12 +95,14 @@ async fn page(pass: &Pass, asked: Asked, limit: usize) -> Result<Value, Failure>
     let project = (projects.first().map(|project| project.id))
         .ok_or_else(|| Failure::broken("This Agent's pass names no Project."))?;
     let (after, filter) = match asked.after {
+        // What is given empty is not asked, as the command's flags have it:
+        // a filter no event fits would pass them all over.
         Some(after) => (
             after,
             EventFilter {
-                module: asked.app,
-                subject: asked.subject,
-                kinds: asked.kinds,
+                module: asked.app.filter(|app| !app.is_empty()),
+                subject: asked.subject.filter(|subject| !subject.is_empty()),
+                kinds: asked.kinds.filter(|kinds| !kinds.is_empty()),
             },
         ),
         // What no event matches, found by the subject's index: only where
