@@ -3,11 +3,10 @@
 //! `banda --host`) and for an engine that comes there itself, as a Task's
 //! move does.
 //!
-//! It gives two things at a machine of that file: what a `banda` there
-//! says ([`Row::said`]), and a pipe to its door ([`Row::door`]: `ssh -W`,
-//! the door's bytes on ssh's own pipes, so no port opens here). Where ssh
-//! goes is read from that file alone, by the machine's name, and never
-//! taken from a call: no device makes this machine start an ssh to a
+//! It gives a pipe to the door of a machine of that file ([`Row::door`]:
+//! `ssh -W`, the door's bytes on ssh's own pipes, so no port opens here).
+//! Where ssh goes is read from that file alone, by the machine's name, and
+//! never taken from a call: no device makes this machine start an ssh to a
 //! place the Person did not write there.
 //!
 //! For the window's machines (`bringing.rs`) it gives two things more: what
@@ -59,14 +58,6 @@ pub enum Sits {
     /// Nobody: ssh asks nothing. With the session's ssh agent, where this
     /// process has none of its own, as an engine started at login.
     Nobody { agent: Option<String> },
-}
-
-/// Why a `banda` there said nothing.
-pub enum Unsaid {
-    /// Its own refusal.
-    Refused(Refusal),
-    /// It could not be asked, or not do its part: in the Person's words.
-    Broken(String),
 }
 
 /// One machine of `hosts.toml` that ssh reaches.
@@ -286,45 +277,6 @@ impl Row {
         })
     }
 
-    /// What `banda <words>` printed there, the Person at a terminal: the
-    /// row's own `banda`, else `own`, as it is found there; where it is
-    /// not, each other of `every` there is said.
-    pub async fn said(&self, own: Banda, every: &[Banda], words: &str) -> Result<String, Unsaid> {
-        // `output()` would take what ssh says there from the Person: its
-        // reason, or Tailscale's sign-in link it waits on.
-        let mut ssh = started(&Sits::Person);
-        ssh.args(NO_FORWARDS)
-            .arg("--")
-            .arg(&self.ssh)
-            .arg(remote(self.banda.as_deref(), own, every, words))
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped());
-        let ran = spawned(ssh).map_err(Unsaid::Broken)?;
-        let output = (ran.wait_with_output().await)
-            .map_err(|error| Unsaid::Broken(format!("ssh did not end: {error}")))?;
-        let printed = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        match output.status.code() {
-            Some(0) => Ok(printed),
-            Some(255) => Err(Unsaid::Broken(format!("ssh could not reach {}.", self.ssh))),
-            Some(127) => Err(Unsaid::Broken(format!(
-                "No {} found on {}: install it there, or set banda in hosts.toml.",
-                own.name, self.name
-            ))),
-            // Its own refusal, as it printed it.
-            _ => match serde_json::from_str::<serde_json::Value>(&printed) {
-                Ok(refused) if refused.get("error").is_some() => {
-                    let refusal = serde_json::from_value(refused["error"].clone());
-                    Err(refusal
-                        .map_or_else(|error| Unsaid::Broken(error.to_string()), Unsaid::Refused))
-                }
-                _ => Err(Unsaid::Broken(format!(
-                    "banda on {} could not do its part.",
-                    self.name
-                ))),
-            },
-        }
-    }
-
     /// The door on loopback `port` there, its bytes on the pipes of an
     /// `ssh -W` to it, which ends as they close, or at once where nobody
     /// sits at it; or why ssh did not start.
@@ -362,8 +314,8 @@ impl Row {
         self.banda.as_deref()
     }
 
-    /// The command that runs `banda <words>` there, as [`Row::said`] finds
-    /// it.
+    /// The command that runs `banda <words>` there: the row's own `banda`,
+    /// else `here`'s, as it is found there.
     pub(crate) fn command(&self, here: &Here, words: &str) -> String {
         remote(self.banda(), here.own, here.every, words)
     }
