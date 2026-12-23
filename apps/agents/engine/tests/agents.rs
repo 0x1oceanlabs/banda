@@ -3908,6 +3908,29 @@ async fn a_failed_turn_can_be_tried_again_once_it_is_the_latest() {
     assert!(refused.message.contains("latest"), "{}", refused.message);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_stopped_as_it_waited_is_not_its_tasks_latest_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, _) = world.finish(None, "hello").await;
+    let slow = world.send(Some(&task), "slow please").await;
+    let flaky = world.send(Some(&task), "flaky one").await;
+    let behind = world.send(Some(&task), "behind it").await;
+    let begun = |v: &ThreadView| state(v, &slow["turn"]) == Some(TurnState::Running);
+    world.until(&task, begun).await;
+    (world.on_turn("agents.stop", &behind["turn"]).await).unwrap();
+    let latest = world.listed(&task).await.latest.unwrap();
+    assert_eq!(json!(latest.turn), slow["turn"], "the one that runs");
+    // What waited before it runs, and fails: it goes again.
+    let view = world.ended(&flaky).await;
+    assert_eq!(state(&view, &behind["turn"]), Some(TurnState::Stopped));
+    let latest = world.listed(&task).await.latest.unwrap();
+    assert_eq!(json!(latest.turn), flaky["turn"]);
+    assert_eq!(latest.state, TurnState::Failed);
+    let again = world.on_turn("agents.retry", &flaky["turn"]).await.unwrap();
+    assert_eq!(again["item"], flaky["item"], "the same message");
+}
+
 /// A World whose fake agent has an account in `home`, signed out.
 async fn signed_out(root: &Path, home: &Path) -> World {
     let home = home.display().to_string();

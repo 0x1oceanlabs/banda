@@ -224,6 +224,15 @@ test("a Thread keeps its latest turn that began, and how it ended", () => {
   )
   expect(applyThreads(running, withdrawn)).toBe(running)
 
+  // Nor did one stopped as it waited, but where the Thread has no other.
+  const stopped = event(
+    "turn.ended",
+    { turn: "u2", state: "stopped" },
+    { author: person, subject: "t1" }
+  )
+  expect(applyThreads(running, stopped).tasks[0].latest?.turn).toBe("u1")
+  expect(applyThreads(one, stopped).tasks[0].latest?.turn).toBe("u2")
+
   const ended = event(
     "turn.ended",
     { turn: "u1", state: "failed", reason: "It broke.", note: "Tried twice." },
