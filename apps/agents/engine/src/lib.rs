@@ -2306,7 +2306,12 @@ impl Agents {
     }
 
     async fn wait(&self, call: Call, wait: WaitAsk) -> Result<Waiting, Refusal> {
-        waits::answer(call, wait).await
+        let Participant::Agent(agent) = call.participant() else {
+            return Err(Refusal::invalid(
+                "An Agent waits for a Task: its Person sees it in the list.",
+            ));
+        };
+        waits::answer(&call, agent, wait).await
     }
 
     async fn archive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {
