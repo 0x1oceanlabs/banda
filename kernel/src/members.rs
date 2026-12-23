@@ -33,6 +33,20 @@ crate::methods! {
         /// they have coming from other machines. The Person who set the
         /// machine up stays.
         command remove(RemoveMember) -> (), Administer;
+        /// What this machine knows an ID by: the name it last had here,
+        /// and whether it is a member's now or the owner's. Not found
+        /// where it knows none by it. It says nothing of who holds that ID
+        /// now (#5175).
+        call known(KnownBy) -> Known, Administer, read;
+        /// Frees the ID of a Person who is no member now of the network
+        /// that first brought it, so the next one who comes in by it binds
+        /// theirs (#5175): for a Person who set their Banda up anew. The
+        /// door still refuses that ID from any other network, but by the
+        /// invitation an admin lets it in by (`network.let_in`). What was
+        /// written here under the ID stays under it. A member's now is
+        /// refused, and the owner's. A Person's alone, as the other
+        /// changes of members.
+        command free(KnownBy) -> (), Administer;
         /// Names the caller here, as the others see them (ADR 0179,
         /// decision 23), again too: the window asks the owner once, in
         /// their first invitation of a member (#2771). An admin's, and a
@@ -104,6 +118,25 @@ pub struct MemberChanged {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub(crate) root: Option<String>,
+    /// An admin freed the ID, no member's now, of its root (#5175): the
+    /// next fact that makes a member of it says its root anew. An engine
+    /// from before passes over it, and keeps the first root.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub(crate) freed: bool,
+}
+
+impl MemberChanged {
+    /// `person` has `role` from now, or none, with no more said of them.
+    fn of(person: PersonId, role: Option<Role>) -> MemberChanged {
+        MemberChanged {
+            person,
+            role,
+            name: None,
+            root: None,
+            freed: false,
+        }
+    }
 }
 
 /// A member of this machine.
@@ -155,9 +188,12 @@ pub(crate) struct About {
     pub(crate) by: Option<PersonId>,
     pub(crate) since: Option<i64>,
     /// The root of the network that brought them, as the first fact ever
-    /// says it ([`MemberChanged`]): what alone is kept of one no member
-    /// now, so none comes in by their ID with another root (#2771).
+    /// says it ([`MemberChanged`]), or the first since an admin freed
+    /// their ID: kept of one no member now too, with their name, so none
+    /// comes in by their ID with another root (#2771).
     pub(crate) root: Option<String>,
+    /// An admin freed their ID, and no one came in by it since (#5175).
+    pub(crate) freed: bool,
 }
 
 impl About {
@@ -179,6 +215,7 @@ impl About {
             by,
             since: Some(at),
             root,
+            freed: false,
         }
     }
 }
@@ -191,23 +228,21 @@ fn took(
     author: &Participant,
     at: i64,
 ) {
-    let person = changed.person;
-    // The first fact ever says it, for good.
-    let root = (about.get(&person)).map_or_else(|| changed.root.clone(), |kept| kept.root.clone());
+    let new = !about.contains_key(&changed.person);
+    let kept = about.entry(changed.person).or_default();
+    // The first fact ever says it, for good, but where an admin freed it:
+    // the next that makes a member of it does.
+    if new || kept.freed && changed.role.is_some() {
+        kept.root.clone_from(&changed.root);
+    }
     if changed.role.is_none() {
-        about.insert(
-            person,
-            About {
-                root,
-                ..About::default()
-            },
-        );
+        (kept.by, kept.since) = (None, None);
+        kept.freed |= changed.freed;
         return;
     }
-    let kept = about.entry(person).or_default();
     // One no member until now: `since` is none.
     if kept.since.is_none() {
-        *kept = About::first(changed, author, at, root);
+        *kept = About::first(changed, author, at, kept.root.take());
     }
     if changed.name.is_some() {
         kept.name.clone_from(&changed.name);
@@ -223,6 +258,29 @@ struct SetRole {
 #[derive(Deserialize, TS, schemars::JsonSchema)]
 struct RemoveMember {
     person: PersonId,
+}
+
+#[derive(Deserialize, TS, schemars::JsonSchema)]
+struct KnownBy {
+    person: PersonId,
+}
+
+/// What this machine knows an ID by, as `members.known` answers.
+#[derive(Serialize, TS)]
+struct Known {
+    /// The name the machine last knew that ID by, as an invitation gave
+    /// it: whoever brings the ID now may be another Person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    name: Option<String>,
+    /// A member has it now.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    member: bool,
+    /// It is the machine's owner's, by any name of theirs.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    owner: bool,
 }
 
 #[derive(Deserialize, TS, schemars::JsonSchema)]
@@ -298,12 +356,7 @@ impl Members {
         }
         if !said {
             let (person, role) = self.first();
-            let first = MemberChanged {
-                person,
-                role: Some(role),
-                name: None,
-                root: None,
-            };
+            let first = MemberChanged::of(person, Some(role));
             let author = Participant::Person(person);
             let at = say(machine, author, first.clone()).await?;
             took(&mut about, &first, &author, at);
@@ -339,6 +392,41 @@ impl Members {
         self.change(ask, remove.person, None).await
     }
 
+    async fn known(&self, _: Asked<'_>, KnownBy { person }: KnownBy) -> Result<Known, Refusal> {
+        let person = self.named(person);
+        let about = self.about_of(person).ok_or_else(|| unknown(person))?;
+        Ok(Known {
+            name: about.name,
+            member: self.has(person),
+            owner: self.is_owner(person),
+        })
+    }
+
+    async fn free(&self, ask: Asked<'_>, KnownBy { person }: KnownBy) -> Result<(), Refusal> {
+        let (_one, roles) = self.opened(&ask).await?;
+        let person = self.named(person);
+        if self.is_owner(person) {
+            return Err(Refusal::forbidden(
+                "This is the ID of the Person who set this machine up: it is always theirs.",
+            ));
+        }
+        if roles.contains_key(&person) {
+            return Err(Refusal::conflict(format!(
+                "{person} is a member of this machine: take them out of it first."
+            )));
+        }
+        let about = self.about_of(person).ok_or_else(|| unknown(person))?;
+        if about.freed {
+            return Ok(());
+        }
+        let changed = MemberChanged {
+            freed: true,
+            ..MemberChanged::of(person, None)
+        };
+        self.keep(ask.machine, ask.own.participant, changed, roles)
+            .await
+    }
+
     async fn name(&self, ask: Asked<'_>, NameSelf { name }: NameSelf) -> Result<Member, Refusal> {
         let name = member_name(&name)?;
         let (_one, roles) = self.opened(&ask).await?;
@@ -346,10 +434,8 @@ impl Members {
         // `opened` held the caller an admin.
         let role = Role::Admin;
         let changed = MemberChanged {
-            person,
-            role: Some(role),
             name: Some(name.to_owned()),
-            root: None,
+            ..MemberChanged::of(person, Some(role))
         };
         self.keep(ask.machine, ask.own.participant, changed, roles)
             .await?;
@@ -423,12 +509,7 @@ impl Members {
             Some(role) => roles.insert(person, role),
             None => roles.remove(&person),
         };
-        let changed = MemberChanged {
-            person,
-            role: to,
-            name: None,
-            root: None,
-        };
+        let changed = MemberChanged::of(person, to);
         self.keep(ask.machine, ask.own.participant, changed, roles)
             .await
     }
@@ -457,8 +538,9 @@ impl Members {
         // The port refuses an ID known here by another root (`Devices::members`);
         // this holds it where the members changed meanwhile, and says as
         // little of whom this machine knows.
+        // One an admin freed binds the root it comes with (#5175).
         let known = self.about_of(self.named(member.person));
-        if known.is_some_and(|known| known.root != member.root) {
+        if known.is_some_and(|known| !known.freed && known.root != member.root) {
             return Err(not_taken_in());
         }
         // By any name of theirs: the owner is not let in again by their
@@ -471,10 +553,9 @@ impl Members {
         }
         roles.insert(member.person, member.role);
         let changed = MemberChanged {
-            person: member.person,
-            role: Some(member.role),
             name: member.name,
             root: member.root,
+            ..MemberChanged::of(member.person, Some(member.role))
         };
         self.keep(machine, by, changed, roles).await
     }
@@ -498,6 +579,11 @@ impl Members {
         self.read_as(roles);
         Ok(())
     }
+}
+
+/// Why `person`, an ID no Person was ever known by here, is not found.
+fn unknown(person: PersonId) -> Refusal {
+    Refusal::not_found(format!("This machine knows no Person by {person}."))
 }
 
 /// Says `changed` in `machine`'s log, and answers the `at` the log gave
@@ -599,18 +685,18 @@ mod tests {
         let fact = |role, root: Option<&str>| MemberChanged {
             person,
             role,
-            name: None,
+            name: Some("Ann".into()),
             root: root.map(str::to_owned),
+            freed: false,
         };
-        let root_after = |facts: &[MemberChanged]| {
+        let after = |facts: &[MemberChanged]| {
             let mut about = BTreeMap::new();
             for changed in facts {
                 took(&mut about, changed, &author, 0);
             }
-            about
-                .get(&person)
-                .and_then(|about: &About| about.root.clone())
+            about.remove(&person).unwrap_or_default()
         };
+        let root_after = |facts: &[MemberChanged]| after(facts).root;
         let (member, out) = (Some(Role::Member), None);
         assert_eq!(
             root_after(&[fact(member, None), fact(member, Some("k"))]),
@@ -622,18 +708,33 @@ mod tests {
         assert_eq!(root_after(&again), None);
         let away = [fact(member, Some("k")), fact(out, None)];
         assert_eq!(root_after(&away).as_deref(), Some("k"));
+
+        // Freed by an admin, it keeps that root, and the name, until the
+        // next who comes in by it says theirs, for good again (#5175).
+        let freed = MemberChanged {
+            name: None,
+            freed: true,
+            ..fact(out, None)
+        };
+        let [in_as_k, gone] = away;
+        let mut facts = vec![in_as_k, gone, freed];
+        let kept = after(&facts);
+        assert!(kept.freed && kept.since.is_none());
+        let known = (kept.root.as_deref(), kept.name.as_deref());
+        assert_eq!(known, (Some("k"), Some("Ann")));
+        facts.push(fact(member, Some("j")));
+        let kept = after(&facts);
+        assert!(!kept.freed);
+        assert_eq!(kept.root.as_deref(), Some("j"));
+        facts.extend([fact(out, None), fact(member, Some("k"))]);
+        assert_eq!(root_after(&facts).as_deref(), Some("j"));
     }
 
     /// Its readers name its kind by [`MEMBER_CHANGED`]: the kind its
     /// declaration writes.
     #[test]
     fn its_readers_name_the_kind_it_writes() {
-        let changed = MembersFact::Changed(MemberChanged {
-            person: PersonId::new(),
-            role: None,
-            name: None,
-            root: None,
-        });
+        let changed = MembersFact::Changed(MemberChanged::of(PersonId::new(), None));
         let said = serde_json::to_value(changed).unwrap();
         assert_eq!(said["kind"], MEMBER_CHANGED);
     }
@@ -643,7 +744,8 @@ mod tests {
     /// passes over what it does not know, so the member keeps their role
     /// there (#2864), and their name on one that knows names, as a newer
     /// log does after a downgrade or a restore (#2771). Each `Before` is
-    /// that engine's, copied as it was.
+    /// that engine's, copied as it was. One that frees an ID (#5175) reads
+    /// as the Person out, as they were: that engine keeps the first root.
     #[test]
     fn an_older_engine_reads_a_member_with_a_name_and_a_root() {
         #[derive(Deserialize)]
@@ -664,6 +766,7 @@ mod tests {
             role,
             name: name.clone(),
             root: Some("host key".into()),
+            freed: true,
         };
         let payload = serde_json::to_value(&now).unwrap();
         let names: BeforeNames = serde_json::from_value(payload.clone()).unwrap();

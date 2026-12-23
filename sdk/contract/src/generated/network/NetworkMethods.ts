@@ -24,6 +24,7 @@ import type { InvitationId } from "./InvitationId";
 import type { Inviting } from "./Inviting";
 import type { Joining } from "./Joining";
 import type { KeepPhrase } from "./KeepPhrase";
+import type { LetIn } from "./LetIn";
 import type { Link } from "./Link";
 import type { Listed } from "./Listed";
 import type { Meeting } from "./Meeting";
@@ -322,6 +323,17 @@ invitation: CallMethod<InvitationId, Link>,
  * that device is in.
  */
 uninvite: CommandMethod<InvitationId, null>, 
+/**
+ * Lets in, by the invitation told by `id`, the device it was
+ * refused by as this machine knows its `person` by another
+ * network (`claimed` in `network.list`), once it asks again: a
+ * Person who set their Banda up anew. Free the ID first
+ * (`members.free`). By that invitation alone: that ID from any
+ * other network, or by another invitation, is refused as before.
+ * Refused while a member has the ID, and where the invitation was
+ * refused for another since.
+ */
+let_in: CommandMethod<LetIn, null>, 
 /**
  * Hands a device other machines it was let in on: a machine
  * handed again is as handed now, those not handed now stay, and

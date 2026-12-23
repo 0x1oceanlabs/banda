@@ -1645,6 +1645,66 @@ async fn a_member_made_a_viewer_brings_in_no_device_by_an_invitation_made_before
     assert!(world.paired.device(device).is_none());
 }
 
+/// #5175: a Person who set their Banda up anew has their ID and another
+/// root. An admin frees the ID once they are out, and the next who comes in
+/// by it binds theirs, for good again.
+#[tokio::test]
+async fn an_id_an_admin_freed_binds_the_next_root_and_no_member_s_or_the_owner_s_is_freed() {
+    use banda_kernel::access::Role;
+    let world = world().await;
+    let ann = PersonId::new();
+    let by_root = |root: &str| NewMember {
+        person: ann,
+        role: Role::Member,
+        name: Some("Ann".into()),
+        root: Some(root.into()),
+    };
+    let frees = async |by: PersonId, person: PersonId| {
+        let command = Some(banda_kernel::CommandId::new());
+        let params = json!({ "person": person });
+        let by = banda_kernel::Participant::Person(by);
+        (world.kernel.call(by, "members.free", None, command, params)).await
+    };
+    let known = async |person: PersonId| {
+        let owner = banda_kernel::Participant::Person(world.owner);
+        let params = json!({ "person": person });
+        (world
+            .kernel
+            .call(owner, "members.known", None, None, params))
+        .await
+    };
+    let code = |refused: Result<Value, banda_kernel::Refusal>| refused.unwrap_err().code;
+    use banda_kernel::Code;
+
+    assert_eq!(code(known(ann).await), Code::NotFound);
+    assert_eq!(code(frees(world.owner, ann).await), Code::NotFound);
+    let (_, paired) = invited(&world, &key(), world.owner, Some(by_root("her first"))).await;
+    assert_eq!(paired["type"], "paired", "{paired}");
+    assert_eq!(
+        known(ann).await.unwrap(),
+        json!({ "name": "Ann", "member": true })
+    );
+    assert_eq!(known(world.owner).await.unwrap()["owner"], true);
+    // A member's now, the owner's, and by one who is no admin.
+    assert_eq!(code(frees(world.owner, ann).await), Code::Conflict);
+    assert_eq!(code(frees(world.owner, world.owner).await), Code::Forbidden);
+    assert_eq!(code(frees(ann, ann).await), Code::Forbidden);
+
+    take_out(&world, ann).await;
+    assert_eq!(known(ann).await.unwrap(), json!({ "name": "Ann" }));
+    let (_, refused) = invited(&world, &key(), world.owner, Some(by_root("her second"))).await;
+    assert_eq!(refused["reason"]["code"], "forbidden", "{refused}");
+    // Freed twice as once.
+    for _ in 0..2 {
+        frees(world.owner, ann).await.unwrap();
+    }
+    let (_, paired) = invited(&world, &key(), world.owner, Some(by_root("her second"))).await;
+    assert_eq!(paired["type"], "paired", "{paired}");
+    take_out(&world, ann).await;
+    let (_, refused) = invited(&world, &key(), world.owner, Some(by_root("her first"))).await;
+    assert_eq!(refused["reason"]["code"], "forbidden", "{refused}");
+}
+
 #[tokio::test]
 async fn a_member_made_a_viewer_hears_no_more_what_a_viewer_may_not_open() {
     use banda_kernel::access::Role;

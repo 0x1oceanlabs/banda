@@ -32,6 +32,10 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 /// The newest protocol this build speaks.
 const PROTOCOL: u32 = banda_kernel::devices::PROTOCOLS.max;
 
+/// What the door says to each network it does not take (#2771).
+#[cfg(unix)]
+const NETWORK_UNREAD: &str = "This device's network could not be read. Ask who invited you to look at the invitation, or to make a new one.";
+
 /// An engine of the test's own, as a window starts one, and its places.
 struct Engine {
     dir: tempfile::TempDir,
@@ -2206,6 +2210,78 @@ async fn a_members_device_is_refused_at_the_networks_other_machines() {
     assert!(!listed(&mac).contains(&public(&phone)));
 }
 
+/// A Person's own machine, and a laptop of theirs that is in its network
+/// and asks at another machine's door (#2771).
+#[cfg(unix)]
+struct Hers {
+    machine: Engine,
+    laptop: Ed25519KeyPair,
+    /// The laptop's session on her machine.
+    own: Socket,
+}
+
+#[cfg(unix)]
+impl Hers {
+    /// A machine just set up, of the Person `person`, as one restored or
+    /// begun anew by them has their ID and a host key of its own.
+    async fn set_up(person: &Value) -> Hers {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let owner = json!({ "person": person }).to_string();
+        std::fs::write(state.join("owner.json"), owner).unwrap();
+        let (machine, laptop) = (Engine::start_served_in(dir), key());
+        let add = json!({
+            "key": public(&laptop), "name": "Ann's laptop", "kind": "browser", "origin": BROWSER,
+        })
+        .to_string();
+        let device = machine.banda(&["call", "network.add", "--params", &add])["ok"].clone();
+        let (own, welcome) =
+            come_in_from(machine.door(), &device["id"], &laptop, Some(BROWSER)).await;
+        assert_eq!(welcome["type"], "welcome", "{welcome}");
+        Hers {
+            machine,
+            laptop,
+            own,
+        }
+    }
+
+    /// Her laptop asks at `engine`'s door by the invitation of `secret`,
+    /// and her machine is asked for its word on the challenge the door
+    /// gave.
+    async fn asks(&mut self, engine: &Engine, secret: &str) -> (Socket, Value) {
+        let holds = |nonce: &str| proof(secret, nonce, &self.laptop);
+        let (socket, challenge, asked) = ask_bringing(
+            engine.door(),
+            &self.laptop,
+            "Ann's laptop",
+            Some(&holds),
+            true,
+        )
+        .await;
+        assert_eq!(asked["network"], true, "{asked}");
+        let at = json!({ "nonce": challenge["nonce"], "host_key": challenge["host_key"] });
+        let vouch = json!({ "type": "call", "id": 1, "method": "network.vouch", "params": at });
+        let vouched = called(&mut self.own, vouch).await;
+        assert!(vouched["ok"]["sig"].is_string(), "{vouched}");
+        (socket, vouched["ok"].clone())
+    }
+
+    /// What `engine`'s door says once her laptop brought its network by
+    /// the invitation of `secret`.
+    async fn comes_in(&mut self, engine: &Engine, secret: &str) -> Value {
+        let (mut socket, fresh) = self.asks(engine, secret).await;
+        brings(&mut socket, &fresh).await
+    }
+}
+
+/// What the door says to `brought`, a network a device brings.
+#[cfg(unix)]
+async fn brings(socket: &mut Socket, brought: &Value) -> Value {
+    say(socket, json!({ "type": "network", "brought": brought })).await;
+    next(socket).await
+}
+
 /// #2771: a member's device that brings its own Banda's network comes in
 /// as the Person she is there, once her own machine says of this very
 /// connection that the device is hers now, at a door that asks. Her log alone, or a word her
@@ -2213,14 +2289,9 @@ async fn a_members_device_is_refused_at_the_networks_other_machines() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_comes_in_as_herself_by_her_own_machine_s_fresh_word() {
-    let (engine, hers) = (Engine::start_asking(), Engine::start_served());
-    let laptop = key();
-    let add = json!({
-        "key": public(&laptop), "name": "Ann's laptop", "kind": "browser", "origin": BROWSER,
-    });
-    let device = hers.banda(&["call", "network.add", "--params", &add.to_string()])["ok"].clone();
-    let (mut own, welcome) = come_in_from(hers.door(), &device["id"], &laptop, Some(BROWSER)).await;
-    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let engine = Engine::start_asking();
+    let ann = json!(banda_kernel::PersonId::new());
+    let mut hers = Hers::set_up(&ann).await;
     let made = engine.banda(&[
         "call",
         "network.invite",
@@ -2228,41 +2299,20 @@ async fn a_member_comes_in_as_herself_by_her_own_machine_s_fresh_word() {
         r#"{"role":"member","name":"Ann"}"#,
     ]);
     let secret = secret_of(&engine, &made);
-    // The device asks at the door, and her machine is asked for its word
-    // on the challenge the door gave.
-    let mut asks = async || {
-        let holds = |nonce: &str| proof(&secret, nonce, &laptop);
-        let (socket, challenge, asked) =
-            ask_bringing(engine.door(), &laptop, "Ann's laptop", Some(&holds), true).await;
-        assert_eq!(asked["network"], true, "{asked}");
-        let at = json!({ "nonce": challenge["nonce"], "host_key": challenge["host_key"] });
-        let vouch = json!({ "type": "call", "id": 1, "method": "network.vouch", "params": at });
-        let vouched = called(&mut own, vouch).await;
-        assert!(vouched["ok"]["sig"].is_string(), "{vouched}");
-        (socket, vouched["ok"].clone())
-    };
-    let brings = async |socket: &mut Socket, brought: &Value| {
-        let network = json!({ "type": "network", "brought": brought });
-        say(socket, network).await;
-        next(socket).await
-    };
-    let unread = "This device's network could not be read: ask for a new invitation.";
 
-    let (mut socket, earlier) = asks().await;
+    let (mut socket, earlier) = hers.asks(&engine, &secret).await;
     let alone = json!({ "entries": earlier["entries"] });
     let refused = brings(&mut socket, &alone).await;
-    assert_eq!(refused["reason"]["message"], unread, "{refused}");
-    let (mut socket, fresh) = asks().await;
+    assert_eq!(refused["reason"]["message"], NETWORK_UNREAD, "{refused}");
+    let (mut socket, fresh) = hers.asks(&engine, &secret).await;
     let refused = brings(&mut socket, &earlier).await;
-    assert_eq!(refused["reason"]["message"], unread, "{refused}");
+    assert_eq!(refused["reason"]["message"], NETWORK_UNREAD, "{refused}");
     assert_ne!(fresh["sig"], earlier["sig"]);
     let members = || engine.banda(&["call", "members.list"])["ok"].clone();
     assert_eq!(members().as_array().unwrap().len(), 1, "no one came in");
 
-    let (mut socket, fresh) = asks().await;
-    let paired = brings(&mut socket, &fresh).await;
+    let paired = hers.comes_in(&engine, &secret).await;
     assert_eq!(paired["type"], "paired", "{paired}");
-    let ann = hers.banda(&["call", "members.list"])["ok"][0]["person"].clone();
     let members = members();
     let came = members.as_array().unwrap().iter();
     let member = came.clone().find(|one| one["role"] == "member").unwrap();
@@ -2270,8 +2320,64 @@ async fn a_member_comes_in_as_herself_by_her_own_machine_s_fresh_word() {
 
     // A program on her machine is no device: it is given no word.
     let at = json!({ "nonce": public(&key()), "host_key": engine.host_key() }).to_string();
-    let refused = hers.refused(&["call", "network.vouch", "--params", &at]);
+    let refused = (hers.machine).refused(&["call", "network.vouch", "--params", &at]);
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+}
+
+/// #5175: a Person whose ID this machine knows by another network is
+/// refused, and an admin reads it on the invitation: once they free the ID
+/// and let the device in, it comes in by that same invitation as that
+/// Person, and the network from before no more. By another invitation the
+/// ID stays shut, freed or not.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_admin_lets_a_person_in_anew_by_the_invitation_they_were_refused_by() {
+    let engine = Engine::start_asking();
+    let ann = json!(banda_kernel::PersonId::new());
+    let (mut first, mut anew) = (Hers::set_up(&ann).await, Hers::set_up(&ann).await);
+    let asks = |method: &str, params: Value| {
+        engine.banda(&["call", method, "--params", &params.to_string()])["ok"].clone()
+    };
+    let invite = || {
+        let made = engine.banda(&[
+            "call",
+            "network.invite",
+            "--params",
+            r#"{"role":"member","name":"Ann"}"#,
+        ]);
+        (made["ok"]["id"].clone(), secret_of(&engine, &made))
+    };
+    let unread = |refused: &Value| {
+        assert_eq!(refused["reason"]["message"], NETWORK_UNREAD, "{refused}");
+    };
+
+    let (_, secret) = invite();
+    let paired = first.comes_in(&engine, &secret).await;
+    assert_eq!(paired["type"], "paired", "{paired}");
+    let out = json!({ "person": ann });
+    asks("members.remove", out.clone());
+
+    let (id, secret) = invite();
+    unread(&anew.comes_in(&engine, &secret).await);
+    let claimed = json!([{ "invitation": id, "person": ann }]);
+    assert_eq!(asks("network.list", json!({}))["claimed"], claimed);
+    assert_eq!(asks("members.known", out.clone()), json!({ "name": "Ann" }));
+    asks("members.free", out.clone());
+    unread(&anew.comes_in(&engine, &secret).await);
+    let (_, another) = invite();
+    unread(&anew.comes_in(&engine, &another).await);
+    asks("network.let_in", json!({ "id": id, "person": ann }));
+    let paired = anew.comes_in(&engine, &secret).await;
+    assert_eq!(paired["type"], "paired", "{paired}");
+    let members = asks("members.list", json!({}));
+    let came = members.as_array().unwrap().iter();
+    let member = came.clone().find(|one| one["role"] == "member").unwrap();
+    assert_eq!(member["person"], ann, "{members}");
+
+    // Her ID is the new network's now.
+    asks("members.remove", out);
+    let (_, secret) = invite();
+    unread(&first.comes_in(&engine, &secret).await);
 }
 
 /// What `engine`'s machine is called, as its refusals name it.

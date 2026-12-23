@@ -531,7 +531,7 @@ impl Members {
         // The network's own is first, and its machines say the owner by it:
         // theirs also where a member had it once.
         let owners = place.is_some_and(|place| {
-            !self.read().contains_key(&person) && (place == 0 || !self.known(person))
+            !self.read().contains_key(&person) && (place == 0 || !self.knows(person))
         });
         if owners { self.owner } else { person }
     }
@@ -601,7 +601,7 @@ impl Members {
     }
 
     /// Whether the facts say anything of `person`, a member now or before.
-    fn known(&self, person: PersonId) -> bool {
+    fn knows(&self, person: PersonId) -> bool {
         (self.about.read())
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .contains_key(&person)

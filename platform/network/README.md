@@ -249,9 +249,17 @@ the log with its one reader (`Log::brought`), and takes neither without
 the other (`vouching::said`): the network's Person is the member's ID,
 and the host key that signed its first entry their root. This machine
 must know that ID by no other root, a member's now or before
-(`Devices::members`).
+(`Devices::members`). One it knows by another, as of a Person who set
+their Banda up anew, is refused, and its invitation keeps that ID and
+root (`network.list`'s `claimed`): the admin who made it reads so in its
+dialog, frees the ID (`members.free`) and lets that network in
+(`network.let_in`), by that invitation alone and until its time is out
+(#5175). The kernel's word and the invitation's are both needed, so a
+freed ID comes in by no other invitation.
 However a network is refused, the device hears one sentence that names
-no one, and the third refused spends the invitation. A device that
+no one, and the third refused spends the invitation. One that
+waits for an admin is none of the three; another such before it is let in
+spends the invitation, as nobody could tell the two apart. A device that
 brings none, a browser or a phone, comes in as a Person new here, by an
 ID the module makes, as before. **That reading is built and off**: a door
 asks for a network from protocol 4 (`vouching::asked_for`), and every

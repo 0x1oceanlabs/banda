@@ -806,3 +806,142 @@ test("the owner with no name yet names themselves in the first member's invitati
   ])
   expect(dialog.getAttribute("data-invite")).toBe("made")
 })
+
+test("a member's invitation opened by a device whose ID the machine knows by another Banda asks the admin, who reads the name it was known by and whose its record will be before letting it in, or keeps it out (#5175)", async () => {
+  vi.useFakeTimers({
+    toFake: ["setInterval", "clearInterval", "Date"],
+  })
+  const asked: [string, object][] = []
+  let known: object = { name: "Bob", member: true }
+  let refuse = true
+  const command = vi.fn(async (method: string, params: object) => {
+    asked.push([method, params])
+    if (method === "network.invite")
+      return {
+        secret: "s".repeat(43),
+        host_key: "h".repeat(43),
+        id: "invitation-1",
+        until: Date.now() + 60_000,
+        links: [LINK],
+      }
+    if (method === "network.let_in" && refuse) {
+      refuse = false
+      throw new Refused({ code: "forbidden", message: "Not let in." })
+    }
+    return null
+  })
+  const claimed: object[] = []
+  const devices: PairedDevice[] = []
+  const invited: Used[] = []
+  const call = vi.fn(async (method: string) =>
+    method === "members.known"
+      ? known
+      : { devices, invited, claimed: [...claimed], doors: [] }
+  )
+  const closed = vi.fn()
+  await shown(
+    <InviteDialog
+      at={{ engine: { command, call } as unknown as Engine, name: "team" }}
+      others={[]}
+      member
+      onClose={closed}
+    />
+  )
+  const dialog = document.querySelector("[data-invite]")!
+  const button = (name: string) =>
+    [...document.querySelectorAll("button")].find(
+      (one) => one.textContent === name
+    )
+  await act(async () => {
+    const field = dialog.querySelector("input")!
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )!.set!.call(field, "Ann")
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => button("Make a link")!.click())
+  await tick(0)
+
+  // Another invitation's is not this one's to decide; the owner's ID is
+  // no one's to give.
+  claimed.push({ invitation: "invitation-0", person: "p" })
+  await tick(2000)
+  expect(dialog.querySelector("[data-claimed]")).toBeNull()
+  claimed.push({ invitation: "invitation-1", person: "p" })
+  known = { owner: true }
+  await tick(2000)
+  expect(dialog.querySelector("[data-claimed]")).toBeNull()
+
+  // A member has the ID: they go first, and nothing is offered.
+  known = { name: "Bob", member: true }
+  await tick(2000)
+  expect(dialog.textContent).toContain(
+    "Bob is a member of team. This device says it is Bob's, but with a different Banda than before."
+  )
+  expect(dialog.textContent).toContain("remove that member first")
+  expect(button("Let in as Ann")).toBeUndefined()
+
+  // Out: the name the machine knew the ID by, and whose the record will be.
+  known = { name: "Bob" }
+  await tick(2000)
+  expect(dialog.textContent).toContain(
+    "Bob was a member of team. This device says it is Bob's, but with a different Banda than before."
+  )
+  expect(dialog.textContent).toContain(
+    "Let it in as Ann only if Ann told you this device is theirs."
+  )
+  expect(dialog.textContent).toContain(
+    "This device will have all that was done on team as Bob."
+  )
+  expect(dialog.textContent).not.toContain(LINK)
+  // It came in place of "Done" as the member was removed, and takes no
+  // click meant for that.
+  expect(button("Let in as Ann")!.disabled).toBe(true)
+  await tick(1000)
+  expect(button("Let in as Ann")!.disabled).toBe(false)
+  known = { name: "Ann" }
+  await tick(1000)
+  expect(dialog.textContent).toContain("told you they set Banda up again.")
+  expect(button("Let in as Ann")!.disabled).toBe(true)
+
+  // The machine says it waits no more, as where the invitation was spent.
+  const [, waits] = claimed.splice(0)
+  await tick(2000)
+  expect(button("Let in as Ann")).toBeUndefined()
+  claimed.push(waits!)
+  await tick(2000)
+
+  // A click that was on its way as the button came lets no one in.
+  asked.splice(0)
+  await act(async () => button("Let in as Ann")!.click())
+  await tick(0)
+  expect(asked).toEqual([])
+  await tick(1000)
+
+  // Refused: it is said, and asked again; then the link lets them in.
+  await act(async () => button("Let in as Ann")!.click())
+  await tick(0)
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
+    "Not let in."
+  )
+  asked.splice(0)
+  await act(async () => button("Let in as Ann")!.click())
+  await tick(0)
+  expect(asked).toEqual([
+    ["members.free", { person: "p" }],
+    ["network.let_in", { id: "invitation-1", person: "p" }],
+  ])
+  expect(dialog.textContent).toContain("Ask Ann to try again.")
+  expect(dialog.textContent).toContain(LINK)
+  expect(closed).not.toHaveBeenCalled()
+
+  // The link is asked for no more once they came in.
+  const device = "laptop" as PairedDevice["id"]
+  devices.push({ ...PHONE, id: device, person: "p" })
+  invited.push({ invitation: "invitation-1", device })
+  await tick(2000)
+  expect(dialog.textContent).toContain("Ann joined team as member.")
+  expect(dialog.textContent).not.toContain("try again")
+  expect(button("Done")).toBeDefined()
+})

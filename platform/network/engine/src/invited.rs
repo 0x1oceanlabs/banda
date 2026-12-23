@@ -11,6 +11,10 @@ mod link;
 mod network;
 mod used;
 
+pub(crate) use network::Persons;
+pub use network::{Claimed, LetIn};
+pub use used::Used;
+
 /// A device `network.add` pairs: by its key, as the Person or a program
 /// names it.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
@@ -98,10 +102,8 @@ pub(super) struct Invited {
     /// That device came in by its own key, so it heard it is paired: its
     /// pass is told no more.
     pub(super) answered: bool,
-    /// Whether a device that asks by it may bring its network now, one at
-    /// a time; and how many were refused (`invited/network.rs`).
-    pub(super) brings: bool,
-    pub(super) refused: u8,
+    /// What it keeps of the networks devices bring by it.
+    network: network::Networks,
 }
 
 impl Holds {
@@ -279,8 +281,7 @@ impl Paired {
             used_by: None,
             device: None,
             answered: false,
-            brings: false,
-            refused: 0,
+            network: network::Networks::default(),
         });
         drop(invitations);
         self.invitations_changed();
@@ -332,7 +333,7 @@ impl Paired {
             return Err(used_up());
         }
         // Whoever asks is told to come again, and holds nothing.
-        if one.brings {
+        if one.network.coming {
             return Err(network::busy());
         }
         if one.used_by.as_deref().is_some_and(|used| used != key) {
@@ -1125,6 +1126,107 @@ mod tests {
         let refused = comes(10, &secret, Some(Some(entries))).await.unwrap_err();
         assert_eq!(refused.code, banda_kernel::Code::Conflict);
         assert_eq!(paired.0.members_devices.lock().unwrap().len(), kept);
+    }
+
+    /// #5175: a network whose ID this machine knows by another root waits
+    /// for an admin, and comes in by its own invitation alone once let in:
+    /// not by another, nor a third network with that ID by this one, nor
+    /// while a member has the ID. Asked again meanwhile, it does not spend
+    /// the invitation.
+    #[tokio::test]
+    async fn an_admin_lets_in_a_network_this_machine_knows_the_id_of_by_that_invitation_alone() {
+        use crate::tests::{asking, holding};
+        let state = tempfile::tempdir().unwrap();
+        let (owner, ann) = (PersonId::new(), PersonId::new());
+        let paired = Paired::open(state.path(), owner).unwrap();
+        let invite = || {
+            let role = Some(Role::Member);
+            let made = paired.invite(None, owner, role, Some("Ann".into()));
+            let (id, secret, _) = made.unwrap();
+            (id, secret)
+        };
+        let comes = async |byte: u8, secret: &str, network: &Value| {
+            let code = format!("AAAA-{byte:04}");
+            let asked = paired.ask(holding(asking(byte, "Laptop", &code), secret));
+            let asked = asked?;
+            asked.network.unwrap().send(Some(network.clone())).unwrap();
+            asked.answer.await.unwrap()
+        };
+        let knows = |member: bool| {
+            let members = [owner].into_iter().chain(member.then_some(ann)).collect();
+            let roots = [(ann, Some("her first".to_owned())), (owner, None)].into();
+            banda_kernel::devices::Devices::members(&paired, &members, &roots);
+        };
+        let refused = |came: Result<Came, Refusal>| {
+            assert_eq!(came.unwrap_err().message, network::NETWORK_UNREAD)
+        };
+        knows(false);
+        let (id, secret) = invite();
+        let lets_in = |person: PersonId| {
+            let id = id.clone();
+            paired.let_in(LetIn { id, person })
+        };
+        let (hers, root) = her_network(ann, 1, &paired);
+        assert_eq!(
+            lets_in(ann).unwrap_err().code,
+            banda_kernel::Code::Conflict,
+            "no one waits yet"
+        );
+        for _ in 0..5 {
+            refused(comes(1, &secret, &hers).await);
+        }
+        let claimed = || {
+            let of = |one: network::Claimed| (one.invitation, one.person);
+            paired.claimed().into_iter().map(of).collect::<Vec<_>>()
+        };
+        assert_eq!(claimed(), [(id.clone(), ann)]);
+        // The owner's own is nobody's to let in, and hides no other.
+        let (another, elsewhere) = invite();
+        refused(comes(1, &elsewhere, &hers).await);
+        let (owners, _) = her_network(owner, 3, &paired);
+        refused(comes(3, &elsewhere, &owners).await);
+        assert_eq!(claimed(), [(id.clone(), ann), (another.clone(), ann)]);
+        assert!(lets_in(owner).is_err(), "another than waits");
+
+        knows(true);
+        let taken = lets_in(ann).unwrap_err();
+        assert_eq!(taken.code, banda_kernel::Code::Conflict);
+        knows(false);
+        lets_in(ann).unwrap();
+        assert_eq!(claimed(), [(another, ann)], "it waits for no admin now");
+        // Another network with her ID, by this one; and hers by another.
+        let (other, _) = her_network(ann, 2, &paired);
+        refused(comes(2, &secret, &other).await);
+        refused(comes(1, &elsewhere, &hers).await);
+        // Someone became a member by that ID since.
+        knows(true);
+        refused(comes(1, &secret, &hers).await);
+        knows(false);
+
+        let member = comes(1, &secret, &hers).await.unwrap().member.unwrap();
+        assert_eq!((member.person, member.root), (ann, Some(root)));
+        assert!(lets_in(ann).is_err(), "used");
+
+        // Two that did not read before hers do not spend it with her; a
+        // second network with an ID known here does, as an admin could not
+        // tell whom they let in.
+        let (third, secret) = invite();
+        for _ in 0..2 {
+            refused(comes(4, &secret, &serde_json::json!({})).await);
+        }
+        let (again, _) = her_network(ann, 5, &paired);
+        refused(comes(5, &secret, &again).await);
+        assert_eq!(claimed().last(), Some(&(third.clone(), ann)));
+        refused(comes(2, &secret, &other).await);
+        assert!(claimed().iter().all(|(id, _)| *id != third));
+        assert!(
+            paired
+                .let_in(LetIn {
+                    id: third,
+                    person: ann
+                })
+                .is_err()
+        );
     }
 
     /// One invitation lets in one member, whatever comes on however many

@@ -15,4 +15,10 @@ import type { Role } from "./Role";
  *
  * [`Members::judge`]: crate::access::Members::judge
  */
-export type MemberChanged = { person: PersonId, role: Role | null, name?: string, root?: string, };
+export type MemberChanged = { person: PersonId, role: Role | null, name?: string, root?: string, 
+/**
+ * An admin freed the ID, no member's now, of its root (#5175): the
+ * next fact that makes a member of it says its root anew. An engine
+ * from before passes over it, and keeps the first root.
+ */
+freed?: boolean, };

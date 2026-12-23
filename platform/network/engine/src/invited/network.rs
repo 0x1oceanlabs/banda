@@ -1,6 +1,8 @@
 //! The network a member's device brings by its invitation (#2771), one at
 //! a time: vouched for and read whole, it says who she is here; the third
-//! one refused spends the invitation.
+//! one refused spends the invitation. One whose ID this machine knows by
+//! another network is refused too, and an admin may let it in by that
+//! invitation alone (#5175).
 
 use super::*;
 use crate::vouching;
@@ -12,11 +14,76 @@ const REFUSED_MOST: u8 = 3;
 /// What a device hears whose network the door could not take, however it
 /// failed: as for an ID this machine knows by another network, so the
 /// words never say whom it knows (#2771).
-pub(super) const NETWORK_UNREAD: &str =
-    "This device's network could not be read: ask for a new invitation.";
+pub(super) const NETWORK_UNREAD: &str = "This device's network could not be read. Ask who invited you to look at the invitation, or to make a new one.";
 
 fn unread() -> Refusal {
     Refusal::forbidden(NETWORK_UNREAD)
+}
+
+/// The members by every name, and every ID the machine knows a Person by,
+/// with the root of the network that brought them.
+#[derive(Default)]
+pub(crate) struct Persons {
+    pub(crate) members: BTreeSet<PersonId>,
+    pub(crate) roots: BTreeMap<PersonId, Option<String>>,
+}
+
+/// What an invitation keeps of the networks devices bring by it.
+#[derive(Default)]
+pub(super) struct Networks {
+    /// One is on its way: one at a time.
+    pub(super) coming: bool,
+    /// How many were refused.
+    refused: u8,
+    /// The first of an ID this machine knows by another root, for an admin
+    /// to let in.
+    claims: Option<Claims>,
+}
+
+/// The network an invitation was refused for as this machine knows its ID
+/// by another root, or by none (#5175).
+struct Claims {
+    person: PersonId,
+    root: String,
+    /// An admin lets it in, by this invitation alone: that ID from another
+    /// network, or by another invitation, is refused as before.
+    let_in: bool,
+}
+
+/// Who a device is by the network it brought.
+struct Brought {
+    person: PersonId,
+    root: String,
+    /// This machine knows the ID by another root, or by none.
+    other: bool,
+    /// A member has the ID now.
+    member: bool,
+    /// It is the owner's own network, which comes in as no member.
+    owner: bool,
+}
+
+/// Which network to let in by an invitation: `claimed` in `network.list`
+/// says both.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct LetIn {
+    /// The invitation, by its `id`.
+    pub(super) id: String,
+    /// The ID of the network it was refused for, as the admin read it.
+    pub(super) person: PersonId,
+}
+
+/// An invitation a device was refused by, as this machine knows the ID its
+/// network has by another network: it waits for an admin to let that
+/// device in (`network.let_in`) or to drop it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Claimed {
+    /// The invitation, by its `id`.
+    pub(crate) invitation: String,
+    /// The ID the device's network has: `members.known` says the name this
+    /// machine knew it by, which may be another Person's.
+    pub(crate) person: PersonId,
 }
 
 /// Why a device waits while another connection may bring a network.
@@ -37,10 +104,10 @@ impl Paired {
         let mut invitations = self.0.invitations.lock().unwrap();
         let one = invitations.iter_mut().find(|one| one.id == id);
         let one = one.filter(|one| one.device.is_none()).ok_or_else(used_up)?;
-        if one.brings {
+        if one.network.coming {
             return Err(busy());
         }
-        one.brings = true;
+        one.network.coming = true;
         Ok(())
     }
 
@@ -49,7 +116,7 @@ impl Paired {
     /// `nonce`: none where the device brings none, and the Person and root
     /// its network says where the door takes it ([`Paired::whose`]).
     /// Refused where it does not or it did not come, and the invitation
-    /// waits for a device again or is spent.
+    /// waits for a device again or is spent ([`Invited::came_as`]).
     pub(super) async fn who_comes(
         &self,
         brought: Option<oneshot::Receiver<Option<Value>>>,
@@ -72,16 +139,12 @@ impl Paired {
             }
         };
         let mut invitations = self.0.invitations.lock().unwrap();
-        if let Some(one) = invitations.iter_mut().find(|one| one.id == id) {
-            one.brings = false;
-            if let Err(why) = &who {
-                // Not a member's, told so, nor a read that broke here.
-                one.refused += u8::from(why.code == banda_kernel::Code::Forbidden);
-                one.reopen(key);
-            }
-        }
+        let who = match invitations.iter_mut().find(|one| one.id == id) {
+            Some(one) => one.came_as(who, key),
+            None => who.and(Err(used_up())),
+        };
         drop(invitations);
-        self.drop_invitations(|one| one.refused >= REFUSED_MOST);
+        self.drop_invitations(|one| one.network.refused >= REFUSED_MOST);
         who
     }
 
@@ -89,23 +152,137 @@ impl Paired {
     /// that network is, and its root, the host key that signed its first
     /// entry, where a machine of it vouches for `key` on this connection
     /// ([`vouching::said`], #2771). Refused in the same words where none
-    /// does, where it does not read, or where this machine knows that ID,
-    /// a member's now or before, by another root or by none. One by the
-    /// same root who is a member now is told so, before anything is kept
-    /// under their ID: their other devices come by an invitation of their
-    /// own.
-    fn whose(&self, network: Value, nonce: &str, key: &str) -> Result<(PersonId, String), Refusal> {
+    /// does or it does not read; whether this machine knows that ID, a
+    /// member's now or before, by another root or by none, is said back.
+    /// One by the same root who is a member now is told so, before anything
+    /// is kept under their ID: their other devices come by an invitation of
+    /// their own.
+    fn whose(&self, network: Value, nonce: &str, key: &str) -> Result<Brought, Refusal> {
         let said = vouching::said(network, nonce, &self.host_key_text(), key);
         let (person, root) = said.ok_or_else(unread)?;
         let known = self.0.persons.lock().unwrap();
-        if (known.roots.get(&person)).is_some_and(|held| held.as_ref() != Some(&root)) {
-            return Err(unread());
-        }
-        if known.members.contains(&person) {
+        let other = (known.roots.get(&person)).is_some_and(|held| held.as_ref() != Some(&root));
+        let member = known.members.contains(&person);
+        if member && !other {
             return Err(Refusal::conflict(format!(
                 "{person} is a member of this machine already."
             )));
         }
-        Ok((person, root))
+        Ok(Brought {
+            person,
+            root,
+            other,
+            member,
+            // A former member's own ID that the owner goes by on another
+            // machine is not the owner's here, as the kernel has it.
+            owner: person == self.0.owner || member && self.0.owners.borrow().contains(&person),
+        })
+    }
+
+    /// The invitations that wait for an admin to let their device in.
+    pub(crate) fn claimed(&self) -> Vec<Claimed> {
+        let now = now_ms();
+        let invitations = self.0.invitations.lock().unwrap();
+        let waits = |one: &Invited| {
+            let claims = one.network.claims.as_ref()?;
+            (!claims.let_in && one.waits(now)).then(|| Claimed {
+                invitation: one.id.clone(),
+                person: claims.person,
+            })
+        };
+        invitations.iter().filter_map(waits).collect()
+    }
+
+    /// Has the invitation told by `id` let in the network of `person` it
+    /// keeps ([`Claims`]) as its device asks again. Refused
+    /// where it waits no more or for none of theirs, and while a member has
+    /// that ID: the kernel binds it to another root only once an admin
+    /// freed it (`members.free`).
+    pub(super) fn let_in(&self, LetIn { id, person }: LetIn) -> Result<(), Refusal> {
+        let member = self.0.persons.lock().unwrap().members.contains(&person);
+        let now = now_ms();
+        let mut invitations = self.0.invitations.lock().unwrap();
+        let one = (invitations.iter_mut()).find(|one| one.id == id && one.waits(now));
+        let claims = one.ok_or_else(used_up)?.network.claims.as_mut();
+        let claims = claims.filter(|claims| claims.person == person);
+        let claims = claims.ok_or_else(|| {
+            Refusal::conflict("No device of that Person waits to be let in by this invitation.")
+        })?;
+        if member {
+            return Err(Refusal::conflict(format!(
+                "{person} is a member of this machine: take them out of it first."
+            )));
+        }
+        claims.let_in = true;
+        Ok(())
+    }
+}
+
+impl NetworkModule {
+    /// Lets in, by the invitation it asked by, the network this machine
+    /// knows the ID of by another ([`Paired::let_in`]).
+    pub(crate) async fn let_in(&self, _: Call, waits: LetIn) -> Result<(), Refusal> {
+        self.paired.let_in(waits)
+    }
+}
+
+impl Invited {
+    /// Whether it is good at `now` and has let no device in yet.
+    fn waits(&self, now: i64) -> bool {
+        self.until > now && self.device.is_none()
+    }
+
+    /// Who the device of `key` comes in as by `who`, what its network
+    /// says, and none where it brought none. One refused counts, but where
+    /// it is a member's, told so, or the read broke here, and the
+    /// invitation waits for a device again.
+    fn came_as(
+        &mut self,
+        who: Result<Option<Brought>, Refusal>,
+        key: &str,
+    ) -> Result<Option<(PersonId, String)>, Refusal> {
+        self.network.coming = false;
+        let who = match who {
+            Ok(Some(brought)) if brought.other => self.claimed_by(brought).map(Some),
+            Ok(who) => Ok(who.map(|brought| (brought.person, brought.root))),
+            Err(why) => {
+                self.network.refused += u8::from(why.code == banda_kernel::Code::Forbidden);
+                Err(why)
+            }
+        };
+        if who.is_err() {
+            self.reopen(key);
+        }
+        who
+    }
+
+    /// A network of an ID this machine knows by another root, let in where
+    /// an admin let it in and no member has that ID; else refused in the
+    /// words of one that did not read. The first is kept for an admin to
+    /// ([`Claims`]), but the owner's own: the refused count from anew then,
+    /// and it is not one of them. A second before one is let in spends the
+    /// invitation: an admin cannot tell which of two holds the link they
+    /// made.
+    fn claimed_by(&mut self, brought: Brought) -> Result<(PersonId, String), Refusal> {
+        let Brought { person, root, .. } = brought;
+        match &self.network.claims {
+            Some(kept) if kept.person == person && kept.root == root => {
+                if kept.let_in && !brought.member {
+                    return Ok((person, root));
+                }
+            }
+            _ if brought.owner => self.network.refused += 1,
+            Some(kept) if kept.let_in => self.network.refused += 1,
+            Some(_) => self.network.refused = REFUSED_MOST,
+            None => {
+                self.network.refused = 0;
+                self.network.claims = Some(Claims {
+                    person,
+                    root,
+                    let_in: false,
+                });
+            }
+        }
+        Err(unread())
     }
 }

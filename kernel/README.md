@@ -306,7 +306,12 @@ The kernel holds only what every module needs, and it names no module.
   their role, or none once out, the name an invitation gave, and the root
   of the network that brought them where their own Banda's did: the host
   key that signed its first entry (`NewMember::root`, #2771). No one
-  comes in by that ID with another root, once they are out too. A fact
+  comes in by that ID with another root, once they are out too, until an
+  admin frees it (`members.free`, #5175), a fact of its own, `freed`: the
+  next who comes in by it binds theirs. The door's port is told the first
+  root until then (`Devices::members`), so freeing alone opens nothing.
+  `members.known` says what the machine knows an ID by: the name it last
+  had, never who holds it now. A fact
   from before names neither, and an engine from before reads one that does
   as the member it was. Its author is who changed it. The kernel reads
   them through as it opens the machine's scope; a log that says none has
