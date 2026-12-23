@@ -2,6 +2,7 @@
 
 /**
  * The engine is moving: from the version it ran onto the one ready.
+ * Both are one version where the machine runs already what it is to run.
  */
 export type Moving = { from: string, to: string, 
 /**

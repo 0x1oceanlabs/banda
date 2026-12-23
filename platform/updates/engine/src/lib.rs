@@ -29,6 +29,7 @@
 pub mod daemon;
 pub mod feed;
 pub mod guard;
+mod now;
 pub mod restart;
 pub mod take;
 
@@ -37,7 +38,7 @@ use banda_kernel::{
 };
 use banda_machines::TakeUpdates;
 use feed::{Feed, Notes, Release, Which};
-use restart::{Drained, Facts, Next, Refused, Restart, Waits};
+use restart::{Drained, Facts, Next, Restart, Waits};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -799,13 +800,17 @@ impl Updates {
         }
         let bad = guard::bad(&self.0.banda.engine);
         let stale = (said.ready.as_ref()).is_some_and(|ready| bad.contains(ready));
-        let back = self.came_back_words();
+        // One chosen that did not start is chosen no more, and one chosen
+        // again after that is to be tried: what it said before is over.
+        let chosen = (said.chosen.clone()).filter(|chosen| !bad.contains(chosen));
+        let again = (self.0.came_back.get()).is_some_and(|(to, _)| chosen.as_ref() == Some(to));
+        let back = self.came_back_words().filter(|_| !again);
         self.0.state.send_modify(|state| {
             state.newest.clone_from(&said.newest);
             state.looked = said.looked;
             state.taking.clone_from(&said.taking);
             state.ready = said.ready.clone().filter(|_| !stale);
-            state.chosen.clone_from(&said.chosen);
+            state.chosen = chosen;
             if !stale {
                 state.failed = match (back, &said.failed) {
                     (Some(back), Some(failed)) => Some(format!("{back}. {failed}")),
@@ -830,6 +835,9 @@ impl Updates {
         let Some(to) = guard::came_back(&banda.engine, &banda.version, now) else {
             return;
         };
+        if guard::moved(&banda.engine).is_some_and(|m| guard::chosen_since(&banda.engine, &m)) {
+            return;
+        }
         tracing::warn!(%to, running = %banda.version, "the new engine did not start: Banda went back");
         if let Err(error) = guard::mark_bad(&banda.engine, &to) {
             tracing::warn!(%error, "the copy that did not start is not marked");
@@ -838,7 +846,9 @@ impl Updates {
         let ready = in_place(banda).filter(|ready| *ready != to);
         let _ = self.0.came_back.set((to, machine.to_owned()));
         let failed = self.came_back_words();
+        let chosen = chosen(&banda.engine);
         self.0.state.send_modify(|state| {
+            state.chosen = chosen;
             state.ready = ready;
             state.failed = failed;
         });
@@ -928,6 +938,11 @@ fn chosen(engine: &std::path::Path) -> Option<String> {
     Some(said.trim().to_owned()).filter(|said| !said.is_empty())
 }
 
+/// Drops the version the Person chose: the looks go on to the newest.
+fn drop_choice(engine: &std::path::Path) {
+    let _ = std::fs::remove_file(engine.join(CHOSEN));
+}
+
 /// Who owns Banda where `program` runs: what `package-type` beside it
 /// says, as electron-builder's packages and the AUR's write it (ADR 0086,
 /// decision 2).
@@ -1007,6 +1022,7 @@ struct TakeVersion {
 }
 
 /// The engine is moving: from the version it ran onto the one ready.
+/// Both are one version where the machine runs already what it is to run.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "updates/")]
 pub struct Moving {
@@ -1073,117 +1089,6 @@ impl Updates {
         self.choose(&version).await
     }
 
-    /// Updates this machine now (ADR 0137, decision 3), by
-    /// [`restart::now`]: what moves, and what is held until no Turn runs.
-    pub fn update_now(&self, force: bool, wait: bool) -> Result<Moving, Refusal> {
-        self.update(force, wait).map(|(moving, _)| moving)
-    }
-
-    /// What an Update has to go on now: the facts, the copy in place,
-    /// and the app's version ready with the one it runs. The app follows
-    /// the newest, not a version the Person chose.
-    fn standing<'a>(
-        &self,
-        restarting: &'a Restarting,
-    ) -> (Facts<'a>, Option<String>, Option<(String, String)>) {
-        let state = self.0.state.borrow();
-        let app = (state.app.as_ref())
-            .filter(|app| app.phase == AppPhase::Ready && state.chosen.is_none())
-            .and_then(|app| Some((app.running.clone(), app.version.clone()?)));
-        (self.facts(restarting), state.ready.clone(), app)
-    }
-
-    /// Why an Update does nothing, in words.
-    fn refusal(&self, refused: Refused) -> Refusal {
-        match refused {
-            Refused::Nothing => Refusal::conflict(format!(
-                "No other copy is ready: {} is the newest in place. banda update --check \
-                 looks for one.",
-                self.0.banda.version
-            )),
-            Refused::Never(why) => Refusal::conflict(why),
-            Refused::Working(turns) => {
-                let agents = match turns {
-                    1 => "An Agent works".to_owned(),
-                    _ => format!("{turns} Agents work"),
-                };
-                Refusal::conflict(format!(
-                    "{agents} on this machine: restarting stops them too. Nothing was \
-                     restarted: force restarts anyway."
-                ))
-            }
-        }
-    }
-
-    /// What the caller hears of an Update: the engine's move, now or
-    /// held, or the app's alone.
-    fn moving(
-        &self,
-        facts: &Facts<'_>,
-        ready: Option<String>,
-        app: Option<(String, String)>,
-    ) -> Moving {
-        let itself = matches!(facts.moves, restart::Moves::Itself);
-        let (from, to) = match (ready.filter(|_| itself), app) {
-            (Some(to), _) => (self.0.banda.version.clone(), to),
-            (None, Some(app)) => app,
-            (None, None) => unreachable!("restart::now moves the engine or the app"),
-        };
-        Moving {
-            from,
-            to,
-            held: false,
-            stops: None,
-        }
-    }
-
-    /// What an Update would do now, and how many Turns it would end,
-    /// with nothing done: what a caller asks before it asks the Person.
-    /// It refuses where there is nothing to update.
-    pub fn asks(&self) -> Result<Moving, Refusal> {
-        let Some(restarting) = &self.0.restarting else {
-            return Err(Refusal::invalid("This engine does not restart itself."));
-        };
-        let (facts, ready, app) = self.standing(restarting);
-        let stops = match restart::now(&facts, app.is_some(), false, false) {
-            Ok(_) => 0,
-            Err(Refused::Working(turns)) => turns,
-            Err(refused) => return Err(self.refusal(refused)),
-        };
-        Ok(Moving {
-            stops: Some(u32::try_from(stops).unwrap_or(u32::MAX)),
-            ..self.moving(&facts, ready, app)
-        })
-    }
-
-    /// [`Self::update_now`], and what it did.
-    fn update(&self, force: bool, wait: bool) -> Result<(Moving, restart::Does), Refusal> {
-        let Some(restarting) = &self.0.restarting else {
-            return Err(Refusal::invalid("This engine does not restart itself."));
-        };
-        let (facts, ready, app) = self.standing(restarting);
-        let does = restart::now(&facts, app.is_some(), force, wait)
-            .map_err(|refused| self.refusal(refused))?;
-        let moving = Moving {
-            held: does.held,
-            ..self.moving(&facts, ready, app)
-        };
-        // The engine first: one that cannot move after all did nothing.
-        if does.engine && self.move_now(restarting, false).is_none() {
-            return Err(Refusal::conflict("The copy ready is gone from its folder."));
-        }
-        let wants_app = does.app.then(|| banda_kernel::now_ms() + WANTS_APP_MS);
-        self.0.state.send_if_modified(|state| {
-            let changed = state.held != does.held || wants_app.is_some();
-            state.held = does.held;
-            if let Some(until) = wants_app {
-                state.wants_app = Some(until);
-            }
-            changed
-        });
-        Ok((moving, does))
-    }
-
     /// Keeps what the app said of its update. One that installs,
     /// restarted or could not is asked to restart no more.
     pub fn app_said(&self, said: AppUpdate) {
@@ -1218,7 +1123,7 @@ impl Updates {
         let version = version.to_owned();
         let engine = &self.0.banda.engine;
         if version == NEWEST {
-            let _ = std::fs::remove_file(engine.join(CHOSEN));
+            drop_choice(engine);
             // The newest copy in place waits again, not the one chosen.
             let ready = (takeable(engine).into_iter())
                 .find(|copy| feed::is_above(copy, &self.0.banda.version));
@@ -1784,6 +1689,160 @@ mod tests {
         assert_eq!(state.ready.as_deref(), Some("0.1.0-dev.11"));
         assert_eq!(state.failed, None);
         assert!(guard::bad(&machine.engine).is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_update_of_a_machine_that_runs_the_newest_says_so_and_does_nothing() {
+        let machine = machine(Moves::Itself);
+        let there = |updates: &Updates| {
+            let asked = updates.asks()?;
+            assert_eq!(asked.stops, Some(0));
+            let moving = updates.update_now(false, true)?;
+            assert_eq!((&moving.from, moving.held), (&moving.to, false));
+            Ok::<_, Refusal>(moving.to)
+        };
+        let set = |set: &dyn Fn(&mut UpdateState)| {
+            machine.updates.0.state.send_modify(|state| {
+                *state = UpdateState {
+                    running: "0.1.0-dev.10".into(),
+                    newest: Some("0.1.0-dev.10".into()),
+                    looked: Some(1),
+                    ..UpdateState::default()
+                };
+                set(state);
+            });
+        };
+        machine.turns.send_replace(1);
+        set(&|_| ());
+        assert_eq!(there(&machine.updates).unwrap(), "0.1.0-dev.10");
+        // As it just moved, before its first look (#2659).
+        let moved = |at: i64| {
+            move |state: &mut UpdateState| {
+                (state.newest, state.looked) = (None, None);
+                let from = "0.1.0-dev.9".into();
+                state.updated = Some(Updated {
+                    from,
+                    at,
+                    idle: true,
+                });
+            }
+        };
+        set(&moved(banda_kernel::now_ms()));
+        assert_eq!(there(&machine.updates).unwrap(), "0.1.0-dev.10");
+        // Its app has said nothing yet: it is asked too.
+        assert!(machine.updates.watch().borrow().wants_app.is_some());
+        // The version it runs chosen, with no look since.
+        set(&|state| {
+            (state.newest, state.looked) = (None, None);
+            state.chosen = Some("0.1.0-dev.10".into());
+        });
+        assert_eq!(there(&machine.updates).unwrap(), "0.1.0-dev.10");
+        assert_eq!(machine.updates.watch().borrow().wants_app, None);
+        // Nor does a look that failed say otherwise of it.
+        set(&|state| {
+            state.chosen = Some("0.1.0-dev.10".into());
+            state.failed = Some("GitHub answered 500".into());
+        });
+        assert!(there(&machine.updates).is_ok());
+        // An app that says it is on the engine's version is not asked.
+        set(&|state| state.app = Some(app(AppPhase::Updated)));
+        assert!(there(&machine.updates).is_ok());
+        assert_eq!(machine.updates.watch().borrow().wants_app, None);
+
+        // Where that is not known, or something is to come, it says what.
+        set(&moved(1));
+        let refused = there(&machine.updates).unwrap_err();
+        assert!(refused.message.contains("--check"), "{refused:?}");
+        set(&|state| (state.newest, state.looked) = (None, None));
+        let refused = there(&machine.updates).unwrap_err();
+        assert!(refused.message.contains("--check"), "{refused:?}");
+        set(&|state| state.failed = Some("GitHub answered 500".into()));
+        let refused = there(&machine.updates).unwrap_err();
+        assert!(
+            refused.message.contains("GitHub answered 500"),
+            "{refused:?}"
+        );
+        set(&|state| state.app = Some(app(AppPhase::Downloading)));
+        let refused = there(&machine.updates).unwrap_err();
+        assert!(refused.message.contains("dev.11 not ready"), "{refused:?}");
+        set(&|state| {
+            state.app = Some(AppUpdate {
+                command: Some("brew upgrade".into()),
+                ..app(AppPhase::Out)
+            });
+        });
+        let refused = there(&machine.updates).unwrap_err();
+        assert!(refused.message.contains("brew upgrade"), "{refused:?}");
+        let newer = |state: &mut UpdateState| state.newest = Some("0.1.0-dev.12".into());
+        set(&newer);
+        let refused = there(&machine.updates).unwrap_err();
+        assert!(
+            refused.message.contains("dev.12 is not in place"),
+            "{refused:?}"
+        );
+        guard::mark_bad(&machine.engine, "0.1.0-dev.12").unwrap();
+        let refused = there(&machine.updates).unwrap_err();
+        assert!(
+            refused.message.contains("--version 0.1.0-dev.12"),
+            "{refused:?}"
+        );
+        set(&|_| ());
+        machine.take.send_replace(TakeUpdates::Off);
+        let refused = there(&machine.updates).unwrap_err();
+        assert!(refused.message.contains("off"), "{refused:?}");
+    }
+
+    #[tokio::test]
+    async fn an_update_held_is_over_once_nothing_is_left_to_update() {
+        let machine = machine(Moves::Itself);
+        tokio::spawn(machine.updates.clone().drive());
+        machine.turns.send_replace(1);
+        assert!(machine.updates.update_now(false, true).unwrap().held);
+        // The Person chose the version it runs meanwhile.
+        machine.updates.0.state.send_modify(|state| {
+            state.ready = None;
+            state.chosen = Some("0.1.0-dev.10".into());
+        });
+        machine.turns.send_replace(0);
+        state_until(&machine, |state| !state.held).await;
+        assert!(machine.updates.runs_it().is_some());
+    }
+
+    #[tokio::test]
+    async fn a_copy_that_did_not_start_is_moved_onto_once_the_person_chooses_it() {
+        let machine = machine(Moves::Itself);
+        moved_onto_the_copy(&machine);
+        let folder = tempfile::tempdir().unwrap();
+        machine.updates.back_from_a_copy(folder.path());
+        assert_eq!(guard::bad(&machine.engine), ["0.1.0-dev.11"]);
+
+        // As banda-update chooses it in a process of its own, and says it.
+        // After the move, as a file's time tells: the disk's clock ticks.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let chooses = Updates::new(machine.updates.0.banda.clone(), machine.take.subscribe());
+        let said = chooses.choose("0.1.0-dev.11").await.unwrap();
+        machine.updates.heard(&said);
+        let state = machine.updates.watch().borrow().clone();
+        assert_eq!(state.ready.as_deref(), Some("0.1.0-dev.11"));
+        assert_eq!((state.chosen, state.failed), (state.ready, None));
+        // Started again before it is tried, it does not take the old move
+        // for this try.
+        let again = Updates::new(machine.updates.0.banda.clone(), machine.take.subscribe());
+        again.back_from_a_copy(folder.path());
+        let state = again.watch().borrow().clone();
+        assert_eq!(state.ready.as_deref(), Some("0.1.0-dev.11"));
+        assert_eq!((state.chosen, state.failed), (state.ready, None));
+        let restarting = machine.updates.0.restarting.as_ref().unwrap();
+        assert!(machine.updates.move_now(restarting, true).is_some());
+
+        // It did not start again: it is chosen no more, so a newer comes.
+        let back = Updates::new(machine.updates.0.banda.clone(), machine.take.subscribe());
+        back.back_from_a_copy(folder.path());
+        let state = back.watch().borrow().clone();
+        assert_eq!((state.chosen, state.ready), (None, None));
+        assert!(state.failed.is_some());
+        back.heard(&said);
+        assert_eq!(back.watch().borrow().chosen, None, "nor by a look kept");
     }
 
     #[tokio::test]

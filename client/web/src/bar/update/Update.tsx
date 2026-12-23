@@ -639,8 +639,9 @@ export function useUpdateThere(
       .call("updates.restart", how)
       .then(
         (moving: Moving) => {
-          // Held, its machine says so; else its row says each step.
-          if (moving.held) tell(machine)
+          // Held, its machine says so; there already, nothing comes; else
+          // its row says each step.
+          if (moving.held || moving.from === moving.to) tell(machine)
         },
         (error: Error) => tell(machine, { trouble: error.message })
       )
