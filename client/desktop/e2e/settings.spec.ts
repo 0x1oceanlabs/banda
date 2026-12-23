@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
+  answersLate,
   toSection,
   bandaMenu,
   cardTask,
@@ -1320,38 +1321,14 @@ test("Settings opened before the card is drawn, as just after a start, keeps the
   await expect(composer).toBeFocused()
   // It comes late, as another machine's Task does: after the reload, the
   // engine's answer to `agents.tasks` is held back until Settings shows.
-  let hold = true
-  const held: (() => void)[] = []
-  await page.routeWebSocket(/.*/, (socket) => {
-    const engine = socket.connectToServer()
-    const asked = new Set<number>()
-    const said = (message: string | Buffer) => {
-      try {
-        return JSON.parse(String(message)) as { method?: string; id?: number }
-      } catch {
-        return {}
-      }
-    }
-    socket.onMessage((message) => {
-      const { method, id } = said(message)
-      if (method === "agents.tasks" && id !== undefined) asked.add(id)
-      engine.send(message)
-    })
-    engine.onMessage((message) => {
-      const { id } = said(message)
-      const send = () => socket.send(message)
-      if (hold && id !== undefined && asked.has(id)) held.push(send)
-      else send()
-    })
-  })
+  const late = await answersLate(page, "agents.tasks")
   await page.reload()
   await expect(
     page.getByRole("complementary", { name: "Sidebar" })
   ).toBeVisible()
   const settings = await openSettings(page)
-  await expect.poll(() => held.length).toBeGreaterThan(0)
-  hold = false
-  for (const send of held.splice(0)) send()
+  await expect.poll(late.held).toBeGreaterThan(0)
+  late.release()
   // The card is drawn under Settings, its tile the one in front, which
   // keeps the keys and stays.
   await expect(

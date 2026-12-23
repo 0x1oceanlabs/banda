@@ -752,6 +752,43 @@ export async function hold(
 
 type Holding = { release: () => number }
 
+/** From the page's next load, holds the engine's answers to `method` back
+ * until they are released, as another machine's come late at a start.
+ * `held` says how many wait. */
+export async function answersLate(page: Page, method: string) {
+  let hold = true
+  const held: (() => void)[] = []
+  await page.routeWebSocket(/.*/, (socket) => {
+    const engine = socket.connectToServer()
+    const asked = new Set<number>()
+    const said = (message: string | Buffer) => {
+      try {
+        return JSON.parse(String(message)) as { method?: string; id?: number }
+      } catch {
+        return {}
+      }
+    }
+    socket.onMessage((message) => {
+      const { method: called, id } = said(message)
+      if (called === method && id !== undefined) asked.add(id)
+      engine.send(message)
+    })
+    engine.onMessage((message) => {
+      const { id } = said(message)
+      const send = () => socket.send(message)
+      if (hold && id !== undefined && asked.has(id)) held.push(send)
+      else send()
+    })
+  })
+  return {
+    held: () => held.length,
+    release: () => {
+      hold = false
+      for (const send of held.splice(0)) send()
+    },
+  }
+}
+
 /**
  * Presses `keys`, each as Playwright names it (`Alt+Shift+Home`,
  * `Control+Alt+ArrowLeft`), in one task of the page, as the Window's keys
