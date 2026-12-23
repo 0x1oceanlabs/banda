@@ -7,14 +7,17 @@
 //!                    key, and the Project's id, name, epoch and log head
 //! data/project.json  the Project's own manifest, first of its data
 //! store.sqlite3      its store, by SQLite's online backup: one moment's
-//! data/…             the rest of its data folder, as its Apps keep it
+//! data/…             the rest of its data folder, as its Apps keep it,
+//!                    and what they keep elsewhere of it
 //! ```
 //!
 //! - `data/` holds all of `projects/<id>/` but what a module's `app.toml`
 //!   says in `stays` it keeps for its machine alone, the store's own
 //!   files, its lock, and what is written half there (a move's journal, a
 //!   file aside). A file of it is read up to the size it had as it was met:
-//!   one an App goes on writing comes as it was then.
+//!   one an App goes on writing comes as it was then. What an App keeps
+//!   of the Project outside it, it copies for the file as it is asked to
+//!   ([`packing`]).
 //! - Only files and folders go in, and only those come out: no link, and
 //!   no name that leaves the folder it lands in.
 //! - Its folder goes as `folder.bundle`, which the `Copier` port writes and
@@ -33,8 +36,7 @@ use crate::projects::{Own, folder_to_be, from_home};
 use crate::projects::{SCRATCH_TRUSTED, folder_found, say_trust};
 use crate::{Bundled, LeftOut};
 use crate::{CommandId, Error, Participant, PersonId, ProjectId, ProjectSummary, Refusal, now_ms};
-use banda_system::kernel::{Dir, Found};
-use rusqlite::{Connection, MAIN_DB, OpenFlags};
+use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs::File;
@@ -43,9 +45,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use ts_rs::TS;
 
+mod packing;
 mod said;
 pub(crate) use said::contents;
 use said::{kept_out, next, said, within};
+mod written;
+use written::write;
 
 /// The major version of the format this Banda writes, and the newest it
 /// reads (ADR 0184, decision 4): 2 since a file holds its folder.
@@ -317,20 +322,28 @@ impl Kernel {
         let admins: Vec<PersonId> = (project.members().every().into_iter())
             .filter_map(|(person, role)| (role == Role::Admin).then_some(person))
             .collect();
-        let packed = tokio::task::spawn_blocking(move || {
+        let database = data.join(DATABASE);
+        let copied = tokio::task::spawn_blocking(move || {
             // Refused before the store is copied, where nothing seals it.
-            let mut sealing = match &sealed {
+            let sealing = match &sealed {
                 SealedFor::Person(whose) => sealer.seal(*whose, &admins, Box::new(to))?,
                 SealedFor::Machine(machine) => sealer.seal_to(machine, Box::new(to))?,
             };
-            fits(&data.join(DATABASE))?;
-            let (head, store) = copy(&data.join(DATABASE))?;
+            fits(&database)?;
+            let (head, store) = copy(&database)?;
             // A move's file holds a log that handed the Project on.
             let fence = crate::handed::fence_of(&store)?;
             if matches!(sealed, SealedFor::Machine(_)) && fence.is_none_or(|fence| fence.doubled) {
                 return Err(Refusal::conflict(crate::handed::NOT_HANDED).into());
             }
             let epoch = crate::handed::epoch_of(&store)?;
+            Ok::<_, Error>((sealing, head, store, epoch))
+        });
+        let copied = copied.await.map_err(|_| Error::Closed)?;
+        let (mut sealing, head, store, epoch) = copied?;
+        // After the store: what its rows name is there to be copied.
+        let elsewhere = packing::of_modules(&project, &bundling.0).await?;
+        let packed = tokio::task::spawn_blocking(move || {
             let contents = Contents {
                 format: FORMAT,
                 made_at: now_ms(),
@@ -351,7 +364,7 @@ impl Kernel {
                 &contents,
                 &manifest,
                 store,
-                &data,
+                [&elsewhere, &data],
                 bundle,
                 &stays,
                 &mut sealing,
@@ -825,35 +838,6 @@ fn copy(path: &Path) -> Result<(i64, Connection), Error> {
     Ok((head, copy))
 }
 
-fn write(
-    contents: &Contents,
-    manifest: &Manifest,
-    mut store: Connection,
-    data: &Path,
-    bundle: Option<&Path>,
-    stays: &[String],
-    to: impl Write,
-) -> Result<(), Error> {
-    let mut tar = tar::Builder::new(zstd::Encoder::new(to, 0)?);
-    let said = serde_json::to_vec(contents)?;
-    entry(&mut tar, Path::new(CONTENTS), &said)?;
-    let own = Path::new(DATA).join(MANIFEST);
-    entry(&mut tar, &own, &serde_json::to_vec_pretty(manifest)?)?;
-    entry(&mut tar, Path::new(STORE), &store.serialize(MAIN_DB)?)?;
-    drop(store);
-    if let Some(bundle) = bundle {
-        file(&mut tar, Path::new(BUNDLE), File::open(bundle)?)?;
-    }
-    let data = Dir::root(data)?;
-    for name in data.names()? {
-        if !stays_out(&name.to_string_lossy(), stays) {
-            walk(&mut tar, &Path::new(DATA).join(&name), data.found(&name)?)?;
-        }
-    }
-    tar.into_inner()?.finish()?.flush()?;
-    Ok(())
-}
-
 /// Whether the name `name` in a Project's data folder stays out of its
 /// file: the kernel's own there, what is written half, or what a module
 /// keeps for its machine alone (`stays`). A file that holds one is no
@@ -875,49 +859,6 @@ fn emptied(folder: &Path) {
             false => crate::host::remove_left(&one.path()),
         };
     }
-}
-
-/// Adds what was `found` as `name`: a folder with what it holds, or a
-/// file. Each name is opened from its folder through no link, and never
-/// waits on what is no file (`host::Dir`): an Agent writes in a Project's
-/// data. What is gone as it is met is passed over, as is a link: an App
-/// goes on removing what it keeps as the file is made.
-fn walk<W: Write>(tar: &mut tar::Builder<W>, name: &Path, found: Option<Found>) -> io::Result<()> {
-    match found {
-        None => Ok(()),
-        Some(Found::File(opened)) => file(tar, name, opened),
-        Some(Found::Folder(folder)) => {
-            let mut header = tar::Header::new_gnu();
-            header.set_entry_type(tar::EntryType::Directory);
-            header.set_mode(0o755);
-            header.set_size(0);
-            tar.append_data(&mut header, name, io::empty())?;
-            for inside in folder.names()? {
-                walk(tar, &name.join(&inside), folder.found(&inside)?)?;
-            }
-            Ok(())
-        }
-    }
-}
-
-/// Adds the file `opened` as `name`, as long as it was when it was
-/// opened: what is written to it after is not in it, and what it lost is
-/// zeros.
-fn file<W: Write>(tar: &mut tar::Builder<W>, name: &Path, opened: File) -> io::Result<()> {
-    let found = opened.metadata()?;
-    let mut header = tar::Header::new_gnu();
-    header.set_metadata_in_mode(&found, tar::HeaderMode::Complete);
-    let size = found.len();
-    let bytes = opened.take(size).chain(io::repeat(0)).take(size);
-    tar.append_data(&mut header, name, bytes)
-}
-
-fn entry<W: Write>(tar: &mut tar::Builder<W>, name: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut header = tar::Header::new_gnu();
-    header.set_mode(0o644);
-    header.set_size(bytes.len() as u64);
-    header.set_mtime(u64::try_from(now_ms() / 1000).unwrap_or_default());
-    tar.append_data(&mut header, name, bytes)
 }
 
 /// What is not a Project's file, or not one whole, whatever was wrong.
@@ -999,6 +940,7 @@ fn read(
 
 #[cfg(test)]
 mod tests {
+    use super::written::entry;
     use super::*;
 
     #[test]

@@ -29359,6 +29359,80 @@ impl World {
     }
 }
 
+/// Codex keeps its journals in its own home: a Project's file takes those
+/// of its Threads' sessions, and each waits in the data it lands in until
+/// its Thread's turn, or its move, takes it (ADR 0184, decision 2; #4467).
+// The CLI is the fake agent in a temporary directory.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_restored_codex_task_goes_on_with_the_journal_its_project_s_file_brought() {
+    let [a, b, c, bin] = [(); 4].map(|()| tempfile::tempdir().unwrap());
+    let cli = fake_cli(bin.path());
+    let on = async |root: &Path| World::new_on(root, two_codex_accounts(root, &cli), "codex").await;
+    let (here, there, third) = (on(a.path()).await, on(b.path()).await, on(c.path()).await);
+    let (task, (session, _)) = ask_session(&here, None).await;
+    let (moves, (other, _)) = ask_session(&here, None).await;
+    let (beside, (next, _)) = ask_session(&here, None).await;
+    let (parts, (apart, _)) = ask_session(&here, None).await;
+    let at =
+        |session: &str| format!("sessions/2026/11/09/rollout-2026-11-09T10-00-00-{session}.jsonl");
+    let text = |session: &str| format!("{{\"said\":\"{session}\"}}\n");
+    for session in [&session, &other, &next, &apart, "of-no-task"] {
+        let file = a.path().join("codex").join(at(session));
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        // Codex writes its next line as the file is made.
+        std::fs::write(&file, text(session) + "{\"cut").unwrap();
+    }
+
+    let file = here.backup(a.path()).await;
+    let restored = there.of(here.project);
+    let restored = restored.restore(file, b.path().join("Back"), false).await;
+    let (_, data) = store_in(b.path(), here.project);
+    let waits = |session: &str| data.join(at(session).replace("sessions/", "sessions/codex/"));
+    let home = |root: &Path, session: &str| root.join("codex").join(at(session));
+    assert!(waits(&session).exists() && waits(&other).exists());
+    assert!(!waits("of-no-task").exists(), "no other Project's session");
+    assert!(!home(b.path(), &session).exists(), "till its turn");
+
+    let (_, (again, _)) = ask_session(&restored, Some(&task)).await;
+    assert_eq!(again, session);
+    let landed = std::fs::read_to_string(home(b.path(), &session)).unwrap();
+    assert_eq!(landed, text(&session), "its whole lines");
+    assert!(!waits(&session).exists() && waits(&other).exists());
+
+    // Another's Task moves to another Project before its turn, and goes on.
+    let (project, _) = restored.beside("Next").await;
+    let to = json!({ "thread": beside, "project": project.project });
+    let moved = restored.call(restored.person(), "agents.move_task", to);
+    moved.await.unwrap();
+    let (_, (again, _)) = ask_session(&project, Some(&beside)).await;
+    assert_eq!(again, next);
+    assert!(home(b.path(), &next).exists() && !waits(&next).exists());
+
+    // One whose session this machine's Codex has as another conversation is
+    // its Task's no more, which is handed its history.
+    let theirs = "{\"said\":\"by another\"}\n";
+    assert!(waits(&apart).exists());
+    std::fs::write(home(b.path(), &apart), theirs).unwrap();
+    let (_, read) = ask_read(&restored, &parts).await;
+    assert!(read.contains("which session"), "{read}");
+    let (_, (again, _)) = ask_session(&restored, Some(&parts)).await;
+    assert_ne!(again, apart);
+    let left = std::fs::read_to_string(home(b.path(), &apart)).unwrap();
+    assert_eq!(left, theirs);
+
+    // The other's waits still, and goes with its Task to a third machine.
+    let packed = carry(&restored, &third, &moves).await;
+    let ask = json!({"move":packed["move"],"sha256":packed["sha256"]});
+    third
+        .call(third.person(), "agents.unpack_task", ask)
+        .await
+        .unwrap();
+    let landed = std::fs::read_to_string(home(c.path(), &other)).unwrap();
+    assert_eq!(landed, text(&other));
+    assert!(!waits(&other).exists());
+}
+
 /// How a turn that ran as the backup was made ends in the Project
 /// restored from it.
 const RESTORED: &str = "This Project was restored from a backup made while the Agent was working, so this turn was stopped.";

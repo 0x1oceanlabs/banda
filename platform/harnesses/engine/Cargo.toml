@@ -33,6 +33,7 @@ toml_edit.workspace = true
 tracing.workspace = true
 ts-rs.workspace = true
 uuid = { workspace = true, features = ["v5", "v7"] }
+zstd.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 # Only the macOS Keychain asks the user's name (src/limits/claude.rs).

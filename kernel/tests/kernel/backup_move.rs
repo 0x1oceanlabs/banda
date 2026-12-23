@@ -138,6 +138,10 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
     assert!(!out.exists() && !out.is_symlink(), "a link is not carried");
     let mine = placed.join("notes-here");
     assert!(!mine.exists(), "what a module keeps for its machine stays");
+    let packed = std::fs::read_to_string(placed.join("files/a/b/cache")).unwrap();
+    assert_eq!(packed, "this machine's", "but what it packs for the file");
+    let left = std::fs::read_dir(data.join("bundling")).unwrap();
+    assert_eq!(left.count(), 0, "which is not kept beside it");
 
     let opened = std::fs::File::open(&file).unwrap();
     let twice = other.unpack(opened, phrase(RIGHT), landing(false));

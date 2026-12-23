@@ -539,7 +539,13 @@ const CONTEXTS: &[(&str, &[&str])] = &[
     ("visuals", &["visuals", "visual_page", "laying"]),
     (
         "moving",
-        &["to_project", "to_machine", "moving", "rules/to_project"],
+        &[
+            "to_project",
+            "to_machine",
+            "moving",
+            "leaving",
+            "rules/to_project",
+        ],
     ),
     (
         "between",

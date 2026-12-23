@@ -78,7 +78,10 @@ The kernel holds only what every module needs, and it names no module.
   first, as an effect `project.restored`, and so is at rest (#4767);
   and the rest of its data folder but its lock, what
   is written half there and what a module keeps for its machine alone,
-  as its `app.toml` says in `stays`. The stream is sealed by the
+  as its `app.toml` says in `stays`. What a module keeps of the
+  Project outside its data, as Codex's session journals, it copies for the
+  file into a folder of the backup's own, as the kernel has it run an effect
+  `project.packs` no module queued (`backup/packing.rs`, #4467). The stream is sealed by the
   `Sealer` port the engine gives (`Kernel::builder(..).sealer(..)`): the
   network module's, which seals with age to the keys of the Person whose
   file it is, as its log says, and names the host key. The kernel names

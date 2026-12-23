@@ -1782,7 +1782,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("platform/harnesses/engine/src/accounts/profiles.rs", 8),
     ("platform/harnesses/engine/src/accounts/secrets.rs", 5),
     ("platform/harnesses/engine/src/record.rs", 2),
-    ("platform/harnesses/engine/src/shadow.rs", 14),
+    ("platform/harnesses/engine/src/shadow.rs", 13),
     // The machines module: machine.toml.
     ("platform/machines/engine/src/lib.rs", 1),
     // The network module: its log's copy as a network is left, a push

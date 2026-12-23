@@ -54,6 +54,7 @@ use banda_bytes::kept;
 mod lanes;
 mod laters;
 pub mod laying;
+mod leaving;
 mod listing;
 mod live;
 mod marks;
@@ -2500,7 +2501,7 @@ impl Agents {
     }
 
     async fn move_task(&self, call: Call, ask: MoveThread) -> Result<(), Refusal> {
-        to_project::move_task(&self.live, &call, ask).await
+        to_project::move_task(&self.live, &self.harnesses, &call, ask).await
     }
 
     async fn pack_task(
@@ -2785,6 +2786,7 @@ impl Module for Agents {
             arcs::ELECT => arcs::elect(project, &effect).await,
             memory::LOG => memory::carry(project, &effect).await,
             queued::ASK => queued::carry(project, &effect).await,
+            leaving::PACKS => leaving::pack(&self.harnesses, &project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
         }
     }
@@ -2867,17 +2869,7 @@ impl Module for Agents {
     }
 
     async fn can_move(&self, project: ModuleProject) -> Result<(), Refusal> {
-        if project.read(store::any_ongoing).await? {
-            return Err(Refusal::conflict(
-                "A Turn is running or queued in this Project. Stop it before moving the folder.",
-            ));
-        }
-        if project.read(store::any_lane_at_work).await? {
-            return Err(Refusal::conflict(
-                "A sub-agent still works in this Project.",
-            ));
-        }
-        Ok(())
+        leaving::can_move(&project).await
     }
 
     async fn moving(&self, project: ModuleProject) {
