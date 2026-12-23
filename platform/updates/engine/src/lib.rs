@@ -898,9 +898,11 @@ impl Updates {
         daemon::start(program, &self.0.banda, service).await
     }
 
-    /// Follows what the service keeps of each look (`engine/state.json`).
-    async fn follow_service(self) {
+    /// Follows what the service keeps of each look (`engine/state.json`),
+    /// until the service is gone (#1828).
+    async fn follow_service(&self) {
         let mut seen = None;
+        let mut check = tokio::time::Instant::now() + daemon::CHECK;
         loop {
             if let Some((said, when)) = guard::kept_state(&self.0.banda.engine)
                 && seen != Some(when)
@@ -909,6 +911,16 @@ impl Updates {
                 self.heard(&said);
             }
             tokio::time::sleep(Duration::from_secs(10)).await;
+            if tokio::time::Instant::now() < check {
+                continue;
+            }
+            check = tokio::time::Instant::now() + daemon::CHECK;
+            if let Some(service) = &self.0.service
+                && !daemon::runs(service).await
+            {
+                tracing::warn!(service = %service.name, "banda-update's service is gone: it starts again");
+                return;
+            }
         }
     }
 }
@@ -1421,15 +1433,18 @@ impl Module for Updates {
         let updates = self.clone();
         tokio::spawn(async move {
             // The service looks every hour where it runs, and the engine
-            // follows what it keeps; where it does not, the engine looks.
-            if updates.service_started().await {
-                updates.follow_service().await;
-                return;
-            }
-            tokio::time::sleep(updates.0.first).await;
+            // follows what it keeps, and starts it again once it is gone;
+            // where it does not start, the engine looks, and tries again.
+            let mut wait = updates.0.first;
             loop {
+                if updates.service_started().await {
+                    updates.follow_service().await;
+                    wait = updates.0.first;
+                    continue;
+                }
+                tokio::time::sleep(wait).await;
                 updates.look().await;
-                tokio::time::sleep(updates.0.every).await;
+                wait = updates.0.every;
             }
         });
         Ok(())

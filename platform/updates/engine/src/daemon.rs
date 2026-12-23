@@ -109,6 +109,10 @@ async fn look(serves: Serves, version: String) {
         }
     });
     let state = updates.look().await;
+    // What the look found, on stderr: the journal, or a Mac's
+    // `update.stderr.log` (#1872).
+    tracing::info!(running = %state.running, newest = ?state.newest, ready = ?state.ready,
+        off = ?state.off, failed = ?state.failed, "looked");
     keeping.abort();
     guard::keep_state(&serves.engine, &state);
 }
@@ -222,6 +226,21 @@ pub struct Service {
     pub config: PathBuf,
 }
 
+/// `name` with `said`, which neither reads nor says anything here.
+fn quiet(name: &str, said: &[&str]) -> tokio::process::Command {
+    let mut run = tokio::process::Command::new(name);
+    run.args(said)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    run
+}
+
+/// Runs what takes away a service that ran, if there is one.
+async fn clear(name: &str, said: &[&str]) {
+    let _ = quiet(name, said).status().await;
+}
+
 /// Starts `banda-update run` at `program` as the service `service` for
 /// the Banda `banda` is, in place of one that runs: a newer engine brings
 /// its own updater. Says whether it started; elsewhere than Linux and
@@ -241,22 +260,11 @@ pub async fn start(program: &Path, banda: &Banda, service: &Service) -> bool {
         "--config".into(),
         service.config.clone().into(),
     ];
-    let quiet = |name: &str, said: &[&str]| {
-        let mut run = tokio::process::Command::new(name);
-        run.args(said)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        run
-    };
     let started = if cfg!(target_os = "linux") {
         let unit = format!("{}.service", service.name);
-        let _ = quiet("systemctl", &["--user", "stop", &unit])
-            .status()
-            .await;
-        let _ = quiet("systemctl", &["--user", "reset-failed", &unit])
-            .status()
-            .await;
+        for command in ["stop", "reset-failed"] {
+            clear("systemctl", &["--user", command, &unit]).await;
+        }
         let mut run = quiet("systemd-run", &[]);
         run.args(["--user", "--collect", "--quiet"])
             .arg(format!("--unit={}", service.name))
@@ -264,11 +272,13 @@ pub async fn start(program: &Path, banda: &Banda, service: &Service) -> bool {
             .args(&args);
         run.status().await
     } else if cfg!(target_os = "macos") {
-        let _ = quiet("launchctl", &["remove", &service.name])
-            .status()
-            .await;
-        let mut run = quiet("launchctl", &["submit", "-l", &service.name, "--"]);
-        run.args(args.drain(..));
+        clear("launchctl", &["remove", &service.name]).await;
+        // launchd keeps no journal of a job: its stderr goes beside the
+        // engine's.
+        let mut run = quiet("launchctl", &["submit", "-l", &service.name, "-e"]);
+        run.arg(service.state.join("logs").join("update.stderr.log"))
+            .arg("--")
+            .args(args.drain(..));
         run.status().await
     } else {
         return false;
@@ -282,5 +292,36 @@ pub async fn start(program: &Path, banda: &Banda, service: &Service) -> bool {
             tracing::warn!(?other, service = %service.name, "banda-update did not start as a service: the engine asks it each hour");
             false
         }
+    }
+}
+
+/// How often the engine looks whether the service it started is there: a
+/// launchd job was seen gone with no trace (#1828).
+pub const CHECK: Duration = Duration::from_secs(10 * 60);
+
+/// What `launchctl list` ends with for a job launchd does not know.
+const NO_SUCH_JOB: i32 = 113;
+
+/// Whether `service` is there still, one that waits to start again too.
+/// Where the system does not say, or not within ten seconds, it is.
+pub async fn runs(service: &Service) -> bool {
+    let mut ask = if cfg!(target_os = "macos") {
+        let mut ask = tokio::process::Command::new("launchctl");
+        ask.args(["list", &service.name]);
+        ask
+    } else {
+        let unit = format!("{}.service", service.name);
+        let mut ask = tokio::process::Command::new("systemctl");
+        ask.args(["--user", "show", "--property=ActiveState", "--value", &unit]);
+        ask
+    };
+    let said = ask.kill_on_drop(true).output();
+    match tokio::time::timeout(Duration::from_secs(10), said).await {
+        Ok(Ok(said)) if cfg!(target_os = "macos") => said.status.code() != Some(NO_SUCH_JOB),
+        Ok(Ok(said)) => !matches!(
+            String::from_utf8_lossy(&said.stdout).trim(),
+            "inactive" | "failed"
+        ),
+        _ => true,
     }
 }

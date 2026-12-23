@@ -23,7 +23,12 @@ PR.
   `<app id>.update` on macOS (`launchctl submit`), in place of one that
   ran: that service looks a minute after it starts, then hourly, keeps
   each look's state in `<data>/engine/state.json`, which the engine
-  follows, and guards a move (`daemon.rs`, `guard.rs`). A copy the engine
+  follows, and guards a move (`daemon.rs`, `guard.rs`). The engine looks
+  every ten minutes whether that service is there, and starts it again
+  where it is gone (#1828); where it does not start, the engine looks by
+  itself and tries again each hour. What each look found is in the
+  journal of the unit, and on macOS in `logs/update.stderr.log` of the
+  state folder. A copy the engine
   moved onto that does not answer on its version, in `engine.json`,
   within two minutes is listed in `<data>/engine/bad`, never taken or
   moved onto again, and the copy it moved from starts again with its
