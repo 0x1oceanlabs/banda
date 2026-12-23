@@ -170,7 +170,17 @@ PR.
     under the Project's data. Its ids count from 100001, so none is a
     window's, and on across the engine's runs (`browser-tabs` in the
     machine's data), so a Pane that kept an old tab's id never
-    meets a new tab by it. The engine keeps which tabs are the machine's and each
+    meets a new tab by it. Each tab it opens blocks ads and trackers
+    while the machine's `blocker` is on (decision 4); `agents.blocker`,
+    which an Agent may set too, only turns that off, for the Agents'
+    tabs alone (#2068). Both are the machine's, for every Project; a
+    Project's Chromium switches as its next tab opens. The driver stops
+    the requests the window's lists name, or answers them with the
+    lists' stand-in (`driver/src/blocker.ts`); it hides no element and
+    stops no WebSocket. It fetches the lists from GitHub with nothing of
+    the Person's, and keeps them a day in `blocker.bin` beside the
+    Chromium. A machine with no network opens its tabs all the same.
+    The engine keeps which tabs are the machine's and each
     one's Project (`machine.rs`): a tab stays where it opened, a call
     on it asks the driver, and another Project's Agent hears of a tab
     there is not. `browser_tabs` lists the tabs the Person lent in the

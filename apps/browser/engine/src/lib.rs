@@ -1239,6 +1239,9 @@ mod tests {
             assert!(file.person_alone(key, Some("true")).is_some(), "{key:?}");
         }
         assert_eq!(file.person_alone(&["tabs"], Some("\"rail\"")), None);
+        // Whether Agents' tabs block ads, an Agent turns off itself (#2068).
+        let blocker = file.person_alone(&["agents", "blocker"], Some("false"));
+        assert_eq!(blocker, None);
     }
 
     /// What `browser_open` answers of a tab that still loads, untitled.

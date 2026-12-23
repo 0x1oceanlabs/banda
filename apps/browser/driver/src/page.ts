@@ -58,6 +58,9 @@ export const errorIn = (said: string) => /net::(ERR_\w+)/.exec(said)?.[1]
  * page stays where it was. */
 export const STOPPED = "ERR_ABORTED"
 
+/** Chromium's name of a request a blocker stopped. */
+const BY_BLOCKER = "ERR_BLOCKED_BY_CLIENT"
+
 /** An address that did not open, in one sentence: Chromium's name of the
  * error, or the first line Playwright says, without how it tried. */
 export class Unopened extends Refusal {
@@ -155,10 +158,17 @@ export async function read(page: Page): Promise<Omit<ReadTab, "dialog">> {
   // Playwright keeps the last 200 of each: cleared, the next snapshot
   // says the new ones.
   await Promise.all([page.clearConsoleMessages(), page.clearPageErrors()])
+  const said = messages
+    .filter((message) => message.type() === "error")
+    .map((message) => message.text())
+  // What a blocker stopped (blocker.ts) is said in a line, not one each.
+  const kept = said.filter((text) => errorIn(text) !== BY_BLOCKER)
+  const stopped = said.length - kept.length
   const errors = [
-    ...messages
-      .filter((message) => message.type() === "error")
-      .map((message) => message.text()),
+    ...kept,
+    ...(stopped
+      ? [`An ad blocker stopped requests of this page: ${stopped}`]
+      : []),
     ...thrown.map((error) => error.message),
   ]
   return { url: page.url(), title, tree: hidden(tree, values), errors }

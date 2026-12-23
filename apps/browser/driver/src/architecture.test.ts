@@ -9,8 +9,13 @@ import { basename, relative } from "node:path"
 import { imports, sources } from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 
+/** What the driver may import. A list that only falls.
+ * list: browser-driver-imports
+ */
 const ALLOWED = [
   /^@banda\/contract(\/[a-z]+)?$/,
+  // The blocker of a machine's tabs (#2068): the core of the window's.
+  /^@ghostery\/adblocker$/,
   /^playwright-core$/,
   /^node:/,
   /^\.\.?\//,

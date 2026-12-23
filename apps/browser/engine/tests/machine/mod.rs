@@ -311,6 +311,26 @@ async fn with_no_window_a_tab_opens_on_the_machine_and_its_calls_ask_the_driver(
     assert_eq!(starts, 1);
 }
 
+/// An Agents' tab blocks ads and trackers by the machine's `blocker`, the
+/// Person's one switch (ADR 0132, decision 4), said with each tab the
+/// driver opens. `agents.blocker` turns it off, and never on (#2068).
+#[tokio::test]
+async fn an_agents_tab_blocks_ads_as_the_persons_switch_says_unless_its_own_is_off() {
+    let machine = Machine::new().await;
+    for (file, blocks) in [
+        ("", true),
+        ("[agents]\nblocker = false\n", false),
+        ("blocker = false\n", false),
+        ("blocker = false\n[agents]\nblocker = true\n", false),
+    ] {
+        machine.settings(file);
+        machine.call("browser.open", json!({})).await.unwrap();
+        let mut heard = machine.heard().into_iter();
+        let open = heard.rfind(|line| line["method"] == "open").unwrap();
+        assert_eq!(open["params"]["blocker"], blocks, "{file:?}");
+    }
+}
+
 #[tokio::test]
 async fn an_engine_started_again_gives_no_tab_id_it_gave_before() {
     let before = Machine::new().await;

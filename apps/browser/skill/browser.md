@@ -48,9 +48,10 @@ there yet, it starts as this template:
   Extensions menu writes it.
 - `blocker = false`: stops Banda's ad blocker. It is on when left out:
   it drops the requests and hides the elements that EasyList,
-  EasyPrivacy and uBlock Origin's lists name, in the Person's tabs; a
-  machine's tab has no blocker. The lists are fetched
-  once a day and kept in `blocker.bin` in the window's folder.
+  EasyPrivacy and uBlock Origin's lists name, in the Person's tabs. The
+  lists are fetched once a day and kept in `blocker.bin` in the window's
+  folder. The tabs Agents open on the machine follow it too, with its
+  requests alone; `[agents] blocker = false` turns it off for them only.
 
 `[agents] enabled = false` refuses Agents' calls to Banda's browser tools,
 including in Tasks already open.
@@ -124,6 +125,15 @@ Pane beside your Task, and acts in it there. In your tab:
   address you open or go to there loads nothing until they allow it: the
   tab waits blank, or where it was, and goes there once they say yes;
   their message says where it is then.
+- Requests that ads and trackers make are stopped, by the same lists as
+  the Person's blocker, and a snapshot's `errors` says how many. Elements
+  are not hidden, nor WebSockets stopped. Where the machine's `blocker` is
+  off, nothing is stopped. To see a page as it is, with its ads, analytics
+  or consent banner, or when it breaks, run
+  `banda settings set browser.toml agents.blocker false`: it holds from
+  the next tab opened, for every Project's Agents on the machine, so take
+  it out when you are done, with
+  `banda settings reset browser.toml agents.blocker`.
 - Downloads go to the machine's Downloads folder, and the answer names
   the file's path.
 - `browser_close` closes it for everyone once you are done with it.

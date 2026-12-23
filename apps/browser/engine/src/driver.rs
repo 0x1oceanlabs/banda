@@ -128,12 +128,14 @@ struct Said {
 
 impl Driver {
     /// Starts `program`, the driver, on `node`, for the Chromium at
-    /// `chromium`; the first tab it opens is `first_tab`. What it says of
-    /// its tabs, and its end, `keeps` hears while it is there.
+    /// `chromium`, keeping its blocker's lists in `lists`; the first tab it
+    /// opens is `first_tab`. What it says of its tabs, and its end, `keeps`
+    /// hears while it is there.
     pub(crate) fn start(
         node: &Node,
         program: &Path,
         chromium: &Path,
+        lists: Option<&Path>,
         first_tab: u32,
         keeps: Arc<dyn Keeps>,
     ) -> std::io::Result<Driver> {
@@ -148,6 +150,9 @@ impl Driver {
             .stderr(Stdio::piped())
             // Its Chromiums go with it, as its input closes.
             .kill_on_drop(true);
+        if let Some(lists) = lists {
+            command.arg("--lists").arg(lists);
+        }
         if node.electron {
             command.env("ELECTRON_RUN_AS_NODE", "1");
         }

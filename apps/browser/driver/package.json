@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@banda/contract": "workspace:*",
+    "@ghostery/adblocker": "catalog:",
     "playwright-core": "catalog:"
   },
   "devDependencies": {
