@@ -15,8 +15,11 @@ test("the later of two PRs with one ADR number is told, with a number no open PR
     /^::error file=docs\/adr\/0215-mine\.md::#7, opened before/
   )
   assert.match(said, /give yours 0217,/)
-  const older = [...pulls.slice(1), { number: 9, added: [adr("0215", "mine")] }]
-  assert.deepEqual(clashes(7, [adr("0215")], older, kept), [])
+  // The older one's run only warns: the later one may be past its own.
+  const later = { number: 9, added: [adr("0215", "mine")] }
+  const [warned, ...none] = clashes(7, [adr("0215")], [pull(7), later], kept)
+  assert.equal(none.length, 0)
+  assert.match(warned, /^::warning .*::#9, opened after/)
 })
 
 test("two ADRs of one PR that clash get two numbers", () => {

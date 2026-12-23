@@ -33,9 +33,10 @@ here.
 1. Take the next free number. A number missing below is in an open PR,
    or was never merged: `gh pr list --search "docs(adr)"`. `ci` refuses
    two ADRs of one number, in the merge queue too. Of two open PRs with
-   one number it tells the one opened later
-   ([`scripts/adrs.mjs`](../../scripts/adrs.mjs)), and names the first
-   free number: renumber yours then, its links with it.
+   one number, the run of the one opened later says so and names the
+   first free one ([`scripts/adrs.mjs`](../../scripts/adrs.mjs)):
+   renumber yours then, its links with it. An older PR that adds its ADR
+   late is only warned, so look again before you arm it.
 2. Name which principle or story of
    [what we build](../what-we-build.md) it serves.
 3. Add its row to the subject's table below, in the same PR.
