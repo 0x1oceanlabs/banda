@@ -97,10 +97,7 @@ import {
   diffOf,
   handedFrom,
   joinedOf,
-  keepNamed,
   machineOf,
-  type Named,
-  namedIn,
   nameFrom,
 } from "./joined"
 
@@ -351,7 +348,6 @@ export class Hosts extends Context.Service<
       sshConfig = join(homedir(), ".ssh", "config"),
       key,
       proved,
-      names,
     }: {
       times?: Times
       sshConfig?: string
@@ -360,9 +356,6 @@ export class Hosts extends Context.Service<
       key?: DeviceKey
       /** The file of the host keys the machines proved (`provedBy`). */
       proved?: string
-      /** The file of the names the machines handed were given
-       * (`joinedOf`); with none, they are this run's. */
-      names?: string
     } = {}
   ) =>
     Layer.effect(Hosts)(
@@ -390,6 +383,7 @@ export class Hosts extends Context.Service<
           key: key?.public,
           proved,
           provedHere: {},
+          namedHere: new Map(),
           // One handed claims no key (`provedBy`): the file's alone.
           reached: Effect.sync(() => fileHosts),
           dial: engine.dial,
@@ -432,18 +426,11 @@ export class Hosts extends Context.Service<
         /** Whether host `name` is one of `hosts.toml`'s. */
         const inFile = (name: string) =>
           fileHosts.some((one) => one.name === name)
-        /** The names the machines handed were given (`joinedOf`). */
-        const named: Named = namedIn(names)
         /** The hosts to reach (`joinedOf`), and what each handed was
          * handed by, kept. */
         const joined = (): Listed[] => {
-          const made = joinedOf(fileHosts, handed, run, named)
+          const made = joinedOf(fileHosts, handed, run)
           handedAs = made.handedAs
-          try {
-            if (names !== undefined) keepNamed(names, named)
-          } catch (error) {
-            console.error(`banda: ${names} cannot be written: ${String(error)}`)
-          }
           return made.hosts
         }
         /** One change of the hosts at a time: a read of `hosts.toml`, or a
