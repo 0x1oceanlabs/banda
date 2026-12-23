@@ -2622,8 +2622,13 @@ mod tests {
             assert_eq!(later.unwrap(), ran);
         }
         see(last);
-        assert_eq!(moved(), Some(ran), "all there was");
+        assert_eq!(moved(), Some(ran), "all there was before it");
+        // What ran since was not seen.
+        see(last);
+        kept.turn("ran since");
         assert_eq!(moved(), Some(ran));
+        see(first);
+        assert_eq!(moved(), Some(first));
     }
 
     #[test]
