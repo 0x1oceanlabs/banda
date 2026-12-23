@@ -372,7 +372,7 @@ impl Paired {
         let door = door || attempt == Attempt::Rejoin;
         let (went, unknown) = self.go_as(doors, machine, seed, door, attempt).await?;
         if !unknown || attempt == Attempt::Rejoin {
-            self.let_in(&went, machine, seed, &[]);
+            self.let_machine_in(&went, machine, seed, &[]);
             return Ok(went);
         }
         let on = self.goes_on(doors, at, machine, seed, door).await?;
@@ -401,7 +401,7 @@ impl Paired {
         let newer = now.device > machine.device;
         let attempt = Attempt::Renewed { newer };
         let (went, _) = self.go_as(doors, &now, seed, door, attempt).await?;
-        let live = self.let_in(&went, &now, seed, &[machine.device]);
+        let live = self.let_machine_in(&went, &now, seed, &[machine.device]);
         // One that did not get in is waited on as its record says.
         *machine = if live { now } else { record };
         Ok(Some(went))
@@ -409,7 +409,7 @@ impl Paired {
 
     /// Whether a go was let in as the device `now` says, its door having
     /// `refused` these: every road goes by that one from then on.
-    fn let_in(
+    fn let_machine_in(
         &self,
         went: &Left,
         now: &crate::Machine,

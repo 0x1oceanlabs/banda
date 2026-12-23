@@ -1152,6 +1152,7 @@ mod tests {
             ("network.serving", Administer),
             ("network.nearby", Administer),
             ("network.invite", Read),
+            ("network.let_in", Administer),
             ("network.hand", Administer),
             ("network.unhand", Administer),
             ("network.expect", Administer),
@@ -1246,7 +1247,13 @@ mod tests {
             assert!(methods[name].tool.is_some(), "{name} is an Agent's tool");
         }
         // The machine's members are the kernel's own (`members.rs`).
-        let members = ["members.name", "members.remove", "members.role"];
+        let members = [
+            "members.free",
+            "members.known",
+            "members.name",
+            "members.remove",
+            "members.role",
+        ];
         // A recovery phrase is its Person's own (ADR 0184): a member makes
         // theirs, kept on this machine, and the owner's, in the network's
         // log, is the owner's alone, as its handler holds (#3049).
@@ -1392,6 +1399,10 @@ mod tests {
                 "it reads what a Project's file says it holds, for the Person alone",
             ),
             ("window.requests", "it listens for what to ask the window"),
+            (
+                "members.known",
+                "it says what this machine knows an ID by, to an admin",
+            ),
             (
                 "agents.upload",
                 "it gives a window a token to send bytes up by and keeps nothing: `attach` or `keep` acts as it takes them",
@@ -1678,7 +1689,12 @@ mod tests {
             (
                 Persons,
                 "only a Person changes who is a member of the machine (ADR 0179, decision 21)",
-                &["members.role", "members.remove", "members.name"],
+                &[
+                    "members.role",
+                    "members.remove",
+                    "members.name",
+                    "members.free",
+                ],
             ),
             (
                 Windows,
@@ -1904,6 +1920,7 @@ mod tests {
                     "network.refuse",
                     "network.invite",
                     "network.uninvite",
+                    "network.let_in",
                     "network.hand",
                     "network.unhand",
                     "network.expect",

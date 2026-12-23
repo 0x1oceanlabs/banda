@@ -4,6 +4,16 @@
 
 use super::*;
 
+/// An invitation that let a device in, as `network.list` says it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Used {
+    /// The invitation, by its `id`.
+    pub invitation: String,
+    /// The device it let in, or that held it and was paired already.
+    pub device: DeviceId,
+}
+
 impl Invited {
     /// By when the answer to its device goes: a dial's time before the relay
     /// forgets the pass that carries it.

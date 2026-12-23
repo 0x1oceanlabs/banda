@@ -101,7 +101,7 @@ use standing::{Changes, stands};
 /// it speaks, and the door picks the newest both do. At 4 the door asks a
 /// member's device for its own network (#2771): the port reads this range
 /// and asks for none below it, so both are turned on here, at once. 4 is
-/// kept for that, and waits until an ID can be freed (#5175).
+/// kept for that, and waits until a window brings it (#2771).
 pub const PROTOCOLS: Protocols = Protocols {
     min: PROTOCOL,
     max: ROOTS,

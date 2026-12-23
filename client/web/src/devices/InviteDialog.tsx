@@ -11,7 +11,9 @@
  * The same dialog invites a member (ADR 0179, decision 15; variant A):
  * the role first, with what it gives and what its Person can read there,
  * and their name; then an invitation with them, which brings a Person new
- * to `at`, on `at` alone. Either is dropped by "Cancel the invitation".
+ * to `at`, on `at` alone. Where the machine knows that Person's ID by
+ * another Banda, the admin says here whether to let them in (`Claimed`,
+ * #5175). Either is dropped by "Cancel the invitation".
  */
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { MEMBER_NAME_MOST, type Role } from "@banda/contract"
@@ -34,7 +36,6 @@ import { useNow } from "@banda/ui/hooks/use-now"
 import { problem } from "@banda/ui/lib/words"
 import { sameData } from "@banda/core"
 import { clock } from "@banda/core/react"
-import { TriangleAlertIcon } from "lucide-react"
 import { failedWords, SERVE_DOOR } from "../settings/machines"
 import {
   INVITED_AS,
@@ -43,11 +44,22 @@ import {
   trustWords,
 } from "../settings/roles"
 import { named, type Reached, spread } from "./asking"
+import { Caution } from "./Caution"
+import { type Claim, ClaimedWords } from "./Claimed"
 import { QrCode } from "./QrCode"
 import { type Reach, reachOf, useBesides, Where } from "./Where"
 
 /** How often the dialog looks whether the device came in, in ms. */
 const LOOK_EVERY = 2000
+
+/** How long the words of a device that waits for the admin stand, as they
+ * say now, before "Let in" takes a click: one meant for the button it came
+ * in place of is not one for it. */
+const READ_FIRST = 1000
+
+/** What became of an admin's "Let in" on an invitation: none, or one that
+ * was refused, may be asked again. */
+type LetIn = "asking" | "yes" | undefined
 
 /** How an invitation stands in the dialog. */
 type Stands =
@@ -127,8 +139,9 @@ export function InviteDialog({
   // Why the machine did not take the owner's name: it is asked again.
   const [unnamed, setUnnamed] = useState<string>()
   const [offer, setOffer] = useState<Offer>()
-  // Why "Cancel the invitation" did not drop it: it stays, to try again.
-  const [uncancelled, setUncancelled] = useState<string>()
+  // Why the last press, to cancel it or to let a device in, was refused:
+  // the invitation stays, to try again.
+  const [failed, setFailed] = useState<string>()
   const [where, setWhere] = useState<Reach>("every")
   const said = useBesides(at, others)
   // Which invitation this is: one whose time ran out is made anew.
@@ -143,6 +156,10 @@ export function InviteDialog({
   const { engine } = at
   // The invitations this dialog made, by what the machine tells them by.
   const ids = useRef(new Set<string>())
+  // The invitation shown now where a device was refused by it for the
+  // admin to decide, and by which of them they let that device in.
+  const [claim, setClaim] = useState<Claim & { since: number }>()
+  const [letIn, setLetIn] = useState<Record<string, LetIn>>({})
   // The device let in on the others, once, whatever runs again meanwhile.
   const spreading = useRef<string>(undefined)
 
@@ -188,10 +205,26 @@ export function InviteDialog({
     if (!made) return
     const look = async () => {
       if (spreading.current !== undefined) return
-      const { devices, invited } = await engine.call(
-        own ? "network.mine" : "network.list",
-        {}
+      const { devices, invited, claimed } = own
+        ? { ...(await engine.call("network.mine", {})), claimed: undefined }
+        : await engine.call("network.list", {})
+      const waits = claimed?.find(
+        (one) => one.invitation === made.invitation.id
       )
+      if (waits) {
+        const { person } = waits
+        const { owner, ...known } = await engine.call("members.known", {
+          person,
+        })
+        // The owner's ID is no one else's: there is nothing to decide.
+        setClaim((shown) => {
+          if (owner) return undefined
+          const says = { ...waits, ...known }
+          return shown && sameData({ ...says, since: shown.since }, shown)
+            ? shown
+            : { ...says, since: Date.now() }
+        })
+      } else setClaim(undefined)
       // The machine says which device an invitation let in: one that
       // another invitation of this window's let in is not it. The ones
       // this dialog made before count too, as the machine may hold one
@@ -331,18 +364,58 @@ export function InviteDialog({
   const enter = (event: KeyboardEvent) => {
     if (event.key === "Enter" && ready) void make()
   }
+  // One whose time ran out is let in by the next invitation.
+  const waiting = made && !out
+  const id = made?.invitation.id
+  const lets = id === undefined ? undefined : letIn[id]
+  const decides =
+    waiting && lets !== "yes" && claim?.invitation === id ? claim : undefined
+  // With no member of that ID in the way.
+  const asks = decides && !decides.member ? decides : undefined
+  // Its ID is freed of the Banda it came from, and this invitation alone
+  // lets the device in as it asks again.
+  const letsIn = async ({ person, invitation }: Claim) => {
+    setFailed(undefined)
+    const said = (said: LetIn) =>
+      setLetIn((now) => ({ ...now, [invitation]: said }))
+    said("asking")
+    try {
+      await engine.command("members.free", { person })
+      await engine.command("network.let_in", { id: invitation, person })
+      said("yes")
+    } catch (error) {
+      setFailed(failedWords(error))
+      said(undefined)
+    }
+  }
+  const anew = () => {
+    setFailed(undefined)
+    setStands({ state: "making" })
+    setNth((n) => n + 1)
+  }
   // Drops the invitation no device used: what does not drop stays, with
   // why, to cancel again.
-  const id = made?.invitation.id
   const cancel = () => {
     if (id === undefined) return
-    setUncancelled(undefined)
+    setFailed(undefined)
     engine.command("network.uninvite", { id }).then(
       () => onClose(false),
-      (error: unknown) => setUncancelled(failedWords(error))
+      (error: unknown) => setFailed(failedWords(error))
     )
   }
   const trust = trustWords(role, at.name)
+  const about = () => {
+    if (decides) return "A device was not let in, and waits for you."
+    if (lets === "yes" && offer && waiting)
+      return `Ask ${offer.name} to try again. The same link lets that device in as ${offer.name}.`
+    if (member && !offer)
+      return "A link for one Person, with the role you give. Their other devices they add themselves."
+    if (member)
+      return relayed
+        ? "Give the link to the Person, for Banda on their device: Settings → Machines → Add a machine. It lets one device in, with no one asked, as a Person new here."
+        : "The Person points their device's camera at the code, or opens the link on it. It lets one device in, with no one asked, as a Person new here."
+    return forDevice()
+  }
   return (
     <Dialog
       open
@@ -357,15 +430,7 @@ export function InviteDialog({
                 ? `Invite ${offer.name} as ${offer.role}`
                 : `Invite a member to ${at.name}`}
           </DialogTitle>
-          <DialogDescription>
-            {member && !offer
-              ? "A link for one Person, with the role you give. Their other devices they add themselves."
-              : member
-                ? relayed
-                  ? "Give the link to the Person, for Banda on their device: Settings → Machines → Add a machine. It lets one device in, with no one asked, as a Person new here."
-                  : "The Person points their device's camera at the code, or opens the link on it. It lets one device in, with no one asked, as a Person new here."
-                : forDevice()}
-          </DialogDescription>
+          <DialogDescription>{about()}</DialogDescription>
         </DialogHeader>
         {stands.state === "choosing" && (
           <div className="flex flex-col gap-3">
@@ -383,12 +448,7 @@ export function InviteDialog({
             <p className="text-meta text-muted-foreground">
               {roleAbout(role, at.name)}
             </p>
-            {trust && (
-              <p className="flex gap-2 rounded-control bg-muted p-3 text-meta">
-                <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
-                <span>{trust}</span>
-              </p>
-            )}
+            {trust && <Caution>{trust}</Caution>}
             {nameYourself && (
               <label className="flex flex-col gap-1.5">
                 <span className="text-meta font-medium">Your name</span>
@@ -439,7 +499,10 @@ export function InviteDialog({
             </Segment>
           </Segments>
         )}
-        {shown && stands.state === "made" && (
+        {decides && offer && (
+          <ClaimedWords claim={decides} invited={offer.name} at={at.name} />
+        )}
+        {shown && stands.state === "made" && !decides && (
           <div className="flex items-center gap-4">
             <QrCode
               text={scanned ?? shown}
@@ -463,12 +526,12 @@ export function InviteDialog({
             </div>
           </div>
         )}
-        {noWayIn && (
+        {noWayIn && !decides && (
           <p className="text-meta text-warning">
             {noWayInWords(at.name, offer?.name, own)}
           </p>
         )}
-        {unsaid && (
+        {unsaid && !decides && (
           <p role="status" className="text-meta text-muted-foreground">
             {unheardWords(offer?.name)}
           </p>
@@ -488,9 +551,9 @@ export function InviteDialog({
             )}
           </p>
         )}
-        {uncancelled && (
+        {failed && (
           <p role="alert" className="text-meta text-destructive">
-            {uncancelled}
+            {failed}
           </p>
         )}
         {stands.state === "made" && !member && (
@@ -516,7 +579,7 @@ export function InviteDialog({
             <span className="mr-auto text-meta text-muted-foreground">
               {out
                 ? "Its time ran out."
-                : `Good until ${clock(made.invitation.until)} · not used yet`}
+                : `Good until ${clock(made.invitation.until)}${decides ? "" : " · not used yet"}`}
             </span>
           )}
           {stands.state === "choosing" && (
@@ -526,21 +589,23 @@ export function InviteDialog({
           )}
           {stands.state === "made" && !out && id !== undefined && (
             <Button variant="ghost" onClick={cancel}>
-              Cancel the invitation
+              {asks ? "Keep out" : "Cancel the invitation"}
+            </Button>
+          )}
+          {asks && offer && (
+            <Button
+              disabled={lets === "asking" || now < asks.since + READ_FIRST}
+              onClick={() => void letsIn(asks)}
+            >
+              Let in as {offer.name}
             </Button>
           )}
           {(out || stands.state === "refused") && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                setStands({ state: "making" })
-                setNth((n) => n + 1)
-              }}
-            >
+            <Button variant="outline" onClick={anew}>
               {out ? "Make a new one" : "Try again"}
             </Button>
           )}
-          {stands.state !== "choosing" && (
+          {stands.state !== "choosing" && !asks && (
             <Button onClick={() => onClose(stands.state === "joined")}>
               Done
             </Button>

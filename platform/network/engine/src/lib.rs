@@ -103,8 +103,8 @@ pub use going::{
 };
 use handed::reaching;
 pub use holding::{DOOR_FIRST, DOOR_MOST, Held, Hold, PINGS_EVERY};
-pub use invited::{Add, Invitation, InvitationId, Inviting, Link, NEEDS};
-use invited::{Owner, live, person};
+pub use invited::{Add, Claimed, Invitation, InvitationId, Inviting, LetIn, Link, NEEDS, Used};
+use invited::{Owner, Persons, live, person};
 pub use joining::{Unite, United, Uniting};
 use keys::{host_key_fits, is_key, key_bytes, machine_named};
 pub use log::{Entry, SaidLogin};
@@ -1611,6 +1611,15 @@ banda_kernel::methods! {
         /// One gone already is dropped; one a device used is refused, as
         /// that device is in.
         command uninvite(InvitationId) -> (), Read;
+        /// Lets in, by the invitation told by `id`, the device it was
+        /// refused by as this machine knows its `person` by another
+        /// network (`claimed` in `network.list`), once it asks again: a
+        /// Person who set their Banda up anew. Free the ID first
+        /// (`members.free`). By that invitation alone: that ID from any
+        /// other network, or by another invitation, is refused as before.
+        /// Refused while a member has the ID, and where the invitation was
+        /// refused for another since.
+        command let_in(LetIn) -> (), Administer;
         /// Hands a device other machines it was let in on: a machine
         /// handed again is as handed now, those not handed now stay, and
         /// one past 64 is refused. It reads them in its own record
@@ -1762,16 +1771,6 @@ pub struct Expected {
     pub seal: Option<String>,
 }
 
-/// An invitation that let a device in, as `network.list` says it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Used {
-    /// The invitation, by its `id`.
-    pub invitation: String,
-    /// The device it let in, or that held it and was paired already.
-    pub device: DeviceId,
-}
-
 /// What `network.list` answers.
 #[derive(Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "network/")]
@@ -1792,6 +1791,12 @@ pub struct Listed {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<Used>>")]
     pub invited: Vec<Used>,
+    /// The invitations a device was refused by as this machine knows its
+    /// Person's ID by another network: each waits for an admin to let it in
+    /// (`network.let_in`) or to drop it (#5175).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<Claimed>>")]
+    pub claimed: Vec<Claimed>,
     /// Where this machine's door is served beyond loopback now, as
     /// `https://arc.example.ts.net`: none where nothing serves it.
     #[serde(default)]
@@ -1957,6 +1962,7 @@ impl NetworkModule {
             machines: self.paired.machines(),
             guests: self.paired.expected(),
             invited: self.paired.used(),
+            claimed: self.paired.claimed(),
             doors: self.doors().await,
             relay: self.paired.relay(),
             pushed: self.paired.pushed().into_values().flatten().collect(),
@@ -2151,14 +2157,6 @@ impl NetworkModule {
         let (owner, paired) = (self.owners(&call)?, self.paired.clone());
         written(move || paired.unhand(owner, unhand.device, &unhand.host_key)).await
     }
-}
-
-/// The members by every name, and every ID the machine knows a Person by,
-/// with the root of the network that brought them.
-#[derive(Default)]
-struct Persons {
-    members: BTreeSet<PersonId>,
-    roots: BTreeMap<PersonId, Option<String>>,
 }
 
 /// Runs a change that writes the devices' file, or a read as long, where

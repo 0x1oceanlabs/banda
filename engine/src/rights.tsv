@@ -228,6 +228,8 @@ look.read	read	read	call	-	-	-	-
 look.themes	read	read	call	-	-	-	-
 machines.at_work	read	read	call	-	-	-	-
 machines.get	read	read	call	-	yes	-	-
+members.free	administer	act	command	-	-	-	-
+members.known	administer	read	call	-	-	-	-
 members.list	read	read	call	-	-	-	-
 members.name	administer	act	command	-	-	-	-
 members.remove	administer	act	command	-	-	-	-
@@ -251,6 +253,7 @@ network.invite	read	act	command	-	-	-	-
 network.join	administer	act	command	-	-	-	-
 network.keep_phrase	write	act	command	-	-	-	-
 network.leave	read	act	command	-	-	yes	-
+network.let_in	administer	act	command	-	-	-	-
 network.list	administer	read	call	-	-	-	-
 network.log	administer	read	call	-	-	-	-
 network.machines	read	read	stream	-	-	-	-
