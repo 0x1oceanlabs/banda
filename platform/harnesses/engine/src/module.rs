@@ -390,6 +390,7 @@ impl Module for HarnessesModule {
             crate::usage::TABLES,
             crate::usage::REREAD_CODEX,
             crate::accounts::ahead::TABLE,
+            crate::usage::HOURS,
         ]
     }
 
@@ -670,7 +671,7 @@ impl HarnessesModule {
             }
         }
         if args.read && (split.is_some() || !only_reads(&call).await) {
-            self.usage.scan(call.project()).await?;
+            self.usage.look(call.project()).await?;
         }
         self.usage
             .now(call.project(), since, until, split)

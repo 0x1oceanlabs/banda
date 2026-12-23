@@ -26,18 +26,50 @@ pub(super) struct Cursor {
     pub skipped: usize,
 }
 
+#[derive(Default)]
 pub(super) struct Batch {
     pub cursor: Cursor,
     pub records: Vec<Record>,
     pub reset: bool,
-    pub skipped: usize,
-    pub pending: bool,
+    /// More of the file can be read at once; a last line cut short is
+    /// not, until the file grows.
+    pub more: bool,
+}
+
+/// A journal as its folder lists it.
+pub(super) struct Found {
+    pub path: PathBuf,
+    pub modified: u128,
+    length: u64,
+}
+
+impl Found {
+    /// Whether all of it was read. Its size and time say so with no look
+    /// inside: a machine keeps tens of thousands, and few change.
+    pub fn read_by(&self, cursor: &Cursor) -> bool {
+        cursor.rebuilt
+            && cursor.offset == self.length
+            && cursor.length == self.length
+            && cursor.modified == self.modified
+    }
+
+    pub fn left(&self, cursor: &Cursor) -> u64 {
+        self.length.saturating_sub(cursor.offset)
+    }
+}
+
+fn modified(metadata: &std::fs::Metadata) -> io::Result<u128> {
+    Ok(metadata
+        .modified()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos())
 }
 
 /// Symlink directories are not followed: no loops or accidental scans
 /// outside the configured journal root. An explicitly selected root may
 /// itself be a symlink and is canonicalized before this walk.
-pub(super) fn discover(root: &Path) -> io::Result<Vec<PathBuf>> {
+pub(super) fn discover(root: &Path) -> io::Result<Vec<Found>> {
     let mut pending = vec![root.to_owned()];
     let mut files = Vec::new();
     while let Some(folder) = pending.pop() {
@@ -47,11 +79,18 @@ pub(super) fn discover(root: &Path) -> io::Result<Vec<PathBuf>> {
             if kind.is_dir() {
                 pending.push(entry.path());
             } else if kind.is_file() && entry.path().extension().is_some_and(|ext| ext == "jsonl") {
-                files.push(entry.path());
+                // One that went since it was listed is not here.
+                if let Ok(metadata) = entry.metadata() {
+                    files.push(Found {
+                        path: entry.path(),
+                        modified: modified(&metadata)?,
+                        length: metadata.len(),
+                    });
+                }
             }
         }
     }
-    files.sort();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(files)
 }
 
@@ -70,15 +109,39 @@ fn bytes(file: &mut File, offset: u64, size: u64) -> io::Result<Vec<u8>> {
     Ok(out)
 }
 
+type Done = (PathBuf, io::Result<Batch>);
+
+/// Reads the last of `left`, a round's worth, and gives back the rest.
+pub(super) fn round(
+    mut left: Vec<(Found, Cursor)>,
+    format: Journal,
+) -> (Vec<(Found, Cursor)>, Vec<Done>) {
+    let (mut bytes, mut done) = (0, Vec::new());
+    while bytes < super::ROUND.0
+        && done.len() < super::ROUND.1
+        && let Some((file, cursor)) = left.pop()
+    {
+        let from = cursor.offset;
+        let batch = read(&file.path, format, cursor);
+        if let Ok(batch) = &batch {
+            bytes += batch.cursor.offset.abs_diff(from);
+        }
+        let path = file.path.clone();
+        if let Ok(batch) = &batch
+            && batch.more
+        {
+            left.push((file, batch.cursor.clone()));
+        }
+        done.push((path, batch));
+    }
+    (left, done)
+}
+
 pub(super) fn read(path: &Path, format: Journal, mut cursor: Cursor) -> io::Result<Batch> {
     let mut file = File::open(path)?;
     let metadata = file.metadata()?;
     let length = metadata.len();
-    let modified = metadata
-        .modified()?
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
+    let modified = modified(&metadata)?;
     let prefix = bytes(&mut file, 0, cursor.offset.min(ANCHOR))?;
     let anchor = bytes(
         &mut file,
@@ -104,7 +167,7 @@ pub(super) fn read(path: &Path, format: Journal, mut cursor: Cursor) -> io::Resu
     let mut reader = BufReader::new(file);
     let mut records = Vec::new();
     let mut skipped = cursor.skipped;
-    let mut pending = false;
+    let mut more = false;
     loop {
         let mut line = Vec::new();
         // Bound allocations even for a damaged line without a newline.
@@ -122,7 +185,6 @@ pub(super) fn read(path: &Path, format: Journal, mut cursor: Cursor) -> io::Resu
             ));
         }
         if line.last() != Some(&b'\n') {
-            pending = true;
             break;
         }
         let offset = cursor.offset;
@@ -134,7 +196,7 @@ pub(super) fn read(path: &Path, format: Journal, mut cursor: Cursor) -> io::Resu
             Err(_) => skipped = skipped.saturating_add(1),
         }
         if cursor.offset - start >= BATCH {
-            pending = cursor.offset < length;
+            more = cursor.offset < length;
             break;
         }
     }
@@ -152,8 +214,7 @@ pub(super) fn read(path: &Path, format: Journal, mut cursor: Cursor) -> io::Resu
         cursor,
         records,
         reset,
-        skipped,
-        pending,
+        more,
     })
 }
 

@@ -244,8 +244,15 @@ PR.
   to 90 days, defaulting to 24 hours, with UTC-day, Harness and model rows.
   `read: true` first scans Claude Code and Codex journals; an open window
   also causes a scan every minute. `[usage] read = false` stops reading;
-  previously counted totals remain available. Offsets and parser state
-  are committed with counters, and records older than 92 days are pruned.
+  previously counted totals remain available. Each request of each file is
+  a row of a ledger, by digests alone, and the ledger's sums by hour and
+  session are kept beside it, made again in the same transaction. A view
+  adds the hours and reads the ledger only where its interval cuts one.
+  A file whose size and time stand as they were read is not opened. An
+  answer waits at most a second for the scan it asked for: a longer one,
+  as a machine's first, goes on with the newest files first, `counting`
+  says so, and `usage_changed` follows. A scan that found nothing new
+  writes no fact. Records older than 92 days are pruned.
   Each journal folder in `kinds.rs` names its decoder. The scanner owns
   complete lines and offsets. The decoder owns request identity, token
   categories and the state to resume. Claude Code counts advisor calls
