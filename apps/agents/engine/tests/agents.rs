@@ -3931,6 +3931,35 @@ async fn a_message_stopped_as_it_waited_is_not_its_tasks_latest_turn() {
     assert_eq!(again["item"], flaky["item"], "the same message");
 }
 
+/// A Person who marked a Task read as only one stopped as it waited had
+/// ended sees the one that ran once that ends too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_that_ran_is_seen_after_one_stopped_as_it_waited() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let slow = world.waiting(None).await;
+    let task = &slow["task"];
+    let behind = world.send(Some(task), "behind it").await;
+    (world.on_turn("agents.stop", &behind["turn"]).await).unwrap();
+    let person = world.person();
+    world.read(person, task, None).await.unwrap();
+    let seen = async || json!(world.listed(task).await.seen);
+    assert_eq!(seen().await, behind["turn"], "the one that ended");
+    world.on_turn("agents.stop", &slow["turn"]).await.unwrap();
+    world.ended(&slow).await;
+    world.read(person, task, None).await.unwrap();
+    assert_eq!(seen().await, slow["turn"]);
+    world
+        .read(person, task, Some(&behind["turn"]))
+        .await
+        .unwrap();
+    assert_eq!(
+        seen().await,
+        slow["turn"],
+        "it goes back to none that never ran"
+    );
+}
+
 /// A World whose fake agent has an account in `home`, signed out.
 async fn signed_out(root: &Path, home: &Path) -> World {
     let home = home.display().to_string();
