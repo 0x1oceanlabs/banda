@@ -640,10 +640,9 @@ impl Paired {
         Ok(())
     }
 
-    /// The door of `now` let the window of `key` in as this device: the
-    /// rows that brought it go by this one from now on, no more by one
-    /// ssh heard before a new pairing, in this run also where it cannot
-    /// be written (#5166).
+    /// The rows that brought `now` go by its device from now on, no more
+    /// by one ssh heard before a new pairing, in this run also where it
+    /// cannot be written (#5166).
     pub(crate) fn brought_anew(&self, key: &str, now: &Machine) -> Result<(), Refusal> {
         let other = |one: &Brought| {
             one.key == key && one.host_key == now.host_key && one.device != now.device
@@ -822,7 +821,7 @@ pub(crate) mod tests {
         Seed([seed; 32]).public_text()
     }
 
-    const ARC: &str = "[[hosts]]\nname = \"arc\"\nssh = \"roma@arc\"\n";
+    pub(crate) const ARC: &str = "[[hosts]]\nname = \"arc\"\nssh = \"roma@arc\"\n";
     const DEVBOX: &str = "[[hosts]]\nname = \"devbox\"\nssh = \"devbox\"\n";
 
     /// This machine, `hosts` its `hosts.toml`, with a window of seed
@@ -851,6 +850,15 @@ pub(crate) mod tests {
             host_key: key(host),
             device: DeviceId::new(),
         }
+    }
+
+    /// Row `arc` brought for `seed`'s window from the machine of
+    /// `host_key`.
+    pub(crate) fn adopt(paired: &Paired, seed: &Seed, host_key: String) {
+        let device = DeviceId::new();
+        paired
+            .adopts("arc", seed, Was { host_key, device })
+            .unwrap();
     }
 
     #[test]
@@ -954,6 +962,7 @@ pub(crate) mod tests {
     #[test]
     fn a_row_uses_what_its_machine_says_for_its_device_alone_while_it_goes_there() {
         use crate::handed::Said;
+        let before = DeviceId::new();
         let (dir, paired, seed, window) = at_arc();
         let row = paired.brought("arc", &seed).unwrap();
         let other = crate::tests::add(&key(3), "other");
@@ -981,10 +990,10 @@ pub(crate) mod tests {
         assert!(paired.other_doors().is_empty());
 
         // A hand from before a new pairing still names the door, but
-        // the device must be the one that just said hello over ssh.
+        // the device must be the one ssh heard since.
         let handed = Machine {
             name: "before".to_owned(),
-            device: DeviceId::new(),
+            device: before,
             door: Some("https://handed.example.ts.net".to_owned()),
             ..row.machine()
         };
@@ -1028,6 +1037,85 @@ pub(crate) mod tests {
         }
         std::fs::write(&hosts, ARC).unwrap();
         assert_eq!(reached().len(), 1);
+    }
+
+    /// Of two IDs this device was said to have there every road goes by
+    /// the later, whoever heard it, until a door lets it in: that one is
+    /// both from then on, also after a start (#5208).
+    #[test]
+    fn every_road_goes_by_the_later_id_there_until_a_door_lets_one_in() {
+        let earlier = DeviceId::new();
+        let (dir, paired, seed, window) = at_arc();
+        let row = paired.brought("arc", &seed).unwrap();
+        let by = seed.secret().public();
+        let handed = |device| Machine {
+            door: Some("https://arc.example.ts.net".to_owned()),
+            device,
+            ..row.machine()
+        };
+        let goes_by = |ids: &[DeviceId]| {
+            assert_eq!(paired.reached(Some(window)), [handed(ids[0])]);
+            assert_eq!(paired.ids_there(&by, &row.host_key), ids);
+        };
+        let hand = |id| paired.hand(Owner::machine(), window, vec![handed(id)]);
+        hand(earlier).unwrap();
+        goes_by(&[row.device, earlier]);
+        let later = DeviceId::new();
+        hand(later).unwrap();
+        goes_by(&[later, row.device]);
+        // The login pairs it anew.
+        let here = paired.0.here.get().unwrap();
+        let again = Brought {
+            device: DeviceId::new(),
+            ..row.clone()
+        };
+        paired.keep_brought(here, &again).unwrap();
+        goes_by(&[again.device, later]);
+        // Its door takes the earliest, as one whose clock went back.
+        let let_in = |id, refused: &[DeviceId]| {
+            paired.known_as(&seed.public_text(), &handed(id), refused);
+        };
+        let_in(earlier, &[again.device, later]);
+        goes_by(&[earlier]);
+        let opened = Paired::open(dir.path(), paired.0.owner).unwrap();
+        assert_eq!(opened.reached(Some(window)), [handed(earlier)]);
+        assert_eq!(opened.ids_there(&by, &row.host_key), [earlier]);
+        // This run goes by it also where neither file can be written.
+        for file in [&paired.0.handed_file, &paired.0.brought_file] {
+            std::fs::remove_file(file).unwrap();
+            std::fs::create_dir(file).unwrap();
+        }
+        let_in(row.device, &[]);
+        goes_by(&[row.device]);
+        // One handed while the hello by the last was on its way stands.
+        let newest = DeviceId::new();
+        paired.0.known.lock().unwrap()[0].machines[0].device = newest;
+        let_in(row.device, &[]);
+        goes_by(&[newest, row.device]);
+    }
+
+    /// Another machine of the network may have made a member's ID, by a
+    /// clock of its own: ssh's word goes first there, whichever is later.
+    #[test]
+    fn at_a_member_ssh_goes_by_its_own_word_first_and_then_by_the_hand() {
+        use crate::joining::tests::{machine, pair};
+        let (_dir, paired, seed) = here(ARC);
+        let (_other, arc) = machine();
+        adopt(&paired, &seed, arc.host_key_text());
+        let window = crate::tests::add(&seed.public_text(), "window");
+        let window = paired.add_as(window, None, paired.0.owner).unwrap().id;
+        let row = paired.brought("arc", &seed).unwrap();
+        let handed = Machine {
+            door: Some("https://arc.example.ts.net".to_owned()),
+            device: DeviceId::new(),
+            ..row.machine()
+        };
+        let later = handed.device;
+        paired.hand(Owner::machine(), window, vec![handed]).unwrap();
+        let ids = || paired.ids_there(&seed.secret().public(), &row.host_key);
+        assert_eq!(ids(), [later, row.device]);
+        pair(&paired, &arc);
+        assert_eq!(ids(), [row.device, later]);
     }
 
     #[tokio::test(start_paused = true)]

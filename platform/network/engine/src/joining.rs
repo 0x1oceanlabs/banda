@@ -372,7 +372,7 @@ impl Paired {
         let door = door || attempt == Attempt::Rejoin;
         let (went, unknown) = self.go_as(doors, machine, seed, door, attempt).await?;
         if !unknown || attempt == Attempt::Rejoin {
-            self.let_in(&went, machine, seed);
+            self.let_in(&went, machine, seed, &[]);
             return Ok(went);
         }
         let on = self.goes_on(doors, at, machine, seed, door).await?;
@@ -380,7 +380,7 @@ impl Paired {
     }
 
     /// The door just refused `machine`'s ID, by any road: once more by
-    /// another one it was handed there, if any, at its `door` too or one
+    /// another one it was said to have there, if any, at its `door` too or one
     /// it did not have. A relay's refusal names no ID, so an invitation
     /// can come before that word (#5166).
     pub(crate) async fn goes_on(
@@ -401,27 +401,33 @@ impl Paired {
         let newer = now.device > machine.device;
         let attempt = Attempt::Renewed { newer };
         let (went, _) = self.go_as(doors, &now, seed, door, attempt).await?;
-        let live = self.let_in(&went, &now, seed);
+        let live = self.let_in(&went, &now, seed, &[machine.device]);
         // One that did not get in is waited on as its record says.
         *machine = if live { now } else { record };
         Ok(Some(went))
     }
 
-    /// Whether a go was let in as the device `now` says: a row brought by
-    /// ssh goes by that one too from then on.
-    fn let_in(&self, went: &Left, now: &crate::Machine, seed: &crate::dialled::Seed) -> bool {
+    /// Whether a go was let in as the device `now` says, its door having
+    /// `refused` these: every road goes by that one from then on.
+    fn let_in(
+        &self,
+        went: &Left,
+        now: &crate::Machine,
+        seed: &crate::dialled::Seed,
+        refused: &[DeviceId],
+    ) -> bool {
         let live = matches!(went.0, Reach::Live { .. });
-        if live && let Err(no) = self.brought_anew(&seed.public_text(), now) {
-            tracing::warn!(why = no.message, "a new pairing is not kept with its row");
+        if live {
+            self.known_as(&seed.public_text(), now, refused);
         }
         live
     }
 
     /// The machine of `was`, whose door just refused that device, by
     /// another device this one has there: as the member it is paired it
-    /// again, as its `record` says now, or as a window handed it where
-    /// the record is of ssh's word, which may be the newer. The
-    /// network's own word of a member stands.
+    /// again, as its `record` says now, or as the other of what a window
+    /// handed and what ssh heard. The network's own word of a
+    /// member stands.
     fn handed_since(
         &self,
         at: &At,
@@ -434,17 +440,10 @@ impl Paired {
         }
         let mut now = record.clone();
         if now.device == was.device && !self.is_other(&was.host_key) {
-            now.device = self.handed_to(at, &was.host_key)?.device;
+            let ids = self.ids_there(&at.0, &was.host_key);
+            now.device = ids.into_iter().find(|one| *one != was.device)?;
         }
         (now.device != was.device).then_some(now)
-    }
-
-    /// The machine of `host_key` as a window handed it to its device of
-    /// `at`'s key.
-    fn handed_to(&self, at: &At, host_key: &str) -> Option<crate::Machine> {
-        let key = crate::URL_SAFE_NO_PAD.encode(at.0.as_bytes());
-        let here = self.find(|one| one.person.is_none() && crate::invited::paired_by(one, &key))?;
-        (here.machines.into_iter()).find(|m| m.host_key == host_key)
     }
 
     /// A retry from the window or its hold can bring a new pairing.
@@ -481,7 +480,7 @@ impl Paired {
         }
         // Without a road in the log, the hand already names the new
         // device there. The key still identifies its old record here.
-        let mut new = self.handed_to(at, &machine.host_key)?;
+        let mut new = self.handed_to(&at.0, &machine.host_key)?;
         // A fresh hand cannot restore a relay the member withdrew.
         if machine.relay.is_none() {
             new.relay = None;

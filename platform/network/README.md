@@ -586,9 +586,16 @@ carries it), which a receipt would replay stale.
   own signed log and keeps the two networks separate until the join.
   A relay's refusal says no removal, so an invitation can renew a row
   that is only away (#5166). The go, or ssh, that then hears the door
-  refuse the old ID goes once more at once, by the ID handed since. For
-  a row brought by ssh that ID replaces the one ssh heard, only once
-  the door let it in.
+  refuse the old ID goes once more at once, by the ID handed since.
+- **This device's ID there** (#5208) may have been said twice, by ssh
+  (`brought.json`) and by a window after an invitation (`handed.json`).
+  Every road, ssh too, says hello by the later one, as that machine makes
+  them by its clock, and by the other where the door refuses it. To a
+  member its door and relay go by the log's, and ssh by its own word
+  first. Only an ID a door let in replaces the
+  other (`Paired::known_as`), so a word nobody proved erases nothing. Ssh
+  asleep since the door said a removal over the forward goes again, at
+  the hold's next go, once another ID was handed.
 - **Away.** A relay's refusal, a connection closed with `GONE`, or no
   answer is `away`. A go dials it again only after a wait that doubles
   from one second to ten; a connection the page or the Quiet asks

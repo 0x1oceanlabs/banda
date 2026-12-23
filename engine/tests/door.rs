@@ -1150,6 +1150,26 @@ async fn a_window_brings_a_machine_by_ssh_and_is_held_there_while_it_is_heard() 
     assert_eq!(refused["host_key"], arc.host_key(), "{refused}");
     assert_eq!(paired_by_ssh(&here), 2);
     assert_eq!(refused["reach"]["code"], "revoked", "{refused}");
+
+    // #5208. It is paired there again, and a window hands the new ID, with
+    // a door that does not answer: ssh goes by it, and pairs nothing.
+    let public = public(&key);
+    let again = arc.banda(&[
+        "devices", "add", "--key", &public, "--name", "window", "--kind", "desktop", "--origin",
+        WINDOW, "--again",
+    ]);
+    let new = again["ok"]["id"].clone();
+    assert_ne!(new, device["id"], "{again}");
+    let own = here.banda(&["devices", "list"])["ok"]["devices"][0]["id"].clone();
+    let machine = json!({
+        "name": "arc", "host_key": arc.host_key(), "device": new, "door": "https://arc.invalid",
+    });
+    let hand = json!({ "device": own, "machines": [machine] });
+    here.banda(&["call", "network.hand", "--params", &hand.to_string()]);
+    let live = brings.until("live");
+    assert_eq!(live["reach"]["ssh"], true, "{live}");
+    assert_eq!(live["device"], new, "{live}");
+    assert_eq!(paired_by_ssh(&here), 2);
 }
 
 /// #3352: a machine only ssh reaches is made one network with this one on
