@@ -1,6 +1,5 @@
 import type { ClientFrame } from "./generated/ClientFrame"
 import type { CommandId } from "./generated/CommandId"
-import { DOES, type Does } from "./generated/does"
 import type { EngineFrame } from "./generated/EngineFrame"
 import type { Event } from "./generated/Event"
 import type { EventFilter } from "./generated/EventFilter"
@@ -16,29 +15,28 @@ import { asked, type Hearing } from "./hearing"
 import { newId } from "./ids"
 import { Needs, versionSaid } from "./needs"
 import { here, type Socket } from "./runs"
-import { type Address, known, PING, type Ping, type Status } from "./status"
+import {
+  type Address,
+  DOUBLED,
+  known,
+  MISSED,
+  PING,
+  type Ping,
+  READ_DOUBLED,
+  SLOW,
+  type Status,
+} from "./status"
 import { LOST, Lost, perhaps, Refused, Unreachable } from "./outcome"
-import type {
-  Answer,
-  CommandCall,
-  MethodOf,
-  Params,
-  ReadMethod,
+import {
+  type Answer,
+  acts,
+  type CommandCall,
+  type MethodOf,
+  type Params,
+  type ReadMethod,
 } from "./methods"
 
 export { PROTOCOL }
-
-/**
- * Whether `method` acts, as the contract says of each of its methods (ADR
- * 0106, law 4): an act goes at most once, and fails at once while its
- * machine is away; a read may wait for the connection and go again. A
- * stream the contract does not list, the kernel's own `machine.named` and
- * `machine.power`, reads: it is the machine's, heard again on each
- * connection.
- */
-function acts(method: string): boolean {
-  return (DOES as Readonly<Record<string, Does>>)[method] === "act"
-}
 
 /** The engine's answer to one call, whole: its `ok`, a command's `at`,
  * and when it was so, `as_of`. */
@@ -106,18 +104,6 @@ const hello = () =>
     pongs: true,
   }) as const
 const LONGEST_WAIT = 5000
-
-/** Pings in a row that heard nothing after them, and the engine is stale
- * and its connection let go. */
-const MISSED = 2
-/** The most doublings of `MISSED` for an open connection (`#pingEach`). */
-const DOUBLED = 2
-/** The most for a read cut off before: enough for 16 MiB, the most one
- * answers, on a slow link (`SLOW`). */
-const READ_DOUBLED = 4
-/** A slow link's bytes a ms: a large frame on its way out, as a picture
- * sent, holds the ping behind it that long. */
-const SLOW = 50
 
 /** `at`, by this machine's clock, by the host's that is `offset` ms ahead;
  * as it is while none was heard. */
@@ -218,6 +204,8 @@ export class Engine {
   #silence = 0
   /** When this connection was welcomed. */
   #openedAt = 0
+  /** When this dial began, open yet or not. */
+  #dialledAt = 0
   #pinging: ReturnType<typeof setInterval> | undefined
   /** Each ping on its way, by its ID: when it went, and after how much
    * (`#given`). */
@@ -773,19 +761,57 @@ export class Engine {
   }
 
   /**
-   * Connects again at once, by the address asked anew: open, as the road
-   * to its machine moved (from its relay to its door on the tailnet);
-   * refused as revoked, as the device it is is known by another id there
-   * now (a machine that joined a network). What was on its way ends as
-   * on a lost connection, and what it hears goes on on the new one. Else
-   * it is on its way to a new connection already.
+   * As `wake`, for a page shown again, whose machine may have slept or
+   * moved to another network (#4471):
+   *
+   * - A dial `ping.quiet` old that heard nothing begins again, and the
+   *   engine is stale until heard; one still starting is left.
+   * - Open, a stale connection is let go and another made; a quiet one is
+   *   asked first, and has `ping.within` to answer. While an act is on its
+   *   way, the pings alone judge (`#pingEach`); on a slow link too, until
+   *   it was silent for as long as they give, by the clock, which goes on
+   *   while they sleep.
+   */
+  check(): void {
+    this.wake()
+    const { state } = this.#status
+    const ping = this.#ping
+    if (!ping) return
+    if (state === "connecting") {
+      const young = Date.now() - this.#dialledAt < ping.quiet
+      if (this.#starting || young || !this.#quietFor(ping.quiet)) return
+      this.#hush()
+      return this.anew()
+    }
+    if (state !== "open") return
+    const acting =
+      [...this.#pending.values()].some(({ again }) => !again) ||
+      [...this.#hearing.values()].some(({ once }) => once)
+    const patience = this.#patience(ping)
+    const slow = patience > MISSED * ping.every + ping.within
+    const held = acting || (slow && !this.#quietFor(patience))
+    if (held && !this.#stale) return
+    const socket = this.#socket
+    this.#answering().catch(() => {
+      if (this.#socket === socket && this.#stale) this.#letGo()
+    })
+  }
+
+  /**
+   * Connects again at once, by the address asked anew: open or dialling,
+   * as the road to its machine moved (from its relay to its door on the
+   * tailnet); refused as revoked, as the device it is is known by another
+   * id there now (a machine that joined a network). What was on its way
+   * ends as on a lost connection, and what it hears goes on on the new
+   * one. Else it does nothing: `wake` is for one lost or away.
    */
   anew(): void {
     const status = this.#status
     const revoked =
       status.state === "refused" && status.refusal.code === "revoked"
-    if (this.#closed || (status.state !== "open" && !revoked)) return
-    this.#cuts = 0
+    const dials = status.state === "connecting"
+    if (this.#closed || (status.state !== "open" && !dials && !revoked)) return
+    if (!dials) this.#cuts = 0
     this.#cut()
     this.#wait = FIRST_WAIT
     void this.#connect()
@@ -880,13 +906,11 @@ export class Engine {
       // Failed as the engine goes stale, by its pings or its connection.
       this.#waiting.set(done, going)
       const ping = going === "read" ? undefined : this.#ping
-      // One whose connection says it, never heard, is still starting.
-      const starting = this.#starts && this.#heard === undefined
       if (
         ping &&
-        !starting &&
+        !this.#starting &&
         this.#status.state === "connecting" &&
-        this.#quietFor(ping)
+        this.#quietFor(ping.quiet)
       )
         timer = setTimeout(() => this.#hush(), ping.within)
       const stop = this.watch((status) => {
@@ -978,14 +1002,21 @@ export class Engine {
     hearing.onEnd(once && opened ? perhaps(refusal) : refusal)
   }
 
-  /** Whether the engine said nothing for `ping.quiet` ms, or never did. */
-  #quietFor(ping: Ping): boolean {
-    return this.#heard === undefined || Date.now() - this.#heard >= ping.quiet
+  /** One whose connection says it (`staleOnLoss`), never heard, is still
+   * starting. */
+  get #starting(): boolean {
+    return this.#starts && this.#heard === undefined
+  }
+
+  /** Whether the engine said nothing for `ms`, or never did. */
+  #quietFor(ms: number): boolean {
+    return this.#heard === undefined || Date.now() - this.#heard >= ms
   }
 
   async #connect(): Promise<void> {
     if (this.#closed) return
     const go = ++this.#go
+    this.#dialledAt = Date.now()
     this.#set({ state: "connecting" })
     let address: Address
     try {
@@ -1294,23 +1325,20 @@ export class Engine {
       this.#missed = this.#answered ? 0 : this.#missed + 1
       if (this.#missed >= MISSED) this.#hush()
       const open = this.#status.state === "open"
-      const cuts = Math.max(
-        this.#cuts,
-        ...[...this.#pending.values()].map(({ cut }) => cut)
-      )
-      const longer = open ? 2 ** cuts : 1
-      const out = (this.#given - this.#taken) / SLOW / ping.every
-      if (this.#missed >= MISSED * longer + Math.floor(out)) {
-        if (open) {
-          this.#cuts = Math.min(this.#cuts + 1, DOUBLED)
-          // By its pings: a clock goes on while the machine sleeps.
-          this.#silence = this.#missed * ping.every
-        }
+      // By its pings: a clock goes on while the machine sleeps.
+      if (this.#missed >= Math.floor(this.#patience(ping) / ping.every))
         return this.#letGo()
-      }
       this.#answered = false
       if (open) this.#sendPing()
     }, ping.every)
+  }
+
+  /** How long this connection may be silent before it is let go, in ms. */
+  #patience(ping: Ping): number {
+    const cuts = [...this.#pending.values()].map(({ cut }) => cut)
+    const open = this.#status.state === "open"
+    const longer = open ? 2 ** Math.max(this.#cuts, ...cuts) : 1
+    return MISSED * longer * ping.every + (this.#given - this.#taken) / SLOW
   }
 
   /**
@@ -1318,10 +1346,15 @@ export class Engine {
    * on a dead road its own close may take minutes, or never come. Unlike
    * there, a read on its way goes again, as one to a stale engine waits
    * for it to answer (ADR 0082, decision 11). One that said goodbye stays
-   * refused.
+   * refused. The next has longer.
    */
   #letGo(): void {
     if (this.#status.state === "refused") return
+    if (this.#status.state === "open") {
+      this.#cuts = Math.min(this.#cuts + 1, DOUBLED)
+      const { every, quiet, within } = this.#ping ?? PING
+      this.#silence = this.#missed * every || quiet + within
+    }
     const reads = [...this.#pending].filter(([, pending]) => pending.again)
     for (const [id] of reads) this.#pending.delete(id)
     this.#cut()
@@ -1346,7 +1379,7 @@ export class Engine {
     const ping = this.#ping
     if (!ping) return Promise.resolve(true)
     if (this.#stale) return Promise.reject(this.#gone(false))
-    if (!this.#quietFor(ping)) return Promise.resolve(true)
+    if (!this.#quietFor(ping.quiet)) return Promise.resolve(true)
     if (!this.#probe) {
       let answered: (heard: boolean) => void = () => {}
       let failed: (error: Error) => void = () => {}
@@ -1478,13 +1511,12 @@ export class Engine {
     const again = !this.#closed && this.#status.state !== "refused"
     // Its own connection says whether it answers: ended, and not heard
     // again in as long as an asked engine has to answer, it does not. One
-    // never heard is still starting, where it starts; one back sooner, as after a blip or
-    // a quick restart, was never out of reach, and what was cut off goes
-    // again.
+    // back sooner, as after a blip or a quick restart, was never out of
+    // reach, and what was cut off goes again.
     if (
       again &&
       this.#staleOnLoss &&
-      (this.#heard !== undefined || !this.#starts) &&
+      !this.#starting &&
       !this.#stale &&
       this.#losing === undefined
     )

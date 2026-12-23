@@ -7,7 +7,7 @@
  * door, and each is reached by its host key through its relay, so the
  * rest answer while the first is off.
  */
-import { type Address, type Engine, Unreachable } from "@banda/contract"
+import type { Address, Engine } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import {
   type HostsDevice,
@@ -112,20 +112,6 @@ export function followNetwork(
   each?: (engine: Engine) => () => void
 ) {
   const kept = new KeptHosts(port, port.names)
-  // A dial can go silent before the welcome. wake alone leaves it
-  // running, as does anew while the connection has not opened yet.
-  const redial = (key: string) => {
-    const engine = kept.engine(key)
-    if (engine.status.state === "connecting")
-      engine.away(new Unreachable(key, "Reconnecting to the machine."))
-    if (engine.status.state === "open") engine.anew()
-    else engine.wake()
-  }
-  // A silent link can still be open, or its dial silent. Told before
-  // KeptHosts, which wakes a lost one: the dial it starts is no silent one.
-  const unshown = port.shown?.(() => {
-    for (const { name } of kept.get()) if (kept.engine(name).stale) redial(name)
-  })
   const unfollow = kept.follow()
   // Only a machine newly handed to us may still be hearing of us.
   // Those already on disk had their chance on the earlier launch.
@@ -168,7 +154,12 @@ export function followNetwork(
       "network.machines",
       {},
       (all) => {
-        for (const key of port.hand(all)) redial(key)
+        // Its relay changed: one open or dialling goes by the new one, and
+        // one lost does not wait out its try.
+        for (const key of port.hand(all)) {
+          kept.engine(key).anew()
+          kept.engine(key).wake()
+        }
         ready()
       },
       // Older engines don't offer the stream.
@@ -182,7 +173,6 @@ export function followNetwork(
     }
   })
   return () => {
-    unshown?.()
     unfollow()
     stop()
   }

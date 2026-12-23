@@ -243,11 +243,15 @@ test("a link silent before its welcome can be retried from the Inbox", async () 
     expect(native.opened.size).toBe(2)
     expect(native.opened.get(2)?.closed).toBe(false)
     expect(latest?.machines[0]?.status.state).toBe("away")
-    // Asked for again, another; that one, not silent yet, is left.
+    // Asked for again and again, it is left while it is young.
     for (const take of fronts) take()
+    await vi.advanceTimersByTimeAsync(PING.quiet - 10)
     for (const take of fronts) take()
     await vi.advanceTimersByTimeAsync(1)
-    expect(latest?.machines[0]?.status.state).toBe("connecting")
+    expect(native.opened.size).toBe(2)
+    expect(native.opened.get(2)?.closed).toBe(false)
+    // Then another takes its place.
+    await vi.advanceTimersByTimeAsync(10)
     for (const take of fronts) take()
     await vi.advanceTimersByTimeAsync(1)
     expect(native.opened.size).toBe(3)

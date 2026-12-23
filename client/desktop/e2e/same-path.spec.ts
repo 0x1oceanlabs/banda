@@ -262,18 +262,25 @@ test("arc in a black hole: Stop sent into it waits for no answer, then says what
   await expect.poll(() => arc!.states(project)).toEqual([[TITLE, "stopped"]])
 })
 
+/** Each connection the page made to arc. */
+const hellos = () => arc!.asked().filter(({ type }) => type === "hello")
+
+/** The page's connection to arc dies and no side is told; the road is
+ * there again at once, for a new one alone. */
+async function dies() {
+  arc!.blackhole("dead")
+  await expect.poll(() => arc!.applies()?.hole).toBe(true)
+  arc!.blackhole(false)
+  await expect.poll(() => arc!.applies()?.hole).toBe(false)
+}
+
 test("arc's connection dies and no side is told: with no gesture the page makes another, and arc's Thread goes on (#4117)", async () => {
   // Two of the page's own pings, 45 s at most (`PING`), and its next try.
   test.setTimeout(180_000)
   const { page, thread, composer } = await opened()
-  const hellos = () => arc!.asked().filter(({ type }) => type === "hello")
   const before = hellos().length
   expect(before).toBeGreaterThan(0)
-  arc!.blackhole("dead")
-  await expect.poll(() => arc!.applies()?.hole).toBe(true)
-  // The road is there again at once, for a new connection alone.
-  arc!.blackhole(false)
-  await expect.poll(() => arc!.applies()?.hole).toBe(false)
+  await dies()
   await expect
     .poll(() => hellos().length, { timeout: 90_000 })
     .toBeGreaterThan(before)
@@ -281,6 +288,36 @@ test("arc's connection dies and no side is told: with no gesture the page makes 
     timeout: 20_000,
   })
   await composer.fill("cat who.txt")
+  // The page draws arc back: Enter goes once the text is in its hands.
+  await expect(thread.getByRole("button", { name: "Send" })).toBeEnabled()
+  await composer.press("Enter")
+  await expect(thread.getByText("who.txt holds arc.")).toBeVisible()
+})
+
+test("a tab shown again over a dead connection finds it so at once, and arc's Thread goes on (#4471)", async () => {
+  test.skip(!atDoor(), "the desktop's window hears of a host from main")
+  test.setTimeout(120_000)
+  const { page, thread, composer } = await opened()
+  // The mark that it was read has gone, and was answered: an act on its
+  // way would leave the connection to its pings.
+  await expect
+    .poll(() => arc!.asked().some(({ method }) => method === "agents.read"))
+    .toBe(true)
+  await page.waitForTimeout(1_000)
+  const before = hellos().length
+  await dies()
+  // Asked only after 5 s of quiet (`PING`), as a tab back from sleep has.
+  await page.waitForTimeout(6_000)
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange"))
+  )
+  // Its own pings alone take 30 s at the least.
+  await expect
+    .poll(() => hellos().length, { timeout: 12_000 })
+    .toBeGreaterThan(before)
+  await composer.fill("cat who.txt")
+  // The page draws arc back: Enter goes once the text is in its hands.
+  await expect(thread.getByRole("button", { name: "Send" })).toBeEnabled()
   await composer.press("Enter")
   await expect(thread.getByText("who.txt holds arc.")).toBeVisible()
 })

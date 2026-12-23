@@ -6,7 +6,7 @@
  * decision 11).
  */
 import type { CommandId } from "./generated/CommandId"
-import type { DOES } from "./generated/does"
+import { DOES, type Does } from "./generated/does"
 import type { Methods } from "./generated/Methods"
 
 export type { Methods }
@@ -24,6 +24,18 @@ export type MethodOf<K extends Kind> = {
 export type ReadMethod = {
   [M in MethodOf<"call">]: (typeof DOES)[M] extends "read" ? M : never
 }[MethodOf<"call">]
+
+/**
+ * Whether `method` acts, as the contract says of each of its methods (ADR
+ * 0106, law 4): an act goes at most once, and fails at once while its
+ * machine is away; a read may wait for the connection and go again. A
+ * stream the contract does not list, the kernel's own `machine.named` and
+ * `machine.power`, reads: it is the machine's, heard again on each
+ * connection.
+ */
+export function acts(method: string): boolean {
+  return (DOES as Readonly<Record<string, Does>>)[method] === "act"
+}
 
 export type Params<M extends keyof Methods> = Methods[M]["params"]
 
