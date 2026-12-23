@@ -3557,6 +3557,69 @@ async fn a_person_keeps_a_github_token_of_their_own_and_no_agent_does() {
     }
 }
 
+/// What the machine kept for a member goes as they are removed (#4643):
+/// their account, signed out after, and their GitHub token. The owner's
+/// stay.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_kept_for_a_member_goes_as_they_are_removed() {
+    let dir = signed_in_as(&[]);
+    let (home, secrets) = (dir.path().join("home"), dir.path().join("state/secrets"));
+    std::fs::create_dir_all(&home).unwrap();
+    let signed_in = home.join("signed-in");
+    std::fs::write(&signed_in, "yes").unwrap();
+    let listed = format!(
+        "[[harness]]\nid = \"claude\"\ncommand = {:?}\nenv = {{ FAKE_AGENT_HOME = {:?} }}\n",
+        common::fake_agent(),
+        home,
+    );
+    std::fs::write(dir.path().join("config/harnesses.toml"), listed).unwrap();
+    let engine = Engine::start_served_in(dir);
+    let (ann, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let token = json!({ "token": "test-owner" }).to_string();
+    engine.banda(&["call", "harnesses.github_keep", "--params", &token]);
+    let mine = json!({ "token": "test-ann" });
+    let kept = commanded(&mut session, "harnesses.github_keep", None, mine).await;
+    assert!(kept["ok"].is_string(), "{kept}");
+    let work = json!({ "harness": "claude", "id": "work", "name": "Work" }).to_string();
+    engine.banda(&["call", "harnesses.connect_account", "--params", &work]);
+    let hers = json!({ "harness": "claude", "id": "anns", "name": "Ann's" });
+    let made = commanded(&mut session, "harnesses.connect_account", None, hers).await;
+    assert_eq!(made["ok"]["person"], ann, "{made}");
+    // Off, it is let go of all the same.
+    let off = json!({ "harness": "anns", "enabled": false });
+    commanded(&mut session, "harnesses.update_account", None, off).await;
+    let accounts = || -> Vec<Value> {
+        let listed = engine.banda(&["call", "harnesses.list"])["ok"].clone();
+        let listed = listed.as_array().unwrap().iter();
+        listed.map(|one| one["id"].clone()).collect()
+    };
+    assert_eq!(accounts(), ["claude", "work", "anns"]);
+    let of_ann = format!("github.{}", ann.as_str().unwrap());
+    let hers_kept = || {
+        let files = std::fs::read_dir(&secrets).unwrap();
+        files
+            .map(|one| one.unwrap().file_name().into_string().unwrap())
+            .any(|name| name.starts_with(&of_ann))
+    };
+    assert!(hers_kept());
+
+    let out = json!({ "person": ann }).to_string();
+    engine.banda(&["call", "members.remove", "--params", &out]);
+    let gone = common::wait_for(Duration::from_secs(20), || {
+        (!hers_kept() && !signed_in.exists() && accounts() == ["claude", "work"]).then_some(())
+    });
+    assert!(gone.is_some(), "{:?}", accounts());
+    let owners = engine.banda(&["call", "harnesses.github_kept"]);
+    assert_eq!(owners["ok"], json!(true), "the owner's stays theirs");
+
+    // That her ID is freed for one who comes back removes nothing anew.
+    std::fs::write(&signed_in, "yes").unwrap();
+    engine.banda(&["call", "members.free", "--params", &out]);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(signed_in.exists());
+}
+
 /// A member's turn holds the GitHub token they keep of their own, and the
 /// owner's turn in the same Task does not (#2950).
 #[cfg(unix)]

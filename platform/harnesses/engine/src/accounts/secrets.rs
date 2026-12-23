@@ -243,9 +243,7 @@ impl Secrets {
     /// as let go of while an older call waits at the keyring's prompt.
     pub async fn forget(&self, account: &str) -> Result<(), Refusal> {
         self.leaving(account);
-        if let Err(error) = remove(&self.note_of(account)) {
-            tracing::warn!(%error, account, "the note of a key to forget stays");
-        }
+        self.unnote(account);
         let gone = self.queued(account, |this, account| match this.forgotten(account) {
             Ok(true) => Ok(()),
             Ok(false) => Err(Refusal::conflict(
@@ -267,6 +265,20 @@ impl Secrets {
             true => self.unmark(account),
             false => drop(self.queued(account, Secrets::forgotten)),
         }
+    }
+
+    /// [`Secrets::forget`] with no one to wait for it, as
+    /// [`Secrets::settle`] does it: nothing for an `account` with no note
+    /// or file, and nothing asked of it since the engine started, a key the
+    /// keyring is still taking being asked for.
+    pub(crate) fn goes(&self, account: &str) {
+        let asked = self.turns.lock().unwrap().contains_key(account);
+        if !asked && self.noted(account).is_none() && !self.file(account).exists() {
+            return;
+        }
+        self.leaving(account);
+        self.unnote(account);
+        self.settle(account, false);
     }
 
     /// Settles the marks this engine left as it last ended, as it starts.
@@ -450,6 +462,12 @@ impl Secrets {
         }
         let id = uuid::Uuid::now_v7().to_string();
         write_private(&self.folder, &self.note_of(account), &id)
+    }
+
+    fn unnote(&self, account: &str) {
+        if let Err(error) = remove(&self.note_of(account)) {
+            tracing::warn!(%error, account, "the note of a key to forget stays");
+        }
     }
 
     /// The file of `account`'s note, with no secret: with a dot and an end

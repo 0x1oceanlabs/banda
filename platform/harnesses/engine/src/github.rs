@@ -178,6 +178,12 @@ pub async fn forget_own(secrets: &Secrets, person: PersonId) -> Result<(), Refus
     secrets.forget(&own(person)).await
 }
 
+/// As [`forget_own`], for one who is no member here any more, with no one
+/// to wait for it: also a token the keyring is still taking.
+pub(crate) fn let_go_own(secrets: &Secrets, person: PersonId) {
+    secrets.goes(&own(person));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,6 +263,28 @@ mod tests {
         refused(forget_own(&secrets, ann)).await;
         assert_eq!(holder(&harnesses, true, Some(ann)), None);
         drop(unlock);
+    }
+
+    /// A token a locked keyring is still taking is let go of too, once it
+    /// is unlocked, and nothing is marked for one who kept none (#4643).
+    #[tokio::test]
+    async fn a_token_still_being_kept_is_let_go_of_too() {
+        use crate::accounts::secrets::tests::{Prompts, refused};
+        let root = tempfile::tempdir().unwrap();
+        let (folder, keyring) = (root.path().join("secrets"), Prompts::new());
+        let secrets = Secrets::with_keyring("banda-test", folder, Some(keyring.clone()));
+        let (ann, bob) = (PersonId::new(), PersonId::new());
+        let unlock = keyring.lock(&own(ann));
+        refused(keep_own(&secrets, ann, "ghp_ann")).await;
+        assert!(!keeps(&secrets, ann));
+        let_go_own(&secrets, bob);
+        let_go_own(&secrets, ann);
+        let marked = std::fs::read_dir(root.path().join("keys-to-forget"));
+        assert_eq!(marked.unwrap().count(), 1);
+        drop(unlock);
+        // In line after both.
+        assert!(secrets.get(&own(ann)).await.is_err());
+        assert!(!keeps(&secrets, ann));
     }
 
     /// Two Persons' tokens kept at one time in files each keep their own.

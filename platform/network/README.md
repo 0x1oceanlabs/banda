@@ -436,7 +436,8 @@ owner's file. A team member's is sealed to their own phrase and devices
 and to each admin's devices (#3049): a member makes a phrase of their
 own by `network.phrase`. Their devices' seal keys are on their records
 kept apart from the log, and their phrase's public half in
-`members-keys.json`, which this machine alone keeps.
+`members-keys.json`, which this machine alone keeps, and lets go of as
+they are removed (#4643): a file sealed to it opens by its words still.
 A device opens a file by that key, which never leaves it: its page
 unwraps the file's key from the stanza `projects.sealed_to` says
 (`client/web/src/devices/seal.ts`, the one place of the window with a

@@ -50,7 +50,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -193,6 +193,20 @@ impl Apart {
         keep_json(&self.file, &changed).map_err(internal)?;
         *kept = changed;
         Ok(())
+    }
+
+    /// Lets go of the phrase of those who are no member of `members` now:
+    /// one who has that ID after makes their own. The files sealed to it
+    /// open by its words as before.
+    pub(crate) fn members_now(&self, members: &BTreeSet<PersonId>) -> Result<(), Refusal> {
+        (self.phrased.lock().unwrap()).retain(|person, _| members.contains(person));
+        let mut kept = self.kept.lock().unwrap();
+        kept.retain(|person, _| members.contains(person));
+        if kept.is_empty() && !self.file.exists() {
+            return Ok(());
+        }
+        // Each time: the file may name one it did not let go of before.
+        keep_json(&self.file, &*kept).map_err(internal)
     }
 }
 
@@ -618,7 +632,29 @@ mod tests {
     use super::*;
     use crate::Admit;
     use crate::invited::Owner;
+    use banda_kernel::devices::Devices;
     use banda_kernel::{Code, PersonId};
+
+    #[test]
+    fn a_removed_members_phrase_is_gone_though_its_file_does_not_write() {
+        let state = tempfile::tempdir().unwrap();
+        let apart = Apart::open(state.path()).unwrap();
+        let ann = PersonId::new();
+        apart.keep(ann, "hers".into()).unwrap();
+        // No file takes the place of a folder that holds one.
+        std::fs::remove_file(&apart.file).unwrap();
+        std::fs::create_dir(&apart.file).unwrap();
+        std::fs::write(apart.file.join("held"), "").unwrap();
+        assert!(apart.members_now(&BTreeSet::new()).is_err());
+        assert!(apart.kept.lock().unwrap().is_empty());
+        std::fs::remove_file(apart.file.join("held")).unwrap();
+        std::fs::remove_dir(&apart.file).unwrap();
+        // The file as it was, once it writes again.
+        keep_json(&apart.file, &BTreeMap::from([(ann, "hers")])).unwrap();
+        apart.members_now(&BTreeSet::from([ann])).unwrap();
+        let opened = Apart::open(state.path()).unwrap();
+        assert!(opened.kept.lock().unwrap().is_empty());
+    }
 
     /// Where a test's file is written.
     struct To(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
@@ -915,6 +951,21 @@ mod tests {
         let again = Paired::open(state.path(), owner).unwrap();
         let file = sealed_as(&again, ann, &admins, b"Ann's");
         assert!(opens(&file, phone) && !opens(&file, bos));
+
+        // Taken out, her phrase goes, here and on disk; what was sealed to
+        // it opens by its words still.
+        let unkept = again.member_phrase(bo, false).unwrap();
+        Devices::members(&again, &BTreeSet::from([owner, cy]), &BTreeMap::new());
+        assert_eq!(
+            again.member_keeps(bo, unkept.recipient).unwrap_err().code,
+            Code::Conflict
+        );
+        let by = Opening::Phrase(shown.words.join(" "));
+        assert_eq!(opened(&again, &file, &by).unwrap(), b"Ann's");
+        drop(again);
+        let again = Paired::open(state.path(), owner).unwrap();
+        assert!(again.seal(ann, &admins, Box::new(io::sink())).is_err());
+        assert!(again.member_phrase(ann, false).is_ok(), "one of her own");
     }
 
     #[test]

@@ -1359,6 +1359,12 @@ impl Devices for Paired {
                 "the Quiet of those no more members was not let go of"
             );
         }
+        if let Err(refusal) = self.0.apart.members_now(members) {
+            tracing::warn!(
+                ?refusal,
+                "the phrases of those no more members were not let go of"
+            );
+        }
     }
 
     fn whose_network(&self) -> watch::Receiver<Vec<PersonId>> {
