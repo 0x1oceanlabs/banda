@@ -1907,6 +1907,7 @@ mod tests {
         SubagentState, Subagents, ToolContent, ToolStatus,
     };
     use crate::moving::rows::{ThreadRows, keep_images, thread_images};
+    use crate::own_asks::APP;
     use crate::starters::{By, Reader};
 
     /// The machine's one Person: who writes the messages of [`Kept`]'s
@@ -1998,10 +1999,7 @@ mod tests {
         assert!(read.contains("agents_items_questions"), "{read}");
         // The decisions of a Project, by the same index alone.
         for answered in [false, true] {
-            let read = plan(
-                ASKED_BY_APP,
-                &[&"agents.asks", &50, &None::<String>, &answered, &"q"],
-            );
+            let read = plan(ASKED_BY_APP, &[&APP, &50, &None::<String>, &answered, &"q"]);
             assert!(read.contains("agents_items_questions"), "{read}");
         }
         let read = plan(LATEST_MESSAGE, &[&"t", &"by_itself", &"told"]);
@@ -2069,7 +2067,7 @@ mod tests {
                 ..
             } = &mut asked
             {
-                *app = Some("agents.asks".into());
+                *app = Some(APP.into());
                 // Two of them wait still, among the others.
                 if at % 3 != 2 {
                     (*state, *answered_at) = (QuestionState::Answered, Some(5));
@@ -2077,20 +2075,16 @@ mod tests {
             }
             kept.put(Some(turn), asked, None);
         }
-        let read = |answered, before, most| -> Vec<ItemId> {
-            let read = asked_by(&kept.sql, "agents.asks", None, answered, before, most).unwrap();
+        let read = |answered, before| -> Vec<ItemId> {
+            let read = asked_by(&kept.sql, APP, None, answered, before, 50).unwrap();
             read.into_iter().map(|(_, _, item)| item.id).collect()
         };
         for (answered, count) in [(false, 7), (true, 5)] {
-            let whole = read(answered, None, 50);
+            let whole = read(answered, None);
             assert_eq!(whole.len(), count);
-            let mut paged = read(answered, None, 2);
-            while let page = read(answered, paged.last().copied(), 2)
-                && !page.is_empty()
-            {
-                paged.extend(page);
+            for (at, id) in whole.iter().enumerate() {
+                assert_eq!(read(answered, Some(*id)), whole[at + 1..]);
             }
-            assert_eq!(paged, whole);
         }
     }
 

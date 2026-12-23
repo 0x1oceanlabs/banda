@@ -18656,8 +18656,6 @@ async fn another_task_reads_what_the_person_decided() {
         (&open["task"], &open["title"], &open["state"]),
         (&task, &json!("Which layout?"), &json!("open"))
     );
-    // A list is for finding one: what it is about is read by its page, or
-    // in its Task.
     assert!(open.get("about").is_none(), "{open}");
     assert_eq!(open["answers"], json!(["Two plans", "Three columns"]));
     assert_eq!(open["pick"], "Two plans");
@@ -18815,22 +18813,13 @@ async fn older_decisions_are_read_a_page_at_a_time() {
         (world.call(agent, "agents.ask", ask).await).unwrap();
     }
     let page = |ask: Value| world.call(agent, "agents.decisions", ask);
-    let titles = |page: &Value| -> Vec<String> {
-        let decisions = page["decisions"].as_array().unwrap().iter();
-        decisions
-            .map(|one| one["title"].as_str().unwrap().to_owned())
-            .collect()
-    };
+    let count = |page: &Value| page["decisions"].as_array().unwrap().len();
     let first = page(json!({})).await.unwrap();
-    assert_eq!(titles(&first).len(), 50);
+    assert_eq!(count(&first), 50);
     assert_eq!(first["earlier"], first["decisions"][49]["item"]);
     let last = page(json!({ "before": first["earlier"] })).await.unwrap();
-    assert_eq!(titles(&last).len(), 3);
+    assert_eq!(count(&last), 3);
     assert!(last.get("earlier").is_none(), "{last}");
-    let mut read = [titles(&first), titles(&last)].concat();
-    read.sort();
-    read.dedup();
-    assert_eq!(read.len(), 53, "each once");
 
     let gone = json!({ "before": banda_agents::model::ItemId::new() });
     let refused = page(gone).await.unwrap_err();

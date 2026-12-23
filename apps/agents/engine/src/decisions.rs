@@ -4,7 +4,7 @@
 //! and no second table: an answer is read where it was given, and only
 //! `questions.rs` and `asks.rs` write it.
 
-use crate::model::{Body, ItemId, QuestionState, ThreadId};
+use crate::model::{Body, Item, ItemId, QuestionState, ThreadId};
 use crate::own_asks::{self, Offered};
 use crate::store;
 use banda_kernel::{Error, Participant, Refusal};
@@ -112,67 +112,64 @@ pub fn read(
         )
         .into());
     }
-    read_most(sql, on, answered, before, MOST)
+    // One past the page says whether more came before.
+    let mut asked = store::asked_by(sql, own_asks::APP, on, answered, before, MOST + 1)?;
+    let more = asked.len() > MOST as usize;
+    asked.truncate(MOST as usize);
+    let earlier = if more {
+        asked.last().map(|(_, _, item)| item.id)
+    } else {
+        None
+    };
+    let mut decisions: Vec<_> = asked.into_iter().filter_map(decision).collect();
+    if on.is_none() {
+        for decision in &mut decisions {
+            decision.about = None;
+        }
+    }
+    Ok(Decisions { decisions, earlier })
 }
 
-/// [`read`], at most `most` of them.
-fn read_most(
-    sql: &Connection,
-    on: Option<&str>,
-    answered: bool,
-    before: Option<ItemId>,
-    most: u32,
-) -> Result<Decisions, Error> {
-    // One past the page says whether more came before.
-    let mut asked = store::asked_by(sql, own_asks::APP, on, answered, before, most + 1)?;
-    let more = asked.len() > most as usize;
-    asked.truncate(most as usize);
-    let earlier = (asked.last().filter(|_| more)).map(|(_, _, item)| item.id);
-    // A list is for finding one: what each is about would be most of it.
-    let one_subject = on.is_some();
-    let decisions = (asked.into_iter())
-        .filter_map(|(task, task_title, item)| {
-            let Body::Question {
-                title,
-                form,
-                state,
-                answer,
-                values,
-                answered_by,
-                answered_at,
-                about,
-                on,
-                app,
-                ..
-            } = item.body
-            else {
-                return None;
-            };
-            let form = form.unwrap_or_default();
-            let Offered { answers, pick } = own_asks::offered(app.as_deref(), &form)?;
-            let (chosen, words) = match answer.as_deref() {
-                Some(answer) => own_asks::chosen(&form, answer, values.as_ref()),
-                None => (None, None),
-            };
-            Some(Decision {
-                task,
-                task_title,
-                item: item.id,
-                title,
-                about: about.filter(|_| one_subject),
-                on,
-                answers,
-                pick,
-                state,
-                answer: chosen.map(str::to_owned),
-                words: words.map(str::to_owned),
-                by: answered_by,
-                answered: answered_at,
-                asked: item.at,
-            })
-        })
-        .collect();
-    Ok(Decisions { decisions, earlier })
+/// The Question a Task asked with `ask`, whole, and how it stands.
+fn decision((task, task_title, item): (ThreadId, String, Item)) -> Option<Decision> {
+    let Body::Question {
+        title,
+        form,
+        state,
+        answer,
+        values,
+        answered_by,
+        answered_at,
+        about,
+        on,
+        app,
+        ..
+    } = item.body
+    else {
+        return None;
+    };
+    let form = form.unwrap_or_default();
+    let Offered { answers, pick } = own_asks::offered(app.as_deref(), &form)?;
+    let (chosen, words) = match answer.as_deref() {
+        Some(answer) => own_asks::chosen(&form, answer, values.as_ref()),
+        None => (None, None),
+    };
+    Some(Decision {
+        task,
+        task_title,
+        item: item.id,
+        title,
+        about,
+        on,
+        answers,
+        pick,
+        state,
+        answer: chosen.map(str::to_owned),
+        words: words.map(str::to_owned),
+        by: answered_by,
+        answered: answered_at,
+        asked: item.at,
+    })
 }
 
 /// What a decision is on, in its one form, `PullRef::url`: a pull
@@ -194,11 +191,8 @@ pub fn subject(on: &str) -> Result<String, Refusal> {
 /// they gave it, as a line that tells it, or none: what an Agent that
 /// asks again is told.
 pub fn answered_before(sql: &Connection, on: &str) -> Result<Option<String>, Error> {
-    let Some(last) = read_most(sql, Some(on), true, None, 1)?
-        .decisions
-        .into_iter()
-        .next()
-    else {
+    let asked = store::asked_by(sql, own_asks::APP, Some(on), true, None, 1)?;
+    let Some(last) = asked.into_iter().find_map(decision) else {
         return Ok(None);
     };
     let (title, task) = (&last.title, &last.task_title);
