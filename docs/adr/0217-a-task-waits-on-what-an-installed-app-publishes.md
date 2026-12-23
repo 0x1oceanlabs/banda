@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-23
 ---
 
@@ -19,8 +19,12 @@ on 2026-12-23:
 > установке видно, о чём она сообщает агентам. Лишних вопросов нет» (an
 > install shows what it tells Agents; no further question).
 
-That decides who may be heard. Roma was not asked how, nor about the lists
-of the kernel that rise: those are this page's, for Roma to accept.
+That decides who may be heard, and neither how nor which of the kernel's
+lists rise. Those are this page's, and Roma accepted it the same day, asked
+«Принять ADR 0217: как событие App будит Task и что видно при установке?»
+(accept ADR 0217: how an App's event wakes a Task, and what an install
+shows?), with both rises and their numbers named, and two pictures of the
+install: **«Принять, при установке A»** (accept, with A at the install).
 
 It makes one exception to
 [ADR 0082](0082-parts-talk-in-four-kinds-of-message-and-every-hop-checks-access.md),
@@ -75,7 +79,9 @@ under the same major (#5315). Nothing hears one.
 6. **An install shows what the App will tell Agents:** each published fact
    by what it says of itself (`about`), where a Person sees the App
    installed, and in what the install answers. No question is asked for
-   it.
+   it. As Roma chose (A), the dialog that asks to install it lists them
+   under a line of their own, and the App's row in Installed Apps names
+   the first.
 
 ## What the kernel gains
 
@@ -95,7 +101,7 @@ Both are the kernel's, and no rule of `agents`:
   moment it gives a fact, which App runs here and what it publishes.
 
 `kernel-module-methods`, what every part must be able to answer, stays.
-Accepting this page is the word for these two rises, and for no more.
+Roma's acceptance is the word for these two rises, and for no more.
 
 ## Consequences
 
