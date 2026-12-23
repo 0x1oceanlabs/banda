@@ -25,9 +25,9 @@ test("an App says what it shows, runs and keeps before it is installed", () => {
 test("an App's row says the first two things it tells Agents, and how many more", () => {
   const [put, bought] = ["Someone put an item on the list.", "One was bought."]
   expect(tellsOf([])).toBeUndefined()
-  expect(tellsOf([put])).toBe(`Tells Agents: ${put}`)
-  expect(tellsOf([put, bought])).toBe(`Tells Agents: ${put} ${bought}`)
+  expect(tellsOf([put])).toBe(`Agents can hear: ${put}`)
+  expect(tellsOf([put, bought])).toBe(`Agents can hear: ${put} ${bought}`)
   expect(tellsOf([put, bought, "Taken off.", "Emptied."])).toBe(
-    `Tells Agents: ${put} ${bought} And 2 more.`
+    `Agents can hear: ${put} ${bought} And 2 more.`
   )
 })
