@@ -260,7 +260,11 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     running: turn?.state === "running",
     answering: acting,
     onAnswer: answer,
-    onGo,
+    onGo: (id) => {
+      if (screens.length) show(NO_SCREENS)
+      if (crewScreen) setCrewOver(undefined)
+      onGo(id)
+    },
   })
   // Whether the composer held a message as a key went down: by the time
   // the key reaches the Pane, Enter may have sent it.
@@ -569,6 +573,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         composer.current?.take([...event.dataTransfer.files])
       }}
     >
+      {!covered && side.heading}
       <ContextMenu
         onOpenChangeComplete={(open) => {
           if (!open) setMenu(null)
@@ -715,6 +720,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               >
                 <AsksInChat value={asks.inChat}>
                   <Transcript
+                    discussion={side.note}
                     // Each Thread scrolls on its own, from where it was left.
                     key={thread}
                     // The line over the composer says a Question waits.
@@ -862,11 +868,12 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             ref={composer}
             name={name}
             machine={on}
-            held={holds}
+            held={holds ?? side.blocked()}
             whenBack={whenBack}
             thread={draft}
             history={history}
             placeholder={whileWaiting(name, {
+              discussing: !!side.note,
               unreached:
                 whenBack &&
                 at &&

@@ -7,10 +7,12 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
+import { type Arc, newArc, put, withArc } from "./arc"
 import {
   addWork,
   call,
   pictures,
+  sidebarOf,
   threadNamed,
   cardTask,
   draftTask,
@@ -21,7 +23,14 @@ import {
 } from "./window"
 
 let window: Window
-test.afterEach(async () => window?.close())
+let arc: Arc | undefined
+let stopArc: (() => Promise<void>) | undefined
+test.afterEach(async () => {
+  await window?.close()
+  await stopArc?.()
+  arc?.close()
+  arc = stopArc = undefined
+})
 
 test("Side chat quotes the selected reply once in the side draft, through its button, menu and key", async () => {
   window = await startWindow()
@@ -229,7 +238,7 @@ async function twoQuestions() {
   return { card, task }
 }
 
-test("Talk it over drafts only the chosen answer and waits for Submit", async () => {
+test("Side chat drafts only the chosen answer and waits for Submit", async () => {
   const { card } = await twoQuestions()
   const question = card.getByRole("group", {
     name: "Which layout stays?",
@@ -237,14 +246,36 @@ test("Talk it over drafts only the chosen answer and waits for Submit", async ()
   })
   const field = question.getByLabel("In your own words")
   await field.fill("For now:")
-  await question.getByRole("button", { name: "Talk it over" }).click()
+  await question.getByRole("button", { name: "Side chat" }).click()
   const side = card.getByRole("region", { name: "Side chat", exact: true })
   const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  const topic = side.getByRole("region", { name: "Question under discussion" })
+  const details = topic.getByRole("button", { name: "Which layout stays?" })
+  await expect(box).toBeFocused()
+  await expect(box).toHaveText("")
+  await expect(details).toHaveAttribute("aria-expanded", "true")
+  await expect(topic.getByRole("listitem")).toHaveText([
+    "Keep both",
+    "Drop the old one",
+  ])
+  await expect(topic.getByRole("radio")).toHaveCount(0)
+  await expect(topic.getByText("For now:")).toHaveCount(0)
+  await expect(
+    side.getByText("Messages here leave the question open.")
+  ).toBeVisible()
+  await pictures(window, "side-question")
   await box.fill("Keep both until migration is complete.")
   await box.press("Enter")
+  await expect(details).toHaveAttribute("aria-expanded", "false")
+  await details.click()
+  await expect(
+    topic.getByText("The old and new layouts both work.")
+  ).toBeVisible()
+  await details.click()
   await side.getByRole("button", { name: "Put in my answer" }).click()
   const text = "For now: Keep both layouts until the migration is complete."
   await expect(field).toHaveValue(text)
+  await expect(side.getByText("Added to answer")).toBeVisible()
   await expect(
     card
       .getByRole("group", { name: "When do we ship?", exact: true })
@@ -265,16 +296,145 @@ test("Talk it over drafts only the chosen answer and waits for Submit", async ()
   // again must not deliver the reply a second time.
   await card.getByRole("tab", { name: "Side chat" }).click({ button: "middle" })
   await expect(side).toHaveCount(0)
-  await question.getByRole("button", { name: "Talk it over" }).click()
+  await question.getByRole("button", { name: "Side chat" }).click()
   await expect(action).toBeVisible()
   await expect(field).toHaveValue(text)
+  await expect(side.getByText("Added to answer")).toBeVisible()
   await field.click()
   await field.fill(text + " Check again next week.")
+  await expect(question.getByRole("button", { name: "Undo" })).toHaveCount(0)
   await expect(field).toHaveValue(text + " Check again next week.")
   await question.getByRole("button", { name: /Submit/ }).click()
   await expect(question).toHaveCount(0)
+  await expect(topic).toHaveCount(0)
   await expect(card.locator('[data-answered="own"]')).toContainText(
     text + " Check again next week."
+  )
+  // Closing a card drops its address, even when the discussion remains.
+  await card
+    .getByRole("group", { name: "When do we ship?", exact: true })
+    .getByRole("button", { name: "Side chat" })
+    .click()
+  await expect(
+    card.getByRole("region", { name: "Question under discussion" })
+  ).toContainText("When do we ship?")
+  await expect(
+    card.getByRole("button", { name: "Put in my answer" })
+  ).toHaveCount(0)
+})
+
+test("switching Questions protects an unsent message and goes back to the selected card", async () => {
+  const { card } = await twoQuestions()
+  const first = card.getByRole("group", {
+    name: "When do we ship?",
+    exact: true,
+  })
+  const second = card.getByRole("group", {
+    name: "Which layout stays?",
+    exact: true,
+  })
+  await first.getByRole("button", { name: "Side chat" }).click()
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  const topic = side.getByRole("region", { name: "Question under discussion" })
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("Still deciding")
+  const change = second.getByRole("button", { name: "Side chat" })
+  await change.click()
+  const dialog = window.page.getByRole("dialog", { name: "Switch question?" })
+  await expect(dialog).toContainText("Which layout stays?")
+  await expect(dialog).toContainText("Your draft stays in the message box.")
+  await dialog.getByRole("button", { name: "Stay here" }).click()
+  await expect(topic).toContainText("When do we ship?")
+  await expect(box).toHaveText("Still deciding")
+  await change.click()
+  await dialog.getByRole("button", { name: "Switch question" }).click()
+  await expect(topic).toContainText("Which layout stays?")
+  await expect(box).toHaveText("Still deciding")
+  await expect(side.getByRole("log")).not.toContainText("Still deciding")
+  await topic.getByRole("button", { name: "Go to question" }).click()
+  await expect(card.locator("[data-marked]")).toContainText(
+    "Which layout stays?"
+  )
+  await expect(second).toBeInViewport()
+  await expect(box).toHaveText("Still deciding")
+})
+
+test("the first reply after Send when back can draft the selected answer", async () => {
+  // The door can take two pings to notice a silent link.
+  test.setTimeout(180_000)
+  const machine = newArc()
+  arc = machine
+  stopArc = await machine.start()
+  const folder = join(machine.code.arc, "banda")
+  put(machine.disk(folder), { "README.md": "banda\n" })
+  const project = JSON.parse(machine.banda("project", "add", folder)).ok
+    .id as string
+  const callOnArc = (method: string, params: object) =>
+    JSON.parse(
+      machine.banda(
+        "call",
+        method,
+        "--project",
+        project,
+        "--params",
+        JSON.stringify(params)
+      )
+    ).ok
+  const { task } = callOnArc("agents.send", {
+    harness: "fake",
+    text: "remember layouts",
+    settings: null,
+  })
+  await expect
+    .poll(() => machine.states(project))
+    .toEqual([["remember layouts", "done"]])
+  const title = "Which layout stays?"
+  callOnArc("agents.ask", {
+    task,
+    title,
+    about: "Both layouts work.",
+    choices: [{ name: "Keep both", pick: true }, { name: "Keep one" }],
+  })
+  window = await withArc(machine)
+  await sidebarOf(window.page)
+    .getByRole("option", { name: /^remember layouts,/ })
+    .click()
+  const card = window.page.locator("[data-next-card]")
+  const question = card.getByRole("group", { name: title, exact: true })
+  await question.getByRole("button", { name: "Side chat" }).click()
+  const side = card.getByRole("region", { name: "Side chat", exact: true })
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await expect(box).toBeFocused()
+  await expect(
+    side.getByRole("region", { name: "Question under discussion" })
+  ).toContainText(title)
+  const { thread } = callOnArc("agents.side_chat", { thread: task })
+  machine.blackhole(true)
+  await expect(box).toHaveAttribute(
+    "aria-placeholder",
+    /Yours goes when it is back/,
+    { timeout: 60_000 }
+  )
+  await box.fill("what did you read")
+  await side.getByRole("button", { name: "Send when back" }).click()
+  await expect(box).toHaveText("")
+  const draft = side.getByRole("button", { name: "Put in my answer" })
+  await expect(draft).toHaveCount(0)
+  await card.getByRole("button", { name: "Close Side chat" }).click()
+  await expect(side).toHaveCount(0)
+  machine.blackhole(false)
+  // The queue delivers independently of the tab. Reopen after the reply,
+  // so reading only the facts since the latest snapshot would miss it.
+  await expect
+    .poll(() => callOnArc("agents.task", { thread }).turns.at(-1)?.state, {
+      timeout: 90_000,
+    })
+    .toBe("done")
+  await question.getByRole("button", { name: "Side chat" }).click()
+  await expect(side.getByRole("log")).toContainText(title)
+  await draft.click()
+  await expect(question.getByLabel("In your own words")).toHaveValue(
+    /Keep both layouts/
   )
 })
 
@@ -283,18 +443,25 @@ test("the side chat reads the selected card, and can draft again after a rewind"
   const question = (name: string) =>
     card.getByRole("group", { name, exact: true })
   const open = (name: string) =>
-    question(name).getByRole("button", { name: "Talk it over" }).click()
+    question(name).getByRole("button", { name: "Side chat" }).click()
   await open("Which layout stays?")
   const side = card.getByRole("region", { name: "Side chat", exact: true })
   const box = side.getByRole("textbox", { name: "Message to Fake AI" })
   await box.fill("what did you read")
   await box.press("Enter")
-  await expect(side.getByText(/Which layout stays/)).toBeVisible()
+  const log = side.getByRole("log")
+  await expect(log.getByText(/Which layout stays/)).toBeVisible()
   await expect(side.getByText(/When do we ship/)).toHaveCount(0)
   await open("When do we ship?")
+  await expect(
+    side.getByRole("region", { name: "Question under discussion" })
+  ).toContainText("When do we ship?")
+  await expect(
+    side.getByRole("button", { name: "Put in my answer" })
+  ).toHaveCount(0)
   await box.fill("what did you read")
   await box.press("Enter")
-  await expect(side.getByText(/When do we ship/)).toBeVisible()
+  await expect(log.getByText(/When do we ship/)).toBeVisible()
   // Fake AI names this reply, so the turn after it can be rewound.
   await box.fill("remember tomorrow")
   await box.press("Enter")
@@ -316,7 +483,7 @@ test("the side chat reads the selected card, and can draft again after a rewind"
 })
 
 test("a narrow card reveals the answer draft, keeps the tab and can draft a message too", async () => {
-  const { card } = await twoQuestions()
+  const { card, task } = await twoQuestions()
   const narrow = () => window.page.setViewportSize({ width: 420, height: 900 })
   await narrow()
   const question = card.getByRole("group", {
@@ -325,10 +492,17 @@ test("a narrow card reveals the answer draft, keeps the tab and can draft a mess
   })
   const field = question.getByLabel("In your own words")
   await field.fill("For now:")
-  await question.getByRole("button", { name: "Talk it over" }).click()
+  await question.getByRole("button", { name: "Side chat" }).click()
   const side = card.getByRole("region", { name: "Side chat", exact: true })
   const tab = card.getByRole("tab", { name: "Side chat" })
   const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await expect(question).toBeHidden()
+  await box.fill("Unsent")
+  await side.getByRole("button", { name: "Go to question" }).click()
+  await expect(field).toBeInViewport()
+  await expect(field).toHaveValue("For now:")
+  await tab.click()
+  await expect(box).toHaveText("Unsent")
   await box.fill("Keep both for now.")
   await box.press("Enter")
   const draft = side.getByRole("button", { name: "Put in my answer" })
@@ -345,11 +519,17 @@ test("a narrow card reveals the answer draft, keeps the tab and can draft a mess
   await expect(tab).toHaveAttribute("aria-selected", "false")
   await expect(side).toBeHidden()
   await pictures(window, "side-narrow-answer", [420])
+  await question.getByRole("button", { name: "Undo" }).click()
+  await expect(field).toHaveValue("For now:")
   await narrow()
   const main = card.getByRole("textbox", { name: "Message to Fake AI" })
   await main.fill("/side")
   await main.press("Enter")
   await expect(question).toBeHidden()
+  // The key that opened the tab must not also answer the visible Question.
+  const open = () => call(window, "agents.tasks", { task }).tasks[0].asking
+  await expect(side).toBeVisible()
+  expect(open()).toHaveLength(2)
   await side.getByRole("button", { name: "Put in my message" }).click()
   await expect(side).toBeHidden()
   await expect(main).toContainText(
@@ -359,6 +539,37 @@ test("a narrow card reveals the answer draft, keeps the tab and can draft a mess
   await expect(
     card.getByRole("log").getByText(/Keep both layouts/)
   ).toHaveCount(0)
+})
+
+test("Go to question reveals the card even under a sub-agent screen in a narrow Task", async () => {
+  window = await startWindow()
+  const { card } = await cardTask(window, "sub-agents nested")
+  await expect(card.getByText(/^The sub-agents said:/)).toBeVisible()
+  await window.page.setViewportSize({ width: 420, height: 900 })
+  const title = "Which file do we keep?"
+  call(window, "agents.ask", {
+    task: threadNamed(window, "sub-agents nested")!.id,
+    title,
+    about: "Both files hold the same line.",
+    choices: [{ name: "Keep both", pick: true }, { name: "Keep one" }],
+  })
+  const cardOf = card.getByRole("group", { name: title, exact: true })
+  await cardOf.getByRole("button", { name: "Side chat" }).click()
+  const go = card.getByRole("button", { name: "Go to question" })
+  await go.click()
+  await card
+    .getByRole("button", { name: "Read a.txt one line", exact: true })
+    .click()
+  await card
+    .locator("[data-slot=subagent]")
+    .getByRole("button", { name: "Open", exact: true })
+    .click()
+  const screen = card.locator("[data-slot=subagent-screen]")
+  await expect(screen).toBeVisible()
+  await card.getByRole("tab", { name: "Side chat" }).click()
+  await go.click()
+  await expect(screen).toHaveCount(0)
+  await expect(cardOf).toBeInViewport()
 })
 
 test("a draft that arrives under a sub-agent screen leaves it in front", async () => {
@@ -510,15 +721,20 @@ test("an open side tab follows its Task to another Project with its own conversa
   await pictures(window, "side-project")
 })
 
-test("Talk it over explains a live permission and leaves the decision on its card", async () => {
+test("Side chat explains a live permission and leaves the decision on its card", async () => {
   window = await startWindow()
   const { card, composer } = await cardTask(window, "remember apples")
   await expect(card.getByText("I will remember apples.")).toBeVisible()
   await composer.fill("please ask first")
   await composer.press("Enter")
   const question = card.getByRole("group", { name: "Run a check", exact: true })
-  await question.getByRole("button", { name: "Talk it over" }).click()
+  await question.getByRole("button", { name: "Side chat" }).click()
   const side = card.getByRole("region", { name: "Side chat", exact: true })
+  const topic = side.getByRole("region", { name: "Question under discussion" })
+  await expect(topic.getByText("Permission")).toBeVisible()
+  await expect(
+    side.getByRole("button", { name: /^(Allow|Reject)$/ })
+  ).toHaveCount(0)
   const box = side.getByRole("textbox", { name: "Message to Fake AI" })
   await box.fill("what do you remember")
   await box.press("Enter")
@@ -533,6 +749,7 @@ test("Talk it over explains a live permission and leaves the decision on its car
   await expect(side.getByText(/Run a check.*Reject/)).toBeVisible()
   await reject.click()
   await expect(question).toHaveCount(0)
+  await expect(topic).toHaveCount(0)
 })
 
 /** Open the live Harness form in the first turn and discuss its Question. */
@@ -542,7 +759,7 @@ async function discussColour(window: Window, words = "choose") {
     name: "Which colour?",
     exact: true,
   })
-  await question.getByRole("button", { name: "Talk it over" }).click()
+  await question.getByRole("button", { name: "Side chat" }).click()
   const side = card.getByRole("region", { name: "Side chat", exact: true })
   const box = side.getByRole("textbox", { name: "Message to Fake AI" })
   return { card, question, side, box }

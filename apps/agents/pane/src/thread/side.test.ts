@@ -1,20 +1,35 @@
-import { expect, test, vi } from "vitest"
+import { beforeEach, expect, test, vi } from "vitest"
 import type { Engine, ProjectId } from "@banda/contract"
 import * as drafts from "./ask-about"
-import { destinationOf } from "./Outcome"
+import {
+  destinationOf,
+  followDiscussions,
+  openedSide,
+  switching,
+} from "./Outcome"
 import { threadArgs } from "./session"
 import { openSide, sideOf } from "./side"
 
-const project = "phone" as ProjectId
+let project: ProjectId
+beforeEach(({ task }) => {
+  project = task.id as ProjectId
+})
 const setup = () => {
-  const command = vi.fn(async (method: string) =>
-    method === "agents.side_chat" ? { thread: "s" } : {}
+  const command = vi.fn(async (...args: unknown[]) =>
+    args[0] === "agents.side_chat" ? { thread: "s" } : {}
   )
+  let made = false
+  const commandAt = async (...args: unknown[]) => {
+    const answer = await command(...args)
+    const at = made ? null : 1
+    made = true
+    return { answer, at }
+  }
   const open = vi.fn()
   const send = vi.fn(async () => true)
   const told = vi.fn()
   const props = {
-    engine: { command } as unknown as Engine,
+    engine: { command, commandAt } as unknown as Engine,
     project,
     open,
     args: threadArgs({ thread: "t" }),
@@ -127,14 +142,48 @@ test("the open card stays the target and the place can return after drafting", a
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
   expect(command).toHaveBeenCalledTimes(1)
   expect(destinationOf(project, "s")).toEqual({ task: "t", question: "q" })
-  sideOf(
+  const tab = sideOf(
     { ...props, args: threadArgs({ thread: "s" }) },
     { sideOf: "t" }
-  ).afterDraft?.()
+  )
+  expect(tab.revealAfterDraft).toBe(true)
+  tab.reveal()
   expect(open).toHaveBeenLastCalledWith(
     { kind: "agents.task", args: threadArgs({ thread: "t" }) },
     "group"
   )
+})
+
+test("the native message box stays with its first Question until a switch is confirmed", async () => {
+  const { side, props, send, told, open } = setup()
+  side.onSide?.("", "first")
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
+  side.onSide?.("", "next")
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2))
+  expect(switching(project, "s")).toBe(true)
+  expect(destinationOf(project, "s")?.question).toBe("first")
+  const tab = sideOf(
+    { ...props, args: threadArgs({ thread: "s" }) },
+    { sideOf: "t" }
+  )
+  expect(await tab.writing(send)("unsent", [], false, told)).toBe(false)
+  expect(send).not.toHaveBeenCalled()
+  openedSide(project, "s", "t", "next")
+  expect(switching(project, "s")).toBe(false)
+  expect(await tab.writing(send)("unsent", [], false, told)).toBe(true)
+})
+
+test("a reused native box is protected even after the first card closed", async () => {
+  const { side, open } = setup()
+  side.onSide?.("", "first")
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
+  expect(switching(project, "s")).toBe(false)
+  followDiscussions(project, "t", { items: [] })()
+  expect(destinationOf(project, "s")).toBeUndefined()
+  side.onSide?.("", "second")
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2))
+  expect(switching(project, "s")).toBe(true)
+  expect(destinationOf(project, "s")?.question).toBeUndefined()
 })
 
 test("a late opening cannot redirect the second Question's answer or reopen its tab", async () => {
@@ -170,10 +219,12 @@ test("the first message waits for the selected Question's parent to load", async
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
   const tab = { ...props, args: threadArgs({ thread: "s" }) }
   const pending = sideOf(tab, undefined)
+  expect(pending.blocked()).toContain("load")
   expect(await pending.writing(send)("explain", [], false, told)).toBe(false)
   expect(told).toHaveBeenCalledWith(expect.stringContaining("load"))
   expect(send).not.toHaveBeenCalled()
   const ready = sideOf(tab, { sideOf: "t" })
+  expect(ready.blocked()).toBeUndefined()
   expect(await ready.writing(send)("explain", [], false, told)).toBe(true)
   expect(send).toHaveBeenCalledTimes(1)
 })

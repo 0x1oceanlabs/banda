@@ -48,6 +48,7 @@ export function whileWaiting(
     lined = false,
     held,
     asking,
+    discussing,
     planned,
     arc = false,
   }: {
@@ -57,6 +58,7 @@ export function whileWaiting(
     lined?: boolean
     held?: string
     asking?: "own" | "other"
+    discussing?: boolean
     planned: boolean
     /** It is a new Arc's, not yet made. */
     arc?: boolean
@@ -70,5 +72,6 @@ export function whileWaiting(
   if (asking === "other") return `Answer above, or write to ${name}`
   if (asking === "own") return "Answer above, or write to say no"
   if (planned) return "Write to refine the plan, or implement it"
+  if (discussing) return "Ask about this question…"
   return arc ? ARC_ASKS : undefined
 }

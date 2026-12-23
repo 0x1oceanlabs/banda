@@ -26,6 +26,7 @@ import {
   clock,
   KEEP,
   KEEPS,
+  type Queue,
   type Wait,
   type Why,
 } from "@banda/core/react"
@@ -37,6 +38,7 @@ import { type ImageReader, MessageImages } from "../entries/parts/MessageImages"
 import { THREAD_ZOOM } from "../entries/parts/Messages"
 import { CHAT } from "./chat-layout"
 import { Action, EditWaiting } from "./Queue"
+import { returnedDiscussion } from "./Outcome"
 
 /** What a Person does with a message that waits for its machine. */
 export type WhenBackActions = {
@@ -50,6 +52,32 @@ export type WhenBackActions = {
   onHold: (wait: Wait) => () => void
   /** Keeps it for `keep` ms from when Send was pressed. */
   onKeepFor: (wait: Wait, keep: number) => void
+}
+
+/** Whether the Person takes a message back or its machine returns it,
+ * stop waiting for the receipt before putting its words back. */
+function restore(wait: Wait) {
+  returnedDiscussion(wait)
+  putBack(wait.item, wait.text, imagesOf(wait))
+}
+
+export function actionsFor(queued: Queue): WhenBackActions {
+  return {
+    onCancel: (wait) => {
+      if (queued.cancel(wait.call.command)) restore(wait)
+    },
+    onEdit: (wait, text) => {
+      const { call } = wait
+      if (call.method !== "agents.send") return
+      const changed = queued.edit(call.command, text, {
+        ...call,
+        params: { ...call.params, text },
+      })
+      if (!changed) putBack(wait.item, text)
+    },
+    onHold: (wait) => queued.hold(wait.call.command),
+    onKeepFor: (wait, keep) => queued.keepFor(wait.call.command, keep),
+  }
 }
 
 /**
@@ -299,7 +327,7 @@ export function backWords(why: Why, machine: string, until: number): string {
  * its images, and says why in a toast; with `open`, which goes to its
  * Thread, where that Thread is not on screen. */
 export function tellBack({ wait, why, machine }: Back, open?: () => void) {
-  putBack(wait.item, wait.text, imagesOf(wait))
+  restore(wait)
   // Quiet, not an error: nothing of the Agent's failed.
   toast(backWords(why, machine, wait.until), {
     icon: <CircleAlertIcon className="size-4 text-muted-foreground" />,

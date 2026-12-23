@@ -10,6 +10,7 @@ const dock = `${body} flex flex-col gap-1.5`
 const column = `${place} ${body} pb-6`
 
 export const CHAT = {
+  question: `${place} ${body} flex max-h-1/3 shrink-0 flex-col pt-[calc(--spacing(2)+var(--under-top))]`,
   // Centre on the space before the card. Measure the Thread itself,
   // including any room the scrollbar takes from the transcript.
   beside: {

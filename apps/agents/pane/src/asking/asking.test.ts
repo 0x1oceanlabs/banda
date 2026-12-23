@@ -15,6 +15,7 @@ import {
   pageName,
   plain,
   type Press,
+  topicOf,
   wordsOf,
 } from "./asking"
 import { agent, subagent } from "../testing"
@@ -41,6 +42,54 @@ const question = (over: Partial<QuestionBody> = {}): QuestionBody => ({
   choices: PERMISSION,
   state: "open",
   ...over,
+})
+
+test("the side chat shows public choices and prose, never private answers, defaults or permission actions", () => {
+  const field = {
+    id: "layout",
+    title: "Layout",
+    required: true,
+    secret: false,
+    input: {
+      kind: "choice" as const,
+      choices: [{ name: "Keep both", value: "private" }],
+      default: "private",
+    },
+  }
+  const card = question({
+    title: "Which layout stays?",
+    about:
+      "Read the [guide](file:///private).\n\n![image](file:///private.png)",
+    form: [
+      field,
+      {
+        ...field,
+        id: "hidden",
+        secret: true,
+        input: { ...field.input, choices: [{ name: "private", value: "no" }] },
+      },
+      {
+        ...field,
+        id: "memo",
+        input: { kind: "text", default: "private" },
+        secret: true,
+      },
+    ],
+    values: { layout: "private" },
+  })
+  const topic = topicOf(card, card.title)
+  expect(topic).toMatchObject({
+    title: "Which layout stays?",
+    about: "Read the guide.",
+    choices: ["Keep both"],
+    permission: false,
+  })
+  expect(JSON.stringify(topic)).not.toContain("private")
+  expect(topicOf(question(), "Allow a command?", "pnpm test")).toMatchObject({
+    permission: true,
+    detail: "pnpm test",
+    choices: [],
+  })
 })
 
 const item = (id: string, body: Item["body"], turn = "t"): Item => ({

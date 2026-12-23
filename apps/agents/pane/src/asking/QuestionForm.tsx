@@ -22,6 +22,7 @@ import {
   FieldLabel,
 } from "@banda/ui/components/field"
 import { Input } from "@banda/ui/components/input"
+import { Textarea } from "@banda/ui/components/textarea"
 import { Kbd } from "@banda/ui/components/kbd"
 import { Markdown } from "@banda/ui/components/markdown"
 import {
@@ -36,7 +37,7 @@ import {
 } from "@banda/ui/components/questionnaire"
 import { useHold } from "@banda/ui/hooks/use-hold"
 import { cn } from "@banda/ui/lib/utils"
-import { CheckIcon } from "lucide-react"
+import { CheckIcon, Undo2Icon } from "lucide-react"
 import { PartTables } from "../table/look"
 import type { Owner, Part } from "../table/parts"
 import {
@@ -90,11 +91,17 @@ export function QuestionForm({
 }) {
   const keyOf = useKeyOf()
   const [untouched] = useState(() => draftOf(form))
-  const [draft, setDraft] = useState(untouched)
+  // Keep one undo until the Person edits the form. It restores the
+  // previous pick too, which the inserted words may have cleared.
+  const [{ draft, undo }, edit] = useState<{
+    draft: Draft
+    undo?: { before: Draft; page: number; reply: string }
+  }>({ draft: untouched })
   // Answers picked and not sent are nowhere but here.
   useHold(draft !== untouched)
   const [page, setPage] = useState(0)
-  const set = (changes: Draft) => setDraft((now) => ({ ...now, ...changes }))
+  const set = (changes: Draft) =>
+    edit(({ draft }) => ({ draft: { ...draft, ...changes } }))
   const shown = useMemo(() => asked(form), [form])
   const values = filled(form, draft)
   const complete = ready(form, draft)
@@ -137,7 +144,7 @@ export function QuestionForm({
     // One of one choice: the own words were another answer, and go.
     if (at.other !== undefined) changes[at.other] = ""
     const next = { ...draft, ...changes }
-    setDraft(next)
+    edit({ draft: next })
     if (picked) submit(next)
     else if (!last && !looks) setPage(page + 1)
   }
@@ -146,11 +153,15 @@ export function QuestionForm({
     if (answering || !takesDraft(form, target)) return undefined
     return {
       field: page + 1,
-      append: (text: string) =>
-        setDraft((now) => writeOwn(now, target, text, true)),
+      append: (text: string, reply: string) =>
+        edit(({ draft }) => ({
+          draft: writeOwn(draft, target, text, true),
+          undo: { before: draft, page, reply },
+        })),
     }
   }, [answering, form, shown, page])
-  useAnswerDraft(discussion, writer)
+  const added = undo?.page === page ? undo : undefined
+  useAnswerDraft(discussion, writer, added?.reply)
   // The key after the choices goes to the own words, which the
   // Questionnaire gives no key; Enter in a field of text moves on, as in a
   // form, or in the own words sends them. Its choices take theirs.
@@ -159,8 +170,9 @@ export function QuestionForm({
     if (event.nativeEvent.isComposing) return
     const target = event.target
     const typing =
-      target instanceof HTMLInputElement &&
-      !["checkbox", "radio"].includes(target.type)
+      target instanceof HTMLTextAreaElement ||
+      (target instanceof HTMLInputElement &&
+        !["checkbox", "radio"].includes(target.type))
     const choices =
       field?.input.kind === "choice" || field?.input.kind === "choices"
         ? field.input.choices.length
@@ -171,7 +183,7 @@ export function QuestionForm({
       choices < 9 &&
       event.key === String(choices + 1)
     ) {
-      const words = event.currentTarget.querySelector<HTMLInputElement>(
+      const words = event.currentTarget.querySelector<HTMLElement>(
         "fieldset[data-active] [data-slot=questionnaire-input]"
       )
       if (!words) return
@@ -220,15 +232,35 @@ export function QuestionForm({
             <Asks field={at} single={pages === 1} />
             <FormInput
               field={at}
+              grows={!!discussion && takesDraft(form, at)}
               draft={draft}
               agentAsk={agentAsk}
               disabled={answering}
               onChange={(value) => set({ [at.id]: value })}
               onPick={(value) => pick(at, value)}
-              onWrite={(text) => setDraft((now) => writeOwn(now, at, text))}
+              onWrite={(text) =>
+                edit(({ draft }) => ({ draft: writeOwn(draft, at, text) }))
+              }
             />
           </QuestionnaireItem>
         ))}
+        {added && (
+          <div className="flex items-center gap-1.5 text-meta text-muted-foreground">
+            <CheckIcon className="size-3.5" />
+            <span role="status">Draft added</span>
+            <Button
+              className="ml-auto"
+              size="xs"
+              variant="ghost"
+              type="button"
+              disabled={answering}
+              onClick={() => edit({ draft: added.before })}
+            >
+              <Undo2Icon />
+              Undo
+            </Button>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {decline && (
             <Button
@@ -465,6 +497,7 @@ export function ChoiceName({
 
 function FormInput({
   field,
+  grows,
   draft,
   agentAsk,
   disabled,
@@ -473,6 +506,7 @@ function FormInput({
   onWrite,
 }: {
   field: FormField
+  grows: boolean
   draft: Draft
   agentAsk?: boolean
   disabled: boolean
@@ -489,28 +523,42 @@ function FormInput({
   const error = wrong && <FieldError id={`${id}-wrong`}>{wrong}</FieldError>
   switch (input.kind) {
     case "text":
-    case "number":
+    case "number": {
+      const props = {
+        id,
+        "aria-label": title,
+        "aria-invalid": wrong !== undefined,
+        "aria-describedby": wrong ? `${id}-wrong` : undefined,
+        value: String(value),
+        disabled,
+        required,
+        onChange: (
+          event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+        ) => onChange(event.target.value),
+      }
       return (
         <Field data-invalid={wrong !== undefined}>
-          <Input
-            id={id}
-            aria-label={title}
-            type={secret ? "password" : typed(input)}
-            value={String(value)}
-            disabled={disabled}
-            required={required}
-            aria-invalid={wrong !== undefined}
-            aria-describedby={wrong ? `${id}-wrong` : undefined}
-            onChange={(event) => onChange(event.target.value)}
-            {...(input.kind === "number" && {
-              min: input.minimum,
-              max: input.maximum,
-              step: input.integer ? 1 : "any",
-            })}
-          />
+          {grows ? (
+            <Textarea
+              {...props}
+              rows={1}
+              className="max-h-28 min-h-8 resize-none py-1"
+            />
+          ) : (
+            <Input
+              {...props}
+              type={secret ? "password" : typed(input)}
+              {...(input.kind === "number" && {
+                min: input.minimum,
+                max: input.maximum,
+                step: input.integer ? 1 : "any",
+              })}
+            />
+          )}
           {error}
         </Field>
       )
+    }
     case "choice":
     case "choices": {
       const many = input.kind === "choices"
@@ -569,6 +617,12 @@ function FormInput({
           ))}
           {other !== undefined && (
             <QuestionnaireInput
+              render={grows ? <textarea rows={1} /> : undefined}
+              className={
+                grows
+                  ? "field-sizing-content h-auto max-h-28 min-h-9 resize-none py-1.5"
+                  : undefined
+              }
               aria-label="In your own words"
               placeholder={agentAsk ? "Your own answer…" : "Something else…"}
               shortcut={

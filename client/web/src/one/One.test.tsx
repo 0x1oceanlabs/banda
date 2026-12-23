@@ -22,8 +22,13 @@ import { One, type Said } from "./One"
 import { NEW, oneOf, oneRoute, type Shown } from "@banda/contract/one"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
-// A Thread clears Find's highlights as it opens. Happy DOM has no registry.
-vi.stubGlobal("CSS", { supports: () => false, highlights: new Map() })
+// Find clears highlights and Go to question looks up the row by ID.
+// Happy DOM has no registry and the fixture IDs need no escaping.
+vi.stubGlobal("CSS", {
+  supports: () => false,
+  highlights: new Map(),
+  escape: (id: string) => id,
+})
 
 // Its machine lists Project p1 alone.
 const LISTED = vi.hoisted(() => ({
@@ -499,7 +504,8 @@ test.each(["open", "back", "edited"])(
     let requestArgs: unknown
     let checks = 0
     const place = said()
-    const after = { ...THREAD, tab: { kind: "agents.side", shows: "s" } }
+    const sideId = "side-" + how
+    const after = { ...THREAD, tab: { kind: "agents.side", shows: sideId } }
     const reply = { kind: "message", text: "Keep both" }
     const draft = { kind: "answer", field: 1 }
     const request = {
@@ -555,11 +561,15 @@ test.each(["open", "back", "edited"])(
     const { root, draw, asked } = await drawn(
       tab,
       THREAD,
-      undefined,
+      Promise.resolve({
+        at: 1,
+        starts: { id: "fake", default: "fake", fallback: false },
+      }),
       (method, args) => {
         const { thread, task } = args
-        if (method === "agents.side_chat") return { thread: "s" }
+        if (method === "agents.side_chat") return { thread: sideId }
         if (method === "agents.send") {
+          if ("text" in args) return { task: sideId, turn: "exchange" }
           requestArgs = args
           return sent
         }
@@ -572,7 +582,7 @@ test.each(["open", "back", "edited"])(
           }
         }
         if (method !== "agents.task") return
-        const side = thread === "s"
+        const side = thread === sideId
         // The reply can already be in the Thread when agents.send
         // answers with the ID of the turn that wrote it.
         const turn = side ? "draft" : "first"
@@ -580,6 +590,16 @@ test.each(["open", "back", "edited"])(
           at: 1,
           task: { id: thread, title: "Layouts", harness: "fake" },
           turns: [
+            ...(side
+              ? [
+                  {
+                    id: "exchange",
+                    message: "mine",
+                    state: "done",
+                    can: { fork: true },
+                  },
+                ]
+              : []),
             {
               id: turn,
               message: side ? request.id : "first",
@@ -588,7 +608,25 @@ test.each(["open", "back", "edited"])(
             },
           ],
           items: [
-            ...(side ? [request] : []),
+            ...(side
+              ? [
+                  {
+                    id: "mine",
+                    turn: "exchange",
+                    at: 0,
+                    author: { kind: "person", id: "p" },
+                    body: { kind: "message", text: "Why?", images: [] },
+                  },
+                  {
+                    id: "explanation",
+                    turn: "exchange",
+                    at: 0,
+                    author: { kind: "agent", id: "a" },
+                    body: { kind: "message", text: "They still work." },
+                  },
+                  request,
+                ]
+              : []),
             {
               id: side ? "reply" : "question",
               turn,
@@ -620,16 +658,26 @@ test.each(["open", "back", "edited"])(
       await act(async () => button.click())
     }
     // Keep the original answer field, even while the side chat is in front.
-    const field = document.querySelector<HTMLInputElement>(
-      "input[data-slot=questionnaire-input]"
+    const field = document.querySelector<HTMLTextAreaElement>(
+      "textarea[data-slot=questionnaire-input]"
     )
     if (!field) throw new Error("Missing answer field")
-    await click("Talk it over")
+    await click("Side chat")
     expect(place.opens).toHaveBeenCalledTimes(1)
     await draw(after)
+    // History on its own cannot say which Question a reply was for.
+    expect(document.body.textContent).not.toContain("Put in my answer")
+    const [send] = place.writes.takes.mock.calls.at(-1)!
+    await act(async () => {
+      expect(await send("Why?")).toEqual({ sent: true })
+    })
     await click("Put in my answer")
-    expect(asked.filter((method) => method === "agents.send")).toHaveLength(1)
-    expect(requestArgs).toEqual({ thread: "s", discusses: "question", draft })
+    expect(asked.filter((method) => method === "agents.send")).toHaveLength(2)
+    expect(requestArgs).toEqual({
+      thread: sideId,
+      discusses: "question",
+      draft,
+    })
     if (back) await draw(THREAD)
     expect(field.isConnected).toBe(true)
     await act(async () => finish())
@@ -638,7 +686,8 @@ test.each(["open", "back", "edited"])(
     expect(checks).toBe(inserted ? 1 : 0)
     expect(field.value).toBe(inserted ? "Keep both" : "")
     expect(place.opens).toHaveBeenCalledTimes(inserted ? 2 : 1)
-    if (inserted)
+    if (inserted) {
+      expect(document.body.textContent).toContain("Added to answer")
       expect(place.opens).toHaveBeenLastCalledWith(
         THREAD.project,
         expect.objectContaining({
@@ -646,6 +695,7 @@ test.each(["open", "back", "edited"])(
           args: expect.objectContaining({ thread: THREAD.shows }),
         })
       )
+    }
     expect(place.writes.put).not.toHaveBeenCalled()
     act(() => root.unmount())
   }

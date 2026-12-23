@@ -86,6 +86,7 @@ const NO_QUEUE: QueueActions = {
 /** A Thread's transcript; a sub-agent's Pane, which sends nothing and
  * finds nothing, gives none of what it may leave out. */
 export function Transcript({
+  discussion,
   forYou = false,
   finding = "",
   state,
@@ -113,6 +114,8 @@ export function Transcript({
   escStops?: boolean
   /** The Thread waits for its Person: a Question, or a plan. */
   forYou?: boolean
+  /** What an empty discussion of the pinned Question says. */
+  discussion?: string
   /** What the Person looks for in it, if anything. */
   finding?: string
   state: Followed
@@ -290,14 +293,16 @@ export function Transcript({
                 {lane.brief}
               </MessageScrollerItem>
             )}
-            {state.sideOf !== undefined && state.earlier === undefined && (
-              <MessageScrollerItem key="side-of">
-                <p className="text-center text-meta text-balance text-muted-foreground">
-                  Knows the Task up to here. What you say here stays out of the
-                  main chat.
-                </p>
-              </MessageScrollerItem>
-            )}
+            {state.sideOf !== undefined &&
+              state.earlier === undefined &&
+              (!discussion || !state.turns.length) && (
+                <MessageScrollerItem key="side-of">
+                  <p className="text-center text-meta text-balance text-muted-foreground">
+                    {discussion ??
+                      "Knows the Task up to here. What you say here stays out of the main chat."}
+                  </p>
+                </MessageScrollerItem>
+              )}
             {forkedFrom && state.earlier === undefined && (
               <MessageScrollerItem key="forked-from">
                 <Writer
@@ -313,11 +318,13 @@ export function Transcript({
                 messageId={line.kind === "item" ? line.item.id : undefined}
                 // A message the Person sends moves near the top, and the
                 // reply grows below it, as in T3 Code. A Question asked for
-                // them from a terminal is no message.
+                // them from a terminal and a request for a draft are
+                // actions. Keep the discussion above the draft in view.
                 scrollAnchor={
                   line.kind === "item" &&
                   line.item.author.kind === "person" &&
-                  line.item.body.kind !== "question"
+                  line.item.body.kind !== "question" &&
+                  !(line.item.body.kind === "message" && line.item.body.draft)
                 }
                 className={cn(
                   // The row a step of the Plan leads to is marked a moment
