@@ -103,7 +103,9 @@ PR.
   `banda update --version <v>` (`updates.take`, Administer) puts that
   version in place, an older one too, keeps it in `<data>/engine/chosen`,
   and the engine moves onto it by the same rule; the looks take nothing
-  above a version chosen, and `--version newest` drops the choice. A copy
+  above a version chosen, and `--version newest` drops the choice. One in
+  `bad` is tried while it is chosen (`guard::bad`); if it does not start
+  again the choice goes (`guard::mark_bad`), so the looks go on. A copy
   older than this step neither reads `chosen` nor moves by itself.
 - **The engine says the app's part too, and one Update takes both**
   (ADR 0137). `updates.state`'s `app` is what the app on this machine
@@ -120,7 +122,10 @@ PR.
   `updates.later` (`banda update --later`) drops that. With `ask` it
   does nothing, and answers what it would do and how many Turns it would
   end (`stops`): `banda update --now` reads that before it asks the
-  Person, so it asks only where the engine says Agents would stop.
+  Person, so it asks only where the engine says Agents would stop. A
+  machine that runs already what it is to run, the newest found or the
+  version chosen, answers so, `from` and `to` one version, and does
+  nothing.
 - **The window only swaps its own app, and says each step to the
   engine** (ADR 0119, decisions 2 and 4; ADR 0137;
   `platform/updates/desktop`, `@banda/updates-desktop`). It follows its

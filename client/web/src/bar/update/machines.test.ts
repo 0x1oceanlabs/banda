@@ -262,6 +262,12 @@ describe("this machine's row holds this window's app, as its engine says it", ()
     })
   })
 
+  it("a machine held to a version its Person chose offers no app's Update", () => {
+    expect(
+      rowOf(with_(ready, { chosen: "0.1.0-dev.641" }), now).act
+    ).toBeUndefined()
+  })
+
   it("another machine's app is its own window's to show", () => {
     const there = devbox({
       said: said({ running: "0.1.0-dev.642", app: ready }),

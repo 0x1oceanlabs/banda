@@ -118,7 +118,9 @@ export function rowOf(
   if (machine.away) return engine
   const said = machine.said
   // Another machine's app is its own window's to show.
-  const app = machine.host === undefined ? said?.app : undefined
+  // One held to a version its Person chose takes no app along.
+  const held = said?.chosen !== undefined && said.app?.phase === "ready"
+  const app = machine.host === undefined && !held ? said?.app : undefined
   const row = app ? withApp(engine, app, said?.with_app) : engine
   // The Person's Update waits there for the Agents (ADR 0137, decision 4).
   return said?.held && (row.kind === "ready" || row.kind === "waits")

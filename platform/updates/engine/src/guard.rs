@@ -102,8 +102,18 @@ const BAD: &str = "bad";
 /// The file in `engine/` that keeps the last look's state.
 const STATE: &str = "state.json";
 
-/// The versions that did not start, as `engine/bad` lists them.
+/// The versions that did not start, as `engine/bad` lists them, but for
+/// the one the Person chose: that is tried, and its choice goes if it
+/// does not start (`mark_bad`).
 pub fn bad(engine: &Path) -> Vec<String> {
+    let chosen = crate::chosen(engine);
+    let mut listed = listed(engine);
+    listed.retain(|one| Some(one) != chosen.as_ref());
+    listed
+}
+
+/// What `engine/bad` lists.
+fn listed(engine: &Path) -> Vec<String> {
     std::fs::read_to_string(engine.join(BAD))
         .map(|said| {
             said.lines()
@@ -115,17 +125,36 @@ pub fn bad(engine: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Lists `version` as one that did not start: whole or not at all.
+/// Lists `version` as one that did not start: whole or not at all. The
+/// Person's choice of it goes then, or it is tried again and again, and
+/// the looks take nothing newer.
 pub fn mark_bad(engine: &Path, version: &str) -> std::io::Result<()> {
-    let mut listed = bad(engine);
+    if crate::chosen(engine).as_deref() == Some(version) {
+        crate::drop_choice(engine);
+    }
+    let mut listed = listed(engine);
     if listed.iter().any(|one| one == version) {
         return Ok(());
     }
     listed.push(version.to_owned());
-    write_private_unsynced(
-        &engine.join(BAD),
-        format!("{}\n", listed.join("\n")).as_bytes(),
-    )
+    list(engine, &listed)
+}
+
+/// Keeps `listed` in `engine/bad`, whole or not at all.
+fn list(engine: &Path, listed: &[String]) -> std::io::Result<()> {
+    let lines: String = listed.iter().map(|one| format!("{one}\n")).collect();
+    write_private_unsynced(&engine.join(BAD), lines.as_bytes())
+}
+
+/// Whether the Person chose the copy `moved` went onto after that move:
+/// what became of the move is history, and the copy is to be tried anew.
+pub fn chosen_since(engine: &Path, moved: &Moved) -> bool {
+    let kept = std::fs::metadata(engine.join(crate::CHOSEN)).and_then(|file| file.modified());
+    let at = kept
+        .ok()
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok());
+    crate::chosen(engine).as_ref() == Some(&moved.to)
+        && at.is_some_and(|at| at.as_millis() > u128::try_from(moved.at).unwrap_or_default())
 }
 
 /// Keeps `state` as the last look's, whole or not at all.
@@ -179,8 +208,16 @@ pub fn came_back(engine: &Path, version: &str, now: i64) -> Option<String> {
 const BACK_MS: i64 = 2 * HISTORY_MS;
 
 /// Says in `engine/moved` that the copy that runs `version` arrived, when
-/// the last move went onto it: whole or not at all.
+/// the last move went onto it: whole or not at all. One that did not start
+/// before is listed so no more.
 pub fn keep_arrived(engine: &Path, version: &str) {
+    let mut listed = listed(engine);
+    if listed.iter().any(|one| one == version) {
+        listed.retain(|one| one != version);
+        if let Err(error) = list(engine, &listed) {
+            tracing::warn!(%error, "a copy that arrived stays listed as one that did not start");
+        }
+    }
     let path = engine.join(crate::MOVED);
     let Some(mut said) = std::fs::read_to_string(&path)
         .ok()
@@ -396,6 +433,27 @@ mod tests {
         mark_bad(engine.path(), "0.1.0-dev.12").unwrap();
         mark_bad(engine.path(), "0.1.0-dev.13").unwrap();
         assert_eq!(bad(engine.path()), ["0.1.0-dev.12", "0.1.0-dev.13"]);
+    }
+
+    #[test]
+    fn a_version_that_did_not_start_is_tried_while_it_is_chosen_and_once() {
+        let engine = tempfile::tempdir().unwrap();
+        let chosen = engine.path().join(crate::CHOSEN);
+        mark_bad(engine.path(), "0.1.0-dev.12").unwrap();
+        std::fs::write(&chosen, "0.1.0-dev.12\n").unwrap();
+        mark_bad(engine.path(), "0.1.0-dev.13").unwrap();
+        assert_eq!(bad(engine.path()), ["0.1.0-dev.13"]);
+        // The choice dropped, it is as it was.
+        crate::drop_choice(engine.path());
+        assert_eq!(bad(engine.path()), ["0.1.0-dev.12", "0.1.0-dev.13"]);
+        // Chosen, and it did not start again: listed once, chosen no more.
+        std::fs::write(&chosen, "0.1.0-dev.12\n").unwrap();
+        mark_bad(engine.path(), "0.1.0-dev.12").unwrap();
+        assert!(!chosen.exists());
+        assert_eq!(bad(engine.path()), ["0.1.0-dev.12", "0.1.0-dev.13"]);
+        // One that ran after all is listed no more.
+        keep_arrived(engine.path(), "0.1.0-dev.12");
+        assert_eq!(bad(engine.path()), ["0.1.0-dev.13"]);
     }
 
     #[test]

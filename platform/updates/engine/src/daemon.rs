@@ -64,8 +64,10 @@ pub async fn run(serves: Serves) {
             unit = Some(said);
         }
         let version = running.and_then(|r| r.version);
-        // The last move, once.
-        if let Some(moved) = guard::moved(&serves.engine).filter(|m| guarded != Some(m.at)) {
+        // The last move, once, and none the Person's choice came after.
+        let moved = guard::moved(&serves.engine)
+            .filter(|m| guarded != Some(m.at) && !guard::chosen_since(&serves.engine, m));
+        if let Some(moved) = moved {
             match guard::guard(
                 &moved,
                 version.as_deref(),
