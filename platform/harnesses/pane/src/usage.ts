@@ -396,6 +396,7 @@ export function comparison(
   const previous = usage.before
   if (!previous?.reading || !usage.reading || usage.missing?.length)
     return undefined
+  if (usage.counting || previous.counting) return undefined
   if (measure === COST && usage.mixedPrices) return undefined
   for (const period of [usage, previous]) {
     const reads = period.reads.filter((r) => on.has(r.harness))
@@ -471,6 +472,7 @@ export function lastDayWords(usage: Counted | undefined): string | undefined {
     ? "Unpriced"
     : dollars(usage.total.cost_usd)
   const partial =
+    usage.counting ||
     !!usage.missing?.length ||
     usage.reads.some(incomplete) ||
     (usage.total.unpriced > 0 && !unpriced(usage.total))

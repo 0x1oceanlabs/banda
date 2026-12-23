@@ -125,9 +125,10 @@ fn put(
     )?;
     if batch.reset {
         let mut gone = sql.prepare_cached(
-            "SELECT DISTINCT session,time/?2*?2 FROM harnesses_usage_ledger WHERE journal=?1",
+            "SELECT DISTINCT session,(time+near.column1)/?2*?2
+              FROM harnesses_usage_ledger,(VALUES(-?3),(0),(?3)) AS near WHERE journal=?1",
         )?;
-        for row in gone.query_map([journal, DAY], |r| Ok((r.get(0)?, r.get(1)?)))? {
+        for row in gone.query_map([journal, DAY, APART], |r| Ok((r.get(0)?, r.get(1)?)))? {
             days.insert(row?);
         }
         sql.execute(
@@ -136,7 +137,9 @@ fn put(
         )?;
     }
     for record in &batch.records {
-        enter(sql, journal, provider, record, cutoff, days)?;
+        if let Some(time) = timestamp(&record.timestamp) {
+            enter(sql, journal, provider, record, time, cutoff, days)?;
+        }
     }
     Ok(())
 }
@@ -148,12 +151,10 @@ fn enter(
     journal: i64,
     provider: &str,
     record: &Record,
+    time: i64,
     cutoff: i64,
     days: &mut Days,
 ) -> Result<(), Error> {
-    let Some(time) = timestamp(&record.timestamp) else {
-        return Ok(());
-    };
     if time < cutoff || time > banda_kernel::now_ms() + DAY {
         return Ok(());
     }
@@ -189,7 +190,11 @@ fn enter(
             record.recorded_cost,
         ])?;
     if changed > 0 {
-        days.insert((session.to_vec(), time.div_euclid(DAY) * DAY));
+        // At a day's edge, another line or copy of it can be on the other
+        // side, and one of the two stands.
+        for at in [time - APART, time, time + APART] {
+            days.insert((session.to_vec(), at.div_euclid(DAY) * DAY));
+        }
     }
     Ok(())
 }
@@ -198,21 +203,11 @@ fn enter(
 fn sum(sql: &Connection, days: &Days) -> Result<(), Error> {
     for (session, day) in days {
         let mut hours: BTreeMap<(i64, String, String), UsageTotal> = BTreeMap::new();
-        ledger(
-            sql,
-            "l.session=?1 AND l.time>=?2 AND l.time<?3",
-            rusqlite::params![session, day, day + DAY],
-            |row| {
-                let hour = row.time.div_euclid(HOUR) * HOUR;
-                add(
-                    hours
-                        .entry((hour, row.source, row.record.model.clone()))
-                        .or_default(),
-                    &row.record,
-                );
-                Ok(())
-            },
-        )?;
+        ledger(sql, Some(session), *day, day + DAY, |row| {
+            let hour = row.time.div_euclid(HOUR) * HOUR;
+            let key = (hour, row.source, row.record.model.clone());
+            add(hours.entry(key).or_default(), &row.record);
+        })?;
         sql.prepare_cached(
             "DELETE FROM harnesses_usage_hours WHERE session=?1 AND hour>=?2 AND hour<?3",
         )?
@@ -249,23 +244,32 @@ struct Entry {
     record: Record,
 }
 
-/// The ledger's rows of `range`. Copies and resumed journals can repeat
-/// records: one per source and key, the fullest copy of a streaming
-/// message.
+/// How far apart the lines of one message can be: its copies, each at
+/// its own first line, are looked for that far around.
+const APART: i64 = HOUR;
+
+/// The ledger's rows from `from` to `to`, of one session or all. Copies
+/// and resumed journals can repeat records: one per source and key, the
+/// fullest copy of a streaming message, wherever the others stand.
 fn ledger(
     sql: &Connection,
-    range: &str,
-    params: impl rusqlite::Params,
-    mut each: impl FnMut(Entry) -> Result<(), Error>,
+    session: Option<&[u8]>,
+    from: i64,
+    to: i64,
+    mut each: impl FnMut(Entry),
 ) -> Result<(), Error> {
+    let range = match session {
+        Some(_) => "l.session=?1 AND l.time>=?2-?4 AND l.time<?3+?4",
+        None => "?1 IS NULL AND l.time>=?2-?4 AND l.time<?3+?4",
+    };
     let mut query = sql.prepare_cached(&format!(
         "SELECT * FROM (SELECT j.source,l.session,l.copy,l.time,l.model,l.prompt,l.input,l.cache_read,
           l.cache_write,l.cache_write_long,l.output,l.cost,ROW_NUMBER() OVER(PARTITION BY j.source,l.key
-          ORDER BY l.input+l.cache_read+l.cache_write+l.output DESC,j.path) AS rank
+          ORDER BY l.input+l.cache_read+l.cache_write+l.output DESC,l.time,j.path) AS rank
          FROM harnesses_usage_ledger l JOIN harnesses_usage_journals j ON j.id=l.journal WHERE {range}
-        ) WHERE rank=1"
+        ) WHERE rank=1 AND time>=?2 AND time<?3"
     ))?;
-    let mut rows = query.query(params)?;
+    let mut rows = query.query(rusqlite::params![session, from, to, APART])?;
     while let Some(r) = rows.next()? {
         let n = |i| r.get::<_, i64>(i).map(|n| n as u64);
         each(Entry {
@@ -288,7 +292,7 @@ fn ledger(
                 cache_write_long: n(9)?,
                 recorded_cost: r.get(11)?,
             },
-        })?;
+        });
     }
     Ok(())
 }
@@ -296,11 +300,7 @@ fn ledger(
 /// Carries some of the records kept before the ledger into it. Whether
 /// more are left.
 pub(super) async fn carry(project: &ModuleProject, cutoff: i64) -> Result<bool, Error> {
-    let some = "SELECT EXISTS(SELECT 1 FROM harnesses_usage_records)";
-    if !project
-        .read(move |sql| Ok(sql.query_row(some, [], |r| r.get::<_, bool>(0))?))
-        .await?
-    {
+    if !project.read(uncarried).await? {
         return Ok(false);
     }
     project
@@ -311,15 +311,36 @@ pub(super) async fn carry(project: &ModuleProject, cutoff: i64) -> Result<bool, 
         .await
 }
 
+fn uncarried(sql: &Connection) -> Result<bool, Error> {
+    let some = "SELECT EXISTS(SELECT 1 FROM harnesses_usage_records)";
+    Ok(sql.query_row(some, [], |r| r.get(0))?)
+}
+
+/// Whether hours are kept that another price table priced.
+fn priced_before(sql: &Connection) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT EXISTS(SELECT 1 FROM harnesses_usage_hours)
+          AND NOT EXISTS(SELECT 1 FROM harnesses_usage_priced WHERE revision=?1)",
+        [prices::revision()],
+        |r| r.get(0),
+    )?)
+}
+
+/// Whether the next scan has more to do than read what is new, so that
+/// the counters are not whole before it.
+pub(super) fn owes(sql: &Connection) -> Result<bool, Error> {
+    Ok(uncarried(sql)? || priced_before(sql)?)
+}
+
 fn carry_some(sql: &Connection, cutoff: i64) -> Result<(), Error> {
-    let old: Vec<(i64, String, String, String)> = sql
-        .prepare("SELECT rowid,source,path,record FROM harnesses_usage_records LIMIT ?1")?
+    let old: Vec<(i64, String, String, i64, String)> = sql
+        .prepare("SELECT rowid,source,path,time,record FROM harnesses_usage_records LIMIT ?1")?
         .query_map([STEP as i64], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
         })?
         .collect::<Result<_, _>>()?;
     let mut days = Days::new();
-    for (row, source, path, record) in old {
+    for (row, source, path, time, record) in old {
         // Its cursor is where the reading stood: kept, never written here.
         sql.prepare_cached(
             "INSERT OR IGNORE INTO harnesses_usage_journals(source,path,cursor) VALUES(?1,?2,'')",
@@ -330,7 +351,7 @@ fn carry_some(sql: &Connection, cutoff: i64) -> Result<(), Error> {
             .query_row((&source, &path), |r| r.get(0))?;
         let provider = source.split_once(':').map_or("", |(kind, _)| kind);
         if let Ok(record) = serde_json::from_str(&record) {
-            enter(sql, journal, provider, &record, cutoff, &mut days)?;
+            enter(sql, journal, provider, &record, time, cutoff, &mut days)?;
         }
         sql.prepare_cached("DELETE FROM harnesses_usage_records WHERE rowid=?1")?
             .execute([row])?;
@@ -343,12 +364,8 @@ fn carry_some(sql: &Connection, cutoff: i64) -> Result<(), Error> {
 pub(super) async fn price(project: &ModuleProject) -> Result<bool, Error> {
     let days: Option<Vec<(Vec<u8>, i64)>> = project
         .read(|sql| {
-            let by: Option<String> = sql
-                .query_row("SELECT revision FROM harnesses_usage_priced", [], |r| {
-                    r.get(0)
-                })
-                .optional()?;
-            if by == Some(prices::revision()) {
+            let same = "SELECT EXISTS(SELECT 1 FROM harnesses_usage_priced WHERE revision=?1)";
+            if sql.query_row(same, [prices::revision()], |r| r.get(0))? {
                 return Ok(None);
             }
             let days = sql
@@ -522,19 +539,13 @@ pub(super) fn view(
     if let Some(keys) = split.filter(|keys| !keys.is_empty()) {
         for key in keys {
             let session = URL_SAFE_NO_PAD.decode(key).unwrap_or_default();
-            ledger(
-                sql,
-                "l.session=?1 AND l.time>=?2 AND l.time<?3",
-                rusqlite::params![session, since, until],
-                |row| {
-                    let mut total = UsageTotal::default();
-                    add(&mut total, &row.record);
-                    let copy = Some(URL_SAFE_NO_PAD.encode(&row.copy));
-                    let model = &row.record.model;
-                    count(row.time, &row.source, model, &row.session, copy, &total);
-                    Ok(())
-                },
-            )?;
+            ledger(sql, Some(&session), since, until, |row| {
+                let mut total = UsageTotal::default();
+                add(&mut total, &row.record);
+                let copy = Some(URL_SAFE_NO_PAD.encode(&row.copy));
+                let model = &row.record.model;
+                count(row.time, &row.source, model, &row.session, copy, &total);
+            })?;
         }
     } else {
         // Whole hours from their sums, and what is left at the ends from
@@ -547,18 +558,12 @@ pub(super) fn view(
             [(since, until), (until, until)]
         };
         for (from, to) in ends.into_iter().filter(|(from, to)| from < to) {
-            ledger(
-                sql,
-                "l.time>=?1 AND l.time<?2",
-                rusqlite::params![from, to],
-                |row| {
-                    let mut total = UsageTotal::default();
-                    add(&mut total, &row.record);
-                    let model = &row.record.model;
-                    count(row.time, &row.source, model, &row.session, None, &total);
-                    Ok(())
-                },
-            )?;
+            ledger(sql, None, from, to, |row| {
+                let mut total = UsageTotal::default();
+                add(&mut total, &row.record);
+                let model = &row.record.model;
+                count(row.time, &row.source, model, &row.session, None, &total);
+            })?;
         }
         let mut query = sql.prepare_cached(
             "SELECT hour,source,model,session,prompts,requests,input,cache_read,cache_write,output,cost,unpriced
@@ -673,12 +678,19 @@ mod tests {
             [],
         )
         .unwrap();
+        let at = timestamp(AT).unwrap() - DAY;
         for (path, n) in [("/a", STEP + 5), ("/b", 10)] {
             for id in 0..n {
                 let record = line(id, AT, 7);
                 sql.execute(
-                    "INSERT INTO harnesses_usage_records VALUES('claude:/j',?1,?2,0,7,?3)",
-                    (path, &record.key, serde_json::to_string(&record).unwrap()),
+                    "INSERT INTO harnesses_usage_records VALUES('claude:/j',?1,?2,?3,7,?4)",
+                    // The time it began at, before its last line's.
+                    (
+                        path,
+                        &record.key,
+                        at,
+                        serde_json::to_string(&record).unwrap(),
+                    ),
                 )
                 .unwrap();
             }
@@ -692,8 +704,7 @@ mod tests {
         while left() > 0 {
             carry_some(&sql, 0).unwrap();
         }
-        let at = timestamp(AT).unwrap();
-        let (total, ..) = view(&sql, &[source()], at - DAY, at + DAY, None).unwrap();
+        let (total, ..) = view(&sql, &[source()], at - HOUR, at + HOUR, None).unwrap();
         assert_eq!(total.requests, STEP as u64 + 5);
         assert_eq!(total.tokens.input, 7 * (STEP as u64 + 5));
         let cursor: String = sql
@@ -704,6 +715,28 @@ mod tests {
             )
             .unwrap();
         assert_eq!(cursor, "kept");
+    }
+
+    /// A message that streams over midnight, whose lines two scans read,
+    /// or a copy that lacks its first line, is one request at one time.
+    #[test]
+    fn a_message_over_midnight_counts_once_at_its_fullest() {
+        let sql = store();
+        let (before, after) = ("2026-12-01T23:59:59Z", "2026-12-02T00:00:02Z");
+        let first = timestamp("2026-12-01T00:00:00Z").unwrap();
+        for (path, at, input) in [("/a", before, 1), ("/a", after, 500), ("/b", after, 500)] {
+            let mut batch = Batch::default();
+            batch.records.push(line(1, at, input));
+            let mut days = Days::new();
+            put(&sql, "claude:/j", "claude", path, &batch, 0, &mut days).unwrap();
+            sum(&sql, &days).unwrap();
+            let sources = [source()];
+            let count = |since, until| view(&sql, &sources, since, until, None).unwrap().0;
+            let whole = count(first, first + 2 * DAY);
+            assert_eq!((whole.requests, whole.tokens.input), (1, input));
+            assert_eq!(count(first, first + DAY).requests, 1);
+            assert_eq!(count(first + DAY, first + 2 * DAY).requests, 0);
+        }
     }
 
     /// An interval that cuts hours counts what the ledger holds between

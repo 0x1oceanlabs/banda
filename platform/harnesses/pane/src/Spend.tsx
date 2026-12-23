@@ -112,7 +112,7 @@ export function Spend({
           {period === "24h"
             ? "last 24 hours"
             : `last ${period.slice(0, -1)} days`}
-          .
+          .{usage.counting && " Still counting journals…"}
         </Quiet>
       </>
     )

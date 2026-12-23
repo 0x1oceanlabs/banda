@@ -249,6 +249,7 @@ test("the foot says usage over the last 24 hours only while it is read and holds
   }
   expect(lastDayWords(usage)).toBe("Last 24h · 3.0M tokens · $9.20")
   expect(lastDayWords({ ...usage, reading: false })).toBeUndefined()
+  expect(lastDayWords({ ...usage, counting: true })).toContain("Partial")
   expect(lastDayWords(undefined)).toBeUndefined()
   expect(
     lastDayWords({

@@ -670,11 +670,12 @@ impl HarnessesModule {
                 return Err(Refusal::invalid("Use the session keys from Usage."));
             }
         }
+        let mut counting = false;
         if args.read && (split.is_some() || !only_reads(&call).await) {
-            self.usage.look(call.project()).await?;
+            counting = !self.usage.look(call.project()).await?;
         }
         self.usage
-            .now(call.project(), since, until, split)
+            .now(call.project(), since, until, split, counting)
             .await
             .map_err(Into::into)
     }
