@@ -28,6 +28,7 @@ import {
   sized,
   startWindow,
   textOf,
+  toSection,
   wallpaper,
   type Window,
 } from "./window"
@@ -1448,6 +1449,39 @@ test("the blocker drops what its lists name, and browser.toml turns it off", asy
     })
     .toEqual(["Shown"])
   expect(await inPages(app, shown)).toEqual(["block"])
+})
+
+test("browser.toml keeps the spelling off before anything is checked, though it does not read, and turns it on and off", async () => {
+  const file = "config/browser.toml"
+  // Off, and wrong further on: nothing of it is read as the engine starts.
+  window = await startWindow({
+    files: { [file]: "spelling = false\n[agents\n" },
+  })
+  const { app, page, dir } = window
+  // The window's own page and the browser's pages: a language to check is
+  // what Chromium fetches a dictionary for.
+  const checks = () =>
+    app.evaluate(({ session }) =>
+      [session.defaultSession, session.fromPartition("persist:browser")].map(
+        (one) =>
+          one.isSpellCheckerEnabled() ||
+          one.getSpellCheckerLanguages().length > 0
+      )
+    )
+  expect(await checks()).toEqual([false, false])
+  for (const on of [true, false]) {
+    writeFileSync(join(dir, file), `spelling = ${on}\n`)
+    await expect.poll(checks).toEqual([on, on])
+  }
+  // The row says where the dictionary comes from, on Linux alone.
+  await cardTask(window, "hello")
+  await page.keyboard.press("Alt+Comma")
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  await toSection(settings, "Browser")
+  const row = settings.locator('[data-key="spelling"]')
+  await expect(row).toContainText("Check spelling")
+  const source = row.getByText("comes from Google")
+  await expect(source).toHaveCount(process.platform === "linux" ? 1 : 0)
 })
 
 test("an Agent sees no tab of the window's until the Person lends it one, and opens no browser there", async () => {

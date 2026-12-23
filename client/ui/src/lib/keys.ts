@@ -138,6 +138,12 @@ export const isMac =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 
+/** Whether the window runs on Linux, and on no phone of Android's. */
+export const isLinux =
+  typeof navigator !== "undefined" &&
+  /Linux/.test(navigator.platform) &&
+  !/Android/.test(navigator.userAgent)
+
 /** How a key code reads where it is not its own name, as `keys.toml`
  * writes it (`platform/look/engine/src/keys.rs`). */
 const NAMES: Record<string, string> = {

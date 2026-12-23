@@ -6,7 +6,7 @@ Banda fetches these by itself. Each server sees your address, as with any downlo
 |---|---|---|---|---|
 | Banda's newest version | `api.github.com`; a newer version, from GitHub's downloads | A minute after a start, then hourly. Not where your Linux's package manager updates Banda | Banda's version, and as it downloads, your system | Settings → Machines → **Restart for updates**: Off |
 | The ad blocker's lists | `raw.githubusercontent.com` | As the window starts, before you open a page, when it has none or they are over a day old | Nothing about Banda or you | Settings → Browser → **Block ads and trackers** |
-| A spelling dictionary | Google's `gvt1.com` | On Linux, as the window first starts in a language. Perhaps on Windows too, for a language the system cannot check | Your system's language, and the versions of Banda and Chromium | No setting yet (#5226) |
+| A spelling dictionary | Google's `gvt1.com` | On Linux, as the window starts, when it keeps none for your language. Perhaps on Windows too, for a language the system cannot check | Your system's language, and the versions of Banda and Chromium | Settings → Browser → **Check spelling** |
 
 ## What Banda asks for once you use it
 

@@ -79,6 +79,9 @@ export type Section = {
   machine?: boolean
   /** Its Body compares the machines side by side (ADR 0203). */
   across?: boolean
+  /** What is true of a key on this device's system alone, by key: said
+   * after its schema's words, which are every system's. */
+  onSystem?: { [key: string]: string }
   /** Its own rows, by key. */
   custom?: { [key: string]: CustomRow }
   /** What it shows instead of its first file's rows; `lit` is the part a

@@ -54,6 +54,7 @@ export const DEFAULT_BROWSER: Browser = {
   search: "https://duckduckgo.com/?q=%s",
   pinned: [],
   blocker: true,
+  spelling: true,
   sites: {},
   tools: true,
   screenshots: false,

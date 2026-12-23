@@ -21,6 +21,11 @@ tabs = "row"
 # EasyPrivacy and uBlock Origin's lists.
 # blocker = true
 
+# Whether misspelled words are underlined, in pages and in what you write
+# in Banda. On Linux the dictionary for your system's language comes from
+# Google; with this off it is not fetched.
+# spelling = true
+
 # Banda's browser tools for Agents. Screenshots include visible page
 # content, with password and card fields masked.
 # [agents]

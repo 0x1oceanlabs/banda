@@ -508,7 +508,7 @@ mod classes {
             "browser.toml",
             &[
                 (Machine, &["agents"]),
-                (Device, &["tabs", "search", "pinned", "blocker"]),
+                (Device, &["tabs", "search", "pinned", "blocker", "spelling"]),
             ],
         ),
         (

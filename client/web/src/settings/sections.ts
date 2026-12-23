@@ -356,7 +356,10 @@ const GROUPS = new Map(
     const parts = (section.files ?? []).map((file) => {
       const own = (row: Row) =>
         file.drawn === true || !!file.drawn?.includes(row.key)
-      const rows = rowsFor(file)
+      const rows = rowsFor(file).map((row) => {
+        const also = section.onSystem?.[row.key]
+        return also ? { ...row, about: `${row.about} ${also}` } : row
+      })
       const schema = rows.filter((row) => !own(row))
       return {
         file,

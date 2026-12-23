@@ -6,7 +6,8 @@
  * (decision 5, keys.ts).
  * The Pane hears of new tabs, icons and downloads as `BrowserNews`, and
  * the switch writes `browser.toml`. The blocker follows the look's
- * `blocker` (blocker.ts). All of it is the `Browser` service (ADR 0020).
+ * `blocker` (blocker.ts), and the spelling its `spelling` (spelling.ts).
+ * All of it is the `Browser` service (ADR 0020).
  */
 import {
   BROWSER_BRIDGE,
@@ -49,6 +50,7 @@ import { keepInForce, keys } from "./keys"
 import { swipes } from "./swipes"
 import { keepSandbox, sandboxNews } from "./sandbox"
 import { attaching, downloads, forgetAgents, keepProfile } from "./profile"
+import { saidBy, Spelling } from "./spelling"
 import { Tabs } from "./tabs"
 
 /** Changes `browser.toml`; refused when the value is not one it takes. */
@@ -82,6 +84,11 @@ export class Browser extends Context.Service<
       const settings = yield* Settings
       const look = yield* Look
       const blocker = new Blocker()
+      // The window's own page and the browser's pages.
+      const spelling = new Spelling([
+        session.defaultSession,
+        session.fromPartition(PARTITION),
+      ])
       // What a site's question runs stops with the layer.
       const run = yield* FiberSet.makeRuntimePromise()
       /** Banda's page in each window that shows it. */
@@ -119,6 +126,15 @@ export class Browser extends Context.Service<
           Stream.map((now) => fileOf(now.files, BROWSER_FILE).blocker),
           Stream.changes,
           Stream.runForEach((on) => Effect.promise(() => blocker.set(on)))
+        )
+      )
+      // The spelling too, which stays as it is while the file does not read.
+      yield* Effect.forkScoped(
+        look.changes.pipe(
+          Stream.map(saidBy),
+          Stream.filter((on) => on !== undefined),
+          Stream.changes,
+          Stream.runForEach((on) => Effect.sync(() => spelling.set(on)))
         )
       )
       const write = (key: string, value: JsonValue) =>

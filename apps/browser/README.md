@@ -61,6 +61,12 @@ PR.
     have no menu, and a Mac's hears a key only with its native event,
     which a key sent with `sendInputEvent` has not. A key added to the
     menu is checked against this rule.
+  - Misspelled words are underlined, in the pages and in what the Person
+    writes in Banda, as `spelling` in `browser.toml` says. Chromium's own
+    switch stops the underlines and not the dictionary, which it fetches
+    from Google on Linux: so no session has a language to check until the
+    file reads, and none while it says no
+    (`apps/browser/desktop/src/spelling.ts`, #5226).
   - A sideways swipe over a page is the page's while it can still scroll
     that way, its own view or anything in it, and the window's Strip's
     otherwise, as over any Pane (ADR 0025). The page's preload reads the
