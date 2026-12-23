@@ -5,7 +5,8 @@
  * until then for an ssh host's pairing (`wasOf`). It goes with the
  * Stables before 4b: the file stays on disk, written no more, for one
  * gone back to, and a later slice takes it and this module out (ADR
- * 0124 and ADR 0164, as built 2026-12-19).
+ * 0124 and ADR 0164, as built 2026-12-19): on 2026-12-30 or after, so a
+ * machine that was off for a while updates past 0.5341 first (#2571).
  */
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
