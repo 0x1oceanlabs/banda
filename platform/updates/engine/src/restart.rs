@@ -123,8 +123,11 @@ pub fn next(facts: &Facts<'_>) -> Next {
             ..Waits::default()
         });
     }
+    let turns = u32::try_from(facts.turns).unwrap_or(u32::MAX);
     if facts.take == TakeUpdates::Ask {
+        // The Person's Update waits for the Turns: they are told before it.
         return Next::Wait(Waits {
+            turns,
             person: true,
             ..Waits::default()
         });
@@ -133,7 +136,7 @@ pub fn next(facts: &Facts<'_>) -> Next {
         .map(|typed| typed + QUIET_MS)
         .filter(|until| *until > facts.now);
     let waits = Waits {
-        turns: u32::try_from(facts.turns).unwrap_or(u32::MAX),
+        turns,
         terminals: u32::try_from(facts.in_hand.terminals).unwrap_or(u32::MAX),
         typed_until,
         ..Waits::default()
@@ -530,9 +533,11 @@ mod tests {
                 "ask",
                 Facts {
                     take: TakeUpdates::Ask,
+                    turns: 2,
                     ..idle(&itself)
                 },
                 wait(Waits {
+                    turns: 2,
                     person: true,
                     ..Waits::default()
                 }),

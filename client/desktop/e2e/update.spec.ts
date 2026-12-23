@@ -186,7 +186,8 @@ test("Update is one call: the engine holds it for the Agents its restart would s
   const title = popover.locator("[data-update-title]")
   const say = popover.locator("[data-update-say]")
   await expect(say).toHaveText("Updates once 1 Agent finishes")
-  await popover.getByRole("button", { name: "Update", exact: true }).click()
+  // Clicked twice, it still stops no Agent.
+  await popover.getByRole("button", { name: "Update", exact: true }).dblclick()
   await expect(title).toHaveText("1763 waits for 1 Agent")
   await expect(say).toHaveText(/^Once it finishes · new turns wait \d+ min$/)
   await expect(

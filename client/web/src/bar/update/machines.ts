@@ -86,6 +86,9 @@ export type Row = {
   why?: string
   /** The Agents its update waits for. */
   turns?: number
+  /** The terminals that hold it too, and close where the Person stops
+   * the Agents. */
+  terminals?: number
   /** For how many minutes new turns wait there, as the engine drains. */
   drains?: number
   /** What went wrong, as the program said it. */
@@ -106,8 +109,8 @@ export type Row = {
 /** Machine `machine`'s row at `now`. This machine's holds its app, as
  * its engine says it; `turns` Agents work there, where the window counts
  * them itself. `found` is the newest version any machine found
- * (`newestOf`): a machine is up to date only on that one, or on the
- * newest it found itself where no other is given. */
+ * (`newestOf`), none before any look: a machine is up to date only on
+ * that one, or on the newest it found itself where no other is given. */
 export function rowOf(
   machine: MachineUpdates,
   now: number,
@@ -177,6 +180,7 @@ function engineRow(machine: MachineUpdates, now: number, found?: string): Row {
       status: waitingWord(waits, now),
       why: waitWords(waits, now),
       ...stopOf(waits?.turns ?? 0),
+      ...(waits?.turns && waits.terminals && { terminals: waits.terminals }),
     }
   }
   if (said.failed)
@@ -198,8 +202,9 @@ function engineRow(machine: MachineUpdates, now: number, found?: string): Row {
       status: from,
       why: `${numberOf(newest)} is out.`,
     }
-  // One that has not looked yet, as it just started, does not know.
-  if (unlooked(said)) return { kind: "behind", from, status: from }
+  // One that has not looked yet, as it just started, does not know,
+  // unless another machine looked.
+  if (unlooked(said) && found === undefined) return { kind: "behind", from }
   return { kind: "ok", from, status: "Up to date" }
 }
 
@@ -505,8 +510,12 @@ const namesOf = (rows: readonly Listed[]): string =>
     : rows.map(({ machine }) => machine.name).join(" and ")
 
 /** The Agents the updates of `rows` wait for. */
-const turnsOf = (rows: readonly Listed[]) =>
+export const turnsOf = (rows: readonly { row: Row }[]) =>
   rows.reduce((turns, { row }) => turns + (row.turns ?? 0), 0)
+
+/** The terminals that stopping the Agents of `rows` closes. */
+export const terminalsOf = (rows: readonly { row: Row }[]) =>
+  rows.reduce((open, { row }) => open + (row.terminals ?? 0), 0)
 
 /** The head over `rows` (mock 2026-12-23, variant B): what the Person can
  * do first. One that failed does not stand before what is ready on
@@ -522,7 +531,8 @@ export function headOf(
   const { name } = known
   const of = (...kinds: RowKind[]) =>
     rows.filter(({ row }) => kinds.includes(row.kind))
-  const looked = lookedWords(lookedOf(machines), now)
+  const last = lookedOf(machines)
+  const looked = lookedWords(last, now)
   const check = { act: "check", on: [] } as const
   /** `Banda 1763`, or its name alone for what no release names. */
   const named = (to: string | undefined) => (to ? `${name} ${to}` : name)
@@ -599,12 +609,13 @@ export function headOf(
     const turns = turnsOf(held)
     const finish = turns === 1 ? "it finishes" : "they finish"
     const drains = Math.max(0, ...held.map(({ row }) => row.drains ?? 0))
+    const open = terminalsOf(held)
     return {
       look: "waits",
       title: `${held[0].row.to ?? name} waits for ${agents(turns)}`,
       say: drains
         ? `Once ${finish} · new turns wait ${drains} min`
-        : `Updates by itself once ${finish}`,
+        : `Updates by itself once ${finish}${open > 0 ? ` and ${open === 1 ? "a terminal closes" : `${open} terminals close`}` : ""}`,
       act: "stop",
       on: held,
     }
@@ -628,7 +639,10 @@ export function headOf(
     }
   if (checking)
     return { look: "looking", title: "Checking for updates…", on: [] }
-  return { ...restOf(rows, app, known, looked), ...check }
+  return {
+    ...restOf(rows, app, known, last === undefined ? undefined : looked),
+    ...check,
+  }
 }
 
 /** The head while nothing is on its way: up to date only where every
@@ -637,7 +651,8 @@ function restOf(
   rows: readonly Listed[],
   app: AppUpdate | undefined,
   known: Known,
-  looked: string
+  /** When they last looked, in words; none while one has not. */
+  looked: string | undefined
 ): Pick<Head, "look" | "title" | "say"> {
   const { name } = known
   const here = rows.find(({ machine }) => machine.host === undefined)
@@ -672,7 +687,7 @@ function restOf(
           ? `${below[0].machine.name} runs ${below[0].row.from ?? "an older one"}`
           : `${namesOf(below)} run an older one`,
     }
-  if (here?.machine.said && unlooked(here.machine.said))
+  if (here?.row.kind === "behind" && here.machine.said)
     return { look: "quiet", title: "Not checked for updates yet" }
   const away = rows.filter(({ row }) => row.kind === "away")
   const odd = rows.find(({ row }) => row.kind !== "away" && row.kind !== "ok")
@@ -682,11 +697,11 @@ function restOf(
   const also =
     away.length > 0
       ? `${namesOf(away)} ${away.length === 1 ? "is" : "are"} away`
-      : looked.toLowerCase()
+      : looked?.toLowerCase()
   return {
     look: "ok",
     title: `${name} is up to date`,
-    say: number ? `${number} · ${also}` : undefined,
+    say: number && [number, also].filter(Boolean).join(" · "),
   }
 }
 
