@@ -36,8 +36,8 @@ import {
 } from "lucide-react"
 import type { Named, TabsProps } from "./BrowserPane"
 import { actionOf } from "./keys"
+import { PageIcon } from "./PageIcon"
 import { titleOf } from "./tabs"
-import { PageIcon } from "./TabsInView"
 import { useProjectName } from "./threads"
 
 /**
