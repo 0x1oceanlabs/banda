@@ -274,7 +274,8 @@ site() {
 window() {
   step "The desktop window, end to end"
   # The window starts the engine and the fake agent from target/debug.
-  cargo build --workspace --quiet
+  # CI's `build` job builds them once and hands them over (BANDA_PREBUILT=1).
+  [[ -n ${BANDA_PREBUILT:-} ]] || cargo build --workspace --quiet
   packages
   # BANDA_E2E_SPECS picks the specs: `arc` those that name arc, the
   # second engine they start (e2e/arc.ts, hosts.spec.ts), each test some
@@ -309,7 +310,7 @@ WINDOW=(--project=window "--project=scale 1.6")
 # (1/3, …) runs one part of them, as for `window`.
 door() {
   step "The page at a door, end to end"
-  cargo build --workspace --quiet
+  [[ -n ${BANDA_PREBUILT:-} ]] || cargo build --workspace --quiet
   packages
   e2e "--project=page at a door"
 }

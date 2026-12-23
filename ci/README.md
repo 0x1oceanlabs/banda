@@ -2,7 +2,10 @@
 
 `.github/workflows/ci.yml` runs `scripts/check.sh`'s parts side by side
 (`rust` and `ts` apart, `ts` writing itself the checkpoints and the
-engine it reads of the Rust, and `window` in eleven shards: six for most of its specs, five for those
+engine it reads of the Rust; a `build` job building `banda` and
+`banda-fake-agent` once as `linux-bins` for the `window`, `door`,
+`same-path` and `server` jobs so those seventeen runners install no Rust
+and compile nothing (P0-3, #2563); and `window` in eleven shards: six for most of its specs, five for those
 that start arc, a second engine, whose tests are slow) on GitHub's own `ubuntu-24.04` runners, free for
 a public repository. Each shard takes its tests by their times, which
 `ci/window-times.tsv` keeps: Playwright's own shards count tests, and one
