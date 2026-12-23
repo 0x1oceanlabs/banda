@@ -143,6 +143,18 @@ jobs:
             { echo "### Lists this PR raises"; sed 's/^/- List-Raise: /' <<<"$LIST_RAISE"; } >> "$GITHUB_STEP_SUMMARY"
           fi
           node scripts/lists.mjs --base HEAD^1
+      # Two open PRs with one ADR number: the later is told here, not by the
+      # queue, which would refuse every group built on it (#5262).
+      - name: No open PR before this one adds an ADR of its number
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          node --test scripts/adrs.test.mjs
+          git diff --name-only --diff-filter=AR HEAD^1 HEAD -- docs/adr |
+            node scripts/adrs.mjs "$PR"
       # What `code` skips, no build or test reads: a PR of it alone runs
       # nothing (#3344).
       - name: Nothing reads the Markdown that code skips
