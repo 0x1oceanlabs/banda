@@ -125,9 +125,11 @@ test("Remove asks once, with what the member loses", () => {
     device("arcm", MAX.person),
   ])
   expect(removeWords(max!, "team")).toBe(
-    "Remove Max? Their device loses team at once."
+    "Remove Max? Their device loses team at once. Their own Agent accounts and GitHub token there are removed too."
   )
-  expect(removeWords(ann!, "team")).toBe("Remove Ann? They lose team at once.")
+  expect(removeWords(ann!, "team")).toBe(
+    "Remove Ann? They lose team at once. Their own Agent accounts and GitHub token there are removed too."
+  )
 })
 
 test("an invitation warns of what its Person can read where they run programs, and a viewer's does not", () => {

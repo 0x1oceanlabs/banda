@@ -152,6 +152,25 @@ PR.
   and nothing it started listens. One let go of is given to no turn from
   then, and its process goes once it has nothing to do; one kept since is
   another, with a process of its own.
+- **What is kept for a member goes as they are removed** (#4643;
+  `src/accounts/gone.rs`). The module hears the members' fact, as its
+  `app.toml` declares, and lets go at once of that Person's GitHub
+  token, and of each account kept for them, on or off, by an effect of
+  the kernel's outbox: removed as `remove_account` does, tried until it
+  goes, and then signed out, tried for some minutes. So it goes on after
+  a restart, and takes only what they had as they were removed, also
+  where they are let in again meanwhile. Where the machine has no
+  account of its own on, their Tasks wait for the one theirs was of. The
+  owner, by any name of theirs, keeps all. A token goes out of use at
+  once, and one a keyring does not give up is asked for again as the
+  engine next starts. A turn that still runs on the account may fail by
+  the sign-out. One in a folder Banda did not make, or that is another
+  account's since, is left as it is, and a Harness that does not sign
+  out from Banda keeps its sign-in in the account's folder. That folder
+  stays, as any removed account's: its Tasks' sessions are read from it
+  as they move. Banda and Banda Dev on one machine share the accounts
+  and the tokens, but each has its members: a removal in either takes
+  them from both.
 - **The engine runs a sign-in to its end** (ADR 0108, decision 5): as it
   ends the engine lets go of the Harness's processes and writes
   `account_changed`, then says it is done. The window watches it on

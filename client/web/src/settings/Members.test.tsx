@@ -145,7 +145,7 @@ test("Remove asks once in the row, and the engine's refusal is said there", asyn
     remove.find((one) => one.textContent === "Remove…")!.click()
   )
   expect(root.textContent).toContain(
-    "Remove Ann? Their device loses team at once."
+    "Remove Ann? Their device loses team at once. Their own Agent accounts and GitHub token there are removed too."
   )
   await act(async () => button(root, "Remove")!.click())
   await act(async () => {})

@@ -145,8 +145,10 @@ export const unnamedOwner = (members: readonly Member[]): boolean =>
 /** What Remove asks once of `member` on the machine `name`. */
 export function removeWords(member: ShownMember, name: string): string {
   const n = member.devices
-  if (n === undefined || n === 0)
-    return `Remove ${member.called}? They lose ${name} at once.`
-  const their = n === 1 ? "Their device loses" : `Their ${n} devices lose`
-  return `Remove ${member.called}? ${their} ${name} at once.`
+  const lose = !n
+    ? "They lose"
+    : n === 1
+      ? "Their device loses"
+      : `Their ${n} devices lose`
+  return `Remove ${member.called}? ${lose} ${name} at once. Their own Agent accounts and GitHub token there are removed too.`
 }

@@ -4,6 +4,7 @@
 pub(crate) mod ahead;
 mod answer;
 pub(crate) mod entries;
+pub(crate) mod gone;
 mod keys;
 mod logins;
 mod model;
@@ -19,7 +20,7 @@ use crate::acp::Process;
 use crate::hosts::{Activity, Held, Host, Hosts};
 use crate::kinds::Kind;
 use crate::model::{Account, AccountKind, HarnessView, Limits, SignedInAs};
-use crate::module::{Fact, Removed};
+use crate::module::Fact;
 use crate::{Failed, Harness, Harnesses};
 use agent_client_protocol::Client;
 use agent_client_protocol::schema::v1 as acp;
@@ -611,11 +612,7 @@ impl Accounts {
         let author = call.participant();
         let to = call
             .command(move |tx| {
-                let removed = Fact::AccountChanged(Some(Removed {
-                    removed: true,
-                    to: to.clone(),
-                }));
-                tx.say(&removed, Some(&args.harness), author)?;
+                gone::tell_removed(tx, author, &args.harness, to.clone())?;
                 Ok(to)
             })
             .await?;
@@ -631,16 +628,26 @@ impl Accounts {
         expected: Option<&str>,
         by: banda_kernel::Participant,
     ) -> Result<String, Refusal> {
+        self.removing(id, |profiles| profiles.remove(id, expected, by))
+    }
+
+    /// Has `remove` take the account `id` out of the list, and its key go
+    /// with it where it is a gateway's.
+    fn removing(
+        &self,
+        id: &str,
+        remove: impl FnOnce(&Profiles) -> Result<String, Refusal>,
+    ) -> Result<String, Refusal> {
         let profiles = self.owning()?;
         // A removed gateway's key does not outlive it in the keyring, though
         // the engine ends right after: marked first. One turned off has one.
         let gateway =
             (self.harnesses.find(id)).is_some_and(|one| one.url.is_some() && one.retired.is_none());
         let Some(secrets) = self.harnesses.secrets().filter(|_| gateway) else {
-            return profiles.remove(id, expected, by);
+            return remove(profiles);
         };
         secrets.leaving(id);
-        let removed = profiles.remove(id, expected, by);
+        let removed = remove(profiles);
         self.settle_key(&secrets, id);
         removed
     }
@@ -805,6 +812,12 @@ impl Accounts {
         let (status, cancel) = self
             .logins
             .reserve(&harness.id, Some(&way), harness.person)?;
+        // It may be removed while its Harness started: one removed after
+        // this cancels the sign-in it finds (`gone.rs`).
+        if let Err(off) = self.harnesses.get(&harness.id) {
+            self.logins.forget(&status.login);
+            return Err(Refusal::invalid(off));
+        }
         let way = addressed(&harness, way);
         let before = sign_ins::held(&harness)
             .await
@@ -1036,11 +1049,22 @@ impl Accounts {
         id: &str,
     ) -> Result<(Harness, Arc<Asker>, Held), Refusal> {
         let harness = self.harnesses.get(id).map_err(Refusal::invalid)?;
+        let (asker, held) = self.asker_of(project, &harness).await?;
+        Ok((harness, asker, held))
+    }
+
+    /// [`Accounts::asker`] of `harness`, an entry that is off or removed
+    /// too.
+    async fn asker_of(
+        &self,
+        project: &ModuleProject,
+        harness: &Harness,
+    ) -> Result<(Arc<Asker>, Held), Refusal> {
         let asker = (self.hosts)
-            .get(project.id(), project.environment(), &harness)
+            .get(project.id(), project.environment(), harness)
             .await?;
         let held = asker.activity.hold();
-        Ok((harness, asker, held))
+        Ok((asker, held))
     }
 
     /// After a sign-in or a sign-out: ACP has a client start the Harness

@@ -112,6 +112,10 @@ const WINDOW_ORDER: [&str; 12] = [
 /// What a part with no settings files hands the settings, as Rust.
 const NO_FILES: &str = "&[]";
 
+/// The kernel's own that a part may hear, which no folder here declares:
+/// the machine's members (ADR 0179).
+const KERNEL: [&str; 1] = ["members"];
+
 /// The id of the Window's own part, a client's and no App's.
 const WINDOW: &str = "window";
 
@@ -187,7 +191,9 @@ fn apps() {
         }
     }
     for part in &parts {
-        if let Some(from) = (part.hears.iter()).find(|from| parts.iter().all(|p| p.id != **from)) {
+        let written =
+            |from: &String| KERNEL.contains(&&**from) || parts.iter().any(|p| p.id == *from);
+        if let Some(from) = part.hears.iter().find(|from| !written(from)) {
             panic!(
                 "{}/{}/{MANIFEST}: it hears {from}, which is no part of this build",
                 part.bucket, part.id

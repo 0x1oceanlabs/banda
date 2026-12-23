@@ -220,6 +220,28 @@ impl Profiles {
         Ok(to)
     }
 
+    /// Removes `id`, kept for a member who is gone, whatever else is on: its
+    /// Tasks go to the machine's default, else wait for the account it is
+    /// of. One removed before answers where they went.
+    pub(super) fn remove_gone(
+        &self,
+        id: &str,
+        by: banda_kernel::Participant,
+    ) -> Result<String, Refusal> {
+        let _writing = self.lock()?;
+        let harness = (self.harnesses.find(id))
+            .ok_or_else(|| Refusal::not_found("That Account does not exist."))?;
+        if let Some(retired) = harness.retired {
+            return Ok(retired.to);
+        }
+        let (default, _) = self.store.selection()?;
+        let to = (roles(&self.harnesses.views(), default.as_deref(), None).0)
+            .or(harness.of)
+            .ok_or_else(|| Refusal::conflict("Choose a default Account first."))?;
+        self.store.retire(id, &to, by, false)?;
+        Ok(to)
+    }
+
     pub fn new(owned: PathBuf, harnesses: Harnesses, store: Arc<dyn AccountStore>) -> Self {
         Self {
             store,
@@ -288,6 +310,15 @@ impl Profiles {
         crate::kinds::Kind::of(harness)?
             .row()
             .home(&harness.env, self.home.as_deref())
+    }
+
+    /// Whether the sign-in of `removed`, an account in the list no more, is
+    /// its alone: in a folder Banda made, which no account has since.
+    pub(super) fn alone(&self, removed: &Harness) -> bool {
+        (self.folder(removed))
+            .filter(|folder| self.harnesses.made_for(folder).is_some())
+            .and_then(|folder| dunce::canonicalize(folder).ok())
+            .is_some_and(|folder| !self.connected(&self.harnesses.now()).contains_key(&folder))
     }
 
     fn connected(&self, harnesses: &[Harness]) -> HashMap<PathBuf, String> {
@@ -542,6 +573,7 @@ impl Profiles {
 pub(super) mod tests {
     use super::*;
     use crate::accounts::AccountFile;
+    use banda_kernel::{Participant, PersonId};
 
     /// The settings writer, as far as these tests need it: `harnesses.toml`
     /// key by key, an entry by its id, a table set on one merged into it.
@@ -716,6 +748,33 @@ pub(super) mod tests {
         }
         accounts.connect(add("work", None)).unwrap();
         assert_eq!(accounts.listed("work").unwrap().person, None);
+    }
+
+    /// What a member kept goes with them, on or off, and a folder connected
+    /// again since is the new account's, not to be signed out of (#4643).
+    #[test]
+    fn a_gone_members_account_is_removed_and_its_folder_may_be_anothers_since() {
+        let root = tempfile::tempdir().unwrap();
+        let accounts = accounts(root.path());
+        let person = Some(PersonId::new());
+        let hers = ConnectAccount {
+            person,
+            ..add("anns", None)
+        };
+        accounts.connect(hers).unwrap();
+        let by = Participant::Person(PersonId::new());
+        for _again in 0..2 {
+            assert_eq!(accounts.remove_gone("anns", by).unwrap(), "claude");
+        }
+        let removed = accounts.harnesses.find("anns").unwrap();
+        assert!(removed.retired.is_some() && removed.person == person);
+        // One Banda did not make may hold the owner's own sign-in.
+        assert!(!accounts.alone(&removed));
+        (accounts.harnesses).accounts_in(vec![root.path().join("data/accounts")]);
+        assert!(accounts.alone(&removed));
+        let folder = accounts.folder(&removed).unwrap();
+        accounts.connect(add("again", Some(&folder))).unwrap();
+        assert!(!accounts.alone(&removed));
     }
 
     #[test]

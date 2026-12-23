@@ -13,6 +13,7 @@
 //! It reads how much of each account's limits is spent, too (ADR 0043):
 //! [`crate::limits`].
 
+use crate::accounts::gone::{self, GONE_MEMBERS};
 use crate::accounts::secrets::{Kept, Secrets};
 use crate::accounts::{
     AccountKey, AccountList, AccountProfile, AccountSignIn, AccountStatus, AccountStore, Accounted,
@@ -26,8 +27,8 @@ use crate::setup::Setup;
 use crate::usage::{By, UsageNow};
 use crate::{FILE, Harnesses, Warned};
 use banda_kernel::{
-    Call, Error, Kind, Module, ModuleProject, Nothing, PersonId, Refusal, Right, Scope, Stream,
-    Tool,
+    Call, Effect, Error, Kind, Module, ModuleProject, Nothing, OnRestart, Outcome, PersonId,
+    Refusal, Retry, Right, Scope, Settled, Stream, Tool, Tx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -411,8 +412,34 @@ impl Module for HarnessesModule {
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         self.accounts.settle_keys_left();
         self.accounts.follow(project.clone());
+        let gone = project.hears(GONE_MEMBERS)?;
+        let gone = project.listen(GONE_MEMBERS, gone).await?;
+        tokio::spawn(self.accounts.clone().let_go_of_gone(gone));
         self.limits.start(project.clone()).await?;
         self.usage.start(project).await
+    }
+
+    /// Lets go of what a removed member had, an account at a time.
+    async fn run(&self, project: ModuleProject, effect: Effect) -> Outcome {
+        self.accounts.run_gone(&project, &effect).await
+    }
+
+    /// Each looks at what is there first, so it goes again.
+    fn on_restart(&self, _: &str) -> OnRestart {
+        OnRestart::Replay
+    }
+
+    fn retry(&self, kind: &str) -> Retry {
+        gone::tried(kind)
+    }
+
+    fn settle(&self, _: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
+        tracing::warn!(
+            account = effect.key,
+            ?settled,
+            "a removed member's account is not let go of whole"
+        );
+        Ok(())
     }
 
     fn right(&self, method: &str) -> Option<Right> {
