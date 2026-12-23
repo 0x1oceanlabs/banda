@@ -169,8 +169,8 @@ export type Run = {
   readonly namedHere: Named
   /** The machines of `hosts.toml` now. */
   readonly reached: Effect.Effect<readonly Listed[]>
-  /** The device handed most recently at this same host key, for a
-   * hold from before Held.device. A join can change it (#3358). */
+  /** The ID this device was handed last for host `name`, at this same
+   * host key: a row and its hold go on as it changes (#3358, #5208). */
   readonly deviceAt: (name: string, hostKey: string) => string | undefined
   /** A host of `hosts.toml` proved `hostKey` anew: a handed machine
    * that is the same goes. */

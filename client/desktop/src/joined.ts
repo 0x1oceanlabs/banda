@@ -209,8 +209,8 @@ const heldAlone = (one: Listed) =>
 
 /** What changes from hosts `before` to hosts `after`, by name: the hosts
  * that come, those that go, and those whose `ssh`, `door` or `banda`
- * changed, which are reached again. A hold by host key follows both a
- * change of road and the id a join gives this device (#3358). */
+ * changed, which are reached again. The id this device has there is no
+ * change: the engine's hold goes by a new one itself (#3358, #5208). */
 export function diffOf(before: readonly Listed[], after: readonly Listed[]) {
   const was = new Map(before.map((one) => [one.name, one]))
   const now = new Set(after.map(({ name }) => name))
@@ -227,9 +227,7 @@ export function diffOf(before: readonly Listed[], after: readonly Listed[]) {
             old.banda !== one.banda ||
             old.handed?.hostKey !== one.handed?.hostKey ||
             (!heldAlone(one) &&
-              (old.door !== one.door ||
-                old.relay !== one.relay ||
-                old.handed?.device !== one.handed?.device)))
+              (old.door !== one.door || old.relay !== one.relay)))
         )
       })
     ),

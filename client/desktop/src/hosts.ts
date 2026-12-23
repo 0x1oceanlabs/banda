@@ -835,9 +835,7 @@ export class Hosts extends Context.Service<
                 // An older engine can say live before the new list.
                 // Keep the ID it just took for this hand alone. A list
                 // received meanwhile can have other roads or a newer ID.
-                // A row by ssh goes by the ID ssh heard until the door
-                // says it removed (#5166): the engine's list tells then.
-                if (row.ssh === undefined && by && by.device !== device)
+                if (by && by.device !== device)
                   yield* heard(
                     handed.map((one) =>
                       one.handed?.hostKey === hostKey &&

@@ -246,7 +246,7 @@ it("a change of hosts.toml is read by name: the hosts that come, that go, and th
   })
 })
 
-it("a hold follows a new id at the same host key, a change to the key or to the pairing for ssh starts another", () => {
+it("a hold follows a new id at the same host key, by ssh too; a change of the key starts another (#5208)", () => {
   const name = "studio"
   const first = { hostKey: "a".repeat(43), device: "first" }
   const next = { ...first, device: "next" }
@@ -255,7 +255,7 @@ it("a hold follows a new id at the same host key, a change to the key or to the 
     diffOf([{ ...host, ssh }], [{ name, handed, ssh }]).changed
   expect(change(next)).toEqual([])
   expect(change({ ...first, hostKey: "b".repeat(43) })).toEqual([name])
-  expect(change(next, "studio")).toEqual([name])
+  expect(change(next, "studio")).toEqual([])
   expect(diffOf([host], [{ name }]).changed).toEqual([name])
 })
 
@@ -1021,16 +1021,24 @@ it.live(
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         // The engine hands what it brought: that row, asked anew by it.
-        yield* hosts.hand([
-          {
-            name: "devbox",
-            host_key: HOST_KEY,
-            door: "http://127.0.0.1:9",
-            device: "device-1",
-          },
-        ])
+        const handed = {
+          name: "devbox",
+          host_key: HOST_KEY,
+          door: "http://127.0.0.1:9",
+          device: "device-1",
+        }
+        yield* hosts.hand([handed])
         yield* until(() => asked().was !== undefined)
         expect(asked().was).toEqual({ host_key: HOST_KEY, device: "device-1" })
+        // An engine that starts again is asked by the ID handed since, on
+        // the hold there is (#5208).
+        yield* hosts.hand([{ ...handed, device: "device-2" }])
+        expect(asked()).toMatchObject({
+          heard: true,
+          was: { device: "device-1" },
+        })
+        asked().end()
+        yield* until(() => asked().was?.device === "device-2")
         expect((yield* hosts.current).map(({ name }) => name)).toEqual([
           "devbox",
         ])
@@ -2569,6 +2577,17 @@ it.live(
         expect(roads.get(HOST_KEY)?.handedDevice).toBe("second")
         yield* hosts.hand([{ ...handed, device: "second" }])
         expect(yield* hosts.current).toMatchObject([its])
+        // Live, its hold goes on by a new ID: no other is begun (#5208).
+        there = true
+        yield* hosts.start("arc")
+        yield* reaches((host) => host.state === "live")
+        const seen = yield* watched
+        yield* until(() => seen.length > 0)
+        yield* hosts.hand([{ ...handed, device: "third" }])
+        yield* Effect.sleep(EVERY)
+        expect(new Set(seen.map(({ state }) => state))).toEqual(
+          new Set(["live"])
+        )
         expect(readFileSync(file, "utf8")).toBe(text)
       }).pipe(
         Effect.scoped,
