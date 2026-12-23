@@ -145,6 +145,12 @@ type Pending = {
   /** A call that fails as the connection breaks in its machine's words:
    * one that acts, or a read sent `once` as part of an act. */
   once: boolean
+  /** A read's that waits for the engine to answer: asks it again, for the
+   * same caller, as its connection is let go (`#letGo`). An act has none,
+   * nor a read asked as part of one. */
+  again?: () => void
+  /** How often it was asked again so. */
+  cut: number
 }
 
 /** How an ask waits for the engine to be open (`#opened`): a read waits,
@@ -241,7 +247,7 @@ const LONGEST_WAIT = 5000
  */
 export type Ping = {
   /** How often it pings while open: two pings in a row heard nothing
-   * after, and the engine is stale. */
+   * after, and the engine is stale and its connection let go. */
   every: number
   /** How long the engine may say nothing before an act asks it first. */
   quiet: number
@@ -254,8 +260,17 @@ export type Ping = {
  * after 5 s of quiet asks first, and hears an answer in 3 s or fails. */
 export const PING: Ping = { every: 15_000, quiet: 5_000, within: 3_000 }
 
-/** Pings in a row that heard nothing after them, and the engine is stale. */
+/** Pings in a row that heard nothing after them, and the engine is stale
+ * and its connection let go. */
 const MISSED = 2
+/** The most doublings of `MISSED` for an open connection (`#pingEach`). */
+const DOUBLED = 2
+/** The most for a read cut off before: enough for 16 MiB, the most one
+ * answers, on a slow link (`SLOW`). */
+const READ_DOUBLED = 4
+/** A slow link's bytes a ms: a large frame on its way out, as a picture
+ * sent, holds the ping behind it that long. */
+const SLOW = 50
 
 /** `at`, by this machine's clock, by the host's that is `offset` ms ahead;
  * as it is while none was heard. */
@@ -293,10 +308,13 @@ const hostTime = (at: number | undefined, offset: number | undefined) =>
  *   one that acts, or is heard `once`, ends instead.
  * - An engine may be pinged (`ping`): one that answers nothing, its
  *   connection open or not, is stale until it is heard again, and an act
- *   to it fails as one to a machine away does. An engine no one else says
- *   is away is stale too once its connection ended and it is not heard
- *   again in a while (`staleOnLoss`), so an act asked as it stays down
- *   fails at once.
+ *   to it fails as one to a machine away does. A connection silent for two
+ *   pings is let go of and another made, as after a lost one: a dead road
+ *   may never say it closed. A read on its way goes again on the new one,
+ *   and the engine stays stale until it is heard. An engine no one else
+ *   says is away is stale too once its connection ended and it is not
+ *   heard again in a while (`staleOnLoss`), so an act asked as it stays
+ *   down fails at once.
  */
 export class Engine {
   readonly #address: () => Promise<Address>
@@ -309,7 +327,10 @@ export class Engine {
    * started again under another, whose address the client asks again. */
   #secret: string | undefined
   #welcomed: string | undefined
-  readonly #needs = new Needs((method) => this.#ask(method, null, {}))
+  // Part of the act that needs it: it is not asked again without it.
+  readonly #needs = new Needs((method) =>
+    this.#ask(method, null, { part: true })
+  )
   #status: Status = { state: "connecting" }
   readonly #watchers = new Set<(status: Status) => void>()
   #nextId = 1
@@ -340,14 +361,25 @@ export class Engine {
   #answered = true
   /** Pings in a row that heard nothing after them. */
   #missed = 0
+  /** What this connection was given to send, and how much of that a ping
+   * answered went after, in characters. */
+  #given = 0
+  #taken = 0
+  /** Open connections let go in a row: none again once a ping is answered
+   * later after the welcome than the last was silent, `#silence` ms. */
+  #cuts = 0
+  #silence = 0
+  /** When this connection was welcomed. */
+  #openedAt = 0
   #pinging: ReturnType<typeof setInterval> | undefined
-  /** Each ping on its way, by its ID: when it went. */
-  readonly #pings = new Map<number, number>()
+  /** Each ping on its way, by its ID: when it went, and after how much
+   * (`#given`). */
+  readonly #pings = new Map<number, { at: number; after: number }>()
   #roundTrip: number | undefined
   #stale = false
-  /** Each act waiting for the connection to open, failed as the engine
-   * is stale. */
-  readonly #hushed = new Set<(why: Error) => void>()
+  /** Each ask waiting for the connection to open, by how to fail it: an
+   * act as the engine is stale, any as the client closes. */
+  readonly #waiting = new Map<(why: Error) => void, Going>()
   /** An act's asking whether the engine answers, while it waits: heard,
    * or not as the connection ended first. */
   #probe:
@@ -408,9 +440,10 @@ export class Engine {
    * Whether the engine answers nothing (ADR 0082, decision 11): two pings
    * in a row heard nothing after them, an act asked first and heard
    * nothing in time, or its connection ended where that says so
-   * (`staleOnLoss`). Its connection may still be open: an act fails at
-   * once, one on its way fails as one that may have run, and a read waits.
-   * It is no more as soon as the engine says anything, or is away.
+   * (`staleOnLoss`). Its connection may still be open, or another on its
+   * way: an act fails at once, one on its way fails as one that may have
+   * run, and a read waits. It is no more as soon as the engine says
+   * anything, or is away.
    */
   get stale(): boolean {
     return this.#stale
@@ -514,16 +547,29 @@ export class Engine {
       notAfter?: number
       ahead?: number
       sent?: () => void
+      /** Asked before an act, as part of it. */
+      part?: boolean
+      /** How often it was asked again, as its connection was let go. */
+      cut?: number
     }
   ): Promise<Result> {
     const command = options.command !== undefined
     const once = options.once ?? false
     const act = !command && acts(method)
-    await this.#ready(
-      command ? (once ? "now" : "act") : act || once ? "act" : "read"
-    )
+    const cut = options.cut ?? 0
+    const going = command
+      ? once
+        ? "now"
+        : "act"
+      : act || once
+        ? "act"
+        : "read"
+    await this.#ready(going)
     const lacking = await this.#needs.of(method, params)
     if (lacking) throw new Refused(lacking, { unsent: true })
+    // Its connection ended as it was about to go, as one asked by who
+    // hears the engine go stale: it waits again, or fails, as any.
+    if (this.#status.state !== "open") return this.#ask(method, params, options)
     const id = this.#nextId++
     const answer = new Promise<Result>((resolve, reject) =>
       this.#pending.set(id, {
@@ -533,6 +579,15 @@ export class Engine {
         command,
         act,
         once: act || once,
+        cut,
+        ...(going === "read" &&
+          !options.part && {
+            again: () =>
+              void this.#ask(method, params, {
+                ...options,
+                cut: Math.min(cut + 1, READ_DOUBLED),
+              }).then(resolve, reject),
+          }),
       })
     )
     this.#send({
@@ -871,6 +926,7 @@ export class Engine {
     const revoked =
       status.state === "refused" && status.refusal.code === "revoked"
     if (this.#closed || (status.state !== "open" && !revoked)) return
+    this.#cuts = 0
     this.#cut()
     this.#wait = FIRST_WAIT
     void this.#connect()
@@ -906,6 +962,7 @@ export class Engine {
     }
     this.#go++
     clearTimeout(this.#next)
+    this.#cuts = 0
     this.#cut(why)
     this.#set({ state: "away" })
   }
@@ -927,6 +984,7 @@ export class Engine {
     this.#socket?.close()
     this.#quiet(new Lost())
     this.#fail(new Lost())
+    for (const fail of [...this.#waiting.keys()]) fail(new Lost())
   }
 
   #set(status: Status): void {
@@ -950,15 +1008,14 @@ export class Engine {
         if (settled) return
         settled = true
         clearTimeout(timer)
-        this.#hushed.delete(done)
+        this.#waiting.delete(done)
         queueMicrotask(() => stop())
         if (error) reject(error)
         else resolve()
       }
-      const ping = going === "read" ? undefined : this.#ping
       // Failed as the engine goes stale, by its pings or its connection.
-      if (going !== "read" && (ping || this.#staleOnLoss))
-        this.#hushed.add(done)
+      this.#waiting.set(done, going)
+      const ping = going === "read" ? undefined : this.#ping
       // One whose connection says it, never heard, is still starting.
       const starting = this.#starts && this.#heard === undefined
       if (
@@ -1173,7 +1230,9 @@ export class Engine {
   }
 
   #send(frame: ClientFrame): void {
-    this.#socket?.send(JSON.stringify(frame))
+    const text = JSON.stringify(frame)
+    this.#given += text.length
+    this.#socket?.send(text)
   }
 
   #subscribe(id: number, following: Following): void {
@@ -1206,6 +1265,7 @@ export class Engine {
     switch (frame.type) {
       case "welcome":
         this.#wait = FIRST_WAIT
+        this.#openedAt = Date.now()
         this.#welcomed = this.#secret
         this.#needs.welcomed(frame, door !== undefined)
         this.#set({
@@ -1261,8 +1321,7 @@ export class Engine {
         break
       }
       case "pong": {
-        const went = this.#pings.get(frame.id)
-        this.#pings.delete(frame.id)
+        const went = this.#pinged(frame.id)
         if (went !== undefined) {
           this.#roundTrip = Date.now() - went
           this.#offset = frame.time - (went + Date.now()) / 2
@@ -1272,7 +1331,7 @@ export class Engine {
       case "result": {
         // An engine from before the ping answers one as a frame that does
         // not fit: it answers all the same.
-        if (this.#pings.delete(frame.id)) break
+        if (this.#pinged(frame.id) !== undefined) break
         const pending = this.#pending.get(frame.id)
         if (pending) {
           this.#pending.delete(frame.id)
@@ -1338,25 +1397,64 @@ export class Engine {
 
   /** Pings the engine every `ping.every` ms from now, while the
    * connection is open: two pings in a row that hear nothing after them,
-   * and it is stale. Counted from the connection's start, so one whose
-   * engine never says welcome is stale in as long. */
+   * and it is stale, and the connection let go (`#letGo`). Counted from
+   * the connection's start, so one whose engine never says welcome ends
+   * in as long.
+   *
+   * A large piece on a slow link holds every pong behind it, and would be
+   * cut off and asked again with no end. So an open connection is let go
+   * after twice as many pings each time, as those before it were
+   * (`#cuts`) or a read on its way was cut off, and later by what is on
+   * its way out. Stale it is as soon. */
   #pingEach(): void {
     const ping = this.#ping
     if (!ping) return
     clearInterval(this.#pinging)
     this.#answered = true
     this.#missed = 0
+    this.#given = this.#taken = 0
     this.#pinging = setInterval(() => {
       this.#missed = this.#answered ? 0 : this.#missed + 1
       if (this.#missed >= MISSED) this.#hush()
+      const open = this.#status.state === "open"
+      const cuts = Math.max(
+        this.#cuts,
+        ...[...this.#pending.values()].map(({ cut }) => cut)
+      )
+      const longer = open ? 2 ** cuts : 1
+      const out = (this.#given - this.#taken) / SLOW / ping.every
+      if (this.#missed >= MISSED * longer + Math.floor(out)) {
+        if (open) {
+          this.#cuts = Math.min(this.#cuts + 1, DOUBLED)
+          // By its pings: a clock goes on while the machine sleeps.
+          this.#silence = this.#missed * ping.every
+        }
+        return this.#letGo()
+      }
       this.#answered = false
-      if (this.#status.state === "open") this.#sendPing()
+      if (open) this.#sendPing()
     }, ping.every)
+  }
+
+  /**
+   * Lets a silent connection go, and tries another, as after a lost one:
+   * on a dead road its own close may take minutes, or never come. Unlike
+   * there, a read on its way goes again, as one to a stale engine waits
+   * for it to answer (ADR 0082, decision 11). One that said goodbye stays
+   * refused.
+   */
+  #letGo(): void {
+    if (this.#status.state === "refused") return
+    const reads = [...this.#pending].filter(([, pending]) => pending.again)
+    for (const [id] of reads) this.#pending.delete(id)
+    this.#cut()
+    this.#retry()
+    for (const [, read] of reads) read.again?.()
   }
 
   #sendPing(): void {
     const id = this.#nextId++
-    this.#pings.set(id, Date.now())
+    this.#pings.set(id, { at: Date.now(), after: this.#given })
     this.#send({ type: "ping", id })
   }
 
@@ -1386,6 +1484,17 @@ export class Engine {
     return this.#probe.heard
   }
 
+  /** Ping `id` was answered: when it went, where it was one. All given
+   * before it went out. */
+  #pinged(id: number): number | undefined {
+    const ping = this.#pings.get(id)
+    if (!ping) return undefined
+    this.#pings.delete(id)
+    this.#taken = ping.after
+    if (Date.now() - this.#openedAt > this.#silence) this.#cuts = 0
+    return ping.at
+  }
+
   /** The engine said something: it answers, and is stale no more. */
   #heardNow(): void {
     this.#found()
@@ -1409,8 +1518,8 @@ export class Engine {
    * way, and each read sent `once` as part of one, fails as the connection
    * ending fails it (`#broken`), and is not sent again; a stream that acts
    * ends with `may_have_run`. An act waiting for the connection, or asking
-   * first, fails unsent; a read waits for the engine to answer, on the
-   * connection still open.
+   * first, fails unsent, with what it asked first; a read waits for the
+   * engine to answer, on this connection or the next (`#letGo`).
    */
   #hush(): void {
     if (this.#stale || this.#closed) return
@@ -1424,9 +1533,10 @@ export class Engine {
       clearTimeout(probe.timer)
       probe.failed(unsent)
     }
-    for (const waiting of [...this.#hushed]) waiting(unsent)
+    for (const [fail, going] of [...this.#waiting])
+      if (going !== "read") fail(unsent)
     for (const [id, pending] of this.#pending) {
-      if (!pending.command && !pending.once) continue
+      if (pending.again) continue
       this.#pending.delete(id)
       pending.reject(this.#broken(pending, why))
     }

@@ -358,9 +358,7 @@ export function followMachines(
                 key: name,
                 name: labels.get(name) ?? named.name,
                 status:
-                  one.engine.stale &&
-                  (one.engine.status.state === "open" ||
-                    one.engine.status.state === "connecting")
+                  one.engine.stale && one.engine.status.state !== "refused"
                     ? { state: "away" as const }
                     : one.engine.status,
                 ...(asOf !== undefined && { asOf }),

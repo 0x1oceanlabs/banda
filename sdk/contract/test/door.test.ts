@@ -24,6 +24,7 @@ import {
   PROTOCOL,
   runsOn,
   type Status,
+  Unreachable,
 } from "../src/index"
 import { here } from "../src/runs"
 
@@ -125,8 +126,11 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals())
 
 /** The client of `key`'s device, and the socket it opened. */
-async function knocking() {
-  const engine = new Engine(async () => ({ url: "ws://door", door: key }))
+async function knocking(options?: ConstructorParameters<typeof Engine>[1]) {
+  const engine = new Engine(
+    async () => ({ url: "ws://door", door: key }),
+    options
+  )
   const seen: Status[] = []
   engine.watch((status) => seen.push(status))
   await vi.waitFor(() => expect(Socket.made).toHaveLength(1))
@@ -395,6 +399,64 @@ test("at a door, the window asks strictly, and a role goes to no engine without 
     },
   })
   expect(socket.sent).toHaveLength(3)
+  engine.close()
+})
+
+/** The door's `socket` lets `engine` in. */
+async function letIn(engine: Engine, socket: Socket) {
+  socket.onopen?.()
+  const door = doorOf(host)
+  socket.say(await door.challenge())
+  await vi.waitFor(() => expect(socket.sent).toHaveLength(1))
+  socket.say(await door.welcome(socket.sent[0]!))
+  await vi.waitFor(() => expect(engine.status.state).toBe("open"))
+}
+
+test("an invitation whose engine goes silent as it is asked what it has fails then, unsent, and never goes later by itself", async () => {
+  const { engine, socket } = await knocking({
+    unreachable: () => new Unreachable("arc", "arc is away"),
+    ping: { every: 50, quiet: 60_000, within: 60_000 },
+  })
+  await letIn(engine, socket)
+  const invited = engine.command("network.invite", {
+    role: "viewer",
+    name: "Ann",
+  })
+  await expect(invited).rejects.toMatchObject({
+    name: "Unreachable",
+    may_have_run: false,
+  })
+  expect(engine.stale).toBe(true)
+  const methods = socket.sent.flatMap(({ method }) => method ?? [])
+  expect(methods).toEqual(["members.list"])
+  engine.close()
+})
+
+test("an invitation whose connection breaks as the engine is asked what it has goes again on the next", async () => {
+  const { engine, socket } = await knocking({
+    unreachable: () => new Unreachable("arc", "arc is away"),
+  })
+  const opened = async (at: Socket) => {
+    await letIn(engine, at)
+    await vi.waitFor(() =>
+      expect(at.sent.at(-1)).toMatchObject({ method: "members.list" })
+    )
+    return at.sent.at(-1)!
+  }
+  const invited = engine.command("network.invite", {
+    role: "viewer",
+    name: "Ann",
+  })
+  await opened(socket)
+  socket.close()
+  await vi.waitFor(() => expect(Socket.made).toHaveLength(2))
+  const next = Socket.made[1]!
+  next.say({ type: "result", id: (await opened(next)).id, ok: [] })
+  await vi.waitFor(() =>
+    expect(next.sent.at(-1)).toMatchObject({ method: "network.invite" })
+  )
+  next.say({ type: "result", id: next.sent.at(-1)!.id, ok: { id: "i" } })
+  await expect(invited).resolves.toEqual({ id: "i" })
   engine.close()
 })
 
