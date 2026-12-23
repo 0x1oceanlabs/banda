@@ -26060,6 +26060,55 @@ async fn a_thread_whose_session_came_along_goes_on_with_it_on_the_other_machines
         .filter(|text| text.starts_with("moved: "))
         .collect();
     assert_eq!(moved, ["moved: claude-a → claude-b Same"]);
+
+    // Claude Code wrote its closing lines into the copy it left, once the
+    // Thread was packed, and the session went on here: it comes back whole
+    // all the same (#5255).
+    let left = sessions.join(format!("{there}.jsonl"));
+    std::fs::write(&left, "{}\n{\"closed\":1}\n").unwrap();
+    let opened = devbox.kernel.project(devbox.project).await.unwrap();
+    let on = opened.data().join("sessions/claude");
+    let went_on = "{}\n{\"more\":1}\n";
+    std::fs::write(on.join(format!("{there}.jsonl")), went_on).unwrap();
+    move_across_named(&devbox, &m1pro, &thread, ["devbox", "m1pro"])
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&left).unwrap(), went_on);
+    let (back, read) = ask_read(&m1pro, &thread).await;
+    assert_eq!(back, there, "the same session");
+    assert!(!read.contains("<history>"), "{read}");
+}
+
+/// The same between two Projects of one machine (#5255).
+#[tokio::test]
+async fn a_thread_goes_back_to_a_project_where_its_harness_closed_its_session_after_it_left() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let person = work.person();
+    let (thread, (session, _)) = ask_session(&work, None).await;
+    let transcript = |world: &World| {
+        let data = root.path().join(".data/projects");
+        let data = data.join(world.project.to_string());
+        banda_harnesses::claude_sessions(&data).join(format!("{session}.jsonl"))
+    };
+    let write = |world: &World, text: &str| {
+        let path = transcript(world);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(&work, "{}\n");
+    // A fork nobody has written in yet begins from the session, and does
+    // not keep it.
+    let (_, view) = work.finish(Some(&thread), "remember apples").await;
+    let fork = work.on_turn("agents.fork", &json!(view.turns[1].id)).await;
+    fork.unwrap();
+    work.move_to(person, &thread, home.project).await.unwrap();
+    write(&work, "{}\n{\"closed\":1}\n");
+    write(&home, "{}\n{\"more\":1}\n");
+    home.move_to(person, &thread, work.project).await.unwrap();
+    let came = std::fs::read_to_string(transcript(&work)).unwrap();
+    assert_eq!(came, "{}\n{\"more\":1}\n");
 }
 
 // Its CLI is a `sh` script that runs by its exec bit.

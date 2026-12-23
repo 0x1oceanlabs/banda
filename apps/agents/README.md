@@ -91,6 +91,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   account and session. A pending fork can use the Task's journal if it
   landed. Without its session the tab starts fresh with the same bounded
   history as above.
+  A Claude Code session may come back to a Project it left, where its
+  Harness wrote its closing lines once the Task was packed. Where that
+  copy went another way and no Task there has the session, it is set aside
+  beneath `moves/`, to the sweep, and the copy that comes takes its place
+  (`to_project::set_aside`, #5255), then that of the account's own copy
+  (`newer` in the adapter's `sessions.ts`).
   Only the Task gets the Person's message for the move. A handoff reads
   only ended turns. A retry compares the group already there, including
   the last message by insertion order, without replacing files or journals.
