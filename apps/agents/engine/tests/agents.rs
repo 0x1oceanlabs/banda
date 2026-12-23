@@ -26510,7 +26510,7 @@ async fn a_machine_refuses_another_version_or_a_side_chat_with_the_wrong_owner()
     let other_wait = with_row(
         "agents_waits",
         json!([{"text":side}, {"text":"agents"}, {"text":task}, {"integer":0},
-               "null", "null", "null", "null"]),
+               "null", "null", "null", "null", "null"]),
     );
     let mut old = whole.clone();
     old["version"] = json!(3);
