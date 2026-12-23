@@ -32,7 +32,7 @@ use banda_kernel::{Refusal, SSH_AGENT};
 use serde::Deserialize;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
-use std::process::Stdio;
+use std::process::{ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -185,7 +185,7 @@ const QUICK: [&str; 4] = ["-o", "ServerAliveInterval=5", "-o", "ServerAliveCount
 pub(crate) const ANSWER: Duration = Duration::from_secs(60);
 /// How long the Person has to sign in to Tailscale, from its link.
 pub(crate) const SIGN_IN: Duration = Duration::from_secs(10 * 60);
-/// How long what an ssh that ended said last is read.
+/// How long what an ssh that ended printed and said last is read.
 const REST: Duration = Duration::from_millis(500);
 /// The most bytes of a line from ssh that are read: the rest of a longer
 /// one is dropped, so no machine makes this one keep a line with no end.
@@ -399,16 +399,20 @@ impl Row {
         let mut said = Said::of(&mut ssh, &self.name);
         let (mut lines, mut errors) = (Vec::new(), Vec::new());
         let mut until = Instant::now() + within;
+        let keeps = |line: String, lines: &mut Vec<String>| {
+            prints(&line);
+            if lines.len() < LINES_KEPT {
+                lines.push(line);
+            }
+        };
         // Its end is ssh's own: a helper its config started may hold its
-        // stderr open long after.
-        let mut ended = None;
-        while !(printed.ended && ended.is_some()) {
+        // pipes open long after, and on macOS another program that started
+        // beside it (#3934).
+        let code = loop {
             tokio::select! {
                 line = printed.next(), if !printed.ended => {
-                    let Some(line) = line else { continue };
-                    prints(&line);
-                    if lines.len() < LINES_KEPT {
-                        lines.push(line);
+                    if let Some(line) = line {
+                        keeps(line, &mut lines);
                     }
                 }
                 line = said.next(), if !said.lines.ended => {
@@ -420,19 +424,23 @@ impl Row {
                     errors.extend(line);
                     errors.drain(..errors.len().saturating_sub(LINES_KEPT));
                 }
-                code = ssh.wait(), if ended.is_none() => {
-                    ended = Some(code.ok().and_then(|status| status.code()));
-                }
+                code = ssh.wait() => break code.ok().and_then(|status| status.code()),
                 () = tokio::time::sleep_until(until) => return Ok(Ran::Late),
             }
-        }
-        errors.extend(said.rest().await);
+        };
+        let rest = async {
+            while let Some(line) = printed.next().await {
+                keeps(line, &mut lines);
+            }
+        };
+        let (_, rest) = tokio::join!(tokio::time::timeout(REST, rest), said.rest());
+        errors.extend(rest);
         errors.drain(..errors.len().saturating_sub(LINES_KEPT));
         is_in(signs);
         Ok(Ran::Ended {
             lines,
             errors,
-            code: ended.flatten(),
+            code,
         })
     }
 
@@ -447,19 +455,19 @@ impl Row {
             .stderr(Stdio::null())
             .kill_on_drop(true);
         let ssh = match spawned(ssh) {
-            Ok(ssh) => ssh.wait_with_output(),
+            Ok(ssh) => printed_by(ssh),
             Err(why) => return Some(why),
         };
-        let said = match tokio::time::timeout(Duration::from_secs(10), ssh).await {
-            Ok(Ok(said)) if said.status.success() => said,
-            Ok(Ok(said)) => {
-                let code = said.status.code().unwrap_or(-1);
+        let printed = match tokio::time::timeout(Duration::from_secs(10), ssh).await {
+            Ok(Ok((status, printed))) if status.success() => printed,
+            Ok(Ok((status, _))) => {
+                let code = status.code().unwrap_or(-1);
                 return Some(format!("ssh -G ended with code {code}"));
             }
             Ok(Err(error)) => return Some(format!("ssh -G did not end: {error}")),
             Err(_) => return Some("ssh -G did not end".to_owned()),
         };
-        let found = forwards_in(&String::from_utf8_lossy(&said.stdout));
+        let found = forwards_in(&String::from_utf8_lossy(&printed));
         (!found.is_empty()).then(|| {
             format!(
                 "ssh's config forwards ports for {} ({}), which Banda would have to drop with \
@@ -920,6 +928,24 @@ fn started(sits: &Sits) -> Command {
 fn spawned(mut ssh: Command) -> Result<Child, String> {
     ssh.spawn()
         .map_err(|error| format!("ssh did not start: {error}"))
+}
+
+/// How `ssh` ended, and what it printed: by its own end, as [`Row::ran`]
+/// has it, and not its stdout's.
+async fn printed_by(mut ssh: Child) -> std::io::Result<(ExitStatus, Vec<u8>)> {
+    let mut stdout = ssh.stdout.take().expect("its stdout is piped");
+    let (mut printed, mut open) = (Vec::new(), true);
+    let status = loop {
+        tokio::select! {
+            read = stdout.read_buf(&mut printed), if open => open = read? > 0,
+            status = ssh.wait() => break status?,
+        }
+    };
+    // Late is no failure: another program holds the pipe.
+    if let Ok(read) = tokio::time::timeout(REST, stdout.read_to_end(&mut printed)).await {
+        read?;
+    }
+    Ok((status, printed))
 }
 
 /// The session's runtime folder, where ssh set none, so systemd's user
