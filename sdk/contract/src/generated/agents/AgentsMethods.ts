@@ -645,12 +645,13 @@ pointer_watch: CommandMethod<PointerWatch, null>,
 pointed_moved: CommandMethod<PointedMove, null>, 
 /**
  * What your Person decided in this Project: the latest 50
- * Questions its Agents asked with `ask`, open or answered, with
- * its Task, what it is about, the answers offered, what they
- * answered, who and when; with `on`, those on that pull
- * request's or issue's page; with `answered`, only those
- * answered, the latest answered first. Read an answer here, rather than
- * have it typed to you again.
+ * Questions its Agents asked with `ask`, open or answered, each
+ * with its Task, the answers offered, what they answered, who and
+ * when; with `on`, those on that pull request's or issue's page,
+ * and what each is about; with `answered`, only those answered,
+ * the latest answered first. `earlier` in the answer says more
+ * came before: pass it as `before`. Read an answer here, rather
+ * than have it typed to you again.
  */
 decisions: CallMethod<DecisionsAsk, Decisions>, 
 /**

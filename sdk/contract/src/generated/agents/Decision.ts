@@ -17,7 +17,8 @@ task: ThreadId, task_title: string,
  */
 item: ItemId, title: string, 
 /**
- * What it is about, in the asking Agent's words.
+ * What it is about, in the asking Agent's words: only where `on`
+ * was asked for, as it is long. `read` has any, its `item` as `entry`.
  */
 about?: string, 
 /**
