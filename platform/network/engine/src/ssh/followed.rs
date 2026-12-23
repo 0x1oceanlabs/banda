@@ -52,7 +52,7 @@ fn first_of_each(config: &Path) -> Option<Vec<Listed>> {
 }
 
 /// How long the file is let settle before no rows in it are believed.
-const SETTLE: Duration = Duration::from_millis(300);
+pub(crate) const SETTLE: Duration = Duration::from_millis(300);
 
 /// How often it is read with no change heard: the system may give no watch,
 /// and hears none of a file a link leads to, nor of a folder put in place

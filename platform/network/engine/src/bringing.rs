@@ -460,6 +460,9 @@ fn own_name(name: &str) -> String {
     }
 }
 
+/// Why a machine that says another's host key is refused.
+const ANOTHER_S: &str = "it says the host key that another machine proved";
+
 /// Row `name` as `hosts.toml` has it now. One that does not read may be
 /// half written: it is read again soon.
 pub(crate) fn row_of(here: &Here, name: &str) -> Result<Row, Not> {
@@ -502,9 +505,7 @@ impl Paired {
                 other,
                 "it says the host key that another machine proved, and is not reached"
             );
-            return Err(Not::Refused(
-                "it says the host key that another machine proved".to_owned(),
-            ));
+            return Err(Not::Refused(ANOTHER_S.to_owned()));
         }
         let was = (self.brought(name, seed)).filter(|was| !pairs && was.host_key == host_key);
         let brought = match was {
@@ -542,8 +543,11 @@ impl Paired {
             key,
             host_key,
         };
-        self.keep_brought(here, &brought, true)
-            .map_err(|no| Not::Away(no.message))?;
+        if self.keep_brought(here, &brought, true).is_err() {
+            // Paired there already: the file may be only half saved now.
+            tokio::time::sleep(crate::ssh::followed::SETTLE).await;
+            (self.keep_brought(here, &brought, true)).map_err(|no| Not::Away(no.message))?;
+        }
         self.heard_again(&brought);
         Ok(brought)
     }
@@ -595,13 +599,33 @@ impl Paired {
     /// Keeps `now` in place of what its row brought that window before, and
     /// lets go of the rows `hosts.toml` has no more, where it reads. One not
     /// `heard` by ssh now, but remembered, is older than all there are.
+    /// None is kept, nor let go of, where the file has no row of its name
+    /// any more, or another row proved the key while it was paired; nor a
+    /// key new to its row while the file does not read.
     fn keep_brought(&self, here: &Here, now: &Brought, heard: bool) -> Result<(), Refusal> {
-        let rows = crate::ssh::rows(&here.config).ok();
+        let rows = crate::ssh::rows(&here.config);
         let _changing = self.0.changing.lock().unwrap();
         let mut brought = self.0.brought.lock().unwrap().clone();
         if brought.contains(now) {
             return Ok(());
         }
+        let rows = match rows {
+            Ok(rows) => {
+                if (self.another_of(&rows, &now.name, &now.host_key)?).is_some() {
+                    return Err(Refusal::forbidden(ANOTHER_S));
+                }
+                Some(rows)
+            }
+            Err(unread) => {
+                let own = |one: &Brought| {
+                    one.name == now.name && one.ssh == now.ssh && one.host_key == now.host_key
+                };
+                if !brought.iter().any(own) {
+                    return Err(unread);
+                }
+                None
+            }
+        };
         brought.retain(|one| {
             (one.name != now.name || one.key != now.key)
                 && (rows.as_ref()).is_none_or(|rows| rows.iter().any(|row| row.name == one.name))
@@ -1289,5 +1313,43 @@ pub(crate) mod tests {
         std::fs::write(&file, ARC).unwrap();
         assert!(matches!(row_of(here, "devbox"), Err(Not::Refused(_))));
         assert_eq!((host("arc"), host("devbox")), (Some(key(1)), None));
+    }
+
+    /// An editor empties the file before it writes: with the row asked for
+    /// gone too, it does not say whose a key is, and no pairing is let go of.
+    #[test]
+    fn a_hosts_toml_emptied_for_a_moment_lets_no_key_in_and_no_machine_go() {
+        let (dir, paired, seed) = here(&format!("{ARC}{DEVBOX}"));
+        let here = paired.0.here.get().unwrap();
+        paired.adopts("arc", &seed, was(1)).unwrap();
+        paired.adopts("devbox", &seed, was(2)).unwrap();
+        let kept = || paired.0.brought.lock().unwrap().clone();
+        let before = kept();
+        let paired_anew = |host: u8| Brought {
+            device: DeviceId::new(),
+            host_key: key(host),
+            ..paired.brought("devbox", &seed).unwrap()
+        };
+        let (own, arc_s) = (paired_anew(2), paired_anew(1));
+        let file = dir.path().join("hosts.toml");
+        for text in [Some(""), None] {
+            match text {
+                Some(text) => std::fs::write(&file, text).unwrap(),
+                None => std::fs::remove_file(&file).unwrap(),
+            }
+            assert!(paired.proved_by_another(here, "devbox", &key(1)).is_err());
+            assert!(paired.keep_brought(here, &own, true).is_err());
+            assert!(paired.keep_brought(here, &arc_s, true).is_err());
+            assert_eq!(kept(), before);
+        }
+        std::fs::write(&file, "[[hosts]]\nname = \"dev").unwrap();
+        assert!(paired.keep_brought(here, &arc_s, true).is_err());
+        assert_eq!(kept(), before);
+        // Written back, its own is kept; arc's is not, though it was heard
+        // before arc's row proved it.
+        std::fs::write(&file, format!("{ARC}{DEVBOX}")).unwrap();
+        assert!(paired.keep_brought(here, &arc_s, true).is_err());
+        paired.keep_brought(here, &own, true).unwrap();
+        assert_eq!(kept(), [before[1].clone(), own]);
     }
 }

@@ -9,7 +9,7 @@
 //! key of every machine handed by its name or at its door.
 
 use super::Brought;
-use crate::ssh::{Here, Listed};
+use crate::ssh::{Here, Listed, Row};
 use crate::{Machine, Member, Paired, PairedDevice};
 use banda_kernel::Refusal;
 use std::collections::HashSet;
@@ -81,16 +81,28 @@ impl<'a> Known<'a> {
 }
 
 impl Paired {
-    /// The other row of `hosts.toml` whose machine proved `host_key`: one
-    /// brought by ssh, or one with no ssh that a window handed. Or that the
-    /// file does not read, which says nothing of it.
+    /// The other row of `hosts.toml` whose machine proved `host_key`
+    /// ([`Paired::another_of`]). Or that the file does not read.
     pub(super) fn proved_by_another(
         &self,
         here: &Here,
         name: &str,
         host_key: &str,
     ) -> Result<Option<String>, Refusal> {
-        let rows = crate::ssh::rows(&here.config)?;
+        self.another_of(&crate::ssh::rows(&here.config)?, name, host_key)
+    }
+
+    /// The row of `rows` but `name` whose machine proved `host_key`: one
+    /// brought by ssh, or one with no ssh that a window handed. Or why they
+    /// cannot say it: they have no row `name` either, as a file emptied to
+    /// be written.
+    pub(super) fn another_of(
+        &self,
+        rows: &[Listed],
+        name: &str,
+        host_key: &str,
+    ) -> Result<Option<String>, Refusal> {
+        Row::among(rows.to_vec(), name)?;
         let brought = self.0.brought.lock().unwrap().clone();
         let known = self.0.known.lock().unwrap();
         let handed = |row: &Listed| {
@@ -104,9 +116,9 @@ impl Paired {
             Some(_) => (brought.iter()).any(|one| one.came_by(row) && one.host_key == host_key),
             None => handed(row),
         };
-        Ok((rows.into_iter())
+        Ok((rows.iter())
             .find(|row| row.name != name && proved(row))
-            .map(|row| row.name))
+            .map(|row| row.name.clone()))
     }
 
     /// The machines `device` reaches, `reached`, each with the row of
