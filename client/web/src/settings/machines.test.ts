@@ -173,8 +173,12 @@ test("a member who adds a machine is told of a name that stays shared, and of no
   }
   expect(added("team", member)).toBe("Added team.")
   expect(added("arc", member)).toBe(
-    "Added arc, but Banda could not write the name arc 2 on it: Only the owner or an admin of arc changes this."
+    "Added arc. You have another machine by that name. Only the owner or an admin of arc can rename it."
   )
+  // Refused for another cause, that cause is said.
+  expect(
+    added("arc", new Refused({ code: "forbidden", message: "Not here." }))
+  ).toBe("Added arc. You have another machine by that name. Not here.")
   // What failed otherwise is said.
   expect(
     added("team", new Refused({ code: "invalid", message: "Too long." }))

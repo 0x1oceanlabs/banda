@@ -144,6 +144,6 @@ test("a refused rename does not try the icon or claim the new name", async () =>
   const result = await add.result
   expect(add.command).toHaveBeenCalledTimes(1)
   expect(addedWords("Cloud", result?.settled, result?.failed)).toBe(
-    "Added Cloud, but Banda could not write the name Cloud 2 on it: Not here."
+    "Added Cloud. You have another machine by that name. Not here."
   )
 })
