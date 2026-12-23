@@ -963,6 +963,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `reach.rs` | The path guard: where a path really is, and whether its caller may reach it (ADR 0073) |
 | `registry.rs` | What the apps module asks of the kernel for an App from outside the build |
 | `router.rs` | The router: a call, command, stream or follow to its module, past the wall and the access decision; `router/follows.rs`, who follows a log and which of its events they are told |
+| `running.rs` | What runs in a Project now: its modules, and the facts the installed Apps among them publish, changed at once |
 | `scopes.rs` | The scopes: the machine's and each Project's, and where a module's method runs |
 | `sign.rs` | A Project's sign: picked, found in its folder, or letters (ADR 0070) |
 | `store.rs` | A Project's SQLite with one writer; `store/` holds what runs once its connections close, the fence of a Project handed on, a module turned off in it, and the copy kept before an update's steps |
