@@ -79,21 +79,29 @@ pub(crate) async fn start(courier: Courier, project: ModuleProject) -> Result<()
 
 impl Courier {
     /// Makes the day, then hears each Problem, till the machine's Project
-    /// closes; it looks at the day every hour meanwhile.
+    /// closes; it looks at the day every hour meanwhile. One heard while
+    /// the day waits, as for the Projects to open, goes first, and the day
+    /// is looked at anew.
     async fn run(self, mut heard: Listener) {
         loop {
             let Some(project) = heard.project() else {
                 return;
             };
-            if let Err(error) = self.day(&project).await {
-                tracing::warn!(%error, "the day's usage was not counted");
-            }
-            drop(project);
-            let event = match tokio::time::timeout(HOURLY, heard.next()).await {
-                Err(_) => continue,
-                Ok(Ok(Some(event))) => event,
-                Ok(Ok(None)) => return,
-                Ok(Err(error)) => {
+            let day = async {
+                if let Err(error) = self.day(&project).await {
+                    tracing::warn!(%error, "the day's usage was not counted");
+                }
+                drop(project);
+                tokio::time::sleep(HOURLY).await;
+            };
+            let next = tokio::select! {
+                () = day => continue,
+                next = heard.next() => next,
+            };
+            let event = match next {
+                Ok(Some(event)) => event,
+                Ok(None) => return,
+                Err(error) => {
                     tracing::warn!(%error, "sharing stops hearing the problems");
                     return;
                 }

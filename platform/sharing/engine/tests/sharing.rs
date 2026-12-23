@@ -137,6 +137,18 @@ async fn banda(
     clock: Option<Arc<AtomicI64>>,
     says: Vec<Says>,
 ) -> (Arc<Kernel>, Posts) {
+    let (kernel, posts) = to_open(root, owner, never, clock, says);
+    (kernel.open().await.unwrap(), posts)
+}
+
+/// That Banda, not open yet.
+fn to_open(
+    root: &Path,
+    owner: PersonId,
+    never: Option<Never>,
+    clock: Option<Arc<AtomicI64>>,
+    says: Vec<Says>,
+) -> (banda_kernel::KernelBuilder, Posts) {
     let (posting, posts) = mpsc::unbounded_channel();
     let mut sharing = Sharing::new(root.join("config"), root.join("state"))
         .channel("dev")
@@ -156,7 +168,7 @@ async fn banda(
     for one in says {
         kernel = kernel.module(one);
     }
-    (kernel.module(sharing).open().await.unwrap(), posts)
+    (kernel.module(sharing), posts)
 }
 
 /// A `gh` that files nothing: it fails, as one signed out does.
@@ -299,6 +311,22 @@ fn life<T>(root: &Path, run: impl Future<Output = T>) -> T {
     panic!("the machine's Project was never let go");
 }
 
+/// One life in which a Problem is recorded and sharing does not run.
+fn record_apart(root: &Path, owner: PersonId) {
+    life(root, async {
+        let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
+            .machine(root.join("state/machine"))
+            .module(banda_problems::Problems::new(
+                root.join("state/problems"),
+                root.join("state/logs"),
+            ))
+            .open()
+            .await
+            .unwrap();
+        record(&kernel, owner, "Tabs").await;
+    });
+}
+
 /// The next post, within five seconds.
 async fn next_post(posts: &mut Posts) -> Posted {
     let within = std::time::Duration::from_secs(5);
@@ -327,18 +355,7 @@ fn what_was_heard_or_waited_before_a_restart_goes_once_after() {
     });
 
     // Sharing gone, a Problem is recorded.
-    life(root, async {
-        let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
-            .machine(root.join("state/machine"))
-            .module(banda_problems::Problems::new(
-                root.join("state/problems"),
-                root.join("state/logs"),
-            ))
-            .open()
-            .await
-            .unwrap();
-        record(&kernel, owner, "Tabs").await;
-    });
+    record_apart(root, owner);
     // And one event waits in sharing's own outbox, as before the kernel's.
     let old = json!({ "event": "$exception", "distinct_id": id, "properties": { "old": true } });
     rusqlite::Connection::open(root.join("state/machine/project.sqlite3"))
@@ -486,6 +503,8 @@ async fn a_banda_that_never_sends_makes_no_issue() {
 struct Says {
     name: &'static str,
     scope: banda_kernel::Scope,
+    /// What its opening waits for, where a test holds it.
+    held: Option<Arc<tokio::sync::Semaphore>>,
 }
 
 #[async_trait::async_trait]
@@ -508,6 +527,13 @@ impl banda_kernel::Module for Says {
 
     fn kind(&self, _: &str) -> Option<banda_kernel::Kind> {
         Some(banda_kernel::Kind::Command)
+    }
+
+    async fn opened(&self, _: banda_kernel::ModuleProject) -> Result<(), banda_kernel::Error> {
+        if let Some(held) = &self.held {
+            let _ = held.acquire().await;
+        }
+        Ok(())
     }
 
     /// `say` emits `{ kind, payload }`.
@@ -539,6 +565,7 @@ fn agents() -> Says {
     Says {
         name: "agents",
         scope: banda_kernel::Scope::Project,
+        held: None,
     }
 }
 
@@ -546,6 +573,7 @@ fn workspaces() -> Says {
     Says {
         name: "workspaces",
         scope: banda_kernel::Scope::Machine,
+        held: None,
     }
 }
 
@@ -657,6 +685,53 @@ async fn a_day_goes_once_it_ends_with_what_every_project_counted() {
             .len(),
         1
     );
+}
+
+/// The courier looks at the day as the machine's scope opens, before any
+/// Project does (#5225). What broke meanwhile does not wait for them.
+#[test]
+fn a_day_the_engine_starts_after_is_counted_with_its_projects() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let owner = PersonId::new();
+    let person = Participant::Person(owner);
+    share(root, "usage = true\nproblems = true\n");
+    let now = clock(-DAY);
+    life(root, async {
+        let says = vec![agents(), workspaces()];
+        let (kernel, _) = banda(root, owner, None, Some(now.clone()), says).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        for name in ["Work", "Home"] {
+            let (command, params) = (Some(CommandId::new()), json!({ "name": name }));
+            let made = kernel.call(person, "projects.create", None, command, params);
+            let id = serde_json::from_value(made.await.unwrap()["id"].clone()).unwrap();
+            let turn = json!({ "turn": "t" });
+            say(&kernel, owner, Some(id), "agents", "turn.started", turn).await;
+        }
+    });
+    record_apart(root, owner);
+    // The next day's start counts it, whole, once its Projects opened.
+    now.store(banda_kernel::now_ms() + DAY, Ordering::SeqCst);
+    life(root, async {
+        let held = Arc::new(tokio::sync::Semaphore::new(0));
+        let slow = Says {
+            held: Some(held.clone()),
+            ..agents()
+        };
+        let says = vec![slow, workspaces()];
+        let (kernel, mut posts) = to_open(root, owner, None, Some(now.clone()), says);
+        let opening = tokio::spawn(kernel.open());
+        let posted = next_post(&mut posts).await;
+        assert_eq!(posted.event["event"], "$exception");
+        posted.took();
+        held.add_permits(1);
+        let _kernel = opening.await.unwrap().unwrap();
+        let posted = next_post(&mut posts).await;
+        assert_eq!(posted.event["event"], "day");
+        let said = &posted.event["properties"];
+        assert_eq!((&said["turns"], &said["projects"]), (&json!(2), &json!(2)));
+        posted.took();
+    });
 }
 
 #[tokio::test]
