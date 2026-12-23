@@ -22,8 +22,10 @@ pub struct TurnFacts {
     pub first: bool,
     /// It is the Thread's latest that began ([`super::Position::latest`]).
     pub latest: bool,
-    /// A restart cut it, and Banda goes on with it, once.
+    /// A restart cut it, and Banda goes on with it.
     pub restarted: bool,
+    /// On another cut, successful calls and the latest start in ms since resuming.
+    pub completed_calls: (i64, i64),
     /// It failed as its Harness refused what it asked ([`Failure::REFUSED`]).
     pub refused: bool,
     /// Its Thread's queue waits for a Person.
@@ -65,6 +67,7 @@ impl TurnFacts {
             by_notice: false,
             by_person: true,
             restarted: false,
+            completed_calls: (0, 0),
             refused: false,
             first: true,
             latest: true,
@@ -325,14 +328,23 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
             Ok(Step::ended(ending).holding(died))
         }
         // A turn a restart cut, whoever opened it, Banda goes on with
-        // once, in the same turn, before the queue; cut again so, or with
+        // in the same turn, before the queue. Cut again too soon, or with
         // its queue held, as by a Person's stop, it stays cut and the
         // queue waits for a Person. A turn that never began, as one that waited for the
         // engine's drain, starts again by itself: no Harness ran it (ADR
         // 0018, decision 4, amended).
         Event::CutShort => match state {
             Queued => Ok(Step::to(Queued).then(Then::Start)),
-            _ if turn.restarted => Ok(Step::ended(Ending::cut_twice()).holding(true)),
+            // The recovery itself holds the queue. Only work in the
+            // resumed run earns another attempt, never time offline.
+            _ if turn.restarted => {
+                let (calls, latest) = turn.completed_calls;
+                if !turn.stopping && !turn.closed && calls >= 2 && latest >= 5 * 60 * 1000 {
+                    Ok(Step::to(Queued).then(Then::GoOn))
+                } else {
+                    Ok(Step::ended(Ending::cut_twice()).holding(true))
+                }
+            }
             _ if turn.held => Ok(Step::ended(Ending::cut_short()).holding(true)),
             // Banda was stopping it for a message: that message goes next.
             _ if turn.stopping => Ok(Step::ended(Ending::cut_short())),
@@ -604,6 +616,34 @@ mod tests {
         ];
         for (why, turn, event, holds) in rows {
             assert_eq!(next(&turn, event).unwrap().held, holds, "{why}");
+        }
+    }
+
+    #[test]
+    fn only_sustained_work_earns_another_restart() {
+        let resumed = TurnFacts {
+            held: true,
+            restarted: true,
+            completed_calls: (2, 300_000),
+            ..TurnFacts::of(Running)
+        };
+        assert_eq!(moved(&resumed, Event::CutShort), "Queued GoOn");
+        for blocked in [
+            stopping(resumed),
+            TurnFacts {
+                closed: true,
+                ..resumed
+            },
+            TurnFacts {
+                completed_calls: (1, 300_000),
+                ..resumed
+            },
+            TurnFacts {
+                completed_calls: (3, 299_999),
+                ..resumed
+            },
+        ] {
+            assert_eq!(moved(&blocked, Event::CutShort), "Interrupted H");
         }
     }
 
