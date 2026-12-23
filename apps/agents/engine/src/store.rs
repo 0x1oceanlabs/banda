@@ -41,7 +41,7 @@ pub use lanes::{
     crew_questions, crew_title, crew_went_on, crews, every_crew_at_work, every_lane_at_work,
     insert_crew, insert_lane, lane_beside, lane_of_child, lanes_at_work, lanes_unended,
     last_lane_reply, name_went_on, newest_lane_at_work, set_crew, set_item_crew, set_lane,
-    set_launch, subagent, subagents, subagents_at_work, working_crew,
+    set_launch, subagent, subagents, subagents_at_work, subagents_of, working_crew,
 };
 pub use latest::{ended_turn, last_begun, latest_ended, outlasted, set_calls_from};
 use latest::{latest_first, never_ran, of_latest_ended};
@@ -3229,6 +3229,7 @@ mod tests {
             thread: kept.thread,
             latest,
             before,
+            joins: false,
             entry: None,
         };
         let whole = read(&kept.sql, &ask(None, None)).unwrap();
@@ -3278,6 +3279,7 @@ mod tests {
             thread: kept.thread,
             latest: Some(1),
             before,
+            joins: false,
             entry: None,
         };
         let ids = |page: &crate::pages::Paged| page.items.iter().map(|i| i.id).collect::<Vec<_>>();
@@ -3312,6 +3314,7 @@ mod tests {
             thread: kept.thread,
             latest: Some(1),
             before: None,
+            joins: false,
             entry: None,
         };
         let page = read(&kept.sql, &ask).unwrap();
@@ -3336,6 +3339,52 @@ mod tests {
         )
         .unwrap();
         assert_eq!(of(&whole), edits);
+    }
+
+    /// The latest page names every sub-agent; to a window that joins pages,
+    /// with the brief and the report of those of its turns and those that
+    /// have not ended alone, and the page before one has its own turns'
+    /// whole, a nested one too (#5307).
+    #[test]
+    fn a_page_carries_what_its_own_sub_agents_were_told_and_said() {
+        use crate::pages::{TaskAsk, read};
+        let kept = kept();
+        let (old, _) = kept.asked("First");
+        let root = kept.lane(old, None);
+        let nested = kept.lane(old, Some(root.id));
+        let mut works = kept.lane(old, None);
+        (works.state, works.ended) = (SubagentState::Running, None);
+        set_lane(&kept.sql, &works).unwrap();
+        let (new, message) = kept.asked("Second");
+        let own = kept.lane(new, None);
+        let carried = |latest, before, joins| {
+            let ask = TaskAsk {
+                thread: kept.thread,
+                latest,
+                before,
+                joins,
+                entry: None,
+            };
+            let lanes = read(&kept.sql, &ask).unwrap().subagents;
+            let told = |lane: &Subagent| lane.prompt.is_some() && lane.report.is_some();
+            let of = lanes.iter().map(|lane| (lane.id, told(lane)));
+            of.collect::<Vec<_>>()
+        };
+        let (root, nested, works, own) = (root.id, nested.id, works.id, own.id);
+        assert_eq!(
+            carried(Some(1), None, true),
+            [(root, false), (nested, false), (works, true), (own, true)]
+        );
+        assert_eq!(
+            carried(Some(1), Some(message), true),
+            [(root, true), (nested, true), (works, true)]
+        );
+        // A window that says nothing of joining, as an older one, loses
+        // nothing: the latest page has all, and the one before none.
+        let all = [(root, true), (nested, true), (works, true), (own, true)];
+        assert_eq!(carried(Some(1), None, false), all);
+        assert_eq!(carried(Some(1), Some(message), false), []);
+        assert_eq!(carried(None, None, false), all, "the whole Task");
     }
 
     /// A page carries an ended tool's long output by its head and says
@@ -3366,6 +3415,7 @@ mod tests {
             thread: kept.thread,
             latest,
             before: None,
+            joins: false,
             entry,
         };
         let texts = |body: &Body| match body {

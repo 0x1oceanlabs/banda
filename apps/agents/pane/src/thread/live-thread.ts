@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   type Engine,
   type Event,
+  lacks,
   type ProjectId,
   Refused,
 } from "@banda/contract"
@@ -162,14 +163,16 @@ function sayUnknown(view: ThreadView): ThreadView {
  * then each page before them as its Person scrolls up. */
 const PAGE = 200
 
-/** The sessions whose engine reads a Task whole only, from before pages. */
-const older = new WeakSet<Engine>()
+/** What an older engine does not take of a page's ask, as it refused it:
+ * `latest`, so it reads a Task whole only, or `joins` alone. */
+const lacking = new WeakMap<Engine, "latest" | "joins">()
 
 /** A page of `thread`'s entries: its latest, or those before `before`;
  * or with `all` the whole Thread. An engine from before pages refuses
  * `latest` as a parameter it does not take, `invalid` (#3267): its Task
- * is read whole, and so from then on; remove once no machine runs an
- * engine from before it. A page before one is asked only of an engine
+ * is read whole, and so from then on; one that has pages and not `joins`
+ * is asked for them without it (#5307). Remove each once no machine runs
+ * an engine from before it. A page before one is asked only of an engine
  * that gave one. */
 async function pageOf(
   engine: Engine,
@@ -180,14 +183,21 @@ async function pageOf(
 ): Promise<ThreadView> {
   const whole = () =>
     engine.call("agents.task", { thread }, { project }).then(sayUnknown)
-  if (all || (before === undefined && older.has(engine))) return whole()
-  const asked = { thread, latest: PAGE, ...(before && { before }) }
+  const lacked = lacking.get(engine)
+  if (all || (before === undefined && lacked === "latest")) return whole()
+  const joins = lacked !== "joins" && { joins: true }
+  const asked = { thread, latest: PAGE, ...(before && { before }), ...joins }
   try {
     return sayUnknown(await engine.call("agents.task", asked, { project }))
   } catch (error) {
-    const lacks = error instanceof Refused && error.refusal.code === "invalid"
-    if (!lacks || before !== undefined) throw error
-    older.add(engine)
+    if (!(error instanceof Refused) || error.refusal.code !== "invalid")
+      throw error
+    if (joins && lacks(error.refusal, "joins")) {
+      lacking.set(engine, "joins")
+      return pageOf(engine, project, thread, before)
+    }
+    if (before !== undefined) throw error
+    lacking.set(engine, "latest")
     return whole()
   }
 }

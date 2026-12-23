@@ -196,7 +196,7 @@ test("a Task is read by its latest page, and whole from an engine before pages, 
   await readThread(paged, project, "t")
   expect(asked).toHaveBeenCalledWith(
     "agents.task",
-    { thread: "t", latest: 200 },
+    { thread: "t", latest: 200, joins: true },
     { project }
   )
 
@@ -214,9 +214,29 @@ test("a Task is read by its latest page, and whole from an engine before pages, 
   expect(read.items.map((item) => item.id)).toEqual(["m"])
   await readThread(older, project, "t")
   expect(calls.mock.calls.map(([, params]) => params)).toEqual([
+    { thread: "t", latest: 200, joins: true },
+    { thread: "t" },
+    { thread: "t" },
+  ])
+})
+
+test("an engine that has pages and not `joins` is asked for its pages without it, and not again (#5307)", async () => {
+  const engine = engineWith({ m: "message" })
+  const view = await engine.call("agents.task", { thread: "t" }, { project })
+  const calls = vi.spyOn(engine, "call").mockImplementation((async (
+    _method: string,
+    params: { joins?: boolean }
+  ) => {
+    if (params.joins)
+      throw new Refused({ code: "invalid", message: "No.", unknown: "joins" })
+    return view
+  }) as Engine["call"])
+  await readThread(engine, project, "t")
+  await readThread(engine, project, "t")
+  expect(calls.mock.calls.map(([, params]) => params)).toEqual([
+    { thread: "t", latest: 200, joins: true },
     { thread: "t", latest: 200 },
-    { thread: "t" },
-    { thread: "t" },
+    { thread: "t", latest: 200 },
   ])
 })
 

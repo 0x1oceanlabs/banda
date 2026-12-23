@@ -17,6 +17,7 @@ import type { SatelliteState } from "@banda/ui/lib/satellite"
 import { duration } from "@banda/ui/lib/words"
 import { type LaneState, turnStateOf } from "./live-lane"
 import type { Followed } from "./live-thread"
+import { withTexts } from "./state"
 import { NOTHING } from "./turns"
 import { askerOf, labelOf, lookOf, siblingsOf, stateWord } from "./subagents"
 
@@ -337,11 +338,12 @@ const NO_CREWS: Crew[] = []
  */
 export function laneThread(thread: Followed, lane: LaneState): Followed {
   const { subagent } = lane
-  // What the lane's own read knows before its Thread's facts say it.
-  const known = new Set(thread.subagents.map((one) => one.id))
-  const fresh = [subagent, ...lane.subagents].filter(
-    (one) => !known.has(one.id)
-  )
+  // What the lane's own read knows before its Thread's facts say it, and
+  // the briefs and reports its Thread's latest page left out.
+  const own = [subagent, ...lane.subagents]
+  const lanes = withTexts(thread.subagents, own)
+  const known = new Set(lanes.map((one) => one.id))
+  const fresh = own.filter((one) => !known.has(one.id))
   const { turns, items } = delegations(subagent, lane.items)
   return {
     at: lane.at,
@@ -354,8 +356,7 @@ export function laneThread(thread: Followed, lane: LaneState): Followed {
     settings: thread.settings,
     offer: thread.offer,
     held: false,
-    subagents:
-      fresh.length > 0 ? [...thread.subagents, ...fresh] : thread.subagents,
+    subagents: fresh.length > 0 ? [...lanes, ...fresh] : lanes,
     // A lane holds no Crews of its own.
     crews: NO_CREWS,
     edits: NO_EDITS,

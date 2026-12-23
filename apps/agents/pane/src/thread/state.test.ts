@@ -4,6 +4,7 @@ import type {
   Item,
   ListedThread,
   Now,
+  Subagent,
   ThreadView,
 } from "@banda/contract/agents"
 import { expect, test } from "vitest"
@@ -1564,6 +1565,38 @@ test("a Thread read in pages has the page before put ahead while it still begins
   // Read again since, it begins elsewhere: the page goes nowhere.
   const again = { ...latest, items: [said("h")], earlier: "h" }
   expect(withPage(again, pageOf(["c", "d"], "c"), "e")).toBe(again)
+})
+
+test("the page before gives its sub-agents their brief and report, which the latest left out (#5307)", () => {
+  const older = lane("a", { state: "done", ended: 2 })
+  const rerun = lane("b", { report: "Again" })
+  const own = lane("c", { turn: "v" })
+  const latest = {
+    ...EMPTY,
+    items: [],
+    subagents: [older, rerun, own],
+    earlier: "e",
+  }
+  const page = (subagents?: Subagent[]) =>
+    ({ ...EMPTY, items: [], subagents }) as unknown as ThreadView
+  const told = { prompt: "Look", report: "Found it" }
+  const next = withPage(
+    latest,
+    page([
+      { ...older, ...told },
+      { ...rerun, ...told },
+    ]),
+    "e"
+  )
+  expect(next.subagents).toEqual([
+    { ...older, ...told },
+    // What it holds is newer than the page's.
+    { ...rerun, prompt: "Look", report: "Again" },
+    own,
+  ])
+  expect(next.subagents[2]).toBe(own)
+  // An engine from before gives none with a page.
+  expect(withPage(latest, page(), "e").subagents).toBe(latest.subagents)
 })
 
 test("an entry a page cut is put whole in its place, only while it still says it was cut (P4-1a-2)", () => {

@@ -29,6 +29,7 @@ import {
 } from "@banda/contract/agents"
 import { settledTurn } from "../list/marks"
 import { waiting } from "./queued"
+import { byId } from "./subagents"
 import { lanesAtWork, NOTHING, withCan } from "./turns"
 import {
   askedByLane,
@@ -129,10 +130,28 @@ export function withPage<S extends ThreadState>(
     ...state,
     items: [...items, ...held],
     edits: [...edits, ...state.edits],
+    subagents: withTexts(state.subagents, page.subagents ?? []),
   }
   delete next.earlier
   if (at < 0 && page.earlier !== undefined) next.earlier = page.earlier
   return next
+}
+
+/** `lanes` with the brief and the report `told` has of them, where they
+ * hold none (`TaskAsk`'s `joins`); the same list when none adds any. */
+export function withTexts(
+  lanes: Subagent[],
+  told: readonly Subagent[]
+): Subagent[] {
+  const texts = byId(told)
+  const joined = lanes.map((lane) => {
+    const prompt = lane.prompt ?? texts.get(lane.id)?.prompt
+    const report = lane.report ?? texts.get(lane.id)?.report
+    return prompt === lane.prompt && report === lane.report
+      ? lane
+      : { ...lane, prompt, report }
+  })
+  return joined.every((lane, at) => lane === lanes[at]) ? lanes : joined
 }
 
 /** `state` with `whole` in the place of `was`, the entry a page cut

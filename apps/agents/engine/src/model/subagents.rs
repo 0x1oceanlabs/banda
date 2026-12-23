@@ -79,7 +79,8 @@ pub struct Subagent {
     #[ts(optional, type = "number")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<i64>,
-    /// The brief it was given as it started.
+    /// The brief it was given as it started. A Task's latest page may leave
+    /// it and `report` out (`TaskAsk::joins`).
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,

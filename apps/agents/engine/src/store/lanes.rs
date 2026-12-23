@@ -179,6 +179,20 @@ pub fn subagents(sql: &Connection, thread: ThreadId) -> Result<Vec<Subagent>, Er
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// The lanes of the Thread's turns `turns`, a JSON list of their IDs, in
+/// the order they started.
+pub fn subagents_of(
+    sql: &Connection,
+    thread: ThreadId,
+    turns: &str,
+) -> Result<Vec<Subagent>, Error> {
+    let mut statement = sql.prepare(&format!(
+        "{LANE} WHERE thread = ?1 AND turn IN (SELECT value FROM json_each(?2)) ORDER BY rowid"
+    ))?;
+    let rows = statement.query_map(params![thread, turns], read_lane)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// The lanes lane `sub` started, in the order they started.
 pub fn children(sql: &Connection, sub: SubagentId) -> Result<Vec<Subagent>, Error> {
     let mut statement = sql.prepare(&format!(
