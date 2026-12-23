@@ -2888,7 +2888,10 @@ async fn a_fact_an_app_publishes_wakes_the_task_that_waits_on_it() {
     let asked = json!({ "fact": "basket.wanted", "to": "write it down" });
     let waits = wait(asked).await.unwrap()["waits"].clone();
     assert_eq!(waits[0]["on"], "basket: wanted", "{waits}");
-    assert_eq!(waits[0]["ends"], "with `off`, or as its App goes");
+    assert_eq!(
+        waits[0]["ends"],
+        "with `off`, or as its App goes; what is changed past the App says none"
+    );
 
     // One it keeps to itself, and one this Task's own Agent made it say.
     say(world.person(), json!({ "kind": "kept" })).await;
