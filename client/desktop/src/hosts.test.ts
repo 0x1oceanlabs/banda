@@ -678,6 +678,7 @@ function hostsOn(
     times: { ...FAST, ...times },
     key: key ?? undefined,
     proved,
+    names: join(fake.dir, "host-names.json"),
   }).pipe(
     Layer.provide(
       Program.layer({
@@ -1611,6 +1612,31 @@ const named = (want: string[]) =>
       Stream.runHead
     )
   )
+
+it.live(
+  "two machines handed under one name keep theirs as main starts again, handed in another order then (#5219)",
+  () =>
+    Effect.gen(function* () {
+      const fake = fakeHosts()
+      const arc = (letter: string) => ({
+        name: "arc",
+        host_key: letter.repeat(43),
+        device: "01a26a4b-74ef-7520-9d2e-9398a04c3468",
+        relay: "https://relay.example.net",
+      })
+      /** Main from its start, handed `list`: the hosts' names, in order. */
+      const started = (list: ReturnType<typeof arc>[]) =>
+        Hosts.use((hosts) =>
+          Effect.andThen(hosts.hand([]), hosts.hand(list))
+        ).pipe(
+          Effect.andThen(names),
+          Effect.scoped,
+          Effect.provide(hostsOn(fake, {}, ""))
+        )
+      expect(yield* started([arc("a"), arc("b")])).toEqual(["arc", "arc-2"])
+      expect(yield* started([arc("b"), arc("a")])).toEqual(["arc-2", "arc"])
+    })
+)
 
 const BOX2 = `[[hosts]]\nname = "box-2"\nssh = "box2"\n`
 

@@ -269,7 +269,10 @@ itself: `hostAdd` writes a `[[hosts]]` at its end, its `name` made from
 the address when none is given, and `hostRemove` takes one out with the
 comment just above it. A machine this machine's engine hands the device
 is let go of there by the host key its row showed, whatever name it is
-handed under now (#3020).
+handed under now (#3020). Two machines that say one name are told
+apart by a number, `arc` and `arc-2`; each keeps the one it was given,
+by its host key, in `host-names.json` in Banda's state on this device
+(#5219).
 `hostSet` changes a host's `ssh` or `banda` in its own line, its comment
 kept; an empty `banda` takes that line out.
 `hostAdd` and `hostSet` refuse a machine the file reaches already, at that

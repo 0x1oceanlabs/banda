@@ -98,21 +98,40 @@ const hostOf = (name: string, version: string | undefined): HostState => ({
 /** A machine a browser reaches: at its door. */
 type Doored = Machine & { door: string }
 
+/** One as it is kept, with its key (`keyed`); a page from before kept none. */
+type Keyed = Machine & { key?: string }
+
 /** The machines by the key the Window has each under: its name, and a
  * number after it for a second of that name. One handed twice, by its
- * host key, is one. */
-export function keyed(machines: readonly Machine[]): Map<string, Doored> {
+ * host key, is one. One of `had` keeps its key while it says the same
+ * name, whatever its place in the list. */
+export function keyed(
+  machines: readonly Machine[],
+  had: ReadonlyMap<string, Machine> = new Map()
+): Map<string, Doored> {
+  const was = new Map(
+    [...had].map(([key, one]) => [one.host_key, { key, name: one.name }])
+  )
+  const keptOf = ({ host_key, name }: Machine) => {
+    const one = was.get(host_key)
+    return one?.name === name ? one.key : undefined
+  }
+  // A browser reaches a machine at its door alone: one reached by its
+  // relay alone is none of its rows (ADR 0177, decision 4).
+  const doored = machines.filter((one): one is Doored => one.door !== undefined)
+  const taken = new Set(doored.map(keptOf))
   const by = new Map<string, Doored>()
   const seen = new Set<string>()
-  for (const machine of machines) {
-    // A browser reaches a machine at its door alone: one reached by its
-    // relay alone is none of its rows (ADR 0177, decision 4).
-    const { door } = machine
-    if (door === undefined || seen.has(machine.host_key)) continue
+  for (const machine of doored) {
+    if (seen.has(machine.host_key)) continue
     seen.add(machine.host_key)
-    let key = machine.name
-    for (let n = 2; by.has(key); n++) key = `${machine.name} ${n}`
-    by.set(key, { ...machine, door })
+    let key = keptOf(machine)
+    if (key === undefined) {
+      key = machine.name
+      for (let n = 2; taken.has(key); n++) key = `${machine.name} ${n}`
+      taken.add(key)
+    }
+    by.set(key, machine)
   }
   return by
 }
@@ -377,9 +396,13 @@ export function browserDevice(
   /** The same, as last read, for what is asked at once: a file's address. */
   let known = new Map<string, Doored>()
   const machines = () =>
-    (others ??= kept.get<Machine[]>(MACHINES).then(
-      (had) => {
-        const by = keyed(had ?? [])
+    (others ??= kept.get<Keyed[]>(MACHINES).then(
+      (had = []) => {
+        const list = had.map(({ key, ...one }) => ({ key, one }))
+        const by = keyed(
+          list.map(({ one }) => one),
+          new Map(list.flatMap(({ key, one }) => (key ? [[key, one]] : [])))
+        )
         if (!forgotten) known = by
         return by
       },
@@ -434,9 +457,10 @@ export function browserDevice(
       hand: (handed: readonly Machine[]): Promise<boolean> => {
         const take = async () => {
           const had = await machines()
-          const now = keyed(handed)
+          const now = keyed(handed, had)
           if (forgotten || sameData([...had], [...now])) return false
-          await kept.set(MACHINES, [...handed])
+          const keys = [...now].map(([key, one]): Keyed => ({ ...one, key }))
+          await kept.set(MACHINES, keys)
           if (forgotten) {
             await kept.remove(MACHINES)
             return false
