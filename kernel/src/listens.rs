@@ -220,7 +220,7 @@ impl ModuleProject {
     /// now, each by its published name, `basket.wanted@1`, with what it
     /// says of itself: what a listener that says `published` may be given.
     pub fn published(&self) -> BTreeMap<String, String> {
-        (*self.project.published()).clone()
+        (*self.project.running.published()).clone()
     }
 }
 
@@ -340,6 +340,22 @@ pub(crate) fn admits(
             "{id}'s listener {name} hears more of {from} than its app.toml declares in [needs.listens.{name}]."
         )))
     }
+}
+
+/// [`admits`], for the machine's log: what Apps publish is heard in a
+/// Project alone.
+pub(crate) fn admits_of_machine(
+    module: &dyn Module,
+    name: &str,
+    filter: &EventFilter,
+) -> Result<(), Refusal> {
+    if admits(module, name, filter)? {
+        return Err(Refusal::forbidden(format!(
+            "{}'s listener {name} hears what Apps publish in its Project, never the machine's log.",
+            module.name()
+        )));
+    }
+    Ok(())
 }
 
 /// Whether `module` may count `from`'s facts of `kind`

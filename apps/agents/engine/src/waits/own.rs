@@ -8,7 +8,7 @@ use crate::model::{TaskStep, TaskStepState, ThreadId, WaitsOn};
 use crate::rules::message::own_thread;
 use crate::rules::title::{a_line, one_line};
 use crate::{store, times};
-use banda_kernel::{AgentId, Call, Error, ProjectId, Refusal};
+use banda_kernel::{AgentId, Call, Error, Participant, ProjectId, Refusal};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -174,6 +174,26 @@ pub struct OwnWait {
     /// When it ends with no news, or a time comes: this machine's local
     /// time. On an App's event, in words: no time ends it.
     pub ends: String,
+}
+
+/// What an Agent asks of the waits of its own Task: one more, one less, or
+/// what they are.
+pub async fn answer(call: Call, wait: WaitAsk) -> Result<Waiting, Refusal> {
+    let Participant::Agent(agent) = call.participant() else {
+        return Err(Refusal::invalid(
+            "An Agent waits for a Task: its Person sees it in the list.",
+        ));
+    };
+    match wait.asked(banda_kernel::now_ms())? {
+        Asked::Task(project, thread, to) => {
+            crate::talk::wait(&call, agent, (project, thread, to)).await
+        }
+        Asked::Time(time) => timed(&call, agent, time).await,
+        Asked::Fact(fact, to) => super::on_fact(&call, agent, fact, to).await,
+        Asked::FactOff(fact) => super::off_fact(&call, agent, fact).await,
+        Asked::On(on, to) => worded(&call, agent, on, to).await,
+        Asked::Read => read(&call, agent).await,
+    }
 }
 
 /// `agent`'s own Task's waits, with its words (#3446): what an Agent

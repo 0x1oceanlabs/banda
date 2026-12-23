@@ -227,7 +227,7 @@ impl Heard {
     fn gives(&self, event: &Event) -> bool {
         !self.published
             || (self.project.upgrade())
-                .is_some_and(|project| listens::is_published(&project.published(), event))
+                .is_some_and(|project| listens::is_published(&project.running.published(), event))
     }
 
     /// It says how far it passed the log too ([`Step::Passed`]), if it
@@ -283,7 +283,7 @@ impl Heard {
                 };
                 let after = self.last;
                 let filter = match self.published {
-                    true => listens::read_as(&project.published()),
+                    true => listens::read_as(&project.running.published()),
                     false => self.filter.clone(),
                 };
                 let renamed = project.store().renamed();

@@ -12,6 +12,7 @@ use crate::listens;
 use crate::module::Module;
 use crate::outbox::{self, Boot, Claim, Lease, Outcome};
 use crate::passes::{Pass, Passes};
+use crate::running::Running;
 use crate::sign::{Kept, Picked, Sign};
 use crate::store::{Receipt, Store};
 use crate::tables::Tables;
@@ -345,9 +346,8 @@ pub struct Project {
     removed: std::sync::Mutex<Option<(PathBuf, Option<Arc<()>>)>>,
     members: Arc<Members>,
     store: Store,
-    /// The modules that run here ([`Project::modules`]), and the facts the
-    /// installed Apps among them publish: one is never seen without the other.
-    running: std::sync::RwLock<Running>,
+    /// The modules that run here, and what the Apps among them publish.
+    pub(crate) running: Running,
     passes: Arc<Passes>,
     pub(crate) window: Arc<Window>,
     pub(crate) environment: Arc<dyn Environment>,
@@ -378,20 +378,6 @@ pub struct Project {
     boot: Boot,
     /// Held while the Project is open, so one engine at a time writes it.
     lock: Option<File>,
-}
-
-/// The modules that run in a Project, and what the installed Apps among
-/// them publish there.
-struct Running {
-    modules: Arc<[Arc<dyn Module>]>,
-    published: Arc<BTreeMap<String, String>>,
-}
-
-impl Running {
-    fn of(modules: Arc<[Arc<dyn Module>]>) -> Running {
-        let published = Arc::new(listens::published(&modules));
-        Running { modules, published }
-    }
 }
 
 /// The store in a Project's `data`, with the tables of `modules`, first
@@ -509,7 +495,7 @@ impl Project {
             removed: Default::default(),
             members,
             store,
-            running: std::sync::RwLock::new(Running::of(modules)),
+            running: Running::new(modules),
             passes,
             window,
             environment,
@@ -872,7 +858,7 @@ impl Project {
     /// The modules that run here now: every one of its scope but those
     /// turned off here ([`Project::available`]).
     pub(crate) fn modules(&self) -> Arc<[Arc<dyn Module>]> {
-        self.running.read().unwrap().modules.clone()
+        self.running.modules()
     }
 
     /// The module `name` as this Project runs it now; none when it is
@@ -881,16 +867,7 @@ impl Project {
     /// so a call here never runs the old one over tables the new one's
     /// steps changed.
     pub(crate) fn serving(&self, name: &str) -> Option<Arc<dyn Module>> {
-        let here = self.running.read().unwrap();
-        (here.modules.iter())
-            .find(|had| had.name() == name)
-            .cloned()
-    }
-
-    /// The facts the installed Apps that are on here publish now, as
-    /// [`listens::published`] says them.
-    pub(crate) fn published(&self) -> Arc<BTreeMap<String, String>> {
-        self.running.read().unwrap().published.clone()
+        self.running.serving(name)
     }
 
     /// Takes `module`, added while the engine runs, or put in the place of
@@ -926,18 +903,14 @@ impl Project {
             Ok(off) => off,
             Err(error) => Some(Refusal::from(error).message),
         };
-        let mut running = self.running.write().unwrap();
-        let others = (running.modules.iter())
-            .filter(|had| had.name() != name)
-            .cloned();
+        let runs = off.is_none().then(|| module.clone());
+        self.running.put(name, runs);
         match &off {
             None => {
-                *running = Running::of(others.chain([module.clone()]).collect());
                 // What waited while it was off, or not there, may run.
                 self.store.outbox_signal().notify_one();
             }
             Some(why) => {
-                *running = Running::of(others.collect());
                 tracing::error!(
                     module = name, project = %self.id, why,
                     "a module added is turned off in a Project"
@@ -952,9 +925,7 @@ impl Project {
     /// and what it kept stays.
     pub(crate) async fn remove(&self, name: &str) {
         let _still = self.moving.write().await;
-        let mut running = self.running.write().unwrap();
-        let others = running.modules.iter().filter(|had| had.name() != name);
-        *running = Running::of(others.cloned().collect());
+        self.running.put(name, None);
     }
 
     /// Refuses `app_unavailable`, with why, when `module` is turned off
@@ -1648,13 +1619,7 @@ impl ModuleProject {
         name: &'static str,
         filter: EventFilter,
     ) -> Result<Option<Listener>, Error> {
-        if listens::admits(&*self.itself()?, name, &filter)? {
-            return Err(Refusal::forbidden(format!(
-                "{}'s listener {name} hears what Apps publish in its Project, never the machine's log.",
-                self.module
-            ))
-            .into());
-        }
+        listens::admits_of_machine(&*self.itself()?, name, &filter)?;
         let Some(machine) = &self.project.machine else {
             return Ok(None);
         };

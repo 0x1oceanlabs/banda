@@ -99,7 +99,7 @@ mod upload;
 mod visual_page;
 mod visuals;
 mod waits;
-use waits::{Asked, WaitAsk, Waiting};
+use waits::{WaitAsk, Waiting};
 mod wakes;
 mod writer;
 
@@ -2307,21 +2307,7 @@ impl Agents {
     }
 
     async fn wait(&self, call: Call, wait: WaitAsk) -> Result<Waiting, Refusal> {
-        let Participant::Agent(agent) = call.participant() else {
-            return Err(Refusal::invalid(
-                "An Agent waits for a Task: its Person sees it in the list.",
-            ));
-        };
-        match wait.asked(banda_kernel::now_ms())? {
-            Asked::Task(project, thread, to) => {
-                talk::wait(&call, agent, (project, thread, to)).await
-            }
-            Asked::Time(time) => waits::timed(&call, agent, time).await,
-            Asked::Fact(fact, to) => waits::on_fact(&call, agent, fact, to).await,
-            Asked::FactOff(fact) => waits::off_fact(&call, agent, fact).await,
-            Asked::On(on, to) => waits::worded(&call, agent, on, to).await,
-            Asked::Read => waits::read(&call, agent).await,
-        }
+        waits::answer(call, wait).await
     }
 
     async fn archive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {
