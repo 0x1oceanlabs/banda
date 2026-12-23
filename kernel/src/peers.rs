@@ -201,11 +201,16 @@ impl Peers {
         self.untried.send_replace((found.clone(), tried));
     }
 
-    /// Waits, within [`OPENING`], for the first opening: what it had not opened.
-    pub(crate) async fn whole(&self) -> Vec<ProjectId> {
+    /// Waits for the first opening, until each Project found was tried.
+    pub(crate) async fn opened(&self) {
         let mut untried = self.untried.subscribe();
         let ended = |(found, tried): &(Arc<[_]>, usize)| *tried >= found.len();
-        let _ = tokio::time::timeout(OPENING, untried.wait_for(ended)).await;
+        let _ = untried.wait_for(ended).await;
+    }
+
+    /// Waits so, within [`OPENING`]: what it had not opened.
+    pub(crate) async fn whole(&self) -> Vec<ProjectId> {
+        let _ = tokio::time::timeout(OPENING, self.opened()).await;
         let (found, tried) = &*self.untried.borrow();
         found[*tried..].iter().flatten().copied().collect()
     }

@@ -1638,18 +1638,17 @@ impl ModuleProject {
         Ok(Some(listener))
     }
 
-    /// How many Projects this machine has, the missing too. None for a
-    /// module of a Project.
+    /// The machine's Projects, once each one found as the engine started was
+    /// tried. None for a module of a Project.
+    async fn every(&self) -> Option<crate::kernel::Projects> {
+        self.project.peers.as_ref()?.opened().await;
+        self.project.projects.as_ref()?.upgrade()
+    }
+
+    /// How many Projects this machine has, the missing too. It waits as
+    /// [`tally`](Self::tally) does. None for a module of a Project.
     pub async fn projects(&self) -> Option<usize> {
-        Some(
-            self.project
-                .projects
-                .as_ref()?
-                .upgrade()?
-                .read()
-                .await
-                .len(),
-        )
+        Some(self.every().await?.read().await.len())
     }
 
     /// How many events of `tally.module`'s `tally.kind` every open Project's
@@ -1660,10 +1659,12 @@ impl ModuleProject {
     /// it): no Project, subject, author or word. So `by` names a field whose
     /// values are a few names, such as a Harness's. Another part's facts it
     /// counts only as its manifest declares them (`[needs.listens]`), and
-    /// is refused the rest. None for a module of a Project.
+    /// is refused the rest. As the engine starts it waits until each Project
+    /// found was tried: a module never waits for it as it opens. None for a
+    /// module of a Project.
     pub async fn tally(&self, tally: Tally) -> Result<Option<BTreeMap<String, u64>>, Error> {
         listens::counts(&*self.itself()?, &tally.module, &tally.kind)?;
-        let Some(projects) = self.project.projects.as_ref().and_then(|s| s.upgrade()) else {
+        let Some(projects) = self.every().await else {
             return Ok(None);
         };
         let by = tally.by.clone().unwrap_or_default();
