@@ -129,15 +129,14 @@ pub fn asks(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
 /// that order if it is bound; see [`asked_by`]. It names the kind in the
 /// words of the index of questions, which it scans so, and finds a
 /// source's copy by that index too.
-pub(super) const ASKED_BY_APP: &str = "SELECT i.id, i.turn, i.author, i.at, i.body, i.thread, t.title \
+pub(super) const ASKED_BY_APP: &str = "SELECT i.id, i.turn, i.author, i.at, i.body, i.thread, t.title, \
+     CASE WHEN ?4 THEN COALESCE(json_extract(i.body, '$.answered_at'), i.at) ELSE 0 END AS came \
      FROM agents_items i JOIN agents_threads t ON t.id = i.thread \
      WHERE json_extract(i.body, '$.kind') = 'question' \
      AND json_extract(i.body, '$.app') = ?1 \
      AND (?3 IS NULL OR json_extract(i.body, '$.on') = ?3 COLLATE NOCASE) \
      AND (NOT ?4 OR json_extract(i.body, '$.state') = 'answered') \
-     AND (?5 IS NULL OR \
-          (CASE WHEN ?4 THEN COALESCE(json_extract(i.body, '$.answered_at'), i.at) ELSE 0 END, \
-           i.at, i.id) < \
+     AND (?5 IS NULL OR (came, i.at, i.id) < \
           (SELECT CASE WHEN ?4 THEN COALESCE(json_extract(b.body, '$.answered_at'), b.at) \
                   ELSE 0 END, b.at, b.id FROM agents_items b WHERE b.id = ?5)) \
      AND NOT (t.forked_from IS NOT NULL \
@@ -145,18 +144,16 @@ pub(super) const ASKED_BY_APP: &str = "SELECT i.id, i.turn, i.author, i.at, i.bo
           AND EXISTS (SELECT 1 FROM agents_items s WHERE s.thread = t.forked_from \
                AND json_extract(s.body, '$.kind') = 'question' AND s.at = i.at \
                AND json_extract(s.body, '$.title') = json_extract(i.body, '$.title'))) \
-     ORDER BY CASE WHEN ?4 THEN COALESCE(json_extract(i.body, '$.answered_at'), i.at) END DESC, \
-          i.at DESC, i.id DESC LIMIT ?2";
+     ORDER BY came DESC, i.at DESC, i.id DESC LIMIT ?2";
 
 /// The latest `most` Questions `app` asked in this Project's Tasks, the
 /// latest first, each with its Task and that Task's title; with `on`,
 /// those that decide it, its case aside, as a forge's page reads alike in
 /// any (`decisions::subject`); `answered`, only those answered, the
 /// latest answered first; with `before`, those the same order puts after
-/// that Question, none lost or read twice where two came at one time. A
-/// fork's copy of one is left out while its source holds the same
-/// Question, asked at the same time, and the fork answered none of it
-/// after it was made.
+/// that Question. A fork's copy of one is left out while its source holds
+/// the same Question, asked at the same time, and the fork answered none of
+/// it after it was made.
 pub fn asked_by(
     sql: &Connection,
     app: &str,
