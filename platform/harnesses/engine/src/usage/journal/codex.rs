@@ -24,6 +24,20 @@ pub(super) struct Codex {
 }
 
 impl Codex {
+    /// Takes whose sub-agent the session is from its first line.
+    pub fn rooted(&mut self, value: &Value) {
+        let payload = &value["payload"];
+        // Older Codex names the parent alone.
+        let named = [
+            &payload["session_id"],
+            &payload["parent_thread_id"],
+            &payload["source"]["subagent"]["thread_spawn"]["parent_thread_id"],
+        ];
+        self.root = (named.into_iter().filter_map(Value::as_str))
+            .find(|root| *root != self.session)
+            .map(str::to_owned);
+    }
+
     pub fn root(&self) -> Option<(&str, &str)> {
         Some((&self.session, self.root.as_deref()?))
     }
@@ -43,16 +57,7 @@ impl Codex {
                 .or_else(|| payload["session_id"].as_str())
                 .unwrap_or("")
                 .into();
-            // Older Codex names the parent alone.
-            self.root = [
-                &payload["session_id"],
-                &payload["parent_thread_id"],
-                &payload["source"]["subagent"]["thread_spawn"]["parent_thread_id"],
-            ]
-            .into_iter()
-            .filter_map(Value::as_str)
-            .find(|root| *root != self.session)
-            .map(str::to_owned);
+            self.rooted(value);
         }
         if value["type"] == "turn_context" {
             self.start_turn();

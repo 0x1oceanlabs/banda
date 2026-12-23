@@ -681,6 +681,10 @@ fn usage_is_the_accounts_and_the_tasks_whose_turns_ran_the_session() {
             });
             std::fs::write(journals.join("s.jsonl"), format!("{line}\n")).unwrap();
             counted(world, &sent["task"]).await;
+            // One not prompted yet has the turns, and no session of its own.
+            let (_, view) = world.finish(Some(&sent["task"]), "remember apples").await;
+            let turn = json!(view.turns.last().unwrap().id);
+            world.on_turn("agents.fork", &turn).await.unwrap();
             sent["task"].clone()
         },
         |_, _, _| {

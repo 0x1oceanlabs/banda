@@ -59,12 +59,13 @@ function overlaps(journals: Journal[]) {
   const repeated = new Set<string>()
   for (const { machine, usage } of journals) {
     if (!usage.reading) continue
-    for (const { session, harness } of usage.rows) {
+    // On one machine a session can run on several accounts, and its
+    // engine counts a copy once.
+    for (const { session } of usage.rows) {
       if (!session) continue
-      const id = idOn(machine, harness)
-      if (sources.has(session) && sources.get(session) !== id)
+      if (sources.has(session) && sources.get(session) !== machine.key)
         repeated.add(session)
-      sources.set(session, id)
+      sources.set(session, machine.key)
     }
   }
   return repeated

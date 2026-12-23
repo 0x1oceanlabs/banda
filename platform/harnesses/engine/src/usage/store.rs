@@ -108,11 +108,12 @@ pub(super) async fn keep(
         changed |= project
             .write(move |tx| {
                 let mut touched = Touched::new();
+                let mut news = false;
                 for (path, batch) in some {
-                    put(tx.sql(), &id, provider, &path, &batch, cutoff, &mut touched)?;
+                    news |= put(tx.sql(), &id, provider, &path, &batch, cutoff, &mut touched)?;
                 }
                 sum(tx.sql(), &touched)?;
-                Ok(!touched.is_empty())
+                Ok(news || !touched.is_empty())
             })
             .await?;
     }
@@ -140,6 +141,7 @@ fn journal(sql: &Connection, source: &str, path: &str, cursor: Option<&str>) -> 
         .query_row((source, path, cursor), |r| r.get(0))?)
 }
 
+/// Keeps what was read of one journal. Whether it named its root anew.
 fn put(
     sql: &Connection,
     source: &str,
@@ -148,12 +150,15 @@ fn put(
     batch: &Batch,
     cutoff: i64,
     touched: &mut Touched,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     let cursor = serde_json::to_string(&batch.cursor)?;
     let journal = journal(sql, source, path, Some(&cursor))?;
-    if let Some((session, root)) = batch.cursor.root() {
-        runs::root(sql, &digest(provider, session), &digest(provider, root))?;
-    }
+    let rooted = match batch.cursor.root() {
+        Some((session, root)) => {
+            runs::root(sql, &digest(provider, session), &digest(provider, root))?
+        }
+        None => false,
+    };
     if batch.reset {
         let mut gone =
             sql.prepare_cached("SELECT session,time FROM harnesses_usage_ledger WHERE journal=?1")?;
@@ -171,7 +176,7 @@ fn put(
             enter(sql, journal, provider, record, time, cutoff, touched)?;
         }
     }
-    Ok(())
+    Ok(rooted)
 }
 
 /// A message is written as it streams: its fullest line stands, at the
@@ -282,8 +287,9 @@ struct Entry {
 const APART: i64 = HOUR;
 
 /// The ledger's rows from `from` to `to`, of one session or all. Copies
-/// and resumed journals can repeat records: one per source and key, the
-/// fullest copy of a streaming message, wherever the others stand.
+/// and resumed journals can repeat records, also in the folder of another
+/// account the session went on with: one of each, the fullest copy of a
+/// streaming message, wherever the others stand.
 fn ledger(
     sql: &Connection,
     session: Option<&[u8]>,
@@ -297,7 +303,7 @@ fn ledger(
     };
     let mut query = sql.prepare_cached(&format!(
         "SELECT * FROM (SELECT j.source,l.session,l.copy,l.time,l.model,l.prompt,l.input,l.cache_read,
-          l.cache_write,l.cache_write_long,l.output,l.cost,ROW_NUMBER() OVER(PARTITION BY j.source,l.key
+          l.cache_write,l.cache_write_long,l.output,l.cost,ROW_NUMBER() OVER(PARTITION BY l.session,l.copy
           ORDER BY l.input+l.cache_read+l.cache_write+l.output DESC,l.time,j.path) AS rank
          FROM harnesses_usage_ledger l JOIN harnesses_usage_journals j ON j.id=l.journal WHERE {range}
         ) WHERE rank=1 AND time>=?2 AND time<?3"
@@ -580,12 +586,10 @@ pub(super) fn view(
     let mut all = Sum::default();
     let mut by: BTreeMap<Group, Sum> = BTreeMap::new();
     let mut count = |entry: &Entry, run: Option<&Run>, record: bool| {
-        let Some(source) = names.get(&*entry.source) else {
-            return;
-        };
-        let (harness, outside) = match run {
-            Some(run) => (&run.account, false),
-            None => (&source.entries[0].0, source.entries.len() > 1),
+        let (harness, outside) = match (run, names.get(&*entry.source)) {
+            (Some(run), _) => (&run.account, false),
+            (None, Some(source)) => (&source.entries[0].0, source.entries.len() > 1),
+            (None, None) => return,
         };
         let task = run.filter(|_| !matches!(apart, By::Nothing));
         let session = matches!(apart, By::Session(_));

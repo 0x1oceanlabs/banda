@@ -409,6 +409,9 @@ export function comparison(
     return reads.some(incomplete) ? undefined : reads.length
   })
   if (!read[0] || read[0] !== read[1]) return undefined
+  // What an account now gone spent has no place among those shown.
+  const shown = entriesOf(usage)
+  if (previous.rows.some((row) => !shown.has(row.harness))) return undefined
   const before = totalOf(rowsOn(previous.rows, on))
   if (measure === COST && (before.unpriced || total.unpriced)) return undefined
   return deltaOf(measure(total), measure(before))

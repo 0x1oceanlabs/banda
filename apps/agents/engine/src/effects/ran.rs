@@ -1,15 +1,23 @@
 //! Which account and Task each session ran for, as Usage counts it (ADR
 //! 0216): a turn says it as its session opens ([`Session::ran`]), and here
 //! is what the turns from before say.
-//!
-//! [`Session::ran`]: crate::acp::Session::ran
 
-use crate::acp::Evidence;
+use crate::acp::{Evidence, Session};
 use crate::model::ThreadId;
 use crate::store;
 use banda_harnesses::{Harnesses, usage::Ran};
 use banda_kernel::{Error, ModuleProject, ProjectId};
 use rusqlite::Connection;
+
+/// What a run apart from every turn tells Usage as its session opens.
+pub fn told(
+    harnesses: &Harnesses,
+    project: &ModuleProject,
+    task: Option<ThreadId>,
+) -> impl FnOnce(&Session) + use<> {
+    let (harnesses, project) = (harnesses.clone(), project.id());
+    move |session| harnesses.ran(session.ran(project, task))
+}
 
 /// How far back Usage can look.
 const KEPT: i64 = 92 * 86_400_000;
@@ -37,14 +45,15 @@ fn before(
 ) -> Result<Vec<Ran>, Error> {
     let mut found: Vec<Ran> = Vec::new();
     let mut of: Option<(ThreadId, Vec<Evidence>)> = None;
-    for (thread, account, since) in store::ran_since(sql, since)? {
+    for (thread, account, since, forked) in store::ran_since(sql, since)? {
         if of.as_ref().is_none_or(|(read, _)| *read != thread) {
             let now = store::evidence::<Evidence>(sql, thread)?;
             let earlier = store::sessions::<Evidence>(sql, thread)?;
-            of = Some((
-                thread,
-                now.into_iter().chain(earlier.into_values()).collect(),
-            ));
+            // A fork not prompted yet names the session of the Task it is
+            // of, whose turns it has too.
+            let own = |one: &Evidence| !(forked && one.forks());
+            let all = now.into_iter().chain(earlier.into_values());
+            of = Some((thread, all.filter(own).collect()));
         }
         let sessions = of.as_ref().map_or(&[][..], |(_, sessions)| sessions);
         let Some(session) = session(harnesses, &account, sessions) else {

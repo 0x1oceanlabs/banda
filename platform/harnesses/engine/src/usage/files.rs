@@ -18,6 +18,9 @@ pub(super) struct Cursor {
     decoder: Decoder,
     #[serde(default)]
     rebuilt: bool,
+    /// Whose sub-agent it is was looked for.
+    #[serde(default)]
+    rooted: bool,
     pub anchor: u64,
     pub prefix: u64,
     pub modified: u128,
@@ -54,8 +57,9 @@ pub(super) struct Found {
 impl Found {
     /// Whether all of it was read. Its size and time say so with no look
     /// inside: a machine keeps tens of thousands, and few change.
-    pub fn read_by(&self, cursor: &Cursor) -> bool {
+    pub fn read_by(&self, cursor: &Cursor, format: Journal) -> bool {
         cursor.rebuilt
+            && (cursor.rooted || format == Journal::Claude)
             && cursor.offset == self.length
             && cursor.length == self.length
             && cursor.modified == self.modified
@@ -168,6 +172,14 @@ pub(super) fn read(path: &Path, format: Journal, mut cursor: Cursor) -> io::Resu
     let fallback = path.file_stem().unwrap_or_default().to_string_lossy();
     cursor.rebuilt = true;
     let start = cursor.offset;
+    if !std::mem::replace(&mut cursor.rooted, true) && start > 0 && format == Journal::Codex {
+        file.seek(SeekFrom::Start(0))?;
+        let mut first = Vec::new();
+        BufReader::new((&mut file).take(LINE)).read_until(b'\n', &mut first)?;
+        if let Ok(first) = serde_json::from_slice(&first) {
+            cursor.decoder.rooted(&first);
+        }
+    }
     file.seek(SeekFrom::Start(start))?;
     let mut reader = BufReader::new(file);
     let mut records = Vec::new();
@@ -246,6 +258,28 @@ mod tests {
         assert_eq!(batch.records.len(), 1);
         assert_eq!(batch.records[0].model, "gpt-5");
         assert_eq!(batch.records[0].tokens.input, 20);
+    }
+
+    /// A journal read before its root was kept gives it, and nothing twice.
+    #[test]
+    fn a_journal_read_before_names_its_root_with_no_record_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("sub.jsonl");
+        let meta = r#"{"type":"session_meta","timestamp":"2026-12-01T04:05:00Z","payload":{"id":"sub","session_id":"top"}}"#;
+        let line = r#"{"type":"token_usage_record","timestamp":"2026-12-01T04:05:06Z","payload":{"response_id":"r1","usage":{"input_tokens":10,"output_tokens":5}}}"#;
+        std::fs::write(&path, format!("{meta}\n{line}\n")).unwrap();
+        let first = read(&path, Journal::Codex, Cursor::default()).unwrap();
+        assert_eq!(first.cursor.root(), Some(("sub", "top")));
+        let mut old = serde_json::to_value(first.cursor).unwrap();
+        old.as_object_mut().unwrap().remove("rooted");
+        old["codex"].as_object_mut().unwrap().remove("root");
+        let old: Cursor = serde_json::from_value(old).unwrap();
+        let found = discover(folder.path()).unwrap();
+        assert!(!found[0].read_by(&old, Journal::Codex));
+        let again = read(&path, Journal::Codex, old).unwrap();
+        assert!(!again.reset && again.records.is_empty());
+        assert_eq!(again.cursor.root(), Some(("sub", "top")));
+        assert!(found[0].read_by(&again.cursor, Journal::Codex));
     }
 
     #[test]

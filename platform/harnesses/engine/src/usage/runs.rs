@@ -12,17 +12,20 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 /// A run says who has the session from then on, and is written only where
-/// that changes. A sub-agent's session of its own is its root's. Codex's
-/// journals are read again from their start, which names the root: their
-/// records are kept by their keys, so nothing counts twice.
+/// that changes. A sub-agent's session of its own is its root's, or its
+/// parent's. The hours are summed again, as a session copied into another
+/// account's folder counts once now.
 pub(crate) const RUNS: &str = "
 CREATE TABLE harnesses_usage_runs (
  session BLOB NOT NULL, since INTEGER NOT NULL, account TEXT NOT NULL, project TEXT NOT NULL, task TEXT,
  PRIMARY KEY (session,since)
 ) WITHOUT ROWID;
 CREATE TABLE harnesses_usage_roots (session BLOB PRIMARY KEY, root BLOB NOT NULL) WITHOUT ROWID;
-UPDATE harnesses_usage_journals SET cursor='' WHERE source LIKE 'codex:%';
+DELETE FROM harnesses_usage_priced;
 ";
+
+/// How many sub-agents one can be under.
+const DEEPEST: usize = 16;
 
 /// A session Banda opened or went on with, from `since` on.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,14 +45,14 @@ pub struct Ran {
 pub(super) async fn keep(
     project: &ModuleProject,
     harnesses: &[Harness],
-    said: Vec<Ran>,
+    said: &[Ran],
 ) -> Result<bool, Error> {
     if said.is_empty() {
         return Ok(false);
     }
     let said: Vec<(Vec<&str>, Ran)> = said
-        .into_iter()
-        .map(|ran| (providers(harnesses, &ran.account), ran))
+        .iter()
+        .map(|ran| (providers(harnesses, &ran.account), ran.clone()))
         .collect();
     project
         .write(move |tx| {
@@ -94,16 +97,19 @@ fn enter(sql: &Connection, session: &[u8], ran: &Ran) -> Result<bool, Error> {
     if same == Some(true) {
         return Ok(false);
     }
-    sql.prepare_cached("INSERT OR REPLACE INTO harnesses_usage_runs VALUES(?1,?2,?3,?4,?5)")?
+    let kept = sql
+        .prepare_cached("INSERT OR IGNORE INTO harnesses_usage_runs VALUES(?1,?2,?3,?4,?5)")?
         .execute(params![session, ran.since, ran.account, project, ran.task])?;
-    Ok(true)
+    Ok(kept > 0)
 }
 
-/// A journal said its session is a sub-agent's of `root`.
-pub(super) fn root(sql: &Connection, session: &[u8], root: &[u8]) -> Result<(), Error> {
-    sql.prepare_cached("INSERT OR IGNORE INTO harnesses_usage_roots VALUES(?1,?2)")?
+/// A journal said its session is a sub-agent's of `root`. Whether that is
+/// news.
+pub(super) fn root(sql: &Connection, session: &[u8], root: &[u8]) -> Result<bool, Error> {
+    let kept = sql
+        .prepare_cached("INSERT OR IGNORE INTO harnesses_usage_roots VALUES(?1,?2)")?
         .execute([session, root])?;
-    Ok(())
+    Ok(kept > 0)
 }
 
 /// Lets go of what no counter is left of.
@@ -162,15 +168,20 @@ impl<'a> Known<'a> {
             return Ok(runs.clone());
         }
         let mut runs = self.runs(session)?;
-        if runs.is_empty() {
+        let mut above = session.to_owned();
+        // Older Codex names the parent alone: up from one to the next.
+        for _ in 0..DEEPEST {
+            if !runs.is_empty() {
+                break;
+            }
             let root: Option<Vec<u8>> = self
                 .sql
                 .prepare_cached("SELECT root FROM harnesses_usage_roots WHERE session=?1")?
-                .query_row([session], |r| r.get(0))
+                .query_row([&above], |r| r.get(0))
                 .optional()?;
-            if let Some(root) = root {
-                runs = self.runs(&root)?;
-            }
+            let Some(root) = root else { break };
+            runs = self.runs(&root)?;
+            above = root;
         }
         let runs = Runs(runs.into());
         self.read.insert(session.to_owned(), runs.clone());
@@ -193,5 +204,50 @@ impl<'a> Known<'a> {
                 })
             })?
             .collect::<Result<_, _>>()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store() -> Connection {
+        let sql = Connection::open_in_memory().unwrap();
+        for step in [
+            super::super::TABLES,
+            super::super::REREAD_CODEX,
+            super::super::HOURS,
+            RUNS,
+        ] {
+            sql.execute_batch(step).unwrap();
+        }
+        sql
+    }
+
+    /// Older Codex names a sub-agent's parent alone, not the root above.
+    #[test]
+    fn a_sub_agents_sub_agent_is_its_roots_and_a_ring_ends() {
+        let sql = store();
+        let ran = Ran {
+            account: "work".into(),
+            session: "top".into(),
+            project: ProjectId::new(),
+            task: None,
+            since: 5,
+        };
+        assert!(enter(&sql, b"top", &ran).unwrap());
+        assert!(!enter(&sql, b"top", &ran).unwrap());
+        for (sub, above) in [
+            (b"mid", b"top"),
+            (b"low", b"mid"),
+            (b"one", b"two"),
+            (b"two", b"one"),
+        ] {
+            root(&sql, sub, above).unwrap();
+        }
+        let mut known = Known::new(&sql);
+        let runs = known.of(b"low").unwrap();
+        assert_eq!(runs.at(9).unwrap().account, "work");
+        assert!(known.of(b"one").unwrap().at(9).is_none());
     }
 }

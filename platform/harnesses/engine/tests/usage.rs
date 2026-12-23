@@ -608,3 +608,54 @@ async fn a_shared_folders_usage_is_the_accounts_and_tasks_that_ran_it() {
         [row("alias", "t1", false, 20), row("claude", "t1", false, 1)]
     );
 }
+
+/// A session that goes on with an account of a folder of its own takes its
+/// transcript there: what stands in both folders is one request each, of
+/// who ran it.
+#[tokio::test]
+async fn a_session_copied_into_another_accounts_folder_counts_once() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    setup(root, true);
+    let toml = root.join("harnesses.toml");
+    let text = std::fs::read_to_string(&toml).unwrap();
+    let second = root.join("second");
+    std::fs::create_dir_all(second.join("projects/p")).unwrap();
+    let (before, alias) = text.split_once("id=\"alias\"").unwrap();
+    let alias = alias.replace(
+        root.join("claude").to_str().unwrap(),
+        second.to_str().unwrap(),
+    );
+    std::fs::write(&toml, format!("{before}id=\"alias\"{alias}")).unwrap();
+    let harnesses = Harnesses::load(&toml).unwrap();
+    let owner = PersonId::new();
+    let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
+        .machine(root.join("machine"))
+        .module(HarnessesModule::new(harnesses.clone()))
+        .open()
+        .await
+        .unwrap();
+    let now = banda_kernel::now_ms() - 20_000;
+    let first = root.join("claude/projects/p/one.jsonl");
+    let copy = second.join("projects/p/one.jsonl");
+    append(&first, &claude("a", now, 100));
+    std::fs::copy(&first, &copy).unwrap();
+    append(&copy, &claude("b", now + 10_000, 7));
+    for (account, since) in [("claude", now - 1000), ("alias", now + 5000)] {
+        harnesses.ran(banda_harnesses::usage::Ran {
+            account: account.into(),
+            session: "claude-session".into(),
+            project: banda_kernel::ProjectId::new(),
+            task: None,
+            since,
+        });
+    }
+    let counted = usage(&kernel, owner, true).await;
+    assert_eq!(counted["total"]["requests"], 2);
+    let of = |id: &str| {
+        let rows = counted["rows"].as_array().unwrap();
+        let row = rows.iter().find(|row| row["harness"] == id).unwrap();
+        row["total"]["tokens"]["input"].clone()
+    };
+    assert_eq!((of("claude"), of("alias")), (json!(100), json!(7)));
+}

@@ -273,7 +273,8 @@ PR.
   for the turns from before as a Project opens. `usage/runs.rs` keeps the
   changes, and a view gives each hour to who had the session then, or
   reads the hour's ledger where it changed hands within it. A Codex
-  sub-agent's session is its root's. What Banda did not run is its
+  sub-agent's session is its root's. A session that went on in another
+  account's folder has its copies counted once. What Banda did not run is its
   folder's one entry's; in a folder several share it is `outside`, under
   the first. `by_task: true` parts the rows by Task, for a Person with
   Write, and `split_sessions` does too.
