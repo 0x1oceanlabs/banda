@@ -52,10 +52,6 @@ impl Found {
             && cursor.length == self.length
             && cursor.modified == self.modified
     }
-
-    pub fn left(&self, cursor: &Cursor) -> u64 {
-        self.length.saturating_sub(cursor.offset)
-    }
 }
 
 fn modified(metadata: &std::fs::Metadata) -> io::Result<u128> {
@@ -80,7 +76,9 @@ pub(super) fn discover(root: &Path) -> io::Result<Vec<Found>> {
                 pending.push(entry.path());
             } else if kind.is_file() && entry.path().extension().is_some_and(|ext| ext == "jsonl") {
                 // One that went since it was listed is not here.
-                if let Ok(metadata) = entry.metadata() {
+                // Asked of the file, as Windows' listing can hold the size
+                // it had when its writer opened it.
+                if let Ok(metadata) = std::fs::metadata(entry.path()) {
                     files.push(Found {
                         path: entry.path(),
                         modified: modified(&metadata)?,

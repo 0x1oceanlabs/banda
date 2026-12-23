@@ -105,7 +105,7 @@ impl Said {
 pub(crate) struct Reader {
     harnesses: Harnesses,
     scanning: Arc<tokio::sync::Mutex<()>>,
-    /// The scan that runs has more to read than one round.
+    /// The scan that runs takes longer than an answer waits.
     behind: Arc<AtomicBool>,
 }
 impl Reader {
@@ -145,23 +145,31 @@ impl Reader {
     }
 
     /// Counts what is new, for an answer that waits a moment at most.
-    pub async fn look(&self, project: &ModuleProject) -> Result<(), Error> {
+    /// Whether it ended.
+    pub async fn look(&self, project: &ModuleProject) -> Result<bool, Error> {
         let (reader, project) = (self.clone(), project.clone());
         let scan = tokio::spawn(async move { reader.scan(&project).await });
         match tokio::time::timeout(WAIT, scan).await {
-            Ok(done) => done.map_err(|e| std::io::Error::other(e.to_string()))?,
-            Err(_) => Ok(()),
+            Ok(done) => done
+                .map_err(|e| std::io::Error::other(e.to_string()))?
+                .map(|()| true),
+            Err(_) => Ok(false),
         }
     }
 
     async fn scan(&self, project: &ModuleProject) -> Result<(), Error> {
-        let Ok(_guard) = self.scanning.try_lock() else {
-            // The one that runs counts for this one too.
-            drop(self.scanning.lock().await);
-            return Ok(());
-        };
+        let _guard = self.scanning.lock().await;
         let mut said = Said::default();
-        let done = self.scan_all(project, &mut said).await;
+        let done = {
+            let mut work = std::pin::pin!(self.scan_all(project, &mut said));
+            match tokio::time::timeout(WAIT, &mut work).await {
+                Ok(done) => done,
+                Err(_) => {
+                    self.behind.store(true, Ordering::Relaxed);
+                    work.await
+                }
+            }
+        };
         // Who was told that it still counts hears that it ended.
         if self.behind.swap(false, Ordering::Relaxed) || said.changed {
             store::say(project).await?;
@@ -172,7 +180,7 @@ impl Reader {
     async fn scan_all(&self, project: &ModuleProject, said: &mut Said) -> Result<(), Error> {
         let cutoff = banda_kernel::now_ms() - KEEP;
         while store::carry(project, cutoff).await? {
-            self.behind.store(true, Ordering::Relaxed);
+            said.changed = true;
             said.more(project).await?;
         }
         said.changed |= store::price(project).await?;
@@ -182,32 +190,33 @@ impl Reader {
         }
         store::prune(project, cutoff).await?;
         for source in sources(&harnesses) {
-            let problems = self.scan_source(project, &source, cutoff, said).await?;
+            let Some(problems) = self.scan_source(project, &source, cutoff, said).await? else {
+                break;
+            };
             said.changed |= store::read_done(project, source.id, problems).await?;
         }
         Ok(())
     }
 
-    /// Reads what is new in the source's journals: what stood in its way.
+    /// Reads what is new in the source's journals: what stood in its way,
+    /// or none where reading was turned off meanwhile.
     async fn scan_source(
         &self,
         project: &ModuleProject,
         source: &Source,
         cutoff: i64,
         said: &mut Said,
-    ) -> Result<Vec<String>, Error> {
+    ) -> Result<Option<Vec<String>>, Error> {
         let mut cursors = store::cursors(project, source.id.clone()).await?;
         let root = source.root.clone();
         let found = match blocking(move || files::discover(&root)).await? {
             Ok(found) => found,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(vec!["No session journals found.".into()]);
+                return Ok(Some(vec!["No session journals found.".into()]));
             }
             Err(error) => {
-                return Ok(vec![format!(
-                    "Cannot list session journals: {}",
-                    error.kind()
-                )]);
+                let why = format!("Cannot list session journals: {}", error.kind());
+                return Ok(Some(vec![why]));
             }
         };
         let mut problems = BTreeSet::new();
@@ -226,13 +235,9 @@ impl Reader {
             }
         }
         left.sort_by_key(|(file, _)| file.modified);
-        let bytes: u64 = left.iter().map(|(file, cursor)| file.left(cursor)).sum();
-        if bytes > ROUND.0 {
-            self.behind.store(true, Ordering::Relaxed);
-        }
         while !left.is_empty() {
             if !self.harnesses.usage().1.read {
-                break;
+                return Ok(None);
             }
             let format = source.format;
             let (rest, round) = blocking(move || files::round(left, format)).await?;
@@ -257,7 +262,7 @@ impl Reader {
                 said.more(project).await?;
             }
         }
-        Ok(problems.into_iter().take(20).collect())
+        Ok(Some(problems.into_iter().take(20).collect()))
     }
 
     pub async fn now(
@@ -266,16 +271,20 @@ impl Reader {
         since: i64,
         until: i64,
         split: Option<Vec<String>>,
+        counting: bool,
     ) -> Result<UsageNow, Error> {
         let (harnesses, settings) = self.harnesses.usage();
         let sources = sources(&harnesses);
         let split = split.map(|keys| keys.into_iter().collect());
-        let (at, (total, rows, reads)) = project
-            .view(move |sql| store::view(sql, &sources, since, until, split.as_ref()))
+        let (at, ((total, rows, reads), owes)) = project
+            .view(move |sql| {
+                let view = store::view(sql, &sources, since, until, split.as_ref())?;
+                Ok((view, store::owes(sql)?))
+            })
             .await?;
         Ok(UsageNow {
             at,
-            counting: self.behind.load(Ordering::Relaxed),
+            counting: counting || owes || self.behind.load(Ordering::Relaxed),
             reading: settings.read,
             since,
             until,

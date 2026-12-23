@@ -544,7 +544,7 @@ const OWNER_ASKED: &[(&str, usize)] = &[
     ("apps/pulls/engine/src/reader.rs", 1),
     ("platform/harnesses/engine/src/limits.rs", 1),
     ("platform/harnesses/engine/src/accounts/mod.rs", 1),
-    ("platform/harnesses/engine/src/usage/store.rs", 2),
+    ("platform/harnesses/engine/src/usage/store.rs", 1),
     ("platform/problems/engine/src/lib.rs", 1),
 ];
 
