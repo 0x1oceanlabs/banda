@@ -287,9 +287,8 @@ test("arc's connection dies and no side is told: with no gesture the page makes 
   await expect(dotOf(page)).toHaveAttribute("data-standing", "live", {
     timeout: 20_000,
   })
+  // Shown live, arc takes an Enter at once (#5341).
   await composer.fill("cat who.txt")
-  // The page draws arc back: Enter goes once the text is in its hands.
-  await expect(thread.getByRole("button", { name: "Send" })).toBeEnabled()
   await composer.press("Enter")
   await expect(thread.getByText("who.txt holds arc.")).toBeVisible()
 })

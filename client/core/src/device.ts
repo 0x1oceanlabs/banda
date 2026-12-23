@@ -109,6 +109,21 @@ export type HostState = {
     }
 )
 
+/** Where host `told` is and what it is known by, whatever its state. */
+export function entryOf(told: HostState) {
+  const { name, ssh, door, banda, relay, hostKey, handed, relayAlone } = told
+  return {
+    name,
+    ...(ssh !== undefined && { ssh }),
+    ...(door !== undefined && { door }),
+    ...(banda !== undefined && { banda }),
+    ...(relay !== undefined && { relay }),
+    ...(hostKey !== undefined && { hostKey }),
+    ...(handed !== undefined && { handed }),
+    ...(relayAlone !== undefined && { relayAlone }),
+  }
+}
+
 /**
  * Why this machine's engine has not let its own window in at its door
  * (#3591): it is older than the window and has no door (`older`); the
