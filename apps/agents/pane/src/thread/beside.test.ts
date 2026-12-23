@@ -253,6 +253,10 @@ test("a lane draws as a Thread of one turn, which nobody may stop or edit", () =
   expect(again.turns).toBe(drawn.turns)
   const knows = { ...thread, subagents: [reviewer, child] }
   expect(laneThread(knows, read).subagents).toBe(knows.subagents)
+  // Its Thread's latest page left out what the child was told and said.
+  const told = { ...child, prompt: "Look", report: "Found it" }
+  const whole = laneThread(knows, { ...read, subagents: [told] })
+  expect(whole.subagents).toEqual([reviewer, told])
 
   // Stopped, its calls say so as its row's do (`turnStateOf`).
   const stopped = laneThread(thread, {

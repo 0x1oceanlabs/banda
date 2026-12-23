@@ -50,7 +50,8 @@ started: number,
  */
 ended?: number, 
 /**
- * The brief it was given as it started.
+ * The brief it was given as it started. A Task's latest page may leave
+ * it and `report` out (`TaskAsk::joins`).
  */
 prompt?: string, 
 /**

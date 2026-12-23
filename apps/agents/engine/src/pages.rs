@@ -4,7 +4,9 @@
 //! answers the whole Task, as an older window asks.
 
 use crate::full_access::Chosen;
-use crate::model::{Body, Item, ItemId, Mode, ThreadId, ThreadView, ToolContent, ToolStatus};
+use crate::model::{
+    Body, Item, ItemId, Mode, Subagent, ThreadId, ThreadView, ToolContent, ToolStatus, TurnId,
+};
 use crate::queue;
 use crate::store::{self, ITEM, LANE_EDIT, read_item};
 use crate::transcript::fit;
@@ -12,6 +14,7 @@ use banda_kernel::Error;
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::Deserialize;
+use std::collections::HashSet;
 use ts_rs::TS;
 
 /// The most a page's entries weigh, as the window gets them, so a slow
@@ -40,11 +43,18 @@ pub(crate) struct TaskAsk {
     #[ts(optional)]
     pub latest: Option<u32>,
     /// With `latest`, the page before this entry, as `earlier` named it:
-    /// its entries and edits, with no `turns`, `now`, `subagents` or
-    /// `crews`, which the Task's latest page said.
+    /// its entries and edits, with no `turns`, `now` or `crews`, which the
+    /// Task's latest page said, and `subagents` only as `joins` says.
     #[serde(default)]
     #[ts(optional)]
     pub before: Option<ItemId>,
+    /// The asker joins the pages it reads (#5307): the latest leaves out
+    /// `prompt` and `report` of a sub-agent that ended in a turn before that
+    /// page, and the page with its turn has it whole in `subagents`, as
+    /// `agents.subagent` does. Left out, the latest page says all of them.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub joins: bool,
     /// This one entry, whole, as a page that cut it said with `more`, and
     /// none of those lists; with no `latest` or `before`.
     #[serde(default)]
@@ -69,10 +79,9 @@ pub(crate) fn view(sql: &Connection, ask: &TaskAsk) -> Result<Option<ThreadView>
     };
     let paged = read(sql, ask)?;
     // What opened the Task said its lists already (#5307).
-    let (turns, now, subagents, crews) = if ask.opens() {
+    let (turns, now, crews) = if ask.opens() {
         let queue::Answer { turns, now } = queue::answer(sql, thread)?;
-        let crews = store::crews(sql, thread)?;
-        (turns, Some(now), store::subagents(sql, thread)?, crews)
+        (turns, Some(now), store::crews(sql, thread)?)
     } else {
         Default::default()
     };
@@ -92,7 +101,7 @@ pub(crate) fn view(sql: &Connection, ask: &TaskAsk) -> Result<Option<ThreadView>
         forked_from: store::forked_from(sql, thread)?,
         side_of: store::sides::of(sql, thread)?,
         unfenced,
-        subagents,
+        subagents: paged.subagents,
         crews,
         edits: paged.edits,
         told: store::told(sql, thread)?,
@@ -100,11 +109,12 @@ pub(crate) fn view(sql: &Connection, ask: &TaskAsk) -> Result<Option<ThreadView>
     }))
 }
 
-/// A Task's entries as `agents.task` was asked for them, and the edits of
-/// its sub-agents in their turns.
+/// A Task's entries as `agents.task` was asked for them, with the edits of
+/// its sub-agents in their turns, and the sub-agents [`TaskAsk`] says.
 pub(crate) struct Paged {
     pub items: Vec<Item>,
     pub edits: Vec<Item>,
+    pub subagents: Vec<Subagent>,
     /// The entry the page before this one ends before; none at the start.
     pub earlier: Option<ItemId>,
 }
@@ -117,30 +127,46 @@ pub(crate) fn read(sql: &Connection, ask: &TaskAsk) -> Result<Paged, Error> {
         return Ok(Paged {
             items: found.map(|(_, item)| item).into_iter().collect(),
             edits: Vec::new(),
+            subagents: Vec::new(),
             earlier: None,
         });
     }
     let Some(most) = ask.latest else {
-        let (items, edits) = (store::items(sql, thread)?, store::edits(sql, thread)?);
         return Ok(Paged {
-            items,
-            edits,
+            items: store::items(sql, thread)?,
+            edits: store::edits(sql, thread)?,
+            subagents: store::subagents(sql, thread)?,
             earlier: None,
         });
     };
     let (items, earlier) = page(sql, thread, ask.before, most.max(1))?;
     // The edits of the page's turns alone, by the turns' index.
-    let turns: Vec<_> = items.iter().filter_map(|item| item.turn).collect();
+    let turns: HashSet<TurnId> = items.iter().filter_map(|item| item.turn).collect();
     let mut of_turns = sql.prepare(&format!(
         "{ITEM} WHERE thread = ?1 AND turn IN (SELECT value FROM json_each(?2)) \
          AND {LANE_EDIT} ORDER BY rowid"
     ))?;
-    let turns = serde_json::to_string(&turns)?;
-    let rows = of_turns.query_map(params![thread, turns], read_item)?;
+    let of = serde_json::to_string(&turns)?;
+    let rows = of_turns.query_map(params![thread, of], read_item)?;
     let edits = rows.collect::<rusqlite::Result<_>>()?;
+    let subagents = match (ask.opens(), ask.joins) {
+        (true, false) => store::subagents(sql, thread)?,
+        (true, true) => {
+            let mut lanes = store::subagents(sql, thread)?;
+            for lane in &mut lanes {
+                if lane.ended.is_some() && !turns.contains(&lane.turn) {
+                    (lane.prompt, lane.report) = (None, None);
+                }
+            }
+            lanes
+        }
+        (false, true) => store::subagents_of(sql, thread, &of)?,
+        (false, false) => Vec::new(),
+    };
     Ok(Paged {
         items,
         edits,
+        subagents,
         earlier,
     })
 }

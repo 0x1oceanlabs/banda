@@ -1672,27 +1672,30 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   asked or answered (`from_thread` names that Thread); "by itself" is read
   from it.
 - **The window reads a Task in pages** (`agents.task`; `pages.rs`; P4-1,
-  #3273). Asked with `latest`, it answers a page of the Task's last
-  entries, from a turn's first and at most 1 MiB, with `earlier`, the
-  entry the page before ends before; with `before` too, that page, its
-  entries and edits alone: the Task's turns, sub-agents and Crews came
-  with the latest (#5307). Asked with neither, it answers the whole Task,
-  as an older window, Copy as Markdown and the list's acts ask. The window
+  #3273). Asked with `latest`, it answers a page of the Task's last entries,
+  from a turn's first and at most 1 MiB, with `earlier`, the entry the page
+  before ends before; with `before` too, that page, its entries and edits:
+  the Task's turns, sub-agents and Crews came with the latest (#5307). Asked
+  with neither, it answers the whole Task, as an older window, Copy as
+  Markdown and the list's acts ask. With `joins`, by which the window says
+  that it joins pages, the latest names every sub-agent but leaves out the
+  brief and the report of one that ended in a turn before the page; the page
+  with that turn brings them, and `withPage` joins them in. A window from
+  before says nothing of it and gets them all with the latest. The window
   reads its latest 200 entries, the page before as the Thread's top comes
-  into view, every page as it finds, and an engine from before pages
-  whole. Each page goes into the view followed (`useLive`'s `change`), so
-  every event reaches it; a rewind reads a paged Thread again. Read again,
-  one whose Person had read pages before goes back to the first entry it
-  held, at most a page further than that; another reads its latest page
-  alone. The 1 MiB is the entries' alone: the edits of its sub-agents come
-  on top, and the latest page's turns and sub-agents. A message that waits
-  for its turn has no place among the entries yet (`store::starts_last`):
-  the latest page ends with all that wait, and no page ends before one. A
-  page carries an ended tool's output and texts over 32 KiB by their head,
-  and says `more`; asked with `entry`, `agents.task` answers that entry
-  whole and no list, which the window reads while the call shows
-  (P4-1a-2). A running tool comes whole: what it prints next is added to
-  its end.
+  into view, every page as it finds, and an engine from before pages whole.
+  Each page goes into the view followed (`useLive`'s `change`), so every
+  event reaches it; a rewind reads a paged Thread again. Read again, one
+  whose Person had read pages before goes back to the first entry it held,
+  at most a page further than that; another reads its latest page alone. The
+  1 MiB is the entries' alone: the edits of its sub-agents come on top, and
+  the latest page's turns and sub-agents. A message that waits for its turn
+  has no place among the entries yet (`store::starts_last`): the latest page
+  ends with all that wait, and no page ends before one. A page carries an
+  ended tool's output and texts over 32 KiB by their head, and says `more`;
+  asked with `entry`, `agents.task` answers that entry whole and no list,
+  which the window reads while the call shows (P4-1a-2). A running tool
+  comes whole: what it prints next is added to its end.
 - **An Agent reads a Task in few words** (`agents.entries`, its tool
   `read`; `entries.rs`; #331). `agents.task` answers the Task as the
   window draws it, and one long Task filled its reader's context. An
