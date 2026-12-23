@@ -43,6 +43,7 @@ import { AskMark } from "./AskMark"
 import { CrewStartBody } from "./CrewStart"
 import { SwitchAskBody } from "./SwitchAsk"
 import { startHead } from "../thread/crew"
+import { useQuestionSource } from "../thread/Outcome"
 import { ProposedPlan } from "../entries/parts/ProposedPlan"
 import { PartTables, QuestionTables } from "../table/look"
 import { useThreadAround } from "../thread/context"
@@ -186,7 +187,7 @@ export function QuestionCard({
   /** Its Task's Project, where what was decided before is read. */
   project: ProjectId
   item: Asked
-  discussion?: { task: string; open: () => void }
+  discussion?: { task: string; open: () => void; go: (id: string) => void }
   /** The kind of tool call it asks about, if any. */
   about?: ToolKind
   /** What names the sub-agent that asks; none for the Agent's own. */
@@ -253,6 +254,12 @@ export function QuestionCard({
   // In the chat each says who asks, as several may wait; an App's says it
   // in its own words.
   const who = asker ?? (byHarness(item.body) ? shortName : undefined)
+  const address = discussion && {
+    project,
+    task: discussion.task,
+    question: item.id,
+  }
+  useQuestionSource(address, item, { who, words, detail, onGo: discussion?.go })
   const card = (
     <Docked
       label={headline(title)}
@@ -286,10 +293,11 @@ export function QuestionCard({
             size="xs"
             variant="outline"
             disabled={answering}
+            title="Discuss this question in Side chat"
             onClick={discussion.open}
           >
             <MessagesSquareIcon />
-            Talk it over
+            Side chat
           </Button>
         )}
       </div>
@@ -356,13 +364,7 @@ export function QuestionCard({
                 escStops={escStops}
                 choices={choices}
                 agentAsk={agentAsk}
-                discussion={
-                  discussion && {
-                    project,
-                    task: discussion.task,
-                    question: item.id,
-                  }
-                }
+                discussion={address}
                 answering={answering}
                 onAnswer={onAnswer}
                 enter={formEnter}

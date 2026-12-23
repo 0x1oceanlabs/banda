@@ -889,7 +889,7 @@ test("a late open from the previous Project leaves the moved tab and its current
   ])
 })
 
-test("a message supplied with Talk it over keeps its explicit Question even if it closes while opening", async () => {
+test("a message supplied with Side chat keeps its explicit Question even if it closes while opening", async () => {
   const { followDiscussions } = await import("../thread/Outcome")
   const { window, sent } = fake(listed())
   const stop = followDiscussions("s1", "t1", { items: [] })

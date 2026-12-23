@@ -101,7 +101,7 @@ export function useThreadAsks({
       item={ask}
       discussion={
         thread && onSide && (!byApp(ask.body) || kept(ask.body))
-          ? { task: thread, open: () => onSide("", ask.id) }
+          ? { task: thread, open: () => onSide("", ask.id), go: onGo }
           : undefined
       }
       about={state && aboutOf(state.items, ask)}

@@ -11,7 +11,7 @@ import type {
   ToolKind,
 } from "@banda/contract/agents"
 import { CODE, firstLine, PICTURE } from "../entries/parts/messageText"
-import { type Said, summary } from "./form"
+import { asked, type Said, summary } from "./form"
 import { kept } from "../thread/kept"
 import { rowsOf, tasksField } from "./switch-ask"
 import { type Asked, byApp, byOther, type QuestionBody } from "../thread/asks"
@@ -85,6 +85,28 @@ export function aboutWords(question: QuestionBody): string {
  * Crew it asks to start. */
 export function waitsFor(question: QuestionBody): string {
   return question.start ? aboutWords(question) : headline(question.title)
+}
+
+/** What a side chat can show of a card. Leave out secret fields, values,
+ * defaults, and the fields for a Person's own words. Permission choices
+ * stay on the card. Group choices by field on a multi-page form. */
+export function topicOf(body: QuestionBody, words: string, detail?: string) {
+  const fields = asked(body.form ?? []).filter((field) => !field.secret)
+  const choices = fields.flatMap(({ input, title }) => {
+    if (input.kind !== "choice" && input.kind !== "choices") return []
+    const names = input.choices.map(({ name }) => name)
+    return fields.length > 1
+      ? [`${headline(title)} · ${names.join(", ")}`]
+      : names
+  })
+  return {
+    title: body.form ? waitsFor(body) : words,
+    about: body.about && leadOf(body.about),
+    detail: detail !== words ? detail : undefined,
+    permission: !body.form && body.plan === undefined && !body.start,
+    other: byOther(body),
+    choices,
+  }
 }
 
 /** The kind of tool call Question `asked` asks about: the call of its turn

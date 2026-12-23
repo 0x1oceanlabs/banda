@@ -17,7 +17,6 @@ import {
   useWaiting,
   useWaitsOn,
   useWrittenFrom,
-  type Wait,
 } from "@banda/core/react"
 import { toast } from "@banda/ui/components/sonner"
 import { problem } from "@banda/ui/lib/words"
@@ -56,10 +55,15 @@ import { mark, type PersonMark } from "../list/sent"
 import { type WhenPresent, whenPresent } from "./presence"
 import { lastOf, rewindTo, type Unsure, useUnsure } from "./rewind"
 import { useLooking } from "./looking"
-import { imagesOf, tellBack, whenBackTitle } from "./WhenBack"
+import { actionsFor, tellBack, whenBackTitle } from "./WhenBack"
 import { putBack, useDraftKey } from "../composer/drafts"
 import { asked, declined } from "./asks"
-import { discussing } from "./Outcome"
+import {
+  destinationOf,
+  discussed,
+  discussing,
+  queuedDiscussion,
+} from "./Outcome"
 import { setUpOf } from "@banda/ui/components/no-history"
 import {
   endedTurn,
@@ -584,6 +588,8 @@ export function useThreadSession({
     const sent = told
       ? await run().catch((error: unknown) => void told(problem(error, what)))
       : await sending.act(named(what, run))
+    if (sent && thread && discussion.discusses)
+      discussed(project, thread, discussion.discusses, sent.turn)
     if (sent && thread === null) {
       // Its words keep the size they were given before it was made.
       keepZoom(zoomKey(sent.task), zoomOf(zoomKey(null)))
@@ -632,7 +638,11 @@ export function useThreadSession({
       : undefined
   const sendWhenBack = (text: string, images: Image[], replies?: string) => {
     if (thread === null) return false
-    return queued.add(
+    // Fixed now: each send of it is this one command.
+    const command = newId()
+    const target = destinationOf(project, thread)
+    const discussion = discussing(project, thread, state?.sideOf)
+    const queuedHere = queued.add(
       {
         call: {
           method: "agents.send",
@@ -643,11 +653,10 @@ export function useThreadSession({
             settings: null,
             steer: false,
             from,
-            ...discussing(project, thread, state?.sideOf),
+            ...discussion,
             ...(replies && { replies }),
           },
-          // Fixed now: each send of it is this one command.
-          command: newId(),
+          command,
         },
         project,
         item: thread,
@@ -669,6 +678,9 @@ export function useThreadSession({
       // By the Pane it is written in, as the queue finds its machine.
       { args }
     )
+    if (queuedHere && state && target && discussion.discusses)
+      queuedDiscussion(target, command, state.at)
+    return queuedHere
   }
   // What comes back to this Thread that no Window takes, as in a window
   // of its own, goes back into its draft here, and is said here where
@@ -685,29 +697,6 @@ export function useThreadSession({
           ),
     [queued, project, thread]
   )
-  const whenBackActions = {
-    /** Takes it back, its words and images into the draft. */
-    onCancel: (wait: Wait) => {
-      if (queued.cancel(wait.call.command))
-        putBack(wait.item, wait.text, imagesOf(wait))
-    },
-    /** Changes its words, by the same command and in its time; one that
-     * went meanwhile leaves the words typed in the draft. */
-    onEdit: (wait: Wait, text: string) => {
-      const { call } = wait
-      if (call.method !== "agents.send") return
-      const changed = queued.edit(call.command, text, {
-        ...call,
-        params: { ...call.params, text },
-      })
-      if (!changed) putBack(wait.item, text)
-    },
-    /** Holds it while its row is edited. */
-    onHold: (wait: Wait) => queued.hold(wait.call.command),
-    /** Keeps it for `keep` ms from when Send was pressed. */
-    onKeepFor: (wait: Wait, keep: number) =>
-      queued.keepFor(wait.call.command, keep),
-  }
   // Implement turns plan mode off and asks for the plan, in one command.
   const implement = () => {
     if (settings)
@@ -843,7 +832,7 @@ export function useThreadSession({
     whenBack,
     /** The messages that wait for the machine, sent to this Thread. */
     waitsHere,
-    whenBackActions,
+    whenBackActions: actionsFor(queued),
     implement,
     answer,
     openDiff,

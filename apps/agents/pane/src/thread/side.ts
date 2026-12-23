@@ -8,13 +8,15 @@ import { problem } from "@banda/ui/lib/words"
 import { scoped } from "@banda/ui/module"
 import { paneOf, type PaneProps } from "@banda/ui/pane"
 import { threadPane } from "../ThreadPane"
+import { drafted } from "../composer/drafts"
 import { sideWords } from "../composer/slash"
 import { THREAD } from "../scopes"
 import { quoteIn } from "./ask-about"
-import { destinationOf, openedSide } from "./Outcome"
+import { destinationOf, discussed, openedSide, switching } from "./Outcome"
 import type { Send } from "./placed"
 import { type ThreadArgs, threadArgs } from "./session"
 import { sidePane } from "./SidePane"
+import { useSideQuestion } from "./SideQuestion"
 import type { ThreadState } from "./state"
 
 /** The window action, by `project` and `item`. */
@@ -48,10 +50,12 @@ export async function openSide(
   {
     first,
     quote,
+    native,
     present,
   }: {
     first?: string
     quote?: string
+    native?: boolean
     present?: () => boolean
   } = {}
 ) {
@@ -59,11 +63,10 @@ export async function openSide(
   const choice = Symbol()
   opening.set(id, choice)
   try {
-    const { thread } = await engine.command(
-      "agents.side_chat",
-      { thread: task },
-      project
-    )
+    const {
+      answer: { thread },
+      at,
+    } = await engine.commandAt("agents.side_chat", { thread: task }, project)
     // The window can have moved the Task to another Project. Check
     // before setting a destination, opening a tab or sending to it.
     if (present && !present()) return
@@ -73,15 +76,31 @@ export async function openSide(
         { thread, text, ...(question && { discusses: question }) },
         project
       )
-    if (first && quote === undefined) await send(first)
+    const sent = first && quote === undefined ? await send(first) : undefined
     if (opening.get(id) === choice) {
       // Quoting into an existing discussion leaves its answer field alone.
       if (quote === undefined || destinationOf(project, thread)?.task !== task)
-        openedSide(project, thread, task, question)
+        openedSide(
+          project,
+          thread,
+          task,
+          question,
+          // A new side writes thread.started. No fact means reuse.
+          // The phone's draft can outlive both a card and the whole page.
+          !!question && !first && (native ? at == null : drafted(thread))
+        )
+      if (sent) discussed(project, thread, question, sent.turn)
       show(thread)
       if (quote) quoteIn(project, thread, quote)
     }
-    return { thread, send }
+    return {
+      thread,
+      send: async (text: string) => {
+        const sent = await send(text)
+        discussed(project, thread, question, sent.turn)
+        return sent
+      },
+    }
   } finally {
     if (opening.get(id) === choice) opening.delete(id)
   }
@@ -104,7 +123,19 @@ export function useSide(
       opening.delete(key(project, thread))
     }
   }, [project, thread, writes])
-  return sideOf(props, state, narrow)
+  const side = sideOf(props, state, narrow)
+  const { heading, note, jump } = useSideQuestion(
+    project,
+    thread,
+    state,
+    side.reveal
+  )
+  return {
+    ...side,
+    heading,
+    note,
+    afterDraft: side.revealAfterDraft ? jump : undefined,
+  }
 }
 
 /** The window runs its action. A place that writes for the Thread has
@@ -135,7 +166,7 @@ export function sideOf(
             task,
             words.question,
             (thread) => open(paneOf(sidePane, { thread }), "group"),
-            { first: words.ask, quote: words.quote }
+            { first: words.ask, quote: words.quote, native: true }
           )
       : undefined
   const launch =
@@ -155,16 +186,24 @@ export function sideOf(
     ((ask: string, question?: string) =>
       launch({ ...(ask && { ask }), ...(question && { question }) }))
   const onQuote = launch && ((quote: string) => launch({ quote }))
+  // The box can receive focus before agents.task arrives, including
+  // just as the machine goes away. Keep the text until Send can check
+  // the Question's parent and include its ID.
+  const blocked = () => {
+    if (thread && switching(project, thread))
+      return "Choose which question to discuss before sending."
+    if (!state && thread && destinationOf(project, thread)?.question)
+      return "Wait for the side chat to load before sending."
+  }
   // An early command, or one in a tab of its own, must not become
   // a message of the visible Thread by accident.
   const writing = (send: Send): Send =>
     !writes?.tabs
       ? send
       : async (text, images, steer, told) => {
-          // Before agents.task arrives, the Thread cannot check the
-          // parent of a selected Question. Keep the words in the box.
-          if (!state && thread && destinationOf(project, thread)?.question) {
-            told("Wait for the side chat to load before sending.")
+          const why = blocked()
+          if (why) {
+            told(why)
             return false
           }
           const ask = sideWords(text)
@@ -181,14 +220,14 @@ export function sideOf(
             return false
           }
         }
-  // Keep the discussion open. Reveal its Task only where the two
-  // cannot be seen together and the Person is still looking at this tab.
   const parent = state?.sideOf
-  const afterDraft = () => {
+  const reveal = () => {
     if (!parent) return
     const pane = paneOf(threadPane, threadArgs({ thread: parent }))
     if (writes?.tabs === "front") open(pane, "group")
-    else if (narrow) run?.("pane.pick", { project, pane })
+    else run?.("pane.pick", { project, pane })
   }
-  return { onSide, onQuote, writing, afterDraft }
+  // Keep the side tab focused if the answer is already in sight.
+  const revealAfterDraft = writes?.tabs === "front" || narrow
+  return { onSide, onQuote, writing, reveal, revealAfterDraft, blocked }
 }

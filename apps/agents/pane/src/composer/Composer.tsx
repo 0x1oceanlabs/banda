@@ -331,9 +331,15 @@ export function Composer({
       },
     },
     {
-      owns: (event) =>
-        suggestions.onKeyDown(event) ||
-        (field.current?.textKey(event) ?? false),
+      owns: (event) => {
+        // A slash command can empty the box before the Thread sees the
+        // key. Only Enter in an already empty box may answer a Question.
+        if (event.key === "Enter" && written) event.stopPropagation()
+        return (
+          suggestions.onKeyDown(event) ||
+          (field.current?.textKey(event) ?? false)
+        )
+      },
     }
   )
 
