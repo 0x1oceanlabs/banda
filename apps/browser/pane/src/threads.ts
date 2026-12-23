@@ -41,8 +41,7 @@ export function followLists(window: WindowApi): () => void {
   }
 }
 
-/** The window, while the module runs: what a part drawn in another
- * App's Slot asks it through. */
+/** The window, while the module runs. */
 export const windowNow = (): WindowApi | null => shell
 
 /** The Thread of `agent` as the window lists it, and its Project. */
