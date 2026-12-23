@@ -1,18 +1,17 @@
 /**
  * The updates widget on the bar's right (ADR 0131, decision 1; ADR 0119;
  * ADR 0072): one widget over this window's app and every machine the
- * window shows. The bar has its icon alone, the worst state over them
- * all: red when something failed, a dot when something is ready, the
- * ring while it downloads, else a quiet icon, there where the app
- * updates itself. The popover is mock v2's variant A: a title in one line, a
- * row a machine with one word at its right and at most one button, and
- * when they last checked. This machine's row holds this window's app: one
- * Update takes both. Each machine decides for itself; the widget only
- * shows and asks.
+ * window shows. The bar has its icon alone, one state over them
+ * all: red when something failed, a dot when something is ready,
+ * the ring while it downloads, a clock while it waits for Agents, else a
+ * quiet icon, there where the app updates itself. The popover is one
+ * line, a mark a machine and one button for them all (ADR 0218). This
+ * machine's row holds this window's app: one Update takes both. Each
+ * machine decides for itself; the widget only shows and asks.
  *
  *   in    what each machine's engine says on `updates.state`
  *         (`heard.tsx`), this machine's with its app's part (ADR 0137)
- *   draws its icon, the worst state over them all, and the popover
+ *   draws its icon, one state over them all, and the popover
  *   runs  `updates.check` and `updates.restart` on a machine
  *
  * It always stands on the bar, last on the right where `[bar]` does not
@@ -26,34 +25,17 @@ import { Spinner } from "@banda/ui/components/spinner"
 import {
   Popover,
   PopoverContent,
-  PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@banda/ui/components/collapsible"
-import { works } from "@banda/ui/components/banda-mark"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@banda/ui/components/dialog"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { kept } from "@banda/ui/lib/kept"
-import { MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import { MINUTE } from "@banda/ui/lib/words"
 import {
   type ReactNode,
   type RefObject,
   useCallback,
-  useContext,
   useEffect,
   useEffectEvent,
   useRef,
@@ -61,19 +43,14 @@ import {
 } from "react"
 import type { Engine } from "@banda/contract"
 import type { AppUpdate, Moving } from "@banda/contract/updates"
-import { sameEach, useStore } from "@banda/core/react"
 import {
   ArrowUpIcon,
   CheckIcon,
-  ChevronRightIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
   ClockIcon,
 } from "lucide-react"
-import {
-  HERE,
-  StoresContext,
-  useWorkingHere,
-  workingHere,
-} from "../../calls/stores"
+import { useWorkingHere } from "../../calls/stores"
 import {
   FollowUpdates,
   useEngineFor,
@@ -81,22 +58,20 @@ import {
   useMachineUpdates,
 } from "./heard"
 import {
+  type Head,
+  headOf,
+  hoverHead,
   hoverOf,
   knownOf,
-  lookedOf,
-  lookedWords,
+  type Known,
+  type Listed,
   type MachineUpdates,
-  nameOf,
   newestOf,
   plainOf,
   type Row,
   rowOf,
   shownOn,
-  titleOf,
   updatingRow,
-  upToDate,
-  type Worst,
-  worstOf,
 } from "./machines"
 import { SHOW_AFTER, UPDATED_FOR } from "./updating"
 
@@ -224,7 +199,7 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
     ).finally(() => setChecking(false))
   }
   const asked = useEffectEvent(checkAll)
-  const worst = worstOf(app, rows, checking)
+  const head = headOf(rows, app, now, checking)
   const [open, setOpen] = useState(false)
   const { opened } = useKeptUpdates()
   // The machine the sidebar opened it at.
@@ -239,23 +214,36 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
       }),
     [opened]
   )
-  const shown = shownOn(worst, app) || open
+  const shown = shownOn(head, app) || open
   // What it last showed, while it shrinks out of the bar.
-  const [last, setLast] = useState<Worst>()
-  if (shown && !sameWorst(worst, last)) setLast(worst)
+  const [last, setLast] = useState<Head>()
+  if (shown && !sameHead(head, last)) setLast(head)
   useEffect(() => {
     if (shown) return
     const timer = setTimeout(() => setLast(undefined), LEAVES_IN)
     return () => clearTimeout(timer)
   }, [shown])
   useUpdatedFor(app, open, setSeen)
-  const drawn = shown ? worst : last
-  // The popover's rows and foot: the keys start there as it opens, on a
-  // row's button or Check now, never on a link of its head.
-  const acts = useRef<HTMLDivElement>(null)
+  const drawn = shown ? head : last
+  const { update, stop } = useUpdateThere(engineFor, (machine, next) =>
+    act(machine.host, next)
+  )
+  const acts = {
+    update: () => head.on.forEach(({ machine, row }) => update(machine, row)),
+    stop: () => head.on.forEach(({ machine, row }) => stop(machine, row)),
+    retry: () =>
+      head.on.forEach(({ machine }) => {
+        act(machine.host)
+        void check(machine)
+      }),
+    check: checkAll,
+  }
+  // The keys start on the one button as the popover opens.
+  const button = useRef<HTMLButtonElement>(null)
   const follow = <FollowUpdates engine={engine} />
   if (!drawn) return follow
-  const line = barWords(drawn, nameOf(app))
+  const line = hoverHead(drawn)
+  const quiet = drawn.look === "quiet" || drawn.look === "ok"
   const widget = (
     <span data-update-slot={shown ? "in" : "out"} className="flex">
       <Popover
@@ -276,36 +264,28 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
               size="icon-sm"
               aria-label={line}
               title={line}
-              data-update={drawn.kind}
+              data-update={quiet ? "quiet" : drawn.look}
               className={cn(
                 "text-muted-foreground hover:text-foreground",
-                drawn.kind === "quiet" && "opacity-55 hover:opacity-100",
-                drawn.kind === "failed" &&
+                quiet && "opacity-55 hover:opacity-100",
+                drawn.look === "failed" &&
                   "text-destructive hover:text-destructive",
                 // The check is drawn in the colour of what was added.
-                drawn.kind === "updated" && "[&_svg]:text-added"
+                drawn.look === "updated" && "[&_svg]:text-added"
               )}
             />
           }
         >
-          <UpdateIcon worst={drawn} />
+          <UpdateIcon head={drawn} dot />
         </PopoverTrigger>
-        <PopoverContent
-          variant="menu"
-          initialFocus={() => acts.current?.querySelector("button") ?? true}
-        >
+        <PopoverContent initialFocus={() => button.current ?? true}>
           <About
-            acts={acts}
-            app={app}
-            machines={machines}
+            head={head}
             rows={rows}
-            engineFor={engineFor}
+            known={knownOf(app, machines, now)}
             lit={lit}
-            now={now}
-            act={act}
-            check={check}
-            checkAll={checkAll}
-            busy={busy}
+            acts={acts}
+            button={button}
           />
         </PopoverContent>
       </Popover>
@@ -315,7 +295,7 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
     <>
       {follow}
       {/* A download over in two seconds never shows. */}
-      {drawn.kind === "downloading" && !app?.always && !open ? (
+      {drawn.look === "downloading" && !app?.always && !open ? (
         <After ms={SHOW_AFTER}>{widget}</After>
       ) : (
         widget
@@ -324,87 +304,51 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
   )
 }
 
-const sameWorst = (a: Worst, b: Worst | undefined) =>
+const sameHead = (a: Head, b: Head | undefined) =>
   b !== undefined && JSON.stringify(a) === JSON.stringify(b)
 
-/** The line on hover, which says what the bar's icon shows, of the Banda
- * named `name`. */
-export function barWords(worst: Worst, name: string): string {
-  switch (worst.kind) {
-    case "failed":
-      return `Couldn't update ${worst.name}`
-    case "updated":
-      return `Updated to ${worst.version}`
-    case "ready":
-      return worst.version
-        ? `${name} ${worst.version} is ready`
-        : "An update is ready"
-    case "downloading":
-      return `Downloading${worst.version ? ` ${worst.version}` : ""} · ${Math.round(worst.share * 100)}%`
-    case "updating":
-      return `Updating${worst.version ? ` to ${worst.version}` : ""}`
-    case "waits":
-      return worst.restarting
-    case "looking":
-      return "Checking for updates…"
-    case "quiet":
-      return worst.title ?? upToDate(name)
-  }
-}
-
-/** The popover: its title, a row a machine, and when they checked. */
+/** The popover: what is so over every machine, a mark a machine where
+ * there are several, and the one button. */
 function About({
-  acts,
-  app,
-  machines,
+  head,
   rows,
-  engineFor,
+  known,
   lit,
-  now,
-  act,
-  check,
-  checkAll,
-  busy,
+  acts,
+  button,
 }: {
-  /** Its rows and foot, where the keys start. */
-  acts: RefObject<HTMLDivElement | null>
-  app: AppUpdate | undefined
-  machines: readonly MachineUpdates[]
-  rows: readonly { machine: MachineUpdates; row: Row }[]
-  engineFor: (host: string | undefined) => Engine
+  head: Head
+  rows: readonly Listed[]
+  known: Known
   lit?: string
-  now: number
-  act: (host: string | undefined, next?: Acted) => void
-  check: (machine: MachineUpdates) => Promise<unknown>
-  checkAll: () => void
-  busy: boolean
+  acts: Record<"update" | "stop" | "retry" | "check", () => void>
+  /** The one button, where the keys start. */
+  button: RefObject<HTMLButtonElement | null>
 }) {
-  const known = knownOf(app, machines, now)
-  const { title, say, prs } = titleOf(rows, newestOf(app, machines), known)
-  const updating = useUpdateThere(engineFor, (machine, next) =>
-    act(machine.host, next)
-  )
-  const retry = (machine: MachineUpdates) => {
-    act(machine.host)
-    void check(machine)
-  }
   return (
     <>
-      <PopoverHeader>
-        <PopoverTitle data-update-title>{title}</PopoverTitle>
-        {(say || prs) && (
-          <div
-            className="text-meta text-muted-foreground tabular-nums"
-            data-update-say
-          >
-            {say}
-            {say && prs && " · "}
-            {prs && <Prs prs={prs} />}
-          </div>
-        )}
-      </PopoverHeader>
-      <div ref={acts}>
-        <div className="mt-1">
+      <div className="flex items-center gap-3">
+        <Glyph head={head} />
+        <div className="min-w-0">
+          <PopoverTitle data-update-title>{head.title}</PopoverTitle>
+          {head.say && (
+            <div
+              className="text-meta text-muted-foreground tabular-nums"
+              title={head.details}
+              data-update-say
+            >
+              {head.say}
+            </div>
+          )}
+        </div>
+      </div>
+      {head.command && (
+        <code className="truncate rounded-control bg-muted px-2 py-1.5 text-meta">
+          {head.command}
+        </code>
+      )}
+      {rows.length > 1 && (
+        <div>
           {rows.map(({ machine, row }) => (
             <MachineRow
               key={machine.host ?? ""}
@@ -412,223 +356,190 @@ function About({
               row={row}
               hover={hoverOf(row, known)}
               lit={lit !== undefined && machine.host === lit}
-              onUpdate={() => updating.ask(machine, row)}
-              onRestart={() => updating.restartNow(machine, row)}
-              onRetry={() => retry(machine)}
             />
           ))}
         </div>
-        <div role="separator" className={MENU_SEPARATOR} />
-        <div className="flex items-center pl-2">
-          <span className="text-meta text-muted-foreground">
-            {lookedWords(lookedOf(machines), now)}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto"
-            disabled={busy}
-            onClick={checkAll}
-          >
-            Check now
-          </Button>
+      )}
+      <Foot head={head} acts={acts} button={button} />
+    </>
+  )
+}
+
+/** The head's sign: the bar's icon, larger, on its state's colour. */
+function Glyph({ head }: { head: Head }) {
+  const { look } = head
+  const good = look === "ok" || look === "updated" || look === "ready"
+  return (
+    <span
+      className={cn(
+        "grid size-9 shrink-0 place-items-center rounded-control",
+        good
+          ? "bg-added/12 text-added"
+          : look === "failed"
+            ? "bg-destructive/12 text-destructive"
+            : "bg-foreground/6"
+      )}
+    >
+      {look === "ok" || look === "updated" ? (
+        <CircleCheckIcon className="size-5" />
+      ) : look === "failed" ? (
+        <CircleAlertIcon className="size-5" />
+      ) : (
+        <UpdateIcon head={head} className="size-5" />
+      )}
+    </span>
+  )
+}
+
+/** The popover's one button, or how far it is where there is nothing to
+ * ask: always the same height, so nothing jumps. */
+function Foot({
+  head,
+  acts,
+  button,
+}: {
+  head: Head
+  acts: Record<"update" | "stop" | "retry" | "check", () => void>
+  button: RefObject<HTMLButtonElement | null>
+}) {
+  const { act, command } = head
+  const [copied, copy] = useCopied()
+  if (head.look === "downloading" || head.look === "updating")
+    return (
+      <div className="flex h-8 items-center">
+        <div
+          role="progressbar"
+          aria-label={head.title}
+          aria-valuenow={
+            head.share === undefined ? undefined : Math.round(head.share * 100)
+          }
+          data-update-meter={head.share === undefined ? "" : undefined}
+          className="h-1 w-full overflow-hidden rounded-full bg-foreground/10"
+        >
+          <div
+            className={cn(
+              "h-full rounded-full transition-transform duration-500",
+              // How far is not known: a quiet track the light runs over.
+              head.share === undefined ? "bg-foreground/25" : "bg-foreground/70"
+            )}
+            style={{
+              transform: `translateX(${((head.share ?? 1) - 1) * 100}%)`,
+            }}
+          />
         </div>
       </div>
-      {updating.dialog}
-    </>
-  )
-}
-
-/** Where a PR of Banda's is read. */
-const PULL = "https://github.com/0x1oceanlabs/banda/pull/"
-
-/** How many PRs the head names before it counts the rest. */
-const PRS_NAMED = 2
-
-/** The PRs a version holds, each a link to it: the first two, and how
- * many more. */
-function Prs({ prs }: { prs: readonly number[] }) {
-  const more = prs.length - PRS_NAMED
+    )
+  const stop = stopWords(head.on)
   return (
-    <>
-      {prs.slice(0, PRS_NAMED).map((pr, at) => (
-        <span key={pr}>
-          {at > 0 && ", "}
-          <a
-            href={`${PULL}${pr}`}
-            target="_blank"
-            rel="noreferrer"
-            className="hover:text-foreground hover:underline"
-          >
-            #{pr}
-          </a>
-        </span>
-      ))}
-      {more > 0 && ` +${more}`}
-    </>
+    <Button
+      ref={button}
+      variant={act === "update" || act === "copy" ? "default" : "secondary"}
+      className="w-full"
+      disabled={act === undefined}
+      title={act === "stop" ? stop.about : undefined}
+      onClick={() => {
+        if (act === "copy") copy(command ?? "")
+        else if (act) acts[act]()
+      }}
+    >
+      {act === "update"
+        ? "Update"
+        : act === "stop"
+          ? stop.name
+          : act === "retry"
+            ? "Try again"
+            : act === "copy"
+              ? copied
+                ? "Copied"
+                : "Copy command"
+              : act === "check"
+                ? "Check now"
+                : "Checking…"}
+    </Button>
   )
 }
 
-/** A machine's row: its name, one word or one button, and a why. */
+/** The words of the button that stops the Agents `rows` wait for. */
+export function stopWords(rows: readonly { row: Row }[]) {
+  const one = rows.reduce((sum, { row }) => sum + (row.turns ?? 0), 0) === 1
+  return {
+    name: `Stop ${one ? "it" : "them"} and update`,
+    about: `Banda goes on with ${one ? "its turn" : "their turns"} once it updated`,
+  }
+}
+
+/** A machine's row: its name and one mark, whose hover says why. */
 function MachineRow({
   machine,
   row,
   hover,
   lit,
-  onUpdate,
-  onRestart,
-  onRetry,
 }: {
   machine: MachineUpdates
   row: Row
   /** The versions it runs and goes to, each with its day. */
   hover?: string
   lit: boolean
-  onUpdate: () => void
-  onRestart: () => void
-  onRetry: () => void
 }) {
   return (
     <div
       data-machine={machine.host ?? "here"}
       data-row={row.kind}
       className={cn(
-        "grid min-h-7.5 grid-cols-[--spacing(4)_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-control py-1 pr-1 pl-2",
+        "flex h-7.5 items-center gap-2.5 rounded-control px-2",
         row.kind === "away" && "opacity-55",
         lit && "bg-accent/60"
       )}
     >
-      <span className="grid place-items-center text-muted-foreground">
+      <span className="text-muted-foreground">
         <MachineIcon icon={machine.icon} size={14} />
       </span>
-      <span className="min-w-0 truncate font-medium" title={hover}>
+      <span className="min-w-0 flex-1 truncate" title={hover}>
         {machine.name}
-        {machine.host === undefined && (
-          <span className="ms-1 text-meta font-normal text-muted-foreground">
-            this machine
-          </span>
-        )}
       </span>
-      <Corner row={row} onUpdate={onUpdate} onRetry={onRetry} />
-      {row.kind === "taking" && (
-        <span className="col-span-2 col-start-2 my-0.5 h-0.75 overflow-hidden rounded-full bg-foreground/10">
-          <i
-            role="progressbar"
-            aria-valuenow={Math.round((row.share ?? 0) * 100)}
-            className="block h-full bg-foreground opacity-70 transition-[width] duration-500"
-            style={{ width: `${(row.share ?? 0) * 100}%` }}
-          />
-        </span>
-      )}
-      {row.why && (
-        <span className="col-span-2 col-start-2 text-meta leading-snug text-muted-foreground">
-          {row.why}
-        </span>
-      )}
-      {row.act === "restart" && (
-        <span className="col-span-2 col-start-2 mt-0.5">
-          <Button
-            variant="outline"
-            size="xs"
-            className="text-destructive hover:text-destructive"
-            onClick={onRestart}
-          >
-            Restart now
-          </Button>
-        </span>
-      )}
-      {row.command && (
-        <span className="col-span-2 col-start-2 mt-0.5 flex items-center gap-1.5 rounded-control bg-muted py-1 pr-1 pl-2">
-          <code className="min-w-0 flex-1 truncate text-meta text-foreground">
-            {row.command}
-          </code>
-          <Copy text={row.command} />
-        </span>
-      )}
-      {row.details && <Details text={row.details} />}
+      <RowMark row={row} />
     </div>
   )
 }
 
-/** What stands at a row's right: its one button, or its one word. */
-function Corner({
-  row,
-  onUpdate,
-  onRetry,
-}: {
-  row: Row
-  onUpdate: () => void
-  onRetry: () => void
-}) {
-  if (row.act === "update")
-    return (
-      <Button size="sm" onClick={onUpdate}>
-        Update
-      </Button>
-    )
-  if (row.act === "retry")
-    return (
-      <Button variant="outline" size="sm" onClick={onRetry}>
-        Try again
-      </Button>
-    )
-  if (!row.status) return <span />
+/** What stands at a row's right: a sign where one says it all, else its
+ * word. One ready has none: the button is for it. */
+function RowMark({ row }: { row: Row }) {
+  if (row.kind === "ready" || !row.status) return null
+  const sign =
+    row.kind === "ok" ? (
+      <CheckIcon className="size-4 text-added" />
+    ) : row.kind === "updating" || row.kind === "taking" ? (
+      <Spinner aria-hidden className="size-3.5" />
+    ) : row.kind === "failed" ? (
+      <CircleAlertIcon className="size-4 text-destructive" />
+    ) : null
   return (
     <span
-      className={cn(
-        "inline-flex items-center gap-1.5 text-meta whitespace-nowrap text-muted-foreground tabular-nums",
-        row.kind === "updating" && "text-foreground"
-      )}
+      className="inline-flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground tabular-nums"
+      title={
+        [sign && row.status, row.why].filter(Boolean).join(". ") || undefined
+      }
     >
-      {row.kind === "updating" && <Spinner aria-hidden className="size-3" />}
-      {row.kind === "ok" && <CheckIcon className="size-3.5 text-added" />}
-      {row.kind === "waits" &&
-        (row.status.startsWith("After") || row.act === "restart") && (
-          <ClockIcon className="size-3.25" />
-        )}
-      {row.status}
+      {sign}
+      <span className={cn(sign && "sr-only")}>{row.status}</span>
+      {row.kind === "waits" && <ClockIcon className="size-3.5" />}
     </span>
   )
 }
 
-/** What went wrong, as the program said it: folded under Details. */
-function Details({ text }: { text: string }) {
-  return (
-    <Collapsible className="col-span-2 col-start-2 text-small text-muted-foreground">
-      <CollapsibleTrigger className="group inline-flex items-center gap-0.5 hover:text-foreground">
-        <ChevronRightIcon className="size-3 transition-transform group-data-[panel-open]:rotate-90" />
-        Details
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <pre className="mt-1 mb-0.5 rounded-small bg-foreground/6 px-2 py-1.5 font-mono text-small whitespace-pre-wrap select-text">
-          {text}
-        </pre>
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
 /**
- * Update on a machine (ADR 0137, decision 3): one call, `updates.restart`,
- * which moves the engine and asks the app there to restart. Its row says
- * so from the click (`busy`), until the machine says the rest itself.
- * While Agents work there whom that would stop, it asks once, and waiting
- * is the default: the engine holds the Update until they are done. What
- * fails is said on the row (`trouble`). `ask` updates a machine's row;
- * `dialog` is drawn where it asks.
+ * Update on a machine (ADR 0137, decision 3; ADR 0218): one call,
+ * `updates.restart`, which moves the engine and asks the app there to
+ * restart. `update` stops no Agent: where some work, the engine holds it
+ * until they are done. `stop` stops them, and Banda goes on with their
+ * turns once. A row says it from the click (`busy`), until the machine
+ * says the rest itself; what fails is said on it (`trouble`).
  */
 export function useUpdateThere(
   engineFor: (host: string | undefined) => Engine,
   tell: (machine: MachineUpdates, acted?: Acted) => void
 ) {
-  const [asking, setAsking] = useState<{
-    machine: MachineUpdates
-    row: Row
-    turns: number
-    stops: boolean
-  }>()
-  const close = useCallback(() => setAsking(undefined), [])
-  const stores = useContext(StoresContext)
   const go = (
     machine: MachineUpdates,
     row: Row,
@@ -646,113 +557,12 @@ export function useUpdateThere(
         (error: Error) => tell(machine, { trouble: error.message })
       )
   }
-  const ask = (machine: MachineUpdates, row: Row) => {
-    tell(machine)
-    // The app's restart stops the Agents where the engine stops with it.
-    const stops = row.app === true && machine.said?.with_app === true
-    const turns = stops
-      ? workingHere(stores)
-      : row.engine
-        ? (machine.said?.waits?.turns ?? 0)
-        : 0
-    if (turns > 0) setAsking({ machine, row, turns, stops })
-    else go(machine, row, {})
-  }
-  const now = () => {
-    if (!asking) return
-    close()
-    go(asking.machine, asking.row, { force: true })
-  }
-  const later = () => {
-    if (!asking) return
-    close()
-    go(asking.machine, asking.row, { wait: true })
-  }
   return {
-    ask,
-    /** Restart now, while the engine drains for the Agents: it stops
-     * them, and Banda goes on with their turns once. */
-    restartNow: (machine: MachineUpdates, row: Row) =>
+    update: (machine: MachineUpdates, row: Row) =>
+      go(machine, row, { wait: true }),
+    stop: (machine: MachineUpdates, row: Row) =>
       go(machine, row, { force: true }),
-    dialog: (
-      <UpdateDialog
-        machine={asking?.machine}
-        turns={asking?.turns ?? 0}
-        stops={asking?.stops ?? false}
-        onNow={now}
-        onLater={later}
-        onClose={close}
-      />
-    ),
   }
-}
-
-/** While Agents work there: wait for them, or stop them and update. */
-function UpdateDialog({
-  machine,
-  turns,
-  stops,
-  onNow,
-  onLater,
-  onClose,
-}: {
-  machine: MachineUpdates | undefined
-  /** The Agents that work there, which updating now stops. */
-  turns: number
-  /** The app's restart is what stops them: the engine's own `updates`
-   * setting says nothing of it. */
-  stops: boolean
-  onNow: () => void
-  onLater: () => void
-  onClose: () => void
-}) {
-  const working = useWorkingOn(machine?.host)
-  const name = machine?.name ?? ""
-  // One set to ask takes nothing by itself: waiting is only a Cancel.
-  const asks =
-    !stops &&
-    (machine?.said?.takes === "ask" || machine?.said?.waits?.person === true)
-  const agents = turns === 1 ? "An Agent is" : `${turns} Agents are`
-  return (
-    <Dialog
-      open={machine !== undefined}
-      onOpenChange={(open) => {
-        if (!open) onClose()
-      }}
-    >
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>
-            {agents} working on {name}
-          </DialogTitle>
-          <DialogDescription>
-            Updating now stops {turns === 1 ? "it" : "them"}.
-            {!asks && " Or Banda updates by itself as soon as they finish."}
-          </DialogDescription>
-        </DialogHeader>
-        {working.length > 0 && (
-          <ul className="list-disc ps-5 text-ui leading-relaxed text-muted-foreground">
-            {working.map((title, i) => (
-              <li key={`${i}-${title}`}>{title}</li>
-            ))}
-          </ul>
-        )}
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="ghost"
-            className="text-destructive hover:text-destructive"
-            onClick={onNow}
-          >
-            Stop {turns === 1 ? "it" : "them"} and update
-          </Button>
-          <Button type="button" autoFocus onClick={asks ? onClose : onLater}>
-            {asks ? "Cancel" : "Update when they finish"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
 }
 
 /** Says that Banda updated `UPDATED_FOR`, unless the Person opened the
@@ -784,40 +594,19 @@ function useUpdatedFor(
   }, [updated, open, seen])
 }
 
-/** The titles of the Threads at work on host `host`, this machine's
- * where none, as its Watches list them. */
-function useWorkingOn(host: string | undefined): string[] {
-  const stores = useContext(StoresContext)
-  const select = useCallback(
-    () =>
-      Object.values(stores.hosts.get(host ?? HERE) ?? {})
-        .flat()
-        .filter((listed) => works(listed.mark))
-        .map((listed) => listed.title),
-    [stores, host]
-  )
-  return useStore(stores.items, select, sameEach)
-}
-
-/** Copies `text`, and says so a moment. */
-function Copy({ text }: { text: string }) {
+/** Copies a text, and says so a moment. */
+function useCopied(): [boolean, (text: string) => void] {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
     const timer = setTimeout(() => setCopied(false), 1500)
     return () => clearTimeout(timer)
   }, [copied])
-  return (
-    <Button
-      size="sm"
-      variant="ghost"
-      onClick={() =>
-        void navigator.clipboard.writeText(text).then(() => setCopied(true))
-      }
-    >
-      {copied ? "Copied" : "Copy"}
-    </Button>
-  )
+  return [
+    copied,
+    (text) =>
+      void navigator.clipboard.writeText(text).then(() => setCopied(true)),
+  ]
 }
 
 /** The arrow up in a circle (ADR 0072, decision 2): drawn to the share
@@ -826,27 +615,36 @@ function Copy({ text }: { text: string }) {
  * clock while the Person's Update drains for the Agents, and a check
  * once Banda updated. globals.css moves it by
  * `data-update-icon`. */
-function UpdateIcon({ worst }: { worst: Worst }) {
-  // New turns wait for the restart: the clock, as the row says Waits.
-  if (worst.kind === "waits")
-    return <ClockIcon data-update-icon="waits" className="size-4 shrink-0" />
+function UpdateIcon({
+  head,
+  dot = false,
+  className = "size-4",
+}: {
+  head: Head
+  /** Whether a version ready has its dot: on the bar. */
+  dot?: boolean
+  className?: string
+}) {
+  const { look } = head
+  if (look === "waits")
+    return (
+      <ClockIcon
+        data-update-icon="waits"
+        className={cn("shrink-0", className)}
+      />
+    )
   const around = 2 * Math.PI * 9.5
-  const share =
-    worst.kind === "downloading"
-      ? worst.share
-      : worst.kind === "looking" || worst.kind === "updating"
-        ? 0.22
-        : 1
+  const turns = look === "looking" || look === "updating"
+  const share = turns ? 0.22 : (head.share ?? 1)
   // What installs turns as what looks does.
-  const state = worst.kind === "updating" ? "looking" : worst.kind
-  const dot = worst.kind === "ready"
+  const state = turns ? "looking" : look === "ok" ? "quiet" : look
   return (
     <span className="relative inline-grid place-items-center">
       <svg
         viewBox="0 0 24 24"
         aria-hidden="true"
         data-update-icon={state}
-        className="size-4 shrink-0 overflow-visible"
+        className={cn("shrink-0 overflow-visible", className)}
         fill="none"
         stroke="currentColor"
         strokeWidth="1.9"
@@ -866,7 +664,7 @@ function UpdateIcon({ worst }: { worst: Worst }) {
         <path data-check d="m8.4 12.3 2.5 2.5 4.8-5" />
         <path data-bang d="M12 7.6v5.2M12 16.3v.1" />
       </svg>
-      {dot && (
+      {dot && look === "ready" && (
         <span
           data-update-dot
           className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-added ring-2 ring-background"

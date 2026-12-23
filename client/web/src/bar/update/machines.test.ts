@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { AppUpdate, UpdateState } from "@banda/contract/updates"
 import {
+  headOf,
+  hoverHead,
   hoverOf,
   knownOf,
   lookedOf,
@@ -9,9 +11,8 @@ import {
   newestOf,
   plainOf,
   rowOf,
-  titleOf,
+  shownOn,
   waitWords,
-  worstOf,
 } from "./machines"
 
 const now = Date.UTC(2026, 10, 12, 9, 0)
@@ -40,8 +41,6 @@ const ready: AppUpdate = {
   phase: "ready",
   version: "0.1.0-dev.642",
 }
-/** What a Banda Dev whose machines said no day and no PR knows. */
-const known = knownOf(app, [], now)
 
 describe("a machine is up to date only on the newest version found", () => {
   const on = (running: string, newest = running) =>
@@ -85,7 +84,7 @@ describe("a machine is up to date only on the newest version found", () => {
         said: { running: "0.1.0-dev.640", ...more },
       })
       const row = rowOf(machine, now, undefined, "0.1.0-dev.640")
-      return { row, worst: worstOf(app, [{ machine, row }]) }
+      return { row, head: headOf([{ machine, row }], app, now) }
     }
     const started = bar({})
     expect(started.row).toEqual({
@@ -93,16 +92,18 @@ describe("a machine is up to date only on the newest version found", () => {
       from: "dev.640",
       status: "dev.640",
     })
-    expect(started.worst).toEqual({
-      kind: "quiet",
+    expect(started.head).toMatchObject({
+      look: "quiet",
       title: "Not checked for updates yet",
     })
-    expect(bar({ off: 'machine.toml says updates = "off"' }).worst).toEqual({
-      kind: "quiet",
+    expect(
+      bar({ off: 'machine.toml says updates = "off"' }).head
+    ).toMatchObject({
+      look: "quiet",
       title: "Banda Dev's updates are off",
     })
     const looked = { looked: now, newest: "0.1.0-dev.640" }
-    expect(bar(looked).worst).toEqual({ kind: "quiet" })
+    expect(bar(looked).head).toMatchObject({ look: "ok" })
   })
 
   it("this machine stopped says Stopped, and nothing of what it last said", () => {
@@ -128,8 +129,10 @@ describe("a machine is up to date only on the newest version found", () => {
       machine,
       row: rowOf(machine, now, undefined, "0.1.0-dev.642"),
     }))
-    expect(titleOf(rows, "0.1.0-dev.642", known)).toEqual({
-      title: "Banda Dev dev.642",
+    expect(headOf(rows, app, now)).toMatchObject({
+      look: "quiet",
+      title: "Banda Dev dev.642 is out",
+      say: "devbox runs dev.640",
     })
   })
 
@@ -144,11 +147,8 @@ describe("a machine is up to date only on the newest version found", () => {
       machine,
       row: rowOf(machine, now, undefined, "0.1.0-dev.642"),
     }))
-    expect(titleOf(rows, "0.1.0-dev.642", known)).toEqual({
-      title: "Banda Dev dev.642",
-    })
-    expect(worstOf(undefined, rows)).toEqual({
-      kind: "quiet",
+    expect(headOf(rows, undefined, now)).toMatchObject({
+      look: "quiet",
       title: "Banda is stopped on this machine",
     })
     // One behind, with nothing on its way: the hover says what is out.
@@ -156,8 +156,8 @@ describe("a machine is up to date only on the newest version found", () => {
       machine: { ...machine, host: undefined },
       row: rowOf(machine, now),
     }))
-    expect(worstOf(undefined, behind)).toEqual({
-      kind: "quiet",
+    expect(headOf(behind, undefined, now)).toMatchObject({
+      look: "quiet",
       title: "Banda dev.642 is out",
     })
   })
@@ -207,7 +207,7 @@ describe("a machine's row: one word, at most one button", () => {
     expect(row.act).toBeUndefined()
   })
 
-  it("a copy waiting for Agents says so, with no button: it updates by itself", () => {
+  it("a copy waiting for Agents says so, and can stop them", () => {
     const row = rowOf(
       devbox({
         said: said({
@@ -220,10 +220,11 @@ describe("a machine's row: one word, at most one button", () => {
     expect(row).toMatchObject({
       kind: "waits",
       to: "dev.642",
-      status: "After 2 Agents",
+      status: "2 Agents",
       why: "Updates by itself once 2 Agents finish and its terminal closes.",
+      turns: 2,
+      act: "stop",
     })
-    expect(row.act).toBeUndefined()
   })
 
   it("one set to ask has its Update", () => {
@@ -333,12 +334,12 @@ describe("this machine's row holds this window's app, as its engine says it", ()
 
   it("the bar turns, and the title names the version", () => {
     const row = rowOf(with_({ ...ready, phase: "installing" }, copy), now)
-    const rows = [{ machine: here, row }]
-    expect(worstOf(ready, rows)).toEqual({
-      kind: "updating",
-      version: "dev.642",
+    expect(headOf([{ machine: here, row }], ready, now)).toEqual({
+      look: "updating",
+      title: "Updating to dev.642",
+      say: "Banda restarts by itself in a moment",
+      on: [],
     })
-    expect(titleOf(rows, undefined, known).title).toBe("Updating to dev.642")
   })
 
   it("an engine that stops with the app is asked nothing: the app's restart takes it", () => {
@@ -352,15 +353,16 @@ describe("this machine's row holds this window's app, as its engine says it", ()
     })
   })
 
-  it("an Update the engine holds for the Agents says so, with Restart now", () => {
+  it("an Update the engine holds for the Agents says so, and can stop them", () => {
     const held = with_(ready, { with_app: true, held: true })
     expect(rowOf(held, now, 2)).toEqual({
       kind: "waits",
       from: "dev.640",
       to: "dev.642",
-      status: "After 2 Agents",
+      status: "2 Agents",
       why: "Updates by itself once 2 Agents finish.",
-      act: "restart",
+      turns: 2,
+      act: "stop",
     })
     // Another machine's, by what its engine says it waits for.
     const there = devbox({
@@ -373,40 +375,45 @@ describe("this machine's row holds this window's app, as its engine says it", ()
     })
     expect(rowOf(there, now)).toMatchObject({
       kind: "waits",
-      status: "After 1 Agent",
+      status: "1 Agent",
     })
   })
 
-  it("an Update held while the engine drains offers Restart now, and the head says until when", () => {
+  it("an Update held while the engine drains says for how long new turns wait", () => {
     const drains = { ...waits, turns: 2, drains_until: now + 7.5 * MINUTE }
     const held = with_(ready, { with_app: true, held: true, waits: drains })
     const row = rowOf(held, now, 2)
-    expect(row).toEqual({
-      kind: "waits",
-      from: "dev.640",
-      to: "dev.642",
-      status: "Waits",
-      why: "Restart now stops the 2 Agents, and Banda goes on with their turns once.",
-      act: "restart",
-      restarting: "Restarting once 2 Agents finish · new turns wait 8 min",
-    })
+    expect(row).toMatchObject({ kind: "waits", act: "stop", drains: 8 })
     const rows = [{ machine: held, row }]
-    expect(worstOf(undefined, rows)).toEqual({
-      kind: "waits",
-      restarting: "Restarting once 2 Agents finish · new turns wait 8 min",
+    expect(headOf(rows, ready, now)).toMatchObject({
+      look: "waits",
+      title: "dev.642 waits for 2 Agents",
+      say: "Once they finish · new turns wait 8 min",
+      act: "stop",
+      on: rows,
     })
-    // The drain over, it cut none: it waits on, and Restart now stays.
+    // The drain over, it cut none: it waits on, and they can be stopped.
     const on = rowOf(held, now + 8 * MINUTE, 2)
-    expect(on).toMatchObject({ status: "After 2 Agents", act: "restart" })
-    expect(on.restarting).toBeUndefined()
+    expect(on).toMatchObject({ status: "2 Agents", act: "stop" })
+    expect(on.drains).toBeUndefined()
     // The engine waits for turns this window does not count too.
-    expect(rowOf(held, now + 8 * MINUTE, 0)).toMatchObject({ act: "restart" })
-    expect(rowOf(held, now, 0)).toMatchObject({ act: "restart" })
+    expect(rowOf(held, now + 8 * MINUTE, 0)).toMatchObject({ act: "stop" })
     const done = with_(ready, {
       held: true,
       waits: { ...drains, turns: 0 },
     })
     expect(rowOf(done, now, 0).act).toBeUndefined()
+  })
+
+  it("before the click the head says whom its Update would wait for", () => {
+    const there = with_(ready, { with_app: true })
+    const rows = [{ machine: there, row: rowOf(there, now, 1) }]
+    expect(headOf(rows, ready, now)).toMatchObject({
+      act: "update",
+      say: "Updates once 1 Agent finishes",
+    })
+    // The app alone restarts beside an engine that goes on: none waits.
+    expect(rowOf(with_(ready), now, 1).turns).toBeUndefined()
   })
 })
 
@@ -434,48 +441,135 @@ describe("what a copy in place waits for", () => {
   })
 })
 
-describe("the bar's icon and the title", () => {
-  const row = (machine: MachineUpdates) => ({
-    machine,
-    row: rowOf(machine, now),
+describe("the head: one line and one button over every machine", () => {
+  const listed = (more: Partial<MachineUpdates>) => {
+    const machine = devbox(more)
+    return { machine, row: rowOf(machine, now, undefined, "0.1.0-dev.642") }
+  }
+  const asks = (name: string) =>
+    listed({
+      host: name,
+      name,
+      said: said({
+        ready: "0.1.0-dev.642",
+        takes: "ask",
+        waits: { ...waits, person: true },
+      }),
+    })
+  const waiting = listed({
+    said: said({ ready: "0.1.0-dev.642", waits: { ...waits, turns: 2 } }),
   })
-  const waiting = row(
-    devbox({
-      said: said({ ready: "0.1.0-dev.642", waits: { ...waits, turns: 2 } }),
-    })
-  )
-  const failing = row(
-    devbox({
-      host: "m1pro",
-      name: "m1pro",
-      said: said({ failed: "No network" }),
-    })
-  )
-  const ok = row(devbox({ said: said({ running: "0.1.0-dev.642" }) }))
-
-  it("says the worst: failed, then ready, and no pill", () => {
-    expect(worstOf(ready, [waiting, failing])).toEqual({
-      kind: "failed",
-      name: "m1pro",
-    })
-    expect(worstOf(app, [waiting])).toEqual({
-      kind: "ready",
-      version: "dev.642",
-    })
-    expect(worstOf(app, [ok])).toEqual({ kind: "quiet" })
+  const failing = listed({
+    host: "m1pro",
+    name: "m1pro",
+    said: said({ failed: "no space left" }),
+  })
+  const ok = listed({
+    said: said({ running: "0.1.0-dev.642", looked: now - 3 * MINUTE }),
+  })
+  const away = listed({
+    host: "m1pro",
+    name: "m1pro",
+    away: true,
+    said: said(),
   })
 
-  it("the title says it in one line", () => {
-    expect(titleOf([waiting, failing], undefined, known).title).toBe(
-      "Couldn't update m1pro"
-    )
-    expect(titleOf([waiting, ok], undefined, known).title).toBe(
-      "Banda Dev dev.642 is ready"
-    )
-    expect(titleOf([ok], "0.1.0-dev.642", known)).toEqual({
+  it("one Update takes every machine that asks for it", () => {
+    const [arc, mac] = [asks("arc"), asks("mac")]
+    expect(headOf([arc, mac], app, now)).toMatchObject({
+      look: "ready",
+      title: "Banda Dev dev.642 is ready",
+      say: "Updates both machines",
+      act: "update",
+      on: [arc, mac],
+    })
+    expect(headOf([arc, ok], app, now)).toMatchObject({
+      say: "Updates arc",
+      on: [arc],
+    })
+  })
+
+  it("one that failed keeps no Update from the others, and is said once they are done", () => {
+    const arc = asks("arc")
+    expect(headOf([arc, failing], app, now)).toMatchObject({
+      act: "update",
+      on: [arc],
+    })
+    expect(headOf([ok, waiting, failing], app, now)).toMatchObject({
+      look: "failed",
+      title: "Couldn't update m1pro",
+      say: "Not enough disk space",
+      details: "no space left",
+      act: "retry",
+      on: [failing],
+    })
+  })
+
+  it("one that waits for Agents says for how many, and can stop them", () => {
+    expect(headOf([ok, waiting], app, now)).toMatchObject({
+      look: "waits",
+      title: "dev.642 waits for 2 Agents",
+      say: "Updates by itself once they finish",
+      act: "stop",
+      on: [waiting],
+    })
+  })
+
+  it("one that waits for a terminal alone offers no Update: it goes by itself", () => {
+    const terminal = listed({
+      said: said({
+        ready: "0.1.0-dev.642",
+        waits: { ...waits, terminals: 1 },
+      }),
+    })
+    expect(headOf([terminal], app, now)).toMatchObject({
+      say: "Updates by itself once its terminal closes",
+      act: "check",
+    })
+  })
+
+  it("a download says how far it is, with no button", () => {
+    const taking = listed({
+      said: said({
+        taking: { version: "0.1.0-dev.642", share: 0.5, size: 68_000_000 },
+      }),
+    })
+    const head = headOf([ok, taking], app, now)
+    expect(head).toEqual({
+      look: "downloading",
+      title: "Downloading dev.642",
+      say: "34 of 68 MB",
+      share: 0.5,
+      on: [],
+    })
+    expect(hoverHead(head)).toBe("Downloading dev.642 · 50%")
+  })
+
+  it("all up to date says the version and when they looked, or who is away", () => {
+    expect(headOf([ok], app, now)).toEqual({
+      look: "ok",
       title: "Banda Dev is up to date",
-      say: "dev.642",
+      say: "dev.642 · checked 3m ago",
+      act: "check",
+      on: [],
     })
+    expect(headOf([ok, away], app, now)).toMatchObject({
+      look: "ok",
+      say: "dev.642 · m1pro is away",
+    })
+    expect(headOf([ok], app, now, true)).toEqual({
+      look: "looking",
+      title: "Checking for updates…",
+      on: [],
+    })
+  })
+
+  it("the bar shows it with nothing to say only where the app updates itself", () => {
+    const head = headOf([ok], app, now)
+    const once = { ...app, always: undefined }
+    expect(shownOn(head, app)).toBe(true)
+    expect(shownOn(head, once)).toBe(false)
+    expect(shownOn(headOf([failing], app, now), once)).toBe(true)
   })
 
   it("the newest is the highest any machine found, one away too", () => {
@@ -503,10 +597,10 @@ describe("the bar's icon and the title", () => {
   })
 })
 
-describe("a version is said by its number, its day and its PRs (ADR 0141, decision 1)", () => {
-  // The mock's day: 1763 is out today with two PRs, after 1751.
+describe("a version is said by its number and its day (ADR 0141, decision 1)", () => {
+  // The mock's day: 1763 is out today, after 1751.
   const today = Date.UTC(2026, 11, 1, 9, 0)
-  const notes = { day: "2026-12-01", prs: [1975, 1984] }
+  const notes = { day: "2026-12-01" }
   const on = (name: string, running: string, built: string, more = {}) =>
     devbox({
       host: name === "arc" ? undefined : name,
@@ -524,43 +618,30 @@ describe("a version is said by its number, its day and its PRs (ADR 0141, decisi
       row: rowOf(machine, today, undefined, "0.1763.0"),
     }))
 
-  it("the head names the version ready, its day and its PRs under it", () => {
-    const machines = [arc, on("devbox", "0.1763.0", "2026-12-01"), mac]
+  it("a machine behind is named with what it runs, and its days are in its hover", () => {
+    const machines = [mac, on("devbox", "0.1763.0", "2026-12-01")]
     const rows = rowsOf(machines)
     const knows = knownOf(app, machines, today)
-    expect(titleOf(rows, "0.1763.0", knows)).toEqual({
-      title: "Banda Dev 1763 is ready",
-      say: "today",
-      prs: [1975, 1984],
-    })
-    // A machine behind says its number alone; the days are in its hover.
-    expect(rows[2]!.row).toMatchObject({
-      status: "1751",
-      why: "1763 is out.",
-    })
-    expect(hoverOf(rows[2]!.row, knows)).toBe("1751 · 28 Nov")
-    expect(hoverOf(rows[0]!.row, knows)).toBe("1751 · 28 Nov → 1763 · today")
-    expect(worstOf(app, [rows[2]!])).toEqual({
-      kind: "quiet",
+    expect(headOf(rows, app, today)).toMatchObject({
+      look: "quiet",
       title: "Banda Dev 1763 is out",
+      say: "mac runs 1751",
+      act: "check",
     })
+    expect(rows[0]!.row).toMatchObject({ status: "1751", why: "1763 is out." })
+    expect(hoverOf(rows[0]!.row, knows)).toBe("1751 · 28 Nov")
+    expect(hoverOf(rowsOf([arc])[0]!.row, knows)).toBe(
+      "1751 · 28 Nov → 1763 · today"
+    )
   })
 
-  it("once every machine is up to date, the line under says which version", () => {
-    const machines = [on("arc", "0.1763.0", "2026-12-01")]
-    const knows = knownOf(app, machines, today + 24 * 60 * MINUTE)
-    expect(titleOf(rowsOf(machines), "0.1763.0", knows)).toEqual({
-      title: "Banda Dev is up to date",
-      say: "1763 · 1 Dec",
-      prs: [1975, 1984],
+  it("a machine alone says which day its version came out", () => {
+    expect(headOf(rowsOf([arc]), app, today)).toMatchObject({
+      title: "Banda Dev 1763 is ready",
+      say: "Out today",
     })
-  })
-
-  it("a release whose notes say nothing shows the head without them", () => {
-    const machines = [{ ...arc, said: { ...arc.said!, notes: undefined } }]
-    expect(
-      titleOf(rowsOf(machines), "0.1763.0", knownOf(app, machines, today))
-    ).toEqual({ title: "Banda Dev 1763 is ready" })
+    const silent = { ...arc, said: { ...arc.said!, notes: undefined } }
+    expect(headOf(rowsOf([silent]), app, today).say).toBeUndefined()
   })
 
   it("a build from a checkout says Banda Local and no number", () => {
@@ -578,13 +659,11 @@ describe("a version is said by its number, its day and its PRs (ADR 0141, decisi
       const row = rowOf(here, today)
       expect(row).toMatchObject({ kind: "off", status: "Off" })
       expect(row.from).toBeUndefined()
-      const knows = knownOf(local, [here], today)
-      expect(hoverOf(row, knows)).toBeUndefined()
-      const rows = [{ machine: here, row }]
-      expect(titleOf(rows, running, knows)).toEqual({ title: "Banda Local" })
-      const ok = [{ machine: here, row: { ...row, kind: "ok" as const } }]
-      expect(titleOf(ok, running, knows)).toEqual({
-        title: "Banda Local is up to date",
+      expect(hoverOf(row, knownOf(local, [here], today))).toBeUndefined()
+      expect(headOf([{ machine: here, row }], local, today)).toMatchObject({
+        look: "quiet",
+        title: "Banda Local's updates are off",
+        say: "A checkout's build never updates itself",
       })
     }
   })

@@ -1,8 +1,7 @@
 /**
- * The update widget over every machine (ADR 0131, decision 1), as mock
- * v2's variant A draws it: a row a machine, this one holding this
- * window's app, one word or one button each, Update's question while
- * Agents work, Settings → Machines' rows,
+ * The update widget over every machine (ADR 0218): one line, a mark a
+ * machine, this one's holding this window's app, one button for them
+ * all, Settings → Machines' rows,
  * and the sidebar's other build opening it. What each engine says on
  * `updates.state` is answered here, on the page's own sockets: a
  * checkout's engine takes no update of its own. With `BANDA_E2E_SHOTS`,
@@ -129,7 +128,7 @@ async function look(page: Page, dir: string, mode: "light" | "dark") {
   )
 }
 
-test("the update widget shows every machine in a word, asks before it stops Agents, and Settings → Machines says the same", async () => {
+test("the update widget shows every machine, updates them with one button that stops no Agent, and Settings → Machines says the same", async () => {
   test.setTimeout(240_000)
   arc = newArc()
   stopArc = await arc.start()
@@ -137,7 +136,7 @@ test("the update widget shows every machine in a word, asks before it stops Agen
   put(arc.disk(folder), { "who.txt": "arc\n" })
   const project = JSON.parse(arc.banda("project", "add", folder)).ok
     .id as string
-  // Two Agents work on arc, as Update's question names them.
+  // Two Agents work on arc.
   arc.send(project, "Fix the mermaid diagram test, wait")
   arc.send(project, "Port the runner image to 26.04, wait")
   const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
@@ -163,30 +162,21 @@ test("the update widget shows every machine in a word, asks before it stops Agen
   await expect(popover.locator("[data-update-title]")).toHaveText(
     "Banda Dev 1763 is ready"
   )
-  // Under it, quietly: its day and the PRs it holds, each a link.
-  const say = popover.locator("[data-update-say]")
-  // The day is `today`, but for a run across midnight.
-  await expect(say).toHaveText(/^(today|\d+ \w+) · #1975, #1984$/)
-  await expect(say.getByRole("link", { name: "#1975" })).toHaveAttribute(
-    "href",
-    "https://github.com/0x1oceanlabs/banda/pull/1975"
+  // One Update for both, and it says whom it waits for.
+  await expect(popover.locator("[data-update-say]")).toHaveText(
+    "Updates once 2 Agents finish"
   )
-  // The keys stay on what the popover is for, not on a link.
-  await expect(say.getByRole("link").first()).not.toBeFocused()
-  // This window's app is in its machine's row: one Update.
+  const update = popover.getByRole("button", { name: "Update" })
+  await expect(update).toHaveCount(1)
+  await expect(popover.getByRole("button")).toHaveCount(1)
   await expect(popover.locator('[data-machine="window"]')).toHaveCount(0)
-  const here = popover.locator('[data-machine="here"]')
-  await expect(here).toContainText("laptop")
-  await expect(here.getByRole("button", { name: "Update" })).toBeVisible()
+  await expect(popover.locator('[data-machine="here"]')).toContainText("laptop")
   const there = popover.locator('[data-machine="arc"]')
   // A row's hover has the days of what it runs and goes to.
   await expect(there.getByText("arc", { exact: true })).toHaveAttribute(
     "title",
     /^1751 · 28 Nov( 2026)? → 1763 · (today|\d+ \w+)$/
   )
-  await expect(there.getByRole("button", { name: "Update" })).toBeVisible()
-  await expect(popover).toContainText("Checked 3m ago")
-  await expect(popover.getByRole("button", { name: "Check now" })).toBeVisible()
   await expect(popover).not.toContainText("Restart")
   await expect(popover).not.toContainText("New in")
 
@@ -210,18 +200,17 @@ test("the update widget shows every machine in a word, asks before it stops Agen
     }
   }
 
-  // Update while Agents work there asks once; arc takes nothing by
-  // itself, so waiting is a Cancel, where the keys are.
+  // One call a machine, and none stops an Agent.
   await page.setViewportSize({ width: 1440, height: 900 })
-  await there.getByRole("button", { name: "Update" }).click()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog).toContainText("2 Agents are working on arc")
-  await expect(dialog).toContainText("Updating now stops them.")
-  await expect(dialog).toContainText("Fix the mermaid diagram test")
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused()
-  await take("update-1440-light")
-  await dialog.getByRole("button", { name: "Stop them and update" }).click()
-  await expect.poll(() => asked).toEqual([{ machine: "arc", force: true }])
+  await update.click()
+  await expect
+    .poll(() => asked)
+    .toEqual([
+      { machine: "laptop", wait: true },
+      { machine: "arc", wait: true },
+    ])
+  await expect(page.getByRole("dialog", { name: /working/ })).toHaveCount(0)
+  await take("updating-1440-light")
   await page.keyboard.press("Escape")
 
   // Settings → Machines: the same line, and the setting.
@@ -313,9 +302,6 @@ test("a Pane on arc, of another build with a newer Banda in place, says so and o
   await shot(page, "update-arc-pill")
   await pill.getByRole("button", { name: "Update arc" }).click()
   const popover = page.locator("[data-slot=popover-content]")
-  await expect(
-    popover
-      .locator('[data-machine="arc"]')
-      .getByRole("button", { name: "Update" })
-  ).toBeVisible()
+  await expect(popover.locator('[data-machine="arc"]')).toBeVisible()
+  await expect(popover.getByRole("button", { name: "Update" })).toBeVisible()
 })

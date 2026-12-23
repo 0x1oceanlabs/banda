@@ -36,16 +36,18 @@ test("Banda's update shows on the bar as it downloads, is ready, or cannot insta
   tell(window, { ...coming, share: 0.38 })
   await expect(downloading).toHaveAccessibleName("Downloading dev.66 · 38%")
   tell(window, { ...coming, share: 0.38, down: 11_800_000, size: 31_000_000 })
-  // Its machine's row says how far (ADR 0131): no row of its own.
+  // The head says how far, with no button; a machine alone has no row.
   await downloading.click()
   const popover = page.locator("[data-slot=popover-content]")
-  const here = popover.locator('[data-machine="here"]')
-  await expect(here).toContainText("12 of 31 MB")
-  await expect(popover.locator('[data-machine="window"]')).toHaveCount(0)
+  const say = popover.locator("[data-update-say]")
+  await expect(say).toHaveText("12 of 31 MB")
+  await expect(popover.getByRole("progressbar")).toBeVisible()
+  await expect(popover.getByRole("button")).toHaveCount(0)
+  await expect(popover.locator("[data-machine]")).toHaveCount(0)
   await page.keyboard.press("Escape")
 
-  // Ready, while a Thread works: the bar has its icon alone, and its
-  // machine's row one Update. No notes (ADR 0131).
+  // Ready, while a Thread works: the bar has its icon alone, and the
+  // popover one Update. No notes (ADR 0131).
   await composer.fill("slow please")
   await composer.press("Enter")
   tell(window, { ...known, phase: "ready", version: "0.1.0-dev.66" })
@@ -55,13 +57,13 @@ test("Banda's update shows on the bar as it downloads, is ready, or cannot insta
   await expect(popover.locator("[data-update-title]")).toHaveText(
     "Banda Dev dev.66 is ready"
   )
-  await expect(here.getByRole("button", { name: "Update" })).toBeVisible()
+  await expect(popover.getByRole("button", { name: "Update" })).toBeVisible()
   await page.screenshot({ path: "test-results/8-update-ready.png" })
   await page.keyboard.press("Escape")
   await expect(popover).toBeHidden()
 
   // Failed: the icon goes red, and the words are the Person's; the
-  // program's own stay behind Details.
+  // program's own are in the line's hover.
   tell(window, {
     ...known,
     phase: "failed",
@@ -69,12 +71,9 @@ test("Banda's update shows on the bar as it downloads, is ready, or cannot insta
   })
   const failed = page.getByRole("button", { name: /^Couldn't update/ })
   await failed.click()
-  await expect(here).toContainText(
-    "Banda may not write where it keeps its copy."
-  )
-  await expect(here).not.toContainText("/opt")
-  await here.getByRole("button", { name: "Details" }).click()
-  await expect(here).toContainText("EACCES: Banda cannot write /opt")
+  await expect(say).toHaveText("Banda may not write where it keeps its copy")
+  await expect(popover).not.toContainText("/opt")
+  await expect(say).toHaveAttribute("title", "EACCES: Banda cannot write /opt")
   await page.keyboard.press("Escape")
   tell(window, { ...known, phase: "none" })
   await expect(failed).toBeHidden()
@@ -118,19 +117,17 @@ test("the widget stays on the bar with nothing to say, and Check now asks the en
     page.locator('[data-update="downloading"]')
   ).toHaveAccessibleName("Downloading dev.104 · 38%")
 
-  // One that could not says why in words on its machine's row, with Try
-  // again; never at the foot, nor on the bar.
+  // One that could not says why in words, with Try again.
   tell(window, {
     ...known,
     phase: "failed",
     why: "net::ERR_INTERNET_DISCONNECTED",
   })
   await widget.click()
-  const here = popover.locator('[data-machine="here"]')
-  await expect(here).toContainText(
+  await expect(popover).toContainText(
     "Couldn't reach the releases. Check the connection."
   )
-  await expect(here.getByRole("button", { name: "Try again" })).toBeVisible()
+  await expect(popover.getByRole("button", { name: "Try again" })).toBeVisible()
 })
 
 test("on macOS the widget says a version is out, with its brew command (ADR 0033, decision 6)", async () => {
@@ -155,7 +152,7 @@ test("on macOS the widget says a version is out, with its brew command (ADR 0033
   await expect(
     popover.getByRole("button", { name: "Update", exact: true })
   ).toHaveCount(0)
-  await popover.getByRole("button", { name: "Copy" }).click()
+  await popover.getByRole("button", { name: "Copy command" }).click()
   await expect(popover.getByRole("button", { name: "Copied" })).toBeVisible()
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(
     command
@@ -177,58 +174,49 @@ test("Update is one call: the engine holds it for the Agents its restart would s
   const { composer } = await cardTask(window)
 
   // A Thread works, on an engine that stops with the window, as a
-  // checkout's does and Windows': Update asks first, and waiting is the
-  // default. The engine holds it and drains for the Agent: the bar's
-  // clock and the head say until when, the row offers Restart now, and
-  // nothing asks the app (#2886, mock A).
+  // checkout's does and Windows': the head says so before the click, and
+  // Update stops nothing. The engine holds it and drains for the Agent:
+  // the bar's clock and the head say it, the button stops the Agent, and
+  // nothing asks the app (ADR 0218).
   await composer.fill("wait please")
   await composer.press("Enter")
   tell(window, ready)
   await page.getByRole("button", { name: "Banda 1763 is ready" }).click()
   const popover = page.locator("[data-slot=popover-content]")
-  const here = popover.locator('[data-machine="here"]')
-  await here.getByRole("button", { name: "Update" }).click()
-  await expect(page.getByRole("dialog")).toContainText("An Agent is working")
-  await page.getByRole("button", { name: "Update when they finish" }).click()
-  await expect(here).toContainText("Waits")
-  await expect(here).toContainText("Restart now stops the Agent")
-  await expect(here.getByRole("button", { name: "Restart now" })).toBeVisible()
-  await expect(here.getByRole("button", { name: "Update" })).toBeHidden()
-  await expect(popover.locator("[data-update-say]")).toHaveText(
-    /^Restarting once its Agent finishes · new turns wait \d+ min/
-  )
+  const title = popover.locator("[data-update-title]")
+  const say = popover.locator("[data-update-say]")
+  await expect(say).toHaveText("Updates once 1 Agent finishes")
+  await popover.getByRole("button", { name: "Update", exact: true }).click()
+  await expect(title).toHaveText("1763 waits for 1 Agent")
+  await expect(say).toHaveText(/^Once it finishes · new turns wait \d+ min$/)
+  await expect(
+    popover.getByRole("button", { name: "Stop it and update" })
+  ).toBeVisible()
+  await expect(popover.getByRole("button")).toHaveCount(1)
   expect(state()).toMatchObject({ held: true })
   expect(state().wants_app).toBeUndefined()
   await page.screenshot({ path: "test-results/8-update-held.png" })
 
   // The window loads again: the wait is the engine's, and still there.
   await page.reload()
-  await page
-    .getByRole("button", { name: /^Restarting once its Agent finishes/ })
-    .click()
-  await expect(here).toContainText("Waits")
+  await page.getByRole("button", { name: "1763 waits for 1 Agent" }).click()
+  await expect(title).toHaveText("1763 waits for 1 Agent")
   await page.keyboard.press("Escape")
 
   // The Agent is done: the engine asks the app to restart, by itself.
-  await page.getByRole("button", { name: "Stop" }).click()
+  await page.getByRole("button", { name: "Stop", exact: true }).click()
   await expect.poll(() => state().wants_app ?? 0).toBeGreaterThan(Date.now())
   expect(state().held).toBeFalsy()
 
-  // The app says each step, and its row says it, with no button, while
-  // nothing looks.
+  // While the app installs and restarts, there is no button.
   tell(window, { ...ready, phase: "installing" })
   await page.getByRole("button", { name: "Updating to 1763" }).click()
-  await expect(here).toContainText("Installing")
-  await expect(
-    popover.getByRole("button", { name: "Check now" })
-  ).toBeDisabled()
+  await expect(say).toHaveText("Banda restarts by itself in a moment")
+  await expect(popover.getByRole("button")).toHaveCount(0)
   // An app that installs is asked no more.
   expect(state().wants_app).toBeUndefined()
   tell(window, { ...ready, phase: "restarting" })
-  await expect(here).toContainText("Restarting")
-  await expect(popover.locator("[data-update-title]")).toHaveText(
-    "Updating to 1763"
-  )
+  await expect(title).toHaveText("Updating to 1763")
   await page.screenshot({ path: "test-results/8-update-restarting.png" })
   await page.keyboard.press("Escape")
 
@@ -242,7 +230,7 @@ test("Update is one call: the engine holds it for the Agents its restart would s
   const updated = page.getByRole("button", { name: "Updated to 1763" })
   await expect(updated).toHaveText("")
   await updated.click()
-  await expect(popover).toContainText("Updated just now.")
+  await expect(title).toHaveText("Updated to 1763")
   await page.screenshot({ path: "test-results/8-update-updated.png" })
   // Closed, it was seen: this window says no more of it.
   await page.keyboard.press("Escape")
