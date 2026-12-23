@@ -1,10 +1,10 @@
 //! A Thread's latest turn that began, and when the Thread came to rest
 //! after it, as `agents_turns` and its lanes' tables keep it.
 
-use super::{word, word_of};
+use super::{unended, word, word_of};
 use crate::model::{LatestTurn, ThreadId, TurnId, TurnState};
 use banda_kernel::Error;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 /// Whether a row of `agents_turns`, named `turn` in the query, was stopped
 /// as it waited, as SQL: it never ran, and stands before every turn that
@@ -73,4 +73,55 @@ pub fn set_calls_from(sql: &Connection, turn: TurnId, at: i64) -> Result<(), Err
         params![turn, at],
     )?;
     Ok(())
+}
+
+/// Where `turn` stands among `thread`'s turns, if it is one of them and
+/// it ended: what a Person's seen may name (ADR 0096, decision 2). In the
+/// order the latest is found by: one stopped as it waited is before any
+/// that ran ([`never_ran`]).
+pub fn ended_turn(
+    sql: &Connection,
+    thread: ThreadId,
+    turn: TurnId,
+) -> Result<Option<(bool, i64)>, Error> {
+    let [queued, running, withdrawn] = unended();
+    Ok(sql
+        .query_row(
+            &format!(
+                "SELECT NOT {}, rowid FROM agents_turns
+                 WHERE id = ?2 AND thread = ?1 AND state NOT IN (?3, ?4, ?5)",
+                never_ran("agents_turns")
+            ),
+            params![thread, turn, queued, running, withdrawn],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
+}
+
+/// What `read` makes of `column` of the Thread's latest turn that ended, if
+/// one did. One query, so what the list says that turn changed and what a
+/// Person's seen names are always the same turn.
+pub(super) fn of_latest_ended<T>(
+    sql: &Connection,
+    thread: ThreadId,
+    column: &str,
+    read: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
+) -> Result<Option<T>, Error> {
+    let [queued, running, withdrawn] = unended();
+    Ok(sql
+        .query_row(
+            &format!(
+                "SELECT {column} FROM agents_turns WHERE thread = ?1 AND state NOT IN (?2, ?3, ?4)
+                 ORDER BY {}, rowid DESC LIMIT 1",
+                never_ran("agents_turns")
+            ),
+            params![thread, queued, running, withdrawn],
+            read,
+        )
+        .optional()?)
+}
+
+/// The Thread's latest turn that ended, if one did.
+pub fn latest_ended(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
+    of_latest_ended(sql, thread, "id", |row| row.get(0))
 }
