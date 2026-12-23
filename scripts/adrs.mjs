@@ -11,7 +11,6 @@
 // It calls GitHub with `gh`, and refuses nothing where GitHub says nothing.
 import { execFileSync } from "node:child_process"
 import { readdirSync, readFileSync } from "node:fs"
-import { pathToFileURL } from "node:url"
 
 /** The number of the ADR at `path`, if it is one. */
 const numbered = (path) => path.match(/^docs\/adr\/(\d{4})-.*\.md$/)?.[1]
@@ -20,17 +19,18 @@ const numbered = (path) => path.match(/^docs\/adr\/(\d{4})-.*\.md$/)?.[1]
  * another of `pulls`, the open ones, adds too. The PR opened later gives
  * way, whichever run looks, so never both: it gets an error, the older one
  * a warning, as the later one's run may be over. The same file in both is
- * one ADR, as where a PR takes another's place. `kept` are docs/adr's. */
+ * one ADR, as where a PR takes another's place. `kept` are docs/adr's, this
+ * PR's among them. */
 export function clashes(me, added, pulls, kept) {
   const others = pulls
     .filter(({ number }) => number !== me)
     .sort((a, b) => a.number - b.number)
-  const taken = [...kept, ...added, ...others.flatMap((pull) => pull.added)]
+  const taken = [...kept, ...others.flatMap((pull) => pull.files)]
   let next = Math.max(...taken.map((path) => Number(numbered(path) ?? 0)))
   return added.flatMap((path) => {
     const number = numbered(path)
     const same = (each) => each !== path && numbered(each) === number
-    const other = others.find((pull) => number && pull.added.some(same))
+    const other = others.find((pull) => pull.files.some(same))
     if (!other) return []
     if (other.number > me)
       return `::warning file=${path}::#${other.number}, opened after this PR, adds an ADR ${number} too. Its next run tells it to renumber; if it is in the merge queue already, renumber yours.`
@@ -39,44 +39,29 @@ export function clashes(me, added, pulls, kept) {
   })
 }
 
-/** The PRs open to main, each with the files it adds. Not a fork's, which
- * never reaches the queue (ADR 0038, decision 4) and could take every
- * number. A PR's first hundred files are read: of a longer one the queue
- * may still be the first to hear. */
+/** The PRs open to main, each with the files it changes: one it does not
+ * add is on main, and clashes with none here. Not a fork's, which never
+ * reaches the queue (ADR 0038, decision 4) and could take every number.
+ * Of a PR of over a hundred files the queue may still be the first to
+ * hear. */
 function open() {
-  const [owner, name] = process.env.GITHUB_REPOSITORY.split("/")
-  const query = `query($owner: String!, $name: String!) {
-    repository(owner: $owner, name: $name) {
-      pullRequests(states: OPEN, baseRefName: "main", first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
-        nodes {
-          number
-          isCrossRepository
-          files(first: 100) { nodes { path changeType } }
-        }
-      }
-    }
-  }`
   const said = execFileSync(
     "gh",
     [
-      ...["api", "graphql", "-f", `query=${query}`],
-      ...["-f", `owner=${owner}`, "-f", `name=${name}`],
+      ...["pr", "list", "--base", "main", "--limit", "100"],
+      ...["--json", "number,isCrossRepository,files"],
     ],
     { encoding: "utf8", timeout: 60_000 }
   )
   return JSON.parse(said)
-    .data.repository.pullRequests.nodes.filter(
-      (pull) => !pull.isCrossRepository
-    )
+    .filter((pull) => !pull.isCrossRepository)
     .map(({ number, files }) => ({
       number,
-      added: (files?.nodes ?? [])
-        .filter(({ changeType }) => /^(ADDED|RENAMED)$/.test(changeType))
-        .map(({ path }) => path),
+      files: files.map(({ path }) => path),
     }))
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
   const added = readFileSync(0, "utf8").split("\n").filter(numbered)
   if (added.length > 0) {
     let pulls = []
