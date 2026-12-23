@@ -1537,7 +1537,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/base/src/refusal", 20),
     ("kernel/src/access", 34),
     ("kernel/src/api", 14),
-    ("kernel/src/apps", 7),
+    ("kernel/src/apps", 4),
     ("kernel/src/backup", 29),
     ("kernel/src/copies", 32),
     ("kernel/src/cursors", 8),

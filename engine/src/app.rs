@@ -118,6 +118,7 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
                 "id": app.id,
                 "version": app.version,
                 "tools": tools,
+                "events": app.events,
                 "steps": app.migrations.len(),
             });
             crate::say!("{read}");

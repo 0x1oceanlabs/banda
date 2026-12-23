@@ -81,6 +81,12 @@ fn is(kind: &str, value: &Value) -> bool {
     }
 }
 
+/// The JSON Schema type of `value`: the narrowest, so 2 is an integer.
+pub(crate) fn kind(value: &Value) -> &'static str {
+    let kinds = ["null", "boolean", "integer", "number", "string", "array"];
+    (kinds.into_iter().find(|kind| is(kind, value))).unwrap_or("object")
+}
+
 /// What `value` is, in JSON Schema's words.
 fn named(value: &Value) -> &'static str {
     match value {

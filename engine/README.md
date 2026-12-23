@@ -352,8 +352,13 @@ same PR.
   until a new one has its row (#3402).
   A call by
   a name a tool had (`was`) runs that tool, unless another has the name
-  now (ADR 0138, decision 5). It adds `skill`,
-  which it answers itself from the Banda skill. Its
+  now (ADR 0138, decision 5). It adds two it answers itself: `skill`,
+  from the Banda skill, and, among the seldom, `follow`, a page of the
+  Project's log (`src/mcp/follow.rs`): what `banda follow` prints under
+  the same pass, by the same subscription, so who is told which event is
+  the kernel's one rule. It ends where the engine says it caught up
+  (`passed`), or at 200 events or 40 KB, and says the place to go on
+  from. Its
   `instructions` are the skill's brief, its core's sections marked for it
   (`<!-- brief -->` in `platform/skill/SKILL.md`, ADR 0165), under
   the 4,096 characters Claude Code keeps of them; the core and its topics

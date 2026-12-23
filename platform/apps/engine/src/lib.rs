@@ -1,9 +1,9 @@
 //! The apps module: the Apps on this machine.
 //!
 //! - `apps.describe` answers every App and platform part this engine
-//!   runs, each with its methods (ADR 0082, decision 2): Banda's own, as
-//!   the engine's scan of their manifests found them, then the installed
-//!   Apps it serves. The engine's `welcome` lists the same Apps by their
+//!   runs, each with its methods and its events (ADR 0082, decision 2):
+//!   Banda's own, as the engine's scan of their manifests found them, then
+//!   the installed Apps it serves; `apps.app` answers one of them. The engine's `welcome` lists the same Apps by their
 //!   versions, and its stream `machine.apps` says the list again as it
 //!   changes.
 //! - `apps.install` installs an App from a folder, which a Person's Agent
@@ -29,9 +29,11 @@
 //! then kept, in that order: the engine runs no copy it did not take, and
 //! one it refused leaves the App as it ran.
 
+pub mod described;
 mod fact;
 mod fetched;
 pub use fetched::is_address;
+mod fits;
 pub mod folder;
 pub mod installed;
 pub mod new;
@@ -43,10 +45,11 @@ pub mod tree;
 mod worker;
 
 use banda_kernel::{
-    App, AppMethods, Call, Code, Kind, Module, Nothing, ProjectId, Reach, Refusal, Registry, Right,
-    Scope, Stream, TurnedOff, now_ms,
+    App, Call, Code, Kind, Module, Nothing, ProjectId, Reach, Refusal, Registry, Right, Scope,
+    Stream, Tool, TurnedOff, now_ms,
 };
 use banda_system::host::Node;
+use described::AppMethods;
 use fact::Fact;
 use folder::{Address, Folder};
 use installed::{Given, Install as Kept, Installed, InstalledFrom, Repository};
@@ -366,6 +369,14 @@ pub struct Remove {
     pub id: String,
 }
 
+/// Which App of this machine is asked about.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "apps/")]
+pub struct Which {
+    /// Its id, as `clients`, which its tools' names begin with.
+    pub id: String,
+}
+
 /// The App to export, and the Project whose data of it.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "apps/")]
@@ -441,8 +452,14 @@ banda_kernel::methods! {
         /// id, its version, the major of the App API it is written to, and
         /// the methods its engine part gives, `<id>.<name>`, each with its
         /// kind, the right it needs, whether it reads or acts, and what it
-        /// does.
+        /// does; and the events one from a folder says, each with what
+        /// happened, its major, the JSON Schema of its payload and whether
+        /// it is published.
         call describe(Nothing) -> Vec<AppMethods>, Read, pass;
+        /// One App of this machine: its methods, and the events it says of
+        /// what happened in it, each with its payload's JSON Schema. The
+        /// Project's log holds an event as its App's, by its name.
+        call app(Which) -> AppMethods, Read, tool "describe_app", seldom;
         /// The Apps installed on this machine from a folder, by id: each
         /// with its version, where it was installed from and when, and
         /// whether this engine serves that version.
@@ -563,6 +580,7 @@ impl Apps {
                 api: app.api,
             },
             methods: served::described(&app, &tools),
+            events: app.events.clone(),
         };
         let turns = {
             let mut turns = self.serving.turns.lock().unwrap();
@@ -646,49 +664,21 @@ impl Apps {
         }
     }
 
-    /// Refuses an App whose id one of Banda's own has, or whose tools
-    /// another App that runs has, in words for its author, before
-    /// anything is copied; and an installed App that would stop the
-    /// engine's start. The kernel holds the same as it takes one. An
-    /// installed App is installed again over itself. `listed` are the
-    /// tools its MCP server said, once it was asked.
-    fn fits(&self, app: &Folder, listed: &[Listed]) -> Result<(), Refusal> {
-        if self.own.iter().any(|run| run.app.id == app.id) {
-            return Err(Refusal::conflict(format!(
-                "The id {} is taken on this machine: pick another in app.toml.",
-                app.id
-            )));
-        }
-        let served = self.serving.apps.lock().unwrap();
-        let tools: Vec<&str> = (self.own.iter().chain(served.iter()))
-            .filter(|run| run.app.id != app.id)
-            .flat_map(|run| run.methods.iter().filter_map(|method| method.tool))
-            .collect();
-        for tool in served::tools(app, listed) {
-            let taken = tools.contains(&tool.name.as_str());
-            // The tool Banda gives an App for its screens is no method of
-            // the folder's to rename.
-            if taken
-                && tool.method == format!("{}.{}", app.id, screen::METHOD)
-                && app.reads_screens()
-            {
-                return Err(Refusal::conflict(format!(
-                    "An Agent's tool is named {} already, and Banda names the tool that reads this App's screens so: pick another id in app.toml.",
-                    tool.name
-                )));
-            }
-            if taken {
-                return Err(Refusal::conflict(format!(
-                    "An Agent's tool is named {} already: name the method {} otherwise, or give it \"tool\": false.",
-                    tool.name, tool.method
-                )));
-            }
-        }
-        Ok(())
-    }
-
     async fn describe(&self, _: Call, _: Nothing) -> Result<Vec<AppMethods>, Refusal> {
         Ok(self.runs())
+    }
+
+    async fn app(&self, _: Call, which: Which) -> Result<AppMethods, Refusal> {
+        let mut runs = self.runs();
+        let at = runs.iter().position(|run| run.app.id == which.id);
+        at.map(|at| runs.swap_remove(at)).ok_or_else(|| {
+            let ids: Vec<&str> = runs.iter().map(|run| run.app.id.as_str()).collect();
+            Refusal::not_found(format!(
+                "This machine runs no App {:?}. It runs {}.",
+                which.id,
+                ids.join(", ")
+            ))
+        })
     }
 
     async fn installed(&self, _: Call, _: Nothing) -> Result<Vec<InstalledApp>, Refusal> {
@@ -761,8 +751,7 @@ impl Apps {
             // Its steps are tried as an install tries them; none of its
             // code runs.
             let app = Folder::check(&path)?;
-            apps.fits(&app, &[])?;
-            let installed = apps.installed.get(&app.id).ok();
+            let installed = apps.replaces(&app)?;
             let (settings, web) = apps.given(&app);
             Ok::<_, Refusal>(Looked {
                 site: app.web.is_some(),
@@ -849,7 +838,7 @@ impl Apps {
         let (apps, at, walled) = (self.clone(), from.at, call.wall().is_some());
         let staged = tokio::task::spawn_blocking(move || {
             let app = Folder::read(&source)?;
-            apps.fits(&app, &[])?;
+            apps.replaces(&app)?;
             let settings = given_all(&app, apps.installed.settings(&app.id), given, walled)?;
             // Its steps are tried before anything is copied, so a step
             // that fails leaves the App installed before as it runs.
@@ -971,6 +960,10 @@ impl Module for Apps {
 
     fn right(&self, method: &str) -> Option<Right> {
         Self::method_right(method)
+    }
+
+    fn tools(&self) -> Vec<Tool> {
+        Self::method_tools(self.name())
     }
 
     fn kind(&self, method: &str) -> Option<Kind> {

@@ -32,7 +32,8 @@ agents.told	nothing: the words a Task's session was told only to one who works h
 agents.touching	the files the Project's Tasks read and write now	-
 agents.visual	a Visual of a Task	-
 agents.visual_link	a token for a Visual's page	-
-apps.describe	the methods of this machine's Apps	-
+apps.app	the methods and the events of one of this machine's Apps	-
+apps.describe	the methods and the events of this machine's Apps	-
 apps.installed	the Apps installed, without the values of their secret settings	-
 browser.following	the Project's tabs on this machine, by address and title; one handed to a Person only to one who works here	apps/browser/engine/tests/machine/mod.rs::one_who_only_looks_sees_an_agents_tab_but_not_one_handed_to_a_person
 browser.setup	how this machine's browser is set up	-

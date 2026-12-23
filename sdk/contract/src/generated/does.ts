@@ -240,6 +240,7 @@ export const DOES = {
   "terminal.calls": "read",
   "terminal.seen": "act",
   "apps.describe": "read",
+  "apps.app": "read",
   "apps.installed": "read",
   "apps.look": "read",
   "apps.install": "act",
