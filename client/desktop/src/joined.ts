@@ -114,29 +114,30 @@ const NamedKept = Schema.fromJsonString(Schema.Record(Schema.String, Given))
  * comes or goes, and as main or the engine starts again. */
 export type Named = Map<string, typeof Given.Type>
 
-/** The file of those names, beside the host keys'; none for a run with
- * no file. */
-const namesFile = ({ proved }: Run) =>
-  proved && join(dirname(proved), "host-names.json")
+/** The file of those names, beside that of the host keys (`proved`). */
+const namesBy = (proved: string) => join(dirname(proved), "host-names.json")
 
-/** The names kept: none where the file does not read. */
-function namedKept(run: Run): Named {
-  const file = namesFile(run)
-  if (!file) return run.namedHere
+/** The names kept beside `proved`, as main starts: none with no file, or
+ * where it does not read. */
+export function namedBy(proved: string | undefined): Named {
+  if (proved === undefined) return new Map()
   try {
-    const kept = Schema.decodeUnknownSync(NamedKept)(readFileSync(file, "utf8"))
+    const kept = Schema.decodeUnknownSync(NamedKept)(
+      readFileSync(namesBy(proved), "utf8")
+    )
     return new Map(Object.entries(kept))
   } catch {
     return new Map()
   }
 }
 
-/** Keeps `named`, where it says other names than were kept. One not
- * written is said, and the run goes on. */
-function keepNamed(run: Run, named: Named): void {
-  const file = namesFile(run)
-  const now = Object.fromEntries(named)
-  if (!file || sameData(now, Object.fromEntries(namedKept(run)))) return
+/** Keeps the run's names in that file, where it says others. Not written,
+ * that is said, and they hold for this run. */
+function keepNamed({ proved, namedHere }: Run): void {
+  if (proved === undefined) return
+  const now = Object.fromEntries(namedHere)
+  if (sameData(now, Object.fromEntries(namedBy(proved)))) return
+  const file = namesBy(proved)
   try {
     writeWhole(file, `${JSON.stringify(now, null, 2)}\n`, 0o600)
   } catch (error) {
@@ -156,7 +157,7 @@ export function joinedOf(
   const handedAs = new Map<string, Door>()
   // None handed is an engine that starts again too: it lets go of no name.
   if (handed.length === 0) return { hosts: [...file], handedAs }
-  const named = namedKept(run)
+  const named = run.namedHere
   const proved = provedKept(run)
   const last = provedLast(proved)
   const rowOf = ({ door, handed: at }: Listed) =>
@@ -193,7 +194,7 @@ export function joinedOf(
     if (at) handedAs.set(as, at)
     return [{ ...one, name: as }]
   })
-  keepNamed(run, named)
+  keepNamed(run)
   const rows = file.map((row) => {
     const at = handedAs.get(row.name)
     return at ? { ...row, handed: at } : row
