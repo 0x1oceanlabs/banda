@@ -9,12 +9,15 @@ import { focusedTile } from "../pane"
 type KeysHeld = {
   held: (entry: string) => boolean
   subscribe: (listener: () => void) => () => void
+  /** A popup opens (#5228); gives what it calls as it closes. */
+  popup: () => () => void
   returnTo: (before: HTMLElement | null) => HTMLElement | null
 }
 
 export const KeysHeldContext = createContext<KeysHeld>({
   held: () => false,
   subscribe: () => () => {},
+  popup: () => () => {},
   returnTo: (before) => before ?? focusedTile(),
 })
 

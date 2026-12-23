@@ -133,11 +133,16 @@ export class Stack {
   #home: Place | undefined
   /** Whether a Pane's tile has had the keys since the Window started. */
   #paneHad = false
-  /** Whether a part over the Panes took the keys before any Pane had them. */
+  /** How many popups of Banda UI are open (`popup`). */
+  #popups = 0
+  /** Whether a part over the Panes took the keys before any Pane had them,
+   * until one has. */
   #over = false
   /** The Pane that is only seen again (`seeAgain`), until a Pane has the
    * keys or the list comes back over it. */
   #seenAgain: string | undefined
+  /** The first Pane in front under a popup, until a Pane has the keys. */
+  #under: string | undefined
   /** Who hears `held` change. */
   #told = new Set<() => void>()
 
@@ -176,20 +181,41 @@ export class Stack {
     }
   }
 
+  /** A popover or a menu of Banda UI opens, which closes itself and gives
+   * the keys back itself: the stack only leaves it them (`held`). Gives
+   * what it calls as it closes: the focus may be nowhere then, as after a
+   * pick in the small Inbox, and no focus event says so (#5228). */
+  readonly popup = (): (() => void) => {
+    this.#popups++
+    this.#tell()
+    return () => {
+      this.#popups--
+      // Once it is off the page, if it goes while open.
+      queueMicrotask(() => this.#tell())
+    }
+  }
+
   /** Whether the Panes leave the keys alone (#4563): a part the Person
-   * opens over them, as Settings or a menu, came with the keys before any
+   * opens over them, as Settings, or a popup came with the keys before any
    * Pane had them since the Window started, and it shows still, or the
    * keys went from it to a field elsewhere than in a Pane, as the
    * Sidebar's search. The Pane in front, drawn after it, as a Task of
    * another machine is, takes them once they come back to it.
    *
-   * So does the Pane `entry` that is only seen again (`seeAgain`): another,
-   * which the Person asks for, as a new Task, takes them. */
+   * So does the Pane `entry` that is only seen again (`seeAgain`), and the
+   * first Pane in front under a popup: once that closes, it takes the keys
+   * if they are nowhere, and leaves them where the popup led, as the small
+   * Inbox to the Sidebar's list. Another, which the Person asks for, as a
+   * new Task, takes them. */
   held(entry: string): boolean {
-    if (entry !== this.#seenAgain && (this.#paneHad || !this.#over))
-      return false
+    const popup = !this.#paneHad && this.#popups > 0
+    // Each Pane asks again once it is drawn, the first one in front too.
+    if (popup) this.#under ??= tileInFront()?.dataset.tile
+    const first = entry === this.#under || (popup && this.#under === undefined)
+    if (entry !== this.#seenAgain && !this.#over && !first) return false
     const at = focusNow()
     return (
+      (first && (popup || at?.closest("[data-closed]") === null)) ||
       this.#covers() ||
       (at !== null && at.matches(FIELDS) && at.closest(PART) === null)
     )
@@ -356,11 +382,12 @@ export class Stack {
     if (part) this.#places.set(part, place)
     else if (staysAt(target)) this.#home = place
     // While a Pane leaves them alone, where they go may hold or free it.
-    const holds =
-      this.#seenAgain !== undefined || (!this.#paneHad && this.#over)
+    const holds = this.#seenAgain !== undefined || !this.#paneHad
     if (target.closest("[data-tile]")) {
       this.#paneHad = true
+      this.#over = false
       this.#seenAgain = undefined
+      this.#under = undefined
     }
     if (holds) this.#tell()
   }

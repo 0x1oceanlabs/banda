@@ -19,6 +19,7 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
+  answersLate,
   call,
   draftTask,
   GLASS,
@@ -199,6 +200,57 @@ test("a click on the counts opens the small inbox under them: Your turn alone in
   await focusIs(page, "pane")
   // Seen, it is no longer the Person's turn.
   await expect(count).toHaveAccessibleName("1 done · 1 at work")
+})
+
+/** Loads the page with the sidebar hidden, and opens the small inbox
+ * before the card's Panes are known, as just after a start: the card is
+ * drawn under it. */
+async function openEarly(): Promise<Locator> {
+  window = await startWindow()
+  const { page } = window
+  await draftTask(window)
+  for (const text of ["call one", "wait one"]) await send(window, text)
+  await hide(page)
+  await expect(countOf(page)).toHaveAccessibleName("1 done · 1 at work")
+  const late = await answersLate(page, "workspaces.list")
+  await page.reload()
+  const inbox = inboxOf(page)
+  await countOf(page).click()
+  await expect(inbox.getByRole("listbox")).toBeFocused()
+  await expect.poll(late.held).toBeGreaterThan(0)
+  await expect(page.locator("[data-tile]")).toHaveCount(0)
+  late.release()
+  await expect(
+    page.locator('[data-next-card] [data-tile][data-focused="true"]')
+  ).toBeAttached()
+  await page.waitForTimeout(300)
+  await expect(inbox).toBeVisible()
+  await focusIs(page, "inbox")
+  return inbox
+}
+
+test("the small inbox opened before the card is drawn, as just after a start, stays and keeps the keys; the card takes them once it goes (#5228)", async () => {
+  const inbox = await openEarly()
+  await window.page.keyboard.press("Escape")
+  await expect(inbox).toBeHidden()
+  await focusIs(window.page, "pane")
+})
+
+test("a New Task asked for by its key in a small inbox opened before the card is drawn takes the keys (#5228)", async () => {
+  await openEarly()
+  await window.page.keyboard.press("Alt+KeyN")
+  await expect(
+    window.page.getByRole("region", { name: "New Task" }).getByRole("textbox")
+  ).toBeFocused()
+})
+
+test('"N at work ›" in a small inbox opened before the card is drawn leaves the keys to the list it leads to (#5228)', async () => {
+  const inbox = await openEarly()
+  await inbox.getByRole("button", { name: "1 at work ›" }).click()
+  await expect(inbox).toBeHidden()
+  await focusIs(window.page, "sidebar")
+  await window.page.waitForTimeout(300)
+  expect(await focusOf(window.page)).toBe("sidebar")
 })
 
 test('"N at work ›" opens the sidebar on Working with the focus in its list, by a click or by Tab and Enter; the small inbox never shows with the sidebar (ADR 0098, S15)', async () => {

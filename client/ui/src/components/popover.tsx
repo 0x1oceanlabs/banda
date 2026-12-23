@@ -4,6 +4,7 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { cva } from "class-variance-authority"
 import type { ComponentProps } from "react"
 import { cn } from "../lib/utils"
+import { keepsKeys } from "./keeps-keys"
 
 /**
  * A popover's look, one of two kinds (#4350; the Banda look, "The Top
@@ -65,6 +66,7 @@ function PopoverContent({
   return (
     <PopoverPrimitive.Portal keepMounted={keepMounted}>
       <PopoverPrimitive.Positioner
+        render={keepsKeys}
         className="isolate z-top outline-none"
         anchor={anchor}
         align={align}

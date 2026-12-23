@@ -3,6 +3,7 @@
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
 import { createContext, useContext, useRef, useState } from "react"
 import { cn } from "../lib/utils"
+import { keepsKeys } from "./keeps-keys"
 
 type Later = (act: () => void) => void
 type Menu = {
@@ -124,7 +125,10 @@ function ContextMenuContent({
 }: ContextMenuPrimitive.Popup.Props) {
   return (
     <ContextMenuPrimitive.Portal>
-      <ContextMenuPrimitive.Positioner className="isolate z-top outline-none">
+      <ContextMenuPrimitive.Positioner
+        render={keepsKeys}
+        className="isolate z-top outline-none"
+      >
         <ContextMenuPrimitive.Popup
           data-slot="context-menu-content"
           className={cn(

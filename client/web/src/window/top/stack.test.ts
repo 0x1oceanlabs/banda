@@ -583,3 +583,60 @@ test("the Drawer, which shows with the keys at a start, holds nothing from the P
   show("drawer", { layer: "drawer" })
   expect(stack.held("t1")).toBe(false)
 })
+
+test("a popup opened before a Pane ever had the keys holds them until it closes, with the focus nowhere too; opened later it holds nothing (#5228)", async () => {
+  // The small Inbox, its list not there yet: no focus of its own.
+  const closed = stack.popup()
+  expect(stack.held("t1")).toBe(true)
+  // Drawn under it, it leaves them; one asked for by a key takes them.
+  const { tile, message } = pane()
+  expect(stack.held("t1")).toBe(true)
+  tile.inert = true
+  expect(stack.held("t2")).toBe(false)
+  tile.inert = false
+  // A menu of a card in it comes and goes.
+  stack.popup()()
+  expect(stack.held("t1")).toBe(true)
+  const told = vi.fn()
+  stack.subscribe(told)
+  closed()
+  await Promise.resolve()
+  expect(told).toHaveBeenCalled()
+  expect(stack.held("t1")).toBe(false)
+  // It is over: a field elsewhere holds them from none asked for.
+  put(document.body, "input").focus()
+  expect(stack.held("t2")).toBe(false)
+  message.focus()
+  stack.popup()
+  expect(stack.held("t1")).toBe(false)
+})
+
+test("where a popup leads at a start keeps the keys from the Pane drawn under it, not from one asked for there (#5228)", () => {
+  const list = put(document.body, "div", { role: "listbox" })
+  const popup = put(document.body, "div", { role: "dialog" })
+  const closed = stack.popup()
+  const { tile } = pane()
+  expect(stack.held("t1")).toBe(true)
+  popup.focus()
+  popup.setAttribute("data-closed", "")
+  closed()
+  // The focus is in what fades, then nowhere: the Pane has them.
+  expect(stack.held("t1")).toBe(false)
+  popup.remove()
+  expect(stack.held("t1")).toBe(false)
+  for (const at of [list, put(document.body, "button")]) {
+    at.focus()
+    expect(stack.held("t1")).toBe(true)
+    expect(stack.held("t2")).toBe(false)
+  }
+  tile.focus()
+  list.focus()
+  expect(stack.held("t1")).toBe(false)
+  // Nor once it is only seen again, long after.
+  const settings = show("sheet", { layer: "sheet" })
+  across()
+  stack.seeAgain()
+  list.focus()
+  settings.drop()
+  expect(stack.held("t1")).toBe(false)
+})

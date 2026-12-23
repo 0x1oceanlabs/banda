@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "../lib/utils"
+import { keepsKeys } from "./keeps-keys"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 import { MENU_KEY, MENU_LABEL, MENU_ROW, MENU_SEPARATOR } from "../lib/menu-row"
 
@@ -34,6 +35,7 @@ function DropdownMenuContent({
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
+        render={keepsKeys}
         className="isolate z-top outline-none"
         align={align}
         alignOffset={alignOffset}
