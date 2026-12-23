@@ -678,7 +678,6 @@ function hostsOn(
     times: { ...FAST, ...times },
     key: key ?? undefined,
     proved,
-    names: join(fake.dir, "host-names.json"),
   }).pipe(
     Layer.provide(
       Program.layer({
@@ -1631,7 +1630,9 @@ it.live(
         ).pipe(
           Effect.andThen(names),
           Effect.scoped,
-          Effect.provide(hostsOn(fake, {}, ""))
+          Effect.provide(
+            hostsOn(fake, {}, "", KEY, join(fake.dir, "host-keys.json"))
+          )
         )
       expect(yield* started([arc("a"), arc("b")])).toEqual(["arc", "arc-2"])
       expect(yield* started([arc("b"), arc("a")])).toEqual(["arc-2", "arc"])

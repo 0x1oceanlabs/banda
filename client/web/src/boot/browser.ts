@@ -102,7 +102,7 @@ type Doored = Machine & { door: string }
 /** The key each machine handed was given, by its host key, with the name
  * it said then: it keeps it while it says the same, as main's do
  * (`Named` in client/desktop/src/joined.ts). */
-export type Named = Map<string, { said: string; as: string }>
+export type Given = Map<string, { said: string; as: string }>
 
 /** The machines by the key the Window has each under: the one it was
  * given (`named`), else its name, and a number after it for a second of
@@ -110,7 +110,7 @@ export type Named = Map<string, { said: string; as: string }>
  * go of no key, nor does one with no door for now. */
 export function keyed(
   machines: readonly Machine[],
-  named: Named = new Map()
+  named: Given = new Map()
 ): Map<string, Doored> {
   const by = new Map<string, Doored>()
   if (machines.length === 0) return by
@@ -118,15 +118,12 @@ export function keyed(
   for (const [key, { said }] of named)
     if (says.get(key) !== said) named.delete(key)
   const taken = new Set([...named.values()].map(({ as }) => as))
-  const seen = new Set<string>()
   for (const machine of machines) {
     // A browser reaches a machine at its door alone: one reached by its
     // relay alone is none of its rows (ADR 0177, decision 4).
-    const { door } = machine
-    if (door === undefined || seen.has(machine.host_key)) continue
-    seen.add(machine.host_key)
-    const { host_key, name } = machine
+    const { door, host_key, name } = machine
     let as = named.get(host_key)?.as
+    if (door === undefined || (as !== undefined && by.has(as))) continue
     if (as === undefined) {
       as = name
       for (let n = 2; taken.has(as); n++) as = `${name} ${n}`
@@ -399,11 +396,11 @@ export function browserDevice(
   /** The same, as last read, for what is asked at once: a file's address. */
   let known = new Map<string, Doored>()
   /** The keys they were given, as kept. */
-  let named: Named = new Map()
+  let named: Given = new Map()
   const machines = () =>
     (others ??= Promise.all([
       kept.get<Machine[]>(MACHINES),
-      kept.get<Named>(NAMES),
+      kept.get<Given>(NAMES),
     ]).then(
       ([had, names]) => {
         named = names ?? named

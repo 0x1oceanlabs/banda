@@ -7,9 +7,11 @@
  * handed: this machine's engine keeps every pairing (#3045, 4c-2b).
  */
 import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import type { Machine } from "@banda/contract/network"
+import { sameData } from "@banda/core"
 import { writeWhole } from "@banda/desktop-kit"
-import { Option, Schema } from "effect"
+import { Schema } from "effect"
 import { isKeptBy, provedKept, provedLast, whereOf } from "./proved"
 import {
   DEVICE,
@@ -104,75 +106,72 @@ export function addedAs(
   )
 }
 
+const Given = Schema.Struct({ said: Schema.String, as: Schema.String })
+const NamedKept = Schema.fromJsonString(Schema.Record(Schema.String, Given))
+
 /** The name each machine handed was given, by its host key, with the name
  * it said then: it keeps it while it says the same, as another host
  * comes or goes, and as main or the engine starts again. */
-export type Named = Map<string, { said: string; as: string }>
+export type Named = Map<string, typeof Given.Type>
 
-const NamedKept = Schema.fromJsonString(
-  Schema.Record(
-    Schema.String,
-    Schema.Struct({ said: Schema.String, as: Schema.String })
-  )
-)
+/** The file of those names, beside the host keys'; none for a run with
+ * no file. */
+const namesFile = ({ proved }: Run) =>
+  proved && join(dirname(proved), "host-names.json")
 
-/** The names kept in `file`; none with no file, or one that does not
- * read. */
-export function namedIn(file: string | undefined): Named {
-  if (file === undefined) return new Map()
+/** The names kept: none where the file does not read. */
+function namedKept(run: Run): Named {
+  const file = namesFile(run)
+  if (!file) return run.namedHere
   try {
-    const kept = Schema.decodeUnknownOption(NamedKept)(
-      readFileSync(file, "utf8")
-    )
-    return new Map(Object.entries(Option.getOrElse(kept, () => ({}))))
+    const kept = Schema.decodeUnknownSync(NamedKept)(readFileSync(file, "utf8"))
+    return new Map(Object.entries(kept))
   } catch {
     return new Map()
   }
 }
 
-/** Keeps `named` in `file`, where it says other names than it did. */
-export function keepNamed(file: string, named: Named): void {
-  const now = [...named]
-  if (JSON.stringify(now) !== JSON.stringify([...namedIn(file)]))
-    writeWhole(
-      file,
-      `${JSON.stringify(Object.fromEntries(now), null, 2)}\n`,
-      0o600
-    )
+/** Keeps `named`, where it says other names than were kept. One not
+ * written is said, and the run goes on. */
+function keepNamed(run: Run, named: Named): void {
+  const file = namesFile(run)
+  const now = Object.fromEntries(named)
+  if (!file || sameData(now, Object.fromEntries(namedKept(run)))) return
+  try {
+    writeWhole(file, `${JSON.stringify(now, null, 2)}\n`, 0o600)
+  } catch (error) {
+    console.error(`banda: ${file} cannot be written: ${String(error)}`)
+  }
 }
 
 /** The hosts to reach: `file`'s, then each of `handed` that is none of
- * them, by a name none of them has, or the one it was given (`named`);
+ * them, by a name none of them has, which it keeps (`Named`);
  * and what each host that is a machine handed was handed by, by its
  * name, one of the file's too, which is reached by it. */
 export function joinedOf(
   file: readonly Listed[],
   handed: readonly Listed[],
-  run: Run,
-  named: Named = new Map()
+  run: Run
 ): { hosts: Listed[]; handedAs: Map<string, Door> } {
   const handedAs = new Map<string, Door>()
   // None handed is an engine that starts again too: it lets go of no name.
   if (handed.length === 0) return { hosts: [...file], handedAs }
-  // Kept only for the machines handed now.
-  const now = new Set(handed.map((one) => one.handed?.hostKey))
-  for (const key of named.keys()) if (!now.has(key)) named.delete(key)
+  const named = namedKept(run)
   const proved = provedKept(run)
   const last = provedLast(proved)
   const rowOf = ({ door, handed: at }: Listed) =>
     addedAs(file, door ?? "", at?.hostKey ?? "", proved, last)
-  // Those that had a name first, whatever their place in the list: a new
-  // machine is named past them.
   const taken: { name?: unknown }[] = [...file]
   const free = (name: string) => !taken.some((other) => other.name === name)
-  for (const one of handed) {
-    const key = one.handed?.hostKey ?? ""
-    const was = named.get(key)
-    if (!was) continue
-    const row = rowOf(one)
-    const keeps = row ? row.name === was.as : free(was.as)
-    if (was.said !== one.name || !keeps) named.delete(key)
-    else if (!row) taken.push({ name: was.as })
+  const by = new Map(handed.map((one) => [one.handed?.hostKey, one]))
+  // Those that keep their name first, whatever their place in the list: a
+  // new machine is named past them.
+  for (const [key, { said, as }] of named) {
+    const one = by.get(key)
+    const row = one && rowOf(one)
+    if (one?.name !== said || !(row ? row.name === as : free(as)))
+      named.delete(key)
+    else if (!row) taken.push({ name: as })
   }
   const more = handed.flatMap((one) => {
     const { name, handed: at } = one
@@ -185,13 +184,16 @@ export function joinedOf(
         handedAs.set(row.name, at)
       return []
     }
-    const was = at && named.get(at.hostKey)?.as
-    const as = was ?? (free(name) ? name : nameFrom(name, taken))
-    if (was === undefined) taken.push({ name: as })
-    if (at) named.set(at.hostKey, { said: name, as })
+    let as = at && named.get(at.hostKey)?.as
+    if (as === undefined) {
+      as = free(name) ? name : nameFrom(name, taken)
+      taken.push({ name: as })
+      if (at) named.set(at.hostKey, { said: name, as })
+    }
     if (at) handedAs.set(as, at)
     return [{ ...one, name: as }]
   })
+  keepNamed(run, named)
   const rows = file.map((row) => {
     const at = handedAs.get(row.name)
     return at ? { ...row, handed: at } : row

@@ -229,8 +229,7 @@ export class Forwards extends Context.Service<
  * The other machines of `hosts.toml` in the config folder `config`, and
  * their ports opened here: what main's root builds of both. `key` is this
  * device's, by which it pairs at their doors; the host keys they proved
- * and the names those handed were given are kept in Banda's `state`
- * (`Hosts.layer`). They are built over
+ * are kept in Banda's `state` (`Hosts.layer`). They are built over
  * `under`, which has this machine's engine: the machines it says the
  * device was handed are reached beside the file's (handed.ts).
  */
@@ -244,7 +243,6 @@ export const reaching =
             Hosts.layer(join(config, "hosts.toml"), {
               key,
               proved: state && join(state, "host-keys.json"),
-              names: state && join(state, "host-names.json"),
             })
           )
         )

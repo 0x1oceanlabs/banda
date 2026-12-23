@@ -37,6 +37,7 @@ import {
 import type { ToBring } from "./by-ssh"
 import type { DialAnswer, DialBy } from "./engine"
 import { Console, Deferred, Effect, Stream } from "effect"
+import type { Named } from "./joined"
 import { SAID } from "./program"
 import { provedBy, provedKept, whereOf } from "./proved"
 
@@ -163,6 +164,9 @@ export type Run = {
   /** The host keys machines said over ssh, by key, each with the address
    * of the machine that said it, for a run with no file (`proved`). */
   readonly provedHere: Record<string, string>
+  /** The names the machines handed were given, for a run with no file:
+   * else they are in `host-names.json` beside it (`joinedOf`). */
+  readonly namedHere: Named
   /** The machines of `hosts.toml` now. */
   readonly reached: Effect.Effect<readonly Listed[]>
   /** The device handed most recently at this same host key, for a
