@@ -1,7 +1,7 @@
 /** A Sheet still observes each machine on that machine's log. Only the
  * all-machines view namespaces the local Account IDs and asks for keys. */
 import type { Engine } from "@banda/contract"
-import type { AccountList, LimitsNow } from "@banda/contract/harnesses"
+import type { AccountList, Limits, LimitsNow } from "@banda/contract/harnesses"
 import { useMachines } from "@banda/core/react"
 import { useAccounts } from "@banda/ui/hooks/use-harnesses"
 import {
@@ -32,7 +32,7 @@ import {
   entriesOf,
 } from "./usage"
 
-type LimitsReading = {
+export type LimitsReading = {
   list: AccountList | undefined
   limits: Live<LimitsNow>
 }
@@ -52,7 +52,7 @@ function Reader({
   onJournal,
 }: {
   engine: Engine
-  period?: Period
+  period: Period
   now: number
   across: boolean
   onLimits: (engine: Engine, reading: LimitsReading) => void
@@ -77,29 +77,26 @@ function Reader({
   useEffect(() => {
     until.current = now
   }, [now])
-  const source = useMemo<Source<Counted> | null>(
-    () =>
-      period
-        ? {
-            read: () => count(period, until.current),
-            filter: {
-              module: "harnesses",
-              kinds: ["account_changed", "list_changed", "usage_changed"],
-            },
-            apply: () => READ_AGAIN,
-          }
-        : null,
+  const source = useMemo<Source<Counted>>(
+    () => ({
+      read: () => count(period, until.current),
+      filter: {
+        module: "harnesses",
+        kinds: ["account_changed", "list_changed", "usage_changed"],
+      },
+      apply: () => READ_AGAIN,
+    }),
     [count, period]
   )
   const journal = useMachineLive(engine, source, now)
   useEffect(() => {
-    if (period && journal.state !== "loading")
+    if (journal.state !== "loading")
       onJournal(engine, { journal, period, split: across })
   }, [onJournal, engine, journal, period, across])
   return null
 }
 
-type Seen<T> = { machine: Machine; reading?: T }
+export type Seen<T> = { machine: Machine; reading?: T }
 
 function readingsOf<T>(
   machines: Machine[],
@@ -117,19 +114,31 @@ function unavailable<T>(machine: Machine, live?: Live<T>) {
     return machine.name + " · " + live.refusal.message
 }
 
-/** Never combine the same local ID across machines. Fold duplicate
- * logins only for Limits, retaining each machine's own journal in Cost. */
-export function limitsAcross(seen: Seen<LimitsReading>[]) {
+/** The entries that are one login on their machine: what each spent is
+ * one account's. By the entry whose limits they are. */
+export function sameOf(limits: readonly Limits[]): Map<string, string[]> {
+  return new Map(limits.map((l) => [l.harness, [l.harness, ...(l.also ?? [])]]))
+}
+
+/** Never combine the same local ID across machines. One login on several
+ * is one line, and `same` keeps the entries it stands for. The bar keeps
+ * what a machine said before it went `away`; the page does not. */
+export function limitsAcross(
+  seen: Seen<LimitsReading>[],
+  away: "leave" | "keep" = "leave"
+) {
   const list: AccountList = { at: 0, accounts: [], harnesses: [] }
   const missing: string[] = []
   const origins = new Map<string, string[]>()
   const warnings = new Map<string, number>()
   const hidden = new Set<string>()
+  const same = new Map<string, string[]>()
   let first: LimitsNow | undefined
   const byMachine = seen.map(({ machine, reading }) => {
     const why = unavailable(machine, reading?.limits)
     if (why) missing.push(why)
-    if (machine.away || reading?.limits.state !== "ready") return []
+    if (machine.away && away === "leave") return []
+    if (reading?.limits.state !== "ready") return []
     const { view } = reading.limits
     first ??= view
     const id = (local: string) => idOn(machine, local)
@@ -139,25 +148,29 @@ export function limitsAcross(seen: Seen<LimitsReading>[]) {
       origins.set(key, [machine.name])
     }
     list.harnesses.push(...(reading.list?.harnesses ?? []))
-    return view.limits.map((l) => {
+    const limits = view.limits.map((l) => {
       const key = id(l.harness)
       origins.set(key, [machine.name])
       warnings.set(key, view.warn)
       return { ...l, kind: harnessOf(l), harness: key, also: l.also?.map(id) }
     })
+    for (const [key, ids] of sameOf(limits)) same.set(key, ids)
+    return limits
   })
   const limits = onceOf(byMachine, {
+    away: seen.map(({ machine }) => machine.away),
     shared: (owner, copy) => {
       hidden.add(copy.harness)
       for (const alias of copy.also ?? []) hidden.add(alias)
       origins.get(owner.harness)!.push(...origins.get(copy.harness)!)
+      same.get(owner.harness)!.push(...same.get(copy.harness)!)
     },
   }).flat()
   list.accounts = list.accounts.filter((a) => !hidden.has(a.id))
   const live: Live<LimitsNow> = first
     ? { state: "ready", view: { ...first, limits } }
     : { state: "loading" }
-  return { list, live, origins, warnings, missing }
+  return { list, live, origins, warnings, same, missing }
 }
 
 // A journal can change hands on one machine. Never apply the latest
@@ -174,12 +187,12 @@ function sourcesOf(seen: Seen<JournalReading>[]) {
 function useCombined(
   seen: Seen<JournalReading>[],
   others: readonly WidgetMachine[],
-  period: Period | undefined,
+  period: Period,
   now: number
 ) {
   const here = seen[0]!.machine
-  // A tick refreshes the same view. Returning from Limits or another
-  // period starts a new view even when no machine changed.
+  // A tick refreshes the same view. Another period starts a new view even
+  // when no machine changed.
   const view = useMemo(() => ({ here, period }), [here, period])
   const [last, set] = useState<{
     view: typeof view
@@ -188,7 +201,7 @@ function useCombined(
     answer: Awaited<ReturnType<typeof combine>>
   }>()
   useEffect(() => {
-    if (!period || seen.length < 2) return
+    if (seen.length < 2) return
     const journals: Journal[] = []
     const missing: string[] = []
     for (const { machine, reading } of seen) {
@@ -214,7 +227,6 @@ function useCombined(
   // Show the last complete count on return while the new read runs,
   // only within this minute and for exactly the same live machines.
   if (
-    !period ||
     last?.view.period !== period ||
     last.others !== others ||
     !sameOrder(last.sources, sourcesOf(seen))
@@ -242,7 +254,7 @@ const NONE: readonly WidgetMachine[] = []
 export function useReadings(
   engine: Engine,
   machines: readonly WidgetMachine[] = NONE,
-  period: Period | undefined,
+  period: Period,
   now: number,
   picked?: string
 ) {
@@ -298,6 +310,11 @@ export function useReadings(
     : {
         live: own?.limits ?? { state: "loading" as const },
         list: own?.list,
+        same: sameOf(
+          own?.limits.state === "ready" ? own.limits.view.limits : []
+        ),
+        origins: undefined,
+        warnings: undefined,
         missing: [],
       }
   const one = journals.get(engine)
@@ -308,44 +325,32 @@ export function useReadings(
     : joined?.usage
       ? { state: "ready", view: joined.usage }
       : { state: "loading" }
-  const sources =
+  const named =
     usage.state === "ready" ? entriesOf(usage.view) : new Set<string>()
-  const plans = new Map<string, string | undefined>()
-  const accounts = seen.flatMap(({ machine, reading }, index) => {
+  /** The machine each entry the page names is on. */
+  const homes = new Map<string, Machine>()
+  const accounts = seen.flatMap(({ machine, reading }) => {
     const key = (id: string) => (across ? idOn(machine, id) : id)
-    const meter = meters.get(machine.engine)
-    const live = meter?.limits
-    if (live?.state === "ready")
-      for (const l of live.view.limits)
-        for (const id of [l.harness, ...(l.also ?? [])])
-          plans.set(key(id), l.plan)
     const journal = reading?.journal
     if (journal?.state !== "ready") return []
-    const local = accountsOf(meter?.list, entriesOf(journal.view))
-    if (!across) return local
-    return local
-      .filter((a) => sources.has(key(a.id)))
-      .map((a) => ({
-        ...a,
-        id: key(a.id),
-        key: "m" + index + a.key,
-        machine: machine.name,
-      }))
+    return accountsOf(meters.get(machine.engine)?.list, entriesOf(journal.view))
+      .map((a) => ({ ...a, id: key(a.id) }))
+      .filter((a) => named.has(a.id))
+      .map((a) => {
+        homes.set(a.id, machine)
+        return a
+      })
   })
-  const offline =
-    !across && away && (period ? usage : limits.live).state === "loading"
   return {
     observers,
     limits,
-    offline,
     usage,
     accounts,
-    plans,
+    homes,
+    away: !across && away,
     missing:
       !across && away && !on?.host && on
         ? [targets[0]!.name + " is away"]
-        : period
-          ? (joined?.missing ?? [])
-          : limits.missing,
+        : [...new Set([...(joined?.missing ?? []), ...limits.missing])],
   }
 }

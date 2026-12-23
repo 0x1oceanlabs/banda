@@ -36,6 +36,7 @@ import { hearBack } from "./thread/WhenBack"
 import { makeArc, threadItems } from "./list/items"
 import { moveThread } from "./list/MoveThread"
 import { threadHeader } from "./list/header"
+import { usageTask } from "./list/usage"
 import { waitingThreads } from "./list/waiting"
 import { move } from "./list/marks-moved"
 import { answering, showTask, textOf } from "./list/answering"
@@ -302,7 +303,7 @@ export const agents = defineModule({
       ({ tasks }) => goingWith(tasks.map((task) => task.id)),
       () => "Tasks"
     ),
-  slots: [threadHeader, waitingThreads, inboundRows, startsWith],
+  slots: [threadHeader, waitingThreads, usageTask, inboundRows, startsWith],
   // This machine's window moves the marks it kept to their host, once
   // (ADR 0096, decision 9): its own engine's, never another host's, the
   // session of its home, a Project of this machine's. A message that

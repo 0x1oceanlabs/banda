@@ -1,7 +1,7 @@
 /**
- * The Usage Pane's numbers (ADR 0055, decision 4): the engine's rows, by
- * UTC day, Harness entry and model, summed by account, by day and by
- * model, for the accounts the Person left on.
+ * The Usage page's numbers (ADR 0216, decision 4): the engine's rows, by
+ * UTC day, Harness entry, Task and model, summed by day and Harness, by
+ * account, and by where they went.
  */
 import type { Params } from "@banda/contract"
 import type {
@@ -12,10 +12,12 @@ import type {
   UsageTokens,
   UsageTotal,
 } from "@banda/contract/harnesses"
-import { emblemColour } from "@banda/ui/components/emblem"
 import { DAY } from "@banda/ui/lib/words"
+import type { Entry, limitGroups } from "./limits"
 
-/** A Harness entry, as the Pane names and colours it. */
+type Group = ReturnType<typeof limitGroups>[number]
+
+/** A Harness entry whose journals or usage an answer has. */
 export type Account = {
   /** The entry's ID, which the rows and the limits name. */
   id: string
@@ -24,13 +26,8 @@ export type Account = {
   /** The Harness it runs, as its machine titles it: `Claude Code`. None
    * when the machine gives no title. */
   harness?: string
-  /** Its emblem's colour, as CSS (ADR 0093, decision 3): the same in the
-   * charts as on the chip and in the picker. */
-  colour: string
-  /** Present when the chart names journals on more than one machine. */
-  machine?: string
-  /** The key a chart's row keeps its value under. */
-  key: string
+  /** The Harness's ID; none of an entry the list no longer has. */
+  kind?: string
 }
 
 /** The entries an answer is of: those whose journals are read, then any
@@ -51,27 +48,16 @@ export function accountsOf(
   const wanted = new Set(named)
   const accounts: Account[] = []
   const list = answer?.accounts ?? []
-  list.forEach((view, place) => {
-    if (!wanted.delete(view.id)) return
+  for (const view of list) {
+    if (!wanted.delete(view.id)) continue
     accounts.push({
       id: view.id,
       name: view.name,
       harness: answer?.harnesses.find((one) => one.id === view.harness)?.title,
-      colour: emblemColour(view),
-      key: `a${place}`,
+      kind: view.harness,
     })
-  })
-  let place = list.length
-  for (const id of wanted) {
-    // One the list no longer has: the text's colour, as an emblem's own.
-    accounts.push({
-      id,
-      name: id,
-      colour: "var(--account-own)",
-      key: `a${place}`,
-    })
-    place++
   }
+  for (const id of wanted) accounts.push({ id, name: id })
   // Disambiguate on this machine, before replacing the local ID by a
   // combined key. Two Work entries can live on the same machine.
   const seen = new Set<string>()
@@ -136,7 +122,11 @@ export function distinct(rows: readonly UsageRow[]): UsageRow[] {
       !last ||
       TOKENS(row.total) > TOKENS(last.total) ||
       (TOKENS(row.total) === TOKENS(last.total) &&
-        row.total.unpriced < last.total.unpriced)
+        (row.total.unpriced < last.total.unpriced ||
+          // The machine whose Task it was knows whose it is.
+          (row.total.unpriced === last.total.unpriced &&
+            !!row.task &&
+            !last.task)))
     ) {
       found.set(row.record, row)
     }
@@ -144,16 +134,8 @@ export function distinct(rows: readonly UsageRow[]): UsageRow[] {
   return whole.concat([...found.values()])
 }
 
-/** The rows of the accounts that are on. */
-export function rowsOn(
-  rows: readonly UsageRow[],
-  on: ReadonlySet<string>
-): UsageRow[] {
-  return distinct(rows.filter((row) => on.has(row.harness)))
-}
-
 /** Every row summed. */
-export function totalOf(rows: readonly UsageRow[]): Sum {
+export function totalOf(rows: readonly { total: Sum }[]): Sum {
   return rows.reduce((sum, row) => plus(sum, row.total), ZERO)
 }
 
@@ -163,7 +145,10 @@ export function hitRate(tokens: UsageTokens): number | undefined {
   return read > 0 ? tokens.cache_read / read : undefined
 }
 
-/** One day of a chart: its UTC midnight, and each account's value under
+/** What a chart stacks: a Harness, by its section's ID. */
+export type Series = { id: string; key: string; name: string; colour: string }
+
+/** One day of a chart: its UTC midnight, and each Harness's value under
  * its key. */
 export type Day = { day: number } & { [key: string]: number | null }
 
@@ -171,12 +156,12 @@ export type Day = { day: number } & { [key: string]: number | null }
 export const dayOf = (at: number): number => Math.floor(at / DAY) * DAY
 
 /**
- * Each UTC day from `since` to `until`, an empty one too, with each
- * account's value: a chart stacks them.
+ * Each UTC day from `since` to `until`, an empty one too, with the value
+ * of each of `series`, whose ID `rows` name.
  */
 export function daysOf(
   rows: readonly UsageRow[],
-  accounts: readonly Account[],
+  series: readonly Series[],
   measure: Measure,
   since: number,
   until: number
@@ -188,7 +173,7 @@ export function daysOf(
     days.push(empty)
     at.set(day, empty)
   }
-  const keys = new Map(accounts.map((a) => [a.id, a.key]))
+  const keys = new Map(series.map((s) => [s.id, s.key]))
   for (const row of rows) {
     const day = at.get(row.day)
     const key = keys.get(row.harness)
@@ -199,70 +184,11 @@ export function daysOf(
     else day[key] = (day[key] ?? 0) + measure(row.total)
   }
   for (const day of days) {
-    for (const account of accounts) {
-      if (!(account.key in day)) day[account.key] = 0
+    for (const { key } of series) {
+      if (!(key in day)) day[key] = 0
     }
   }
   return days
-}
-
-/** An account's sum, and its share of every account's. */
-export type ByAccount = {
-  account: Account
-  total: Sum
-  value: number
-  share: number
-}
-
-/** Each account's sum, in the order of harnesses.toml. */
-export function byAccount(
-  rows: readonly UsageRow[],
-  accounts: readonly Account[],
-  measure: Measure
-): ByAccount[] {
-  const sums = accounts.map((account) => {
-    const total = totalOf(rows.filter((row) => row.harness === account.id))
-    return { account, total, value: measure(total) }
-  })
-  const all = sums.reduce((sum, each) => sum + each.value, 0)
-  return sums.map((each) => ({
-    ...each,
-    share: all > 0 ? each.value / all : 0,
-  }))
-}
-
-/** A model's sum, and the accounts that used it. */
-export type ByModel = {
-  model: string
-  value: number
-  requests: number
-  unpriced: number
-  accounts: Account[]
-}
-
-/** Each model's sum, the largest first. */
-export function byModel(
-  rows: readonly UsageRow[],
-  accounts: readonly Account[],
-  measure: Measure
-): ByModel[] {
-  const models = new Map<string, { total: Sum; ids: Set<string> }>()
-  for (const row of rows) {
-    if (!row.total.requests) continue
-    const model = models.get(row.model) ?? { total: ZERO, ids: new Set() }
-    model.total = plus(model.total, row.total)
-    model.ids.add(row.harness)
-    models.set(row.model, model)
-  }
-  return [...models]
-    .map(([model, { total, ids }]) => ({
-      model,
-      value: measure(total),
-      requests: total.requests,
-      unpriced: total.unpriced,
-      accounts: accounts.filter((a) => ids.has(a.id)),
-    }))
-    .sort((a, b) => b.value - a.value || a.model.localeCompare(b.model))
 }
 
 /** The change from `before` to `now`, as a share; none from nothing. */
@@ -280,7 +206,7 @@ export function changeWords(delta: number): string {
   return `×${times < 10 ? times.toFixed(1).replace(/\.0$/, "") : Math.round(times).toLocaleString("en")}`
 }
 
-/** A period of the Cost and Tokens tabs. */
+/** How far back the page looks. */
 export type Period = "24h" | "7d" | "30d" | "90d"
 
 export const PERIODS: readonly Period[] = ["24h", "7d", "30d", "90d"]
@@ -313,10 +239,10 @@ export function spanOf(
     : { since, until: now }
 }
 
-/** Dollars, to the cent below 10 and in thousands above 1000. */
+/** Dollars, to the cent below 10. */
 export function dollars(value: number): string {
   if (value > 0 && value < 0.005) return "<$0.01"
-  if (value >= 1000) return `$${(value / 1000).toFixed(2)}k`
+  if (value >= 1000) return `$${Math.round(value).toLocaleString("en")}`
   return `$${value.toFixed(value < 10 ? 2 : 0)}`
 }
 
@@ -328,7 +254,7 @@ export function count(value: number): string {
   return `${Math.round(value)}`
 }
 
-export function unit(value: number, word: "token" | "prompt" | "request") {
+export function unit(value: number, word: string) {
   return value === 1 ? word : `${word}s`
 }
 
@@ -347,7 +273,7 @@ export function counterFor(
 ) {
   let scanned = false
   let pending: Promise<UsageNow> | undefined
-  const grouping = across ? { split_sessions: [] } : {}
+  const grouping = across ? { split_sessions: [] } : { by_task: true }
   return async (period: Period, now = Date.now()): Promise<Counted> => {
     if (pending) await pending
     const { since, until, before } = spanOf(period, now)
@@ -373,16 +299,6 @@ export function counterFor(
   }
 }
 
-/** A change of sources can remove the last account left on. */
-export function selected(
-  accounts: readonly Account[],
-  off: ReadonlySet<string>
-) {
-  const ids = accounts.map((a) => a.id)
-  const on = ids.filter((id) => !off.has(id))
-  return new Set(on.length ? on : ids)
-}
-
 function incomplete(read: UsageRead): boolean {
   return read.read_at === null || read.problems.length > 0
 }
@@ -393,85 +309,236 @@ export function unpriced(total: Pick<Sum, "requests" | "unpriced">): boolean {
 
 /** A comparison needs the same, fully read sources on both sides.
  * Missing prices affect Cost only. */
-export function comparison(
-  usage: Counted,
-  on: ReadonlySet<string>,
-  total: Sum,
-  measure: Measure
-) {
+export function comparison(usage: Counted, total: Sum, measure: Measure) {
   const previous = usage.before
   if (!previous?.reading || !usage.reading || usage.missing?.length)
     return undefined
   if (usage.counting || previous.counting) return undefined
   if (measure === COST && usage.mixedPrices) return undefined
-  const readsOf = (period: { reads: UsageRead[] }) =>
-    period.reads.filter((r) => on.has(r.harness))
-  const [now, then] = [readsOf(usage), readsOf(previous)]
+  const [now, then] = [usage.reads, previous.reads]
   if (!now.length || now.length !== then.length) return undefined
   if ([...now, ...then].some(incomplete)) return undefined
-  // What an account now gone spent has no place among those shown.
-  const shown = entriesOf(usage)
-  const whole = [...shown].every((id) => on.has(id))
-  if (whole && previous.rows.some((row) => !shown.has(row.harness)))
-    return undefined
-  const before = totalOf(rowsOn(previous.rows, on))
+  const before = totalOf(distinct(previous.rows))
   if (measure === COST && (before.unpriced || total.unpriced)) return undefined
   return deltaOf(measure(total), measure(before))
 }
 
-/** One selection drives the total, chart, comparison and both tables.
- * A failed journal with no rows and a request without a price have no
- * value to plot. Valid, empty journals still have a real zero. */
-export function breakdown(
-  usage: Counted,
+/** A line of a Harness's section: an account of `limitGroups`, or one
+ * that spent and is off or gone. */
+export type Line = { entry: Entry; total: Sum; amount: string }
+
+/** A Harness on the page: its accounts, and what they spent. */
+export type Section = Omit<Group, "accounts"> & {
+  colour: string
+  lines: Line[]
+  /** What ran outside Banda, in a folder several accounts share. */
+  outside?: string
+  /** None while nothing is counted of it. */
+  amount?: string
+}
+
+/** The chart's colour of each Harness: Claude's own, then the charts'. */
+export function coloursOf(ids: readonly string[]): string[] {
+  let next = 0
+  return ids.map((id) =>
+    id === "claude"
+      ? "var(--account-claude)"
+      : `var(--chart-${(next++ % 6) + 1})`
+  )
+}
+
+/** One entry of the accounts that spent and no section has. */
+const spentOnly = ({ id, name, kind }: Account): Entry => ({
+  id,
+  name,
+  harness: kind ?? GONE,
+  aliases: [],
+  missing: kind ? "Off" : "Removed",
+})
+const GONE = "gone"
+
+/** The page: one set of counted rows drives the sum, the chart, each
+ * account and where it went. A failed journal with no rows and a request
+ * without a price have no value; a journal read and empty is a zero.
+ * `same` says which entries are one login (`limitsAcross`). */
+export function pageOf(
+  usage: Counted | undefined,
+  groups: readonly Group[],
   accounts: readonly Account[],
+  same: ReadonlyMap<string, readonly string[]>,
   kind: "tokens" | "cost"
 ) {
   const cost = kind === "cost"
   const measure = cost ? COST : TOKENS
   const write = cost ? dollars : count
-  const on = new Set(accounts.map((a) => a.id))
-  const included = usage.rows.filter((row) => on.has(row.harness))
-  const rows = distinct(included)
+  const say = (total: Pick<Sum, "requests" | "unpriced">, value: number) =>
+    cost && unpriced(total) ? "Unpriced" : write(value)
+  const rows = usage ? distinct(usage.rows).filter((r) => r.total.requests) : []
   const total = totalOf(rows)
-  const repeated =
-    included.reduce((n, row) => n + row.total.requests, 0) - total.requests
-  const value = measure(total)
-  const issues = usage.reads.filter((r) => on.has(r.harness) && incomplete(r))
-  const partial =
-    !!usage.missing?.length || issues.length > 0 || (cost && total.unpriced > 0)
-  const unknown = cost && unpriced(total)
-  const amounts = byAccount(rows, accounts, measure).map((part) => {
-    const { account, total } = part
-    const blank =
-      !total.requests && issues.some((r) => r.harness === account.id)
-    const missingPrice = cost && unpriced(total)
+  const issues = usage?.reads.filter(incomplete) ?? []
+  const reads = new Set(usage?.reads.map((r) => r.harness))
+
+  // Every entry that spent has a line, also one the limits do not name.
+  const all = groups.map((group) => ({
+    ...group,
+    accounts: [...group.accounts],
+  }))
+  const idsOf = (id: string) => same.get(id) ?? [id]
+  const placed = new Set(
+    all.flatMap((g) => g.accounts.flatMap((a) => idsOf(a.id)))
+  )
+  const spent = new Set(rows.map((row) => row.harness))
+  for (const account of accounts) {
+    if (placed.has(account.id) || !spent.has(account.id)) continue
+    const entry = spentOnly(account)
+    const group = all.find((g) => g.id === entry.harness)
+    if (group) group.accounts.push(entry)
+    else
+      all.push({
+        id: entry.harness,
+        title: account.harness ?? "Removed accounts",
+        accounts: [entry],
+        window: undefined,
+        plan: undefined,
+      })
+  }
+
+  const section = new Map<string, string>()
+  const colours = coloursOf(all.map((g) => g.id))
+  const sections = all.map((group, at): Section => {
+    const lines = group.accounts.map((entry): Line => {
+      const ids = new Set(idsOf(entry.id))
+      for (const id of ids) section.set(id, group.id)
+      const total = totalOf(
+        rows.filter((row) => ids.has(row.harness) && !row.outside)
+      )
+      const unread = issues.some((r) => ids.has(r.harness))
+      const counts = total.requests > 0 || [...ids].some((id) => reads.has(id))
+      const amount = !usage
+        ? ""
+        : !counts
+          ? "not counted"
+          : !total.requests && unread
+            ? "—"
+            : say(total, measure(total))
+      return { entry, total, amount }
+    })
+    const its = rows.filter((row) => section.get(row.harness) === group.id)
+    const outside = totalOf(its.filter((row) => row.outside))
+    const sum = totalOf(its)
     return {
-      ...part,
-      blank,
-      amount: blank ? "—" : missingPrice ? "Unpriced" : write(part.value),
-      chart: !blank && !missingPrice,
+      ...group,
+      colour: colours[at]!,
+      lines,
+      ...(outside.requests && { outside: say(outside, measure(outside)) }),
+      ...(sum.requests && { amount: say(sum, measure(sum)) }),
     }
   })
-  const chartAccounts = amounts.filter((a) => a.chart).map((a) => a.account)
-  const models = byModel(rows, accounts, measure).map((model) => ({
-    ...model,
-    amount: cost && unpriced(model) ? "Unpriced" : write(model.value),
+  const series = sections.flatMap(({ id, title, colour, amount }, at) =>
+    amount === undefined || amount === "Unpriced"
+      ? []
+      : [{ id, key: `h${at}`, name: title, colour }]
+  )
+  const bySection = rows.map((row) => ({
+    ...row,
+    harness: section.get(row.harness) ?? row.harness,
   }))
   return {
+    sections,
+    rows,
     total,
-    repeated,
     issues,
-    partial,
-    unknown,
-    amounts,
-    models,
+    measure,
+    say,
     write,
-    chartAccounts,
-    amount: unknown ? "Unpriced" : write(value),
-    delta: comparison(usage, on, total, measure),
-    shares: !partial && value > 0,
-    days: daysOf(rows, chartAccounts, measure, usage.since, usage.until),
+    amount: say(total, measure(total)),
+    delta: usage && comparison(usage, total, measure),
+    partial:
+      !!usage?.missing?.length ||
+      issues.length > 0 ||
+      (cost && total.unpriced > 0),
+    series,
+    days: usage
+      ? daysOf(bySection, series, measure, usage.since, usage.until)
+      : [],
+  }
+}
+
+/** What "Where it went" can say it by. */
+export type By = "task" | "model" | "machine"
+
+/** One line of "Where it went": a Task by its first row, which names it on
+ * its machine, or a name. */
+export type Part = {
+  key: string
+  name?: string
+  row: UsageRow
+  total: Sum
+  value: number
+  share: number
+}
+
+/** Where it went, the largest first, and what ran outside Banda last. */
+export function whereOf(
+  rows: readonly UsageRow[],
+  by: By,
+  measure: Measure,
+  machineOf: (row: UsageRow) => string
+): Part[] {
+  const parts = new Map<string, Part>()
+  for (const row of rows) {
+    const [key, name] =
+      by === "model"
+        ? [row.model, row.model]
+        : by === "machine"
+          ? [machineOf(row), machineOf(row)]
+          : !row.task
+            ? [OUTSIDE, "Outside Banda"]
+            : row.task.id
+              ? [row.task.id, undefined]
+              : ["banda", "Banda, for no Task"]
+    const part = parts.get(key)
+    if (part) part.total = plus(part.total, row.total)
+    else
+      parts.set(key, { key, name, row, total: row.total, value: 0, share: 0 })
+  }
+  const all = measure(totalOf(rows))
+  for (const part of parts.values()) {
+    part.value = measure(part.total)
+    part.share = all > 0 ? part.value / all : 0
+  }
+  return [...parts.values()].sort(
+    (a, b) =>
+      Number(a.key === OUTSIDE) - Number(b.key === OUTSIDE) ||
+      b.value - a.value ||
+      a.key.localeCompare(b.key)
+  )
+}
+/** No Task has this ID. */
+export const OUTSIDE = ""
+
+/** The first `most` lines, and the rest as one; what ran outside Banda
+ * keeps its own. One more line is shown rather than folded alone. */
+export function folded(
+  parts: readonly Part[],
+  most: number
+): {
+  shown: readonly Part[]
+  rest?: { count: number; total: Sum; value: number; share: number }
+  outside?: Part
+} {
+  const inside = parts.filter((p) => p.key !== OUTSIDE)
+  if (inside.length <= most + 1) return { shown: parts }
+  const rest = inside.slice(most)
+  return {
+    shown: inside.slice(0, most),
+    rest: {
+      count: rest.length,
+      total: totalOf(rest),
+      value: rest.reduce((sum, p) => sum + p.value, 0),
+      share: rest.reduce((sum, p) => sum + p.share, 0),
+    },
+    outside: parts.find((p) => p.key === OUTSIDE),
   }
 }
 

@@ -1765,7 +1765,7 @@ test("the page keeps no more stores in a module than the list holds", () => {
  * Threads draws its details card and what docks on its composer, each
  * through one part, the Tiling a Pane's header and its
  * tile's label in the Overview, through one part, and Harnesses a spent
- * account in the limits widget, Settings a Project's rows from the
+ * account in the limits widget and a Task on the Usage page, Settings a Project's rows from the
  * Apps on its page, and the Bar's bell the last notices. Only the Window gives
  * what fills them, as it gives the previewers; no module gives a Slot's
  * fillers a field of its own, as `threadDetails` was.
@@ -1782,6 +1782,7 @@ const SLOT_READERS = {
   "task.connect": "apps/agents/pane/src/thread/Start.tsx",
   "task.signin": "apps/agents/pane/src/thread/signs-in.tsx",
   "task.signin_elsewhere": "apps/agents/pane/src/composer/WhoPicker.tsx",
+  "usage.task": "platform/harnesses/pane/src/Where.tsx",
 }
 
 test("each Slot is read in one place, and only the Window gives what fills them", () => {

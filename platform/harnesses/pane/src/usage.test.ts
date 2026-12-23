@@ -14,22 +14,22 @@ import {
   COST,
   comparison,
   counterFor,
-  selected,
   unit,
   unpriced,
   TOKENS,
   accountsOf,
-  byAccount,
-  breakdown,
-  byModel,
   daysOf,
   changeWords,
   deltaOf,
   dollars,
   count,
   hitRate,
-  rowsOn,
   spanOf,
+  coloursOf,
+  folded,
+  pageOf,
+  whereOf,
+  type Counted,
   totalOf,
 } from "./usage"
 
@@ -97,25 +97,22 @@ const rows = [
   row(12, "codex", "gpt-5", total(0.5, 40, 60)),
 ]
 
-test("each account keeps its emblem's colour, whatever else is shown", () => {
-  const accounts = accountsOf(
-    answer(views.map((one, at) => ({ ...one, colour: at === 0 ? 0 : at + 1 }))),
-    ["codex", "claude", "gone"]
-  )
-  expect(accounts.map((a) => [a.id, a.harness, a.key])).toEqual([
-    ["claude", "Claude Code", "a0"],
-    ["codex", "Codex", "a2"],
-    ["gone", undefined, "a3"],
+test("an entry keeps its Harness, and one the list no longer has its ID", () => {
+  expect(
+    accountsOf(list, ["codex", "claude", "gone"]).map((a) => [a.id, a.kind])
+  ).toEqual([
+    ["claude", "claude"],
+    ["codex", "codex"],
+    ["gone", undefined],
   ])
-  // Work is not shown, and Codex keeps its own colour all the same.
-  expect(accounts.map((a) => a.colour)).toEqual([
-    "var(--account-own)",
-    "var(--account-3)",
-    "var(--account-own)",
+  expect(coloursOf(["codex", "claude", "grok"])).toEqual([
+    "var(--chart-1)",
+    "var(--account-claude)",
+    "var(--chart-2)",
   ])
 })
 
-test("two accounts of the same name on one machine keep their local IDs in filters and charts", () => {
+test("two accounts of the same name on one machine are told apart by their IDs", () => {
   const accounts = accountsOf(
     answer([view("one", "Work", "codex"), view("two", "Work", "codex")]),
     ["one", "two"]
@@ -123,38 +120,17 @@ test("two accounts of the same name on one machine keep their local IDs in filte
   expect(accounts.map((a) => a.name)).toEqual(["Work · one", "Work · two"])
 })
 
-test("the days are each account's values, an empty day too", () => {
-  const accounts = accountsOf(list, ["claude", "work", "codex"])
-  const days = daysOf(rows, accounts, COST, 10 * DAY + 5, 13 * DAY)
-  expect(days).toEqual([
-    { day: 10 * DAY, a0: 2, a1: 1, a2: 0 },
-    { day: 11 * DAY, a0: 0, a1: 0, a2: 0 },
-    { day: 12 * DAY, a0: 0, a1: 0, a2: 0.5 },
-  ])
-})
+const series = [
+  { id: "claude", key: "a0", name: "Claude Code", colour: "" },
+  { id: "codex", key: "a1", name: "Codex", colour: "" },
+]
 
-test("turning an account off leaves it out of the sums", () => {
-  const on = rowsOn(rows, new Set(["claude", "codex"]))
-  const sum = totalOf(on)
-  expect(sum.cost_usd).toBe(2.5)
-  expect(TOKENS(sum)).toBe(100 + 300 + 10 + 40 + 60 + 10)
-  expect(sum.prompts).toBe(4)
-})
-
-test("by account has shares, by model the accounts that used it", () => {
-  const accounts = accountsOf(list, ["claude", "work", "codex"])
-  const by = byAccount(rows, accounts, COST)
-  expect(by.map((b) => [b.account.id, b.value, b.share])).toEqual([
-    ["claude", 2, 2 / 3.5],
-    ["work", 1, 1 / 3.5],
-    ["codex", 0.5, 0.5 / 3.5],
+test("the days are each Harness's values, an empty day too", () => {
+  expect(daysOf(rows, series, COST, 10 * DAY + 5, 13 * DAY)).toEqual([
+    { day: 10 * DAY, a0: 2, a1: 0 },
+    { day: 11 * DAY, a0: 0, a1: 0 },
+    { day: 12 * DAY, a0: 0, a1: 0.5 },
   ])
-  const models = byModel(rows, accounts, COST)
-  expect(models.map((m) => [m.model, m.value, m.requests])).toEqual([
-    ["opus", 3, 6],
-    ["gpt-5", 0.5, 3],
-  ])
-  expect(models[0]!.accounts.map((a) => a.id)).toEqual(["claude", "work"])
 })
 
 test("the cache's hit rate is what was read from it of all read", () => {
@@ -187,7 +163,7 @@ test("a change past double reads as times as much", () => {
 test("values are written short", () => {
   expect(dollars(9.2)).toBe("$9.20")
   expect(dollars(214.4)).toBe("$214")
-  expect(dollars(1520)).toBe("$1.52k")
+  expect(dollars(1520)).toBe("$1,520")
   expect(count(3_040_000)).toBe("3.0M")
   expect(count(12_400)).toBe("12k")
 })
@@ -244,7 +220,7 @@ test("Limits keeps unread entries, hides disabled ones and folds shared logins",
     "Codex",
     "Grok Build",
   ])
-  expect(groups[0]).toMatchObject({ plan: "Max", window: "Weekly", out: 2 })
+  expect(groups[0]).toMatchObject({ plan: "Max", window: "Weekly" })
   expect(groups[0]?.accounts.map((a) => a.name)).toEqual([
     "Claude Code",
     "Work",
@@ -319,17 +295,6 @@ test("combined limits keep local IDs and warning thresholds separate and hide a 
   ])
 })
 
-test("removing the only selected account still leaves sources to count", () => {
-  const off = new Set(["codex", "work"])
-  expect([
-    ...selected(accountsOf(list, ["codex", "claude", "work"]), off),
-  ]).toEqual(["claude"])
-  expect([...selected(accountsOf(list, ["codex", "work"]), off)]).toEqual([
-    "work",
-    "codex",
-  ])
-})
-
 const counted: UsageNow = {
   at: 1,
   reading: true,
@@ -387,22 +352,21 @@ test("no invented session counts or models for prompt-only rows", () => {
   const prompt = { ...total(0, 0), requests: 0 }
   const some = [row(10, "claude", "unknown", prompt), ...rows]
   expect(totalOf(some)).not.toHaveProperty("sessions")
-  expect(
-    byModel(some, accountsOf(list, ["claude"]), TOKENS).map((m) => m.model)
-  ).toEqual(["opus", "gpt-5"])
+  const page = pageOf({ ...counted, rows: some }, [], [], new Map(), "tokens")
+  const models = whereOf(page.rows, "model", page.measure, () => "")
+  expect(models.map((m) => m.name)).toEqual(["opus", "gpt-5"])
 })
 
 test("missing prices affect the estimate but not token comparisons", () => {
-  const on = new Set(["claude"])
   const missing = {
     ...counted.total,
     cost_usd: 0,
     unpriced: counted.total.requests,
   }
   const a = { ...counted, before: counted }
-  expect(comparison(a, on, counted.total, COST)).toBe(0)
-  expect(comparison(a, on, missing, COST)).toBeUndefined()
-  expect(comparison(a, on, missing, TOKENS)).toBe(0)
+  expect(comparison(a, counted.total, COST)).toBe(0)
+  expect(comparison(a, missing, COST)).toBeUndefined()
+  expect(comparison(a, missing, TOKENS)).toBe(0)
   expect(
     comparison(
       {
@@ -412,7 +376,6 @@ test("missing prices affect the estimate but not token comparisons", () => {
           rows: [row(10, "claude", "opus", { ...missing, unpriced: 1 })],
         },
       },
-      on,
       counted.total,
       COST
     )
@@ -423,75 +386,148 @@ test("missing prices affect the estimate but not token comparisons", () => {
 })
 
 test("an incomplete or absent journal suppresses comparisons for that selection", () => {
-  const on = new Set(["claude"])
   const partial = {
     ...counted,
     reads: [{ ...counted.reads[0]!, problems: ["Some data remains."] }],
   }
   expect(
-    comparison({ ...counted, before: partial }, on, counted.total, TOKENS)
+    comparison({ ...counted, before: partial }, counted.total, TOKENS)
   ).toBeUndefined()
   expect(
-    comparison({ ...partial, before: counted }, on, counted.total, TOKENS)
+    comparison({ ...partial, before: counted }, counted.total, TOKENS)
   ).toBeUndefined()
   expect(
     comparison(
       { ...counted, before: { ...counted, reads: [] } },
-      on,
       counted.total,
       TOKENS
     )
   ).toBeUndefined()
 })
 
-test("only counted values go into a cost chart and both tables explain the omissions", () => {
-  const account = accountsOf(list, ["claude", "work", "codex"])
+/** The page of `usage` with the accounts of `list`. */
+const pageFor = (
+  usage: Counted,
+  kind: "cost" | "tokens" = "cost",
+  same = new Map<string, string[]>()
+) => {
+  const named = [...usage.reads, ...usage.rows].map((r) => r.harness)
+  const groups = limitGroups(list, [], 0)
+  return pageOf(usage, groups, accountsOf(list, named), same, kind)
+}
+
+const readOf = (harness: string, read_at: number | null = 1) => ({
+  harness,
+  name: harness,
+  read_at,
+  problems: [],
+})
+
+test("each account has what it spent, each Harness the sum, and what no one read is not a zero", () => {
   const missing = { ...total(0, 100), unpriced: 3 }
   const usage = {
     ...counted,
-    reads: [
-      ...counted.reads,
-      { harness: "work", name: "Work", read_at: null, problems: [] },
-      { harness: "codex", name: "Codex", read_at: 1, problems: [] },
-    ],
+    reads: [...counted.reads, readOf("work", null), readOf("codex")],
     rows: [...counted.rows, row(10, "codex", "new", missing)],
   }
-  const cost = breakdown(usage, account, "cost")
+  const cost = pageFor(usage)
+  const amounts = (page: typeof cost) =>
+    page.sections.map((s) => [
+      s.title,
+      s.amount,
+      ...s.lines.map((l) => l.amount),
+    ])
   expect(cost.amount).toBe("$2.00")
-  expect(cost.amounts.map((a) => a.amount)).toEqual(["$2.00", "—", "Unpriced"])
-  expect(cost.models.map((m) => m.amount)).toEqual(["$2.00", "Unpriced"])
-  expect(cost.chartAccounts.map((a) => a.id)).toEqual(["claude"])
+  expect(amounts(cost)).toEqual([
+    ["Claude Code", "$2.00", "$2.00", "—"],
+    ["Codex", "Unpriced", "Unpriced"],
+  ])
+  expect(cost.series.map((s) => s.id)).toEqual(["claude"])
+  expect(cost.partial).toBe(true)
   expect(cost.issues.map((r) => r.harness)).toEqual(["work"])
-  expect(cost.shares).toBe(false)
-  const codexOnly = account.filter((a) => a.id === "codex")
-  expect(breakdown(usage, codexOnly, "cost")).toMatchObject({
-    amount: "Unpriced",
-    chartAccounts: [],
-    issues: [],
-    shares: false,
-  })
-  expect(breakdown(usage, codexOnly, "tokens")).toMatchObject({
-    amount: "110",
-    partial: false,
-    shares: true,
-  })
+  expect(amounts(pageFor(usage, "tokens"))[1]).toEqual(["Codex", "110", "110"])
+  // Read and empty is a zero; without journals nothing counts it.
+  const quiet = { ...counted, reads: [...counted.reads, readOf("work")] }
+  expect(amounts(pageFor(quiet))).toEqual([
+    ["Claude Code", "$2.00", "$2.00", "$0.00"],
+    ["Codex", undefined, "not counted"],
+  ])
 })
 
-test("a successful empty read remains a zero while an incomplete one does not", () => {
-  const account = accountsOf(list, ["claude", "work"])
-  const read = { harness: "work", name: "Work", read_at: 1, problems: [] }
-  const view = (problems: string[]) =>
-    breakdown(
-      { ...counted, reads: [...counted.reads, { ...read, problems }] },
-      account,
-      "tokens"
-    )
-  expect(view([]).amounts[1]?.amount).toBe("0")
-  expect(view(["Offline"]).amounts[1]?.amount).toBe("—")
+test("what ran outside Banda in a shared folder is the Harness's, under no account", () => {
+  const usage = {
+    ...counted,
+    rows: [
+      ...counted.rows,
+      { ...row(10, "claude", "opus", total(5, 1)), outside: true },
+    ],
+  }
+  const [claude] = pageFor(usage).sections
+  expect(claude).toMatchObject({ amount: "$7.00", outside: "$5.00" })
+  expect(claude!.lines.map((l) => l.amount)).toEqual(["$2.00", "not counted"])
+})
+
+test("one login's entries are one line, and an account that is off or gone still has its own", () => {
+  const usage = {
+    ...counted,
+    rows: [...rows, row(11, "gone", "opus", total(4, 1))],
+  }
+  const same = new Map([["claude", ["claude", "copy"]]])
+  usage.rows.push(row(11, "copy", "opus", total(1, 1)))
+  const groups = limitGroups(answer([views[0]!]), [], 0)
+  const named = ["claude", "work", "codex", "gone", "copy"]
+  const page = pageOf(usage, groups, accountsOf(list, named), same, "cost")
+  expect(
+    page.sections.map((s) => [
+      s.title,
+      s.lines.map((l) => [l.entry.name, l.entry.missing, l.amount]),
+    ])
+  ).toEqual([
+    [
+      "Claude Code",
+      [
+        ["Claude Code", "Limits unavailable", "$3.00"],
+        ["Work", "Off", "$1.00"],
+      ],
+    ],
+    ["Codex", [["Codex", "Off", "$0.50"]]],
+    ["Removed accounts", [["gone", "Removed", "$4.00"]]],
+  ])
+  // Nothing falls out between the sum and the lines.
+  expect(page.amount).toBe("$8.50")
+})
+
+test("where it went is by Task, the largest first, the rest as one and what ran outside Banda last", () => {
+  const of = (id: string | undefined, cost: number) => ({
+    ...row(10, "claude", "opus", total(cost, 1)),
+    task: { project: "p", id },
+  })
+  const all = [
+    row(10, "claude", "opus", total(50, 1)),
+    of(undefined, 3),
+    ...["a", "b", "c", "d"].map((id, at) => of(id, 10 + at)),
+    of("a", 20),
+  ]
+  const parts = whereOf(all, "task", COST, () => "arc")
+  expect(parts.map((p) => [p.name ?? p.key, p.value])).toEqual([
+    ["a", 30],
+    ["d", 13],
+    ["c", 12],
+    ["b", 11],
+    ["Banda, for no Task", 3],
+    ["Outside Banda", 50],
+  ])
+  expect(parts.at(-1)!.share).toBeCloseTo(50 / 119)
+  const { shown, rest, outside } = folded(parts, 2)
+  expect(shown.map((p) => p.key)).toEqual(["a", "d"])
+  expect(rest).toMatchObject({ count: 3, value: 26 })
+  expect(outside?.name).toBe("Outside Banda")
+  // One line more is no reason to fold.
+  expect(folded(parts, 4)).toEqual({ shown: parts })
+  expect(whereOf(all, "machine", COST, () => "arc")).toHaveLength(1)
 })
 
 test("a day with only unpriced requests is a gap, unlike a quiet day or an explicit zero", () => {
-  const account = accountsOf(list, ["claude"])
   const missing = { ...total(0, 100), unpriced: 3 }
   const some = [
     row(10, "claude", "priced", total(2, 100)),
@@ -501,8 +537,8 @@ test("a day with only unpriced requests is a gap, unlike a quiet day or an expli
     row(12, "claude", "free", total(0, 100)),
   ]
   for (const rows of [some, [...some].reverse()]) {
-    const days = daysOf(rows, account, COST, 10 * DAY, 14 * DAY)
+    const days = daysOf(rows, series, COST, 10 * DAY, 14 * DAY)
     expect(days.map((day) => day.a0)).toEqual([2, null, 0, 0])
-    expect(daysOf(rows, account, TOKENS, 10 * DAY, 14 * DAY)[1]?.a0).toBe(110)
+    expect(daysOf(rows, series, TOKENS, 10 * DAY, 14 * DAY)[1]?.a0).toBe(110)
   }
 })

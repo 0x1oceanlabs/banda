@@ -9,7 +9,7 @@ import {
   percent,
   limitGroups,
   elapsedOf,
-  mostRoomOf,
+  fullestWindow,
   onceOf,
   readAge,
   readAtOf,
@@ -146,10 +146,12 @@ test("an account out while another of its Harness has room is marked", () => {
   expect(someOut([personal, codex], now)).toBe(false)
 })
 
-test("most room is said only among two or more accounts with room", () => {
-  expect(mostRoomOf([personal, work, codex], now)).toEqual(new Set([personal]))
-  expect(mostRoomOf([work, { ...work, harness: "w2" }], now).size).toBe(0)
-  expect(mostRoomOf([personal, codex], now).size).toBe(0)
+test("an account's line shows its fullest limit, of equals the longest", () => {
+  const shown = (...windows: LimitWindow[]) =>
+    fullestWindow({ ...personal, windows }, now)?.id
+  expect(shown({ ...session, used: 90 }, weekly)).toBe(session.id)
+  expect(shown({ ...session, used: 0 }, { ...weekly, used: 0 })).toBe("week")
+  expect(shown()).toBeUndefined()
 })
 
 test("an account on two machines counts once, with the first that has it", () => {
@@ -281,7 +283,7 @@ test("rounding cannot turn a small use into a fresh or spent window", () => {
   ])
 })
 
-test("one section per Harness, one count per exhausted account, even for model limits", () => {
+test("one section per Harness, and one word over its lines where all show the same limit", () => {
   const full = { ...weekly, used: 100 }
   const known = [
     {
@@ -293,12 +295,11 @@ test("one section per Harness, one count per exhausted account, even for model l
     { ...work, plan: "Pro", windows: [full, { ...full, id: "model" }] },
   ]
   const groups = limitGroups(undefined, known, now)
-  expect(groups.map((g) => [g.title, g.out])).toEqual([
-    ["Claude Code", 2],
-    ["Codex", 0],
-  ])
+  expect(groups.map((g) => g.title)).toEqual(["Claude Code", "Codex"])
   expect(groups[0]?.plan).toBeUndefined()
-  expect(groups[0]?.window).toBeUndefined()
+  expect(groups[0]?.window).toBe("Weekly")
+  const other = { ...session, used: 100 }
+  const mixed = [{ ...personal, windows: [weekly, other] }, known[2]!]
+  expect(limitGroups(undefined, mixed, now)[0]?.window).toBeUndefined()
   expect(groups[0]?.accounts[0]?.limits?.windows).toHaveLength(3)
-  expect(limitGroups(undefined, known, now + 7 * DAY)[0]?.out).toBe(0)
 })
