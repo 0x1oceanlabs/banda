@@ -902,10 +902,12 @@ const pings = (socket: Socket) =>
 
 test("arc's engine answers nothing to two pings in a row: arc shows away, as of when it was last heard, its rows kept, and an act fails at once; it is tried anew by itself, and live again as it answers", async () => {
   const { hosts, tell, engine, socket, arc } = await arcHeard()
-  // A ping every 15 s; one answered keeps it live.
-  await vi.advanceTimersByTimeAsync(15_000)
+  // One as it opens, for its clock, and one every 15 s; one answered keeps
+  // it live.
   expect(pings(socket)).toHaveLength(1)
-  socket.say({ type: "pong", id: pings(socket)[0]!.id, time: at1402 + 15_100 })
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(pings(socket)).toHaveLength(2)
+  socket.say({ type: "pong", id: pings(socket)[1]!.id, time: at1402 + 15_100 })
   expect(engine.offset).toBe(100)
   await vi.advanceTimersByTimeAsync(15_000)
   expect(arc().state).toEqual(live)

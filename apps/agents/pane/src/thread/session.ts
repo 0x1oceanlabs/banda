@@ -51,6 +51,7 @@ import { useImageReader } from "../entries/parts/MessageImages"
 import { bytesOf, keepFile } from "@banda/ui/lib/upload"
 import { draftsProject, noProjectYet, useNewArc } from "./new-arc"
 import { useThreadQueue } from "./queued"
+import { stopTurn } from "./turns"
 import { mark, type PersonMark } from "../list/sent"
 import { type WhenPresent, whenPresent } from "./presence"
 import { lastOf, rewindTo, type Unsure, useUnsure } from "./rewind"
@@ -719,12 +720,11 @@ export function useThreadSession({
     if (thread !== null)
       open(turnDiffPane(thread, turn, path, state?.copy), "group")
   }
-  const stop = (turn: TurnView) =>
-    void acting.act(
-      named("Stop", () =>
-        engine.command("agents.stop", { turn: turn.id }, project)
-      )
-    )
+  /** Says whether the turn's machine took it. */
+  const stop = async (turn: TurnView): Promise<boolean> =>
+    (await acting.act(
+      named("Stop", () => stopTurn(engine, turn.id, project))
+    )) !== undefined
   const retry = (turn: TurnView) =>
     void acting.act(
       named("Try again", () =>

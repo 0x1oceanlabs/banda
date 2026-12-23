@@ -48,6 +48,14 @@ export type CommandOptions = {
    * host ignores it, so the caller drops it in time itself.
    */
   notAfter?: number
+  /**
+   * How long it may take from now, in ms, in place of `notAfter`: for an
+   * act that must not land long after its caller heard it failed. Past it,
+   * it is not sent at all. While no `pong` said how far the host's clock is
+   * ahead it goes with no time: a clock that is off would refuse one in
+   * time.
+   */
+  within?: number
   /** How far the host's clock is ahead, in ms, as the caller knew it
    * before, for `notAfter` while this engine heard no `pong`: as for a
    * message kept across a restart. Read as the frame goes, so a `pong`
