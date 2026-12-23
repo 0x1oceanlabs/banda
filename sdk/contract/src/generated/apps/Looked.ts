@@ -37,6 +37,11 @@ settings: Array<SettingGiven>,
  */
 web?: string, 
 /**
+ * What it would tell the Agents that wait on it, as the App installed
+ * says it.
+ */
+tells: Array<string>, 
+/**
  * Whether it shows a site in a Pane.
  */
 site: boolean, 

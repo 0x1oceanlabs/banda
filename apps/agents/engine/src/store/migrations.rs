@@ -719,4 +719,7 @@ UPDATE agents_threads SET person = up.id FROM up
 -- as `agents_turns_by_thread` does by the clock.
 CREATE INDEX agents_turns_in_order ON agents_turns (thread);
 "#,
+    // Where in the log a wait on an App's fact began, or its Agent was told
+    // last (ADR 0217; `waits/facts.rs`); NULL on every other wait.
+    "ALTER TABLE agents_waits ADD COLUMN place INTEGER;",
 ];

@@ -37,7 +37,7 @@ pub struct AppEvent {
     /// The JSON Schema of its payload, an object's.
     #[ts(type = "unknown")]
     pub payload: Value,
-    /// Whether another App may hear it (ADR 0082, decision 5). Nothing
-    /// hears one yet.
+    /// Whether a Task may wait on it, by its name `<app>.<name>@<major>`
+    /// (ADR 0217).
     pub published: bool,
 }

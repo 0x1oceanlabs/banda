@@ -168,8 +168,11 @@ this machine (ADR 0126).
   JSON Schema of its `payload` and `published` (ADR 0147, decision 4): one
   it does not declare, of another version, or with a payload that does
   not fit refuses the command before anything is written, and the event
-  is written with the major declared. Nothing hears a published one
-  yet. Within a major a published event's payload only gains fields, and
+  is written with the major declared. A published one a
+  Task may wait on (ADR 0217): `Served::manifest` says it to the kernel by
+  its name, its major and its `about`, and a Person reads it where the App
+  is added, in Installed Apps and in what an install answers (`tells`).
+  Within a major a published event's payload only gains fields, and
   an install over the App holds it (`engine/src/fits.rs`): one that lost
   a field, gave one a wider or another type, or let one be left out that
   was `required`, is refused, and so is a major that fell. `apps.look`

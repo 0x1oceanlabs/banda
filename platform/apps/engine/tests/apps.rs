@@ -197,9 +197,15 @@ async fn an_event_that_was_published_only_gains_within_its_major() {
 
     // While it is its App's own, it changes as its App likes.
     says(event(2, false, both.clone()));
-    install().await.unwrap();
+    assert_eq!(install().await.unwrap()["tells"], json!([]));
     says(event(2, true, city.clone()));
-    install().await.unwrap();
+    // Its Person reads what it tells Agents before it is installed, as the
+    // install answers and in the list (ADR 0217).
+    let looked = host.call(host.person(), "apps.look", json!({ "folder": folder }));
+    let tells = json!(["A client moved."]);
+    assert_eq!(looked.await.unwrap()["tells"], tells);
+    assert_eq!(install().await.unwrap()["tells"], tells);
+    assert_eq!(host.installed().await[0]["tells"], tells);
     // Published, it gains a field, and loses none.
     says(event(2, true, both.clone()));
     install().await.unwrap();
@@ -760,7 +766,7 @@ async fn an_app_is_looked_at_before_it_is_installed_and_nothing_is_kept() {
         json!({
             "id": "hub", "name": "Hub", "about": "Rooms.", "version": "0.1.0", "api": 1,
             "from": inside, "git": { "address": repository, "commit": first },
-            "settings": asks, "site": true, "code": false, "data": false,
+            "settings": asks, "tells": [], "site": true, "code": false, "data": false,
         })
     );
     // Nothing was installed, and what was fetched is gone.

@@ -20,6 +20,6 @@ to?: string,
 since: string, 
 /**
  * When it ends with no news, or a time comes: this machine's local
- * time.
+ * time. On an App's event, in words: no time ends it.
  */
 ends: string, };

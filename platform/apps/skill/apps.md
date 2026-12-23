@@ -125,6 +125,12 @@ The App's events are declared in it too:
   ID of what changed, not only how many there are. An event stays in the
   log for good, after the item is deleted too: put its words there, as
   its name, only where they may stay.
+- A Task may wait on a published event, by `<id>.<event>@<major>`, as
+  `clients.added@1`: Banda tells its Agent each time a command says it,
+  with who did it and the `payload` quoted. Publish what an Agent would
+  act on, not every change, and write its `about` for your Person too:
+  they read it under the App as it is installed. A file changed past the
+  App's commands says no event.
 
 ### migrations
 

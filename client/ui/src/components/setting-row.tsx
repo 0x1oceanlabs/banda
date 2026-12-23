@@ -126,7 +126,7 @@ export function RowFrame({
   /** What a link names it by. */
   dataKey: string
   title: ReactNode
-  about?: string
+  about?: ReactNode
   /** Its file; none for a row of the engine's, as a Project's name. */
   file?: string
   from?: From

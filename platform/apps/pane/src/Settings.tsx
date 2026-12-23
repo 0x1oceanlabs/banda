@@ -98,7 +98,13 @@ function InstalledApps({ engine, there }: SectionProps) {
               key={app.id}
               dataKey={app.id}
               title={app.name}
-              about={`${app.version} · ${fromOf(app)}${app.runs ? "" : " · this Banda does not run this version"}`}
+              about={
+                <>
+                  <p>{`${app.version} · ${fromOf(app)}${app.runs ? "" : " · this Banda does not run this version"}`}</p>
+                  {/* An engine from before it says none. */}
+                  {tellsOf(app.tells ?? []) && <p>{tellsOf(app.tells)}</p>}
+                </>
+              }
             >
               {app.settings.length > 0 && (
                 <Button
@@ -291,6 +297,17 @@ export function declaresOf(
   ]
 }
 
+/** What an App `tells` the Agents that wait on it, as its row says it in a
+ * line: the first two of the events it publishes, and how many more. */
+export function tellsOf(tells: string[]): string | undefined {
+  if (tells.length === 0) return undefined
+  const more = tells.length - 2
+  return `Tells Agents: ${[
+    ...tells.slice(0, 2),
+    ...(more > 0 ? [`And ${more} more.`] : []),
+  ].join(" ")}`
+}
+
 /** Add App…: a git repository's address first, which the engine looks at;
  * then what the App there is, what it asks for, where it is from and what
  * it declares, and Add installs it. One installed already is installed
@@ -398,6 +415,18 @@ function AddApp({
           {declaresOf(looked, there ?? "this machine").map((line) => (
             <p key={line}>{line}</p>
           ))}
+          {(looked.tells ?? []).length > 0 && (
+            <>
+              <p id="app-tells" className="text-foreground">
+                Your Agents can hear what happens in it:
+              </p>
+              <ul aria-labelledby="app-tells" className="list-disc pl-4">
+                {looked.tells.map((about, at) => (
+                  <li key={at}>{about}</li>
+                ))}
+              </ul>
+            </>
+          )}
           {looked.installed && (
             <p>
               {looked.installed === looked.version

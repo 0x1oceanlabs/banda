@@ -60,15 +60,20 @@
 //! [`crate::time_comes`]). Banda says no "nothing happened" of its own:
 //! the Agent knows what it waited for.
 //!
+//! A wait may be on what an installed App publishes, by an `app.toml` line
+//! that names no App ([`facts`], ADR 0217).
+//!
 //! Banda bounds what it starts itself (decision 8): news that comes while
 //! a turn it opened still waits joins it, as a quiet line its prompt
 //! takes along; and after [`IN_A_ROW`] turns in a row that Banda opened,
 //! with no other turn between, the news is only shown, and the Task is
 //! the Person's again.
 
+mod facts;
 mod own;
 mod remote;
 
+pub use facts::{listen, off_fact, on_fact};
 pub use own::{Asked, WaitAsk, Waiting, owed, read, timed, worded};
 pub use remote::{WATCH, ended_elsewhere, ended_meanwhile, finish, unfinished, watch};
 
@@ -79,7 +84,7 @@ use crate::rules::Event;
 use crate::rules::message::own_thread;
 use crate::rules::title::{one_line, start};
 use crate::rules::to_thread::IN_A_ROW;
-use crate::{elsewhere, emit, laters, store, times, wakes, writer};
+use crate::{elsewhere, emit, emit_at, laters, store, times, wakes, writer};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx, hidden};
 use rusqlite::Connection;
 
@@ -92,6 +97,10 @@ const HOUR: i64 = 60 * 60 * 1000;
 
 /// The longest a wait lasts where its App names a time: thirty days.
 const LONGEST: i64 = 30 * LASTS;
+
+/// Until when a wait lasts that ends by no time: what an App publishes may
+/// be long in coming ([`facts`]).
+const FOR_GOOD: i64 = i64::MAX;
 
 /// How long news the Agent is told may be, in characters: a notice's
 /// length, less the words that say one stays with the Person.
@@ -510,22 +519,23 @@ fn wait(
         on,
         lasts.map(|lasts| (lasts, now.saturating_add(lasts))),
     )
+    .map(drop)
 }
 
 /// Keeps that `thread` waits on `subject` of `source`'s facts, called
 /// `label`, as `ends` says, how long and until when, or no longer, and
 /// says so: a wait each time it is asked for, so the App that asked has
-/// it as it is kept, and its end once. Nothing in a Task that is not
-/// there.
+/// it as it is kept, and its end once. Answers where in the log it said
+/// so; 0 where it said nothing, as in a Task that is not there.
 fn keep(
     tx: &mut Tx<'_>,
     by: Participant,
     thread: ThreadId,
     (source, subject, label): (&str, &str, Option<&str>),
     ends: Option<(i64, i64)>,
-) -> Result<(), Error> {
+) -> Result<i64, Error> {
     if store::thread(tx.sql(), thread)?.is_none() {
-        return Ok(());
+        return Ok(0);
     }
     let (now, waits) = (tx.now(), ends.is_some());
     let went = match waits {
@@ -533,7 +543,7 @@ fn keep(
         false => went_into_wait(tx.sql(), thread)?,
     };
     if !store::keep_wait(tx.sql(), thread, (source, subject, label), ends, now)? && !waits {
-        return Ok(());
+        return Ok(0);
     }
     // The wait its latest turn went into ended, and no turn is behind it:
     // that turn's end calls its Person from now on.
@@ -552,14 +562,14 @@ fn keep(
         },
         false => Fact::WaitEnded { source, subject },
     };
-    emit(tx, by, thread, &fact)?;
+    let place = emit_at(tx, by, thread, &fact)?;
     // The last it waited on ended: put off by its Agent, it is its
     // Person's again; one its Person put off sleeps on, as a Person's
     // Later is stronger than an Agent's (ADR 0159, decision 8).
     if !waits && store::waits(tx.sql(), thread)?.is_empty() {
         laters::wake_each(tx, by, (thread, None), Wake::Waited)?;
     }
-    Ok(())
+    Ok(place)
 }
 
 /// The time of some of `thread`'s waits is up with no news (ADR 0168,

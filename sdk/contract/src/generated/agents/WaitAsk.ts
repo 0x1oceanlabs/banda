@@ -27,7 +27,15 @@ after?: string,
  */
 every?: string, 
 /**
- * Ends your times.
+ * Or an App's event, `basket.wanted@1`, as `describe_app` has it.
+ */
+fact?: string, 
+/**
+ * Only the `fact`s of this subject.
+ */
+subject?: string, 
+/**
+ * Ends your times, or your wait on `fact`.
  */
 off?: boolean, 
 /**

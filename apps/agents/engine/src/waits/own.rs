@@ -38,7 +38,15 @@ pub struct WaitAsk {
     #[serde(default)]
     #[ts(optional)]
     every: Option<String>,
-    /// Ends your times.
+    /// Or an App's event, `basket.wanted@1`, as `describe_app` has it.
+    #[serde(default)]
+    #[ts(optional)]
+    fact: Option<String>,
+    /// Only the `fact`s of this subject.
+    #[serde(default)]
+    #[ts(optional)]
+    subject: Option<String>,
+    /// Ends your times, or your wait on `fact`.
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     off: bool,
@@ -52,7 +60,7 @@ pub struct WaitAsk {
     to: Option<String>,
 }
 
-/// What `wait` asks, of the five it may.
+/// What `wait` asks, of the seven it may.
 pub enum Asked {
     /// A turn of that Task, of that Project or this one, and what its
     /// Agent means to do as it ends.
@@ -60,6 +68,11 @@ pub enum Asked {
     /// A time, and what its Agent means to do then, or with none, `off`:
     /// no time more.
     Time(Option<(times::Time, Option<String>)>),
+    /// What an installed App publishes, by its name, of a subject or any,
+    /// and what its Agent means to do at each.
+    Fact((String, Option<String>), Option<String>),
+    /// No more of that.
+    FactOff((String, Option<String>)),
     /// A wait its Task has, by its name, and the words it takes.
     On(String, String),
     /// Nothing: what its Task waits on (#3446).
@@ -70,7 +83,7 @@ pub enum Asked {
 const TO: usize = 200;
 
 impl WaitAsk {
-    /// What it asks at `now`, one of the five [`Asked`] names; anything
+    /// What it asks at `now`, one of those [`Asked`] names; anything
     /// else is refused.
     pub fn asked(self, now: i64) -> Result<Asked, Refusal> {
         let Self {
@@ -79,6 +92,8 @@ impl WaitAsk {
             at,
             after,
             every,
+            fact,
+            subject,
             off,
             on,
             to,
@@ -89,6 +104,17 @@ impl WaitAsk {
         let (on, to) = (given(on), given(to));
         let to = (to.map(|to| a_line(&to, TO, "wait's `to`").map(one_line))).transpose()?;
         let timed = at.is_some() || after.is_some() || every.is_some();
+        if let Some(fact) = given(fact) {
+            let fact = (fact, given(subject));
+            return match (on, thread, project, timed, off, to) {
+                (None, None, None, false, false, to) => Ok(Asked::Fact(fact, to)),
+                (None, None, None, false, true, None) => Ok(Asked::FactOff(fact)),
+                _ => Err(misasked()),
+            };
+        }
+        if given(subject).is_some() {
+            return Err(misasked());
+        }
         match (on, thread, project, timed, off, to) {
             (Some(on), None, None, false, false, Some(to)) => {
                 Ok(Asked::On(on.trim().to_owned(), to))
@@ -101,13 +127,18 @@ impl WaitAsk {
             }
             (None, None, None, false, true, None) => Ok(Asked::Time(None)),
             (None, None, None, false, false, None) => Ok(Asked::Read),
-            _ => Err(Refusal::invalid(
-                "Give `task` or a time (`at`, `after`, `every`), each with `to` or not; `on`, \
-                 a wait you have, with the `to` to set; `off` alone; or nothing, to read your \
-                 waits.",
-            )),
+            _ => Err(misasked()),
         }
     }
+}
+
+/// The refusal for what is none of those [`Asked`] names.
+fn misasked() -> Refusal {
+    Refusal::invalid(
+        "Give `task`, a time (`at`, `after`, `every`) or a `fact` with its `subject` or not, each \
+         with `to` or not; `on`, a wait you have, with the `to` to set; `off` alone or with the \
+         `fact` to end; or nothing, to read your waits.",
+    )
 }
 
 /// What `wait` answers.
@@ -141,7 +172,7 @@ pub struct OwnWait {
     /// When it was set, this machine's local time.
     pub since: String,
     /// When it ends with no news, or a time comes: this machine's local
-    /// time.
+    /// time. On an App's event, in words: no time ends it.
     pub ends: String,
 }
 
@@ -198,13 +229,16 @@ fn owes(waits: &[OwnWait], plan: &[TaskStep]) -> Option<String> {
 }
 
 /// `thread`'s waits, as its own Agent reads them.
-fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> {
+pub(super) fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> {
     let waits = store::waits_up(sql, thread, i64::MAX)?.into_iter();
     let own = waits.map(|(on, _, until)| OwnWait {
         on: on.label,
         to: on.words,
         since: times::whole(on.since),
-        ends: times::whole(until),
+        ends: match until {
+            super::FOR_GOOD => "with `off`, or as its App goes".to_owned(),
+            until => times::whole(until),
+        },
     });
     Ok(Waiting {
         goes_on: false,
