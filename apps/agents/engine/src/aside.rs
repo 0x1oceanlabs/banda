@@ -38,13 +38,15 @@ pub enum Model {
 }
 
 /// What the Harness replies to `prompt` in `folder`, with the Thread's
-/// `settings` on `model`, unless `stopped` comes first.
+/// `settings` on `model`, unless `stopped` comes first. `opened` hears of
+/// the session.
 pub async fn write(
     connection: Arc<Connection>,
     folder: &Path,
     settings: &Settings,
     model: Model,
     prompt: String,
+    opened: impl FnOnce(&Session),
     stopped: impl Future<Output = ()>,
 ) -> Result<String, Refusal> {
     tokio::pin!(stopped);
@@ -53,8 +55,8 @@ pub async fn write(
         let (connection, folder) = (connection.clone(), folder.to_owned());
         async move { connection.aside(&folder).await }
     });
-    let opened = tokio::select! {
-        opened = &mut opening => opened.map_err(|_| Refusal::internal())?,
+    let session = tokio::select! {
+        session = &mut opening => session.map_err(|_| Refusal::internal())?,
         () = &mut stopped => {
             // It goes on opening, to be closed once it has.
             tokio::spawn(async move {
@@ -65,7 +67,8 @@ pub async fn write(
             return Err(halted());
         }
     };
-    let session = opened.map_err(|ending| refused(ending, &name, "could not start"))?;
+    let session = session.map_err(|ending| refused(ending, &name, "could not start"))?;
+    opened(&session);
     let ran = run(&session, settings, model, prompt, &name, stopped.as_mut()).await;
     session.close().await;
     ran

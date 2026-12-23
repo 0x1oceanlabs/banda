@@ -635,6 +635,69 @@ fn session_of(view: &ThreadView, turn: &Value) -> (String, String) {
     (session.to_owned(), process.to_owned())
 }
 
+/// Two accounts can keep one folder of journals: Usage counts a session on
+/// the account and for the Task its turn ran for, and so it does where the
+/// machine was told nothing, as by an engine before it could be.
+#[test]
+fn usage_is_the_accounts_and_the_tasks_whose_turns_ran_the_session() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let home = root.join("claude");
+    let journals = home.join("projects/p");
+    std::fs::create_dir_all(&journals).unwrap();
+    let account = |id: &str| Harness {
+        id: id.into(),
+        of: Some("claude".into()),
+        ..fake_with(&[("CLAUDE_CONFIG_DIR", home.to_str().unwrap())])
+    };
+    let agents = || Agents::new(Harnesses::new(vec![account("one"), account("two")]));
+    let counted = async |world: &World, task: &Value| {
+        let asked = json!({ "by_task": true, "read": true });
+        let usage = world
+            .call_in(None, world.person(), "harnesses.usage", asked)
+            .await
+            .unwrap();
+        let rows = usage["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 1, "{usage}");
+        assert_eq!(rows[0]["harness"], "two");
+        let whose = json!({ "project": world.project, "id": task });
+        assert_eq!(rows[0]["task"], whose);
+    };
+    across_a_restart_with(
+        root,
+        agents,
+        async |world| {
+            let on_two = json!({ "harness": "two", "text": "which session" });
+            let sent = world.call(world.person(), "agents.send", on_two).await;
+            let sent = sent.unwrap();
+            let done = |v: &ThreadView| state(v, &sent["turn"]) == Some(TurnState::Done);
+            let view = world.until(&sent["task"], done).await;
+            let (session, _) = session_of(&view, &sent["turn"]);
+            let line = json!({
+                "type": "assistant", "sessionId": session, "requestId": "r",
+                "timestamp": chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+                "message": { "id": "m", "model": "gpt-5",
+                    "usage": { "input_tokens": 7, "output_tokens": 1 } },
+            });
+            std::fs::write(journals.join("s.jsonl"), format!("{line}\n")).unwrap();
+            counted(world, &sent["task"]).await;
+            sent["task"].clone()
+        },
+        |_, _, _| {
+            let store = rusqlite::Connection::open(root.join(".machine/project.sqlite3"));
+            let forgot = store
+                .unwrap()
+                .execute("DELETE FROM harnesses_usage_runs", []);
+            assert_eq!(forgot.unwrap(), 1);
+        },
+        async |world, task| {
+            // A Project's turns are told as it opens.
+            world.threads().await;
+            counted(world, &task).await;
+        },
+    );
+}
+
 /// Sends "which session" in `thread` and waits for the answer.
 async fn ask_session(world: &World, thread: Option<&Value>) -> (Value, (String, String)) {
     let sent = world.send(thread, "which session").await;

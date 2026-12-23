@@ -58,7 +58,19 @@ pub struct UsageRow {
     /// UTC midnight, in milliseconds since 1970.
     #[ts(type = "number")]
     pub day: i64,
+    /// The entry it was used on. With `outside`, one of those whose folder
+    /// it is in.
     pub harness: String,
+    /// Several entries keep their journals in this folder, and Banda did
+    /// not run the session: which of them it was is not known.
+    #[ts(as = "Option<bool>", optional)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub outside: bool,
+    /// The Task it was used for, when asked by Task or by session. None of
+    /// what Banda did not run.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task: Option<UsageTask>,
     pub model: String,
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,6 +81,17 @@ pub struct UsageRow {
     pub total: UsageTotal,
 }
 
+/// A Task on this machine, or with no ID, a Project's run of no Task.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
+#[ts(export, export_to = "harnesses/")]
+pub struct UsageTask {
+    pub project: String,
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+}
+
+/// An entry's journals, which it can share with another.
 #[derive(Clone, Debug, Serialize, TS)]
 #[ts(export, export_to = "harnesses/")]
 pub struct UsageRead {

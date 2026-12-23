@@ -102,7 +102,7 @@ use waits::{Asked, WaitAsk, Waiting};
 mod wakes;
 mod writer;
 
-use acp::Connection;
+use acp::{Connection, Session};
 use banda_bytes::{Bytes, Issued};
 use banda_harnesses::hosts::IDLE;
 use banda_harnesses::{Harness, Harnesses};
@@ -613,12 +613,17 @@ impl Agents {
         let name = connection.process().name().to_owned();
         let folder = titles::folder(project.data()).await.map_err(Error::from)?;
         let (_held, let_go) = tokio::sync::oneshot::channel::<()>();
+        let (harnesses, id) = (self.harnesses.clone(), project.id());
         let ran = tokio::spawn(async move {
             let stopped = async {
                 let _ = let_go.await;
             };
             let small = aside::Model::Small;
-            aside::write(connection, &folder, &settings, small, prompt, stopped).await
+            let opened = |session: &Session| harnesses.ran(session.ran(id, Some(thread)));
+            aside::write(
+                connection, &folder, &settings, small, prompt, opened, stopped,
+            )
+            .await
         });
         let reply = ran.await.map_err(|_| Refusal::internal())??;
         rules::title::suggested(&reply)
@@ -1893,11 +1898,16 @@ impl Agents {
         }
         .folder();
         let (say, heard) = tokio::sync::mpsc::channel(1);
+        let (harnesses, id) = (self.harnesses.clone(), call.project().id());
         // Let go, the stream stops the run: its turn and its session.
         tokio::spawn(async move {
             let model = aside::Model::Thread;
-            let ran =
-                aside::write(connection, &folder, &settings, model, prompt, say.closed()).await;
+            let opened = |session: &Session| harnesses.ran(session.ran(id, thread));
+            let stopped = say.closed();
+            let ran = aside::write(
+                connection, &folder, &settings, model, prompt, opened, stopped,
+            )
+            .await;
             let written = match ran {
                 Ok(text) => Written::Reply { text },
                 Err(refusal) => Written::Refused { refusal },
@@ -2858,6 +2868,7 @@ impl Module for Agents {
             let live = self.live.clone();
             tokio::spawn(live.let_go_as_accounts_change(project.id(), heard));
         }
+        effects::ran::say(&project, &self.harnesses).await?;
         // The messages from before the message index join it meanwhile.
         tokio::spawn(search::backfill(project.downgrade()));
         // A main Arc here meets one another machine elected apart (#3206).

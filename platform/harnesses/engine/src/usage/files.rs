@@ -26,6 +26,14 @@ pub(super) struct Cursor {
     pub skipped: usize,
 }
 
+impl Cursor {
+    /// The journal's session and the one whose sub-agent it is, where it
+    /// is one's.
+    pub fn root(&self) -> Option<(&str, &str)> {
+        self.decoder.root()
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Batch {
     pub cursor: Cursor,

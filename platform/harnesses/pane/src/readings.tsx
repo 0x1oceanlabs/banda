@@ -24,7 +24,7 @@ import {
   machinesOf,
 } from "./across"
 import { harnessOf, onceOf } from "./limits"
-import { type Counted, type Period, accountsOf, counterFor } from "./usage"
+import { type Counted, type Period, accountsOf, counterFor, entriesOf } from "./usage"
 
 type LimitsReading = {
   list: AccountList | undefined
@@ -303,7 +303,7 @@ export function useReadings(
       ? { state: "ready", view: joined.usage }
       : { state: "loading" }
   const sources = new Set(
-    usage.state === "ready" ? usage.view.reads.map((r) => r.harness) : []
+    usage.state === "ready" ? entriesOf(usage.view) : []
   )
   const plans = new Map<string, string | undefined>()
   const accounts = seen.flatMap(({ machine, reading }, index) => {
@@ -318,7 +318,7 @@ export function useReadings(
     if (journal?.state !== "ready") return []
     const local = accountsOf(
       meter?.list,
-      journal.view.reads.map((r) => r.harness)
+      entriesOf(journal.view)
     )
     if (!across) return local
     return local

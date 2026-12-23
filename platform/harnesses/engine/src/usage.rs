@@ -4,13 +4,16 @@ mod files;
 mod journal;
 mod model;
 mod prices;
+mod runs;
 mod store;
 
-use crate::kinds::{Journal, Kind};
+use crate::kinds::{Journal, Kind, Row};
 use crate::{Harness, Harnesses};
 use banda_kernel::{Error, ModuleProject};
-pub use model::{UsageNow, UsageRead, UsageRow, UsageTokens, UsageTotal};
-use std::collections::{BTreeSet, HashSet};
+pub use model::{UsageNow, UsageRead, UsageRow, UsageTask, UsageTokens, UsageTotal};
+pub(crate) use runs::RUNS;
+pub use runs::Ran;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,40 +40,43 @@ const WAIT: Duration = Duration::from_secs(1);
 #[derive(Clone)]
 struct Source {
     id: String,
-    harness: String,
-    name: String,
+    /// The enabled entries whose journals are here, by ID and name.
+    entries: Vec<(String, String)>,
     root: PathBuf,
     format: Journal,
     provider: &'static str,
 }
 
-/// Entries pointing to one journal directory share its history. The first
-/// enabled entry names it; adding an alias must never double the totals.
+/// Entries pointing to one journal directory share its history: adding an
+/// alias must never double the totals.
 fn sources(harnesses: &[Harness]) -> Vec<Source> {
-    let mut seen = HashSet::new();
-    harnesses
-        .iter()
-        .filter(|h| h.enabled)
-        .filter_map(|h| {
-            let row = Kind::of(h)?.row();
-            let (journals, format) = row.journals?;
-            let home = h.env.get("HOME").map(PathBuf::from).or_else(dirs::home_dir);
-            let root = row.home(&h.env, home.as_deref())?.join(journals);
-            let root = dunce::canonicalize(&root).unwrap_or(root);
-            let id = format!("{}:{}", row.id, root.display());
-            if !seen.insert(id.clone()) {
-                return None;
-            }
-            Some(Source {
+    let mut sources: Vec<Source> = Vec::new();
+    for h in harnesses.iter().filter(|h| h.enabled) {
+        let Some((id, root, row, format)) = journals(h) else {
+            continue;
+        };
+        let entry = (h.id.clone(), h.name.clone());
+        match sources.iter_mut().find(|source| source.id == id) {
+            Some(source) => source.entries.push(entry),
+            None => sources.push(Source {
                 id,
-                harness: h.id.clone(),
-                name: h.name.clone(),
+                entries: vec![entry],
                 root,
                 format,
                 provider: row.id,
-            })
-        })
-        .collect()
+            }),
+        }
+    }
+    sources
+}
+
+fn journals(h: &Harness) -> Option<(String, PathBuf, &'static Row, Journal)> {
+    let row = Kind::of(h)?.row();
+    let (journals, format) = row.journals?;
+    let home = h.env.get("HOME").map(PathBuf::from).or_else(dirs::home_dir);
+    let root = row.home(&h.env, home.as_deref())?.join(journals);
+    let root = dunce::canonicalize(&root).unwrap_or(root);
+    Some((format!("{}:{}", row.id, root.display()), root, row, format))
 }
 
 async fn blocking<T: Send + 'static>(
@@ -99,6 +105,15 @@ impl Said {
         }
         Ok(())
     }
+}
+
+/// What an answer's rows are apart by, beside the day, the entry and the
+/// model.
+pub(crate) enum By {
+    Nothing,
+    Task,
+    /// By Task and session, and the records of these alone by record.
+    Session(Vec<String>),
 }
 
 #[derive(Clone)]
@@ -134,6 +149,9 @@ impl Reader {
                     }
                     _=timer.tick()=>{
                         let Some(project)=lifetime.project() else {break;};
+                        if let Err(error) = reader.hear(&project).await {
+                            tracing::warn!(%error, "whose sessions ran was not kept");
+                        }
                         if project.window_open(banda_kernel::Can::Act, None) && let Err(error)=reader.scan(&project).await {
                             tracing::warn!(%error,"usage journals could not be counted");
                         }
@@ -154,6 +172,12 @@ impl Reader {
         };
         done.map_err(std::io::Error::from)??;
         Ok(true)
+    }
+
+    /// Keeps what the parts that ran sessions said of them.
+    async fn hear(&self, project: &ModuleProject) -> Result<bool, Error> {
+        let (harnesses, _) = self.harnesses.usage();
+        runs::keep(project, &harnesses, self.harnesses.said_ran()).await
     }
 
     async fn scan(&self, project: &ModuleProject) -> Result<(), Error> {
@@ -177,6 +201,7 @@ impl Reader {
     }
 
     async fn scan_all(&self, project: &ModuleProject, said: &mut Said) -> Result<(), Error> {
+        said.changed |= self.hear(project).await?;
         // First, so that what is carried over is priced once.
         said.changed |= store::price(project).await?;
         let cutoff = banda_kernel::now_ms() - KEEP;
@@ -271,16 +296,15 @@ impl Reader {
         project: &ModuleProject,
         since: i64,
         until: i64,
-        split: Option<Vec<String>>,
+        by: By,
         read: bool,
     ) -> Result<UsageNow, Error> {
         let counting = read && !self.look(project).await?;
         let (harnesses, settings) = self.harnesses.usage();
         let sources = sources(&harnesses);
-        let split = split.map(|keys| keys.into_iter().collect());
         let (at, ((total, rows, reads), owes)) = project
             .view(move |sql| {
-                let view = store::view(sql, &sources, since, until, split.as_ref())?;
+                let view = store::view(sql, &sources, since, until, &by)?;
                 Ok((view, store::owes(sql)?))
             })
             .await?;

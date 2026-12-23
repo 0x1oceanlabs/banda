@@ -33,6 +33,12 @@ export type Account = {
   key: string
 }
 
+/** The entries an answer is of: those whose journals are read, then any
+ * whose usage it still has, as one turned off or gone. */
+export function entriesOf(usage: UsageNow): Set<string> {
+  return new Set([...usage.reads, ...usage.rows].map((one) => one.harness))
+}
+
 /**
  * The accounts the Pane shows: each journal source the engine names, in
  * the order of harnesses.toml, each with its Harness's title as its machine
@@ -398,10 +404,11 @@ export function comparison(
     return undefined
   if (usage.counting || previous.counting) return undefined
   if (measure === COST && usage.mixedPrices) return undefined
-  for (const period of [usage, previous]) {
+  const read = [usage, previous].map((period) => {
     const reads = period.reads.filter((r) => on.has(r.harness))
-    if (reads.length !== on.size || reads.some(incomplete)) return undefined
-  }
+    return reads.some(incomplete) ? undefined : reads.length
+  })
+  if (!read[0] || read[0] !== read[1]) return undefined
   const before = totalOf(rowsOn(previous.rows, on))
   if (measure === COST && (before.unpriced || total.unpriced)) return undefined
   return deltaOf(measure(total), measure(before))
