@@ -1070,8 +1070,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Agent that gave its `why` in taking it back, `closed_why` (#4001).
   What the Person decided is read by any Task of the Project
   (`agents.decisions`, `decisions.rs`; #3445, by ADR 0191's decision 4):
-  the latest 50 such Questions, open or answered, with its Task, what it is
-  about, the answers offered and the Agent's pick, what they answered by
+  such Questions, open or answered, 50 a page, the latest first, each with
+  its Task, the answers offered and the Agent's pick, what they answered by
   name and in their own words, who answered and when (`by` and `answered`, from the entry's
   `answered_by` and `answered_at`; one answered before they were kept
   says neither). It is read where the Task keeps it, with no copy; a
@@ -1079,6 +1079,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   the fork answered none of it. So another Task reads an answer, with
   `banda decisions`, rather than having it typed again: a tool an Agent
   uses seldom, which `banda mcp` does not list (the tools' budget).
+  `earlier` in the answer says more came before, and is the next `before`.
+  What each is about comes only with `on`, as in a list it is most of it.
   `read` says such a Question so too, its answers and not the form's
   buttons (`own_asks::offered`).
   A Question says what it decides with `on`, a pull request's or an

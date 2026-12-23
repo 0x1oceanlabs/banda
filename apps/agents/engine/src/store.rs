@@ -2000,7 +2000,7 @@ mod tests {
         for answered in [false, true] {
             let read = plan(
                 ASKED_BY_APP,
-                &[&"agents.asks", &50, &None::<String>, &answered],
+                &[&"agents.asks", &50, &None::<String>, &answered, &"q"],
             );
             assert!(read.contains("agents_items_questions"), "{read}");
         }
@@ -2051,6 +2051,46 @@ mod tests {
             let opened = "UPDATE agents_turns SET opener = ?2 WHERE id = ?1";
             (kept.sql.execute(opened, params![turn, word(opener)])).unwrap();
             assert_eq!(latest().as_deref(), Some("third"), "{opener:?}");
+        }
+    }
+
+    /// Decisions read a page at a time lose none and say none twice, where
+    /// all were asked in one millisecond, and answered in one too.
+    #[test]
+    fn a_page_of_decisions_goes_on_where_the_one_before_ended() {
+        let kept = kept();
+        let (turn, _) = kept.turn("ask me");
+        for at in 0..7 {
+            let mut asked = question(&format!("Q{at}"), None);
+            if let Body::Question {
+                app,
+                state,
+                answered_at,
+                ..
+            } = &mut asked
+            {
+                *app = Some("agents.asks".into());
+                // Two of them wait still, among the others.
+                if at % 3 != 2 {
+                    (*state, *answered_at) = (QuestionState::Answered, Some(5));
+                }
+            }
+            kept.put(Some(turn), asked, None);
+        }
+        let read = |answered, before, most| -> Vec<ItemId> {
+            let read = asked_by(&kept.sql, "agents.asks", None, answered, before, most).unwrap();
+            read.into_iter().map(|(_, _, item)| item.id).collect()
+        };
+        for (answered, count) in [(false, 7), (true, 5)] {
+            let whole = read(answered, None, 50);
+            assert_eq!(whole.len(), count);
+            let mut paged = read(answered, None, 2);
+            while let page = read(answered, paged.last().copied(), 2)
+                && !page.is_empty()
+            {
+                paged.extend(page);
+            }
+            assert_eq!(paged, whole);
         }
     }
 
