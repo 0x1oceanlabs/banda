@@ -359,15 +359,23 @@ fn unended() -> [String; 3] {
 }
 
 /// Where `turn` stands among `thread`'s turns, if it is one of them and
-/// it ended: what a Person's seen may name (ADR 0096, decision 2).
-pub fn ended_turn(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<Option<i64>, Error> {
+/// it ended: what a Person's seen may name (ADR 0096, decision 2). In the
+/// order the latest is found by: one stopped as it waited is before any
+/// that ran ([`NEVER_RAN`]).
+pub fn ended_turn(
+    sql: &Connection,
+    thread: ThreadId,
+    turn: TurnId,
+) -> Result<Option<(bool, i64)>, Error> {
     let [queued, running, withdrawn] = unended();
     Ok(sql
         .query_row(
-            "SELECT rowid FROM agents_turns
-             WHERE id = ?2 AND thread = ?1 AND state NOT IN (?3, ?4, ?5)",
+            &format!(
+                "SELECT NOT {NEVER_RAN}, rowid FROM agents_turns
+                 WHERE id = ?2 AND thread = ?1 AND state NOT IN (?3, ?4, ?5)"
+            ),
             params![thread, turn, queued, running, withdrawn],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?)
 }

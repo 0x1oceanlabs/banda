@@ -173,7 +173,7 @@ pub struct Position {
     pub first: bool,
     /// None that ran came after it, and its message waits for no other.
     pub latest: bool,
-    /// A turn after it runs its message: it went again.
+    /// A turn after it runs its message, or waits to: it went again.
     pub again: bool,
     /// It is its Thread's first: going back to before it needs nothing of
     /// a session.
@@ -192,19 +192,19 @@ pub fn position(turns: &[TurnView], turn: TurnId) -> Position {
             opens: false,
         };
     };
-    let mut its = counted().filter(|t| t.message == found.message);
-    let first = its.next().map(|t| t.id) == Some(turn);
-    let last = its.next_back().map_or(first, |t| t.id == turn);
+    let first = counted().find(|t| t.message == found.message);
     // One stopped as it waited never ran: the turn before it is still the
-    // latest, and so is it.
-    let ran = |t: &TurnView| {
-        t.state != TurnState::Queued && !(t.state == TurnState::Stopped && t.started.is_none())
-    };
-    let after = counted().skip_while(|t| t.id != turn).skip(1).any(ran);
+    // latest, and its message did not go again.
+    let after = counted()
+        .skip_while(|t| t.id != turn)
+        .skip(1)
+        .filter(|t| t.state != TurnState::Stopped || t.started.is_some());
+    let again = after.clone().any(|t| t.message == found.message);
+    let ran = after.clone().any(|t| t.state != TurnState::Queued);
     Position {
-        first,
-        latest: last && found.state != TurnState::Queued && !after,
-        again: !last,
+        first: first.map(|t| t.id) == Some(turn),
+        latest: found.state != TurnState::Queued && !again && !ran,
+        again,
         opens: counted().next().map(|t| t.id) == Some(turn),
     }
 }
@@ -394,6 +394,13 @@ mod tests {
             Now::Stopping,
         );
         assert!(!turns[0].can.retry, "its message goes again already");
+        // That one stopped as it waited never ran: it goes again still.
+        turns[3].state = TurnState::Stopped;
+        let failed = turns[0].id;
+        assert_eq!(retry(&turns, failed, false), Ok(true));
+        assert!(position(&turns, failed).latest);
+        turns[3].started = Some(1);
+        assert_eq!(retry(&turns, failed, false), Ok(false), "it ran");
     }
 
     #[test]
