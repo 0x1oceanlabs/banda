@@ -673,18 +673,18 @@ CREATE TABLE agents_owner_names (
     "ALTER TABLE agents_watchers ADD COLUMN told TEXT;",
     r#"
 -- A turn stopped as it waited stands before those that ran (#5355;
--- `store/latest.rs`). Who saw one saw all there was: their mark names the
--- latest that ran, where one did, or all before it would count as unread.
-WITH ran AS (
-    SELECT t.thread, t.id, MAX(t.rowid) FROM agents_turns t
-    WHERE t.state NOT IN ('queued', 'running', 'withdrawn')
-      AND (t.state <> 'stopped' OR t.started_at IS NOT NULL
-          OR EXISTS (SELECT 1 FROM agents_items i WHERE i.turn = t.id))
-    GROUP BY t.thread
-)
-UPDATE agents_views SET seen = (SELECT id FROM ran WHERE ran.thread = agents_views.thread)
-WHERE seen IN (SELECT id FROM agents_turns t WHERE t.state = 'stopped' AND t.started_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM agents_items i WHERE i.turn = t.id))
-    AND thread IN (SELECT thread FROM ran);
+-- `store/latest.rs`). Who saw one saw what came before it: their mark
+-- names the latest of those that ran, or each would count as unread. One
+-- that came after it stays unseen.
+UPDATE agents_views SET seen = COALESCE((
+        SELECT t.id FROM agents_turns t JOIN agents_turns x ON x.id = agents_views.seen
+        WHERE t.thread = agents_views.thread AND t.rowid < x.rowid
+          AND t.state NOT IN ('queued', 'running', 'withdrawn')
+          AND (t.state <> 'stopped' OR t.started_at IS NOT NULL
+              OR EXISTS (SELECT 1 FROM agents_items i WHERE i.turn = t.id))
+        ORDER BY t.rowid DESC LIMIT 1), seen)
+    WHERE seen IN (SELECT t.id FROM agents_turns t
+        WHERE t.state = 'stopped' AND t.started_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM agents_items i WHERE i.turn = t.id));
 "#,
 ];
