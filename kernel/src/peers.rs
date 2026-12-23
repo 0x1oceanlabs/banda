@@ -327,13 +327,23 @@ impl ModuleProject {
         }
     }
 
-    /// Whether `person` is the owner, by any name of theirs: the ID they go
-    /// by here, or on another machine of theirs, as the table of names has
-    /// it now (ADR 0179, decision 8). A module asks it of a Person its own
-    /// rows name, as those of a Project another machine began keep the ID
-    /// that machine knew the owner by (#5215).
-    pub fn is_owners(&self, person: PersonId) -> bool {
-        self.project.members().is_owner(person)
+    /// Whether `person` is the owner of this machine, by any name of theirs,
+    /// and whether they are a member of it now: `(true, true)` for the owner,
+    /// `(false, true)` for a member, `(false, false)` for one removed, and
+    /// none for one it never had. It never says `(true, false)`. The owner
+    /// goes by one ID here and may by another on another machine of theirs,
+    /// as the table of names has it now (ADR 0179, decision 8). A module asks
+    /// it of a Person its own rows name: those of a Project another machine
+    /// began keep the ID that machine knew the owner by (#5215), and one no
+    /// member now may have been one as the rows were written. It says no more
+    /// than the members' facts do.
+    pub fn known(&self, person: PersonId) -> Option<(bool, bool)> {
+        let members = self.project.members();
+        // The owner first: a name of theirs learned meanwhile makes no owner
+        // who is no member.
+        let owner = members.is_owner(person);
+        let member = owner || members.has(person);
+        (member || members.knows(person)).then_some((owner, member))
     }
 
     /// Asks `method`, a call of this module named without its prefix, of

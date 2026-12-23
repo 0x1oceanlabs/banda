@@ -601,7 +601,7 @@ impl Members {
     }
 
     /// Whether the facts say anything of `person`, a member now or before.
-    fn knows(&self, person: PersonId) -> bool {
+    pub(crate) fn knows(&self, person: PersonId) -> bool {
         (self.about.read())
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .contains_key(&person)

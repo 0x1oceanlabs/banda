@@ -341,11 +341,24 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   and its Agent stands as the lowest role among them. Each time that
   fell, the Task says so, in a line its Agent reads too.
 
+- **A removed member has no turn start for them** (`starters::stays`, as
+  the outbox starts one). A Task that acts for them has its queue held, as
+  after a Stop, with all that waits in it, and says so each time it is let
+  go. In another's Task only their message is passed over: its turn ends
+  unrun, the message stays, and the queue goes on; sent into a turn that
+  runs, it waits for that turn of its own. What their Agent goes on with by
+  itself opens no turn, and its session is let go. The kernel says who was
+  a member and is none now; one it never had, as the owner of a Project
+  from a machine it does not know, has theirs start as ever. A turn that
+  runs as they are removed goes on to its end, and one a restart cut ends
+  stopped. As the engine starts, a turn that seems theirs waits until it is
+  up (`starters::settled`): the kernel hears the owner's other names only
+  then, and one of them may have been a member's here.
 - **The owner is one Person by every ID of theirs** (ADR 0179, decision
   8; #5215; `starters/names.rs`). A Project another machine of theirs
   began keeps the ID that machine knew them by, in its Tasks' authors and
   messages. `agents_owner_names` keeps which of the Persons the rows name
-  are the owner, as the kernel says it (`ModuleProject::is_owners`), read as
+  are the owner, as the kernel says it (`ModuleProject::known`), read as
   the Project opens, every 5 s while the rows name another Person, and as a
   Task comes in. One kept is let go only once the engine is up, as the
   kernel hears the network's names only after every Project opened. Who a

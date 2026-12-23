@@ -302,9 +302,9 @@ fn end(
 }
 
 /// Holds the Thread's queue: its waiting turns start once a Person lets
-/// it go.
-pub fn hold(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
-    held_to(tx, author, thread, true).map(drop)
+/// it go. Whether it was not held before.
+pub fn hold(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<bool, Error> {
+    held_to(tx, author, thread, true)
 }
 
 /// Holds the queue of a Thread at rest, as its Person's stop does, one its

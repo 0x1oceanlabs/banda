@@ -2803,6 +2803,29 @@ mod tests {
         assert!(starting(), "a restart cut it, and Banda goes on with it");
     }
 
+    /// A message whose turn was stopped as it waited was read by no session,
+    /// so a new one is not told it was; one stopped as it ran is told.
+    #[test]
+    fn a_new_session_reads_no_message_whose_turn_never_ran() {
+        let kept = kept();
+        let stopped = |ran: bool| {
+            let (turn, message) = kept.asked("said");
+            if ran {
+                set_turn(&kept.sql, turn, TurnState::Running, None, None, 2).unwrap();
+            }
+            set_turn(&kept.sql, turn, TurnState::Stopped, None, None, 3).unwrap();
+            (turn, message)
+        };
+        let (_, ran) = stopped(true);
+        stopped(false);
+        // One from before a turn's start was kept, which its reply says ran.
+        let (old, older) = stopped(false);
+        let reply = kept.put(Some(old), reply("done"), None);
+        let read = ended_items(&kept.sql, kept.thread, None).unwrap();
+        let read: Vec<ItemId> = read.iter().map(|item| item.id).collect();
+        assert_eq!(read, [ran, older, reply]);
+    }
+
     #[test]
     fn a_listed_thread_says_how_many_lines_its_latest_turn_that_ended_changed() {
         let sql = migrated();

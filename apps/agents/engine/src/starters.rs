@@ -11,8 +11,12 @@
 
 pub mod names;
 
-use crate::model::{ArcOf, Body, Hears, ItemId, TaskKind, ThreadId, ThreadSummary, gathered};
-use crate::{notices, store};
+use crate::model::{
+    ArcOf, Body, Hears, ItemId, TaskKind, ThreadId, ThreadSummary, TurnId, gathered,
+};
+use crate::moving::{Carries, GIVEN_WITHIN};
+use crate::rules::{self, Event};
+use crate::{notices, store, writer};
 use banda_kernel::access::Role;
 use banda_kernel::{
     AgentId, Call, Code, Error, ModuleProject, Participant, PersonId, ProjectId, Right, Tx,
@@ -182,16 +186,26 @@ pub fn works_for(sql: &Connection, item: ItemId) -> Result<Option<PersonId>, Err
     };
     let mut by = Vec::new();
     for author in std::iter::once(&item.author).chain(edited_by) {
-        by.push(match author {
-            Participant::Person(person) => Some(names::of(sql, *person)?),
-            Participant::Agent(agent) => match store::thread_of(sql, *agent)? {
-                Some(task) => alone(task)?,
-                None => None,
-            },
-            Participant::Machine(_) => None,
-        });
+        by.push(person_of(sql, author, alone)?);
     }
     Ok(one(&by))
+}
+
+/// The Person `author` is, or, for an Agent, the one `of_task` says its
+/// Task is for; none for one not known here.
+fn person_of(
+    sql: &Connection,
+    author: &Participant,
+    of_task: impl Fn(ThreadId) -> Result<Option<PersonId>, Error>,
+) -> Result<Option<PersonId>, Error> {
+    match author {
+        Participant::Person(person) => Ok(Some(names::of(sql, *person)?)),
+        Participant::Agent(agent) => match store::thread_of(sql, *agent)? {
+            Some(task) => of_task(task),
+            None => Ok(None),
+        },
+        Participant::Machine(_) => Ok(None),
+    }
 }
 
 /// The one Person `persons` all are, if they are one and known.
@@ -424,11 +438,144 @@ pub async fn arcs_elsewhere(
     let read = project.read_everywhere("arcs", author, serde_json::json!({}));
     let mut read = read.await;
     if let Ok(there) = &mut read.elsewhere
-        && !project.is_owners(person)
+        && !owns(project, person)
     {
         there.clear();
     }
     gathered(read)
+}
+
+/// Whether `person` is the owner, by any name of theirs.
+fn owns(project: &ModuleProject, person: PersonId) -> bool {
+    project.known(person).is_some_and(|(owner, _)| owner)
+}
+
+/// Whether `person` was a member of this machine and is none now. One it
+/// never had is not: a Project moved or restored here may name its owner
+/// by an ID this machine has not learned.
+fn left(project: &ModuleProject, person: PersonId) -> bool {
+    project.known(person).is_some_and(|(_, member)| !member)
+}
+
+/// What a Task says once it starts no turn, as the Person it is for left.
+const TASK_WAITS: &str = "The person this Task belongs to is no longer a member of this machine, \
+     so its Agent starts no work. Everything in the Task is kept.";
+/// What a Task says of a message whose Person left.
+const MESSAGE_KEPT: &str = "A message here was written or changed by someone who is no longer a \
+     member of this machine, so the Agent does no work on it. It is kept in the Task.";
+
+/// Waits, as the engine starts, until it is sure whom `turn` is for: one
+/// who left may be the owner, by a name the kernel hears only once every
+/// Project opened (#5272).
+pub async fn settled(
+    project: &ModuleProject,
+    carries: &Carries,
+    turn: TurnId,
+) -> Result<(), Error> {
+    if carries.given() {
+        return Ok(());
+    }
+    let asked = project.clone();
+    let left = project.read(move |sql| match store::turn(sql, turn)? {
+        Some(turn) => Ok(of_one_who_left(sql, &asked, turn.thread)?
+            || by_one_who_left(sql, &asked, turn.message)?),
+        None => Ok(false),
+    });
+    if left.await? {
+        carries.carrier(GIVEN_WITHIN).await?;
+    }
+    Ok(())
+}
+
+/// Whether `turn`, about to start, does not: a member who was removed from
+/// this machine has no turn start for them. Their Task [`rests`], and a
+/// turn of it a restart cut ends stopped, as in a Project restored from a
+/// file. In another's Task only their message is passed over: its turn
+/// ends unrun, the message stays, and the queue goes on. The Task says
+/// which.
+pub fn stays(tx: &mut Tx<'_>, project: &ModuleProject, turn: &store::Turn) -> Result<bool, Error> {
+    let theirs = of_one_who_left(tx.sql(), project, turn.thread)?;
+    if !theirs && !by_one_who_left(tx.sql(), project, turn.message)? {
+        return Ok(false);
+    }
+    // One that would not start anyway, as in a held queue, waits on.
+    let known = writer::known(tx.sql(), turn)?;
+    if rules::next(&known, Event::Start).is_err() {
+        return Ok(false);
+    }
+    let agent = Participant::Agent(turn.agent);
+    if theirs {
+        // One a restart cut held the queue itself: its end lets it go.
+        if known.restarted {
+            writer::tell(tx, agent, turn, Event::Stop)?;
+        }
+        rest(tx, turn.thread, turn.agent)?;
+    } else {
+        writer::tell(tx, agent, turn, Event::Stop)?;
+        notices::post(tx, agent, turn.thread, MESSAGE_KEPT)?;
+    }
+    Ok(true)
+}
+
+/// Whether `thread`, `agent`'s, is for a member who was removed: its queue
+/// is held then, as after a Stop, with all that waits in it, and the Task
+/// says so each time it was let go.
+pub fn rests(
+    tx: &mut Tx<'_>,
+    project: &ModuleProject,
+    thread: ThreadId,
+    agent: AgentId,
+) -> Result<bool, Error> {
+    let theirs = of_one_who_left(tx.sql(), project, thread)?;
+    if theirs {
+        rest(tx, thread, agent)?;
+    }
+    Ok(theirs)
+}
+
+fn rest(tx: &mut Tx<'_>, thread: ThreadId, agent: AgentId) -> Result<(), Error> {
+    let agent = Participant::Agent(agent);
+    if writer::hold(tx, agent, thread)? {
+        notices::post(tx, agent, thread, TASK_WAITS)?;
+    }
+    Ok(())
+}
+
+/// Whether `thread` acts for a member who was removed.
+fn of_one_who_left(
+    sql: &Connection,
+    project: &ModuleProject,
+    thread: ThreadId,
+) -> Result<bool, Error> {
+    Ok(acts_for(sql, thread)?.is_some_and(|person| left(project, person)))
+}
+
+/// Whether a member who was removed wrote the message `item`, or changed
+/// it while it waited: themselves, or the Agent of a Task that is theirs.
+/// An answer is the asking Agent's to have, whoever's Task gave it, unless
+/// one who left changed it.
+pub fn by_one_who_left(
+    sql: &Connection,
+    project: &ModuleProject,
+    item: ItemId,
+) -> Result<bool, Error> {
+    let Some((_, item)) = store::item(sql, item)? else {
+        return Ok(false);
+    };
+    let Body::Message {
+        edited_by, answers, ..
+    } = &item.body
+    else {
+        return Ok(false);
+    };
+    let author = (!answers).then_some(&item.author);
+    for author in author.into_iter().chain(edited_by) {
+        let person = person_of(sql, author, |task| acts_for(sql, task))?;
+        if person.is_some_and(|person| left(project, person)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// What `thread` hears, an Arc of `caller`'s own (#3912): the Projects it

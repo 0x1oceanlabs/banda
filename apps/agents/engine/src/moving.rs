@@ -317,7 +317,7 @@ struct Said {
 /// How long a job waits for the engine to give its carrier: it gives it
 /// as soon as its kernel is open, and the kernel runs the jobs a start
 /// found from that same moment (ADR 0125, decision 3).
-const GIVEN_WITHIN: Duration = Duration::from_secs(30);
+pub(crate) const GIVEN_WITHIN: Duration = Duration::from_secs(30);
 
 impl Carries {
     pub fn new() -> Self {
@@ -338,7 +338,7 @@ impl Carries {
     }
 
     /// The carrier, waited for `within` while the engine starts.
-    async fn carrier(&self, within: Duration) -> Result<Arc<dyn Carrier>, Refusal> {
+    pub(crate) async fn carrier(&self, within: Duration) -> Result<Arc<dyn Carrier>, Refusal> {
         let given = async {
             loop {
                 // Heard from before it looks, so one given meanwhile is

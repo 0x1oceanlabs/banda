@@ -123,7 +123,7 @@ impl Module for Notes {
             "purge" | "hand" => Some(Right::Manage),
             "admin" => Some(Right::Administer),
             "count" => Some(Right::Read),
-            "pass" | "whose" => Some(Right::Read),
+            "pass" | "whose" | "known" => Some(Right::Read),
             "show" => Some(Right::Read),
             _ => None,
         }
@@ -134,7 +134,9 @@ impl Module for Notes {
             "add" | "mark" | "many" | "purge" | "stamp" | "linger" | "post" | "give" | "hand" => {
                 Some(Kind::Command)
             }
-            "list" | "pass" | "whose" | "show" | "touch" | "type" | "admin" => Some(Kind::Call),
+            "list" | "pass" | "whose" | "known" | "show" | "touch" | "type" | "admin" => {
+                Some(Kind::Call)
+            }
             "count" => Some(Kind::Stream),
             _ => None,
         }
@@ -260,6 +262,10 @@ impl Module for Notes {
             }
             "whose" => Ok(json!({ "thread": call.thread() })),
             "admin" => Ok(Value::Null),
+            // Who a Person its rows name is, as the module asks the kernel.
+            "known" => Ok(json!(
+                call.project().known(decode(params["person"].clone())?)
+            )),
             // The pass of the Agent `agent` in this Project, and in the
             // session of `thread` when it names one, as the agents module
             // asks for one when it opens a session.

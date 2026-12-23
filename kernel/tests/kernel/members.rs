@@ -560,6 +560,16 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_a
         refused["error"]["message"],
         "Only the owner or an admin of this machine changes this."
     );
+    // A module asks who a Person its rows name is: the owner, a member now,
+    // one no more from the moment they are removed, or none it ever had.
+    let known = async |of: PersonId| {
+        let ask = json!({ "person": of });
+        let known = kernel.call(person, "notes.known", Some(work.id), None, ask);
+        known.await.unwrap()
+    };
+    assert_eq!(known(owner).await, json!([true, true]));
+    assert_eq!(known(max).await, json!([false, true]));
+    assert_eq!(known(PersonId::new()).await, Value::Null);
     // A member's Task works, and does not administer.
     let mut maxs = session(Some(maxs_task)).await;
     assert!(ask(&mut maxs, "notes.add").await["error"].is_null());
@@ -580,6 +590,7 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_a
         refused["error"]["message"],
         "Only a member of this machine may do this."
     );
+    assert_eq!(known(max).await, json!([false, false]));
     // The owner alone again: the shared shell stands as the owner, as on a
     // machine of one Person.
     assert!(ask(&mut shared, "notes.admin").await["error"].is_null());
