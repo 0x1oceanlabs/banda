@@ -373,6 +373,20 @@
       }
     },
     {
+      "id": "agents.task.side",
+      "title": "Ask in side chat",
+      "section": "Task",
+      "keys": [
+        {
+          "code": "KeyS",
+          "primary": true,
+          "shift": true
+        }
+      ],
+      "scope": "task",
+      "runsAsPerson": true
+    },
+    {
       "id": "agents.task.find",
       "title": "Find in the Task",
       "section": "Task",
@@ -1072,6 +1086,7 @@
       "title": "Open the side chat of the Task you look at",
       "section": "Tasks",
       "keys": [],
+      "unlisted": true,
       "args": {
         "type": "object",
         "properties": {
@@ -1090,12 +1105,17 @@
           "question": {
             "type": "string",
             "description": "the Question whose answer to draft"
+          },
+          "quote": {
+            "type": "string",
+            "description": "words to quote in its draft without sending"
           }
         },
         "additionalProperties": false
       },
       "runsAsPerson": [
-        "ask"
+        "ask",
+        "quote"
       ]
     },
     {

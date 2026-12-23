@@ -102,7 +102,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   the last message by insertion order, without replacing files or journals.
   In the window it is the Pane `agents.side` (`thread/SidePane.tsx`), the Task's
   own drawn under another kind, which the item action `agents.side.open`
-  opens in the Task's Group: from the card's +, its menus and `/side`.
+  opens in the Task's Group from the card's +, its menus, `/side` or
+  a selection in one reply. The action's `quote` puts Markdown into the
+  side chat's editor for the Person to read and change. The Task's
+  shortcut (`agents.task.side`) reads its selection. Only the Person
+  may use it or give `quote` or `ask`, which by itself sends words at
+  once. A quote keeps the open discussion's answer field (#5336).
   When a side turn ends, `writer::end` posts one notice in its Task.
   `changes::side_notice` uses the Changed files calculation on completed
   tool calls only, including those of sub-agents. Only the changed paths

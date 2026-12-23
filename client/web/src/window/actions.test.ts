@@ -4,7 +4,7 @@ import { ownEngine } from "@banda/core/testing"
 import { type Flow, TILING_FILE } from "@banda/contract/workspaces"
 import type { Action, Args } from "@banda/ui/module"
 import { toast } from "@banda/ui/components/sonner"
-import { sameKey } from "@banda/ui/lib/keys"
+import { realKey, sameKey } from "@banda/ui/lib/keys"
 import { expect, onTestFinished, test, vi } from "vitest"
 import { actionFor, keysInForce, pressFor, withKeys } from "../actions/actions"
 import { flowHere, Solo } from "../tiling/flow"
@@ -410,6 +410,32 @@ test("the sidebar's keys are its scope's, none held with a mod (ADR 0098, decisi
     { code: "Delete" },
     { code: "Backspace", primary: true },
   ])
+})
+
+test("Ctrl+Shift+S quotes in a Task alone and leaves Mod+S to Archive (#5336)", () => {
+  const press = {
+    code: "KeyS",
+    altKey: false,
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: true,
+  }
+  for (const ctrl of [false, true]) {
+    const mod = { alt: true, ctrl, super: false }
+    const keyed = CARD_ACTIONS.map((action) => ({
+      ...action,
+      keys: action.keys?.map((key) => realKey(key, mod)),
+    }))
+    const side = pressFor(keyed, press, ["task"])?.action
+    expect(side?.id).toBe("agents.task.side")
+    expect(side?.runsAsPerson).toBe(true)
+    expect(pressFor(keyed, press)).toBeUndefined()
+    const archive = { ...press, altKey: true, ctrlKey: ctrl, shiftKey: false }
+    expect(pressFor(keyed, archive, ["task"])?.action.id).toBe(
+      "sidebar.archive"
+    )
+  }
+  expect(sheetOf("Task")).toContain("Ask in side chat")
 })
 
 test("Alt+Minus goes to the Task before in the new window alone, and Alt+Shift+Minus, the Mac's em dash, stays the composer's (#4264)", () => {
@@ -893,7 +919,6 @@ test("the key sheet lists the Threads' and the Panes' rows by owner: the Apps', 
     "Move the Task you look at to Later, or wake it",
     "Wake the Task you look at from Later",
     "Stop the Task you look at waiting",
-    "Open the side chat of the Task you look at",
     "Overview of every window",
     "The Task shown before, and again the one after",
     "Archive the Task you look at, or bring it back",

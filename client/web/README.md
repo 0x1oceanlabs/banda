@@ -185,7 +185,9 @@ PR.
   `drawnCard` (`tiling/tiles.ts`). One wrapper per Pane controls
   visibility. `PaneFrame` uses the header form that
   `PaneHeader` draws, including a Pane's own header. The Agent's head has
-  no close button. Under the card's tabs (`card/Tabs.tsx`: icon, name, ×) the
+  no close button. A middle click closes a tab and consumes the click
+  so that Linux keeps the selection out of the box that takes focus.
+  Under the card's tabs (`card/Tabs.tsx`: icon, name, ×) the
   Pane in front shows its caption and its own buttons (#2742,
   rows 36, 37, 42 and 84). A Pane alone keeps a tile's header. The
   side panel's buttons end the tabs' row (`next/Panel.tsx`, row 38): +

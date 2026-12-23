@@ -5,9 +5,12 @@ import type { Engine, ProjectId } from "@banda/contract"
 import type { ThreadId } from "@banda/contract/agents"
 import { toast } from "@banda/ui/components/sonner"
 import { problem } from "@banda/ui/lib/words"
+import { scoped } from "@banda/ui/module"
 import { paneOf, type PaneProps } from "@banda/ui/pane"
 import { threadPane } from "../ThreadPane"
 import { sideWords } from "../composer/slash"
+import { THREAD } from "../scopes"
+import { quoteIn } from "./ask-about"
 import { destinationOf, openedSide } from "./Outcome"
 import type { Send } from "./placed"
 import { type ThreadArgs, threadArgs } from "./session"
@@ -17,20 +20,40 @@ import type { ThreadState } from "./state"
 /** The window action, by `project` and `item`. */
 export const OPEN_SIDE = "agents.side.open"
 
+/** Only the Task's own key reads its selection for the side draft.
+ * The ordinary open by ID remains available to an Agent (ADR 0127). */
+export const askInSide = scoped(THREAD, {
+  id: "agents.task.side",
+  title: "Ask in side chat",
+  section: "Task",
+  keys: [{ code: "KeyS", primary: true, shift: true }],
+  runsAsPerson: true,
+})
+
 // Two Questions can open the same tab. Only the last choice may name
 // the answer field, even when the first reply arrives last.
 const opening = new Map<string, symbol>()
 const key = (project: ProjectId, task: ThreadId) => project + "\n" + task
 
+type SideWords = { ask?: string; question?: string; quote?: string }
+
 /** Every Send keeps its own Question. The phone sends `first` before
- * changing message boxes. The window shows the tab as soon as it can. */
+ * changing message boxes. A quote only goes into the editor. */
 export async function openSide(
   engine: Engine,
   project: ProjectId,
   task: ThreadId,
   question: string | undefined,
   show: (thread: ThreadId) => void,
-  { first, present }: { first?: string; present?: () => boolean } = {}
+  {
+    first,
+    quote,
+    present,
+  }: {
+    first?: string
+    quote?: string
+    present?: () => boolean
+  } = {}
 ) {
   const id = key(project, task)
   const choice = Symbol()
@@ -50,10 +73,13 @@ export async function openSide(
         { thread, text, ...(question && { discusses: question }) },
         project
       )
-    if (first) await send(first)
+    if (first && quote === undefined) await send(first)
     if (opening.get(id) === choice) {
-      openedSide(project, thread, task, question)
+      // Quoting into an existing discussion leaves its answer field alone.
+      if (quote === undefined || destinationOf(project, thread)?.task !== task)
+        openedSide(project, thread, task, question)
       show(thread)
+      if (quote) quoteIn(project, thread, quote)
     }
     return { thread, send }
   } finally {
@@ -102,33 +128,33 @@ export function sideOf(
   const side =
     // The form behind the tab stays mounted with its answer field.
     writes?.tabs && task
-      ? (ask: string, question?: string) =>
+      ? (words: SideWords) =>
           openSide(
             engine,
             project,
             task,
-            question,
+            words.question,
             (thread) => open(paneOf(sidePane, { thread }), "group"),
-            { first: ask }
+            { first: words.ask, quote: words.quote }
           )
       : undefined
-  const onSide =
+  const launch =
     !task || (!run && !side)
       ? undefined
-      : (ask: string, question?: string) => {
+      : (words: SideWords) => {
           if (side) {
-            void side(ask, question).catch((error: unknown) =>
+            void side(words).catch((error: unknown) =>
               toast.error(problem(error, "Side chat"))
             )
           } else {
-            run?.(OPEN_SIDE, {
-              project,
-              item: task,
-              ...(ask && { ask }),
-              ...(question && { question }),
-            })
+            run?.(OPEN_SIDE, { project, item: task, ...words })
           }
         }
+  const onSide =
+    launch &&
+    ((ask: string, question?: string) =>
+      launch({ ...(ask && { ask }), ...(question && { question }) }))
+  const onQuote = launch && ((quote: string) => launch({ quote }))
   // An early command, or one in a tab of its own, must not become
   // a message of the visible Thread by accident.
   const writing = (send: Send): Send =>
@@ -148,7 +174,7 @@ export function sideOf(
             return false
           }
           try {
-            await side(ask)
+            await side({ ask })
             return true
           } catch (error) {
             told(problem(error, "Side chat"))
@@ -164,5 +190,5 @@ export function sideOf(
     if (writes?.tabs === "front") open(pane, "group")
     else if (narrow) run?.("pane.pick", { project, pane })
   }
-  return { onSide, writing, afterDraft }
+  return { onSide, onQuote, writing, afterDraft }
 }

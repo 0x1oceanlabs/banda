@@ -4,14 +4,14 @@
  * Pane takes the ask as it draws its composer, which puts the sub-agent's
  * chip first; one not taken yet gives way to the next. The Crew Pane's
  * Ask Claude to go on asks the same way, with a ready message (decision
- * 26).
+ * 26). A selection sent to a side chat uses its own composer's Quote.
  */
 import { type RefObject, useEffect, useSyncExternalStore } from "react"
 import type { ComposerHandle } from "../composer/Composer"
 
 /** What a Thread's composer is asked to start: a message about the
- * sub-agent `about`, its chip first, or the ready message `draft`. */
-export type Ask = { about: string } | { draft: string }
+ * sub-agent `about`, a ready message, or words to quote. */
+export type Ask = { about: string } | { draft: string } | { quote: string }
 
 const asked = new Map<string, Ask>()
 const heard = new Set<() => void>()
@@ -41,6 +41,12 @@ export function draftIn(project: string, thread: string, text: string) {
   tell()
 }
 
+/** Leave the selected words for Quote, even if the tab is still opening. */
+export function quoteIn(project: string, thread: string, quote: string) {
+  asked.set(keyOf(project, thread), { quote })
+  tell()
+}
+
 /** What Thread `thread` of `project` is asked to start, if anything, kept
  * current. */
 export function useAskedAbout(
@@ -52,16 +58,17 @@ export function useAskedAbout(
   )
 }
 
-/** Takes the ask `ask` of Thread `thread`, once its composer has it. */
-export function tookAsk(project: string, thread: string, ask: Ask) {
+/** Only one composer can take this ask, even where two show the Thread. */
+function takeAsk(project: string, thread: string, ask: Ask) {
   const key = keyOf(project, thread)
-  if (asked.get(key) !== ask) return
+  if (asked.get(key) !== ask) return false
   asked.delete(key)
   tell()
+  return true
 }
 
 /** Puts what Thread `thread` is asked to start in its `composer`, once
- * its Thread is `ready`: a sub-agent's chip, or a draft; then takes it. */
+ * its Thread is `ready`. */
 export function useTakeAskedAbout(
   project: string,
   thread: string | null,
@@ -72,8 +79,9 @@ export function useTakeAskedAbout(
   useEffect(() => {
     const box = composer.current
     if (askedAbout === undefined || thread === null || !ready || !box) return
+    if (!takeAsk(project, thread, askedAbout)) return
     if ("about" in askedAbout) box.about(askedAbout.about)
+    else if ("quote" in askedAbout) box.quote(askedAbout.quote)
     else box.putBack(askedAbout.draft, [])
-    tookAsk(project, thread, askedAbout)
   }, [askedAbout, project, thread, ready, composer])
 }

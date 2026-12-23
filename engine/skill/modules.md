@@ -29,6 +29,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Zoom the Task out (`agents.task.zoom-out`), Ctrl+-, `[binds.task]`
 - The Task at its own size (`agents.task.zoom-reset`), Ctrl+0, `[binds.task]`
 - Show or hide the Task's details (`agents.task.details`), Ctrl+Shift+B, `[binds.task]`; takes `part` (a part of its rows to open, as git's branch picker, git.branch)
+- Ask in side chat (`agents.task.side`), Ctrl+Shift+S, `[binds.task]`
 - Find in the Task (`agents.task.find`), Ctrl+F, `[binds.task]`
 - Go to your message before (`agents.task.message-previous`), Ctrl+Up, `[binds.task]`
 - Go to your next message, or to the Task's end (`agents.task.message-next`), Ctrl+Down, `[binds.task]`
@@ -45,7 +46,6 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Move the Task you look at to Later, or wake it (`task.later`), Alt+Z; takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus), `until` (when it wakes, in milliseconds since 1970), `resume` (with until, its failed turn goes again then), `resumeTurn` (with until, try only this failed turn again), `done` (it sleeps until its turn ends), `someday` (it sleeps with no time, until something wakes it), `restore` (on Undo, restore Later and keep the card open)
 - Wake the Task you look at from Later (`task.wake`); takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus)
 - Stop the Task you look at waiting (`agents.task.stop-waiting`); takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus)
-- Open the side chat of the Task you look at (`agents.side.open`); takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus), `ask` (what to ask there at once), `question` (the Question whose answer to draft)
 
 Its scopes, whose actions' keys work while the focus is in them and are bound in their own table of `keys.toml`: `composer` (the Composer, a field), `task` (the Task), `subagent` (the Sub-agent), `crew` (the Crew), `visual` (the Visual).
 

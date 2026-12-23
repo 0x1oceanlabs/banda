@@ -822,12 +822,15 @@ const side: ItemAction = {
   id: OPEN_SIDE,
   section: "Tasks",
   title: "Open the side chat of the Task you look at",
+  // The key sheet lists the Task's own gesture (`askInSide`).
+  unlisted: true,
   args: itemArgs({
     ask: "what to ask there at once",
     question: "the Question whose answer to draft",
+    quote: "words to quote in its draft without sending",
   }),
-  // Its `ask` goes to an Agent at once.
-  runsAsPerson: ["ask"],
+  // Only the Person sends words or puts them in their draft (ADR 0127).
+  runsAsPerson: ["ask", "quote"],
   group: "other",
   does: "side",
   offered: ["pane", "menu", "beside"],
@@ -840,6 +843,7 @@ const side: ItemAction = {
     if (listed.archived === "closed") return
     const engine = reached(window, at, "Side chat")
     if (!engine) return
+    const quote = textOf(args, "quote")
     const opened = openSide(
       engine,
       project,
@@ -853,8 +857,9 @@ const side: ItemAction = {
           { again: false, ...(listed.agent && { beside: listed.agent }) }
         )
       },
-      { present: () => !!threadAt(window, { project, item: listed.id }) }
+      { quote, present: () => !!threadAt(window, { project, item: listed.id }) }
     ).then((tab) => {
+      if (quote !== undefined) return
       const text = textOf(args, "ask")
       if (!text) return
       if (!tab) {

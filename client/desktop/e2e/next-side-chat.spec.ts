@@ -13,6 +13,7 @@ import {
   pictures,
   threadNamed,
   cardTask,
+  draftTask,
   GLASS,
   startWindow,
   wallpaper,
@@ -21,6 +22,93 @@ import {
 
 let window: Window
 test.afterEach(async () => window?.close())
+
+test("Side chat quotes the selected reply once in the side draft, through its button, menu and key", async () => {
+  window = await startWindow()
+  const { page } = window
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { thread, composer } = await draftTask(window)
+  await composer.fill("Keep **both** layouts.\n\nCheck `layout.ts`.")
+  await composer.press("Enter")
+  const reply = thread.locator("[data-quotable]")
+  const first = reply.locator("p").first()
+  const last = reply.locator("p").last()
+  await expect(last).toHaveText("Check layout.ts.")
+  await composer.fill("Keep my draft.")
+  const side = page.getByRole("region", { name: "Side chat", exact: true })
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  const tab = page.getByRole("tab", { name: "Side chat" })
+  const select = (line: typeof first) =>
+    line.evaluate((el) => {
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur()
+      document.getSelection()!.selectAllChildren(el)
+    })
+  await select(first)
+  const ask = thread.getByRole("button", { name: "Ask in side chat" })
+  await expect(ask).toBeVisible()
+  await ask.click()
+  await expect(box).toBeFocused()
+  await expect(box.locator("blockquote strong")).toHaveText("both")
+  await page.keyboard.type("Why?")
+  await expect(box.locator("blockquote")).toHaveText(
+    "You said: Keep both layouts."
+  )
+  await expect(composer).toHaveText("Keep my draft.")
+  await expect(box).toContainText("Why?")
+  await expect(side.getByRole("log")).not.toContainText("Keep both")
+
+  // The same tab takes another quote without losing the question.
+  await last.locator("code").click({ clickCount: 3 })
+  await expect(ask).toBeVisible()
+  await last.locator("code").click({ button: "right" })
+  const action = page.getByRole("menuitem", { name: "Ask in side chat" })
+  await expect(action).toBeVisible()
+  await expect(ask).toBeHidden()
+  await action.click()
+  await expect(box.locator("blockquote code")).toHaveText("layout.ts")
+  await expect(box.locator("blockquote")).toHaveCount(2)
+  await expect(box).toContainText("Why?")
+  await expect(box).toBeFocused()
+  await expect(tab).toHaveCount(1)
+  await expect(composer).toHaveText("Keep my draft.")
+  await tab.click({ button: "middle" })
+  await expect(side).toHaveCount(0)
+  await expect(composer).toHaveText("Keep my draft.")
+
+  // On a narrow card the side chat takes the front. Its draft survived
+  // closing. Selected words in the editor belong to that draft.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await composer.press("ControlOrMeta+a")
+  await composer.press("ControlOrMeta+Shift+s")
+  await expect(box).toBeFocused()
+  await expect(box.locator("blockquote")).toHaveCount(2)
+  await expect(box).not.toContainText("Keep my draft.")
+  await tab.click({ button: "middle" })
+  await expect(first).toBeVisible()
+  await select(first)
+  await expect(ask).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("ControlOrMeta+Shift+s")
+  await expect(box).toBeFocused()
+  await expect(box.locator("blockquote")).toHaveCount(3)
+  await expect(box).toContainText("Why?")
+  await expect(side.getByRole("log")).not.toContainText("Keep both")
+  await box.press("ControlOrMeta+a")
+  await page.keyboard.type("remember pears")
+  await box.press("Enter")
+  const response = side.locator("[data-quotable]")
+  await expect(response).toHaveText("I will remember pears.")
+  await select(response)
+  await expect(
+    side.getByRole("button", { name: "Quote", exact: true })
+  ).toBeVisible()
+  await expect(
+    side.getByRole("button", { name: "Ask in side chat" })
+  ).toHaveCount(0)
+  await tab.click({ button: "middle" })
+  await expect(composer).toHaveText("Keep my draft.")
+  await expect(thread.getByRole("log")).not.toContainText("pears")
+})
 
 test("a side chat opens as a tab of its Task's card, knows the Task, and leaves its chat and Task count unchanged", async () => {
   window = await startWindow()

@@ -74,6 +74,15 @@ paragraph’s last words when there is room. With more words on that line
 it sits just below, on the side where the drag ended. It can go above
 to clear a backwards selection across lines or the bottom of the Pane.
 
+On an open Task, Side chat shares Quote's pill. Both take the Markdown
+of one reply. The pill hides while the selection menu is open.
+Ask in side chat in that menu and the side chat
+key (Ctrl+Shift+S, ⌘⇧S on Mac) use the same action. Without a selection
+the key opens the tab. `thread/side.ts` hands the quote to
+`thread/ask-about.ts` only when the chosen tab opens. Its editor takes
+it once, as Quote does, with the caret below it. An existing draft stays
+in the box. The phone's own box takes it through `writes` (#5336).
+
 A Question that fits in the chat takes the Pane's answer keys only
 when the whole card is in view. For one taller than the chat its foot
 and at least half the view suffice. Enter in an empty Message box with

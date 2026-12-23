@@ -23,7 +23,7 @@ import { paneOf, type PaneProps } from "@banda/ui/pane"
 import { useOffered } from "../composer/slash"
 import { Composer, type ComposerHandle } from "../composer/Composer"
 import { whileWaiting } from "../composer/placeholder"
-import { QuoteSelection } from "./Quote"
+import { QuoteSelection, selectedReply } from "./Quote"
 import { type MenuAt, menuAt, ThreadMenu } from "./ThreadMenu"
 import { useThreadFiles } from "./ThreadFiles"
 import { useAttachments, useWorkFolder } from "./folder"
@@ -88,7 +88,7 @@ import { movedArgs } from "../composer/NewThread"
 import { WorksIn } from "../composer/WorksIn"
 import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
 import { Outcome } from "./Outcome"
-import { useSide } from "./side"
+import { askInSide, useSide } from "./side"
 import { threadPane } from "../ThreadPane"
 import { taskDoors } from "./doors"
 import { Transcript } from "./Transcript"
@@ -392,6 +392,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         find.open()
         return true
       },
+      [askInSide.id]: () => {
+        if (covered || closed || !side.onSide) return false
+        const part = selectedReply(area.current)
+        if (part) side.onQuote?.(part.quote())
+        else side.onSide("")
+        return true
+      },
       // Ctrl+↑ and ↓ (⌘↑ and ↓): the message of its Person's before, and
       // the one after or, past the last, its end.
       "agents.task.message-previous": (_, pressed) => toOwn(-1, pressed),
@@ -598,6 +605,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             <QuoteSelection
               area={area}
               onQuote={(quote) => composer.current?.quote(quote)}
+              onSide={side.onQuote}
             />
           )}
           {!unplaced && (
@@ -745,6 +753,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           acts={{
             closed,
             quote: (text) => composer.current?.quote(text),
+            quoteAside: side.onQuote,
             find: find.open,
             search:
               here && run
