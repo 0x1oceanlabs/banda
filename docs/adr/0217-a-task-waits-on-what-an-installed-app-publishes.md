@@ -49,22 +49,29 @@ under the same major (#5315). Nothing hears one.
    the App says of itself and not by its process: one whose process is
    down, or starts again, is on. An update puts the new version in the
    old one's place in one step, with no moment between. Banda's own parts
-   are heard by name alone, as before.
+   are heard by name alone, as before. Such a listener hears its
+   Project's log and never the machine's, which holds every Person's
+   facts: there it is refused.
 2. **Only `agents` declares such a listener.** A test holds the list of
    who may, and the list only falls.
 3. **An installed App says what it publishes in its manifest,** as the
-   kernel reads it, made from its `methods.json`. The log keeps no mark of
-   it, so this can be taken back with no change to what is on disk.
+   kernel reads it, made from the names, majors and `about` of the
+   published facts in its `methods.json`, and from nothing else: no words
+   of an App's can declare more. The log keeps no mark of it, so this can
+   be taken back with no change to what is on disk.
 4. **A Task is woken only where its Agent asked.** The Agent waits on a
    fact of an App by its published name, `basket.wanted@1`, and on one
    subject or any. No App wakes a Task by itself. The wait is refused for
-   a fact that is not published. It ends as the App goes, is turned off
-   in the Project, is not there as the engine starts, stops publishing
-   the fact or changes its major. Its Agent is told so, and the place in
-   the log after which to read what it was not told.
+   a fact that is not published, and passes over what was said before it
+   began, by another App of the same id too. It ends as the App goes, is
+   turned off in the Project, is not there as the engine starts, stops
+   publishing the fact or changes its major. Its Agent is told so, and
+   the place in the log after which to read what it was not told.
 5. **What the App wrote is data.** The Agent reads the payload quoted, as
    the App's and as no request. No field of it is read by Banda, so none
-   sets a wait or names a Task.
+   sets a wait or names a Task. The turn stands for whom the Task stood
+   for before, whoever's call made the App say the fact; the notice names
+   who that was.
 6. **An install shows what the App will tell Agents:** each published fact
    by what it says of itself (`about`), where a Person sees the App
    installed, and in what the install answers. No question is asked for
@@ -75,16 +82,17 @@ under the same major (#5315). Nothing hears one.
 | List | Now | At most | What it is |
 |---|---|---|---|
 | `kernel-module-project-methods` | 49 | 50 | a part asks its Project which facts an App here publishes |
-| `kernel-pub-items`, `kernel/src/listens` | 3 | 6 | the type that answers it, and its fields |
+| `kernel-pub-items`, `kernel/src/listens` | 3 | 5 | that method, and `published` in what a listener declares |
 
 Both are the kernel's, and no rule of `agents`:
 
 - **The first,** as only the kernel knows which Apps run in a Project.
   `agents` asks it to refuse a wait that could never end, and to say what
-  the App does publish.
-- **The second,** as the kernel alone hands facts to listeners. Were the
-  check in `agents`, it would be handed every App's private facts first,
-  and the border would be its word.
+  the App does publish. It answers each published name with its `about`,
+  and needs no type of its own.
+- **The second** is the same method, counted by its file too, and the word
+  a manifest says. The kernel checks it, as only the kernel knows, at the
+  moment it gives a fact, which App runs here and what it publishes.
 
 `kernel-module-methods`, what every part must be able to answer, stays.
 Accepting this page is the word for these two rises, and for no more.
