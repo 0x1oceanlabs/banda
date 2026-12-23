@@ -110,6 +110,7 @@ pub fn listed(
                 can: None,
                 manages: None,
                 latest,
+                starting: store::on_its_way(sql, thread.id)?,
                 asking,
                 message: store::latest_message(sql, thread.id)?,
                 waits: worded(sql, store::waits(sql, thread.id)?, thread.id, by.person)?,

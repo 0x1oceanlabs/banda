@@ -33,6 +33,12 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest: Option<LatestTurn>,
+    /// Whether a turn a Person opened, by a message or an answer, is on
+    /// its way: it waits, and starts with no word of theirs. Until it
+    /// begins, a step of its Plan that waits does not call them (#5322).
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub starting: bool,
     /// Its Questions that wait for an answer, the first asked first.
     #[serde(default)]
     pub asking: Vec<Asking>,
@@ -169,6 +175,7 @@ impl ListedThread {
             agent,
             parent,
             latest,
+            starting,
             asking,
             message,
             waits,
@@ -195,6 +202,7 @@ impl ListedThread {
             agent,
             parent,
             latest,
+            starting,
             asking,
             message,
             waits: (waits.into_iter())
@@ -236,7 +244,7 @@ mod tests {
             "was": "Its name before", "copy": "its-copy", "kind": "arc", "main": true,
             "plan": [{ "text": "A step", "state": "pending" }],
             "plan_mode": true, "agent": id, "parent": id,
-            "latest": { "turn": id, "state": "done", "began": 1 },
+            "latest": { "turn": id, "state": "done", "began": 1 }, "starting": true,
             "asking": [{ "item": id, "title": "?" }],
             "message": "Hello",
             "waits": [{ "source": "github", "subject": "#1", "label": "PR #1", "since": 1 }],

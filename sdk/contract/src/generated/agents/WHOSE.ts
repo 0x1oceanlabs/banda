@@ -5,7 +5,7 @@ import type { ListedThread } from "./ListedThread"
 /** Whether each field of a Task's row is the Task's, the same for
  * every reader, or its reader's own, which `thread.listed` leaves out
  * (`ListedThread::shared`, P4-5). */
-export const WHOSE = {"plan_mode":"task","id":"task","harness":"task","title":"task","updated_at":"task","was":"task","copy":"task","plan":"task","kind":"task","main":"task","agent":"task","parent":"task","latest":"task","asking":"task","message":"task","waits":"task","later":"reader","seen":"reader","rung":"reader","unread":"reader","hears":"reader","archived":"task","hidden":"reader","pinned":"reader","doing":"reader","stepped":"reader","compacting":"reader","limit_until":"reader","shows":"reader","changed_lines":"task","subagents":"task","crew":"task","crew_ended":"task","stands":"reader","can":"reader","manages":"reader"} as const satisfies Record<
+export const WHOSE = {"plan_mode":"task","id":"task","harness":"task","title":"task","updated_at":"task","was":"task","copy":"task","plan":"task","kind":"task","main":"task","agent":"task","parent":"task","latest":"task","starting":"task","asking":"task","message":"task","waits":"task","later":"reader","seen":"reader","rung":"reader","unread":"reader","hears":"reader","archived":"task","hidden":"reader","pinned":"reader","doing":"reader","stepped":"reader","compacting":"reader","limit_until":"reader","shows":"reader","changed_lines":"task","subagents":"task","crew":"task","crew_ended":"task","stands":"reader","can":"reader","manages":"reader"} as const satisfies Record<
   keyof ListedThread,
   "task" | "reader"
 >

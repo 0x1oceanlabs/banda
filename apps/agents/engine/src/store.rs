@@ -50,8 +50,8 @@ pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
 pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use turns::{
-    any_ongoing, every_thread, forget_turns, goes_on, last_failed, ongoing_threads, person_message,
-    queued, queued_word, ran_since, told_since,
+    any_ongoing, every_thread, forget_turns, goes_on, last_failed, on_its_way, ongoing_threads,
+    person_message, queued, queued_word, ran_since, told_since,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 use views::marks_at;
@@ -2777,6 +2777,30 @@ mod tests {
             listed().asking[2].choices.is_empty(),
             "one with a form is answered in its Task"
         );
+    }
+
+    /// #5322: only what its Person said is on its way to the Agent, not
+    /// news of a wait or another Task's word.
+    #[test]
+    fn a_turn_is_on_its_way_where_its_person_opened_it_and_nothing_holds_it() {
+        let Kept { sql, thread, agent } = kept();
+        let waits = |opener| {
+            let turn = Turn::queued(thread, agent, ItemId::new(), opener);
+            let (author, settings) = (Participant::Agent(agent), Settings::default());
+            insert_turn(&sql, &turn, author, 1, &settings).unwrap();
+            turn.id
+        };
+        let starting = || on_its_way(&sql, thread).unwrap();
+        assert!(!starting(), "no turn waits");
+        waits(Opener::Told);
+        waits(Opener::Tell);
+        assert!(!starting(), "news and another Task's word");
+        let said = waits(Opener::Person);
+        assert!(starting());
+        set_held(&sql, thread, true).unwrap();
+        assert!(!starting(), "a held queue");
+        set_restarted(&sql, said).unwrap();
+        assert!(starting(), "a restart cut it, and Banda goes on with it");
     }
 
     #[test]

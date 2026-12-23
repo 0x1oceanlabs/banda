@@ -3,7 +3,7 @@
 //! Tasks with one going on, a new one that waits, and those its session
 //! holds no more (#4733). A new session reads the ended turns only (#5006).
 
-use super::{ITEM, TURN, Turn, read_item, read_turn, unended, word};
+use super::{ITEM, TURN, Turn, read_item, read_turn, unended, word, word_of};
 use crate::model::{Body, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use banda_kernel::{AgentId, Error, Participant};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -118,6 +118,25 @@ pub fn goes_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
         params![thread, queued, running],
         |row| row.get(0),
     )?)
+}
+
+/// Whether a turn of `thread` its Person opened is on its way: it waits,
+/// and nothing keeps it from its start (`rules::next`, `Event::Start`). One
+/// that news or another Task opened is not: they said nothing.
+pub fn on_its_way(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    let mut statement = sql.prepare_cached(
+        "SELECT t.opener FROM agents_turns t, agents_threads h
+         WHERE t.thread = ?1 AND t.state = ?2 AND h.id = ?1
+             AND (h.held = 0 OR t.restarted = 1)",
+    )?;
+    let openers = statement.query_map(params![thread, queued_word()], |row| word_of(row, 0))?;
+    for opener in openers {
+        let opener: Opener = opener?;
+        if opener.by_person() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The Tasks with a turn that waits or runs, with their Agents.

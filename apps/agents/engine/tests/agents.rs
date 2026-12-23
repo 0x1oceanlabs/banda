@@ -6472,6 +6472,9 @@ async fn a_harness_that_stops_holds_the_queue_and_its_turn_goes_again_first() {
     assert_eq!(state(&view, &crash["turn"]), Some(TurnState::Failed));
     assert_eq!(state(&view, &after["turn"]), Some(TurnState::Queued));
     assert!(view.held, "a Harness that stops holds the queue");
+    // What waits there is not on its way: the failure calls its Person (#5322).
+    let stands = json!(world.listed(&thread).await.stands);
+    assert_eq!(stands["calls"], "failed");
 
     // A message taken back is no turn of the Thread's: the failed one is
     // still its latest, and goes again before the queue.
@@ -28593,6 +28596,53 @@ async fn an_arc_is_woken_at_once_and_once_by_a_plan_step_that_waits() {
         let control = work.send(None, "choose a colour").await["task"].clone();
         let view = home.until(&arc, |v| woken_for(v, &control) == 1).await;
         assert_eq!(woken_for(&view, &task), usize::from(holds), "{case}");
+    }
+}
+
+/// #5322: between a Person's answer and the turn that takes it a step of
+/// the Plan that waits calls no one, whether they opened the Task or
+/// answered from a notice: an Arc is told of the Question, and of the step
+/// once that turn has ended.
+#[tokio::test]
+async fn a_plans_step_calls_no_one_between_an_answer_and_the_turn_that_takes_it() {
+    for opened in [true, false] {
+        let (root, config) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let working = Working::new();
+        let agents = (Agents::new(harnesses()).config_in(config.path().to_owned()))
+            .counted_in(working.clone());
+        let work = World::new_with(root.path(), agents).await;
+        let (home, _) = work.beside("Home").await;
+        let (arc, _) = home.finish(None, "keep it all in view").await;
+        make_arc(&home, &arc, None).await;
+
+        let sent = work.send(None, "slow work").await;
+        let task = sent["task"].clone();
+        let begun = |item: &Item| matches!(item.author, Participant::Agent(_));
+        let view = work.until(&task, |v| v.items.iter().any(begun)).await;
+        let steps = json!([{ "text": "Pick one", "state": "waits", "needs": "Answer me" }]);
+        (work.call(agent_of(&view), "agents.plan", json!({ "steps": steps })))
+            .await
+            .unwrap();
+        let item = work.asks(&task, "Which?").await;
+        work.ended(&sent).await;
+        home.until(&arc, |v| woken_for(v, &task) == 1).await;
+        if opened {
+            let read = json!({ "thread": task });
+            work.call(work.person(), "agents.read", read).await.unwrap();
+        }
+        assert_eq!(stands_said(&work, &task).await["calls"], "asking");
+
+        // The turn that takes their answer waits until the drain ends.
+        let drain = working.drain();
+        work.answers(item).await;
+        let stands = stands_said(&work, &task).await;
+        assert_ne!(stands["calls"], "held", "opened: {opened}");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        drop(drain);
+        home.until(&arc, |v| woken_for(v, &task) >= 2).await;
+        let control = work.send(None, "choose a colour").await["task"].clone();
+        let view = home.until(&arc, |v| woken_for(v, &control) == 1).await;
+        assert_eq!(woken_for(&view, &task), 2, "opened: {opened}");
     }
 }
 
