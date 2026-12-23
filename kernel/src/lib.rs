@@ -81,6 +81,7 @@ mod pty;
 mod reach;
 mod registry;
 mod router;
+mod running;
 mod scopes;
 mod sign;
 mod store;

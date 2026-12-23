@@ -73,8 +73,9 @@ mod facts;
 mod own;
 mod remote;
 
-pub use facts::{listen, off_fact, on_fact};
-pub use own::{Asked, WaitAsk, Waiting, owed, read, timed, worded};
+pub use facts::listen;
+use facts::{off_fact, on_fact};
+pub use own::{WaitAsk, Waiting, answer, owed};
 pub use remote::{WATCH, ended_elsewhere, ended_meanwhile, finish, unfinished, watch};
 
 use crate::elsewhere::{Place, RemoteWatch};
