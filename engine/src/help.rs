@@ -13,7 +13,7 @@ const GROUPS: [(&str, &[(&str, &str)]); 4] = [
         &[
             ("call", "banda call agents.tasks --project <id>"),
             ("methods", "banda methods agents.send"),
-            ("follow", "banda follow --project <id>"),
+            ("follow", "banda follow --until-idle"),
             ("skill", "banda skill"),
             ("problems", "banda problems"),
         ],

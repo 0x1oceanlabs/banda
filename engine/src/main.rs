@@ -8,8 +8,8 @@
 //!   waits on this machine, `--follow` on each change, for the bar (decision
 //!   4), and `banda stop` is Quit Banda (decision 3).
 //! - `banda call <method>` calls one API method and prints `{"ok": …}`.
-//! - `banda follow --project <id>` prints the Project's events, one JSON
-//!   object per line.
+//! - `banda follow` prints the events of its Project, or of the one
+//!   `--project` names, one JSON object per line.
 //! - `banda project add <path>` adds a folder as a Project (ADR 0026) and
 //!   prints it, as `banda call projects.add` does.
 //! - `banda <tool> [flags]` asks what an Agent's tool of that name asks,
@@ -289,8 +289,10 @@ enum Command {
     /// Prints a Project's events, one JSON object per line; with
     /// `--machine`, those of the machine's modules, as `harnesses`'.
     Follow {
+        /// The Project; `$BANDA_PROJECT` when left out, as in a terminal
+        /// Banda started. With `--host` it is named.
         // `--space` before ADR 0069 (grace).
-        #[arg(long, alias = "space", required_unless_present = "machine")]
+        #[arg(long, alias = "space")]
         project: Option<ProjectId>,
         /// The machine's own log, instead of a Project's.
         #[arg(long, conflicts_with = "project")]
@@ -970,12 +972,7 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
         } => there::move_project(&places, moving).await,
         Command::App { what } => app::app(&places, what).await,
         Command::Export { app, project, to } => {
-            let project = project.or_else(banda_kernel::project_from_env).ok_or_else(|| {
-                Failure::Refused(Refusal::invalid(
-                    "Name the Project: --project <id>, as `banda call projects.list` lists them.",
-                ))
-            })?;
-            export::export(&places, app, project, to).await
+            export::export(&places, app, or_own(project)?, to).await
         }
         Command::Account { what } => account::account(&places, what).await,
         Command::Harness { what } => account::harness(&places, what).await,
@@ -1029,8 +1026,7 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
         Command::Hold { .. } => unreachable!("the holder runs before anything else"),
         Command::Follow {
             project,
-            // Said by the absence of `project`.
-            machine: _,
+            machine,
             after,
             module,
             subject,
@@ -1042,6 +1038,10 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
                 module,
                 subject,
                 kinds,
+            };
+            let project = match machine {
+                true => None,
+                false => Some(or_own(project)?),
             };
             let mut client = Client::connect(&places).await?;
             let project = match project {
@@ -1059,6 +1059,21 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
                 .await
         }
     }
+}
+
+/// The Project a command names, or the one it runs in, as `$BANDA_PROJECT`
+/// says it: of this machine, so a command to another names its own.
+fn or_own(project: Option<ProjectId>) -> Result<ProjectId, Failure> {
+    project
+        .or_else(|| match there::named() {
+            Some(_) => None,
+            None => banda_kernel::project_from_env(),
+        })
+        .ok_or_else(|| {
+            Failure::Refused(Refusal::invalid(
+                "Name the Project: --project <id>, as `banda call projects.list` lists them.",
+            ))
+        })
 }
 
 async fn print_call(

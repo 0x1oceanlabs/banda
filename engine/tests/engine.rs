@@ -298,16 +298,30 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
 
     // A log and a stream end when asked (ADR 0171): after so many lines,
     // or once none came for a while. A stream's pieces are lines of JSON.
-    let lines = |args: &[&str]| {
-        let output = places.banda(args).output().unwrap();
-        assert!(output.status.success(), "{args:?}: {output:?}");
+    let read = |output: Output| {
+        assert!(output.status.success(), "{output:?}");
         let said = String::from_utf8(output.stdout).unwrap();
         let lines = said.lines().map(|line| serde_json::from_str(line).unwrap());
         lines.collect::<Vec<Value>>()
     };
+    let lines = |args: &[&str]| read(places.banda(args).output().unwrap());
     let two = lines(&["follow", "--project", project, "--count", "2"]);
     assert_eq!(two.len(), 2);
     assert_eq!(two[1]["seq"], 2);
+    // With none named it is the Project the command runs in, as an Agent's
+    // shell says; `--machine` is the machine's there too, and another
+    // machine's Project is named (#5326).
+    let in_shell = |args: &[&str]| {
+        let mut follow = places.banda(args);
+        follow.env("BANDA_PROJECT", project).output().unwrap()
+    };
+    assert_eq!(read(in_shell(&["follow", "--count", "2"])), two);
+    let machine = read(in_shell(&["follow", "--machine", "--until-idle=0.3"]));
+    assert!(machine.iter().all(|event| event["kind"] != "turn.ended"));
+    let there = in_shell(&["--host", "devbox", "follow", "--count", "1"]);
+    assert_eq!(refusal(&there), "invalid");
+    let nowhere = places.banda(&["follow", "--count", "1"]).output().unwrap();
+    assert_eq!(refusal(&nowhere), "invalid");
     let all = lines(&["follow", "--project", project, "--until-idle=0.3"]);
     assert!(all.len() > 2, "{all:?}");
     let none = lines(&[

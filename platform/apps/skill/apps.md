@@ -121,9 +121,10 @@ The App's events are declared in it too:
   or changes its type under the same major is refused.
 - An Agent that never saw your App reads what happened in it from its
   events (`describe_app`, then `follow`, each a tool or a command of
-  `banda`; the command takes `--project "$BANDA_PROJECT"`): say in
-  `payload` what changed, as the item's name, and not only how many
-  there are.
+  `banda`): say in `payload` what kind of change it was and the lasting
+  ID of what changed, not only how many there are. An event stays in the
+  log for good, after the item is deleted too: put its words there, as
+  its name, only where they may stay.
 
 ### migrations
 
