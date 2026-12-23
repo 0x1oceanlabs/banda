@@ -5,7 +5,7 @@ import type { UsageNow, UsageRow } from "@banda/contract/harnesses"
 import type { WidgetMachine } from "@banda/ui/module"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { problem } from "@banda/ui/lib/words"
-import { type Counted, distinct, spanOf, totalOf } from "./usage"
+import { type Counted, type Period, distinct, spanOf, totalOf } from "./usage"
 
 export type Machine = {
   key: string
@@ -50,6 +50,11 @@ export function commonUntil(machines: readonly Machine[], now: number) {
 /** The local Account ID can be the same on two unrelated machines. */
 export function idOn(machine: Machine, id: string) {
   return JSON.stringify([machine.key, id])
+}
+
+/** The machine's key and the local Account ID an `idOn` is of. */
+export function ofId(id: string) {
+  return JSON.parse(id) as [machine: string, local: string]
 }
 
 export type Journal = { machine: Machine; usage: Counted }
@@ -232,16 +237,20 @@ export async function combine(journals: Journal[], missing: string[]) {
   return current
 }
 
-export async function lastDay(
+/** What the bar's popover counts, over all machines. */
+export async function lastOf(
+  period: Period,
   engine: Engine,
   others: readonly WidgetMachine[],
   now: number,
   hereAway = false
 ) {
-  if (!others.length)
-    return hereAway ? undefined : engine.call("harnesses.usage", {})
   const machines = machinesOf(engine, others, hereAway)
-  const { since, until } = spanOf("24h", commonUntil(machines, now))
+  const { since, until } = spanOf(period, commonUntil(machines, now))
+  if (!others.length)
+    return hereAway
+      ? undefined
+      : engine.call("harnesses.usage", { since, until })
   const missing: string[] = []
   const sources = await Promise.all(
     machines.map(async (machine) => {

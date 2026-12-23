@@ -1,9 +1,8 @@
-/** The Usage Pane's small parts, which its tabs share. */
+/** The small parts the Usage page and the bar's popover share. */
 import type { LimitWindow } from "@banda/contract/harnesses"
 import { usedOf } from "@banda/ui/hooks/use-starts-on"
 import { cn } from "@banda/ui/lib/utils"
 import { awaiting, elapsedOf, percent, toneOf } from "./limits"
-import type { Account } from "./usage"
 
 /** The same track, even-pace tick and number in Usage and the bar's
  * popover. The parent supplies the width of the track and the number. */
@@ -63,22 +62,13 @@ export function LimitMeter({
   )
 }
 
-/** An account's dot, in its colour. */
-export function Dot({
-  account,
-  on = true,
-}: {
-  account: Account
-  on?: boolean
-}) {
+/** A Harness's dot, in its colour of the chart. */
+export function Dot({ colour }: { colour: string }) {
   return (
     <i
       aria-hidden
-      className={cn(
-        "inline-block size-1.5 shrink-0 rounded-full",
-        !on && "ring-[1.5px] ring-muted-foreground/60 ring-inset"
-      )}
-      style={on ? { background: account.colour } : undefined}
+      className="inline-block size-2 shrink-0 rounded-full"
+      style={{ background: colour }}
     />
   )
 }

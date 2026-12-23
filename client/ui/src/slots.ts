@@ -8,7 +8,8 @@
  * header, the Tiling's, which Threads fills with a Thread's Mark and the
  * Window with another machine's name and icon; a spent account in the
  * limits widget, Harnesses', which Threads fills with the Threads that
- * wait on it; what docks on a Thread's composer, Threads', which the
+ * wait on it; a Task on the Usage page, Harnesses', whose title Threads
+ * says; what docks on a Thread's composer, Threads', which the
  * browser fills with a card for each machine's tab of the Task; and a
  * Project's rows in Settings, the Window's, which Threads fills with what
  * the Project does with other Projects' Agents' messages; and the bell's
@@ -87,6 +88,17 @@ export type SpentProps = {
   account: string
   limits: readonly Limits[]
   now: number
+}
+
+/**
+ * What a line of the Usage page gives what fills it (ADR 0216): the Task
+ * the usage went to, on the machine of `engine`. An App that has it says
+ * its title.
+ */
+export type UsageTaskProps = {
+  engine: Engine
+  project: ProjectId
+  task: string
 }
 
 /**
@@ -197,6 +209,8 @@ export type SlotProps = {
   "pane.header": HeaderProps
   /** A spent account in the limits widget: Harnesses'. */
   "limits.account": SpentProps
+  /** A Task's title on the Usage page: Harnesses'. */
+  "usage.task": UsageTaskProps
   /** What docks on a Thread's composer, above its Question: Threads'. */
   "thread.docked": DockedProps
   /** A Project's rows in Settings, after its trust: the Window's. */

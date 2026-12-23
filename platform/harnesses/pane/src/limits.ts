@@ -18,7 +18,7 @@ export function percent(used: number): string {
 /** One row of Limits, including entries without a reader. The engine
  * already collapsed entries sharing one login. Keep their names with
  * that login instead of showing the others as unavailable. */
-type Entry = {
+export type Entry = {
   id: string
   name: string
   harness: string
@@ -71,11 +71,9 @@ export function limitGroups(
     const title =
       list?.harnesses.find((h) => h.id === id)?.title ??
       (known[0] ? harnessName(known[0]) : accounts[0]!.name)
-    const windows = known.flatMap((l) => l.windows)
-    const common =
-      accounts.length > 1 &&
-      known.every((l) => l.windows.length <= 1) &&
-      windows.every((w) => w.label === windows[0]?.label)
+    // What each line shows: one word above them where it is the same.
+    const windows = known.flatMap((l) => fullestWindow(l, now) ?? [])
+    const common = windows.every((w) => w.label === windows[0]?.label)
     // An unread login does not choose the heading. A known window with
     // no plan, or a gateway beside a plan, must not inherit another's.
     const plans = new Set(
@@ -93,7 +91,6 @@ export function limitGroups(
       accounts,
       window: common ? windows[0]?.label : undefined,
       plan,
-      out: known.filter((l) => fullestOf(l, now) >= 100).length,
     }
   })
 }
@@ -205,6 +202,20 @@ export function harnessName(limits: Limits): string {
   return limits.title ?? BEFORE_TITLE[harnessOf(limits)] ?? limits.name
 }
 
+/** An account's fullest window, the one its line shows; of equals the
+ * longest, which says the most of the days ahead. */
+export function fullestWindow(
+  limits: Limits,
+  now: number
+): LimitWindow | undefined {
+  const [first, ...rest] = limits.windows
+  return rest.reduce((a, b) => {
+    const more = usedOf(b, now) - usedOf(a!, now)
+    const longer = (b.lasts ?? 0) > (a!.lasts ?? 0)
+    return more > 0 || (more === 0 && longer) ? b : a
+  }, first)
+}
+
 /** The share spent of an account's fullest window: at 100 the account
  * is out. */
 export function fullestOf(limits: Limits, now: number): number {
@@ -258,22 +269,6 @@ export function someOut(limits: readonly Limits[], now: number): boolean {
     (group) =>
       group.some((l) => fullestOf(l, now) >= 100) &&
       group.some((l) => fullestOf(l, now) < 100)
-  )
-}
-
-/** The account with the most room of each Harness that has two or more
- * and room left: the popover's "most room". The accounts themselves, as
- * two machines may give two entries one ID. */
-export function mostRoomOf(
-  limits: readonly Limits[],
-  now: number
-): Set<Limits> {
-  return new Set(
-    harnessGroups(limits)
-      .filter((group) => group.length > 1)
-      .flatMap((group) => roomsOf(group, now))
-      .filter((room) => room.share < 100)
-      .map((room) => room.best)
   )
 }
 

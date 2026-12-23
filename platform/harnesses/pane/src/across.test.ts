@@ -2,15 +2,8 @@ import type { Engine } from "@banda/contract"
 import type { UsageNow, UsageRow } from "@banda/contract/harnesses"
 import { DAY } from "@banda/ui/lib/words"
 import { expect, test, vi } from "vitest"
-import { type Machine, combine, commonUntil, idOn, lastDay } from "./across"
-import {
-  accountsOf,
-  breakdown,
-  counterFor,
-  distinct,
-  lastDayWords,
-  totalOf,
-} from "./usage"
+import { type Machine, combine, commonUntil, idOn, lastOf } from "./across"
+import { counterFor, distinct, lastDayWords, pageOf, totalOf } from "./usage"
 
 const machine = (name: string, call = vi.fn()): Machine => ({
   key: name,
@@ -95,22 +88,14 @@ test("only common sessions need detail, both continuations count and a filter ca
     requests: 4,
     cost_usd: 4.2,
   })
-  const accounts = accountsOf(
-    undefined,
-    combined.reads.map((r) => r.harness)
-  )
-  expect(accounts.map((a) => a.id)).toEqual([
+  expect(combined.reads.map((r) => r.harness)).toEqual([
     idOn(here, "work"),
     idOn(there, "work"),
   ])
-  expect(breakdown(combined, accounts, "tokens")).toMatchObject({
-    amount: "420",
-    repeated: 1,
-  })
-  expect(breakdown(combined, accounts.slice(1), "cost")).toMatchObject({
-    amount: "$2.20",
-    repeated: 0,
-  })
+  const page = (kind: "tokens" | "cost") =>
+    pageOf(combined, [], [], new Map(), kind)
+  expect(page("tokens").amount).toBe("420")
+  expect(page("cost").amount).toBe("$4.20")
   expect(lastDayWords(combined)).toBe("Last 24h · 420 tokens · $4.20")
 })
 
@@ -137,14 +122,10 @@ test("disjoint sessions use no extra read and different price tables suppress on
     },
   }))
   const { usage } = await combine(sources, [])
-  const accounts = accountsOf(
-    undefined,
-    usage!.reads.map((r) => r.harness)
-  )
   expect(call).not.toHaveBeenCalled()
   expect(usage!.mixedPrices).toBe(true)
-  expect(breakdown(usage!, accounts, "cost").delta).toBeUndefined()
-  expect(breakdown(usage!, accounts, "tokens").delta).toBe(1)
+  expect(pageOf(usage, [], [], new Map(), "cost").delta).toBeUndefined()
+  expect(pageOf(usage, [], [], new Map(), "tokens").delta).toBe(1)
   const partial = await combine(sources, ["away"])
   expect(partial.usage?.before).toBeUndefined()
   expect(lastDayWords(partial.usage)).toContain("Partial")
@@ -220,7 +201,12 @@ test("the bar uses a common rolling interval, skips the offline engine and marks
     engine: machine("arc", other).engine,
     away: true,
   }
-  const day = await lastDay(machine("here", local).engine, [away], 11 * DAY)
+  const day = await lastOf(
+    "24h",
+    machine("here", local).engine,
+    [away],
+    11 * DAY
+  )
   expect(local).toHaveBeenCalledWith("harnesses.usage", {
     since: 10 * DAY,
     until: 11 * DAY,
@@ -229,7 +215,8 @@ test("the bar uses a common rolling interval, skips the offline engine and marks
   expect(other).not.toHaveBeenCalled()
   expect(lastDayWords(day)).toContain("Partial")
   other.mockResolvedValue(report(request("arc", 200)))
-  const remote = await lastDay(
+  const remote = await lastOf(
+    "24h",
     machine("here", local).engine,
     [{ ...away, away: false }],
     11 * DAY,
