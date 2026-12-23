@@ -48,18 +48,10 @@ export type { Named } from "./generated/Named"
 export type { WindowAnswer } from "./generated/WindowAnswer"
 export type { WindowRequest } from "./generated/WindowRequest"
 export type { Wrapped } from "./generated/Wrapped"
-export {
-  Engine,
-  PING,
-  PROTOCOL,
-  type Address,
-  type DoorKey,
-  type Answered,
-  type CommandOptions,
-  type Ping,
-  type Read,
-  type Status,
-} from "./engine"
+export type { Answered, CommandOptions } from "./command"
+export type { DoorKey } from "./door"
+export { Engine, PROTOCOL, type Read } from "./engine"
+export { type Address, PING, type Ping, type Status } from "./status"
 export {
   Lost,
   Refused,

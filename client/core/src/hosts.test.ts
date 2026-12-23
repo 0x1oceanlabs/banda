@@ -6,6 +6,7 @@ import type {
 } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { afterEach, expect, test, vi } from "vitest"
+import { otherBuild } from "./builds"
 import type { HostState } from "./device"
 import { agentsWork, awakeWords, batteryWords, cleanPower } from "./power"
 import {
@@ -23,7 +24,6 @@ import {
   thisNamed,
   type Names,
   namedIn,
-  otherBuild,
   reachWords,
   type Shown,
   shownOf,
