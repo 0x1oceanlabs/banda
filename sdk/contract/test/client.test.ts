@@ -683,3 +683,247 @@ test("an act cut off on its way, whose engine then says goodbye, may have run", 
   })
   engine.close()
 })
+
+/** The engine answers the last ping on `socket`. */
+const pong = (socket: Socket) => {
+  const ping = socket.sent.findLast(({ type }) => type === "ping")!
+  socket.say({ type: "pong", id: ping.id, time: 0 })
+}
+
+/** Another machine's engine, pinged each second. */
+const pinged = () =>
+  new Engine(address, {
+    unreachable: () => new Unreachable("arc", "arc is away"),
+    ping: { every: 1_000, quiet: 60_000, within: 500 },
+  })
+
+test("a connection that says nothing for two pings is let go and another made: stale until heard, a read goes again, what it follows goes on from its last event, and an act goes no more", async () => {
+  const engine = pinged()
+  const said: boolean[] = []
+  engine.watchStale((stale) => said.push(stale))
+  await flush()
+  const first = Socket.made[0]
+  // A dead road never says the connection closed.
+  first.close = () => {}
+  first.welcome()
+  engine.follow(
+    "project",
+    3,
+    {},
+    () => {},
+    () => {}
+  )
+  const event = { seq: 7, type: "x", data: {} }
+  first.say({ type: "event", subscription: first.sent.at(-1)!.id, event })
+  const read = engine.call("projects.list", {})
+  const act = expect(
+    engine.command("agents.send", { text: "hi" }, "project")
+  ).rejects.toMatchObject({ name: "Unreachable", may_have_run: true })
+  await flush()
+
+  await vi.advanceTimersByTimeAsync(2_999)
+  expect([engine.stale, engine.status.state]).toEqual([false, "open"])
+  await vi.advanceTimersByTimeAsync(1)
+  expect([engine.stale, engine.status.state]).toEqual([true, "lost"])
+  await act
+
+  await vi.advanceTimersByTimeAsync(250)
+  expect(Socket.made).toHaveLength(2)
+  const second = Socket.made[1]
+  // What the old one says now is heard no more.
+  first.say({ type: "pong", id: 1, time: 0 })
+  expect(engine.stale).toBe(true)
+  second.welcome()
+  await flush()
+  expect([engine.stale, engine.status.state]).toEqual([false, "open"])
+  expect(said).toEqual([true, false])
+  expect(second.sent.map((frame) => frame.method ?? frame.type)).toEqual([
+    "hello",
+    "subscribe",
+    "projects.list",
+  ])
+  expect(second.sent[1]).toMatchObject({ project: "project", after: 7 })
+  second.say({ type: "result", id: second.sent[2].id, ok: [] })
+  await expect(read).resolves.toEqual([])
+  engine.close()
+})
+
+test("a connection that never says welcome is let go in as long, and tried again, waiting longer each time; one refused is not", async () => {
+  const engine = pinged()
+  await flush()
+  Socket.made[0].onopen?.()
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(engine.status).toEqual({ state: "lost", retryIn: 250 })
+  await vi.advanceTimersByTimeAsync(250)
+  expect(Socket.made).toHaveLength(2)
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(engine.status).toEqual({ state: "lost", retryIn: 500 })
+  expect(engine.stale).toBe(true)
+  await vi.advanceTimersByTimeAsync(500)
+  const third = Socket.made[2]
+  third.close = () => {}
+  third.say({ type: "goodbye", reason: { code: "protocol", message: "Old" } })
+  expect(engine.status.state).toBe("refused")
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(engine.status.state).toBe("refused")
+  expect(Socket.made).toHaveLength(3)
+  engine.close()
+})
+
+test("a read cut off as its large answer came gets twice as long the next time, a pong between or not, and once answered a silent connection is let go as soon as at first", async () => {
+  const engine = pinged()
+  await flush()
+  const read = engine.call("projects.list", {})
+  Socket.made[0].welcome()
+  await vi.advanceTimersByTimeAsync(3_250)
+  const second = Socket.made[1]
+  second.welcome()
+  await flush()
+  // The engine still works on it, and answers a ping; then the answer
+  // holds the next. Stale as soon as before, but its connection stays.
+  await vi.advanceTimersByTimeAsync(1_000)
+  pong(second)
+  await vi.advanceTimersByTimeAsync(4_999)
+  expect([engine.stale, engine.status.state]).toEqual([true, "open"])
+  second.say({ type: "result", id: second.sent[1].id, ok: [] })
+  await expect(read).resolves.toEqual([])
+  expect(engine.stale).toBe(false)
+  // Answered, the ping behind it too, it is let go as soon as at first.
+  pong(second)
+  await vi.advanceTimersByTimeAsync(3_250)
+  expect(Socket.made).toHaveLength(3)
+  engine.close()
+})
+
+test("a read cut off again and again is given twice as long each time, until its answer comes", async () => {
+  const engine = pinged()
+  await flush()
+  const read = engine.call("projects.list", {})
+  for (const lives of [3_000, 5_000, 9_000, 17_000]) {
+    Socket.made.at(-1)!.welcome()
+    await vi.advanceTimersByTimeAsync(lives - 1)
+    expect(engine.status.state).toBe("open")
+    await vi.advanceTimersByTimeAsync(251)
+  }
+  const last = Socket.made.at(-1)!
+  last.welcome()
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect([engine.stale, engine.status.state]).toEqual([true, "open"])
+  const asked = last.sent.find(({ method }) => method === "projects.list")!
+  last.say({ type: "result", id: asked.id, ok: [] })
+  await expect(read).resolves.toEqual([])
+  engine.close()
+})
+
+test("a read asked as the engine is heard to go stale goes on the next connection", async () => {
+  const engine = pinged()
+  let read: Promise<unknown> | undefined
+  engine.watchStale((stale) => {
+    if (stale) read = engine.call("projects.list", {})
+  })
+  await flush()
+  Socket.made[0].welcome()
+  await vi.advanceTimersByTimeAsync(3_250)
+  const next = Socket.made[1]
+  next.welcome()
+  await flush()
+  const asked = next.sent.find(({ method }) => method === "projects.list")!
+  next.say({ type: "result", id: asked.id, ok: [] })
+  await expect(read).resolves.toEqual([])
+  engine.close()
+})
+
+test("a connection given much to send is let go only once a slow link had the time for it, and as soon as at first once that was taken", async () => {
+  const engine = pinged()
+  await flush()
+  const first = Socket.made[0]
+  first.welcome()
+  // 5 s of a slow link's.
+  const image = "x".repeat(250_000)
+  const sent = engine.command("agents.send", { text: image }, "project")
+  const failed = expect(sent).rejects.toMatchObject({ may_have_run: true })
+  await flush()
+  await vi.advanceTimersByTimeAsync(3_000)
+  await failed
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect([engine.stale, engine.status.state]).toEqual([true, "open"])
+  // It arrived, and with it the ping behind it.
+  pong(first)
+  expect(engine.stale).toBe(false)
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect([engine.stale, engine.status.state]).toEqual([true, "lost"])
+  engine.close()
+})
+
+test("a connection that lived long and died earns the next no longer wait once that is heard past the silence", async () => {
+  const engine = pinged()
+  await flush()
+  const lives = async (socket: Socket, seconds: number) => {
+    socket.welcome()
+    for (let at = 0; at < seconds; at++) {
+      await vi.advanceTimersByTimeAsync(1_000)
+      pong(socket)
+    }
+  }
+  await lives(Socket.made[0], 60)
+  // The machine sleeps, and wakes to a dead road.
+  vi.setSystemTime(Date.now() + 8 * 60 * 60_000)
+  await vi.advanceTimersByTimeAsync(3_250)
+  await lives(Socket.made[1], 5)
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(engine.status.state).toBe("lost")
+  engine.close()
+})
+
+test("a road that dies soon after each welcome is let go in four times as long at most", async () => {
+  const engine = pinged()
+  await flush()
+  for (const lives of [3_000, 5_000, 9_000, 9_000]) {
+    const socket = Socket.made.at(-1)!
+    socket.welcome()
+    await vi.advanceTimersByTimeAsync(lives - 1)
+    expect(engine.status.state).toBe("open")
+    await vi.advanceTimersByTimeAsync(1)
+    expect(engine.status).toEqual({ state: "lost", retryIn: 250 })
+    await vi.advanceTimersByTimeAsync(250)
+  }
+  engine.close()
+})
+
+test("closed while it waits for another connection, what waits for it fails", async () => {
+  const engine = pinged()
+  await flush()
+  Socket.made[0].welcome()
+  const read = expect(engine.call("projects.list", {})).rejects.toBeInstanceOf(
+    Lost
+  )
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(engine.status.state).toBe("lost")
+  const later = expect(engine.call("projects.list", {})).rejects.toBeInstanceOf(
+    Lost
+  )
+  engine.close()
+  await Promise.all([read, later])
+})
+
+test("an act that asked first and heard nothing in time ends no connection, and a client that does not ping keeps a silent one", async () => {
+  const asks = new Engine(address, {
+    unreachable: () => new Unreachable("arc", "arc is away"),
+    ping: { every: 60_000, quiet: 100, within: 500 },
+  })
+  const plain = new Engine(address)
+  await flush()
+  for (const socket of Socket.made) socket.welcome()
+  await vi.advanceTimersByTimeAsync(200)
+  const act = expect(
+    asks.command("agents.send", { text: "hi" }, "project")
+  ).rejects.toMatchObject({ name: "Unreachable", may_have_run: false })
+  await vi.advanceTimersByTimeAsync(500)
+  await act
+  expect([asks.stale, asks.status.state]).toEqual([true, "open"])
+  asks.close()
+  await vi.advanceTimersByTimeAsync(600_000)
+  expect([plain.stale, plain.status.state]).toEqual([false, "open"])
+  expect(Socket.made).toHaveLength(2)
+  plain.close()
+})

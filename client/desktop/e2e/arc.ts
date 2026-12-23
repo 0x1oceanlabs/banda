@@ -200,7 +200,9 @@ const HANDSHAKE = 4
  * The fake forward: 127.0.0.1:FROM to 127.0.0.1:TO, as `-L` names them,
  * listening once the handshake's round trips are done. Each chunk is held
  * half the `latency` in its folder, in order, each way; while `blackhole`
- * is there nothing moves, and ssh gives up as its options say. It writes
+ * is there nothing moves, and ssh gives up as its options say. Where that
+ * file says "dead", the connections there then never move again, as after
+ * a road that went: only those made once out of it do. It writes
  * its two ports to `forward.port`, what it now applies to `applies`, and
  * what the window asks to `asked`. Its clock is monotonic and finer than
  * a millisecond, so no hold comes up short of its latency.
@@ -244,9 +246,10 @@ const ways = new Set()
 const way = (into) => {
   const held = []
   let timer
+  let dead = false
   const pump = () => {
     timer = undefined
-    if (hole || into.destroyed) return
+    if (hole || dead || into.destroyed) return
     while (held.length > 0 && held[0].at <= performance.now()) {
       const { chunk } = held.shift()
       if (chunk === END) into.end()
@@ -261,6 +264,9 @@ const way = (into) => {
     },
     again() {
       if (timer === undefined) pump()
+    },
+    die() {
+      dead = true
     },
   }
   ways.add(one)
@@ -359,6 +365,7 @@ if (hole) {
     latency = far
     if (now === hole) return applies()
     hole = now
+    if (read("blackhole") === "dead") for (const one of ways) one.die()
     // ssh asks every ServerAliveInterval s with nothing heard, and goes
     // once more than ServerAliveCountMax asks were not answered.
     const every = option("ServerAliveInterval", 0)
@@ -422,8 +429,9 @@ export type Arc = {
   states: (project: string) => (string | undefined)[][]
   /** arc's link holds each round trip `ms` from now on. */
   latency: (ms: number) => void
-  /** arc's link is a black hole while `on` (above). */
-  blackhole: (on: boolean) => void
+  /** arc's link is a black hole while `on`; `"dead"`, what is connected
+   * then is lost for good, and no side is told (above). */
+  blackhole: (on: boolean | "dead") => void
   /** What arc's forward applies now, once one runs: its latency, and
    * whether it is in the black hole. */
   applies: () => { latency: number; hole: boolean } | undefined
@@ -627,7 +635,7 @@ printf yes > "$FAKE_AGENT_HOME/signed-in"
     },
     blackhole: (on) =>
       on
-        ? writeFileSync(at("bin/blackhole"), "")
+        ? writeFileSync(at("bin/blackhole"), on === "dead" ? "dead" : "")
         : rmSync(at("bin/blackhole"), { force: true }),
     applies: () => {
       try {

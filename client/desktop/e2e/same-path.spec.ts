@@ -260,6 +260,29 @@ test("arc in a black hole: Stop sent into it waits for no answer, then says what
   await expect.poll(() => arc!.states(project)).toEqual([[TITLE, "stopped"]])
 })
 
+test("arc's connection dies and no side is told: with no gesture the page makes another, and arc's Thread goes on (#4117)", async () => {
+  // Two of the page's own pings, 45 s at most (`PING`), and its next try.
+  test.setTimeout(180_000)
+  const { page, thread, composer } = await opened()
+  const hellos = () => arc!.asked().filter(({ type }) => type === "hello")
+  const before = hellos().length
+  expect(before).toBeGreaterThan(0)
+  arc!.blackhole("dead")
+  await expect.poll(() => arc!.applies()?.hole).toBe(true)
+  // The road is there again at once, for a new connection alone.
+  arc!.blackhole(false)
+  await expect.poll(() => arc!.applies()?.hole).toBe(false)
+  await expect
+    .poll(() => hellos().length, { timeout: 90_000 })
+    .toBeGreaterThan(before)
+  await expect(dotOf(page)).toHaveAttribute("data-standing", "live", {
+    timeout: 20_000,
+  })
+  await composer.fill("cat who.txt")
+  await composer.press("Enter")
+  await expect(thread.getByText("who.txt holds arc.")).toBeVisible()
+})
+
 // The roads later steps open (ADR 0106, the plan). Each ends at arc's
 // file, and turns on with the step it names (#1270): until then the window
 // says "Not on arc yet", or offers nothing, as hosts.spec.ts checks.

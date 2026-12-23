@@ -923,6 +923,9 @@ export class KeptHosts implements Readable<readonly Shown[]> {
           if (told?.state === "live" && told.build === null)
             this.take(this.#told)
         }
+        // Told away while it was stale, and woken: it opens with no word
+        // that it answers again (`Engine.watchStale`).
+        if (this.shown(name)?.stale) this.take(this.#told)
         if (status.machine) this.#scope(name, status.machine)
         this.#sendWaiting()
       })

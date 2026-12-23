@@ -900,7 +900,7 @@ async function arcHeard() {
 const pings = (socket: Socket) =>
   socket.sent.filter(({ type }) => type === "ping")
 
-test("arc's engine answers nothing to two pings in a row: arc shows away, as of when it was last heard, its rows kept, and an act fails at once; anything it says and it is live again", async () => {
+test("arc's engine answers nothing to two pings in a row: arc shows away, as of when it was last heard, its rows kept, and an act fails at once; it is tried anew by itself, and live again as it answers", async () => {
   const { hosts, tell, engine, socket, arc } = await arcHeard()
   // A ping every 15 s; one answered keeps it live.
   await vi.advanceTimersByTimeAsync(15_000)
@@ -944,19 +944,22 @@ test("arc's engine answers nothing to two pings in a row: arc shows away, as of 
   expect(machinesOf({ projects: [] }, hosts.get())[1]).toMatchObject({
     state: "away",
   })
-  // An act is refused at once, unsent; its engine stays open to hear it.
+  // An act is refused at once, unsent; its connection was let go.
   expect(() => hosts.sessionOf("r1" as ProjectId)).toThrow(Unreachable)
   await expect(
     engine.command("projects.create", { name: "No" })
   ).rejects.toMatchObject({ message: "arc is away", may_have_run: false })
   expect(socket.sent.filter(({ type }) => type === "call")).toEqual([])
-  expect(engine.status.state).toBe("open")
-  // The desktop telling arc live again changes nothing while it is quiet.
+  expect(engine.status.state).toBe("lost")
+  // Another is made with no one's word, and arc shows away until it is
+  // heard; the desktop telling arc live again changes nothing meanwhile.
+  await vi.advanceTimersByTimeAsync(250)
+  expect(Socket.opened).toHaveLength(2)
   tell([live])
   expect(arc().stale).toBe(true)
 
-  // It says anything: live again, its rows as they were.
-  socket.say({ type: "result", id: 999, ok: null })
+  // It answers there: live again, its rows as they were.
+  Socket.opened[1]!.say(opened)
   expect(engine.stale).toBe(false)
   expect(arc()).toEqual({
     name: "arc",
@@ -965,6 +968,20 @@ test("arc's engine answers nothing to two pings in a row: arc shows away, as of 
     projects: [project("r1")],
   })
   expect(hosts.sessionOf("r1" as ProjectId)).toBe(engine)
+  engine.close()
+})
+
+test("arc told away while it was stale, and woken, shows live as it opens", async () => {
+  const { engine, arc } = await arcHeard()
+  await vi.advanceTimersByTimeAsync(45_000)
+  expect(arc().stale).toBe(true)
+  engine.away(new Unreachable("arc", "Reconnecting to the machine."))
+  engine.wake()
+  await vi.advanceTimersByTimeAsync(0)
+  Socket.opened.at(-1)!.say(opened)
+  expect(engine.status.state).toBe("open")
+  expect(arc().stale).toBeUndefined()
+  expect(arc().state).toEqual(live)
   engine.close()
 })
 

@@ -112,7 +112,6 @@ export function followNetwork(
   each?: (engine: Engine) => () => void
 ) {
   const kept = new KeptHosts(port, port.names)
-  const unfollow = kept.follow()
   // A dial can go silent before the welcome. wake alone leaves it
   // running, as does anew while the connection has not opened yet.
   const redial = (key: string) => {
@@ -122,10 +121,12 @@ export function followNetwork(
     if (engine.status.state === "open") engine.anew()
     else engine.wake()
   }
-  // KeptHosts wakes a lost link. A silent one can still be open.
+  // A silent link can still be open, or its dial silent. Told before
+  // KeptHosts, which wakes a lost one: the dial it starts is no silent one.
   const unshown = port.shown?.(() => {
     for (const { name } of kept.get()) if (kept.engine(name).stale) redial(name)
   })
+  const unfollow = kept.follow()
   // Only a machine newly handed to us may still be hearing of us.
   // Those already on disk had their chance on the earlier launch.
   const known = new Set(kept.get().map(({ name }) => name))

@@ -1443,7 +1443,7 @@ function holding() {
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
-test("an engine that hears nothing after two pings is stale: a command fails at once, one on its way as one that may have run, and a read waits; heard again, it answers, and says how far its clock is", async () => {
+test("an engine that hears nothing after two pings is stale and tried anew: a command fails at once, one on its way as one that may have run, and a read waits; heard again on another connection, it answers, and says how far its clock is", async () => {
   holding()
   await serve()
   const said: boolean[] = []
@@ -1477,8 +1477,8 @@ test("an engine that hears nothing after two pings is stale: a command fails at 
   })
   expect(client.stale).toBe(true)
   expect(said).toEqual([true])
-  // Its connection is still open, and a command now fails at once, unsent.
-  expect(client.status.state).toBe("open")
+  // Its connection was let go, and a command now fails at once, unsent.
+  expect(client.status.state).not.toBe("open")
   const unsent = newId()
   await expect(
     client.command("projects.create", { name: "Unsent" }, undefined, unsent)
@@ -1486,9 +1486,10 @@ test("an engine that hears nothing after two pings is stale: a command fails at 
   expect(sentWith(unsent)).toEqual([])
   expect(read).toBeUndefined()
 
-  // Heard again: it answers, the read is answered on the same connection,
-  // and nothing refused went.
+  // Heard again, on another connection it made by itself: it answers, the
+  // read is answered there, and nothing refused went.
   Holding.let()
+  await until(client, "open")
   expect(client.stale).toBe(false)
   expect(said).toEqual([true, false])
   await expect.poll(() => read).toBeDefined()
@@ -1496,7 +1497,7 @@ test("an engine that hears nothing after two pings is stale: a command fails at 
   // effect on this fresh engine, with just the one Project created.
   await expect.poll(() => names(client!)).toEqual(["On its way"])
   expect(sentWith(went)).toHaveLength(1)
-  expect(Noting.opened).toHaveLength(1)
+  expect(Noting.opened.length).toBeGreaterThan(1)
 })
 
 test("a command after a quiet while asks the engine first: answered, it goes; with nothing heard in time it fails unsent, and the engine is stale until heard", async () => {
@@ -1578,9 +1579,9 @@ test("a stale engine fails a call and a stream that act on their way as ones tha
     error: { name: "Unreachable", may_have_run: true },
   })
 
-  // Its connection still open, each act now is refused at once, unsent,
-  // and a read sent once as part of one; a read goes, and waits.
-  expect(client.status.state).toBe("open")
+  // Its connection let go, each act now is refused at once, unsent, and a
+  // read sent once as part of one; a read waits.
+  expect(client.status.state).not.toBe("open")
   await expect(
     client.call("git.revert", { files: ["a.txt"] }, { project: project.id })
   ).rejects.toMatchObject({
@@ -1601,13 +1602,13 @@ test("a stale engine fails a call and a stream that act on their way as ones tha
   void client
     .call("git.status", {}, { project: project.id })
     .then((read) => (status = read))
-  await expect.poll(() => asked("git.status")).toHaveLength(2)
   await wait(300)
   expect(status).toBeUndefined()
 
-  // Heard again: the read is answered on the same connection; what was on
+  // Heard again: the read is answered on another connection; what was on
   // its way ran there once, and nothing refused went.
   Holding.let()
+  await until(client, "open")
   expect(client.stale).toBe(false)
   await expect.poll(() => status).toBeDefined()
   expect(
@@ -1618,7 +1619,7 @@ test("a stale engine fails a call and a stream that act on their way as ones tha
   expect(asked("git.act")).toHaveLength(1)
   expect(asked("git.revert")).toEqual([])
   expect([commit.length, unsent.length]).toEqual([1, 1])
-  expect(Noting.opened).toHaveLength(1)
+  expect(Noting.opened.length).toBeGreaterThan(1)
 })
 
 test("a call or a stream that acts after a quiet while asks the engine first, and with nothing heard in time fails unsent; a read asks nothing, and waits with no limit", async () => {
@@ -1720,7 +1721,7 @@ test("an engine that never opens its connection is stale as long after: a comman
       may_have_run: false,
     })
     expect(client.stale).toBe(true)
-    expect(client.status.state).toBe("connecting")
+    expect(client.status.state).toBe("lost")
     expect(said).toEqual([true])
     await expect(
       client.command("projects.create", { name: "Later" })
@@ -1770,8 +1771,8 @@ test("waiting for a connection its engine never opens, a call and a stream that 
       error: { name: "Unreachable", may_have_run: false },
     })
 
-    // Stale, each act asked now is refused at once, the connection still
-    // not open, and a read sent once as part of one.
+    // Stale, each act asked now is refused at once, no connection open,
+    // and a read sent once as part of one.
     await expect(
       client.call("git.init", {}, { project })
     ).rejects.toMatchObject({
@@ -1794,7 +1795,7 @@ test("waiting for a connection its engine never opens, a call and a stream that 
     })
     await wait(300)
     expect(read).toBe(false)
-    expect(client.status.state).toBe("connecting")
+    expect(client.status.state).not.toBe("open")
   } finally {
     silent.end()
   }
