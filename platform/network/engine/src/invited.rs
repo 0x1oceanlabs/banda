@@ -201,6 +201,12 @@ pub struct Link {
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
     pub relay_refuses: bool,
+    /// The first link goes through the relay, which has yet to say whether
+    /// it takes the invitation's pass: read again, the link says so once it
+    /// has (#5222). An engine from before it does not say.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub relay_silent: bool,
 }
 
 /// With no params at all it reads as with no role, as it took none

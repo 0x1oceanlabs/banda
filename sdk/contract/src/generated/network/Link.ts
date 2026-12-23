@@ -25,4 +25,10 @@ links: Array<string>,
  * no new device in: a door's does, where `links` has one (#5174). An
  * engine from before it does not say.
  */
-relay_refuses?: boolean, };
+relay_refuses?: boolean, 
+/**
+ * The first link goes through the relay, which has yet to say whether
+ * it takes the invitation's pass: read again, the link says so once it
+ * has (#5222). An engine from before it does not say.
+ */
+relay_silent?: boolean, };
