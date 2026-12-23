@@ -471,6 +471,10 @@
           "link": {
             "type": "string",
             "description": "a section, or a row in it, as keys"
+          },
+          "here": {
+            "type": "boolean",
+            "description": "this device's, whatever Pane is in front"
           }
         },
         "additionalProperties": false

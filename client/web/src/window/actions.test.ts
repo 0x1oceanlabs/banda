@@ -98,6 +98,20 @@ test("Alt+Q turns Quiet on until turned off, and off, and a module reads it", ()
   expect(quiet.get()).toBe("off")
 })
 
+test("the settings open on the machine of the Pane in front, or on this device with `here` (#5264)", () => {
+  const settings = vi.fn()
+  const shell = shellOf({
+    settings,
+    here: { get: () => ({ project: "a", pane: { host: "devbox" } }) },
+  })
+  runAction(shell, "settings.open", { link: "browser" })
+  runAction(shell, "settings.open", { link: "browser", here: true })
+  expect(settings.mock.calls).toEqual([
+    ["browser", "devbox"],
+    ["browser", undefined],
+  ])
+})
+
 test("a Project's verbs and the menu at a route do what the sidebar's buttons did, by their ids", () => {
   const route = vi.fn()
   const settings = vi.fn()
