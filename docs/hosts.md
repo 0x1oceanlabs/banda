@@ -294,6 +294,37 @@ stopped it.
 `sshSuggestions` lists the Hosts of `~/.ssh/config`, with no pattern and
 none already in the file.
 
+## A machine on a rented server
+
+A machine reached through a relay looks for a direct way too. Both
+machines tell each other the addresses they have, and each tries the
+other's with small UDP packets, again every minute while the way they
+have is slow. Some of those addresses are private: a home network's,
+Docker's, a tailnet's. A server at a hosting company sends its tries at
+them out of its public network card, where they reach nobody, and some
+companies take them for a scan of their network and write to you.
+
+Banda has no setting for this. The server's firewall can hold them back,
+and the direct way still works. With nftables, where `eth0` is the card
+with the public address:
+
+```
+table inet banda_private {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    oifname "eth0" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12, 192.168.0.0/16 } udp dport != { 53, 67, 123 } drop
+    oifname "eth0" ip6 daddr fc00::/7 udp dport != { 53, 67, 123 } drop
+  }
+}
+```
+
+The three ports left open are for names, the server's own address and its
+clock. Leave the rule out where the server reaches a private network of
+yours through the same card, as at some cloud providers: it would cut the
+UDP there. A tailnet has a card of its own and is not touched. Keep the
+lines where your firewall keeps its rules, so they are there after a
+restart.
+
 ## What that machine needs
 
 - Banda, where Banda finds it or at the path `banda` names: best the
