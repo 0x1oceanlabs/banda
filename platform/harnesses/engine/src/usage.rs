@@ -149,10 +149,9 @@ impl Reader {
                     }
                     _=timer.tick()=>{
                         let Some(project)=lifetime.project() else {break;};
-                        if let Err(error) = reader.hear(&project).await {
-                            tracing::warn!(%error, "whose sessions ran was not kept");
-                        }
-                        if project.window_open(banda_kernel::Can::Act, None) && let Err(error)=reader.scan(&project).await {
+                        if !project.window_open(banda_kernel::Can::Act, None) {
+                            reader.hear(&project).await;
+                        } else if let Err(error)=reader.scan(&project).await {
                             tracing::warn!(%error,"usage journals could not be counted");
                         }
                     }
@@ -174,10 +173,19 @@ impl Reader {
         Ok(true)
     }
 
-    /// Keeps what the parts that ran sessions said of them.
-    async fn hear(&self, project: &ModuleProject) -> Result<bool, Error> {
+    /// Keeps what the parts that ran sessions said of them, or leaves it
+    /// for the next time. Whether a view can say more by it.
+    async fn hear(&self, project: &ModuleProject) -> bool {
         let (harnesses, _) = self.harnesses.usage();
-        runs::keep(project, &harnesses, self.harnesses.said_ran()).await
+        let said = self.harnesses.said_ran();
+        match runs::keep(project, &harnesses, &said).await {
+            Ok(news) => news,
+            Err(error) => {
+                tracing::warn!(%error, "whose sessions ran was not kept");
+                said.into_iter().for_each(|ran| self.harnesses.ran(ran));
+                false
+            }
+        }
     }
 
     async fn scan(&self, project: &ModuleProject) -> Result<(), Error> {
@@ -201,7 +209,7 @@ impl Reader {
     }
 
     async fn scan_all(&self, project: &ModuleProject, said: &mut Said) -> Result<(), Error> {
-        said.changed |= self.hear(project).await?;
+        said.changed |= self.hear(project).await;
         // First, so that what is carried over is priced once.
         said.changed |= store::price(project).await?;
         let cutoff = banda_kernel::now_ms() - KEEP;
@@ -253,7 +261,7 @@ impl Reader {
         let mut left = Vec::new();
         for file in found {
             let cursor = (cursors.remove(&*file.path.to_string_lossy())).unwrap_or_default();
-            if file.read_by(&cursor) {
+            if file.read_by(&cursor, source.format) {
                 problems.extend(skipped(&cursor));
             } else {
                 left.push((file, cursor));

@@ -38,15 +38,15 @@ pub enum Model {
 }
 
 /// What the Harness replies to `prompt` in `folder`, with the Thread's
-/// `settings` on `model`, unless `stopped` comes first. `opened` hears of
-/// the session.
+/// `settings` on `model`, unless `stopped` comes first. `told` hears of the
+/// session.
 pub async fn write(
     connection: Arc<Connection>,
     folder: &Path,
     settings: &Settings,
     model: Model,
     prompt: String,
-    opened: impl FnOnce(&Session),
+    told: impl FnOnce(&Session),
     stopped: impl Future<Output = ()>,
 ) -> Result<String, Refusal> {
     tokio::pin!(stopped);
@@ -68,7 +68,7 @@ pub async fn write(
         }
     };
     let session = session.map_err(|ending| refused(ending, &name, "could not start"))?;
-    opened(&session);
+    told(&session);
     let ran = run(&session, settings, model, prompt, &name, stopped.as_mut()).await;
     session.close().await;
     ran

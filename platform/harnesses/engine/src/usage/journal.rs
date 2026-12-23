@@ -53,6 +53,14 @@ impl Decoder {
         self.codex.as_ref()?.root()
     }
 
+    /// Takes it from the journal's first line, for one read before it was
+    /// kept.
+    pub fn rooted(&mut self, first: &Value) {
+        if let Some(codex) = &mut self.codex {
+            codex.rooted(first);
+        }
+    }
+
     pub fn read(
         &mut self,
         format: Journal,

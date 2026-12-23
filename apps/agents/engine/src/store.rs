@@ -51,7 +51,7 @@ pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions,
 pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use turns::{
     any_ongoing, every_thread, forget_turns, goes_on, last_failed, ongoing_threads, person_message,
-    queued, queued_word, told_since,
+    queued, queued_word, ran_since, told_since,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items};
 use views::marks_at;
@@ -1080,22 +1080,6 @@ pub fn ran_before(
             |row| row.get(0),
         )
         .optional()?)
-}
-
-/// Which entry each turn begun since `since` ran on, Thread by Thread, in
-/// order. A turn from before turns named their account ran on its
-/// Thread's.
-pub fn ran_since(sql: &Connection, since: i64) -> Result<Vec<(ThreadId, String, i64)>, Error> {
-    let mut statement = sql.prepare(
-        "SELECT t.thread, COALESCE(t.harness, h.harness) AS ran, t.started_at
-         FROM agents_turns t JOIN agents_threads h ON h.id = t.thread
-         WHERE t.started_at >= ?1 AND ran IS NOT NULL
-         ORDER BY t.thread, t.started_at",
-    )?;
-    let rows = statement.query_map(params![since], |row| {
-        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// How much the Project's Threads use each account they ran on: its

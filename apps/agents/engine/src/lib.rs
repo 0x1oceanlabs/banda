@@ -102,7 +102,7 @@ use waits::{Asked, WaitAsk, Waiting};
 mod wakes;
 mod writer;
 
-use acp::{Connection, Session};
+use acp::Connection;
 use banda_bytes::{Bytes, Issued};
 use banda_harnesses::hosts::IDLE;
 use banda_harnesses::{Harness, Harnesses};
@@ -613,17 +613,11 @@ impl Agents {
         let name = connection.process().name().to_owned();
         let folder = titles::folder(project.data()).await.map_err(Error::from)?;
         let (_held, let_go) = tokio::sync::oneshot::channel::<()>();
-        let (harnesses, id) = (self.harnesses.clone(), project.id());
+        let told = effects::ran::told(&self.harnesses, project, Some(thread));
         let ran = tokio::spawn(async move {
-            let stopped = async {
-                let _ = let_go.await;
-            };
+            let stopped = async { _ = let_go.await };
             let small = aside::Model::Small;
-            let opened = |session: &Session| harnesses.ran(session.ran(id, Some(thread)));
-            aside::write(
-                connection, &folder, &settings, small, prompt, opened, stopped,
-            )
-            .await
+            aside::write(connection, &folder, &settings, small, prompt, told, stopped).await
         });
         let reply = ran.await.map_err(|_| Refusal::internal())??;
         rules::title::suggested(&reply)
@@ -1900,16 +1894,11 @@ impl Agents {
         }
         .folder();
         let (say, heard) = tokio::sync::mpsc::channel(1);
-        let (harnesses, id) = (self.harnesses.clone(), call.project().id());
+        let told = effects::ran::told(&self.harnesses, call.project(), thread);
         // Let go, the stream stops the run: its turn and its session.
         tokio::spawn(async move {
-            let model = aside::Model::Thread;
-            let opened = |session: &Session| harnesses.ran(session.ran(id, thread));
-            let stopped = say.closed();
-            let ran = aside::write(
-                connection, &folder, &settings, model, prompt, opened, stopped,
-            )
-            .await;
+            let (on, let_go) = (aside::Model::Thread, say.closed());
+            let ran = aside::write(connection, &folder, &settings, on, prompt, told, let_go).await;
             let written = match ran {
                 Ok(text) => Written::Reply { text },
                 Err(refusal) => Written::Refused { refusal },
