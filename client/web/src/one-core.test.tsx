@@ -57,7 +57,6 @@ const here = new Store<Here>({
 const tiled: Tiled = {
   store: new Store(WAITING),
   aside: null,
-  flow: "row",
   menus: () => null,
   names: { get: () => new Map(), subscribe: () => () => {} },
 }

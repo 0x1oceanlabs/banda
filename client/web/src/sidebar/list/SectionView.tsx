@@ -4,7 +4,7 @@ import type { Machines } from "@banda/contract/sidebar"
 import { HEADING, HeadingCount } from "@banda/ui/components/heading"
 import { CutTips } from "@banda/ui/components/fade-text"
 import { Separator } from "@banda/ui/components/separator"
-import { sameData, useThisNamed } from "@banda/core/react"
+import { sameData } from "@banda/core/react"
 import { cn } from "@banda/ui/lib/utils"
 import type { PaneState } from "@banda/ui/pane"
 import { actsOf } from "../model/acts"
@@ -12,13 +12,12 @@ import { type CardView, LATER_BY_AGENT } from "../cards/model"
 import { type CardAct, SignMenu } from "../cards/ThreadCard"
 import { ChildArrow } from "../cards/parts"
 import { EmptyPlace } from "./Empty"
-import { closes, gapAbove, inBlock, type Item } from "../model/flat"
+import { gapAbove, inBlock, type Item } from "../model/flat"
 import { itemActionOf } from "../../window/items"
 import { keyId } from "../model/keys"
 import { blockKey } from "../model/panes"
 import { pieceKey, rowKey } from "../model/rows"
 import { EDGE } from "./MachineCard"
-import { HerePart } from "./HostPart"
 import { GroupHeader } from "./GroupHeader"
 import { PaneRow } from "./PaneRow"
 import { toPane } from "./PickList"
@@ -60,8 +59,6 @@ type CardRowProps = {
   view: CardView
   current: boolean
   picked: boolean
-  strayed: boolean
-  named: boolean
   machines: Machines
 }
 
@@ -158,21 +155,14 @@ const CardRow = memo(function CardRow({
 export function SectionView({
   items,
   settings,
-  named,
   isCurrent,
-  strayed,
   engine,
   now,
 }: {
   /** One machine's items of the list, as `sidebarOf` lays them out. */
   items: readonly Item[]
   settings: Settings
-  /** A label above names their machine, as another machine's part. */
-  named: boolean
   isCurrent: (project: ProjectId, pane: PaneState) => boolean
-  /** The Threads that stand away from their Project's workspace (ADR
-   * 0102, decision 6). */
-  strayed: ReadonlySet<string>
   engine: Engine
   /** The Later clock the cards' words read. */
   now: number
@@ -197,16 +187,6 @@ export function SectionView({
     () => ({ ...view, group: "none" }),
     [view]
   )
-  // Grouped by Project, this machine's groups stand under its own label,
-  // as another's do, where the Person asked it named too (ADR 0095,
-  // decision 4). The label names only this machine's cards: another's,
-  // in the No Project group they share, still name theirs.
-  const here = useThisNamed(settings.machines.thisToo)
-  // The Panes' section is no machine's: no label names it.
-  const label =
-    !sections && !named && view.group === "project" && !items.every(closes)
-      ? here
-      : undefined
   const card = (item: CardItem) => {
     const { row } = item.entry
     return (
@@ -223,8 +203,6 @@ export function SectionView({
         }
         current={isCurrent(row.project.id, row.listed.pane)}
         picked={item.key === picked}
-        strayed={strayed.has(row.listed.id)}
-        named={named || (label !== undefined && row.host === undefined)}
         machines={settings.machines}
       />
     )
@@ -395,9 +373,7 @@ export function SectionView({
     // One tooltip shows any cut text whole, beside the sidebar; a card's
     // Project sign has the Project's menu.
     <CutTips edge={EDGE}>
-      <SignMenu value={signMenu}>
-        {label ? <HerePart named={label}>{shown}</HerePart> : shown}
-      </SignMenu>
+      <SignMenu value={signMenu}>{shown}</SignMenu>
     </CutTips>
   )
 }

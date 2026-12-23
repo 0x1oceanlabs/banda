@@ -36,7 +36,6 @@ import { type Stores, StoresContext } from "../calls/stores"
 import { copyOf, draftOf, nameOf, showsOf, useLabel } from "../registry"
 import {
   AsideContext,
-  FlowContext,
   KeptNamesContext,
   type Naming,
   NamingContext,
@@ -222,8 +221,7 @@ export const namingOf = (stores: Stores): Naming => ({
 
 /** What the Window keeps outside React, for all it draws to read by
  * selector: the items and the calls (ADR 0088, decision 7), Here, and
- * the Tiling's workspaces as it draws them, with its port, the aside and
- * the Flow here, and a Pane's menu where a list shows it (`tiling/kept.ts`);
+ * the Tiling's workspaces, the aside, Pane names and menus (`tiling/kept.ts`),
  * and its `run`, steady, by which what it draws runs an action by id,
  * and asks whether one runs (`runs`).
  * The items go to the Apps too, as what fills a Pane's header finds the
@@ -255,19 +253,17 @@ export function Kept({
           <TilingContext value={tiled.store}>
             <KeptNamesContext value={tiled.names}>
               <AsideContext value={tiled.aside}>
-                <FlowContext value={tiled.flow}>
-                  <NamingContext value={naming}>
-                    <PaneMenusContext value={tiled.menus}>
-                      <RunContext value={run}>
-                        <RunsContext value={runs}>
-                          <KeysHeldContext value={top}>
-                            {children}
-                          </KeysHeldContext>
-                        </RunsContext>
-                      </RunContext>
-                    </PaneMenusContext>
-                  </NamingContext>
-                </FlowContext>
+                <NamingContext value={naming}>
+                  <PaneMenusContext value={tiled.menus}>
+                    <RunContext value={run}>
+                      <RunsContext value={runs}>
+                        <KeysHeldContext value={top}>
+                          {children}
+                        </KeysHeldContext>
+                      </RunsContext>
+                    </RunContext>
+                  </PaneMenusContext>
+                </NamingContext>
               </AsideContext>
             </KeptNamesContext>
           </TilingContext>

@@ -53,7 +53,6 @@ export function useNameField(row: Row, className: string): ReactNode {
  */
 export function ThreadRow({
   engine,
-  named,
   machines,
   acts,
   block,
@@ -61,8 +60,6 @@ export function ThreadRow({
 }: Placed & {
   /** This machine's engine. */
   engine: Engine
-  /** A label above names its machine. */
-  named: boolean
   /** How the machines are named (`[machines]` in `sidebar.toml`). */
   machines: Machines
 }) {
@@ -77,7 +74,7 @@ export function ThreadRow({
   const harnesses = useHarnesses(
     row.host === undefined ? engine : kept.engine(row.host)
   )
-  const card = useCard(placed, { named, machines })
+  const card = useCard(placed, machines)
   const drawn = (
     <ThreadCard
       card={card}

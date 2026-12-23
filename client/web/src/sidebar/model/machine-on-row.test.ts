@@ -10,41 +10,34 @@ import { machineOnRow, type OnRow } from "./machine-on-row"
 
 const arc: Named = { name: "arc", icon: "server" }
 const mac: Named = { name: "mac", icon: "laptop" }
-const free = { rows: "named", labelled: false } as const
 
 test("named gives the machine as it is, its name and its icon", () => {
-  expect(machineOnRow(arc, free)).toEqual(arc)
+  expect(machineOnRow(arc, "named")).toEqual(arc)
 })
 
 test("icon gives the machine with its icon alone", () => {
-  expect(machineOnRow(arc, { ...free, rows: "icon" })).toEqual({
+  expect(machineOnRow(arc, "icon")).toEqual({
     ...arc,
     alone: true,
   })
 })
 
 test("off gives no machine", () => {
-  expect(machineOnRow(arc, { ...free, rows: "off" })).toBeUndefined()
-})
-
-test("a row under a machine's label carries no machine, whatever the choice", () => {
-  for (const rows of ["named", "icon", "off"] as const)
-    expect(machineOnRow(arc, { rows, labelled: true })).toBeUndefined()
+  expect(machineOnRow(arc, "off")).toBeUndefined()
 })
 
 test("named as the others are, this machine's rows take the same choice", () => {
   const named = thisNamed(mac, true, true)
-  expect(machineOnRow(named, free)).toEqual(mac)
-  expect(machineOnRow(named, { ...free, rows: "icon" })).toEqual({
+  expect(machineOnRow(named, "named")).toEqual(mac)
+  expect(machineOnRow(named, "icon")).toEqual({
     ...mac,
     alone: true,
   })
-  expect(machineOnRow(named, { ...free, rows: "off" })).toBeUndefined()
-  expect(machineOnRow(named, { ...free, labelled: true })).toBeUndefined()
+  expect(machineOnRow(named, "off")).toBeUndefined()
 })
 
 test("with one machine, this-too names no row", () => {
-  expect(machineOnRow(thisNamed(mac, true, false), free)).toBeUndefined()
+  expect(machineOnRow(thisNamed(mac, true, false), "named")).toBeUndefined()
 })
 
 const row: Row = {
@@ -70,7 +63,7 @@ const machinesOn = (rows: MachineRows, place: Stand = "turn") =>
     at: 5,
     now: 5,
     view: { group: "none", lines: 3 },
-    ...on(machineOnRow(arc, { rows, labelled: false })),
+    ...on(machineOnRow(arc, rows)),
   }).lines.map((line) => line.right.filter((slot) => slot.kind === "machine"))
 const slot = (named: boolean) => ({
   kind: "machine",

@@ -2,8 +2,7 @@
  * The parts a card's lines are made of (ADR 0098, decision 8), drawn
  * once for every kind of card: the mark's cell, the title, line 2's
  * words, the diff and a pull request's chip, the Project's sign, a
- * child's ↳ and the diamond of a Thread away from its Project's
- * workspace. Each draws what it is given, and reads nothing else. Text
+ * child's ↳ and the icons of its Panes. Each draws what it is given. Text
  * that does not fit fades out at its end, and shows whole as the pointer
  * rests on it (`FadeText`'s tooltip, where a `CutTips` holds it).
  */
@@ -13,7 +12,6 @@ import { ProjectSign } from "@banda/ui/components/project-sign"
 import { projectLabel } from "@banda/ui/lib/projects"
 import { PULL_COLOUR } from "@banda/ui/lib/pulls"
 import { cn } from "@banda/ui/lib/utils"
-import { DiamondIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import type { PaneRow } from "../model/panes"
 import { usePaneNamed } from "../sources"
@@ -22,7 +20,6 @@ import {
   type PullChip as Pull,
   pullWords,
   type Quiet,
-  STRAYED,
 } from "./model"
 
 /** Line 1's mark, in a cell of its own. */
@@ -251,18 +248,6 @@ export function ChildArrow({ className }: { className: string }) {
       )}
     >
       ↳
-    </span>
-  )
-}
-
-/** The mark of a Thread away from its Project's workspace (ADR 0102,
- * decision 6): a small diamond, as an arrow is the sign of a Pane in its
- * own window, where the card's acts never cover it. A screen reader
- * hears it in the card's description. */
-export function Strayed() {
-  return (
-    <span title={STRAYED} className="shrink-0 text-muted-foreground">
-      <DiamondIcon aria-hidden className="size-3" />
     </span>
   )
 }

@@ -5,8 +5,8 @@
  *   workspace at the bottom, and an empty one in the middle goes away once
  *   the Person leaves it, but a Project's, which the engine keeps while the
  *   Project has Threads (ADR 0102, decision 2).
- * - A workspace is a Strip: columns side by side that scroll sideways, each
- *   holding Panes one above another.
+ * - A workspace holds columns of Panes. The card draws the focused Group
+ *   from them (ADR 0188).
  * - A Pane belongs to a Project; one workspace can mix Panes of any Projects.
  *
  * Every change is a pure function from one state to the next, so plain
@@ -104,10 +104,8 @@ export type Workspace = {
   /** The Group that takes the whole screen, its columns keeping their
    * shares of it (`Alt+M`, ADR 0065). */
   filled?: string
-  /** Solo (ADR 0079, decision 2; ADR 0102, decision 8): every Group here,
-   * and every column in none, is drawn the whole screen wide, so the Strip
-   * scrolls from one to the next. The
-   * window's, as the Flow is; never the engine's (`soloed`). */
+  /** Solo makes each Group and each ungrouped column full width. This
+   * device sets it through `soloed` (ADR 0102, decision 8). */
   solo?: true
   /** The Project whose Agents' Threads open here (ADR 0065, decision 9). */
   project?: ProjectId
@@ -226,8 +224,7 @@ function shareAt(
  * The shares columns that fill the screen together are drawn at, from the
  * `shares` they ask, which add up to the whole: none under its `floor`,
  * and what that takes comes from the ones above theirs, each in
- * proportion. Floors that do not fit are drawn as they are, and the Strip
- * scrolls.
+ * proportion. Where the floors do not fit, they keep their widths.
  */
 export function sharedOut(
   shares: readonly number[],
@@ -276,18 +273,6 @@ export function filledAt(workspace: Workspace, c: number): boolean {
   )
 }
 
-/** Whether columns of `workspace` share the screen: a Group of two or
- * more that fills it. */
-export function sharesScreen(workspace: Workspace): boolean {
-  const { columns } = workspace
-  return columns.some(
-    ({ group }, c) =>
-      group !== undefined &&
-      group === columns[c + 1]?.group &&
-      filledAt(workspace, c)
-  )
-}
-
 /** The workspaces as solo draws them: every workspace with each Group,
  * and each column in none, the whole screen wide (ADR 0102, decision 8),
  * but `row`, the one `Alt+M` shows as the row for a while. The same
@@ -302,38 +287,6 @@ export function soloed(state: Workspaces, row?: string): Workspaces {
       widens(one) ? { ...one, solo: true as const } : one
     ),
   }
-}
-
-/** Where a column stands in its Group: its first, its last, for its
- * plate (ADR 0065). */
-export type Ends = { first: boolean; last: boolean }
-
-/** The attributes a column draws its Group by: the plate fills the
- * columns' own place, and their Panes stand `--group-pad` in from its
- * edge (globals.css), so a Group measures as any column does. */
-export function groupAttributes(group: string | undefined, ends: Ends) {
-  return {
-    "data-group": group,
-    "data-first": group !== undefined && ends.first ? "" : undefined,
-    "data-last": group !== undefined && ends.last ? "" : undefined,
-  }
-}
-
-/** Where the column at `c` stands in its Group. */
-export function groupEnds(workspace: Workspace, c: number): Ends {
-  const { columns } = workspace
-  const group = columns[c]?.group
-  if (group === undefined) return { first: false, last: false }
-  return {
-    first: columns[c - 1]?.group !== group,
-    last: columns[c + 1]?.group !== group,
-  }
-}
-
-/** Whether `workspace` is a free one, in the row and solo: one no Project
- * owns that holds a Pane (ADR 0102, decision 1). */
-export function isFree(workspace: Workspace): boolean {
-  return workspace.project === undefined && workspace.columns.length > 0
 }
 
 /** Whether a Pane in `column` moves to another workspace by the keys
@@ -369,11 +322,6 @@ export function keepsPlace(
 const whose = (name: string | undefined) =>
   name ? `${name}'s` : "another Project's"
 
-/** Whose workspace `to`, from 0, is, by its Project's `name`. */
-function whoseIs(to: number, name: string | undefined): string {
-  return `Workspace ${to + 1} is ${whose(name)}`
-}
-
 /**
  * What a move the engine refused onto workspace `to`, from 0, is told
  * (ADR 0102, decision 6): whose it is, its Project `owner`'s, and where
@@ -405,34 +353,7 @@ export function refusalOf({
       : as?.name
         ? `${as.name}'s Panes go to its workspace, a free one or a new one.`
         : "A Pane goes to its Project's workspace, a free one or a new one."
-  return { title: whoseIs(to, owner?.name), description }
-}
-
-/** What the note under Pane `pane`, carried, says over each workspace but
- * the one it stands on, by their IDs, in the row and solo (ADR 0102,
- * decision 6): whose it is, if `refused`, as the engine's rule
- * foresees (`engine.ts`'s `refusedTo`), else where the Pane goes, a
- * Project's by `projectOf`. */
-export function notesOf(
-  state: Workspaces,
-  pane: string,
-  refused: ReadonlySet<string>,
-  projectOf: (project: ProjectId) => ProjectSummary | undefined
-): Map<string, string> {
-  const from = find(state, pane)?.workspace
-  const last = state.list.length - 1
-  const noteOf = ({ id, project }: Workspace, to: number) => {
-    const name = project === undefined ? undefined : projectOf(project)?.name
-    if (refused.has(id)) return whoseIs(to, name)
-    if (to === last) return "To a new workspace"
-    if (!project) return `To free workspace ${to + 1}`
-    return name ? `To ${name}'s workspace` : "To its Project's workspace"
-  }
-  return new Map(
-    state.list.flatMap((workspace, to) =>
-      to === from ? [] : [[workspace.id, noteOf(workspace, to)] as const]
-    )
-  )
+  return { title: `Workspace ${to + 1} is ${whose(owner?.name)}`, description }
 }
 
 /** The focused column of the workspace on screen, and its place. */

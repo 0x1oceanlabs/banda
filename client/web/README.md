@@ -321,6 +321,9 @@ PR.
 - **The workspaces** keep the arrangement. The card reads the current
   Group from it and draws no workspace controls. Columns, Panes and
   their positions still belong to the engine (ADR 0188, decision 5).
+  The card and Overview use `tiling/shows.ts` to read whether a Pane
+  shows an Item and how it calls. The sidebar asks `groupTasks` in
+  `window/shows.ts` which Task lists each Group's Panes.
   - Opening a Pane already shown goes to its workspace and focuses it.
     `tiling/opening.ts` supplies the opener and requested placement.
   - A Pane leaves when it closes or its place shows another Pane, or the
@@ -640,7 +643,7 @@ and that Pane reads only its top folder there.
   (decision 11); a mark's rank is read only to pick the loudest, on the
   lines listed (decision 8); and the calls part reads no page and, of the
   Tiling, imports only its model (decision 9). The parts the Window draws on
-  every move, each Tile and its Pane, each Strip and the widgets, stay
+  every move, each Tile and its Pane and the widgets, stay
   memoized (ADR 0088, decision 7). The page reads `window.banda` in two
   places, `boot/desktop.ts` for the Window and `hostOf` in
   `@banda/ui/desktop` for a module's Pane part, and only the adapter

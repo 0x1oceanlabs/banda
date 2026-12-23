@@ -13,10 +13,9 @@
  *   in    file   tiling.toml's `flow`, as the look resolves it
  *         solo   this device's own choice, as `store.ts` keeps it
  *   gives `useFlowHere`, the Flow here and a pick of one, for the Window,
- *         which hands the Flow to what it draws (`kept.ts`) and the pick
- *         to the Tiling's actions (`actions.ts`); the pick says what the
- *         file is to say when it changes how the engine places, which the
- *         Window writes
+ *         which uses the Flow for placement and gives the pick to the
+ *         Tiling's actions (`actions.ts`). The Window writes a change
+ *         to the file when the pick changes how the engine places Panes.
  *         `isFlow` and `nextFlow`, for `flow.pick` and `flow.solo`
  */
 import { type Flow, TILING_FILE } from "@banda/contract/workspaces"

@@ -106,17 +106,15 @@ test("section cards say the question directly and keep the first line clear", ()
     drawn(row, {
       view: { group: "none", lines, sections: true },
       machine: arc,
-      strayed: true,
     })
   const one = show(1)
-  // A Task that strayed keeps its diamond after the title (ADR 0102, 6).
   for (const html of [one, show(2)]) {
     const sign = html.indexOf("data-sign=")
     expect(sign).toBeGreaterThan(html.indexOf("data-look="))
     expect(sign).toBeLessThan(html.indexOf(">Bench window tests<"))
-    const diamond = html.indexOf("lucide-diamond")
-    expect(diamond).toBeGreaterThan(html.indexOf(">Bench window tests<"))
-    expect(diamond).toBeLessThan(html.indexOf("data-time="))
+    expect(html.indexOf("data-time=")).toBeGreaterThan(
+      html.indexOf(">Bench window tests<")
+    )
   }
   expect(one).not.toContain("data-plan=")
   expect(one).not.toContain("lucide-server")
@@ -358,36 +356,6 @@ test("this machine named too has no card, as it is here; alone, its name is the 
   ).toContain('title="mac"')
 })
 
-test("a Thread away from its Project's workspace bears a small diamond: right after its title on one or two lines, at the start of line 3's right on three, never at line 1's right, where the acts show (ADR 0102, decision 6; spec S6b)", () => {
-  for (const group of ["none", "project"] as const) {
-    for (const lines of [1, 2] as const) {
-      const html = drawn(rowOf("turn"), {
-        view: { group, lines },
-        strayed: true,
-      })
-      const mark = html.indexOf("lucide-diamond")
-      expect(mark, `${lines} lines`).toBeGreaterThan(-1)
-      expect(mark).toBeGreaterThan(html.indexOf(">Bench window tests<"))
-      expect(mark).toBeLessThan(html.indexOf('class="ml-auto'))
-    }
-    const three = drawn(rowOf("turn"), {
-      view: { group, lines: 3 },
-      strayed: true,
-    })
-    // Line 3's right starts with it, before the Harness's emblem.
-    const third = three.lastIndexOf('class="ml-auto')
-    expect(three.indexOf("lucide-diamond")).toBeGreaterThan(third)
-    expect(three.slice(third)).toMatch(
-      /^class="ml-auto[^"]*"><span title="Away from its Project&#x27;s workspace"/
-    )
-    expect(three.indexOf("lucide-diamond")).toBeGreaterThan(
-      three.indexOf(">Bench window tests<")
-    )
-  }
-  const plain = drawn(rowOf("turn"))
-  expect(plain).not.toContain("lucide-diamond")
-})
-
 test('a card\'s text fades where it does not fit, never with "…"; the title is only as wide as its words, and inside the cut tooltip each text names itself whole (spec S6b)', () => {
   const html = drawn(rowOf("turn"))
   expect(html).not.toMatch(/truncate|ellipsis|…/)
@@ -414,18 +382,6 @@ test('a card\'s text fades where it does not fit, never with "…"; the title is
     </CutTips>
   )
   expect(tipped.match(/data-base-ui-tooltip-trigger/g)).toHaveLength(3)
-})
-
-test("a screen reader hears the diamond once, in the card's description (ADR 0102, decision 6)", () => {
-  const html = drawn(rowOf("open", { mark: "idle", calls: undefined }), {
-    strayed: true,
-  })
-  expect(html).toMatch(
-    /aria-description="[^"]*Away from its Project&#x27;s workspace"/
-  )
-  expect(/<svg[^>]*lucide-diamond[^>]*>/.exec(html)?.[0]).toContain(
-    'aria-hidden="true"'
-  )
 })
 
 /** Acts as the sidebar gives them, which do nothing here. */
@@ -498,27 +454,4 @@ test("the acts and line 1's right share one cell, which keeps the acts' room whi
 
   // Without acts, line 1's right is as it was.
   expect(drawn(rowOf("turn"))).not.toMatch(/data-acts/)
-})
-
-test("the acts' room keeps the diamond in sight: on one or two lines it stands after the title, before the cell; on three, on line 3 (ADR 0102, decision 6)", () => {
-  for (const lines of [1, 2] as const) {
-    const html = drawn(
-      rowOf("open", { mark: "idle", calls: undefined }),
-      { strayed: true, view: { group: "none", lines } },
-      false,
-      acts({ act: "later" }, { act: "archive" })
-    )
-    const diamond = html.indexOf("lucide-diamond")
-    expect(diamond).toBeGreaterThan(html.indexOf(">Bench window tests<"))
-    expect(diamond).toBeLessThan(html.indexOf("data-acts-time"))
-  }
-  const three = drawn(
-    rowOf("turn"),
-    { strayed: true },
-    false,
-    acts({ act: "later" })
-  )
-  expect(three.indexOf("lucide-diamond")).toBeGreaterThan(
-    three.indexOf("data-acts-room")
-  )
 })

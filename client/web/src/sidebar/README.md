@@ -153,7 +153,9 @@ Card lines offers one or two lines in both the sidebar and the small
 inbox. The default `"section"` and a saved `3` give two lines in the
 sidebar and three in the small inbox. In the small inbox, line three
 shows the Project or parent. On shorter cards the machine icon moves
-to line one.
+to line one. The list and the small inbox both show machines on the
+cards themselves, as `[machines]` specifies. The machines popover in
+the footer offers Start for a stopped machine.
 
 In the sidebar, the first line holds the Mark, Project Sign, title and
 time. Under a Project heading the Sign is already in the heading.
@@ -191,9 +193,8 @@ a Group is the Tiling says, by the Group's owner (`Naming.tasks`, from
 `ownersOf`): what the Task's Agent opened and what the Person opened from
 inside it (ADR 0134), never what a key opened beside it.
 
-Every other open Pane stands in a last section, "Panes", which closes the
-Inbox under every machine's part, in the order of the workspaces and of
-each Strip: its kind's icon, what it is called now, its detail and its
+Every other open Pane stands in the Panes section, in workspace and
+column order. Its row shows its kind's icon, current name, detail and
 Project's Sign (`list/PaneRow.tsx`).
 
 A click on a row or an icon, or Enter on a row picked, goes to the Pane

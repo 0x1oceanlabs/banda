@@ -159,9 +159,6 @@ export type CardModel = {
   /** Its machine runs a Banda this window cannot read (`CardOf.unfit`):
    * dimmed as away, saying which. */
   unfit?: Unfit
-  /** It stands on a free workspace, away from its Project's (ADR 0102,
-   * decision 6). */
-  strayed?: true
   /** Line 2's word, its call's or "Waits on": a card of one line has
    * nowhere to draw it. */
   word?: Word
@@ -195,8 +192,7 @@ export type CardOf = {
   now: number
   view: CardView
   /** The machine it runs on, as its row is given it (`machineOnRow`):
-   * another's, or this one's where the Person asked; none under a label
-   * that names it, or with `off`. */
+   * another's or, on request, this one's. Omitted with `off`. */
   machine?: OnRow
   /** As of when its machine was last heard, while the Window does not
    * reach it. */
@@ -206,7 +202,6 @@ export type CardOf = {
   /** Its machine's engine said what this window cannot read (#2026):
    * line 3 says which Banda it runs where "away" goes. */
   unfit?: Unfit
-  strayed?: boolean
   /** Its parent, when another Agent started it (`inbox.ts`). */
   child?: Child
   /** The open Panes of its Group, where it is not the Task in focus. */
@@ -215,7 +210,7 @@ export type CardOf = {
 
 /** The card of `input`. */
 export function cardOf(input: CardOf): CardModel {
-  const { row, place, at, now, view, machine, away, stopped, strayed } = input
+  const { row, place, at, now, view, machine, away, stopped } = input
   const { child } = input
   const { listed, stand } = row
   const { look } = lookOf(listed, now)
@@ -321,7 +316,6 @@ export function cardOf(input: CardOf): CardModel {
           },
         }),
     ...(input.unfit ? { unfit: input.unfit } : {}),
-    ...(strayed ? { strayed: true as const } : {}),
     ...(stand === "later" && listed.later?.byAgent
       ? { byAgent: true as const }
       : {}),
@@ -608,10 +602,6 @@ export function timeOf(
  * it. */
 export type Spoken = { name: string; description: string }
 
-/** What a card that strayed from its Project's workspace says (ADR 0102,
- * decision 6): its diamond's tooltip, and to a screen reader. */
-export const STRAYED = "Away from its Project's workspace"
-
 /** What a card in Later says of a Thread its Agent put off (ADR 0074:
  * "the Agent's own snooze shows as the Agent's"), to a screen reader and
  * on its Wake. */
@@ -629,8 +619,8 @@ const STAND_SAID: Readonly<Record<Stand, string>> = {
  * ("14 minutes", never "14m", which a reader may say as metres); its
  * description, what its Agent does at work, as its Mark shows it there,
  * then what its other lines say, each `·` a full stop, ✓ "passed" and ✗
- * "failed"; then that it strayed from its Project's workspace, who
- * started it if another Agent did, and that its machine is away.
+ * "failed", who started it if another Agent did, and whether its
+ * machine is away.
  */
 export function spokenOf(
   card: CardModel,
@@ -650,7 +640,6 @@ export function spokenOf(
       said.push(...slotSaid(slot, at))
   for (const slot of card.section?.hidden ?? [])
     said.push(...slotSaid(slot, at))
-  if (card.strayed) said.push(STRAYED)
   if (card.child) {
     const led = card.section && card.child.arc
     const away = led && card.child.arc?.away ? ", away" : ""

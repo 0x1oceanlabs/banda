@@ -79,11 +79,7 @@ export function Shell({
   const open = useMemo(() => openProjects(projects), [projects])
   // The Tiling: the engine's arrangement, its view and its queue (ADR 0087).
   const machine = useMachine(engine)
-  // Solo (ADR 0079, decision 2): every Agent's Group on a Project's
-  // workspace is drawn the whole screen wide, and the Strip scrolls
-  // from one to the next. It is this device's view, and writes nothing
-  // (ADR 0127, decision 3); the row `Alt+M` shows for a while is the
-  // Tiling's (`glance`).
+  // Placement reads the Flow. Solo is this device's own view (ADR 0127).
   const { flow, pick: pickFlow } = useFlowHere()
   const [stores] = useState(newStores)
   // Where the Panes go, and which emptied workspaces go (ADR 0102).
@@ -235,7 +231,7 @@ export function Shell({
       <Kept
         stores={stores}
         here={here}
-        tiled={{ store: tiling.store, aside, flow, menus, names: tiling.names }}
+        tiled={{ store: tiling.store, aside, menus, names: tiling.names }}
         run={run}
         runs={runs}
       >

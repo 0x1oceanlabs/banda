@@ -53,7 +53,6 @@ import {
   ProjectName,
   PullChip,
   Says,
-  Strayed,
   Works,
 } from "./parts"
 import { CardTime } from "./Time"
@@ -152,7 +151,6 @@ export function ThreadCard({
   const now = useMinute()
   const unfit = card.unfit && unfitTip(card.unfit.bandas, card.unfit.machine)
   const spoken = spokenOf(card, now, unfit)
-  const three = card.lines.length === 3
   const slot = (part: Slot, at: number) => (
     <Fragment key={`${part.kind}${at}`}>
       {part.kind === "title" && field ? (
@@ -171,25 +169,10 @@ export function ThreadCard({
       )}
     </Fragment>
   )
-  const lines = card.lines.map((line, index): CardLine => {
-    // #1160's mark: at the start of line 3's right; with fewer lines,
-    // right after the title; never at line 1's right, where the acts show.
-    const strayed = card.strayed && index === (three ? 2 : 0)
-    return {
-      left: (
-        <>
-          {line.left.map(slot)}
-          {strayed && !three && <Strayed />}
-        </>
-      ),
-      right: ((strayed && three) || line.right.length > 0) && (
-        <>
-          {strayed && three && <Strayed />}
-          {line.right.map(slot)}
-        </>
-      ),
-    }
-  })
+  const lines = card.lines.map((line): CardLine => ({
+    left: line.left.map(slot),
+    right: line.right.length > 0 && line.right.map(slot),
+  }))
   return (
     <Card
       card={{

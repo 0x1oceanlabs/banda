@@ -11,7 +11,6 @@ import {
 } from "./groups"
 import {
   type Column,
-  groupEnds,
   open,
   runOf,
   send,
@@ -59,10 +58,8 @@ describe("a Group", () => {
     const { columns } = strip("abcde", ".gg.h", 0).list[0]
     expect(runOf(columns, 2)).toEqual({ start: 1, end: 3 })
     expect(runOf(columns, 0)).toEqual({ start: 0, end: 1 })
-    const workspace = strip("abcd", ".gg.", 0).list[0]
-    expect(groupEnds(workspace, 1)).toEqual({ first: true, last: false })
-    expect(groupEnds(workspace, 2).last).toBe(true)
-    expect(groupEnds(workspace, 0)).toEqual({ first: false, last: false })
+    expect(runOf(columns, 1)).toEqual({ start: 1, end: 3 })
+    expect(runOf(columns, 4)).toEqual({ start: 4, end: 5 })
   })
 
   test("Alt+G only starts one", () => {

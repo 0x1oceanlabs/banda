@@ -32,10 +32,8 @@ export {
   works,
 } from "../lib/mark-state"
 
-/** A Group's colour, by its Agent's state, as the sidebar marks it:
- * none for a Group with no Agent, or one at rest (ADR 0065, decision 6).
- * An element with it as `data-state` takes it as `--group-color`, as a
- * Group's plate, the bar's map and a lent tab's chip do. */
+/** The Agent's state on a lent browser tab. Its chip and marks read
+ * `--group-color` from `data-state` on the element with `data-lent`. */
 export type GroupState = "working" | "asking" | "done" | "failed"
 
 export function groupState(

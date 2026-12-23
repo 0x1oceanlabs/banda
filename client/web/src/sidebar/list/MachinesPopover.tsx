@@ -12,7 +12,7 @@
  * another machine in `hosts.toml`: one alone has nothing to tell apart.
  * The dot stands apart from the buttons on the left (#4299).
  */
-import { type ReactNode, useCallback } from "react"
+import { type ReactNode, useCallback, useContext } from "react"
 import type { Named } from "@banda/contract/machines"
 import { Button } from "@banda/ui/components/button"
 import { MachineMark } from "@banda/ui/components/machine-icon"
@@ -27,6 +27,7 @@ import { MENU_BUTTON, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import {
   awakeWords,
+  HostsContext,
   notAnswered,
   otherBuild,
   type Shown,
@@ -34,7 +35,7 @@ import {
   useHosts,
   useNowOf,
 } from "@banda/core/react"
-import { SettingsIcon } from "lucide-react"
+import { PlayIcon, SettingsIcon } from "lucide-react"
 import { useOpenUpdates } from "../../bar/update/heard"
 import { useTurnsOn } from "../../calls/battery"
 import {
@@ -43,7 +44,6 @@ import {
   standingOf,
   THIS_MACHINE,
 } from "../../machines/words"
-import { StartThere } from "./HostPart"
 import { BatteryFact } from "./MachineCard"
 import { useOpen } from "./open"
 
@@ -186,7 +186,7 @@ function HostRow({ host, words }: { host: Shown; words: string }) {
             Sign in to Tailscale
           </a>
         ) : otherBuild(state) ? (
-          // Another build opens its updates, as on its label (ADR 0115).
+          // Another build opens its updates (ADR 0115).
           <PopoverClose
             className="hover:text-foreground"
             onClick={() => openUpdates(name)}
@@ -281,5 +281,21 @@ function Row({
         </div>
       )}
     </div>
+  )
+}
+
+function StartThere({ host }: { host: Shown }) {
+  const kept = useContext(HostsContext)
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      // Its own inset is room enough from what stands before it.
+      className="-my-1 -mr-1.5 -ml-1 shrink-0"
+      onClick={() => kept.start(host.name)}
+    >
+      <PlayIcon />
+      Start
+    </Button>
   )
 }

@@ -11,7 +11,9 @@ import {
   runOf,
   type Workspaces,
 } from "./model"
-import type { Owner } from "./shows"
+
+/** The owner a listed Pane names, opaque to the Tiling (ADR 0087). */
+export type Owner = string
 
 /** `Alt+G`: a Group of the focused column alone, for others to join. It
  * only starts one. */
@@ -70,8 +72,8 @@ export function filling(state: Workspaces): Plan | undefined {
   return fillPlan(column.id, workspace.filled !== column.group)
 }
 
-/** Each Group's owner, by the first Pane in it whose Item names one, as
- * `owner` says: whose Mark colours the Group, and whose name it bears. */
+/** The first Pane in each Group that names an owner determines which
+ * Task lists the Group's Panes (ADR 0143, decision 3). */
 export function ownersOf(
   columns: readonly Column[],
   owner: (entry: Entry) => Owner | undefined

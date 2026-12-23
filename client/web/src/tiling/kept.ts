@@ -1,15 +1,10 @@
 /**
- * The Tiling as what the Window draws reads it (ADR 0087, decision 11):
- * its workspaces as it draws them, by selector, its port of what the Apps
- * list of its Panes, the workspaces set aside, and the Flow this device
- * shows. The Window's `Kept`
- * gives them, beside the items, the calls and Here, so the Tiling's
- * widgets on the Bar are given the engine and the Projects alone, as
- * every widget is, and act by an action's id (`useRun`). A part that
- * reads the workspaces so is drawn again only as what it selects changes,
- * not on each key that moves the focus.
+ * The Window's `Kept` provides the workspaces, the arrangement set
+ * aside, Pane names and menus (ADR 0087, decision 11). Each reader
+ * selects the part it needs, so a change of focus redraws only the
+ * parts that depend on it.
  */
-import type { Aside, Flow, Named as Kept } from "@banda/contract/workspaces"
+import type { Aside, Named as Kept } from "@banda/contract/workspaces"
 import { type Readable, useStore } from "@banda/core/react"
 import type { LucideIcon } from "lucide-react"
 import { createContext, type ReactNode, useCallback, useContext } from "react"
@@ -26,9 +21,6 @@ export type Tiled = {
   store: Readable<Workspaces>
   /** The workspaces set aside, while they are (ADR 0039, decision 2). */
   aside: Aside | null
-  /** The Flow as this device shows it (`flow.ts`): tiling.toml's, and
-   * the device's own Solo. */
-  flow: Flow
   /** The Pane menu of a Pane by its id, where a list shows the Pane. */
   menus: PaneMenus
   /** What each Pane said it shows, as the engine keeps it (ADR 0143,
@@ -62,9 +54,6 @@ export const TilingContext = createContext<Readable<Workspaces>>({
 /** The workspaces set aside, while they are: none where no Window says
  * so. */
 export const AsideContext = createContext<Aside | null>(null)
-
-/** The Flow as this device shows it: the row where no Window says. */
-export const FlowContext = createContext<Flow>("row")
 
 /** What a Pane is called and drawn by where it is listed, as the sidebar
  * lists it: its title and quieter detail, as it says them now, else its
@@ -101,17 +90,10 @@ export const NamingContext = createContext<Naming>({
   useNamed: ({ pane }) => ({ title: pane.kind, detail: null }),
 })
 
-/** The Flow as this device shows it (`flow.ts`). */
-export function useFlow(): Flow {
-  return useContext(FlowContext)
-}
-
 /**
  * `select` of the workspaces as the Tiling drew them last, drawn again
  * only as what it selects changes, as `equal` tells, by default when it
- * is another value: a selection made afresh each time, as `pagerStateOf`'s, is
- * told by `sameData`. A `select` made once, not at each drawing, spares
- * React a read.
+ * is another value. A stable `select` function spares React a read.
  */
 export function useTiled<S>(
   select: (workspaces: Workspaces) => S,

@@ -333,13 +333,6 @@ export function besideCopy(pane: PaneState, copy: string | null): PaneState {
   return { ...pane, args: { ...(pane.args as object), copy } }
 }
 
-/** Where a Pane of its kind stands in the row: on its Project's workspace
- * when its kind says so (`PaneKind.home`), else right of the Pane in
- * front. Whether the row is on is its caller's to ask. */
-export function homeOf(pane: PaneState): "project" | "right" {
-  return told(() => kindOf(pane.kind)?.home?.(), false) ? "project" : "right"
-}
-
 /** The kinds that say `home`, whatever it answers now: as the engine reads
  * them from the Apps' `window.json`, where it is a flag, and places a Pane
  * of one by the Flow itself (ADR 0110, decision 5). */
@@ -546,26 +539,10 @@ export function kindRuns(kind: string, engineModules: readonly string[]) {
   return known !== undefined && runs(known.module, engineModules)
 }
 
-/** Whether the Pane is a list that sits beside others (`PaneKind.narrow`). */
-function narrow(pane: PaneState): boolean {
-  return kindOf(pane.kind)?.narrow === true
-}
-
 /** Whether a Pane comes as the Sheet, as its kind says (`PaneKind.sheet`,
  * ADR 0102, decision 5). */
 export function sheetsOf(pane: PaneState): boolean {
   return kindOf(pane.kind)?.sheet === true
-}
-
-/**
- * The rem a column is never drawn narrower than, from the look's `min`:
- * the widest its Panes ask for; a list asks for half.
- */
-export function minOf(
-  column: { entries: readonly { pane: PaneState }[] },
-  min: number
-): number {
-  return column.entries.some((entry) => !narrow(entry.pane)) ? min : min / 2
 }
 
 /** The Panes a Person can start, in the order the menu lists them. */

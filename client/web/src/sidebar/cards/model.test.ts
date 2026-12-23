@@ -1068,7 +1068,7 @@ describe("spokenOf (spec §2.8)", () => {
     expect(agoSaid(new Date(2025, 2, 3).getTime(), NOW)).toBe("March 2025")
   })
 
-  test("an away machine adds itself, and its time stands as it went; one that strayed or left adds that", () => {
+  test("an away or stopped machine is named and time stands as it was last heard", () => {
     const away = card(row("working", { mark: "working" }, "arc"), {
       machine: arc,
       at: NOW - 30 * MINUTE,
@@ -1085,12 +1085,6 @@ describe("spokenOf (spec §2.8)", () => {
     })
     expect(spokenOf(stopped, NOW).description).toBe(
       "Working. banda. arc. Claude Code. arc is stopped, 12 minutes"
-    )
-    const strayed = card(row("open", { mark: "idle", calls: undefined }), {
-      strayed: true,
-    })
-    expect(spokenOf(strayed, NOW).description).toBe(
-      "fix the form. banda. Claude Code. Away from its Project's workspace"
     )
   })
 })
