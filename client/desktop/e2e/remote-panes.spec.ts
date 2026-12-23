@@ -566,6 +566,7 @@ test("Usage opened from arc defaults to all machines, can pick either and marks 
   await expect(
     usage
       .getByRole("region", { name: "Fake AI" })
+      .locator("summary")
       .getByText("Limits unavailable")
   ).toBeVisible()
   await expect(weekly).toHaveCount(0)
@@ -766,7 +767,7 @@ test("Usage counts a copied journal once and both continuations, with the same t
   await expect(total).toHaveText("220k")
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: /^Usage limits:/ }).click()
-  await expect(page.getByText(/Last 24h · 220k tokens · \$1\.55/)).toBeVisible()
+  await expect(page.getByText(/Last 24h · \$1\.55/)).toBeVisible()
 })
 
 test("the bar's Limits count arc's accounts too: a line each under its Harness, dim as of when arc is away, and an account on both machines once (ADR 0120, decision 5)", async () => {

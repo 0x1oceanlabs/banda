@@ -51,7 +51,7 @@ test("the limits widget follows the machine, lists its accounts, changes its loo
   await popup.getByRole("button", { name: "Usage →" }).click()
   const usage = page.locator("[data-sheet]")
   await expect(usage).toHaveAttribute("aria-label", "Usage")
-  await expect(usage.getByText("Pro 200", { exact: true })).toBeVisible()
+  await expect(usage.getByText(/^Pro 200/)).toBeVisible()
   await expect(page.locator("section[data-tile]")).toHaveCount(1)
   await page.keyboard.press("Escape")
   await expect(usage).toHaveCount(0)

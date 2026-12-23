@@ -25,7 +25,7 @@ import {
   count,
   hitRate,
   spanOf,
-  coloursOf,
+  colourOf,
   folded,
   pageOf,
   whereOf,
@@ -105,10 +105,10 @@ test("an entry keeps its Harness, and one the list no longer has its ID", () => 
     ["codex", "codex"],
     ["gone", undefined],
   ])
-  expect(coloursOf(["codex", "claude", "grok"])).toEqual([
-    "var(--chart-1)",
+  expect(["claude", "codex", "gone"].map(colourOf)).toEqual([
     "var(--account-claude)",
-    "var(--chart-2)",
+    "var(--chart-1)",
+    "var(--muted-foreground)",
   ])
 })
 
@@ -449,7 +449,7 @@ test("each account has what it spent, each Harness the sum, and what no one read
   // Read and empty is a zero; without journals nothing counts it.
   const quiet = { ...counted, reads: [...counted.reads, readOf("work")] }
   expect(amounts(pageFor(quiet))).toEqual([
-    ["Claude Code", "$2.00", "$2.00", "$0.00"],
+    ["Claude Code", "$2.00", "$2.00", "$0"],
     ["Codex", undefined, "not counted"],
   ])
 })

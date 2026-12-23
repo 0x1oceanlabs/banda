@@ -48,7 +48,6 @@ const ALLOWED = [
   // The Apps' and the platform parts' own, each its track's to move
   // (#4392).
   "apps/files/pane/src/views/sheet.tsx",
-  "platform/harnesses/pane/src/UsagePane.tsx",
 ].sort()
 
 test("a tab is the kit's, with no look of its own (#4386)", () => {
