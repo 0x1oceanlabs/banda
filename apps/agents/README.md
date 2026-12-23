@@ -1359,7 +1359,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   setting changes. A Task none was ever said of is open; a
   moved Task carries no `stands`, and is said again where it comes. One
   put off says what it does all the same (`Stands.does`, working or
-  asking), as a Later outranks both. What calls says which it is
+  asking), as a Later outranks both. A turn its Person opened that waits
+  and starts by itself is on its way (`store::on_its_way`, #5322):
+  between their answer and the turn that takes it, a step of the
+  Plan that waits does not call them again. The end of a turn they have
+  not seen calls as ever. What calls says which it is
   (`Stands.by`), the Question asked first or the latest turn, and since
   when (`Stands.since`): since that was asked, or since the Task came to
   rest after that turn, with the sub-agents and Crews that worked on and

@@ -439,6 +439,7 @@ mod tests {
             plan_mode: false,
             parent: None,
             latest: None,
+            starting: false,
             asking: Vec::new(),
             message: None,
             waits: Vec::new(),
@@ -827,6 +828,18 @@ mod tests {
         };
         assert_eq!(stood(&seen, 20, true), Some(calls(Calls::Held, 6)));
         assert_eq!(stood(&seen, 20, false), None);
+        // The turn that takes its Person's answer is on its way (#5322), in
+        // a row as the bar reads it, which works its stand out again.
+        let row = ListedThread {
+            starting: true,
+            ..seen.clone()
+        };
+        let row = serde_json::to_string(&row).unwrap();
+        let row: ListedThread = serde_json::from_str(&row).unwrap();
+        assert_eq!(stood(&row, 20, true), None);
+        // An end they have not seen calls them, whatever they sent on.
+        let unseen = ListedThread { seen: None, ..row };
+        assert_eq!(stood(&unseen, 20, true), Some(calls(Calls::Done, 6)));
         // Not held, it waits on what it waits on (ADR 0168, decision 1).
         let mut waiting = seen.clone();
         waiting.waits = vec![crate::model::WaitsOn {

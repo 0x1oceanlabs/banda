@@ -45,6 +45,12 @@ parent?: ThreadId,
  */
 latest?: LatestTurn, 
 /**
+ * Whether a turn a Person opened, by a message or an answer, is on
+ * its way: it waits, and starts with no word of theirs. Until it
+ * begins, a step of its Plan that waits does not call them (#5322).
+ */
+starting?: boolean, 
+/**
  * Its Questions that wait for an answer, the first asked first.
  */
 asking: Array<Asking>, 

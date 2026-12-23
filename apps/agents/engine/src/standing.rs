@@ -139,7 +139,9 @@ fn stands_for(thread: &ListedThread, now: i64, holds: bool, theirs: bool) -> Sta
         ended.or(woken)
     })
     .or_else(|| {
-        let held = holds && theirs && plans::waits(&thread.thread.plan).is_some();
+        // Not while their answer is on its way to the Agent (#5322).
+        let held =
+            holds && theirs && !thread.starting && plans::waits(&thread.thread.plan).is_some();
         held.then_some((Calls::Held, unrung))
     })
     .map_or(Stands::at(quiet), |(calls, unrung)| {

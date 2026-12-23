@@ -417,7 +417,7 @@ fn queue(
     let Some(agent) = store::agent_of(tx.sql(), thread)? else {
         return Ok(());
     };
-    let cause = cause_of(calls, holds, &task.plan);
+    let cause = cause_of(tx.sql(), (thread, &task.plan), calls, holds)?;
     // A Task woken from Later stands on no turn: none names its news.
     let told = match mark {
         Some(turn) if cause != Calls::Woke => store::news_of(tx.sql(), turn)?,
@@ -450,12 +450,19 @@ fn mark_of(stands: Stands, latest: Option<TurnId>) -> Option<TurnId> {
 /// (ADR 0163, decision 6; `standing::stands_for` owns that rule), and an
 /// Arc that hears only what needs it would hear neither until then
 /// (#4730). One cause for both, of the same turn, so an Arc that hears
-/// all is told once.
-fn cause_of(calls: Calls, holds: bool, plan: &[TaskStep]) -> Calls {
-    match calls {
-        Calls::Done if holds && plans::waits(plan).is_some() => Calls::Held,
-        calls => calls,
-    }
+/// all is told once. No step calls while their word is on its way to the
+/// Agent, as an answer they gave with the Task unseen (#5322).
+fn cause_of(
+    sql: &Connection,
+    (task, plan): (ThreadId, &[TaskStep]),
+    calls: Calls,
+    holds: bool,
+) -> Result<Calls, Error> {
+    let step = calls == Calls::Done && holds && plans::waits(plan).is_some();
+    Ok(match step && !store::on_its_way(sql, task)? {
+        true => Calls::Held,
+        false => calls,
+    })
 }
 
 /// This Project's Arcs of its caller's Person, as `agents.arcs` answers:
@@ -580,7 +587,7 @@ fn at_turn_in(
         found.push(AtTurn {
             task,
             project: here,
-            cause: cause_of(calls, holds, &plan.unwrap_or_default()),
+            cause: cause_of(sql, (task, &plan.unwrap_or_default()), calls, holds)?,
             mark: mark_of(stands, latest),
             since: stands.since,
             stood: None,
