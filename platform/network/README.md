@@ -274,9 +274,16 @@ no one, and the third refused spends the invitation. One that
 waits for an admin is none of the three; another such before it is let in
 spends the invitation, as nobody could tell the two apart. A device that
 brings none, a browser or a phone, comes in as a Person new here, by an
-ID the module makes, as before. **That reading is built and off**: a door
-asks for a network from protocol 4 (`vouching::asked_for`), and every
-engine says 3 until the rest of #2771 is in. The kernel takes them in as a member
+ID the module makes, as before. The desktop's window brings its own by an
+invitation's link (`ask`'s `brings`, `sdk/contract/src/door.ts`): its
+machine's word is there before the `ask` goes, and where it is not, or the
+door is older, nothing is asked and the invitation is as it was. The
+window says why, and the Person may join anyway, as someone new: a link
+does not say whether it is for a device of its maker's own, which comes in
+as theirs either way. **All this is
+built and off**: a door asks for a network from protocol 4
+(`vouching::asked_for`), a window brings one from the same, and every
+Banda says 3 until the rest of #2771 is in. The kernel takes them in as a member
 before the device hears it is paired (`engine/src/invited.rs`); one the
 kernel does not take in, as their inviter is no admin by then, leaves no
 record, and the invitation waits again. The door tells the module who

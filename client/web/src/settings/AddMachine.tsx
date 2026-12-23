@@ -25,7 +25,7 @@ import {
   type Shown,
 } from "@banda/core/react"
 import { device } from "../boot"
-import { join, type Joining, KeyRefused, Stopped } from "./join"
+import { join, type Joining, Kept, KeyRefused, Stopped } from "./join"
 import { Copyable } from "@banda/ui/components/copyable"
 import {
   addedWords,
@@ -233,14 +233,19 @@ export function AddMachine({
   const [joining, setJoining] = useState<Joining & { stop: () => void }>()
   // The relay that refused this device, and its key to send for its list.
   const [refusedBy, setRefusedBy] = useState<KeyRefused>()
+  // The address nothing was asked at, as this window could not come in
+  // there as its Person, and why.
+  const [held, setHeld] = useState<{ address: string; why: Kept }>()
   // An asking ends with the form that shows it: none goes on unseen.
   const asked = useRef<() => void>(undefined)
   useEffect(() => () => asked.current?.(), [])
-  const joinAt = (at: Door) =>
+  const joinAt = (at: Door, address: string, anyway: boolean) =>
     void ask(async () => {
       setAnswer(undefined)
-      const asking = join(at, (said) =>
-        setJoining({ ...said, stop: asking.stop })
+      const asking = join(
+        at,
+        (said) => setJoining({ ...said, stop: asking.stop }),
+        anyway ? undefined : engine
       )
       asked.current = asking.stop
       try {
@@ -248,19 +253,22 @@ export function AddMachine({
         followAdded(entry, name)
       } catch (error) {
         if (error instanceof KeyRefused) setRefusedBy(error)
+        if (error instanceof Kept) setHeld({ address, why: error })
         if (!(error instanceof Stopped)) throw error
       } finally {
         asked.current = undefined
         setJoining(undefined)
       }
     }, "Looking for its door…")
-  // One at a time: a second's answer could come before the first's.
-  const connect = (to: string) => {
+  // One at a time: a second's answer could come before the first's. By an
+  // invitation this window brings its Person's network, or not (`anyway`).
+  const connect = (to: string, anyway = false) => {
     const ssh = to.trim()
     if (!ssh || busy) return
     setAdded(undefined)
     setInstalled(undefined)
     setRefusedBy(undefined)
+    setHeld(undefined)
     // A door's address, or an invitation's link: this device asks there.
     const at = doorIn(ssh)
     if (at === "cut")
@@ -271,7 +279,7 @@ export function AddMachine({
           )
         )
       )
-    if (at) return joinAt(at)
+    if (at) return joinAt(at, ssh, anyway)
     void ask(async () => {
       setAnswer(undefined)
       setAnswer({ address: ssh, test: await device.hosts.test(ssh, null) })
@@ -514,6 +522,32 @@ export function AddMachine({
       )}
       {refusedBy && problem === refusedBy.message && (
         <KeyToList refused={refusedBy} />
+      )}
+      {held?.address === address.trim() && problem === held.why.message && (
+        <div className="flex flex-col items-start gap-1.5">
+          <div className="flex gap-2">
+            {held.why.again && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => connect(address)}
+              >
+                Try again
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant={held.why.again ? "ghost" : "outline"}
+              onClick={() => connect(address, true)}
+            >
+              Join anyway
+            </Button>
+          </div>
+          <span className="text-meta text-muted-foreground">
+            Unless {held.why.name} is your own, you join it as someone new: the
+            machines you already joined will not know it is you.
+          </span>
+        </div>
       )}
     </div>
   )

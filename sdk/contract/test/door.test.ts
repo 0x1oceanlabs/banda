@@ -3,7 +3,7 @@
  * engine: a scripted socket stands in for the door, with a host key of
  * its own, so a test can make it lie exactly where it wants to.
  */
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import {
   askMessage,
   base64url,
@@ -19,6 +19,8 @@ import { PROTOCOL_RANGE } from "../src/generated/PROTOCOL_RANGE"
 import type { Refusal } from "../src/generated/Refusal"
 import {
   askAtDoor,
+  type Asking,
+  type Brings,
   type DoorKey,
   Engine,
   PROTOCOL,
@@ -87,14 +89,14 @@ const NONCE = "the-doors-nonce"
  * its welcome to the `hello` the client said. */
 function doorOf(host: Pair) {
   return {
-    challenge: async (signer = host): Promise<Frame> => ({
+    challenge: async (signer = host, protocol = PROTOCOLS): Promise<Frame> => ({
       type: "challenge",
       nonce: NONCE,
       host_key: host.publicKey,
       time: 1_794_000_000_000,
-      protocol: PROTOCOLS,
+      protocol,
       sig: await signer.sign(
-        challengeMessage(NONCE, host.publicKey, 1_794_000_000_000, PROTOCOLS)
+        challengeMessage(NONCE, host.publicKey, 1_794_000_000_000, protocol)
       ),
     }),
     welcome: async (hello: Frame, signer = host): Promise<Frame> => ({
@@ -547,6 +549,116 @@ test("an invitation a client cannot prove where it runs is refused as no invitat
   } finally {
     back()
   }
+})
+
+/** A device asks by an invitation at a door that speaks up to `door`,
+ * from a client that speaks up to `ours`, with `brings` where it has a
+ * machine of its own: the socket it asks on and what it heard. */
+async function invitedTo(door: number, ours: number, brings?: Brings) {
+  const spoken = { ...PROTOCOL_RANGE }
+  Object.assign(PROTOCOL_RANGE, { max: ours })
+  onTestFinished(() => void Object.assign(PROTOCOL_RANGE, spoken))
+  const heard: Asking[] = []
+  const secret = base64url(new Uint8Array(32).fill(7))
+  const asker = { key: device.publicKey, sign: device.sign }
+  askAtDoor(
+    "ws://door",
+    { ...asker, name: "Ann's laptop", kind: "desktop" },
+    (asking) => heard.push(asking),
+    { hostKey: host.publicKey, secret },
+    brings
+  )
+  const socket = Socket.made.at(-1)!
+  socket.say(await doorOf(host).challenge(host, { min: 1, max: door }))
+  return { socket, heard }
+}
+
+const VOUCHED = { entries: [], by: "her-machine", sig: "its-word" }
+
+test("a device brings its network by an invitation once its own machine vouched for this door's connection, and sends it only as the door asks for it (#2771)", async () => {
+  const brings = vi.fn(async () => VOUCHED)
+  const { socket, heard } = await invitedTo(4, 4, brings)
+  await vi.waitFor(() => expect(socket.sent).toHaveLength(1))
+  expect(brings).toHaveBeenCalledExactlyOnceWith({
+    nonce: NONCE,
+    host_key: host.publicKey,
+  })
+  expect(socket.sent[0]).toMatchObject({ type: "ask", network: true })
+
+  // A door that takes none, as by an invitation for the Person's own
+  // device, is sent none.
+  const asked = { type: "asked", code: "AAAA-BBBB", until: 1 }
+  socket.say(asked)
+  await vi.waitFor(() => expect(heard).toHaveLength(1))
+  expect(socket.sent).toHaveLength(1)
+
+  // One that asks is sent it, once.
+  socket.say({ ...asked, network: true })
+  socket.say({ ...asked, network: true })
+  await vi.waitFor(() => expect(heard).toHaveLength(3))
+  expect(socket.sent.slice(1)).toEqual([{ type: "network", brought: VOUCHED }])
+})
+
+test("a device that cannot bring its network asks nothing, so its invitation is as it was: at an older door, refused by its own machine, or with no answer in time (#2771)", async () => {
+  const brings = vi.fn(async () => VOUCHED)
+  const older = await invitedTo(3, 4, brings)
+  await vi.waitFor(() => expect(older.heard).toHaveLength(1))
+  expect(older.heard).toEqual([{ state: "kept", why: "older" }])
+  expect(brings).not.toHaveBeenCalled()
+
+  const error = new Error("not of this network")
+  const refused = await invitedTo(4, 4, () => Promise.reject(error))
+  await vi.waitFor(() => expect(refused.heard).toHaveLength(1))
+  expect(refused.heard).toEqual([{ state: "kept", why: "unvouched", error }])
+
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  onTestFinished(() => void vi.useRealTimers())
+  const waits = vi.fn(() => new Promise<never>(() => {}))
+  const silent = await invitedTo(4, 4, waits)
+  while (waits.mock.calls.length === 0)
+    await new Promise((done) => setImmediate(done))
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(silent.heard).toMatchObject([{ state: "kept", why: "unvouched" }])
+
+  for (const { socket } of [older, refused, silent]) {
+    expect(socket.sent).toEqual([])
+    expect(socket.closed).toBe(true)
+  }
+})
+
+test("a device with no machine of its own, and a client that speaks no protocol a door takes a network from, ask as ever (#2771)", async () => {
+  const brings = vi.fn(async () => VOUCHED)
+  for (const [door, ours, own] of [
+    [4, 4, undefined],
+    [3, 4, undefined],
+    [4, 3, brings],
+    [3, 3, brings],
+  ] as const) {
+    const { socket } = await invitedTo(door, ours, own)
+    await vi.waitFor(() => expect(socket.sent).toHaveLength(1))
+    expect(socket.sent[0]).toMatchObject({ type: "ask" })
+    expect(socket.sent[0]).not.toHaveProperty("network")
+  }
+  expect(brings).not.toHaveBeenCalled()
+})
+
+test("till this client speaks that protocol, a window asks by a link as one with nothing to bring does: the same frame, the same word heard, and its own machine asked nothing (#2771)", async () => {
+  const brings = vi.fn(async () => VOUCHED)
+  const asked = { type: "asked", code: "AAAA-BBBB", until: 1, network: true }
+  // At a door that takes a network too.
+  for (const door of [3, 4]) {
+    const went = []
+    for (const own of [undefined, brings]) {
+      const { socket, heard } = await invitedTo(door, 3, own)
+      await vi.waitFor(() => expect(socket.sent).toHaveLength(1))
+      socket.say(asked)
+      await vi.waitFor(() => expect(heard).toHaveLength(1))
+      went.push({ sent: socket.sent, heard })
+    }
+    expect(went[1]).toEqual(went[0])
+    expect(went[0]).toMatchObject({ heard: [{ state: "asked" }] })
+  }
+  expect(brings).not.toHaveBeenCalled()
 })
 
 test("a hello is the door's hello to one host key from one origin, and nothing more (helloTo)", () => {

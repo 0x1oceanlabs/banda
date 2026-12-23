@@ -9,6 +9,7 @@
 import type { Engine } from "./engine"
 import { QUIT_WORDS } from "./generated/QUIT"
 import type { AtWork } from "./generated/machines/AtWork"
+import { inTime } from "./in-time"
 
 /** The question: its title, the line under it, and its two buttons. */
 export type QuitAsks = {
@@ -58,17 +59,10 @@ const UNSAID: AtWork = { agents: 1, terminals: 0 }
  * (`machines.at_work`), the one count the window, the Mac's dialog and
  * `banda stop` ask by (#3000). */
 export async function atWork(engine: Engine): Promise<AtWork> {
-  let late: ReturnType<typeof setTimeout> | undefined
   try {
-    return await Promise.race([
-      engine.call("machines.at_work", {}, { once: true }),
-      new Promise<never>((_, refuse) => {
-        late = setTimeout(() => refuse(new Error("late")), AT_WORK_WITHIN)
-      }),
-    ])
+    const asked = engine.call("machines.at_work", {}, { once: true })
+    return await inTime(asked, AT_WORK_WITHIN)
   } catch {
     return UNSAID
-  } finally {
-    clearTimeout(late)
   }
 }
