@@ -6,7 +6,10 @@
  * a machine handed keeps its ssh settings, and is reached by what it was
  * handed: this machine's engine keeps every pairing (#3045, 4c-2b).
  */
+import { readFileSync } from "node:fs"
 import type { Machine } from "@banda/contract/network"
+import { writeWhole } from "@banda/desktop-kit"
+import { Option, Schema } from "effect"
 import { isKeptBy, provedKept, provedLast, whereOf } from "./proved"
 import {
   DEVICE,
@@ -103,8 +106,40 @@ export function addedAs(
 
 /** The name each machine handed was given, by its host key, with the name
  * it said then: it keeps it while it says the same, as another host
- * comes or goes. */
+ * comes or goes, and as main or the engine starts again. */
 export type Named = Map<string, { said: string; as: string }>
+
+const NamedKept = Schema.fromJsonString(
+  Schema.Record(
+    Schema.String,
+    Schema.Struct({ said: Schema.String, as: Schema.String })
+  )
+)
+
+/** The names kept in `file`; none with no file, or one that does not
+ * read. */
+export function namedIn(file: string | undefined): Named {
+  if (file === undefined) return new Map()
+  try {
+    const kept = Schema.decodeUnknownOption(NamedKept)(
+      readFileSync(file, "utf8")
+    )
+    return new Map(Object.entries(Option.getOrElse(kept, () => ({}))))
+  } catch {
+    return new Map()
+  }
+}
+
+/** Keeps `named` in `file`, where it says other names than it did. */
+export function keepNamed(file: string, named: Named): void {
+  const now = [...named]
+  if (JSON.stringify(now) !== JSON.stringify([...namedIn(file)]))
+    writeWhole(
+      file,
+      `${JSON.stringify(Object.fromEntries(now), null, 2)}\n`,
+      0o600
+    )
+}
 
 /** The hosts to reach: `file`'s, then each of `handed` that is none of
  * them, by a name none of them has, or the one it was given (`named`);
@@ -117,16 +152,31 @@ export function joinedOf(
   named: Named = new Map()
 ): { hosts: Listed[]; handedAs: Map<string, Door> } {
   const handedAs = new Map<string, Door>()
+  // None handed is an engine that starts again too: it lets go of no name.
+  if (handed.length === 0) return { hosts: [...file], handedAs }
   // Kept only for the machines handed now.
   const now = new Set(handed.map((one) => one.handed?.hostKey))
   for (const key of named.keys()) if (!now.has(key)) named.delete(key)
-  if (handed.length === 0) return { hosts: [...file], handedAs }
   const proved = provedKept(run)
   const last = provedLast(proved)
+  const rowOf = ({ door, handed: at }: Listed) =>
+    addedAs(file, door ?? "", at?.hostKey ?? "", proved, last)
+  // Those that had a name first, whatever their place in the list: a new
+  // machine is named past them.
   const taken: { name?: unknown }[] = [...file]
+  const free = (name: string) => !taken.some((other) => other.name === name)
+  for (const one of handed) {
+    const key = one.handed?.hostKey ?? ""
+    const was = named.get(key)
+    if (!was) continue
+    const row = rowOf(one)
+    const keeps = row ? row.name === was.as : free(was.as)
+    if (was.said !== one.name || !keeps) named.delete(key)
+    else if (!row) taken.push({ name: was.as })
+  }
   const more = handed.flatMap((one) => {
-    const { name, door, handed: at } = one
-    const row = addedAs(file, door ?? "", at?.hostKey ?? "", proved, last)
+    const { name, handed: at } = one
+    const row = rowOf(one)
     if (row) {
       // Of two that proved its ssh address, the one that did so last is
       // there. A door proves none anew: the last handed is.
@@ -135,16 +185,10 @@ export function joinedOf(
         handedAs.set(row.name, at)
       return []
     }
-    const free = (one: string) => !taken.some((other) => other.name === one)
-    const was = at && named.get(at.hostKey)
-    const as =
-      was && was.said === name && free(was.as)
-        ? was.as
-        : free(name)
-          ? name
-          : nameFrom(name, taken)
+    const was = at && named.get(at.hostKey)?.as
+    const as = was ?? (free(name) ? name : nameFrom(name, taken))
+    if (was === undefined) taken.push({ name: as })
     if (at) named.set(at.hostKey, { said: name, as })
-    taken.push({ name: as })
     if (at) handedAs.set(as, at)
     return [{ ...one, name: as }]
   })

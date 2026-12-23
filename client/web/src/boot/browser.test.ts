@@ -381,6 +381,36 @@ test("two machines of one name are two hosts, one handed twice is one, and one b
     ["arc", "a"],
     ["arc 2", "b"],
   ])
+  // Each keeps its key, whatever its place in the list (#5219).
+  const later = keyedMachines([machine("c"), machine("b"), machine("a")], by)
+  expect([...later].map(([key, one]) => [key, one.host_key])).toEqual([
+    ["arc 3", "c"],
+    ["arc 2", "b"],
+    ["arc", "a"],
+  ])
+})
+
+test("two machines of one name keep their keys as the page is loaded again, handed in another order too (#5219)", async () => {
+  const mine = kept()
+  const arc = (host_key: string) => ({
+    name: "arc",
+    host_key,
+    door: `https://${host_key}.example.ts.net`,
+    device: "device",
+  })
+  const page = () => browserDevice(mine, () => "wss://here.example.ts.net/ws")
+  const at = async (device: ReturnType<typeof page>, name: string) =>
+    (await device.hosts.engine(name)).url
+  // As a page from before kept them: with no key.
+  mine.held.set("machines", [arc("a"), arc("b")])
+  const first = page()
+  expect(await at(first, "arc 2")).toBe("wss://b.example.ts.net/ws")
+  await first.hosts.hand([arc("b"), arc("a")])
+  expect(await at(first, "arc 2")).toBe("wss://b.example.ts.net/ws")
+  const again = page()
+  expect(await at(again, "arc")).toBe("wss://a.example.ts.net/ws")
+  expect(await again.hosts.hand([arc("b"), arc("a")])).toBe(false)
+  expect(await at(again, "arc 2")).toBe("wss://b.example.ts.net/ws")
 })
 
 /** A machine's look by a mark of its own, over glass with a picture, as

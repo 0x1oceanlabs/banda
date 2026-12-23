@@ -1,7 +1,10 @@
 import type { Machine } from "@banda/contract/network"
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { expect, test } from "vitest"
-import { handedFrom, joinedOf } from "./joined"
-import type { Run } from "./routes"
+import { handedFrom, joinedOf, keepNamed, type Named, namedIn } from "./joined"
+import type { Listed, Run } from "./routes"
 
 const device = "01a26a4b-74ef-7520-9d2e-9398a04c3468"
 const relay = "https://relay.example.net"
@@ -87,4 +90,60 @@ test("a key proved at an ssh address is that row's, not the one's by that name (
   run.provedHere["b".repeat(43)] = "box"
   const { hosts } = joinedOf([named], handed, run)
   expect(hosts.map(({ name }) => name)).toEqual(["arc", "arc-2"])
+})
+
+test("machines of one name keep the names they were given, in whatever order they are handed, and as main starts again (#5219)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "banda-names-"))
+  try {
+    const file = join(dir, "host-names.json")
+    const run = { proved: undefined, provedHere: {} } as unknown as Run
+    const [a, b, c] = ["a", "b", "c"].map((one) =>
+      machine("arc", one, { relay })
+    ) as [Machine, Machine, Machine]
+    /** Which machine has which name, as `named` says, then kept. */
+    const names = (list: Machine[], named: Named, rows: Listed[] = []) => {
+      const { hosts } = joinedOf(rows, handedFrom(list), run, named)
+      keepNamed(file, named)
+      return Object.fromEntries(
+        hosts.map(({ name, handed }) => [handed?.hostKey[0] ?? "", name])
+      )
+    }
+    expect(names([a, b], namedIn(file))).toEqual({ a: "arc", b: "arc-2" })
+    const written = statSync(file).mtimeMs
+    // Handed again, it goes to the end of the list.
+    const later = namedIn(file)
+    expect(names([b, a], later)).toEqual({ a: "arc", b: "arc-2" })
+    // An engine that starts again hands none for a moment.
+    expect(names([], later)).toEqual({})
+    expect(names([b, a], later)).toEqual({ a: "arc", b: "arc-2" })
+    expect(statSync(file).mtimeMs).toBe(written)
+    // A new one is numbered past them, though it comes first.
+    expect(names([c, b, a], namedIn(file))).toEqual({
+      a: "arc",
+      b: "arc-2",
+      c: "arc-3",
+    })
+    // One that goes takes no name along, and frees its own.
+    expect(names([c, b], namedIn(file))).toEqual({ b: "arc-2", c: "arc-3" })
+    expect(names([a, c, b], namedIn(file))["a"]).toBe("arc")
+    // Given a row by its own name and let go of it, it is still that.
+    const row = { name: "arc-2", ssh: "box" }
+    const at = { provedHere: { [b.host_key]: "box" } } as unknown as Run
+    const kept = namedIn(file)
+    joinedOf([row], handedFrom([b, a]), at, kept)
+    expect(names([b, a], kept)).toEqual({ a: "arc", b: "arc-2" })
+    // A row of the file by that name wins it.
+    expect(names([a, b], kept, [{ name: "arc", ssh: "other" }])).toEqual({
+      "": "arc",
+      a: "arc-3",
+      b: "arc-2",
+    })
+    // A file that does not read is none.
+    writeFileSync(file, '{"a": 1')
+    expect(namedIn(file).size).toBe(0)
+    writeFileSync(file, '{"a": "arc"}')
+    expect(namedIn(file).size).toBe(0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
