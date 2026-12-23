@@ -200,6 +200,11 @@ impl KernelBuilder {
             ))
             .into());
         }
+        for module in &self.modules {
+            if !self.added.contains(&module.name()) {
+                crate::listens::publishes_nothing(&**module)?;
+            }
+        }
         crate::tables::check(&self.modules)?;
         std::fs::create_dir_all(&self.root)?;
         let projects_data = self.data.join("projects");

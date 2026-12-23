@@ -38,6 +38,7 @@
 //! [`ModuleProject::reacted`]: crate::ModuleProject::reacted
 
 use crate::events::{self, Event, EventFilter};
+use crate::listens;
 use crate::project::{ModuleProject, Project};
 use crate::store::{KERNEL, Receipt};
 use crate::{CommandId, Error, ProjectId, Refusal, Tx, now_ms};
@@ -183,6 +184,9 @@ pub(crate) struct Heard {
     /// For a follower that asked, where it was last told it stands
     /// ([`Step::Passed`]); none for one that did not.
     passed: Option<i64>,
+    /// It hears what the installed Apps publish, as each is on and says so
+    /// at the moment the fact is given (ADR 0217), and nothing else.
+    published: bool,
 }
 
 /// What a follower hears next: an event, or how far it passed the log.
@@ -215,7 +219,15 @@ impl Heard {
             caught_up: false,
             from: None,
             passed: None,
+            published: false,
         }
+    }
+
+    /// Whether it is given `event`, which matches its filter.
+    fn gives(&self, event: &Event) -> bool {
+        !self.published
+            || (self.project.upgrade())
+                .is_some_and(|project| listens::is_published(&project.published(), event))
     }
 
     /// It says how far it passed the log too ([`Step::Passed`]), if it
@@ -252,6 +264,9 @@ impl Heard {
                 return Ok(self.end());
             }
             if let Some(event) = self.read.pop_front() {
+                if !self.gives(&event) {
+                    continue;
+                }
                 self.given = event.seq;
                 return Ok(Some(Step::Event(event)));
             }
@@ -266,7 +281,11 @@ impl Heard {
                 let Some(project) = self.project.upgrade() else {
                     return Ok(None);
                 };
-                let (after, filter) = (self.last, self.filter.clone());
+                let after = self.last;
+                let filter = match self.published {
+                    true => listens::read_as(&project.published()),
+                    false => self.filter.clone(),
+                };
                 let renamed = project.store().renamed();
                 // The head with the page, in one read: a short page holds
                 // all it had to hear up to there.
@@ -298,7 +317,7 @@ impl Heard {
             match heard {
                 Ok(event) if event.seq > self.last => {
                     self.last = event.seq;
-                    if self.filter.matches(&event) {
+                    if self.filter.matches(&event) && self.gives(&event) {
                         self.given = event.seq;
                         return Ok(Some(Step::Event(Event::clone(&event))));
                     }
@@ -374,6 +393,12 @@ impl Listener {
             resumed_after: after,
             began: head,
         })
+    }
+
+    /// The same, of what the installed Apps publish alone.
+    pub(crate) fn of_published(mut self) -> Listener {
+        self.heard.published = true;
+        self
     }
 
     /// The next event, in the log's order; none once the Project whose
