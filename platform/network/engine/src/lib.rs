@@ -226,8 +226,14 @@ const ASKING_FOR: i64 = 5 * 60 * 1000;
 /// to share the log, in ms.
 const MEETS_FOR: i64 = 60 * 1000;
 
-/// How many invitations wait to be used at once.
-const INVITED_MOST: usize = 8;
+/// How many invitations are open at once: as many as the relay takes
+/// passes, and the door has room for them all.
+const INVITED_MOST: usize = vouched::PASSES_MOST;
+/// How many of them may be for members' own further devices: the rest is
+/// left to the owner and to an admin who brings a Person.
+const MEMBERS_MOST: usize = 6;
+/// How many of those may be one member's, so another has room.
+const MEMBER_MOST: usize = 4;
 
 /// How long an invitation lets a device in, in ms: as long as an asking
 /// waits.
@@ -2382,22 +2388,23 @@ mod tests {
     #[test]
     fn only_a_few_invitations_wait_at_once() {
         let state = tempfile::tempdir().unwrap();
-        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        let owner = PersonId::new();
+        let paired = Paired::open(state.path(), owner).unwrap();
         let secrets: Vec<String> = (0..INVITED_MOST)
-            .map(|_| paired.invite(None, PersonId::new(), None, None).unwrap().1)
+            .map(|_| paired.invite(None, owner, None, None).unwrap().1)
             .collect();
         // Each is its own.
         let mut once = secrets.clone();
         once.sort();
         once.dedup();
         assert_eq!(once.len(), INVITED_MOST);
-        let Err(full) = paired.invite(None, PersonId::new(), None, None) else {
+        let Err(full) = paired.invite(None, owner, None, None) else {
             panic!("one more than the most is refused");
         };
         assert_eq!(full.code, banda_kernel::Code::Conflict);
         // A proof that proves none of them takes none out.
         assert!(paired.invited("bm90LWEtcHJvb2Y", "nonce", "key").is_err());
-        assert!(paired.invite(None, PersonId::new(), None, None).is_err());
+        assert!(paired.invite(None, owner, None, None).is_err());
         // One nobody used goes as its time is out; one a device used is
         // kept as long again, for its window to read who came.
         let mut invitations = paired.0.invitations.lock().unwrap();
@@ -2405,6 +2412,35 @@ mod tests {
         assert!(one.kept(one.until - 1) && !one.kept(one.until));
         one.used_by = Some("key".to_owned());
         assert!(one.kept(one.until + INVITED_FOR - 1) && !one.kept(one.until + INVITED_FOR));
+    }
+
+    /// The invitations members make for their own devices keep neither the
+    /// owner nor an admin from inviting, nor one member another.
+    #[test]
+    fn a_members_invitations_leave_room_for_the_others() {
+        use banda_kernel::access::Role;
+        let (_at, paired) = machine();
+        let owner = paired.0.owner;
+        let (ann, bob, cy) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let invite = |person| paired.invite(None, person, None, None);
+        let made = |person| std::iter::from_fn(|| invite(person).ok()).count();
+        assert_eq!(made(ann), MEMBER_MOST);
+        let full = invite(ann).unwrap_err();
+        assert!(full.message.starts_with("You have made"), "{full:?}");
+        assert_eq!(made(bob), MEMBERS_MOST - MEMBER_MOST);
+        let full = invite(cy).unwrap_err();
+        assert!(full.message.starts_with("Too many"), "not theirs: {full:?}");
+
+        // An admin, who may be Ann, brings a Person; the owner a device.
+        let brings = || paired.invite(None, ann, Some(Role::Member), Some("Dee".into()));
+        brings().unwrap();
+        assert_eq!(made(owner), INVITED_MOST - MEMBERS_MOST - 1);
+        assert!(brings().is_err(), "the machine holds its most");
+
+        // One of a member's that is dropped is another member's.
+        let first = paired.0.invitations.lock().unwrap()[0].id.clone();
+        paired.uninvite(&first).unwrap();
+        invite(cy).unwrap();
     }
 
     #[test]

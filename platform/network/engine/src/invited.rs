@@ -110,6 +110,12 @@ impl Holds {
     pub(super) fn owners(&self, owner: PersonId) -> bool {
         self.role.is_none() && self.person == owner
     }
+
+    /// Whether it lets in a further device of a member's own, one other
+    /// than `owner`: any member may make it, as only an admin offers a role.
+    fn members(&self, owner: PersonId) -> bool {
+        self.role.is_none() && self.person != owner
+    }
 }
 
 impl Invited {
@@ -238,10 +244,24 @@ impl Paired {
         let until = now + INVITED_FOR;
         let mut invitations = self.0.invitations.lock().unwrap();
         invitations.retain(|one| one.kept(now));
-        if invitations.iter().filter(|one| one.until > now).count() >= INVITED_MOST {
+        let holds = Holds {
+            by,
+            person,
+            role,
+            name,
+        };
+        let owner = self.0.owner;
+        let open = || (invitations.iter().filter(|one| one.until > now)).map(|one| &one.holds);
+        let members = || open().filter(|one| one.members(owner));
+        let own = holds.members(owner);
+        if own && members().filter(|one| one.person == person).count() >= MEMBER_MOST {
             return Err(Refusal::conflict(
-                "Too many invitations wait to be used on this machine. Use one, or try again \
-                 in a few minutes.",
+                "You have made too many invitations on this machine. Try again in a few minutes.",
+            ));
+        }
+        if open().count() >= INVITED_MOST || own && members().count() >= MEMBERS_MOST {
+            return Err(Refusal::conflict(
+                "Too many invitations are open on this machine. Try again in a few minutes.",
             ));
         }
         invitations.push(Invited {
@@ -249,12 +269,7 @@ impl Paired {
             secret,
             pass: vouched::pass_key(&secret),
             until,
-            holds: Holds {
-                by,
-                person,
-                role,
-                name,
-            },
+            holds,
             used_by: None,
             device: None,
             answered: false,
