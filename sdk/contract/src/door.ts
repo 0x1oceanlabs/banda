@@ -18,9 +18,13 @@
  */
 import type { DeviceFrame } from "./generated/DeviceFrame"
 import type { DeviceKind } from "./generated/network/DeviceKind"
+import { NETWORK_FROM } from "./generated/network/NETWORK_FROM"
+import type { Vouch } from "./generated/network/Vouch"
+import type { Vouched } from "./generated/network/Vouched"
 import type { DoorFrame } from "./generated/DoorFrame"
 import type { EngineFrame } from "./generated/EngineFrame"
 import { PROTOCOL_RANGE } from "./generated/PROTOCOL_RANGE"
+import { inTime } from "./in-time"
 import { versionSaid } from "./needs"
 import { here } from "./runs"
 import type { Refusal } from "./generated/Refusal"
@@ -425,6 +429,15 @@ async function proofOf(
   }
 }
 
+/** Has a machine of this device's own network vouch for it at the door
+ * `at` names (`network.vouch`), so that it comes in there as the Person
+ * that network is (#2771). */
+export type Brings = (at: Vouch) => Promise<Vouched>
+
+/** How long this device's own machine may take to vouch for it, in ms:
+ * the door waits ten seconds for its `ask`. */
+const VOUCHED_WITHIN = 5_000
+
 /**
  * How a device's asking at a door stands:
  * - `asked`: the door keeps it, under `code`, until `until` by the
@@ -433,12 +446,18 @@ async function proofOf(
  *   host key that door proved, which it keeps to come in by (`DoorKey`);
  * - `refused`: the door said why not: the Person refused it, its time ran
  *   out, too many ask, or that machine's Banda pairs none at its door;
+ * - `kept`: nothing was asked, so an invitation is as it was: the device
+ *   cannot bring its network there (`Brings`). The door is `older` than
+ *   that, or the device's own machine did not vouch for it, as `error`
+ *   says;
  * - `lost`: the connection ended with no word: it may ask again.
  */
 export type Asking =
   | { state: "asked"; code: string; until: number; hostKey: string }
   | { state: "paired"; device: string; hostKey: string }
   | { state: "refused"; refusal: Refusal }
+  | { state: "kept"; why: "older" }
+  | { state: "kept"; why: "unvouched"; error: unknown }
   | { state: "lost" }
 
 /**
@@ -452,17 +471,24 @@ export type Asking =
  * and a door that knows invitations answers `asked` and then `paired`
  * with no one asked. A door from before them answers `asked` alone, and
  * the Person allows the code as ever.
+ * With `brings` too, the device comes in by the invitation as itself or
+ * asks nothing (`kept`): its network is ready before the `ask` goes, and
+ * goes only to a door that asks for it. While this client speaks no
+ * protocol a door takes one from, it asks as with no `brings`.
  * Returns how to stop asking, which the door hears.
  */
 export function ask(
   url: string,
   asker: Asker,
   heard: (asking: Asking) => void,
-  invited?: Invited
+  invited?: Invited,
+  brings?: Brings
 ): () => void {
   const socket = here().socket(url)
   /** What the challenge said, once it proved its own key. */
   let door: { nonce: string; hostKey: string } | undefined
+  /** This device's network, till the door asks for it. */
+  let network: Vouched | undefined
   let over = false
   const end = (asking: Asking) => {
     if (over) return
@@ -486,6 +512,16 @@ export function ask(
         if (invited && invited.hostKey !== host_key)
           return end({ state: "refused", refusal: NOT_THE_INVITING_MACHINE })
         door = { nonce, hostKey: host_key }
+        if (invited && brings && PROTOCOL_RANGE.max >= NETWORK_FROM) {
+          if (protocol.max < NETWORK_FROM)
+            return end({ state: "kept", why: "older" })
+          try {
+            network = await inTime(brings({ nonce, host_key }), VOUCHED_WITHIN)
+          } catch (error) {
+            return end({ state: "kept", why: "unvouched", error })
+          }
+          if (over) return
+        }
         const origin = here().origin()
         const { key, kind, name } = asker
         let signature: string
@@ -508,19 +544,24 @@ export function ask(
           kind,
           sig: signature,
           ...(proof === undefined ? {} : { invited: proof }),
+          ...(network && { network: true }),
         }
         socket.send(JSON.stringify(asks))
         return
       }
       case "asked":
-        if (door && !over)
-          heard({
-            state: "asked",
-            code: frame.code,
-            until: frame.until,
-            hostKey: door.hostKey,
-          })
-        return
+        if (!door || over) return
+        if (frame.network && network) {
+          const brought: DeviceFrame = { type: "network", brought: network }
+          network = undefined
+          socket.send(JSON.stringify(brought))
+        }
+        return heard({
+          state: "asked",
+          code: frame.code,
+          until: frame.until,
+          hostKey: door.hostKey,
+        })
       case "paired": {
         const proved =
           door !== undefined &&

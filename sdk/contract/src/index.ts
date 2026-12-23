@@ -67,6 +67,7 @@ export {
   ask as askAtDoor,
   type Asker,
   type Asking,
+  type Brings,
   type Door,
   doorIn,
   helloTo,
