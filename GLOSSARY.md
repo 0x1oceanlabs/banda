@@ -479,8 +479,8 @@ _Avoid_: bug, crash report.
 
 **Sharing**:
 What Banda sends to its makers, and only when the Person chose it: Problems,
-usage counts, or both. Nothing else in Banda sends anything anywhere
-(ADR 0039).
+usage counts, or both. Nothing else in Banda reports anything
+(ADR 0039); what it fetches by itself, `docs/sharing.md` lists.
 _Avoid_: telemetry, analytics.
 
 ## Scopes and messages

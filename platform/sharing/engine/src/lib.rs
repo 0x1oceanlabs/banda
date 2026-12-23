@@ -1,7 +1,7 @@
-//! The sharing module: the one part of Banda that sends anything anywhere
-//! (ADR 0039, decision 4). Nothing else in Banda calls PostHog, and this
-//! sends only what the Person turned on in `sharing.toml`: problem
-//! reports, usage counts, or neither, as it starts.
+//! The sharing module: the one part of Banda that reports anything to
+//! its makers (ADR 0039, decision 4). Nothing else in Banda calls
+//! PostHog, and this sends only what the Person turned on in
+//! `sharing.toml`: problem reports, usage counts, or neither, as it starts.
 //!
 //! It is the machine's, as the problems are. What it shares it reads from
 //! the file each time; the ID it sends with is random, made when sharing

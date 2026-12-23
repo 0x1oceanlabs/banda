@@ -93,7 +93,7 @@ export function AskToShare({ engine }: { engine: Engine }) {
         <DialogHeader>
           <DialogTitle>Help make Banda better?</DialogTitle>
           <DialogDescription>
-            Banda sends nothing unless you tick a box. You can change it any
+            Banda reports nothing unless you tick a box. You can change it any
             time in Settings → Sharing.
           </DialogDescription>
         </DialogHeader>

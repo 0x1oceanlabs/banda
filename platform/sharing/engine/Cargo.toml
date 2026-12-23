@@ -1,6 +1,6 @@
 [package]
 name = "banda-sharing"
-description = "The sharing module: the one part of Banda that sends anything, and only what the Person turned on."
+description = "The sharing module: the one part of Banda that reports anything to its makers, and only what the Person turned on."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

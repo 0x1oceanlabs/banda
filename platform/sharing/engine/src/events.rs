@@ -2,7 +2,8 @@
 //! 6), declared once: the window's "See exactly what is sent" shows an
 //! example of each as the engine makes it, and `docs/sharing.md` is
 //! written from here by a test, which fails while a field goes without
-//! its meaning. So neither can drift from what goes.
+//! its meaning. So neither can drift from what goes. What Banda asks of the
+//! network besides is on that page too, by hand ([`NETWORK`]).
 
 use crate::exception::{self, Banda};
 use crate::issue;
@@ -167,6 +168,12 @@ const EVENTS: &[Declared] = &[
     },
 ];
 
+/// What Banda asks of the network by itself, whatever Sharing says: the
+/// page's two tables of it, written by hand from what a published Banda was
+/// seen to ask (#5224) and from the code. No check holds them: whoever adds
+/// such a request adds its row there.
+const NETWORK: &str = include_str!("network.md");
+
 /// `value` with each object's keys in order, as the doc shows it however
 /// serde_json was built.
 fn sorted(value: &Value) -> Value {
@@ -183,7 +190,7 @@ fn sorted(value: &Value) -> Value {
 }
 
 /// `docs/sharing.md`: every event and field, from the declarations above
-/// and the examples the engine makes.
+/// and the examples the engine makes, and [`NETWORK`] between.
 pub fn doc(panes: &[String]) -> String {
     let banda = Banda {
         version: "0.2.0".to_owned(),
@@ -193,17 +200,19 @@ pub fn doc(panes: &[String]) -> String {
     };
     let examples = examples(&banda, Some("de_DE"), panes);
     let mut text = String::from(
-        "<!-- Written by `cargo test -p banda-sharing` from platform/sharing/engine/src/events.rs: do not edit. -->\n\n\
+        "<!-- Written by `cargo test -p banda-sharing` from platform/sharing/engine/src/events.rs and network.md: do not edit. -->\n\n\
          # What Banda sends\n\n\
-         Banda sends nothing unless you turn it on, in the first run's question or in Settings → Sharing \
-         (ADR 0039), or press Send on an issue with no GitHub to file it (ADR 0172). Then it sends these \
-         events to PostHog in the US, and nothing else. Each is kept on your computer first, and Settings → \
-         Sharing → \"Sent by Banda\" shows its exact JSON. A Banda run from a checkout, CI and the tests \
+         Banda reports nothing about you or your work unless you turn it on, in the first run's question or in \
+         Settings → Sharing (ADR 0039), or press Send on an issue with no GitHub to file it (ADR 0172). Then \
+         it sends these events to PostHog in the US, and no others. Each is kept on your computer first, and \
+         Settings → Sharing → \"Sent by Banda\" shows its exact JSON. A Banda run from a checkout, CI and the tests \
          never send, nor a run with `BANDA_SHARING=0`.\n\n\
-         What never goes: a Task's title or words, prompts, answers, paths, addresses, a Project's name, git, \
+         What no event holds: a Task's title or words, prompts, answers, paths, addresses, a Project's name, git, \
          the time of day, your IP; but what an issue says, you read and sent.\n\n\
-         ## Every event\n\n| Field | What it is |\n|---|---|\n",
+         ",
     );
+    text.push_str(NETWORK);
+    text.push_str("\n## Every event\n\n| Field | What it is |\n|---|---|\n");
     for (field, meaning) in ALL {
         text.push_str(&format!("| `{field}` | {meaning} |\n"));
     }
