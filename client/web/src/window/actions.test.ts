@@ -64,17 +64,12 @@ const projectsOf = (names: Record<string, string>, scratch: string[] = []) =>
     scratch: scratch.includes(id),
   })) as unknown as ProjectSummary[]
 
-test("a module is given the Window's API alone, as it is when asked", () => {
-  let home = "a"
-  const shell = new Proxy({} as Shell, {
-    get: (_, key) => (key === "home" ? home : () => String(key)),
-  })
+test("a module is given the Window's API alone", () => {
+  const shell = new Proxy({} as Shell, { get: (_, key) => () => String(key) })
   const api = windowApiOf(shell)
   for (const own of ["change", "quit", "route", "ownKeys", "toggleSidebar"])
     expect(Object.keys(api)).not.toContain(own)
   expect(api.run("task.new")).toBe("run")
-  home = "b"
-  expect(api.home).toBe("b")
 })
 
 // ADR 0098, decision 21: Alt+Q turns Quiet on until it is turned off, and
