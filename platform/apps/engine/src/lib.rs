@@ -669,10 +669,11 @@ impl Apps {
     }
 
     async fn app(&self, _: Call, which: Which) -> Result<AppMethods, Refusal> {
-        let mut runs = self.runs();
-        let at = runs.iter().position(|run| run.app.id == which.id);
-        at.map(|at| runs.swap_remove(at)).ok_or_else(|| {
-            let ids: Vec<&str> = runs.iter().map(|run| run.app.id.as_str()).collect();
+        let served = self.serving.apps.lock().unwrap();
+        let runs = || self.own.iter().chain(served.iter());
+        let one = runs().find(|run| run.app.id == which.id).cloned();
+        one.ok_or_else(|| {
+            let ids: Vec<&str> = runs().map(|run| run.app.id.as_str()).collect();
             Refusal::not_found(format!(
                 "This machine runs no App {:?}. It runs {}.",
                 which.id,

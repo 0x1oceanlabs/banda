@@ -1,6 +1,7 @@
 //! A method's params, held to the JSON Schema its App declares for them
 //! before the method runs, so an App's code is handed what it said it
-//! takes; an event's payload is held so too, before it is written. The
+//! takes; an event's payload is held so too, before it is written, and two
+//! schemas of one are compared by the same words ([`says_as_much`]). The
 //! engine reads the words an App's Form is made from too:
 //! `type`, `enum`, `required`, `properties`, `additionalProperties:
 //! false` and `items`. The rest of JSON Schema (a pattern, a range, a
@@ -39,9 +40,7 @@ pub(crate) fn fits(schema: &Value, value: &Value, at: &str) -> Result<(), String
         return Err(format!("{at} is {value}, not one of {}", among.join(", ")));
     }
     if let Some(fields) = value.as_object() {
-        let required = schema.get("required").and_then(Value::as_array);
-        let required = required.into_iter().flatten().filter_map(Value::as_str);
-        if let Some(name) = required
+        if let Some(name) = names(schema, "required")
             .into_iter()
             .find(|name| !fields.contains_key(*name))
         {
@@ -65,6 +64,55 @@ pub(crate) fn fits(schema: &Value, value: &Value, at: &str) -> Result<(), String
     Ok(())
 }
 
+/// Whether all that fits the schema `now` has what one who read `was`
+/// counts on, by the words of JSON Schema the engine reads; an `enum`
+/// may grow.
+pub(crate) fn says_as_much(was: &Value, now: &Value, at: &str) -> Result<(), String> {
+    if let Some(had) = types(was) {
+        let has = types(now);
+        let had_it =
+            |kind: &&str| had.contains(kind) || (*kind == "integer" && had.contains(&"number"));
+        if !has.as_ref().is_some_and(|has| has.iter().all(had_it)) {
+            let has = has.map_or("of any type".to_owned(), |has| has.join(" or "));
+            return Err(format!("{at} was {} and is {has}", had.join(" or ")));
+        }
+    }
+    for (name, was) in was["properties"].as_object().into_iter().flatten() {
+        let at = format!("{at}.{name}");
+        let now = (now["properties"].get(name)).ok_or_else(|| format!("{at} is gone"))?;
+        says_as_much(was, now, &at)?;
+    }
+    let must = names(now, "required");
+    if let Some(name) = (names(was, "required").into_iter()).find(|name| !must.contains(name)) {
+        return Err(format!("{at}.{name} was required and may be left out now"));
+    }
+    if let Some(each) = was.get("items") {
+        says_as_much(each, &now["items"], &format!("{at}[]"))?;
+    }
+    Ok(())
+}
+
+/// The types `schema` names, or those of the values its `enum` lists; none
+/// where it says neither, so that any fits.
+fn types(schema: &Value) -> Option<Vec<&str>> {
+    match schema.get("type") {
+        Some(Value::String(one)) => Some(vec![one]),
+        Some(Value::Array(_)) => Some(names(schema, "type")),
+        _ => {
+            let among = schema.get("enum")?.as_array()?;
+            Some(among.iter().map(kind).collect())
+        }
+    }
+}
+
+/// The words of the list `schema` holds under `key`.
+fn names<'a>(schema: &'a Value, key: &str) -> Vec<&'a str> {
+    let listed = schema.get(key).and_then(Value::as_array);
+    (listed.into_iter().flatten())
+        .filter_map(Value::as_str)
+        .collect()
+}
+
 /// Whether `value` is of the JSON Schema type `kind`; one the engine does
 /// not know fits.
 fn is(kind: &str, value: &Value) -> bool {
@@ -82,7 +130,7 @@ fn is(kind: &str, value: &Value) -> bool {
 }
 
 /// The JSON Schema type of `value`: the narrowest, so 2 is an integer.
-pub(crate) fn kind(value: &Value) -> &'static str {
+fn kind(value: &Value) -> &'static str {
     let kinds = ["null", "boolean", "integer", "number", "string", "array"];
     (kinds.into_iter().find(|kind| is(kind, value))).unwrap_or("object")
 }
@@ -101,8 +149,8 @@ fn named(value: &Value) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::check;
-    use serde_json::json;
+    use super::{check, says_as_much};
+    use serde_json::{Value, json};
 
     #[test]
     fn params_are_held_to_the_words_of_the_schema_the_engine_reads() {
@@ -147,5 +195,93 @@ mod tests {
         // An object that does not close itself takes what it does not name.
         let open = json!({ "type": "object", "properties": {} });
         assert_eq!(check(&open, &json!({ "more": 1 })), Ok(()));
+    }
+    fn object(properties: Value, required: Value) -> Value {
+        json!({ "type": "object", "properties": properties, "required": required })
+    }
+
+    #[test]
+    fn a_payload_that_only_gains_says_as_much() {
+        let was = object(
+            json!({
+                "text": { "type": "string" },
+                "count": { "type": "number" },
+                "stage": { "enum": ["lead", "won"] },
+                "by": { "type": ["string", "null"] },
+                "free": {},
+                "items": { "type": "array", "items": object(json!({ "id": { "type": "integer" } }), json!(["id"])) },
+            }),
+            json!(["text"]),
+        );
+        let now = object(
+            json!({
+                "text": { "type": "string", "enum": ["a"] },
+                "count": { "type": "integer" },
+                "stage": { "enum": ["lead", "won", "lost"] },
+                "by": { "type": "string" },
+                "free": { "type": "string" },
+                "items": { "type": "array", "items": object(json!({ "id": { "type": "integer" }, "new": {} }), json!(["id", "new"])) },
+                "new": { "type": "string" },
+            }),
+            json!(["text", "new"]),
+        );
+        assert_eq!(says_as_much(&was, &was, "payload"), Ok(()));
+        assert_eq!(says_as_much(&was, &now, "payload"), Ok(()));
+    }
+
+    #[test]
+    fn a_payload_that_lost_what_was_read_says_where() {
+        let one = |schema: Value| object(json!({ "text": schema }), json!([]));
+        let list = |schema: Value| one(json!({ "type": "array", "items": schema }));
+        let string = || json!({ "type": "string" });
+        for (was, now, why) in [
+            (
+                one(string()),
+                object(json!({}), json!([])),
+                "payload.text is gone",
+            ),
+            (
+                one(string()),
+                one(json!({ "type": "integer" })),
+                "payload.text was string and is integer",
+            ),
+            (
+                one(string()),
+                one(json!({ "type": ["string", "null"] })),
+                "payload.text was string and is string or null",
+            ),
+            (
+                one(json!({ "type": "integer" })),
+                one(json!({ "type": "number" })),
+                "payload.text was integer and is number",
+            ),
+            (
+                one(string()),
+                one(json!({})),
+                "payload.text was string and is of any type",
+            ),
+            (
+                one(json!({ "enum": ["a"] })),
+                one(json!({ "enum": ["a", 2] })),
+                "payload.text was string and is string or integer",
+            ),
+            (
+                object(json!({ "text": string() }), json!(["text"])),
+                one(string()),
+                "payload.text was required and may be left out now",
+            ),
+            (
+                list(one(string())),
+                list(one(json!({ "type": "boolean" }))),
+                "payload.text[].text was string and is boolean",
+            ),
+            (
+                list(string()),
+                one(json!({ "type": "array" })),
+                "payload.text[] was string and is of any type",
+            ),
+        ] {
+            assert_eq!(says_as_much(&was, &now, "payload"), Err(why.to_owned()));
+        }
     }
 }

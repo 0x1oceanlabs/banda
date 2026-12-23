@@ -4,10 +4,10 @@
 
 use crate::folder::{Folder, METHODS};
 use crate::installed::Install as Kept;
+use crate::params::says_as_much;
 use crate::server::Listed;
 use crate::{Apps, screen, served};
 use banda_kernel::Refusal;
-use serde_json::Value;
 
 impl Apps {
     /// Refuses an App whose id one of Banda's own has, or whose tools
@@ -71,7 +71,7 @@ impl Apps {
 /// `before` published would say less under the same major: whoever reads it
 /// was told that within a major a payload only gains fields. One it says
 /// no more, or publishes no more, ends that promise in the open.
-pub(crate) fn keeps(before: &Folder, now: &Folder) -> Result<(), Refusal> {
+fn keeps(before: &Folder, now: &Folder) -> Result<(), Refusal> {
     for was in before.events.iter().filter(|event| event.published) {
         let Some(event) = now.event(&was.name) else {
             continue;
@@ -111,68 +111,9 @@ fn goes_back(was: &str, now: &str) -> bool {
         .is_some_and(|(was, now)| now < was)
 }
 
-/// Whether all that fits the schema `now` has what one who read `was`
-/// counts on, by the words of JSON Schema the engine reads
-/// ([`crate::params`]); an `enum` may grow.
-fn says_as_much(was: &Value, now: &Value, at: &str) -> Result<(), String> {
-    if let Some(had) = types(was) {
-        let has = types(now);
-        let had_it =
-            |kind: &&str| had.contains(kind) || (*kind == "integer" && had.contains(&"number"));
-        if !has.as_ref().is_some_and(|has| has.iter().all(had_it)) {
-            let has = has.map_or("of any type".to_owned(), |has| has.join(" or "));
-            return Err(format!("{at} was {} and is {has}", had.join(" or ")));
-        }
-    }
-    let fields = |schema: &Value| schema.get("properties").and_then(Value::as_object).cloned();
-    let has = fields(now).unwrap_or_default();
-    for (name, was) in fields(was).unwrap_or_default() {
-        let at = format!("{at}.{name}");
-        let now = has.get(&name).ok_or_else(|| format!("{at} is gone"))?;
-        says_as_much(&was, now, &at)?;
-    }
-    let must = names(now, "required");
-    if let Some(name) = (names(was, "required").into_iter()).find(|name| !must.contains(name)) {
-        return Err(format!("{at}.{name} was required and may be left out now"));
-    }
-    match was.get("items") {
-        Some(each) => {
-            let now = now.get("items").unwrap_or(&Value::Null);
-            says_as_much(each, now, &format!("{at}[]"))
-        }
-        None => Ok(()),
-    }
-}
-
-/// The types `schema` names, or those of the values its `enum` lists; none
-/// where it says neither, so that any fits.
-fn types(schema: &Value) -> Option<Vec<&str>> {
-    match schema.get("type") {
-        Some(Value::String(one)) => Some(vec![one]),
-        Some(Value::Array(_)) => Some(names(schema, "type")),
-        _ => {
-            let among = schema.get("enum")?.as_array()?;
-            Some(among.iter().map(crate::params::kind).collect())
-        }
-    }
-}
-
-/// The words of the list `schema` holds under `key`.
-fn names<'a>(schema: &'a Value, key: &str) -> Vec<&'a str> {
-    let listed = schema.get(key).and_then(Value::as_array);
-    (listed.into_iter().flatten())
-        .filter_map(Value::as_str)
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{goes_back, says_as_much};
-    use serde_json::{Value, json};
-
-    fn object(properties: Value, required: Value) -> Value {
-        json!({ "type": "object", "properties": properties, "required": required })
-    }
+    use super::goes_back;
 
     #[test]
     fn a_version_goes_back_by_its_numbers() {
@@ -186,91 +127,6 @@ mod tests {
             ("1.1", "1.0-beta"),
         ] {
             assert!(!goes_back(was, now), "{was} to {now}");
-        }
-    }
-
-    #[test]
-    fn a_payload_that_only_gains_says_as_much() {
-        let was = object(
-            json!({
-                "text": { "type": "string" },
-                "count": { "type": "number" },
-                "stage": { "enum": ["lead", "won"] },
-                "by": { "type": ["string", "null"] },
-                "free": {},
-                "items": { "type": "array", "items": object(json!({ "id": { "type": "integer" } }), json!(["id"])) },
-            }),
-            json!(["text"]),
-        );
-        let now = object(
-            json!({
-                "text": { "type": "string", "enum": ["a"] },
-                "count": { "type": "integer" },
-                "stage": { "enum": ["lead", "won", "lost"] },
-                "by": { "type": "string" },
-                "free": { "type": "string" },
-                "items": { "type": "array", "items": object(json!({ "id": { "type": "integer" }, "new": {} }), json!(["id", "new"])) },
-                "new": { "type": "string" },
-            }),
-            json!(["text", "new"]),
-        );
-        assert_eq!(says_as_much(&was, &was, "payload"), Ok(()));
-        assert_eq!(says_as_much(&was, &now, "payload"), Ok(()));
-    }
-
-    #[test]
-    fn a_payload_that_lost_what_was_read_says_where() {
-        let one = |schema: Value| object(json!({ "text": schema }), json!([]));
-        let list = |schema: Value| one(json!({ "type": "array", "items": schema }));
-        let string = || json!({ "type": "string" });
-        for (was, now, why) in [
-            (
-                one(string()),
-                object(json!({}), json!([])),
-                "payload.text is gone",
-            ),
-            (
-                one(string()),
-                one(json!({ "type": "integer" })),
-                "payload.text was string and is integer",
-            ),
-            (
-                one(string()),
-                one(json!({ "type": ["string", "null"] })),
-                "payload.text was string and is string or null",
-            ),
-            (
-                one(json!({ "type": "integer" })),
-                one(json!({ "type": "number" })),
-                "payload.text was integer and is number",
-            ),
-            (
-                one(string()),
-                one(json!({})),
-                "payload.text was string and is of any type",
-            ),
-            (
-                one(json!({ "enum": ["a"] })),
-                one(json!({ "enum": ["a", 2] })),
-                "payload.text was string and is string or integer",
-            ),
-            (
-                object(json!({ "text": string() }), json!(["text"])),
-                one(string()),
-                "payload.text was required and may be left out now",
-            ),
-            (
-                list(one(string())),
-                list(one(json!({ "type": "boolean" }))),
-                "payload.text[].text was string and is boolean",
-            ),
-            (
-                list(string()),
-                one(json!({ "type": "array" })),
-                "payload.text[] was string and is of any type",
-            ),
-        ] {
-            assert_eq!(says_as_much(&was, &now, "payload"), Err(why.to_owned()));
         }
     }
 }
