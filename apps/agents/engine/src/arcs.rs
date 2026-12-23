@@ -12,7 +12,7 @@
 //! written by its own Project alone, so two machines that see each other
 //! come to the same one without talking ([`elect`]).
 
-use crate::model::{ArcOf, ArcsUnread, Fact, TaskKind, ThreadId, WaitsFor, gathered};
+use crate::model::{ArcOf, ArcsUnread, Fact, TaskKind, ThreadId, WaitsFor};
 use crate::starters::Reader;
 use crate::{emit, rules, starters, store};
 use banda_kernel::{
@@ -363,9 +363,7 @@ async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
         if matches!(how, Pass::ReadsOn) && mains.is_empty() {
             continue;
         }
-        let author = Participant::Agent(agent);
-        let read = project.read_everywhere("arcs", author, serde_json::json!({}));
-        let (listed, answered, reached) = gathered::<ArcOf>(read.await);
+        let (listed, answered, reached) = starters::arcs_elsewhere(project, agent, person).await;
         let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
         let whole = answered && reached;
         let (elects, heals) = how.may(whole);

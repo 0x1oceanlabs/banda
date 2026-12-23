@@ -38,9 +38,7 @@ pub use catch_up::made;
 use catch_up::{catch_up, catch_ups, read_elsewhere};
 
 use crate::counts;
-use crate::model::{
-    ArcOf, Calls, Fact, Stands, TaskKind, TaskStep, ThreadId, ThreadList, TurnId, gathered,
-};
+use crate::model::{ArcOf, Calls, Fact, Stands, TaskKind, TaskStep, ThreadId, ThreadList, TurnId};
 use crate::sending::{self, ArcSettings};
 use crate::{elsewhere, plans, starters, store, waits};
 use banda_kernel::{
@@ -636,8 +634,8 @@ impl Known {
 
     /// `person`'s Arcs, read from `project` as `agent` once those read
     /// stand no more: this Project's, and those of every other open
-    /// Project, here and on the Person's other machines, each answering
-    /// for its own Person.
+    /// Project, here and on the owner's other machines, each answering
+    /// for its own Person ([`starters::arcs_elsewhere`]).
     async fn of(&self, project: &ModuleProject, agent: AgentId, person: PersonId) -> Vec<ArcOf> {
         let began = {
             let known = self.0.lock().unwrap();
@@ -651,11 +649,7 @@ impl Known {
         let here = arcs(project, person).await;
         let whole = here.is_ok();
         let mut all = here.unwrap_or_default();
-        let author = Participant::Agent(agent);
-        let read = project
-            .read_everywhere("arcs", author, serde_json::json!({}))
-            .await;
-        let (elsewhere, answered, _) = gathered::<ArcOf>(read);
+        let (elsewhere, answered, _) = starters::arcs_elsewhere(project, agent, person).await;
         all.extend(elsewhere);
         all.retain(|arc| !arc.asleep);
         let stands = if whole && answered { FRESH } else { AGAIN };
