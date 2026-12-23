@@ -10593,12 +10593,10 @@ async fn only_the_owners_own_task_reads_and_asks_those_of_the_owners_other_machi
     let (c, vc) = on_arc.finish(None, "good day").await;
     let (d, vd) = on_arc.finish(None, "good night").await;
     let (b, vb) = on_mac.finish(None, "hi there").await;
-    let ann = serde_json::to_string(&Participant::Person(PersonId::new())).unwrap();
-    let kept = project_data(arc.path()).join("project.sqlite3");
-    let sql = rusqlite::Connection::open(kept).unwrap();
-    let hers = "UPDATE agents_threads SET author = ?1 WHERE id IN (?2, ?3)";
-    let [one, other] = [&c, &d].map(|task| task.as_str().unwrap());
-    assert_eq!(sql.execute(hers, [&ann, one, other]).unwrap(), 2);
+    let (sql, ann) = (store_of(arc.path()), Participant::Person(PersonId::new()));
+    for task in [&c, &d] {
+        began_by(&sql, task, &ann);
+    }
     let everywhere = || json!({ "scope": "person" });
     let ask = || json!({ "thread": b, "project": on_mac.project, "text": "count" });
 
@@ -27786,6 +27784,44 @@ async fn an_arc_on_another_machine_is_woken_and_one_that_hears_all_when_it_is_aw
     home.until(&all, |v| woken_for(v, &second) == 1).await;
 }
 
+/// Makes `task`, of the Project `sql` is of, one `who` began.
+fn began_by(sql: &rusqlite::Connection, task: &Value, who: &Participant) {
+    let who = serde_json::to_string(who).unwrap();
+    let began = "UPDATE agents_threads SET author = ?1 WHERE id = ?2";
+    let began = sql.execute(began, [&who, task.as_str().unwrap()]);
+    assert_eq!(began.unwrap(), 1);
+}
+
+/// A Task wakes the Arcs on the owner's other machines, which take its Agent
+/// for the owner's, where the owner began it, whoever wrote in it since, and
+/// none of them where Ann began it.
+#[tokio::test]
+async fn an_arc_on_another_machine_hears_of_the_owners_tasks_and_of_no_other_persons() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (all, _) = on_mac.finish(None, "all of it").await;
+    make_arc(&on_mac, &all, None).await;
+    let (shared, _) = on_arc.finish(None, "shared").await;
+    on_mac.until(&all, |v| woken_for(v, &shared) == 1).await;
+
+    // Hers, which she began before its first turn ends.
+    let sent = on_arc.send(None, "slow please, hers").await;
+    let hers = &sent["task"];
+    let ann = Participant::Person(PersonId::new());
+    began_by(&store_of(arc.path()), hers, &ann);
+    let view = on_arc.ended(&sent).await;
+    assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Done));
+
+    // The owner's, though Ann wrote in it: no Arc is on this machine, so
+    // this one is all who could hear of it.
+    // Not read again: its facts say the owner wrote it, as a checkpoint
+    // would find (`World::checkpoint`).
+    on_arc.another_wrote(arc.path(), &shared);
+    on_arc.send(Some(&shared), "again").await;
+    on_mac.until(&all, |v| woken_for(v, &shared) == 2).await;
+    assert_eq!(woken_for(&on_mac.thread(&all).await, hers), 0);
+}
+
 /// #4580: a Task on the Mac came to its Person's turn before they had an
 /// Arc, so the Mac's engine read none and kept that. The Arc then made on
 /// arc catches up there, quietly, which makes the Mac read the Arcs again:
@@ -28723,8 +28759,6 @@ async fn an_arc_made_under_a_main_that_loses_stays_under_the_one_that_remains() 
 #[tokio::test]
 async fn a_main_held_long_steps_down_for_an_older_arc_elected_alone_and_keeps_all_it_held() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let every = Duration::from_millis(200);
-    let reads_on = |name: &str| named(name).reads_on_every(every);
     let (on_arc, on_mac, to_mac, to_arc) =
         two_machines_with(arc.path(), mac.path(), reads_on).await;
     let within = Duration::from_secs(30);
@@ -28774,6 +28808,116 @@ async fn a_main_held_long_steps_down_for_an_older_arc_elected_alone_and_keeps_al
     );
     let made = on_arc.thread(&made).await.thread;
     assert_eq!((made.kind, made.main), (TaskKind::Arc, false));
+}
+
+/// Makes `task`, of the Project `sql` is of, a main Arc by its row alone.
+fn main_by_row(sql: &rusqlite::Connection, task: &Value) {
+    let main = "UPDATE agents_threads SET kind = 'arc', main = 1 WHERE id = ?1";
+    let main = sql.execute(main, [task.as_str().unwrap()]);
+    assert_eq!(main.unwrap(), 1);
+}
+
+/// Whether `task` is a main Arc by its row: a view of one [`main_by_row`]
+/// is one its facts do not say.
+fn is_main(sql: &rusqlite::Connection, task: &Value) -> bool {
+    let main = "SELECT main FROM agents_threads WHERE id = ?1";
+    let main = sql.query_row(main, [task.as_str().unwrap()], |row| row.get(0));
+    main.unwrap()
+}
+
+/// Until `task` is no main Arc by its row.
+async fn turned_back(sql: &rusqlite::Connection, task: &Value) {
+    let started = std::time::Instant::now();
+    while is_main(sql, task) {
+        let within = started.elapsed() < Duration::from_secs(30);
+        assert!(within, "it is turned back");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// An engine that reads main Arcs on every 200 ms, not ten minutes.
+fn reads_on(name: &str) -> Agents {
+    named(name).reads_on_every(Duration::from_millis(200))
+}
+
+/// #5212: a member's main Arc is never turned back by the owner's older
+/// main one on another machine, which knows the owner alone and takes who
+/// asks for theirs.
+#[tokio::test]
+async fn a_members_main_arc_stays_beside_the_owners_on_another_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _, _) = two_machines_with(arc.path(), mac.path(), reads_on).await;
+    let within = Duration::from_secs(30);
+
+    // The Mac's Task is the older. Ann's on arc is hers before its first
+    // turn ends, so arc knows it as nobody else's, and is main by its row,
+    // as she is no member there who could make it an Arc.
+    let (older, _) = on_mac.finish(None, "the owner's").await;
+    let sent = on_arc.send(None, "slow please, hers").await;
+    let (hers, sql) = (sent["task"].clone(), store_of(arc.path()));
+    began_by(&sql, &hers, &Participant::Person(PersonId::new()));
+    on_arc.ended(&sent).await;
+    main_by_row(&sql, &hers);
+
+    make_arc(&on_mac, &older, None).await;
+    on_mac.until_within(within, &older, |v| v.thread.main).await;
+    // Arc read on meanwhile, some ten times over.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(is_main(&sql, &hers), "Ann's is main still");
+}
+
+/// #5212: of the owner's main Arcs on two machines one stays, also where
+/// the one turned back is one Ann wrote in.
+#[tokio::test]
+async fn the_owners_arc_a_member_wrote_in_is_turned_back_by_their_older_one_elsewhere() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _, _) = two_machines_with(arc.path(), mac.path(), reads_on).await;
+    let within = Duration::from_secs(30);
+    let (older, _) = on_mac.finish(None, "the owner's").await;
+    let (shared, _) = on_arc.finish(None, "shared").await;
+    let sql = store_of(arc.path());
+    on_arc.another_wrote(arc.path(), &shared);
+
+    // Main by its row, as a view read now would be one its facts do not
+    // say; alone there, it would stay so.
+    make_arc(&on_mac, &older, None).await;
+    on_mac.until_within(within, &older, |v| v.thread.main).await;
+    main_by_row(&sql, &shared);
+    turned_back(&sql, &shared).await;
+    assert!(on_mac.thread(&older).await.thread.main);
+}
+
+/// #5212: a main Arc that names the owner by their ID on another machine is
+/// theirs in the election as soon as the kernel knows that ID, though its
+/// Project has not learned it (#5215): their older main one elsewhere turns
+/// it back.
+#[tokio::test]
+async fn the_owners_arc_of_a_moved_project_is_turned_back_before_it_learns_their_id() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _, _) = two_machines_with(arc.path(), mac.path(), reads_on).await;
+    let within = Duration::from_secs(30);
+    let (older, _) = on_mac.finish(None, "the owner's").await;
+    let (moved, _) = on_arc.finish(None, "began there").await;
+    make_arc(&on_mac, &older, None).await;
+    on_mac.until_within(within, &older, |v| v.thread.main).await;
+
+    // Main by its row, and by the other ID. The Project reads whom its rows
+    // name as it opens and as a Task arrives, so it learns none here.
+    let (sql, there) = (store_of(arc.path()), PersonId::new());
+    began_by(&sql, &moved, &Participant::Person(there));
+    main_by_row(&sql, &moved);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(
+        is_main(&sql, &moved),
+        "another Person's, for all this machine knows"
+    );
+
+    let (_names, said) = tokio::sync::watch::channel(vec![on_arc.owner, there]);
+    let _door = banda_kernel::devices::router(on_arc.kernel.clone(), Named(said), "test");
+    turned_back(&sql, &moved).await;
+    let learned = "SELECT count(*) FROM agents_owner_names";
+    let learned: i64 = sql.query_row(learned, [], |row| row.get(0)).unwrap();
+    assert_eq!(learned, 0, "before the Project learned the ID");
 }
 
 /// What `scope: person` catch-ups told `view`'s Arc.

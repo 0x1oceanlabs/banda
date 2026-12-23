@@ -11,7 +11,7 @@
 
 pub mod names;
 
-use crate::model::{ArcOf, Body, Hears, ItemId, TaskKind, ThreadId, ThreadSummary};
+use crate::model::{ArcOf, Body, Hears, ItemId, TaskKind, ThreadId, ThreadSummary, gathered};
 use crate::{notices, store};
 use banda_kernel::access::Role;
 use banda_kernel::{
@@ -406,6 +406,29 @@ pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId,
         }
     }
     Ok(arcs)
+}
+
+/// The Arcs of `person`, whom `agent`'s Task acts for, in every other
+/// Project of this machine and, where they are its owner, in those of their
+/// other machines, whoever else wrote in the Task, as [`gathered`] says
+/// them. A machine there takes `agent` for the owner's, so what it answers
+/// for another Person is not theirs. The kernel says who the owner is, once
+/// all was read: it may learn an ID of theirs as the network comes up,
+/// before `project` does.
+pub async fn arcs_elsewhere(
+    project: &ModuleProject,
+    agent: AgentId,
+    person: PersonId,
+) -> (Vec<ArcOf>, bool, bool) {
+    let author = Participant::Agent(agent);
+    let read = project.read_everywhere("arcs", author, serde_json::json!({}));
+    let mut read = read.await;
+    if let Ok(there) = &mut read.elsewhere
+        && !project.is_owners(person)
+    {
+        there.clear();
+    }
+    gathered(read)
 }
 
 /// What `thread` hears, an Arc of `caller`'s own (#3912): the Projects it
