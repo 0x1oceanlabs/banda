@@ -193,8 +193,15 @@ function engineRow(machine: MachineUpdates, now: number, found?: string): Row {
       status: from,
       why: `${numberOf(newest)} is out.`,
     }
+  // One that has not looked yet, as it just started, does not know.
+  if (unlooked(said)) return { kind: "behind", from, status: from }
   return { kind: "ok", from, status: "Up to date" }
 }
+
+/** Whether a machine that says `said` has found nothing yet: no look of
+ * its engine is over. */
+const unlooked = (said: UpdateState) =>
+  said.looked === undefined && said.newest === undefined
 
 /** The higher of two versions, either of which may be none. */
 function higher(a: string | undefined, b: string | undefined) {
@@ -458,6 +465,8 @@ export function worstOf(
         ? "Banda is stopped on this machine"
         : "Banda's updates",
     }
+  if (here?.row.kind === "off")
+    return { kind: "quiet", title: `${nameOf(app)}'s updates are off` }
   const newest = newestOf(
     app,
     rows.map(({ machine }) => machine)
@@ -466,9 +475,11 @@ export function worstOf(
   const below = rows.some(
     ({ row }) => row.kind === "behind" && row.why !== undefined
   )
-  return newest && below
-    ? { kind: "quiet", title: `${saidOf(nameOf(app), newest)} is out` }
-    : { kind: "quiet" }
+  if (newest && below)
+    return { kind: "quiet", title: `${saidOf(nameOf(app), newest)} is out` }
+  if (here?.machine.said && unlooked(here.machine.said))
+    return { kind: "quiet", title: "Not checked for updates yet" }
+  return { kind: "quiet" }
 }
 
 /** This Banda's name, as this window's app says it: `Banda Dev`. */
@@ -535,7 +546,7 @@ export function hoverOf(row: Row, known: Known): string | undefined {
 export type Head = { title: string; say?: string; prs?: readonly number[] }
 
 /** Whether the bar shows the widget at all: with something to say, or
- * always for Banda Dev (ADR 0045). */
+ * always where the app updates itself, so Check now is at hand. */
 export const shownOn = (worst: Worst, app: AppUpdate | undefined): boolean =>
   worst.kind !== "quiet" || app?.always === true
 

@@ -15,8 +15,8 @@ name: string,
  */
 running: string, 
 /**
- * Its widget stays on the bar with nothing to say, as Banda Dev's
- * (ADR 0045).
+ * Its widget stays on the bar with nothing to say, as where it updates
+ * itself: Check now is there.
  */
 always?: boolean, phase: AppPhase, 
 /**

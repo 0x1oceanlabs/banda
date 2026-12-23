@@ -123,8 +123,8 @@ type Known = {
   name: string
   /** The version that runs. */
   have: string
-  /** Its widget stays on the bar with nothing to say, as Banda Dev's is
-   * (ADR 0045). */
+  /** Its widget stays on the bar with nothing to say, where it updates
+   * itself: Check now is there. */
   always: boolean
 }
 
@@ -248,7 +248,7 @@ export function updates(
   const known: Known = {
     name: mine.name,
     have: app.getVersion(),
-    always: looks && which === "dev",
+    always: looks,
   }
   const { have } = known
   // The Banda this one restarted from left what it was (ADR 0072,

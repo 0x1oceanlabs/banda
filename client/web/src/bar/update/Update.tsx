@@ -3,8 +3,8 @@
  * ADR 0072): one widget over this window's app and every machine the
  * window shows. The bar has its icon alone, the worst state over them
  * all: red when something failed, a dot when something is ready, the
- * ring while it downloads, else a quiet icon, there only for Banda Dev
- * (ADR 0045). The popover is mock v2's variant A: a title in one line, a
+ * ring while it downloads, else a quiet icon, there where the app
+ * updates itself. The popover is mock v2's variant A: a title in one line, a
  * row a machine with one word at its right and at most one button, and
  * when they last checked. This machine's row holds this window's app: one
  * Update takes both. Each machine decides for itself; the widget only

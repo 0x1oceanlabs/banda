@@ -191,7 +191,10 @@ PR.
   machine found, else its row names the version it runs and the one that
   is out; this machine stopped says "Stopped", and nothing of what its
   engine last said; "Checked" is the oldest last look of the machines
-  reached, so it is true of each. A version is said by its number
+  reached, so it is true of each. The widget stays on the bar in Banda
+  and Banda Dev with nothing to say, so "Check now" is at hand; a
+  machine that takes no updates, or has not looked yet, is not said to
+  be up to date. A version is said by its number
   (`numberOf` of `@banda/contract/version`), after this Banda's name in
   the head, "Banda Dev 1763 is ready"; under it a quiet line has its day
   and its first two PRs, each a link, and how many more, where a machine

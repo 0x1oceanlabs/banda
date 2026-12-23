@@ -528,6 +528,11 @@ it("a look while one is ready shows nothing and drops nothing when it fails", as
   expect(update.current()).toMatchObject({ state: "ready" })
 })
 
+it("keeps the widget on the bar in Banda as in Banda Dev", () => {
+  const update = updates({ ...mine, which: "stable" }, engine)
+  expect(update.current()).toMatchObject({ state: "none", always: true })
+})
+
 it("looks for nothing with BANDA_UPDATES=off, for trials and CI", () => {
   vi.stubEnv("BANDA_UPDATES", "off")
   const update = updates(mine, engine)
