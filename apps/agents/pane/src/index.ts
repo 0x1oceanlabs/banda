@@ -28,6 +28,7 @@ import { openBeside, subagentPane } from "./thread/SubagentPane"
 import { crewPane, openCrew } from "./thread/CrewPane"
 import { ledPane, openLed } from "./thread/LedPane"
 import { sidePane } from "./thread/SidePane"
+import { askInSide } from "./thread/side"
 import { threadsInbox, threadsWatch } from "./list/ThreadsWatch"
 import { askSource } from "./list/sources"
 import { NEW_THREAD } from "./thread/session"
@@ -248,6 +249,7 @@ export const agents = defineModule({
     ...zoomActions(THREAD, "agents.task", "the Task", "Task"),
     details,
     arrangeDetails,
+    askInSide,
     thread("find", "Find in the Task", { code: "KeyF", primary: true }),
     thread("message-previous", "Go to your message before", {
       code: "ArrowUp",

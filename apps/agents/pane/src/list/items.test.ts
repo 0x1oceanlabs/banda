@@ -841,6 +841,35 @@ test("Side chat opens the one its host gives in the Task's Group, and asks it th
   expect(said.errors).toEqual([])
 })
 
+test("Side chat only drafts a quote, even when the action also names a message to send", async () => {
+  const { window, sent, opened } = fake(listed())
+  const put = vi
+    .spyOn(await import("../thread/ask-about"), "quoteIn")
+    .mockImplementation(() => {})
+  try {
+    const side = action("agents.side.open")
+    expect(side.runsAsPerson).toEqual(["ask", "quote"])
+    // A bare act is allowed to open the tab. It reads no selection.
+    side.run(window)
+    await vi.waitFor(() => expect(opened).toHaveLength(1))
+    expect(put).not.toHaveBeenCalled()
+    side.run(window, {
+      project: S1,
+      item: "t1",
+      quote: "**why**",
+      ask: "send?",
+    })
+    await vi.waitFor(() => expect(opened).toHaveLength(2))
+    expect(sent).toEqual([
+      ["agents.side_chat", { thread: "t1" }],
+      ["agents.side_chat", { thread: "t1" }],
+    ])
+    expect(put.mock.calls).toEqual([[S1, "t3", "**why**"]])
+  } finally {
+    put.mockRestore()
+  }
+})
+
 test("a late open from the previous Project leaves the moved tab and its current Question alone", async () => {
   const { openedSide, destinationOf } = await import("../thread/Outcome")
   const { window, sent, ran, opened } = fake(listed())

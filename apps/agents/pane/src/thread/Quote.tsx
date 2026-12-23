@@ -1,16 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@banda/ui/components/button"
+import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { rangeMarkdown } from "@banda/ui/lib/markdown-copy"
 import { tileOf } from "@banda/ui/lib/tile"
-import { QuoteIcon } from "lucide-react"
+import { MessagesSquareIcon, QuoteIcon } from "lucide-react"
+import { askInSide } from "./side"
 
 /** Where a reply's text is that can be quoted, one reply each: the
  * Agent's messages mark theirs. */
 const QUOTABLE = "data-quotable"
 
+const ACTION =
+  "rounded-full bg-clip-border hover:bg-accent dark:hover:bg-accent"
+
 /**
- * A button by the text a Person selected in one of the Agent's replies,
- * which quotes it in the composer, as T3 Code's Cite does (ADR 0015,
+ * The actions by the text a Person selected in one of the Agent's replies.
+ * Both quote it in a composer, as T3 Code's Cite does (ADR 0015,
  * decision 6): as Markdown, as a copy of it is, so its code, links and
  * lists stay. It shows once the selection is made, not while the mouse
  * drags it, and goes with it.
@@ -18,13 +23,17 @@ const QUOTABLE = "data-quotable"
 export function QuoteSelection({
   area,
   onQuote,
+  onSide,
 }: {
   /** The box the transcript scrolls in, which the button is placed in. */
   area: React.RefObject<HTMLElement | null>
   onQuote: (text: string) => void
+  onSide?: (text: string) => void
 }) {
   const [shown, setShown] = useState<Selected>()
-  const button = useRef<HTMLButtonElement>(null)
+  const button = useRef<HTMLDivElement>(null)
+  const key = useKeyLabel()
+  const beside = onSide !== undefined
   useEffect(() => {
     const box = area.current
     if (!box) return
@@ -69,47 +78,82 @@ export function QuoteSelection({
   // theme, independently of the zoom on the reply.
   useLayoutEffect(() => {
     if (shown && button.current) place(button.current, shown)
-  }, [shown])
+  }, [shown, beside])
 
   if (!shown) return null
   return (
-    // It floats as the chat's popups do (ADR 0058), a pill.
-    <Button
+    // Measure both actions as one pill so neither can leave the Pane.
+    <div
       ref={button}
-      variant="ghost"
-      size="sm"
-      className="absolute z-20 rounded-full bg-popover bg-clip-border text-popover-foreground shadow-float ring-1 ring-foreground/10 transition-colors hover:bg-accent dark:hover:bg-accent"
-      // The selection stays while the button is pressed.
+      role="group"
+      aria-label="Selected text"
+      className="absolute z-20 flex w-max items-center rounded-full bg-popover text-popover-foreground shadow-float ring-1 ring-foreground/10 in-data-popup-open:invisible"
       onPointerDown={(event) => event.preventDefault()}
-      onClick={() => {
-        const selection = window.getSelection()
-        const box = area.current
-        const quote =
-          selection?.rangeCount && box
-            ? quoteOf(selection.getRangeAt(0), box)
-            : null
-        // Let go of the reply's selection before the composer takes its own.
-        selection?.removeAllRanges()
-        setShown(undefined)
-        onQuote(quote ?? shown.text)
-      }}
     >
-      <QuoteIcon />
-      Quote
-    </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={ACTION}
+        onClick={() => {
+          const text = shown.quote()
+          window.getSelection()?.removeAllRanges()
+          setShown(undefined)
+          onQuote(text)
+        }}
+      >
+        <QuoteIcon />
+        Quote
+      </Button>
+      {onSide && (
+        <>
+          <span className="h-3.5 w-px bg-border" />
+          <Button
+            variant="ghost"
+            size="sm"
+            className={ACTION}
+            aria-label={askInSide.title}
+            title={key(askInSide.id, askInSide.title)}
+            // The side composer takes the selection on success. A
+            // refusal leaves the words selected for another try.
+            onClick={() => onSide(shown.quote())}
+          >
+            <MessagesSquareIcon />
+            Side chat
+          </Button>
+        </>
+      )}
+    </div>
   )
 }
 
-/**
- * What `range` selects in one reply in `within`, as the Markdown a quote
- * of it is; none for a selection over more than one reply, or one whose
- * plain words are right, as within one text.
- */
-export function quoteOf(range: Range, within: Element): string | null {
-  const reply = replyOf(range.startContainer)
-  if (!reply || reply !== replyOf(range.endContainer)) return null
-  const copied = rangeMarkdown(range, within)
-  return copied && unescaped(copied.text)
+/** A selection in one reply in this Pane, for the pill, the menu and
+ * the side chat key. Read its Markdown only when the Person quotes it. */
+export function selectedReply(box: Element | null) {
+  const selection = box?.ownerDocument.getSelection()
+  if (!box || !selection?.rangeCount || selection.isCollapsed) return
+  const live = selection.getRangeAt(0)
+  const reply = replyOf(live.startContainer)
+  if (!reply || !box.contains(reply) || reply.closest("[inert]")) return
+  const range = live.cloneRange()
+  // A triple click on the last paragraph can include a trailing break
+  // outside the reply. Accept that break but never another reply's words.
+  if (!reply.contains(range.endContainer)) {
+    const tail = range.cloneRange()
+    tail.setStartAfter(reply)
+    if (tail.toString().trim()) return
+    range.setEnd(reply, reply.childNodes.length)
+  }
+  const text = selection.toString().trim()
+  if (!text) return
+  return {
+    reply,
+    range,
+    backward: selection.direction === "backward",
+    quote: () => {
+      const copied = rangeMarkdown(range, reply)
+      return copied ? unescaped(copied.text) : text
+    },
+  }
 }
 
 /** A sign Markdown's writer puts a backslash before, for a reader that
@@ -146,7 +190,7 @@ export function unescaped(markdown: string): string {
 }
 
 type Selected = {
-  text: string
+  quote: () => string
   bounds: DOMRect
   selection: DOMRect
   column: DOMRect
@@ -172,22 +216,17 @@ function roomAfter(range: Range): number {
 
 /** A selection inside one reply, while its end is still in view. */
 function selected(box: HTMLElement): Selected | undefined {
-  const selection = window.getSelection()
-  const text = selection?.toString().trim()
-  if (!selection || !text) return undefined
-  const range = selection.getRangeAt(0)
-  const reply = replyOf(range.startContainer)
-  if (!reply || reply !== replyOf(range.endContainer) || !box.contains(reply))
-    return undefined
+  const part = selectedReply(box)
+  if (!part) return undefined
+  const { range, reply, quote, backward } = part
   // A Range is always in document order. Follow the end the Person moved.
-  const backward = selection.direction === "backward"
   const lines = range.getClientRects()
   const end = lines[backward ? 0 : lines.length - 1]
   const bounds = box.getBoundingClientRect()
   if (!end || end.bottom < bounds.top || end.top > bounds.bottom)
     return undefined
   return {
-    text,
+    quote,
     bounds,
     selection: range.getBoundingClientRect(),
     column: reply.getBoundingClientRect(),
@@ -239,7 +278,7 @@ function place(
   if (!fits) {
     const other = document
       .elementsFromPoint(left, top + height / 2)
-      .find((el) => el !== button && el instanceof HTMLButtonElement)
+      .find((el) => !button.contains(el) && el instanceof HTMLButtonElement)
     if (other) {
       const after = other.getBoundingClientRect().right + gap
       if (after <= limit) left = after

@@ -193,6 +193,11 @@ export function CardTabs({
               className={TAB_BUTTON}
               // The focus stays in the tile, as a Deck's names take none.
               onMouseDown={(event) => event.preventDefault()}
+              // Linux pastes on mouseup. Closing the tab would paste
+              // the selection into the composer that takes focus.
+              onMouseUp={(event) => {
+                if (event.button === 1 && closes) event.preventDefault()
+              }}
               onPointerDown={
                 carries ? (event) => onLift(event, entry.id) : undefined
               }

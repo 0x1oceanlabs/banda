@@ -57,6 +57,7 @@ test("a right click in a Thread offers what is under it: a reply, a selection, a
   await expect(menu.getByRole("menuitem")).toHaveText([
     /^Copy/,
     "Quote in reply",
+    /^Ask in side chat/,
     /^Find “.+…” in Thread$/,
     "Search the web",
   ])

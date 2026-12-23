@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest"
 import type { Engine, ProjectId } from "@banda/contract"
+import * as drafts from "./ask-about"
 import { destinationOf } from "./Outcome"
 import { threadArgs } from "./session"
 import { openSide, sideOf } from "./side"
@@ -47,6 +48,59 @@ test("the place sends /side words only to the engine's side chat", async () => {
   expect(send).toHaveBeenCalledTimes(1)
 })
 
+test("the window hands a quote to the side action without asking or sending", () => {
+  const { props, command } = setup()
+  const run = vi.fn()
+  const window = { ...props, writes: undefined, run }
+  const quote = "use `--dry-run`"
+  sideOf(window, {}).onQuote?.(quote)
+  expect(run.mock.calls).toEqual([
+    ["agents.side.open", { project, item: "t", quote }],
+  ])
+  expect(command).not.toHaveBeenCalled()
+  for (const state of [undefined, { sideOf: "t" }])
+    expect(sideOf(window, state).onQuote).toBeUndefined()
+})
+
+function delayedSide() {
+  let finish!: () => void
+  const late = new Promise<{ thread: string }>((resolve) => {
+    finish = () => resolve({ thread: "s" })
+  })
+  return { late, finish }
+}
+
+test("a quote waits for the chosen tab, leaves the discussion in place and never sends", async () => {
+  const { side, props, open, command } = setup()
+  const put = vi.spyOn(drafts, "quoteIn").mockImplementation(() => {})
+  try {
+    await openSide(props.engine, project, "t", "q", open)
+    const target = destinationOf(project, "s")
+    const { late, finish } = delayedSide()
+    command.mockReturnValueOnce(late)
+    side.onQuote?.("old")
+    side.onQuote?.("**chosen**")
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    finish()
+    await late
+    expect(put.mock.calls).toEqual([[project, "s", "**chosen**"]])
+    expect(destinationOf(project, "s")).toBe(target)
+    expect(command.mock.calls.map(([method]) => method)).toEqual([
+      "agents.side_chat",
+      "agents.side_chat",
+      "agents.side_chat",
+    ])
+    command.mockRejectedValueOnce(new Error("offline"))
+    await expect(
+      openSide(props.engine, project, "t", undefined, open, { quote: "retry" })
+    ).rejects.toThrow("offline")
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenCalledTimes(2)
+  } finally {
+    put.mockRestore()
+  }
+})
+
 test("a failed, early or nested /side stays unsent, never a message to the Task", async () => {
   const { command, open, send, told, write, props } = setup()
   command.mockRejectedValueOnce(new Error("not available"))
@@ -85,16 +139,13 @@ test("the open card stays the target and the place can return after drafting", a
 
 test("a late opening cannot redirect the second Question's answer or reopen its tab", async () => {
   const { side, props, open, command } = setup()
-  let first!: () => void
-  const late = new Promise<{ thread: string }>((resolve) => {
-    first = () => resolve({ thread: "s" })
-  })
+  const { late, finish } = delayedSide()
   command.mockReturnValueOnce(late)
   side.onSide?.("", "first")
   // The Task rendered again while the first reply was still on its way.
   sideOf(props, {}).onSide?.("", "second")
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
-  first()
+  finish()
   await late
   expect(open).toHaveBeenCalledTimes(1)
   expect(destinationOf(project, "s")).toEqual({ task: "t", question: "second" })

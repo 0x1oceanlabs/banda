@@ -11,6 +11,7 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import { type FileAt, fileAtOf } from "@banda/ui/components/markdown-file"
 import { webLink } from "@banda/ui/components/markdown-link"
+import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import {
   type Copied,
   copyRich,
@@ -19,7 +20,8 @@ import {
 import { lineText } from "@banda/ui/lib/file-links"
 import { FIELDS, MOD } from "@banda/ui/lib/keys"
 import { rangeMarkdown } from "@banda/ui/lib/markdown-copy"
-import { quoteOf } from "./Quote"
+import { selectedReply } from "./Quote"
+import { askInSide } from "./side"
 import { THIS_COMPUTER, useEditors } from "@banda/ui/lib/outside"
 import {
   AtSignIcon,
@@ -34,6 +36,7 @@ import {
   SquareCodeIcon,
   PencilIcon,
   PlayIcon,
+  MessagesSquareIcon,
   QuoteIcon,
   SearchIcon,
   SquareDashedIcon,
@@ -78,9 +81,8 @@ export type MenuAt =
       /** What Copy puts on the clipboard: a reply's Markdown and HTML,
        * read once Copy is chosen. */
       copy: () => Copied
-      /** What Quote in reply quotes: one reply's Markdown, else the
-       * words. */
-      quote: () => string
+      /** A selection inside one reply can also go to the side chat. */
+      quote?: () => string
     }
   | { kind: "path"; file: FileAt }
   | { kind: "link"; address: string }
@@ -121,7 +123,7 @@ export function menuAt(
       kind: "selection",
       text,
       copy: () => rangeMarkdown(range, thread) ?? { text },
-      quote: () => quoteOf(range, thread) ?? text,
+      quote: selectedReply(thread)?.quote,
     }
   }
   const path = target.closest("a[data-file]")
@@ -156,6 +158,7 @@ export type ThreadActs = {
   /** A closed Task has no composer for a quote or a file. */
   closed?: boolean
   quote: (text: string) => void
+  quoteAside?: (text: string) => void
   find: (words: string) => void
   /** Searches the web in Banda's browser; none where no window does. */
   search?: (words: string) => void
@@ -201,6 +204,7 @@ export function ThreadMenu({
 }
 
 function Items({ at, acts }: { at: MenuAt; acts: ThreadActs }) {
+  const sideKey = useKeyLabel()(askInSide.id)
   // Each act waits for the menu to go: it gives the focus back as it goes,
   // which would undo a quote's, or clear a selection made.
   const later = useAfterMenu()
@@ -212,6 +216,11 @@ function Items({ at, acts }: { at: MenuAt; acts: ThreadActs }) {
       const words = at.text.trim().replace(/\s+/g, " ")
       // A phrase is looked for; a whole passage is only copied or quoted.
       const phrase = words.length <= PHRASE
+      const quoteInto = (put: (text: string) => void) => () => {
+        // Read now: a reply still being written may change under it.
+        const quote = at.quote?.() ?? at.text
+        later(() => put(quote))
+      }
       return (
         <>
           <DropdownMenuItem onClick={() => copyRich(at.copy())}>
@@ -220,15 +229,18 @@ function Items({ at, acts }: { at: MenuAt; acts: ThreadActs }) {
             <DropdownMenuShortcut>{MOD}C</DropdownMenuShortcut>
           </DropdownMenuItem>
           {!acts.closed && (
-            <DropdownMenuItem
-              onClick={() => {
-                // Read now: a reply still written may change under it.
-                const quote = at.quote()
-                later(() => acts.quote(quote))
-              }}
-            >
+            <DropdownMenuItem onClick={quoteInto(acts.quote)}>
               <QuoteIcon />
               Quote in reply
+            </DropdownMenuItem>
+          )}
+          {!acts.closed && at.quote && acts.quoteAside && (
+            <DropdownMenuItem onClick={quoteInto(acts.quoteAside)}>
+              <MessagesSquareIcon />
+              {askInSide.title}
+              {sideKey && (
+                <DropdownMenuShortcut>{sideKey}</DropdownMenuShortcut>
+              )}
             </DropdownMenuItem>
           )}
           {phrase && (
