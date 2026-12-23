@@ -186,8 +186,8 @@ pub struct AppUpdate {
     pub name: String,
     /// The version it runs.
     pub running: String,
-    /// Its widget stays on the bar with nothing to say, as Banda Dev's
-    /// (ADR 0045).
+    /// Its widget stays on the bar with nothing to say, as where it updates
+    /// itself: Check now is there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub always: bool,
     pub phase: AppPhase,

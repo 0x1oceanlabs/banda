@@ -80,16 +80,24 @@ test("Banda's update shows on the bar as it downloads, is ready, or cannot insta
   await expect(failed).toBeHidden()
 })
 
-test("Banda Dev's widget stays on the bar, and Check now asks the engine (ADR 0045, ADR 0137)", async () => {
+test("the widget stays on the bar with nothing to say, and Check now asks the engine (ADR 0045, ADR 0137)", async () => {
   window = await startWindow()
   const { page } = window
   const known = { name: "Banda Dev", running: "0.1.0-dev.101", always: true }
   await cardTask(window)
 
-  // With nothing to say it stands there, quiet.
-  tell(window, { ...known, phase: "none" })
+  // With nothing to say it stands there, quiet, Banda's as Banda Dev's;
+  // a checkout's engine takes none, and it says so.
   const widget = page.locator("[data-update]")
-  await expect(widget).toHaveAccessibleName("Banda Dev is up to date")
+  tell(window, {
+    name: "Banda",
+    running: "0.5811.0",
+    always: true,
+    phase: "none",
+  })
+  await expect(widget).toHaveAccessibleName("Banda's updates are off")
+  tell(window, { ...known, phase: "none" })
+  await expect(widget).toHaveAccessibleName("Banda Dev's updates are off")
   await widget.click()
   const popover = page.locator("[data-slot=popover-content]")
   // Check now is the engine's look: a checkout's takes nothing, and

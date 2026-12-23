@@ -78,6 +78,33 @@ describe("a machine is up to date only on the newest version found", () => {
     expect(rowOf(devbox(), now)).toEqual({ kind: "behind" })
   })
 
+  it("this machine that has not looked, or takes none, is not said to be up to date", () => {
+    const bar = (more: Partial<UpdateState>) => {
+      const machine = devbox({
+        host: undefined,
+        said: { running: "0.1.0-dev.640", ...more },
+      })
+      const row = rowOf(machine, now, undefined, "0.1.0-dev.640")
+      return { row, worst: worstOf(app, [{ machine, row }]) }
+    }
+    const started = bar({})
+    expect(started.row).toEqual({
+      kind: "behind",
+      from: "dev.640",
+      status: "dev.640",
+    })
+    expect(started.worst).toEqual({
+      kind: "quiet",
+      title: "Not checked for updates yet",
+    })
+    expect(bar({ off: 'machine.toml says updates = "off"' }).worst).toEqual({
+      kind: "quiet",
+      title: "Banda Dev's updates are off",
+    })
+    const looked = { looked: now, newest: "0.1.0-dev.640" }
+    expect(bar(looked).worst).toEqual({ kind: "quiet" })
+  })
+
   it("this machine stopped says Stopped, and nothing of what it last said", () => {
     const here = devbox({
       host: undefined,
