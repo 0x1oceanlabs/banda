@@ -26,6 +26,12 @@ export function toldOf(news: readonly Problem[]): Args {
   const more = news.length - 1
   const { fingerprint } = problem
   const where = PLACES[problem.source]
+  // `here`: it broke on this device's machine, whatever Pane is in front.
+  const details = {
+    label: "Details",
+    action: "settings.open",
+    args: { link: problemLink(fingerprint), here: true },
+  }
   return {
     key: "problems",
     kind: "failed",
@@ -42,17 +48,9 @@ export function toldOf(news: readonly Problem[]): Args {
         action: "problems.look-into",
         args: { fingerprint },
       },
-      {
-        label: "Details",
-        action: "settings.open",
-        args: { link: problemLink(fingerprint) },
-      },
+      details,
     ],
-    open: {
-      label: "Details",
-      action: "settings.open",
-      args: { link: problemLink(fingerprint) },
-    },
+    open: details,
     silent: true,
   }
 }
