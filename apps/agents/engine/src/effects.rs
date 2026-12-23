@@ -24,6 +24,7 @@
 //! and asks the Person otherwise.
 
 mod prompting;
+pub mod ran;
 
 use crate::acp::{self, KeptModel, Opened, Session, Steered};
 use crate::between;
@@ -631,6 +632,7 @@ async fn work(
     let (session, opened) = connection
         .session(thread, &folder, &roots, earlier.as_ref(), &kin, banda)
         .await?;
+    harnesses.ran(session.ran(project.id(), Some(thread)));
     // Kept as it opened, before anything of the turn may fail: the next
     // turn goes on in the session and tells it nothing again.
     if let Some((told, text)) = read {

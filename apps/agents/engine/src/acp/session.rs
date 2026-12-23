@@ -3,6 +3,8 @@
 
 use super::*;
 use crate::rules::message::clears_by;
+use banda_harnesses::usage::Ran;
+use banda_kernel::ProjectId;
 
 /// How long a Harness may take to say whether a message joins its turn.
 const STEERING: Duration = Duration::from_secs(30);
@@ -159,6 +161,17 @@ impl Session {
     /// one.
     pub fn kept_in(&self, evidence: &Evidence) -> bool {
         *self.id.0 == *evidence.session()
+    }
+
+    /// What Usage is told as work for `task` runs in it from now on.
+    pub fn ran(&self, project: ProjectId, task: Option<ThreadId>) -> Ran {
+        Ran {
+            account: self.harness().to_owned(),
+            session: self.id.0.to_string(),
+            project,
+            task: task.map(|task| task.to_string()),
+            since: banda_kernel::now_ms(),
+        }
     }
 
     /// The Harness's name, for plain words.

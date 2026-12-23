@@ -268,6 +268,15 @@ PR.
   history keeps the previous calculation until it ages out.
   Repeated records and entries sharing a folder count once. The store
   retains counters and session identifiers, never conversation text.
+  Whose it is (ADR 0216): who starts a session says so with
+  `Harnesses::ran`, the entry, the Project and the Task, at each turn and
+  for the turns from before as a Project opens. `usage/runs.rs` keeps the
+  changes, and a view gives each hour to who had the session then, or
+  reads the hour's ledger where it changed hands within it. A Codex
+  sub-agent's session is its root's. What Banda did not run is its
+  folder's one entry's; in a folder several share it is `outside`, under
+  the first. `by_task: true` parts the rows by Task, for a Person with
+  Write, and `split_sessions` does too.
   Usage opens on **All machines** (ADR 0213). “Usage for” picks one
   machine for all three tabs. Limits with the same Harness and address
   appear once. Without an address they stay separate. Each source keeps

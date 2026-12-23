@@ -1,7 +1,8 @@
 use super::files::{Batch, Cursor};
 use super::journal::{Record, timestamp};
-use super::model::{UsageRead, UsageRow, UsageTokens, UsageTotal};
-use super::{DAY, HOUR, Source, prices};
+use super::model::{UsageRead, UsageRow, UsageTask, UsageTokens, UsageTotal};
+use super::runs::{Known, Run};
+use super::{By, DAY, HOUR, Source, prices, runs};
 use crate::module::Fact;
 use banda_kernel::{Error, ModuleProject, Participant};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -150,6 +151,9 @@ fn put(
 ) -> Result<(), Error> {
     let cursor = serde_json::to_string(&batch.cursor)?;
     let journal = journal(sql, source, path, Some(&cursor))?;
+    if let Some((session, root)) = batch.cursor.root() {
+        runs::root(sql, &digest(provider, session), &digest(provider, root))?;
+    }
     if batch.reset {
         let mut gone =
             sql.prepare_cached("SELECT session,time FROM harnesses_usage_ledger WHERE journal=?1")?;
@@ -235,6 +239,7 @@ fn sum(sql: &Connection, touched: &Touched) -> Result<(), Error> {
         ledger(sql, Some(&session), from, to, |row| {
             let hour = row.time.div_euclid(HOUR) * HOUR;
             *hours.entry((hour, row.source, row.model)).or_default() += &row.total;
+            Ok(())
         })?;
         sql.prepare_cached(
             "DELETE FROM harnesses_usage_hours WHERE session=?1 AND hour>=?2 AND hour<?3",
@@ -284,7 +289,7 @@ fn ledger(
     session: Option<&[u8]>,
     from: i64,
     to: i64,
-    mut each: impl FnMut(Entry),
+    mut each: impl FnMut(Entry) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let range = match session {
         Some(_) => "l.session=?1 AND l.time>=?2-?4 AND l.time<?3+?4",
@@ -323,7 +328,46 @@ fn ledger(
             time: r.get(3)?,
             total: one(&record),
             model: record.model,
-        });
+        })?;
+    }
+    Ok(())
+}
+
+/// The sums of the whole hours from `from` to `to`, each as one entry at
+/// its hour, a session's of one hour in a row.
+fn hours(
+    sql: &Connection,
+    from: i64,
+    to: i64,
+    mut each: impl FnMut(Entry) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let mut query = sql.prepare_cached(
+        "SELECT hour,source,model,session,prompts,requests,input,cache_read,cache_write,output,cost,unpriced
+         FROM harnesses_usage_hours WHERE hour>=?1 AND hour<?2 ORDER BY hour,session",
+    )?;
+    let mut rows = query.query([from, to])?;
+    while let Some(r) = rows.next()? {
+        let n = |i| r.get::<_, i64>(i).map(|n| n as u64);
+        each(Entry {
+            time: r.get(0)?,
+            source: r.get(1)?,
+            model: r.get(2)?,
+            session: r.get(3)?,
+            copy: Vec::new(),
+            total: UsageTotal {
+                tokens: UsageTokens {
+                    input: n(6)?,
+                    cache_read: n(7)?,
+                    cache_write: n(8)?,
+                    output: n(9)?,
+                },
+                sessions: 0,
+                prompts: n(4)?,
+                requests: n(5)?,
+                cost_usd: r.get(10)?,
+                unpriced: n(11)?,
+            },
+        })?;
     }
     Ok(())
 }
@@ -462,7 +506,7 @@ pub(super) async fn prune(project: &ModuleProject, cutoff: i64) -> Result<(), Er
                 "DELETE FROM harnesses_usage_hours WHERE hour<=?1",
                 [cutoff - HOUR],
             )?;
-            Ok(())
+            runs::prune(tx.sql(), cutoff)
         })
         .await
 }
@@ -486,9 +530,10 @@ struct Sum {
     sessions: HashSet<(String, Vec<u8>)>,
 }
 impl Sum {
-    fn add(&mut self, source: &str, session: &[u8], more: &UsageTotal) {
-        self.total += more;
-        self.sessions.insert((source.into(), session.into()));
+    fn add(&mut self, entry: &Entry) {
+        self.total += &entry.total;
+        self.sessions
+            .insert((entry.source.clone(), entry.session.clone()));
     }
     fn finish(mut self) -> UsageTotal {
         self.total.sessions = self.sessions.len() as u64;
@@ -499,7 +544,7 @@ impl Sum {
 // These are equality keys only (ADR 0213). Neither a journal path nor
 // an Account ID can identify a copy. Scope sessions by provider and
 // records by session. Keep 128 bits and send no raw journal IDs.
-fn digest(scope: &str, value: &str) -> [u8; 16] {
+pub(super) fn digest(scope: &str, value: &str) -> [u8; 16] {
     let digest = Sha256::new()
         .chain_update(scope)
         .chain_update([0])
@@ -516,6 +561,8 @@ pub(crate) fn session_key(value: &str) -> bool {
 struct Group {
     day: i64,
     harness: String,
+    outside: bool,
+    task: Option<UsageTask>,
     model: String,
     session: Option<String>,
     record: Option<String>,
@@ -527,98 +574,86 @@ pub(super) fn view(
     sources: &[Source],
     since: i64,
     until: i64,
-    split: Option<&HashSet<String>>,
+    apart: &By,
 ) -> Result<View, Error> {
     let names: BTreeMap<&str, &Source> = sources.iter().map(|s| (s.id.as_str(), s)).collect();
     let mut all = Sum::default();
     let mut by: BTreeMap<Group, Sum> = BTreeMap::new();
-    let mut count = |time: i64, source: &str, model: &str, session: &[u8], record, total: &_| {
-        let Some(entry) = names.get(source) else {
+    let mut count = |entry: &Entry, run: Option<&Run>, record: bool| {
+        let Some(source) = names.get(&*entry.source) else {
             return;
         };
+        let (harness, outside) = match run {
+            Some(run) => (&run.account, false),
+            None => (&source.entries[0].0, source.entries.len() > 1),
+        };
+        let task = run.filter(|_| !matches!(apart, By::Nothing));
+        let session = matches!(apart, By::Session(_));
         let group = Group {
-            day: time.div_euclid(DAY) * DAY,
-            harness: entry.harness.clone(),
-            model: model.into(),
-            session: split.map(|_| URL_SAFE_NO_PAD.encode(session)),
-            record,
+            day: entry.time.div_euclid(DAY) * DAY,
+            harness: harness.clone(),
+            outside,
+            task: task.map(|run| UsageTask {
+                project: run.project.clone(),
+                id: run.task.clone(),
+            }),
+            model: entry.model.clone(),
+            session: session.then(|| URL_SAFE_NO_PAD.encode(&entry.session)),
+            record: record.then(|| URL_SAFE_NO_PAD.encode(&entry.copy)),
         };
-        all.add(source, session, total);
-        by.entry(group).or_default().add(source, session, total);
+        all.add(entry);
+        by.entry(group).or_default().add(entry);
     };
-    if let Some(keys) = split.filter(|keys| !keys.is_empty()) {
-        for key in keys {
-            let session = URL_SAFE_NO_PAD.decode(key).unwrap_or_default();
-            ledger(sql, Some(&session), since, until, |row| {
-                let copy = Some(URL_SAFE_NO_PAD.encode(&row.copy));
-                count(
-                    row.time,
-                    &row.source,
-                    &row.model,
-                    &row.session,
-                    copy,
-                    &row.total,
-                );
+    let mut known = Known::new(sql);
+    // What the ledger alone can tell: of one session or all, from when to
+    // when, and whether by record.
+    let mut looks: Vec<(Option<Vec<u8>>, i64, i64, bool)> = Vec::new();
+    match apart {
+        By::Session(keys) if !keys.is_empty() => {
+            let keys: HashSet<&String> = keys.iter().collect();
+            looks.extend(keys.into_iter().map(|key| {
+                let session = URL_SAFE_NO_PAD.decode(key).unwrap_or_default();
+                (Some(session), since, until, true)
+            }));
+        }
+        _ => {
+            // Whole hours from their sums, and what is left at the ends
+            // from the ledger.
+            let first = (since + HOUR - 1).div_euclid(HOUR) * HOUR;
+            let last = until.div_euclid(HOUR) * HOUR;
+            if first < last {
+                looks.extend([(None, since, first, false), (None, last, until, false)]);
+            } else {
+                looks.push((None, since, until, false));
+            }
+            hours(sql, first, last, |entry| {
+                let (hour, runs) = (entry.time, known.of(&entry.session)?);
+                if runs.change(hour, hour + HOUR) {
+                    let look = (Some(entry.session), hour, hour + HOUR, false);
+                    // One hour is a row for each source and model.
+                    if looks.last() != Some(&look) {
+                        looks.push(look);
+                    }
+                } else {
+                    count(&entry, runs.at(hour), false);
+                }
+                Ok(())
             })?;
         }
-    } else {
-        // Whole hours from their sums, and what is left at the ends from
-        // the ledger.
-        let first = (since + HOUR - 1).div_euclid(HOUR) * HOUR;
-        let last = until.div_euclid(HOUR) * HOUR;
-        let ends = if first < last {
-            [(since, first), (last, until)]
-        } else {
-            [(since, until), (until, until)]
-        };
-        for (from, to) in ends.into_iter().filter(|(from, to)| from < to) {
-            ledger(sql, None, from, to, |row| {
-                count(
-                    row.time,
-                    &row.source,
-                    &row.model,
-                    &row.session,
-                    None,
-                    &row.total,
-                );
-            })?;
-        }
-        let mut query = sql.prepare_cached(
-            "SELECT hour,source,model,session,prompts,requests,input,cache_read,cache_write,output,cost,unpriced
-             FROM harnesses_usage_hours WHERE hour>=?1 AND hour<?2",
-        )?;
-        let mut hours = query.query([first, last])?;
-        while let Some(r) = hours.next()? {
-            let n = |i| r.get::<_, i64>(i).map(|n| n as u64);
-            let total = UsageTotal {
-                tokens: UsageTokens {
-                    input: n(6)?,
-                    cache_read: n(7)?,
-                    cache_write: n(8)?,
-                    output: n(9)?,
-                },
-                sessions: 0,
-                prompts: n(4)?,
-                requests: n(5)?,
-                cost_usd: r.get(10)?,
-                unpriced: n(11)?,
-            };
-            let session: Vec<u8> = r.get(3)?;
-            count(
-                r.get(0)?,
-                r.get_ref(1)?.as_str().unwrap_or_default(),
-                r.get_ref(2)?.as_str().unwrap_or_default(),
-                &session,
-                None,
-                &total,
-            );
-        }
+    }
+    for (session, from, to, record) in looks.into_iter().filter(|(_, from, to, _)| from < to) {
+        ledger(sql, session.as_deref(), from, to, |entry| {
+            count(&entry, known.of(&entry.session)?.at(entry.time), record);
+            Ok(())
+        })?;
     }
     let rows = by
         .into_iter()
         .map(|(group, sum)| UsageRow {
             day: group.day,
             harness: group.harness,
+            outside: group.outside,
+            task: group.task,
             model: group.model,
             session: group.session,
             record: group.record,
@@ -638,12 +673,12 @@ pub(super) fn view(
             Some((at, text)) => (Some(at), serde_json::from_str(&text)?),
             None => (None, vec![]),
         };
-        reads.push(UsageRead {
-            harness: source.harness.clone(),
-            name: source.name.clone(),
+        reads.extend(source.entries.iter().map(|(harness, name)| UsageRead {
+            harness: harness.clone(),
+            name: name.clone(),
             read_at,
-            problems,
-        });
+            problems: problems.clone(),
+        }));
     }
     Ok((all.finish(), rows, reads))
 }
@@ -669,7 +704,7 @@ mod tests {
     }
     fn store() -> Connection {
         let sql = Connection::open_in_memory().unwrap();
-        for step in [TABLES, REREAD_CODEX, HOURS] {
+        for step in [TABLES, REREAD_CODEX, HOURS, runs::RUNS] {
             sql.execute_batch(step).unwrap();
         }
         sql
@@ -677,8 +712,7 @@ mod tests {
     fn source() -> Source {
         Source {
             id: "claude:/j".into(),
-            harness: "claude".into(),
-            name: "Claude".into(),
+            entries: vec![("claude".into(), "Claude".into())],
             root: "/j".into(),
             format: crate::kinds::Journal::Claude,
             provider: "claude",
@@ -722,7 +756,7 @@ mod tests {
         while left() > 0 {
             carry_some(&sql, 0).unwrap();
         }
-        let (total, ..) = view(&sql, &[source()], at - HOUR, at + HOUR, None).unwrap();
+        let (total, ..) = view(&sql, &[source()], at - HOUR, at + HOUR, &By::Nothing).unwrap();
         assert_eq!(total.requests, STEP as u64 + 5);
         assert_eq!(total.tokens.input, 7 * (STEP as u64 + 5));
         let cursor: String = sql
@@ -749,7 +783,7 @@ mod tests {
             put(&sql, "claude:/j", "claude", path, &batch, 0, &mut touched).unwrap();
             sum(&sql, &touched).unwrap();
             let sources = [source()];
-            let count = |since, until| view(&sql, &sources, since, until, None).unwrap().0;
+            let count = |since, until| view(&sql, &sources, since, until, &By::Nothing).unwrap().0;
             let whole = count(first, first + 2 * DAY);
             assert_eq!((whole.requests, whole.tokens.input), (1, input));
             assert_eq!(count(first, first + DAY).requests, 1);
@@ -789,7 +823,7 @@ mod tests {
             let whole = (0..300)
                 .filter(|id| (since..until).contains(&(first + id * 11 * 60_000)))
                 .count();
-            let (total, ..) = view(&sql, &[source()], since, until, None).unwrap();
+            let (total, ..) = view(&sql, &[source()], since, until, &By::Nothing).unwrap();
             assert_eq!(total.requests, whole as u64, "{since} {until}");
         }
         // The file is replaced by one line: the hours it had go.
@@ -798,7 +832,7 @@ mod tests {
         let mut touched = Touched::new();
         put(&sql, "claude:/j", "claude", "/a", &batch, 0, &mut touched).unwrap();
         sum(&sql, &touched).unwrap();
-        let (total, ..) = view(&sql, &[source()], first, first + 9 * DAY, None).unwrap();
+        let (total, ..) = view(&sql, &[source()], first, first + 9 * DAY, &By::Nothing).unwrap();
         assert_eq!(total.requests, 1);
     }
 }

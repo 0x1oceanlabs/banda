@@ -75,7 +75,14 @@ function overlaps(journals: Journal[]) {
 // account that owns each. Floating-point addition may change order.
 function sameGroups(index: UsageRow[], detail: UsageRow[]) {
   const key = (row: UsageRow) =>
-    JSON.stringify([row.session, row.harness, row.day, row.model])
+    JSON.stringify([
+      row.session,
+      row.harness,
+      row.outside,
+      row.task,
+      row.day,
+      row.model,
+    ])
   const groups = new Map<string, UsageRow[]>()
   for (const row of detail) {
     const id = key(row)

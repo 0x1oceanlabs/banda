@@ -12,6 +12,7 @@ use crate::hosts::{Activity, Held};
 use crate::kinds::{CLAUDE, CODEX, GROK, Kind};
 use crate::model::{AccountKind, Icon};
 use crate::shadow;
+use crate::usage::Ran;
 use banda_kernel::{Holes, PersonId, Program, ProjectId, SSH_AGENT, project_env};
 use banda_look::Problem;
 use limits::LimitsEntry;
@@ -551,6 +552,8 @@ pub(crate) struct List {
     /// When each entry's Agents last worked, in this run of the engine
     /// ([`Harnesses::at_work`]).
     pub(crate) work: HashMap<String, Activity>,
+    /// What was said of the sessions Banda ran, until Usage keeps it.
+    ran: Vec<Ran>,
 }
 
 impl List {
@@ -1037,6 +1040,17 @@ impl Harnesses {
     pub(crate) fn usage(&self) -> (Arc<[Harness]>, UsageSettings) {
         let (harnesses, _) = self.followed();
         (harnesses, self.0.lock().unwrap().usage)
+    }
+
+    /// Says which account and Task a session runs for, so Usage counts it
+    /// as theirs. Told at each turn: only a change is kept. Of a session
+    /// from before, with when it began.
+    pub fn ran(&self, ran: Ran) {
+        self.0.lock().unwrap().ran.push(ran);
+    }
+
+    pub(crate) fn said_ran(&self) -> Vec<Ran> {
+        std::mem::take(&mut self.0.lock().unwrap().ran)
     }
 
     /// Entry `id`'s Agents work from now until the returned guard is let

@@ -48,6 +48,11 @@ pub(super) struct Decoder {
 }
 
 impl Decoder {
+    /// Claude Code writes a sub-agent's lines under its root's session.
+    pub fn root(&self) -> Option<(&str, &str)> {
+        self.codex.as_ref()?.root()
+    }
+
     pub fn read(
         &mut self,
         format: Journal,

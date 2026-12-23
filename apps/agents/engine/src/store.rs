@@ -1082,6 +1082,22 @@ pub fn ran_before(
         .optional()?)
 }
 
+/// Which entry each turn begun since `since` ran on, Thread by Thread, in
+/// order. A turn from before turns named their account ran on its
+/// Thread's.
+pub fn ran_since(sql: &Connection, since: i64) -> Result<Vec<(ThreadId, String, i64)>, Error> {
+    let mut statement = sql.prepare(
+        "SELECT t.thread, COALESCE(t.harness, h.harness) AS ran, t.started_at
+         FROM agents_turns t JOIN agents_threads h ON h.id = t.thread
+         WHERE t.started_at >= ?1 AND ran IS NOT NULL
+         ORDER BY t.thread, t.started_at",
+    )?;
+    let rows = statement.query_map(params![since], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// How much the Project's Threads use each account they ran on: its
 /// Threads now, not archived, its latest turn, and its turns begun since
 /// `since` (ADR 0093, decision 6). A turn from before turns named their

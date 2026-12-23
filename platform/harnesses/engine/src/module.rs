@@ -23,7 +23,7 @@ use crate::github::{self, GithubToken};
 use crate::limits::Reader;
 use crate::model::{HarnessView, Limits, LimitsLook};
 use crate::setup::Setup;
-use crate::usage::UsageNow;
+use crate::usage::{By, UsageNow};
 use crate::{FILE, Harnesses, Warned};
 use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, PersonId, Refusal, Right, Scope, Stream,
@@ -344,6 +344,10 @@ struct AskUsage {
     #[serde(default)]
     #[ts(optional)]
     split_sessions: Option<Vec<String>>,
+    /// Rows by Task too, as split_sessions has them. Person with Write.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    by_task: bool,
 }
 
 /// The limits as last read, at the machine's log's position `at`: a
@@ -391,6 +395,7 @@ impl Module for HarnessesModule {
             crate::usage::REREAD_CODEX,
             crate::accounts::ahead::TABLE,
             crate::usage::HOURS,
+            crate::usage::RUNS,
         ]
     }
 
@@ -658,21 +663,28 @@ impl HarnessesModule {
                 "Usage needs an interval of at most 90 days within the last 92 days.",
             ));
         }
-        let split = args.split_sessions;
-        if let Some(keys) = &split {
+        let by = match args.split_sessions {
+            Some(keys) => By::Session(keys),
+            None if args.by_task => By::Task,
+            None => By::Nothing,
+        };
+        let detailed = !matches!(by, By::Nothing);
+        if detailed {
             if call.person().is_none() {
                 return Err(Refusal::forbidden(
-                    "Only a Person can combine Usage across machines.",
+                    "Only a Person can ask for Usage by session or Task.",
                 ));
             }
             call.allowed(Right::Write).await?;
-            if !keys.iter().all(|key| crate::usage::session_key(key)) {
-                return Err(Refusal::invalid("Use the session keys from Usage."));
-            }
         }
-        let read = args.read && (split.is_some() || !only_reads(&call).await);
+        if let By::Session(keys) = &by
+            && !keys.iter().all(|key| crate::usage::session_key(key))
+        {
+            return Err(Refusal::invalid("Use the session keys from Usage."));
+        }
+        let read = args.read && (detailed || !only_reads(&call).await);
         self.usage
-            .now(call.project(), since, until, split, read)
+            .now(call.project(), since, until, by, read)
             .await
             .map_err(Into::into)
     }

@@ -10,6 +10,8 @@ pub(super) struct Codex {
     model: Option<String>,
     totals: Option<Tokens>,
     session: String,
+    /// The session whose sub-agent this one is.
+    root: Option<String>,
     /// The turn under way already counted its prompt, or was an Agent's.
     prompted: bool,
     /// The current turn has per-response usage. Its context snapshots
@@ -22,6 +24,10 @@ pub(super) struct Codex {
 }
 
 impl Codex {
+    pub fn root(&self) -> Option<(&str, &str)> {
+        Some((&self.session, self.root.as_deref()?))
+    }
+
     pub fn read(&mut self, value: &Value, offset: u64) -> Option<Record> {
         let payload = &value["payload"];
         if value["type"] == "session_meta" && self.session.is_empty() {
@@ -37,6 +43,16 @@ impl Codex {
                 .or_else(|| payload["session_id"].as_str())
                 .unwrap_or("")
                 .into();
+            // Older Codex names the parent alone.
+            self.root = [
+                &payload["session_id"],
+                &payload["parent_thread_id"],
+                &payload["source"]["subagent"]["thread_spawn"]["parent_thread_id"],
+            ]
+            .into_iter()
+            .filter_map(Value::as_str)
+            .find(|root| *root != self.session)
+            .map(str::to_owned);
         }
         if value["type"] == "turn_context" {
             self.start_turn();

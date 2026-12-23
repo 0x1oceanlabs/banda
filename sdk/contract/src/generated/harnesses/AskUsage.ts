@@ -6,4 +6,8 @@
  * key. With keys, return records of just those sessions, one row per
  * record. Omit for the ordinary daily totals. Person with Write.
  */
-export type AskUsage = { since?: number, until?: number, read?: boolean, split_sessions?: Array<string>, };
+export type AskUsage = { since?: number, until?: number, read?: boolean, split_sessions?: Array<string>, 
+/**
+ * Rows by Task too, as split_sessions has them. Person with Write.
+ */
+by_task?: boolean, };

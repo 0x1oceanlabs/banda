@@ -112,8 +112,8 @@ async fn journals_are_counted_once_across_copies_aliases_reads_and_restarts() {
     assert_eq!(first["total"]["sessions"], 2);
     assert_eq!(
         first["reads"].as_array().unwrap().len(),
-        2,
-        "same root has one owner"
+        3,
+        "each entry of a shared folder says when it was read"
     );
     assert_eq!(first["total"]["unpriced"], 0);
     assert_eq!(usage(&kernel, owner, true).await["total"], first["total"]);
@@ -472,4 +472,139 @@ async fn copies_share_opaque_keys_but_their_continuations_are_distinct() {
     assert_eq!(keys[0].1, keys[1].1);
     assert_ne!(keys[0].2, keys[1].2);
     assert_ne!(keys[0].1, keys[0].2);
+}
+
+/// Two accounts of one Harness can keep one folder of journals. What Banda
+/// ran is the account's and the Task's it ran for, from the moment the
+/// session changed hands, and a sub-agent's is its root's. The rest is
+/// nobody's by name, and known later, it is counted right with no reading.
+#[tokio::test]
+async fn a_shared_folders_usage_is_the_accounts_and_tasks_that_ran_it() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    setup(root, true);
+    let owner = PersonId::new();
+    let harnesses = Harnesses::load(&root.join("harnesses.toml")).unwrap();
+    let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
+        .machine(root.join("machine"))
+        .module(HarnessesModule::new(harnesses.clone()))
+        .open()
+        .await
+        .unwrap();
+    // Inside one hour, so the ledger tells the two sides of the change.
+    let hour = (banda_kernel::now_ms() / 3_600_000 - 2) * 3_600_000;
+    let at = |minute: i64| hour + minute * 60_000;
+    let path = root.join("claude/projects/p/one.jsonl");
+    append(&path, &claude("first", at(10), 1));
+    append(&path, &claude("second", at(40), 20));
+    let mut outside = claude("outside", at(20), 300);
+    outside["sessionId"] = json!("a-terminals");
+    append(&path, &outside);
+    let codex_file = |name: &str, meta: Value, input: u64| {
+        let path = root.join(format!("codex/sessions/2026/{name}.jsonl"));
+        append(
+            &path,
+            &json!({"type":"session_meta","timestamp":stamp(at(0)),"payload":meta}),
+        );
+        append(
+            &path,
+            &json!({"type":"token_usage_record","timestamp":stamp(at(30)),
+            "payload":{"response_id":name,"usage":{"input_tokens":input,"output_tokens":1}}}),
+        );
+    };
+    codex_file("root", json!({"id":"root","session_id":"root"}), 4000);
+    codex_file("sub", json!({"id":"sub","session_id":"root"}), 50000);
+
+    let project = banda_kernel::ProjectId::new();
+    let ran = |account: &str, session: &str, task: &str, since: i64| {
+        harnesses.ran(banda_harnesses::usage::Ran {
+            account: account.into(),
+            session: session.into(),
+            project,
+            task: Some(task.into()),
+            since,
+        });
+    };
+    let inputs = |answer: &Value| {
+        let mut rows: Vec<(String, String, bool, u64)> = (answer["rows"].as_array().unwrap())
+            .iter()
+            .map(|row| {
+                (
+                    row["harness"].as_str().unwrap().into(),
+                    row["task"]["id"].as_str().unwrap_or("").into(),
+                    row["outside"] == true,
+                    row["total"]["tokens"]["input"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+        rows.sort();
+        rows
+    };
+    let ask = async |args: Value| {
+        kernel
+            .call(
+                Participant::Person(owner),
+                "harnesses.usage",
+                None,
+                None,
+                args,
+            )
+            .await
+            .unwrap()
+    };
+    let row = |harness: &str, task: &str, outside, input| {
+        (harness.to_owned(), task.to_owned(), outside, input)
+    };
+
+    // Nothing is known yet: the folder's two entries are not told apart,
+    // Codex's is alone in its own.
+    let first = ask(json!({"read":true})).await;
+    assert_eq!(
+        inputs(&first),
+        [row("claude", "", true, 321), row("codex", "", false, 54000)]
+    );
+    assert_eq!(first["reads"].as_array().unwrap().len(), 3);
+
+    ran("alias", "claude-session", "t1", at(35));
+    ran("claude", "claude-session", "t1", at(5));
+    ran("codex", "root", "t2", at(1));
+    // Said again at each turn, it is no change.
+    ran("codex", "root", "t2", at(25));
+    let told = ask(json!({"read":true})).await;
+    assert_eq!(
+        inputs(&told),
+        [
+            row("alias", "", false, 20),
+            row("claude", "", false, 1),
+            row("claude", "", true, 300),
+            row("codex", "", false, 54000),
+        ]
+    );
+    assert_eq!(told["total"], first["total"]);
+    let tasks = [
+        row("alias", "t1", false, 20),
+        row("claude", "", true, 300),
+        row("claude", "t1", false, 1),
+        row("codex", "t2", false, 54000),
+    ];
+    let by_task = ask(json!({"by_task":true})).await;
+    assert_eq!(inputs(&by_task), tasks);
+    let of = by_task["rows"].as_array().unwrap().iter();
+    assert!(
+        of.filter_map(|row| row.get("task"))
+            .all(|task| task["project"] == json!(project))
+    );
+
+    // By session, and by its records.
+    let index = ask(json!({"split_sessions":[]})).await;
+    assert_eq!(index["total"], first["total"]);
+    let key = (index["rows"].as_array().unwrap().iter())
+        .find(|row| row["harness"] == "alias")
+        .unwrap()["session"]
+        .clone();
+    let records = ask(json!({"split_sessions":[key]})).await;
+    assert_eq!(
+        inputs(&records),
+        [row("alias", "t1", false, 20), row("claude", "t1", false, 1)]
+    );
 }
