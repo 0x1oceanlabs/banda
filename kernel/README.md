@@ -215,8 +215,13 @@ The kernel holds only what every module needs, and it names no module.
   through a listener its `app.toml` declares, with the part and the kinds
   (`[needs.listens.<name>]`, `ModuleProject::hears`), and the kernel
   refuses one it does not declare, so who hears whom is read in the
-  manifests (ADR 0082, decisions 2 and 5). Reading the log is not held so
-  yet (#1928). Of the machine's log, one who only reads is told what its
+  manifests (ADR 0082, decisions 2 and 5). One listener names no part: it
+  says `published = true` and hears what the Apps installed from a folder
+  publish, each fact only while its App is on in that Project and
+  publishes it at the version it was written with, which the kernel reads
+  as it gives it (ADR 0217). `ModuleProject::published` names those facts;
+  a part of the build publishes none so, and the machine's log is not
+  heard so. Reading the log is not held so yet (#1928). Of the machine's log, one who only reads is told what its
   `app.toml` gives readers: facts by their kinds, or by the field that
   names the reader's device (`[readers]`), and with no such table none.
   A fact that names a Person in the field an `app.toml`'s `[own]` says is

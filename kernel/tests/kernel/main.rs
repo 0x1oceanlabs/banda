@@ -564,6 +564,7 @@ impl Module for Hears {
         nothing = { from = "notes", kinds = ["added"] }
         added = { from = "notes", kinds = ["added"] }
         panes = { from = "desk", kinds = ["opened"] }
+        published = { published = true }
         "#
     }
 

@@ -501,6 +501,33 @@ fn no_app_names_another() {
     falls(naming(&apps()), &[], "what names an App");
 }
 
+/// The parts that hear what any installed App publishes, `published = true`
+/// in an `app.toml` (ADR 0217, the one exception to ADR 0082's decisions 2
+/// and 5): the Agents' alone, whose Tasks wait on it. Each other part names
+/// the part it hears. A list that only falls.
+// list: hears-what-is-published
+const HEARS_PUBLISHED: &[&str] = &["agents"];
+
+#[test]
+fn only_the_agents_hear_what_any_app_publishes() {
+    let hears = |folder: &PathBuf| {
+        let text = std::fs::read_to_string(folder.join("app.toml")).unwrap();
+        let read: toml::Table = text.parse().unwrap();
+        let listens = read.get("needs").and_then(|needs| needs.get("listens"));
+        (listens.and_then(|listens| listens.as_table()))
+            .is_some_and(|all| all.values().any(|one| one.get("published").is_some()))
+    };
+    let found: Vec<String> = modules()
+        .iter()
+        .filter(|m| hears(m))
+        .map(|m| id(m))
+        .collect();
+    assert!(
+        found.iter().all(|name| HEARS_PUBLISHED.contains(&&**name)),
+        "{found:?} hear what is published: name the part each hears in its [needs.listens]"
+    );
+}
+
 #[test]
 fn the_count_sees_each_way_code_names_an_app_and_no_comment_nor_test() {
     let names = |code, app, but: &[&str]| names(&cut::code(code), app, but);
@@ -1418,7 +1445,7 @@ fn fields(code: &str, header: &str) -> usize {
 // list: kernel-module-methods
 const MODULE_METHODS: usize = 26;
 // list: kernel-module-project-methods
-const MODULE_PROJECT_METHODS: usize = 49;
+const MODULE_PROJECT_METHODS: usize = 50;
 // list: kernel-call-fields
 const CALL_FIELDS: usize = 12;
 // list: kernel-caller-fields
@@ -1554,7 +1581,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/ids", 10),
     ("kernel/src/kernel", 37),
     ("kernel/src/lib", 30),
-    ("kernel/src/listens", 3),
+    ("kernel/src/listens", 5),
     ("kernel/src/members", 17),
     ("kernel/src/methods", 52),
     ("kernel/src/module", 32),

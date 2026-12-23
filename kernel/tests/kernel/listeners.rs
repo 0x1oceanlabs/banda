@@ -920,3 +920,182 @@ async fn a_project_removed_as_a_call_reaches_it_goes_once_what_the_call_brought_
     let after = give(kernel.clone()).await.unwrap_err();
     assert_eq!(after.code, Code::NotFound);
 }
+
+/// An App installed from a folder, whose manifest says what it publishes.
+/// `say` writes the fact it is given: its kind, its version, its text.
+#[derive(Clone)]
+struct Shelf(&'static str);
+
+/// A fact at a version said by hand, as an App's is.
+struct At(String, u32, Value);
+
+impl banda_kernel::Declared for At {
+    fn declared(self) -> Result<(String, u32, Value), Error> {
+        Ok((self.0, self.1, self.2))
+    }
+}
+
+#[async_trait::async_trait]
+impl Module for Shelf {
+    fn name(&self) -> &'static str {
+        "shelf"
+    }
+
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, _: &str) -> Option<Right> {
+        Some(Right::Write)
+    }
+
+    fn kind(&self, _: &str) -> Option<Kind> {
+        Some(Kind::Command)
+    }
+
+    async fn call(&self, call: Call, _: &str, params: Value) -> Result<Value, Refusal> {
+        let author = call.participant();
+        call.command(move |tx| {
+            let kind = params["kind"].as_str().unwrap().to_owned();
+            let version = params["version"].as_u64().unwrap() as u32;
+            let fact = At(kind, version, json!({ "text": params["text"] }));
+            tx.say(fact, None, author)?;
+            Ok(Value::Null)
+        })
+        .await
+    }
+}
+
+const WANTED: &str = r#"
+[publishes]
+"wanted@1" = "Someone put an item on the list."
+"#;
+
+fn shelf(version: &str) -> App {
+    App {
+        id: "shelf".to_owned(),
+        version: version.to_owned(),
+        api: 1,
+    }
+}
+
+/// A listener that says `published` hears what the installed Apps publish,
+/// at the version they publish it, while they are on, and nothing else
+/// (ADR 0217).
+#[tokio::test]
+async fn a_listener_of_what_is_published_hears_the_apps_that_are_on_and_no_part_of_the_build() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let person = Participant::Person(owner);
+    let (hears, registry) = (Hears::default(), Registry::new());
+    let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
+        .module(Notes::default())
+        .module(hears.clone())
+        .added(Shelf(WANTED), shelf("1"))
+        .registry(registry.clone())
+        .open()
+        .await
+        .unwrap();
+    let project = create(&kernel, owner, "Work").await;
+    let module = opened_in(&hears).await;
+    let say = |kind: &'static str, version: u32, text: &'static str| {
+        let params = json!({ "kind": kind, "version": version, "text": text });
+        let id = Some(CommandId::new());
+        let said = kernel.call(person, "shelf.say", Some(project.id), id, params);
+        async { said.await.unwrap() }
+    };
+    let named = |about: &str| {
+        std::collections::BTreeMap::from([("shelf.wanted@1".to_owned(), about.to_owned())])
+    };
+    assert_eq!(
+        module.published(),
+        named("Someone put an item on the list.")
+    );
+
+    let filter = module.hears("published").unwrap();
+    assert_eq!(filter, EventFilter::default(), "it names no App");
+    let mut heard = module.listen("published", filter.clone()).await.unwrap();
+    // A part of the build's, one not published, and one of a version that
+    // is not published: none is heard, each before one that is.
+    add(&kernel, person, &project, "a note").await.unwrap();
+    say("kept", 1, "not published").await;
+    say("wanted", 2, "of another major").await;
+    say("wanted", 1, "milk").await;
+    let milk = heard.next().await.unwrap().unwrap();
+    assert_eq!(copied_text(&milk), "milk");
+    assert_eq!((&*milk.module, &*milk.kind), ("shelf", "wanted"));
+    heard.ack_through(milk.seq).await.unwrap();
+
+    // What waits in the log is judged as it is given too: by the App put in
+    // its place, which publishes another major.
+    say("wanted", 1, "bread").await;
+    drop(heard);
+    let next = Shelf("[publishes]\n\"wanted@2\" = \"The same, with who.\"");
+    assert_eq!(registry.add(next, shelf("2")).await.unwrap(), []);
+    say("wanted", 2, "salt").await;
+    let mut heard = module.listen("published", filter.clone()).await.unwrap();
+    let salt = heard.next().await.unwrap().unwrap();
+    assert_eq!(copied_text(&salt), "salt");
+    heard.ack_through(salt.seq).await.unwrap();
+
+    // Taken away, it publishes nothing; put back, it is heard again, live.
+    say("wanted", 2, "never heard").await;
+    registry.remove("shelf").await.unwrap();
+    assert!(module.published().is_empty());
+    let next = tokio::spawn(async move { heard.next().await });
+    add(&kernel, person, &project, "a note").await.unwrap();
+    assert!(module.reacted(Duration::from_secs(5)).await);
+    registry.add(Shelf(WANTED), shelf("3")).await.unwrap();
+    say("wanted", 1, "tea").await;
+    let tea = next.await.unwrap().unwrap().unwrap();
+    assert_eq!(copied_text(&tea), "tea");
+}
+
+/// Who may hear so, and who may say it publishes: a listener that says it
+/// and nothing beside, in a Project alone; an App alone.
+#[tokio::test]
+async fn what_is_published_is_heard_in_a_project_alone_and_said_by_an_app_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let open = |module: Shelf| {
+        let data = root.path().join(".data");
+        Kernel::builder(root.path(), data, owner)
+            .module(module)
+            .open()
+    };
+    let why = |opened: Result<Arc<Kernel>, Error>| match opened {
+        Err(Error::Refused(refusal)) => refusal.message,
+        Err(error) => panic!("{error}"),
+        Ok(_) => panic!("it opened"),
+    };
+    let said = why(open(Shelf(WANTED)).await);
+    assert!(said.starts_with("shelf is a part of Banda's"), "{said}");
+
+    let hears = Hears::default();
+    let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
+        .module(Notes::default())
+        .module(hears.clone())
+        .open()
+        .await
+        .unwrap();
+    create(&kernel, owner, "Work").await;
+    let module = opened_in(&hears).await;
+    let all = EventFilter::default;
+    let machine = module.listen_to_machine("published", all()).await;
+    assert!(refused(machine.map(drop), Code::Forbidden));
+    // One that hears a part of the build asks for no more by asking for all,
+    // and one that says `published` names no part.
+    let undeclared = module.listen("copies", all()).await;
+    assert!(refused(undeclared.map(drop), Code::Invalid));
+    let notes = EventFilter {
+        module: Some("notes".into()),
+        kinds: Some(vec!["added".into()]),
+        ..all()
+    };
+    let named = module.listen("published", notes).await;
+    assert!(refused(named.map(drop), Code::Forbidden));
+}
