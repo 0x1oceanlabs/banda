@@ -9,6 +9,8 @@ import {
   Lost,
   notDone,
   outcome,
+  PING,
+  type Ping,
   PROTOCOL,
   Refused,
   Unreachable,
@@ -781,10 +783,10 @@ const pong = (socket: Socket) => {
 }
 
 /** Another machine's engine, pinged each second. */
-const pinged = () =>
+const pinged = (ping: Ping = { every: 1_000, quiet: 60_000, within: 500 }) =>
   new Engine(address, {
     unreachable: () => new Unreachable("arc", "arc is away"),
-    ping: { every: 1_000, quiet: 60_000, within: 500 },
+    ping,
   })
 
 test("a connection that says nothing for two pings is let go and another made: stale until heard, a read goes again, what it follows goes on from its last event, and an act goes no more", async () => {
@@ -1018,4 +1020,210 @@ test("an act that asked first and heard nothing in time ends no connection, and 
   expect([plain.stale, plain.status.state]).toEqual([false, "open"])
   expect(Socket.made).toHaveLength(2)
   plain.close()
+})
+
+/** One pinged as a window does, open, its first ping answered. */
+async function shownAgain() {
+  const engine = pinged(PING)
+  await flush()
+  const [socket] = Socket.made
+  // A dead road never says the connection closed.
+  socket.close = () => {}
+  socket.welcome()
+  pong(socket)
+  return { engine, socket }
+}
+
+test("checked as its page is shown again, a silent connection is let go in 3 s, not 45, and another made; a read on its way goes again (#4471)", async () => {
+  const { engine } = await shownAgain()
+  await vi.advanceTimersByTimeAsync(PING.quiet)
+  const read = engine.call("projects.list", {})
+  await flush()
+  engine.check()
+  await vi.advanceTimersByTimeAsync(PING.within - 1)
+  expect([engine.stale, Socket.made.length]).toEqual([false, 1])
+  await vi.advanceTimersByTimeAsync(1)
+  expect([engine.stale, engine.status.state]).toEqual([true, "lost"])
+  await vi.advanceTimersByTimeAsync(250)
+  const second = Socket.made[1]
+  second.welcome()
+  await flush()
+  expect(engine.stale).toBe(false)
+  const asked = second.sent.find(({ method }) => method === "projects.list")!
+  second.say({ type: "result", id: asked.id, ok: [] })
+  await expect(read).resolves.toEqual([])
+  engine.close()
+})
+
+test("checked, a connection heard a moment ago or that answers stays as it is, and one stale already is let go at once", async () => {
+  const { engine, socket } = await shownAgain()
+  const pings = () => socket.sent.filter(({ type }) => type === "ping").length
+  engine.check()
+  await flush()
+  expect(pings()).toBe(1)
+  await vi.advanceTimersByTimeAsync(PING.quiet)
+  engine.check()
+  engine.check()
+  await flush()
+  expect(pings()).toBe(2)
+  pong(socket)
+  await vi.advanceTimersByTimeAsync(PING.within)
+  expect([engine.stale, engine.status.state]).toEqual([false, "open"])
+
+  // An act that asked first found it stale; its connection stood.
+  await vi.advanceTimersByTimeAsync(PING.quiet)
+  const act = expect(
+    engine.command("agents.send", { text: "hi" }, "project")
+  ).rejects.toMatchObject({ may_have_run: false })
+  await vi.advanceTimersByTimeAsync(PING.within)
+  await act
+  expect([engine.stale, engine.status.state]).toEqual([true, "open"])
+  engine.check()
+  await flush()
+  expect(engine.status.state).toBe("lost")
+  engine.close()
+})
+
+test("checked, a large answer that was cut off once is not cut off again", async () => {
+  const { engine } = await shownAgain()
+  await vi.advanceTimersByTimeAsync(PING.quiet)
+  const read = engine.call("projects.list", {})
+  await flush()
+  engine.check()
+  await vi.advanceTimersByTimeAsync(PING.within + 250)
+  const second = Socket.made[1]
+  second.welcome()
+  await vi.advanceTimersByTimeAsync(PING.quiet)
+  engine.check()
+  await vi.advanceTimersByTimeAsync(PING.within)
+  expect([engine.stale, engine.status.state]).toEqual([false, "open"])
+  const asked = second.sent.find(({ method }) => method === "projects.list")!
+  second.say({ type: "result", id: asked.id, ok: [] })
+  await expect(read).resolves.toEqual([])
+  engine.close()
+})
+
+test("checked, a connection with an act on its way is left to its pings, but one stale is let go whatever was cut off before", async () => {
+  const { engine } = await shownAgain()
+  const read = engine.call("projects.list", {}).catch(() => undefined)
+  await vi.advanceTimersByTimeAsync(PING.quiet - 1)
+  const act = expect(
+    engine.command("agents.send", { text: "hi" }, "project")
+  ).rejects.toMatchObject({ may_have_run: true })
+  await vi.advanceTimersByTimeAsync(PING.quiet)
+  engine.check()
+  await vi.advanceTimersByTimeAsync(PING.within)
+  expect([engine.stale, engine.status.state]).toEqual([false, "open"])
+  // Its pings find it silent, and it is let go; the next dies too.
+  await vi.advanceTimersByTimeAsync(PING.every * 3)
+  await act
+  const second = Socket.made[1]
+  second.close = () => {}
+  second.welcome()
+  await vi.advanceTimersByTimeAsync(PING.every * 3)
+  expect([engine.stale, engine.status.state]).toEqual([true, "open"])
+  engine.check()
+  await vi.advanceTimersByTimeAsync(250)
+  expect(Socket.made).toHaveLength(3)
+  engine.close()
+  await read
+})
+
+test("checked, a dial that hangs begins again once it is 5 s old, stale until heard, and a younger one is left; a road that moved begins it again at any age", async () => {
+  const engine = new Engine(address, { ping: PING })
+  await flush()
+  await vi.advanceTimersByTimeAsync(PING.quiet - 1)
+  engine.check()
+  await flush()
+  expect(Socket.made).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(engine.stale).toBe(false)
+  engine.check()
+  await flush()
+  expect(Socket.made).toHaveLength(2)
+  expect(engine.stale).toBe(true)
+  engine.check()
+  await flush()
+  expect(Socket.made).toHaveLength(2)
+  engine.anew()
+  await flush()
+  expect(Socket.made).toHaveLength(3)
+  // The last one is the connection, whatever the others say.
+  Socket.made[1].welcome()
+  expect(engine.status.state).toBe("connecting")
+  Socket.made[2].welcome()
+  expect([engine.stale, engine.status.state]).toEqual([false, "open"])
+  engine.close()
+})
+
+test("checked again after a sleep, the connection made in place of a dead one is asked too, before its pings turn", async () => {
+  const { engine } = await shownAgain()
+  await vi.advanceTimersByTimeAsync(PING.quiet)
+  engine.check()
+  await vi.advanceTimersByTimeAsync(PING.within + 250)
+  const second = Socket.made[1]
+  second.close = () => {}
+  second.welcome()
+  pong(second)
+  // Its pings sleep with the machine; the clock goes on.
+  vi.setSystemTime(Date.now() + 600_000)
+  engine.check()
+  await vi.advanceTimersByTimeAsync(PING.within)
+  expect([engine.stale, engine.status.state]).toEqual([true, "lost"])
+  await vi.advanceTimersByTimeAsync(250)
+  expect(Socket.made).toHaveLength(3)
+  engine.close()
+})
+
+test("checked after a sleep, a large act that was answered holds a dead connection no more", async () => {
+  const { engine, socket } = await shownAgain()
+  const text = "a".repeat(200_000)
+  const act = engine.command("agents.send", { text }, "project")
+  await flush()
+  const sent = socket.sent.find(({ method }) => method === "agents.send")!
+  socket.say({ type: "result", id: sent.id, ok: null })
+  await act
+  vi.setSystemTime(Date.now() + 600_000)
+  engine.check()
+  await vi.advanceTimersByTimeAsync(PING.within)
+  expect([engine.stale, engine.status.state]).toEqual([true, "lost"])
+  engine.close()
+})
+
+test("checked after a sleep, an act on its way is left to the pings, as its answer may still come", async () => {
+  const { engine, socket } = await shownAgain()
+  const act = engine.command("agents.send", { text: "hi" }, "project")
+  await flush()
+  const sent = socket.sent.find(({ method }) => method === "agents.send")!
+  vi.setSystemTime(Date.now() + 60_000)
+  engine.check()
+  await vi.advanceTimersByTimeAsync(PING.within * 2)
+  expect([engine.stale, engine.status.state]).toEqual([false, "open"])
+  socket.say({ type: "result", id: sent.id, ok: null })
+  await act
+  engine.close()
+})
+
+test("checked, a commit on its way is left to the pings", async () => {
+  const { engine, socket } = await shownAgain()
+  const ended = vi.fn()
+  engine.stream("project", "git.act", {} as never, () => {}, ended)
+  await flush()
+  expect(socket.sent.at(-1)).toMatchObject({ method: "git.act" })
+  await vi.advanceTimersByTimeAsync(PING.quiet)
+  engine.check()
+  await vi.advanceTimersByTimeAsync(PING.within)
+  expect([engine.stale, engine.status.state]).toEqual([false, "open"])
+  expect(ended).not.toHaveBeenCalled()
+  engine.close()
+})
+
+test("checked, an engine that still starts is left to its dial", async () => {
+  const engine = new Engine(address, { ping: PING, staleOnLoss: true })
+  await flush()
+  await vi.advanceTimersByTimeAsync(PING.every)
+  engine.check()
+  await flush()
+  expect([engine.stale, Socket.made.length]).toEqual([false, 1])
+  engine.close()
 })

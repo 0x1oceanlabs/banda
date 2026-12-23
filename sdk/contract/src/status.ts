@@ -94,7 +94,8 @@ export type Ping = {
   /** How often it pings while open: two pings in a row heard nothing
    * after, and the engine is stale and its connection let go. */
   every: number
-  /** How long the engine may say nothing before an act asks it first. */
+  /** How long the engine may say nothing before an act, or a page shown
+   * again (`Engine.check`), asks it first. */
   quiet: number
   /** How long that asking waits for any answer before the engine is
    * stale. */
@@ -104,3 +105,15 @@ export type Ping = {
 /** As a window asks another machine's engine: a ping every 15 s; an act
  * after 5 s of quiet asks first, and hears an answer in 3 s or fails. */
 export const PING: Ping = { every: 15_000, quiet: 5_000, within: 3_000 }
+
+/** Pings in a row that heard nothing after them, and the engine is stale
+ * and its connection let go. */
+export const MISSED = 2
+/** The most doublings of `MISSED` for an open connection (`Engine.#pingEach`). */
+export const DOUBLED = 2
+/** The most for a read cut off before: enough for 16 MiB, the most one
+ * answers, on a slow link (`SLOW`). */
+export const READ_DOUBLED = 4
+/** A slow link's bytes a ms: a large frame on its way out, as a picture
+ * sent, holds the ping behind it that long. */
+export const SLOW = 50

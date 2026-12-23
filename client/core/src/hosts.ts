@@ -615,12 +615,12 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       if (status.state === "open") this.#sendWaiting()
     })
     const stale = engine?.watchStale(() => this.#judgeHere())
-    // Shown again, this machine's engine and each of a host live try at
-    // once, not after their wait; one away stays so (#4457).
+    // Shown again, this machine's engine and each of a host live are
+    // checked (`Engine.check`); one away stays so (#4457, #4471).
     const shown = this.#device.shown?.(() => {
-      engine?.wake()
+      engine?.check()
       for (const host of this.#told)
-        if (host.state === "live") this.#engines.get(host.name)?.wake()
+        if (host.state === "live") this.#engines.get(host.name)?.check()
     })
     return () => {
       shown?.()
