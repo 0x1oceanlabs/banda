@@ -592,34 +592,14 @@ impl Client {
     /// subscription this returns. A refusal comes as a `result` of it.
     /// With `view`, its caller reads what it follows again on a `resync`,
     /// which the engine sends rather than every event far behind (#4826).
+    /// With `passed`, it is told where the log stands once it caught up.
     pub async fn subscribe(
         &mut self,
         project: ProjectId,
         after: i64,
         filter: EventFilter,
         view: bool,
-    ) -> Result<u64, Failure> {
-        // It decodes each frame strictly: it is told no `passed`.
-        self.subscribes(project, after, filter, (view, false)).await
-    }
-
-    /// As [`Client::subscribe`], and told where the log stands once it
-    /// caught up (`passed`): where a page of the log ends.
-    pub(crate) async fn pages(
-        &mut self,
-        project: ProjectId,
-        after: i64,
-        filter: EventFilter,
-    ) -> Result<u64, Failure> {
-        self.subscribes(project, after, filter, (false, true)).await
-    }
-
-    async fn subscribes(
-        &mut self,
-        project: ProjectId,
-        after: i64,
-        filter: EventFilter,
-        (view, passed): (bool, bool),
+        passed: bool,
     ) -> Result<u64, Failure> {
         let id = self.next_id();
         let frame = ClientFrame::Subscribe {
@@ -737,7 +717,7 @@ impl Client {
         mut each: impl FnMut(&Event),
     ) -> Result<(), Failure> {
         // It has the events alone: it hears each of them.
-        let id = self.subscribe(project, after, filter, false).await?;
+        let id = self.subscribe(project, after, filter, false, false).await?;
         self.answered(id).await?;
         until.waits();
         let mut last = after;

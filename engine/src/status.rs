@@ -942,7 +942,9 @@ async fn followed(events: &mut Client, heard: &mut Heard, lists: &Lists) -> Resu
             continue;
         }
         // A list is read again on a `resync`.
-        let subscription = events.subscribe(log, at, lists.moves(log), true).await?;
+        let subscription = events
+            .subscribe(log, at, lists.moves(log), true, false)
+            .await?;
         heard.logs.insert(subscription, log);
     }
     Ok(())

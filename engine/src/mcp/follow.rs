@@ -11,7 +11,7 @@
 use crate::Failure;
 use crate::client::{Client, Pass};
 use banda_kernel::api::EngineFrame;
-use banda_kernel::{Does, Event, EventFilter, Kind, Refusal, Tool};
+use banda_kernel::{Does, EventFilter, Kind, Refusal, Tool};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -30,7 +30,7 @@ const BYTES_MOST: usize = 40_000;
 const WITHIN: Duration = Duration::from_secs(60);
 
 /// What the tool is asked.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Asked {
     after: Option<i64>,
@@ -112,21 +112,24 @@ async fn page(pass: &Pass, asked: Asked, limit: usize) -> Result<Value, Failure>
             EventFilter {
                 module: Some(String::new()),
                 subject: Some(String::new()),
-                kinds: Some(Vec::new()),
+                kinds: None,
             },
         ),
     };
-    let subscription = client.pages(project, after, filter).await?;
+    let subscription = client
+        .subscribe(project, after, filter, false, true)
+        .await?;
     client.answered(subscription).await?;
-    let (mut events, mut bytes, mut at) = (Vec::<Event>::new(), 0, after);
+    let (mut events, mut bytes, mut at) = (Vec::<Value>::new(), 0, after);
     let more = loop {
         match client.heard().await? {
             EngineFrame::Event { event, .. } => {
-                bytes += json!(event).to_string().len();
+                let (seq, event) = (event.seq, json!(event));
+                bytes += event.to_string().len();
                 if events.len() == limit || (bytes > BYTES_MOST && !events.is_empty()) {
                     break true;
                 }
-                at = event.seq;
+                at = seq;
                 events.push(event);
             }
             EngineFrame::Passed { at: passed, .. } => {
