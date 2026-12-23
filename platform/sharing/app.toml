@@ -4,7 +4,7 @@
 id = "sharing"
 kind = "platform"
 name = "Sharing"
-about = "The one part of Banda that sends anything anywhere (ADR 0039, decision 4): problem reports and usage counts, each only while the Person turned it on, and an issue the Person sent with no GitHub to file it (ADR 0172); each kept here first, as it goes."
+about = "The one part of Banda that reports anything to its makers (ADR 0039, decision 4): problem reports and usage counts, each only while the Person turned it on, and an issue the Person sent with no GitHub to file it (ADR 0172); each kept here first, as it goes."
 version = "0.1.0"
 # The major of the App API it is written to (ADR 0062, ADR 0082).
 api = 1

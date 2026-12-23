@@ -135,7 +135,7 @@ leaves the others working
 | problems | What broke in Banda itself, kept on this computer | [`platform/problems`](../platform/problems/README.md) |
 | screen | The screen of this machine in one picture, taken by the engine for an Agent | [`platform/screen`](../platform/screen/README.md) |
 | settings | Banda's settings files through the engine, for the window, `banda settings` and an Agent, and the one writer that changes them (ADR 0016) | [`platform/settings`](../platform/settings/README.md) |
-| sharing | The one part that sends anything anywhere, and only what the Person turned on | [`platform/sharing`](../platform/sharing/README.md) |
+| sharing | The one part that reports anything to Banda's makers, and only what the Person turned on | [`platform/sharing`](../platform/sharing/README.md) |
 | updates | Each machine updates its own Banda, with or without a window | [`platform/updates`](../platform/updates/README.md) |
 | workspaces | How this machine's Panes are arranged, and where a Pane opens | [`platform/workspaces`](../platform/workspaces/README.md) |
 

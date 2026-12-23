@@ -439,7 +439,7 @@ mod build {
             .session(crate::service::session_now)
     }
 
-    /// The one part of Banda that sends anything (ADR 0039, decision 4):
+    /// What reports to Banda's makers (ADR 0039, decision 4):
     /// never from a checkout's build, as in CI and the tests, nor with
     /// `BANDA_SHARING=0`.
     pub fn sharing(host: &HostContext<'_>) -> Sharing {

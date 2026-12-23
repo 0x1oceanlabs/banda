@@ -1308,7 +1308,9 @@ fn connects(code: &str) -> usize {
 /// `Endpoint::builder`, and only the network module names iroh
 /// (`only_the_network_module_names_iroh`). A local
 /// socket (a Unix socket, a `TcpListener::bind` that serves) is no way
-/// out and is not listed. A list that only falls.
+/// out and is not listed. What Banda asks of the network by itself is told
+/// to the Person in `platform/sharing/engine/src/network.md`: a part added
+/// here has its row there. A list that only falls.
 // list: kernel-connections-out
 const CONNECTIONS_OUT: &[(&str, usize)] = &[
     // The engine's one HTTPS client, which the rest take.

@@ -356,7 +356,7 @@ What an Agent does seldom, each a command by its name, `banda <name> --help`, an
 
 ## Sharing (`sharing`)
 
-The one part of Banda that sends anything anywhere (ADR 0039, decision 4): problem reports and usage counts, each only while the Person turned it on, and an issue the Person sent with no GitHub to file it (ADR 0172); each kept here first, as it goes.
+The one part of Banda that reports anything to its makers (ADR 0039, decision 4): problem reports and usage counts, each only while the Person turned it on, and an issue the Person sent with no GitHub to file it (ADR 0172); each kept here first, as it goes.
 
 Its settings: `sharing.toml`.
 

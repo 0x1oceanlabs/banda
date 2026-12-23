@@ -1,9 +1,12 @@
 # Sharing
 
-`platform/sharing`, a part of the platform. The one part of Banda that sends
-anything anywhere (ADR 0039, decision 4): problem reports and usage counts,
-each only while the Person turned it on, and an issue the Person sent with
-no GitHub to file it (ADR 0172); each kept here first, as it goes.
+`platform/sharing`, a part of the platform. The one part of Banda that
+reports anything to its makers (ADR 0039, decision 4): problem reports and
+usage counts, each only while the Person turned it on, and an issue the
+Person sent with no GitHub to file it (ADR 0172); each kept here first, as
+it goes. What Banda asks of the network by itself, whatever Sharing says,
+is two tables in [`docs/sharing.md`](../../docs/sharing.md), written by hand
+in `engine/src/network.md`.
 
 The courier prepares a Problem outside the database writer. The Listener
 retries a failed read of the sharing ID before it takes the next fact

@@ -98,6 +98,9 @@ If you opt in, Banda sends problem reports or usage counts to PostHog
 in the US. **Settings → Sharing** shows
 what was sent. See [the full list of events and fields](docs/sharing.md).
 
+Banda also fetches a few things by itself, such as its own updates:
+[what, from where and how to turn it off](docs/sharing.md#what-banda-fetches-whatever-sharing-says).
+
 Your Agents can send requests and project context to their providers.
 The browser connects to the sites you and your Agents open.
 
