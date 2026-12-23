@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
 import { useLive } from "@banda/ui/hooks/use-live"
-import { useRead } from "@banda/ui/hooks/use-read"
 import type { ThreadList } from "@banda/contract/agents"
 import type { Inboxed, Watch, WatchProps } from "@banda/ui/pane"
 import { harnessName, useHarnesses } from "../harnesses"
@@ -8,12 +7,10 @@ import {
   type Doings,
   hearDoing,
   leftOf,
-  readThreads,
   threadsSource,
   withDoing,
 } from "./list"
 import { type InboxView, takeInbox } from "./inbox"
-import { move } from "./marks-moved"
 import { listedOf } from "./rows"
 import { settle, shown, useSending } from "./sent"
 
@@ -30,26 +27,10 @@ export const threadsWatch: Watch = {
   Watch: ThreadsWatch,
 }
 
-/**
- * What the Watch reads a Project's Threads from: once this window's old
- * marks moved to their host (ADR 0096, decision 9), so it never shows what
- * the host had before them; another host's at once, as `move.over` is told
- * which host it is (#1061).
- */
-export function watchedSource(
-  engine: WatchProps["engine"],
-  project: WatchProps["project"],
-  host: WatchProps["host"]
-) {
-  const threads = threadsSource(engine, project)
-  const read = () => move.over(engine, project, host).then(threads.read)
-  return { ...threads, read }
-}
-
 function ThreadsWatch({ engine, project, host, report }: WatchProps) {
   const source = useMemo(
-    () => watchedSource(engine, project, host),
-    [engine, project, host]
+    () => threadsSource(engine, project),
+    [engine, project]
   )
   const live = useLive(engine, project, source)
   const doings = useDoings(engine, project)
@@ -68,8 +49,7 @@ function ThreadsWatch({ engine, project, host, report }: WatchProps) {
 
 /**
  * Each of a Project's Threads as its machine's inbox says them (P4-5b):
- * the same list, with no read of its own. The marks this window kept
- * before its host did move there first (ADR 0096, decision 9).
+ * the same list, with no read of its own.
  */
 export const threadsInbox: Inboxed<InboxView> = {
   take: takeInbox,
@@ -78,38 +58,15 @@ export const threadsInbox: Inboxed<InboxView> = {
   Watch: function ThreadsInbox({
     engine,
     project,
-    host,
     report,
     view,
   }: WatchProps & { view: InboxView }) {
-    // Reported once its marks moved, as the Watch reads once they did. A
-    // window that moved some reads its list once after, as the inbox may
-    // have read it before, and shows that until the inbox says one newer.
-    const over = useMemo(
-      () => async () =>
-        // One that cannot be read shows the inbox's.
-        (await move.over(engine, project, host))
-          ? readThreads(engine, project).catch(() => undefined)
-          : undefined,
-      [engine, project, host]
-    )
-    const read = useRead(over)
-    const after = read.state === "ready" ? read.value : undefined
-    const list = useMemo(
-      () =>
-        read.state === "loading"
-          ? undefined
-          : after && after.at > view.list.at
-            ? after
-            : view.list,
-      [read.state, after, view.list]
-    )
     return (
       <ThreadsReport
         engine={engine}
         project={project}
         report={report}
-        list={list}
+        list={view.list}
         doings={view.doings}
         refused={false}
       />

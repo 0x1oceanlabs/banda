@@ -78,9 +78,6 @@
  *   alone; what the Apps list reaches them only from the Window's `Kept`,
  *   which only its root draws, and only the files listed read an Item by
  *   it, a list that only falls.
- * - The Person's marks are the Thread's host's (ADR 0096): only the move
- *   names the keys the window kept them under, which stay to be read for
- *   one stable release.
  * - A Group is its owner's (ADR 0082, decision 9; ADR 0087): the Tiling
  *   reads who owns it, and that owner's Mark, through its port alone,
  *   which the Window fills from the items; it takes only the mark's types
@@ -2045,26 +2042,6 @@ test("only the Window's Kept gives the Tiling's workspaces, the aside and the Fl
     )
     .map((file) => relative(root, file))
   expect(taking).toEqual(["client/web/src/window/here.tsx"])
-})
-
-/**
- * The window's old marks (ADR 0096, decision 9): their keys stay, read
- * only, for one stable release, for the move to read. Only the move, and
- * the renaming that brings older names to them first, name them: no page
- * code keeps a mark there again. One that no longer names them leaves the
- * list.
- */
-const OLD_MARKS = [
-  "apps/agents/pane/src/list/marks-moved.ts",
-  "client/web/src/renamed.ts",
-]
-
-test("only the move names the window's old marks' keys", () => {
-  const old = /["'`]banda\.(?:agents\.seen|sidebar\.archived(?:-before)?)["'`]/
-  const naming = pageFiles
-    .filter((file) => old.test(readFileSync(file, "utf8")))
-    .map((file) => relative(root, file))
-  expect(naming.sort()).toEqual(OLD_MARKS)
 })
 
 /** The client's core (ADR 0089, decision 1), its code and its tests. A

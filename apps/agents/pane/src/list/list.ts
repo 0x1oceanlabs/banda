@@ -123,7 +123,7 @@ export function placed(
 /**
  * The one Task whose row is read again after `event`, which `readsAgain`
  * said the list cannot tell: the rest of the list stands as it was. None
- * where the list is read whole: the marks moved to the host, a Task that
+ * where the list is read whole: many marks changed at once, a Task that
  * came from another Project, another's new title, which the rows that
  * wait on it say, or an Arc deleted, whose row goes and the Arcs' sum
  * with it.
@@ -213,8 +213,9 @@ const MOVES_UNREAD: ReadonlySet<Fact["kind"]> = new Set([
  * - a Thread of the list went back to before a message (ADR 0027): its
  *   latest turn and message are then earlier ones, and a seen that named
  *   a turn taken out names none (ADR 0096, decision 2);
- * - a window moved its marks to the host, all in one fact (ADR 0096,
- *   decision 9);
+ * - whom its Tasks call was chosen anew in `agents.toml`, or a window from
+ *   before moved its marks to the host (ADR 0096, decision 9), all in one
+ *   fact;
  * - a Thread came, whole, from another Project (ADR 0098, decision 14);
  * - what a Thread waits on changed (ADR 0168), or a Task one of them
  *   waits on took another title: only the engine keeps its waits, their
