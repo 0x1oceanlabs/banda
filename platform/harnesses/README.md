@@ -280,27 +280,31 @@ PR.
   the first. `by_task: true` parts the rows by Task, for a Person with
   Write, and `split_sessions` does too.
   Usage opens on **All machines** (ADR 0213). “Usage for” picks one
-  machine for all three tabs. Limits with the same Harness and address
-  appear once. Without an address they stay separate. Each source keeps
-  its machine in Tokens and Cost. Unreachable or refused sources leave a
-  visible gap and no comparison.
+  machine for the whole page. Accounts with the same Harness and address
+  are one line, with what all their machines spent. Without an address
+  they stay separate. Unreachable or refused sources leave a visible gap
+  and no comparison.
   For a Person with Write, `split_sessions: []` adds an opaque session
   key to each engine's rows. For sessions in common, the Window asks for
   the keys in that list and gets one row per request or prompt with an
-  opaque record key. It counts copies once after filtering, keeping both
-  continuations. The bar uses the same join for its last 24 hours.
-  The Pane opens on **Limits**. It groups enabled accounts by Harness
-  and keeps the engine's shared logins together. Codex plans follow
+  opaque record key. It counts copies once, keeping both continuations. The bar uses the same join for its last 24 hours and 7 days.
+  It is one page (ADR 0216), and `pageOf` makes all of it from one set of
+  rows: the sum in **Cost** or **Tokens**, the days by Harness, a section
+  for each Harness with a line for each account, and where it went, by
+  Task, model or machine. The limits stand at once and the sums join
+  them. Usage knows a Task's ID alone: the agents App says its title in
+  the Slot `usage.task`. Codex plans follow
   [its status display](https://github.com/openai/codex/blob/927d8ba2f91af85b9d8d87299693df3791c7a184/codex-rs/tui/src/subscription.rs),
-  with the account's limit taking precedence over a model's. A row opens to show
-  pace, the exact reset and the last read. After a reset, the engine's
-  zero says "Awaiting read" until confirmed. The bar's popover uses
-  the same meters, including model-specific windows.
-  **Tokens** and **Cost** filter only the journal sources the engine
-  names. Their first read asks for a scan before querying the preceding
-  interval. Every minute and on a change of sources the Pane reads again.
-  An incomplete read or missing price is visible and suppresses the
-  affected comparison. The popover's estimate covers the last 24 hours.
+  with the account's limit taking precedence over a model's.
+  A line shows the account's fullest limit and opens to show each, its
+  pace, the exact reset, its machines and the last read. After a reset,
+  the engine's zero says "Awaiting read" until confirmed. The bar's
+  popover has the same lines (`AccountLine`), by Harness over all
+  machines.
+  The first read asks for a scan before querying the preceding interval.
+  Every minute and on a change of sources the Pane reads again. An
+  incomplete read or missing price is visible and suppresses the
+  comparison.
   Usage is not an Agent tool. It describes all local sessions, including
   those outside Banda. Price data ships with the engine and collection
   makes no provider request.
