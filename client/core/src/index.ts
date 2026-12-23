@@ -25,6 +25,7 @@ export {
 } from "./device"
 export { isPlaced, type Placed } from "./directory"
 export { doorParts, doorSocket, doorWords } from "./door"
+export { type Build, buildName, isKnown, otherBuild, sameBuild } from "./builds"
 export { Cache, type Shelf } from "./cache"
 export {
   type DeviceFile,
@@ -54,11 +55,6 @@ export {
   namedIn,
   type Names,
   notAnswered,
-  type Build,
-  buildName,
-  isKnown,
-  otherBuild,
-  sameBuild,
   type Ours,
   reachWords,
   type RowsAsOf,

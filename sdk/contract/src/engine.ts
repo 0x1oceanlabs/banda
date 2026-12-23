@@ -1,24 +1,22 @@
-import type { App } from "./generated/App"
-import type { Channel } from "./generated/Channel"
 import type { ClientFrame } from "./generated/ClientFrame"
 import type { CommandId } from "./generated/CommandId"
 import { DOES, type Does } from "./generated/does"
 import type { EngineFrame } from "./generated/EngineFrame"
 import type { Event } from "./generated/Event"
 import type { EventFilter } from "./generated/EventFilter"
-import type { Fence } from "./generated/Fence"
-import type { Named } from "./generated/Named"
 import { NO_COPY } from "./generated/NO_COPY"
 import type { Refusal } from "./generated/Refusal"
 import type { ProjectId } from "./generated/ProjectId"
 import { PROTOCOL } from "./generated/PROTOCOL"
 import { PROTOCOL_RANGE } from "./generated/PROTOCOL_RANGE"
 import type { JsonValue } from "./generated/serde_json/JsonValue"
-import { AtDoor, type DoorKey } from "./door"
+import type { Answered, CommandOptions } from "./command"
+import { AtDoor } from "./door"
 import { asked, type Hearing } from "./hearing"
 import { newId } from "./ids"
 import { Needs, versionSaid } from "./needs"
 import { here, type Socket } from "./runs"
+import { type Address, known, PING, type Ping, type Status } from "./status"
 import { LOST, Lost, perhaps, Refused, Unreachable } from "./outcome"
 import type {
   Answer,
@@ -29,85 +27,6 @@ import type {
 } from "./methods"
 
 export { PROTOCOL }
-export type { DoorKey }
-
-/**
- * Where the engine listens, and how this client proves who it is there:
- * at the API, by the secret that names the machine's owner, as a program
- * on that machine holds it; at the door, by its device's key (`door`).
- */
-export type Address = ({ secret: string } | { door: DoorKey }) & {
-  url: string
-  /**
-   * For tests only: how many ms later than it comes the client hears
-   * what the engine says, its answers, events and stream pieces, in
-   * order, as from a host far away. The desktop gives one only in a
-   * development build, as `BANDA_TEST_LATENCY` says (ADR 0088, decision
-   * 11).
-   */
-  latency?: number
-}
-
-/** The channels this build knows, so the compiler says when the contract
- * gains one. */
-const CHANNELS: Readonly<Record<Channel, true>> = {
-  stable: true,
-  dev: true,
-  local: true,
-}
-
-/** Whether `channel` is one this build knows: a newer engine's other word
- * reads as none, as the engine's own reader has it (`Channel::lenient`). */
-const known = (channel: unknown): channel is Channel =>
-  typeof channel === "string" && Object.hasOwn(CHANNELS, channel)
-
-export type Status =
-  | { state: "connecting" }
-  | {
-      state: "open"
-      engine: string
-      modules: string[]
-      /** The ID this machine's modules are followed by, as a Project's
-       * (ADR 0025, decision 1); none when no module is the machine's. */
-      machine?: ProjectId
-      /** This boot of the engine: another once it restarted, which ended
-       * every session of the last. */
-      boot: string
-      /** Whether the fence around its Harnesses' programs holds (ADR 0083,
-       * decision 1): what a new Thread's mode follows. None from an engine
-       * that has none. */
-      fence?: Fence
-      /** What this machine is called and drawn by, as every window shows
-       * it (ADR 0095); the stream `MACHINE_NAMED` says it again as it
-       * changes. None from an engine that names it nothing. The page
-       * cleans it before it draws it (ADR 0095, decision 2). */
-      named?: Named
-      /** Banda's version this engine was built as, and its build id (ADR
-       * 0119, decision 6). None from an engine older than both. */
-      version?: string
-      build?: string
-      /** Which Banda the engine is: the window wears its sign (ADR 0141,
-       * decision 5). None from an engine older than the word. */
-      channel?: Channel
-      /** Each App the engine runs, and each part of the platform, with its
-       * version and the major of the App API it is written to (ADR 0082,
-       * decision 14); `apps.describe` says their methods. None from an
-       * engine older than the list. */
-      apps?: App[]
-    }
-  /** The connection broke; the client tries again after `retryIn` ms. */
-  | { state: "lost"; retryIn: number }
-  /** The machine the engine is on is out of reach (`Engine.away`): an
-   * act fails at once, and the client tries nothing until it is woken
-   * (`Engine.wake`). */
-  | { state: "away" }
-  /** The engine said goodbye, for example to an older window. */
-  /** `signed`: at the door, the machine's own word, by the host key the
-   * device paired with over this connection's nonce (ADR 0124). Only on
-   * that does a device forget its key or pair again by itself: a pipe on
-   * the way can say an unsigned one. `another`: the door proved a host
-   * key, and not the paired one (#2057). */
-  | { state: "refused"; refusal: Refusal; signed?: true; another?: true }
 
 /**
  * Whether `method` acts, as the contract says of each of its methods (ADR
@@ -159,59 +78,6 @@ type Pending = {
  * a command sent `once` goes now or fails. */
 type Going = "read" | "act" | "now"
 
-/**
- * A command's answer, and its place in the log of its scope (ADR 0082,
- * decision 4): the seq of the last fact it wrote, the same as the
- * `Event.seq` a client follows there. A view current at `at` shows what
- * the command did. `null` when it wrote no fact, as when it changed
- * nothing: there is nothing to wait to hear, and a read sent after the
- * answer shows what it did (#880). The fact at `at` is the command's
- * module's own, and a follow whose filter leaves out its kind or its
- * subject does not hear it.
- */
-export type Answered<M extends MethodOf<"command">> = {
-  answer: Answer<M>
-  at: number | null
-}
-
-/**
- * How a command goes, beside what it says (`Engine.commandAt`). Each is
- * left out by default, and a caller names only what it needs.
- */
-export type CommandOptions = {
-  /** A Copy of the command's Project, by its name (ADR 0145): it acts in
-   * the Copy's folder. `Engine.in` gives it to every call of a Pane. */
-  copy?: string
-  /**
-   * Sent now, once at most: while the engine is not open it fails at
-   * once, and when the connection breaks after it went, it fails then
-   * and is not sent again once the engine is back. It fails with `Lost`,
-   * or with `Unreachable` for an engine on another machine: while that
-   * machine is away, or where the engine names it (`unreachable`), with
-   * `may_have_run` once it went. For what must not land later than its caller said it failed,
-   * as a Person's mark (ADR 0096, decision 8). One that reached the
-   * engine before the break may still run, even after commands sent once
-   * the engine is back, so it keeps no place in their order (ADR 0082,
-   * decision 4): its fact then says so.
-   */
-  once?: boolean
-  /**
-   * The time past which it must not run, in ms since the epoch by this
-   * machine's clock, as for a message that waited for its machine (ADR
-   * 0105). It goes on the frame as `not_after`, in the host's time: plus
-   * how far the host's clock is ahead, as its last `pong` said (`offset`),
-   * else as the caller knew it (`ahead`), else as it is. The host refuses
-   * it `expired` after, unless it ran: then it answers as it did. An older
-   * host ignores it, so the caller drops it in time itself.
-   */
-  notAfter?: number
-  /** How far the host's clock is ahead, in ms, as the caller knew it
-   * before, for `notAfter` while this engine heard no `pong`: as for a
-   * message kept across a restart. Read as the frame goes, so a `pong`
-   * heard on the way wins. */
-  ahead?: number
-}
-
 type Following = {
   project: ProjectId
   last: number
@@ -240,25 +106,6 @@ const hello = () =>
     pongs: true,
   }) as const
 const LONGEST_WAIT = 5000
-
-/**
- * How a client asks the engine of another machine whether it still
- * answers (ADR 0082, decision 11), in ms.
- */
-export type Ping = {
-  /** How often it pings while open: two pings in a row heard nothing
-   * after, and the engine is stale and its connection let go. */
-  every: number
-  /** How long the engine may say nothing before an act asks it first. */
-  quiet: number
-  /** How long that asking waits for any answer before the engine is
-   * stale. */
-  within: number
-}
-
-/** As a window asks another machine's engine: a ping every 15 s; an act
- * after 5 s of quiet asks first, and hears an answer in 3 s or fails. */
-export const PING: Ping = { every: 15_000, quiet: 5_000, within: 3_000 }
 
 /** Pings in a row that heard nothing after them, and the engine is stale
  * and its connection let go. */
