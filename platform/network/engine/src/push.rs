@@ -630,7 +630,7 @@ pub(crate) mod tests {
         let sent = tokio::time::timeout(ANSWERS_WITHIN * 2, pushes.push(device, &pushed));
         tokio::pin!(sent);
         // The clock is stopped only once the service has the connection: one
-        // stopped before gives up at once, and macOS then has none to accept.
+        // stopped before may give up first, and leave none to accept.
         let _held = tokio::select! {
             taken = silent.accept() => taken.expect("it was connected to"),
             early = &mut sent => panic!("it ended with no connection: {early:?}"),
