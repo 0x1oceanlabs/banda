@@ -599,14 +599,8 @@ async fn a_shared_folders_usage_is_the_accounts_and_tasks_that_ran_it() {
     );
 }
 
-/// A session that goes on with an account of a folder of its own takes its
-/// transcript there: what stands in both folders is one request each, of
-/// who ran it.
-#[tokio::test]
-async fn a_session_copied_into_another_accounts_folder_counts_once() {
-    let root = tempfile::tempdir().unwrap();
-    let root = root.path();
-    setup(root, true);
+/// Gives the second account a folder of its own.
+fn apart(root: &Path) -> std::path::PathBuf {
     let toml = root.join("harnesses.toml");
     let text = std::fs::read_to_string(&toml).unwrap();
     let second = root.join("second");
@@ -617,6 +611,18 @@ async fn a_session_copied_into_another_accounts_folder_counts_once() {
         second.to_str().unwrap(),
     );
     std::fs::write(&toml, format!("{before}id=\"alias\"{alias}")).unwrap();
+    second
+}
+
+/// A session that goes on with an account of a folder of its own takes its
+/// transcript there: what stands in both folders is one request each, of
+/// who ran it.
+#[tokio::test]
+async fn a_session_copied_into_another_accounts_folder_counts_once() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    setup(root, true);
+    let second = apart(root);
     let owner = PersonId::new();
     let (kernel, harnesses) = open_with(root, owner).await;
     let now = banda_kernel::now_ms() - 20_000;
@@ -636,10 +642,36 @@ async fn a_session_copied_into_another_accounts_folder_counts_once() {
     }
     let counted = usage(&kernel, owner, true).await;
     assert_eq!(counted["total"]["requests"], 2);
+    assert_eq!(counted["total"]["sessions"], 1);
     let of = |id: &str| {
         let rows = counted["rows"].as_array().unwrap();
         let row = rows.iter().find(|row| row["harness"] == id).unwrap();
         row["total"]["tokens"]["input"].clone()
     };
     assert_eq!((of("claude"), of("alias")), (json!(100), json!(7)));
+}
+
+/// A copy that counts can be in the folder of an account that is off now:
+/// the other folder has the session all the same.
+#[tokio::test]
+async fn a_copy_still_counts_as_the_first_folders_account_is_turned_off() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    setup(root, true);
+    let second = apart(root);
+    let owner = PersonId::new();
+    let kernel = open(root, owner).await;
+    let first = root.join("claude/projects/p/one.jsonl");
+    append(&first, &claude("a", banda_kernel::now_ms() - 20_000, 100));
+    std::fs::copy(&first, second.join("projects/p/one.jsonl")).unwrap();
+    let counted = usage(&kernel, owner, true).await;
+    assert_eq!(counted["rows"][0]["harness"], "claude");
+
+    let toml = root.join("harnesses.toml");
+    let text = std::fs::read_to_string(&toml).unwrap();
+    let off = text.replacen("id=\"claude\"", "id=\"claude\"\nenabled=false", 1);
+    std::fs::write(&toml, off).unwrap();
+    let after = usage(&kernel, owner, true).await;
+    assert_eq!(after["total"], counted["total"]);
+    assert_eq!(after["rows"][0]["harness"], "alias");
 }

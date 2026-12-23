@@ -270,7 +270,8 @@ PR.
   retains counters and session identifiers, never conversation text.
   Whose it is (ADR 0216): who starts a session says so with
   `Harnesses::ran`, the entry, the Project and the Task, at each turn and
-  for the turns from before as a Project opens. `usage/runs.rs` keeps the
+  for the turns from before as a Project opens, which say nothing of the
+  time before the first run known. `usage/runs.rs` keeps the
   changes, and a view gives each hour to who had the session then, or
   reads the hour's ledger where it changed hands within it. A Codex
   sub-agent's session is its root's. A session that went on in another

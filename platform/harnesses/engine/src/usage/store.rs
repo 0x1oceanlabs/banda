@@ -536,13 +536,13 @@ fn one(record: &Record) -> UsageTotal {
 #[derive(Default)]
 struct Sum {
     total: UsageTotal,
-    sessions: HashSet<(String, Vec<u8>)>,
+    sessions: HashSet<Vec<u8>>,
 }
 impl Sum {
     fn add(&mut self, entry: &Entry) {
         self.total += &entry.total;
-        self.sessions
-            .insert((entry.source.clone(), entry.session.clone()));
+        // Its digest is of its Harness too, wherever its journals are.
+        self.sessions.insert(entry.session.clone());
     }
     fn finish(mut self) -> UsageTotal {
         self.total.sessions = self.sessions.len() as u64;
@@ -577,6 +577,18 @@ struct Group {
     record: Option<String>,
 }
 
+/// The folders a session's journals are in.
+fn folders(sql: &Connection, session: &[u8]) -> Result<Vec<String>, Error> {
+    let found = sql
+        .prepare_cached(
+            "SELECT DISTINCT j.source FROM harnesses_usage_ledger l
+             JOIN harnesses_usage_journals j ON j.id=l.journal WHERE l.session=?1 ORDER BY 1",
+        )?
+        .query_map([session], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    Ok(found)
+}
+
 pub(super) type View = (UsageTotal, Vec<UsageRow>, Vec<UsageRead>);
 pub(super) fn view(
     sql: &Connection,
@@ -590,11 +602,27 @@ pub(super) fn view(
     let mut by: BTreeMap<Group, Sum> = BTreeMap::new();
     // The records apart are only of the sessions asked for.
     let record = matches!(apart, By::Session(keys) if !keys.is_empty());
-    let mut count = |entry: &Entry, run: Option<&Run>| {
-        let (harness, outside) = match (run, names.get(&*entry.source)) {
-            (Some(run), _) => (&run.account, false),
-            (None, Some(source)) => (&source.entries[0].0, source.entries.len() > 1),
-            (None, None) => return,
+    let mut elsewhere: HashMap<Vec<u8>, Option<&Source>> = HashMap::new();
+    let mut count = |entry: &Entry, run: Option<&Run>| -> Result<(), Error> {
+        let (harness, outside) = if let Some(run) = run {
+            (&run.account, false)
+        } else {
+            let source = match names.get(&*entry.source) {
+                Some(source) => Some(*source),
+                // The copy that counts is in a folder no entry has now:
+                // it is of who has the session's other journal.
+                None => match elsewhere.get(&entry.session) {
+                    Some(found) => *found,
+                    None => {
+                        let found = (folders(sql, &entry.session)?.iter())
+                            .find_map(|id| names.get(id.as_str()).copied());
+                        elsewhere.insert(entry.session.clone(), found);
+                        found
+                    }
+                },
+            };
+            let Some(source) = source else { return Ok(()) };
+            (&source.entries[0].0, source.entries.len() > 1)
         };
         let task = run.filter(|_| !matches!(apart, By::Nothing));
         let session = matches!(apart, By::Session(_));
@@ -612,6 +640,7 @@ pub(super) fn view(
         };
         all.add(entry);
         by.entry(group).or_default().add(entry);
+        Ok(())
     };
     let known = Known::read(sql)?;
     // What the ledger alone can tell: of one session or all, from when to
@@ -644,7 +673,7 @@ pub(super) fn view(
                         looks.push(look);
                     }
                 } else {
-                    count(&entry, runs.and_then(|runs| runs.at(hour)));
+                    count(&entry, runs.and_then(|runs| runs.at(hour)))?;
                 }
                 Ok(())
             })?;
@@ -653,8 +682,7 @@ pub(super) fn view(
     for (session, from, to) in looks.into_iter().filter(|(_, from, to)| from < to) {
         ledger(sql, session.as_deref(), from, to, |entry| {
             let runs = known.of(&entry.session);
-            count(&entry, runs.and_then(|runs| runs.at(entry.time)));
-            Ok(())
+            count(&entry, runs.and_then(|runs| runs.at(entry.time)))
         })?;
     }
     let rows = by
