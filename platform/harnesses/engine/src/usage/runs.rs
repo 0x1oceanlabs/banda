@@ -252,10 +252,10 @@ mod tests {
     #[test]
     fn what_was_said_out_of_order_is_kept_in_order() {
         let project = ProjectId::new();
-        let mut said = [5, 50, 35].map(|since| Ran {
-            account: if since == 35 { "b" } else { "a" }.into(),
+        let mut said = [(5, "a"), (50, "a"), (35, "b")].map(|(since, account)| Ran {
+            account: account.into(),
             session: "s".into(),
-            project: project,
+            project,
             task: None,
             since,
         });

@@ -65,11 +65,10 @@ function overlaps(journals: Journal[]) {
       // On one machine a session Banda ran can be several accounts', and
       // its engine counts a copy once. One from before ADR 0216 does not,
       // nor says a Task.
-      const whole = last?.machine === machine.key && !!last.task && !!row.task
       if (
         last &&
-        !whole &&
-        (last.machine !== machine.key || last.harness !== row.harness)
+        (last.machine !== machine.key ||
+          (last.harness !== row.harness && !(last.task && row.task)))
       )
         repeated.add(row.session)
       sources.set(row.session, { ...row, machine: machine.key })
