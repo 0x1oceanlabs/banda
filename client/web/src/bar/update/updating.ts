@@ -10,3 +10,7 @@ export const SHOW_AFTER = 2000
 /** How long a Banda that restarted into a new version says so on its own
  * (ADR 0072, decision 4). */
 export const UPDATED_FOR = 6000
+
+/** How long the button that stops the Agents takes no click once it
+ * comes, where Update was. */
+export const STOPS_AFTER = 1000

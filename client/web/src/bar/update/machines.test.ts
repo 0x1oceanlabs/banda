@@ -12,6 +12,7 @@ import {
   plainOf,
   rowOf,
   shownOn,
+  terminalsOf,
   waitWords,
 } from "./machines"
 
@@ -83,14 +84,13 @@ describe("a machine is up to date only on the newest version found", () => {
         host: undefined,
         said: { running: "0.1.0-dev.640", ...more },
       })
-      const row = rowOf(machine, now, undefined, "0.1.0-dev.640")
+      const row = rowOf(machine, now)
       return { row, head: headOf([{ machine, row }], app, now) }
     }
     const started = bar({})
     expect(started.row).toEqual({
       kind: "behind",
       from: "dev.640",
-      status: "dev.640",
     })
     expect(started.head).toMatchObject({
       look: "quiet",
@@ -525,6 +525,33 @@ describe("the head: one line and one button over every machine", () => {
     expect(headOf([terminal], app, now)).toMatchObject({
       say: "Updates by itself once its terminal closes",
       act: "check",
+    })
+  })
+
+  it("a terminal that closes with the Agents is said", () => {
+    const both = listed({
+      said: said({
+        ready: "0.1.0-dev.642",
+        waits: { ...waits, turns: 1, terminals: 1 },
+      }),
+    })
+    expect(headOf([both], app, now)).toMatchObject({
+      say: "Updates by itself once it finishes and a terminal closes",
+      act: "stop",
+    })
+    expect(terminalsOf([both])).toBe(1)
+  })
+
+  it("one that has just started on the newest another found is up to date", () => {
+    const started = listed({
+      host: "arc",
+      name: "arc",
+      said: { running: "0.1.0-dev.642" },
+    })
+    expect(started.row.kind).toBe("ok")
+    expect(headOf([ok, started], app, now)).toMatchObject({
+      look: "ok",
+      say: "dev.642",
     })
   })
 

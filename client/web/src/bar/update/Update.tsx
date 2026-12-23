@@ -71,9 +71,11 @@ import {
   type Row,
   rowOf,
   shownOn,
+  terminalsOf,
+  turnsOf,
   updatingRow,
 } from "./machines"
-import { SHOW_AFTER, UPDATED_FOR } from "./updating"
+import { SHOW_AFTER, STOPS_AFTER, UPDATED_FOR } from "./updating"
 
 /** How long the widget takes to grow into the bar or out of it. */
 const LEAVES_IN = 240
@@ -114,8 +116,7 @@ function useRows(
   acted: ReadonlyMap<string, Acted>,
   turns?: number
 ) {
-  // This machine is the first, and its app is in what it says.
-  const found = newestOf(machines[0]?.said?.app, machines)
+  const found = newestOf(undefined, machines)
   return machines.map((machine) => {
     const said = rowOf(
       machine,
@@ -404,6 +405,12 @@ function Foot({
 }) {
   const { act, command } = head
   const [copied, copy] = useCopied()
+  // Stop comes where Update was: the second click of a double one stops
+  // no Agent.
+  const since = useRef(0)
+  useEffect(() => {
+    since.current = performance.now()
+  }, [act])
   if (head.look === "downloading" || head.look === "updating")
     return (
       <div className="flex h-8 items-center">
@@ -438,6 +445,8 @@ function Foot({
       disabled={act === undefined}
       title={act === "stop" ? stop.about : undefined}
       onClick={() => {
+        if (act === "stop" && performance.now() - since.current < STOPS_AFTER)
+          return
         if (act === "copy") copy(command ?? "")
         else if (act) acts[act]()
       }}
@@ -461,10 +470,11 @@ function Foot({
 
 /** The words of the button that stops the Agents `rows` wait for. */
 export function stopWords(rows: readonly { row: Row }[]) {
-  const one = rows.reduce((sum, { row }) => sum + (row.turns ?? 0), 0) === 1
+  const one = turnsOf(rows) === 1
+  const open = terminalsOf(rows)
   return {
     name: `Stop ${one ? "it" : "them"} and update`,
-    about: `Banda goes on with ${one ? "its turn" : "their turns"} once it updated`,
+    about: `${open > 0 ? `Closes ${open === 1 ? "a terminal" : `${open} terminals`} there too. ` : ""}Banda goes on with ${one ? "its turn" : "their turns"} once it updated`,
   }
 }
 
