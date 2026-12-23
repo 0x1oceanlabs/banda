@@ -55,17 +55,24 @@ export function idOn(machine: Machine, id: string) {
 export type Journal = { machine: Machine; usage: Counted }
 
 function overlaps(journals: Journal[]) {
-  const sources = new Map<string, string>()
+  const sources = new Map<string, UsageRow & { machine: string }>()
   const repeated = new Set<string>()
   for (const { machine, usage } of journals) {
     if (!usage.reading) continue
-    // On one machine a session can run on several accounts, and its
-    // engine counts a copy once.
-    for (const { session } of usage.rows) {
-      if (!session) continue
-      if (sources.has(session) && sources.get(session) !== machine.key)
-        repeated.add(session)
-      sources.set(session, machine.key)
+    for (const row of usage.rows) {
+      if (!row.session) continue
+      const last = sources.get(row.session)
+      // On one machine a session Banda ran can be several accounts', and
+      // its engine counts a copy once. One from before ADR 0216 does not,
+      // nor says a Task.
+      const whole = last?.machine === machine.key && !!last.task && !!row.task
+      if (
+        last &&
+        !whole &&
+        (last.machine !== machine.key || last.harness !== row.harness)
+      )
+        repeated.add(row.session)
+      sources.set(row.session, { ...row, machine: machine.key })
     }
   }
   return repeated

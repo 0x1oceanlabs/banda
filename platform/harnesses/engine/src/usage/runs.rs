@@ -49,9 +49,11 @@ pub(super) async fn keep(
     if said.is_empty() {
         return Ok(false);
     }
+    let mut said = said.to_vec();
+    in_order(&mut said);
     let said: Vec<(Vec<&str>, Ran)> = said
-        .iter()
-        .map(|ran| (providers(harnesses, &ran.account), ran.clone()))
+        .into_iter()
+        .map(|ran| (providers(harnesses, &ran.account), ran))
         .collect();
     project
         .write(move |tx| {
@@ -64,6 +66,12 @@ pub(super) async fn keep(
             Ok(changed)
         })
         .await
+}
+
+/// One put back after a failed write comes after what was said meanwhile,
+/// and a run is kept only where it differs from the one before it.
+fn in_order(said: &mut [Ran]) {
+    said.sort_by_key(|ran| ran.since);
 }
 
 /// The Harness `account` runs; of an entry that is gone, each that keeps
@@ -80,12 +88,15 @@ fn providers(harnesses: &[Harness], account: &str) -> Vec<&'static str> {
     }
 }
 
+/// Keeps a run where it differs from the one before it. Whose a session was
+/// before the first run known is not told later: a Task that came from
+/// another machine brings turns that name that machine's accounts.
 fn enter(sql: &Connection, session: &[u8], ran: &Ran) -> Result<bool, Error> {
     let project = ran.project.to_string();
-    let same = sql
+    let same: Option<bool> = sql
         .prepare_cached(
-            "SELECT account=?3 AND project=?4 AND task IS ?5 FROM harnesses_usage_runs
-             WHERE session=?1 AND since<=?2 ORDER BY since DESC LIMIT 1",
+            "SELECT since>?2 OR account=?3 AND project=?4 AND task IS ?5 FROM harnesses_usage_runs
+             WHERE session=?1 ORDER BY since>?2,since DESC LIMIT 1",
         )?
         .query_row(
             params![session, ran.since, ran.account, project, ran.task],
@@ -110,14 +121,19 @@ pub(super) fn root(sql: &Connection, session: &[u8], root: &[u8]) -> Result<bool
     Ok(kept > 0)
 }
 
-/// Lets go of what no counter is left of.
+/// Lets go of what no counter is left of, nor of a sub-agent below it.
 pub(super) fn prune(sql: &Connection, cutoff: i64) -> Result<(), Error> {
-    let counted = "(SELECT 1 FROM harnesses_usage_hours h WHERE h.session=";
+    let left = |table: &str| {
+        format!(
+            "NOT EXISTS (SELECT 1 FROM harnesses_usage_hours h WHERE h.session={table}.session)
+             AND session NOT IN (SELECT root FROM harnesses_usage_roots)"
+        )
+    };
     sql.execute_batch(&format!(
-        "DELETE FROM harnesses_usage_runs WHERE since<{cutoff}
-          AND NOT EXISTS {counted} harnesses_usage_runs.session)
-          AND NOT EXISTS (SELECT 1 FROM harnesses_usage_roots r WHERE r.root=harnesses_usage_runs.session);
-         DELETE FROM harnesses_usage_roots WHERE NOT EXISTS {counted} harnesses_usage_roots.session);"
+        "DELETE FROM harnesses_usage_roots WHERE {};
+         DELETE FROM harnesses_usage_runs WHERE since<{cutoff} AND {};",
+        left("harnesses_usage_roots"),
+        left("harnesses_usage_runs"),
     ))?;
     Ok(())
 }
@@ -221,5 +237,42 @@ mod tests {
         let runs = known.of(b"low").unwrap();
         assert_eq!(runs.at(9).unwrap().account, "work");
         assert!(known.of(b"one").is_none());
+        // The link between the two stays as long as the lowest counts.
+        sql.execute(
+            "INSERT INTO harnesses_usage_hours VALUES(?1,0,'','',0,0,0,0,0,0,0,0)",
+            [b"low"],
+        )
+        .unwrap();
+        prune(&sql, 9).unwrap();
+        let known = Known::read(&sql).unwrap();
+        assert!(known.of(b"low").is_some());
+    }
+
+    /// What is put back after a failed write is said after a newer run.
+    #[test]
+    fn what_was_said_out_of_order_is_kept_in_order() {
+        let project = ProjectId::new();
+        let mut said = [5, 50, 35].map(|since| Ran {
+            account: if since == 35 { "b" } else { "a" }.into(),
+            session: "s".into(),
+            project: project,
+            task: None,
+            since,
+        });
+        let sql = super::super::store::emptied();
+        in_order(&mut said);
+        for ran in &said {
+            enter(&sql, b"s", ran).unwrap();
+        }
+        let known = Known::read(&sql).unwrap();
+        let runs = known.of(b"s").unwrap();
+        let whose = [6, 40, 60].map(|at| runs.at(at).unwrap().account.clone());
+        assert_eq!(whose, ["a", "b", "a"]);
+        let before = Ran {
+            account: "theirs".into(),
+            since: 1,
+            ..said[0].clone()
+        };
+        assert!(!enter(&sql, b"s", &before).unwrap());
     }
 }

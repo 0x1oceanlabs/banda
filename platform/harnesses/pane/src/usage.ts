@@ -411,7 +411,9 @@ export function comparison(
   if ([...now, ...then].some(incomplete)) return undefined
   // What an account now gone spent has no place among those shown.
   const shown = entriesOf(usage)
-  if (previous.rows.some((row) => !shown.has(row.harness))) return undefined
+  const whole = [...shown].every((id) => on.has(id))
+  if (whole && previous.rows.some((row) => !shown.has(row.harness)))
+    return undefined
   const before = totalOf(rowsOn(previous.rows, on))
   if (measure === COST && (before.unpriced || total.unpriced)) return undefined
   return deltaOf(measure(total), measure(before))
