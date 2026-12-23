@@ -220,7 +220,7 @@ test("a Task is read by its latest page, and whole from an engine before pages, 
   ])
 })
 
-test("a Thread read again reads back to the first entry it held, no further than the pages it read (P4-1)", async () => {
+test("a Thread read again reads back to the first entry it held, at most a page further than it read (P4-1)", async () => {
   const engine = engineWith({ a: "message", b: "message", c: "message" })
   const whole = await engine.call("agents.task", { thread: "t" }, { project })
   // Pages of one entry: the latest is c, then b, then a.
@@ -241,7 +241,16 @@ test("a Thread read again reads back to the first entry it held, no further than
   expect(back.earlier).toBeUndefined()
 
   calls.mockClear()
-  const short = await readThread(engine, project, "t", { first: "a", pages: 1 })
-  expect(short.items.map((item) => item.id)).toEqual(["b", "c"])
-  expect(calls).toHaveBeenCalledTimes(2)
+  // c came since, so a is a page further back; what is drawn meanwhile
+  // changes nothing.
+  const held = { first: "a", pages: 1 }
+  const reading = readThread(engine, project, "t", held)
+  held.first = "c"
+  expect((await reading).items.map((item) => item.id)).toEqual(["a", "b", "c"])
+  expect(held.pages).toBe(2)
+
+  // One who read no page before reads the latest alone.
+  calls.mockClear()
+  await readThread(engine, project, "t", { first: "a", pages: 0 })
+  expect(calls).toHaveBeenCalledTimes(1)
 })

@@ -111,8 +111,10 @@ export function withPage<S extends ThreadState>(
       items: unCut(state.items, new Map(page.items.map((i) => [i.id, i]))),
     }
   const at = page.items.findIndex((item) => item.id === before)
+  // A message that waits is held after the rest; it may have come before.
+  const holds = new Set(state.items.map((item) => item.id))
   const items = (at < 0 ? page.items : page.items.slice(0, at)).filter(
-    knownItem
+    (item) => knownItem(item) && !holds.has(item.id)
   )
   const turns = new Set(items.map((item) => item.turn))
   const edits = (page.edits ?? []).filter(
@@ -865,12 +867,16 @@ const UNFINISHED: ReadonlySet<TurnView["state"]> = new Set([
   "interrupted",
 ])
 
-/** The entry the Agent may still be writing: its last, but a Question
- * one of its sub-agents asks, which comes beside its reply (ADR 0103,
- * decision 8). A sub-agent's anchor is the Agent's own: its reply or
- * thought ends as it starts one. */
+/** The entry the Agent may still be writing: its last, but a message that
+ * waits for its turn, and a Question one of its sub-agents asks, which
+ * comes beside its reply (ADR 0103, decision 8). A sub-agent's anchor is
+ * the Agent's own: its reply or thought ends as it starts one. */
 export function writing(state: ThreadState): Item | undefined {
-  return state.items.findLast((item) => !askedByLane(item))
+  const queued = state.turns.filter((turn) => turn.state === "queued")
+  const waits = new Set(queued.map((turn) => turn.message))
+  return state.items.findLast(
+    (item) => !waits.has(item.id) && !askedByLane(item)
+  )
 }
 
 /** The Thread's items, each unfinished turn's outcome after its last one:

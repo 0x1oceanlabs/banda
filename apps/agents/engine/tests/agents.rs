@@ -5666,6 +5666,38 @@ async fn the_diff_s_turn_is_what_the_turn_s_tool_calls_changed() {
     assert_eq!(gone.unwrap_err().code, Code::NotFound);
 }
 
+/// The latest page says the whole Task's turns; a page before it carries
+/// its entries alone, as its window has the rest (#5307).
+#[tokio::test]
+async fn a_page_before_the_latest_carries_its_entries_and_not_the_tasks_turns() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "first").await;
+    world.finish(Some(&thread), "second").await;
+    let read = |ask| world.call(world.person(), "agents.task", ask);
+    let latest = read(json!({ "thread": thread, "latest": 1 }))
+        .await
+        .unwrap();
+    assert_eq!(latest["turns"].as_array().unwrap().len(), 2, "{latest}");
+    let before = &latest["earlier"];
+    let page = read(json!({ "thread": thread, "latest": 200, "before": before }))
+        .await
+        .unwrap();
+    assert_eq!(page["items"][0]["body"]["text"], "first", "{page}");
+    assert_eq!(page["turns"], json!([]));
+    assert_eq!(page.get("earlier"), None);
+    let entry = read(json!({ "thread": thread, "entry": before }))
+        .await
+        .unwrap();
+    assert_eq!(entry["items"].as_array().unwrap().len(), 1, "{entry}");
+    assert_eq!(entry["turns"], json!([]), "one entry, and no list");
+    // With no `latest` it is no page: the Task whole, its turns too.
+    let whole = read(json!({ "thread": thread, "before": before }))
+        .await
+        .unwrap();
+    assert_eq!(whole["turns"], latest["turns"], "{whole}");
+}
+
 #[tokio::test]
 async fn agents_subagent_answers_not_found_for_an_unknown_lane() {
     let root = tempfile::tempdir().unwrap();

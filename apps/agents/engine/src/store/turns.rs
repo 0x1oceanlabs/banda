@@ -4,7 +4,8 @@
 //! holds no more (#4733). A new session reads the ended turns only (#5006).
 
 use super::{
-    ITEM, TURN, Turn, latest_first, never_ran, read_item, read_turn, unended, word, word_of,
+    ITEM, TURN, Turn, going_on, latest_first, never_ran, read_item, read_turn, turns_of, unended,
+    word, word_of,
 };
 use crate::model::{Body, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use banda_kernel::{AgentId, Error, Participant};
@@ -81,6 +82,14 @@ pub fn stopped_word() -> String {
 /// The Thread's turns that wait, in the order they were sent.
 pub fn queued(sql: &Connection, thread: ThreadId) -> Result<Vec<Turn>, Error> {
     turns_in(sql, thread, TurnState::Queued)
+}
+
+/// Whether the message of `turn`, which waits, goes to the Thread's end as
+/// it starts, after what came meanwhile. One tried again, or whose turn a
+/// restart cut, stays where it ran.
+pub fn starts_last(sql: &Connection, turn: &Turn) -> Result<bool, Error> {
+    let first = turns_of(sql, turn.message)?.first().map(|t| t.id);
+    Ok(first == Some(turn.id) && going_on(sql, turn.thread)? != Some(turn.id))
 }
 
 /// The message appended on landing, if the last turn still waits. The

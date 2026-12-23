@@ -118,7 +118,6 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use changes::{ChangesAsk, TurnChanges};
 use doing::ThreadsDoing;
 use entries::{EntriesAsk, TaskEntries};
-use full_access::Chosen;
 use images::Images;
 use issues::{AnswerIssue, DraftIssue};
 use laters::{LaterAsk, SeeWokeAsk, WakeAsk};
@@ -1685,42 +1684,13 @@ impl Agents {
             ));
         }
         let thread = ask.thread;
-        let first = ask.entry.is_none() && ask.before.is_none();
+        let opens = ask.opens();
         let (at, found) = call
             .project()
-            .view(move |sql| {
-                let Some(summary) = store::thread(sql, thread)? else {
-                    return Ok(None);
-                };
-                let paged = pages::read(sql, &ask)?;
-                let queue::Answer { turns, now, held } = queue::answer(sql, thread)?;
-                let settings = store::settings(sql, thread)?;
-                let unfenced = settings.mode == model::Mode::FullAccess
-                    && store::full_access(sql, thread)? == Some(Chosen::Unfenced);
-                Ok(Some(ThreadView {
-                    at: 0,
-                    items: paged.items,
-                    earlier: paged.earlier,
-                    turns,
-                    settings,
-                    offer: store::offer(sql, thread)?,
-                    usage: store::usage(sql, thread)?,
-                    held,
-                    now: Some(now),
-                    forked_from: store::forked_from(sql, thread)?,
-                    side_of: store::sides::of(sql, thread)?,
-                    unfenced,
-                    subagents: store::subagents(sql, thread)?,
-                    crews: store::crews(sql, thread)?,
-                    edits: paged.edits,
-                    told: store::told(sql, thread)?,
-                    thread: summary,
-                }))
-            })
+            .view(move |sql| pages::view(sql, &ask))
             .await?;
         let view = found.ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-        // A page of what came before, or one entry, opens no Task.
-        if first {
+        if opens {
             let offers = (thread, view.offer.cli.clone());
             self.look_at_offer(&call, view.thread.harness.clone(), Some(offers));
         }
