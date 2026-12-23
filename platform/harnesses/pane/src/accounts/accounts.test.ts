@@ -9,6 +9,12 @@ import {
   gatewaysOf,
   groupsOf,
   lastWords,
+  measured,
+  machineAccounts,
+  limitPreview,
+  limitNote,
+  limitsFor,
+  startSummary,
   pickStart,
   threadsWords,
   whoWords,
@@ -282,4 +288,137 @@ test("an unanswered setup does not hide another row or offer to add an existing 
       working,
     })
   ).toHaveLength(2)
+})
+
+test("only explicit aliases on the selected machine share a reading", () => {
+  const local = limits({ also: ["work"], email: "demo@example.invalid" })
+  const other = limits({ harness: "work", windows: [], email: local.email })
+  expect(limitsFor([local], "work")).toBe(local)
+  expect(limitsFor([other], "work")).toBe(other)
+  expect(limitsFor([other], "claude")).toBeUndefined()
+  expect(limitNote(local, "work")).toBe("Shares limits with Work")
+})
+
+test("a measured zero, a missing reader and a failed refresh have different words", () => {
+  const zero = limits({
+    windows: [{ id: "week", kind: "weekly", label: "Weekly", used: 0 }],
+  })
+  const failed = { at: 123, why: "timeout" }
+  expect(limitNote(zero, "claude")).toBeUndefined()
+  expect(measured(zero.windows[0]!, 100)).toBe(0)
+  expect(measured({ ...zero.windows[0]!, resets_at: 100 }, 100)).toBeUndefined()
+  expect(limitNote(undefined, "grok")).toBe("Limits unavailable")
+  expect(limitNote(limits({ windows: [] }), "claude")).toBe("Checking limits…")
+  expect(limitNote(limits({ windows: [], note: "API key" }), "claude")).toBe(
+    "API key"
+  )
+  expect(limitNote(limits({ windows: [], failed }), "claude")).toContain(
+    "Limits unavailable"
+  )
+  expect(limitNote({ ...zero, failed }, "claude")).toContain("Last known")
+})
+
+test("a collapsed Agent shows the fullest measured window, even after another resets", () => {
+  const hour = {
+    id: "hour",
+    kind: "session" as const,
+    label: "Hour",
+    used: 12,
+    resets_at: 20,
+  }
+  const week = {
+    id: "week",
+    kind: "weekly" as const,
+    label: "Week",
+    used: 100,
+    resets_at: 50,
+  }
+  for (const windows of [
+    [hour, week],
+    [week, hour],
+  ]) {
+    expect(limitPreview(limits({ windows }), 10)).toBe("Week · 100%")
+    expect(limitPreview(limits({ windows }), 20)).toBe("Week · 100%")
+    expect(limitPreview(limits({ windows }), 50)).toBe("Awaiting update")
+  }
+  expect(
+    limitPreview(limits({ windows: [hour, { ...week, used: 0 }] }), 20)
+  ).toBe("Week · 0%")
+})
+
+test("a member's own start needs no machine default and is never offered as one", () => {
+  const mine = { ...entry("mine", "codex", "Mine"), person: "ann" }
+  const shared = entry("work", "claude")
+  expect(
+    machineAccounts([
+      mine,
+      shared,
+      { ...entry("off", "codex"), enabled: false },
+    ])
+  ).toEqual([shared])
+  expect(machineAccounts([mine])).toEqual([])
+  expect(
+    startSummary(
+      { default: "mine", id: "mine", fallback: false },
+      [mine],
+      {},
+      []
+    ).title
+  ).toBe("New Tasks start on Mine")
+})
+
+test("the summary follows the actual start, even for a member, without guessing a sign-out", () => {
+  const accounts = [
+    entry("claude", "claude", "Work"),
+    entry("second", "claude", "Home"),
+    entry("mine", "codex", "Mine"),
+  ]
+  const roles = { default: "claude", fallback: "second" }
+  const base = { default: "claude", id: "claude", fallback: false }
+  const out = { until: Date.now() + HOUR }
+  const shared = [limits({ also: ["second"] })]
+  expect(startSummary(base, accounts, roles, shared)).toEqual({
+    title: "New Tasks start on Work",
+  })
+  expect(
+    startSummary(
+      { ...base, default: "mine", id: "mine" },
+      accounts,
+      roles,
+      shared
+    ).title
+  ).toBe("New Tasks start on Mine")
+  expect(
+    startSummary({ ...base, out }, accounts, roles, shared).detail
+  ).toContain("Both accounts share")
+  const using = startSummary(
+    { ...base, out, id: "second", fallback: true },
+    accounts,
+    roles,
+    []
+  )
+  expect(using.title).toBe("New Tasks start on Home")
+  expect(using.detail).toContain("resets")
+  expect(startSummary({ ...base, out }, accounts, roles, []).detail).toContain(
+    "Check the sign-in and limits for Home"
+  )
+  expect(
+    startSummary(
+      { ...base, out: { signed_out: true } },
+      accounts,
+      roles,
+      shared
+    ).detail
+  ).toContain("sign-in for Work")
+  expect(
+    startSummary({ ...base, out }, accounts, { default: "claude" }, []).detail
+  ).toContain("No fallback selected")
+  expect(
+    startSummary(
+      { ...base, out, id: "mine", default: "mine" },
+      accounts,
+      roles,
+      shared
+    ).detail
+  ).not.toContain("share")
 })

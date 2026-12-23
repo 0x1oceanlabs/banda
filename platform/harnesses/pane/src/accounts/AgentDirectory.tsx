@@ -18,10 +18,10 @@ import {
   ServerIcon,
   PlusIcon,
 } from "lucide-react"
-import { AccountCard, type CardProps } from "./AccountCards"
+import { AccountRole, AccountCard, type CardProps } from "./AccountCards"
 import { AccountSetup } from "./AccountSetup"
 import { ElsewhereCard } from "./Elsewhere"
-import { addBuiltIn, byAgent } from "./accounts"
+import { addBuiltIn, byAgent, limitPreview } from "./accounts"
 
 type Target = {
   key: string
@@ -36,7 +36,10 @@ type Actions = {
   onSign: (login: { away: LoginElsewhere; omarchy?: boolean }) => void
   details: (
     one: HarnessView
-  ) => Pick<CardProps, "now" | "use" | "limits" | "machines" | "said">
+  ) => Pick<
+    CardProps,
+    "now" | "use" | "limits" | "limitNote" | "machines" | "said"
+  >
 }
 
 type Group = ReturnType<typeof byAgent<Target>>[number][1][number]
@@ -113,6 +116,15 @@ function Agent({
       )
   )
   const configured = groups.filter((one) => !one.available)
+  // An id on a different machine is a different account. Only a
+  // single enabled entry on the selected machine has an unambiguous role.
+  const selected = configured.find((group) => group.target === current)
+  const single =
+    !open && selected?.accounts.length === 1 ? selected.accounts[0] : undefined
+  const preview = single?.enabled ? actions.details(single) : undefined
+  const summary =
+    preview?.limitNote ??
+    (preview?.limits && limitPreview(preview.limits, preview.now))
   const subtitle = [
     several ? configured.map((one) => one.target.name).join(", ") : "",
     !configured.length
@@ -142,6 +154,17 @@ function Agent({
             </span>
           )}
         </span>
+        {single?.enabled && (
+          <AccountRole roles={current.answer} id={single.id} />
+        )}
+        {summary && (
+          <span
+            title={summary}
+            className="max-w-1/3 truncate text-meta text-muted-foreground"
+          >
+            {summary}
+          </span>
+        )}
         <ChevronRightIcon className={open ? "size-4 rotate-90" : "size-4"} />
       </button>
       {open && (

@@ -12,7 +12,11 @@ import type {
   LimitWindow,
   SignedInAs,
   StartRole,
+  StartsOn,
 } from "@banda/contract/harnesses"
+import { usedOf } from "@banda/ui/hooks/use-starts-on"
+import { awaiting, percent } from "../limits"
+import { clock } from "@banda/core/react"
 import { DAY, ago } from "@banda/ui/lib/words"
 import { groupedByHarness, harnessTitle } from "@banda/ui/hooks/use-harnesses"
 
@@ -92,6 +96,94 @@ export function whoWords(
   const plan = limits?.plan ?? signedIn?.label
   const email = signedIn?.email ?? limits?.email
   return [plan, email].filter(Boolean).join(" · ") || undefined
+}
+
+/** The selected machine groups one subscription's limits under the first
+ * entry. Only the ids it lists share those windows (ADR 0055). */
+export function limitsFor(limits: readonly Limits[], id: string) {
+  return limits.find((l) => l.harness === id || l.also?.includes(id))
+}
+
+export function limitNote(limits: Limits | undefined, id: string) {
+  if (!limits) return "Limits unavailable"
+  const notes: string[] = []
+  if (limits.harness !== id) notes.push(`Shares limits with ${limits.name}`)
+  if (limits.failed)
+    notes.push(
+      limits.windows.length
+        ? "Last known limits · Update failed"
+        : "Limits unavailable · Update failed"
+    )
+  else if (!limits.windows.length)
+    notes.push(
+      limits.note ||
+        (limits.read_at === undefined
+          ? "Checking limits…"
+          : "No limits reported")
+    )
+  return notes.join(" · ") || undefined
+}
+
+/** A member's account can start their own work, but cannot be chosen
+ * for the whole machine. */
+export function machineAccounts(accounts: readonly HarnessView[]) {
+  return accounts.filter((one) => one.enabled && !one.person)
+}
+
+/** Describe the engine's choice, including a member's own starting
+ * account. A missing reading never tells us who is signed in. */
+export function startSummary(
+  starts: StartsOn,
+  accounts: readonly HarnessView[],
+  chosen: Pick<AccountList, "default" | "fallback">,
+  limits: readonly Limits[]
+) {
+  const name = (id: string) => accounts.find((one) => one.id === id)?.name ?? id
+  const { out } = starts
+  const current = name(starts.id)
+  if (!out) return { title: `New Tasks start on ${current}` }
+  const primary = name(starts.default)
+  const reset =
+    out.until === undefined ? "" : ` The limit resets at ${clock(out.until)}.`
+  const why = out.signed_out
+    ? `Banda couldn’t find a sign-in for ${primary}.`
+    : `${primary} reached its limit.${reset}`
+  if (starts.fallback)
+    return { title: `New Tasks start on ${current}`, detail: why }
+  const title = `New Tasks stay on ${current}`
+  if (starts.default !== chosen.default)
+    return { title, detail: why + " No fallback is ready." }
+  if (!chosen.fallback) return { title, detail: why + " No fallback selected." }
+  const reading = limitsFor(limits, starts.default)
+  if (
+    !out.signed_out &&
+    reading &&
+    reading === limitsFor(limits, chosen.fallback)
+  )
+    return { title, detail: `Both accounts share the same limit.${reset}` }
+  return {
+    title,
+    detail: why + ` Check the sign-in and limits for ${name(chosen.fallback)}.`,
+  }
+}
+
+/** Once a window resets the engine permits work again, but its new
+ * usage has not been measured yet. */
+export function measured(window: LimitWindow, now: number) {
+  return awaiting(window, now) ? undefined : usedOf(window, now)
+}
+
+/** A short window with room must not hide a spent weekly one. */
+export function limitPreview(limits: Limits, now: number) {
+  let fullest: { label: string; used: number } | undefined
+  for (const window of limits.windows) {
+    const used = measured(window, now)
+    if (used !== undefined && (!fullest || used > fullest.used))
+      fullest = { label: window.label, used }
+  }
+  return fullest
+    ? `${fullest.label} · ${percent(fullest.used)}`
+    : "Awaiting update"
 }
 
 /** The windows a card shows: the account's own two, which come first,

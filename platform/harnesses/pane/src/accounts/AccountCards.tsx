@@ -22,13 +22,20 @@ import { useAccount } from "@banda/ui/hooks/use-harnesses"
 import { SetupAction } from "./setup/SetupRow"
 import { rowOf } from "./setup/setup"
 import { useSetup } from "./setup/use-setup"
-import { outOf, usedOf } from "@banda/ui/hooks/use-starts-on"
+import { outOf } from "@banda/ui/hooks/use-starts-on"
 import type { AccountUsed } from "@banda/ui/slots"
+import { percent } from "../limits"
 import { Meter, type Roles } from "./AccountPage"
 import { MachinesLine } from "./Elsewhere"
 import { SignInLine } from "./SignInLine"
 import type { Said } from "./signins"
-import { cardWindows, lastWords, threadsWords, whoWords } from "./accounts"
+import {
+  cardWindows,
+  measured,
+  lastWords,
+  threadsWords,
+  whoWords,
+} from "./accounts"
 
 export type CardProps = {
   machine?: string
@@ -37,6 +44,7 @@ export type CardProps = {
   engine: Engine
   harness: HarnessView
   limits?: Limits
+  limitNote?: string
   now: number
   use?: AccountUsed
   roles: Roles
@@ -145,13 +153,13 @@ function Reading(props: CardProps) {
     ) : windows.length > 0 ? (
       <div className="grid grid-cols-2 gap-3">
         {windows.map((window) => {
-          const used = usedOf(window, now)
+          const used = measured(window, now)
           return (
             <div
               key={window.id}
               className="flex flex-col gap-1 text-meta"
               title={
-                window.resets_at === undefined
+                used === undefined || window.resets_at === undefined
                   ? undefined
                   : `${window.label}: starts again ${clock(window.resets_at, now)}`
               }
@@ -159,10 +167,10 @@ function Reading(props: CardProps) {
               <span className="flex justify-between gap-1 text-muted-foreground">
                 <span className="truncate">{window.label}</span>
                 <span className="font-medium text-foreground tabular-nums">
-                  {Math.round(used)}%
+                  {used === undefined ? "Awaiting update" : percent(used)}
                 </span>
               </span>
-              <Meter label={window.label} used={used} />
+              {used !== undefined && <Meter label={window.label} used={used} />}
             </div>
           )
         })}
@@ -179,6 +187,12 @@ function Reading(props: CardProps) {
       dim={read.state === "refused" || signedOut || out !== undefined}
     >
       {middle}
+      {!settingUp &&
+        !signedOut &&
+        read.state === "ready" &&
+        props.limitNote && (
+          <p className="text-meta text-muted-foreground">{props.limitNote}</p>
+        )}
       {!signedOut && read.state !== "refused" && said ? (
         <SignInLine
           engine={engine}
@@ -219,12 +233,6 @@ function Frame({
   dim,
   children,
 }: CardProps & { who?: string; dim?: boolean; children: ReactNode }) {
-  const role =
-    roles.default === harness.id
-      ? "Default"
-      : roles.fallback === harness.id
-        ? "Fallback"
-        : undefined
   return (
     <div
       role="group"
@@ -254,20 +262,30 @@ function Frame({
             <p className="truncate text-meta text-muted-foreground">{who}</p>
           )}
         </div>
-        {role && (
-          <span
-            className={cn(
-              "rounded-control bg-secondary px-1.5 py-0.5 text-small",
-              role === "Fallback" && "text-muted-foreground"
-            )}
-          >
-            {role}
-          </span>
-        )}
+        <AccountRole roles={roles} id={harness.id} />
         <ChevronRightIcon className="size-4 text-muted-foreground" />
       </div>
       {children}
       <MachinesLine machines={machines} />
     </div>
   )
+}
+
+export function AccountRole({ roles, id }: { roles: Roles; id: string }) {
+  const role =
+    roles.default === id
+      ? "Default"
+      : roles.fallback === id
+        ? "Fallback"
+        : undefined
+  return role ? (
+    <span
+      className={cn(
+        "rounded-control bg-secondary px-1.5 py-0.5 text-small",
+        role === "Fallback" && "text-muted-foreground"
+      )}
+    >
+      {role}
+    </span>
+  ) : null
 }
