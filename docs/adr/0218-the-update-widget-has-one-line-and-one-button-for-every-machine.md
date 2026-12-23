@@ -34,10 +34,13 @@ that.
    line's hover.
 2. **Update takes every machine that asks for it, and stops no Agent.**
    It is `updates.restart` with `wait` on each. Where Agents work the
-   line says so before the click, and there is no dialog.
+   line says so before the click, and there is no dialog. This window
+   waits for no one where its restart stops none, and the line says that
+   too. Opened from "Update arc", it is arc's alone.
 3. **Stopping Agents is a second click of its own:** "Stop them and
    update" stands where the machines wait for Agents, those that update
-   by themselves too.
+   by themselves too. It takes no click in its first second, as it
+   comes where Update was, and says which terminals it closes.
 4. **One that failed keeps no Update from the others.** What is ready
    comes first in the line; the failed one's row says it, and it takes
    the line once nothing is ready.

@@ -265,6 +265,7 @@ function heldRow(
     status: turns > 0 ? waitingWord(waits, 0) : "Its Agents",
     why: waitWords(waits, 0) ?? "Updates by itself once they finish.",
     ...stopOf(turns),
+    ...(turns > 0 && said?.terminals && { terminals: said.terminals }),
     ...(draining && {
       drains: Math.max(1, Math.ceil((drains - now) / MINUTE)),
     }),
@@ -519,12 +520,15 @@ export const terminalsOf = (rows: readonly { row: Row }[]) =>
 
 /** The head over `rows` (mock 2026-12-23, variant B): what the Person can
  * do first. One that failed does not stand before what is ready on
- * another, or it would keep its Update from them; its row says it. */
+ * another, or it would keep its Update from them; its row says it.
+ * `only` is the host its Person asked to update: Update is that one's,
+ * where it has one. */
 export function headOf(
   rows: readonly Listed[],
   app: AppUpdate | undefined,
   now: number,
-  checking = false
+  checking = false,
+  only?: string
 ): Head {
   const machines = rows.map(({ machine }) => machine)
   const known = knownOf(app, machines, now)
@@ -552,39 +556,37 @@ export function headOf(
     }
   }
 
-  const asked = of("ready").filter(({ row }) => row.act === "update")
+  const all = of("ready").filter(({ row }) => row.act === "update")
+  const one = all.filter(({ machine }) => only && machine.host === only)
+  const asked = one.length > 0 ? one : all
   if (asked[0]) {
     const { to } = asked[0].row
     const turns = turnsOf(asked)
     const day = to && dayIn(to, known)
+    const once = `${agents(turns)} ${turns === 1 ? "finishes" : "finish"}`
+    // The app beside an engine that goes on stops no Agent: it waits not.
+    const restarts = asked.some(
+      ({ machine, row }) => row.app && !machine.said?.with_app
+    )
     return {
       look: "ready",
       title: `${named(to)} is ready`,
       say:
         turns > 0
-          ? `Updates once ${agents(turns)} ${turns === 1 ? "finishes" : "finish"}`
+          ? restarts
+            ? `This window restarts now, the rest once ${once}`
+            : `Updates ${asked.length < rows.length ? `${namesOf(asked)} ` : ""}once ${once}`
           : rows.length === 1
             ? day && `Out ${day}`
-            : asked.length === rows.length
-              ? rows.length === 2
+            : asked.length < rows.length
+              ? `Updates ${namesOf(asked)}`
+              : rows.length === 2
                 ? "Updates both machines"
-                : `Updates all ${rows.length} machines`
-              : `Updates ${namesOf(asked)}`,
+                : `Updates all ${rows.length} machines`,
       act: "update",
       on: asked,
     }
   }
-  const out = of("ready")[0]
-  if (out)
-    return {
-      look: "ready",
-      title: `${named(out.row.to)} is ready`,
-      say: lineOf(out.row.why),
-      ...(out.row.command
-        ? { act: "copy", on: [], command: out.row.command }
-        : check),
-    }
-
   const failed = of("failed")
   if (failed[0])
     return {
@@ -609,7 +611,8 @@ export function headOf(
     const turns = turnsOf(held)
     const finish = turns === 1 ? "it finishes" : "they finish"
     const drains = Math.max(0, ...held.map(({ row }) => row.drains ?? 0))
-    const open = terminalsOf(held)
+    // The Person's Update waits for no terminal, one by itself does.
+    const open = terminalsOf(held.filter(({ machine }) => !machine.said?.held))
     return {
       look: "waits",
       title: `${held[0].row.to ?? name} waits for ${agents(turns)}`,
@@ -620,6 +623,18 @@ export function headOf(
       on: held,
     }
   }
+  // It takes nothing by itself: what another machine can be asked is first.
+  const out = of("ready")[0]
+  if (out)
+    return {
+      look: "ready",
+      title: `${named(out.row.to)} is ready`,
+      say: lineOf(out.row.why),
+      ...(out.row.command
+        ? { act: "copy", on: [], command: out.row.command }
+        : check),
+    }
+
   if (waiting[0])
     return {
       look: "ready",

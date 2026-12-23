@@ -164,7 +164,7 @@ test("the update widget shows every machine, updates them with one button that s
   )
   // One Update for both, and it says whom it waits for.
   await expect(popover.locator("[data-update-say]")).toHaveText(
-    "Updates once 2 Agents finish"
+    "This window restarts now, the rest once 2 Agents finish"
   )
   const update = popover.getByRole("button", { name: "Update" })
   await expect(update).toHaveCount(1)
@@ -304,4 +304,8 @@ test("a Pane on arc, of another build with a newer Banda in place, says so and o
   const popover = page.locator("[data-slot=popover-content]")
   await expect(popover.locator('[data-machine="arc"]')).toBeVisible()
   await expect(popover.getByRole("button", { name: "Update" })).toBeVisible()
+  // arc alone, though this machine has one ready too.
+  await expect(popover.locator("[data-update-say]")).toHaveText(
+    "Updates arc once 2 Agents finish"
+  )
 })
