@@ -1296,26 +1296,34 @@ impl Updates {
             // nothing starts until it comes.
             let app_stops = self.0.state.borrow().wants_app.is_some()
                 && !matches!(restarting.restart.moves(), restart::Moves::Itself);
-            let cut = drained == Drained::Cut;
-            let drains = matches!(drained, Drained::Open(_)) || cut || app_stops;
+            let drains = matches!(drained, Drained::Open(_)) || app_stops;
             if drains != holds.is_some() {
                 holds = drains.then(|| restarting.working.drain());
             }
-            // The Update that waited for the Agents: none works now, or
-            // its drain is over and cuts them. With nothing left to update
-            // it is over, unless the app takes a newer version now.
-            if held && (cut || *restarting.working.count().borrow() == 0) {
-                match self.update(cut, true) {
+            // With nothing left to update, an Update held is over, unless
+            // the app takes a newer version now.
+            if held && !self.has_ready(restarting) {
+                let taking = (self.0.state.borrow().app.as_ref())
+                    .is_some_and(|app| app.phase == AppPhase::Downloading);
+                if !taking {
+                    tracing::info!("the Update held is over: nothing is left to update");
+                    self.0.state.send_modify(|state| state.held = false);
+                    continue;
+                }
+            } else if held && *restarting.working.count().borrow() == 0 {
+                // None works now: no new Turn starts from here on, and one
+                // that started just before is waited for.
+                holds.get_or_insert_with(|| restarting.working.drain());
+                if *restarting.working.count().borrow() > 0 {
+                    continue;
+                }
+                match self.update(false, true) {
                     // The engine moves: nothing is left to decide.
                     Ok((_, does)) if does.engine => return,
                     Ok(_) => {}
                     Err(refusal) => {
-                        let taking = (self.0.state.borrow().app.as_ref())
-                            .is_some_and(|app| app.phase == AppPhase::Downloading);
-                        if !taking {
-                            tracing::info!(why = %refusal.message, "the Update held is over");
-                            self.0.state.send_modify(|state| state.held = false);
-                        }
+                        tracing::info!(why = %refusal.message, "the Update held is over");
+                        self.0.state.send_modify(|state| state.held = false);
                     }
                 }
             }
@@ -1818,8 +1826,10 @@ mod tests {
             state.ready = None;
             state.chosen = Some("0.1.0-dev.10".into());
         });
-        machine.turns.send_replace(0);
+        // While an Agent still works, so its drain holds no more Turns.
         state_until(&machine, |state| !state.held).await;
+        assert_eq!(*machine.turns.0.count().borrow(), 1);
+        until(|| !machine.turns.draining()).await;
         assert!(machine.updates.runs_it().is_some());
     }
 

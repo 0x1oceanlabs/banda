@@ -183,11 +183,11 @@ test("Update is one call: the engine holds it for the Agents its restart would s
   await expect(page.getByRole("dialog")).toContainText("An Agent is working")
   await page.getByRole("button", { name: "Update when they finish" }).click()
   await expect(here).toContainText("Waits")
-  await expect(here).toContainText("New turns wait for the restart.")
+  await expect(here).toContainText("Restart now stops the Agent")
   await expect(here.getByRole("button", { name: "Restart now" })).toBeVisible()
   await expect(here.getByRole("button", { name: "Update" })).toBeHidden()
   await expect(popover.locator("[data-update-say]")).toHaveText(
-    /^Restarting once its Agent finishes · at most \d+ min/
+    /^Restarting once its Agent finishes · new turns wait \d+ min/
   )
   expect(state()).toMatchObject({ held: true })
   expect(state().wants_app).toBeUndefined()

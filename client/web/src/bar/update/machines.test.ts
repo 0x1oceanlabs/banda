@@ -325,7 +325,7 @@ describe("this machine's row holds this window's app, as its engine says it", ()
     })
   })
 
-  it("an Update the engine holds for the Agents says so, with no button", () => {
+  it("an Update the engine holds for the Agents says so, with Restart now", () => {
     const held = with_(ready, { with_app: true, held: true })
     expect(rowOf(held, now, 2)).toEqual({
       kind: "waits",
@@ -333,6 +333,7 @@ describe("this machine's row holds this window's app, as its engine says it", ()
       to: "dev.642",
       status: "After 2 Agents",
       why: "Updates by itself once 2 Agents finish.",
+      act: "restart",
     })
     // Another machine's, by what its engine says it waits for.
     const there = devbox({
@@ -358,18 +359,21 @@ describe("this machine's row holds this window's app, as its engine says it", ()
       from: "dev.640",
       to: "dev.642",
       status: "Waits",
-      why: "New turns wait for the restart. Restart now stops the 2 Agents, and Banda goes on with their turns once.",
+      why: "Restart now stops the 2 Agents, and Banda goes on with their turns once.",
       act: "restart",
-      restarting: "Restarting once 2 Agents finish · at most 8 min",
+      restarting: "Restarting once 2 Agents finish · new turns wait 8 min",
     })
     const rows = [{ machine: held, row }]
     expect(worstOf(undefined, rows)).toEqual({
       kind: "waits",
-      restarting: "Restarting once 2 Agents finish · at most 8 min",
+      restarting: "Restarting once 2 Agents finish · new turns wait 8 min",
     })
-    // The drain over, or no Agent left, it is the held row it was.
-    expect(rowOf(held, now + 8 * MINUTE, 2).act).toBeUndefined()
-    // The engine drains for turns this window does not count too.
+    // The drain over, it cut none: it waits on, and Restart now stays.
+    const on = rowOf(held, now + 8 * MINUTE, 2)
+    expect(on).toMatchObject({ status: "After 2 Agents", act: "restart" })
+    expect(on.restarting).toBeUndefined()
+    // The engine waits for turns this window does not count too.
+    expect(rowOf(held, now + 8 * MINUTE, 0)).toMatchObject({ act: "restart" })
     expect(rowOf(held, now, 0)).toMatchObject({ act: "restart" })
     const done = with_(ready, {
       held: true,

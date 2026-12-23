@@ -262,7 +262,8 @@ enum Command {
         /// With --now: restarts while Agents work, without asking.
         #[arg(long, requires = "now", conflicts_with = "wait")]
         force: bool,
-        /// With --now: while Agents work, updates once they are done.
+        /// With --now: while Agents work, updates once they are done, and
+        /// stops none of them.
         #[arg(long, requires = "now")]
         wait: bool,
         /// Drops an update that waits for the Agents.

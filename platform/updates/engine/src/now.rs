@@ -34,6 +34,13 @@ impl Updates {
         (self.facts(restarting), state.ready.clone(), app)
     }
 
+    /// Whether an Update has something to go on: a copy the engine moves
+    /// onto, or the app's version ready.
+    pub(crate) fn has_ready(&self, restarting: &Restarting) -> bool {
+        let (facts, _, app) = self.standing(restarting);
+        app.is_some() || (facts.ready && matches!(facts.moves, restart::Moves::Itself))
+    }
+
     /// The version this machine is to run and does not: the one the
     /// Person chose, else the newest found.
     fn behind(&self) -> Option<String> {
