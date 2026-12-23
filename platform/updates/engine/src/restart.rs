@@ -23,13 +23,14 @@ use ts_rs::TS;
 /// the Person's hands.
 pub const QUIET_MS: i64 = 10 * 60 * 1000;
 
-/// How long a drain holds new Turns at most (ADR 0086, decision 6): the
-/// Person's Update cuts what still runs then, and one the engine opened by
-/// itself closes with no restart.
+/// How long a drain holds new Turns at most (ADR 0086, decision 6): with
+/// Turns that still run it closes then, with no restart, whoever opened
+/// it (ADR 0215).
 pub const DRAIN_MS: i64 = 10 * 60 * 1000;
 
 /// How long an update waits for a moment with no Turn before the engine
-/// drains by itself, and again after a drain that did not end them.
+/// drains by itself, and again after a drain that did not end them, the
+/// Person's Update too.
 pub const DRAIN_AFTER: i64 = 60 * 60 * 1000;
 
 /// How this engine can move onto another copy, as it was started.
@@ -193,8 +194,8 @@ pub fn now(facts: &Facts<'_>, app: bool, force: bool, wait: bool) -> Result<Does
 
 /// A drain open (ADR 0086, decision 6): no new Turn starts until
 /// `until`, in ms since the epoch, while those that run end. The
-/// Person's Update opened it, and cuts what still runs then; or the engine
-/// did, and closes it with no restart.
+/// Person's Update opened it, or the engine did; either way it closes
+/// with no restart while one still runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Drain {
     pub until: i64,
@@ -208,89 +209,63 @@ pub enum Drained {
     Shut,
     /// It holds new Turns.
     Open(Drain),
-    /// The Person's drain is over with Turns that run: they are cut.
-    Cut,
-    /// The engine's drain is over with Turns that run: it closes, and the
-    /// engine tries again no sooner than [`DRAIN_AFTER`].
+    /// The drain is over with Turns that run: it closes, and another opens
+    /// no sooner than [`DRAIN_AFTER`].
     Missed,
 }
 
 /// What the drain does now: `open` is the one that holds, `held` whether
 /// the Person's Update waits for the Turns, `next` what [`next`] says, and
-/// `since` since when it has waited for Turns alone. The engine drains by
-/// itself after [`DRAIN_AFTER`] of that, never cutting a Turn; the
-/// Person's Update drains at once, and cuts once [`DRAIN_MS`] is over.
-pub fn drain(
-    open: Option<Drain>,
-    held: bool,
-    next: &Next,
-    since: Option<i64>,
-    now: i64,
-) -> Drained {
-    if held {
-        let open = open.filter(|open| open.person).unwrap_or(Drain {
-            until: now + DRAIN_MS,
-            person: true,
-        });
-        return if now >= open.until {
-            Drained::Cut
-        } else {
-            Drained::Open(open)
-        };
-    }
-    let Next::Wait(waits) = next else {
-        return Drained::Shut;
-    };
-    if !waits.turns_alone() {
+/// `since` since when it has waited for Turns, or none where a drain opens
+/// at once. It cuts no Turn (ADR 0215).
+fn drain(open: Option<Drain>, held: bool, next: &Next, since: Option<i64>, now: i64) -> Drained {
+    let alone = matches!(next, Next::Wait(waits) if waits.turns_alone());
+    if !held && !alone {
         return Drained::Shut;
     }
-    match open.filter(|open| !open.person) {
+    match open.filter(|open| open.person == held) {
         Some(open) if now >= open.until => Drained::Missed,
         Some(open) => Drained::Open(open),
-        None if since.is_some_and(|since| now - since >= DRAIN_AFTER) => Drained::Open(Drain {
+        None if since.is_none_or(|since| now - since >= DRAIN_AFTER) => Drained::Open(Drain {
             until: now + DRAIN_MS,
-            person: false,
+            person: held,
         }),
         None => Drained::Shut,
     }
 }
 
 /// What the engine keeps of its drain between looks: the one open, since
-/// when the copy has waited for Turns alone, and whether the Person's
-/// drain was over and cut, so it opens no other while their Update stays
-/// held.
+/// when the copy has waited for Turns, and whether the Person's Update was
+/// held at the last look.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Draining {
     open: Option<Drain>,
     since: Option<i64>,
-    spent: bool,
+    held: bool,
 }
 
 impl Draining {
-    /// What the drain does now, by [`drain`], and keeps it. One over with
-    /// Turns that run, or the Person's taken back, lets the engine drain
-    /// by itself no sooner than [`DRAIN_AFTER`] on.
+    /// What the drain does now, and keeps it. The engine drains by itself
+    /// once it waited [`DRAIN_AFTER`] for Turns alone, the Person's Update
+    /// at once. One over with Turns that run, or the Person's taken back,
+    /// lets the next open no sooner than [`DRAIN_AFTER`] on.
     pub fn step(&mut self, held: bool, next: &Next, now: i64) -> Drained {
+        let at_once = held && !self.held;
+        let taken_back = self.held && !held;
+        self.held = held;
         self.since = match next {
+            _ if taken_back => Some(now),
             Next::Wait(waits) if waits.turns_alone() => self.since.or(Some(now)),
+            _ if held => self.since.or(Some(now)),
             _ => None,
         };
-        self.spent &= held;
-        let drained = drain(self.open, held && !self.spent, next, self.since, now);
-        let persons = self.open.is_some_and(|open| open.person);
+        let since = self.since.filter(|_| !at_once);
+        let drained = drain(self.open, held, next, since, now);
         self.open = match drained {
             Drained::Open(open) => Some(open),
             Drained::Missed => {
                 tracing::info!("the drain is over with Turns that run: no restart");
                 self.since = Some(now);
-                None
-            }
-            Drained::Shut if persons => {
-                self.since = self.since.map(|_| now);
-                None
-            }
-            Drained::Cut => {
-                self.spent = true;
                 None
             }
             Drained::Shut => None,
@@ -300,14 +275,14 @@ impl Draining {
 
     /// What the copy waits for, with until when the drain open holds:
     /// though the engine would not move by itself, the Person's Update
-    /// drains all the same, for the `turns` that run.
+    /// waits all the same, for the `turns` that run.
     pub fn says(&self, waits: Option<Waits>, turns: usize) -> Option<Waits> {
-        let Some(open) = self.open else {
+        if self.open.is_none() && !(self.held && turns > 0) {
             return waits;
-        };
+        }
         Some(Waits {
             turns: u32::try_from(turns).unwrap_or(u32::MAX),
-            drains_until: Some(open.until),
+            drains_until: self.open.map(|open| open.until),
             ..waits.unwrap_or_default()
         })
     }
@@ -462,60 +437,64 @@ mod tests {
         assert_eq!(draining.step(false, &turns, over), Drained::Missed);
         assert_eq!(draining.step(false, &turns, over + 1), Drained::Shut);
         assert_eq!(draining.looks(), Some(over + DRAIN_AFTER));
-
-        // The Person's, cut: no other while it stays held, nor the
-        // engine's at once after it.
-        assert!(matches!(
-            draining.step(true, &turns, over + 2),
-            Drained::Open(_)
-        ));
-        assert_eq!(
-            draining.step(true, &turns, over + 2 + DRAIN_MS),
-            Drained::Cut
-        );
-        assert_eq!(
-            draining.step(true, &turns, over + 3 + DRAIN_MS),
-            Drained::Shut
-        );
-        assert_eq!(
-            draining.step(false, &turns, over + 4 + DRAIN_MS),
-            Drained::Shut
-        );
     }
 
     #[test]
-    fn the_persons_update_drains_at_once_and_cuts_when_over() {
+    fn the_persons_update_drains_at_once_and_cuts_none() {
         let turns = Next::Wait(Waits {
             turns: 1,
             ..Waits::default()
         });
-        let open = Drain {
-            until: NOW + DRAIN_MS,
-            person: true,
+        let open = |at| {
+            Drained::Open(Drain {
+                until: at + DRAIN_MS,
+                person: true,
+            })
         };
-        assert_eq!(drain(None, true, &turns, None, NOW), Drained::Open(open));
+        // Whatever the engine would do by itself, as one set to ask.
+        for next in [&turns, &Next::Nothing] {
+            let mut draining = Draining::default();
+            assert_eq!(draining.step(false, next, NOW), Drained::Shut);
+            assert_eq!(draining.step(true, next, NOW), open(NOW));
+            assert_eq!(draining.step(true, next, NOW + 1), open(NOW));
+            // Over, it lets new Turns start, and tries again in an hour.
+            let over = NOW + DRAIN_MS;
+            assert_eq!(draining.step(true, next, over), Drained::Missed);
+            assert_eq!(draining.step(true, next, over + 1), Drained::Shut);
+            assert_eq!(draining.looks(), Some(over + DRAIN_AFTER));
+            // It says still for how many it waits.
+            let said = draining.says(None, 1).unwrap();
+            assert_eq!((said.turns, said.drains_until), (1, None));
+            let again = over + DRAIN_AFTER;
+            assert_eq!(draining.step(true, next, again), open(again));
+            // Taken back, it shuts, and none opens at once after it.
+            assert_eq!(draining.step(false, next, again + 1), Drained::Shut);
+            assert_eq!(draining.step(false, next, again + 2), Drained::Shut);
+            // Said anew, it drains at once.
+            let anew = again + 3;
+            assert_eq!(draining.step(true, next, anew), open(anew));
+        }
+    }
+
+    #[test]
+    fn the_persons_update_starts_its_own_time_over_the_engines_drain() {
+        let turns = Next::Wait(Waits {
+            turns: 1,
+            ..Waits::default()
+        });
+        let mut draining = Draining::default();
+        draining.step(false, &turns, NOW);
+        let engines = NOW + DRAIN_AFTER;
+        assert!(matches!(
+            draining.step(false, &turns, engines),
+            Drained::Open(Drain { person: false, .. })
+        ));
         assert_eq!(
-            drain(Some(open), true, &Next::Nothing, None, NOW + 1),
-            Drained::Open(open),
-            "whatever the engine would do by itself"
-        );
-        assert_eq!(
-            drain(Some(open), true, &turns, None, open.until),
-            Drained::Cut
-        );
-        let mine = Drain {
-            until: NOW + 5,
-            person: false,
-        };
-        assert_eq!(
-            drain(Some(mine), true, &turns, None, NOW),
-            Drained::Open(open),
-            "the Person's starts its own time"
-        );
-        assert_eq!(
-            drain(Some(open), false, &turns, None, NOW),
-            Drained::Shut,
-            "taken back"
+            draining.step(true, &turns, engines + 5),
+            Drained::Open(Drain {
+                until: engines + 5 + DRAIN_MS,
+                person: true,
+            })
         );
     }
 

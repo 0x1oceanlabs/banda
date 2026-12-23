@@ -85,7 +85,7 @@ export type Row = {
   /** The line under its name, only when it needs one. */
   why?: string
   /** What the popover's head says under its title while the Person's
-   * Update drains: "Restarting once 2 Agents finish · at most 8 min". */
+   * Update drains: "Restarting once 2 Agents finish · new turns wait 8 min". */
   restarting?: string
   /** What went wrong, as the program said it, behind Details. */
   details?: string
@@ -222,19 +222,19 @@ export function updatingRow(
 
 /** `row` once the Person said to update when the Agents there finish.
  * While the engine drains for them (`drains` until, ADR 0086, decision
- * 6), new turns wait, it restarts at most then, and Restart now stops
- * them at once (mock A, #2886). */
+ * 6), new turns wait; it cuts none when that is over, lets new turns
+ * start and tries again later (ADR 0215). Restart now stops them at once
+ * all the while (mock A, #2886). */
 function heldRow(
   row: Row,
   counted: number,
   said: Waits | undefined,
   now: number
 ): Row {
-  // The engine drains for the turns it counts: those this window does not
+  // The engine waits for the turns it counts: those this window does not
   // see too.
   const drains = said?.drains_until
-  const turns =
-    drains === undefined ? counted : Math.max(counted, said?.turns ?? 0)
+  const turns = Math.max(counted, said?.turns ?? 0)
   const waits = { turns, terminals: 0, person: false }
   if (turns > 0 && drains !== undefined && drains > now) {
     const agents = turns === 1 ? "the Agent" : `the ${turns} Agents`
@@ -244,9 +244,9 @@ function heldRow(
       from: row.from,
       to: row.to,
       status: "Waits",
-      why: `New turns wait for the restart. Restart now stops ${agents}, and Banda goes on with ${turns === 1 ? "its turn" : "their turns"} once.`,
+      why: `Restart now stops ${agents}, and Banda goes on with ${turns === 1 ? "its turn" : "their turns"} once.`,
       act: "restart",
-      restarting: `Restarting once ${turns === 1 ? "its Agent finishes" : `${turns} Agents finish`} · at most ${minutes} min`,
+      restarting: `Restarting once ${turns === 1 ? "its Agent finishes" : `${turns} Agents finish`} · new turns wait ${minutes} min`,
     }
   }
   return {
@@ -255,6 +255,7 @@ function heldRow(
     to: row.to,
     status: turns > 0 ? waitingWord(waits, 0) : "After its Agents",
     why: waitWords(waits, 0) ?? "Updates by itself once they finish.",
+    ...(turns > 0 && { act: "restart" as const }),
   }
 }
 
