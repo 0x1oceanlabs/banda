@@ -76,6 +76,7 @@ const STORE = "device"
 const KEY = "key"
 const DOOR = "door"
 const MACHINES = "machines"
+const NAMES = "names"
 
 /** A machine this device was handed, as the Window's hosts have one:
  * live, as only its own connection says whether it answers; over no
@@ -98,40 +99,41 @@ const hostOf = (name: string, version: string | undefined): HostState => ({
 /** A machine a browser reaches: at its door. */
 type Doored = Machine & { door: string }
 
-/** One as it is kept, with its key (`keyed`); a page from before kept none. */
-type Keyed = Machine & { key?: string }
+/** The key each machine handed was given, by its host key, with the name
+ * it said then: it keeps it while it says the same, as main's do
+ * (`Named` in client/desktop/src/joined.ts). */
+export type Named = Map<string, { said: string; as: string }>
 
-/** The machines by the key the Window has each under: its name, and a
- * number after it for a second of that name. One handed twice, by its
- * host key, is one. One of `had` keeps its key while it says the same
- * name, whatever its place in the list. */
+/** The machines by the key the Window has each under: the one it was
+ * given (`named`), else its name, and a number after it for a second of
+ * that name. One handed twice, by its host key, is one. None handed lets
+ * go of no key, nor does one with no door for now. */
 export function keyed(
   machines: readonly Machine[],
-  had: ReadonlyMap<string, Machine> = new Map()
+  named: Named = new Map()
 ): Map<string, Doored> {
-  const was = new Map(
-    [...had].map(([key, one]) => [one.host_key, { key, name: one.name }])
-  )
-  const keptOf = ({ host_key, name }: Machine) => {
-    const one = was.get(host_key)
-    return one?.name === name ? one.key : undefined
-  }
-  // A browser reaches a machine at its door alone: one reached by its
-  // relay alone is none of its rows (ADR 0177, decision 4).
-  const doored = machines.filter((one): one is Doored => one.door !== undefined)
-  const taken = new Set(doored.map(keptOf))
   const by = new Map<string, Doored>()
+  if (machines.length === 0) return by
+  const says = new Map(machines.map((one) => [one.host_key, one.name]))
+  for (const [key, { said }] of named)
+    if (says.get(key) !== said) named.delete(key)
+  const taken = new Set([...named.values()].map(({ as }) => as))
   const seen = new Set<string>()
-  for (const machine of doored) {
-    if (seen.has(machine.host_key)) continue
+  for (const machine of machines) {
+    // A browser reaches a machine at its door alone: one reached by its
+    // relay alone is none of its rows (ADR 0177, decision 4).
+    const { door } = machine
+    if (door === undefined || seen.has(machine.host_key)) continue
     seen.add(machine.host_key)
-    let key = keptOf(machine)
-    if (key === undefined) {
-      key = machine.name
-      for (let n = 2; taken.has(key); n++) key = `${machine.name} ${n}`
-      taken.add(key)
+    const { host_key, name } = machine
+    let as = named.get(host_key)?.as
+    if (as === undefined) {
+      as = name
+      for (let n = 2; taken.has(as); n++) as = `${name} ${n}`
+      taken.add(as)
+      named.set(host_key, { said: name, as })
     }
-    by.set(key, machine)
+    by.set(as, { ...machine, door })
   }
   return by
 }
@@ -330,6 +332,9 @@ export function browserDevice(
       new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, said))
     )
   }
+  /** Lets go of the machines this device was handed, and their names. */
+  const unhanded = () =>
+    Promise.all([kept.remove(MACHINES), kept.remove(NAMES)])
   /** The pairing, read once and kept beside what is written. */
   let at: Promise<Paired | undefined> | undefined
   const paired = () =>
@@ -370,9 +375,7 @@ export function browserDevice(
           void kept
             .get<Paired>(DOOR)
             .then((was) =>
-              was && was.hostKey !== now.hostKey
-                ? kept.remove(MACHINES)
-                : undefined
+              was && was.hostKey !== now.hostKey ? unhanded() : undefined
             )
             .then(() => kept.set(DOOR, now))
             .then(
@@ -395,14 +398,16 @@ export function browserDevice(
   let others: Promise<Map<string, Doored>> | undefined
   /** The same, as last read, for what is asked at once: a file's address. */
   let known = new Map<string, Doored>()
+  /** The keys they were given, as kept. */
+  let named: Named = new Map()
   const machines = () =>
-    (others ??= kept.get<Keyed[]>(MACHINES).then(
-      (had = []) => {
-        const list = had.map(({ key, ...one }) => ({ key, one }))
-        const by = keyed(
-          list.map(({ one }) => one),
-          new Map(list.flatMap(({ key, one }) => (key ? [[key, one]] : [])))
-        )
+    (others ??= Promise.all([
+      kept.get<Machine[]>(MACHINES),
+      kept.get<Named>(NAMES),
+    ]).then(
+      ([had, names]) => {
+        named = names ?? named
+        const by = keyed(had ?? [], named)
         if (!forgotten) known = by
         return by
       },
@@ -457,12 +462,14 @@ export function browserDevice(
       hand: (handed: readonly Machine[]): Promise<boolean> => {
         const take = async () => {
           const had = await machines()
-          const now = keyed(handed, had)
+          const now = keyed(handed, named)
           if (forgotten || sameData([...had], [...now])) return false
-          const keys = [...now].map(([key, one]): Keyed => ({ ...one, key }))
-          await kept.set(MACHINES, keys)
+          await Promise.all([
+            kept.set(MACHINES, [...handed]),
+            kept.set(NAMES, new Map(named)),
+          ])
           if (forgotten) {
-            await kept.remove(MACHINES)
+            await unhanded()
             return false
           }
           others = Promise.resolve(now)
@@ -532,7 +539,7 @@ export function browserDevice(
       at = Promise.resolve(undefined)
       others = Promise.resolve(new Map())
       known = new Map()
-      await Promise.all([kept.remove(DOOR), kept.remove(MACHINES)])
+      await Promise.all([kept.remove(DOOR), unhanded()])
     },
   }
 }
