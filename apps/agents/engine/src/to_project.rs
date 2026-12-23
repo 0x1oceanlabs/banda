@@ -49,6 +49,7 @@ use crate::moving::rows::{self, ImageRow, ThreadRows};
 use crate::notices::{self, NOTICE};
 use crate::rules::to_project::{Stands, may_go_to, may_move, moves_here, notice};
 use crate::search;
+use crate::starters::names;
 use crate::store;
 use crate::to_machine::{made, moves};
 use crate::visuals::Visuals;
@@ -157,12 +158,13 @@ pub async fn move_task(
     });
     copied.await.map_err(refusal)?;
     let said = notice(&here.name(), &here.folder(), &there.folder(), NOTICE);
+    let whose = there.clone();
     let arrived = there
         .write(move |tx| {
             crate::moving::came::keep(tx, id, thread, None)?;
             let mut arrived = Vec::new();
             for (member, rows, images, note) in arriving {
-                let written = arrive(
+                arrive(
                     tx,
                     author,
                     member,
@@ -171,10 +173,10 @@ pub async fn move_task(
                     &said,
                     note,
                 )?;
-                arrived.push((member, written));
+                arrived.push(member);
             }
-            same_sides(tx.sql(), thread, arrived.iter().skip(1).map(|(id, _)| *id))?;
-            Ok(arrived)
+            same_sides(tx.sql(), thread, arrived.iter().skip(1).copied())?;
+            named(tx, &whose, arrived)
         })
         .await?;
     let left = call
@@ -222,6 +224,22 @@ pub(crate) fn hold<'a, 'b>(
         .into_iter()
         .map(|&id| live.hold(id, Hold::Moving))
         .collect()
+}
+
+/// What `arrived` in `project`, once the owner's other IDs in it are
+/// learned: whose it is reads right from the first, and it is given as it
+/// is then, which a copy taken back out is held to.
+pub(crate) fn named(
+    tx: &mut Tx<'_>,
+    project: &ModuleProject,
+    arrived: Vec<ThreadId>,
+) -> Result<Vec<(ThreadId, ThreadRows)>, Error> {
+    names::learned(tx, project, false)?;
+    let read = |member| {
+        let rows = ThreadRows::read(tx.sql(), member)?;
+        Ok((member, rows.ok_or_else(Refusal::internal)?))
+    };
+    arrived.into_iter().map(read).collect()
 }
 
 /// A new or missing tab since the snapshot invalidates the whole move.

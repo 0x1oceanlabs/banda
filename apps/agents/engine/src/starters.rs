@@ -9,6 +9,8 @@
 //! the Task says so once. Its Arcs are read here too, each with whom it
 //! acts for, and what one hears is said to that Person.
 
+pub mod names;
+
 use crate::model::{ArcOf, Body, Hears, ItemId, TaskKind, ThreadId, ThreadSummary};
 use crate::{notices, store};
 use banda_kernel::access::Role;
@@ -39,7 +41,9 @@ impl banda_kernel::Starters for Starters {
                 Some(thread) => Some(thread),
                 None => store::thread_of(sql, agent)?,
             };
-            let persons = |thread| Ok::<_, Error>((thread, writers(sql, thread)?));
+            // As its rows name them: the kernel knows their names itself,
+            // and at once as they change.
+            let persons = |thread| Ok::<_, Error>((thread, as_written(sql, thread)?));
             thread.map(persons).transpose()
         });
         let read = (read.await)
@@ -112,7 +116,15 @@ const AUTHORS: &str = "SELECT author FROM agents_threads WHERE id = ?1 \
 /// cannot read, or a starter it cannot name. A notice
 /// a Person's act left, as a card's step, counts for no one.
 fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, Error> {
-    let mut writers = vec![acts_for(sql, thread)?];
+    (as_written(sql, thread)?.into_iter())
+        .map(|one| one.map(|person| names::of(sql, person)).transpose())
+        .collect()
+}
+
+/// [`writers`], each by the ID the rows have for them.
+fn as_written(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, Error> {
+    let started = started(sql, &[thread])?.remove(&thread).flatten();
+    let mut writers = vec![started];
     let (mut tasks, mut passed) = (vec![thread], std::collections::HashSet::new());
     let mut authors = sql.prepare_cached(AUTHORS)?;
     let mut parents = sql.prepare_cached("SELECT parent FROM agents_threads WHERE id = ?1")?;
@@ -171,7 +183,7 @@ pub fn works_for(sql: &Connection, item: ItemId) -> Result<Option<PersonId>, Err
     let mut by = Vec::new();
     for author in std::iter::once(&item.author).chain(edited_by) {
         by.push(match author {
-            Participant::Person(person) => Some(*person),
+            Participant::Person(person) => Some(names::of(sql, *person)?),
             Participant::Agent(agent) => match store::thread_of(sql, *agent)? {
                 Some(task) => alone(task)?,
                 None => None,
@@ -226,6 +238,18 @@ pub fn acts_for(sql: &Connection, thread: ThreadId) -> Result<Option<PersonId>, 
 /// pass: a step read once however many chains pass it, as a list with no
 /// Person calling reads its Tasks' (#3425).
 pub fn acts_for_each(
+    sql: &Connection,
+    threads: &[ThreadId],
+) -> Result<HashMap<ThreadId, Option<PersonId>>, Error> {
+    let mut found = started(sql, threads)?;
+    for person in found.values_mut().flatten() {
+        *person = names::of(sql, *person)?;
+    }
+    Ok(found)
+}
+
+/// [`acts_for_each`], each by the ID the rows have for them.
+fn started(
     sql: &Connection,
     threads: &[ThreadId],
 ) -> Result<HashMap<ThreadId, Option<PersonId>>, Error> {

@@ -457,8 +457,7 @@ impl Landing<'_> {
 }
 
 impl Ready {
-    /// Write one tab and remember what it came with, so that a late
-    /// give-back cannot take away a changed copy.
+    /// Writes one tab, or on a `retry` checks that it is here as it came.
     fn write(
         self,
         tx: &mut Tx<'_>,
@@ -467,7 +466,7 @@ impl Ready {
         said: &str,
         message: Option<String>,
         retry: bool,
-    ) -> Result<(ThreadId, ThreadRows), Error> {
+    ) -> Result<ThreadId, Error> {
         let Self {
             thread,
             mut rows,
@@ -481,18 +480,16 @@ impl Ready {
                 let arrived = arrival(tx.sql(), thread, &rows, pending)?;
                 rows = rows.with_own("arrival", store::json(&arrived)?);
             }
-            let kept = to_project::already(tx.sql(), thread, &rows, message.as_deref())?
+            to_project::already(tx.sql(), thread, &rows, message.as_deref())?
                 .ok_or_else(|| Refusal::conflict("The Task left before the move was confirmed."))?;
-            return Ok((thread, kept));
+            return Ok(thread);
         }
-        let mut rows =
-            to_project::arrive(tx, author, thread, (&rows, &images), home, said, message)?;
+        let rows = to_project::arrive(tx, author, thread, (&rows, &images), home, said, message)?;
         if let Some(pending) = pending {
             let arrived = arrival(tx.sql(), thread, &rows, pending)?;
             store::set_arrival(tx.sql(), thread, Some(&arrived))?;
-            rows = rows.with_own("arrival", store::json(&arrived)?);
         }
-        Ok((thread, rows))
+        Ok(thread)
     }
 }
 
@@ -731,6 +728,7 @@ pub async fn unpack(
         false => notice(&from.name, Path::new(&from.folder), &works_in, NOTICE),
     };
     let home = (from.project, from_machine.filter(|_| elsewhere));
+    let whose = here.clone();
     call.command(move |tx| {
         let mut message = message;
         let mut arrived = Vec::new();
@@ -746,7 +744,7 @@ pub async fn unpack(
         to_project::same_sides(tx.sql(), thread, members.iter().skip(1).copied())?;
         let came = Came::Together {
             from: from.project,
-            members: arrived,
+            members: to_project::named(tx, &whose, arrived)?,
         };
         came::keep(tx, id, thread, Some(&came))
     })

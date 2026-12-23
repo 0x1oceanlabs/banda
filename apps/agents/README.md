@@ -330,6 +330,24 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   and its Agent stands as the lowest role among them. Each time that
   fell, the Task says so, in a line its Agent reads too.
 
+- **The owner is one Person by every ID of theirs** (ADR 0179, decision
+  8; #5215; `starters/names.rs`). A Project another machine of theirs
+  began keeps the ID that machine knew them by, in its Tasks' authors and
+  messages. `agents_owner_names` keeps which of the Persons the rows name
+  are the owner, as the kernel says it (`ModuleProject::is_owners`), read as
+  the Project opens, every 5 s while the rows name another Person, and as a
+  Task comes in. One kept is let go only once the engine is up, as the
+  kernel hears the network's names only after every Project opened. Who a
+  Task acts for, who wrote in it and whom it rings read each Person through
+  it; the kernel is told each as written, and knows their names itself. The
+  rows stay as written, but the marks under the other IDs, which join the
+  owner's (`marks::joined`): what they saw is the later turn, and a Later
+  and an archive are as they left them last, by whichever ID, never one of
+  each. A change is said (`marks.moved`), and the lists show the
+  Task calling its owner again. One that called the other ID is said to no
+  one again, so many old Tasks ring for none; one they wrote in here, which
+  called no one, rings now, and what comes next rings and wakes their Arcs.
+  Their main Arc is elected again, as at a start.
 - **A message answers another, and carries its Person's reactions**
   (#4146, rows 68 and 81 of #2742). `agents.send`'s `replies` names a
   message of the same Task, and the engine refuses any other. The message

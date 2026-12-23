@@ -53,7 +53,7 @@ pub use turns::{
     any_ongoing, every_thread, forget_turns, goes_on, last_failed, ongoing_threads, person_message,
     queued, queued_word, ran_since, told_since,
 };
-pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items};
+pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 use views::marks_at;
 pub use views::{Marks, cleared, hidden, later, laters, marks_of, seen};
 pub use waits::{
@@ -4624,8 +4624,10 @@ mod tests {
         // how it came by one (#3938): where it goes, it comes by another.
         // And the pointers of another machine at its Questions (#4096): they
         // go as it leaves, and their cards read it anew where it lands.
+        // And the other IDs of the owner's its rows name: the Project's own
+        // word, learned again where a Task lands (#5215).
         // THREAD_LEAVES names the rows discarded by a move already.
-        const APART: [&str; 9] = [
+        const APART: [&str; 10] = [
             "agents_queued",
             "agents_woken",
             "agents_drains",
@@ -4635,6 +4637,7 @@ mod tests {
             "agents_backfill",
             "agents_copies",
             "agents_left",
+            "agents_owner_names",
         ];
         let sql = migrated();
         let mut statement = sql

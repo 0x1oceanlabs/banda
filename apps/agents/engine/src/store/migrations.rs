@@ -659,4 +659,13 @@ ALTER TABLE agents_watchers ADD COLUMN series TEXT;
 ALTER TABLE agents_watchers ADD COLUMN active INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE agents_watchers ADD COLUMN numbered INTEGER NOT NULL DEFAULT 0;
 "#,
+    r#"
+-- The other IDs this machine's owner goes by, among the Persons this
+-- Project's rows name (#5215; `starters/names.rs`), each with the ID they
+-- have here: a Task another machine of theirs began is theirs.
+CREATE TABLE agents_owner_names (
+    person TEXT PRIMARY KEY,
+    owner TEXT NOT NULL
+);
+"#,
 ];
