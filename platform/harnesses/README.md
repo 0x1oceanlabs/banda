@@ -46,6 +46,8 @@ PR.
   Each entry says its own; `LimitId` is the same from all that are signed
   in to one account. It is said by the reads there are. A read that failed as
   another account had signed in keeps none of the windows before it.
+  For a new Task, `starts_on` applies the same limits to every entry in
+  `Limits.also` and checks each sign-in separately.
 - **What it writes is declared once** (#4313): `account_changed`,
   `list_changed`, `limits_changed`, `limits.warned` and `usage_changed`
   are `Fact` in `engine/src/module.rs`, which the contract's

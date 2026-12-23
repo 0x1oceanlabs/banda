@@ -78,7 +78,11 @@ pub(super) fn starts_on(
     signed_in: impl Fn(&str) -> Option<bool>,
 ) -> Option<StartsOn> {
     let (default, rest) = chain.split_first()?;
-    let of = |id: &str| limits.iter().find(|one| one.harness == id);
+    let of = |id: &String| {
+        limits
+            .iter()
+            .find(|one| &one.harness == id || one.also.contains(id))
+    };
     let until = spent(of(default));
     let signed_out = signed_in(default) == Some(false);
     let out = (until.is_some() || signed_out).then(|| Out {
@@ -182,6 +186,41 @@ mod tests {
         assert_eq!(starts_on(&both, &out, home_out).unwrap().id, "work");
         // Not known to be signed in is no fallback either.
         assert_eq!(starts_on(&both, &out, |_| None).unwrap().id, "work");
+    }
+
+    #[test]
+    fn entries_sharing_limits_still_need_their_own_sign_in() {
+        let mut shared = limits("work", 100.0, Some(9));
+        shared.also = chained(&["second"]);
+        let readings = [shared, limits("home", 10.0, None)];
+        let signed = |_: &str| Some(true);
+
+        // The second entry cannot escape the first one's spent limit,
+        // whether it is the default or the fallback.
+        for pair in [["work", "second"], ["second", "work"]] {
+            let starts = starts_on(&chained(&pair), &readings, signed).unwrap();
+            assert_eq!(starts.id, pair[0]);
+            assert!(!starts.fallback);
+            assert_eq!(starts.out.unwrap().until, Some(9));
+        }
+        let chain = chained(&["work", "second", "home"]);
+        assert_eq!(starts_on(&chain, &readings, signed).unwrap().id, "home");
+
+        // After reset the limits reader reports zero. The first entry
+        // is signed out and the second must be confirmed independently.
+        let mut reset = readings;
+        reset[0].windows[0].used = 0.0;
+        for (second, expected) in [
+            (Some(true), "second"),
+            (Some(false), "home"),
+            (None, "home"),
+        ] {
+            let status = |id: &str| match id {
+                "second" => second,
+                _ => Some(id == "home"),
+            };
+            assert_eq!(starts_on(&chain, &reset, status).unwrap().id, expected);
+        }
     }
 
     /// A member's own account that is on is where their new Tasks start,
