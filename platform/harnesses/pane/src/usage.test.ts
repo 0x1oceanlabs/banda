@@ -228,6 +228,11 @@ test("Limits keeps unread entries, hides disabled ones and folds shared logins",
   ])
   expect(groups[0]?.accounts[1]?.aliases).toEqual(["Personal"])
   expect(groups[2]?.accounts[0]?.missing).toBe("Limits unavailable")
+  // With no list a login's other entries go by their IDs.
+  const bare = limitGroups(undefined, limits, 10, (id) => id.toUpperCase())
+  expect(
+    bare.flatMap((g) => g.accounts).find((a) => a.id === "work")?.aliases
+  ).toEqual(["ALIAS"])
 })
 
 test("combined limits keep local IDs and warning thresholds separate and hide a shared login's aliases", () => {
@@ -446,6 +451,15 @@ test("each account has what it spent, each Harness the sum, and what no one read
   expect(cost.partial).toBe(true)
   expect(cost.issues.map((r) => r.harness)).toEqual(["work"])
   expect(amounts(pageFor(usage, "tokens"))[1]).toEqual(["Codex", "110", "110"])
+  // Claude Code's prompts come apart from its requests.
+  const prompts = { ...total(0, 0), requests: 0, prompts: 40 }
+  const asked = pageFor({
+    ...counted,
+    rows: [...counted.rows, row(10, "claude", "unknown", prompts)],
+  })
+  expect(asked.sections[0]!.lines[0]!.total.prompts).toBe(
+    counted.total.prompts + 40
+  )
   // Read and empty is a zero; without journals nothing counts it.
   const quiet = { ...counted, reads: [...counted.reads, readOf("work")] }
   expect(amounts(pageFor(quiet))).toEqual([
@@ -522,6 +536,13 @@ test("where it went is by Task, the largest first, the rest as one and what ran 
   expect(shown.map((p) => p.key)).toEqual(["a", "d"])
   expect(rest).toMatchObject({ count: 3, value: 26 })
   expect(outside?.name).toBe("Outside Banda")
+  // One that moved is named where it is now.
+  const moved = {
+    ...row(11, "claude", "opus", total(1, 1)),
+    task: { project: "q", id: "a" },
+  }
+  const [there] = whereOf([...all, moved], "task", COST, () => "arc")
+  expect(there!.row.task?.project).toBe("q")
   // One line more is no reason to fold.
   expect(folded(parts, 4)).toEqual({ shown: parts })
   expect(whereOf(all, "machine", COST, () => "arc")).toHaveLength(1)

@@ -56,6 +56,7 @@ export function idOn(machine: Machine, id: string) {
 export function ofId(id: string) {
   return JSON.parse(id) as [machine: string, local: string]
 }
+export const localOf = (id: string) => ofId(id)[1]
 
 export type Journal = { machine: Machine; usage: Counted }
 

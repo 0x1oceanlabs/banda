@@ -374,8 +374,10 @@ export function pageOf(
   const write = cost ? dollars : count
   const say = (total: Pick<Sum, "requests" | "unpriced">, value: number) =>
     cost && unpriced(total) ? "Unpriced" : write(value)
-  const rows = usage ? distinct(usage.rows).filter((r) => r.total.requests) : []
-  const total = totalOf(rows)
+  // Prompts come in rows of their own, with no request.
+  const counted = usage ? distinct(usage.rows) : []
+  const rows = counted.filter((r) => r.total.requests)
+  const total = totalOf(counted)
   const issues = usage?.reads.filter(incomplete) ?? []
   const reads = new Set(usage?.reads.map((r) => r.harness))
 
@@ -410,7 +412,7 @@ export function pageOf(
       const ids = new Set(idsOf(entry.id))
       for (const id of ids) section.set(id, group.id)
       const total = totalOf(
-        rows.filter((row) => ids.has(row.harness) && !row.outside)
+        counted.filter((row) => ids.has(row.harness) && !row.outside)
       )
       const unread = issues.some((r) => ids.has(r.harness))
       const counts = total.requests > 0 || [...ids].some((id) => reads.has(id))
@@ -472,8 +474,8 @@ export function pageOf(
 /** What "Where it went" can say it by. */
 export type By = "task" | "model" | "machine"
 
-/** One line of "Where it went": a Task by its first row, which names it on
- * its machine, or a name. */
+/** One line of "Where it went": a Task by its newest row, which names it
+ * where it is now, or a name. */
 export type Part = {
   key: string
   name?: string
@@ -503,8 +505,10 @@ export function whereOf(
               ? [row.task.id, undefined]
               : ["banda", "Banda, for no Task"]
     const part = parts.get(key)
-    if (part) part.total = plus(part.total, row.total)
-    else
+    if (part) {
+      part.total = plus(part.total, row.total)
+      if (row.day > part.row.day) part.row = row
+    } else
       parts.set(key, { key, name, row, total: row.total, value: 0, share: 0 })
   }
   const all = measure(totalOf(rows))

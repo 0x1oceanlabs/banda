@@ -278,7 +278,7 @@ PR.
   account's folder has its copies counted once. What Banda did not run is its
   folder's one entry's; in a folder several share it is `outside`, under
   the first. `by_task: true` parts the rows by Task, for a Person with
-  Write, and `split_sessions` does too.
+  Write (another gets the ordinary rows), and `split_sessions` does too.
   Usage opens on **All machines** (ADR 0213). “Usage for” picks one
   machine for the whole page. Accounts with the same Harness and address
   are one line, with what all their machines spent. Without an address

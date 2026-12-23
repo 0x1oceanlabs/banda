@@ -344,7 +344,8 @@ struct AskUsage {
     #[serde(default)]
     #[ts(optional)]
     split_sessions: Option<Vec<String>>,
-    /// Rows by Task too, as split_sessions has them. Person with Write.
+    /// Rows by Task too, as split_sessions has them, for a Person with
+    /// Write: another gets the ordinary rows.
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     by_task: bool,
@@ -663,26 +664,24 @@ impl HarnessesModule {
                 "Usage needs an interval of at most 90 days within the last 92 days.",
             ));
         }
+        let reads_only = only_reads(&call).await;
         let by = match args.split_sessions {
             Some(keys) => By::Session(keys),
-            None if args.by_task => By::Task,
+            None if args.by_task && call.person().is_some() && !reads_only => By::Task,
             None => By::Nothing,
         };
-        let detailed = !matches!(by, By::Nothing);
-        if detailed {
+        if let By::Session(keys) = &by {
             if call.person().is_none() {
                 return Err(Refusal::forbidden(
-                    "Only a Person can ask for Usage by session or Task.",
+                    "Only a Person can ask for Usage by session.",
                 ));
             }
             call.allowed(Right::Write).await?;
+            if !keys.iter().all(|key| crate::usage::session_key(key)) {
+                return Err(Refusal::invalid("Use the session keys from Usage."));
+            }
         }
-        if let By::Session(keys) = &by
-            && !keys.iter().all(|key| crate::usage::session_key(key))
-        {
-            return Err(Refusal::invalid("Use the session keys from Usage."));
-        }
-        let read = args.read && (detailed || !only_reads(&call).await);
+        let read = args.read && !reads_only;
         self.usage
             .now(call.project(), since, until, by, read)
             .await

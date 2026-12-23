@@ -42,7 +42,7 @@ import {
 } from "@banda/ui/components/popover"
 import { useLimitsLive } from "@banda/ui/hooks/use-starts-on"
 import { AccountLine, Fact } from "./AccountLine"
-import { lastOf, machinesOf, ofId } from "./across"
+import { lastOf, localOf, machinesOf, ofId } from "./across"
 import { Dot } from "./parts"
 import { limitsAcross, type LimitsReading, type Seen } from "./readings"
 import {
@@ -54,6 +54,7 @@ import {
   dollars,
   lastDayWords,
   totalOf,
+  unpriced,
 } from "./usage"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { clock, useMachines, useRun } from "@banda/core/react"
@@ -207,13 +208,13 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   const share = shareOf(limits, now)
   if (!share) return <>{followed}</>
   const words = tooltipOf(limits, now)
-  const groups = limitGroups(undefined, limits, now)
+  const groups = limitGroups(undefined, limits, now, localOf)
   const week = used?.week && distinct(used.week.rows)
   const spent = (id: string) => {
     // With one machine its rows keep the IDs of the machine.
     const ids = new Set(
       (all.same.get(id) ?? [id]).map((one) =>
-        machines.length ? one : ofId(one)[1]
+        machines.length ? one : localOf(one)
       )
     )
     const rows = week?.filter((row) => ids.has(row.harness) && !row.outside)
@@ -314,7 +315,12 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
                         <>
                           {!!total?.requests && (
                             <Fact name="Last 7 days">
-                              {dollars(total.cost_usd)}
+                              {unpriced(total)
+                                ? "Unpriced"
+                                : dollars(total.cost_usd)}
+                              {total.unpriced > 0 &&
+                                !unpriced(total) &&
+                                " · Partial"}
                             </Fact>
                           )}
                           {away && (

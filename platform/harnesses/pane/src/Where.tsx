@@ -32,10 +32,15 @@ export function Where({
   onBy: (by: By) => void
 }) {
   const [all, setAll] = useState<By>()
+  const { rows, measure, say } = page
   // One machine is no question of which.
   const several = new Set(homes.values()).size > 1
-  const by = picked === "machine" && !several ? "task" : picked
-  const { rows, measure, say } = page
+  // Nor are Tasks there, for one who only reads the machine.
+  const tasks = rows.some((row) => row.task)
+  const bys = BYS.filter(([id]) =>
+    id === "machine" ? several : id === "model" || tasks
+  )
+  const by = bys.some(([id]) => id === picked) ? picked : bys[0]![0]
   const parts = whereOf(
     rows,
     by,
@@ -61,13 +66,11 @@ export function Where({
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <h2 className="font-medium">Where it went</h2>
         <Segments aria-label="By">
-          {BYS.filter(([id]) => id !== "machine" || several).map(
-            ([id, words]) => (
-              <Segment key={id} checked={by === id} onClick={() => onBy(id)}>
-                {words}
-              </Segment>
-            )
-          )}
+          {bys.map(([id, words]) => (
+            <Segment key={id} checked={by === id} onClick={() => onBy(id)}>
+              {words}
+            </Segment>
+          ))}
         </Segments>
       </div>
       {shown.map(line)}

@@ -25,7 +25,9 @@ pub fn told(
 /// engine that went before it was told.
 pub fn say(project: &ModuleProject, harnesses: &Harnesses) {
     let (project, harnesses) = (project.downgrade(), harnesses.clone());
+    let telling = harnesses.tells();
     tokio::spawn(async move {
+        let _telling = telling;
         let Some(project) = project.upgrade() else {
             return;
         };

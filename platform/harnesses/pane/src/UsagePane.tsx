@@ -13,7 +13,7 @@ import { definePane, type PaneProps } from "@banda/ui/pane"
 import { GaugeIcon } from "lucide-react"
 import { lazy, Suspense } from "react"
 import { AccountLine, Fact } from "./AccountLine"
-import type { Machine } from "./across"
+import { type Machine, localOf } from "./across"
 import { limitGroups, readAge } from "./limits"
 import { Dot, Quiet } from "./parts"
 import { useReadings } from "./readings"
@@ -88,7 +88,12 @@ function UsagePane({
   const meters = limits.live.state === "ready" ? limits.live.view : undefined
   const counted =
     usage.state === "ready" && usage.view.reading ? usage.view : undefined
-  const groups = limitGroups(limits.list, meters?.limits ?? [], now)
+  const groups = limitGroups(
+    limits.list,
+    meters?.limits ?? [],
+    now,
+    limits.origins && localOf
+  )
   const page = pageOf(counted, groups, accounts, limits.same, kind)
   const { sections } = page
   return (
@@ -357,7 +362,9 @@ function Foot({
         <span className="flex flex-wrap gap-x-4">
           {[...read].map(([name, at]) => (
             <span key={name} title={fullDate(at)}>
-              {name}, {readAge(at, now)}
+              {/* One alone is the machine picked above. */}
+              {read.size > 1 ? `${name}, ` : "Read "}
+              {readAge(at, now)}
             </span>
           ))}
         </span>

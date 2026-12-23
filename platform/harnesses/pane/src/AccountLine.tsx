@@ -5,7 +5,7 @@
  * machines it is used on and when it was read.
  */
 import type { LimitWindow } from "@banda/contract/harnesses"
-import { usedOf } from "@banda/ui/hooks/use-starts-on"
+import { outOf, usedOf } from "@banda/ui/hooks/use-starts-on"
 import { cn } from "@banda/ui/lib/utils"
 import { fullDate, hourOf, monthDay } from "@banda/ui/lib/words"
 import type { ReactNode } from "react"
@@ -13,7 +13,6 @@ import {
   type Entry,
   awaiting,
   elapsedOf,
-  fullestOf,
   fullestWindow,
   paceOf,
   paceWords,
@@ -54,7 +53,7 @@ export function AccountLine({
 }) {
   const { name, limits, aliases, missing } = entry
   const window = limits && fullestWindow(limits, now)
-  const out = !!window && fullestOf(limits, now) >= 100
+  const out = outOf(limits, now)
   const under = [
     window && window.label !== group.window && window.label,
     twice && machines[0],
@@ -80,13 +79,22 @@ export function AccountLine({
           <span className="block truncate" title={name}>
             {name}
           </span>
-          {under.length > 0 && (
+          {window && limits.failed ? (
             <span
-              className="block truncate text-meta text-muted-foreground"
-              title={under.join(" · ")}
+              className="block truncate text-meta text-warning"
+              title={limits.failed.why}
             >
-              {under.join(" · ")}
+              Check failed
             </span>
+          ) : (
+            under.length > 0 && (
+              <span
+                className="block truncate text-meta text-muted-foreground"
+                title={under.join(" · ")}
+              >
+                {under.join(" · ")}
+              </span>
+            )
           )}
         </span>
         {window ? (
@@ -94,7 +102,11 @@ export function AccountLine({
             <span className="grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-2">
               <LimitMeter window={window} now={now} warn={warn} />
             </span>
-            <Reset window={window} now={now} out={out} />
+            <Reset
+              at={out ? out.until : window.resets_at}
+              now={now}
+              out={!!out}
+            />
           </>
         ) : (
           <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
@@ -176,15 +188,14 @@ export function Fact({
 
 /** When a limit has room again, short. */
 function Reset({
-  window,
+  at,
   now,
   out,
 }: {
-  window: LimitWindow
+  at: number | undefined
   now: number
   out: boolean
 }) {
-  const at = window.resets_at
   return (
     <span
       className={cn(
@@ -193,7 +204,7 @@ function Reset({
       )}
       title={at === undefined ? undefined : fullDate(at)}
     >
-      {at === undefined || awaiting(window, now) ? (
+      {at === undefined || at <= now ? (
         <span aria-hidden>—</span>
       ) : (
         <>

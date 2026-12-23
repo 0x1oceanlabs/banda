@@ -251,6 +251,10 @@ async fn a_viewer_reads_the_usage_kept_and_starts_no_scan() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, banda_kernel::Code::Forbidden);
+    // Asked by Task it is told the counts, without the Tasks.
+    let kept = ask(&kernel, first, json!({"by_task":true})).await;
+    assert_eq!(kept["total"]["requests"], 1);
+    assert!(kept["rows"][0].get("task").is_none());
 }
 
 #[tokio::test]
@@ -555,11 +559,15 @@ async fn a_shared_folders_usage_is_the_accounts_and_tasks_that_ran_it() {
     );
     assert_eq!(first["reads"].as_array().unwrap().len(), 3);
 
+    // A turn that starts while what ran before is still told waits for it.
+    let telling = harnesses.tells();
     ran("alias", "claude-session", "t1", at(35));
+    assert_eq!(inputs(&ask(json!({"read":true})).await), inputs(&first));
     ran("claude", "claude-session", "t1", at(5));
     ran("codex", "root", "t2", at(1));
     // Said again at each turn, it is no change.
     ran("codex", "root", "t2", at(25));
+    drop(telling);
     let told = ask(json!({"read":true})).await;
     assert_eq!(
         inputs(&told),
