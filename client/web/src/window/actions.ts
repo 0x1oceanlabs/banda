@@ -678,17 +678,20 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
   },
   {
     id: "settings.open",
-    args: takes({ link: "a section, or a row in it, as keys" }),
+    args: takes({
+      link: "a section, or a row in it, as keys",
+      here: { flag: "this device's, whatever Pane is in front" },
+    }),
     section: "Banda",
     title: "Open the settings",
     keys: [{ code: "Comma", mod: true }],
     // A Problem's toast opens it there: its `link` (ADR 0039). From a
     // Pane of another machine's, it shows that machine's parts (ADR 0106,
-    // step 5b).
+    // step 5b), unless `here` (#5264).
     run: (shell, args) =>
       shell.settings(
         typeof args?.link === "string" ? args.link : undefined,
-        shell.here.get().pane?.host
+        args?.here === true ? undefined : shell.here.get().pane?.host
       ),
   },
   {

@@ -357,7 +357,8 @@ function BrowserPane({
         void allowSite(engine, contents, agent, site, answer)
       }
       onProtection={
-        run && (() => run("settings.open", { link: PROTECTION_LINK }))
+        run &&
+        (() => run("settings.open", { link: PROTECTION_LINK, here: true }))
       }
       close={close}
     />
