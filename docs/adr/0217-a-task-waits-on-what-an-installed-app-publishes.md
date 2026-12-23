@@ -1,0 +1,90 @@
+---
+status: proposed
+date: 2026-12-23
+---
+
+# A Task waits on what an installed App publishes
+
+This serves [what we build](../what-we-build.md), principle 3 (everything
+is an App) and story 2 (an Agent writes an App). On 2026-12-23 Roma was
+asked which Apps may wake a Task by their events and chose «Любая
+установленная App» (any installed App), under which stood: «При установке
+видно, о чём она сообщает агентам. Лишних вопросов нет» (an install shows
+what it tells Agents; no further question).
+
+It makes one exception to
+[ADR 0082](0082-parts-talk-in-four-kinds-of-message-and-every-hop-checks-access.md),
+decisions 2 and 5: a part names in its manifest each fact it hears. The
+rest of both stands. How it was weighed is on
+[#5316](https://github.com/0x1oceanlabs/banda/issues/5316).
+
+## Context
+
+A Task waits on a pull request, a time or another Task, and is told as
+news comes. An App made today cannot tell it anything: `agents` would
+have to name the App and its facts in a manifest written before the App
+was. So an Agent looks by the clock, a turn each time, mostly for nothing.
+
+An App says already which of its facts are published (`"published": true`
+in its `methods.json`), and an install may not take a field away from one
+under the same major (#5315). Nothing hears one.
+
+## Decision
+
+1. **A listener may hear what installed Apps publish, naming none.** Its
+   manifest says `published = true`, with no `from` and no `kinds`. It is
+   given a fact only if the App that wrote it was installed from a folder,
+   runs in that Project now, and publishes that kind at the version the
+   fact was written with. The kernel checks this as it gives the fact.
+   Banda's own parts are heard by name alone, as before.
+2. **Only `agents` declares such a listener.** A test holds the list of
+   who may, and the list only falls.
+3. **An installed App says what it publishes in its manifest,** as the
+   kernel reads it, made from its `methods.json`. The log keeps no mark of
+   it, so this can be taken back with no change to what is on disk.
+4. **A Task is woken only where its Agent asked.** The Agent waits on a
+   fact of an App by its published name, `basket.wanted@1`, and on one
+   subject or any. No App wakes a Task by itself. The wait is refused for
+   a fact that is not published, and ends as the App goes, stops
+   publishing it or changes its major.
+5. **What the App wrote is data.** The Agent reads the payload quoted, as
+   the App's and as no request. No field of it is read by Banda, so none
+   sets a wait or names a Task.
+6. **An install shows what the App will tell Agents:** each published fact
+   by what it says of itself (`about`), where a Person sees the App
+   installed, and in what the install answers. No question is asked for
+   it.
+
+## What the kernel gains
+
+Accepting this is the word these lists ask for, and no more than this:
+
+| List | Now | At most |
+|---|---|---|
+| `kernel-module-project-methods`, what a part may ask of its Project | 49 | 50: which facts an App here publishes |
+| `kernel-pub-items`, `kernel/src/listens` | 3 | 6: the type that answers it |
+
+`kernel-module-methods`, what every part must be able to answer, stays.
+
+## Consequences
+
+- Who hears whom is still read in the manifests, but for this one line,
+  which says "any installed App" and no name.
+- The Person trusts an App as they install it. One that says a thousand
+  facts a minute costs the Agent that waits on it turns: the bounds of
+  every wait hold, and many facts are told in one turn.
+- A fact comes of what the App does. A file of its changed by hand, past
+  the App, writes none, so no Agent may promise its Person that a list
+  "is watched": only that the App says so.
+- A fact stays in the log for good. An App puts a lasting ID and what
+  happened in the payload, and words only where they may stay.
+- A wait is on an App of the same Project, on the machine it runs on.
+
+## Not chosen
+
+- **Only Apps the Person allowed for it.** One more question for each App,
+  and a Task that cannot watch until they are there.
+- **A mark in the log beside each fact.** A format kept for good, read by
+  every window and machine, for the same check.
+- **The apps part passing facts on as its own.** Every fact twice in the
+  log, and the same exception one part further.
