@@ -2783,7 +2783,7 @@ async fn a_viewer_is_only_made_of_a_member_an_admin_lowers() {
 
     // An admin lowers Ann: she reads, and changes nothing.
     let made = commanded(&mut session, "network.invite", None, json!({})).await;
-    assert!(made["ok"]["id"].is_string(), "{made}");
+    let secret = secret_in(&mut session, &made).await;
     let lowered = engine.banda(&["call", "members.role", "--params", &viewer(&ann)]);
     assert_eq!(lowered["ok"]["role"], "viewer", "{lowered}");
     let read = commanded(&mut session, "members.list", None, json!({})).await;
@@ -2812,6 +2812,15 @@ async fn a_viewer_is_only_made_of_a_member_an_admin_lowers() {
             "{method}: {refused}"
         );
     }
+    let laptop = key();
+    let holds = |nonce: &str| proof(&secret, nonce, &laptop);
+    let (mut socket, _, asked) =
+        ask_invited(engine.door(), &laptop, "Ann's laptop", Some(&holds)).await;
+    assert_eq!(asked["type"], "asked", "{asked}");
+    let goodbye = next(&mut socket).await;
+    assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
+    let listed = engine.banda(&["devices", "list"]).to_string();
+    assert!(!listed.contains(&public(&laptop)), "{listed}");
 
     // Taken out, she is no member to lower.
     let out = json!({ "person": ann }).to_string();

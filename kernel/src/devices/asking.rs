@@ -199,14 +199,15 @@ pub(super) async fn asked(
         Ok(Ok(came)) => Ok(came),
         _ => Err(reason),
     });
-    // The member it brings is one before it hears it is paired: a member
-    // not kept lets no device in.
+    // The member it brings is one before it hears it is paired; a device
+    // whose invitation is not admitted is let go of.
     let answered = match answered {
         Ok(Came {
             device,
-            member: Some(member),
+            by: Some(by),
+            member,
         }) => match (door.kernel.members)
-            .admit(door.kernel.machine.as_deref(), member)
+            .admit(door.kernel.machine.as_deref(), by, member)
             .await
         {
             Ok(()) => Ok(device),

@@ -200,7 +200,9 @@ says so (`relay_refuses`), for the dialog to warn where no door is served
 door's comes first only where there was no room for the pass.
 An invitation with no role is for a device of whoever makes it, which
 any member may, and no viewer (#3418): the method's right is `Read`,
-and it asks `Write` of its caller. One with a role, `admin` or `member`
+and it asks `Write` of its caller. The kernel asks it again of its maker
+as the device comes (`Came::by`), so one a member made before they became
+a viewer lets none in. One with a role, `admin` or `member`
 (`viewer` is refused for now), which only an admin offers, brings a
 Person new to this machine (ADR 0179, decision 15), by the name it gives them, needed with a role
 (trimmed, `MEMBER_NAME_MOST` characters at most). Its maker drops one

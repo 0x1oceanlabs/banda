@@ -211,7 +211,8 @@ pub trait Devices: Send + Sync + 'static {
         Box::pin(std::future::ready(()))
     }
     /// The device `device` the port answered an asking with is not let in
-    /// after all: the member it brings was not taken in. What the port
+    /// after all: the member it brings was not taken in, or the member whose
+    /// invitation it came by may bring none in now. What the port
     /// kept for it goes, and the invitation it used waits again.
     fn unpaired(&self, _device: DeviceId) {}
     /// This machine's members now, by every name that names one, as the
@@ -278,11 +279,14 @@ pub struct Asked {
     pub network: Option<oneshot::Sender<Option<serde_json::Value>>>,
 }
 
-/// A device let in at the door: what it is here, and the member it
-/// brings, where an invitation with a role let it in.
+/// A device let in at the door: what it is here, by whose invitation, none
+/// for one paired before or that the Person allowed, and the member it
+/// brings, where that invitation offers a role. The kernel asks its maker's
+/// right as it takes the device in (`Members::admit`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Came {
     pub device: DeviceId,
+    pub by: Option<PersonId>,
     pub member: Option<NewMember>,
 }
 
@@ -290,6 +294,7 @@ impl From<DeviceId> for Came {
     fn from(device: DeviceId) -> Came {
         Came {
             device,
+            by: None,
             member: None,
         }
     }
@@ -304,8 +309,6 @@ impl From<DeviceId> for Came {
 pub struct NewMember {
     pub person: PersonId,
     pub role: Role,
-    /// The admin who made the invitation.
-    pub by: PersonId,
     /// The name the others see them by, as the admin gave it; none from
     /// an invitation that gave none.
     pub name: Option<String>,

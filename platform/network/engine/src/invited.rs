@@ -643,25 +643,28 @@ impl Paired {
             role,
             name,
         } = holds;
-        let Some(role) = role else {
-            return Ok(self.pair_for(add, by, person, true)?.id.into());
+        let (device, member) = match role {
+            None => (self.pair_for(add, by, person, true)?.id, None),
+            Some(role) => {
+                let (id, root) = match who {
+                    Some((id, root)) => (id, Some(root)),
+                    None => (PersonId::new(), None),
+                };
+                let device = self.pair_apart(add, by, id, true)?.id;
+                self.0.coming.lock().unwrap().push(device);
+                let member = NewMember {
+                    person: id,
+                    role,
+                    name,
+                    root,
+                };
+                (device, Some(member))
+            }
         };
-        let (id, root) = match who {
-            Some((id, root)) => (id, Some(root)),
-            None => (PersonId::new(), None),
-        };
-        let member = NewMember {
-            person: id,
-            role,
-            by: person,
-            name,
-            root,
-        };
-        let device = self.pair_apart(add, by, member.person, true)?;
-        self.0.coming.lock().unwrap().push(device.id);
         Ok(Came {
-            device: device.id,
-            member: Some(member),
+            device,
+            by: Some(person),
+            member,
         })
     }
 

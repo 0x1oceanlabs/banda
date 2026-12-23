@@ -195,6 +195,10 @@ impl Devices for Paired {
         self.left.lock().unwrap().push(code.to_owned());
     }
 
+    fn unpaired(&self, id: DeviceId) {
+        self.forget(id);
+    }
+
     fn reaches(&self, _: DeviceId) -> futures::future::BoxFuture<'static, ()> {
         let mut roads = self.roads.subscribe();
         Box::pin(async move {
@@ -1399,11 +1403,10 @@ async fn a_device_let_in_hears_so_once_the_roads_let_it_in() {
     let member = NewMember {
         person: ann,
         role: banda_kernel::access::Role::Member,
-        by: world.owner,
         name: Some("Ann".into()),
         root: None,
     };
-    let mut hears = std::pin::pin!(invited(&world, &phone, member));
+    let mut hears = std::pin::pin!(invited(&world, &phone, world.owner, Some(member)));
     let soon = tokio::time::timeout(Duration::from_millis(300), &mut hears);
     assert!(soon.await.is_err(), "not before the roads do");
     let listed = members(&world).await;
@@ -1424,10 +1427,15 @@ async fn members(world: &World) -> Value {
 }
 
 /// A device of `key` that asks at the door, let in as the engine lets in
-/// one that holds an invitation with a role: answered with `member`, the
-/// Person the engine made. Answers the device it is, and the door's last
-/// word to it.
-async fn invited(world: &World, key: &Ed25519KeyPair, member: NewMember) -> (DeviceId, Value) {
+/// one that holds an invitation of `by`: theirs, or, where it offers a
+/// role, of `member`, the Person the engine made. Answers the device it
+/// is, and the door's last word to it.
+async fn invited(
+    world: &World,
+    key: &Ed25519KeyPair,
+    by: PersonId,
+    member: Option<NewMember>,
+) -> (DeviceId, Value) {
     let (mut socket, challenge) = knock(world.address, Some(BROWSER)).await;
     say(
         &mut socket,
@@ -1436,10 +1444,12 @@ async fn invited(world: &World, key: &Ed25519KeyPair, member: NewMember) -> (Dev
     .await;
     let code = next(&mut socket).await["code"].as_str().unwrap().to_owned();
     let (_, answer) = world.paired.asked(&code);
-    let device = world.paired.pair(key, member.person, Some(BROWSER));
+    let person = member.as_ref().map_or(by, |member| member.person);
+    let device = world.paired.pair(key, person, Some(BROWSER));
     let came = Came {
         device,
-        member: Some(member),
+        by: Some(by),
+        member,
     };
     answer.send(Ok(came)).unwrap();
     (device, next(&mut socket).await)
@@ -1454,12 +1464,11 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     let member = NewMember {
         person: ann,
         role: Role::Member,
-        by: world.owner,
         name: Some("Ann".into()),
         // Her own Banda's network brought her ID (#2771).
         root: Some("her network's root".into()),
     };
-    let (device, paired) = invited(&world, &phone, member).await;
+    let (device, paired) = invited(&world, &phone, world.owner, Some(member)).await;
     assert_eq!(paired["type"], "paired", "{paired}");
     // Ann is a member before her device hears it is paired, as the admin
     // who invited her said in the machine's log.
@@ -1541,11 +1550,10 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     let brought = NewMember {
         person: PersonId::new(),
         role: Role::Viewer,
-        by: ann,
         name: Some("Bo".into()),
         root: None,
     };
-    let (_, refused) = invited(&world, &other, brought).await;
+    let (_, refused) = invited(&world, &other, ann, Some(brought)).await;
     assert_eq!(refused["type"], "goodbye", "{refused}");
     assert_eq!(refused["reason"]["code"], "forbidden", "{refused}");
     assert_eq!(members(&world).await.as_array().unwrap().len(), 2);
@@ -1595,17 +1603,46 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     let by_root = |root: Option<&str>| NewMember {
         person: ann,
         role: Role::Member,
-        by: world.owner,
         name: Some("Ann".into()),
         root: root.map(str::to_owned),
     };
     for root in [Some("another network's root"), None] {
-        let (_, refused) = invited(&world, &key(), by_root(root)).await;
+        let (_, refused) = invited(&world, &key(), world.owner, Some(by_root(root))).await;
         assert_eq!(refused["reason"]["code"], "forbidden", "{refused}");
         assert!(!refused.to_string().contains("member"), "{refused}");
     }
-    let (_, paired) = invited(&world, &key(), by_root(Some("her network's root"))).await;
+    let (_, paired) = invited(
+        &world,
+        &key(),
+        world.owner,
+        Some(by_root(Some("her network's root"))),
+    )
+    .await;
     assert_eq!(paired["type"], "paired", "{paired}");
+}
+
+/// #3418: an invitation a member made for a device of their own is held to
+/// what they may do as the device comes, not as they made it.
+#[tokio::test]
+async fn a_member_made_a_viewer_brings_in_no_device_by_an_invitation_made_before() {
+    use banda_kernel::access::Role;
+    let world = world().await;
+    let (ann, _socket) = member(&world, "Ann", Role::Member).await;
+    for (now, said) in [
+        ("member", "paired"),
+        ("viewer", "goodbye"),
+        ("admin", "paired"),
+    ] {
+        role(&world, ann, now).await;
+        let (device, answer) = invited(&world, &key(), ann, None).await;
+        assert_eq!(answer["type"], said, "{now}: {answer}");
+        let kept = world.paired.device(device).is_some();
+        assert_eq!(kept, said == "paired", "{now}: one not let in is let go of");
+    }
+    take_out(&world, ann).await;
+    let (device, refused) = invited(&world, &key(), ann, None).await;
+    assert_eq!(refused["reason"]["code"], "forbidden", "{refused}");
+    assert!(world.paired.device(device).is_none());
 }
 
 #[tokio::test]
@@ -1820,11 +1857,10 @@ async fn member(world: &World, name: &str, role: banda_kernel::access::Role) -> 
     let member = NewMember {
         person,
         role,
-        by: world.owner,
         name: Some(name.into()),
         root: None,
     };
-    let (device, _) = invited(world, &phone, member).await;
+    let (device, _) = invited(world, &phone, world.owner, Some(member)).await;
     let (mut socket, challenge) = knock(world.address, Some(BROWSER)).await;
     say(&mut socket, hello(device, &phone, &challenge, BROWSER)).await;
     assert_eq!(next(&mut socket).await["type"], "welcome");
@@ -2006,11 +2042,13 @@ async fn a_machine_a_member_expected_is_expected_no_more_once_they_are_taken_out
         let member = NewMember {
             person,
             role: Role::Member,
-            by: world.owner,
             name: Some(name.into()),
             root: None,
         };
-        assert_eq!(invited(&world, &key(), member).await.1["type"], "paired");
+        assert_eq!(
+            invited(&world, &key(), world.owner, Some(member)).await.1["type"],
+            "paired"
+        );
     }
     let until = banda_kernel::now_ms() + 60_000;
     let come = async |machine: &Ed25519KeyPair, guest| {
@@ -2405,12 +2443,12 @@ async fn one_let_in_as_they_went_unheard_is_a_member() {
     let member = NewMember {
         person: ann,
         role: banda_kernel::access::Role::Member,
-        by: world.owner,
         name: Some("Ann".into()),
         root: None,
     };
     let came = Came {
         device: DeviceId::new(),
+        by: Some(world.owner),
         member: Some(member),
     };
     assert!(answer.send(Ok(came)).is_ok());
