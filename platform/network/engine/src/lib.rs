@@ -844,17 +844,9 @@ impl Paired {
     }
 
     /// Has the door read the devices as `log`, changed, has them; whether
-    /// it let go of any, whose sessions are to end. A machine the network
-    /// removed signs for it no more: it lets go of that log, put aside,
-    /// and begins a network of its own, where its devices join again.
+    /// it let go of any, whose sessions are to end.
     fn settle(&self, log: &mut log::Log, removed_by: Option<&str>) -> Result<bool, Refusal> {
         let host_key = self.host_key_text();
-        if !log.read().signs(&host_key) {
-            let now = now_ms();
-            set_aside(&self.0.state.join(log::FILE), &left(now)).map_err(internal)?;
-            self.begin_carrying_said(log, now);
-            log.keep().map_err(internal)?;
-        }
         let mut known = self.0.known.lock().unwrap();
         let had = |id| {
             (known.iter())
@@ -1154,12 +1146,6 @@ fn begun(
     log.keep()?;
     set_aside(&file, "moved")?;
     Ok(log)
-}
-
-/// The extension of a network's log this machine let go of at `at`: each
-/// is kept apart.
-fn left(at: i64) -> String {
-    format!("{at}.left")
 }
 
 fn internal(error: impl std::fmt::Display) -> Refusal {
@@ -2977,6 +2963,12 @@ mod tests {
         assert_eq!(ids(&arc), [phone.id]);
         assert_eq!(mac.machines().len(), 1);
         assert!(mac.machines()[0].here && mac.listed().is_empty());
+        // By an ID of its own, no other network's, with its owner's here
+        // beside it: what it recorded under that is theirs still.
+        let owners = mac.0.owners.borrow().clone();
+        assert_eq!(owners[1..], [mac_owner]);
+        assert_ne!(owners[0], mac_owner);
+        assert!(!arc.0.owners.borrow().contains(&owners[0]));
         let had = arc.entries();
         assert_eq!(
             arc.take(crate::invited::Owner::machine(), mac.entries())
@@ -4065,8 +4057,9 @@ mod tests {
     /// What a machine says in the log it says of itself: gone to another
     /// network, it takes no other machine's ID along, so none of the
     /// Person who had it before reaches the next one's machines (#5215).
+    /// The ID of each network it began itself is its owner's too.
     #[test]
-    fn a_machine_takes_its_own_owners_id_alone_to_another_network() {
+    fn a_machine_takes_its_own_owners_ids_alone_to_another_network() {
         let [(_a, arc), (_b, mac), (_c, devbox)] = [(); 3].map(|()| machine());
         let [on_arc, on_mac, on_devbox] = [&arc, &mac, &devbox].map(|one| one.0.owner);
         let goes_by = |one: &Paired| one.whose_network().borrow().clone();
@@ -4074,13 +4067,68 @@ mod tests {
         (arc.remove_machine(Owner::machine(), &mac.host_key_text(), None)).unwrap();
         mac.take(Owner::machine(), arc.entries()).unwrap();
         // The one that stays keeps what was said; the one removed begins
-        // anew with its own.
+        // anew by a new ID, with its own beside it.
         assert_eq!(goes_by(&arc), [on_arc, on_mac]);
-        assert_eq!(goes_by(&mac), [on_mac]);
+        let anew = goes_by(&mac);
+        assert_eq!(anew[1..], [on_mac]);
+        assert!(![on_arc, on_mac].contains(&anew[0]));
 
         pair(&devbox, &arc);
         assert_eq!(goes_by(&arc), [on_devbox, on_arc]);
         assert_eq!(goes_by(&devbox), [on_devbox, on_arc]);
+
+        pair(&devbox, &mac);
+        assert_eq!(goes_by(&mac), [on_devbox, on_arc, on_mac, anew[0]]);
+        assert_eq!(goes_by(&devbox), goes_by(&mac));
+        // Removed once more, it keeps both of its own.
+        (devbox.remove_machine(Owner::machine(), &mac.host_key_text(), None)).unwrap();
+        mac.take(Owner::machine(), devbox.entries()).unwrap();
+        assert_eq!(goes_by(&mac)[1..], [on_mac, anew[0]]);
+        assert!(!goes_by(&devbox).contains(&goes_by(&mac)[0]));
+
+        // By one that never took what it said there, too.
+        let (_d, pi) = machine();
+        let second = goes_by(&mac)[0];
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        let admitted = pi.admit(Owner::machine(), admit, None).unwrap();
+        mac.join(Owner::machine(), admitted, None).unwrap();
+        (pi.remove_machine(Owner::machine(), &mac.host_key_text(), None)).unwrap();
+        mac.take(Owner::machine(), pi.entries()).unwrap();
+        assert_eq!(goes_by(&pi), [pi.0.owner]);
+        assert_eq!(goes_by(&mac)[1..], [on_mac, second, anew[0]]);
+    }
+
+    /// A machine whose disk refuses the log it begins anew keeps the one it
+    /// has, with one copy of it however often it is told, and begins as it
+    /// is told again.
+    #[test]
+    fn a_machine_that_could_not_keep_its_new_log_tries_again() {
+        let [(_a, arc), (at_mac, mac)] = [(); 2].map(|()| machine());
+        let on_mac = mac.0.owner;
+        pair(&mac, &arc);
+        (arc.remove_machine(Owner::machine(), &mac.host_key_text(), None)).unwrap();
+        let left = || {
+            (std::fs::read_dir(at_mac.path()).unwrap())
+                .filter(|one| one.as_ref().unwrap().path().extension() == Some("left".as_ref()))
+                .count()
+        };
+        let had = left();
+        // A folder where the file is written first.
+        let taken = at_mac.path().join(log::FILE).with_extension("new");
+        std::fs::create_dir(&taken).unwrap();
+        for _ in 0..2 {
+            assert!(mac.take(Owner::machine(), arc.entries()).is_err());
+            assert_eq!(left(), had + 1);
+            assert_eq!(mac.machines().len(), 2);
+        }
+        std::fs::remove_dir(&taken).unwrap();
+        mac.take(Owner::machine(), arc.entries()).unwrap();
+        assert_eq!(left(), had + 1);
+        assert_eq!(mac.machines().len(), 1);
+        assert_eq!(mac.whose_network().borrow()[1..], [on_mac]);
     }
 
     /// ADR 0179, decisions 8 and 19: a machine that joins keeps the

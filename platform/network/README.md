@@ -64,7 +64,8 @@ Another of the Person's machines joins the network in two calls, which a
 device that reaches both carries: `network.admit` here, by its host key,
 then `network.join` there, with the log `admit` answered. The machine
 that joins keeps this log from then on, adds the devices it had to it,
-and puts its own aside as `network.<time>.left`. A device the network
+and puts its own aside as `network.<time>.left`, by the time of its last
+entry. A device the network
 had already is, at this door too, the device the network says: the
 sessions this machine's devices had end a moment after `join` answered,
 and each comes in again as that. Its own window stays its own, by a
@@ -141,8 +142,13 @@ sessions of each end as each machine takes the removal. The machines
 that have it meet the removed one once more with the log up to its
 removal, beside their rounds, the last removed a few at most for thirty
 days, until it answers, which an engine that starts again forgets;
-they take nothing it answers. Once it learns of it, it begins a network of its own. No machine removes itself, the last is not removed,
-one in a network with others joins no second one, and of two that remove
+they take nothing it answers. Once it learns of it, it begins a network
+of its own, by a new ID and with its owner's own beside it, as a machine
+that joins says it (`Paired::carry_said`), so it and the one it left go
+by two. One write moves it from the one to the other: where it stops or
+the disk refuses before that, it is told again. No machine removes
+itself, the last is not removed, one in a network with others joins no
+second one, and of two that remove
 each other while apart the one longer in the network stays. A device's
 key is no machine's, and a machine's no device's: a removal names its
 member by the key alone. A device's session acts as the owner of the machine it is on: the
@@ -685,14 +691,14 @@ this machine serves may connect to those doors. `network.machines` gives
 a device each machine it reaches with its relay too: the member's, else
 the one it was handed by (`network.hand`), kept as an origin.
 
-A machine that joined says the ID its owner goes by on it, an entry
-`owner`: the one it minted before, which the Projects it began keep
-wherever they are moved (#5215). It says it as it joins, or as it next
-starts where it joined before there was one (`Log::say_owner`). The entry
-counts while the machine signs, of itself alone, and stays once it is
-removed; no machine takes another's along to a network it joins or begins
-next. The kernel hears each (`Devices::whose_network`), the network's own
-first.
+A machine that joined says the ID its owner goes by on it, an entry `owner`:
+the one it minted before, which the Projects it began keep wherever they are
+moved (#5215); and the ID of each network it began itself after another
+removed it. It says it as it joins, or as it next starts where it joined
+before there was one (`Log::say_owner`). The entry counts while the machine
+signs, of itself alone, and stays once it is removed; no machine takes
+another's along to a network it joins or begins next. The kernel hears each
+(`Devices::whose_network`), the network's own first.
 
 A machine says the logins its Harnesses hold in the log too, an entry
 `logins` (ADR 0174): who, at which Harness, and what its Account is
