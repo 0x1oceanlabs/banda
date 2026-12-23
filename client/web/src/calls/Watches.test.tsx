@@ -129,8 +129,8 @@ async function arcLive(stores = newStores()) {
   }
 }
 
-// What another host lists reads without waiting for this machine's marks
-// to move only while its name reaches each Watch (#1061).
+// Another machine that refuses its list says it has no Task there only
+// while its name reaches each Watch (`refused.test.tsx`).
 test("another host's Watches tell each Watch the host's name", async () => {
   await arcLive()
   expect(new Set(heard)).toEqual(new Set(["arc"]))

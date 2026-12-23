@@ -38,7 +38,6 @@ import { moveThread } from "./list/MoveThread"
 import { threadHeader } from "./list/header"
 import { usageTask } from "./list/usage"
 import { waitingThreads } from "./list/waiting"
-import { move } from "./list/marks-moved"
 import { answering, showTask, textOf } from "./list/answering"
 import { agentsSection } from "./settings/Section"
 import { startsWith } from "./settings/StartsWith"
@@ -304,12 +303,7 @@ export const agents = defineModule({
       () => "Tasks"
     ),
   slots: [threadHeader, waitingThreads, usageTask, inboundRows, startsWith],
-  // This machine's window moves the marks it kept to their host, once
-  // (ADR 0096, decision 9): its own engine's, never another host's, the
-  // session of its home, a Project of this machine's. A message that
-  // waited for its machine and did not go comes back here (ADR 0105).
-  start: (window) => {
-    move.start(window.sessionOf(window.home))
-    return hearBack(window)
-  },
+  // A message that waited for its machine and did not go comes back here
+  // (ADR 0105).
+  start: hearBack,
 })

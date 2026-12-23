@@ -681,27 +681,6 @@ test("a Thread that moves to another account lists it, and keeps its place", () 
   ])
 })
 
-test("the list's own read waits for no move of old marks: a Thread's writers and a popped-out window read at once", async () => {
-  // A window with old marks whose move never started.
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) =>
-      key === "banda.agents.seen" ? '{"t1":"u1"}' : null,
-  })
-  try {
-    const asked: string[] = []
-    const engine = {
-      call: async (method: string) => {
-        asked.push(method)
-        return { at: 0, tasks: [] }
-      },
-    } as unknown as Engine
-    await threadsSource(engine, "p1" as ProjectId).read()
-    expect(asked).toEqual(["agents.tasks"])
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
 /**
  * An engine whose `agents.tasks` lists `list` and counts each read, and
  * whose `agents.doing` says what a test gives it: a reconnect hears the
