@@ -13,7 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// How many it reads, the latest.
+/// How many a page holds.
 const MOST: u32 = 50;
 
 /// Which decisions to read.
@@ -28,13 +28,22 @@ pub struct DecisionsAsk {
     #[ts(optional, as = "Option<bool>")]
     #[serde(default)]
     pub answered: bool,
+    /// An answer's `earlier`: the page before it, with the same `on` and
+    /// `answered`.
+    #[ts(optional)]
+    #[serde(default)]
+    pub before: Option<ItemId>,
 }
 
-/// The decisions of a Project, the latest asked first.
+/// A page of a Project's decisions, the latest asked first.
 #[derive(Serialize, TS)]
 #[ts(export_to = "agents/")]
 pub struct Decisions {
     pub decisions: Vec<Decision>,
+    /// More came before: what to pass as `before` to read them.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<ItemId>,
 }
 
 /// One Question an Agent asked its Person, and how it stands.
@@ -47,7 +56,8 @@ pub struct Decision {
     /// The Question, as `answer` names it.
     pub item: ItemId,
     pub title: String,
-    /// What it is about, in the asking Agent's words.
+    /// What it is about, in the asking Agent's words: only where `on`
+    /// was asked for, as it is long. `read` has any, its `item` as `entry`.
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub about: Option<String>,
@@ -85,21 +95,41 @@ pub struct Decision {
     pub asked: i64,
 }
 
-/// Every Question asked with `ask` in this Project; with `on`, made whole
-/// by [`subject`], those that decide it; `answered`, only those answered,
-/// the latest answered first.
-pub fn read(sql: &Connection, on: Option<&str>, answered: bool) -> Result<Decisions, Error> {
-    read_most(sql, on, answered, MOST)
+/// A page of the Questions asked with `ask` in this Project; with `on`,
+/// made whole by [`subject`], those that decide it; `answered`, only those
+/// answered, the latest answered first; `before`, those after that one.
+pub fn read(
+    sql: &Connection,
+    on: Option<&str>,
+    answered: bool,
+    before: Option<ItemId>,
+) -> Result<Decisions, Error> {
+    if let Some(before) = before
+        && store::item(sql, before)?.is_none()
+    {
+        return Err(Refusal::not_found(
+            "The Question `before` names is gone: read the latest again, with no `before`.",
+        )
+        .into());
+    }
+    read_most(sql, on, answered, before, MOST)
 }
 
-/// [`read`], the latest `most` of them.
+/// [`read`], at most `most` of them.
 fn read_most(
     sql: &Connection,
     on: Option<&str>,
     answered: bool,
+    before: Option<ItemId>,
     most: u32,
 ) -> Result<Decisions, Error> {
-    let asked = store::asked_by(sql, own_asks::APP, on, answered, most)?;
+    // One past the page says whether more came before.
+    let mut asked = store::asked_by(sql, own_asks::APP, on, answered, before, most + 1)?;
+    let more = asked.len() > most as usize;
+    asked.truncate(most as usize);
+    let earlier = (asked.last().filter(|_| more)).map(|(_, _, item)| item.id);
+    // A list is for finding one: what each is about would be most of it.
+    let one_subject = on.is_some();
     let decisions = (asked.into_iter())
         .filter_map(|(task, task_title, item)| {
             let Body::Question {
@@ -129,7 +159,7 @@ fn read_most(
                 task_title,
                 item: item.id,
                 title,
-                about,
+                about: about.filter(|_| one_subject),
                 on,
                 answers,
                 pick,
@@ -142,7 +172,7 @@ fn read_most(
             })
         })
         .collect();
-    Ok(Decisions { decisions })
+    Ok(Decisions { decisions, earlier })
 }
 
 /// What a decision is on, in its one form, `PullRef::url`: a pull
@@ -164,7 +194,7 @@ pub fn subject(on: &str) -> Result<String, Refusal> {
 /// they gave it, as a line that tells it, or none: what an Agent that
 /// asks again is told.
 pub fn answered_before(sql: &Connection, on: &str) -> Result<Option<String>, Error> {
-    let Some(last) = read_most(sql, Some(on), true, 1)?
+    let Some(last) = read_most(sql, Some(on), true, None, 1)?
         .decisions
         .into_iter()
         .next()

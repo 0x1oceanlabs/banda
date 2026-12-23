@@ -4,7 +4,9 @@
 
 use super::lanes::LANES_THREAD;
 use super::{ASKED_BY, ITEM, Turn, json, read_item};
-use crate::model::{Asking, Body, CrewId, Item, QuestionState, SubagentId, ThreadId, TurnId};
+use crate::model::{
+    Asking, Body, CrewId, Item, ItemId, QuestionState, SubagentId, ThreadId, TurnId,
+};
 use banda_kernel::{Error, Participant};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -123,15 +125,21 @@ pub fn asks(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
 }
 
 /// The Questions `?1` asked, the latest `?2` first, on `?3` if it is
-/// bound, only those answered and by when if `?4`; see [`asked_by`]. It
-/// names the kind in the words of the index of questions, which it scans
-/// so, and finds a source's copy by that index too.
+/// bound, only those answered and by when if `?4`, those after `?5` in
+/// that order if it is bound; see [`asked_by`]. It names the kind in the
+/// words of the index of questions, which it scans so, and finds a
+/// source's copy by that index too.
 pub(super) const ASKED_BY_APP: &str = "SELECT i.id, i.turn, i.author, i.at, i.body, i.thread, t.title \
      FROM agents_items i JOIN agents_threads t ON t.id = i.thread \
      WHERE json_extract(i.body, '$.kind') = 'question' \
      AND json_extract(i.body, '$.app') = ?1 \
      AND (?3 IS NULL OR json_extract(i.body, '$.on') = ?3 COLLATE NOCASE) \
      AND (NOT ?4 OR json_extract(i.body, '$.state') = 'answered') \
+     AND (?5 IS NULL OR \
+          (CASE WHEN ?4 THEN COALESCE(json_extract(i.body, '$.answered_at'), i.at) ELSE 0 END, \
+           i.at, i.id) < \
+          (SELECT CASE WHEN ?4 THEN COALESCE(json_extract(b.body, '$.answered_at'), b.at) \
+                  ELSE 0 END, b.at, b.id FROM agents_items b WHERE b.id = ?5)) \
      AND NOT (t.forked_from IS NOT NULL \
           AND COALESCE(json_extract(i.body, '$.answered_at'), 0) <= t.created_at \
           AND EXISTS (SELECT 1 FROM agents_items s WHERE s.thread = t.forked_from \
@@ -144,18 +152,21 @@ pub(super) const ASKED_BY_APP: &str = "SELECT i.id, i.turn, i.author, i.at, i.bo
 /// latest first, each with its Task and that Task's title; with `on`,
 /// those that decide it, its case aside, as a forge's page reads alike in
 /// any (`decisions::subject`); `answered`, only those answered, the
-/// latest answered first. A fork's copy of one is left out while its
-/// source holds the same Question, asked at the same time, and the fork
-/// answered none of it after it was made.
+/// latest answered first; with `before`, those the same order puts after
+/// that Question, none lost or read twice where two came at one time. A
+/// fork's copy of one is left out while its source holds the same
+/// Question, asked at the same time, and the fork answered none of it
+/// after it was made.
 pub fn asked_by(
     sql: &Connection,
     app: &str,
     on: Option<&str>,
     answered: bool,
+    before: Option<ItemId>,
     most: u32,
 ) -> Result<Vec<(ThreadId, String, Item)>, Error> {
     let mut asked = sql.prepare(ASKED_BY_APP)?;
-    let rows = asked.query_map(params![app, most, on, answered], |row| {
+    let rows = asked.query_map(params![app, most, on, answered, before], |row| {
         Ok((row.get(5)?, row.get(6)?, read_item(row)?))
     })?;
     Ok(rows.collect::<Result<_, _>>()?)

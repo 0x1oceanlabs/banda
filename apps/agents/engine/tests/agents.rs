@@ -18653,19 +18653,12 @@ async fn another_task_reads_what_the_person_decided() {
     assert_eq!(open.as_array().unwrap().len(), 1, "only what `ask` asked");
     let open = &open[0];
     assert_eq!(
-        (
-            &open["task"],
-            &open["title"],
-            &open["about"],
-            &open["state"]
-        ),
-        (
-            &task,
-            &json!("Which layout?"),
-            &json!("Both are built."),
-            &json!("open")
-        )
+        (&open["task"], &open["title"], &open["state"]),
+        (&task, &json!("Which layout?"), &json!("open"))
     );
+    // A list is for finding one: what it is about is read by its page, or
+    // in its Task.
+    assert!(open.get("about").is_none(), "{open}");
     assert_eq!(open["answers"], json!(["Two plans", "Three columns"]));
     assert_eq!(open["pick"], "Two plans");
     assert!(open.get("by").is_none() && open.get("answered").is_none());
@@ -18734,6 +18727,7 @@ async fn a_decision_is_read_by_what_it_is_on() {
         .unwrap();
     assert_eq!(found.as_array().unwrap().len(), 1, "{found}");
     assert_eq!(found[0]["on"], "https://github.com/Owner/Name/pull/12");
+    assert_eq!(found[0]["about"], "It is green.");
     let none = decisions_on("https://github.com/owner/name/issues/13")
         .await
         .unwrap();
@@ -18804,6 +18798,43 @@ async fn a_decision_is_read_by_what_it_is_on() {
             && told.contains("Your Person answered \"Merge it?\": Wait. The latest answer stands."),
         "{told}"
     );
+}
+
+/// More decisions than a page holds are read on from where it ended, as
+/// `earlier` names it; the last page names none, and a page that begins at
+/// what is no entry is refused.
+#[tokio::test]
+async fn older_decisions_are_read_a_page_at_a_time() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (_, view) = world.finish(None, "remember apples").await;
+    let agent = agent_of(&view);
+    for at in 0..53 {
+        let ask = json!({ "title": format!("Q{at}"), "about": "Both are built.",
+            "choices": [{ "name": "Merge" }, { "name": "Wait" }] });
+        (world.call(agent, "agents.ask", ask).await).unwrap();
+    }
+    let page = |ask: Value| world.call(agent, "agents.decisions", ask);
+    let titles = |page: &Value| -> Vec<String> {
+        let decisions = page["decisions"].as_array().unwrap().iter();
+        decisions
+            .map(|one| one["title"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let first = page(json!({})).await.unwrap();
+    assert_eq!(titles(&first).len(), 50);
+    assert_eq!(first["earlier"], first["decisions"][49]["item"]);
+    let last = page(json!({ "before": first["earlier"] })).await.unwrap();
+    assert_eq!(titles(&last).len(), 3);
+    assert!(last.get("earlier").is_none(), "{last}");
+    let mut read = [titles(&first), titles(&last)].concat();
+    read.sort();
+    read.dedup();
+    assert_eq!(read.len(), 53, "each once");
+
+    let gone = json!({ "before": banda_agents::model::ItemId::new() });
+    let refused = page(gone).await.unwrap_err();
+    assert!(refused.message.contains("with no `before`"), "{refused:?}");
 }
 
 /// The open Question a Task's Agent asked with `ask`, the latest: its ID,

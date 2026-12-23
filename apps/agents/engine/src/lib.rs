@@ -1029,12 +1029,13 @@ banda_kernel::methods! {
         /// moved there: its window reads it again (#4096).
         command pointed_moved(points::PointedMove) -> (), Write;
         /// What your Person decided in this Project: the latest 50
-        /// Questions its Agents asked with `ask`, open or answered, with
-        /// its Task, what it is about, the answers offered, what they
-        /// answered, who and when; with `on`, those on that pull
-        /// request's or issue's page; with `answered`, only those
-        /// answered, the latest answered first. Read an answer here, rather than
-        /// have it typed to you again.
+        /// Questions its Agents asked with `ask`, open or answered, each
+        /// with its Task, the answers offered, what they answered, who and
+        /// when; with `on`, those on that pull request's or issue's page,
+        /// and what each is about; with `answered`, only those answered,
+        /// the latest answered first. `earlier` in the answer says more
+        /// came before: pass it as `before`. Read an answer here, rather
+        /// than have it typed to you again.
         call decisions(decisions::DecisionsAsk) -> decisions::Decisions, Read, tool "decisions", seldom;
         /// Takes back a Question you asked with `ask` that needs no answer
         /// any more, as when a plan your Person approved answers it: they
@@ -1622,9 +1623,14 @@ impl Agents {
         call: Call,
         ask: decisions::DecisionsAsk,
     ) -> Result<decisions::Decisions, Refusal> {
-        let decisions::DecisionsAsk { on, answered } = ask;
+        let decisions::DecisionsAsk {
+            on,
+            answered,
+            before,
+        } = ask;
         let on = on.as_deref().map(decisions::subject).transpose()?;
-        let read = move |sql: &rusqlite::Connection| decisions::read(sql, on.as_deref(), answered);
+        let read =
+            move |sql: &rusqlite::Connection| decisions::read(sql, on.as_deref(), answered, before);
         Ok(call.project().view(read).await?.1)
     }
 
