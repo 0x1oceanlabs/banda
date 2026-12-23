@@ -17,9 +17,9 @@ use crate::holding::{AskedThere, Held};
 use crate::invited::Owner;
 use crate::{
     Admit, Entries, Entry, Joining, NAME_MOST, NetworkModule, PINGS_EVERY, Paired, PairedDevice,
-    internal, joined, left, log, machine_named, now_ms, written,
+    internal, joined, log, machine_named, now_ms, written,
 };
-use banda_kernel::{Call, DeviceId, Refusal};
+use banda_kernel::{Call, DeviceId, PersonId, Refusal};
 use base64::Engine as _;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -610,6 +610,17 @@ impl United {
 }
 
 impl Paired {
+    /// Keeps `log` over `old`, the one this machine leaves for it, which
+    /// stays beside it: a stop on the way leaves one of them whole. The
+    /// copy goes by the time of its last entry, so one tried again writes
+    /// no second one.
+    fn leaves_for(&self, old: &log::Log, log: &log::Log) -> std::io::Result<()> {
+        let file = self.0.state.join(log::FILE);
+        let left = file.with_extension(format!("{}.left", old.last_at()));
+        std::fs::copy(&file, left)?;
+        log.keep()
+    }
+
     /// Admits the machine `admit` describes to the network, by `by`'s
     /// gesture: it signs for it from here on. Answers the log, for that
     /// machine to join by. One admitted already stays as it is.
@@ -662,12 +673,26 @@ impl Paired {
         Ok(log.entries().to_vec())
     }
 
-    /// Has `log` take in `entries`, and the door read the devices so.
+    /// Has `log` take in `entries`, and the door read the devices so. A
+    /// machine they remove from the network lets go of that log, put aside,
+    /// and begins a network of its own, where its devices join again: by a
+    /// new ID, so the two networks go by two (ADR 0164, decision 2), and
+    /// with what was said there ([`Paired::carry_said`]).
     pub(crate) fn taken(&self, log: &mut log::Log, entries: Vec<Entry>) -> Result<(), Refusal> {
-        if log.take(entries).map_err(internal)? {
-            self.settled(log, None)?;
+        let Some(mut taken) = log.with(entries).map_err(internal)? else {
+            return Ok(());
+        };
+        if taken.read().signs(&self.host_key_text()) {
+            taken.keep().map_err(internal)?;
+        } else {
+            let (state, host) = (&self.0.state, &self.0.host);
+            let mut anew = log::Log::begin(state, host, PersonId::new(), now_ms());
+            self.carry_said(&taken, &mut anew);
+            self.leaves_for(log, &anew).map_err(internal)?;
+            taken = anew;
         }
-        Ok(())
+        *log = taken;
+        self.settled(log, None)
     }
 
     /// Joins the network whose log `entries` is, which admitted this
@@ -761,8 +786,7 @@ impl Paired {
             if !logins.is_empty() {
                 let _ = theirs.append(&self.0.host, now_ms(), None, log::Does::Logins { logins });
             }
-            self.carry_said(log.read(), &mut theirs);
-            theirs.say_owner(&self.0.host, now_ms(), self.0.owner);
+            self.carry_said(&log, &mut theirs);
             // Each moved is known by its id there too, which that log does not
             // say was another here: what it was handed is kept by both before
             // the log, so stopped between the two, neither loses it.
@@ -781,9 +805,7 @@ impl Paired {
                     let _ = self.0.pushes.keep(now, Some(to.clone()));
                 }
             }
-            let file = self.0.state.join(log::FILE);
-            std::fs::copy(&file, file.with_extension(left(now_ms()))).map_err(internal)?;
-            theirs.keep().map_err(internal)?;
+            self.leaves_for(&log, &theirs).map_err(internal)?;
             *self.0.known.lock().unwrap() = mine;
             *log = theirs;
             self.settle(&mut log, None)?;

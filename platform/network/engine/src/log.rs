@@ -448,6 +448,11 @@ impl Log {
         &self.entries
     }
 
+    /// When its last entry was written, by the clock of who signed it.
+    pub(crate) fn last_at(&self) -> i64 {
+        self.ordered.last().map_or(0, |(_, body)| body.at)
+    }
+
     /// Admission is signed by a machine already in. The one admitted
     /// signs its own entries only after joining.
     pub fn signed_by(&self, host_key: &str) -> bool {
@@ -486,12 +491,12 @@ impl Log {
         self.entries.len() < SAID_UNTIL
     }
 
-    /// Takes in those of `entries` this log lacks, as another machine of
-    /// the network hands them, and keeps the log; whether it took any.
+    /// This log with those of `entries` it lacks, as another machine of
+    /// the network hands them, not kept yet; none where it lacks none.
     /// Only what follows this log's first entry, signed, is taken, so
     /// another network's entries are not; more than a log holds is
-    /// refused, and the log stays as it was.
-    pub fn take(&mut self, entries: Vec<Entry>) -> std::io::Result<bool> {
+    /// refused.
+    pub fn with(&self, entries: Vec<Entry>) -> std::io::Result<Option<Log>> {
         short(&entries)?;
         let had = self.entries.len();
         let mut have: HashSet<String> = self.entries.iter().map(Entry::hash).collect();
@@ -499,19 +504,17 @@ impl Log {
             .filter(|one| have.insert(one.hash()))
             .collect();
         if new.is_empty() {
-            return Ok(false);
+            return Ok(None);
         }
         let all = [self.entries.clone(), new].concat();
         let log = Log::of(self.file.clone(), all, had);
         if log.entries.len() == had {
-            return Ok(false);
+            return Ok(None);
         }
         if log.entries.len() > ENTRIES_MOST {
             return Err(refused("the network's log is full"));
         }
-        log.keep()?;
-        *self = log;
-        Ok(true)
+        Ok(Some(log))
     }
 
     /// The log of `entries`, each checked and ordered once. Of those from
@@ -616,6 +619,17 @@ impl Log {
         let signs = (self.read).signs(&URL_SAFE_NO_PAD.encode(host.public_key()));
         let lacks = !self.read.owners.contains(&person);
         signs && lacks && (self.append(host, at, None, Does::Owner { person })).is_ok()
+    }
+
+    /// Each ID the machine of `host_key` said its owner goes by, that of
+    /// the network where it began it: those its removal did not see too.
+    pub fn said_by(&self, host_key: &str) -> impl Iterator<Item = PersonId> {
+        (self.ordered.iter())
+            .filter(move |(_, body)| body.signer == host_key)
+            .filter_map(|(_, body)| match Does::deserialize(&body.does).ok()? {
+                Does::Begin { network: person } | Does::Owner { person } => Some(person),
+                _ => None,
+            })
     }
 
     /// Writes the log's file, whole.
@@ -966,6 +980,18 @@ mod tests {
     fn of(file: PathBuf, entries: Vec<Entry>) -> Log {
         let all = entries.len();
         Log::of(file, entries, all)
+    }
+
+    impl Log {
+        /// [`Log::with`], kept; whether it took any.
+        fn take(&mut self, entries: Vec<Entry>) -> std::io::Result<bool> {
+            let Some(log) = self.with(entries)? else {
+                return Ok(false);
+            };
+            log.keep()?;
+            *self = log;
+            Ok(true)
+        }
     }
 
     /// The log with its entries as `change` leaves them, read anew.

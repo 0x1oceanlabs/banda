@@ -49,6 +49,12 @@ proposed them.
    PersonId, the Person's across all their machines (ADR 0081, decision
    2): the first machine's owner, so nothing a machine kept changes as
    its log begins.
+   - _Amended 2026-12-23 (#2771; Roma, "Да, новый номер." ("Yes, a new
+     number."), 2026-12-23, asked «Машина, убранная из сети: начинать
+     новую сеть под новым номером, а не под номером владельца?» ("A
+     machine removed from the network: is it to begin a new network by a
+     new number, and not by its owner's?")):_ a machine removed from its
+     network begins the next one by a new PersonId, not by its owner's.
 
 3. **One record: the network's log.** Its entries add a member, remove
    one, rename one, or say a machine's doors. Each is signed and names

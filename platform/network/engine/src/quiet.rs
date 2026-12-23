@@ -336,21 +336,18 @@ impl Paired {
         self.0.quiet.tell(self.0.log.lock().unwrap().read());
     }
 
-    /// Begins `log` anew, as a machine the network removed does, with
-    /// what the Person said there ([`Paired::carry_said`]).
-    pub(crate) fn begin_carrying_said(&self, log: &mut log::Log, at: i64) {
-        let begun = log::Log::begin(&self.0.state, &self.0.host, self.0.owner, at);
-        let was = std::mem::replace(log, begun);
-        self.carry_said(was.read(), log);
-    }
-
     /// Carries what the Person said for all their machines, as `from` and
     /// this machine have it, into `to`, a log this machine joins or begins
     /// anew: their recovery phrase ([`Paired::carry_recovery`]) and their
-    /// Quiet.
-    pub(crate) fn carry_said(&self, from: &log::Read, to: &mut log::Log) {
-        self.carry_recovery(from, to);
-        self.carry_quiet(from, to);
+    /// Quiet. And each ID its owner goes by on this machine, as it said
+    /// them there itself: no other machine's.
+    pub(crate) fn carry_said(&self, from: &log::Log, to: &mut log::Log) {
+        self.carry_recovery(from.read(), to);
+        self.carry_quiet(from.read(), to);
+        let host_key = self.host_key_text();
+        for person in std::iter::once(self.0.owner).chain(from.said_by(&host_key)) {
+            to.say_owner(&self.0.host, now_ms(), person);
+        }
     }
 
     /// Whether `person`'s Quiet holds at `now`, so nothing calls them (ADR
@@ -518,6 +515,20 @@ mod tests {
         arc.take(crate::invited::Owner::machine(), joining.entries)
             .unwrap();
         assert_eq!(arc.quieted().borrow().quiet, quiet);
+        assert_eq!(mac.quieted().borrow().quiet, quiet);
+
+        // Out of it, the Mac carries it into the network it begins, whose
+        // Person goes by a new ID, and holds it as it starts again.
+        let owner = mac.0.owner;
+        arc.remove_machine(crate::invited::Owner::machine(), &mac.host_key_text(), None)
+            .unwrap();
+        mac.take(crate::invited::Owner::machine(), arc.entries())
+            .unwrap();
+        assert_eq!(mac.machines().len(), 1);
+        assert_eq!(mac.quieted().borrow().quiet, quiet);
+        assert!(mac.quiet_holds(owner, now_ms()));
+        drop(mac);
+        let mac = Paired::open(at_mac.path(), owner).unwrap();
         assert_eq!(mac.quieted().borrow().quiet, quiet);
     }
 

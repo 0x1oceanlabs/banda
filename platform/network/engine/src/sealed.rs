@@ -750,6 +750,15 @@ mod tests {
         let garbage = Opening::Phrase(next);
         let not = arc.open(Box::new(io::Cursor::new(b"not age".to_vec())), &garbage);
         assert_eq!(not.err().unwrap().code, Code::Invalid);
+
+        // Out of the network, the Mac seals to that phrase still.
+        let Opening::Phrase(next) = garbage else {
+            unreachable!()
+        };
+        (arc.remove_machine(Owner::machine(), &mac.host_key_text(), None)).unwrap();
+        mac.take(Owner::machine(), arc.entries()).unwrap();
+        assert_eq!(mac.machines().len(), 1);
+        assert_eq!(round(&mac, &mac, &next, inside).unwrap(), inside);
     }
 
     /// Pairs a device of `byte`'s key on `paired`, as the Person allows
