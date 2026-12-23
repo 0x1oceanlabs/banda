@@ -867,6 +867,8 @@ pub(crate) mod tests {
             let mode = std::fs::metadata(&program).unwrap().permissions().mode();
             assert_eq!(mode & 0o111, 0o111, "the program runs");
         }
+        // The program is there a moment before the fetch dropped its zip.
+        (chromium.wait_for_fetch(Duration::from_secs(10)).await).unwrap();
         let left: Vec<_> = std::fs::read_dir(data.path().join("browser"))
             .unwrap()
             .map(|entry| entry.unwrap().file_name())
