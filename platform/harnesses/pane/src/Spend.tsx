@@ -127,6 +127,7 @@ export function Spend({
           {cost
             ? "API estimate · excludes subscriptions"
             : unit(tokensOf(total.tokens), "token")}
+          {usage.counting && <span> · Still counting journals…</span>}
           {issues.length > 0 && (
             <span className="text-warning"> · Partial read</span>
           )}

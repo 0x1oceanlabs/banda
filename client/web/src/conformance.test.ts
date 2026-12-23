@@ -125,6 +125,7 @@ function usageAnswers(method: string): JsonValue | undefined {
     return {
       at: 0,
       reading: false,
+      counting: false,
       since: 0,
       until: 0,
       price_revision: "",

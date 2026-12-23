@@ -1,13 +1,13 @@
 use super::files::{Batch, Cursor};
 use super::journal::{Record, timestamp};
-use super::model::{UsageRead, UsageRow, UsageTotal};
-use super::{DAY, Source, prices};
+use super::model::{UsageRead, UsageRow, UsageTokens, UsageTotal};
+use super::{DAY, HOUR, Source, prices};
 use crate::module::Fact;
 use banda_kernel::{Error, ModuleProject, Participant};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Codex's journals read again: its prompts were not counted before.
 pub(crate) const REREAD_CODEX: &str = "
@@ -31,77 +31,384 @@ CREATE TABLE harnesses_usage_reads (
 );
 ";
 
-pub(super) async fn cursor(
+/// The journals as counters (#2922). Each request or prompt of each file
+/// is a row of the ledger, by digests alone. The hours are its sums: a
+/// view adds those, and reads the ledger only where its interval cuts an
+/// hour. Every write to the ledger makes again the hours it touched.
+/// `harnesses_usage_records`, the ledger before, is carried over in the
+/// background ([`carry`]), as its files may be gone.
+pub(crate) const HOURS: &str = "
+CREATE TABLE harnesses_usage_journals (
+ id INTEGER PRIMARY KEY, source TEXT NOT NULL, path TEXT NOT NULL, cursor TEXT NOT NULL,
+ UNIQUE (source,path)
+);
+INSERT INTO harnesses_usage_journals(source,path,cursor) SELECT source,path,cursor FROM harnesses_usage_files;
+DELETE FROM harnesses_usage_files;
+CREATE TABLE harnesses_usage_ledger (
+ journal INTEGER NOT NULL, key BLOB NOT NULL, session BLOB NOT NULL, copy BLOB NOT NULL,
+ time INTEGER NOT NULL, model TEXT NOT NULL, prompt INTEGER NOT NULL,
+ input INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
+ cache_write_long INTEGER NOT NULL, output INTEGER NOT NULL, cost REAL,
+ PRIMARY KEY (journal,key)
+) WITHOUT ROWID;
+CREATE INDEX harnesses_usage_ledger_time ON harnesses_usage_ledger(time);
+CREATE INDEX harnesses_usage_ledger_session ON harnesses_usage_ledger(session,time);
+CREATE TABLE harnesses_usage_hours (
+ session BLOB NOT NULL, hour INTEGER NOT NULL, source TEXT NOT NULL, model TEXT NOT NULL,
+ prompts INTEGER NOT NULL, requests INTEGER NOT NULL,
+ input INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
+ output INTEGER NOT NULL, cost REAL NOT NULL, unpriced INTEGER NOT NULL,
+ PRIMARY KEY (session,hour,source,model)
+) WITHOUT ROWID;
+CREATE INDEX harnesses_usage_hours_hour ON harnesses_usage_hours(hour);
+CREATE TABLE harnesses_usage_priced (one INTEGER PRIMARY KEY CHECK (one=1), revision TEXT NOT NULL);
+";
+
+/// How many rows one transaction carries over, or days it prices again:
+/// the machine's other writers wait no longer than that takes.
+const STEP: usize = 2000;
+
+pub(super) async fn cursors(
     project: &ModuleProject,
     source: String,
-    path: String,
-) -> Result<Cursor, Error> {
+) -> Result<HashMap<String, Cursor>, Error> {
     project
         .read(move |sql| {
-            let text: Option<String> = sql
-                .query_row(
-                    "SELECT cursor FROM harnesses_usage_files WHERE source=?1 AND path=?2",
-                    (&source, &path),
-                    |r| r.get(0),
-                )
-                .optional()?;
-            Ok(text
-                .and_then(|text| serde_json::from_str(&text).ok())
-                .unwrap_or_default())
+            sql.prepare("SELECT path,cursor FROM harnesses_usage_journals WHERE source=?1")?
+                .query_map([&source], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?
+                .map(|row| {
+                    let (path, text) = row?;
+                    Ok((path, serde_json::from_str(&text).unwrap_or_default()))
+                })
+                .collect()
         })
         .await
 }
 
+/// Keeps what was read of the source's files. Whether a counter changed.
 pub(super) async fn keep(
     project: &ModuleProject,
-    source: String,
-    path: String,
-    batch: Batch,
+    source: &Source,
+    batches: Vec<(String, Batch)>,
     cutoff: i64,
-) -> Result<(), Error> {
-    let owner = Participant::Person(project.owner());
-    project.write(move |tx| {
-        let sql=tx.sql();
-        let mut changed=0;
-        if batch.reset {
-            changed+=sql.execute("DELETE FROM harnesses_usage_records WHERE source=?1 AND path=?2",(&source,&path))?;
-        }
-        for record in batch.records {
-            let Some(time)=timestamp(&record.timestamp) else { continue; };
-            if time < cutoff || time > banda_kernel::now_ms()+DAY { continue; }
-            let t=&record.tokens;
-            let weight=t.input.saturating_add(t.cache_read).saturating_add(t.cache_write).saturating_add(t.output).min(i64::MAX as u64) as i64;
-            let text=serde_json::to_string(&record)?;
-            changed+=sql.execute("INSERT INTO harnesses_usage_records(source,path,key,time,weight,record) VALUES(?1,?2,?3,?4,?5,?6)
-                ON CONFLICT(source,path,key) DO UPDATE SET time=MIN(time,excluded.time),weight=excluded.weight,record=excluded.record
-                WHERE excluded.weight>=weight AND excluded.record<>record",rusqlite::params![source,path,record.key,time,weight,text])?;
-        }
-        sql.execute("INSERT INTO harnesses_usage_files(source,path,cursor) VALUES(?1,?2,?3)
-            ON CONFLICT(source,path) DO UPDATE SET cursor=excluded.cursor",(&source,&path,serde_json::to_string(&batch.cursor)?))?;
-        if changed>0 { tx.say(&Fact::UsageChanged,None,owner)?; }
-        Ok(())
-    }).await
+) -> Result<bool, Error> {
+    let (id, provider) = (source.id.clone(), source.provider);
+    project
+        .write(move |tx| {
+            let mut days = Days::new();
+            for (path, batch) in batches {
+                put(tx.sql(), &id, provider, &path, &batch, cutoff, &mut days)?;
+            }
+            sum(tx.sql(), &days)?;
+            Ok(!days.is_empty())
+        })
+        .await
 }
 
+/// The sessions' days whose hours a write touched.
+type Days = BTreeSet<(Vec<u8>, i64)>;
+
+fn put(
+    sql: &Connection,
+    source: &str,
+    provider: &str,
+    path: &str,
+    batch: &Batch,
+    cutoff: i64,
+    days: &mut Days,
+) -> Result<(), Error> {
+    let journal: i64 = sql.query_row(
+        "INSERT INTO harnesses_usage_journals(source,path,cursor) VALUES(?1,?2,?3)
+         ON CONFLICT(source,path) DO UPDATE SET cursor=excluded.cursor RETURNING id",
+        (source, path, serde_json::to_string(&batch.cursor)?),
+        |r| r.get(0),
+    )?;
+    if batch.reset {
+        let mut gone = sql.prepare_cached(
+            "SELECT DISTINCT session,time/?2*?2 FROM harnesses_usage_ledger WHERE journal=?1",
+        )?;
+        for row in gone.query_map([journal, DAY], |r| Ok((r.get(0)?, r.get(1)?)))? {
+            days.insert(row?);
+        }
+        sql.execute(
+            "DELETE FROM harnesses_usage_ledger WHERE journal=?1",
+            [journal],
+        )?;
+    }
+    for record in &batch.records {
+        enter(sql, journal, provider, record, cutoff, days)?;
+    }
+    Ok(())
+}
+
+/// A message is written as it streams: its fullest line stands, at the
+/// time of its first.
+fn enter(
+    sql: &Connection,
+    journal: i64,
+    provider: &str,
+    record: &Record,
+    cutoff: i64,
+    days: &mut Days,
+) -> Result<(), Error> {
+    let Some(time) = timestamp(&record.timestamp) else {
+        return Ok(());
+    };
+    if time < cutoff || time > banda_kernel::now_ms() + DAY {
+        return Ok(());
+    }
+    let session = digest(provider, &record.session);
+    let copy = digest(&URL_SAFE_NO_PAD.encode(session), &record.copy_key());
+    let t = &record.tokens;
+    let n = |n: u64| n.min(i64::MAX as u64 / 8) as i64;
+    let changed = sql
+        .prepare_cached(
+            "INSERT INTO harnesses_usage_ledger VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+             ON CONFLICT(journal,key) DO UPDATE SET copy=excluded.copy,time=MIN(time,excluded.time),
+              model=excluded.model,input=excluded.input,cache_read=excluded.cache_read,
+              cache_write=excluded.cache_write,cache_write_long=excluded.cache_write_long,
+              output=excluded.output,cost=excluded.cost
+             WHERE excluded.input+excluded.cache_read+excluded.cache_write+excluded.output
+              >= input+cache_read+cache_write+output
+              AND (excluded.input,excluded.cache_read,excluded.cache_write,excluded.cache_write_long,excluded.output,excluded.model,excluded.cost)
+              IS NOT (input,cache_read,cache_write,cache_write_long,output,model,cost)",
+        )?
+        .execute(rusqlite::params![
+            journal,
+            digest("", &record.key),
+            session,
+            copy,
+            time,
+            record.model,
+            record.prompt,
+            n(t.input),
+            n(t.cache_read),
+            n(t.cache_write),
+            n(record.cache_write_long),
+            n(t.output),
+            record.recorded_cost,
+        ])?;
+    if changed > 0 {
+        days.insert((session.to_vec(), time.div_euclid(DAY) * DAY));
+    }
+    Ok(())
+}
+
+/// Makes the hours of these days again from the ledger.
+fn sum(sql: &Connection, days: &Days) -> Result<(), Error> {
+    for (session, day) in days {
+        let mut hours: BTreeMap<(i64, String, String), UsageTotal> = BTreeMap::new();
+        ledger(
+            sql,
+            "l.session=?1 AND l.time>=?2 AND l.time<?3",
+            rusqlite::params![session, day, day + DAY],
+            |row| {
+                let hour = row.time.div_euclid(HOUR) * HOUR;
+                add(
+                    hours
+                        .entry((hour, row.source, row.record.model.clone()))
+                        .or_default(),
+                    &row.record,
+                );
+                Ok(())
+            },
+        )?;
+        sql.prepare_cached(
+            "DELETE FROM harnesses_usage_hours WHERE session=?1 AND hour>=?2 AND hour<?3",
+        )?
+        .execute(rusqlite::params![session, day, day + DAY])?;
+        let mut insert = sql.prepare_cached(
+            "INSERT INTO harnesses_usage_hours VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+        )?;
+        for ((hour, source, model), t) in hours {
+            insert.execute(rusqlite::params![
+                session,
+                hour,
+                source,
+                model,
+                t.prompts as i64,
+                t.requests as i64,
+                t.tokens.input as i64,
+                t.tokens.cache_read as i64,
+                t.tokens.cache_write as i64,
+                t.tokens.output as i64,
+                t.cost_usd,
+                t.unpriced as i64,
+            ])?;
+        }
+    }
+    Ok(())
+}
+
+struct Entry {
+    source: String,
+    session: Vec<u8>,
+    copy: Vec<u8>,
+    time: i64,
+    /// Its key, time and session are the columns beside it.
+    record: Record,
+}
+
+/// The ledger's rows of `range`. Copies and resumed journals can repeat
+/// records: one per source and key, the fullest copy of a streaming
+/// message.
+fn ledger(
+    sql: &Connection,
+    range: &str,
+    params: impl rusqlite::Params,
+    mut each: impl FnMut(Entry) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let mut query = sql.prepare_cached(&format!(
+        "SELECT * FROM (SELECT j.source,l.session,l.copy,l.time,l.model,l.prompt,l.input,l.cache_read,
+          l.cache_write,l.cache_write_long,l.output,l.cost,ROW_NUMBER() OVER(PARTITION BY j.source,l.key
+          ORDER BY l.input+l.cache_read+l.cache_write+l.output DESC,j.path) AS rank
+         FROM harnesses_usage_ledger l JOIN harnesses_usage_journals j ON j.id=l.journal WHERE {range}
+        ) WHERE rank=1"
+    ))?;
+    let mut rows = query.query(params)?;
+    while let Some(r) = rows.next()? {
+        let n = |i| r.get::<_, i64>(i).map(|n| n as u64);
+        each(Entry {
+            source: r.get(0)?,
+            session: r.get(1)?,
+            copy: r.get(2)?,
+            time: r.get(3)?,
+            record: Record {
+                key: String::new(),
+                timestamp: String::new(),
+                session: String::new(),
+                model: r.get(4)?,
+                prompt: r.get(5)?,
+                tokens: UsageTokens {
+                    input: n(6)?,
+                    cache_read: n(7)?,
+                    cache_write: n(8)?,
+                    output: n(10)?,
+                },
+                cache_write_long: n(9)?,
+                recorded_cost: r.get(11)?,
+            },
+        })?;
+    }
+    Ok(())
+}
+
+/// Carries some of the records kept before the ledger into it. Whether
+/// more are left.
+pub(super) async fn carry(project: &ModuleProject, cutoff: i64) -> Result<bool, Error> {
+    let some = "SELECT EXISTS(SELECT 1 FROM harnesses_usage_records)";
+    if !project
+        .read(move |sql| Ok(sql.query_row(some, [], |r| r.get::<_, bool>(0))?))
+        .await?
+    {
+        return Ok(false);
+    }
+    project
+        .write(move |tx| {
+            carry_some(tx.sql(), cutoff)?;
+            Ok(true)
+        })
+        .await
+}
+
+fn carry_some(sql: &Connection, cutoff: i64) -> Result<(), Error> {
+    let old: Vec<(i64, String, String, String)> = sql
+        .prepare("SELECT rowid,source,path,record FROM harnesses_usage_records LIMIT ?1")?
+        .query_map([STEP as i64], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })?
+        .collect::<Result<_, _>>()?;
+    let mut days = Days::new();
+    for (row, source, path, record) in old {
+        // Its cursor is where the reading stood: kept, never written here.
+        sql.prepare_cached(
+            "INSERT OR IGNORE INTO harnesses_usage_journals(source,path,cursor) VALUES(?1,?2,'')",
+        )?
+        .execute((&source, &path))?;
+        let journal = sql
+            .prepare_cached("SELECT id FROM harnesses_usage_journals WHERE source=?1 AND path=?2")?
+            .query_row((&source, &path), |r| r.get(0))?;
+        let provider = source.split_once(':').map_or("", |(kind, _)| kind);
+        if let Ok(record) = serde_json::from_str(&record) {
+            enter(sql, journal, provider, &record, cutoff, &mut days)?;
+        }
+        sql.prepare_cached("DELETE FROM harnesses_usage_records WHERE rowid=?1")?
+            .execute([row])?;
+    }
+    sum(sql, &days)
+}
+
+/// Makes the hours again where they were priced by another table. Whether
+/// a counter changed.
+pub(super) async fn price(project: &ModuleProject) -> Result<bool, Error> {
+    let days: Option<Vec<(Vec<u8>, i64)>> = project
+        .read(|sql| {
+            let by: Option<String> = sql
+                .query_row("SELECT revision FROM harnesses_usage_priced", [], |r| {
+                    r.get(0)
+                })
+                .optional()?;
+            if by == Some(prices::revision()) {
+                return Ok(None);
+            }
+            let days = sql
+                .prepare("SELECT DISTINCT session,hour/?1*?1 FROM harnesses_usage_hours")?
+                .query_map([DAY], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_, _>>()?;
+            Ok(Some(days))
+        })
+        .await?;
+    let Some(days) = days else { return Ok(false) };
+    for some in days.chunks(STEP / 100) {
+        let some: Days = some.iter().cloned().collect();
+        project.write(move |tx| sum(tx.sql(), &some)).await?;
+    }
+    project
+        .write(|tx| {
+            tx.sql().execute(
+                "INSERT OR REPLACE INTO harnesses_usage_priced VALUES(1,?1)",
+                [prices::revision()],
+            )?;
+            Ok(())
+        })
+        .await?;
+    Ok(!days.is_empty())
+}
+
+pub(super) async fn say(project: &ModuleProject) -> Result<(), Error> {
+    let owner = Participant::Person(project.owner());
+    project
+        .write(move |tx| {
+            tx.say(&Fact::UsageChanged, None, owner)?;
+            Ok(())
+        })
+        .await
+}
+
+/// Keeps when the source was read and what stood in its way. Whether that
+/// differs from what the last read met.
 pub(super) async fn read_done(
     project: &ModuleProject,
     source: String,
     problems: Vec<String>,
-) -> Result<(), Error> {
-    let owner = Participant::Person(project.owner());
+) -> Result<bool, Error> {
     project
         .write(move |tx| {
+            let problems = serde_json::to_string(&problems)?;
+            let was: Option<String> = tx
+                .sql()
+                .query_row(
+                    "SELECT problems FROM harnesses_usage_reads WHERE source=?1",
+                    [&source],
+                    |r| r.get(0),
+                )
+                .optional()?;
             tx.sql().execute(
                 "INSERT INTO harnesses_usage_reads(source,read_at,problems) VALUES(?1,?2,?3)
             ON CONFLICT(source) DO UPDATE SET read_at=excluded.read_at,problems=excluded.problems",
-                (
-                    &source,
-                    banda_kernel::now_ms(),
-                    serde_json::to_string(&problems)?,
-                ),
+                (&source, banda_kernel::now_ms(), &problems),
             )?;
-            tx.say(&Fact::UsageChanged, None, owner)?;
-            Ok(())
+            Ok(was != Some(problems))
         })
         .await
 }
@@ -109,40 +416,52 @@ pub(super) async fn read_done(
 pub(super) async fn prune(project: &ModuleProject, cutoff: i64) -> Result<(), Error> {
     project
         .write(move |tx| {
+            tx.sql()
+                .execute("DELETE FROM harnesses_usage_ledger WHERE time<?1", [cutoff])?;
+            // The hour the cutoff is in goes whole, once all of it is past.
             tx.sql().execute(
-                "DELETE FROM harnesses_usage_records WHERE time<?1",
-                [cutoff],
+                "DELETE FROM harnesses_usage_hours WHERE hour<=?1",
+                [cutoff - HOUR],
             )?;
             Ok(())
         })
         .await
 }
 
+fn add(total: &mut UsageTotal, record: &Record) {
+    let (sum, t) = (&mut total.tokens, &record.tokens);
+    sum.input = sum.input.saturating_add(t.input);
+    sum.cache_read = sum.cache_read.saturating_add(t.cache_read);
+    sum.cache_write = sum.cache_write.saturating_add(t.cache_write);
+    sum.output = sum.output.saturating_add(t.output);
+    if record.prompt {
+        total.prompts += 1;
+    } else {
+        total.requests += 1;
+        match prices::cost(record) {
+            Some(cost) => total.cost_usd += cost,
+            None => total.unpriced += 1,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Sum {
     total: UsageTotal,
-    sessions: HashSet<(String, String)>,
+    sessions: HashSet<(String, Vec<u8>)>,
 }
 impl Sum {
-    fn add(&mut self, source: &str, record: &Record) {
-        let total = &mut self.total;
-        let t = &record.tokens;
-        total.tokens.input = total.tokens.input.saturating_add(t.input);
-        total.tokens.cache_read = total.tokens.cache_read.saturating_add(t.cache_read);
-        total.tokens.cache_write = total.tokens.cache_write.saturating_add(t.cache_write);
-        total.tokens.output = total.tokens.output.saturating_add(t.output);
-        self.sessions
-            .insert((source.into(), record.session.clone()));
-        if record.prompt {
-            total.prompts += 1;
-        } else {
-            total.requests += 1;
-            if let Some(cost) = prices::cost(record) {
-                total.cost_usd += cost;
-            } else {
-                total.unpriced += 1;
-            }
-        }
+    fn add(&mut self, source: &str, session: &[u8], more: &UsageTotal) {
+        let (sum, t) = (&mut self.total, &more.tokens);
+        sum.tokens.input = sum.tokens.input.saturating_add(t.input);
+        sum.tokens.cache_read = sum.tokens.cache_read.saturating_add(t.cache_read);
+        sum.tokens.cache_write = sum.tokens.cache_write.saturating_add(t.cache_write);
+        sum.tokens.output = sum.tokens.output.saturating_add(t.output);
+        sum.prompts += more.prompts;
+        sum.requests += more.requests;
+        sum.cost_usd += more.cost_usd;
+        sum.unpriced += more.unpriced;
+        self.sessions.insert((source.into(), session.into()));
     }
     fn finish(mut self) -> UsageTotal {
         self.total.sessions = self.sessions.len() as u64;
@@ -153,13 +472,13 @@ impl Sum {
 // These are equality keys only (ADR 0213). Neither a journal path nor
 // an Account ID can identify a copy. Scope sessions by provider and
 // records by session. Keep 128 bits and send no raw journal IDs.
-fn opaque(scope: &str, value: &str) -> String {
+fn digest(scope: &str, value: &str) -> [u8; 16] {
     let digest = Sha256::new()
         .chain_update(scope)
         .chain_update([0])
         .chain_update(value)
         .finalize();
-    URL_SAFE_NO_PAD.encode(&digest[..16])
+    digest[..16].try_into().expect("sixteen bytes")
 }
 
 pub(crate) fn session_key(value: &str) -> bool {
@@ -183,45 +502,94 @@ pub(super) fn view(
     until: i64,
     split: Option<&HashSet<String>>,
 ) -> Result<View, Error> {
-    let ids: Vec<&str> = sources.iter().map(|s| s.id.as_str()).collect();
     let names: BTreeMap<&str, &Source> = sources.iter().map(|s| (s.id.as_str(), s)).collect();
-    // Copies and resumed journals can repeat records. Keep one per
-    // source/key, choosing the fullest copy of a streaming message.
-    let mut query=sql.prepare("WITH ranked AS (
-        SELECT source,time,record,ROW_NUMBER() OVER(PARTITION BY source,key ORDER BY weight DESC,path) AS rank
-        FROM harnesses_usage_records WHERE source IN (SELECT value FROM json_each(?1)) AND time>=?2 AND time<?3
-    ) SELECT source,time,record FROM ranked WHERE rank=1")?;
-    let mut cursor = query.query(rusqlite::params![
-        serde_json::to_string(&ids)?,
-        since,
-        until
-    ])?;
     let mut all = Sum::default();
     let mut by: BTreeMap<Group, Sum> = BTreeMap::new();
-    while let Some(row) = cursor.next()? {
-        let source: String = row.get(0)?;
-        let time: i64 = row.get(1)?;
-        let record: Record = serde_json::from_str(&row.get::<_, String>(2)?)?;
-        let entry = names[source.as_str()];
-        let mut group = Group {
+    let mut count = |time: i64, source: &str, model: &str, session: &[u8], record, total: &_| {
+        let Some(entry) = names.get(source) else {
+            return;
+        };
+        let group = Group {
             day: time.div_euclid(DAY) * DAY,
             harness: entry.harness.clone(),
-            model: record.model.clone(),
-            session: None,
-            record: None,
+            model: model.into(),
+            session: split.map(|_| URL_SAFE_NO_PAD.encode(session)),
+            record,
         };
-        if let Some(keys) = split {
-            let session = opaque(entry.provider, &record.session);
-            if !keys.is_empty() {
-                if !keys.contains(&session) {
-                    continue;
-                }
-                group.record = Some(opaque(&session, &record.copy_key()));
-            }
-            group.session = Some(session);
+        all.add(source, session, total);
+        by.entry(group).or_default().add(source, session, total);
+    };
+    if let Some(keys) = split.filter(|keys| !keys.is_empty()) {
+        for key in keys {
+            let session = URL_SAFE_NO_PAD.decode(key).unwrap_or_default();
+            ledger(
+                sql,
+                "l.session=?1 AND l.time>=?2 AND l.time<?3",
+                rusqlite::params![session, since, until],
+                |row| {
+                    let mut total = UsageTotal::default();
+                    add(&mut total, &row.record);
+                    let copy = Some(URL_SAFE_NO_PAD.encode(&row.copy));
+                    let model = &row.record.model;
+                    count(row.time, &row.source, model, &row.session, copy, &total);
+                    Ok(())
+                },
+            )?;
         }
-        all.add(&source, &record);
-        by.entry(group).or_default().add(&source, &record);
+    } else {
+        // Whole hours from their sums, and what is left at the ends from
+        // the ledger.
+        let first = (since + HOUR - 1).div_euclid(HOUR) * HOUR;
+        let last = until.div_euclid(HOUR) * HOUR;
+        let ends = if first < last {
+            [(since, first), (last, until)]
+        } else {
+            [(since, until), (until, until)]
+        };
+        for (from, to) in ends.into_iter().filter(|(from, to)| from < to) {
+            ledger(
+                sql,
+                "l.time>=?1 AND l.time<?2",
+                rusqlite::params![from, to],
+                |row| {
+                    let mut total = UsageTotal::default();
+                    add(&mut total, &row.record);
+                    let model = &row.record.model;
+                    count(row.time, &row.source, model, &row.session, None, &total);
+                    Ok(())
+                },
+            )?;
+        }
+        let mut query = sql.prepare_cached(
+            "SELECT hour,source,model,session,prompts,requests,input,cache_read,cache_write,output,cost,unpriced
+             FROM harnesses_usage_hours WHERE hour>=?1 AND hour<?2",
+        )?;
+        let mut hours = query.query([first, last])?;
+        while let Some(r) = hours.next()? {
+            let n = |i| r.get::<_, i64>(i).map(|n| n as u64);
+            let total = UsageTotal {
+                tokens: UsageTokens {
+                    input: n(6)?,
+                    cache_read: n(7)?,
+                    cache_write: n(8)?,
+                    output: n(9)?,
+                },
+                sessions: 0,
+                prompts: n(4)?,
+                requests: n(5)?,
+                cost_usd: r.get(10)?,
+                unpriced: n(11)?,
+            };
+            let session: Vec<u8> = r.get(3)?;
+            count(
+                r.get(0)?,
+                r.get_ref(1)?.as_str().unwrap_or_default(),
+                r.get_ref(2)?.as_str().unwrap_or_default(),
+                &session,
+                None,
+                &total,
+            );
+        }
     }
     let rows = by
         .into_iter()
@@ -255,4 +623,131 @@ pub(super) fn view(
         });
     }
     Ok((all.finish(), rows, reads))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(id: usize, at: &str, input: u64) -> Record {
+        Record {
+            key: format!("[\"s\",\"m{id}\"]"),
+            timestamp: at.into(),
+            model: "gpt-5".into(),
+            tokens: UsageTokens {
+                input,
+                ..Default::default()
+            },
+            session: "s".into(),
+            prompt: false,
+            recorded_cost: None,
+            cache_write_long: 0,
+        }
+    }
+    fn store() -> Connection {
+        let sql = Connection::open_in_memory().unwrap();
+        for step in [TABLES, REREAD_CODEX, HOURS] {
+            sql.execute_batch(step).unwrap();
+        }
+        sql
+    }
+    fn source() -> Source {
+        Source {
+            id: "claude:/j".into(),
+            harness: "claude".into(),
+            name: "Claude".into(),
+            root: "/j".into(),
+            format: crate::kinds::Journal::Claude,
+            provider: "claude",
+        }
+    }
+    const AT: &str = "2026-12-01T10:30:00Z";
+
+    /// What the store kept before is counted as it was, copies once, and
+    /// reading goes on from where it stood.
+    #[test]
+    fn records_kept_before_the_hours_are_carried_with_their_cursors() {
+        let sql = store();
+        sql.execute(
+            "INSERT INTO harnesses_usage_journals(source,path,cursor) VALUES('claude:/j','/a','kept')",
+            [],
+        )
+        .unwrap();
+        for (path, n) in [("/a", STEP + 5), ("/b", 10)] {
+            for id in 0..n {
+                let record = line(id, AT, 7);
+                sql.execute(
+                    "INSERT INTO harnesses_usage_records VALUES('claude:/j',?1,?2,0,7,?3)",
+                    (path, &record.key, serde_json::to_string(&record).unwrap()),
+                )
+                .unwrap();
+            }
+        }
+        let left = || -> i64 {
+            sql.query_row("SELECT COUNT(*) FROM harnesses_usage_records", [], |r| {
+                r.get(0)
+            })
+            .unwrap()
+        };
+        while left() > 0 {
+            carry_some(&sql, 0).unwrap();
+        }
+        let at = timestamp(AT).unwrap();
+        let (total, ..) = view(&sql, &[source()], at - DAY, at + DAY, None).unwrap();
+        assert_eq!(total.requests, STEP as u64 + 5);
+        assert_eq!(total.tokens.input, 7 * (STEP as u64 + 5));
+        let cursor: String = sql
+            .query_row(
+                "SELECT cursor FROM harnesses_usage_journals WHERE path='/a'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(cursor, "kept");
+    }
+
+    /// An interval that cuts hours counts what the ledger holds between
+    /// its ends, whatever the hours hold.
+    #[test]
+    fn an_interval_counts_the_same_from_the_hours_as_from_the_ledger() {
+        let sql = store();
+        let first = timestamp("2026-12-01T00:00:00Z").unwrap();
+        let mut batch = Batch::default();
+        for id in 0..300 {
+            let at = first + id as i64 * 11 * 60_000;
+            let text: String = sql
+                .query_row(
+                    "SELECT strftime('%Y-%m-%dT%H:%M:%fZ',?1/1000.0,'unixepoch')",
+                    [at],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            batch.records.push(line(id, &text, 1));
+        }
+        let mut days = Days::new();
+        put(&sql, "claude:/j", "claude", "/a", &batch, 0, &mut days).unwrap();
+        sum(&sql, &days).unwrap();
+        for (since, until) in [
+            (0, 40 * HOUR),
+            (1, 40 * HOUR + 1),
+            (HOUR / 2, HOUR / 2 + 60_000),
+            (HOUR - 1, 3 * HOUR),
+            (5 * HOUR + 7, 29 * HOUR - 7),
+        ] {
+            let (since, until) = (first + since, first + until);
+            let whole = (0..300)
+                .filter(|id| (since..until).contains(&(first + id * 11 * 60_000)))
+                .count();
+            let (total, ..) = view(&sql, &[source()], since, until, None).unwrap();
+            assert_eq!(total.requests, whole as u64, "{since} {until}");
+        }
+        // The file is replaced by one line: the hours it had go.
+        batch.records.truncate(1);
+        batch.reset = true;
+        let mut days = Days::new();
+        put(&sql, "claude:/j", "claude", "/a", &batch, 0, &mut days).unwrap();
+        sum(&sql, &days).unwrap();
+        let (total, ..) = view(&sql, &[source()], first, first + 9 * DAY, None).unwrap();
+        assert_eq!(total.requests, 1);
+    }
 }

@@ -180,6 +180,9 @@ async function together(journals: Journal[], absent: string[]) {
   const usage: Counted = {
     at: first.at,
     reading: true,
+    counting: answers.some(
+      (answer) => typeof answer !== "string" && answer.usage.counting
+    ),
     since: first.since,
     until: first.until,
     price_revision: first.price_revision,

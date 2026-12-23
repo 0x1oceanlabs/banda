@@ -333,6 +333,7 @@ test("removing the only selected account still leaves sources to count", () => {
 const counted: UsageNow = {
   at: 1,
   reading: true,
+  counting: false,
   since: 9 * DAY,
   until: 11 * DAY,
   price_revision: "test",

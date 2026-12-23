@@ -72,6 +72,9 @@ pub struct UsageNow {
     #[ts(type = "number")]
     pub at: i64,
     pub reading: bool,
+    /// Journals are still being counted, as on a machine's first read: the
+    /// totals grow, and `usage_changed` says when.
+    pub counting: bool,
     #[ts(type = "number")]
     pub since: i64,
     #[ts(type = "number")]

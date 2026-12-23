@@ -6,4 +6,9 @@ import type { UsageTotal } from "./UsageTotal";
 /**
  * The machine's local journal usage, including sessions outside Banda.
  */
-export type UsageNow = { at: number, reading: boolean, since: number, until: number, price_revision: string, total: UsageTotal, rows: Array<UsageRow>, reads: Array<UsageRead>, };
+export type UsageNow = { at: number, reading: boolean, 
+/**
+ * Journals are still being counted, as on a machine's first read: the
+ * totals grow, and `usage_changed` says when.
+ */
+counting: boolean, since: number, until: number, price_revision: string, total: UsageTotal, rows: Array<UsageRow>, reads: Array<UsageRead>, };

@@ -232,6 +232,7 @@ test("the foot says usage over the last 24 hours only while it is read and holds
   const usage = {
     at: 0,
     reading: true,
+    counting: false,
     since: 0,
     until: 0,
     price_revision: "",

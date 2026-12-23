@@ -41,6 +41,7 @@ function report(...rows: UsageRow[]): UsageNow {
   return {
     at: 1,
     reading: true,
+    counting: false,
     since: 10 * DAY,
     until: 11 * DAY,
     price_revision: "one",
