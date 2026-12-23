@@ -546,6 +546,10 @@ async fn work(
     // The process is not let go as idle while the turn opens its session
     // in it: a sub-agent the turn starts holds it only once announced.
     let opening = connection.keep(None);
+    // Before another account readies the session, and once this one's home
+    // is as its process has it.
+    (crate::leaving::land(harnesses, project, thread, Some((&harness, turn.message))).await)
+        .map_err(|refused| unplanned(refused.message))?;
     // The session the Thread had, and the account its turn before this
     // one ran on.
     let (turn_id, current) = (turn.id, turn.message);

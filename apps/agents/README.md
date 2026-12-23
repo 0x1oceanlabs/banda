@@ -584,6 +584,17 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Task's failed turn does not go on by itself. Restored as a copy, it lets
   no other Project hear of a turn that ran or waited as the file was made,
   nor of a message held for the Person's yes: both may go on there.
+  Its Threads go on in the sessions they had. Claude Code's are in the
+  Project's data. Codex keeps its own in its home, so the Project's file,
+  a backup's or a move's, takes the journals of its Threads' sessions
+  (`leaving::pack`), and each waits in the data it lands in, in
+  `sessions/codex/`, till its Thread's next turn, or its move: that takes
+  it to the home of the account the Thread is on (`leaving::land`), by the
+  rules of a Task's move, and it waits no more (#4467). Where the session
+  went on in that home, as after the Project went on there too, the Thread
+  is handed its history instead, and so it is on another account than the
+  one that began it, where that one is not here. So a machine may
+  be signed in to Codex after the restore.
   The queue's commands are in `queue.rs`, beside what it says: a message
   posted, changed, taken back, sent now, or put back to wait when its turn
   could not take it. Each asks the one rule whether a message sent now

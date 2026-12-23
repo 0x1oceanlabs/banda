@@ -304,7 +304,20 @@ impl Module for Notes {
         }
     }
 
-    async fn run(&self, _project: ModuleProject, effect: Effect) -> Outcome {
+    async fn run(&self, project: ModuleProject, effect: Effect) -> Outcome {
+        if effect.kind == "project.packs" {
+            // What it keeps for this machine alone goes in the Project's
+            // file at another place; at its own it stays out all the same.
+            let into = PathBuf::from(effect.payload["into"].as_str().unwrap());
+            let kept = project.data().join("notes-here/cache");
+            for at in ["files/a/b", "notes-here"] {
+                if kept.exists() {
+                    std::fs::create_dir_all(into.join(at)).unwrap();
+                    std::fs::copy(&kept, into.join(at).join("cache")).unwrap();
+                }
+            }
+            return Outcome::Done;
+        }
         assert!(
             !self.panics.swap(false, Ordering::SeqCst),
             "a scripted panic"

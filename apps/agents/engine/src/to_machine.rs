@@ -33,7 +33,7 @@ use crate::images::blocking;
 use crate::kept;
 use crate::live::{Hold, Live};
 use crate::memory;
-use crate::model::{Moved, ThreadId};
+use crate::model::{Item, Moved, ThreadId};
 use crate::moving::came;
 use crate::moving::rows::{Came, ImageRow, ThreadRows};
 use crate::notices::NOTICE;
@@ -168,6 +168,7 @@ pub async fn pack(
     person_only(call)?;
     let here = call.project();
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
+    crate::leaving::land(harnesses, here, thread, None).await?;
     let (members, shape) = here
         .read(move |sql| {
             Ok((
@@ -256,7 +257,8 @@ async fn packing(harnesses: &Harnesses, data: &Path, thread: ThreadId, leaving: 
                     .is_some_and(|(old, new)| old.sessions() == new.sessions)
         });
     let own = evidence.filter(|e| !fresh && !e.forks());
-    let journal = match (owner, own) {
+    // Of an account that is gone, from where `leaving::land` took it.
+    let journal = match (owner.or_else(|| harnesses.keeps_journals()), own) {
         (Some(entry), Some(e)) => entry.journal(e.session()).await.unwrap_or_else(|error| {
             tracing::warn!(%error, "a session's journal does not go with its Task");
             None
@@ -589,11 +591,25 @@ fn arrival(
             });
         }
     }
-    let history = match &pending.hand {
-        Some(name) => handoff::handoff(thread, name, &store::ended_items(sql, thread, None)?),
-        None => None,
+    let items = match pending.hand {
+        Some(_) => store::ended_items(sql, thread, None)?,
+        None => Vec::new(),
     };
-    let how = match (&pending.hand, &history) {
+    let between = (pending.from, pending.to);
+    Ok(handed(thread, between, pending.hand.as_deref(), &items))
+}
+
+/// What `thread`'s next turn starts with as it comes `from` one entry `to`
+/// another, or to the same: the history in its `items`, where the one named
+/// in `hand` had its session.
+pub(crate) fn handed(
+    thread: ThreadId,
+    (from, to): (String, String),
+    hand: Option<&str>,
+    items: &[Item],
+) -> Arrived {
+    let history = hand.and_then(|name| handoff::handoff(thread, name, items));
+    let how = match (hand, &history) {
         (None, _) => Moved::Same,
         (Some(_), history) => Moved::Handoff {
             handed: history
@@ -602,11 +618,11 @@ fn arrival(
                 .unwrap_or_default(),
         },
     };
-    Ok(Arrived {
+    Arrived {
         shown: false,
         history: history.map(|h| h.text),
-        divider: (pending.from, pending.to, how),
-    })
+        divider: (from, to, how),
+    }
 }
 
 /// Unpacks the artefact carried here as move `id` into this Project: the

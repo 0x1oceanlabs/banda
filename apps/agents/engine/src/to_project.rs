@@ -54,7 +54,7 @@ use crate::store;
 use crate::to_machine::{made, moves};
 use crate::visuals::Visuals;
 use crate::{effects, emit, queue};
-use banda_harnesses::claude_sessions;
+use banda_harnesses::{Harnesses, claude_sessions};
 use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
 use banda_system::host::pieces;
 use rusqlite::Connection;
@@ -85,6 +85,7 @@ pub struct MoveThread {
 /// who calls. One there already stays as it is.
 pub async fn move_task(
     live: &Live,
+    harnesses: &Harnesses,
     call: &Call,
     MoveThread {
         thread,
@@ -102,6 +103,7 @@ pub async fn move_task(
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
     let there = call.other(project).await?;
     may_go_to(there.scratch())?;
+    crate::leaving::land(harnesses, here, thread, None).await?;
     let members = here.read(move |sql| group(sql, thread, false)).await?;
     let mut originals = Vec::new();
     let mut arriving = Vec::new();
@@ -360,13 +362,16 @@ fn source_sessions(sql: &Connection, thread: ThreadId) -> Result<Vec<Evidence>, 
 /// The session a Thread has, and those it had on other Harnesses: not one
 /// it has yet to fork, which is its source's.
 fn sessions_of(sql: &Connection, thread: ThreadId) -> Result<Vec<Evidence>, Error> {
+    let mut all = named_by(sql, thread)?;
+    all.retain(|e| !e.forks());
+    Ok(all)
+}
+
+/// [`sessions_of`], with the one it has yet to fork.
+pub(crate) fn named_by(sql: &Connection, thread: ThreadId) -> Result<Vec<Evidence>, Error> {
     let now = store::evidence::<Evidence>(sql, thread)?;
     let earlier = store::sessions::<Evidence>(sql, thread)?;
-    Ok(now
-        .into_iter()
-        .chain(earlier.into_values())
-        .filter(|e| !e.forks())
-        .collect())
+    Ok(now.into_iter().chain(earlier.into_values()).collect())
 }
 
 fn comes_with(source: &[Evidence], pending: &Evidence) -> bool {

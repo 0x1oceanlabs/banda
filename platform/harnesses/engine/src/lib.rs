@@ -13,6 +13,7 @@ pub mod carried;
 pub mod cli;
 pub mod github;
 pub mod hosts;
+mod journals;
 mod kinds;
 mod limits;
 mod list;
@@ -25,6 +26,7 @@ mod shadow;
 
 pub use accounts::account_changed;
 pub use accounts::secrets::{Kept, Secrets};
+pub use journals::journals_wait;
 pub use limits::Warned;
 pub use list::claude_sessions;
 pub use list::{Cli, Credentials, FILE, Harness, Harnesses, LimitsSettings, Place};

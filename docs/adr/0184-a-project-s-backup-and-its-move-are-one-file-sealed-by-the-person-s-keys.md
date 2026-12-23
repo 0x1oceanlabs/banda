@@ -89,6 +89,12 @@ other form or key, on the same day.
    bytes are, and only LFS's committed objects stay out; every stash
    goes; and what does not go and is not said each time is named._
 
+   _Made exact on 2026-12-23 (#4467): a Harness that keeps its sessions in
+   a home of its own, as Codex, has nothing in the data folder. The
+   journals of the sessions this Project's Tasks go on in are in the file
+   too, among `sessions/`, and no other of that home's. Its sign-in stays
+   out, as Roma chose._
+
 3. **What a machine's file adds, in the second slice.** `machine.sqlite3`,
    the network's log, its devices and members, and the machine's half of
    `~/.config/banda` (ADR 0081's split). It holds the host key's **public**

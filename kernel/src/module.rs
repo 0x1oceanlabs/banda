@@ -273,6 +273,13 @@ pub trait Module: Send + Sync + 'static {
     /// Runs one of its side effects from the outbox, of those the engine
     /// runs ([`Tx::enqueue`]). A run holds its key until it ends, so a
     /// module bounds how long its own runs take.
+    ///
+    /// One of the kind `project.packs` no module queued: its Project's file
+    /// is being made (ADR 0184, decision 2), and its payload's `into` names
+    /// an empty folder. What the module puts there goes in the file as if it
+    /// were in the Project's data, at the same place: what it keeps outside
+    /// it, as a session in its Harness's own home. A module that keeps
+    /// nothing so runs no such effect.
     async fn run(&self, _project: ModuleProject, effect: Effect) -> Outcome {
         Outcome::Fail(format!(
             "{} runs no effect of kind {}",

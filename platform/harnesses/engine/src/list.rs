@@ -32,8 +32,9 @@ pub fn claude_sessions(data: &Path) -> PathBuf {
 }
 
 /// The folder in a Project's `data` of the sessions of the Harness `id`,
-/// when its row keeps them there ([`crate::kinds::Row::sessions`]).
-fn sessions_in(data: &Path, id: &str) -> PathBuf {
+/// when its row keeps them there ([`crate::kinds::Row::sessions`]); else
+/// of those that wait there ([`crate::journals`]).
+pub(crate) fn sessions_in(data: &Path, id: &str) -> PathBuf {
     data.join("sessions").join(id)
 }
 
@@ -332,57 +333,6 @@ impl Harness {
             tokio::task::spawn_blocking(move || shadow::make(&home, &shared)).await??;
         }
         Ok(())
-    }
-
-    /// Readies `session` to go on here, as it moves from the entry `from`,
-    /// another account of its Harness: a Codex session forgets the hidden
-    /// reasoning `from` sealed for itself, which this one cannot read
-    /// (ADR 0078, decision 3). Nothing for the same entry, nor for another
-    /// Harness's.
-    pub async fn take_session(&self, from: &Harness, session: &str) -> std::io::Result<()> {
-        if from.id == self.id || !self.row().is_some_and(|row| row.shadows) {
-            return Ok(());
-        }
-        // An account's own home reaches the shared sessions through its shadow.
-        let Some(home) = shadow::home(&self.env) else {
-            return Ok(());
-        };
-        let session = session.to_owned();
-        tokio::task::spawn_blocking(move || shadow::forget_reasoning(&home, &session).map(drop))
-            .await?
-    }
-
-    /// The journal of `session` in its home, for a Harness that keeps
-    /// its sessions there and not in the Project, as Codex: the file,
-    /// and its place beneath the home's sessions, by which it goes to
-    /// another machine (ADR 0150, decision 9). None for any other, and
-    /// where there is none.
-    pub async fn journal(&self, session: &str) -> std::io::Result<Option<(PathBuf, PathBuf)>> {
-        let Some(home) = self.journals_home() else {
-            return Ok(None);
-        };
-        let session = session.to_owned();
-        tokio::task::spawn_blocking(move || shadow::journal(&home, &session)).await?
-    }
-
-    /// Takes the journal `from`, carried from another machine, to `at`
-    /// in its home, so `session` goes on here ([`shadow::take_journal`]).
-    /// Refused by a Harness that keeps no session in its home.
-    pub async fn take_journal(&self, at: &Path, from: &Path, session: &str) -> std::io::Result<()> {
-        let Some(home) = self.journals_home() else {
-            return Err(std::io::Error::other("its sessions are not in its home"));
-        };
-        let (at, from, session) = (at.to_owned(), from.to_owned(), session.to_owned());
-        tokio::task::spawn_blocking(move || shadow::take_journal(&home, &at, &from, &session))
-            .await?
-    }
-
-    /// Its home, where its sessions stay in it: Codex's.
-    fn journals_home(&self) -> Option<PathBuf> {
-        let stays = self
-            .row()
-            .is_some_and(|row| row.sessions.is_none() && row.shadows);
-        stays.then(|| shadow::home(&self.env)).flatten()
     }
 
     /// The entry as its process for a Project starts, from the entry and
