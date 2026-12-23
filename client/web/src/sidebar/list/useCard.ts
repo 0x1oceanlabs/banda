@@ -18,29 +18,24 @@ type Machine = Pick<CardOf, "machine" | "away" | "stopped" | "unfit">
 /**
  * The card `placed` makes (`cardOf`), on whichever machine its Thread is
  * (ADR 0098, decision 18), named as `machineOnRow` gives it from
- * `machines`, `[machines]` in `sidebar.toml`: none where a label above
- * names it (`named`); this machine's only where the Person asked it named
- * as the others are. Another's, while the Window does not reach it, away
- * or stopped, stands as of when it was last heard. It is drawn again only
+ * `[machines]` in `sidebar.toml`. This machine appears only when the Person
+ * asks. A machine out of reach keeps its last known state, away or
+ * stopped, with the time it was last heard. The card is drawn again only
  * as what it says of the machine changes.
  */
 export function useCard(
   placed: Omit<CardOf, keyof Machine>,
-  { named, machines }: { named: boolean; machines: Machines }
+  { rows, thisToo }: Machines
 ): CardModel {
   const host = placed.row.host
   const unfitOn = placed.row.listed.unfit === true
-  const { rows, thisToo } = machines
-  const here = machineOnRow(useThisNamed(thisToo), { rows, labelled: named })
+  const here = machineOnRow(useThisNamed(thisToo), rows)
   const machineOf = useCallback(
     (hosts: readonly Shown[]): Machine => {
       if (host === undefined) return {}
       const shown = hosts.find((one) => one.name === host)
       const said = namedIn(hosts, host, seenNamed)
-      const machine = machineOnRow(said, {
-        rows,
-        labelled: named,
-      })
+      const machine = machineOnRow(said, rows)
       const away = shown && awaySince(shown)
       // Its engine said what this window cannot read (#2026), while it is
       // live: away or stopped, it says so as any machine does.
@@ -57,7 +52,7 @@ export function useCard(
         ...(shown?.state.state === "stopped" ? { stopped: true } : {}),
       }
     },
-    [host, named, rows, unfitOn]
+    [host, rows, unfitOn]
   )
   const there = useHostsBy(machineOf, sameData)
   return cardOf({

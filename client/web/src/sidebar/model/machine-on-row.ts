@@ -10,13 +10,10 @@ import type { MachineRows } from "@banda/contract/sidebar"
 /** A machine as a row names it: its compact form, or its icon `alone`. */
 export type OnRow = Named & { alone?: boolean }
 
-/** The machine a row names: `named`, another machine's or this one's
- * where it is named (`thisNamed`); none under a label, which says it
- * (decision 6). */
 export function machineOnRow(
   named: Named | undefined,
-  { rows, labelled }: { rows: MachineRows; labelled: boolean }
+  rows: MachineRows
 ): OnRow | undefined {
-  if (!named || labelled || rows === "off") return undefined
+  if (!named || rows === "off") return undefined
   return rows === "icon" ? { ...named, alone: true } : named
 }

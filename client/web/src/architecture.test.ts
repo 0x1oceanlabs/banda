@@ -308,16 +308,10 @@ test("nothing in the Tiling draws a Thread's Mark", () => {
   expect(drawingMarks).toEqual([])
 })
 
-/**
- * What the Tiling still takes of Banda's mark, by file and name: a Deck's
- * segment draws the mark of a Thread that calls (`Tabs.tsx`, #942), and
- * the Group's state its port says, which a Group's plate and its bar in
- * the Group map take, is the mark's type (T-a: the Window's adapter turns
- * the owner's Mark into it). Of the mark, the Tiling takes only types but
- * for the Deck's two. None joins the list, and one that goes leaves it.
- */
+/** The Tiling has no reason to import the Mark now that the Strip's
+ * Group plates are gone (ADR 0188). */
 // list: web-tiling-banda-mark
-const TILING_BANDA_MARK = ["web/src/tiling/shows.ts: GroupState"]
+const TILING_BANDA_MARK: string[] = []
 
 test("the Tiling takes no more of Banda's mark than the list holds", () => {
   const files = sources(join(app, "web/src/tiling"))
@@ -347,16 +341,8 @@ test("the Tiling takes no more of Banda's mark than the list holds", () => {
   expect(values.sort()).toEqual([])
 })
 
-/**
- * What the Tiling still reads of an Item's Mark or what it calls, by file,
- * once for each place: none since the bar's workspaces lost their call
- * dot (2026-11-09). A Group's plate takes its owner's state through the
- * Tiling's port, which asks
- * for it in one file, `shows.ts` (`shows.mark(owner)`, T-a). A Pane's
- * header and its tile in the Overview read none: what an App shows there
- * is its part of the Slot. None joins the list, and one that goes leaves
- * it.
- */
+/** Apps draw their own Marks. The Tiling reads only whether a Pane
+ * shows an Item and how it calls (ADR 0087). */
 // list: web-tiling-marks
 const TILING_MARKS: string[] = []
 
@@ -365,16 +351,11 @@ test("the Tiling reads an Item's Mark no more than the list holds", () => {
   const reading = files.flatMap((file) =>
     [
       ...readFileSync(file, "utf8").matchAll(
-        /\.(mark|calls)\b(?!\s*\()|\b(useCalling)\(/g
+        /\.(mark|calls)\b|\b(useCalling)\(/g
       ),
     ].map(([, what, hook]) => `${relative(app, file)}: ${what ?? hook}`)
   )
   expect(reading).toEqual(TILING_MARKS)
-  // The owner's Mark, through the port, in one place.
-  const asking = files
-    .filter((file) => /\.mark\s*\(/.test(readFileSync(file, "utf8")))
-    .map((file) => relative(app, file))
-  expect(asking).toEqual(["web/src/tiling/shows.ts"])
 })
 
 /** Whether `file`'s code has a node `is` holds for, as TypeScript reads
@@ -396,8 +377,8 @@ function hasNode(file: string, is: (node: ts.Node) => boolean): boolean {
  * (`Listed`, `Lists`) or a way to find it (`listedIn`, `listedOf`,
  * `useItems`, `useLists`), as TypeScript reads it: a Pane's header knows
  * only that its Pane shows an Item, and its title finds the Item itself
- * (`titles/Title.tsx`); a Group's owner and its Mark come through the
- * port alone (ADR 0087, T-a).
+ * (`titles/Title.tsx`). The Window supplies the owner for the sidebar
+ * through `groupTasks` (ADR 0143).
  */
 test("the Tiling names nothing the Apps list", () => {
   const names = [
@@ -681,9 +662,6 @@ const SIDEBAR_CODE: Record<string, Record<string, string[]>> = {
   "web/src/sidebar/list/GroupHeader.tsx": {
     GroupHeader: ["onFold"],
   },
-  "web/src/sidebar/list/HostPart.tsx": {
-    HostPart: ["onFold"],
-  },
   "web/src/sidebar/list/LaterPicker.tsx": {
     Picking: ["onPick"],
   },
@@ -956,7 +934,7 @@ const LONG_FILES: [string, number][] = [
   ["client/ui/src/testing/architecture.ts", 1500],
   ["client/web/src/menu/BandaMenu.tsx", 1100],
   ["client/web/src/settings/MachinesSettings.tsx", 1200],
-  ["client/web/src/tiling/model.ts", 1300],
+  ["client/web/src/tiling/model.ts", 1250],
   ["sdk/contract/src/engine.ts", 1550],
 ]
 
@@ -999,7 +977,7 @@ test("no file grows past its size, and a ceiling follows its file down", () => {
 
 /**
  * The parts the Window draws on every move, which a move leaves alone (ADR
- * 0088, decision 7): each Tile and the Pane in it, each Strip, the
+ * 0088, decision 7): each Tile and the Pane in it, the
  * Watches, the Banda menu, the drawer and the bar's widgets, the
  * window's own and each module's, stay memoized, each by what its file
  * says. Their props stay steady too, which the motion numbers hold: the
@@ -1298,8 +1276,6 @@ const MEASURING: Record<string, number> = {
   // A list's own window, and a part's own width for its layout.
   "client/ui/src/components/virtual-list.tsx": 1,
   "client/ui/src/hooks/use-wider-than.ts": 1,
-  // The Tiling's own boxes: the overview's room, a Strip's room, and the
-  // Group plates' pieces.
 }
 
 const observing = Object.fromEntries(
@@ -1466,12 +1442,9 @@ test("the sidebar list, the counts and Alt+U go by one order", () => {
   expect(taking(using, "useDrawn")).toEqual([counts])
   expect(taking(ordering, "useOrderNow")).toEqual([altU])
   // The parts that draw the list take its order as it comes.
-  const drawing = [
-    "Sections.tsx",
-    "SectionView.tsx",
-    "HostPart.tsx",
-    "ThreadRow.tsx",
-  ].map((file) => `web/src/sidebar/list/${file}`)
+  const drawing = ["Sections.tsx", "SectionView.tsx", "ThreadRow.tsx"].map(
+    (file) => `web/src/sidebar/list/${file}`
+  )
   expect(readFileSync(join(app, "web/src/calls/sight.ts"), "utf8")).toMatch(
     /\bbyOrder\(/
   )
@@ -2018,16 +1991,13 @@ test("only the Window gives the Apps what they list, and only what fills a Pane'
 })
 
 /**
- * What the Tiling's parts read of it, its workspaces as it draws them,
- * the workspaces set aside and the Flow this device shows
- * (`tiling/kept.ts`), only the Window's `Kept` gives, as it gives the
- * items and Here, and only the Window's root draws a `Kept` (above). The
- * workspaces are read by selector alone (`useTiled`): no file but
- * `Kept`'s takes their context.
+ * Only the Window's root draws `Kept`, which provides the workspaces
+ * and the ones set aside (`tiling/kept.ts`). Readers take a selection
+ * through `useTiled`. Only `Kept` uses the context directly.
  */
-test("only the Window's Kept gives the Tiling's workspaces, the aside and the Flow here, and the workspaces are read by selector", () => {
+test("only the Window's Kept gives the Tiling's workspaces and the aside, and the workspaces are read by selector", () => {
   const here = join(app, "web/src/window/here.tsx")
-  for (const tag of ["TilingContext", "AsideContext", "FlowContext"]) {
+  for (const tag of ["TilingContext", "AsideContext"]) {
     expect(drawingTag(pageFiles, tag), tag).toEqual([
       "client/web/src/window/here.tsx",
     ])

@@ -4,7 +4,6 @@ import { describe, expect, test } from "vitest"
 import { DEFAULT_COLUMNS } from "@banda/contract/look"
 import {
   bring,
-  notesOf,
   refusalOf,
   carry,
   close,
@@ -794,42 +793,4 @@ test("a refusal names whose workspace it is, and where the Pane can go (ADR 0102
     description:
       "A Pane goes to its Project's workspace, a free one or a new one.",
   })
-})
-
-test("a Pane carried over a workspace hears whose it is, or where it goes; over its own, nothing (ADR 0102, decision 6)", () => {
-  const one = (id: string, project: string) => ({
-    id,
-    active: 0,
-    entries: [{ id, project, pane: terminal(id) }],
-  })
-  const state: Workspaces = {
-    list: [
-      { id: "a", project: A, focus: 0, columns: [one("x1", A)] },
-      { id: "b", project: B, focus: 0, columns: [one("y1", B)] },
-      { id: "free", focus: 0, columns: [one("z1", B)] },
-      { id: "bottom", focus: 0, columns: [] },
-    ],
-    current: 2,
-  }
-  const projects = projectsOf({ [A]: "Banda", [B]: "Brand" })
-  const notes = (pane: string, refused: string[] = []) =>
-    notesOf(state, pane, new Set(refused), (project) => projects[project])
-  expect([...notesOf(state, "x1", new Set(["b"]), () => undefined)]).toEqual([
-    ["b", "Workspace 2 is another Project's"],
-    ["free", "To free workspace 3"],
-    ["bottom", "To a new workspace"],
-  ])
-  expect(Object.fromEntries(notes("x1", ["b"]))).toEqual({
-    b: "Workspace 2 is Brand's",
-    free: "To free workspace 3",
-    bottom: "To a new workspace",
-  })
-  expect(Object.fromEntries(notes("z1"))).toEqual({
-    a: "To Banda's workspace",
-    b: "To Brand's workspace",
-    bottom: "To a new workspace",
-  })
-  expect(notesOf(state, "z1", new Set(), () => undefined).get("a")).toBe(
-    "To its Project's workspace"
-  )
 })

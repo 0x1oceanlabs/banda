@@ -142,14 +142,6 @@ const LISTED: Listed[] = [
   },
   {
     rule: "design.4",
-    why: "Step 4: the glass's light edge on a Group's plate, a glass token (ADR 0036).",
-    cases: [
-      "client/ui/src/styles/globals.css: rgb(255 255 255 / 0.03)",
-      "client/ui/src/styles/globals.css: rgb(255 255 255 / 0.07)",
-    ],
-  },
-  {
-    rule: "design.4",
     why: "Step 4: the notifications module's fallback copies of tokens, for a system notification drawn before the look comes.",
     cases: [
       "platform/notifications/pane/src/system.ts: #16a34a",
@@ -198,13 +190,9 @@ const LISTED: Listed[] = [
   },
   {
     rule: "design.9",
-    why: "Stays: a Group's plate is its tiles' corner and its pad (ADR 0065, decision 6), in the Window and the kit.",
+    why: "Stays in the design kit for a Group's plate, which uses its tiles' corner and pad (ADR 0065, decision 6).",
     cases: [
       "docs/design/kit/kit.css: border-radius: calc(var(--tile-radius) + var(--gap) / 2)",
-      "client/ui/src/styles/globals.css: border-end-end-radius: var(--group-radius)",
-      "client/ui/src/styles/globals.css: border-end-start-radius: var(--group-radius)",
-      "client/ui/src/styles/globals.css: border-start-end-radius: var(--group-radius)",
-      "client/ui/src/styles/globals.css: border-start-start-radius: var(--group-radius)",
     ],
   },
   {

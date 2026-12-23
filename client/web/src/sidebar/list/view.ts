@@ -3,8 +3,8 @@
  * store for each list, the Sidebar's and the small inbox's, which its
  * parts read by selector (`useView`) and change only by what it offers.
  * It holds the tab (ADR 0098, decision 2), each where it was scrolled to;
- * a cut list whole (`more`), until the tab changes; the groups and the
- * other machines folded; when inbox zero last told of Someday; the pick
+ * a cut list whole (`more`), until the tab changes, the groups and sections
+ * folded, when inbox zero last told of Someday, the pick
  * in each tab (decision 13), which `usePick` moves over the list as
  * drawn; and the card whose Thread Delete asks about.
  */
@@ -48,8 +48,6 @@ export type ViewState = {
   more: boolean
   /** The groups folded, by their keys. */
   folded: ReadonlySet<string>
-  /** The other machines folded, by their names. */
-  foldedHosts: ReadonlySet<string>
   /** When inbox zero last told of Someday. */
   someday: number | undefined
   /** The pick in each tab, by its key. */
@@ -76,7 +74,6 @@ const FIRST: ViewState = {
   tab: "inbox",
   more: false,
   folded: NONE,
-  foldedHosts: NONE,
   someday: undefined,
   picks: {},
   deleting: undefined,
@@ -232,12 +229,6 @@ export class SidebarView implements Readable<ViewState> {
   /** Shows a cut list whole, or cut again. */
   readonly toggleMore = () => {
     if (!this.small) this.#change({ more: !this.get().more })
-  }
-
-  /** Folds or unfolds another machine's part, by its name. */
-  readonly foldHost = (name: string) => {
-    if (!this.small)
-      this.#change({ foldedHosts: flip(this.get().foldedHosts, name) })
   }
 
   /** Inbox zero told of Someday at `at`: this device keeps it, and this

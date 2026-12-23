@@ -14,8 +14,7 @@
  *         pick names
  *         `closing` and `closingShown`, which take a Pane away;
  *         `reopening`, which brings back the one a Group closed last
- *         `focusedIn` and `strayedIn`, what the sidebar list reads of
- *         where the Panes are
+ *         `focusedIn`, how the sidebar finds the focused Pane
  *         `sayRefused`, the words of a move the engine refused
  */
 import type { JsonValue, ProjectId, ProjectSummary } from "@banda/contract"
@@ -23,14 +22,7 @@ import type { Flow, Via } from "@banda/contract/workspaces"
 import { toast } from "@banda/ui/components/sonner"
 import type { Args } from "@banda/ui/module"
 import type { PaneState, Place } from "@banda/ui/pane"
-import {
-  groupedOf,
-  homeOf,
-  identityOf,
-  leads,
-  namedOf,
-  showsOf,
-} from "../registry"
+import { groupedOf, identityOf, leads, namedOf, showsOf } from "../registry"
 import {
   asking,
   moved,
@@ -550,31 +542,4 @@ export function focusedIn(workspaces: Workspaces) {
   const entry = focused(workspaces)
   return (project: ProjectId, pane: PaneState) =>
     entry !== undefined && samePane(entry, { project, pane }, identityOf)
-}
-
-/** What the Threads away from their Project's workspace show, on a free
- * one or another Project's, in the row and solo: their sidebar rows say so
- * (ADR 0102, decision 6). A Project with no workspace yet, as every one
- * after the Flow free, has none of its Threads away. */
-export function strayedIn(
-  workspaces: Workspaces,
-  { flow, scratch }: Placing
-): ReadonlySet<string> {
-  if (flow === "free") return new Set()
-  const owned = new Set(workspaces.list.map((workspace) => workspace.project))
-  return new Set(
-    workspaces.list
-      .flatMap((workspace) =>
-        workspace.columns
-          .flatMap((c) => c.entries)
-          .filter((entry) => entry.project !== workspace.project)
-      )
-      .filter(
-        (entry) =>
-          owned.has(entry.project) &&
-          !scratch(entry.project) &&
-          homeOf(entry.pane) === "project"
-      )
-      .flatMap((entry) => showsOf(entry.pane) ?? [])
-  )
 }

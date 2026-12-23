@@ -1,20 +1,16 @@
 /**
  * What the Tiling reads of what the Apps list and of what calls the
  * Person (`tiling/shows.ts`), from the Window's stores: the one place an
- * Item becomes what the Tiling sees of it. A Pane shows an Item when its
- * App lists what it shows. A Group's owner is the Agent a Thread's Item
- * names, and that owner's Mark gives the Group its state, its title the
- * Group's name. After B7a `item@1`'s owner takes the Agent's place here,
- * and the Tiling stays as it is (ADR 0087).
+ * Item becomes what the Tiling sees of it. The sidebar asks `groupTasks`
+ * separately for the Tasks that own each Group's Panes.
  */
 import type { ProjectId } from "@banda/contract"
 import { sameData } from "@banda/core"
-import { groupState } from "@banda/ui/components/banda-mark"
-import type { Listed, Lists, PaneState } from "@banda/ui/pane"
+import type { Lists, PaneState } from "@banda/ui/pane"
 import { listedIn, type Stores } from "../calls/stores"
-import { ownersOf } from "../tiling/groups"
-import { type Column, type Entry, isShowing } from "../tiling/model"
-import type { Owner, Shows } from "../tiling/shows"
+import { type Owner, ownersOf } from "../tiling/groups"
+import { type Column, isShowing } from "../tiling/model"
+import type { Shows } from "../tiling/shows"
 
 /** The Tiling's port to `stores`, the same for the Window's life, with
  * `showsOf` saying what a Pane shows (the registry's). */
@@ -22,21 +18,8 @@ export function tilingShows(
   stores: Stores,
   showsOf: (pane: PaneState) => string | null
 ): Shows {
-  const listed = (entry: Entry) => listedIn(stores.items.get(), entry, showsOf)
-  // Each owner's Item, worked out again only as the lists change.
-  let indexed: { lists: Lists; owners: ReadonlyMap<Owner, Listed> } | undefined
-  const ownersNow = () => {
-    const lists = stores.items.get()
-    if (indexed?.lists !== lists) indexed = { lists, owners: ownersIn(lists) }
-    return indexed.owners
-  }
   return {
-    item: (entry) => listed(entry) !== undefined,
-    owner: (entry) => listed(entry)?.agent,
-    mark: (owner) => {
-      const item = ownersNow().get(owner)
-      return item && { state: groupState(item.mark), name: item.title }
-    },
+    item: (entry) => listedIn(stores.items.get(), entry, showsOf) !== undefined,
     called: (entry) =>
       stores.calls.get().list.find((call) => isShowing(entry, call, showsOf))
         ?.chime,
@@ -64,22 +47,11 @@ export function asListed(
     : pane
 }
 
-/** Each owner's Item in `lists`, by the owner it names: one for each
- * Agent, this machine's first, as the items hold them. */
-function ownersIn(lists: Lists): ReadonlyMap<Owner, Listed> {
-  const owners = new Map<Owner, Listed>()
-  for (const listed of Object.values(lists).flat())
-    if (listed.agent !== undefined && !owners.has(listed.agent))
-      owners.set(listed.agent, listed)
-  return owners
-}
-
 /**
  * The Task each Group of `columns` is, by the Group's id, as its
  * `project:thing` key: the Item of the Group's owner, as the Tiling says
- * who that is (`ownersOf`), so the sidebar lists a Group's Panes with the
- * Task whose Mark colours the Group (ADR 0143, decision 3). None for a
- * Group no listed Item owns.
+ * who that is (`ownersOf`). A Group with no listed owner has no Task
+ * in the sidebar (ADR 0143, decision 3).
  */
 export function groupTasks(
   lists: Lists,

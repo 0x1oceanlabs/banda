@@ -1,12 +1,11 @@
 import type { ProjectId } from "@banda/contract"
 import { sameEach } from "@banda/core"
-import { groupState } from "@banda/ui/components/banda-mark"
 import type { Listed, PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
-import { followCalls, listedIn, newStores, takeLists } from "../calls/stores"
+import { followCalls, newStores, takeLists } from "../calls/stores"
 import type { Column, Entry } from "../tiling/model"
-import { groupsIn, ownedIn, shownIn } from "../tiling/shows"
-import { asListed, tilingShows } from "./shows"
+import { shownIn } from "../tiling/shows"
+import { asListed, groupTasks, tilingShows } from "./shows"
 
 /** What a Pane shows, as the registry's `showsOf` says it of a Thread's
  * Pane; a terminal shows nothing listed. */
@@ -46,28 +45,6 @@ function column(
   return { id, entries, active: 0, ...(group !== undefined && { group }) }
 }
 
-/**
- * Each Group's Agent as the Tiling found it before T-a (`agentsOf`, which
- * read each Pane's Listed): the first Thread in it whose Agent works in
- * it. What the port says of a Group must stay what this gave.
- */
-function agentsBefore(
-  columns: readonly Column[],
-  listed: (entry: Entry) => Listed | undefined
-): Map<string, Listed> {
-  const agents = new Map<string, Listed>()
-  for (const { group, entries } of columns) {
-    if (group === undefined || agents.has(group)) continue
-    for (const entry of entries) {
-      const thread = listed(entry)
-      if (thread?.agent === undefined) continue
-      agents.set(group, thread)
-      break
-    }
-  }
-  return agents
-}
-
 test("a Pane that came by its name alone opens as its App lists it, title and all; any other as it is (#4904)", () => {
   const args = { thread: "x", harness: "codex", title: "Told" }
   const lists = { [q]: [thread("x", { pane: { kind: "agents.task", args } })] }
@@ -93,7 +70,7 @@ test("a Pane that came by its name alone opens as its App lists it, title and al
   expect(as("agents.side", alone).args).toBe(alone)
 })
 
-test("each Group's owner gives its state and name, as its Agent's Thread did before T-a", () => {
+test("the sidebar associates each Group with its first listed owner, including Tasks on other machines", () => {
   const stores = newStores()
   takeLists(stores, {
     [p]: [
@@ -124,32 +101,15 @@ test("each Group's owner gives its state and name, as its Agent's Thread did bef
     column("8", "m", p, "d"),
   ]
   const shows = tilingShows(stores, showsOf)
-  const before = agentsBefore(columns, (entry) =>
-    listedIn(stores.items.get(), entry, showsOf)
-  )
-  const owned = new Map(
-    [...before].map(([group, it]) => [
-      group,
-      { state: groupState(it.mark), name: it.title },
-    ])
-  )
-  expect(groupsIn(ownedIn(shows, columns))).toEqual(owned)
-  expect(owned).toEqual(
+  expect(groupTasks(stores.items.get(), columns, showsOf)).toEqual(
     new Map([
-      ["g", { state: "asking", name: "Task a" }],
-      ["h", { state: "done", name: "Task b" }],
-      ["k", { state: "failed", name: "Task x" }],
+      ["g", "p:a"],
+      ["h", "p:b"],
+      ["k", "q:x"],
     ])
   )
-  // A Pane shows an Item where an App lists what it shows, in its
-  // Project, on any machine: a header that names its Project before the
-  // title, as the Listed said before T-a.
+  // An entry can show an Item without naming a Group owner.
   const entries = columns.flatMap((one) => one.entries)
-  expect(entries.map(shows.item)).toEqual(
-    entries.map(
-      (entry) => listedIn(stores.items.get(), entry, showsOf) !== undefined
-    )
-  )
   expect(entries.map(shows.item)).toEqual([
     true,
     false,
@@ -162,62 +122,9 @@ test("each Group's owner gives its state and name, as its Agent's Thread did bef
     false,
     true,
   ])
-  // The owner each Pane's Item names, which gives its Group its owner.
-  expect(columns.flatMap((one) => one.entries).map(shows.owner)).toEqual([
-    "agent a",
-    undefined,
-    undefined,
-    "agent b",
-    "agent c",
-    "agent c",
-    "agent x",
-    undefined,
-    undefined,
-    undefined,
-  ])
-  // An owner no App lists any more shows nothing.
-  expect(shows.mark("agent gone")).toBeUndefined()
 })
 
-test("a Group's part of what a Strip selects stays as its owner's Item changes only what the Group does not show", () => {
-  const stores = newStores()
-  takeLists(stores, { [p]: [thread("a"), thread("b", { mark: "done" })] })
-  const shows = tilingShows(stores, showsOf)
-  const columns = [column("1", "g", p, "a"), column("2", "h", p, "b")]
-  const first = ownedIn(shows, columns)
-  expect(first).toEqual(["g", "working", "Task a", "h", "done", "Task b"])
-
-  // What it was last asked, and when it changed: a new Item, the same
-  // Groups.
-  const items = stores.items.get()
-  takeLists(stores, {
-    [p]: [
-      thread("a", { said: "go on", changed: 5 }),
-      thread("b", { mark: "done" }),
-    ],
-  })
-  expect(stores.items.get()[p][0]).not.toBe(items[p][0])
-  expect(sameEach(ownedIn(shows, columns), first)).toBe(true)
-
-  // Its Mark, or its title: the Group's colour or its name changes.
-  takeLists(stores, {
-    [p]: [thread("a", { mark: "done" }), thread("b", { mark: "done" })],
-  })
-  expect(sameEach(ownedIn(shows, columns), first)).toBe(false)
-  takeLists(stores, {
-    [p]: [thread("a", { title: "Renamed" }), thread("b", { mark: "done" })],
-  })
-  expect(ownedIn(shows, columns)).toEqual([
-    "g",
-    "working",
-    "Renamed",
-    "h",
-    "done",
-    "Task b",
-  ])
-})
-
-test("a row of the overview selects its Panes alone, and the map its Groups alone (#1099)", () => {
+test("the card and Overview read the same selection after a rename, and a new one when a Pane calls", () => {
   const stores = newStores()
   // What calls follows the items, as in the Window.
   const stop = followCalls(stores)
@@ -230,18 +137,13 @@ test("a row of the overview selects its Panes alone, and the map its Groups alon
     column("3", undefined, p, "b"),
   ]
   const entries = columns.flatMap((one) => one.entries)
-  // What a row of the overview selects, and what the map does.
   const row = shownIn(shows, entries)
-  const map = ownedIn(shows, columns)
   expect(row).toEqual([true, undefined, false, undefined, true, undefined])
-  expect(map).toEqual(["g", "working", "Task a"])
 
-  // The Group's owner comes to rest, then is renamed: its plate and its
-  // handle change, and nothing the row draws.
+  // Neither change affects whether a Pane shows an Item or calls.
   takeLists(stores, {
     [p]: [thread("a", { mark: "idle" }), thread("b", { mark: "idle" })],
   })
-  expect(ownedIn(shows, columns)).toEqual(["g", undefined, "Task a"])
   expect(sameEach(shownIn(shows, entries), row)).toBe(true)
   takeLists(stores, {
     [p]: [
@@ -249,12 +151,9 @@ test("a row of the overview selects its Panes alone, and the map its Groups alon
       thread("b", { mark: "idle" }),
     ],
   })
-  expect(ownedIn(shows, columns)).toEqual(["g", undefined, "Renamed"])
   expect(sameEach(shownIn(shows, entries), row)).toBe(true)
-  const named = ownedIn(shows, columns)
 
-  // The Thread b, in no Group, is done and calls: the row rings it, and
-  // nothing the map draws changes.
+  // The Thread b calls when its work finishes.
   const calls = stores.calls.get()
   takeLists(stores, {
     [p]: [
@@ -271,6 +170,5 @@ test("a row of the overview selects its Panes alone, and the map its Groups alon
     true,
     "done",
   ])
-  expect(sameEach(ownedIn(shows, columns), named)).toBe(true)
   stop()
 })

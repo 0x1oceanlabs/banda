@@ -12,20 +12,13 @@ import {
   type Bar,
   type Columns,
   type Drawer,
-  type Groups,
   DEFAULT_BAR,
   DEFAULT_DRAWER,
-  DEFAULT_OVERVIEW,
-  DEFAULT_GROUPS,
   DEFAULT_COLUMNS,
-  DEFAULT_MOTION,
   fileOf,
   type Listed,
   type Look,
-  type Motion,
-  type Move,
   type Notify,
-  type Overview,
   type Problem,
   shown,
   WALLPAPER_URL,
@@ -42,8 +35,6 @@ import type { Device } from "@banda/core"
 const ask = (query: string) =>
   typeof matchMedia === "function" ? matchMedia(query) : undefined
 const system = ask("(prefers-color-scheme: dark)")
-const reduced = ask("(prefers-reduced-motion: reduce)")
-const STILL: Move = { kind: "off" }
 let applied = new Set<string>()
 const NONE: Problem[] = []
 
@@ -80,14 +71,6 @@ export function apply(
   root.toggleAttribute("data-glass", look.desk.glass)
   root.dataset.material = look.desk.material
   root.dataset.sidebar = look.desk.sidebar
-  // How a Group's plate moves and how loud its colours are (ADR 0065,
-  // decision 6); globals.css draws Banda's own without them.
-  const { working, asking, saturation } = look.groups
-  Object.assign(root.dataset, {
-    groupWorking: working,
-    groupAsking: asking,
-    groupSaturation: saturation,
-  })
   // `[motion] off`, or every move off: what CSS moves stays still too.
   root.toggleAttribute(
     "data-still",
@@ -120,13 +103,6 @@ export function followLook(look: Device["look"]): void {
   look.listen(take)
 }
 
-/** How `event` moves now: as the look says, Banda's own before it comes,
- * and not at all when the system asks for reduced motion. */
-export function moveOf(event: keyof Motion): Move {
-  if (reduced?.matches) return STILL
-  return (currentLook()?.motion ?? DEFAULT_MOTION)[event]
-}
-
 let joined: { of: Look; columns: Columns } | undefined
 
 /** A look's columns: the widths `tiling.toml` gives, the Person's, with
@@ -154,16 +130,6 @@ export function useLookColumns(): Columns {
 /** `[bar]`: how it shows the workspaces. */
 export function useLookBar(): Bar {
   return useLook((look) => look.bar, DEFAULT_BAR)
-}
-
-/** `[overview]`: how far it zooms out (ADR 0025, decision 7). */
-export function useLookOverview(): Overview {
-  return useLook((look) => look.overview, DEFAULT_OVERVIEW)
-}
-
-/** `[groups]`: how a Group of columns shows (ADR 0065). */
-export function useLookGroups(): Groups {
-  return useLook((look) => look.groups, DEFAULT_GROUPS)
 }
 
 /** `[drawer]`: how far it drops, and its Harness (ADR 0025, decision 8). */

@@ -14,10 +14,6 @@ import { useTiled } from "../../tiling/kept"
 import { useMenuProjects } from "../../titles/ThreadMenu"
 import { focusedIn } from "../../tiling/opening"
 
-/** No card strayed from its Project's workspace: the sidebar says so
- * (ADR 0102, decision 6). */
-const NONE: ReadonlySet<string> = new Set()
-
 /** The workspaces as they are, whole. */
 const same = <T,>(value: T) => value
 
@@ -77,9 +73,7 @@ export function SmallList({
             <SectionView
               items={ordering.ordered.items}
               settings={settings}
-              named={false}
               isCurrent={isCurrent}
-              strayed={NONE}
               engine={engine}
               now={ordering.now}
             />
