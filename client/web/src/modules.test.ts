@@ -342,13 +342,12 @@ test("a terminal that typed its line is the same Pane, so its shell goes on (ADR
   ).toBe(false)
 })
 
-test("a New Thread with no Project asked starts where Here says, not in home (ADR 0102)", () => {
+test("a New Thread with no Project asked starts where Here says (ADR 0102)", () => {
   const action = modules
     .flatMap((m) => m.actions)
     .find((one) => one.id === "task.new")!
   const opened: (ProjectId | undefined)[] = []
   const window = {
-    home: "home",
     here: { get: () => ({ project: "focused", starts: "front" }) },
     open: (_: unknown, project?: ProjectId) => void opened.push(project),
   } as unknown as WindowApi

@@ -148,9 +148,6 @@ export type Shell = Omit<WindowApi, "open" | "peek" | "run"> & {
  * of the Window than the API says. */
 export function windowApiOf(shell: Shell): WindowApi {
   return {
-    get home() {
-      return shell.home
-    },
     open: shell.open,
     here: shell.here,
     beside: shell.beside,

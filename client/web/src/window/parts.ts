@@ -135,7 +135,6 @@ export function useParts({
   }
   const parts = useSteady<Parts>({
     change,
-    home,
     open: openerOf({
       drawer,
       sheet,
