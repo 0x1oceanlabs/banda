@@ -195,12 +195,12 @@ pub fn position(turns: &[TurnView], turn: TurnId) -> Position {
     let first = counted().find(|t| t.message == found.message);
     // One stopped as it waited never ran: the turn before it is still the
     // latest, and its message did not go again.
-    let after = counted()
+    let mut after = counted()
         .skip_while(|t| t.id != turn)
         .skip(1)
         .filter(|t| t.state != TurnState::Stopped || t.started.is_some());
     let again = after.clone().any(|t| t.message == found.message);
-    let ran = after.clone().any(|t| t.state != TurnState::Queued);
+    let ran = after.any(|t| t.state != TurnState::Queued);
     Position {
         first: first.map(|t| t.id) == Some(turn),
         latest: found.state != TurnState::Queued && !again && !ran,

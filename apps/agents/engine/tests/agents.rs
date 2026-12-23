@@ -3947,8 +3947,12 @@ async fn a_turn_that_ran_is_seen_after_one_stopped_as_it_waited() {
     assert_eq!(seen().await, behind["turn"], "the one that ended");
     world.on_turn("agents.stop", &slow["turn"]).await.unwrap();
     world.ended(&slow).await;
+    make_arc(&world, task, None).await;
+    let unread = async || world.listed(task).await.unread;
+    assert!(unread().await > 0, "what it wrote in the one that ran");
     world.read(person, task, None).await.unwrap();
     assert_eq!(seen().await, slow["turn"]);
+    assert_eq!(unread().await, 0);
     world
         .read(person, task, Some(&behind["turn"]))
         .await

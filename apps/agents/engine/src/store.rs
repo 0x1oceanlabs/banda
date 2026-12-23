@@ -43,7 +43,7 @@ pub use lanes::{
     last_lane_reply, name_went_on, newest_lane_at_work, set_crew, set_item_crew, set_lane,
     set_launch, subagent, subagents, subagents_at_work, working_crew,
 };
-use latest::NEVER_RAN;
+use latest::never_ran;
 pub use latest::{last_begun, outlasted, set_calls_from};
 pub use migrations::MIGRATIONS;
 pub use points::{keep_pointer, take_followers, take_pointers};
@@ -128,29 +128,37 @@ pub fn going_on(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Er
 }
 
 /// How many messages `?1`'s own Agent wrote its Person in the turns
-/// after the one `?2` saw, in the order `seen` moves by (`rowid`), or in
-/// its latest turn that began if none is seen (ADR 0187, decision 8). A
-/// turn another Task asked writes there, not to the Person: none of it
+/// after the one `?2` saw, in the order `seen` moves by ([`ended_turn`]),
+/// or in its latest turn that began if none is seen (ADR 0187, decision 8).
+/// A turn another Task asked writes there, not to the Person: none of it
 /// counts.
-const UNREAD: &str = "SELECT COUNT(*) FROM agents_threads a
+fn unread_query() -> String {
+    format!(
+        "SELECT COUNT(*) FROM agents_threads a
     LEFT JOIN agents_views v ON v.thread = a.id AND v.person = ?2
     JOIN agents_turns t ON t.thread = a.id
     JOIN agents_items i ON i.turn = t.id
     WHERE a.id = ?1 AND t.opener <> 'asked'
       AND CASE WHEN v.seen IS NULL
-          THEN t.rowid = (SELECT MAX(rowid) FROM agents_turns WHERE thread = ?1
-              AND state NOT IN ('queued', 'withdrawn') AND opener <> 'asked')
-          ELSE t.rowid > (SELECT rowid FROM agents_turns WHERE id = v.seen)
+          THEN t.id = (SELECT id FROM agents_turns WHERE thread = ?1
+              AND state NOT IN ('queued', 'withdrawn') AND opener <> 'asked'
+              ORDER BY {}, rowid DESC LIMIT 1)
+          ELSE (NOT {}, t.rowid) > (SELECT NOT {}, rowid FROM agents_turns WHERE id = v.seen)
       END
       AND i.sub IS NULL
       AND json_extract(i.author, '$.kind') = 'agent'
       AND json_extract(i.author, '$.id') = a.agent
-      AND json_extract(i.body, '$.kind') = 'message'";
+      AND json_extract(i.body, '$.kind') = 'message'",
+        never_ran("agents_turns"),
+        never_ran("t"),
+        never_ran("agents_turns")
+    )
+}
 
-/// Of an Arc, the messages `person` has not read ([`UNREAD`]).
+/// Of an Arc, the messages `person` has not read ([`unread_query`]).
 pub fn unread(sql: &Connection, arc: ThreadId, person: PersonId) -> Result<u32, Error> {
     Ok(sql
-        .prepare_cached(UNREAD)?
+        .prepare_cached(&unread_query())?
         .query_row(params![arc, person], |row| row.get(0))?)
 }
 
@@ -361,7 +369,7 @@ fn unended() -> [String; 3] {
 /// Where `turn` stands among `thread`'s turns, if it is one of them and
 /// it ended: what a Person's seen may name (ADR 0096, decision 2). In the
 /// order the latest is found by: one stopped as it waited is before any
-/// that ran ([`NEVER_RAN`]).
+/// that ran ([`never_ran`]).
 pub fn ended_turn(
     sql: &Connection,
     thread: ThreadId,
@@ -371,8 +379,9 @@ pub fn ended_turn(
     Ok(sql
         .query_row(
             &format!(
-                "SELECT NOT {NEVER_RAN}, rowid FROM agents_turns
-                 WHERE id = ?2 AND thread = ?1 AND state NOT IN (?3, ?4, ?5)"
+                "SELECT NOT {}, rowid FROM agents_turns
+                 WHERE id = ?2 AND thread = ?1 AND state NOT IN (?3, ?4, ?5)",
+                never_ran("agents_turns")
             ),
             params![thread, turn, queued, running, withdrawn],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -380,27 +389,32 @@ pub fn ended_turn(
         .optional()?)
 }
 
-/// The Thread's latest turn that ended, with `?1` the Thread and `?2` to
-/// `?4` bound to [`unended`]. One clause, so what the list says that turn
-/// changed and what a Person's seen names are always the same turn.
-/// One stopped as it waited is it only where none ran ([`NEVER_RAN`]).
-fn latest_ended_of(column: &str) -> String {
-    format!(
-        "SELECT {column} FROM agents_turns WHERE thread = ?1 AND state NOT IN (?2, ?3, ?4)
-         ORDER BY {NEVER_RAN}, rowid DESC LIMIT 1"
-    )
+/// What `read` makes of `column` of the Thread's latest turn that ended, if
+/// one did. One query, so what the list says that turn changed and what a
+/// Person's seen names are always the same turn.
+fn of_latest_ended<T>(
+    sql: &Connection,
+    thread: ThreadId,
+    column: &str,
+    read: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
+) -> Result<Option<T>, Error> {
+    let [queued, running, withdrawn] = unended();
+    Ok(sql
+        .query_row(
+            &format!(
+                "SELECT {column} FROM agents_turns WHERE thread = ?1 AND state NOT IN (?2, ?3, ?4)
+                 ORDER BY {}, rowid DESC LIMIT 1",
+                never_ran("agents_turns")
+            ),
+            params![thread, queued, running, withdrawn],
+            read,
+        )
+        .optional()?)
 }
 
 /// The Thread's latest turn that ended, if one did.
 pub fn latest_ended(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
-    let [queued, running, withdrawn] = unended();
-    Ok(sql
-        .query_row(
-            &latest_ended_of("id"),
-            params![thread, queued, running, withdrawn],
-            |row| row.get(0),
-        )
-        .optional()?)
+    of_latest_ended(sql, thread, "id", |row| row.get(0))
 }
 
 /// Keeps how many lines `turn`'s tool calls changed, as it ends.
@@ -423,15 +437,8 @@ pub fn last_changed_lines(
     sql: &Connection,
     thread: ThreadId,
 ) -> Result<Option<ChangedLines>, Error> {
-    let [queued, running, withdrawn] = unended();
-    Ok(sql
-        .query_row(
-            &latest_ended_of("changed_lines"),
-            params![thread, queued, running, withdrawn],
-            |row| maybe_column(row, 0),
-        )
-        .optional()?
-        .flatten())
+    let lines = of_latest_ended(sql, thread, "changed_lines", |row| maybe_column(row, 0))?;
+    Ok(lines.flatten())
 }
 
 /// What `crate::waits::into_wait` reads of `turn`: its Task, who opened it,
@@ -1358,7 +1365,7 @@ mod tests {
         assert!(read.contains("sqlite_autoindex_agents_items_1"), "{read}");
         assert!(!read.contains("agents_items_by_thread"), "{read}");
         // An Arc's unread, by its turns, then their items alone.
-        let read = plan(UNREAD, &[&"t", &"p"]);
+        let read = plan(&unread_query(), &[&"t", &"p"]);
         assert!(read.contains("agents_turns_by_thread"), "{read}");
         assert!(read.contains("agents_items_by_turn"), "{read}");
         assert!(!read.contains("agents_items_by_thread"), "{read}");
@@ -2573,6 +2580,50 @@ mod tests {
             output: None,
             more: false,
         }
+    }
+
+    /// One order of turns for the latest, two marks joined and a mark from
+    /// before that order (#5355): one stopped as it waited is before any
+    /// that ran, whenever it was made.
+    #[test]
+    fn a_turn_stopped_as_it_waited_stands_before_those_that_ran() {
+        let kept = kept();
+        let stopped = |text| {
+            let turn = kept.asked(text).0;
+            set_turn(&kept.sql, turn, TurnState::Stopped, None, None, 9).unwrap();
+            turn
+        };
+        let person = PersonId::new();
+        let see = |turn| {
+            let views = "INSERT INTO agents_views (thread, person, seen) VALUES (?1, ?2, ?3)
+                 ON CONFLICT DO UPDATE SET seen = excluded.seen";
+            (kept.sql)
+                .execute(views, params![kept.thread, person, turn])
+                .unwrap();
+        };
+        let moved = || {
+            let step = MIGRATIONS.iter().find(|step| step.contains("(#5355;"));
+            kept.sql.execute_batch(step.unwrap()).unwrap();
+            seen(&kept.sql, kept.thread, person).unwrap()
+        };
+        let first = stopped("behind");
+        let latest = || latest_ended(&kept.sql, kept.thread).unwrap();
+        assert_eq!(latest(), Some(first), "none ran");
+        see(first);
+        assert_eq!(moved(), Some(first));
+        let (ran, _) = kept.turn("ran");
+        let last = stopped("behind too");
+        assert_eq!(latest(), Some(ran));
+        for (one, other) in [("?1", "?2"), ("?2", "?1")] {
+            let later = format!("SELECT {}", later_of(one, other));
+            let later = kept
+                .sql
+                .query_row(&later, params![ran, last], |row| row.get::<_, TurnId>(0));
+            assert_eq!(later.unwrap(), ran);
+        }
+        see(last);
+        assert_eq!(moved(), Some(ran), "all there was");
+        assert_eq!(moved(), Some(ran));
     }
 
     #[test]
