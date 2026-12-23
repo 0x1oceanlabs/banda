@@ -95,13 +95,14 @@ const WOKEN_KEPT: i64 = 7 * waits::LASTS;
 /// window lasts, a month.
 const LIMIT_KEPT: i64 = 31 * waits::LASTS;
 
-/// The facts that change which Arcs are here, or what one hears, beside
-/// where Tasks stand.
-const MOVE_ARCS: [&str; 4] = [
+/// The facts that change which Arcs are here, whose they are
+/// (`starters::names`), or what one hears, beside where Tasks stand.
+const MOVE_ARCS: [&str; 5] = [
     "thread.kind",
     "thread.archived",
     "thread.unarchived",
     "thread.deleted",
+    "marks.moved",
 ];
 
 /// What `agents.wake_arc` takes: `task`, of the Project it is carried from,
@@ -566,6 +567,8 @@ fn at_turn_in(
     }
     let ids: Vec<ThreadId> = calling.iter().map(|(task, ..)| *task).collect();
     let persons = starters::acts_for_each(sql, &ids)?;
+    // As they go by now ([`live`]).
+    let person = starters::names::of(sql, person)?;
     let mut found = Vec::new();
     for (task, stands, calls, home) in calling {
         if persons.get(&task) != Some(&Some(person)) {
@@ -605,6 +608,8 @@ fn arcs_in(
     person: PersonId,
     asleep: bool,
 ) -> Result<Vec<ArcOf>, Error> {
+    // As they go by now ([`live`]).
+    let person = starters::names::of(sql, person)?;
     let arcs = starters::arcs(sql, here)?.into_iter();
     let theirs = arcs.filter(|(whose, _, arc)| *whose == person && (arc.main || !asleep));
     Ok(theirs.map(|(_, _, arc)| ArcOf { asleep, ..arc }).collect())
@@ -857,6 +862,8 @@ fn woken<W: Wake>(
 
 /// Whether `arc` is an Arc of `person` here, not in the Archive.
 fn live(sql: &Connection, arc: ThreadId, person: PersonId) -> Result<bool, Error> {
+    // As they go by now: their name may be learned while a wake is carried.
+    let person = starters::names::of(sql, person)?;
     Ok(open_arc(sql, arc)? && starters::acts_for(sql, arc)? == Some(person))
 }
 

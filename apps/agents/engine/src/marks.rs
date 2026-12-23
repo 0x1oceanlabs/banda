@@ -192,6 +192,91 @@ pub fn moved_in(sql: &Connection, owner: PersonId) -> Result<(), Error> {
     Ok(())
 }
 
+/// Joins the marks under each other ID of the owner's
+/// (`starters::names`) to theirs, and says whether any were. What they saw
+/// is the later turn, but one they made unread here stays so. Whether it
+/// sleeps or is archived is as they left it by the ID they did something
+/// with the Task by last, whole, so no Later of before stands beside an
+/// archive. An Agent's Later, woken or not, is nothing they did: it stays
+/// only where they did nothing. A pin by any stays, but for an archive of after them all.
+pub(crate) fn joined(sql: &Connection) -> Result<bool, Error> {
+    let any = "SELECT EXISTS (SELECT 1 FROM agents_views
+         WHERE person IN (SELECT person FROM agents_owner_names))";
+    if !sql.query_row(any, [], |row| row.get(0))? {
+        return Ok(false);
+    }
+    // Each Task with a mark to join has a row for each of their IDs first,
+    // so what they wrote counts with no mark.
+    sql.execute(
+        "INSERT OR IGNORE INTO agents_views (thread, person)
+         SELECT v.thread, ids.id
+         FROM agents_views v JOIN agents_owner_names n ON n.person = v.person,
+           (SELECT person AS id FROM agents_owner_names
+            UNION SELECT owner FROM agents_owner_names) ids",
+        [],
+    )?;
+    let later_of = store::later_of("agents_views.seen", "excluded.seen");
+    // An upsert, no `UPDATE FROM`: two other IDs are joined one by one.
+    sql.execute(
+        &format!(
+            "INSERT INTO agents_views (thread, person, seen)
+             SELECT v.thread, n.owner, v.seen
+             FROM agents_views v JOIN agents_owner_names n ON n.person = v.person
+             WHERE true
+             ON CONFLICT (thread, person) DO UPDATE SET
+               seen = iif(seen IS NULL AND cleared_at IS NOT NULL, NULL, {later_of})"
+        ),
+        [],
+    )?;
+    // The rows of a Task under each of their IDs, and when they last put it
+    // off, archived it, took that back, wrote in it or answered it by one.
+    // That it was woken is left out: a Later keeps no name of who woke it.
+    // Nor does an archive, or its end, of who made it: an Agent's for them
+    // counts as theirs.
+    const THEIRS: &str = "FROM agents_views v WHERE v.thread = mine.thread
+        AND (v.person = mine.person OR v.person IN (SELECT person FROM agents_owner_names))";
+    const LAST: &str = "max(coalesce(v.cleared_at, 0),
+        iif(json_extract(v.later, '$.by.kind') = 'person', json_extract(v.later, '$.at'), 0),
+        coalesce(json_extract(v.hidden, '$.at'), 0),
+        coalesce((SELECT max(at) FROM agents_items wrote WHERE wrote.thread = v.thread
+            AND wrote.author = json_object('kind', 'person', 'id', v.person)
+            AND json_extract(wrote.body, '$.kind') = 'message'), 0),
+        coalesce((SELECT max(coalesce(json_extract(body, '$.answered_at'), at))
+          FROM agents_items answered
+          WHERE answered.thread = v.thread AND json_extract(answered.body, '$.answered_by') =
+            json_object('kind', 'person', 'id', v.person)), 0))";
+    const JOINS: &str = "mine.person IN (SELECT owner FROM agents_owner_names)
+        AND mine.thread IN (SELECT thread FROM agents_views
+          WHERE person IN (SELECT person FROM agents_owner_names))";
+    sql.execute(
+        &format!(
+            "UPDATE agents_views AS mine SET
+               (later, hidden) = (SELECT v.later,
+                   iif(json_extract(v.hidden, '$.at') < (SELECT max(v.pinned) {THEIRS}),
+                     NULL, v.hidden)
+                 {THEIRS}
+                 ORDER BY {LAST} DESC, json_extract(v.later, '$.at') DESC,
+                   v.person = mine.person DESC LIMIT 1),
+               pinned = coalesce(pinned, (SELECT max(v.pinned) {THEIRS})),
+               cleared_at = (SELECT max(v.cleared_at) {THEIRS})
+             WHERE {JOINS}"
+        ),
+        [],
+    )?;
+    sql.execute(
+        &format!(
+            "UPDATE agents_views AS mine SET pinned = NULL
+             WHERE hidden IS NOT NULL AND {JOINS}"
+        ),
+        [],
+    )?;
+    sql.execute(
+        "DELETE FROM agents_views WHERE person IN (SELECT person FROM agents_owner_names)",
+        [],
+    )?;
+    Ok(true)
+}
+
 /// The Laters the old columns keep still, as their Project is restored
 /// before [`moved_in`]: at rest, as [`crate::laters::rests`] makes one, each
 /// goes on with no failed turn, and one until its turn ends is over.

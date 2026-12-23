@@ -430,16 +430,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         kernel.clone(),
     )));
 
-    // A Task's move goes by this engine's own methods and by other
-    // machines' doors from now on (ADR 0125).
-    carries.by(std::sync::Arc::new(crate::reach::Reach {
-        kernel: kernel.clone(),
-        owner,
-        roads,
-        kept: crate::reach::Kept::default(),
-    }));
-
-    // And the network's log goes between its machines themselves (ADR
+    // The network's log goes between its machines themselves (ADR
     // 0164, decision 6).
     banda_network::meeting::keep(
         paired.clone(),
@@ -455,6 +446,18 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // so a pipe that carries only the door carries them too.
     let at_door = devices::router(kernel.clone(), paired.clone(), engine.clone())
         .merge(api::bytes(bytes.clone()));
+
+    // A Task's move goes by this engine's own methods and by other
+    // machines' doors from now on (ADR 0125). After the door, which says
+    // the owner's other names: a Project keeps those it had until then
+    // (`Carries::given`).
+    carries.by(std::sync::Arc::new(crate::reach::Reach {
+        kernel: kernel.clone(),
+        owner,
+        roads,
+        kept: crate::reach::Kept::default(),
+    }));
+
     // And the window's page, where this engine carries it, for a browser
     // that comes to the door (ADR 0124; SE5).
     let says = door_says(&machine, &paired);

@@ -8,6 +8,14 @@ use crate::model::{Body, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use banda_kernel::{AgentId, Error, Participant};
 use rusqlite::{Connection, OptionalExtension, params};
 
+/// The later of two turns, `one` and `other`, as SQL that names each: by
+/// their place, as [`super::ended_turn`] says it, and no clock.
+pub(crate) fn later_of(one: &str, other: &str) -> String {
+    format!(
+        "(SELECT id FROM agents_turns WHERE id IN ({one}, {other}) ORDER BY rowid DESC LIMIT 1)"
+    )
+}
+
 /// Count the Agent's successful calls and report how far into this run
 /// the latest began, in milliseconds. Each start replaces started_at.
 /// An item's time stays the time it was posted as its status changes.

@@ -190,13 +190,18 @@ pub(super) async fn carry(
     // this Project's Arcs alone (#3418): an Arc's own goes to all, as its
     // card does.
     let task = near.task;
-    let home = project.read(move |sql| store::arc_talk::copy(sql, task));
-    let home = match home.await {
-        Ok(home) => home,
+    // By the ID they go by now, as the Arcs known are kept.
+    let person = near.person;
+    let read = project.read(move |sql| {
+        let person = starters::names::of(sql, person)?;
+        Ok((store::arc_talk::copy(sql, task)?, person))
+    });
+    let (home, person) = match read.await {
+        Ok(read) => read,
         Err(error) => return Outcome::Retry(error.to_string()),
     };
     // An Arc on that account is told too: it is near its end as well.
-    let whose = (near.agent, near.person);
+    let whose = (near.agent, person);
     to_arcs(&project, known, whose, (None, home), warning, rule).await;
     Outcome::Done
 }

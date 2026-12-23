@@ -314,7 +314,8 @@ The kernel holds only what every module needs, and it names no module.
   the log this machine keeps itself says them (`Devices::whose_network`,
   taken as the door starts and as they change), are other names of the
   owner. So the Agents of a Project another of their machines began stand
-  as theirs once it is moved here (#5215). `Members::named` is the
+  as theirs once it is moved here (#5215), and a module asks of a Person
+  its rows name with `ModuleProject::is_owners`. `Members::named` is the
   one place that says whom a name names, and `role_of` and a module's
   `Call::person` read a Person through it; the door tells the devices'
   port every name of a member (`Devices::members`). A member's own ID is

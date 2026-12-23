@@ -6,8 +6,8 @@
 //! fills the port ([`Kernel::reaches`](crate::Kernel::reaches)).
 
 use crate::{
-    Arrives, Carried, CommandId, Kind, Module, ModuleProject, Participant, ProjectId, Refusal,
-    Right,
+    Arrives, Carried, CommandId, Kind, Module, ModuleProject, Participant, PersonId, ProjectId,
+    Refusal, Right,
 };
 use serde_json::Value;
 use std::sync::{Arc, OnceLock};
@@ -325,6 +325,15 @@ impl ModuleProject {
             Some(persons) => carried(Some(agent), persons),
             None => Err(refused),
         }
+    }
+
+    /// Whether `person` is the owner, by any name of theirs: the ID they go
+    /// by here, or on another machine of theirs, as the table of names has
+    /// it now (ADR 0179, decision 8). A module asks it of a Person its own
+    /// rows name, as those of a Project another machine began keep the ID
+    /// that machine knew the owner by (#5215).
+    pub fn is_owners(&self, person: PersonId) -> bool {
+        self.project.members().is_owner(person)
     }
 
     /// Asks `method`, a call of this module named without its prefix, of

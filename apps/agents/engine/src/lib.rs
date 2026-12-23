@@ -2793,6 +2793,7 @@ impl Module for Agents {
     /// account changed (ADR 0040, decision 4).
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         self.moves.opened(&project).await?;
+        starters::names::start(&project, &self.carries).await?;
         queue::follow_drains(&project, &self.working);
         // Once for a Project, as the engine starts: nothing of this run
         // is in its way then.

@@ -1418,7 +1418,7 @@ fn fields(code: &str, header: &str) -> usize {
 // list: kernel-module-methods
 const MODULE_METHODS: usize = 26;
 // list: kernel-module-project-methods
-const MODULE_PROJECT_METHODS: usize = 48;
+const MODULE_PROJECT_METHODS: usize = 49;
 // list: kernel-call-fields
 const CALL_FIELDS: usize = 12;
 // list: kernel-caller-fields
@@ -1561,7 +1561,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/named", 7),
     ("kernel/src/outbox", 22),
     ("kernel/src/passes", 4),
-    ("kernel/src/peers", 24),
+    ("kernel/src/peers", 25),
     ("kernel/src/project", 115),
     ("kernel/src/projects", 18),
     ("kernel/src/pty", 16),

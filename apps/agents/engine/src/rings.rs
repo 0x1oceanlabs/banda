@@ -157,7 +157,7 @@ fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<PersonId>, Error> {
     for author in authors {
         let (author, at) = author?;
         let person = match serde_json::from_str::<Participant>(&author) {
-            Ok(Participant::Person(person)) => Some((at, person)),
+            Ok(Participant::Person(person)) => Some((at, starters::names::of(sql, person)?)),
             // Its own Agent's replies are no one's writes.
             Ok(Participant::Agent(agent)) if Some(agent) == own => None,
             Ok(Participant::Agent(agent)) => {
