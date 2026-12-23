@@ -102,6 +102,36 @@ test("Settings opened from arc's Thread show arc's Sharing, written on arc, and 
   else await expect(open).toBeVisible()
 })
 
+test("settings asked for one machine open there, whatever Pane is in front, and one it does not know is refused (#5288)", async () => {
+  const { page, project } = await onArc()
+  // Each machine's own ID, as the window keeps where each Project is: this
+  // machine's go by no host.
+  const places = await page.evaluate(
+    () =>
+      JSON.parse(
+        localStorage.getItem("banda.machines.directory") ?? "{}"
+      ) as Record<string, { machine: string; host?: string }>
+  )
+  const mine = Object.values(places).find((one) => one.host === undefined)!
+  const open = (machine: string) =>
+    window!.banda(
+      "act",
+      "settings.open",
+      "--args",
+      JSON.stringify({ link: "sharing", machine })
+    )
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  const picked = settings
+    .getByRole("radiogroup", { name: "Settings for" })
+    .getByRole("radio", { checked: true })
+  // arc's Pane is in front: this machine's settings all the same.
+  open(mine.machine)
+  await expect(picked).toHaveAccessibleName(/^This (Mac|machine)$/)
+  open(places[project]!.machine)
+  await expect(picked).toHaveAccessibleName("arc")
+  expect(() => open("arc")).toThrow("This window does not reach that machine")
+})
+
 test("arc's settings while arc is away: its pill says so, and a change is refused at once in its words", async () => {
   test.setTimeout(180_000)
   const { page } = await onArc()

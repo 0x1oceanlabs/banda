@@ -74,7 +74,7 @@ test("in the docker group on a Linux with gaps, the reason names both: leaving t
 })
 
 test("the notice of Threads from before the fence is told silently, with why, and leads to the Fence row", () => {
-  expect(noticeOf(off)).toEqual({
+  expect(noticeOf(off, "m1")).toEqual({
     key: "fence.supervised",
     kind: "done",
     title: "Tasks in Full access now run Supervised",
@@ -83,7 +83,7 @@ test("the notice of Threads from before the fence is told silently, with why, an
       {
         label: "Learn more",
         action: "settings.open",
-        args: { link: "general/fence" },
+        args: { link: "general/fence", machine: "m1" },
       },
     ],
     silent: true,

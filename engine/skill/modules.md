@@ -415,7 +415,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Go to what calls you (`calls.answer`), Alt+U
 - Banda menu (`menu.open`), Alt+Space; takes `source` (a source's id, to show its rows alone, as files.find)
 - Every action and its key (`menu.keys`), Alt+K
-- Open the settings (`settings.open`), Alt+,; takes `link` (a section, or a row in it, as keys), `here` (this device's, whatever Pane is in front)
+- Open the settings (`settings.open`), Alt+,; takes `link` (a section, or a row in it, as keys), `machine` (the machine whose settings they are, by its ID), `here` (this device's, whatever Pane is in front)
 - Check for updates (`update.check`)
 - Quit Banda (`banda.quit`), Ctrl+Q
 - Banda's own keys, until keys.toml changes (`keys.reset`), Ctrl+Alt+Shift+K

@@ -1,5 +1,5 @@
 import type { ProjectId, ProjectSummary } from "@banda/contract"
-import { FORGETTING, type HostsDevice, KeptHosts } from "@banda/core"
+import { FORGETTING, type HostsDevice, KeptHosts, UNKNOWN } from "@banda/core"
 import { ownEngine } from "@banda/core/testing"
 import { type Flow, TILING_FILE } from "@banda/contract/workspaces"
 import type { Action, Args } from "@banda/ui/module"
@@ -109,6 +109,37 @@ test("the settings open on the machine of the Pane in front, or on this device w
   expect(settings.mock.calls).toEqual([
     ["browser", "devbox"],
     ["browser", undefined],
+  ])
+})
+
+test("the settings open on the machine an act names, whatever Pane is in front, and one the Window does not show is refused (#5288)", async () => {
+  const settings = vi.fn()
+  const shell = shellOf({
+    settings,
+    hosts: arcHosts([]),
+    here: { get: () => ({ project: "a", pane: { host: "devbox" } }) },
+  })
+  runAction(shell, "settings.open", { link: "agents", machine: "m1" })
+  runAction(shell, "settings.open", { link: "agents", machine: "m0" })
+  expect(settings.mock.calls).toEqual([
+    ["agents", "arc"],
+    ["agents", undefined],
+  ])
+  const gone = { link: "agents", machine: "gone" }
+  const went = await runAction(shell, "settings.open", gone)
+  expect(went).toMatchObject({ runs: false, said: UNKNOWN })
+  expect(settings).toHaveBeenCalledTimes(2)
+})
+
+test("a link inside Settings opens the settings of the machine shown there, but where it names another (#5288)", () => {
+  const ran = vi.fn()
+  const owner = { machine: "m1" as ProjectId }
+  const { run } = handlesOf(arcHosts([]), ROUTING, owner, ran, undefined)
+  run!("settings.open", { link: "agents" })
+  run!("settings.open", { link: "agents", machine: "m0" })
+  expect(ran.mock.calls).toEqual([
+    ["settings.open", { link: "agents", machine: "m1" }],
+    ["settings.open", { link: "agents", machine: "m0" }],
   ])
 })
 

@@ -18,10 +18,15 @@ const dayOf = (ends: number) =>
   new Date(ends).toLocaleDateString("en-US", { month: "long", day: "numeric" })
 
 /** What the notifications module tells of `ending`, of the machine
- * `machine` names when it is another than this one. Its button opens
- * the Accounts in Settings, where the Person signs in again. */
-export function aheadTold(ending: Ending, now: number, machine?: string): Args {
-  const on = machine ? ` on ${machine}` : ""
+ * `named` names when it is another than this one. Its button opens that
+ * `machine`'s Accounts in Settings, where the Person signs in again. */
+export function aheadTold(
+  ending: Ending,
+  now: number,
+  machine: string,
+  named?: string
+): Args {
+  const on = named ? ` on ${named}` : ""
   const title =
     ending.word === "ahead"
       ? `${ending.name}'s sign-in${on} ends on ${dayOf(ending.ends)}`
@@ -29,7 +34,7 @@ export function aheadTold(ending: Ending, now: number, machine?: string): Args {
         ? `${ending.name}'s sign-in${on} has ended`
         : `${ending.name}'s sign-in${on} ends today`
   return {
-    key: `ahead:${machine ?? ""}:${ending.account}`,
+    key: `ahead:${named ?? ""}:${ending.account}`,
     kind: "asking",
     title,
     body: "Sign in again, or its new Tasks cannot start.",
@@ -39,7 +44,7 @@ export function aheadTold(ending: Ending, now: number, machine?: string): Args {
       {
         label: "Accounts",
         action: "settings.open",
-        args: { link: "agents" },
+        args: { link: "agents", machine },
       },
     ],
   }
@@ -58,7 +63,12 @@ async function ask(window: WindowApi) {
     for (const ending of due)
       window.run(
         "notifications.tell",
-        aheadTold(ending, Date.now(), machine.host && machine.named?.name)
+        aheadTold(
+          ending,
+          Date.now(),
+          machine.machine,
+          machine.host && machine.named?.name
+        )
       )
   }
 }

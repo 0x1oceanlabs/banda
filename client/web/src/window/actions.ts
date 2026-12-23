@@ -50,6 +50,7 @@ import { type At, locateRoute } from "../menu/menu"
 import { modules } from "../modules"
 import { answerOf, moduleAct, windowModule } from "../registry"
 import { archiving } from "./items"
+import { openSettings } from "./settings-of"
 import {
   askList,
   askTab,
@@ -680,19 +681,14 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     id: "settings.open",
     args: takes({
       link: "a section, or a row in it, as keys",
+      machine: "the machine whose settings they are, by its ID",
       here: { flag: "this device's, whatever Pane is in front" },
     }),
     section: "Banda",
     title: "Open the settings",
     keys: [{ code: "Comma", mod: true }],
-    // A Problem's toast opens it there: its `link` (ADR 0039). From a
-    // Pane of another machine's, it shows that machine's parts (ADR 0106,
-    // step 5b), unless `here` (#5264).
-    run: (shell, args) =>
-      shell.settings(
-        typeof args?.link === "string" ? args.link : undefined,
-        args?.here === true ? undefined : shell.here.get().pane?.host
-      ),
+    // A Problem's toast opens it there: its `link` (ADR 0039).
+    run: openSettings,
   },
   {
     // Another machine's label, its ⋯ (ADR 0095, decision 6).
@@ -895,6 +891,7 @@ export function actOf(action: Action<Shell>): Act {
     title,
     at: here ? "device" : "window",
     names: action.names,
+    machine: "machine" in (action.args?.properties ?? {}),
     unable: unableOf(id),
   }
 }

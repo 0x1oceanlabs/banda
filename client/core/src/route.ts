@@ -67,6 +67,9 @@ export type Act = {
    * Task a chat names. None where they name no such thing, or for an act
    * that takes more of the Pane's than a name. */
   names?: (args: Args) => Args | undefined
+  /** Its args may name a machine, `machine`, by its Host scope's ID, as the
+   * one whose settings to open: one the Window shows, whatever its state. */
+  machine?: boolean
   /** Why this device does not run it at all, wherever its Project is, as
    * a browser tab opens no file in the system's app. None where it runs. */
   unable?: () => string | undefined
@@ -127,6 +130,23 @@ function whereOf(hosts: Hosts, owner: Owner): Where | undefined {
   return host === undefined ? { here: true } : { host }
 }
 
+/**
+ * The host whose Host scope's ID is `machine`, whatever its state, by its
+ * key: none for this machine, and `null` for one the Window does not show.
+ * A key the directory kept counts only until its engine says its ID: that
+ * key may be another machine's by now. An owner is placed by another list
+ * (`whereOf`): the machines an act runs on, live or away, none stopped.
+ */
+export function hostOfMachine(
+  hosts: Pick<Hosts, "get" | "hostOf">,
+  machine: ProjectId
+): string | undefined | null {
+  const name = hosts.hostOf(machine)
+  if (name === undefined) return undefined
+  const shown = hosts.get().find((one) => one.name === name)
+  return shown && (shown.machine ?? machine) === machine ? shown.name : null
+}
+
 const sameWhere = (a: Where, b: Where) =>
   "here" in a
     ? "here" in b
@@ -162,7 +182,8 @@ const refused = (
  *   machine in the Pane's place. Only the name of a thing there goes,
  *   with nothing else of the Pane's, for an act that opens it by that
  *   alone (`Act.names`).
- * - What this device cannot do runs nowhere (`Act.unable`).
+ * - What this device cannot do runs nowhere (`Act.unable`), nor what
+ *   names a machine the Window does not show (`Act.machine`).
  * - The window's own acts run, whatever their owner.
  * - On this machine, every act runs, as before.
  * - On a host the Window does not know, none runs: it fails closed.
@@ -181,6 +202,12 @@ export function routeAct(
 ): Route {
   const cannot = act.unable?.()
   if (cannot !== undefined) return refused(cannot)
+  if (
+    act.machine &&
+    typeof args?.machine === "string" &&
+    hostOfMachine(hosts, args.machine as ProjectId) === null
+  )
+    return refused(UNKNOWN)
   const pane = "pane" in from ? from.pane : undefined
   const asked =
     typeof args?.project === "string" ? (args.project as ProjectId) : undefined

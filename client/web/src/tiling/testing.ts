@@ -37,8 +37,12 @@ export function arcHosts(
   ]
   return {
     get: () => [arc],
-    hostOf: (project, named) =>
-      project === MINE ? undefined : project === R1 ? "arc" : (named ?? null),
+    hostOf: (project, named) => {
+      const scope = machines.find((one) => one.machine === project)
+      if (scope) return scope.host
+      if (project === MINE) return undefined
+      return project === R1 ? "arc" : (named ?? null)
+    },
     seen: (name) => ({ name, icon: "server" }),
     machines: { get: () => machines, subscribe: () => () => undefined },
     modulesOf: (name) => (name === "arc" ? modules : undefined),
