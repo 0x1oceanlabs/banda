@@ -331,3 +331,103 @@ pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<Wait
     })?;
     Ok(threads.collect::<Result<_, _>>()?)
 }
+
+/// A wait on what an installed App publishes (ADR 0217): its source is the
+/// fact's name, its subject the one waited for, or empty for any.
+pub struct FactWait {
+    pub thread: ThreadId,
+    pub source: String,
+    pub subject: String,
+    pub words: Option<String>,
+    /// Where in the log its Agent was told last, or its wait began.
+    pub place: i64,
+}
+
+const FACT_WAIT: &str = "SELECT thread, source, subject, words, COALESCE(place, 0)
+     FROM agents_waits";
+
+fn fact_wait(row: &rusqlite::Row<'_>) -> rusqlite::Result<FactWait> {
+    Ok(FactWait {
+        thread: row.get(0)?,
+        source: row.get(1)?,
+        subject: row.get(2)?,
+        words: row.get(3)?,
+        place: row.get(4)?,
+    })
+}
+
+/// The Tasks that wait on the fact `name`, said of `subject` at `seq`, each
+/// once, the first to wait first: by its wait on that subject, or else on
+/// any. None whose wait began, or was told, after it.
+pub fn waiting_on_fact(
+    sql: &Connection,
+    (name, subject): (&str, &str),
+    seq: i64,
+) -> Result<Vec<FactWait>, Error> {
+    let mut statement = sql.prepare_cached(&format!(
+        "{FACT_WAIT} WHERE source = ?1 AND subject IN (?2, '') AND COALESCE(place, 0) < ?3
+         ORDER BY subject = '', set_at, rowid"
+    ))?;
+    let found = statement.query_map(params![name, subject, seq], fact_wait)?;
+    let mut waits: Vec<FactWait> = Vec::new();
+    for wait in found {
+        let wait = wait?;
+        if !waits.iter().any(|had| had.thread == wait.thread) {
+            waits.push(wait);
+        }
+    }
+    Ok(waits)
+}
+
+/// Every wait on what an installed App publishes: a source with a major,
+/// which no part of Banda's name has.
+pub fn fact_waits(sql: &Connection) -> Result<Vec<FactWait>, Error> {
+    let mut statement = sql.prepare_cached(&format!(
+        "{FACT_WAIT} WHERE instr(source, '@') > 0 ORDER BY set_at, rowid"
+    ))?;
+    let waits = statement.query_map([], fact_wait)?;
+    Ok(waits.collect::<Result<_, _>>()?)
+}
+
+/// Keeps where in the log `thread`'s wait on a fact began; one asked for
+/// again keeps where it stood.
+pub fn begin_place(
+    sql: &Connection,
+    thread: ThreadId,
+    (name, subject): (&str, &str),
+    place: i64,
+) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_waits SET place = COALESCE(place, ?4)
+         WHERE thread = ?1 AND source = ?2 AND subject = ?3",
+        params![thread, name, subject, place],
+    )?;
+    Ok(())
+}
+
+/// Keeps that `thread`'s Agent was told the fact at `place`.
+pub fn move_place(
+    sql: &Connection,
+    thread: ThreadId,
+    (name, subject): (&str, &str),
+    place: i64,
+) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_waits SET place = ?4 WHERE thread = ?1 AND source = ?2 AND subject = ?3",
+        params![thread, name, subject, place],
+    )?;
+    Ok(())
+}
+
+/// How many lines on the fact `name` wait for `thread`'s next prompt: each
+/// says the name first.
+pub fn unread_on(sql: &Connection, thread: ThreadId, name: &str) -> Result<usize, Error> {
+    let count: i64 = sql.query_row(
+        "SELECT COUNT(*) FROM agents_notices n JOIN agents_items i ON i.id = n.item
+         WHERE n.thread = ?1 AND n.taken_by IS NULL
+           AND instr(json_extract(i.body, '$.agent'), ?2 || ' ') = 1",
+        params![thread, name],
+        |row| row.get(0),
+    )?;
+    Ok(usize::try_from(count).unwrap_or(usize::MAX))
+}

@@ -26,7 +26,7 @@ mod tests {
 
     /// What the log says of an App, by the fields it keeps: an answer's
     /// field added changes them, and this says so. One installed before
-    /// its settings were said reads with none.
+    /// its settings, or what it tells Agents, were said reads with none.
     #[test]
     fn what_the_log_says_of_an_app_keeps_its_shape() {
         let app = InstalledApp {
@@ -45,6 +45,7 @@ mod tests {
             runs: true,
             web: None,
             settings: Vec::new(),
+            tells: Vec::new(),
         };
         let mut said = serde_json::to_value(Fact::Installed(app.clone())).unwrap();
         let fields = said["payload"].as_object_mut().unwrap();
@@ -53,10 +54,12 @@ mod tests {
         assert_eq!(
             keys,
             [
-                "about", "api", "at", "by", "from", "id", "name", "runs", "settings", "version"
+                "about", "api", "at", "by", "from", "id", "name", "runs", "settings", "tells",
+                "version"
             ]
         );
         fields.remove("settings");
+        fields.remove("tells");
         let read: Fact = serde_json::from_value(said).unwrap();
         assert!(matches!(read, Fact::Installed(read) if read == app));
         let removed = Fact::Removed(Remove { id: "a".into() });

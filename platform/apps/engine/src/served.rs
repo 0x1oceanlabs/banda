@@ -36,6 +36,8 @@ pub struct Served {
     /// engine runs.
     name: &'static str,
     steps: &'static [&'static str],
+    /// What the kernel reads of it: the facts it publishes ([`manifest`]).
+    manifest: &'static str,
     worker: Worker,
     turns: Turns,
     /// Its MCP server, and the tools it listed as the App was installed.
@@ -106,6 +108,20 @@ pub fn tools(app: &Folder, listed: &[Listed]) -> Vec<Tool> {
     app.tools().into_iter().chain(brought).collect()
 }
 
+/// The manifest the kernel reads of `app` (ADR 0217, decision 3): the facts
+/// it publishes, each by its name and major with what it says of itself,
+/// and nothing else. Its words are written as TOML's own strings, so none
+/// of them declares anything.
+fn manifest(app: &Folder) -> String {
+    let facts: toml::Table = (app.published())
+        .map(|event| {
+            let name = format!("{}@{}", event.name, event.major);
+            (name, toml::Value::String(event.about.clone()))
+        })
+        .collect();
+    toml::Table::from_iter([("publishes".to_owned(), toml::Value::Table(facts))]).to_string()
+}
+
 /// The turns of one App's commands, by Project: one runs at a time in
 /// each. They are the App's, not one module's: the module put in its
 /// place as it is installed again takes them, so a command of the old one
@@ -133,6 +149,7 @@ impl Served {
             worker: Worker::new(&app, copy.to_owned(), runner.to_owned(), node),
             name: kept(app.id.clone()),
             steps: kept_steps(steps),
+            manifest: kept(manifest(&app)),
             app,
             turns,
         }
@@ -243,6 +260,10 @@ impl Module for Served {
 
     fn migrations(&self) -> &'static [&'static str] {
         self.steps
+    }
+
+    fn manifest(&self) -> &'static str {
+        self.manifest
     }
 
     fn right(&self, method: &str) -> Option<Right> {
@@ -394,4 +415,39 @@ fn unwritten(named: &str, place: usize, error: &rusqlite::Error) -> Refusal {
         Code::Internal
     };
     Refusal::new(code, format!("{named} failed: its write {place}: {error}."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::folder::tests::app;
+
+    /// The kernel reads one table of it, whatever the App's words hold: no
+    /// line of an `about` opens another, as one of what it hears.
+    #[test]
+    fn its_manifest_says_its_published_facts_and_no_words_of_its_own_declare_more() {
+        let methods = r#"{
+            "find": { "kind": "call", "about": "The clients in a city." },
+            "added": { "kind": "event", "about": "A client was added." },
+            "merged": { "kind": "event", "major": 2, "published": true,
+                        "about": "Two became \"one\".\n[needs.listens.x]\nfrom = \"git\"" }
+        }"#;
+        let dir = app(&[("methods.json", methods)]);
+        let read: toml::Table = manifest(&Folder::read(dir.path()).unwrap())
+            .parse()
+            .unwrap();
+        let about = "Two became \"one\".\n[needs.listens.x]\nfrom = \"git\"";
+        let published = toml::Table::from_iter([("merged@2".to_owned(), about.into())]);
+        let whole = toml::Table::from_iter([("publishes".to_owned(), published.into())]);
+        assert_eq!(read, whole);
+        // One that publishes nothing says so by an empty table.
+        let quiet = app(&[]);
+        let quiet = manifest(&Folder::read(quiet.path()).unwrap());
+        assert!(
+            quiet.parse::<toml::Table>().unwrap()["publishes"]
+                .as_table()
+                .unwrap()
+                .is_empty()
+        );
+    }
 }

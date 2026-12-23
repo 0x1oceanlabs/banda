@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { declaresOf, fromOf } from "./Settings"
+import { declaresOf, fromOf, tellsOf } from "./Settings"
 
 test("an App says where it came from: its repository without the scheme, or its folder", () => {
   const git = { address: "https://github.com/owner/name", commit: "4c1e9a2" }
@@ -20,4 +20,14 @@ test("an App says what it shows, runs and keeps before it is installed", () => {
     "It runs code on arc, and gives your Agents tools.",
     "It keeps data in each Project.",
   ])
+})
+
+test("an App's row says the first two things it tells Agents, and how many more", () => {
+  const [put, bought] = ["Someone put an item on the list.", "One was bought."]
+  expect(tellsOf([])).toBeUndefined()
+  expect(tellsOf([put])).toBe(`Tells Agents: ${put}`)
+  expect(tellsOf([put, bought])).toBe(`Tells Agents: ${put} ${bought}`)
+  expect(tellsOf([put, bought, "Taken off.", "Emptied."])).toBe(
+    `Tells Agents: ${put} ${bought} And 2 more.`
+  )
 })

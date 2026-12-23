@@ -553,6 +553,17 @@ impl Folder {
         format!("{}_{method}", self.id)
     }
 
+    /// The events it publishes: what a Task may wait on (ADR 0217).
+    pub fn published(&self) -> impl Iterator<Item = &AppEvent> {
+        self.events.iter().filter(|event| event.published)
+    }
+
+    /// What it tells the Agents that wait on it, as its Person reads it
+    /// where it is installed: each event it publishes, by its `about`.
+    pub fn tells(&self) -> Vec<String> {
+        self.published().map(|event| event.about.clone()).collect()
+    }
+
     /// Whether it answers `screen`, its screens as text for an Agent (ADR
     /// 0139): an App with a view does, unless a method of its own has the
     /// name.
@@ -826,14 +837,14 @@ fn migrations(folder: &Path) -> Result<Vec<String>, Refusal> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use banda_kernel::Code;
 
     const MANIFEST_OK: &str = "id = \"clients\"\nname = \"Clients\"\nabout = \"The people I work with.\"\nversion = \"0.1.0\"\napi = 1\nentry = \"worker.mjs\"\n";
 
     /// A clients App's folder, with `files` over its own.
-    fn app(files: &[(&str, &str)]) -> tempfile::TempDir {
+    pub(crate) fn app(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         let own = [
             (MANIFEST, MANIFEST_OK),

@@ -185,6 +185,9 @@ pub struct Looked {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub web: Option<String>,
+    /// What it would tell the Agents that wait on it, as the App installed
+    /// says it.
+    pub tells: Vec<String>,
     /// Whether it shows a site in a Pane.
     pub site: bool,
     /// Whether it runs code on this machine: a worker, with methods that
@@ -432,6 +435,11 @@ pub struct InstalledApp {
     /// What it asks its Person for, and what they gave.
     #[serde(default)]
     pub settings: Vec<SettingGiven>,
+    /// What it tells the Agents that wait on it (ADR 0217): each event it
+    /// publishes, by what it says of it. None in a fact from before
+    /// 2026-12-24.
+    #[serde(default)]
+    pub tells: Vec<String>,
 }
 
 /// What an install answers: the App as installed, and where it is off.
@@ -654,6 +662,7 @@ impl Apps {
         InstalledApp {
             web,
             settings,
+            tells: app.tells(),
             id: app.id.clone(),
             name: app.name.clone(),
             about: app.about.clone(),
@@ -755,6 +764,7 @@ impl Apps {
             let installed = apps.replaces(&app)?;
             let (settings, web) = apps.given(&app);
             Ok::<_, Refusal>(Looked {
+                tells: app.tells(),
                 site: app.web.is_some(),
                 code: app.entry.is_some() || app.mcp.is_some(),
                 // Its tables, and the events its commands tell.

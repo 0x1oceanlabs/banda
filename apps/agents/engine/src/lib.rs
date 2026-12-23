@@ -920,7 +920,9 @@ banda_kernel::methods! {
         /// goes, Banda tells you in a turn of yours, once, with its last
         /// reply's start if your Person trusted its Project; call again for
         /// the next. End your turn; never poll. `goes_on`: its turn goes on
-        /// now. Or a time (`at`, `after`, `every`). Nothing asked: your waits.
+        /// now. Or a time (`at`, `after`, `every`). Or a `fact` an App says:
+        /// told at each, until `off`; what is changed past the App says none.
+        /// Nothing asked: your waits.
         command wait(WaitAsk) -> Waiting, Write, tool "wait";
         /// Marks that its Person saw a Thread wake by itself, or dismissed
         /// that it did (ADR 0074): its row no longer says it woke, and,
@@ -1530,9 +1532,20 @@ fn plain(error: impl Display) -> String {
 /// Writes one of the module's facts about `thread`, and wakes the Thread
 /// if it sleeps and the fact calls its Person (ADR 0074).
 fn emit(tx: &mut Tx<'_>, author: Participant, thread: ThreadId, fact: &Fact) -> Result<(), Error> {
-    write_fact(tx, author, Some(thread), fact)?;
+    emit_at(tx, author, thread, fact).map(drop)
+}
+
+/// [`emit`], and the fact's place in the log.
+fn emit_at(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    fact: &Fact,
+) -> Result<i64, Error> {
+    let place = write_fact(tx, author, Some(thread), fact)?;
     laters::heard(tx, author, thread, fact)?;
-    queue::heard(tx, author, thread, fact)
+    queue::heard(tx, author, thread, fact)?;
+    Ok(place)
 }
 
 /// Writes one of the module's facts about the Project's Threads together:
@@ -2304,6 +2317,8 @@ impl Agents {
                 talk::wait(&call, agent, (project, thread, to)).await
             }
             Asked::Time(time) => waits::timed(&call, agent, time).await,
+            Asked::Fact(fact, to) => waits::on_fact(&call, agent, fact, to).await,
+            Asked::FactOff(fact) => waits::off_fact(&call, agent, fact).await,
             Asked::On(on, to) => waits::worded(&call, agent, on, to).await,
             Asked::Read => waits::read(&call, agent).await,
         }
@@ -2812,6 +2827,8 @@ impl Module for Agents {
             let heard = project.listen(name, project.hears(name)?).await?;
             tokio::spawn(notices::follow(heard, waits));
         }
+        // What an installed App publishes, a Task may wait on (ADR 0217).
+        waits::listen(&project).await?;
         // What an App asks the Person in a Thread, and what it says once
         // they answered.
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);

@@ -72,7 +72,7 @@ impl Apps {
 /// was told that within a major a payload only gains fields. One it says
 /// no more, or publishes no more, ends that promise in the open.
 fn keeps(before: &Folder, now: &Folder) -> Result<(), Refusal> {
-    for was in before.events.iter().filter(|event| event.published) {
+    for was in before.published() {
         let Some(event) = now.event(&was.name) else {
             continue;
         };

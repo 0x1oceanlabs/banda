@@ -49,6 +49,18 @@ kinds = ["browser.asked", "browser.heard", "browser.unasked"]
 from = "pulls"
 kinds = ["watch.asked", "watch.ended", "checks.failed", "checks.passed", "checks.missing", "conflict.found", "comment.added", "review.added", "pull.merged", "pull.closed"]
 
+# What an App installed from a folder publishes, whichever it is, while it
+# is on (ADR 0217): a Task may wait on it (apps/agents/engine/src/waits/facts.rs).
+# The one listener that names no part.
+[needs.listens.app-facts]
+published = true
+
+# An App was installed, again too, or removed: the waits on what is
+# published no more end.
+[needs.listens.app-changes]
+from = "apps"
+kinds = ["installed", "removed"]
+
 # An account of this machine's changed or was removed, heard by two
 # listeners: its Tasks' Harness processes are let go, and those of a
 # removed one retire.

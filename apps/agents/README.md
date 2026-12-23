@@ -1004,6 +1004,18 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   while that turn waits joins it as a notice, and after a hundred such
   turns in a row, with no other turn between, the news is only shown
   (`rules::to_thread::IN_A_ROW`: a fuse, not a limit on a Task's work).
+- **A Task may wait on what an installed App publishes** (ADR 0217;
+  `waits/facts.rs`), by its name, `basket.wanted@1`, and of one subject or
+  any: `wait` with a `fact`. The listener `app-facts` names no App, and
+  the kernel gives it only what an App that is on publishes. The wait is a
+  row of `agents_waits` whose source is that name, with its `place` in the
+  log: what was said before it is passed over. The payload is quoted as
+  the App's data, and no field of it is read. What the Task's own Agent
+  made the App say is not told. While the turn it opens waits, ten lines
+  more join it, the last saying from where `follow` reads the rest. No
+  time ends such a wait: its Agent does (`off`), its Person, or the App as
+  it is removed, turned off, or publishes the fact no more, which its
+  Agent is told.
 - **A Task that only waits stands Waits on, and calls no one** (ADR
   0168). While no turn of it runs, nothing calls its Person and it waits
   on a fact, its `Stands` say `Stand::WaitsOn`: no notice, no push, and

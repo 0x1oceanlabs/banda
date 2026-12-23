@@ -23,7 +23,7 @@ major: number,
  */
 payload: unknown, 
 /**
- * Whether another App may hear it (ADR 0082, decision 5). Nothing
- * hears one yet.
+ * Whether a Task may wait on it, by its name `<app>.<name>@<major>`
+ * (ADR 0217).
  */
 published: boolean, };
