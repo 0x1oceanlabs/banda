@@ -3062,7 +3062,7 @@ async fn a_fact_leaves_an_archived_task_and_wakes_a_closed_one_reopened() {
     assert_eq!(view.turns.len(), 1, "a closed Task runs nothing");
     puts("agents.unarchive", json!({ "thread": task })).await;
     says(1).await;
-    let view = go_on(&world, &task, 2).await;
+    let view = world.until(&task, settled(2)).await;
     assert_eq!(agent_reads(&view).len(), 11);
 }
 
