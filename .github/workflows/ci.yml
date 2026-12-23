@@ -145,7 +145,7 @@ jobs:
           node scripts/lists.mjs --base HEAD^1
       # Two open PRs with one ADR number: the later is told here, not by the
       # queue, which would refuse every group built on it (#5262).
-      - name: No open PR before this one adds an ADR of its number
+      - name: No older open PR adds an ADR of its number
         if: github.event_name == 'pull_request'
         shell: bash
         env:

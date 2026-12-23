@@ -16,45 +16,29 @@ import { pathToFileURL } from "node:url"
 /** The number of the ADR at `path`, if it is one. */
 const numbered = (path) => path.match(/^docs\/adr\/(\d{4})-.*\.md$/)?.[1]
 
-/** Whether `one` keeps its number and `other` gives way. The same answer
- * from either's run, so never both renumber: the one likelier to merge
- * first, which is in the queue, or armed earlier, or older. */
-export function keeps(one, other) {
-  const rank = ({ number, queued, armed }) => [
-    queued ? 0 : 1,
-    armed ? Date.parse(armed) : Infinity,
-    number,
-  ]
-  const [a, b] = [rank(one), rank(other)]
-  const at = a.findIndex((each, i) => each !== b[i])
-  return a[at] < b[at]
-}
-
 /** What the PR `me` is told: a line for each ADR of `added` whose number
- * an open PR of `pulls` has before it. `kept` are the ADRs in docs/adr. */
+ * an older PR of `pulls`, the open ones, adds too. The later opened gives
+ * way, whichever run looks, so never both. The same file in both is one
+ * ADR, as where a PR takes another's place. `kept` are docs/adr's. */
 export function clashes(me, added, pulls, kept) {
-  const mine = pulls.find((pull) => pull.number === me) ?? { number: me }
-  const others = pulls.filter((pull) => pull.number !== me)
-  const taken = [...kept, ...others.flatMap((pull) => pull.added)]
-    .map(numbered)
-    .filter(Boolean)
-  let next = Math.max(0, ...taken.map(Number))
+  const others = pulls.filter(({ number }) => number !== me)
+  const taken = [...kept, ...added, ...others.flatMap((pull) => pull.added)]
+  let next = Math.max(...taken.map((path) => Number(numbered(path) ?? 0)))
   return added.flatMap((path) => {
     const number = numbered(path)
+    const same = (each) => each !== path && numbered(each) === number
     const first = others.find(
-      (pull) =>
-        number &&
-        pull.added.some((each) => numbered(each) === number) &&
-        keeps(pull, mine)
+      (pull) => number && pull.number < me && pull.added.some(same)
     )
     if (!first) return []
     next += 1
-    return `::error file=${path}::#${first.number} adds an ADR ${number} too, and is before this PR: give yours ${String(next).padStart(4, "0")}, the first number no open PR has, and its links with it.`
+    return `::error file=${path}::#${first.number}, opened before this PR, adds an ADR ${number} too: give yours ${String(next).padStart(4, "0")}, the first number no open PR has, and its links with it.`
   })
 }
 
 /** The open PRs, each with the ADRs it adds. A PR's first hundred files
- * are read: of a longer one the queue may still be the first to hear. */
+ * are read: of a longer one the queue may still be the first to hear, and
+ * so of an older PR whose ADR came after the later one's run. */
 function open() {
   const [owner, name] = process.env.GITHUB_REPOSITORY.split("/")
   const query = `query($owner: String!, $name: String!) {
@@ -62,8 +46,6 @@ function open() {
       pullRequests(states: OPEN, first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
         nodes {
           number
-          autoMergeRequest { enabledAt }
-          mergeQueueEntry { enqueuedAt }
           files(first: 100) { nodes { path changeType } }
         }
       }
@@ -79,8 +61,6 @@ function open() {
   )
   return JSON.parse(said).data.repository.pullRequests.nodes.map((pull) => ({
     number: pull.number,
-    queued: pull.mergeQueueEntry !== null,
-    armed: pull.autoMergeRequest?.enabledAt,
     added: (pull.files?.nodes ?? [])
       .filter(({ changeType }) => /^(ADDED|RENAMED)$/.test(changeType))
       .map(({ path }) => path),
