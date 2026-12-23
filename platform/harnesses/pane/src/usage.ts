@@ -404,11 +404,11 @@ export function comparison(
     return undefined
   if (usage.counting || previous.counting) return undefined
   if (measure === COST && usage.mixedPrices) return undefined
-  const read = [usage, previous].map((period) => {
-    const reads = period.reads.filter((r) => on.has(r.harness))
-    return reads.some(incomplete) ? undefined : reads.length
-  })
-  if (!read[0] || read[0] !== read[1]) return undefined
+  const readsOf = (period: { reads: UsageRead[] }) =>
+    period.reads.filter((r) => on.has(r.harness))
+  const [now, then] = [readsOf(usage), readsOf(previous)]
+  if (!now.length || now.length !== then.length) return undefined
+  if ([...now, ...then].some(incomplete)) return undefined
   // What an account now gone spent has no place among those shown.
   const shown = entriesOf(usage)
   if (previous.rows.some((row) => !shown.has(row.harness))) return undefined

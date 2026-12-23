@@ -7,7 +7,7 @@ mod prices;
 mod runs;
 mod store;
 
-use crate::kinds::{Journal, Kind, Row};
+use crate::kinds::{Journal, Kind};
 use crate::{Harness, Harnesses};
 use banda_kernel::{Error, ModuleProject};
 pub use model::{UsageNow, UsageRead, UsageRow, UsageTask, UsageTokens, UsageTotal};
@@ -26,7 +26,8 @@ const LISTENER: &str = "usage";
 
 const HOUR: i64 = 3_600_000;
 const DAY: i64 = 24 * HOUR;
-const KEEP: i64 = 92 * DAY;
+/// How far back Usage can look.
+pub const KEEP: i64 = 92 * DAY;
 
 /// What one round of a scan reads before it is kept: so many bytes or
 /// files, whichever comes first.
@@ -51,32 +52,28 @@ struct Source {
 /// alias must never double the totals.
 fn sources(harnesses: &[Harness]) -> Vec<Source> {
     let mut sources: Vec<Source> = Vec::new();
-    for h in harnesses.iter().filter(|h| h.enabled) {
-        let Some((id, root, row, format)) = journals(h) else {
-            continue;
-        };
-        let entry = (h.id.clone(), h.name.clone());
-        match sources.iter_mut().find(|source| source.id == id) {
-            Some(source) => source.entries.push(entry),
-            None => sources.push(Source {
-                id,
-                entries: vec![entry],
-                root,
-                format,
-                provider: row.id,
-            }),
+    for new in harnesses.iter().filter(|h| h.enabled).filter_map(source) {
+        match sources.iter_mut().find(|source| source.id == new.id) {
+            Some(source) => source.entries.extend(new.entries),
+            None => sources.push(new),
         }
     }
     sources
 }
 
-fn journals(h: &Harness) -> Option<(String, PathBuf, &'static Row, Journal)> {
+fn source(h: &Harness) -> Option<Source> {
     let row = Kind::of(h)?.row();
     let (journals, format) = row.journals?;
     let home = h.env.get("HOME").map(PathBuf::from).or_else(dirs::home_dir);
     let root = row.home(&h.env, home.as_deref())?.join(journals);
     let root = dunce::canonicalize(&root).unwrap_or(root);
-    Some((format!("{}:{}", row.id, root.display()), root, row, format))
+    Some(Source {
+        id: format!("{}:{}", row.id, root.display()),
+        entries: vec![(h.id.clone(), h.name.clone())],
+        root,
+        format,
+        provider: row.id,
+    })
 }
 
 async fn blocking<T: Send + 'static>(

@@ -5,7 +5,8 @@
 use crate::acp::{Evidence, Session};
 use crate::model::ThreadId;
 use crate::store;
-use banda_harnesses::{Harnesses, usage::Ran};
+use banda_harnesses::Harnesses;
+use banda_harnesses::usage::{self, Ran};
 use banda_kernel::{Error, ModuleProject, ProjectId};
 use rusqlite::Connection;
 
@@ -19,20 +20,23 @@ pub fn told(
     move |session| harnesses.ran(session.ran(project, task))
 }
 
-/// How far back Usage can look.
-const KEPT: i64 = 92 * 86_400_000;
-
-/// Says what the Project's turns so far ran on, each time it opens: Usage
-/// keeps only what it did not know, as of an engine that went before it
-/// was told.
-pub async fn say(project: &ModuleProject, harnesses: &Harnesses) -> Result<(), Error> {
-    let (list, id) = (harnesses.clone(), project.id());
-    let since = banda_kernel::now_ms() - KEPT;
-    let ran = project
-        .read(move |sql| before(sql, &list, id, since))
-        .await?;
-    ran.into_iter().for_each(|ran| harnesses.ran(ran));
-    Ok(())
+/// Says what the Project's turns so far ran on, each time it opens and
+/// without its waiting: Usage keeps only what it did not know, as of an
+/// engine that went before it was told.
+pub fn say(project: &ModuleProject, harnesses: &Harnesses) {
+    let (project, harnesses) = (project.downgrade(), harnesses.clone());
+    tokio::spawn(async move {
+        let Some(project) = project.upgrade() else {
+            return;
+        };
+        let (list, id) = (harnesses.clone(), project.id());
+        let since = banda_kernel::now_ms() - usage::KEEP;
+        let ran = project.read(move |sql| before(sql, &list, id, since));
+        match ran.await {
+            Ok(ran) => ran.into_iter().for_each(|ran| harnesses.ran(ran)),
+            Err(error) => tracing::warn!(%error, "whose sessions ran before was not told"),
+        }
+    });
 }
 
 /// The sessions the turns since `since` ran in, as far as their Threads
@@ -43,34 +47,29 @@ fn before(
     project: ProjectId,
     since: i64,
 ) -> Result<Vec<Ran>, Error> {
-    let mut found: Vec<Ran> = Vec::new();
-    let mut of: Option<(ThreadId, Vec<Evidence>)> = None;
-    for (thread, account, since, forked) in store::ran_since(sql, since)? {
-        if of.as_ref().is_none_or(|(read, _)| *read != thread) {
-            let now = store::evidence::<Evidence>(sql, thread)?;
-            let earlier = store::sessions::<Evidence>(sql, thread)?;
-            // A fork not prompted yet names the session of the Task it is
-            // of, whose turns it has too.
-            let own = |one: &Evidence| !(forked && one.forks());
-            let all = now.into_iter().chain(earlier.into_values());
-            of = Some((thread, all.filter(own).collect()));
-        }
-        let sessions = of.as_ref().map_or(&[][..], |(_, sessions)| sessions);
-        let Some(session) = session(harnesses, &account, sessions) else {
-            continue;
-        };
-        let ran = Ran {
-            account,
-            session: session.to_owned(),
-            project,
-            task: Some(thread.to_string()),
-            since,
-        };
-        let same = |last: &Ran| {
-            (&last.session, &last.account, &last.task) == (&ran.session, &ran.account, &ran.task)
-        };
-        if !found.last().is_some_and(same) {
-            found.push(ran);
+    let mut found = Vec::new();
+    let turns = store::ran_since(sql, since)?;
+    for of_one in turns.chunk_by(|a, b| a.thread == b.thread) {
+        let (thread, forked) = (of_one[0].thread, of_one[0].forked);
+        let now = store::evidence::<Evidence>(sql, thread)?;
+        let earlier = store::sessions::<Evidence>(sql, thread)?;
+        // A fork not prompted yet names the session of the Task it is of,
+        // whose turns it has too.
+        let own = |one: &Evidence| !(forked && one.forks());
+        let all = now.into_iter().chain(earlier.into_values());
+        let sessions: Vec<Evidence> = all.filter(own).collect();
+        for on_one in of_one.chunk_by(|a, b| a.account == b.account) {
+            let first = &on_one[0];
+            let Some(session) = session(harnesses, &first.account, &sessions) else {
+                continue;
+            };
+            found.push(Ran {
+                account: first.account.clone(),
+                session: session.to_owned(),
+                project,
+                task: Some(thread.to_string()),
+                since: first.since,
+            });
         }
     }
     Ok(found)
@@ -80,19 +79,18 @@ fn before(
 /// one another account of the same Harness opened (ADR 0078, decision 4).
 /// Of an account that is gone only the first can be told, or the only one.
 fn session<'a>(harnesses: &Harnesses, account: &str, sessions: &'a [Evidence]) -> Option<&'a str> {
-    let entry = harnesses.find(account);
-    let kin = |one: &&Evidence| {
-        let entry = entry.as_ref();
-        entry
-            .zip(harnesses.find(one.harness()))
-            .is_some_and(|(on, opened)| opened.shares_sessions(on))
+    // Finding an entry looks at the file of them: only where it must.
+    let shared = || {
+        let Some(entry) = harnesses.find(account) else {
+            return sessions.first().filter(|_| sessions.len() == 1);
+        };
+        let kin = |one: &&Evidence| {
+            let opened = harnesses.find(one.harness());
+            opened.is_some_and(|opened| opened.shares_sessions(&entry))
+        };
+        sessions.iter().find(kin)
     };
     (sessions.iter().find(|one| one.harness() == account))
-        .or_else(|| sessions.iter().find(kin))
-        .or_else(|| {
-            sessions
-                .first()
-                .filter(|_| entry.is_none() && sessions.len() == 1)
-        })
+        .or_else(shared)
         .map(Evidence::session)
 }

@@ -308,7 +308,8 @@ export function useReadings(
     : joined?.usage
       ? { state: "ready", view: joined.usage }
       : { state: "loading" }
-  const sources = new Set(usage.state === "ready" ? entriesOf(usage.view) : [])
+  const sources =
+    usage.state === "ready" ? entriesOf(usage.view) : new Set<string>()
   const plans = new Map<string, string | undefined>()
   const accounts = seen.flatMap(({ machine, reading }, index) => {
     const key = (id: string) => (across ? idOn(machine, id) : id)

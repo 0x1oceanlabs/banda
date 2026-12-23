@@ -654,7 +654,7 @@ impl HarnessesModule {
         let now = banda_kernel::now_ms();
         let until = args.until.unwrap_or(now);
         let since = args.since.unwrap_or(until.saturating_sub(DAY));
-        if since < now - 92 * DAY
+        if since < now - crate::usage::KEEP
             || until > now
             || since >= until
             || until.saturating_sub(since) > 90 * DAY
