@@ -1,6 +1,7 @@
 import type { ProjectId } from "@banda/contract"
+import { Store } from "@banda/core/react"
 import type { WindowApi } from "@banda/ui/module"
-import type { Listed } from "@banda/ui/pane"
+import type { Listed, Lists } from "@banda/ui/pane"
 import { afterEach, expect, test, vi } from "vitest"
 import { followThreads } from "./page-threads"
 import { followLists } from "./threads"
@@ -19,20 +20,11 @@ afterEach(() => vi.clearAllMocks())
 
 /** A window that lists `rows`, and `list`, which lists others. */
 function windowOf(rows: Partial<Listed>[]) {
-  const heard = new Set<() => void>()
-  const subscribe = (listener: () => void) => {
-    heard.add(listener)
-    return () => heard.delete(listener)
-  }
+  const listsOf = (of: Partial<Listed>[]) => ({ [project]: of }) as Lists
+  const items = new Store(listsOf(rows))
   return {
-    api: {
-      items: { get: () => ({ [project]: rows }), subscribe },
-      tiled: { subscribe },
-    } as unknown as WindowApi,
-    list: (next: Partial<Listed>[]) => {
-      rows = next
-      for (const listener of heard) listener()
-    },
+    api: { items, tiled: new Store({}) } as unknown as WindowApi,
+    list: (next: Partial<Listed>[]) => items.set(listsOf(next)),
   }
 }
 
@@ -51,7 +43,7 @@ test("a turn that ended ends its drive, and a Thread that is gone its lend", () 
   for (const stop of stops) stop()
 })
 
-test("a window that goes, whichever follower stops first, ends no drive and no lend", () => {
+test("a window that goes before its follower stops ends no drive and no lend", () => {
   const window = windowOf([a1, a2])
   const unfollow = followThreads()
   const unlist = followLists(window.api)

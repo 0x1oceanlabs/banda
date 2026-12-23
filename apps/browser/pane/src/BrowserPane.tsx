@@ -61,12 +61,12 @@ import {
 import { Downloads } from "./Downloads"
 import { LentMark } from "./Lend"
 import { useMachineTab } from "./MachineTab"
-import { allowSite, handBack } from "./page-threads"
 import { said } from "./MachineView"
 import { ProtectionLine, useProtectionLine } from "./ProtectionLine"
 import { PROTECTION_LINK } from "./protection"
 import { stopIn, usePersonPage } from "./PersonPage"
 import { NewTab } from "./MachineTabs"
+import { allowSite, handBack } from "./page-threads"
 import { isOpen, threadOf, useLentTo } from "./threads"
 import {
   drop,

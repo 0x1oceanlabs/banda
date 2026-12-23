@@ -21,7 +21,7 @@
 //!   the machine's `browser.toml`, for every Agent;
 //! - `browser.heard`, once that is done, its author the Person who
 //!   answered: what the Agent is told, in the window's words
-//!   (`apps/browser/pane/src/threads.ts`, `SAID`). The rule is in place
+//!   (`apps/browser/pane/src/page-threads.ts`, `SAID`). The rule is in place
 //!   before the Agent tries again. Of a setup, it comes once that ended;
 //!   of a site whose tabs wait to load an address the Agent named, once
 //!   the engine took them there (ADR 0029, decision 7, B, as amended on
