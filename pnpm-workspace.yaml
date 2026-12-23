@@ -22,6 +22,7 @@ packages:
 # client/desktop resolves them at run time as apps/browser/desktop was
 # built against them; Playwright's test runner goes with its core.
 catalog:
+  "@ghostery/adblocker": 2.20.3
   "@ghostery/adblocker-electron": 2.20.3
   "@playwright/test": 1.64.1
   electron-chrome-extensions: 4.10.0

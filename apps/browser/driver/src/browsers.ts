@@ -27,6 +27,7 @@ import {
   type Frame,
   type Page,
 } from "playwright-core"
+import { blocking, lists } from "./blocker"
 import { capture, captured } from "./capture"
 import {
   actOf,
@@ -154,6 +155,9 @@ export type Options = {
   /** How long a profile's Chromium runs on once its last tab closed, in
    * milliseconds: a minute, unless a test says. */
   idle?: number
+  /** The file the blocker's lists are kept in, a day: none keeps them
+   * only while the driver runs. */
+  lists?: string
   /** For tests alone, on a system that refuses Chromium's sandbox to the
    * program they run: false starts it without. Banda never does (ADR
    * 0132, decision 2). */
@@ -224,6 +228,8 @@ type Profile = {
   downloads: string
   /** The tabs being opened in it now: it does not quit under them. */
   opening: number
+  /** Turns its tabs' blocker on or off, as each `open` says (blocker.ts). */
+  block: (on: boolean) => Promise<void>
   quitting: NodeJS.Timeout | undefined
 }
 
@@ -299,6 +305,7 @@ const refusal = (error: unknown) =>
 
 export function browsers(options: Options, log = console.error): Calls {
   const idle = options.idle ?? IDLE
+  const blocker = lists(options.lists, log)
   let next = options.firstTab ?? 1
   /** Each profile's Chromium, by its folder, from when it starts. */
   const profiles = new Map<string, Promise<Profile>>()
@@ -522,6 +529,7 @@ export function browsers(options: Options, log = console.error): Calls {
       why: loads(context),
       downloads,
       opening: 0,
+      block: blocking(context, blocker, log),
       quitting: undefined,
     }
     // A page a page opens is a tab too.
@@ -698,6 +706,7 @@ export function browsers(options: Options, log = console.error): Calls {
     clearTimeout(profile.quitting)
     try {
       profile.downloads = downloads
+      await profile.block(params.blocker === true)
       const tab = keep(profile, await profile.context.newPage())
       const was = steps(tab, params, opening(url))
       if (!url) return await left(tab)

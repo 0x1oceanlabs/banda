@@ -28,10 +28,16 @@ pub(crate) const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::
 /// Why only the Person changes the key of `parts` in `browser.toml` (ADR
 /// 0083): what Agents may do in the browser.
 fn only_the_person(parts: &[&str], _: Option<&str>) -> Option<&'static str> {
-    matches!(parts, ["agents", ..]).then_some(
-        "Only your Person says what Agents may do in Banda's browser. Give them the line, to \
-         set it themselves.",
-    )
+    match parts {
+        // It only turns blocking off, for an Agent that must see a page as
+        // it is (#2068).
+        ["agents", "blocker"] => None,
+        ["agents", ..] => Some(
+            "Only your Person says what Agents may do in Banda's browser. Give them the line, to \
+             set it themselves.",
+        ),
+        _ => None,
+    }
 }
 
 /// Where a browser Pane shows its tabs.
@@ -88,6 +94,13 @@ pub struct AgentsSettings {
     /// left out; a tab an Agent handed you stays until you close it.
     #[schemars(range(min = 1), title = "Close Agents' idle tabs after (minutes)")]
     pub idle_minutes: Option<u32>,
+    /// Turned off, the tabs Agents open on this machine block no ads and
+    /// trackers, for an Agent that must see a page as it is, with its
+    /// ads, analytics or consent banner. Left out, they follow `blocker`,
+    /// and where that is off this turns nothing on. It holds for every
+    /// Project's Agents on the machine, from the next tab each opens.
+    #[schemars(title = "Block ads and trackers in Agents' tabs")]
+    pub blocker: Option<bool>,
 }
 
 /// The file as Banda writes it first, every default named.
@@ -116,7 +129,8 @@ pub struct BrowserSettings {
     /// are behind the Extensions button. The row's menu writes it.
     pub pinned: Option<Vec<String>>,
     /// Whether Banda blocks ads and trackers in the browser, with
-    /// EasyList, EasyPrivacy and uBlock Origin's lists. On when left out.
+    /// EasyList, EasyPrivacy and uBlock Origin's lists: in your tabs, and
+    /// in those Agents open on this machine. On when left out.
     #[schemars(title = "Block ads and trackers", extend("x-person" = true))]
     pub blocker: Option<bool>,
     /// Whether misspelled words are underlined, in pages and in what you
@@ -147,6 +161,12 @@ pub struct Browser {
     /// The minutes after which an Agents' tab no Pane shows and no Agent
     /// called on closes.
     pub idle_minutes: u32,
+    /// Whether the Agents' tabs block ads and trackers. It is of a device's
+    /// key and a machine's, so a read of either alone would say it wrong:
+    /// the engine's own.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub agents_blocker: bool,
 }
 
 impl OneFile for BrowserSettings {
@@ -166,6 +186,7 @@ impl OneFile for BrowserSettings {
                 screenshots: Some(false),
                 sites: Some(BTreeMap::new()),
                 idle_minutes: Some(IDLE_MINUTES),
+                blocker: Some(true),
             }),
         }
     }
@@ -183,6 +204,7 @@ impl OneFile for BrowserSettings {
                     screenshots: mine.screenshots.or(base.screenshots),
                     sites: mine.sites.or(base.sites),
                     idle_minutes: mine.idle_minutes.or(base.idle_minutes),
+                    blocker: mine.blocker.or(base.blocker),
                 }),
                 (mine, base) => mine.or(base),
             },
@@ -203,6 +225,8 @@ impl OneFile for BrowserSettings {
             tools: agents.enabled.unwrap_or(true),
             screenshots: agents.screenshots.unwrap_or(false),
             idle_minutes: agents.idle_minutes.unwrap_or(IDLE_MINUTES).max(1),
+            // The Person's switch first (ADR 0132, decision 4).
+            agents_blocker: self.blocker.unwrap_or(true) && agents.blocker.unwrap_or(true),
         }
     }
 

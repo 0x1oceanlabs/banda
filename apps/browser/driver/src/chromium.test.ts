@@ -22,6 +22,7 @@ import { PassThrough } from "node:stream"
 import { setTimeout as sleep } from "node:timers/promises"
 import type { Input, ReadTab, Screenshot, Shown } from "@banda/contract/browser"
 import { DRESS } from "@banda/contract/visual"
+import { FiltersEngine } from "@ghostery/adblocker"
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest"
 import { browsers, type Calls, type Kept, type Options } from "./browsers"
 import type { Fields } from "./decode"
@@ -156,10 +157,14 @@ function sizeOf(jpeg: Buffer) {
 
 let server: Server
 let origin: string
+/** The same server as another site, `localhost`. */
+let other: string
 /** The picture `/shot.jpg` serves. */
 let shot = Buffer.alloc(0)
 let folder: string
 const drivers: Calls[] = []
+/** What reached the server of the ads page's ads and of its refusal. */
+const asked: string[] = []
 
 /** A driver of its own Chromiums, closed when its test is over. */
 const driver = (options: Partial<Options> = {}) => {
@@ -180,7 +185,11 @@ const profile = (name = "p") => ({
 
 /** The processes of the Chromium of the profile in `folder`. */
 const running = (folder: string) =>
-  execFileSync("ps", ["-eww", "-o", "pid=,args="], { encoding: "utf8" })
+  execFileSync("ps", ["-eww", "-o", "pid=,args="], {
+    encoding: "utf8",
+    // A machine many work on runs more than the 1 MiB it takes itself.
+    maxBuffer: 64 * 1024 * 1024,
+  })
     .split("\n")
     .filter((line) => line.includes(`--user-data-dir=${folder}`))
 
@@ -276,12 +285,67 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
         return response
           .setHeader("content-type", "image/png")
           .end(Buffer.alloc(17 * 1024))
+      // A page of ads and of what is no ad, all of the host `localhost`.
+      if (pathname === "/ads") {
+        return html(
+          `<title>Ads</title><img src="${other}/ad.png"><script src="${other}/ad.js"></script>
+          <script src="${other}/stood.js"></script>
+          <iframe src="${other}/widget"></iframe>
+          <a href="${other}/ad" target="_blank">Opens</a>
+          <script>fetch("${other}/refuses", { method: "DELETE" }).then(
+            () => document.body.append("was let"),
+            () => document.body.append("was refused"))
+          fetch("${other}/stood.js", { headers: { "x-a": "1" } }).then(
+            () => document.body.append("stand-in fetched"))</script>`
+        )
+      }
+      if (pathname.startsWith("/ad.") || pathname.startsWith("/refuses")) {
+        asked.push(`${request.method} ${pathname}`)
+        return response.end('document.body.append("ad ran")')
+      }
+      if (pathname === "/ad") return html("<title>Its own page</title>")
+      // A frame that asks for its own host's script, which is no ad there.
+      if (pathname === "/widget")
+        return html(
+          `<title>Widget</title>Widget <script src="/own.js"></script>`
+        )
+      if (pathname === "/own.js")
+        return response.end('document.body.append("widget ran")')
+      // A page that says itself in none of its requests, with an ad's frame.
+      if (pathname === "/quiet")
+        return html(
+          `<title>Quiet</title><meta name="referrer" content="no-referrer">
+          <iframe src="${other}/ad-frame"
+            onload="document.body.append('frame done')"></iframe>`
+        )
+      if (pathname === "/ad-frame") {
+        asked.push(pathname)
+        return html("An ad")
+      }
+      // A page whose service worker passes on what it asks for.
+      if (pathname === "/served")
+        return html(
+          `<title>Served</title>Served <script>
+          navigator.serviceWorker.oncontrollerchange = () => {
+            const script = document.createElement("script")
+            script.src = "${other}/own.js"
+            script.onerror = () => document.body.append("was blocked")
+            document.body.append(script)
+          }
+          navigator.serviceWorker.register("/worker.js")</script>`
+        )
+      if (pathname === "/worker.js")
+        return response.setHeader("content-type", "text/javascript").end(
+          `onactivate = (event) => event.waitUntil(clients.claim())
+          onfetch = (event) => event.respondWith(fetch(event.request))`
+        )
       if (pathname === "/whoami")
         return html(`cookie: ${request.headers.cookie ?? "none"}`)
       response.writeHead(404).end()
     })
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    other = origin.replace("127.0.0.1", "localhost")
   })
   afterAll(() => void server.close())
   afterEach(async () => {
@@ -291,6 +355,108 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
   // A folder of its own for each test's profiles and downloads.
   const fresh = () =>
     (folder = mkdtempSync(join(tmpdir(), "banda-browser-driver-")))
+
+  /** A driver whose blocker's lists name the ads page's ads. */
+  const blocks = () => {
+    fresh()
+    asked.length = 0
+    const engine = FiltersEngine.parse(
+      [
+        "||localhost^*/ad",
+        "||localhost^*/own.js$third-party",
+        "||localhost^*/stood.js$redirect=noop.js",
+        "||localhost^*/widget",
+        "@@||localhost^*/widget$subdocument",
+        "||localhost^*/ad-frame$subdocument,third-party",
+      ].join("\n")
+    )
+    engine.updateResources(
+      JSON.stringify({
+        redirects: [
+          {
+            name: "noop.js",
+            aliases: [],
+            body: 'document.body.append("stand-in ran")',
+            contentType: "application/javascript",
+          },
+        ],
+        scriptlets: [],
+      }),
+      "test"
+    )
+    const lists = join(folder, "blocker.bin")
+    writeFileSync(lists, engine.serialize())
+    return driver({ lists })
+  }
+  const adsPage = (calls: Calls, blocker: boolean, page = "/ads") =>
+    calls.call("open", {
+      ...profile(),
+      url: origin + page,
+      by,
+      blocker,
+    }) as Promise<Shown>
+  const says = (calls: Calls, tab: number, text: string) =>
+    calls.call("wait_for", { tab, text, by })
+
+  test("a profile that blocks fails what the lists name and no more, and loads it once it does not", async () => {
+    const calls = blocks()
+    // Two at once, as the first starts the Chromium: both block.
+    const [one, two] = await Promise.all([
+      adsPage(calls, true),
+      adsPage(calls, true),
+    ])
+    for (const { tab } of [one, two]) {
+      // The site refuses the page's DELETE itself: it is never sent.
+      await says(calls, tab, "was refused")
+      // The frame's script is its own host's, no third party's.
+      const errors: string[] = []
+      let tree = ""
+      await until(async () => {
+        const shown = await snapshot(calls, tab)
+        errors.push(...shown.errors)
+        return (tree = shown.tree).includes("widget ran")
+      })
+      expect(tree).toContain("stand-in ran")
+      expect(tree).toContain("stand-in fetched")
+      expect(tree).not.toContain("ad ran")
+      expect(errors.join()).toContain("An ad blocker stopped requests")
+      expect(errors.join()).not.toContain("ERR_BLOCKED")
+    }
+    expect(asked).toEqual(["OPTIONS /refuses", "OPTIONS /refuses"])
+    // The same profile, the key turned off: its next tab loads them.
+    const shown = await adsPage(calls, false)
+    await says(calls, shown.tab, "ad ran")
+    expect(asked).toContain("GET /ad.png")
+    expect(asked).toContain("GET /ad.js")
+  })
+
+  test("what a page's service worker asks for in its place is judged as the page's", async () => {
+    const calls = blocks()
+    const { tab } = await adsPage(calls, true, "/served")
+    await says(calls, tab, "was blocked")
+  })
+
+  test("a page that sends no referrer is the one that asks for its frames", async () => {
+    const calls = blocks()
+    // A blank tab beside it says nothing of who asks.
+    await calls.call("open", { ...profile(), by, blocker: true })
+    const { tab } = await adsPage(calls, true, "/quiet")
+    await says(calls, tab, "frame done")
+    expect(asked).toEqual([])
+  })
+
+  test("a page that blocks opens another at an address the lists name, and it loads", async () => {
+    const calls = blocks()
+    const { tab } = await adsPage(calls, true)
+    const { tree } = await snapshot(calls, tab)
+    await act(calls, tab, { action: "click", ref: refOf(tree, "Opens") })
+    await until(async () => {
+      const tabs = (await calls.call("tabs", {
+        profile: profile().profile,
+      })) as { title: string }[]
+      return tabs.some(({ title }) => title === "Its own page")
+    })
+  })
 
   test("a tab opens with the first id, is read with refs, and the next id follows", async () => {
     fresh()
@@ -1142,7 +1308,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await calls.call("navigate", { tab, to: `${origin}/next`, by })
     await calls.call("navigate", {
       tab,
-      to: `${origin.replace("127.0.0.1", "localhost")}/layout`,
+      to: `${other}/layout`,
       by,
     })
     await laidOut(calls, tab, "wide 390 high 844 ratio 2.27 touch")

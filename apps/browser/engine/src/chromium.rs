@@ -212,6 +212,14 @@ impl Chromium {
         }
     }
 
+    /// The file the driver keeps its blocker's lists in, beside the
+    /// Chromium it fetched: none for one given, which is not this one's.
+    pub(crate) fn lists(&self) -> Option<PathBuf> {
+        self.given
+            .is_none()
+            .then(|| self.folder.join("blocker.bin"))
+    }
+
     /// On a system whose guard of user namespaces is `apparmor`: a test's.
     pub fn guarded_by(self, apparmor: AppArmor) -> Chromium {
         Chromium { apparmor, ..self }

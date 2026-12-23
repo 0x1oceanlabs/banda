@@ -6,6 +6,9 @@ settings:
 
 catalogs:
   default:
+    '@ghostery/adblocker':
+      specifier: 2.20.3
+      version: 2.20.3
     '@ghostery/adblocker-electron':
       specifier: 2.20.3
       version: 2.20.3
@@ -164,6 +167,9 @@ importers:
       '@banda/contract':
         specifier: workspace:*
         version: link:../../../sdk/contract
+      '@ghostery/adblocker':
+        specifier: 'catalog:'
+        version: 2.20.3
       playwright-core:
         specifier: 'catalog:'
         version: 1.64.1

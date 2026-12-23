@@ -280,9 +280,11 @@ impl Machine {
         {
             return Err(self.asks.ask_setup(call, thread, &setups).await?);
         }
+        let lists = chromium.lists();
         let chromium = chromium.ready()?;
         let (first, keeps) = self.tabs.begin();
-        let driver = Driver::start(node, &program, &chromium, first, keeps).map_err(|error| {
+        let start = Driver::start(node, &program, &chromium, lists.as_deref(), first, keeps);
+        let driver = start.map_err(|error| {
             Refusal::app_unavailable(format!(
                 "Banda's browser for Agents did not start: {error}."
             ))
@@ -371,6 +373,7 @@ impl Machine {
             "profile": profile_of(call.project()).to_string_lossy(),
             "downloads": downloads_of(call).to_string_lossy(),
             "project": call.project().id().to_string(),
+            "blocker": self.settings().agents_blocker,
         });
         named(&mut params, by);
         if let (Some(url), None) = (&open.url, &unsaid) {

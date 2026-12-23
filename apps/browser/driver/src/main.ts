@@ -2,6 +2,7 @@
  * The driver as the engine starts it (ADR 0132, decision 3):
  *
  *   node browser-driver.mjs --chromium <chrome-headless-shell> [--first-tab <n>]
+ *     [--lists <file>]
  *
  * Requests come on its input and answers go to its output, a line each
  * (lines.ts); what it has to say besides goes to its errors. It ends
@@ -14,7 +15,7 @@ import { serve } from "./lines"
 
 const usage = () => {
   console.error(
-    "browser-driver --chromium <chrome-headless-shell> [--first-tab <n>]"
+    "browser-driver --chromium <chrome-headless-shell> [--first-tab <n>] [--lists <file>]"
   )
   process.exit(2)
 }
@@ -25,6 +26,7 @@ const { values } = (() => {
       options: {
         chromium: { type: "string" },
         "first-tab": { type: "string", default: "1" },
+        lists: { type: "string" },
       },
     })
   } catch {
@@ -37,7 +39,7 @@ if (!values.chromium || !Number.isSafeInteger(firstTab) || firstTab < 1) usage()
 await serve(
   process.stdin,
   process.stdout,
-  browsers({ chromium: values.chromium!, firstTab })
+  browsers({ chromium: values.chromium!, firstTab, lists: values.lists })
 )
 // Its last answers are written before it goes.
 process.stdout.write("", () => process.exit(0))
