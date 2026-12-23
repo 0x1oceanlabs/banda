@@ -48,7 +48,7 @@ import { limitsAcross, type LimitsReading, type Seen } from "./readings"
 import {
   type Counted,
   COST,
-  coloursOf,
+  colourOf,
   daysOf,
   distinct,
   dollars,
@@ -208,7 +208,6 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   if (!share) return <>{followed}</>
   const words = tooltipOf(limits, now)
   const groups = limitGroups(undefined, limits, now)
-  const colours = coloursOf(groups.map((g) => g.id))
   const week = used?.week && distinct(used.week.rows)
   const spent = (id: string) => {
     // With one machine its rows keep the IDs of the machine.
@@ -268,80 +267,85 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
           />
         )}
       </PopoverTrigger>
-      <PopoverContent className="max-h-[min(36rem,80vh)] w-[min(340px,calc(100vw-2rem))] gap-0 overflow-y-auto p-0">
+      <PopoverContent className="max-h-[min(36rem,80vh)] w-[min(340px,calc(100vw-2rem))] gap-0 p-0">
         <PopoverTitle className="sr-only">Usage limits</PopoverTitle>
-        {groups.map((group, at) => (
-          <section
-            key={group.id}
-            aria-label={group.title}
-            className="border-t border-border px-4 py-3 first-of-type:border-t-0"
-          >
-            <h3 className="mb-1 flex items-baseline gap-2">
-              <Dot colour={colours[at]!} />
-              <span className="truncate font-medium">{group.title}</span>
-              <span className="truncate text-meta text-muted-foreground">
-                {group.plan}
-              </span>
-              <span className="ml-auto shrink-0 text-meta text-muted-foreground">
-                {group.window}
-              </span>
-            </h3>
-            {group.accounts.map((entry) => {
-              const [machine, local] = ofId(entry.id)
-              const other = machines.find((m) => m.name === machine)
-              const away = other ? other.away : hereAway
-              const out =
-                !!entry.limits?.windows.length &&
-                fullestOf(entry.limits, now) >= 100
-              const total = spent(entry.id)
-              return (
-                <Fragment key={entry.id}>
-                  <AccountLine
-                    entry={entry}
-                    group={group}
-                    machines={machines.length ? all.origins.get(entry.id) : []}
-                    twice={
-                      group.accounts.filter((a) => a.name === entry.name)
-                        .length > 1
-                    }
-                    away={away}
-                    now={now}
-                    warn={all.warnings.get(entry.id) ?? warn}
-                    more={
-                      <>
-                        {!!total?.requests && (
-                          <Fact name="Last 7 days">
-                            {dollars(total.cost_usd)}
-                          </Fact>
-                        )}
-                        {away && (
-                          <Fact name="Machine away">
-                            {other?.asOf === undefined
-                              ? "last known limits"
-                              : `as of ${clock(other.asOf, now)}`}
-                          </Fact>
-                        )}
-                      </>
-                    }
-                  />
-                  {/* What waits on it is this machine's to move. */}
-                  {out &&
-                    !other &&
-                    !hereAway &&
-                    fills.map(({ id, Fill }) => (
-                      <Fill
-                        key={id}
-                        engine={engine}
-                        account={local}
-                        limits={live.view.limits}
-                        now={now}
-                      />
-                    ))}
-                </Fragment>
-              )
-            })}
-          </section>
-        ))}
+        {/* The sums and the way to the page stay in sight. */}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {groups.map((group) => (
+            <section
+              key={group.id}
+              aria-label={group.title}
+              className="border-t border-border px-4 py-3 first-of-type:border-t-0"
+            >
+              <h3 className="mb-1 flex items-baseline gap-2">
+                <Dot colour={colourOf(group.id)} />
+                <span className="truncate font-medium">{group.title}</span>
+                <span className="truncate text-meta text-muted-foreground">
+                  {group.plan}
+                </span>
+                <span className="ml-auto shrink-0 text-meta text-muted-foreground">
+                  {group.window}
+                </span>
+              </h3>
+              {group.accounts.map((entry) => {
+                const [machine, local] = ofId(entry.id)
+                const other = machines.find((m) => m.name === machine)
+                const away = other ? other.away : hereAway
+                const out =
+                  !!entry.limits?.windows.length &&
+                  fullestOf(entry.limits, now) >= 100
+                const total = spent(entry.id)
+                return (
+                  <Fragment key={entry.id}>
+                    <AccountLine
+                      entry={entry}
+                      group={group}
+                      machines={
+                        machines.length ? all.origins.get(entry.id) : []
+                      }
+                      twice={
+                        group.accounts.filter((a) => a.name === entry.name)
+                          .length > 1
+                      }
+                      away={away}
+                      now={now}
+                      warn={all.warnings.get(entry.id) ?? warn}
+                      more={
+                        <>
+                          {!!total?.requests && (
+                            <Fact name="Last 7 days">
+                              {dollars(total.cost_usd)}
+                            </Fact>
+                          )}
+                          {away && (
+                            <Fact name="Machine away">
+                              {other?.asOf === undefined
+                                ? "last known limits"
+                                : `as of ${clock(other.asOf, now)}`}
+                            </Fact>
+                          )}
+                        </>
+                      }
+                    />
+                    {/* What waits on it is this machine's to move. */}
+                    {out &&
+                      !other &&
+                      !hereAway &&
+                      fills.map(({ id, Fill }) => (
+                        <Fill
+                          key={id}
+                          engine={engine}
+                          account={local}
+                          limits={live.view.limits}
+                          now={now}
+                        />
+                      ))}
+                  </Fragment>
+                )
+              })}
+            </section>
+          ))}
+        </div>
         {error && (
           <p
             role="alert"

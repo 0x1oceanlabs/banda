@@ -239,11 +239,11 @@ export function spanOf(
     : { since, until: now }
 }
 
-/** Dollars, to the cent below 10. */
+/** Dollars, to the cent below 10, and nothing is `$0`. */
 export function dollars(value: number): string {
   if (value > 0 && value < 0.005) return "<$0.01"
   if (value >= 1000) return `$${Math.round(value).toLocaleString("en")}`
-  return `$${value.toFixed(value < 10 ? 2 : 0)}`
+  return `$${value.toFixed(value && value < 10 ? 2 : 0)}`
 }
 
 /** A count of tokens in short: `840`, `12k`, `3.4M`, `1.2B`. */
@@ -337,14 +337,15 @@ export type Section = Omit<Group, "accounts"> & {
   amount?: string
 }
 
-/** The chart's colour of each Harness: Claude's own, then the charts'. */
-export function coloursOf(ids: readonly string[]): string[] {
-  let next = 0
-  return ids.map((id) =>
-    id === "claude"
-      ? "var(--account-claude)"
-      : `var(--chart-${(next++ % 6) + 1})`
-  )
+/** The colour of a Harness, the same on the page and in the bar's popover
+ * whichever others stand beside it. One Banda does not count is grey. */
+export const colourOf = (id: string): string =>
+  COLOURS[id] ?? "var(--muted-foreground)"
+const COLOURS: Record<string, string> = {
+  claude: "var(--account-claude)",
+  codex: "var(--chart-1)",
+  antigravity: "var(--chart-2)",
+  grok: "var(--chart-3)",
 }
 
 /** One entry of the accounts that spent and no section has. */
@@ -404,8 +405,7 @@ export function pageOf(
   }
 
   const section = new Map<string, string>()
-  const colours = coloursOf(all.map((g) => g.id))
-  const sections = all.map((group, at): Section => {
+  const every = all.map((group): Section => {
     const lines = group.accounts.map((entry): Line => {
       const ids = new Set(idsOf(entry.id))
       for (const id of ids) section.set(id, group.id)
@@ -428,12 +428,17 @@ export function pageOf(
     const sum = totalOf(its)
     return {
       ...group,
-      colour: colours[at]!,
+      colour: colourOf(group.id),
       lines,
       ...(outside.requests && { outside: say(outside, measure(outside)) }),
       ...(sum.requests && { amount: say(sum, measure(sum)) }),
     }
   })
+  // One with no limit and no count has nothing to say: last.
+  const says = (s: Section) =>
+    s.amount !== undefined ||
+    s.lines.some(({ entry }) => entry.limits?.windows.length)
+  const sections = [...every.filter(says), ...every.filter((s) => !says(s))]
   const series = sections.flatMap(({ id, title, colour, amount }, at) =>
     amount === undefined || amount === "Unpriced"
       ? []
@@ -547,13 +552,13 @@ export function lastDayWords(usage: Counted | undefined): string | undefined {
   if (!usage?.reading) return undefined
   const tokens = TOKENS(usage.total)
   if (!tokens) return undefined
-  const cost = unpriced(usage.total)
-    ? "Unpriced"
+  const spent = unpriced(usage.total)
+    ? `${count(tokens)} ${unit(tokens, "token")}, unpriced`
     : dollars(usage.total.cost_usd)
   const partial =
     usage.counting ||
     !!usage.missing?.length ||
     usage.reads.some(incomplete) ||
     (usage.total.unpriced > 0 && !unpriced(usage.total))
-  return `Last 24h · ${count(tokens)} ${unit(tokens, "token")} · ${cost}${partial ? " · Partial" : ""}`
+  return `Last 24h · ${spent}${partial ? " · Partial" : ""}`
 }

@@ -86,8 +86,8 @@ const BEYOND = [
   "platform/apps/pane/src/ChartNode.tsx: recharts",
   // A test draws a tree to text, as the page's tests do.
   "platform/apps/pane/src/TreeView.test.tsx: react-dom/server",
-  // The spend chart's marks, as the App's chart above.
-  "platform/harnesses/pane/src/Spend.tsx: recharts",
+  // The Usage chart's marks, as the App's chart above.
+  "platform/harnesses/pane/src/DaysChart.tsx: recharts",
 ]
 
 test("every Pane imports only the API, the core, client/ui and React, but the listed", () => {

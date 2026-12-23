@@ -76,7 +76,7 @@ export function AccountLine({
         aria-label={name}
         className="flex min-h-8 cursor-pointer list-none items-center gap-2.5 rounded-control px-2 py-1 tabular-nums hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
-        <span className="w-18 shrink-0 @md/usage:w-28">
+        <span className="w-20 shrink-0 @md/usage:w-28">
           <span className="block truncate" title={name}>
             {name}
           </span>
