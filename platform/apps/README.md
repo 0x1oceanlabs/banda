@@ -173,7 +173,9 @@ this machine (ADR 0126).
   an install over the App holds it (`engine/src/fits.rs`): one that lost
   a field, gave one a wider or another type, or let one be left out that
   was `required`, is refused, and so is a major that fell. `apps.look`
-  says the same. An App removed first is compared with nothing. One command of an App runs in a
+  says the same. An earlier `version` of the App is let, so a Person goes
+  back from one that is broken. An App removed first is compared with
+  nothing, nor is an event the App installed before had ceased to publish. One command of an App runs in a
   Project at a time, from its call to its commit, so what it read is
   still so as its writes land. A call that answers a write is refused.
 - **What goes wrong stays in the App**, and the refusal says how far the

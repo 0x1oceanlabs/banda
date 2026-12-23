@@ -1709,6 +1709,9 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     assert!(!started_there.is_empty());
     let same = followed(&["--module", "agents", "--kind", "thread.started"]);
     assert_eq!(started_there, same);
+    // A filter given empty is none: nothing is passed over unsaid.
+    let blank = json!({ "after": 0, "limit": 2, "app": "", "subject": "", "kinds": [] });
+    assert_eq!(page(blank).0, paged[..2]);
     // With no place it reads nothing, and says where the log stands.
     let (nothing, now, more) = page(json!({}));
     assert!(nothing.is_empty() && !more && now >= at, "{now}, {at}");

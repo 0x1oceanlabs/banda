@@ -223,8 +223,13 @@ async fn an_event_that_was_published_only_gains_within_its_major() {
     let fell = refused(event(1, true, both)).await;
     assert!(fell.contains("moved: its major was 2 and is 1"), "{fell}");
     // Another major says what it likes.
-    says(event(3, true, city));
+    says(event(3, true, city.clone()));
     install().await.unwrap();
+    // And a version from before says what it said: its Person goes back
+    // from one that is broken, and keeps its settings.
+    write_app(&folder, "0.0.9");
+    says(event(2, true, city));
+    assert_eq!(install().await.unwrap()["version"], "0.0.9");
 }
 
 #[tokio::test]

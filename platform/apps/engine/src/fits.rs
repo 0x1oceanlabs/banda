@@ -53,11 +53,14 @@ impl Apps {
 
     /// The App installed here that `app` would take the place of, if any;
     /// refused where `app` does not fit beside what runs ([`Apps::fits`]),
-    /// or says less than that one published ([`keeps`]).
+    /// or says less than that one published ([`keeps`]). One put back to an
+    /// earlier version says what that version said.
     pub(crate) fn replaces(&self, app: &Folder) -> Result<Option<Kept>, Refusal> {
         self.fits(app, &[])?;
         let before = self.installed.get(&app.id).ok();
-        if let Some(before) = &before {
+        if let Some(before) = &before
+            && !goes_back(&before.app.version, &app.version)
+        {
             keeps(&before.app, app)?;
         }
         Ok(before)
@@ -67,7 +70,7 @@ impl Apps {
 /// Refuses `now`, to be installed in the place of `before`, where an event
 /// `before` published would say less under the same major: whoever reads it
 /// was told that within a major a payload only gains fields. One it says
-/// no more, or publishes no more, breaks no payload.
+/// no more, or publishes no more, ends that promise in the open.
 pub(crate) fn keeps(before: &Folder, now: &Folder) -> Result<(), Refusal> {
     for was in before.events.iter().filter(|event| event.published) {
         let Some(event) = now.event(&was.name) else {
@@ -90,6 +93,22 @@ pub(crate) fn keeps(before: &Folder, now: &Folder) -> Result<(), Refusal> {
         }
     }
     Ok(())
+}
+
+/// Whether the version `now` is an earlier one than `was`, each read as
+/// numbers with dots between; not known of any other.
+fn goes_back(was: &str, now: &str) -> bool {
+    let numbers = |version: &str| {
+        let numbers: Result<Vec<u64>, _> = version.split('.').map(str::parse).collect();
+        let mut numbers = numbers.ok()?;
+        while numbers.last() == Some(&0) {
+            numbers.pop();
+        }
+        Some(numbers)
+    };
+    numbers(was)
+        .zip(numbers(now))
+        .is_some_and(|(was, now)| now < was)
 }
 
 /// Whether all that fits the schema `now` has what one who read `was`
@@ -148,11 +167,26 @@ fn names<'a>(schema: &'a Value, key: &str) -> Vec<&'a str> {
 
 #[cfg(test)]
 mod tests {
-    use super::says_as_much;
+    use super::{goes_back, says_as_much};
     use serde_json::{Value, json};
 
     fn object(properties: Value, required: Value) -> Value {
         json!({ "type": "object", "properties": properties, "required": required })
+    }
+
+    #[test]
+    fn a_version_goes_back_by_its_numbers() {
+        for (was, now) in [("1.1", "1.0"), ("1.10.0", "1.9.3"), ("2", "1.9")] {
+            assert!(goes_back(was, now), "{was} to {now}");
+        }
+        for (was, now) in [
+            ("1.0", "1.0.0"),
+            ("1.0.0", "1.0"),
+            ("1.9", "1.10"),
+            ("1.1", "1.0-beta"),
+        ] {
+            assert!(!goes_back(was, now), "{was} to {now}");
+        }
     }
 
     #[test]
