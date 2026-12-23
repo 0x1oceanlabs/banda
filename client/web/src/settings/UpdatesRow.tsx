@@ -22,7 +22,7 @@ import { MINUTE } from "@banda/ui/lib/words"
 import type { Named } from "@banda/contract/machines"
 import { useHeard } from "../bar/update/heard"
 import { rowOf, TAKES } from "../bar/update/machines"
-import { stopWords, useUpdateThere } from "../bar/update/Update"
+import { StopButton, useUpdateThere } from "../bar/update/Update"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { withRefused } from "./machine-settings"
 
@@ -93,14 +93,12 @@ export function UpdatesRow({
           </Button>
         )}
         {row.act === "stop" && live && (
-          <Button
+          <StopButton
+            rows={[{ row }]}
             variant="outline"
             size="sm"
-            title={stopWords([{ row }]).about}
-            onClick={() => restart.stop(machine, row)}
-          >
-            {stopWords([{ row }]).name}
-          </Button>
+            onStop={() => restart.stop(machine, row)}
+          />
         )}
         {refused ? (
           <span className="text-meta text-muted-foreground">

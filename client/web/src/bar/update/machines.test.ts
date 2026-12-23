@@ -412,7 +412,12 @@ describe("this machine's row holds this window's app, as its engine says it", ()
       act: "update",
       say: "Updates once 1 Agent finishes",
     })
-    // The app alone restarts beside an engine that goes on: none waits.
+    // Beside an engine that goes on, the app waits for no one.
+    const beside = with_(ready, { ...copy, waits: { ...waits, turns: 2 } })
+    expect(
+      headOf([{ machine: beside, row: rowOf(beside, now, 2) }], ready, now).say
+    ).toBe("This window restarts now, the rest once 2 Agents finish")
+    // The app alone restarts: none waits.
     expect(rowOf(with_(ready), now, 1).turns).toBeUndefined()
   })
 })
@@ -487,6 +492,11 @@ describe("the head: one line and one button over every machine", () => {
       say: "Updates arc",
       on: [arc],
     })
+    // Opened to update one, it is that one's.
+    expect(headOf([arc, mac], app, now, false, "mac")).toMatchObject({
+      say: "Updates mac",
+      on: [mac],
+    })
   })
 
   it("one that failed keeps no Update from the others, and is said once they are done", () => {
@@ -528,6 +538,17 @@ describe("the head: one line and one button over every machine", () => {
     })
   })
 
+  it("a command of brew's keeps no button from the other machines", () => {
+    const out: AppUpdate = { ...ready, phase: "out", command: "brew upgrade" }
+    const here = listed({ host: undefined, said: said({ app: out }) })
+    expect(headOf([here, waiting], out, now)).toMatchObject({ act: "stop" })
+    expect(headOf([here, failing], out, now)).toMatchObject({ act: "retry" })
+    expect(headOf([here, ok], out, now)).toMatchObject({
+      act: "copy",
+      command: "brew upgrade",
+    })
+  })
+
   it("a terminal that closes with the Agents is said", () => {
     const both = listed({
       said: said({
@@ -540,6 +561,12 @@ describe("the head: one line and one button over every machine", () => {
       act: "stop",
     })
     expect(terminalsOf([both])).toBe(1)
+    // The Person's own Update waits for no terminal, and still closes it.
+    const held = listed({ said: { ...both.machine.said!, held: true } })
+    expect(headOf([held], app, now).say).toBe(
+      "Updates by itself once it finishes"
+    )
+    expect(terminalsOf([held])).toBe(1)
   })
 
   it("one that has just started on the newest another found is up to date", () => {

@@ -33,6 +33,7 @@ import { kept } from "@banda/ui/lib/kept"
 import { cn } from "@banda/ui/lib/utils"
 import { MINUTE } from "@banda/ui/lib/words"
 import {
+  type ComponentProps,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -87,7 +88,8 @@ const UPDATES_IN = 2 * MINUTE
 /** What the Person's Update did on a machine, until its row says the
  * rest by itself: it could not (`trouble`, as the program said it), or
  * it updates to `to` since `busy`. */
-type Acted = { trouble: string } | { busy: number; to?: string }
+type Acted =
+  { trouble: string } | { busy: number; to?: string; stops?: boolean }
 
 /** `row` as it stands at `now` since the Person acted on its machine.
  * An Update said of another version than the row's is over. */
@@ -102,7 +104,8 @@ function actedRow(row: Row, acted: Acted | undefined, now: number): Row {
     act: "retry",
   })
   if ("trouble" in acted) return failed(acted.trouble)
-  if (row.kind !== "ready" || row.to !== acted.to) return row
+  const asked = row.kind === "ready" || (acted.stops && row.kind === "waits")
+  if (!asked || row.to !== acted.to) return row
   if (now - acted.busy > UPDATES_IN) return failed("Updating took too long.")
   return updatingRow(row)
 }
@@ -200,11 +203,11 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
     ).finally(() => setChecking(false))
   }
   const asked = useEffectEvent(checkAll)
-  const head = headOf(rows, app, now, checking)
   const [open, setOpen] = useState(false)
   const { opened } = useKeptUpdates()
   // The machine the sidebar opened it at.
   const [lit, setLit] = useState<string>()
+  const head = headOf(rows, app, now, checking, lit)
   useEffect(
     () =>
       opened.subscribe(() => {
@@ -405,12 +408,6 @@ function Foot({
 }) {
   const { act, command } = head
   const [copied, copy] = useCopied()
-  // Stop comes where Update was: the second click of a double one stops
-  // no Agent.
-  const since = useRef(0)
-  useEffect(() => {
-    since.current = performance.now()
-  }, [act])
   if (head.look === "downloading" || head.look === "updating")
     return (
       <div className="flex h-8 items-center">
@@ -436,46 +433,77 @@ function Foot({
         </div>
       </div>
     )
-  const stop = stopWords(head.on)
+  if (act === "stop")
+    return (
+      <StopButton
+        ref={button}
+        rows={head.on}
+        variant="secondary"
+        className="w-full"
+        onStop={acts.stop}
+      />
+    )
   return (
     <Button
       ref={button}
       variant={act === "update" || act === "copy" ? "default" : "secondary"}
       className="w-full"
       disabled={act === undefined}
-      title={act === "stop" ? stop.about : undefined}
       onClick={() => {
-        if (act === "stop" && performance.now() - since.current < STOPS_AFTER)
-          return
         if (act === "copy") copy(command ?? "")
         else if (act) acts[act]()
       }}
     >
       {act === "update"
         ? "Update"
-        : act === "stop"
-          ? stop.name
-          : act === "retry"
-            ? "Try again"
-            : act === "copy"
-              ? copied
-                ? "Copied"
-                : "Copy command"
-              : act === "check"
-                ? "Check now"
-                : "Checking…"}
+        : act === "retry"
+          ? "Try again"
+          : act === "copy"
+            ? copied
+              ? "Copied"
+              : "Copy command"
+            : act === "check"
+              ? "Check now"
+              : "Checking…"}
     </Button>
   )
 }
 
-/** The words of the button that stops the Agents `rows` wait for. */
-export function stopWords(rows: readonly { row: Row }[]) {
+/** Stops the Agents `rows` wait for, and updates. It comes where Update
+ * was, so it takes no click at first: the second of a double one stops
+ * no Agent. */
+export function StopButton({
+  rows,
+  onStop,
+  ...button
+}: {
+  rows: readonly { row: Row }[]
+  onStop: () => void
+} & Pick<
+  ComponentProps<typeof Button>,
+  "ref" | "variant" | "size" | "className"
+>) {
+  const came = useRef(Infinity)
+  useEffect(() => {
+    came.current = performance.now()
+  }, [])
   const one = turnsOf(rows) === 1
   const open = terminalsOf(rows)
-  return {
-    name: `Stop ${one ? "it" : "them"} and update`,
-    about: `${open > 0 ? `Closes ${open === 1 ? "a terminal" : `${open} terminals`} there too. ` : ""}Banda goes on with ${one ? "its turn" : "their turns"} once it updated`,
-  }
+  const closes =
+    open > 0
+      ? `Closes ${open === 1 ? "a terminal" : `${open} terminals`} too. `
+      : ""
+  return (
+    <Button
+      {...button}
+      title={`${closes}Banda goes on with ${one ? "its turn" : "their turns"} once it updated`}
+      onClick={() => {
+        if (performance.now() - came.current > STOPS_AFTER) onStop()
+      }}
+    >
+      Stop {one ? "it" : "them"} and update
+    </Button>
+  )
 }
 
 /** A machine's row: its name and one mark, whose hover says why. */
@@ -555,7 +583,7 @@ export function useUpdateThere(
     row: Row,
     how: { force?: boolean; wait?: boolean }
   ) => {
-    tell(machine, { busy: Date.now(), to: row.to })
+    tell(machine, { busy: Date.now(), to: row.to, stops: how.force })
     void engineFor(machine.host)
       .call("updates.restart", how)
       .then(
