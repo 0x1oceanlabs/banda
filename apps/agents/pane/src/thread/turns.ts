@@ -1,4 +1,5 @@
-import type { Can } from "@banda/contract/agents"
+import { type Engine, newId, PING, type ProjectId } from "@banda/contract"
+import type { Can, TurnId } from "@banda/contract/agents"
 import { atWork } from "./facts"
 import type { ThreadState } from "./state"
 
@@ -64,3 +65,18 @@ export const NOTHING: Can = {
   fork: false,
   rewind: false,
 }
+
+/** How long a Stop may take to its machine, in ms, 45 s: as long as the
+ * window may take to call a silent machine away, two pings unanswered, and
+ * longer than another command there may hold it up, 30 s. */
+const STOP_WITHIN = 3 * PING.every
+
+/**
+ * Stops a turn on its machine. One held on a road gone silent does nothing
+ * there once its time is past (#4764): by then the Person may have heard
+ * that it may not have gone, and want the turn to go on.
+ */
+export const stopTurn = (engine: Engine, turn: TurnId, project?: ProjectId) =>
+  engine.commandAt("agents.stop", { turn }, project, newId(), {
+    within: STOP_WITHIN,
+  })

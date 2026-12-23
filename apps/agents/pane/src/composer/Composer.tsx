@@ -165,7 +165,8 @@ export function Composer({
   /** Sends the text and the images, into the turn that runs if `steer`;
    * resolves whether it went. */
   onSend: (text: string, images: Image[], steer: boolean) => Promise<boolean>
-  onStop: (turn: TurnView) => void
+  /** Says whether the Stop went through. */
+  onStop: (turn: TurnView) => Promise<boolean>
   /** Escape stops the running turn unless a suggestion list takes it. */
   escStops: boolean
   /** Pastes what the clipboard holds into the focused field, or its text
@@ -320,7 +321,11 @@ export function Composer({
         pressed?.stopPropagation()
         if (!pressed?.repeat && stopped.current !== runs.id) {
           stopped.current = runs.id
-          onStop(runs)
+          // One that failed may be asked again.
+          void onStop(runs).then((done) => {
+            if (!done && stopped.current === runs.id)
+              stopped.current = undefined
+          })
         }
         return true
       },

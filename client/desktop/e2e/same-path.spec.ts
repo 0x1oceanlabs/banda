@@ -214,7 +214,8 @@ test("arc in a black hole: Stop sent into it waits for no answer, then says what
   arc!.blackhole(true)
   await expect.poll(() => arc!.applies()?.hole).toBe(true)
   const since = arc!.asked().length
-  await stop.click()
+  await composer.press("Escape")
+  const pressed = Date.now()
   // For a while the window cannot tell: no word of Stop, and arc not
   // away, as a reset would have it at once.
   await page.waitForTimeout(1_500)
@@ -242,21 +243,22 @@ test("arc in a black hole: Stop sent into it waits for no answer, then says what
   await expect(refused).toHaveCount(before + 1, { timeout: 2_000 })
   await expect(stop).toBeEnabled()
 
+  // A tab's own socket to arc's door keeps what went into the hole, and it
+  // lands once out: arc refuses it there, once its 45 s are past (#4764).
+  if (atDoor())
+    await page.waitForTimeout(Math.max(0, pressed + 46_000 - Date.now()))
   // Out of the hole, and heard again: what went into it, and what was
   // refused, never lands there by itself.
   arc!.blackhole(false)
   await expect(dotOf(page)).toHaveAttribute("data-standing", "live", {
     timeout: 90_000,
   })
-  // A tab's own socket to arc's door keeps what went into the hole, as a
-  // link does, and it may land once out: whether it should waits (#4764).
-  if (!atDoor()) {
-    for (const until = Date.now() + 5_000; Date.now() < until;) {
-      runs()
-      await page.waitForTimeout(250)
-    }
+  for (const until = Date.now() + 5_000; Date.now() < until;) {
+    runs()
+    await page.waitForTimeout(250)
   }
-  if (arc!.states(project)[0]?.[1] === "running") await stop.click()
+  // Esc failed before, and may ask again.
+  await composer.press("Escape")
   await expect.poll(() => arc!.states(project)).toEqual([[TITLE, "stopped"]])
 })
 

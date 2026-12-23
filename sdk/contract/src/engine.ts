@@ -392,6 +392,8 @@ export class Engine {
       command?: CommandId
       once?: boolean
       notAfter?: number
+      /** As `notAfter`, but only once the host's clock is known. */
+      until?: number
       ahead?: number
       sent?: () => void
       /** Asked before an act, as part of it. */
@@ -411,7 +413,10 @@ export class Engine {
       : act || once
         ? "act"
         : "read"
-    await this.#ready(going)
+    await this.#ready(going, options.until)
+    // A machine that slept wakes past it.
+    if (options.until !== undefined && Date.now() >= options.until)
+      throw this.#gone(false)
     const lacking = await this.#needs.of(method, params)
     if (lacking) throw new Refused(lacking, { unsent: true })
     // Its connection ended as it was about to go, as one asked by who
@@ -444,7 +449,10 @@ export class Engine {
       project: options.project,
       ...(options.copy !== undefined && { copy: options.copy }),
       command: options.command,
-      not_after: hostTime(options.notAfter, this.#offset ?? options.ahead),
+      not_after:
+        options.until !== undefined && this.#ahead !== undefined
+          ? hostTime(options.until, this.#ahead)
+          : hostTime(options.notAfter, this.#offset ?? options.ahead),
       params: params as JsonValue,
     })
     options.sent?.()
@@ -490,8 +498,9 @@ export class Engine {
     params: Params<M>,
     project?: ProjectId,
     command: CommandId = newId(),
-    { once = false, notAfter, ahead, copy }: CommandOptions = {}
+    { once = false, notAfter, within, ahead, copy }: CommandOptions = {}
   ): Promise<Answered<M>> {
+    const until = within === undefined ? undefined : Date.now() + within
     let went = false
     const sent = () => void (went = true)
     for (let attempt = 1; ; attempt++) {
@@ -502,6 +511,7 @@ export class Engine {
           command,
           once,
           notAfter,
+          until,
           ahead,
           sent,
         })
@@ -517,7 +527,9 @@ export class Engine {
           throw new Refused(perhaps(error.refusal))
         if (!(error instanceof Lost)) throw error
         // Stale, it does not wait to go again: an act never does.
-        if (once || this.#stale || attempt === ATTEMPTS) throw this.#gone(went)
+        const past = until !== undefined && Date.now() >= until
+        if (once || past || this.#stale || attempt === ATTEMPTS)
+          throw this.#gone(went)
       }
     }
   }
@@ -847,14 +859,19 @@ export class Engine {
    * quiet while waits `ping.within` at most, as one asking first does,
    * before it is stale.
    */
-  #opened(going: Going): Promise<void> {
+  #opened(going: Going, until?: number): Promise<void> {
     return new Promise((resolve, reject) => {
       let settled = false
       let timer: ReturnType<typeof setTimeout> | undefined
+      const late =
+        until === undefined
+          ? undefined
+          : setTimeout(() => done(this.#gone(false)), until - Date.now())
       const done = (error?: Error) => {
         if (settled) return
         settled = true
         clearTimeout(timer)
+        clearTimeout(late)
         this.#waiting.delete(done)
         queueMicrotask(() => stop())
         if (error) reject(error)
@@ -888,15 +905,24 @@ export class Engine {
    * pinged engine fails at once, unsent, while it is stale, and asks it
    * first after a quiet while (`#answering`); where the connection ends
    * before it answers, the act waits again as its machine's status says.
-   * A read only waits for the connection. Closed, nothing else goes.
+   * A read only waits for the connection. Closed, nothing else goes. It
+   * waits for the connection until `until`, if any, and fails unsent then.
    */
-  async #ready(going: Going): Promise<void> {
+  async #ready(going: Going, until?: number): Promise<void> {
     if (going === "read") return this.#opened(going)
     if (this.#closed) throw new Lost()
     if (this.#stale) throw this.#gone(false)
     do {
-      await this.#opened(going)
+      await this.#opened(going, until)
     } while (!(await this.#answering()))
+  }
+
+  /** How far the engine's clock is ahead at most, in ms, none before a
+   * `pong`: a silent road may have held the last one for long. */
+  get #ahead(): number | undefined {
+    return this.#offset === undefined
+      ? undefined
+      : this.#offset + (this.#roundTrip ?? 0) / 2
   }
 
   /** Why what is asked now cannot go, as the engine is not open: it said
@@ -1128,6 +1154,9 @@ export class Engine {
           ...(known(frame.channel) && { channel: frame.channel }),
           ...(frame.apps && { apps: frame.apps }),
         })
+        // Its clock, for an act that must land in time (`within`): it may
+        // have been set since, and the first of `#pingEach` is far off.
+        if (this.#ping && this.#status.state === "open") this.#sendPing()
         break
       case "goodbye": {
         const socket = this.#socket
@@ -1170,8 +1199,9 @@ export class Engine {
       case "pong": {
         const went = this.#pinged(frame.id)
         if (went !== undefined) {
-          this.#roundTrip = Date.now() - went
-          this.#offset = frame.time - (went + Date.now()) / 2
+          const now = Date.now()
+          this.#roundTrip = now - went
+          this.#offset = frame.time - (went + now) / 2
         }
         break
       }

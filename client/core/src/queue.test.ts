@@ -103,12 +103,10 @@ test("a message waits while arc is away and goes once it is back, by the ID it w
   const engine = hosts.engine("arc")
   await vi.advanceTimersByTimeAsync(0)
   Socket.opened[0]!.say(opened)
-  // Its pong says arc's clock is 2 s ahead.
-  await vi.advanceTimersByTimeAsync(15_000)
+  // The pong to its first ping says arc's clock is 2 s ahead.
   const ping = Socket.opened[0]!.sent.find(({ type }) => type === "ping")!
   Socket.opened[0]!.say({ type: "pong", id: ping.id, time: Date.now() + 2_000 })
   expect(engine.offset).toBe(2_000)
-  vi.setSystemTime(at1432)
   tell([away])
   const back = hearing(hosts.waiting)
 

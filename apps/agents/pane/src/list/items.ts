@@ -56,6 +56,7 @@ import { THREAD } from "../scopes"
 import { draftIn } from "../thread/ask-about"
 import { OPEN_SIDE, openSide } from "../thread/side"
 import { sidePane } from "../thread/SidePane"
+import { stopTurn } from "../thread/turns"
 import { textOf } from "./answering"
 import { markdownOf } from "./copy"
 import { busy, MOVE } from "./moving"
@@ -731,19 +732,21 @@ const move: ItemAction = {
   },
 }
 
-/** Reads the Thread whole on its host, for an act named `what` on its
+/** Reads the Thread whole on its host, for what is named `what` on its
  * turns or its items, and does `then` with it; what goes wrong, a toast
- * says. */
+ * says. Read as part of an `act` it is asked once, so nothing acts later
+ * by itself (ADR 0106, law 4). */
 function withView(
   window: WindowApi,
   at: At,
   what: string,
+  act: boolean,
   then: (engine: Engine, view: ThreadView) => unknown
 ) {
   const engine = reached(window, at, what)
   const thread = at.listed.id as ThreadId
   engine
-    ?.call("agents.task", { thread }, { project: at.project })
+    ?.call("agents.task", { thread }, { project: at.project, once: act })
     .then((view) => then(engine, view))
     .catch((error: unknown) => toast.error(problem(error, what)))
 }
@@ -763,13 +766,11 @@ const stop: ItemAction = {
   run: (window, args) => {
     const at = threadAt(window, args)
     if (!at) return
-    withView(window, at, "Stop", (engine, { turns }) => {
+    withView(window, at, "Stop", true, (engine, { turns }) => {
       const turn =
         turns.findLast((one) => one.can.stop && one.state === "running") ??
         turns.findLast((one) => one.can.stop)
-      return (
-        turn && engine.command("agents.stop", { turn: turn.id }, at.project)
-      )
+      return turn && stopTurn(engine, turn.id, at.project)
     })
   },
 }
@@ -789,7 +790,7 @@ const fork: ItemAction = {
   run: (window, args) => {
     const at = threadAt(window, args)
     if (!at) return
-    withView(window, at, "Fork", async (engine, { turns }) => {
+    withView(window, at, "Fork", true, async (engine, { turns }) => {
       const turn = turns.findLast((one) => one.can.fork)
       if (!turn) {
         toast("Nothing to fork yet", {
@@ -885,7 +886,7 @@ const copy: ItemAction = {
     const at = threadAt(window, args)
     if (!at) return
     const { listed } = at
-    withView(window, at, "Copy as Markdown", (_, view) =>
+    withView(window, at, "Copy as Markdown", false, (_, view) =>
       copyText(markdownOf(view, listed.title, listed))
     )
   },

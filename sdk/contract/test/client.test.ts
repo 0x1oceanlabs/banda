@@ -132,6 +132,96 @@ test("a command that broke off goes again with the same command ID", async () =>
   engine.close()
 })
 
+test("a command that may take so long goes with no time until a pong said the engine's clock, and never with less than it was given, however late that pong came; sent again it keeps its time, and past it does not go", async () => {
+  const engine = new Engine(address, {
+    ping: { every: 15_000, quiet: 60_000, within: 3_000 },
+  })
+  await flush()
+  const stop = (within: number, command?: string) =>
+    engine.commandAt("agents.stop", { turn: "u1" }, "project", command, {
+      within,
+    })
+  const pinged = (socket: Socket) =>
+    socket.sent.findLast(({ type }) => type === "ping")!
+  // The time it goes with, by an engine whose clock is `ahead`.
+  const given = async (socket: Socket, ahead: number) => {
+    void stop(45_000).catch(() => undefined)
+    await flush()
+    const until = socket.sent.at(-1)!.not_after as number | undefined
+    return until === undefined ? undefined : until - (Date.now() + ahead)
+  }
+  const [first] = Socket.made
+  first.welcome()
+  // Pinged as it opens, and not heard yet.
+  expect(await given(first, 0)).toBeUndefined()
+  const pong = { type: "pong", id: pinged(first).id }
+  first.say({ ...pong, time: Date.now() + 5_000 })
+  expect(await given(first, 5_000)).toBe(45_000)
+
+  // Said at once, and held by the road for 14 s on its way back.
+  await vi.advanceTimersByTimeAsync(15_000)
+  const held = { type: "pong", id: pinged(first).id, time: Date.now() + 5_000 }
+  await vi.advanceTimersByTimeAsync(14_000)
+  first.say(held)
+  expect(await given(first, 5_000)).toBe(45_000)
+
+  // The link breaks and comes back: those on their way go again at once,
+  // each until its own time, and not one that is past it.
+  const calls = (socket: Socket) =>
+    socket.sent.filter(({ type }) => type === "call")
+  const refused = expect(stop(100, "late")).rejects.toMatchObject({
+    may_have_run: true,
+  })
+  await flush()
+  const went = calls(first)
+  first.close()
+  await vi.advanceTimersByTimeAsync(250)
+  const second = Socket.made[1]
+  second.welcome()
+  await flush()
+  await refused
+  expect(calls(second).map((call) => [call.command, call.not_after])).toEqual(
+    went
+      .filter(({ command }) => command !== "late")
+      .map((call) => [call.command, expect.any(Number)])
+  )
+  // One that waits for a connection says it did not go as its time is past.
+  second.close()
+  const unsent = expect(stop(100)).rejects.toMatchObject({
+    may_have_run: false,
+  })
+  await vi.advanceTimersByTimeAsync(100)
+  await unsent
+  await vi.advanceTimersByTimeAsync(1_000)
+  const third = Socket.made.at(-1)!
+  expect(third).not.toBe(second)
+  third.welcome()
+  // The clock was set meanwhile, and the ping as it opens says so.
+  third.say({ type: "pong", id: pinged(third).id, time: Date.now() - 90_000 })
+  expect(await given(third, -90_000)).toBe(45_000)
+  engine.close()
+})
+
+test("commands asked as the connection is down go in their order, one with a time too", async () => {
+  const engine = new Engine(address)
+  const asked = [
+    engine.commandAt("agents.stop", { turn: "u1" }, "project", "stop", {
+      within: 45_000,
+    }),
+    engine.command("agents.send", { text: "hi" }, "project", "send"),
+  ]
+  for (const one of asked) one.catch(() => undefined)
+  await flush()
+  const [socket] = Socket.made
+  socket.welcome()
+  await flush()
+  expect(socket.sent.flatMap(({ command }) => command ?? [])).toEqual([
+    "stop",
+    "send",
+  ])
+  engine.close()
+})
+
 test("a command gives up after three tries, and says that it may have run, of the machine it was for, unless it never went", async () => {
   const arc = { unreachable: () => new Unreachable("arc", "arc is away") }
   for (const [options, name] of [
@@ -740,10 +830,11 @@ test("a connection that says nothing for two pings is let go and another made: s
   expect(second.sent.map((frame) => frame.method ?? frame.type)).toEqual([
     "hello",
     "subscribe",
+    "ping",
     "projects.list",
   ])
   expect(second.sent[1]).toMatchObject({ project: "project", after: 7 })
-  second.say({ type: "result", id: second.sent[2].id, ok: [] })
+  second.say({ type: "result", id: second.sent[3].id, ok: [] })
   await expect(read).resolves.toEqual([])
   engine.close()
 })
@@ -785,7 +876,8 @@ test("a read cut off as its large answer came gets twice as long the next time, 
   pong(second)
   await vi.advanceTimersByTimeAsync(4_999)
   expect([engine.stale, engine.status.state]).toEqual([true, "open"])
-  second.say({ type: "result", id: second.sent[1].id, ok: [] })
+  const asked = second.sent.find(({ method }) => method === "projects.list")!
+  second.say({ type: "result", id: asked.id, ok: [] })
   await expect(read).resolves.toEqual([])
   expect(engine.stale).toBe(false)
   // Answered, the ping behind it too, it is let go as soon as at first.
