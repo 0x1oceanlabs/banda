@@ -160,29 +160,36 @@ export const lacksIcon = (error: unknown) =>
   error.refusal.code === "invalid" &&
   error.refusal.message.includes("unknown variant")
 
+/** The words a machine refuses a member a change with (`access.rs`). */
+const ONLY_AN_ADMIN = /^(Only the owner or an admin of .+) changes this\.$/
+
 /** What Add has settled of the machine where
- * `error` kept it from writing `settled` on it, and why (`failed`). An
- * icon alone that the Person may not change there, as a member, stays the
- * machine's own and is no failure (#4078); a name two machines share is
- * said. A sign an older Banda has not is said too, the name written
- * before it standing. */
+ * `error` kept it from writing `settled` on it, and why (`failed`). What
+ * the Person may not change there, as a member, stays the machine's own
+ * and is no failure (#4078, #5179); a name two machines share is said. A
+ * sign an older Banda has not is said too, the name written before it
+ * standing. */
 export function unwritten(
   settled: Settled,
   error: unknown
 ): { settled: Settled; failed?: string } {
-  const { named, sameIcon } = settled
+  const { named, sameName, sameIcon } = settled
   if (lacksIcon(error))
     return { settled: { named, sameIcon }, failed: OLDER_ADDED }
   const failed = failedWords(error)
   if (!(error instanceof Refused && error.refusal.code === "forbidden"))
     return { settled, failed }
-  const left: Settled = {
-    named: { name: named.name, icon: sameIcon?.icon ?? named.icon },
-    ...(settled.sameName !== undefined && { sameName: settled.sameName }),
+  const own = {
+    name: sameName ?? named.name,
+    icon: sameIcon?.icon ?? named.icon,
   }
-  return left.sameName === undefined
-    ? { settled: left }
-    : { settled: left, failed }
+  return sameName === undefined
+    ? { settled: { named: own } }
+    : {
+        settled: { named: own },
+        // It says who may change its settings: here that is its name.
+        failed: failed.replace(ONLY_AN_ADMIN, "$1 can rename it."),
+      }
 }
 
 /** What Add's Connect says it will write on the new machine, a line for
@@ -210,7 +217,11 @@ export function addedWords(
     sameName !== undefined && `the name ${named.name}`,
     sameIcon !== undefined && `the ${iconWords(named.icon)} icon`,
   ].filter(Boolean)
-  if (written.length === 0) return `Added ${named.name}.`
+  // With nothing left to write, what was refused is a name both share.
+  if (written.length === 0)
+    return failed === undefined
+      ? `Added ${named.name}.`
+      : `Added ${named.name}. You have another machine by that name. ${failed}`
   if (failed !== undefined)
     return `Added ${sameName ?? named.name}, but Banda could not write ${written.join(" and ")} on it: ${failed}`
   return `Added ${named.name}. Written on it: ${written.join(" and ")}. Change it in its row.`
