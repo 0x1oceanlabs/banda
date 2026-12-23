@@ -361,7 +361,11 @@ stops naming the pass when the device comes in by its own key or its
 invitation expires, whichever comes first. Devices have priority. A
 waiting invitation needs room for its pass and for the device it lets
 in. The log says once when passes are left out. A device they are for
-pairs over the machine's tailnet.
+pairs over the machine's tailnet. Eight invitations are open at once, as
+many as the relay takes passes. Six of them at most are for members' own
+further devices, and four of one member's, so these keep neither the
+owner nor an admin who brings a Person from inviting, nor one member
+another.
 
 A member's device is named to the relay by the machine it is paired with
 alone, while it is paired there, and is in no network's log (#5168).

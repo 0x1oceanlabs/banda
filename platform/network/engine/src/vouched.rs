@@ -26,7 +26,7 @@ const MACHINES_MOST: usize = 64;
 pub(crate) const DEVICES_MOST: usize = 448;
 /// The most passes one telling names, as Banda's relay takes them, each
 /// for five minutes at most: no invitation is open for longer.
-const PASSES_MOST: usize = 8;
+pub(crate) const PASSES_MOST: usize = 8;
 const _: () = assert!(crate::INVITED_FOR <= 5 * 60 * 1000);
 
 /// A pass on the wire: its key, then the milliseconds it has left.
