@@ -143,9 +143,10 @@ export function actAs(
  *
  * - `run` goes through the router from the Pane: what does not run says
  *   why in a toast, and what does goes to the window's `run` with the
- *   Pane's Project, and the Item it shows for an act that takes one,
- *   where its args name none, so it acts on the Pane's own, not on the
- *   one in focus. One the window lacks goes to its `run`, which says so;
+ *   Pane's Project, or its machine, as Settings for arc, and the Item it
+ *   shows, each for an act that takes one, where its args name none, so it
+ *   acts on the Pane's own, not on the one in focus. One the window lacks
+ *   goes to its `run`, which says so;
  * - `runs` asks the router whether an action, or a Pane it opens, runs
  *   from it;
  * - `device` is this device, which can do what `routing` says;
@@ -162,6 +163,8 @@ export function handlesOf(
   const from: From = { pane: owner }
   const project =
     typeof owner === "object" && "project" in owner ? owner.project : undefined
+  const machine =
+    typeof owner === "object" && "machine" in owner ? owner.machine : undefined
   const subject = pane && showsOf(pane)
   const routed =
     run &&
@@ -175,6 +178,12 @@ export function handlesOf(
         act.takes("project")
       )
         own.project = project
+      if (
+        machine !== undefined &&
+        own.machine === undefined &&
+        act.takes("machine")
+      )
+        own.machine = machine
       if (subject && own.item === undefined && act.takes("item"))
         own.item = subject
       actAs(

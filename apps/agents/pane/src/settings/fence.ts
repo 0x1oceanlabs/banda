@@ -87,10 +87,10 @@ export function warns(fence: Fence | undefined): boolean {
 /**
  * The notice that Threads from before the fence now start Supervised, as
  * the notifications module tells it (ADR 0056, decision 2): its bell
- * shows it again, and Learn more leads to the Fence row. Silent, with the
- * plain edge of news that asks nothing.
+ * shows it again, and Learn more leads to the Fence row of `machine`, whose
+ * fence it is. Silent, with the plain edge of news that asks nothing.
  */
-export function noticeOf(fence: Fence): Args {
+export function noticeOf(fence: Fence, machine: string): Args {
   const reason = reasonOf(fence)
   return {
     key: "fence.supervised",
@@ -101,7 +101,7 @@ export function noticeOf(fence: Fence): Args {
       {
         label: "Learn more",
         action: "settings.open",
-        args: { link: FENCE_LINK },
+        args: { link: FENCE_LINK, machine },
       },
     ],
     silent: true,

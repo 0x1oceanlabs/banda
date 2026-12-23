@@ -60,7 +60,7 @@ export function useHeardSupervised(
     }
     if (told.read()[machine]) return
     told.put(machine, true)
-    run("notifications.tell", noticeOf(fence))
+    run("notifications.tell", noticeOf(fence, machine))
   }, [thread, machine, supervised, run])
 }
 

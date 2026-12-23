@@ -12,22 +12,29 @@ const ending = (word: Ending["word"], ends: number): Ending => ({
 })
 
 test("five days ahead it says the day, quietly, and opens the Accounts", () => {
-  const told = aheadTold(ending("ahead", Date.UTC(2026, 11, 13, 12)), NOW)
+  const told = aheadTold(ending("ahead", Date.UTC(2026, 11, 13, 12)), NOW, "m0")
   expect(told).toMatchObject({
     key: "ahead::work",
     kind: "asking",
     title: "Claude Work's sign-in ends on December 13",
     silent: true,
-    buttons: [{ action: "settings.open", args: { link: "agents" } }],
+    buttons: [
+      { action: "settings.open", args: { link: "agents", machine: "m0" } },
+    ],
   })
 })
 
 test("on its day it sounds, and says whether it has ended, and on which machine", () => {
-  const today = aheadTold(ending("today", NOW + DAY / 2), NOW, "arc")
+  const today = aheadTold(ending("today", NOW + DAY / 2), NOW, "m1", "arc")
   expect(today.title).toBe("Claude Work's sign-in on arc ends today")
   expect(today.key).toBe("ahead:arc:work")
   expect(today.silent).toBeUndefined()
-  expect(aheadTold(ending("today", NOW - 1), NOW).title).toBe(
+  // Its button opens that machine's Accounts, whatever Pane is in front
+  // (#5288).
+  expect(today.buttons).toMatchObject([
+    { args: { link: "agents", machine: "m1" } },
+  ])
+  expect(aheadTold(ending("today", NOW - 1), NOW, "m0").title).toBe(
     "Claude Work's sign-in has ended"
   )
 })

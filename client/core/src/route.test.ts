@@ -1,8 +1,14 @@
 import type { ProjectId } from "@banda/contract"
 import { afterEach, expect, test, vi } from "vitest"
-import { FORGETTING, KeptHosts } from "./hosts"
+import { FORGETTING, KeptHosts, type Shown, UNKNOWN } from "./hosts"
 import { projectFile } from "./files"
-import { type Act, deviceFor, type From, routeAct } from "./route"
+import {
+  type Act,
+  deviceFor,
+  type From,
+  hostOfMachine,
+  routeAct,
+} from "./route"
 import { away, desktop, live, project, Socket } from "./testing"
 
 afterEach(() => {
@@ -244,6 +250,32 @@ test("an owner the Window does not know fails closed, never on this machine", as
     routeAct(hosts, later, { here: { project: "zz" as ProjectId } })
   ).toMatchObject({ runs: false })
   hosts.engine("arc").close()
+})
+
+test("an act that may name a machine runs for one the Window shows, stopped too, and is refused for any other (#5288)", async () => {
+  const { hosts, tell } = await machines()
+  const settings: Act = { title: "Settings", at: "window", machine: true }
+  const goes = (machine: string) =>
+    routeAct(hosts, settings, onMine, { machine })
+  expect(goes("m0")).toEqual({ runs: true, args: { machine: "m0" } })
+  expect(goes("m1")).toEqual({ runs: true, args: { machine: "m1" } })
+  tell([{ ...live, state: "stopped" }])
+  expect(goes("m1")).toMatchObject({ runs: true })
+  expect(goes("arc")).toMatchObject({ runs: false, why: UNKNOWN })
+  tell([])
+  expect(goes("m1")).toMatchObject({ runs: false, why: UNKNOWN })
+})
+
+test("a machine's ID the directory kept under a key goes there until that host says an ID of its own (#5288)", () => {
+  const id = "m1" as ProjectId
+  const at = (machine?: string) =>
+    hostOfMachine(
+      { get: () => [{ name: "arc", machine } as Shown], hostOf: () => "arc" },
+      id
+    )
+  expect(at()).toBe("arc")
+  expect(at("m1")).toBe("arc")
+  expect(at("m2")).toBeNull()
 })
 
 test("an App arc does not run, or the device's, is not on arc yet, and the toast says which act", async () => {

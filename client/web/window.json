@@ -472,6 +472,10 @@
             "type": "string",
             "description": "a section, or a row in it, as keys"
           },
+          "machine": {
+            "type": "string",
+            "description": "the machine whose settings they are, by its ID"
+          },
           "here": {
             "type": "boolean",
             "description": "this device's, whatever Pane is in front"
