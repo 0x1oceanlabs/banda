@@ -156,7 +156,9 @@ async function codeOf(text: string) {
       <QrCode text={text} label="code" />
     </div>
   )
-  return document.querySelector("[data-alone] svg path")!.getAttribute("d")
+  return [...document.querySelectorAll("[data-alone] svg path")]
+    .at(-1)!
+    .getAttribute("d")
 }
 
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
@@ -405,20 +407,13 @@ test("an invitation through a relay says where to paste its link, as a browser o
   const dialog = document.querySelector("[data-invite]")!
   expect(dialog.textContent).toContain(link)
   expect(dialog.textContent).toContain(
-    "Paste the link in Banda on the device: Settings → Machines → Add a machine."
+    "On a computer, paste the link in Banda under Settings → Machines → Add a machine."
   )
 })
 
-test("an invitation through a relay of a machine that serves a door on the tailnet: its code carries that door for a phone there, its link stays the relay's (#2569)", async () => {
+test("one invitation switches both the code and link between the phone app and the browser", async () => {
   const relayLink = `https://relay.banda.so/#${"h".repeat(43)}.${"s".repeat(43)}`
-  const invitation: Made = {
-    secret: "s".repeat(43),
-    host_key: "h".repeat(43),
-    id: "both",
-    until: Date.now() + 5 * 60_000,
-    links: [relayLink, LINK],
-    by: MAC.id,
-  }
+  const invitation = madeWith({ links: [relayLink, LINK] })
   const arc = machine([MAC], invitation)
   await shown(
     <InviteDialog
@@ -432,11 +427,43 @@ test("an invitation through a relay of a machine that serves a door on the tailn
   const dialog = document.querySelector("[data-invite]")!
   expect(dialog.textContent).toContain(relayLink)
   expect(dialog.textContent).not.toContain(LINK)
+  expect(dialog.textContent).toContain("Scan QR code")
+  const [app, browser] =
+    dialog.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+  const drawn = () =>
+    dialog.querySelector('[role="img"] path')!.getAttribute("d")
+  const phone = drawn()
+  const copy = dialog.querySelector('[aria-label="Copy link"]')!
+  expect(copy).toBeTruthy()
+  expect(app!.getAttribute("aria-checked")).toBe("true")
+  await act(() => browser!.click())
+  expect(dialog.textContent).toContain(LINK)
+  expect(dialog.textContent).not.toContain(relayLink)
+  expect(dialog.textContent).not.toContain("Scan QR code")
   expect(dialog.textContent).toContain(
-    "The code is for a phone on your tailnet."
+    "The code and the link open only on a device that shares a tailnet with arc."
   )
-  const drawn = dialog.querySelector("svg path")!.getAttribute("d")
-  expect(await codeOf(LINK)).toBe(drawn)
+  expect(copy.isConnected).toBe(false)
+  const web = drawn()
+  await act(() => app!.click())
+  expect(drawn()).toBe(phone)
+  expect(dialog.textContent).toContain(relayLink)
+  expect(arc.command).toHaveBeenCalledTimes(1)
+  expect(phone).toBe(await codeOf(relayLink))
+  expect(web).toBe(await codeOf(LINK))
+})
+
+test("an HTTP test relay keeps paste and the browser code, as the scanner requires HTTPS", async () => {
+  const relay = "http://127.0.0.1:8123"
+  const link = LINK.replace("https://arc.example.ts.net", relay)
+  const dialog = await invited({ links: [link, LINK] }, relay)
+  expect(dialog.textContent).toContain(link)
+  expect(dialog.textContent).toContain("Paste the link")
+  expect(dialog.textContent).not.toContain("Scan QR code")
+  expect(dialog.querySelector('[role="radio"]')).toBeNull()
+  expect(dialog.querySelector('[role="img"] path')!.getAttribute("d")).toBe(
+    await codeOf(LINK)
+  )
 })
 
 test("an invitation whose first link is the door's, as its relay lacks its pass, says it needs a shared tailnet, and one of a machine with no relay says nothing of it (#5168)", async () => {
@@ -472,6 +499,7 @@ test("a link the relay refuses, of a machine that serves no door, warns as it is
   expect(mine).toContain(
     `${cannot} Check that “Reach this machine from your other devices” is on for arc in Settings → Machines, then make a new link: that one opens on a device that shares a tailnet with arc.`
   )
+  expect(mine).not.toContain("Scan QR code")
   expect(mine).not.toContain(any)
   expect(await drawn([relayLink], true, true)).toContain(
     `${cannot} Ask an admin of arc to check that “Reach this machine from your other devices” is on there, then make a new link:`
@@ -514,6 +542,7 @@ test("while the relay has not said whether it lets a new device in, the dialog s
     await tick(2000)
     expect(dialog.textContent).toContain(unheard)
     expect(dialog.textContent).not.toContain(any)
+    expect(dialog.textContent).not.toContain("Scan QR code")
     expect(dialog.textContent).toContain("Paste the link in Banda on the")
     Object.assign(invite, { relay_silent: false, ...then })
     await tick(2000)

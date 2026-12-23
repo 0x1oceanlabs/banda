@@ -111,3 +111,31 @@ export function pair(
     read.invited
   )
 }
+
+/** Each opening of the camera has its own identity, even after Cancel
+ * and a return. A queued frame cannot replace a choice already made. */
+export type Entry =
+  | "start"
+  | "paste"
+  | "invalid"
+  | { camera: true }
+  | { text: string; relay: string }
+
+export function scanned(
+  current: Entry,
+  visit: { camera: true },
+  text: string
+): Entry {
+  if (current !== visit) return current
+  const read = invitation(text)
+  // Only a complete HTTPS link as issued, without credentials, extra
+  // whitespace or a hidden path. A test relay can still be pasted.
+  if (
+    !read ||
+    read === "cut" ||
+    !read.relay.startsWith("https://") ||
+    text !== `${read.relay}/#${read.invited.hostKey}.${read.invited.secret}`
+  )
+    return "invalid"
+  return { text, relay: read.relay }
+}

@@ -45,6 +45,13 @@ sealed by an AES-GCM key of the Keystore; on iOS it is an item of the
 Keychain, this device's alone. The pairing (the device, the host key, the
 machine's address) is a text in the app's folder, and is no secret.
 
+Pair and Pair again offer **Scan QR code** and **Paste a link instead**.
+Only Scan mounts the scanner and asks for camera access. The first QR
+stops it. The phone shows the relay origin and waits for Pair before it
+dials. Both paths use the same invitation and the same handshake. On the
+computer choose **Settings → Machines → Devices → Invite a device… → Banda app**.
+The Browser code is for the tailnet door.
+
 Settings opens from the Inbox. Pair again takes a new invitation on
 the same phone. The existing connection is replaced only once the new
 machine has proved its identity and the phone has saved its answer.
@@ -221,6 +228,5 @@ PNGs it writes. App builds use those files directly.
 ## Not here yet
 
 The third screen, a Task's tabs (#3573), the Agent's picker of a new
-Task, notifications on iOS, a
-scanned invitation (it is pasted), a release's version said at the door:
+Task, notifications on iOS, a release's version said at the door:
 the slices of #2993.

@@ -125,6 +125,8 @@ export const size = {
   glyph: 20,
   mark: 18,
   face: 40,
+  /** The widest the invitation scanner opens. */
+  finder: 256,
   /** A Project's sign in a row. */
   sign: 16,
   /** The longest the message box grows, in lines of prose. */

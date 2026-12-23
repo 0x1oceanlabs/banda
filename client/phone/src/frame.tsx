@@ -46,7 +46,8 @@ import { Fade, Glass, Notice } from "./glass"
 import { Icon, Mark } from "./icons"
 import { Inbox } from "./inbox"
 import { dim, sheet, size, type, useLook, weight } from "./look"
-import { kept, owner, pair, type Paired } from "./pairing"
+import { kept, owner, pair, type Paired, type Entry, scanned } from "./pairing"
+import { Scanner } from "./scanner"
 import { PublicKey, Settings } from "./settings"
 import {
   hearTaps,
@@ -173,9 +174,11 @@ function Hello({
 function Main({
   children,
   off = false,
+  icon,
   onPress,
 }: {
   children: string
+  icon?: ReactNode
   off?: boolean
   onPress: () => void
 }) {
@@ -192,6 +195,7 @@ function Main({
         pressed && styles.pressed,
       ]}
     >
+      {icon}
       <Text style={styles.mainText}>{children}</Text>
     </Pressable>
   )
@@ -246,6 +250,25 @@ function Linked({
   )
 }
 
+function PairAction({
+  children,
+  onPress,
+}: {
+  children: string
+  onPress: () => void
+}) {
+  const styles = useStyles()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={styles.cancel}
+    >
+      <Text style={styles.act}>{children}</Text>
+    </Pressable>
+  )
+}
+
 function Pair({
   native,
   link,
@@ -259,8 +282,8 @@ function Pair({
   onPaired: (paired: Paired) => void
   onCancel?: () => void
 }) {
-  const text = useRef("")
-  const [empty, setEmpty] = useState(true)
+  const [entry, setEntry] = useState<Entry>("start")
+  const [text, setText] = useState("")
   const [asking, setAsking] = useState(false)
   const [said, setSaid] = useState<string>()
 
@@ -270,16 +293,22 @@ function Pair({
   const leave = useCallback(() => {
     stop.current?.()
     stop.current = undefined
+    setAsking(false)
+    setSaid(undefined)
+    setText("")
+    setEntry("start")
     onCancel?.()
   }, [onCancel])
+  const start = entry === "start" || entry === "invalid"
+  const canLeave = !!onCancel || !start
   useEffect(() => {
-    if (!onCancel) return
+    if (!canLeave) return
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       leave()
       return true
     })
     return () => back.remove()
-  }, [leave, onCancel])
+  }, [leave, canLeave])
 
   const ask = (invitation: string) => {
     if (stop.current) return
@@ -314,40 +343,79 @@ function Pair({
 
   const styles = useStyles()
   const look = useLook()
-  const off = asking || empty
+  const camera =
+    typeof entry === "object" && "camera" in entry ? entry : undefined
+  const code = typeof entry === "object" && "relay" in entry ? entry : undefined
+  const choose = (next: Entry) => {
+    setText("")
+    setSaid(undefined)
+    setEntry(next)
+  }
+  const title = camera
+    ? pairSaid.aim
+    : code && previous
+      ? pairSaid.switch
+      : entry === "paste"
+        ? pairSaid.pasteTitle
+        : pairSaid.start
+  const submit = code?.text ?? text
+  const begin = () => choose({ camera: true })
   return (
-    <Hello>
-      <Text style={styles.how}>{pairSaid.how}</Text>
-      <TextInput
-        accessibilityLabel={pairSaid.link}
-        autoCapitalize="none"
-        autoCorrect={false}
-        editable={!asking}
-        onChangeText={(value) => {
-          text.current = value
-          setEmpty(!value.trim())
-        }}
-        onSubmitEditing={({ nativeEvent }) => ask(nativeEvent.text)}
-        placeholder={pairSaid.link}
-        placeholderTextColor={look.muted}
-        returnKeyType="go"
-        selectionColor={look.foreground}
-        style={styles.field}
-      />
-      <Main off={off} onPress={() => ask(text.current)}>
-        {asking ? pairSaid.pairing : pairSaid.pair}
-      </Main>
-      {said ? <Text style={styles.calm}>{said}</Text> : null}
-      {onCancel ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={leave}
-          style={styles.cancel}
+    <Hello title={title} what={code ? pairSaid.confirm : pairSaid.how}>
+      {camera && (
+        <Scanner
+          read={(data) => setEntry((current) => scanned(current, camera, data))}
+        />
+      )}
+      {code && (
+        <>
+          <Text style={styles.act}>{code.relay}</Text>
+          {previous && <Text style={styles.calm}>{pairSaid.replace}</Text>}
+        </>
+      )}
+      {entry === "paste" && (
+        <TextInput
+          accessibilityLabel={pairSaid.link}
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={!asking}
+          value={text}
+          onChangeText={setText}
+          onSubmitEditing={({ nativeEvent }) => ask(nativeEvent.text)}
+          placeholder={pairSaid.link}
+          placeholderTextColor={look.muted}
+          returnKeyType="go"
+          selectionColor={look.foreground}
+          style={styles.field}
+        />
+      )}
+      {start && (
+        <Main
+          onPress={begin}
+          icon={<Icon name="scan" color={look.background} at={size.glyph} />}
         >
-          <Text style={styles.act}>{pairSaid.cancel}</Text>
-        </Pressable>
-      ) : null}
-      <PublicKey value={link.key} />
+          {pairSaid.scan}
+        </Main>
+      )}
+      {(code || entry === "paste") && (
+        <Main off={asking || !submit.trim()} onPress={() => ask(submit)}>
+          {asking ? pairSaid.pairing : pairSaid.pair}
+        </Main>
+      )}
+      {entry === "invalid" && (
+        <Text style={styles.calm}>{pairSaid.wrongCode}</Text>
+      )}
+      {said && <Text style={styles.calm}>{said}</Text>}
+      {!asking && !camera && !start && (
+        <PairAction onPress={begin}>{pairSaid.scan}</PairAction>
+      )}
+      {!asking && entry !== "paste" && (
+        <PairAction onPress={() => choose("paste")}>
+          {pairSaid.paste}
+        </PairAction>
+      )}
+      {canLeave && <PairAction onPress={leave}>{pairSaid.cancel}</PairAction>}
+      {!camera && <PublicKey value={link.key} />}
     </Hello>
   )
 }
@@ -784,6 +852,8 @@ const useStyles = sheet((look) => ({
     paddingHorizontal: size.s5,
   },
   main: {
+    flexDirection: "row",
+    gap: size.s2,
     alignItems: "center",
     alignSelf: "stretch",
     backgroundColor: look.foreground,
