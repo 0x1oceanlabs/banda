@@ -219,7 +219,11 @@ Its methods, `banda call terminal.<method>`: `open`, `write`, `resize`, `close`,
 
 The Apps on this machine: every App and platform part its engine runs, each with its methods, as apps.describe answers; and the Apps installed from a folder, which a Person's Agent writes (ADR 0126). apps.install checks an App's folder (its app.toml, its methods as data, its migrations and its entry) and copies it into Banda's data; apps.installed lists them, and apps.remove takes one away and keeps its data.
 
-Its methods, `banda call apps.<method>`: `describe`, `installed`, `look`, `install`, `remove`, `set`, `export`.
+Its methods, `banda call apps.<method>`: `describe`, `app`, `installed`, `look`, `install`, `remove`, `set`, `export`.
+
+What an Agent does seldom, each a command by its name, `banda <name> --help`, and a tool in Codex alone:
+
+- `describe_app`: One App of this machine: its methods, and the events it says of what happened in it, each with its payload's JSON Schema. The Project's log holds an event as its App's, by its name.
 
 ## Bytes (`bytes`)
 

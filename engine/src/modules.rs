@@ -16,8 +16,9 @@
 //! decision 2).
 
 use crate::apps::{APPS, MANIFEST, Part, WINDOW};
+use banda_apps::described::AppMethods;
 use banda_kernel::methods::{Takes, Tool};
-use banda_kernel::{App, AppMethods, Method};
+use banda_kernel::{App, Method};
 use banda_look::keys::{Action, Scope};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -301,6 +302,7 @@ pub fn described() -> Vec<AppMethods> {
                     version: manifest.version,
                 },
                 methods: part.methods.map(|methods| methods()).unwrap_or_default(),
+                events: Vec::new(),
             }
         })
         .collect()

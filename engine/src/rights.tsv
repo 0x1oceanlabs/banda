@@ -94,6 +94,7 @@ agents.warn_arc	write	act	command	-	-	-	-
 agents.watched	write	act	command	-	-	-	-
 agents.withdraw	write	act	command	-	-	-	-
 agents.write	write	act	stream	-	-	-	-
+apps.app	read	read	call	describe_app	-	-	-
 apps.describe	read	read	call	-	yes	-	-
 apps.export	administer	read	stream	-	-	-	-
 apps.install	write	act	command	-	yes	-	-

@@ -433,6 +433,22 @@ async fn an_apps_view_answers_its_screen_as_a_tree_the_engine_read() {
         (&json!("view"), &json!("read"), &Value::Null)
     );
 
+    // So are the events it declares, each as `methods.json` writes it.
+    let events = clients["events"].as_array().unwrap();
+    let names: Vec<&Value> = events.iter().map(|event| &event["name"]).collect();
+    assert_eq!(names, ["added", "noted"]);
+    let written = include_str!("folders/clients/methods.json");
+    let written: Value = serde_json::from_str(written).unwrap();
+    for event in events {
+        let written = &written[event["name"].as_str().unwrap()];
+        assert_eq!(event["about"], written["about"]);
+        assert_eq!(event["payload"], written["payload"]);
+        assert_eq!(
+            (&event["major"], &event["published"]),
+            (&json!(1), &json!(false))
+        );
+    }
+
     // Its Tree, as the client gets it: the Form has its fields, from the
     // params of the command it sends.
     let log = (host.kernel.follow(host.person(), work.id).await).unwrap();

@@ -89,7 +89,7 @@ mod window;
 mod working;
 
 pub use access::{Caller, Carried, Right};
-pub use apps::{App, AppMethods};
+pub use apps::App;
 pub use backup::{
     Contents, FORMAT, Held, Landing, Mover, Opening, SealedFor, Sealer, Sealing, Wrapped,
 };

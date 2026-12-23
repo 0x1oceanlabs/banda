@@ -35,16 +35,11 @@ pub async fn open(
     }
     let project = match project {
         Some(project) => project,
-        None => {
-            let listed = (client.call("projects.list", None, CommandId::new(), json!({}))).await?;
-            let projects: Vec<ProjectSummary> =
-                serde_json::from_value(listed).map_err(Failure::broken)?;
-            pick(&projects, &dir).ok_or_else(|| {
-                Failure::Refused(Refusal::not_found(
-                    "Banda has no Project yet: add one with banda project add.",
-                ))
-            })?
-        }
+        None => pick(&projects(&mut client).await?, &dir).ok_or_else(|| {
+            Failure::Refused(Refusal::not_found(
+                "Banda has no Project yet: add one with banda project add.",
+            ))
+        })?,
     };
     // As by a key, from the Pane of the terminal this runs in, where it
     // runs in one, so it lands where that key would there (ADR 0134,
@@ -56,6 +51,13 @@ pub async fn open(
     let opened = (client.call("workspaces.open", None, CommandId::new(), params)).await?;
     crate::say!("{}", json!({ "ok": opened }));
     Ok(())
+}
+
+/// The Projects whoever `client` speaks for sees: an Agent's pass, its own
+/// alone.
+pub(crate) async fn projects(client: &mut Client) -> Result<Vec<ProjectSummary>, Failure> {
+    let listed = (client.call("projects.list", None, CommandId::new(), json!({}))).await?;
+    serde_json::from_value(listed).map_err(Failure::broken)
 }
 
 /// The folder Files shows for `path`, whole, and the file it picks in it:

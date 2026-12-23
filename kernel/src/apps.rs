@@ -1,12 +1,11 @@
 //! The Apps this engine runs, as its scan of their manifests found them
 //! (ADR 0062, decision 11): each by its id, its version and the major of
 //! the App API it is written to, as the `welcome` lists them (ADR 0082,
-//! decisions 11 and 14), and with the methods each gives, as the
-//! platform's `apps.describe` answers (decision 2). The kernel names no
+//! decisions 11 and 14). The methods and the events each gives are the
+//! apps part's to say (`apps.describe`, decision 2). The kernel names no
 //! App: the engine hands it the list
 //! ([`KernelBuilder::apps`](crate::KernelBuilder::apps)).
 
-use crate::Method;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -22,15 +21,4 @@ pub struct App {
     pub version: String,
     /// The major of the App API it is written to.
     pub api: u32,
-}
-
-/// An App and the methods its engine part gives, none when it has no
-/// engine part, as `apps.describe` answers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[ts(export)]
-pub struct AppMethods {
-    #[serde(flatten)]
-    #[ts(flatten)]
-    pub app: App,
-    pub methods: Vec<Method>,
 }

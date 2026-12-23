@@ -10,8 +10,9 @@
 //! It is a pipe: MCP on stdio, one JSON-RPC message per line, and the
 //! engine's API on the other side. Its tools are the engine's
 //! (`projects.tools`, from the methods marked `tool`), read as it
-//! connects, and `skill`, which it answers itself from the Banda skill, as
-//! `banda skill` does. The engine's tools change as an App is installed or
+//! connects, and two it answers itself: `skill`, from the Banda skill, as
+//! `banda skill` does, and `follow`, a page of the Project's log
+//! ([`follow`]). The engine's tools change as an App is installed or
 //! removed (ADR 0126, decision 5): `banda mcp` hears the engine's list of
 //! Apps change (`machine.apps`), reads the tools again, and tells its
 //! client `notifications/tools/list_changed`.
@@ -53,6 +54,8 @@
 //! A refused or malformed call is the tool's answer, marked as an error,
 //! with what was wrong and that nothing was done. Only an engine that does
 //! not answer is an error of the protocol.
+
+mod follow;
 
 use crate::Failure;
 use crate::client::{Client, Pass};
@@ -191,6 +194,9 @@ async fn carry(
         tokio::select! {
             ask = asks.recv() => match ask {
                 Some(Ask::Tools(request, whole)) => engine.list(request, whole).await,
+                Some(Ask::Call(request, call)) if call.name == follow::NAME => {
+                    engine.follow(request, call);
+                }
                 Some(Ask::Call(request, call)) => {
                     let broke = None;
                     engine.send(Sent { request, call, broke }).await;
@@ -232,15 +238,32 @@ impl Engine {
     /// The engine's tools and `skill`, as MCP lists them.
     async fn list(&mut self, request: u64, whole: bool) {
         let listed = self.link().await.map(|link| {
-            let skill = skill_tool();
+            let own = [follow::tool(), skill_tool()];
             // What an Agent does seldom is a command of `banda`, and no
             // tool here (ADR 0173, decision 4), but for a client that
             // keeps them all.
-            let hot = link.tools.iter().filter(|tool| whole || !tool.seldom);
-            let listed = hot.chain([&skill]).map(listing);
+            let every = link.tools.iter().chain(&own);
+            let listed = every.filter(|tool| whole || !tool.seldom).map(listing);
             json!({ "tools": listed.collect::<Vec<_>>() })
         });
         self.answer(request, listed.map_err(|broke| (INTERNAL, broke.words())));
+    }
+
+    /// Answers `follow` beside the calls, on a connection of its own. It
+    /// only reads, so one that broke off is asked again by its Agent.
+    fn follow(&self, request: u64, call: Call) {
+        if !call.whole {
+            return self.answer(request, Ok(left(follow::NAME)));
+        }
+        let (pass, said) = (self.pass.clone(), self.said.clone());
+        tokio::spawn(async move {
+            let answer = match follow::read(&pass, call.arguments).await {
+                Ok(page) => Ok(answered(page)),
+                Err(Failure::Refused(refusal)) => Ok(refused(&refusal)),
+                Err(broke) => Err((INTERNAL, broke.words())),
+            };
+            let _ = said.send(Said::Answer(request, answer));
+        });
     }
 
     /// Sends one tool call in the Project of the pass, to wait for its
@@ -376,10 +399,7 @@ pub async fn serve(prompted: bool) -> Result<(), Failure> {
             "banda mcp needs {TOKEN_VARIABLE} and {ENGINE_VARIABLE}: the agents module sets them for a Task's session."
         ))
     })?;
-    let changed = changes(Pass {
-        engine: pass.engine.clone(),
-        token: pass.token.clone(),
-    });
+    let changed = changes(pass.clone());
     let instructions = instructions(prompted, std::env::var(TOLD_VARIABLE).ok());
     let (mcp, said) = Mcp::new(pass, changed, instructions);
     let lines = BufReader::new(tokio::io::stdin());
@@ -779,7 +799,7 @@ fn listing(tool: &Tool) -> Value {
     listed
 }
 
-/// `skill`, the one tool `banda mcp` answers itself.
+/// `skill`, answered by `banda mcp` from the Banda skill.
 fn skill_tool() -> Tool {
     Tool {
         name: "skill".into(),

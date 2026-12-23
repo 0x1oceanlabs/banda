@@ -600,7 +600,14 @@ fn an_agent_writes_an_app_and_installs_it_and_its_session_calls_it_at_once() {
     assert_eq!(written["folder"], format!("{folder}/habits"));
     let checked = said(in_shell(&["app", "check", "habits"]));
     let tools = json!(["habits_add", "habits_list"]);
-    let read = json!({ "id": "habits", "version": "0.1.0", "tools": tools, "steps": 1 });
+    let event = &checked["events"][0];
+    assert_eq!(
+        (&event["name"], &event["published"]),
+        (&json!("added"), &json!(false))
+    );
+    let events = checked["events"].clone();
+    let read =
+        json!({ "id": "habits", "version": "0.1.0", "tools": tools, "events": events, "steps": 1 });
     assert_eq!(checked, read);
     let installed = said(in_shell(&["app", "install", "habits"]));
     assert_eq!(installed["id"], "habits");
@@ -1655,11 +1662,10 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     let whole: Vec<_> = (whole.as_array().unwrap().iter())
         .map(|t| text(&t["name"]).to_owned())
         .collect();
-    assert_eq!(whole.len(), names.len() + 25, "{whole:?}");
+    assert_eq!(whole.len(), names.len() + 27, "{whole:?}");
     assert!(whole.iter().any(|name| name == "keys_bind"), "{whole:?}");
     let (error, said) = codex.call(3, "keys_list", json!({ "find": "panel whole card" }));
     assert!(!error && said.contains("column.maximize"), "{said}");
-    drop(codex);
     // Under its session's pass, in its shell, it binds a key that stays in
     // the window; only its Person binds one that acts as them, by its
     // action's id written in any way the look reads it (ADR 0083,
@@ -1668,6 +1674,62 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         .map(|v| (text(&v["name"]).to_owned(), v["value"].clone()))
         .collect();
     let pass = Value::Object(pass);
+    // The Project's log too: page by page it is what `banda follow` prints
+    // under the same pass, none left out and none told twice (#5315).
+    let mut page = |asked: Value| {
+        let (error, said) = codex.call(4, "follow", asked);
+        assert!(!error, "{said}");
+        let page: Value = serde_json::from_str(&said).unwrap();
+        let events = page["events"].as_array().unwrap().clone();
+        (events, page["at"].as_i64().unwrap(), page["more"] == true)
+    };
+    let (mut paged, mut at, mut more) = (Vec::new(), 0, true);
+    while more {
+        let (events, stands, goes_on) = page(json!({ "after": at, "limit": 3 }));
+        assert!(events.len() == 3 || !goes_on, "{events:?}");
+        paged.extend(events);
+        (at, more) = (stands, goes_on);
+    }
+    let followed = |filter: &[&str]| -> Vec<Value> {
+        let follow = ["follow", "--project", work, "--until-idle"];
+        let followed = places.as_agent(&pass, &[&follow[..], filter].concat());
+        assert!(followed.status.success(), "{followed:?}");
+        let said = String::from_utf8(followed.stdout).unwrap();
+        let events = said.lines().map(|line| serde_json::from_str(line).unwrap());
+        events
+            .filter(|event: &Value| event["seq"].as_i64().unwrap() <= at)
+            .collect()
+    };
+    assert!(paged.len() > 3, "{paged:?}");
+    assert_eq!(paged, followed(&[]));
+    // By App and by kind, as the command's flags say it.
+    let asked = json!({ "after": 0, "app": "agents", "kinds": ["thread.started"] });
+    let (mut started_there, _, _) = page(asked);
+    started_there.retain(|event| event["seq"].as_i64().unwrap() <= at);
+    assert!(!started_there.is_empty());
+    let same = followed(&["--module", "agents", "--kind", "thread.started"]);
+    assert_eq!(started_there, same);
+    // With no place it reads nothing, and says where the log stands.
+    let (nothing, now, more) = page(json!({}));
+    assert!(nothing.is_empty() && !more && now >= at, "{now}, {at}");
+    for (asked, why) in [
+        (
+            json!({ "after": 999_999_999 }),
+            "with no `after` says where it stands",
+        ),
+        (json!({ "after": 0, "limit": 0 }), "`limit` is 1 to 200"),
+        (json!({ "module": "agents" }), "unknown field `module`"),
+    ] {
+        let (error, said) = codex.call(5, "follow", asked);
+        assert!(error && said.contains(why), "{said}");
+    }
+    drop(codex);
+    // To a client whose shell reaches the engine it is the command.
+    let (error, said) = mcp.call(16, "follow", json!({}));
+    assert!(
+        error && said.contains("run `banda follow --help`"),
+        "{said}"
+    );
     let bound = places.as_agent(
         &pass,
         &["keys_bind", "--key", "Alt+M", "--action", "column.maximize"],

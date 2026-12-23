@@ -12,7 +12,12 @@ this machine (ADR 0126).
 
 - `apps.describe` answers every App and platform part the engine runs,
   each with its methods, as the engine's scan of their manifests found
-  them.
+  them, and with the events an App from a folder declares: name, `about`,
+  `major`, the JSON Schema of its `payload`, and `published`. `apps.app
+  {id}` answers one of them, some 1 KB where the list is over 100: the
+  tool `describe_app` in Codex, and a command elsewhere (ADR 0173,
+  decision 4). What the events were is the Project's log's to say: `banda
+  follow`, and the tool `follow`.
 - **A check holds App API 1** (ADR 0147, decision 1). Whether it stands
   is said once, in the ADRs' index: 0147 is proposed.
   What an App from a folder is written to, below, is `api = 1`: within it
@@ -164,7 +169,11 @@ this machine (ADR 0126).
   it does not declare, of another version, or with a payload that does
   not fit refuses the command before anything is written, and the event
   is written with the major declared. Nothing hears a published one
-  yet. One command of an App runs in a
+  yet. Within a major a published event's payload only gains fields, and
+  an install over the App holds it (`engine/src/fits.rs`): one that lost
+  a field, gave one a wider or another type, or let one be left out that
+  was `required`, is refused, and so is a major that fell. `apps.look`
+  says the same. An App removed first is compared with nothing. One command of an App runs in a
   Project at a time, from its call to its commit, so what it read is
   still so as its writes land. A call that answers a write is refused.
 - **What goes wrong stays in the App**, and the refusal says how far the

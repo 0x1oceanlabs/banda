@@ -15,6 +15,7 @@
 //! [`Folder::read`] reads one and checks it, and what it refuses it says
 //! in words an Agent can act on: the file, and what is wrong in it.
 
+use crate::described::AppEvent;
 use crate::screen;
 use banda_kernel::{Does, Kind, Method, Refusal, Right, Tool};
 use serde::Deserialize;
@@ -226,23 +227,6 @@ struct WrittenEvent {
     published: bool,
 }
 
-/// One event an App says with its commands (ADR 0147, decision 4),
-/// checked.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Event {
-    /// Without the App's prefix: `added`.
-    pub name: String,
-    /// What happened, in words.
-    pub about: String,
-    /// The version it is written with: within one, its payload only adds.
-    pub major: u32,
-    /// The JSON Schema of its payload, an object's.
-    pub payload: Value,
-    /// Whether another App may hear it (ADR 0082, decision 5). Nothing
-    /// hears one yet.
-    pub published: bool,
-}
-
 /// One method an App gives, checked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Declared {
@@ -291,7 +275,7 @@ pub struct Folder {
     /// Its methods, by name.
     pub methods: Vec<Declared>,
     /// The events its commands may say, by name.
-    pub events: Vec<Event>,
+    pub events: Vec<AppEvent>,
     /// Its migration steps, in order: `migrations/001.sql` first.
     pub migrations: Vec<String>,
     /// What it asks its Person for as it is installed, by name.
@@ -560,7 +544,7 @@ impl Folder {
     }
 
     /// The event it declares by this name.
-    pub fn event(&self, name: &str) -> Option<&Event> {
+    pub fn event(&self, name: &str) -> Option<&AppEvent> {
         self.events.iter().find(|event| event.name == name)
     }
 
@@ -678,7 +662,7 @@ fn any_object() -> Value {
 }
 
 /// The methods and the events `methods.json` declares, each by name.
-fn declared(folder: &Path, id: &str) -> Result<(Vec<Declared>, Vec<Event>), Refusal> {
+fn declared(folder: &Path, id: &str) -> Result<(Vec<Declared>, Vec<AppEvent>), Refusal> {
     let Named(mut written) = serde_json::from_str(&text(folder, METHODS)?).map_err(|error| {
         invalid(
             METHODS,
@@ -740,7 +724,7 @@ fn declared(folder: &Path, id: &str) -> Result<(Vec<Declared>, Vec<Event>), Refu
                         .into(),
                 ));
             }
-            events.push(Event {
+            events.push(AppEvent {
                 name,
                 about: about.trim().to_owned(),
                 major,
@@ -912,7 +896,7 @@ mod tests {
         // event is version 1 and the App's own unless it says so.
         assert_eq!(
             read.event("added"),
-            Some(&Event {
+            Some(&AppEvent {
                 name: "added".into(),
                 about: "A client was added.".into(),
                 major: 1,

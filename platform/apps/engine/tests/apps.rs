@@ -4,9 +4,10 @@
 //! decision 5).
 
 use banda_apps::Apps;
+use banda_apps::described::AppMethods;
 use banda_kernel::{
-    AgentId, App, AppMethods, Caller, Code, CommandId, Does, Kernel, Kind, Method, Participant,
-    PersonId, ProjectSummary, Refusal, Right,
+    AgentId, App, Caller, Code, CommandId, Does, Kernel, Kind, Method, Participant, PersonId,
+    ProjectSummary, Refusal, Right,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -46,6 +47,7 @@ fn runs() -> Vec<AppMethods> {
             api: 1,
         },
         methods,
+        events: Vec::new(),
     };
     vec![
         app("notes", "0.2.0", vec![list, add]),
@@ -149,6 +151,80 @@ async fn describe_says_each_app_the_engine_runs_with_its_methods() {
     let agent = Caller::agent(AgentId::new(), work.id);
     let read = host.call(agent, "apps.describe", json!({})).await;
     assert_eq!(read.unwrap(), described);
+}
+
+/// One App is answered alone, and one that is not there is refused with
+/// those that are.
+#[tokio::test]
+async fn one_app_is_described_alone() {
+    let host = host().await;
+    let one = host.call(host.person(), "apps.app", json!({ "id": "clock" }));
+    let clock = json!({ "id": "clock", "version": "0.1.0", "api": 1, "methods": [] });
+    assert_eq!(one.await.unwrap(), clock);
+    let none = host.call(host.person(), "apps.app", json!({ "id": "clok" }));
+    let refusal = none.await.unwrap_err();
+    assert_eq!(refusal.code, Code::NotFound);
+    assert!(
+        refusal.message.ends_with("It runs notes, clock."),
+        "{refusal:?}"
+    );
+}
+
+/// An App installed again says no less than what it published: refused by
+/// a look and by an install in the same words, and the one before stays
+/// (ADR 0147, decision 4).
+#[tokio::test]
+async fn an_event_that_was_published_only_gains_within_its_major() {
+    let host = host().await;
+    let work = host.project("Work").await;
+    let folder = Path::new(&work.folder).join("clients");
+    write_app(&folder, "0.1.0");
+    let says = |event: Value| {
+        let mut methods: Value =
+            serde_json::from_slice(&std::fs::read(folder.join("methods.json")).unwrap()).unwrap();
+        methods["moved"] = event;
+        std::fs::write(folder.join("methods.json"), methods.to_string()).unwrap();
+    };
+    let event = |major: u32, published: bool, fields: Value| {
+        json!({ "kind": "event", "about": "A client moved.", "major": major, "published": published,
+            "payload": { "type": "object", "properties": fields } })
+    };
+    let (city, both) = (
+        json!({ "city": { "type": "string" } }),
+        json!({ "city": { "type": "string" }, "street": { "type": "string" } }),
+    );
+    let install = || host.call(host.person(), "apps.install", json!({ "folder": folder }));
+
+    // While it is its App's own, it changes as its App likes.
+    says(event(2, false, both.clone()));
+    install().await.unwrap();
+    says(event(2, true, city.clone()));
+    install().await.unwrap();
+    // Published, it gains a field, and loses none.
+    says(event(2, true, both.clone()));
+    install().await.unwrap();
+    let refused = |event: Value| {
+        says(event);
+        let look = host.call(host.person(), "apps.look", json!({ "folder": folder }));
+        let install = install();
+        async move {
+            let (look, install) = (look.await.unwrap_err(), install.await.unwrap_err());
+            assert_eq!((look.code, install.code), (Code::Conflict, Code::Conflict));
+            assert_eq!(look.message, install.message);
+            install.message
+        }
+    };
+    let gone = refused(event(2, true, city.clone())).await;
+    assert!(gone.contains("moved: payload.street is gone"), "{gone}");
+    assert!(gone.contains("raise its \"major\" to 3"), "{gone}");
+    // Not by publishing it no more, for whoever read it reads it still.
+    let gone = refused(event(2, false, city.clone())).await;
+    assert!(gone.contains("moved: payload.street is gone"), "{gone}");
+    let fell = refused(event(1, true, both)).await;
+    assert!(fell.contains("moved: its major was 2 and is 1"), "{fell}");
+    // Another major says what it likes.
+    says(event(3, true, city));
+    install().await.unwrap();
 }
 
 #[tokio::test]

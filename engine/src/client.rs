@@ -38,6 +38,7 @@ pub use banda_kernel::devices::Pipe;
 type Socket = tokio_tungstenite::WebSocketStream<Box<dyn Pipe>>;
 
 /// An Agent's pass, and where the engine that gave it listens.
+#[derive(Clone)]
 pub struct Pass {
     pub engine: String,
     pub token: String,
@@ -598,6 +599,28 @@ impl Client {
         filter: EventFilter,
         view: bool,
     ) -> Result<u64, Failure> {
+        // It decodes each frame strictly: it is told no `passed`.
+        self.subscribes(project, after, filter, (view, false)).await
+    }
+
+    /// As [`Client::subscribe`], and told where the log stands once it
+    /// caught up (`passed`): where a page of the log ends.
+    pub(crate) async fn pages(
+        &mut self,
+        project: ProjectId,
+        after: i64,
+        filter: EventFilter,
+    ) -> Result<u64, Failure> {
+        self.subscribes(project, after, filter, (false, true)).await
+    }
+
+    async fn subscribes(
+        &mut self,
+        project: ProjectId,
+        after: i64,
+        filter: EventFilter,
+        (view, passed): (bool, bool),
+    ) -> Result<u64, Failure> {
         let id = self.next_id();
         let frame = ClientFrame::Subscribe {
             id,
@@ -605,8 +628,7 @@ impl Client {
             after,
             filter,
             view,
-            // It decodes each frame strictly: it is told no `passed`.
-            passed: false,
+            passed,
         };
         self.write(&frame).await.map(|()| id)
     }

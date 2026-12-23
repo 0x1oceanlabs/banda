@@ -116,7 +116,13 @@ The App's events are declared in it too:
   method's.
 - Within an event's `major`, 1 when left out, its payload only gains
   fields. Raise it when you take one away or change what one means:
-  events already written stay as they are, for good.
+  events already written stay as they are, for good. Of an event marked
+  `"published": true` Banda holds it: an install that takes a field away
+  or changes its type under the same major is refused.
+- An Agent that never saw your App reads what happened in it from its
+  events (`describe_app`, then `follow`, each a tool or a command of
+  `banda`): say in `payload` what changed, as the item's name, and not
+  only how many there are.
 
 ### migrations
 
