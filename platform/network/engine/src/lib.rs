@@ -101,7 +101,7 @@ pub use going::{
     ComesAs, Coming, Gone, Hello, Ping, Pinged, Reach, Reached, Step, WAITS_FIRST, WAITS_MOST,
     Welcomed,
 };
-use handed::reaching;
+use handed::{Asks, reaching};
 pub use holding::{DOOR_FIRST, DOOR_MOST, Held, Hold, PINGS_EVERY};
 pub use invited::{Add, Claimed, Invitation, InvitationId, Inviting, LetIn, Link, NEEDS, Used};
 use invited::{Owner, Persons, live, person};
@@ -413,6 +413,9 @@ struct Kept {
     /// The rows of `hosts.toml` brought by ssh, as their file has them.
     brought: Mutex<Vec<bringing::Brought>>,
     brought_file: PathBuf,
+    /// The rows of `hosts.toml` as last read ([`Paired::rows_read`]): none
+    /// before this machine's ssh is lent, which says where the file is.
+    rows: watch::Sender<Option<Vec<ssh::Listed>>>,
     /// The Installs on other machines, by the address each goes to, the last
     /// one at each (`network.install`).
     installs: Mutex<HashMap<String, trying::KeptInstall>>,
@@ -561,6 +564,7 @@ impl Paired {
             here: OnceLock::new(),
             brought: Mutex::new(bringing::read(&state.join(BROUGHT))),
             brought_file: state.join(BROUGHT),
+            rows: watch::channel(None).0,
             installs: Mutex::default(),
             holds: Mutex::default(),
             endpoint: watch::channel(None).0,
@@ -1623,7 +1627,9 @@ banda_kernel::methods! {
         /// those it was handed besides (`network.hand`). Where it reaches
         /// each, and as which device. A program on the machine, as the
         /// window's own, names the device it asks for, and hears none
-        /// where it names none; a device asks for itself alone.
+        /// where it names none; a device asks for itself alone. To a
+        /// program each says its row of `hosts.toml` too (`row`), and one
+        /// only a row's ssh reaches is there, with no door and no relay.
         stream machines(Reaching) -> Vec<Reached>, Read;
         /// The machines of this machine's network (ADR 0164), now and as
         /// the network changes: each by its host key, with the name it was
@@ -2056,8 +2062,7 @@ impl NetworkModule {
     }
 
     async fn machines(&self, call: Call, whose: Reaching) -> Result<Stream, Refusal> {
-        let device = reaching(call.device(), whose.device)?;
-        Ok(self.paired.machines_of(device))
+        Ok((self.paired).machines_of(reaching(call.device(), whose.device)?))
     }
 
     async fn shown(&self, call: Call, _: Nothing) -> Result<Shown, Refusal> {
@@ -2181,6 +2186,10 @@ impl Module for NetworkModule {
     async fn opened(&self, machine: ModuleProject) -> Result<(), banda_kernel::Error> {
         tokio::spawn(went::follow(self.paired.clone(), machine.downgrade()));
         tokio::spawn(meeting::say_met(self.paired.clone(), machine.downgrade()));
+        tokio::spawn(ssh::followed::follow(
+            self.paired.clone(),
+            machine.downgrade(),
+        ));
         Ok(())
     }
 
@@ -3896,10 +3905,16 @@ mod tests {
     #[test]
     fn a_program_on_the_machine_names_the_device_whose_machines_it_asks_and_a_device_only_itself() {
         let (phone, other) = (DeviceId::new(), DeviceId::new());
-        assert_eq!(reaching(Some(phone), None).unwrap(), Some(phone));
-        assert_eq!(reaching(Some(phone), Some(phone)).unwrap(), Some(phone));
-        assert_eq!(reaching(None, Some(phone)).unwrap(), Some(phone));
-        assert_eq!(reaching(None, None).unwrap(), None);
+        assert_eq!(reaching(Some(phone), None).unwrap(), Asks::Device(phone));
+        assert_eq!(
+            reaching(Some(phone), Some(phone)).unwrap(),
+            Asks::Device(phone)
+        );
+        assert_eq!(
+            reaching(None, Some(phone)).unwrap(),
+            Asks::Program(Some(phone))
+        );
+        assert_eq!(reaching(None, None).unwrap(), Asks::Program(None));
         let refused = reaching(Some(phone), Some(other)).unwrap_err();
         assert_eq!(refused.code, banda_kernel::Code::Forbidden, "{refused:?}");
     }

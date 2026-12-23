@@ -2087,7 +2087,7 @@ pub(crate) mod tests {
             };
             let there = (seed.secret().public(), at().1);
             let mut goes = old.clone();
-            let mut list = paired.machines_of(Some(window));
+            let mut list = paired.machines_of(crate::Asks::Device(window));
             list.recv().await.unwrap();
             let went = paired
                 .goes_there(&door, &there, &mut goes, &seed, true, false)
@@ -2342,7 +2342,7 @@ pub(crate) mod tests {
     async fn a_join_that_gives_the_device_another_id_moves_neither_its_hold_nor_its_list() {
         let roads = Arc::new(Roads::default());
         let (_dir, paired, device, machine) = here(roads.clone(), None);
-        let mut says = paired.machines_of(Some(device));
+        let mut says = paired.machines_of(crate::Asks::Device(device));
         assert_eq!(says.recv().await.unwrap()[0]["name"], "arc");
         let mut hears = hears(&paired);
         heard(&mut hears, |held| held.address.is_some()).await;
@@ -2393,7 +2393,7 @@ pub(crate) mod tests {
         let tab = there.add_as(crate::tests::add(&key, "tab"), None, there.0.owner);
         let tab = tab.unwrap();
         // Asked before this machine took the log that says it.
-        let mut says = paired.machines_of(Some(tab.id));
+        let mut says = paired.machines_of(crate::Asks::Device(tab.id));
         assert_eq!(says.recv().await.unwrap(), json!([]));
         paired.take(owner(), there.entries()).unwrap();
         paired.hand(owner(), tab.id, vec![machine]).unwrap();
@@ -2406,7 +2406,7 @@ pub(crate) mod tests {
         };
         let id = hers.id;
         paired.0.members_devices.lock().unwrap().push(hers);
-        let mut says = paired.machines_of(Some(id));
+        let mut says = paired.machines_of(crate::Asks::Device(id));
         assert_eq!(says.recv().await.unwrap(), json!([]));
     }
 
@@ -2502,7 +2502,7 @@ pub(crate) mod tests {
         })
         .await
         .unwrap();
-        let mut machines = paired.machines_of(Some(device));
+        let mut machines = paired.machines_of(crate::Asks::Device(device));
         assert_eq!(machines.recv().await.unwrap()[0]["name"], "arc");
         std::fs::write(dir.path().join("hosts.toml"), "").unwrap();
         drop(row);

@@ -23,7 +23,7 @@ use crate::by_row::Wanted;
 use crate::files::{keep_json, read_or_none};
 use crate::going::{At, Hello, Reach};
 use crate::holding::Held;
-use crate::ssh::{ANSWER, Here, Listed, Ran, Row, Signs};
+use crate::ssh::{ANSWER, Here, Ran, Row, Signs};
 use crate::{Machine, Paired, Seed, internal, tell_changed};
 use banda_kernel::devices::{PROTOCOLS, Protocols, pick};
 use banda_kernel::{Call, Code, DeviceId, Refusal, Stream, watching_as};
@@ -35,6 +35,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
 use ts_rs::TS;
+
+mod whose;
 
 /// The first wait after a machine ssh did not reach, before ssh is tried
 /// again; each after doubles it, to [`SSH_MOST`].
@@ -470,6 +472,8 @@ impl Paired {
     /// window's machines.
     pub fn by_ssh(&self, here: Here) {
         let _ = self.0.here.set(here);
+        // Whoever hears the machines hears their rows from now on.
+        self.rows_read();
     }
 
     /// Asks the machine of row `name` how its Banda runs, starts it where
@@ -504,7 +508,10 @@ impl Paired {
         }
         let was = (self.brought(name, seed)).filter(|was| !pairs && was.host_key == host_key);
         let brought = match was {
-            Some(was) => was,
+            Some(was) => {
+                self.heard_again(&was);
+                was
+            }
             None => self.pairs_there(here, &row, host_key, seed, signs).await?,
         };
         Ok((row, brought, port))
@@ -535,8 +542,9 @@ impl Paired {
             key,
             host_key,
         };
-        self.keep_brought(here, &brought)
+        self.keep_brought(here, &brought, true)
             .map_err(|no| Not::Away(no.message))?;
+        self.heard_again(&brought);
         Ok(brought)
     }
 
@@ -544,22 +552,15 @@ impl Paired {
         (self.0.here.get()).ok_or_else(|| Not::Away("this engine starts no ssh".to_owned()))
     }
 
-    /// Rows still going where they went when brought. The first row of a
-    /// name decides, as in `Row::among`. A file that does not read proves
-    /// no row for publication, but does not erase any pairing.
+    /// Rows still going where they went when brought, by the rows last told:
+    /// a half-written file lets go of none, and brings back none it had let
+    /// go of.
     pub(crate) fn brought_rows(&self) -> Vec<Brought> {
-        let Some(here) = self.0.here.get() else {
-            return Vec::new();
-        };
         let mut brought = self.0.brought.lock().unwrap().clone();
-        if brought.is_empty() {
-            return brought;
+        if !brought.is_empty() {
+            let rows = self.rows_read();
+            brought.retain(|one| rows.iter().any(|row| one.came_by(row)));
         }
-        let mut first = std::collections::HashMap::new();
-        for row in crate::ssh::rows(&here.config).unwrap_or_default() {
-            first.entry(row.name).or_insert(row.ssh);
-        }
-        brought.retain(|one| first.get(&one.name).and_then(Option::as_ref) == Some(&one.ssh));
         brought
     }
 
@@ -575,7 +576,7 @@ impl Paired {
         };
         if let Ok(rows) = crate::ssh::rows(&here.config) {
             let row = rows.iter().find(|row| row.name == name)?;
-            if row.ssh.as_ref() != Some(&one.ssh) {
+            if !one.came_by(row) {
                 return None;
             }
         }
@@ -587,42 +588,14 @@ impl Paired {
     /// reached by, until it says others.
     pub(crate) fn brought_as(&self, host_key: &str, key: &str) -> Option<Machine> {
         let brought = self.0.brought.lock().unwrap();
-        let one = (brought.iter()).find(|one| one.host_key == host_key && one.key == key)?;
+        let one = (brought.iter()).rfind(|one| one.host_key == host_key && one.key == key)?;
         Some(one.machine())
     }
 
-    /// The other row of `hosts.toml` whose machine proved `host_key`: one
-    /// brought by ssh, or one with no ssh that a window handed. Or that the
-    /// file does not read, which says nothing of it.
-    fn proved_by_another(
-        &self,
-        here: &Here,
-        name: &str,
-        host_key: &str,
-    ) -> Result<Option<String>, Refusal> {
-        let rows = crate::ssh::rows(&here.config)?;
-        let brought = self.0.brought.lock().unwrap().clone();
-        let known = self.0.known.lock().unwrap();
-        let handed = |row: &Listed| {
-            let mut machines = (known.iter()).flat_map(|one| &one.machines);
-            machines.any(|one| {
-                one.host_key == host_key
-                    && (one.name == row.name || (row.door.is_some() && one.door == row.door))
-            })
-        };
-        let proved = |row: &Listed| match &row.ssh {
-            Some(ssh) => (brought.iter())
-                .any(|one| one.name == row.name && one.ssh == *ssh && one.host_key == host_key),
-            None => handed(row),
-        };
-        Ok((rows.into_iter())
-            .find(|row| row.name != name && proved(row))
-            .map(|row| row.name))
-    }
-
     /// Keeps `now` in place of what its row brought that window before, and
-    /// lets go of the rows `hosts.toml` has no more, where it reads.
-    fn keep_brought(&self, here: &Here, now: &Brought) -> Result<(), Refusal> {
+    /// lets go of the rows `hosts.toml` has no more, where it reads. One not
+    /// `heard` by ssh now, but remembered, is older than all there are.
+    fn keep_brought(&self, here: &Here, now: &Brought, heard: bool) -> Result<(), Refusal> {
         let rows = crate::ssh::rows(&here.config).ok();
         let _changing = self.0.changing.lock().unwrap();
         let mut brought = self.0.brought.lock().unwrap().clone();
@@ -633,11 +606,39 @@ impl Paired {
             (one.name != now.name || one.key != now.key)
                 && (rows.as_ref()).is_none_or(|rows| rows.iter().any(|row| row.name == one.name))
         });
-        brought.push(now.clone());
+        let at = if heard { brought.len() } else { 0 };
+        brought.insert(at, now.clone());
         keep_json(&self.0.brought_file, &brought).map_err(internal)?;
         *self.0.brought.lock().unwrap() = brought;
         self.0.kept.send_modify(|kept| *kept += 1);
         Ok(())
+    }
+
+    /// What ssh heard again is its row's last word, where another device here
+    /// heard another key by the same ssh since: in this run also where it
+    /// cannot be written.
+    fn heard_again(&self, was: &Brought) {
+        let _changing = self.0.changing.lock().unwrap();
+        let mut brought = self.0.brought.lock().unwrap().clone();
+        // Its device may be another by now.
+        let same = |one: &Brought| {
+            one.name == was.name && one.key == was.key && one.host_key == was.host_key
+        };
+        let Some(at) = brought.iter().position(same) else {
+            return;
+        };
+        let other = |one: &Brought| {
+            one.name == was.name && one.ssh == was.ssh && one.host_key != was.host_key
+        };
+        if !brought[at..].iter().any(other) {
+            return;
+        }
+        brought[at..].rotate_left(1);
+        *self.0.brought.lock().unwrap() = brought.clone();
+        self.0.kept.send_modify(|kept| *kept += 1);
+        if let Err(error) = keep_json(&self.0.brought_file, &brought) {
+            tracing::warn!(%error, "which machine ssh heard last was not kept");
+        }
     }
 
     /// The rows that brought `now` go by its device from now on, no more
@@ -683,7 +684,7 @@ impl Paired {
             host_key: was.host_key,
             device: was.device,
         };
-        self.keep_brought(here, &brought)
+        self.keep_brought(here, &brought, false)
     }
 
     /// Brings the machine of `ask`'s row and holds the window, or the
@@ -708,6 +709,7 @@ impl Paired {
                     // Main lets go of the old bring when hosts.toml is
                     // edited outside Settings. There is no unhand then.
                     if said.borrow().host_key.is_some() && paired.brought(&ask.name, &ask.seed).is_none() {
+                        paired.rows_settled();
                         paired.0.kept.send_modify(|kept| *kept += 1);
                     }
                 }
@@ -813,11 +815,11 @@ impl crate::NetworkModule {
 pub(crate) mod tests {
     use super::*;
     use crate::invited::Owner;
-    use crate::{Add, DeviceKind};
+    use crate::{Add, Asks, DeviceKind};
     use serde_json::json;
 
     /// The host key of seed `[seed; 32]`.
-    fn key(seed: u8) -> String {
+    pub(crate) fn key(seed: u8) -> String {
         Seed([seed; 32]).public_text()
     }
 
@@ -1069,7 +1071,7 @@ pub(crate) mod tests {
             device: DeviceId::new(),
             ..row.clone()
         };
-        paired.keep_brought(here, &again).unwrap();
+        paired.keep_brought(here, &again, true).unwrap();
         goes_by(&[again.device, later]);
         // Its door takes the earliest, as one whose clock went back.
         let let_in = |id, refused: &[DeviceId]| {
@@ -1126,12 +1128,43 @@ pub(crate) mod tests {
             relay: None,
         };
         paired.says_roads(&key(2), said).unwrap();
-        let mut machines = paired.machines_of(Some(device));
+        let mut machines = paired.machines_of(Asks::Device(device));
         assert_eq!(machines.recv().await.unwrap()[0]["name"], "arc");
+        let mut rows = paired.machines_of(Asks::Program(Some(device)));
+        assert_eq!(rows.recv().await.unwrap()[0]["row"], "arc");
         std::fs::write(dir.path().join("hosts.toml"), "").unwrap();
         paired.unhand(Owner::machine(), device, &key(2)).unwrap();
-        let next = tokio::time::timeout(Duration::from_secs(1), machines.recv()).await;
-        assert_eq!(next.unwrap().unwrap(), json!([]));
+        for hears in [&mut machines, &mut rows] {
+            let next = tokio::time::timeout(Duration::from_secs(1), hears.recv()).await;
+            assert_eq!(next.unwrap().unwrap(), json!([]));
+        }
+    }
+
+    /// An editor empties the file before it writes: whoever hears it
+    /// meanwhile hears the rows as they were, until the file settled.
+    #[tokio::test(start_paused = true)]
+    async fn a_file_emptied_and_written_back_leaves_a_machine_its_roads() {
+        let (dir, paired, _, device) = at_arc();
+        let relay = Some("https://relay.example.net".to_owned());
+        let said = crate::handed::Said { door: None, relay };
+        paired.says_roads(&key(2), said).unwrap();
+        for asks in [Asks::Program(Some(device)), Asks::Device(device)] {
+            let hosts = dir.path().join("hosts.toml");
+            std::fs::write(&hosts, ARC).unwrap();
+            paired.rows_settled();
+            let mut machines = paired.machines_of(asks);
+            assert_eq!(
+                machines.recv().await.unwrap()[0]["relay"],
+                "https://relay.example.net"
+            );
+            std::fs::write(&hosts, "").unwrap();
+            paired.0.kept.send_modify(|kept| *kept += 1);
+            let next = tokio::time::timeout(Duration::from_secs(1), machines.recv()).await;
+            assert!(next.is_err(), "{next:?}");
+            paired.rows_settled();
+            let next = tokio::time::timeout(Duration::from_secs(1), machines.recv()).await;
+            assert_eq!(next.unwrap().unwrap(), json!([]));
+        }
     }
 
     #[test]
@@ -1248,7 +1281,7 @@ pub(crate) mod tests {
             device: DeviceId::new(),
             ..devbox
         };
-        paired.keep_brought(here, &again).unwrap();
+        paired.keep_brought(here, &again, true).unwrap();
         let host = |name: &str| paired.brought(name, &seed).map(|one| one.host_key);
         assert_eq!((host("arc"), host("devbox")), (Some(key(1)), Some(key(2))));
         assert!(paired.proved_by_another(here, "devbox", &key(1)).is_err());

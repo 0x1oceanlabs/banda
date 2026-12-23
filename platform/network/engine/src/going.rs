@@ -28,7 +28,7 @@ pub(crate) use crate::reaches::{At, Attempt, Reaches};
 pub use crate::reaches::{HELD_LONG, WAITS_FIRST, WAITS_MOST};
 use crate::road::Road;
 use crate::ssh::BySsh;
-use crate::{Machine, Paired, door_at};
+use crate::{Asks, Machine, Paired, door_at};
 use async_trait::async_trait;
 use banda_kernel::devices::{Devices, Pipe};
 use banda_kernel::{Call, Code, DeviceId, Refusal};
@@ -208,6 +208,11 @@ pub struct Reached {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub reach: Option<Reach>,
+    /// The row of this machine's `hosts.toml` it is, by its name; never
+    /// said to a device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub row: Option<String>,
 }
 
 impl crate::NetworkModule {
@@ -272,16 +277,24 @@ impl Paired {
     /// The machines `device` reaches, each with where it stands there, by
     /// its key: none before a go of its own. Said again as what it was
     /// handed changes, and as its state somewhere does. The device is
-    /// followed by its key: a join may give it another id here.
-    pub(crate) fn machines_of(&self, device: Option<DeviceId>) -> Stream {
+    /// followed by its key: a join may give it another id here. To a
+    /// program here, by the rows of `hosts.toml` too ([`Paired::by_row`]).
+    pub(crate) fn machines_of(&self, asks: Asks) -> Stream {
         let paired = self.clone();
+        let (device, rows) = match asks {
+            Asks::Device(device) => (Some(device), false),
+            Asks::Program(device) => (device, true),
+        };
         let mut key = device.and_then(|id| self.key_of(id));
-        let (said, says) = watch::channel(self.reached_with_reach(key.as_ref()));
+        // Heard before the first is read, so no change falls between.
         let (mut kept, mut reaches) = (self.0.kept.subscribe(), self.0.dialler.reaches.changes());
         let mut members = self.0.members.subscribe();
+        let mut hosts = self.0.rows.subscribe();
+        let (said, says) = watch::channel(self.reached_with_reach(key.as_ref(), rows));
         tokio::spawn(async move {
             loop {
                 tokio::select! {
+                    Ok(()) = hosts.changed() => {}
                     Ok(()) = kept.changed() => {}
                     Ok(()) = reaches.changed() => {}
                     Ok(()) = members.changed() => {}
@@ -293,23 +306,35 @@ impl Paired {
                 // says nothing here. One the log did not say yet is
                 // followed from when it does.
                 key = key.or_else(|| paired.key_of(device?));
-                let now = paired.reached_with_reach(key.as_ref());
+                let now = paired.reached_with_reach(key.as_ref(), rows);
                 said.send_if_modified(|was| (*was != now).then(|| *was = now).is_some());
             }
         });
         watching_as(says, |now| serde_json::to_value(now).ok())
     }
 
-    fn reached_with_reach(&self, key: Option<&PublicKey>) -> Vec<Reached> {
+    fn reached_with_reach(&self, key: Option<&PublicKey>, rows: bool) -> Vec<Reached> {
         let Some(key) = key else {
             return Vec::new();
         };
         let reaches = &self.0.dialler.reaches;
-        (self.reached_by(key).into_iter())
-            .map(|machine| {
+        let device = rows
+            .then(|| URL_SAFE_NO_PAD.encode(key.as_bytes()))
+            .and_then(|key| self.paired_by(&key));
+        let reached = self.reached_by(key);
+        let machines = match device {
+            Some(device) => self.by_row(&device, reached),
+            None => reached.into_iter().map(|one| (one, None)).collect(),
+        };
+        (machines.into_iter())
+            .map(|(machine, row)| {
                 let host = crate::dialled::host_of(&machine.host_key).ok();
                 let reach = host.and_then(|host| reaches.of(&(*key, host)));
-                Reached { machine, reach }
+                Reached {
+                    machine,
+                    reach,
+                    row,
+                }
             })
             .collect()
     }
@@ -1549,7 +1574,7 @@ mod tests {
         let other = URL_SAFE_NO_PAD.encode(SecretKey::from_bytes(&[9; 32]).public().as_bytes());
         assert_eq!(go(1, other).await.unwrap_err().code, Code::NotFound);
         // Each device reads its own state there, and none before a go.
-        let reached = |device| paired.reached_with_reach(paired.key_of(device).as_ref());
+        let reached = |device| paired.reached_with_reach(paired.key_of(device).as_ref(), false);
         let reach = |device| reached(device)[0].reach.clone();
         assert_eq!(reach(window), Some(Reach::Live { road: Road::Door }));
         assert_eq!(reach(tab), None);

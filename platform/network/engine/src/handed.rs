@@ -81,18 +81,26 @@ impl<'de> Deserialize<'de> for Reaching {
     }
 }
 
-/// The device `machines` answers for: the one that asks, or the one a
-/// program on the machine names. A device that names another is refused:
-/// it reads no other's roads.
-pub(crate) fn reaching(
-    asks: Option<DeviceId>,
-    named: Option<DeviceId>,
-) -> Result<Option<DeviceId>, Refusal> {
+/// Who asks for the machines a device reaches.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Asks {
+    /// That device, of itself.
+    Device(DeviceId),
+    /// A program on this machine, of the device it names. It is told the
+    /// rows of this machine's `hosts.toml` too, which no device is.
+    Program(Option<DeviceId>),
+}
+
+/// Who asks `machines`: the device `asks`, or a program on the machine, of
+/// the device it `named`. A device that names another is refused: it reads
+/// no other's roads.
+pub(crate) fn reaching(asks: Option<DeviceId>, named: Option<DeviceId>) -> Result<Asks, Refusal> {
     match (asks, named) {
         (Some(own), Some(other)) if own != other => Err(Refusal::forbidden(
             "A device hears the machines it reaches itself, not another's.",
         )),
-        (own, named) => Ok(own.or(named)),
+        (Some(own), _) => Ok(Asks::Device(own)),
+        (None, named) => Ok(Asks::Program(named)),
     }
 }
 
@@ -179,6 +187,11 @@ impl Machine {
     /// Whether it says a road to it: a door, a relay or both.
     pub(crate) fn has_road(&self) -> bool {
         self.door.is_some() || self.relay.is_some()
+    }
+
+    /// Whether `relay`, as a Person may write it, is the one it is at.
+    pub(crate) fn at_relay(&self, relay: &str) -> bool {
+        self.relay.is_some() && self.relay == relay_origin(relay)
     }
 }
 
@@ -370,6 +383,8 @@ impl crate::Paired {
         host_key: &str,
     ) -> Result<PairedDevice, Refusal> {
         crate::host_key_fits(host_key)?;
+        // The window took its row out before it asked: the file is as meant.
+        self.rows_settled();
         let _changing = self.0.changing.lock().unwrap();
         let mut known = self.0.known.lock().unwrap().clone();
         let Some(one) = (known.iter_mut()).find(|one| one.id == device && one.removed_at.is_none())

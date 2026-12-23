@@ -8,6 +8,11 @@ import type { Reach } from "./Reach";
  */
 export type Reached = { reach?: Reach, 
 /**
+ * The row of this machine's `hosts.toml` it is, by its name; never
+ * said to a device.
+ */
+row?: string, 
+/**
  * What it says it is called: "devbox".
  */
 name: string, 
