@@ -29,8 +29,9 @@ fn serving(socket: &Path, build: &'static str) -> std::sync::mpsc::Receiver<()> 
         runtime.block_on(hold::serve(&serving, build)).unwrap();
         let _ = ended.send(());
     });
+    // Its file is there a moment before it listens (#5284's macOS run).
     for _ in 0..100 {
-        if socket.exists() {
+        if std::os::unix::net::UnixStream::connect(socket).is_ok() {
             break;
         }
         std::thread::sleep(Duration::from_millis(20));

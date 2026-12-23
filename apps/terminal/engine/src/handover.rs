@@ -169,8 +169,9 @@ mod tests {
             let runtime = tokio::runtime::Runtime::new().unwrap();
             let _ = runtime.block_on(hold::serve(&serving, "a"));
         });
+        // Its file is there a moment before it listens (#5284's macOS run).
         for _ in 0..100 {
-            if socket.exists() {
+            if std::os::unix::net::UnixStream::connect(&socket).is_ok() {
                 break;
             }
             std::thread::sleep(Duration::from_millis(20));
