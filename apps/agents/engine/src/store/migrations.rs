@@ -671,4 +671,20 @@ CREATE TABLE agents_owner_names (
     // The turn whose end each watcher of another Project was told of last:
     // a watch that comes late is not told of it again (#4952).
     "ALTER TABLE agents_watchers ADD COLUMN told TEXT;",
+    r#"
+-- A turn stopped as it waited stands before those that ran (#5355;
+-- `store/latest.rs`). Who saw one saw all there was: their mark names the
+-- latest that ran, where one did, or all before it would count as unread.
+WITH ran AS (
+    SELECT t.thread, t.id, MAX(t.rowid) FROM agents_turns t
+    WHERE t.state NOT IN ('queued', 'running', 'withdrawn')
+      AND (t.state <> 'stopped' OR t.started_at IS NOT NULL
+          OR EXISTS (SELECT 1 FROM agents_items i WHERE i.turn = t.id))
+    GROUP BY t.thread
+)
+UPDATE agents_views SET seen = (SELECT id FROM ran WHERE ran.thread = agents_views.thread)
+WHERE seen IN (SELECT id FROM agents_turns t WHERE t.state = 'stopped' AND t.started_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM agents_items i WHERE i.turn = t.id))
+    AND thread IN (SELECT thread FROM ran);
+"#,
 ];

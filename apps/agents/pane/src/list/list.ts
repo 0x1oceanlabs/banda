@@ -373,30 +373,32 @@ function applied(state: ThreadList, event: Event): ThreadList {
       const { changed_lines, into_wait } = fact.payload
       // A turn a Person took back never began, so it is no one's latest.
       if (ended === "withdrawn") return state
-      const before = state.tasks.find(({ id }) => id === event.subject)?.latest
-      // Nor is one stopped as it waited, but where the Thread has no other.
-      if (ended === "stopped" && before && before.turn !== turn)
-        return change(state, event, (thread) => thread, true)
       return change(
         state,
         event,
-        (thread) => ({
-          // What the turn before changed goes: this one says its own.
-          ...without(subagentsKept(thread, false), "changed_lines"),
-          latest: {
-            turn,
-            state: ended,
-            began:
-              thread.latest?.turn === turn ? thread.latest.began : event.at,
-            ...(reason ? { reason } : {}),
-            ...(note ? { note } : {}),
-            ...(failure ? { failure } : {}),
-            // While its Thread waits on a fact, its end calls no one
-            // (ADR 0168).
-            ...(into_wait ? { into_wait } : {}),
-          },
-          ...(changed_lines ? { changed_lines } : {}),
-        }),
+        (thread) => {
+          // Nor is one stopped as it waited, but where the Thread has no other.
+          const { latest } = thread
+          if (ended === "stopped" && latest && latest.turn !== turn)
+            return thread
+          return {
+            // What the turn before changed goes: this one says its own.
+            ...without(subagentsKept(thread, false), "changed_lines"),
+            latest: {
+              turn,
+              state: ended,
+              began:
+                thread.latest?.turn === turn ? thread.latest.began : event.at,
+              ...(reason ? { reason } : {}),
+              ...(note ? { note } : {}),
+              ...(failure ? { failure } : {}),
+              // While its Thread waits on a fact, its end calls no one
+              // (ADR 0168).
+              ...(into_wait ? { into_wait } : {}),
+            },
+            ...(changed_lines ? { changed_lines } : {}),
+          }
+        },
         true
       )
     }

@@ -3,7 +3,7 @@
 //! Tasks with one going on, a new one that waits, and those its session
 //! holds no more (#4733). A new session reads the ended turns only (#5006).
 
-use super::{ITEM, NEVER_RAN, TURN, Turn, read_item, read_turn, unended, word, word_of};
+use super::{ITEM, TURN, Turn, never_ran, read_item, read_turn, unended, word, word_of};
 use crate::model::{Body, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use banda_kernel::{AgentId, Error, Participant};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -12,7 +12,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 /// their place, as [`super::ended_turn`] says it, and no clock.
 pub(crate) fn later_of(one: &str, other: &str) -> String {
     format!(
-        "(SELECT id FROM agents_turns WHERE id IN ({one}, {other}) ORDER BY rowid DESC LIMIT 1)"
+        "(SELECT id FROM agents_turns WHERE id IN ({one}, {other})
+          ORDER BY {}, rowid DESC LIMIT 1)",
+        never_ran("agents_turns")
     )
 }
 
@@ -226,12 +228,13 @@ pub(crate) fn ended_items(
         "WITH ended AS (
              SELECT id, message FROM agents_turns
              WHERE thread = ?1 AND state NOT IN (?3, ?4, ?5)
-               AND NOT {NEVER_RAN}
+               AND NOT {}
                AND (?2 IS NULL OR rowid <= (SELECT rowid FROM agents_turns WHERE thread = ?1 AND id = ?2))
          )
          {ITEM} WHERE thread = ?1 AND sub IS NULL AND crew IS NULL
            AND (turn IN (SELECT id FROM ended) OR id IN (SELECT message FROM ended))
-         ORDER BY rowid"
+         ORDER BY rowid",
+        never_ran("agents_turns")
     ))?;
     let [queued, running, withdrawn] = unended();
     let rows = statement.query_map(
