@@ -38,6 +38,7 @@ use crate::live::{Live, TurnRun};
 use crate::model::{
     Fact, Failure, Image, ItemId, Opener, OptionValue, Settings, ThreadId, TurnId, TurnState,
 };
+use crate::moving::Carries;
 use crate::rules::{Ending, Event};
 use crate::transcript::{Transcript, notice, offered, used};
 use crate::{emit, lanes, plain, queue, starters, store, writer};
@@ -178,6 +179,7 @@ const REACTED: Duration = Duration::from_secs(5);
 pub async fn start(
     live: &Arc<Live>,
     harnesses: &Harnesses,
+    carries: &Carries,
     project: ModuleProject,
     effect: &Effect,
 ) -> Outcome {
@@ -193,15 +195,22 @@ pub async fn start(
     if let Err(error) = after_questions(live, &project, start.turn).await {
         return Outcome::Retry(error.to_string());
     }
+    if let Err(error) = starters::settled(&project, carries, start.turn).await {
+        return Outcome::Retry(error.to_string());
+    }
     let fence = project.environment().fence();
     // Banda keeps a Thread Supervised for its Person, not its Agent.
     let banda = Participant::Person(banda(&project));
     let (list, said) = (harnesses.clone(), project.trust_said());
+    let asked = project.clone();
     let begun = project
         .write(move |tx| {
             let Some(mut turn) = store::turn(tx.sql(), start.turn)? else {
                 return Ok(Begun::Not);
             };
+            if starters::stays(tx, &asked, &turn)? {
+                return Ok(Begun::Not);
+            }
             let person = starters::works_for(tx.sql(), turn.message)?;
             turn.token_of = github::holder(&list, said, person);
             let agent = Participant::Agent(turn.agent);
@@ -379,11 +388,15 @@ pub async fn steer(
     let Some(session) = begun(live, &project, &turn).await else {
         return requeued();
     };
-    // A turn that is stopping takes nothing more.
+    // A turn that is stopping takes nothing more, and none takes a removed
+    // member's message: one of its own passes it over.
     let id = turn.id;
+    let asked = project.clone();
     let takes = project
         .read(move |sql| match store::turn(sql, id)? {
-            Some(now) => queue::joins(sql, &now),
+            Some(now) => {
+                Ok(queue::joins(sql, &now)? && !starters::by_one_who_left(sql, &asked, item)?)
+            }
             None => Ok(false),
         })
         .await;

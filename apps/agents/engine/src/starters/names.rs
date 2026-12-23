@@ -4,6 +4,7 @@
 //! names is read through [`of`], and nothing written is changed but the
 //! marks, which join the owner's (`marks::joined`).
 
+use super::owns;
 use crate::model::Fact;
 use crate::moving::Carries;
 use crate::{arcs, effects, emit_in_project, marks};
@@ -83,7 +84,7 @@ pub async fn start(project: &ModuleProject, carries: &Carries) -> Result<(), Err
 /// stays so until the engine is `up`: the kernel hears the network's names
 /// only once every Project opened (#5272 would have it know them before).
 fn owners(project: &ModuleProject, up: bool, person: PersonId, kept: bool) -> bool {
-    project.is_owners(person) || (kept && !up)
+    owns(project, person) || (kept && !up)
 }
 
 /// Reads the names of `project`'s rows anew, as [`learned`] says them.

@@ -29,6 +29,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+#[path = "../../../../kernel/tests/roles/mod.rs"]
+mod roles;
+
 /// A fact by its kind's string, at version 1, as a fake part writes
 /// another part's: a test's own declaration ([`banda_kernel::Declared`]).
 struct Raw<'a>(&'a str, &'a Value);
@@ -29971,5 +29974,194 @@ fn a_task_that_moves_on_here_from_a_moved_project_stays_its_owners() {
         moved.await.unwrap();
         assert!(third.calls(&left).await, "it calls them as it lands");
         drop(door);
+    });
+}
+
+/// What a Task of a removed member says, and one that keeps a message of
+/// theirs.
+const TASK_WAITS: &str = "The person this Task belongs to is no longer a member of this machine, \
+     so its Agent starts no work. Everything in the Task is kept.";
+const MESSAGE_KEPT: &str = "A message here was written or changed by someone who is no longer a \
+     member of this machine, so the Agent does no work on it. It is kept in the Task.";
+
+/// A turn that comes as the engine starts waits for the names of its owner
+/// before it is taken for a removed member's: a Task of theirs, by an ID
+/// that was a member's here once, is not held (#5272).
+#[test]
+fn a_turn_of_the_owners_by_an_id_that_left_waits_until_the_engine_knows_it() {
+    let root = tempfile::tempdir().unwrap();
+    let there = PersonId::new();
+    let carries = banda_agents::moving::Carries::new();
+    across_a_restart_with(
+        root.path(),
+        || Agents::new(harnesses()).carried_by(carries.clone()),
+        async |world| world.finish(None, "hello").await.0,
+        |owner, _, task| {
+            began_by(&store_of(root.path()), task, &Participant::Person(there));
+            for role in [json!("member"), Value::Null] {
+                roles::write_role(&root.path().join(".machine"), owner, there, role);
+            }
+        },
+        async |world, task| {
+            let again = world.send(Some(&task), "again").await;
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let view = world.thread(&task).await;
+            assert_eq!(state(&view, &again["turn"]), Some(TurnState::Queued));
+            assert!(!view.held);
+
+            let (_names, said) = tokio::sync::watch::channel(vec![there, world.owner]);
+            let _door = banda_kernel::devices::router(world.kernel.clone(), Named(said), "test");
+            carries.by(Arc::new(Given {
+                stuck: false,
+                said: given().0,
+            }));
+            let view = world.ended(&again).await;
+            assert_eq!(state(&view, &again["turn"]), Some(TurnState::Done));
+            assert!(!view.held && !notices(&view).iter().any(|said| said == TASK_WAITS));
+        },
+    );
+}
+
+/// Once a member is removed, their Tasks start no turn: not for a message
+/// that waited, a time that comes, their queue let go, what their Agent
+/// goes on with by itself or a restart. All stays as it was. In the owner's
+/// Task only their message is passed over, sent now too, and a Person this machine never had, as in a Project from another, has
+/// theirs start as ever.
+#[test]
+fn a_member_who_was_removed_has_no_turn_start_for_them() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let first = runtime();
+    let (owner, project) = first.block_on(async {
+        let world = World::new(root).await;
+        world.finish(None, "mine").await;
+        (world.owner, world.project)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
+    let ann = PersonId::new();
+    roles::write_role(&root.join(".machine"), owner, ann, json!("member"));
+    let says = |view: &ThreadView, line: &str| {
+        let said = notices(view).into_iter();
+        said.filter(|notice| notice == line).count()
+    };
+
+    let second = runtime();
+    let (hers, waiting, cut) = second.block_on(async {
+        let world = opened_with(root, owner, project, carried_by(&given().0, false)).await;
+        let hers = Participant::Person(ann);
+        let send = async |who, task: Option<&Value>, text: &str| {
+            world.write(who, task, text).await.unwrap()
+        };
+        // One of hers goes on by itself, once a command of its Agent's ends.
+        let own = send(hers, None, "background on cue").await;
+        world.ended(&own).await;
+        // And one of the owner's, whose turn takes a message as it runs. It
+        // is called by words that have the fake Agent it asks wait for none.
+        let (takes, _) = world.finish(None, "mine too").await;
+        let takes = world.waiting(Some(&takes)).await;
+        // Its Agent asked a Task of hers, whose answer waits there.
+        let asked = send(hers, None, "hello from her").await;
+        world.ended(&asked).await;
+        let asker = agent_of(&world.thread(&takes["task"]).await);
+        send(asker, Some(&asked["task"]), "which one?").await;
+        let answers = |item: &&Item| matches!(item.body, Body::Message { answers: true, .. });
+        let answer = |v: &ThreadView| v.items.iter().find(answers).map(|item| item.id);
+        world.until(&takes["task"], |v| answer(v).is_some()).await;
+        // Another of hers waits for a time, works, and has a message after that.
+        let greeted = send(hers, None, "hello").await;
+        let agent = agent_of(&world.ended(&greeted).await);
+        let task = greeted["task"].clone();
+        let wait = json!({ "after": "0.05m", "to": "look again" });
+        world.call(agent, "agents.wait", wait).await.unwrap();
+        send(hers, Some(&task), "slow").await;
+        let waiting = send(hers, Some(&task), "then this").await["turn"].clone();
+        // So does the owner's: hers, and one she changed, before theirs.
+        let mine = send(world.person(), None, "slow, mine").await["task"].clone();
+        let passed = send(hers, Some(&mine), "a word of hers").await["turn"].clone();
+        let changed = send(world.person(), Some(&mine), "as I say").await["turn"].clone();
+        let edit = json!({ "turn": changed, "text": "as she says" });
+        world.call(hers, "agents.edit", edit).await.unwrap();
+        let last = send(world.person(), Some(&mine), "mine again").await["turn"].clone();
+        let now = send(hers, Some(&takes["task"]), "now, says she").await["turn"].clone();
+        // One of the owner's is stopped later, with hers behind the turn.
+        let stops = world.waiting(None).await;
+        let behind = send(hers, Some(&stops["task"]), "later, says she").await["turn"].clone();
+        let remove = json!({ "person": ann });
+        let removed = world.call_in(None, world.person(), "members.remove", remove);
+        removed.await.unwrap();
+        world.on_turn("agents.stop", &stops["turn"]).await.unwrap();
+
+        world.on_turn("agents.steer", &now).await.unwrap();
+        world.steer(&takes["task"], "mine").await;
+        let passed_over = |v: &ThreadView| says(v, MESSAGE_KEPT) == 1;
+        let view = world.until(&takes["task"], passed_over).await;
+        assert_eq!(state(&view, &takes["turn"]), Some(TurnState::Done));
+        assert!(texts(&view).contains(&"message: Steered: mine.".to_owned()));
+        let heard = view
+            .turns
+            .iter()
+            .find(|turn| Some(turn.message) == answer(&view));
+        assert_eq!(heard.unwrap().state, TurnState::Done);
+        std::fs::write(world.folder().await.join("cue"), "").unwrap();
+        let view = world
+            .until(&own["task"], |v| says(v, TASK_WAITS) == 1)
+            .await;
+        assert!(view.held && view.turns.len() == 1, "{:?}", texts(&view));
+
+        let done = |v: &ThreadView| state(v, &last) == Some(TurnState::Done);
+        let view = world.until(&mine, done).await;
+        assert_eq!(state(&view, &passed), Some(TurnState::Stopped));
+        assert_eq!(state(&view, &changed), Some(TurnState::Stopped));
+        assert!(
+            !view.held && says(&view, MESSAGE_KEPT) == 2,
+            "{:?}",
+            texts(&view)
+        );
+        assert!(texts(&view).contains(&"message: a word of hers".to_owned()));
+
+        let time = "Your time came";
+        let came = |v: &ThreadView| agent_reads(v).iter().any(|read| read.starts_with(time));
+        let view = world.until(&task, |v| v.held && came(v)).await;
+        assert_eq!(state(&view, &waiting), Some(TurnState::Queued));
+        // Let go, it is held again, and says so again.
+        world.resumes(&task).await;
+        let again = |v: &ThreadView| v.held && says(v, TASK_WAITS) == 2;
+        let view = world.until(&task, again).await;
+        assert_eq!(state(&view, &waiting), Some(TurnState::Queued));
+
+        // Hers waits in the owner's held queue, and is passed over after.
+        let view = world.thread(&stops["task"]).await;
+        assert!(view.held && says(&view, MESSAGE_KEPT) == 0);
+        assert_eq!(state(&view, &behind), Some(TurnState::Queued));
+        world.resumes(&stops["task"]).await;
+        let view = world.until(&stops["task"], passed_over).await;
+        assert_eq!(state(&view, &behind), Some(TurnState::Stopped));
+
+        // One this machine never had.
+        let (theirs, _) = world.finish(None, "from elsewhere").await;
+        let stranger = Participant::Person(PersonId::new());
+        began_by(&store_of(root), &theirs, &stranger);
+        let (_, view) = world.finish(Some(&theirs), "goes on").await;
+        assert_eq!(last_reply(&view), "message: You said: goes on");
+
+        // One of hers works as Banda stops.
+        let slow = world.send(None, "slow").await;
+        let runs = |v: &ThreadView| state(v, &slow["turn"]) == Some(TurnState::Running);
+        world.until(&slow["task"], runs).await;
+        began_by(&store_of(root), &slow["task"], &hers);
+        (task, waiting, slow)
+    });
+    second.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
+
+    runtime().block_on(async {
+        let world = opened_with(root, owner, project, carried_by(&given().0, false)).await;
+        let held = |v: &ThreadView| v.held && says(v, TASK_WAITS) == 1;
+        let view = world.until(&cut["task"], held).await;
+        assert_eq!(state(&view, &cut["turn"]), Some(TurnState::Stopped));
+        let view = world.thread(&hers).await;
+        assert_eq!(state(&view, &waiting), Some(TurnState::Queued));
     });
 }

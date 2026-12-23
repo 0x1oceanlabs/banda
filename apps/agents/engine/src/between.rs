@@ -39,7 +39,7 @@ use crate::live::Live;
 use crate::model::{Body, Fact, Failure, Item, ItemId, Opener, Settings, ThreadId, ToolStatus};
 use crate::rules::{Ending, Event};
 use crate::transcript::{self, Transcript};
-use crate::{emit, held, laters, marks, plain, store, writer};
+use crate::{emit, held, laters, marks, plain, starters, store, writer};
 use banda_kernel::{AgentId, Error, ModuleProject, Participant, PersonId, Tx};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -130,8 +130,14 @@ impl Listener {
         first: Said,
         hear: &mut mpsc::UnboundedReceiver<Between>,
     ) -> Result<(), String> {
-        let Some(Opened { turn, settings }) = self.open(session).await? else {
-            return Ok(());
+        let (turn, settings) = match self.open(session).await? {
+            Opening::Turn(turn, settings) => (*turn, settings),
+            Opening::Not => return Ok(()),
+            // Nothing it does has a turn to show in, as in a closed Task.
+            Opening::Rests => {
+                (self.live.forget_thread(self.project.id(), self.thread)).await;
+                return Ok(());
+            }
         };
         let _kept = session.keep();
         let run = self.live.open(turn.id);
@@ -259,10 +265,10 @@ impl Listener {
 impl Listener {
     /// Opens a turn of the Agent's own, once the turn that ran is written
     /// as ended: the Harness may go on before Banda wrote how that turn
-    /// ended. `None` when the Thread is gone or holds `session` no longer,
+    /// ended. Not when the Thread is gone or holds `session` no longer,
     /// or a turn's prompt took the session over meanwhile, whose turn what
     /// it says now is.
-    async fn open(&self, session: &Session) -> Result<Option<Opened>, String> {
+    async fn open(&self, session: &Session) -> Result<Opening, String> {
         let (thread, agent) = (self.thread, self.agent);
         let given_up = Instant::now() + ENDING;
         // Following the Thread's turn endings before the first try, so the
@@ -271,14 +277,15 @@ impl Listener {
         let token_of = session.token_of();
         loop {
             let (text, its) = (format!("{} went on by itself.", self.name), session.clone());
+            let asked = self.project.clone();
             let opening = self
                 .project
-                .write(move |tx| open(tx, (thread, &its), agent, token_of, text))
+                .write(move |tx| open(tx, &asked, (thread, &its), agent, token_of, text))
                 .await;
             // Refused: another turn runs in the Thread, and nothing was
             // written.
             match opening {
-                Err(Error::Refused(_)) if session.prompting() => return Ok(None),
+                Err(Error::Refused(_)) if session.prompting() => return Ok(Opening::Not),
                 // It tries again once a turn of the Thread is written as
                 // ended.
                 Err(Error::Refused(refused)) => {
@@ -362,30 +369,38 @@ impl Calls {
     }
 }
 
-/// A turn of the Agent's own, as it opened.
-struct Opened {
-    turn: store::Turn,
-    settings: Settings,
+/// What came of opening a turn of the Agent's own.
+enum Opening {
+    /// It runs, by these settings.
+    Turn(Box<store::Turn>, Settings),
+    Not,
+    /// The Task is a removed member's, and starts none.
+    Rests,
 }
 
 /// Opens a turn of the Agent's own in the Thread: its message is a notice
 /// from Banda, and it runs from now, with the GitHub token its process
-/// holds. `None` when the Thread is gone, or holds no longer `session`,
+/// holds. Not when the Thread is gone, or holds no longer `session`,
 /// the one that went on: as after its Person cleared it, when what that
-/// one says is no longer the Thread's (#5034). `None` too when it is
+/// one says is no longer the Thread's (#5034). Nor when it is
 /// closed for everyone, which takes nothing until it is reopened (#3425).
 fn open(
     tx: &mut Tx<'_>,
+    project: &ModuleProject,
     (thread, session): (ThreadId, &Session),
     agent: AgentId,
     token_of: Option<PersonId>,
     text: String,
-) -> Result<Option<Opened>, Error> {
+) -> Result<Opening, Error> {
     let held = store::evidence::<Evidence>(tx.sql(), thread)?;
     if !held.is_some_and(|held| session.kept_in(&held))
         || crate::marks::is_closed(tx.sql(), thread)?
     {
-        return Ok(None);
+        return Ok(Opening::Not);
+    }
+    // One that runs goes to its end first.
+    if store::running(tx.sql(), thread)?.is_none() && starters::rests(tx, project, thread, agent)? {
+        return Ok(Opening::Rests);
     }
     let by = Participant::Agent(agent);
     let turn = store::Turn {
@@ -418,7 +433,7 @@ fn open(
         state: step.state,
         ..turn
     };
-    Ok(Some(Opened { turn, settings }))
+    Ok(Opening::Turn(Box::new(turn), settings))
 }
 
 /// A restart is one event (ADR 0018, decision 3): each turn still running

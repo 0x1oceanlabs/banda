@@ -171,7 +171,9 @@ pub fn forget_turns(sql: &Connection, thread: ThreadId, but: Option<TurnId>) -> 
 }
 
 /// The entries a new session may read, up to and including `through`
-/// or all ended turns. Exclude messages still in the queue or withdrawn.
+/// or all ended turns. Exclude messages still in the queue or withdrawn,
+/// and those whose turn was stopped as it waited: no session read them. A
+/// turn from before its start was kept has entries if it ran.
 /// An opening message belongs to its turn by `message`, even when queued
 /// while another turn ran.
 pub(crate) fn ended_items(
@@ -183,6 +185,8 @@ pub(crate) fn ended_items(
         "WITH ended AS (
              SELECT id, message FROM agents_turns
              WHERE thread = ?1 AND state NOT IN (?3, ?4, ?5)
+               AND NOT (state = ?6 AND started_at IS NULL AND NOT EXISTS
+                   (SELECT 1 FROM agents_items i WHERE i.turn = agents_turns.id))
                AND (?2 IS NULL OR rowid <= (SELECT rowid FROM agents_turns WHERE thread = ?1 AND id = ?2))
          )
          {ITEM} WHERE thread = ?1 AND sub IS NULL AND crew IS NULL
@@ -191,7 +195,14 @@ pub(crate) fn ended_items(
     ))?;
     let [queued, running, withdrawn] = unended();
     let rows = statement.query_map(
-        params![task, through, queued, running, withdrawn],
+        params![
+            task,
+            through,
+            queued,
+            running,
+            withdrawn,
+            word(TurnState::Stopped)
+        ],
         read_item,
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

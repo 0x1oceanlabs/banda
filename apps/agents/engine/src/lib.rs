@@ -2766,7 +2766,9 @@ impl Module for Agents {
 
     async fn run(&self, project: ModuleProject, effect: Effect) -> Outcome {
         match effect.kind.as_str() {
-            effects::START => effects::start(&self.live, &self.harnesses, project, &effect).await,
+            effects::START => {
+                effects::start(&self.live, &self.harnesses, &self.carries, project, &effect).await
+            }
             effects::STOP => effects::stop(&self.live, project, &effect).await,
             questions::REPLY => questions::reply(&self.live, &effect),
             effects::STEER => effects::steer(&self.live, &self.harnesses, project, &effect).await,
