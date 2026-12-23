@@ -9,13 +9,15 @@ import type { Failure, TurnId, TurnView } from "@banda/contract/agents"
 /**
  * The turn a Person sees settled in a Thread they look at: its latest turn
  * that began, once that ended. As the engine has it, a turn that waits, or
- * that a Person took back, never began.
+ * that a Person took back, never began, and one stopped as it waited is the
+ * latest only where none ran.
  */
 export function settledTurn(turns: readonly TurnView[]): TurnId | undefined {
   const begun = turns.filter(
     (turn) => turn.state !== "queued" && turn.state !== "withdrawn"
   )
-  const latest = begun.at(-1)
+  const ran = begun.filter((turn) => turn.state !== "stopped" || turn.started)
+  const latest = ran.at(-1) ?? begun.at(-1)
   return latest && latest.state !== "running" ? latest.id : undefined
 }
 

@@ -171,7 +171,7 @@ pub struct Position {
     /// No turn ran its message before it: one tried again has a turn
     /// before it.
     pub first: bool,
-    /// It is the latest that began, and its message waits for no other.
+    /// None that ran came after it, and its message waits for no other.
     pub latest: bool,
     /// A turn after it runs its message: it went again.
     pub again: bool,
@@ -195,10 +195,15 @@ pub fn position(turns: &[TurnView], turn: TurnId) -> Position {
     let mut its = counted().filter(|t| t.message == found.message);
     let first = its.next().map(|t| t.id) == Some(turn);
     let last = its.next_back().map_or(first, |t| t.id == turn);
-    let begun = counted().rfind(|t| t.state != TurnState::Queued);
+    // One stopped as it waited never ran: the turn before it is still the
+    // latest, and so is it.
+    let ran = |t: &TurnView| {
+        t.state != TurnState::Queued && !(t.state == TurnState::Stopped && t.started.is_none())
+    };
+    let after = counted().skip_while(|t| t.id != turn).skip(1).any(ran);
     Position {
         first,
-        latest: last && begun.map(|t| t.id) == Some(turn),
+        latest: last && found.state != TurnState::Queued && !after,
         again: !last,
         opens: counted().next().map(|t| t.id) == Some(turn),
     }

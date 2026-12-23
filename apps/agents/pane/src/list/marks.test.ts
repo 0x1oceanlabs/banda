@@ -21,4 +21,12 @@ test("the turn a Person sees settled is the latest that began and ended", () => 
       turn("u3", "queued"),
     ])
   ).toBe("u1")
+  // One stopped as it waited never ran: it is the latest only alone.
+  const stopped = turn("u2", "stopped")
+  expect(settledTurn([turn("u1", "failed"), stopped])).toBe("u1")
+  expect(settledTurn([turn("u1", "failed"), { ...stopped, started: 1 }])).toBe(
+    "u2"
+  )
+  expect(settledTurn([turn("u1", "running"), stopped])).toBeUndefined()
+  expect(settledTurn([stopped])).toBe("u2")
 })

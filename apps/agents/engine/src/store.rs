@@ -43,6 +43,7 @@ pub use lanes::{
     last_lane_reply, name_went_on, newest_lane_at_work, set_crew, set_item_crew, set_lane,
     set_launch, subagent, subagents, subagents_at_work, working_crew,
 };
+use latest::NEVER_RAN;
 pub use latest::{last_begun, outlasted, set_calls_from};
 pub use migrations::MIGRATIONS;
 pub use points::{keep_pointer, take_followers, take_pointers};
@@ -374,15 +375,20 @@ pub fn ended_turn(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<Op
 /// The Thread's latest turn that ended, with `?1` the Thread and `?2` to
 /// `?4` bound to [`unended`]. One clause, so what the list says that turn
 /// changed and what a Person's seen names are always the same turn.
-const LATEST_ENDED: &str = "FROM agents_turns WHERE thread = ?1 AND state NOT IN (?2, ?3, ?4)
-     ORDER BY rowid DESC LIMIT 1";
+/// One stopped as it waited is it only where none ran ([`NEVER_RAN`]).
+fn latest_ended_of(column: &str) -> String {
+    format!(
+        "SELECT {column} FROM agents_turns WHERE thread = ?1 AND state NOT IN (?2, ?3, ?4)
+         ORDER BY {NEVER_RAN}, rowid DESC LIMIT 1"
+    )
+}
 
 /// The Thread's latest turn that ended, if one did.
 pub fn latest_ended(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
     let [queued, running, withdrawn] = unended();
     Ok(sql
         .query_row(
-            &format!("SELECT id {LATEST_ENDED}"),
+            &latest_ended_of("id"),
             params![thread, queued, running, withdrawn],
             |row| row.get(0),
         )
@@ -412,7 +418,7 @@ pub fn last_changed_lines(
     let [queued, running, withdrawn] = unended();
     Ok(sql
         .query_row(
-            &format!("SELECT changed_lines {LATEST_ENDED}"),
+            &latest_ended_of("changed_lines"),
             params![thread, queued, running, withdrawn],
             |row| maybe_column(row, 0),
         )

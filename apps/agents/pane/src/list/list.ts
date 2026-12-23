@@ -373,6 +373,10 @@ function applied(state: ThreadList, event: Event): ThreadList {
       const { changed_lines, into_wait } = fact.payload
       // A turn a Person took back never began, so it is no one's latest.
       if (ended === "withdrawn") return state
+      const before = state.tasks.find(({ id }) => id === event.subject)?.latest
+      // Nor is one stopped as it waited, but where the Thread has no other.
+      if (ended === "stopped" && before && before.turn !== turn)
+        return change(state, event, (thread) => thread, true)
       return change(
         state,
         event,

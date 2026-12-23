@@ -6,15 +6,24 @@ use crate::model::{LatestTurn, ThreadId, TurnId, TurnState};
 use banda_kernel::Error;
 use rusqlite::{Connection, OptionalExtension, params};
 
+/// Whether a row of `agents_turns` was stopped as it waited: it never ran,
+/// and is its Thread's latest only where none did. One from before a
+/// turn's start was kept has entries if it ran.
+pub(super) const NEVER_RAN: &str = "(state = 'stopped' AND started_at IS NULL AND NOT EXISTS
+     (SELECT 1 FROM agents_items i WHERE i.turn = agents_turns.id))";
+
 /// The Thread's latest turn that began, and where it stands: one that
-/// waits, or that a Person took back, never did. Whether it went into a
+/// waits, or that a Person took back, never did, and one stopped as it
+/// waited is it only where none ran ([`NEVER_RAN`]). Whether it went into a
 /// wait, and what its Task rested after, the list says (`threads`).
 pub fn last_begun(sql: &Connection, thread: ThreadId) -> Result<Option<LatestTurn>, Error> {
     sql.query_row(
-        "SELECT id, state, COALESCE(started_at, created_at), reason, note, failure, ended_at
+        &format!(
+            "SELECT id, state, COALESCE(started_at, created_at), reason, note, failure, ended_at
              FROM agents_turns
              WHERE thread = ?1 AND state NOT IN (?2, ?3)
-             ORDER BY created_at DESC, id DESC LIMIT 1",
+             ORDER BY {NEVER_RAN}, created_at DESC, id DESC LIMIT 1"
+        ),
         params![thread, word(TurnState::Queued), word(TurnState::Withdrawn)],
         |row| {
             Ok(LatestTurn {

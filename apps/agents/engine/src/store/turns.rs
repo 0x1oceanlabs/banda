@@ -3,7 +3,7 @@
 //! Tasks with one going on, a new one that waits, and those its session
 //! holds no more (#4733). A new session reads the ended turns only (#5006).
 
-use super::{ITEM, TURN, Turn, read_item, read_turn, unended, word, word_of};
+use super::{ITEM, NEVER_RAN, TURN, Turn, read_item, read_turn, unended, word, word_of};
 use crate::model::{Body, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use banda_kernel::{AgentId, Error, Participant};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -214,8 +214,7 @@ pub fn forget_turns(sql: &Connection, thread: ThreadId, but: Option<TurnId>) -> 
 
 /// The entries a new session may read, up to and including `through`
 /// or all ended turns. Exclude messages still in the queue or withdrawn,
-/// and those whose turn was stopped as it waited: no session read them. A
-/// turn from before its start was kept has entries if it ran.
+/// and those whose turn was stopped as it waited: no session read them.
 /// An opening message belongs to its turn by `message`, even when queued
 /// while another turn ran.
 pub(crate) fn ended_items(
@@ -227,8 +226,7 @@ pub(crate) fn ended_items(
         "WITH ended AS (
              SELECT id, message FROM agents_turns
              WHERE thread = ?1 AND state NOT IN (?3, ?4, ?5)
-               AND NOT (state = ?6 AND started_at IS NULL AND NOT EXISTS
-                   (SELECT 1 FROM agents_items i WHERE i.turn = agents_turns.id))
+               AND NOT {NEVER_RAN}
                AND (?2 IS NULL OR rowid <= (SELECT rowid FROM agents_turns WHERE thread = ?1 AND id = ?2))
          )
          {ITEM} WHERE thread = ?1 AND sub IS NULL AND crew IS NULL
@@ -237,14 +235,7 @@ pub(crate) fn ended_items(
     ))?;
     let [queued, running, withdrawn] = unended();
     let rows = statement.query_map(
-        params![
-            task,
-            through,
-            queued,
-            running,
-            withdrawn,
-            word(TurnState::Stopped)
-        ],
+        params![task, through, queued, running, withdrawn],
         read_item,
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
