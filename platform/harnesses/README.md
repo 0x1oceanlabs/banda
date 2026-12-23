@@ -290,6 +290,9 @@ PR.
   `pane/src/accounts/` draws Settings → Agents' accounts, an account's
   page, signing in and setting a Harness up. Settings reads the starting
   Account from the same `harnesses.starts_on` answer as a new Task.
+  That choice comes first, above the directory. The selected machine’s
+  cards and account page use its shared limits (`Limits.also`), distinguish
+  an unavailable reading from zero and mark a failed refresh.
   It fills the agents App's
   places (`fill.tsx`): `settings.accounts`, `task.signin` on a turn,
   `task.signin_elsewhere` for a login another machine has, and

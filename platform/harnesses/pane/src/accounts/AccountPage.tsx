@@ -56,13 +56,20 @@ import {
   Trash2Icon,
 } from "lucide-react"
 import { useAccount, useHarnesses } from "@banda/ui/hooks/use-harnesses"
+import { percent } from "../limits"
 import { AccountLogin } from "./AccountLogin"
 import { commandLine, wordsOf } from "./sign-in"
 import { Problem, Ways, Warning } from "./SignIn"
-import { outOf, usedOf } from "@banda/ui/hooks/use-starts-on"
+import { outOf } from "@banda/ui/hooks/use-starts-on"
 import type { AccountUsed } from "@banda/ui/slots"
 import type { Props } from "./AgentsSettings"
-import { KIND_WORDS, lastWords, pickStart, threadsWords } from "./accounts"
+import {
+  KIND_WORDS,
+  measured,
+  lastWords,
+  pickStart,
+  threadsWords,
+} from "./accounts"
 
 /** Which account new Threads start on, and which while it is out. */
 export type Roles = { default?: string; fallback?: string }
@@ -74,6 +81,7 @@ type PageProps = Props & {
   /** Whether Banda manages sign-in for accounts of this Harness. */
   signsIn?: boolean
   limits?: Limits
+  limitNote?: string
   now: number
   use?: AccountUsed
   roles: Roles
@@ -129,7 +137,9 @@ export function AccountPage({
       ))}
       {harness.enabled ? (
         <>
-          <RoleButtons harness={harness} roles={roles} engine={engine} />
+          {!harness.person && (
+            <RoleButtons harness={harness} roles={roles} engine={engine} />
+          )}
           <Reading {...props} />
         </>
       ) : (
@@ -138,7 +148,12 @@ export function AccountPage({
         </p>
       )}
       <Section title="Limits">
-        <LimitRows limits={props.limits} now={props.now} />
+        {props.limitNote && (
+          <p className="text-ui text-muted-foreground">{props.limitNote}</p>
+        )}
+        {props.limits && props.limits.windows.length > 0 && (
+          <LimitRows limits={props.limits} now={props.now} />
+        )}
       </Section>
       <Section title="In Banda">
         <Facts
@@ -387,29 +402,30 @@ function AccountState({
 }
 
 /** Each of its limit windows, how much of it is spent and when it starts
- * again; or why there are none. */
-function LimitRows({ limits, now }: { limits?: Limits; now: number }) {
-  if (!limits || limits.windows.length === 0)
-    return (
-      <p className="text-ui text-muted-foreground">
-        {limits?.note ?? "Banda reads no limits of it."}
-      </p>
-    )
+ * again. */
+function LimitRows({ limits, now }: { limits: Limits; now: number }) {
   const out = outOf(limits, now)
   return (
     <div className="flex flex-col gap-1.5">
       {limits.windows.map((window) => {
-        const used = usedOf(window, now)
+        const used = measured(window, now)
         return (
           <div
             key={window.id}
             className="grid grid-cols-[7rem_1fr_auto] items-center gap-3 text-ui"
           >
             <span className="truncate">{window.label}</span>
-            <Meter label={window.label} used={used} />
+            {used === undefined ? (
+              <span className="text-meta text-muted-foreground">
+                Awaiting update
+              </span>
+            ) : (
+              <Meter label={window.label} used={used} />
+            )}
             <span className="text-meta text-muted-foreground tabular-nums">
-              {Math.round(used)}%
-              {window.resets_at !== undefined &&
+              {used !== undefined && percent(used)}
+              {used !== undefined &&
+                window.resets_at !== undefined &&
                 ` · ${clock(window.resets_at, now)}`}
             </span>
           </div>

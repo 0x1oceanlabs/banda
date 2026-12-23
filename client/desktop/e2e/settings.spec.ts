@@ -237,6 +237,13 @@ test("Agents show each account as a card, its page who is signed in, and write h
   writeFileSync(agents, '[start.fake]\nmode = "full_access"\n')
   const settings = await openSettings(page)
   await toSection(settings, "Agents")
+  const next = settings.getByRole("group", { name: "New Tasks" })
+  await expect(next.getByRole("status")).toContainText(
+    "New Tasks start on Fake AI"
+  )
+  await expect(
+    settings.locator('[data-key="start.account"], [data-key="harness"]').first()
+  ).toHaveAttribute("data-key", "start.account")
   // The keys the section leaves to the file are agents.toml's, and its
   // card names each file that holds them; harnesses.toml's limits, which
   // no card draws, are its too, and the search finds them (ADR 0149).
@@ -254,6 +261,7 @@ test("Agents show each account as a card, its page who is signed in, and write h
   await expect(fake.getByText("Not signed in")).toBeVisible()
   await expect(fake.getByText("Default")).toBeVisible()
   await settings.getByRole("button", { name: "Open Fake AI" }).click()
+  await expect(fake.getByText("Limits unavailable")).toBeVisible()
   await expect(
     settings.getByRole("button", { name: "Accounts", exact: true })
   ).toBeVisible()

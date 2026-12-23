@@ -1,6 +1,10 @@
 import { useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
-import type { HarnessView, LoginElsewhere } from "@banda/contract/harnesses"
+import type {
+  HarnessView,
+  Limits,
+  LoginElsewhere,
+} from "@banda/contract/harnesses"
 import { tomlOf } from "@banda/contract/settings"
 import { Button } from "@banda/ui/components/button"
 import {
@@ -38,10 +42,9 @@ import { Keyed } from "@banda/ui/components/setting-row"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useAccountList } from "@banda/ui/hooks/use-harnesses"
 import { useWrite } from "@banda/ui/hooks/use-write"
-import { PlusIcon } from "lucide-react"
+import { CircleAlertIcon, CircleCheckIcon, PlusIcon } from "lucide-react"
 import {
   type StartsOn,
-  startsOnWords,
   useLimitsNow,
   useStartsOn,
 } from "@banda/ui/hooks/use-starts-on"
@@ -57,7 +60,14 @@ import { EndingStrip, useSignIns } from "./SignInLine"
 import { endingSoon, signInSaid } from "./signins"
 import { SignInHere } from "./SignInHere"
 import { AccountPage, Row, type Roles } from "./AccountPage"
-import { groupsOf, pickStart } from "./accounts"
+import {
+  groupsOf,
+  limitsFor,
+  limitNote,
+  machineAccounts,
+  pickStart,
+  startSummary,
+} from "./accounts"
 
 /**
  * A settings file, as the settings Pane writes it (ADR 0016): through
@@ -100,8 +110,8 @@ type Adding = { of?: { harness: string; name: string } }
 
 /**
  * The settings Pane's Agents (ADR 0016, decision 7; ADR 0093, decision 9):
- * Accounts by Agent across machines, then the defaults on the selected
- * machine (ADR 0203). A card opens the
+ * The selected machine’s defaults, then accounts by Agent across
+ * machines (ADR 0203). A card opens the
  * account's page, and so does a link that names its entry. The Harnesses
  * and their accounts are the machine's module `harnesses` (ADR 0040), so
  * they show with no Project, as that machine says them and as it tells
@@ -131,7 +141,8 @@ export function AgentsSettings({
   }>()
   const here = useThisName(engine)
   const scoped = props.others?.length ? (props.there ?? here) : undefined
-  const { starts } = useStartsOn(engine)
+  const { starts: last, waiting, refusal } = useStartsOn(engine)
+  const starts = waiting || refusal ? undefined : last
   const { limits, now } = useLimitsNow(engine)
   const signIns = useSignIns(engine)
   if (live.state === "loading") return <Spinner />
@@ -146,7 +157,10 @@ export function AgentsSettings({
     groups.find((group) => group.harness === one.harness)!.name
   const harnessOf = (id: string) =>
     answer.harnesses.find((one) => one.id === id)
-  const limitsOf = (id: string) => limits.find((l) => l.harness === id)
+  const limitsOf = (id: string) => {
+    const reading = limitsFor(limits, id)
+    return { limits: reading, limitNote: limitNote(reading, id) }
+  }
   if (shown)
     return (
       <AccountPage
@@ -154,7 +168,7 @@ export function AgentsSettings({
         harness={shown}
         of={of(shown)}
         signsIn={shown.signs_in}
-        limits={limitsOf(shown.id)}
+        {...limitsOf(shown.id)}
         now={now}
         use={uses?.get(shown.id)}
         roles={roles}
@@ -165,6 +179,17 @@ export function AgentsSettings({
   const signInOf = (id: string) => signIns.find((one) => one.account === id)
   return (
     <div className="flex flex-col gap-5">
+      {(answer.default !== undefined || starts || refusal) && (
+        <StartAccounts
+          machine={scoped}
+          starts={starts}
+          refusal={refusal}
+          limits={limits}
+          on={on}
+          chosen={roles}
+          engine={engine}
+        />
+      )}
       <EndingStrip
         ending={endingSoon(signIns, on, now)}
         now={now}
@@ -188,7 +213,7 @@ export function AgentsSettings({
           onAdd={(of) => setAdding({ of })}
           onSign={setSigning}
           details={(one) => ({
-            limits: limitsOf(one.id),
+            ...limitsOf(one.id),
             now,
             use: uses?.get(one.id),
             machines: answer.machines?.find((m) => m.account === one.id),
@@ -204,15 +229,6 @@ export function AgentsSettings({
           Add an Agent that speaks ACP{scoped && " on " + scoped}
         </Button>
       </Keyed>
-      {answer.default !== undefined && (
-        <StartAccounts
-          machine={scoped}
-          starts={starts}
-          on={on}
-          chosen={{ ...roles, default: answer.default }}
-          engine={engine}
-        />
-      )}
       {signing && (
         <SignInHere
           engine={engine}
@@ -250,76 +266,92 @@ const NO_FALLBACK = "none"
 /**
  * Where a new Thread starts (ADR 0093, decision 7): the default account,
  * and the fallback it starts on while the default is out, of any Harness,
- * as the machine names them. Under them, where new Threads start now,
- * while the default is out.
+ * as the machine names them.
  */
 function StartAccounts({
   machine,
   starts,
+  limits,
+  refusal,
   on,
   chosen,
   engine,
 }: {
   machine?: string
+  limits: readonly Limits[]
+  refusal?: string
   starts: StartsOn | undefined
   /** The entries that are on. */
   on: readonly HarnessView[]
-  chosen: { default: string; fallback?: string }
+  chosen: Roles
   engine: Engine
 }) {
   const { refused, write } = useWrite()
-  const now = starts && startsOnWords(starts, on)
+  const choices = machineAccounts(on)
+  const summary = starts && startSummary(starts, on, chosen, limits)
+  const blocked = starts?.out && !starts.fallback
   return (
     <Card size="sm" role="group" aria-label="New Tasks">
-      <CardHeader>
-        <CardTitle>New Tasks{machine && " on " + machine}</CardTitle>
-        <CardDescription>
-          Which account a new Task starts on. A Task that runs stays on its
-          account: when it is out, its card offers the fallback.
-        </CardDescription>
+      <CardHeader role="status" className="flex items-start gap-2">
+        {blocked ? (
+          <CircleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" />
+        ) : starts?.fallback ? (
+          <CircleCheckIcon className="mt-0.5 size-4 shrink-0 text-added" />
+        ) : null}
+        <div className="min-w-0 space-y-1 wrap-anywhere">
+          <CardTitle>
+            {summary?.title ?? "New Tasks"}
+            {machine && ` · ${machine}`}
+          </CardTitle>
+          {(refusal || summary?.detail) && (
+            <CardDescription className="text-meta">
+              {refusal ?? summary?.detail}
+            </CardDescription>
+          )}
+        </div>
       </CardHeader>
-      <CardContent className="flex flex-col divide-y border-t">
-        <Keyed dataKey="start.account">
-          <Row title="Default" about="Where a new Task starts.">
-            <AccountSelect
-              label="Default account"
-              value={chosen.default}
-              accounts={on}
-              onChange={(id) => write(pickStart(engine, "account", id))}
-            />
-          </Row>
-        </Keyed>
-        <Keyed dataKey="start.fallback">
-          <Row
-            title="Fallback"
-            about="Where a new Task starts while the default is out of its limits, if it has room. It may be an account of another Agent, such as Codex."
-          >
-            <AccountSelect
-              label="Fallback account"
-              value={chosen.fallback ?? NO_FALLBACK}
-              accounts={on.filter((one) => one.id !== chosen.default)}
-              none="None"
-              onChange={(id) =>
-                write(
-                  pickStart(
-                    engine,
-                    "fallback",
-                    id === NO_FALLBACK ? undefined : id
+      {chosen.default !== undefined && (
+        <CardContent className="flex flex-col divide-y border-t">
+          <Keyed dataKey="start.account">
+            <Row title="Default" about="First choice for new Tasks.">
+              <AccountSelect
+                label="Default account"
+                value={chosen.default}
+                accounts={choices}
+                onChange={(id) => write(pickStart(engine, "account", id))}
+              />
+            </Row>
+          </Keyed>
+          <Keyed dataKey="start.fallback">
+            <Row
+              title="Fallback"
+              about="Used when the default is signed out or out of limits."
+            >
+              <AccountSelect
+                label="Fallback account"
+                value={chosen.fallback ?? NO_FALLBACK}
+                accounts={choices.filter((one) => one.id !== chosen.default)}
+                none="None"
+                onChange={(id) =>
+                  write(
+                    pickStart(
+                      engine,
+                      "fallback",
+                      id === NO_FALLBACK ? undefined : id
+                    )
                   )
-                )
-              }
-            />
-          </Row>
-        </Keyed>
-        {now && (
-          <p role="status" className="py-2 text-meta text-warning">
-            {now}
+                }
+              />
+            </Row>
+          </Keyed>
+          <p className="pt-2 text-meta text-muted-foreground">
+            Running Tasks stay on their current account.
           </p>
-        )}
-        {refused.map((message) => (
-          <Problem key={message}>{message}</Problem>
-        ))}
-      </CardContent>
+          {refused.map((message) => (
+            <Problem key={message}>{message}</Problem>
+          ))}
+        </CardContent>
+      )}
     </Card>
   )
 }
