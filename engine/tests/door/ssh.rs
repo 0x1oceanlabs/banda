@@ -431,13 +431,15 @@ fn a_line_waits_for_a_sign_in_and_goes_on_by_it() {
 }
 
 /// What the Person's ssh config starts, as a ProxyCommand's helper, may
-/// outlive ssh and hold its stderr: ssh's own end is what counts.
+/// outlive ssh and hold its stdout and stderr, as on macOS may a program
+/// started beside it (#3934): ssh's own end is what counts.
 #[test]
-fn an_ssh_whose_helper_holds_its_stderr_open_has_ended_all_the_same() {
-    let helper = "sleep 50 > /dev/null &\n";
+fn an_ssh_whose_pipes_another_program_holds_open_has_ended_all_the_same() {
+    let helper = "sleep 50 &\n";
     let there = There::of(&[(
         "arc",
         &[
+            ("config", helper.to_owned()),
             ("status", format!("{helper}{}", prints(&runs(&key(1))))),
             ("pairs", format!("{helper}{}", pairs())),
             ("line", format!("{helper}exit 3\n")),
