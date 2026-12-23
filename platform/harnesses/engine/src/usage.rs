@@ -77,7 +77,7 @@ async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Error> {
     let done = tokio::task::spawn_blocking(work).await;
-    Ok(done.map_err(|e| std::io::Error::other(e.to_string()))?)
+    Ok(done.map_err(std::io::Error::from)?)
 }
 
 /// What a scan changed and has not said yet. The log keeps each fact, so
@@ -146,15 +146,14 @@ impl Reader {
 
     /// Counts what is new, for an answer that waits a moment at most.
     /// Whether it ended.
-    pub async fn look(&self, project: &ModuleProject) -> Result<bool, Error> {
+    async fn look(&self, project: &ModuleProject) -> Result<bool, Error> {
         let (reader, project) = (self.clone(), project.clone());
         let scan = tokio::spawn(async move { reader.scan(&project).await });
-        match tokio::time::timeout(WAIT, scan).await {
-            Ok(done) => done
-                .map_err(|e| std::io::Error::other(e.to_string()))?
-                .map(|()| true),
-            Err(_) => Ok(false),
-        }
+        let Ok(done) = tokio::time::timeout(WAIT, scan).await else {
+            return Ok(false);
+        };
+        done.map_err(std::io::Error::from)??;
+        Ok(true)
     }
 
     async fn scan(&self, project: &ModuleProject) -> Result<(), Error> {
@@ -178,12 +177,13 @@ impl Reader {
     }
 
     async fn scan_all(&self, project: &ModuleProject, said: &mut Said) -> Result<(), Error> {
+        // First, so that what is carried over is priced once.
+        said.changed |= store::price(project).await?;
         let cutoff = banda_kernel::now_ms() - KEEP;
         while store::carry(project, cutoff).await? {
             said.changed = true;
             said.more(project).await?;
         }
-        said.changed |= store::price(project).await?;
         let (harnesses, settings) = self.harnesses.usage();
         if !settings.read {
             return Ok(());
@@ -265,14 +265,16 @@ impl Reader {
         Ok(Some(problems.into_iter().take(20).collect()))
     }
 
+    /// The counters kept, with `read` once what is new was looked for.
     pub async fn now(
         &self,
         project: &ModuleProject,
         since: i64,
         until: i64,
         split: Option<Vec<String>>,
-        counting: bool,
+        read: bool,
     ) -> Result<UsageNow, Error> {
+        let counting = read && !self.look(project).await?;
         let (harnesses, settings) = self.harnesses.usage();
         let sources = sources(&harnesses);
         let split = split.map(|keys| keys.into_iter().collect());

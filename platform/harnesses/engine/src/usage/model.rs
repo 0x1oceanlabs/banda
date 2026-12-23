@@ -33,6 +33,21 @@ pub struct UsageTotal {
     pub unpriced: u64,
 }
 
+/// Sums the counters. `sessions` is no sum: who adds rows counts them.
+impl std::ops::AddAssign<&UsageTotal> for UsageTotal {
+    fn add_assign(&mut self, more: &UsageTotal) {
+        let (sum, t) = (&mut self.tokens, &more.tokens);
+        sum.input = sum.input.saturating_add(t.input);
+        sum.cache_read = sum.cache_read.saturating_add(t.cache_read);
+        sum.cache_write = sum.cache_write.saturating_add(t.cache_write);
+        sum.output = sum.output.saturating_add(t.output);
+        self.prompts += more.prompts;
+        self.requests += more.requests;
+        self.cost_usd += more.cost_usd;
+        self.unpriced += more.unpriced;
+    }
+}
+
 /// One UTC day's usage by Harness entry and model. Session counts across
 /// rows overlap: use the overall total for a distinct session count.
 /// Only split_sessions gives the opaque session key, and when asked

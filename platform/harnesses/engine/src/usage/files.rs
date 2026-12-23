@@ -88,7 +88,6 @@ pub(super) fn discover(root: &Path) -> io::Result<Vec<Found>> {
             }
         }
     }
-    files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(files)
 }
 
