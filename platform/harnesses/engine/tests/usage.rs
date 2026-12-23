@@ -606,10 +606,9 @@ fn apart(root: &Path) -> std::path::PathBuf {
     let second = root.join("second");
     std::fs::create_dir_all(second.join("projects/p")).unwrap();
     let (before, alias) = text.split_once("id=\"alias\"").unwrap();
-    let alias = alias.replace(
-        root.join("claude").to_str().unwrap(),
-        second.to_str().unwrap(),
-    );
+    // As TOML has them, where a Windows path has its `\` escaped.
+    let quoted = |path: &Path| format!("{:?}", path.to_str().unwrap());
+    let alias = alias.replace(&quoted(&root.join("claude")), &quoted(&second));
     std::fs::write(&toml, format!("{before}id=\"alias\"{alias}")).unwrap();
     second
 }
