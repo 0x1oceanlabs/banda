@@ -414,8 +414,10 @@ PR.
     (`MachineTab.tsx`). `MachineTab.tsx`, and what it loads, takes no
     value of `./pages`, `./host`, `./desktop` or `electron`:
     `pane/src/architecture.test.ts` walks its imports, and its list
-    (`browser-machine-reach`) only falls (#5160). The shell still loads
-    both bodies.
+    (`browser-machine-reach`) is empty. Both bodies read the window's
+    lists of Tasks (`threads.ts`); what those mean to the Person's
+    pages, as a turn's end that ends a drive, is `page-threads.ts`'s.
+    The shell still loads both bodies.
   - Each of a Task's machine tabs is docked on its
     composer (#2030, part b): the browser's part of Threads' Slot
     `thread.docked` (`DockedTabs.tsx`, `docked-tabs.ts`). A tab is a Task's

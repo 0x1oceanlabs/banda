@@ -13,13 +13,14 @@ import { searchNow } from "./address"
 import { browserPane } from "./BrowserPane"
 import { dockedTabs } from "./DockedTabs"
 import { actionOf, BROWSER, BROWSER_KEYS, LEND } from "./keys"
+import { followThreads, waitsWatch } from "./page-threads"
 import { openWith } from "./pages"
 import { forgetWaits, openFromExtension } from "./placing"
 import { BrowserFoot } from "./SettingsFoot"
 import { sitePane } from "./SitePane"
 import { sitesSource, webSource } from "./sources"
 import { browserAt, NEW_BROWSER } from "./tabs"
-import { followThreads, waitsWatch } from "./threads"
+import { followLists } from "./threads"
 
 export const browser = defineModule({
   id: "browser",
@@ -121,10 +122,12 @@ export const browser = defineModule({
   // (`openFromExtension`). A Thread drives the tab it was lent until its turn
   // ends (`followThreads`).
   start: (window) => {
-    const following = followThreads(window)
+    const listing = followLists(window)
+    const following = followThreads()
     const opening = openWith((url) => openFromExtension(window, url))
     return () => {
       following()
+      listing()
       opening()
       forgetWaits(window)
     }

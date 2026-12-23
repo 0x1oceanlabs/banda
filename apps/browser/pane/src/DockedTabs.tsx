@@ -32,7 +32,7 @@ import {
 } from "react"
 import { said } from "./MachineView"
 import { useMachineTabs } from "./machine-tabs"
-import { PageIcon } from "./TabsInView"
+import { PageIcon } from "./PageIcon"
 import { hearBeside, watchBeside, watchedBeside } from "./placing"
 import {
   type Act,

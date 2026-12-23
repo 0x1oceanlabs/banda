@@ -11,7 +11,7 @@ import {
   watchedBeside,
 } from "./placing"
 import { type BrowserArgs, machineTab } from "./tabs"
-import { followThreads } from "./threads"
+import { followLists } from "./threads"
 
 const project = "01a28a05-0000-7000-8000-000000000001" as ProjectId
 
@@ -329,7 +329,7 @@ test("the docked tab hears the window come after it, its Tiling and its lists: a
   // The docked tab begins before the module's start sets the window.
   const stop = hearBeside(() => told++)
   expect(told).toBe(0)
-  const unfollow = followThreads(first.api)
+  const unfollow = followLists(first.api)
   expect(told).toBe(1)
   tell(first.tiled)
   expect(told).toBe(2)
@@ -341,7 +341,7 @@ test("the docked tab hears the window come after it, its Tiling and its lists: a
   expect(first.tiled.heard.size).toBe(0)
   // It starts again on another window: the docked tab hears that one's Tiling.
   const second = windowOf()
-  const unfollowAgain = followThreads(second.api)
+  const unfollowAgain = followLists(second.api)
   expect(told).toBe(5)
   tell(second.tiled)
   expect(told).toBe(6)

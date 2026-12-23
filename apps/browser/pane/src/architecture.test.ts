@@ -22,16 +22,10 @@ const ELECTRONS = new Set(["pages", "host", "desktop"])
 const resolve = workspaceResolver(join(FOLDER, "../../../.."))
 
 /** Files the machine's side reaches that still reach the Person's pages,
- * each with its reason, which go with #5160.
+ * each with its reason: none, since #5160.
  * list: browser-machine-reach
  */
-const CROSSING: [string, string][] = [
-  // A Thread's title and turn, beside the lends and waits of the Person's
-  // pages, which follow the same lists.
-  ["threads.ts", "#5160"],
-  // A page's icon, beside the tabs' row, which reads the Person's pages.
-  ["TabsInView.tsx", "#5160"],
-]
+const CROSSING: [string, string][] = []
 
 test("a machine's tab reaches no value of the Person's pages", () => {
   const seen = new Set<string>()
@@ -55,6 +49,8 @@ test("a machine's tab reaches no value of the Person's pages", () => {
     }
   }
   walk(START)
+  // The walk goes on past the first file.
+  expect(seen).toContain(join(FOLDER, "threads.ts"))
   const found = [...crossing.keys()]
   const listed = CROSSING.map(([at]) => at)
   expect(
