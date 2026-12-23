@@ -1623,15 +1623,7 @@ impl Agents {
         call: Call,
         ask: decisions::DecisionsAsk,
     ) -> Result<decisions::Decisions, Refusal> {
-        let decisions::DecisionsAsk {
-            on,
-            answered,
-            before,
-        } = ask;
-        let on = on.as_deref().map(decisions::subject).transpose()?;
-        let read =
-            move |sql: &rusqlite::Connection| decisions::read(sql, on.as_deref(), answered, before);
-        Ok(call.project().view(read).await?.1)
+        decisions::read(&call, ask).await
     }
 
     async fn inbound(&self, call: Call, _: Nothing) -> Result<elsewhere::Inbounds, Refusal> {

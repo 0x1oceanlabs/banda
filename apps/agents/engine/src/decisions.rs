@@ -7,7 +7,7 @@
 use crate::model::{Body, Item, ItemId, QuestionState, ThreadId};
 use crate::own_asks::{self, Offered};
 use crate::store;
-use banda_kernel::{Error, Participant, Refusal};
+use banda_kernel::{Call, Error, Participant, Refusal};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -95,10 +95,17 @@ pub struct Decision {
     pub asked: i64,
 }
 
-/// A page of the Questions asked with `ask` in this Project; with `on`,
-/// made whole by [`subject`], those that decide it; `answered`, only those
-/// answered, the latest answered first; `before`, those after that one.
-pub fn read(
+/// A page of the Questions asked with `ask` in the Project `call` is of;
+/// with `on`, made whole by [`subject`], those that decide it.
+pub async fn read(call: &Call, ask: DecisionsAsk) -> Result<Decisions, Refusal> {
+    let on = ask.on.as_deref().map(subject).transpose()?;
+    let read = move |sql: &Connection| page(sql, on.as_deref(), ask.answered, ask.before);
+    Ok(call.project().view(read).await?.1)
+}
+
+/// Those on `on`, if it is given; `answered`, only those answered, the
+/// latest answered first; `before`, those after that one.
+fn page(
     sql: &Connection,
     on: Option<&str>,
     answered: bool,
