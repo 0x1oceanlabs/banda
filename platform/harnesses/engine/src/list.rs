@@ -554,6 +554,8 @@ pub(crate) struct List {
     pub(crate) work: HashMap<String, Activity>,
     /// What was said of the sessions Banda ran, until Usage keeps it.
     ran: Vec<Ran>,
+    /// Held by each that still reads what ran before ([`Harnesses::tells`]).
+    telling: Arc<()>,
 }
 
 impl List {
@@ -1049,8 +1051,19 @@ impl Harnesses {
         self.0.lock().unwrap().ran.push(ran);
     }
 
+    /// While it is held, what is said waits: who says what ran before holds
+    /// it until all is said, so that a turn that starts meanwhile is not
+    /// taken for its session's first.
+    pub fn tells(&self) -> Arc<()> {
+        self.0.lock().unwrap().telling.clone()
+    }
+
     pub(crate) fn said_ran(&self) -> Vec<Ran> {
-        std::mem::take(&mut self.0.lock().unwrap().ran)
+        let mut list = self.0.lock().unwrap();
+        if Arc::strong_count(&list.telling) > 1 {
+            return Vec::new();
+        }
+        std::mem::take(&mut list.ran)
     }
 
     /// Entry `id`'s Agents work from now until the returned guard is let

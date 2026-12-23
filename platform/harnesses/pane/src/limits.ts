@@ -30,7 +30,9 @@ export type Entry = {
 export function limitGroups(
   list: AccountList | undefined,
   limits: readonly Limits[],
-  now: number
+  now: number,
+  /** An entry's ID on its machine, for one the list does not name. */
+  local: (id: string) => string = (id) => id
 ) {
   const views = list?.accounts ?? []
   const by = new Map(limits.map((l) => [l.harness, l]))
@@ -46,7 +48,7 @@ export function limitGroups(
       harness: l?.kind ?? view.harness,
       limits: l,
       aliases: (l?.also ?? []).map(
-        (id) => views.find((v) => v.id === id)?.name ?? id
+        (id) => views.find((v) => v.id === id)?.name ?? local(id)
       ),
       missing:
         view.kind === "gateway"
@@ -63,7 +65,7 @@ export function limitGroups(
       name: l.name,
       harness: harnessOf(l),
       limits: l,
-      aliases: l.also ?? [],
+      aliases: (l.also ?? []).map(local),
     })
   }
   return groupedByHarness(entries).map(([id, accounts]) => {

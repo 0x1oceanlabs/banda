@@ -8,6 +8,7 @@
  */
 export type AskUsage = { since?: number, until?: number, read?: boolean, split_sessions?: Array<string>, 
 /**
- * Rows by Task too, as split_sessions has them. Person with Write.
+ * Rows by Task too, as split_sessions has them, for a Person with
+ * Write: another gets the ordinary rows.
  */
 by_task?: boolean, };

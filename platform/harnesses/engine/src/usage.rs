@@ -147,6 +147,7 @@ impl Reader {
                     _=timer.tick()=>{
                         let Some(project)=lifetime.project() else {break;};
                         if !project.window_open(banda_kernel::Can::Act, None) {
+                            let _guard = reader.scanning.lock().await;
                             reader.hear(&project).await;
                         } else if let Err(error)=reader.scan(&project).await {
                             tracing::warn!(%error,"usage journals could not be counted");
