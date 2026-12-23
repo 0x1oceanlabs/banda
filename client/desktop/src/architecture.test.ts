@@ -340,11 +340,11 @@ test("the bridge does not grow, and its count follows it down", () => {
  */
 // list: desktop-bridge-knowing
 const KNOWING = [
-  "hostStart", // starts a machine's engine over ssh: an engine's method (P1-5)
+  "hostStart", // has the engine go there again, `network.bring`, and start Banda (P1-5)
   "hostAdd", // writes a host into hosts.toml
   "hostSet", // edits a host in hosts.toml
   "hostRemove", // takes a host out of hosts.toml
-  "hostTest", // asks the engine's `network.try_ssh`, which the page may (P1-5)
+  "hostTest", // asks the engine's `network.try_ssh`, which it lets only main ask (P1-5)
   "hostInstall", // asks the engine's `network.install` (P1-5)
   "hostInstallCancel", // asks the engine's `network.cancel_install` (P1-5)
   "hostInstalling.listen", // hears `network.installing` (P1-5)

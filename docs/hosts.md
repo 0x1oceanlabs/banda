@@ -400,17 +400,15 @@ charged while it was out of sight.
 
 ## How it connects
 
-Banda runs your system's ssh twice for each host: one runs
-`banda start --with-parent` there, which starts its engine when it does
-not run (on a Mac, while you are logged in at its screen) and says where
-it listens; the other
-forwards a port of this
-machine's loopback to it. Neither takes your agent or X11. The page gets
-the address once that ssh itself listens on the port, never another
-program that took it first, and loses it as soon as either ssh ends;
-Banda tries again, waiting longer each time, up to a minute. When
-another program holds the port, the forward takes another.
-Quitting Banda ends both; the engine there runs on.
+This machine's engine goes to a host for its window (ADR 0164, #3380).
+The first time, it runs your system's ssh to ask how Banda runs there,
+to start its engine when it does not run (on a Mac, while you are logged
+in at its screen), and to pair this window. From then on it takes the
+first road that answers: that machine's door on the tailnet, its relay,
+or, last, an ssh that forwards a port of this machine's loopback to the
+door there. No ssh forwards your agent or X11. A host ssh does not reach
+is tried again, waiting longer each time, up to a minute. Quitting Banda
+ends the road; the engine there runs on.
 
 An engine stopped there as asked stays stopped while Banda runs here:
 Banda starts it again when the window asks, or as Banda here starts
