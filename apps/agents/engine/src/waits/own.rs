@@ -23,39 +23,31 @@ pub struct WaitAsk {
     #[ts(optional, rename = "thread")]
     pub thread: Option<ThreadId>,
     /// Its Project, as `tasks` names it.
-    #[serde(default)]
     #[ts(optional = nullable)]
     pub project: Option<ProjectId>,
-    /// Or a moment: `09:00`, `2026-12-14 09:00` (local time), or RFC 3339.
-    #[serde(default)]
+    /// Or a moment: `09:00`, `2026-12-14 09:00` (local), or RFC 3339.
     #[ts(optional)]
     at: Option<String>,
     /// Or a while: `30m`, `2h`.
-    #[serde(default)]
     #[ts(optional)]
     after: Option<String>,
     /// Then again each: `1d`.
-    #[serde(default)]
     #[ts(optional)]
     every: Option<String>,
-    /// Or an App's event, `basket.wanted@1`, as `describe_app` has it.
-    #[serde(default)]
+    /// Or an App's event, `basket.wanted@1`, as `describe_app` says.
     #[ts(optional)]
     fact: Option<String>,
-    /// Only the `fact`s of this subject.
-    #[serde(default)]
+    /// Only of this subject.
     #[ts(optional)]
     subject: Option<String>,
-    /// Ends your times, or your wait on `fact`.
+    /// Ends your times, or `fact`'s wait.
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     off: bool,
     /// Or a wait you have, `#42`, to set its `to`.
-    #[serde(default)]
     #[ts(optional)]
     on: Option<String>,
-    /// What you'll do then, told back: one line, 200 chars at most.
-    #[serde(default)]
+    /// What you'll do then, told back: a line, 200 chars at most.
     #[ts(optional)]
     to: Option<String>,
 }
@@ -256,7 +248,9 @@ pub(super) fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> 
         to: on.words,
         since: times::whole(on.since),
         ends: match until {
-            super::FOR_GOOD => "with `off`, or as its App goes".to_owned(),
+            super::FOR_GOOD => {
+                "with `off`, or as its App goes; what is changed past the App says none".to_owned()
+            }
             until => times::whole(until),
         },
     });
