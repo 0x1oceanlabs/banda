@@ -44,9 +44,12 @@ under the same major (#5315). Nothing hears one.
 1. **A listener may hear what installed Apps publish, naming none.** Its
    manifest says `published = true`, with no `from` and no `kinds`. It is
    given a fact only if the App that wrote it was installed from a folder,
-   runs in that Project now, and publishes that kind at the version the
-   fact was written with. The kernel checks this as it gives the fact.
-   Banda's own parts are heard by name alone, as before.
+   is on in that Project, and publishes that kind at the version the fact
+   was written with. The kernel checks this as it gives the fact, by what
+   the App says of itself and not by its process: one whose process is
+   down, or starts again, is on. An update puts the new version in the
+   old one's place in one step, with no moment between. Banda's own parts
+   are heard by name alone, as before.
 2. **Only `agents` declares such a listener.** A test holds the list of
    who may, and the list only falls.
 3. **An installed App says what it publishes in its manifest,** as the
@@ -55,8 +58,10 @@ under the same major (#5315). Nothing hears one.
 4. **A Task is woken only where its Agent asked.** The Agent waits on a
    fact of an App by its published name, `basket.wanted@1`, and on one
    subject or any. No App wakes a Task by itself. The wait is refused for
-   a fact that is not published, and ends as the App goes, stops
-   publishing it or changes its major.
+   a fact that is not published. It ends as the App goes, is turned off
+   in the Project, is not there as the engine starts, stops publishing
+   the fact or changes its major. Its Agent is told so, and the place in
+   the log after which to read what it was not told.
 5. **What the App wrote is data.** The Agent reads the payload quoted, as
    the App's and as no request. No field of it is read by Banda, so none
    sets a wait or names a Task.
@@ -94,6 +99,12 @@ Accepting this page is the word for these two rises, and for no more.
 - A fact comes of what the App does. A file of its changed by hand, past
   the App, writes none, so no Agent may promise its Person that a list
   "is watched": only that the App says so.
+- A fact said just before the engine stops is given after it starts. One
+  said just before its App went, or came up no more after an update, and
+  not given by then, wakes no one: it stays in the log, and the word that
+  the wait ended says from where to read. Only an App put right again
+  before `agents` looked would leave such a fact untold with the wait
+  standing.
 - A fact stays in the log for good. An App puts a lasting ID and what
   happened in the payload, and words only where they may stay.
 - A wait is on an App of the same Project, on the machine it runs on.
