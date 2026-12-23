@@ -63,6 +63,10 @@ Everything else. No session starts it without Roma's word.
   to MCP servers and accounts, traces by OpenTelemetry, a browser's tab
   through the relay, hosting in Banda Cloud. Each stays an idea until 1.0
   is out.
+- New work on the App SDK waits until 1.0 is out, but for three slices
+  Roma asked for on 2026-12-23: 0, 1 and 2 of
+  [#5313](https://github.com/0x1oceanlabs/banda/issues/5313), an App's
+  facts wake a Task, on the `arc` track. Its slices 3 to 6 wait.
 - What the tracks put off, what Roma set aside, and parked ideas: the
   issues with the label
   [`backlog`](https://github.com/0x1oceanlabs/banda/issues?q=is%3Aopen+label%3Abacklog),
